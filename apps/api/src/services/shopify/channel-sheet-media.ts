@@ -105,14 +105,10 @@ export async function planGalleryFamily(tx: Prisma.TransactionClient, destinatio
  * A media-plan family whose store shows each colour as its own product: each colour product the plan manages gets the
  * plan's gallery (`ShopifyProductLayout`, the Media page's Shopify view), through the same reviewed gallery sync, recorded on
  * the row that holds that product's fields (`shopifyProductOwners`). A colour product the plan does not manage is never
- * touched. An older sheet gallery draft is refused: the Media page is the one editor.
+ * touched. An older sheet gallery draft is not read any more: the move to the plan took its photos along as this place's own.
  */
 async function planSheetGalleries(tx: Prisma.TransactionClient, destination: WorkspaceDestination, products: Array<{ id: string; parentId: string | null; name: string; sku: string }>,
   listings: Array<{ id: string; productId: string; externalListingId: string | null; platformAttributes: unknown }>, files: Array<{ id: string; url: string; alt: string | null; mediaType: string | null }>, locale: string): Promise<GallerySources> {
-  for (const listing of listings) {
-    const localized = object(object(listing.platformAttributes)._productMediaLocales)
-    if (Object.keys(localized).some(l => readMediaCollection(localized, l))) throw new WorkspaceScopeError('This product\'s photos are managed on the Media page: its older Shopify sheet gallery is not sent. Set each colour product\'s photos on the Media page (Shopify), then clear the sheet gallery.', 409)
-  }
   const none: GallerySources = { galleries: [], warnings: [], revision: digest([]) }
   if (!(await tx.shopifyColourProduct.count({ where: colourProductsWhere(destination) }))) return none
   const plan = await mediaLayoutFor({ productId: destination.familyId, channel: 'SHOPIFY', marketplace: destination.marketplace, accountId: destination.accountId, aliasKey: destination.aliasKey ?? '' })

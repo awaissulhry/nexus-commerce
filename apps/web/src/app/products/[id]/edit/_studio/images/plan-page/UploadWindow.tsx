@@ -11,7 +11,7 @@ import { languageWord, sizeWords, textLanguages } from './libraryModel'
 import type { MediaRead } from './model'
 import { Photo } from './Press'
 import { placeId, slotName, type PlaceLine, type PlaceRef } from './places'
-import { goesWords, isMoving, needsWord, plannedSlots, rowName, uploadOrder, type UploadItem } from './uploadModel'
+import { goesWords, isMoving, needsWord, plannedSlots, rowName, uploadOrder, wholeSizes, type UploadItem } from './uploadModel'
 import type { UploadStore } from './uploadStore'
 import w from './windows.module.css'
 import touch from './finger.module.css'
@@ -51,8 +51,8 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
       else store.patch(item.key, value === 'library' ? { goes: 'library' } : { goes: 'set', set: value as MediaSetRef, position: null, swatch: false })
     }
   }
-  const mine = items.filter(i => !i.batch)
-  const held = !items.length ? 'Choose photos first.' : !mine.length ? 'These photos go to their slots by themselves, as soon as they are in.' : noPlace ? `Choose a place for ${noPlace} photo${noPlace === 1 ? '' : 's'} first.` : same ? `Say what to do with ${same} photo${same === 1 ? '' : 's'} first.` : stopped.length === items.length ? 'Nothing came in yet. Try again.' : null
+  const mine = items.filter(i => !i.batch), whole = useMemo(() => wholeSizes(read, place, items), [read, place, items])
+  const held = !items.length ? 'Choose photos first.' : !mine.length ? 'These photos go to their slots by themselves, as soon as they are in.' : noPlace ? `Choose a place for ${noPlace} photo${noPlace === 1 ? '' : 's'} first.` : whole.items.length && !whole.answer ? 'Say first if the photos of one size are added or replace.' : same ? `Say what to do with ${same} photo${same === 1 ? '' : 's'} first.` : stopped.length === items.length ? 'Nothing came in yet. Try again.' : null
   const goes = mine.filter(i => i.status.kind !== 'failed').length
 
   return <Modal open={open} onClose={onClose} size="xxl" title="Upload photos" subtitle={`${read.name ?? read.sku} · Nexus reads the file name and picks the slot`} footer={<>
@@ -61,6 +61,9 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
     <Button touch={phone} variant="primary" heldReason={held} onClick={onPut}><Check size={15} aria-hidden />{goes ? `Put ${goes} photo${goes === 1 ? ' in its place' : 's in their places'}` : 'Put them in their places'}</Button>
   </>}>
     {left.length > 0 && <Banner tone="warning" title={`${left.length} file${left.length === 1 ? ' was' : 's were'} left out`} onDismiss={onLeft}>{left.join(' ')}</Banner>}
+    {whole.items.length > 0 && <Banner tone={whole.answer ? 'info' : 'warning'} title={`${whole.items.length} photos are for ${whole.skus.length === 1 ? whole.skus[0] : `${whole.skus.length} single sizes`}`}
+      action={<SegmentedControl size="sm" touch={phone} wrap ariaLabel="Add or replace" value={whole.answer ?? ''} onChange={value => store.patch(whole.items.map(i => i.key), { whole: value as 'add' | 'replace' })} options={[{ value: 'add', label: 'Add them' }, { value: 'replace', label: 'Show only these' }]} />}>
+      {whole.skus.length === 1 ? 'This size shows' : 'These sizes show'} the photos of the colour now. Add the new ones behind them, or show only the new ones?</Banner>}
     <div className={w.upTop}>
       <FileDropzone onFiles={onFiles} multiple hint={items.length ? 'Or drop more photos here. JPG, PNG, WebP. Up to 50 MB each.' : 'JPG, PNG, WebP. Up to 50 MB each. A name like “black_1.jpg” or “size_chart_DE.png” finds its slot by itself.'} />
       <div className={w.upSum}>{items.length ? <>

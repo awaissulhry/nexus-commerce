@@ -44,7 +44,12 @@ export function sizedLine(order: PanelOrder | null): { itemId: string; productId
   const lines = (order?.items ?? []).flatMap((item) => { const size = item.product && sizeOfVariant(item.product); return size && item.productId ? [{ itemId: item.id, productId: item.productId, size }] : [] })
   return lines.length === 1 ? lines[0] : null
 }
-const wasAsked = async (orderId: string) => (await prisma.messageRuleRun.count({ where: { orderId, kind: 'SIZE_CHECK', state: 'SENT' } })) > 0
+/** Did we ask about the size of this order? 'SEVERAL' = in one question with another order of the buyer: "la L" may mean either. */
+async function wasAsked(orderId: string): Promise<false | 'ONE' | 'SEVERAL'> {
+  const run = await prisma.messageRuleRun.findFirst({ where: { orderId, kind: 'SIZE_CHECK', state: 'SENT' }, select: { messageId: true } })
+  if (!run) return false
+  return run.messageId && (await prisma.messageRuleRun.count({ where: { messageId: run.messageId, state: { in: ['DRAFT', 'SENT'] } } })) > 1 ? 'SEVERAL' : 'ONE'
+}
 
 /** What the word rules read. Without a question of ours only "another size" means something: "ok, thanks" is no answer to it. */
 function readByRules(text: string, line: { size: string }, sizes: readonly string[], asked: boolean): StoredSize | null {
@@ -75,9 +80,9 @@ export async function noteSizeAnswer(threadId: string, messageId: string): Promi
     const message = await prisma.buyerMessage.findUnique({ where: { id: messageId }, select: { body: true } })
     const sizes = line && message ? await sizeNames(line.productId) : []
     const asked = line ? await wasAsked(order!.id) : false
-    const read = line && message && sizes.length > 1 && order!.status !== 'CANCELLED' ? readByRules(message.body, line, sizes, asked) : null
+    const read = line && message && sizes.length > 1 && order!.status !== 'CANCELLED' ? asked === 'SEVERAL' ? { kind: 'UNCLEAR' as const, by: 'RULE' as const } : readByRules(message.body, line, sizes, !!asked) : null
     if (read || thread.sizeAnswer) await store(threadId, messageId, read)
-    if (read?.kind === 'UNCLEAR' && asked && !(await aiProblem('message-size'))) void readWithModel(threadId, messageId, order!, line!, message!.body, sizes)
+    if (read?.kind === 'UNCLEAR' && asked === 'ONE' && !(await aiProblem('message-size'))) void readWithModel(threadId, messageId, order!, line!, message!.body, sizes)
   } catch (error) {
     logger.warn('messages: a size answer was not read', { threadId, kind: error instanceof Error ? error.name : 'unknown' })
   }

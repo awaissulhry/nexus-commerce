@@ -11,6 +11,7 @@
  *   matchPicked      a scan against the rows: order no., shipment id, batch code, SKU
  *   lookupWords      a scan nothing picked matched, against GET /shipments/search (a tracking no.)
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import { shipmentStatusWords } from '../_lib/statusWords'
 import { channelWords } from '../_lib/outboundWords'
 import type { OrderLineItem } from '../_lib/orderLineModel'
@@ -59,6 +60,7 @@ export interface PackRow {
   fulfilment: FulfilmentInput | null
   prime: boolean
   business: boolean
+  payment?: OrderPayment
   lines: OrderLineItem[]
   units: number
   batch: string | null
@@ -89,6 +91,7 @@ export function splitPicked(answer: PickListAnswer | null): { rows: PackRow[]; h
         fulfilment: (s.fulfilment ?? null) as FulfilmentInput | null,
         prime: !!s.isPrime,
         business: !!s.isBusinessOrder,
+        ...(s.payment ? { payment: s.payment } : {}),
         lines: s.items.map((it) => ({ sku: it.sku, title: it.productName, variant: it.variant ?? null, qty: it.quantity, image: it.thumbnailUrl ?? null })),
         units: s.totalUnits,
         batch: s.pickBatch?.code ?? null,
@@ -162,6 +165,8 @@ export interface BulkRateOk {
   serviceCode: string
   source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING' | string
   matched: 'SERVICE' | 'CHEAPEST'
+  /** The channel says that the order is not paid: asked once before the label is bought. */
+  notPaid?: true
 }
 export type BulkRate = BulkRateOk | { id: string; error: string }
 

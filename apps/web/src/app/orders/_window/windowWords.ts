@@ -8,12 +8,14 @@ import { euros } from '../../insights/_lib/words'
 
 export interface MoneyLine { label: string; value: string; why?: string }
 /** From what the buyer paid down to what stays. "about" where the channel has not said its last word; never a 0 for "not known". */
-export function moneyLines(money: OrderMoney, channelName: string, carrier: string | null): { lines: MoneyLine[]; profit: MoneyLine } {
+/** "The buyer paid" is not true while the channel says: not paid. */
+export const paidWords = (row: Pick<OrderWindowData['row'], 'payment'>): string => (row.payment ? 'The buyer pays' : 'The buyer paid')
+export function moneyLines(money: OrderMoney, channelName: string, carrier: string | null, paid = 'The buyer paid'): { lines: MoneyLine[]; profit: MoneyLine } {
   const about = (sure: boolean) => (sure ? '' : ' (about)')
   const minus = (cents: number | null): string => (cents === null ? NOT_KNOWN : minusEuros(cents))
   return {
     lines: [
-      { label: 'The buyer paid', value: euros(money.paid) },
+      { label: paid, value: euros(money.paid) },
       { label: `VAT${money.vatPercent === null ? '' : ` ${ratePct(money.vatPercent)}`}`, value: minus(money.vat) },
       ...(money.refunds ? [{ label: 'Paid back, without VAT', value: minus(money.refunds) }] : []),
       { label: `${channelName} fee${about(money.feesSure)}`, value: minus(money.fees) },
@@ -32,7 +34,7 @@ export function betweenWords({ between, row }: Pick<OrderWindowData, 'between' |
   const parts = [between.discount > 0 && `less ${sum(between.discount)} discount`, between.shipping > 0 && `plus ${sum(between.shipping)} shipping`, between.other > 0 && `plus ${sum(between.other)} the channel does not name`].filter((x): x is string => !!x)
   if (!parts.length) return null
   const words = parts.join(', ')
-  return `${words[0].toUpperCase()}${words.slice(1)}. The buyer paid ${sum(Math.round(row.total.amount * 100))}.`
+  return `${words[0].toUpperCase()}${words.slice(1)}. ${paidWords(row)} ${sum(Math.round(row.total.amount * 100))}.`
 }
 
 /** Why no profit can be worked out for an order. */

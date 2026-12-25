@@ -93,7 +93,7 @@ function cardFields(v: RowVerbs, now: number) {
     },
     channel: {
       role: 'subtitle' as const,
-      draw: (r: QueueOrder) => <OrderTags channel={r.channel} market={r.marketplace} fulfilment={r.fulfilment ?? null} prime={!!r.isPrime} business={!!r.isBusinessOrder} />,
+      draw: (r: QueueOrder) => <OrderTags channel={r.channel} market={r.marketplace} fulfilment={r.fulfilment ?? null} prime={!!r.isPrime} business={!!r.isBusinessOrder} payment={r.payment} />,
     },
     items: { role: 'subtitle' as const, draw: (r: QueueOrder) => <OrderLine form="queue" size="card" lines={queueLines(r)} /> },
     customer: {

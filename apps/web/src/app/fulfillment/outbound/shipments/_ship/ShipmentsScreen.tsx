@@ -40,7 +40,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Sunset, Tag as TagIcon, Trash2, Truck, Undo2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
+import { Banner, Field, Tabs, useActionConfirm, useNarrow } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter,
@@ -51,6 +51,7 @@ import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/pa
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { aloneKeys, useScanGuard } from '../../_lib/useScanGuard'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
@@ -59,6 +60,7 @@ import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
 import { PURGE_HELD, PURGE_PERMISSION, comingLater, needsPermission } from '../../../_lib/heldWords'
 import { moneyWords } from '../../../_lib/money'
+import { notPaidAsk } from '../../_lib/notPaid'
 import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
 import { orderHref, withOrder } from '../../_lib/orderParam'
@@ -78,7 +80,7 @@ import { cardsShown, phoneBulkTabs } from './phoneModel'
 import { isShipReason, reasonSegments, reasonSummary } from './stageModel'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
-  buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, voidChecked, type WarehouseRow,
+  buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, toOwnCourier, trashShipments, voidChecked, type WarehouseRow,
 } from './shipmentsApi'
 import {
   HOLD_WORDS, KEY_HINTS, NOT_RECORDED, RELOAD_FIRST, SHIP_TABS, TRASH_WORDS, blockedRows, boughtNotice, bulkBuyWords, freedBy, retryPlan, stepHeldReason, buyAnswer, buyBody, buyHeldReason, buyLeftOutWords, buyLine,
@@ -375,10 +377,13 @@ export default function ShipmentsScreen() {
   }, [baseBlocked, steps.working, exc.working])
   blockedRef.current = blocked
 
+  const { ask: askNotPaid, element: notPaidQuestion } = useActionConfirm()
   const buyOne = useCallback(async (row: ShipRow) => {
     const rate = ratesRef.current[row.id]
     if (held || rate?.state !== 'read' || blockedRef.current[row.id] || running.current) return
     const ref = row.order?.channelOrderId || 'this parcel'
+    if (rate.rate.notPaid && !(await askNotPaid(notPaidAsk(row.order?.channelOrderId ?? null)))) return
+    if (blockedRef.current[row.id] || running.current) return
     setBusy((b) => mark(b, [row.id], true))
     setNotice(null)
     setConflict(null)
@@ -399,7 +404,7 @@ export default function ShipmentsScreen() {
       setConflict({ ...a.banner, orderId: row.orderId })
     }
     void load()
-  }, [held, load, rereadRate])
+  }, [held, load, rereadRate, askNotPaid])
 
   const plan = useMemo(() => buyPlan(rows, ticked, rates, blocked), [rows, ticked, rates, blocked])
   const [buyAsk, setBuyAsk] = useState<BuyItem[] | null>(null)
@@ -513,11 +518,23 @@ export default function ShipmentsScreen() {
     void load()
   }, [load])
 
+  /** "I use my own courier": no label is bought for this parcel, and the window for its number opens at once. */
+  const ownCourier = useCallback(async (row: ShipRow) => {
+    if (blockedRef.current[row.id] || running.current) return
+    setBusy((b) => mark(b, [row.id], true))
+    setConflict(null)
+    const r = await toOwnCourier(row.id)
+    setBusy((b) => mark(b, [row.id], false))
+    if (r.ok) setTrackRow({ ...row, carrierCode: 'MANUAL', trackingNumber: null })
+    else setConflict(refusalOf(r.status, r.body, [row]))
+    void load()
+  }, [load])
+
   // ── The grid's context (what cells read now) ──
   const ctxRef = useRef<ShipGridContext>(null as unknown as ShipGridContext)
   ctxRef.current = {
     tab: state.tab, now: new Date(), rates, blocked, tracked, heldReason: held, running: runningNow, orderLink,
-    buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row),
+    buy: (row) => { void buyOne(row) }, track: (row) => setTrackRow(row), ownCourier: (row) => { void ownCourier(row) },
     ship: (row) => { void steps.shipOne(row) }, reprint: (row) => { void steps.reprint([row]) }, voidOne: (row) => steps.askVoid([row]),
     openOrder: (orderId) => router.push(orderLink(orderId), { scroll: false }),
     retry: (row) => exc.retry([row]), release: exc.release, contact: exc.contact, openTracking: exc.track, restore: (row) => exc.restore([row]),
@@ -601,7 +618,9 @@ export default function ShipmentsScreen() {
     ...SHIP_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
-  useGridShortcuts(hostRef, shortcuts, { fromPage: true })
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: true })
+  useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { fromPage: true })
   const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
   usePageKeys(keyHints)
 
@@ -959,6 +978,7 @@ export default function ShipmentsScreen() {
         {!phone && sheet}
       </div>
 
+      {notPaidQuestion}
       <CountConfirm
         open={!!buyAsk}
         verb="Buy"
@@ -971,6 +991,7 @@ export default function ShipmentsScreen() {
         body={buyAsk ? (
           <>
             <div className={s.sum}><span>Total</span><span>{moneyWords(buyAsk.reduce((a, it) => a + it.rate.priceEur, 0))}</span></div>
+            {buyAsk.some((it) => it.rate.notPaid) && <div><b>{notPaidAsk(null, buyAsk.length, buyAsk.filter((it) => it.rate.notPaid).length).title}.</b> {notPaidAsk(null, 2).consequences[0]}</div>}
             <div className={`nds-grid-confirm-aside ${s.aside}`}>Rates from each carrier for the chosen service. A label already being bought is skipped, never bought twice.</div>
           </>
         ) : null}

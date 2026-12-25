@@ -3,12 +3,13 @@
  * grey one says why), all sizes with their stock, the buyer's earlier orders and chats, and the team's notes. READ ONLY.
  */
 import type { Prisma } from '@prisma/client'
-import type { ActionState, EarlierView, OrderPanelView, OrderView, Tone } from '@nexus/shared/messages'
+import { channelName, type ActionState, type EarlierView, type OrderPanelView, type OrderView, type Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 import { blockOf, BLOCKED_WAY_OUT, cancelOf, changeOf, hiddenUntil, openAtChannel, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { holdsUnrecordedLabel } from '../fulfillment/shipment.service.js'
+import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import { userNames } from '../pim/publication-history/users.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
@@ -128,15 +129,17 @@ async function earlierOf(thread: PanelThread, order: PanelOrder | null): Promise
   const ebayName = thread.channel === 'EBAY' ? thread.replyTo ?? (order && ebayBuyerOf(order)) : null
   const same: Prisma.OrderWhereInput[] = amazon ? [] : [...(customerId ? [{ customerId }] : []), ...(ebayName ? [{ channel: 'EBAY' as const, ebayMetadata: { path: ['buyer', 'username'], equals: ebayName } }] : [])]
   const where: Prisma.OrderWhereInput = { deletedAt: null, OR: same, id: { not: order?.id ?? '' } }
+  // The same person on another channel has another key: Nexus knows them by the customer both orders belong to.
+  const mine: Prisma.BuyerThreadWhereInput[] = [...(thread.buyerKey ? [{ buyerKey: thread.buyerKey }] : []), ...(customerId && !amazon ? [{ channel: { not: 'AMAZON' }, OR: [{ customerId }, { order: { customerId } }] }] : [])]
   const [orders, count, returns, chats] = await Promise.all([
     same.length ? prisma.order.findMany({ where, orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], take: EARLIER_MAX, select: { id: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, items: { take: 1, select: { sku: true, product: { select: { name: true, parent: { select: { name: true } }, variantAttributes: true, categoryAttributes: true } } } } } }) : [],
     same.length ? prisma.order.count({ where }) : 0,
     same.length ? prisma.return.count({ where: { order: { deletedAt: null, OR: same }, ...REAL_RETURN } }) : 0,
-    thread.buyerKey ? prisma.buyerThread.findMany({ where: { buyerKey: thread.buyerKey, id: { not: thread.id }, deletedAt: null, kind: 'BUYER' }, orderBy: { lastAt: 'desc' }, take: EARLIER_MAX, select: { id: true, lastWords: true, lastAt: true, state: true } }) : [],
+    mine.length ? prisma.buyerThread.findMany({ where: { OR: mine, id: { not: thread.id }, deletedAt: null, kind: 'BUYER' }, orderBy: { lastAt: 'desc' }, take: EARLIER_MAX, select: { id: true, channel: true, lastWords: true, lastAt: true, state: true } }) : [],
   ])
   const earlier: EarlierView[] = [
     ...orders.map((o): EarlierView => { const p = o.items[0]?.product; const size = p ? sizeOfVariant(p) : null; return { kind: 'ORDER', id: o.id, words: [p?.parent?.name ?? p?.name ?? o.items[0]?.sku ?? 'Order', size].filter(Boolean).join(' · '), at: iso(o.purchaseDate ?? o.createdAt), amount: money(Math.round(Number(o.totalPrice) * 100), o.currencyCode ?? 'EUR'), state: orderStatusWords(o.status) } }),
-    ...chats.map((c): EarlierView => ({ kind: 'CHAT', id: c.id, words: c.lastWords ?? 'Chat', at: iso(c.lastAt), amount: null, state: c.state === 'DONE' ? { words: 'Done', tone: 'neutral' } : c.state === 'WAITING' ? { words: 'Waiting', tone: 'neutral' } : { words: 'To answer', tone: 'warning' } })),
+    ...chats.map((c): EarlierView => ({ kind: 'CHAT', id: c.id, words: `${c.channel === thread.channel ? '' : `${channelName(c.channel)}: `}${c.lastWords ?? 'Chat'}`, at: iso(c.lastAt), amount: null, state: c.state === 'DONE' ? { words: 'Done', tone: 'neutral' } : c.state === 'WAITING' ? { words: 'Waiting', tone: 'neutral' } : { words: 'To answer', tone: 'warning' } })),
   ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
   const total = count + (order ? 1 : 0)
   const words = amazon ? 'Amazon does not say which orders belong to one buyer.' : !same.length ? (order ? 'Nexus does not know this buyer yet.' : 'No order yet.')
@@ -152,16 +155,17 @@ export async function loadPanelOrder(orderId: string | null): Promise<PanelOrder
 export async function orderPanel(thread: PanelThread, order: PanelOrder | null, now = new Date()): Promise<OrderPanelView> {
   const productId = order?.items.find((item) => item.productId)?.productId ?? thread.productId
   const wanted = (thread.sizeAnswer as { size?: unknown } | null)?.size
-  const [lines, candidates, sizes, buyer, notes] = await Promise.all([
+  const [lines, candidates, sizes, buyer, notes, buyerNumber] = await Promise.all([
     order ? orderLines(order) : [],
     orderCandidates(thread),
     productId ? sizeStock({ productId, orderId: order?.id, orderedProductIds: order?.items.flatMap((item) => item.productId ?? []) ?? [], wanted: typeof wanted === 'string' ? wanted : null }) : null,
     earlierOf(thread, order),
     order ? prisma.orderNote.findMany({ where: { orderId: order.id }, orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }], take: 50, select: { id: true, body: true, authorUserId: true, createdAt: true, pinned: true } }) : [],
+    order ? readNumberForBuyer(order) : '',
   ])
   const names = await userNames(notes.map((note) => note.authorUserId))
   return {
-    order: order ? orderView(order, lines, now) : null, candidates, sizes, buyer,
+    order: order ? { ...orderView(order, lines, now), buyerNumber } : null, candidates, sizes, buyer,
     notes: notes.map((note) => ({ id: note.id, by: names.get(note.authorUserId ?? '') ?? 'The team', at: note.createdAt.toISOString(), text: note.body, pinned: note.pinned })),
   }
 }

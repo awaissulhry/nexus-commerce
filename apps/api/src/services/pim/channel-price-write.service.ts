@@ -59,7 +59,7 @@ import { storedCompareAt, withCompareAt } from './compare-at-price.js'
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULE_REFUSAL, pricingRuleLabel, roundCents, type PricingRuleName } from '@nexus/shared/listing-price'
 import {
   FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, heldPriceSentence,
-  heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, priceRowsReplacedBy, type MasterCurrencyRefusal,
+  hasEnded, heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, priceRowsReplacedBy, type MasterCurrencyRefusal,
 } from './follower-price.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '../price-bounds.service.js'
@@ -261,6 +261,8 @@ export interface PriceWriteOutcome {
 /** The sentence on a price that the database did not take (`broken`). */
 export const BROKEN_PRICE = 'This price could not be saved. Try it again on its own.'
 /** After so many broken prices in a row the database is away: the rest is named, not tried one by one. */
+/** Nothing goes to a listing that is paused, a draft or ended: the price is kept in Nexus, and the answer says so. */
+const keepsPrice = (listing: Parameters<typeof holdsCascadedPrice>[0]) => holdsCascadedPrice(listing) || hasEnded(listing)
 const BROKEN_IN_A_ROW = 5
 
 export interface PriceWriteResult { results: PriceWriteOutcome[]; applied: number; refused: number; noop: number; conflict: number }
@@ -530,7 +532,7 @@ export async function writeChannelPrices(input: {
         const why = boundsSpeak ? storedPriceReason(v, priceBoundsOf(l.product ?? {})) : zeroPriceReason(v)
         if (why) { refuse(`${who} was not set by Match Amazon: ${why}. Nothing was changed.`); continue targets }
         if (v === currentPrice) { push({ ...base, outcome: 'noop', version: l.version }); continue targets }
-        const held = holdsCascadedPrice(l)
+        const held = keepsPrice(l)
         follower = { next: v, store: true, send: !held }
         if (held) notSent = heldPriceSentence(l, v)
       } else if (followerMode && followAfter) {
@@ -550,7 +552,7 @@ export async function writeChannelPrices(input: {
             // same verdict the cascade, the master-price write and the bulk PRICING_UPDATE ask (`storedPriceReason`).
             const outside = storedPriceReason(next, priceBoundsOf(l.product ?? {}))
             if (outside && !publishAccepted) { refuse(`${who} would follow ${pricingRuleLabel(ruleAfter, adjAfter)} at ${next.toFixed(2)}, but ${outside}. Change the rule, or the floor or ceiling on the product. Nothing was changed.`); continue targets }
-            const held = holdsCascadedPrice(l)
+            const held = keepsPrice(l)
             const moves = next !== currentPrice
             follower = { next, store: moves, send: !held && (moves || !wasFollowing) }
             if (held && moves) notSent = heldPriceSentence(l, next)
@@ -563,8 +565,8 @@ export async function writeChannelPrices(input: {
       // SEND mode — the price the listing carries is sent, whatever else is true; what cannot be sent is refused.
       let resendPrice: number | null = null
       if (t.resend) {
-        if (holdsCascadedPrice(l)) {
-          refuse(l.syncPaused ? `${who}: nothing was sent — this listing's sync is paused. Resume it to send its price.` : `${who}: nothing was sent — this listing is a draft that has not been published; Publish sends it.`)
+        if (keepsPrice(l)) {
+          refuse(hasEnded(l) ? `${who}: nothing was sent — this listing has ended. List it again to send its price.` : l.syncPaused ? `${who}: nothing was sent — this listing's sync is paused. Resume it to send its price.` : `${who}: nothing was sent — this listing is a draft that has not been published; Publish sends it.`)
           continue targets
         }
         // Match Amazon and a market in another currency send the price they hold; that is not a refusal here.
@@ -597,7 +599,7 @@ export async function writeChannelPrices(input: {
 
       // A typed price or a sale on a paused listing or a still-draft is kept in Nexus and not queued, as a follower price
       // is (`holdsCascadedPrice`): nothing is sent to a listing that is paused or not yet published.
-      const held = !input.recordOnly && holdsCascadedPrice(l) && (priceChanges || saleChanges || offerChanges || publishAccepted)
+      const held = !input.recordOnly && keepsPrice(l) && (priceChanges || saleChanges || offerChanges || publishAccepted)
       if (held && priceChanges) notSent = heldSentence(l, `The price ${nextPrice!.toFixed(2)}`)
       else if (held && saleChanges && !notSent) notSent = heldSentence(l, nextSale!.value == null ? 'The removal of the sale' : `The sale ${nextSale!.value.toFixed(2)}`)
       else if (held && offerChanges && !notSent) notSent = heldSentence(l, 'The offer change')
@@ -605,7 +607,7 @@ export async function writeChannelPrices(input: {
       // pinned price is what is sent, so it is what Nexus stores, in the same write.
       const resendStores = t.resend === true && !follower && !wasFollowing && currentOverride != null && currentOverride !== currentPrice
 
-      const sendsPrice = priceChanges || !!follower?.send || t.resend === true || (shopSale && !holdsCascadedPrice(l))
+      const sendsPrice = priceChanges || !!follower?.send || t.resend === true || (shopSale && !keepsPrice(l))
       // The price a row carries beside a sale: the listing's own, or — only in the master currency — the rule's price
       // from the master. Never a master-currency number as another market's price (refuse, don't convert).
       const marketIsMaster = listingMarketCurrency(l, currencyRows) === master
@@ -944,7 +946,7 @@ async function sendHeldPriceRows(input: { listingIds?: string[]; productIds?: st
       if (outcome?.outcome !== 'refused') continue
       // Paused or a draft again in the gap: it keeps waiting. Otherwise the price it holds cannot be sent: closed, said.
       const now = await prisma.channelListing.findUnique({ where: { id: l.id }, select: { syncPaused: true, listingStatus: true, isPublished: true, externalListingId: true } })
-      if (now && holdsCascadedPrice(now)) { result.stillHeld.push(l.id); continue }
+      if (now && keepsPrice(now)) { result.stillHeld.push(l.id); continue }
       const reason = outcome.reason ?? 'The held price was not sent.'
       await close(l.id, `Not sent: ${reason}`)
       result.refused.push({ listingId: l.id, reason })

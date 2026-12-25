@@ -9,6 +9,7 @@ import { syncActivatedListings } from '../services/listing-activation-sync.servi
 import { whereCoordinate, type ListingCoordinate } from '../lib/listing-coordinate.js'
 import { writeCoordinateOffer } from '../services/market-offer-availability.service.js'
 import { assertRequestPermission } from '../lib/auth/request-permission.js'
+import { viewerOf } from '../lib/auth/viewer.js'
 
 const amazonService = new AmazonService()
 
@@ -16,8 +17,9 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
   // GET /api/sidebar/counts — aggregate counters for the sidebar.
   // Single endpoint covers everything the sidebar needs so navigation
   // doesn't fan out into a dozen queries on every page load. 30s cache.
-  fastify.get('/sidebar/counts', async (_request, reply) => {
+  fastify.get('/sidebar/counts', async (request, reply) => {
     try {
+      const viewer = await viewerOf(request)
       reply.header('Cache-Control', 'private, max-age=30')
 
       const [
@@ -77,7 +79,7 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         // Messages — chats with buyers to answer, and how many of them are red (late for the channel's score, or not sent).
         import('../services/messages/thread-read.js').then((m) => m.threadCounts()).then((c) => ({ toAnswer: c.answer, red: c.red })).catch(() => ({ toAnswer: 0, red: 0 })),
         // Orders › Needs you — the orders that wait for a person, the number of that page and of Today. null = not read now.
-        import('../services/orders/needs-you.js').then((m) => m.needsYouCount()).catch(() => null),
+        import('../services/orders/needs-you.js').then((m) => m.needsYouCount(new Date(), viewer)).catch(() => null),
         // Returns › To do — the number of its tab and of Today (services/returns/desk/read.ts). null = not read now.
         import('../services/returns/desk/read.js').then((m) => m.returnsNumber()).then((n) => n.todo).catch(() => null),
       ])

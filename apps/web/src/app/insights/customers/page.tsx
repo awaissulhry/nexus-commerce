@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic'
 
 export default function InsightsCustomersPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-slate-500">Loading customer insights…</div>}>
+    <Suspense fallback={<div className="p-6 text-tertiary">Reading…</div>}>
       <CustomersClient />
     </Suspense>
   )

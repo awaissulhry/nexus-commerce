@@ -29,6 +29,8 @@ export interface InboundHandlerContext {
   connectionId: string | null
   eventType: string
   channel: string
+  /** The stored message itself (WebhookEvent.id). */
+  eventId?: string
   /** Aborted when the processing lease is lost; another worker now owns the event. */
   signal?: AbortSignal
 }

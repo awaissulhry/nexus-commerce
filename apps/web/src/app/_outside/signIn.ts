@@ -5,6 +5,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { installAuthFetch } from '@/lib/auth/install-fetch'
 import { setCsrfToken } from '@/lib/auth/csrf-store'
+import { tellOtherTabs } from '@/lib/auth/session-channel'
 import { forgetKept } from '@/lib/workspaces/kept'
 
 export type SignInAnswer = 'in' | 'code' | 'wrong' | 'wrongCode' | 'network' | 'off' | 'page' | 'down' | 'failed'
@@ -31,7 +32,9 @@ export async function signIn(input: SignInInput): Promise<SignInAnswer> {
     })
     const body = await res.json().catch(() => ({}))
     if (res.ok && body.csrfToken) setCsrfToken(body.csrfToken)
-    return answerOf(res.status, body)
+    const answer = answerOf(res.status, body)
+    if (answer === 'in') tellOtherTabs()
+    return answer
   } catch { return 'down' }
 }
 
@@ -46,6 +49,7 @@ export async function signOut({ samePerson = false } = {}): Promise<boolean> {
     setCsrfToken(csrf.csrfToken)
     const over = (await fetch(`${getBackendUrl()}/api/auth/logout`, { method: 'POST', credentials: 'include', headers: { 'x-nexus-csrf': csrf.csrfToken } })).ok
     if (over && !samePerson) forgetKept()
+    if (over) tellOtherTabs()
     return over
   } catch { return false }
 }

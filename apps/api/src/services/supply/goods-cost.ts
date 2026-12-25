@@ -8,8 +8,8 @@
  *   not sure  no rate, or a price of 0 that nobody marked "Free of charge": the goods come in all the same, at the product's
  *             own cost, and the layer says why it is an estimate (`costUnsure`). settleLayerCosts sets it right when the rate
  *             or the price comes, with a line in the history of the delivery. Pieces that were sold keep the cost they left with
- *   earlier   goods that came in without a rate before layers could say so: they stand in the same list, and nothing changes
- *             them by itself. Only a person's press on the order sets their cost (settleLayerCosts with `earlier`)
+ *   earlier   goods that came in without a rate or a price before layers could say so: they stand in the same list, and nothing
+ *             changes them by itself. Only a person's press on the order sets their cost (settleLayerCosts with `earlier`)
  *
  * (Until 2026-12-25 only a rate that a person typed counted: goods of a dollar order came in at the product's old cost or at
  * 0.00, although the rate of the day was stored, and a price of 0 made goods that cost nothing.)
@@ -108,23 +108,37 @@ async function linesOfMoves(moveIds: string[]) {
   return new Map([...receipts, ...released].map((r) => [r.stockMovementId!, r.inboundShipmentItemId]))
 }
 
-export interface EarlierGoods { layerId: string; productId: string; shipmentId: string; orderId: string; itemId: string; units: number; left: number; cents: number; cameAt: Date; /** A rate stands on the delivery by now. */ rated: boolean }
+export interface EarlierGoods { why: CostUnsure; layerId: string; productId: string; sku: string; shipmentId: string; orderId: string; itemId: string; orderLineId: string | null; units: number; left: number; cents: number; cameAt: Date; /** A rate stands on the delivery by now. */ rated: boolean }
+const LAYER = { id: true, productId: true, stockMovementId: true, unitsReceived: true, unitsRemaining: true, unitCost: true, receivedAt: true } as const
 /**
- * Goods of orders that came in without a rate before a layer could say so (until 25 December 2026). They count at the cost the
- * product had that day. Two traces tell them: the note the receive wrote on the stock movement, or a delivery in another
- * currency that had no rate yet when they came (none to this day, or the history says when the first one was written).
+ * Goods of orders that came in without a rate or a price before a layer could say so (until 25 December 2026).
+ *   NO_RATE   they count at the cost the product had that day. Two traces tell them: the note the receive wrote on the stock
+ *             movement, or a delivery in another currency that had no rate yet when they came (none to this day, or the history
+ *             says when the first one was written)
+ *   NO_PRICE  they count at 0.00, and nobody marked their order line "Free of charge"
  * Only goods whose cost still counts: a part is here, or it is the newest layer of the product (the price floor reads that one).
  * Only read here.
  */
 export async function earlierGoods(orderId?: string): Promise<EarlierGoods[]> {
   const deliveries = await prisma.inboundShipment.findMany({ where: { type: 'SUPPLIER', purchaseOrderId: orderId ?? { not: null } }, select: { id: true, purchaseOrderId: true, currencyCode: true, exchangeRate: true, purchaseOrder: { select: { currencyCode: true } } } })
+  if (!deliveries.length) return []
+  const ship = new Map(deliveries.map((s) => [s.id, s]))
   // Only euro: no rate was ever needed.
-  const ship = new Map(deliveries.filter((s) => upper(s.currencyCode) !== 'EUR' || upper(s.purchaseOrder?.currencyCode) !== 'EUR').map((s) => [s.id, s]))
-  if (!ship.size) return []
-  const moves = new Map((await prisma.stockMovement.findMany({ where: { referenceType: 'InboundShipment', change: { gt: 0 }, referenceId: { in: [...ship.keys()] } }, select: { id: true, referenceId: true, notes: true } })).map((m) => [m.id, m]))
-  const layers = moves.size ? await prisma.stockCostLayer.findMany({ where: { stockMovementId: { in: [...moves.keys()] }, costUnsure: null, unitsReceived: { gt: 0 }, OR: [{ notes: null }, { notes: { not: { contains: SET_LATER } } }] }, orderBy: { receivedAt: 'asc' }, select: { id: true, productId: true, stockMovementId: true, unitsReceived: true, unitsRemaining: true, unitCost: true, receivedAt: true } }) : []
+  const foreign = deliveries.filter((s) => upper(s.currencyCode) !== 'EUR' || upper(s.purchaseOrder?.currencyCode) !== 'EUR').map((s) => s.id)
+  const unmarked = { costUnsure: null, unitsReceived: { gt: 0 }, OR: [{ notes: null }, { notes: { not: { contains: SET_LATER } } }] }
+  const cameIn = { referenceType: 'InboundShipment', change: { gt: 0 } }
+  const MOVE = { id: true, referenceId: true, notes: true } as const
+  const [abroad, zero] = await Promise.all([
+    foreign.length ? prisma.stockMovement.findMany({ where: { ...cameIn, referenceId: { in: foreign } }, select: MOVE }) : [],
+    prisma.stockCostLayer.findMany({ where: { ...unmarked, unitCost: 0, stockMovementId: { not: null } }, select: LAYER }),
+  ])
+  const free = zero.length ? await prisma.stockMovement.findMany({ where: { ...cameIn, id: { in: zero.map((l) => l.stockMovementId!) }, ...(orderId ? { referenceId: { in: [...ship.keys()] } } : {}) }, select: MOVE }) : []
+  const moves = new Map([...abroad, ...free].filter((m) => ship.has(m.referenceId ?? '')).map((m) => [m.id, m]))
+  if (!moves.size) return []
+  const ofAbroad = abroad.length ? await prisma.stockCostLayer.findMany({ where: { ...unmarked, stockMovementId: { in: abroad.map((m) => m.id) } }, select: LAYER }) : []
+  const layers = [...new Map([...ofAbroad, ...zero].filter((l) => moves.has(l.stockMovementId!)).map((l) => [l.id, l])).values()].sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime())
   if (!layers.length) return []
-  const rated = [...ship.values()].filter((s) => above0(s.exchangeRate)).map((s) => s.id)
+  const rated = deliveries.filter((s) => above0(s.exchangeRate)).map((s) => s.id)
   const [lineOf, newest, firstRates] = await Promise.all([
     linesOfMoves(layers.map((l) => l.stockMovementId!)),
     prisma.stockCostLayer.groupBy({ by: ['productId'], where: { productId: { in: [...new Set(layers.map((l) => l.productId))] } }, _max: { receivedAt: true } }),
@@ -136,7 +150,7 @@ export async function earlierGoods(orderId?: string): Promise<EarlierGoods[]> {
     if (!above0(was) && above0(is) && !ratedSince.has(row.entityId)) ratedSince.set(row.entityId, row.createdAt)
   }
   const last = new Map(newest.map((x) => [x.productId, x._max.receivedAt?.getTime()]))
-  const line = new Map((await prisma.inboundShipmentItem.findMany({ where: { id: { in: [...new Set(lineOf.values())] } }, select: { id: true, unitCostCents: true, purchaseOrderItem: { select: { freeOfCharge: true } } } })).map((i) => [i.id, i]))
+  const line = new Map((await prisma.inboundShipmentItem.findMany({ where: { id: { in: [...new Set(lineOf.values())] } }, select: { id: true, sku: true, unitCostCents: true, purchaseOrderItem: { select: { id: true, unitCostCents: true, freeOfCharge: true } } } })).map((i) => [i.id, i]))
   return layers.flatMap((l) => {
     const move = moves.get(l.stockMovementId!)!
     const s = ship.get(move.referenceId!)!
@@ -146,19 +160,27 @@ export async function earlierGoods(orderId?: string): Promise<EarlierGoods[]> {
     // A dollar delivery of a line whose price is in euro needs no rate: its cost is right.
     const inOwn = own !== 'EUR' && (item.unitCostCents != null || upper(s.purchaseOrder?.currencyCode) === own)
     const noRateYet = !above0(s.exchangeRate) || l.receivedAt < (ratedSince.get(s.id) ?? new Date(0))
-    if (!move.notes?.includes('Cost estimated: ') && !(inOwn && noRateYet)) return []
-    return [{ layerId: l.id, productId: l.productId, shipmentId: s.id, orderId: s.purchaseOrderId!, itemId: item.id, units: l.unitsReceived, left: l.unitsRemaining, cents: Math.round(Number(l.unitCost) * 100), cameAt: l.receivedAt, rated: above0(s.exchangeRate) != null }]
+    const withoutRate = !!move.notes?.includes('Cost estimated: ') || (inOwn && noRateYet)
+    // On a line of no order 0 is what a person typed in Inbound. A price that came since does not make the 0.00 right.
+    const atZero = Number(l.unitCost) === 0 && !!item.purchaseOrderItem
+    const withoutPrice = !!item.purchaseOrderItem && !above0(item.unitCostCents) && !above0(item.purchaseOrderItem.unitCostCents)
+    const why: CostUnsure | null = withoutPrice && (atZero || withoutRate) ? 'NO_PRICE' : withoutRate ? 'NO_RATE' : atZero ? 'NO_PRICE' : null
+    if (!why) return []
+    return [{ why, layerId: l.id, productId: l.productId, sku: item.sku, shipmentId: s.id, orderId: s.purchaseOrderId!, itemId: item.id, orderLineId: item.purchaseOrderItem?.id ?? null, units: l.unitsReceived, left: l.unitsRemaining, cents: Math.round(Number(l.unitCost) * 100), cameAt: l.receivedAt, rated: above0(s.exchangeRate) != null }]
   })
 }
-/** The same goods of one order, for its window: what a piece counts at now, and what it would cost with the rate of the day it came. null: no such goods. */
+/** The same goods of one order, for its window, one part for each reason: what a piece counts at now, and what it would cost (null: the rate of the day it came, or the price, is still missing). */
 export async function earlierCosts(orderId: string) {
-  const goods = await earlierGoods(orderId)
-  if (!goods.length) return null
-  const lines = new Map((await prisma.inboundShipmentItem.findMany({ where: { id: { in: [...new Set(goods.map((g) => g.itemId))] } }, select: { id: true, unitCostCents: true, purchaseOrderItemId: true } })).map((i) => [i.id, i]))
-  const next = await Promise.all(goods.map(async (g) => (await costOfLine(prisma, { id: g.shipmentId }, lines.get(g.itemId)!, g.cameAt)).unitCostCents ?? null))
-  const pieces = goods.reduce((n, g) => n + g.units, 0)
-  const mean = (cents: readonly number[]) => Math.round(cents.reduce((sum, c, i) => sum + c * goods[i].units, 0) / pieces)
-  return { pieces, left: goods.reduce((n, g) => n + g.left, 0), cameAt: goods[0].cameAt, rated: goods.every((g) => g.rated), nowCents: mean(goods.map((g) => g.cents)), newCents: next.every((c): c is number => c != null) ? mean(next) : null }
+  const all = await earlierGoods(orderId)
+  if (!all.length) return []
+  const lines = new Map((await prisma.inboundShipmentItem.findMany({ where: { id: { in: [...new Set(all.map((g) => g.itemId))] } }, select: { id: true, unitCostCents: true, purchaseOrderItemId: true } })).map((i) => [i.id, i]))
+  return Promise.all((['NO_RATE', 'NO_PRICE'] as const).filter((why) => all.some((g) => g.why === why)).map(async (why) => {
+    const goods = all.filter((g) => g.why === why)
+    const next = await Promise.all(goods.map(async (g) => (await costOfLine(prisma, { id: g.shipmentId }, lines.get(g.itemId)!, g.cameAt)).unitCostCents ?? null))
+    const pieces = goods.reduce((n, g) => n + g.units, 0)
+    const mean = (cents: readonly number[]) => Math.round(cents.reduce((sum, c, i) => sum + c * goods[i].units, 0) / pieces)
+    return { why, skus: [...new Set(goods.map((g) => g.sku))], pieces, left: goods.reduce((n, g) => n + g.left, 0), cameAt: goods[0].cameAt, rated: goods.every((g) => g.rated), nowCents: mean(goods.map((g) => g.cents)), newCents: next.every((c): c is number => c != null) ? mean(next) : null }
+  }))
 }
 
 /** Orders with pieces in Nexus whose cost is not sure (no rate or no price when they came in): how many pieces, and how many of them came in earlier, before a layer could say so. */
@@ -180,13 +202,13 @@ export interface Settled { layers: number; pieces: number; open: number }
  * Sets the layers right whose cost was not sure: a rate came (typed on the delivery, or stored for the day), or a price. Only
  * layers that say NO_RATE or NO_PRICE; one that says NO_COST belongs to Stock. A receipt that was undone whole leaves a layer of
  * 0 pieces: nothing to set right. Safe to call again and again.
- * `earlierOf`: an order whose earlier goods get their cost too. Only a person's press says it: no job, no save of something else.
+ * `earlierOf`: an order whose earlier goods (of one reason) get their cost too. Only a person's press says it: no job, no save of something else.
  */
-export async function settleLayerCosts(filter: { shipmentIds?: readonly string[]; earlierOf?: string } = {}, by: { actor?: string | null; source?: string } = {}): Promise<Settled> {
+export async function settleLayerCosts(filter: { shipmentIds?: readonly string[]; earlierOf?: { orderId: string; why: CostUnsure } } = {}, by: { actor?: string | null; source?: string } = {}): Promise<Settled> {
   const done: Settled = { layers: 0, pieces: 0, open: 0 }
   const theirs = filter.shipmentIds ? (await prisma.stockMovement.findMany({ where: { referenceType: 'InboundShipment', referenceId: { in: [...filter.shipmentIds] } }, select: { id: true } })).map((m) => m.id) : null
   const marked = await prisma.stockCostLayer.findMany({ where: { costUnsure: { in: ['NO_RATE', 'NO_PRICE'] }, unitsReceived: { gt: 0 }, stockMovementId: theirs ? { in: theirs } : { not: null } }, orderBy: { receivedAt: 'asc' }, take: 2000, select: { id: true, productId: true, stockMovementId: true } })
-  const earlier = filter.earlierOf ? await earlierGoods(filter.earlierOf) : []
+  const earlier = filter.earlierOf ? (await earlierGoods(filter.earlierOf.orderId)).filter((g) => g.why === filter.earlierOf!.why) : []
   if (!marked.length && !earlier.length) return done
   // The rate of the day they came, before a later one is written on the delivery.
   for (const g of earlier) await ensureDeliveryRate(g.shipmentId, g.cameAt)
@@ -210,7 +232,7 @@ export async function settleLayerCosts(filter: { shipmentIds?: readonly string[]
       const from = Math.round(Number(layer.unitCost) * 100)
       await tx.stockCostLayer.update({ where: { id: layer.id }, data: { unitCost: (cost.unitCostCents / 100).toFixed(4), costUnsure: null, notes: withSetLater(layer.notes) } })
       await recomputeWacInTx(tx, layer.productId)
-      await tx.auditLog.create({ data: { userId: by.actor ?? null, entityType: 'InboundShipment', entityId: shipmentId, action: 'cost-set', before: { sku: line.sku, unitCostCents: from }, after: { sku: line.sku, unitCostCents: cost.unitCostCents, units: layer.unitsReceived, unitsLeft: layer.unitsRemaining }, metadata: { source: by.source ?? 'rate-or-price-came', why: layer.costUnsure ?? 'EARLIER', layerId: layer.id } } })
+      await tx.auditLog.create({ data: { userId: by.actor ?? null, entityType: 'InboundShipment', entityId: shipmentId, action: 'cost-set', before: { sku: line.sku, unitCostCents: from }, after: { sku: line.sku, unitCostCents: cost.unitCostCents, units: layer.unitsReceived, unitsLeft: layer.unitsRemaining }, metadata: { source: by.source ?? 'rate-or-price-came', why: layer.costUnsure ?? `EARLIER_${filter.earlierOf?.why}`, layerId: layer.id } } })
       return layer.unitsReceived
     }, { maxWait: 10_000, timeout: 20_000 })
     if (set == null) done.open++; else { done.layers++; done.pieces += set }

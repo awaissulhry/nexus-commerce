@@ -7280,6 +7280,27 @@
       }
     ]
   },
+  "OrderNotTaken": {
+    "scalar": {},
+    "compound": {
+      "channel_channelOrderId": [
+        "channel",
+        "channelOrderId"
+      ]
+    },
+    "relations": [
+      {
+        "field": "connection",
+        "model": "ChannelConnection",
+        "from": [
+          "connectionId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "ShopifyOrderIngest": {
     "scalar": {
       "connectionId": "workspace_connectionId"

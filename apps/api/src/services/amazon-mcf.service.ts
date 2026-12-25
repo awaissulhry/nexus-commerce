@@ -8,10 +8,12 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * pattern S.2 introduced for FBM/Shopify, applied to AMAZON-EU-FBA.
  *
  *   createMCFShipment(orderId, items)
+ *     - takes the order under its lock: open, paid, no parcel of our own, and nobody asked Amazon before
+ *     - writes the MCFShipment row (SENDING) with the number it will give Amazon, BEFORE it asks
  *     - reserves stock at AMAZON-EU-FBA per item (S.2 reserveOpenOrder)
- *     - calls SP-API createFulfillmentOrder
- *     - persists MCFShipment row with the returned amazonFulfillmentOrderId
- *     - sets Order.fulfillmentMethod = 'MCF'
+ *     - calls SP-API createFulfillmentOrder; the row becomes NEW, Order.fulfillmentMethod = 'MCF'
+ *     - Amazon says no → the row and the holds go again; Amazon does not answer → they stay, and the next press (or the
+ *       status job) looks at Amazon first. The number stays the same, so one order is never sent twice.
  *
  *   syncMCFStatus(amazonFulfillmentOrderId)
  *     - calls SP-API getFulfillmentOrder
@@ -44,7 +46,11 @@ import {
 import { InsufficientStockError } from './stock-movement.service.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { shipToOf } from './orders/ship-to.js'
-import { NO_WAIT, waitRefusal } from './fulfillment/order-wait.js'
+import { NO_WAIT, WAIT_SELECT, waitRefusal } from './fulfillment/order-wait.js'
+import { MCF_NOT_SHIPPING_STATUSES } from './fulfillment/amazon-fulfilled-order.js'
+import { lockWhoShips } from './fulfillment/order-lock.js'
+import { GatewayRefusal } from './gateway/gateway.js'
+import { PAYMENT_SELECT, paymentOf, payOnDeliveryNames } from './orders/unpaid.js'
 import { ORDER_FLAG_SELECT, rowDisplay, type OrderFlags } from './fulfillment/row-display.js'
 import { amazonAccountIdFor, amazonMarketCode, amazonSkusInMarket, type AmazonSkuInMarket } from './listings/reported-sku.js'
 
@@ -113,8 +119,26 @@ export interface CreateMCFArgs {
   comment?: string
   /** Optional override of items (otherwise the order's OrderItems are used). */
   items?: Array<{ sku: string; quantity: number }>
+  /** The channel says that the order is not paid, and a person sends it all the same. */
+  notPaidOk?: boolean
 }
 
+/** Written down, and Amazon has not said yes or no: asked right now, or its answer got lost. Counts as "Amazon ships it". */
+export const MCF_SENDING = 'SENDING'
+/** Younger than this, the first press still waits for its answer. */
+const SENDING_NOW_MS = 2 * 60_000
+/** After this long Amazon would know of it. */
+const SENT_FOR_SURE_MS = 10 * 60_000
+/** Amazon did not take it, for sure: it said no, it had no room for the call, or the call never left Nexus. */
+function notTaken(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return isAmazonRefusal(err) || err instanceof GatewayRefusal || /^HTTP 429\b/.test(message) || /not configured/.test(message)
+}
+const notThere = (err: unknown): boolean => /^HTTP 404\b/.test(err instanceof Error ? err.message : String(err))
+/** An order that is over, in words. */
+const OVER: Record<string, string> = { CANCELLED: 'cancelled', REFUNDED: 'paid back', RETURNED: 'returned', SHIPPED: 'shipped already', DELIVERED: 'delivered already' }
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
 const FBA_LOCATION_CODE = 'AMAZON-EU-FBA'
 const DEFAULT_MARKETPLACE = 'APJ6JRA9NG5V4' // IT
 
@@ -144,21 +168,20 @@ export async function createMCFShipment(
     throw new Error('createMCFShipment: Amazon orders ship via FBA directly, not MCF')
   }
 
-  // Idempotency: a single Order has at most one active MCFShipment.
-  // Re-issuing for an order that already has a non-cancelled
-  // shipment is a no-op (return the existing row).
-  const existingActive = await prisma.mCFShipment.findFirst({
-    where: {
-      orderId,
-      status: { notIn: ['CANCELLED', 'INVALID', 'UNFULFILLABLE'] },
-    },
-  })
-  if (existingActive) {
+  // A single order has at most one active MCFShipment: asking again gives the one that stands.
+  const existingActive = await prisma.mCFShipment.findFirst({ where: { orderId, status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } } })
+  if (existingActive && existingActive.status !== MCF_SENDING) {
     logger.info('amazon-mcf: returning existing active shipment', { orderId, id: existingActive.id })
-    return {
-      id: existingActive.id,
-      amazonFulfillmentOrderId: existingActive.amazonFulfillmentOrderId,
-      status: existingActive.status,
+    return { id: existingActive.id, amazonFulfillmentOrderId: existingActive.amazonFulfillmentOrderId, status: existingActive.status }
+  }
+  if (existingActive) {
+    if (!existingActive.lastError && Date.now() - existingActive.requestedAt.getTime() < SENDING_NOW_MS) throw new Error('Amazon is asked for this order right now. Wait two minutes, then look again. Nothing was sent twice.')
+    // The answer to the first press got lost. Amazon knows if it has the order; only when it does not, it is asked again.
+    try {
+      const seen = await adapter.getFulfillmentOrder(existingActive.amazonFulfillmentOrderId)
+      return await amazonHasIt(existingActive, { status: seen.status, raw: seen.raw })
+    } catch (err) {
+      if (!notThere(err)) throw new Error('Amazon did not answer. Nobody knows yet if it has this order, so it was not sent again. Try again in some minutes.')
     }
   }
   // The buyer was asked, or somebody holds it: Amazon must not ship it meanwhile either. Before any hold on the stock.
@@ -207,6 +230,28 @@ export async function createMCFShipment(
     sellerSkuOf.set(p.id, amazon && amazon.ok === true ? amazon.sku : p.sku)
   }
 
+  // The ship-to (the Nexus override, else the channel address in any channel's spelling — orders/ship-to.ts).
+  // Missing fields throw before we burn an SP-API call; a country with no ISO-2 code is refused, never guessed.
+  const shipTo = shipToOf(order)
+  const destination = {
+    name: shipTo.name ?? '',
+    addressLine1: shipTo.line1 ?? '',
+    addressLine2: shipTo.line2 ?? undefined,
+    city: shipTo.city ?? '',
+    stateOrRegion: shipTo.state ?? undefined,
+    postalCode: shipTo.postalCode ?? '',
+    countryCode: shipTo.countryCode ?? '',
+    phone: shipTo.phone ?? undefined,
+    email: order.customerEmail || undefined,
+  }
+  if (!destination.addressLine1 || !destination.city || !destination.postalCode || !destination.countryCode) {
+    throw new Error('createMCFShipment: shipping address missing required fields (line1/city/postalCode/countryCode)')
+  }
+
+  const shippingSpeed = args.shippingSpeed ?? 'Standard'
+  const claimed = await claimForAmazon({ orderId, marketplaceId, displayableOrderId: order.channelOrderId, shippingSpeed, again: existingActive, notPaidOk: args.notPaidOk === true })
+  const sellerFulfillmentOrderId = claimed.amazonFulfillmentOrderId
+
   const reservations: string[] = []
   try {
     const lines = itemsToShip.map((it) => {
@@ -228,31 +273,8 @@ export async function createMCFShipment(
   } catch (err) {
     // Release whatever we managed to reserve before the failure — only those FBA holds (K1).
     await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'reservation failure')
+    await prisma.mCFShipment.deleteMany({ where: { id: claimed.id, status: MCF_SENDING } })
     throw err
-  }
-
-  // Generate idempotency key (operator-owned). Re-issued requests
-  // with the same key get the same shipment back from Amazon.
-  const sellerFulfillmentOrderId = `MCF-${orderId.slice(-12)}-${Date.now().toString(36)}`
-  const shippingSpeed = args.shippingSpeed ?? 'Standard'
-
-  // The ship-to (the Nexus override, else the channel address in any channel's spelling — orders/ship-to.ts).
-  // Missing fields throw before we burn an SP-API call; a country with no ISO-2 code is refused, never guessed.
-  const shipTo = shipToOf(order)
-  const destination = {
-    name: shipTo.name ?? '',
-    addressLine1: shipTo.line1 ?? '',
-    addressLine2: shipTo.line2 ?? undefined,
-    city: shipTo.city ?? '',
-    stateOrRegion: shipTo.state ?? undefined,
-    postalCode: shipTo.postalCode ?? '',
-    countryCode: shipTo.countryCode ?? '',
-    phone: shipTo.phone ?? undefined,
-    email: order.customerEmail || undefined,
-  }
-  if (!destination.addressLine1 || !destination.city || !destination.postalCode || !destination.countryCode) {
-    await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'invalid address')
-    throw new Error('createMCFShipment: shipping address missing required fields (line1/city/postalCode/countryCode)')
   }
 
   let amazonResponse: Awaited<ReturnType<MCFAdapter['createFulfillmentOrder']>>
@@ -272,34 +294,69 @@ export async function createMCFShipment(
       })),
     })
   } catch (err) {
-    await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'SP-API failure')
-    throw err
+    // A second try of a request whose first answer got lost: "no" can also mean "I have it already".
+    const seen = existingActive && notTaken(err) ? await adapter.getFulfillmentOrder(sellerFulfillmentOrderId).catch((why: unknown) => (notThere(why) ? null : 'NOBODY_KNOWS' as const)) : null
+    if (seen && seen !== 'NOBODY_KNOWS') return amazonHasIt(claimed, { status: seen.status, raw: seen.raw })
+    if (notTaken(err) && seen === null) {
+      await releaseOwnHolds(reservations, 'amazon-mcf:create-rollback', 'SP-API failure')
+      await prisma.mCFShipment.deleteMany({ where: { id: claimed.id, status: MCF_SENDING } })
+      throw err
+    }
+    // Amazon may have it. The row and the holds stay, so nobody ships it a second time, and the status job looks.
+    await prisma.mCFShipment.updateMany({ where: { id: claimed.id, status: MCF_SENDING }, data: { lastError: errorText(err).slice(0, 500) } })
+    logger.warn('amazon-mcf: no clear answer to a create', { orderId, mcfId: claimed.id, error: errorText(err) })
+    throw new Error('Amazon did not answer. It may have the order. Nexus looks at Amazon again by itself and never sends it twice: look at this order in some minutes.')
   }
+  return amazonHasIt(claimed, { status: 'NEW', raw: amazonResponse.raw, id: amazonResponse.amazonFulfillmentOrderId })
+}
 
-  const created = await prisma.mCFShipment.create({
-    data: {
-      orderId,
-      amazonFulfillmentOrderId: amazonResponse.amazonFulfillmentOrderId,
-      sellerFulfillmentOrderId,
-      status: 'NEW',
-      marketplaceId,
-      displayableOrderId: order.channelOrderId,
-      shippingSpeedCategory: shippingSpeed,
-      rawResponse: amazonResponse.raw as object,
-    },
-    select: { id: true, amazonFulfillmentOrderId: true, status: true },
+/**
+ * Writes down, under the order's lock, that Amazon is asked, and with which number. Refused when the order is over, waits, is not
+ * paid, has a parcel of our own, or another press was faster. The number counts the requests of this order (`MCF-<order>-1`): a
+ * second try of the same request has the same one, and Amazon takes a number once.
+ */
+async function claimForAmazon(input: { orderId: string; marketplaceId: string; displayableOrderId: string; shippingSpeed: string; again: { id: string; requestedAt: Date } | null; notPaidOk: boolean }) {
+  const { orderId } = input
+  const names = await payOnDeliveryNames()
+  return prisma.$transaction(async (tx) => {
+    await lockWhoShips(tx, orderId)
+    const order = await tx.order.findUnique({ where: { id: orderId }, select: { ...PAYMENT_SELECT, ...WAIT_SELECT } })
+    if (!order) throw new Error('This order does not exist any more.')
+    if (OVER[order.status]) throw new Error(`This order is ${OVER[order.status]}: Amazon does not send it.`)
+    const waits = waitRefusal(order)
+    if (waits) throw new Error(waits.body.error)
+    if (!input.notPaidOk && paymentOf(order, names) === 'NOT_PAID') throw new Error('This order is not paid yet: the channel says so. Nothing was sent.')
+    const own = await tx.shipment.findFirst({ where: { orderId, deletedAt: null, status: { not: 'CANCELLED' } }, select: { labelUrl: true, trackingNumber: true, sendcloudParcelId: true, labelAttemptId: true } })
+    if (own) {
+      throw new Error(own.labelUrl || own.trackingNumber || own.sendcloudParcelId || own.labelAttemptId
+        ? 'This order has a parcel of your own with a label. Send that one, or void its label first. Amazon was not asked.'
+        : 'This order has a parcel of your own. Take it away first (open the order, Parcels). Amazon was not asked.')
+    }
+    if (input.again) {
+      // The same request once more, with its own number: only one of two presses gets it.
+      const { count } = await tx.mCFShipment.updateMany({ where: { id: input.again.id, status: MCF_SENDING, requestedAt: input.again.requestedAt }, data: { requestedAt: new Date(), lastError: null } })
+      if (count === 0) throw new Error('Somebody else asked Amazon a moment ago. Look at the order again.')
+      return tx.mCFShipment.findUniqueOrThrow({ where: { id: input.again.id } })
+    }
+    const before = await tx.mCFShipment.findMany({ where: { orderId }, select: { status: true } })
+    if (before.some((row) => !(MCF_NOT_SHIPPING_STATUSES as readonly string[]).includes(row.status))) throw new Error('Somebody else asked Amazon a moment ago. Look at the order again.')
+    const number = `MCF-${orderId.slice(-12)}-${before.length + 1}`
+    return tx.mCFShipment.create({
+      data: { orderId, amazonFulfillmentOrderId: number, sellerFulfillmentOrderId: number, status: MCF_SENDING, marketplaceId: input.marketplaceId, displayableOrderId: input.displayableOrderId, shippingSpeedCategory: input.shippingSpeed },
+    })
   })
-  // Mark the source order as MCF-fulfilled. Amazon ships it now: a wait that began meanwhile means nothing any more.
-  await prisma.order.update({
-    where: { id: orderId },
-    data: { fulfillmentMethod: 'MCF', ...NO_WAIT },
-  })
+}
 
-  logger.info('amazon-mcf: shipment created', {
-    orderId, mcfId: created.id, fulfillmentOrderId: created.amazonFulfillmentOrderId,
-  })
-  await handOverFromWarehouse(orderId)
-  return created
+/** Amazon has the order: the row says so, the order is Amazon's, and our own shelf gives back what it kept. Safe to repeat. */
+async function amazonHasIt(row: { id: string; orderId: string; amazonFulfillmentOrderId: string }, seen: { status: string; raw: unknown; id?: string }): Promise<{ id: string; amazonFulfillmentOrderId: string; status: string }> {
+  // What Amazon says of a request that was lost comes with the next status read: here it is new.
+  const amazonFulfillmentOrderId = seen.id ?? row.amazonFulfillmentOrderId
+  await prisma.mCFShipment.updateMany({ where: { id: row.id, status: MCF_SENDING }, data: { status: 'NEW', amazonFulfillmentOrderId, rawResponse: seen.raw as object, lastError: null } })
+  // Amazon ships it now: a wait that began meanwhile means nothing any more.
+  await prisma.order.update({ where: { id: row.orderId }, data: { fulfillmentMethod: 'MCF', ...NO_WAIT } })
+  logger.info('amazon-mcf: shipment created', { orderId: row.orderId, mcfId: row.id, fulfillmentOrderId: amazonFulfillmentOrderId })
+  await handOverFromWarehouse(row.orderId)
+  return { id: row.id, amazonFulfillmentOrderId, status: 'NEW' }
 }
 
 /**
@@ -416,7 +473,15 @@ export async function syncMCFStatus(
   let result: Awaited<ReturnType<MCFAdapter['getFulfillmentOrder']>>
   try {
     result = await adapter.getFulfillmentOrder(amazonFulfillmentOrderId)
+    if (shipment.status === MCF_SENDING) await amazonHasIt(shipment, { status: result.status, raw: result.raw })
   } catch (err) {
+    // The request never reached Amazon: the order is ours again, as if nobody had pressed.
+    if (shipment.status === MCF_SENDING && notThere(err) && Date.now() - shipment.requestedAt.getTime() > SENT_FOR_SURE_MS) {
+      const { count } = await prisma.mCFShipment.deleteMany({ where: { id: shipment.id, status: MCF_SENDING, requestedAt: shipment.requestedAt } })
+      if (count > 0) await releaseOpenOrder({ orderId: shipment.orderId, actor: 'amazon-mcf:never-arrived', reason: 'Amazon never got the request', side: 'fba' })
+      logger.warn('amazon-mcf: a request never reached Amazon; the order is in the ship queue again', { orderId: shipment.orderId })
+      return { id: shipment.id, status: 'NOT_SENT', changed: true }
+    }
     await prisma.mCFShipment.update({
       where: { id: shipment.id },
       data: { lastSyncedAt: new Date(), lastError: err instanceof Error ? err.message : String(err) },
@@ -503,7 +568,6 @@ export function isAmazonRefusal(err: unknown): boolean {
   return /^HTTP 4(?!29)\d\d\b/.test(message)
 }
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 /**
  * Operator-initiated cancel. Posts to SP-API; on success releases

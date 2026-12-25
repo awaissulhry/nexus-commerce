@@ -126,6 +126,19 @@ function lineFor(rule: RuleFacts, order: OrderFacts, now: Date): { line: LineFac
 /** For the log: why this buyer gets no message, or why a ready one was taken away. */
 export const CANCEL_ASKED_WORDS = 'A cancel of this order is asked at the channel.'
 
+/**
+ * The order went on without the message: closed, left, a cancel is asked, the label is printed, or (after a delivery) a
+ * problem is open. Asked for the plan, before the draft is written, every two minutes while the draft waits for a yes, and
+ * at the press on Send.
+ */
+export function overOf(kind: RuleKind, order: Pick<OrderFacts, 'status' | 'left' | 'cancelOpen' | 'hasLabel' | 'problemOpen'>): { reason: NoReason; words: string } | null {
+  if (kind === 'AFTER_DELIVERY') return order.problemOpen ? { reason: 'PROBLEM_OPEN', words: 'A return or a problem is open for this order.' } : null
+  if (['CANCELLED', 'REFUNDED', 'RETURNED'].includes(order.status)) return { reason: 'CLOSED', words: 'The order was cancelled.' }
+  if (order.left) return { reason: 'HAS_LEFT', words: 'The parcel has left already.' }
+  if (order.cancelOpen) return { reason: 'CANCEL_OPEN', words: CANCEL_ASKED_WORDS }
+  return kind !== 'ORDER_RECEIVED' && order.hasLabel ? { reason: 'HAS_LABEL', words: 'The label is printed already.' } : null
+}
+
 export function decide(rule: RuleFacts, order: OrderFacts, now: Date): Decision {
   const no = (reason: NoReason, words: string): Decision => ({ kind: 'NO', reason, words })
   const channel = channelName(order.channel)
@@ -142,12 +155,8 @@ export function decide(rule: RuleFacts, order: OrderFacts, now: Date): Decision 
   if (order.amazonShips) return no('AMAZON_SHIPS', order.channel === 'AMAZON' ? 'Amazon ships this order: Amazon does not allow the question.' : 'Amazon ships this order: nobody can hold the parcel.')
   const forbidden = RULE_FORBIDS[rule.kind][order.channel as MessageChannel]
   if (forbidden) return no('CHANNEL_FORBIDS', forbidden)
-  if (!delivered) {
-    if (['CANCELLED', 'REFUNDED', 'RETURNED'].includes(order.status)) return no('CLOSED', 'The order was cancelled.')
-    if (order.left) return no('HAS_LEFT', 'The parcel has left already.')
-    if (order.cancelOpen) return no('CANCEL_OPEN', CANCEL_ASKED_WORDS)
-    if (rule.kind !== 'ORDER_RECEIVED' && order.hasLabel) return no('HAS_LABEL', 'The label is printed already.')
-  } else if (order.problemOpen) return no('PROBLEM_OPEN', 'A return or a problem is open for this order.')
+  const over = overOf(rule.kind, order)
+  if (over) return no(over.reason, over.words)
   if (order.wrote && !delivered) return no('WROTE_ALREADY', order.wrote === 'BUYER' ? 'The buyer wrote already: a person answers.' : 'Somebody wrote to this buyer already.')
   if (rule.waitHours !== null && order.putAside) return no('PUT_ASIDE', 'Somebody put this order aside.')
   if (order.optedOut) return no('OPTED_OUT', 'This buyer does not want messages. It ships as ordered.')

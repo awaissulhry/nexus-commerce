@@ -10,7 +10,7 @@ import {
   scopeKey,
   scopeLabel,
   scopeOptions,
-  scopeWords,
+  scopeWords, insightsTitle
 } from './insightsScope'
 
 describe('the Insights scope in the address', () => {
@@ -80,5 +80,12 @@ describe('the channel-and-market picker', () => {
     expect(amazonTopicsInScope({ channel: 'AMAZON', market: 'ES' })).toBe(true)
     expect(amazonTopicsInScope({ channel: 'AMAZON', market: 'NL' })).toBe(false)
     expect(amazonTopicsInScope({ channel: 'EBAY', market: null })).toBe(false)
+  })
+})
+
+describe('the title of an Insights page', () => {
+  it('is the name of the page, not "Insights" five times', () => {
+    expect(['themes', 'products', 'alerts', 'fixes', 'brief'].map((page) => insightsTitle(`/w/b1/marketing/reviews/insights/${page}`))).toEqual(['Themes', 'Products', 'Alerts', 'Fixes', 'Brief'])
+    expect(insightsTitle('/marketing/reviews')).toBe('Insights')
   })
 })

@@ -40,6 +40,7 @@ import Link from '@/lib/workspaces/Link'
 import { Search, Sun, Moon, Monitor, Sparkles } from 'lucide-react'
 import { usePathname } from '@/lib/workspaces/navigation'
 import { ASK_AI_MARK, OPEN_COPILOT_EVENT, copilotOnPage } from '@/components/copilotPages'
+import { isAppleKeyboard } from '@/lib/apple-keyboard'
 import { useTheme } from '@/lib/theme/use-theme'
 import NotificationsBell from '@/components/NotificationsBell'
 import { ToolbarButton, SearchTrigger } from '@/design-system/components'
@@ -56,7 +57,7 @@ export function AppTopBar() {
   // the server then swapping to "Ctrl K" on the client is a hydration mismatch.
   const [isMac, setIsMac] = useState(true)
   useEffect(() => {
-    setIsMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent))
+    setIsMac(isAppleKeyboard())
   }, [])
 
   /*

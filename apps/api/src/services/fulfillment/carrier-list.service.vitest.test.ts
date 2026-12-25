@@ -4,7 +4,11 @@
  * Invented keys only.
  */
 import { Prisma } from '@prisma/client'
-import { describe, expect, it, vi } from 'vitest'
+import { aroundEach, describe, expect, it, vi } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+// Every real caller runs inside a business (the workspace hook of a request, or the clock of the jobs).
+aroundEach((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const findFirst = vi.fn()
 const lastMessage = vi.fn(async (..._args: unknown[]): Promise<unknown> => null)

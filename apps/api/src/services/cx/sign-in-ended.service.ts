@@ -14,6 +14,7 @@
  * Shops only (Amazon, eBay, Shopify, Etsy). The ads accounts (AMAZON_ADS, GOOGLE, META) use the same connection code and
  * keep exactly the alerts they had: nothing here reads or writes them.
  */
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
@@ -80,10 +81,13 @@ export async function syncSignInNotice(connectionId: string): Promise<NoticeOutc
     meta: { connectionId: account.id, channel: account.channelType, endedAt: ending.at.toISOString() },
   }
   const { created } = await raiseChannelAlertInTx(prisma, alert, { occurrenceId: ending.id, actorUserId: null, workspaceId: account.workspaceId })
-  if (created === 0) return 'open'
+  if (created === 0) {
+    await mailAgain(account, alert, ending)
+    return 'open'
+  }
   // The older notice of the same ending says the same thing: one row, not two.
   await prisma.notification.updateMany({ where: { type: REVOKED_KIND, entityId: account.id, readAt: null }, data: { readAt: new Date() } })
-  await mailOwnersAndAdmins(account, alert, ending)
+  await keepOpenMails(account, ending, (await mailOwnersAndAdmins(account, alert, ending)).refused, 1)
   return 'raised'
 }
 
@@ -124,18 +128,38 @@ async function peopleWhoCanRepair(workspaceId: string): Promise<Array<{ id: stri
 
 const html = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-/** One e-mail per ending. When e-mail is off it is said in the log as off, never counted as sent. */
-async function mailOwnersAndAdmins(account: Account, alert: { title: string; body: string; href: string }, ending: Ending): Promise<'sent' | 'off' | 'failed' | 'nobody'> {
-  const people = await peopleWhoCanRepair(account.workspaceId)
+/** The mail service can say no for a moment. The sweep (every 15 minutes) tries the people it refused again, for a day at most. */
+const MAIL_TRIES = 96
+interface OpenMails { ending: string; people: string[]; tries: number }
+const noticeOf = (account: Account) => prisma.notification.findFirst({ where: { type: SIGN_IN_ENDED_KIND, entityType: 'ChannelConnection', entityId: account.id }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: { id: true, meta: true } })
+/** Who did not get the mail yet stands on the notice of this ending: with it, it goes when the sign-in works again. */
+async function keepOpenMails(account: Account, ending: Ending, people: string[], tries: number): Promise<void> {
+  const notice = await noticeOf(account)
+  if (!notice) return
+  const { openMails: before, ...meta } = (notice.meta ?? {}) as { openMails?: OpenMails }
+  if (people.length === 0 && !before) return
+  await prisma.notification.update({ where: { id: notice.id }, data: { meta: { ...meta, ...(people.length ? { openMails: { ending: ending.id, people, tries } } : {}) } as Prisma.InputJsonValue } })
+}
+async function mailAgain(account: Account, alert: { title: string; body: string; href: string }, ending: Ending): Promise<void> {
+  const open = (((await noticeOf(account))?.meta ?? {}) as { openMails?: OpenMails }).openMails
+  if (!open || open.ending !== ending.id || open.tries >= MAIL_TRIES) return
+  const { refused } = await mailOwnersAndAdmins(account, alert, ending, new Set(open.people))
+  await keepOpenMails(account, ending, refused, open.tries + 1)
+}
+
+/** One e-mail per ending and person. When e-mail is off it is said in the log as off, never counted as sent. `refused` = who did not get it. */
+async function mailOwnersAndAdmins(account: Account, alert: { title: string; body: string; href: string }, ending: Ending, only?: ReadonlySet<string>): Promise<{ answer: 'sent' | 'off' | 'failed' | 'nobody'; refused: string[] }> {
+  const people = (await peopleWhoCanRepair(account.workspaceId)).filter((p) => !only || only.has(p.id))
   // The server's own alert address (NEXUS_CONNECTION_ALERT_EMAIL) already got this ending from `alertService`.
   const already = process.env.NEXUS_CONNECTION_ALERT_EMAIL?.trim().toLowerCase()
   // Settings › My account: somebody who does not want this mail still has the bell and the red bar.
   const off = await mailIsOffFor(people.map((p) => p.id), SIGN_IN_ENDED_ALERT)
   const to = [...new Set(people.filter((p) => !off.has(p.id)).map((p) => p.email.trim()).filter((email) => email && email.toLowerCase() !== already))]
-  if (to.length === 0) return 'nobody'
+  if (to.length === 0) return { answer: 'nobody', refused: [] }
   const web = process.env.NEXUS_WEB_URL?.replace(/\/$/, '')
   const link = web ? `${web}/w/${account.workspaceId}${alert.href}` : null
   let answer: 'sent' | 'off' | 'failed' = 'sent'
+  const refused: string[] = []
   // One message each: nobody sees another person's address.
   for (const email of to) {
     const result = await sendEmail({
@@ -144,10 +168,10 @@ async function mailOwnersAndAdmins(account: Account, alert: { title: string; bod
       html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a"><h1 style="font-size:18px;margin:0 0 16px">${html(alert.title)}</h1><p>${html(alert.body)}</p>${link ? `<p style="margin:20px 0"><a href="${html(link)}">Sign in again</a></p>` : '<p>Open Settings, then Connections, and sign in again.</p>'}</div>`,
     })
     if (result.dryRun) answer = 'off'
-    else if (!result.ok) { answer = 'failed'; logger.warn('[sign-in-ended] an e-mail was refused', { connectionId: account.id, error: result.error }) }
+    else if (!result.ok) { answer = 'failed'; refused.push(...people.filter((p) => p.email.trim() === email).map((p) => p.id)); logger.warn('[sign-in-ended] an e-mail was refused', { connectionId: account.id, error: result.error }) }
   }
   logger.info('[sign-in-ended] e-mail', { connectionId: account.id, ending: ending.id, answer, recipients: to.length })
-  return answer
+  return { answer, refused }
 }
 
 export interface EndedSignIn {

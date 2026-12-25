@@ -9,13 +9,13 @@ import { send } from '../../channels/_lib/api'
 import { momentWords } from '../../channels/_lib/words'
 import { changePassword } from '../profile/actions'
 import { settingsStyles as s } from '../_shell/SettingsShell'
-import { deviceOf, outcomeOf, placeOf } from './deviceWords'
+import { deviceOf, outcomeOf, PASSWORD_MIN, placeOf } from './deviceWords'
 import c from './account.module.css'
 
 export function PasswordWindow({ open, hasPassword, onClose, onDone }: { open: boolean; hasPassword: boolean; onClose: () => void; onDone: () => void }) {
   const [v, setV] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' }), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false)
   useEffect(() => { if (open) { setV({ currentPassword: '', newPassword: '', confirmPassword: '' }); setError(null) } }, [open])
-  const held = busy ? 'Saving…' : hasPassword && !v.currentPassword ? 'Type the old password first' : v.newPassword.length < 8 ? 'The new password needs 8 letters or more' : v.newPassword !== v.confirmPassword ? 'Type the new password two times the same' : null
+  const held = busy ? 'Saving…' : hasPassword && !v.currentPassword ? 'Type the old password first' : v.newPassword.length < PASSWORD_MIN ? `The new password needs ${PASSWORD_MIN} letters or more` : v.newPassword !== v.confirmPassword ? 'Type the new password two times the same' : null
   const save = async () => {
     if (held) return
     setBusy(true); setError(null)
@@ -28,7 +28,7 @@ export function PasswordWindow({ open, hasPassword, onClose, onDone }: { open: b
       <div className={c.stack}>
         {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
         {hasPassword && box('currentPassword', 'Old password', 'current-password')}
-        {box('newPassword', 'New password', 'new-password', '8 letters or more. A sentence is good.')}
+        {box('newPassword', 'New password', 'new-password', `${PASSWORD_MIN} letters or more. A sentence is good.`)}
         {box('confirmPassword', 'New password again', 'new-password')}
       </div>
     </Modal>

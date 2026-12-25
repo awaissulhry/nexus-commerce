@@ -2,13 +2,14 @@
  * Messages — the open chat: names, the lines between days, which message comes where, and what the page may still do with a
  * message. Pure.
  */
-import type { MessageView, ThreadDetail, ThreadHead } from '@nexus/shared/messages'
+import { NAME_DELETED, type MessageView, type ThreadDetail, type ThreadHead } from '@nexus/shared/messages'
 import { dayLine } from './timeWords'
 
+const NO_NAME: readonly string[] = ['Buyer', 'Amazon customer', NAME_DELETED]
 /** "Marco" of "Marco F."; a shop name like "curva_veloce" stays whole; null = Nexus knows no name. */
 export function firstName(buyer: string): string | null {
   const name = buyer.trim()
-  if (!name || name === 'Buyer' || name === 'Amazon customer') return null
+  if (!name || NO_NAME.includes(name)) return null
   const first = /^(\p{Lu}[\p{L}'’-]+)(?:\s|$)/u.exec(name)
   return first ? first[1] : null
 }
@@ -16,7 +17,7 @@ export function firstName(buyer: string): string | null {
 export function calledAs(buyer: string): string {
   const first = firstName(buyer)
   if (first) return first
-  return !buyer.trim() || buyer === 'Buyer' || buyer === 'Amazon customer' ? 'the buyer' : buyer
+  return !buyer.trim() || NO_NAME.includes(buyer.trim()) ? 'the buyer' : buyer
 }
 /** The same at the start of a sentence: "The buyer"; a shop name keeps its own small letters. */
 export const calledFirst = (buyer: string): string => { const name = calledAs(buyer); return name === 'the buyer' ? 'The buyer' : name }
@@ -59,7 +60,7 @@ export function chatNotice(detail: Pick<ThreadDetail, 'thread' | 'composer'>, no
   if (thread.deleted) return { tone: 'warning', title: 'This chat is deleted.', words: 'It stays in All › Deleted until somebody deletes it for good.', action: 'restore' }
   if (thread.kind === 'SPAM') return { tone: 'danger', title: 'Nexus does not trust this mail.', words: 'It looks like the channel, but it does not come from there. Open no link of it.', action: null }
   if (thread.kind === 'SYSTEM') return { tone: 'info', title: 'This comes from the channel itself, not from a buyer.', words: 'Nobody waits for an answer.', action: null }
-  if (thread.purgedAt) return { tone: 'info', title: 'Name and address of this buyer are deleted.', words: 'Amazon asks for that 30 days after the delivery. The words of the chat stay.', action: null }
+  if (thread.purgedAt) return { tone: 'info', title: composer.heldCode === 'PURGED' ? 'Name and address of this buyer are deleted.' : 'The name of this buyer is deleted.', words: `Amazon asks for that 30 days after the delivery. The words of the chat stay.${composer.heldCode ? '' : ' You can still answer: Amazon brings it to the buyer.'}`, action: null }
   if (thread.snoozedUntil && new Date(thread.snoozedUntil) > now) return { tone: 'info', title: `Snoozed: this chat comes back ${until(thread.snoozedUntil)}.`, words: 'When the buyer writes, it comes back at once.', action: 'wake' }
   if (composer.draft?.by === 'RULE') return { tone: 'info', title: 'This automatic message waits for your yes.', words: composer.held ? 'Change it below, or copy it. It cannot go out from here yet.' : 'Change it below, or press Send.', action: null }
   if (composer.route === 'ETSY') return { tone: 'warning', title: 'Etsy lets nobody answer from outside.', words: 'Write here, then press “Copy and open Etsy” and paste it there.', action: null }

@@ -4,6 +4,7 @@
  * `from` is the first moment of the first day, `to` the first moment after the last day. "1 May to 31 May" holds all of
  * 31 May. Days are added on the calendar, so the two days of the year with 23 and 25 hours move nothing.
  */
+import { businessClock, type BusinessClock } from '@nexus/shared/business-profile'
 import prisma from '../../db.js'
 import { WorkspaceCache } from '../../lib/workspace-cache.js'
 import { zonedMidnight } from '../dashboard/zoned-time.js'
@@ -23,35 +24,29 @@ export interface Period extends Range {
   compare: (Range & { key: CompareKey }) | null
 }
 
-const FALLBACK_ZONE = 'Europe/Rome'
-
-export interface BusinessPlace { timeZone: string; country: string }
+export type BusinessPlace = Pick<BusinessClock, 'timeZone' | 'country'>
 
 const places = new WorkspaceCache<'place', { at: number; place: BusinessPlace }>(1)
 
 /**
- * The time zone and the home country of the business. A settings row that still holds the two values it was born with
- * (US, New York) was never filled in: it says nothing, and the day stays the Italian one as before.
+ * The time zone and the home country of the business, by the one rule for both (`businessClock`): the time zone that a person
+ * chose, else the time of the country, else the Italian one. Nobody reads `AccountSettings.timezone` past this.
  */
 export async function businessPlace(): Promise<BusinessPlace> {
   const held = places.get('place')
   if (held && Date.now() - held.at < 60_000) return held.place
-  const row = await prisma.accountSettings.findFirst({ select: { timezone: true, country: true } })
+  const row = await prisma.accountSettings.findFirst({ select: { timezone: true, country: true, timezoneSince: true } })
   const place = placeOf(row)
   places.set('place', { at: Date.now(), place })
   return place
 }
 
-export function placeOf(row: { timezone: string; country: string } | null): BusinessPlace {
-  const untouched = !row || (row.timezone === 'America/New_York' && row.country === 'US')
-  if (untouched) return { timeZone: FALLBACK_ZONE, country: 'IT' }
-  const country = row.country.trim().toUpperCase()
-  return { timeZone: isZone(row.timezone) ? row.timezone : FALLBACK_ZONE, country: /^[A-Z]{2}$/.test(country) ? (country === 'GB' ? 'UK' : country) : 'IT' }
+export function placeOf(row: { timezone: string; country: string; timezoneSince?: Date | null } | null): BusinessPlace {
+  const { timeZone, country } = businessClock(row && { ...row, since: row.timezoneSince })
+  return { timeZone, country }
 }
-
-function isZone(zone: string): boolean {
-  try { new Intl.DateTimeFormat('en-CA', { timeZone: zone }); return !!zone } catch { return false }
-}
+/** After a save in Settings, Company: this server takes the new place at once, the others within a minute. */
+export const forgetPlace = () => { places.clear() }
 
 const clocks = new Map<string, Intl.DateTimeFormat>()
 /** The day (YYYY-MM-DD) and the hour (0 to 23) of a moment in a time zone. */

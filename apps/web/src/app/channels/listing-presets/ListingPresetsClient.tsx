@@ -88,7 +88,7 @@ export default function ListingPresetsClient({ initialRows = [], channel = '', m
       Presets store destination choices, SKU strategy and variation-theme defaults. They do not copy product facts, prices, stock or selected variants, and do not create a standing rule for future products.
     </Banner>
     {notice && <Banner tone="success" onDismiss={() => setNotice('')}>{notice}</Banner>}
-    {error && !selected && <Banner tone="danger" action={<Button onClick={() => setRevision(n => n + 1)}>Retry</Button>}>{error}</Banner>}
+    {error && !selected && <Banner tone="danger" action={<Button onClick={() => setRevision(n => n + 1)}>Try again</Button>}>{error}</Banner>}
     <div style={{ display: 'flex', gap: 'var(--nds-space-12)', flexWrap: 'wrap', alignItems: 'end' }}>
       <Field label="Search presets"><Input value={search} onChange={e => { setSearch(e.target.value); setPage(0) }} /></Field>
       <Field label="Created by"><Listbox width="auto" value={builtIn} onChange={value => { setBuiltIn(value); setPage(0) }} options={[

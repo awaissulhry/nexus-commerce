@@ -24,6 +24,7 @@ import { assertPriced, shownPrice, shownTotal } from './line-price.js'
 import { groupLines } from './order-lines.js'
 import { countryWords, placeOf } from './order-place.js'
 import { languageOf, noteForSupplier, pdfLanguage } from './order-words.js'
+import { assertDayAhead } from './wish-day.js'
 import { approveAndSend, linkHash, mailOrder, orderLink, type SendResult } from './send-order.js'
 
 type Tx = Prisma.TransactionClient
@@ -277,6 +278,7 @@ export async function approveByLink(token: string): Promise<{ ok: true; approved
   const po = await prisma.$transaction(async (tx) => {
     const po = await lockForApprover(tx, token)
     assertPriced(po.poNumber, po.items)
+    assertDayAhead(po.poNumber, po.expectedDeliveryDate, at)
     await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: 'APPROVED', approvedAt: at, approvedByUserId: 'approver-email', cancelledReason: null, version: { increment: 1 } } })
     return po
   })

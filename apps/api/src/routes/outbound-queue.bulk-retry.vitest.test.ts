@@ -77,17 +77,21 @@ describe('🔴 the bulk retry follows the screen', () => {
     expect(await statusOf(fresh)).toBe('PENDING')
   })
 
+  // 25 December 2026 — a newer price that a person cancelled counts too: Nexus holds that price, and the older one would go over it.
   it('an old price with a newer one for the same listing stays behind, whatever became of the newer one; another field or listing does not count', async () => {
     const overtaken = await add({ payload: { price: 10 } }, 3)
     await add({ payload: { price: 12 }, syncStatus: 'SUCCESS' }, 1)
     const otherField = await add({ syncType: 'QUANTITY_UPDATE', payload: { quantity: 2 } }, 3)
     const otherListing = await add({ channelListingId: listings[1] }, 3)
-    const cancelledLater = await add({ channelListingId: listings[2] }, 3)
+    const cancelledPrice = await add({ channelListingId: listings[2] }, 3)
     await add({ channelListingId: listings[2], syncStatus: 'CANCELLED' }, 1)
+    // The price door took this newer row away for another price, and that other price is not here: it says nothing.
+    const cancelledByDoor = await add({ channelListingId: listings[3] }, 3)
+    await add({ channelListingId: listings[3], syncStatus: 'CANCELLED', errorMessage: 'Replaced by a newer price change for this listing' }, 1)
     const { body } = await post({ filter: { tab: 'active' } })
-    expect(body).toMatchObject({ count: 3, leftOut: { newer: 1 } })
-    expect(await statusOf(overtaken)).toBe('FAILED')
-    for (const id of [otherField, otherListing, cancelledLater]) expect(await statusOf(id)).toBe('PENDING')
+    expect(body).toMatchObject({ count: 3, leftOut: { newer: 2 } })
+    for (const id of [overtaken, cancelledPrice]) expect(await statusOf(id)).toBe('FAILED')
+    for (const id of [otherField, otherListing, cancelledByDoor]) expect(await statusOf(id)).toBe('PENDING')
   })
 
   it('two failed prices of one listing: only the newest goes', async () => {

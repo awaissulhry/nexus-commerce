@@ -144,7 +144,7 @@ export default function FamiliesClient({ initial, initialError }: Props) {
       )}
 
       <div className="flex items-center justify-between">
-        <div className="text-sm text-slate-500 dark:text-slate-400">
+        <div className="text-sm text-tertiary">
           {t(
             families.length === 1
               ? 'pim.families.count.one'
@@ -163,26 +163,26 @@ export default function FamiliesClient({ initial, initialError }: Props) {
       </div>
 
       {sorted.length === 0 ? (
-        <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-lg p-12 text-center">
-          <Folder className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-          <div className="text-md text-slate-700 dark:text-slate-300">
+        <div className="border border-dashed border-default rounded-lg p-12 text-center">
+          <Folder className="w-8 h-8 mx-auto text-tertiary mb-2" />
+          <div className="text-md text-secondary">
             {t('pim.families.empty.title')}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          <div className="text-sm text-tertiary mt-1 max-w-md mx-auto">
             {t('pim.families.empty.body')}
           </div>
         </div>
       ) : (
-        <div className="border border-default dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="border border-default rounded-lg overflow-hidden">
           <table className="w-full text-base">
-            <thead className="bg-slate-50 dark:bg-slate-900 border-b border-default dark:border-slate-800">
+            <thead className="bg-sunken border-b border-default">
               <tr className="text-left">
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.families.col.code')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.families.col.label')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.families.col.parent')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.families.col.attrs')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.families.col.products')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.families.col.children')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.families.col.code')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.families.col.label')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.families.col.parent')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.families.col.attrs')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.families.col.products')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.families.col.children')}</th>
                 <th className="px-3 py-2 w-8" aria-label="Actions" />
               </tr>
             </thead>
@@ -194,43 +194,43 @@ export default function FamiliesClient({ initial, initialError }: Props) {
                 return (
                   <tr
                     key={f.id}
-                    className="border-t border-subtle dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
+                    className="border-t border-subtle hover:bg-sunken"
                   >
-                    <td className="px-3 py-2 font-mono text-sm text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 font-mono text-sm text-secondary">
                       <Link
                         href={`/settings/pim/families/${f.id}`}
-                        className="hover:underline inline-flex items-center gap-1"
+                        className="phone-tap hover:underline inline-flex items-center gap-1"
                       >
                         {f.code}
                         <ChevronRight className="w-3 h-3 text-tertiary" />
                       </Link>
                     </td>
-                    <td className="px-3 py-2 text-slate-900 dark:text-slate-100">
+                    <td className="px-3 py-2 text-primary">
                       {f.label}
                       {f.description && (
-                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-md">
+                        <div className="text-xs text-tertiary truncate max-w-md">
                           {f.description}
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-slate-600 dark:text-slate-400">
+                    <td className="px-3 py-2 text-secondary">
                       {parent ? (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs bg-slate-100 dark:bg-slate-800 rounded text-slate-700 dark:text-slate-300">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs bg-sunken rounded text-secondary">
                           {parent.label}
                         </span>
                       ) : (
-                        <span className="text-tertiary dark:text-slate-500 italic text-sm">
+                        <span className="text-tertiary italic text-sm">
                           {t('pim.families.parent.root')}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 text-right tabular-nums text-secondary">
                       {f._count?.familyAttributes ?? 0}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 text-right tabular-nums text-secondary">
                       {f._count?.products ?? 0}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 text-right tabular-nums text-secondary">
                       {f._count?.childFamilies ?? 0}
                     </td>
                     <td className="px-1 py-2">
@@ -329,7 +329,7 @@ function CreateFamilyModal({
         <div className="space-y-1">
           <label
             htmlFor="family-code"
-            className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block"
+            className="text-sm uppercase tracking-wider font-semibold text-tertiary block"
           >
             Code <span className="text-rose-500">*</span>
           </label>
@@ -340,7 +340,7 @@ function CreateFamilyModal({
             onChange={(e) => setCode(e.target.value.toLowerCase())}
             placeholder="motorcycle_jacket"
             autoFocus
-            className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default dark:border-slate-800' : 'border-rose-300 dark:border-rose-700'} dark:bg-slate-900 dark:text-slate-100`}
+            className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
           />
           {!codeValid && (
             <p className="text-sm text-rose-600 dark:text-rose-400">
@@ -348,7 +348,7 @@ function CreateFamilyModal({
               letters / digits / underscores).
             </p>
           )}
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-tertiary">
             Stable identifier referenced by FamilyAttribute and product
             values. Cannot be changed after creation.
           </p>
@@ -356,7 +356,7 @@ function CreateFamilyModal({
         <div className="space-y-1">
           <label
             htmlFor="family-label"
-            className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block"
+            className="text-sm uppercase tracking-wider font-semibold text-tertiary block"
           >
             Label <span className="text-rose-500">*</span>
           </label>
@@ -366,13 +366,13 @@ function CreateFamilyModal({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Motorcycle Jacket"
-            className="w-full h-9 px-2 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+            className="w-full h-9 px-2 text-base border border-default rounded bg-card text-primary"
           />
         </div>
         <div className="space-y-1">
           <label
             htmlFor="family-desc"
-            className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block"
+            className="text-sm uppercase tracking-wider font-semibold text-tertiary block"
           >
             Description
           </label>
@@ -382,11 +382,11 @@ function CreateFamilyModal({
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             placeholder="Optional short description for the operator UI."
-            className="w-full px-2 py-1.5 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+            className="w-full px-2 py-1.5 text-base border border-default rounded bg-card text-primary"
           />
         </div>
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Parent family
           </label>
           <Listbox
@@ -402,7 +402,7 @@ function CreateFamilyModal({
             ariaLabel="Parent family"
             className="w-full"
           />
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-tertiary">
             Children inherit ALL parent attributes (Akeneo-strict
             additive). Children can ADD more but never remove or
             downgrade parent's required-vs-optional / channels.

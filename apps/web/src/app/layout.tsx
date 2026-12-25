@@ -76,7 +76,6 @@ const mono = localFont({
 import { AppNavRail } from "@/app/_shared/AppNavRail";
 import AppShell from "@/components/layout/AppShell";
 import CommandPalette from "@/components/CommandPalette";
-import CommandMatrixPanel from "@/components/CommandMatrixPanel";
 import { GlobalDlqBanner } from "@/components/dashboard/GlobalDlqBanner";
 import { GlobalAccountHealthBanner } from "@/components/dashboard/GlobalAccountHealthBanner";
 import { CompetitiveAlertWatcher } from "@/components/dashboard/CompetitiveAlertWatcher";
@@ -155,7 +154,6 @@ export default async function RootLayout({
                       CommandPalette stays: it is a keyboard surface with no resting UI, and
                       the bar's search field triggers it by event. */}
                   <CommandPalette />
-                  <CommandMatrixPanel />
                   {/* RT.13 — Buy Box loss alert listener (no visual UI). */}
                   <CompetitiveAlertWatcher />
                 </>

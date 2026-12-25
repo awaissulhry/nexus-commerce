@@ -147,7 +147,7 @@ describe('08 S2 — protected locations (F7) and the one-transaction transfer (F
     const event = (productId: string, sku: string, channel: string, locationId: string, drift: number) => inside(async () => (await database.client.channelStockEvent.create({
       data: {
         channel, channelEventId: `TEST-EVT-${randomUUID()}`, productId, sku, locationId,
-        channelReportedQty: 0, localQtyAtObservation: 0, drift, status: 'REVIEW_NEEDED',
+        channelReportedQty: 10 + drift, localQtyAtObservation: 10, drift, status: 'REVIEW_NEEDED',
       },
     })).id)
     const statusOf = (id: string) => inside(async () => (await database.client.channelStockEvent.findUnique({ where: { id } }))?.status)

@@ -58,7 +58,7 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.slow { color: var(--nds-danger); font-weight: 600; }
+.slow { color: var(--nds-danger-strong); font-weight: 600; }
 
 /* ── Grid cells ── */
 .numberCell {
@@ -277,7 +277,7 @@
 }
 
 .problem {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
   font-size: var(--nds-font-size-xs);
 }
 

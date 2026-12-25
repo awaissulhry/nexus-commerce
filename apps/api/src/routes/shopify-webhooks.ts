@@ -38,6 +38,7 @@ import { resolveByShopifyId } from "../services/shopify-locations.service.js";
 // (CS.2 — drift threshold + auto-apply / review-needed gating).
 import { logger } from "../utils/logger.js";
 import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
+import { tellUnknownWord } from "../services/channel-word.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
 import { lineBySku, linesNow, shopLineChanges, swappedLines, writeReadLine } from "../services/orders/change-size/changes.js";
@@ -259,12 +260,21 @@ export async function handleInventoryUpdate(payload: ShopifyWebhookPayload): Pro
 // S.2.5 — map Shopify financial/fulfillment state to our OrderStatus enum.
 // Re-review (2026-09-26): a partly fulfilled order is PARTIALLY_SHIPPED (was PROCESSING), as the
 // fulfilment webhook sets it: its fulfilled units are taken, the rest stays held.
-function mapShopifyOrderStatus(financial?: string, fulfillment?: string | null): 'PENDING' | 'PROCESSING' | 'PARTIALLY_SHIPPED' | 'SHIPPED' | 'CANCELLED' | 'DELIVERED' {
+// 2026-12-25: money given back for a part (`partially_refunded`) is a paid order that still has to go; it was PENDING, "not paid".
+// null = a word that Nexus does not know: an order that is here keeps its state (services/channel-word.ts).
+type ShopifyOrderState = 'PENDING' | 'PROCESSING' | 'PARTIALLY_SHIPPED' | 'SHIPPED' | 'CANCELLED' | 'DELIVERED';
+function mapShopifyOrderStatus(financial?: string | null, fulfillment?: string | null): ShopifyOrderState | null {
   if (financial === 'voided' || financial === 'refunded') return 'CANCELLED';
   if (fulfillment === 'fulfilled') return 'SHIPPED';
   if (fulfillment === 'partial') return 'PARTIALLY_SHIPPED';
-  if (financial === 'paid' || financial === 'authorized') return 'PROCESSING';
-  return 'PENDING';
+  if (fulfillment && !['unfulfilled', 'restocked'].includes(fulfillment)) return null;
+  if (financial === 'paid' || financial === 'authorized' || financial === 'partially_refunded') return 'PROCESSING';
+  return !financial || ['pending', 'partially_paid', 'expired'].includes(financial) ? 'PENDING' : null;
+}
+async function shopifyOrderState(order: { id: unknown; name?: unknown; financial_status?: string | null; fulfillment_status?: string | null }): Promise<ShopifyOrderState | null> {
+  const state = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
+  if (!state) await tellUnknownWord({ channel: 'Shopify', about: 'the state of an order', word: [order.financial_status, order.fulfillment_status].filter(Boolean).join(' / '), example: String(order.name ?? order.id) });
+  return state;
 }
 
 export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?: { connectionId?: string | null }): Promise<void> {
@@ -274,7 +284,8 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
   logger.info('[ShopifyWebhooks] Processing order create', { shopifyOrderId });
 
   try {
-    const status = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
+    const known = await shopifyOrderState(order);
+    const status = known ?? 'PENDING'; // for an order that is new here
     const purchaseDate = order.created_at ? new Date(order.created_at) : new Date();
     // T13 (decision D5) — our own shop sends no ship-by: purchase + 1 business day, Europe/Rome.
     const shipBy = shopifyShipBy(purchaseDate);
@@ -288,7 +299,7 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
         }),
       },
       update: {
-        status,
+        ...(known ? { status: known } : {}),
         totalPrice: parseFloat(order.total_price) || 0,
         currencyCode: order.currency ?? 'EUR',
         customerName: order.customer
@@ -505,7 +516,7 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
       return;
     }
 
-    const channelStatus = mapShopifyOrderStatus(order.financial_status, order.fulfillment_status);
+    const channelStatus = (await shopifyOrderState(order)) ?? dbOrder.status;
 
     // O.7: terminal-status downgrade guard. Shopify webhook delivery
     // isn't ordered with respect to the orderCancel mutation we send

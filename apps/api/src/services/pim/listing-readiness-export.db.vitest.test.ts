@@ -23,7 +23,7 @@ import ExcelJS from 'exceljs'
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { readinessFamilies } from './listing-readiness-families.service.js'
-import { ExportTooLarge, exportReadiness, pushWords, spreadsheetSafe, statusWords } from './listing-readiness-export.service.js'
+import { ExportTooLarge, exportReadiness, pushWords, spreadsheetSafe, statusWords, stepWords } from './listing-readiness-export.service.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const key = (c: (string | null)[]) => JSON.stringify(c)
@@ -90,6 +90,12 @@ beforeAll(() => scoped(async () => {
 afterAll(async () => { await state.db?.close() })
 
 describe('the cells', () => {
+  it('🔴 the next step has the words of the page, never the code of a field or of a language', () => {
+    const step = (label: string, message: string) => stepWords({ label, message } as never)
+    expect(step('bulletPoints', 'Review the German (de) bulletPoints before publishing.')).toBe('Bullet points: Review the German (de) bullet points before publishing.')
+    expect(step('Title', 'Title is required by Master — de content is missing; showing it fallback.')).toBe('Title: The German text is missing. The Italian one shows instead.')
+    expect(stepWords(null)).toBe('')
+  })
   it('a cell a spreadsheet would run as a formula gets a leading apostrophe; numbers and plain text pass', () => {
     for (const text of ['=1+1', '+SUM(A1)', '-2', '@cmd', '\tx', '\rx']) expect(spreadsheetSafe(text)).toBe(`'${text}`)
     for (const value of ['Parka', '', 'a=b', -2, 49.9, null]) expect(spreadsheetSafe(value)).toBe(value)

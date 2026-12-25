@@ -13,6 +13,9 @@ vi.mock('../email/transport.js', () => ({ sendEmail: async ({ to }: { to: string
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { syncSignInNotice } from '../cx/sign-in-ended.service.js'
+import { listHistory } from '../change-history/history.service.js'
+import { runUndo } from '../change-history/undo.service.js'
+import { businessPlace, forgetPlace } from '../numbers/period.js'
 import { asksFirst, readCompany, saveCompany } from './company.service.js'
 import { readMyAlerts, saveMyAlerts } from './my-alerts.service.js'
 import { testOrderPdf } from './test-order.js'
@@ -40,12 +43,12 @@ describe('one form over two tables', () => {
     expect([view.values.province, view.documentAddress]).toEqual(['VI', null])
     await prisma.accountSettings.updateMany({ data: { state: 'VI' } })
   }))
-  it('one save changes the address on documents and in Nexus, and both changes stand in the history', () => inShop(async () => {
+  it('one save changes the address on documents and in Nexus, and stands in the history as one line', () => inShop(async () => {
     const answer = await save({ name: 'Test Moto Srl', street: 'Via Nuova 14' })
     expect(answer).toMatchObject({ ok: true, view: { documentAddress: null, documentName: null, values: { street: 'Via Nuova 14' } } })
     expect(await prisma.accountSettings.findFirst()).toMatchObject({ businessName: 'Test Moto Srl', addressLine1: 'Via Nuova 14' })
     expect((await prisma.brandSettings.findFirst())!.addressLines).toEqual(['Via Nuova 14', '36100 Vicenza (VI)', 'Italia'])
-    expect((await prisma.auditLog.findMany({ where: { entityType: 'Settings' } })).map((a) => a.entityId).sort()).toEqual(['account', 'company'])
+    expect((await prisma.auditLog.findMany({ where: { entityType: 'Settings' } })).map((a) => a.entityId)).toEqual(['company'])
   }))
   it('a wrong tax number is refused beside its field, and nothing is saved', () => inShop(async () => {
     const answer = await save({ vat: '123', city: 'Padova' })
@@ -64,6 +67,66 @@ describe('one form over two tables', () => {
     expect(await save({ approval: 'never' })).toMatchObject({ ok: true, view: { values: { approval: 'never', approvalCents: null } } })
   }))
   it('a test order is a PDF', () => inShop(async () => { expect((await testOrderPdf()).subarray(0, 4).toString()).toBe('%PDF') }))
+})
+
+describe('the clock of the business (13-2), the first save (13-6), one line of history (13-7), two people at once (13-8)', () => {
+  const NY = 'America/New_York'
+  const fresh = async (row: Record<string, unknown> | null) => { await prisma.accountSettings.deleteMany(); await prisma.brandSettings.deleteMany(); if (row) await prisma.accountSettings.create({ data: row }); forgetPlace() }
+  const row = async () => (await prisma.accountSettings.findFirst())!
+  const last = async () => (await prisma.auditLog.findMany({ where: { entityType: 'Settings' }, orderBy: { createdAt: 'desc' }, take: 1 }))[0]
+
+  it('🔴 "Country: Italy" on a new business: the clock stays in Rome, and the documents say Italy', () => inShop(async () => {
+    await fresh(null)
+    expect((await readCompany(false)).values).toMatchObject({ country: 'IT', timeZone: '' })
+    const answer = await save({ name: 'Nuova', street: 'Via Uno 1', postcode: '10121', city: 'Torino', province: 'TO' })
+    expect(answer).toMatchObject({ ok: true, view: { clock: { timeZone: 'Europe/Rome', since: null }, documentAddress: null } })
+    expect(await row()).toMatchObject({ country: 'IT', timezone: 'Europe/Rome', timezoneSince: null })
+    expect((await prisma.brandSettings.findFirst())!.addressLines).toEqual(['Via Uno 1', '10121 Torino (TO)', 'Italia'])
+    expect(await businessPlace()).toEqual({ timeZone: 'Europe/Rome', country: 'IT' })
+  }))
+  it('🔴 a row that was born with New York: a save of the name moves no day', () => inShop(async () => {
+    await fresh({ businessName: 'Alt', country: 'US', timezone: NY })
+    await save({ name: 'Neu' }); expect([await row(), await businessPlace()]).toMatchObject([{ country: 'IT' }, { timeZone: 'Europe/Rome', country: 'IT' }])
+    await fresh({ businessName: 'Alt', country: 'IT', timezone: NY })
+    await save({ name: 'Neu' }); expect(await businessPlace()).toEqual({ timeZone: 'Europe/Rome', country: 'IT' })
+  }))
+  it('a person who chooses New York gets it from that moment on; the time of the country brings it back', () => inShop(async () => {
+    await fresh({ businessName: 'Alt', country: 'IT', timezone: NY })
+    const chosen = await save({ timeZone: NY })
+    expect(chosen).toMatchObject({ ok: true, view: { values: { timeZone: NY }, clock: { timeZone: NY, how: 'CHOSEN', since: expect.any(String) } } })
+    expect(await businessPlace()).toEqual({ timeZone: NY, country: 'IT' })
+    expect(await save({ timeZone: '' })).toMatchObject({ ok: true, view: { values: { timeZone: '' }, clock: { timeZone: 'Europe/Rome', since: null } } })
+    expect(await save({ timeZone: 'Mars/Olympus' })).toMatchObject({ ok: false, fields: { timeZone: 'Choose a time zone.' } })
+  }))
+  it('the country takes the clock with it: Germany, then the United States (the value a row is born with, but said by a person), then Italy', () => inShop(async () => {
+    await fresh({ businessName: 'Alt', country: 'IT', timezone: 'Europe/Rome' })
+    await save({ country: 'DE' }); expect(await businessPlace()).toEqual({ timeZone: 'Europe/Berlin', country: 'DE' })
+    await save({ country: 'US' }); expect(await businessPlace()).toEqual({ timeZone: NY, country: 'US' })
+    expect((await readCompany(false)).values).toMatchObject({ country: 'US', timeZone: '' })
+    await save({ country: 'IT' }); expect(await businessPlace()).toEqual({ timeZone: 'Europe/Rome', country: 'IT' })
+  }))
+  it('🔴 one Undo in the history takes back the whole save, in both tables, and the clock too', () => inShop(async () => {
+    await fresh({ businessName: 'Alt', addressLine1: 'Via Vecchia 1', postalCode: '36100', city: 'Vicenza', state: 'VI', country: 'IT', timezone: 'Europe/Rome' })
+    await save({ name: 'Alt', street: 'Via Vecchia 1' }); await save({ phone: '1' })
+    const documents = (await prisma.brandSettings.findFirst())!.addressLines
+    await save({ name: 'Neu', street: 'Hauptstr. 2', country: 'DE', phone: '2' })
+    const line = await last()
+    const viewer = { userId: null, can: () => true, bulk: {} as never }
+    expect((await listHistory({ kind: 'settings' }, { userId: null, can: () => true, seesMoney: true } as never)).rows[0].changes.map((c) => c.label)).toEqual(expect.arrayContaining(['Company name', 'Street', 'Country', 'Time zone']))
+    expect(await runUndo(`audit:${line.id}`, viewer, false)).toMatchObject({ ok: true })
+    expect(await row()).toMatchObject({ businessName: 'Alt', addressLine1: 'Via Vecchia 1', country: 'IT', timezone: 'Europe/Rome' })
+    expect(await prisma.brandSettings.findFirst()).toMatchObject({ contactPhone: '1', addressLines: documents })
+    expect(await businessPlace()).toEqual({ timeZone: 'Europe/Rome', country: 'IT' })
+  }))
+  it.runIf(process.env.NEXUS_WORKSPACES_ENABLED === '1')('two businesses: the clock of one is not the clock of the other', async () => {
+    const other = <T,>(work: () => Promise<T>) => withWorkspace({ workspaceId: 'second_shop', actorUserId: null, membershipId: null, roleKeys: [] }, work)
+    await state.db.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ('second_shop', 'Second', 'active', 'identity', 'second_shop', CURRENT_TIMESTAMP)`)
+    await inShop(() => fresh({ businessName: 'Eins', country: 'IT', timezone: NY }))
+    await other(() => prisma.accountSettings.create({ data: { businessName: 'Zwei', country: 'DE', timezone: NY } }))
+    expect([await other(businessPlace), await inShop(businessPlace)]).toEqual([{ timeZone: 'Europe/Berlin', country: 'DE' }, { timeZone: 'Europe/Rome', country: 'IT' }])
+    await other(async () => { const v = await readCompany(false); expect(await saveCompany({ timeZone: NY }, v.version, false)).toMatchObject({ ok: true }) })
+    expect([await other(businessPlace), await inShop(businessPlace)]).toMatchObject([{ timeZone: NY }, { timeZone: 'Europe/Rome' }])
+  })
 })
 
 describe('my alerts', () => {

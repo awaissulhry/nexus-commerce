@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client'
 import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
+import { UNKNOWN_WORD_JOB } from '../channel-word.js'
 import { channelName, causeOf, causeWords } from './cause.js'
 import { changeOfRow, marketCurrencies, SHOPS, type FaultChange } from './faults.js'
 import { namesOf, whoOf, type Who } from './people.js'
@@ -212,6 +213,7 @@ async function rowsOf(raw: readonly Raw[], viewer: string | null): Promise<Activ
     }
     const j = job.get(r.id)
     if (!j) return []
+    if (j.jobName === UNKNOWN_WORD_JOB) return [{ ...base, title: 'A word that Nexus does not know', detail: 'told once a day', photo: null, productId: null, what: { words: j.errorMessage, change: null }, channel: null, place: 'Nexus', accountId: null, word: 'New word', tries: null, who: null, act: null }]
     const hangs = j.status === 'RUNNING' && r.state === 'bad'
     return [{ ...base, title: plainName(j.jobName), detail: j.triggeredBy === 'manual' ? 'started by hand' : 'by itself', photo: null, productId: null, what: { words: hangs ? 'It runs for more than 2 hours. It hangs.' : j.errorMessage ?? j.outputSummary ?? (j.status === 'RUNNING' ? 'Runs now' : 'Nothing to tell'), change: null }, channel: null, place: 'Nexus', accountId: null, word: hangs ? 'Hangs' : j.status === 'PARTIAL' ? 'Partly' : WORD.job[r.state], tries: null, who: null, act: 'run', job: j.jobName }]
   })
@@ -299,9 +301,12 @@ export async function activityDetail(kind: Kind, id: string, viewer: { userId: s
   } else {
     const j = await prisma.cronRun.findUniqueOrThrow({ where: { id } })
     if (j.errorMessage) says = { who: 'Nexus', text: j.errorMessage, code: null }
-    steps.push({ at: j.startedAt.toISOString(), words: 'It started', tone: 'plain' })
-    if (j.finishedAt) steps.push({ at: j.finishedAt.toISOString(), words: j.status === 'FAILED' ? 'It failed' : 'It was done', tone: j.status === 'FAILED' ? 'bad' : 'good' })
-    facts.push({ label: 'Took', value: j.finishedAt ? `${((j.finishedAt.getTime() - j.startedAt.getTime()) / 1000).toFixed(1)} s` : 'Not done yet' }, { label: 'Name', value: j.jobName })
+    if (j.jobName === UNKNOWN_WORD_JOB) steps.push({ at: j.startedAt.toISOString(), words: 'Nexus read this word for the first time today', tone: 'plain' })
+    else {
+      steps.push({ at: j.startedAt.toISOString(), words: 'It started', tone: 'plain' })
+      if (j.finishedAt) steps.push({ at: j.finishedAt.toISOString(), words: j.status === 'FAILED' ? 'It failed' : 'It was done', tone: j.status === 'FAILED' ? 'bad' : 'good' })
+      facts.push({ label: 'Took', value: j.finishedAt ? `${((j.finishedAt.getTime() - j.startedAt.getTime()) / 1000).toFixed(1)} s` : 'Not done yet' }, { label: 'Name', value: j.jobName })
+    }
   }
   const sameProduct = row.productId ? (await listActivityCount({ product: row.productId, hours: 24 }, now)) - (now.getTime() - Date.parse(row.at) <= 24 * HOUR ? 1 : 0) : 0
   // A change that we send holds a value of a listing, never a buyer: everybody who may see the page may read it.

@@ -11,6 +11,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { doesNotWaitWhere, standsStill, waitsWhere, WAIT_SELECT } from './order-wait.js'
 import { ORDER_FLAG_SELECT, rowDisplay, type RowDisplay } from './row-display.js'
+import { openPayments } from '../orders/unpaid.js'
 
 const SHIPMENT_INCLUDE = {
   warehouse: { select: { id: true, code: true, name: true } },
@@ -79,7 +80,7 @@ async function lineContext(shipments: PickShipment[]) {
     }
   }
   // Outbound v2 — title · variant · photo per line and the order's tags (3 queries for the page).
-  const display = await rowDisplay({ productIds, orderIds: shipments.map((s) => s.orderId) })
+  const [display, payments] = await Promise.all([rowDisplay({ productIds, orderIds: shipments.map((s) => s.orderId) }), openPayments()])
   // (warehouseId, productId) → the level with the most available. When none has any, the picker still sees the
   // location code, so they know where to look.
   const stockByKey = new Map<string, { quantity: number; available: number; locationCode: string; binCode: string | null }>()
@@ -92,7 +93,7 @@ async function lineContext(shipments: PickShipment[]) {
       stockByKey.set(k, { quantity: sl.quantity, available: sl.available, locationCode: loc.code, binCode: binOfLevel.get(sl.id)?.code ?? null })
     }
   }
-  return { productById, stockByKey, display: display as RowDisplay }
+  return { productById, stockByKey, payments, display: display as RowDisplay }
 }
 
 const stockKey = (whId: string, pid: string) => `${whId}::${pid}`
@@ -112,6 +113,8 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     // Outbound v2 — the order's market and tags, and the pick batch the shipment is in.
     marketplace: s.order?.marketplace ?? null,
     ...(s.order ? ctx.display.flags(s.order) : { fulfilment: null, isBusinessOrder: false, isPrime: false }),
+    // Not paid yet, or paid at the door (orders/unpaid.ts).
+    ...(s.orderId && ctx.payments.has(s.orderId) ? { payment: ctx.payments.get(s.orderId)! } : {}),
     pickBatch: s.pickBatch ? { id: s.pickBatch.id, code: s.pickBatch.code } : null,
     // Outbound v2 (api-batch-reads) — held now: Mark picked skips it (HELD), so the screen says so before the press.
     held: s.heldAt != null,

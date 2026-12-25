@@ -21,8 +21,9 @@ import { placesOf, readSpots, type Spot, type TextKind } from './places.js'
 import { catalogue, unitStanding, type ContentRows } from './texts-read.js'
 import { coloursOf, type Unit } from './units.js'
 import { languageName } from '../content/content-ai.js'
+import { readBlocks, readPhotoBlocks, type Block, type BlockId } from './publish-takes.js'
 
-export type MissId = 'category' | 'text' | 'photo' | 'code' | 'price' | 'stock' | 'name'
+export type MissId = BlockId | 'stock' | 'name'
 export interface Miss { id: MissId; label: string }
 export interface GapRow {
   id: string; name: string; sku: string; colours: string; photo: string | null; sizes: number; productIds: string[]
@@ -56,23 +57,36 @@ export function priceThere(u: Unit, spot: Spot): number | null {
   return each.length && each.every((c) => c !== null) ? Math.min(...(each as number[])) : null
 }
 
-export function missingAt(u: Unit, spot: Spot, rows: ContentRows, category: string | null | undefined): Miss[] {
-  const miss: Miss[] = []
-  if (!u.name.trim()) miss.push({ id: 'name', label: 'Name' })
-  if (category === null) miss.push({ id: 'category', label: 'Category' })
+/**
+ * What is missing, in the order a person does it. Two answers in one: what the product itself lacks (a photo, a price, a code, a
+ * piece in the house), and what Publish would refuse (`blocks`, publish-takes.ts). Nothing missing = Publish takes it.
+ */
+export function missingAt(u: Unit, spot: Spot, rows: ContentRows, category: string | null | undefined, blocks: readonly Block[]): Miss[] {
+  const miss: Miss[] = [], of = (id: BlockId) => blocks.filter((b) => b.id === id)
+  const add = (id: MissId, label: string | undefined) => { if (label && !miss.some((m) => m.id === id)) miss.push({ id, label }) }
+  if (!u.name.trim()) add('name', 'Name')
+  add('category', category === null ? 'Category' : of('category')[0]?.label)
   if (u.name.trim()) for (const place of placesOf([spot]).slice(0, 1)) {
     const now = unitStanding(u, place, rows, spot.languages)
-    if ((NEEDED[spot.channel] ?? []).some((k) => now[k].missing)) miss.push({ id: 'text', label: `${languageName(place.language)} text` })
+    if ((NEEDED[spot.channel] ?? []).some((k) => now[k].missing)) add('text', `${languageName(place.language)} text`)
   }
+  add('text', of('text')[0]?.label); add('review', of('review')[0]?.label)
   const side = SMALLEST_PHOTO[spot.channel]
-  if (!u.photos && !u.sizes.some((s) => s.photos)) miss.push({ id: 'photo', label: 'Photo' })
-  else if (side && u.photoSide !== null && u.photoSide < side) miss.push({ id: 'photo', label: 'Photo is too small' })
+  if (!u.photos && !u.sizes.some((s) => s.photos)) add('photo', 'Photo')
+  else if (side && u.photoSide !== null && u.photoSide < side) add('photo', 'Photo is too small')
+  add('photo', of('photo')[0]?.label)
   const codes = CODES.has(spot.channel) ? u.sizes.filter((s) => !s.code).length : 0
-  if (codes) miss.push({ id: 'code', label: codes === 1 ? '1 bar code' : `${codes} bar codes` })
-  if (spot.currency !== masterCurrency() ? priceThere(u, spot) === null : u.sizes.some((s) => s.priceCents === null)) miss.push({ id: 'price', label: spot.currency !== masterCurrency() ? `Price in ${spot.currency}` : 'Price' })
+  if (codes) add('code', codes === 1 ? '1 bar code' : `${codes} bar codes`)
+  add('code', of('code')[0]?.label)
+  if (spot.currency !== masterCurrency() ? priceThere(u, spot) === null : u.sizes.some((s) => s.priceCents === null)) add('price', spot.currency !== masterCurrency() ? `Price in ${spot.currency}` : 'Price')
+  add('price', of('price')[0]?.label); add('ship', of('ship')[0]?.label)
+  // What else is asked is known when the category is, and its rules.
+  if (!miss.some((m) => m.id === 'category')) { add('rules', of('rules')[0]?.label); const asked = of('asked'); add('asked', asked.length > 1 ? `${asked.length} facts` : asked[0]?.label) }
+  // A product that lacks something is not ready anyway: only an else finished one waits for the look.
+  if (!miss.length) add('check', of('check')[0]?.label)
   const here = u.sizes.reduce((n, s) => n + Math.max(0, s.stockHere), 0), there = u.sizes.reduce((n, s) => n + Math.max(0, s.stockAmazon), 0)
   // What lies at Amazon is Amazon's to send: another channel sells only what stands in our own house.
-  if (spot.channel === 'AMAZON' ? here + there === 0 : here === 0) miss.push({ id: 'stock', label: 'No stock here' })
+  if (spot.channel === 'AMAZON' ? here + there === 0 : here === 0) add('stock', 'No stock here')
   return miss
 }
 
@@ -131,7 +145,7 @@ export async function missingPage(wanted: string | null, channel: string | null 
   const g = await gaps(), spots = sorted(g.spots.filter((s) => !channel || s.channel === channel).map((s) => ({ ...s, n: g.missing(s).length })))
   const spot = spots.find((s) => s.key === wanted) ?? spots.find((s) => s.n) ?? spots[0] ?? null
   if (!spot) return { spots: [], spot: null, rows: [], never: [], at: new Date().toISOString() }
-  const list = g.missing(spot), [sold, book, context] = await Promise.all([soldBy(), priceBook().catch(() => null), productCategoryContext(list.map((u) => u.id), spot.channel, spot.market, spot.accountId).catch(() => null)])
+  const list = g.missing(spot), [blocks, sold, book, context] = await Promise.all([readBlocks(list, [spot]), soldBy(), priceBook().catch(() => null), productCategoryContext(list.map((u) => u.id), spot.channel, spot.market, spot.accountId).catch(() => null)])
   const others = g.spots.filter((s) => s.channel === spot.channel && s.key !== spot.key), today = dayOf(new Date(), 'Europe/Rome')
   const rows = list.map((u): GapRow => {
     const by = new Map<string, number>()
@@ -142,9 +156,12 @@ export async function missingPage(wanted: string | null, channel: string | null 
       id: u.id, name: u.name.trim(), sku: u.sku, colours: coloursOf(u).map((c) => c.name).filter(Boolean).join(', '), photo: u.photo, sizes: u.sizes.length, productIds: u.kind === 'family' ? [u.id] : u.sizes.map((s) => s.id),
       sold: pieces, soldAt: pieces ? placesWords(where.map(([key]) => key)) : null, note: pieces ? null : isDraft(u) ? 'not finished' : dayOf(u.createdAt, 'Europe/Rome') === today ? 'new today' : g.listed.get(u.id)!.size ? 'nothing in 30 days' : 'listed nowhere',
       priceCents: priceThere(u, spot), keepCents: keepAt(u, spot, book), here: u.sizes.reduce((n, s) => n + Math.max(0, s.stockHere), 0), amazon: u.sizes.reduce((n, s) => n + Math.max(0, s.stockAmazon), 0),
-      miss: missingAt(u, spot, g.rows, category), also: others.filter((s) => !g.listed.get(u.id)!.has(s.key) && !g.never.has(`${u.id}|${s.key}`)).map((s) => s.market),
+      miss: missingAt(u, spot, g.rows, category, blocks(u, spot)), also: others.filter((s) => !g.listed.get(u.id)!.has(s.key) && !g.never.has(`${u.id}|${s.key}`)).map((s) => s.market),
     }
   }).sort((a, b) => b.sold - a.sold || Number(a.note === 'not finished') - Number(b.note === 'not finished') || a.miss.length - b.miss.length || a.name.localeCompare(b.name))
+  // The photos are asked last, and only for the ones that lack nothing else: that look costs more.
+  const done = new Set(rows.filter((r) => !r.miss.length).map((r) => r.id)), photos = await readPhotoBlocks(list.filter((u) => done.has(u.id)), spot)
+  for (const r of rows) { const p = photos.get(r.id); if (p) r.miss.push({ id: 'photo', label: p[0].label }) }
   const names = new Map(g.units.map((u) => [u.id, u]))
   return {
     spots: spots.map(({ key, channel, market, name, currency, accountId, n }) => ({ key, channel, market, name, currency, accountId, n })), spot: spot.key, rows,

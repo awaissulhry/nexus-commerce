@@ -167,7 +167,9 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
       if (!m) return []
       const from = m.quantityBefore ?? m.balanceAfter - m.change
       const o = m.orderId ? order.get(m.orderId)?.channelOrderId ?? null : null
-      return [{ ...base, ...productBits(m.productId, m.location?.name ?? m.location?.code ?? null), changes: [{ label: REASON[m.reason] ?? 'Stock', from: String(from), to: String(m.balanceAfter), currency: null }], who: who(m.actor, r.at, { order: o }) }]
+      // No piece moved (cases counted, cost layers put right): the note says what was done, "10 → 10" says nothing.
+      const change = m.change === 0 && m.notes ? { label: m.notes, from: null, to: null, currency: null } : { label: REASON[m.reason] ?? 'Stock', from: String(from), to: String(m.balanceAfter), currency: null }
+      return [{ ...base, ...productBits(m.productId, m.location?.name ?? m.location?.code ?? null), changes: [change], who: who(m.actor, r.at, { order: o }) }]
     }
     if (r.source === 'conn') {
       const c = conn.get(r.id)

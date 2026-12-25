@@ -39,6 +39,8 @@ const DAY = 86_400_000
 export const KEEP_DAYS = 30
 /** Only `swapsTick` ends the hold, together with its swap: the sweep of old holds must not take the piece of a parcel that is on its way. */
 const HOLD_MS = 365 * DAY
+/** The old size left the buyer · it was looked at here. */
+const POSTED: readonly string[] = ['on_the_way', 'arrived', 'graded', 'in_stock'], CHECKED: readonly string[] = ['graded', 'in_stock']
 const TX = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 30_000 }
 const PRODUCT = { id: true, sku: true, parentId: true, deletedAt: true, basePrice: true, categoryAttributes: true, variantAttributes: true } as const
 
@@ -144,7 +146,11 @@ export async function makeSwap(id: string, body: { itemId?: string; toProductId?
   const asked = desk.facts.goods === 'requested'
   const tell = asked ? canTell({ channel: row.channel, channelReturnId: ret.channelReturnId, orderKnown: true }, 'YES') : null
   const wantsLabel = body.label !== false && labelHeld(desk) === null
-  const note = body.note === false ? null : await noteFor(desk, context, 'swap', { size, leaves, pays: desk.rule.swapFree ? 'US' : 'BUYER' }, wantsLabel)
+  // What the buyer reads is what happens now: a jacket that is on its way back, or here, is not asked for again.
+  const posted = POSTED.includes(desk.facts.goods), checked = CHECKED.includes(desk.facts.goods)
+  const goesNow = leaves === 'NOW' || (leaves === 'POSTED' && posted) || (leaves === 'HERE' && checked)
+  const noteLeaves = goesNow ? 'NOW' as const : desk.facts.goods === 'arrived' ? null : leaves
+  const note = body.note === false ? null : await noteFor(desk, context, 'swap', { size, leaves: noteLeaves, pays: desk.rule.swapFree ? 'US' : 'BUYER', posted }, wantsLabel)
   let made: { swapId: string; step: Awaited<ReturnType<typeof addStep>> }
   try {
     made = await prisma.$transaction(async (tx) => {
@@ -174,7 +180,7 @@ export async function makeSwap(id: string, body: { itemId?: string; toProductId?
   // One piece less can be sold: the channels hear it.
   recascadeHeldProducts([to.id], { reason: 'MANUAL_ADJUSTMENT', referenceId: made.swapId, actor: who.userId ?? undefined })
   startStep(made.step)
-  const sent = leaves === 'NOW' || (leaves === 'POSTED' && ['on_the_way', 'arrived', 'graded', 'in_stock'].includes(desk.facts.goods)) || (leaves === 'HERE' && ['graded', 'in_stock'].includes(desk.facts.goods)) ? await sendSwap(made.swapId, who.userId) : null
+  const sent = goesNow ? await sendSwap(made.swapId, who.userId) : null
   return { ok: true, body: { id, swapId: made.swapId, undoUntil: made.step?.undoUntil ?? null, order: sent?.order ?? null, words: sent?.words ?? `One ${size} is kept until ${dayWords(keptUntil, context.ctx.place.timeZone)}.` } }
 }
 

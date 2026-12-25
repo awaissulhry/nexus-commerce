@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { endedWhen, signInStateOf, signInWords, type EndedSignIn, type SignInState } from './signInModel'
+import { endedWhen, keepState, signInStateOf, signInWords, stateKept, type EndedSignIn, type SignInState } from './signInModel'
 
 /** A winter moment on the shop's clock (UTC + 1). */
 const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(Date.UTC(y, mo - 1, d, h - 1, mi))
@@ -45,6 +45,13 @@ describe('the red bar', () => {
     expect(endedWhen(at(2026, 12, 23, 23, 5).toISOString(), NOW)).toBe('yesterday at 23:05')
     expect(endedWhen(at(2026, 12, 1, 8, 20).toISOString(), NOW)).toBe('on 1 Dec at 08:20')
     expect(endedWhen(at(2025, 12, 1, 8, 20).toISOString(), NOW)).toBe('on 1 Dec 2025 at 08:20')
+  })
+  it('after a reload it stands there at once, from what the browser knew; never from something old or broken', () => {
+    const now = NOW.getTime(), known = state([ended()])
+    expect(stateKept(keepState(known, now), now + 5_000)).toEqual(known)
+    expect(stateKept(keepState(known, now), now + 61 * 60_000)).toBeNull()
+    expect(stateKept(keepState(known, now + 60_000), now)).toBeNull()
+    for (const text of [null, '', '{', 'null', '{"at":1}', '{"at":"x","state":{"ended":[]}}']) expect(stateKept(text, now)).toBeNull()
   })
   it('an answer that is not one changes nothing', () => {
     expect(signInStateOf({ error: 'x' })).toBeNull()

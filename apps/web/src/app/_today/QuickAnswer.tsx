@@ -44,7 +44,7 @@ export function QuickAnswer({ threadId, canSend, narrow, onSent }: { threadId: s
     </div>
   )
   // Another size, a cancel: the answer and the change are one press there. A held or copy-only channel says why there.
-  if (card || button.copies || button.reason) return <div className={s.chat}>{theirs}<p className={s.en}>{card ? 'This answer changes the order too: choose it in the chat.' : button.reason ?? 'This channel is answered on its own page.'}</p>{toChat}</div>
+  if (card || button.copies || button.reason) return <div className={`${s.chat} ${s.noBox}`}>{theirs}<p className={s.en}>{card ? 'This answer changes the order too: choose it in the chat.' : button.reason ?? 'This channel is answered on its own page.'}</p>{toChat}</div>
 
   const go = async () => {
     if (box.busy || button.held) return

@@ -44,7 +44,7 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
     id: 'suggestions', label: 'Suggestions', path: R, group: 'work', icon: ListChecks, frame: 'sheet',
     permission: 'replenishment.view', live: true, exact: true, count: 'toDecide', countTone: 'red',
     palette: {
-      label: 'Go to Replenishment (suggestions)', chord: 'g r r',
+      label: 'Go to Replenishment (suggestions)', chord: 'g e',
       keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione suggestions',
     },
     morePalette: [

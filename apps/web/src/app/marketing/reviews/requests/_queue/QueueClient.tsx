@@ -552,7 +552,9 @@ function Queue() {
       <p className={s.footnote}>
         {AMAZON_EMAIL_WORDS} Its text is fixed — Nexus only picks the day, and a “too early” answer is tried again each day. Shopify
         buyers get our own email (<Button variant="link" inline onClick={() => setPreviewOpen(true)}>Preview email</Button>), also once
-        per order. eBay buyers get no email from Nexus: eBay asks them for feedback itself.
+        per order. eBay buyers get no email from Nexus: eBay asks them for feedback itself. Every buyer is asked in the same way, also
+        after a problem: while their chat about a problem, a return or the size is open the request waits, and it goes when the chat is
+        done. Only a return, a refund or a cancelled order stops it.
       </p>
 
       {query && <ResultsCard period={query.results} onPeriod={onResults} />}

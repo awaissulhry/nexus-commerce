@@ -26,6 +26,7 @@ export interface SentimentEmailContext {
   productName: string | null
   /** Token-based URL — both /r/{token}/positive and /r/{token}/negative. */
   baseUrl: string
+  /** As the buyer knows it (orders/number-for-buyer.ts). */
   channelOrderId: string | null
   /** Resolved customer locale; defaults to 'it' (Xavia primary). */
   locale?: SentimentEmailLocale
@@ -178,7 +179,7 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
   const greeting = copy.greeting(firstNameOf(ctx.customerName))
   const greetingEn = COPY.en.greeting(firstNameOf(ctx.customerName))
   const orderRef = ctx.channelOrderId
-    ? `<span style="color:#888">${copy.orderLabel} #${escapeHtml(ctx.channelOrderId)}</span>`
+    ? `<span style="color:#888">${copy.orderLabel} ${ctx.channelOrderId.startsWith('#') ? '' : '#'}${escapeHtml(ctx.channelOrderId)}</span>`
     : ''
   const bodyHtml = copy.body.replace('{product}', productStrong)
   const showEnSecondary = locale !== 'en'

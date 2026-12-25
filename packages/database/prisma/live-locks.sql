@@ -143,7 +143,7 @@ ALTER TABLE "EbayNoticeQuarantine" ADD CONSTRAINT "EbayNoticeQuarantine_environm
 ALTER TABLE "FbaAutomationProposal" ADD CONSTRAINT "FbaAutomationProposal_status_check" CHECK ((status = ANY (ARRAY['PENDING'::text, 'OBSERVED'::text, 'APPROVED'::text, 'SKIPPED'::text, 'EXPIRED'::text])));
 ALTER TABLE "FbaAutomationRule" ADD CONSTRAINT "FbaAutomationRule_level_check" CHECK ((level = ANY (ARRAY['OFF'::text, 'OBSERVE'::text, 'PROPOSE'::text, 'AUTO'::text])));
 ALTER TABLE "FbaAutomationRule" ADD CONSTRAINT "FbaAutomationRule_scope_check" CHECK ((scope = ANY (ARRAY['BUSINESS'::text, 'BRAND'::text, 'SKU'::text])));
-ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT "FbaAutomationRun_kind_check" CHECK ((kind = ANY (ARRAY['SCHEDULED'::text, 'MANUAL'::text])));
+ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT "FbaAutomationRun_kind_check" CHECK ((kind = ANY (ARRAY['SCHEDULED'::text, 'MANUAL'::text, 'LOW_STOCK'::text])));
 ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT "FbaAutomationRun_level_check" CHECK ((level = ANY (ARRAY['OFF'::text, 'OBSERVE'::text, 'PROPOSE'::text, 'AUTO'::text])));
 ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT "FbaAutomationRun_status_check" CHECK ((status = ANY (ARRAY['RUNNING'::text, 'DONE'::text, 'SKIPPED'::text, 'FAILED'::text])));
 ALTER TABLE "FbaAutomationSkuSnapshot" ADD CONSTRAINT "FbaAutomationSkuSnapshot_decision_check" CHECK ((decision = ANY (ARRAY['PROPOSE'::text, 'OBSERVE'::text, 'OK'::text, 'SKIP'::text, 'IN_DRAFT'::text, 'CAPPED'::text, 'BELOW_MIN'::text])));
@@ -234,6 +234,7 @@ CREATE UNIQUE INDEX "StockLocation_externalChannel_externalLocationId_unique_idx
 CREATE UNIQUE INDEX "StockoutEvent_one_open_per_scope" ON "StockoutEvent" USING btree ("productId", COALESCE("locationId", '__global__'::text)) WHERE ("endedAt" IS NULL);
 CREATE UNIQUE INDEX "TrackingMessageLog_one_active_per_shipment_channel" ON "TrackingMessageLog" USING btree ("shipmentId", channel) WHERE (status = ANY (ARRAY['PENDING'::"TrackingMessageStatus", 'IN_FLIGHT'::"TrackingMessageStatus", 'FAILED'::"TrackingMessageStatus"]));
 CREATE UNIQUE INDEX "Workspace_single_legacy_key" ON "Workspace" USING btree ("isLegacy") WHERE ("isLegacy" = true);
+ALTER TABLE "AccountSettings" ALTER COLUMN "payOnDeliveryNames" SET NOT NULL;
 ALTER TABLE "AdBlueprint" ALTER COLUMN "competitorTokens" SET NOT NULL;
 ALTER TABLE "AdBlueprint" ALTER COLUMN "sourceCampaignIds" SET NOT NULL;
 ALTER TABLE "AdBlueprintApplication" ALTER COLUMN "acceptedConflicts" SET NOT NULL;

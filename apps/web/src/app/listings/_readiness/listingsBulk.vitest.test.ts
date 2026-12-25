@@ -94,7 +94,7 @@ describe('the destinations in scope', () => {
 describe('the reach, before anything runs', () => {
   it('reaches N listings on the place; products not listed there and second listings left out are said', () => {
     expect(reachWords(counted({ listingIds: Array.from({ length: 214 }, (_, i) => `l${i}`) }), [AMZ_DE])).toBe('reaches 214 listings on Amazon DE')
-    expect(reachWords(counted({ missing: 6 }), [AMZ_DE])).toBe('reaches 2 listings on Amazon DE · 6 products not listed there')
+    expect(reachWords(counted({ missing: 6 }), [AMZ_DE])).toBe('reaches 2 listings on Amazon DE · 6 sizes not listed there')
     expect(reachWords(counted({ missing: 1, aliases: 1 }), [AMZ_IT, AMZ_DE])).toBe('reaches 2 listings on 2 Amazon markets · not listed in 1 place · 1 second listing left out')
     expect(reachWords({ kind: 'counting' }, [AMZ_DE])).toBe('counting the listings on Amazon DE…')
     expect(reachWords({ kind: 'failed', error: 'Access denied (products.view)' }, [AMZ_DE])).toBe('the listings on Amazon DE could not be counted: Access denied (products.view)')
@@ -195,7 +195,7 @@ describe('the confirm of Follow master says what it reaches and that there is no
   it('Follow master', () => {
     const impact = followMasterConfirm(reach({ listingIds: ['l1'], products: 1 }), 'eBay IT')
     expect(impact.title).toBe('Follow the master on 1 listing?')
-    expect(impact.consequences[0]).toBe('1 listing of 1 product on eBay IT.')
+    expect(impact.consequences[0]).toBe('1 listing on eBay IT.')
     expect(impact.consequences.join(' ')).toContain('FBA quantity is never changed')
     expect(impact.consequences.at(-1)).toBe('Undo gives each listing its own price and quantity back.')
     expect(impact.consequences.join(' ')).not.toContain('sale')

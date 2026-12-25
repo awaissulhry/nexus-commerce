@@ -123,7 +123,7 @@ function GrantActionModal({ pending, onClose, onDone }: { pending: Pending; onCl
       {error && <Banner tone="danger">{error}</Banner>}
       <p>{isLender ? lenderConsequence(grant, action) : borrowerConsequence(grant, action)}</p>
       {needsImpact && !impact && !impactError && <p role="status" className="shared-products-note">Working out what changes on the listings…</p>}
-      {impactError && <Banner tone="danger" action={<Button onClick={() => { void loadImpact() }}>Retry</Button>}>{impactError} Nothing is changed until it can be shown.</Banner>}
+      {impactError && <Banner tone="danger" action={<Button onClick={() => { void loadImpact() }}>Try again</Button>}>{impactError} Nothing is changed until it can be shown.</Banner>}
       {impact && <div>
         <p className="shared-products-note">What happens to {isLender ? grant.workspaceName : 'this business'}’s listings:</p>
         <ul className="shared-stock-impact">{impactLines(impact, isLender ? grant.workspaceName : 'this business').map((line) => <li key={line}>{line}</li>)}</ul>
@@ -193,14 +193,14 @@ function OfferStockModal({ onClose, onOffered }: { onClose: () => void; onOffere
           searchPlaceholder="Search business profiles"
           options={businesses.map((profile) => ({ value: profile.id, label: profile.name, trailing: profile.isOwner ? 'You are an owner' : undefined }))} />
       </Field>
-      {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Retry</Button>}>{directory.error}</Banner>}
+      {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Try again</Button>}>{directory.error}</Banner>}
       {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business profile">
         You belong to no other business profile. Create one on the business profiles page, then lend stock to it.
       </Banner>}
       <fieldset className="business-profile-form shared-products-fieldset">
         <legend>Warehouses to lend</legend>
         <p>The other business sells from the stock of these warehouses, with you: one number, never two. Amazon FBA stock is never lent.</p>
-        {loadError && <Banner tone="danger" action={<Button onClick={() => { void loadWarehouses() }}>Retry</Button>}>{loadError}</Banner>}
+        {loadError && <Banner tone="danger" action={<Button onClick={() => { void loadWarehouses() }}>Try again</Button>}>{loadError}</Banner>}
         {!warehouses && !loadError && <p role="status" className="shared-products-note">Loading your warehouses…</p>}
         {warehouses && warehouses.length === 0 && <Banner tone="info">This business has no active warehouse to lend.</Banner>}
         {warehouses && warehouses.length > 0 && <div className="shared-products-groups">

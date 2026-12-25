@@ -130,7 +130,7 @@ export default function WorkflowsClient({ initial, initialError }: Props) {
       )}
 
       <div className="flex items-center justify-between">
-        <div className="text-sm text-slate-500 dark:text-slate-400">
+        <div className="text-sm text-tertiary">
           {t(
             workflows.length === 1
               ? 'pim.workflows.count.one'
@@ -149,24 +149,24 @@ export default function WorkflowsClient({ initial, initialError }: Props) {
       </div>
 
       {workflows.length === 0 ? (
-        <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-lg p-12 text-center">
-          <GitBranch className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-          <div className="text-md text-slate-700 dark:text-slate-300">
+        <div className="border border-dashed border-default rounded-lg p-12 text-center">
+          <GitBranch className="w-8 h-8 mx-auto text-tertiary mb-2" />
+          <div className="text-md text-secondary">
             {t('pim.workflows.empty.title')}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+          <div className="text-sm text-tertiary mt-1 max-w-md mx-auto">
             {t('pim.workflows.empty.body')}
           </div>
         </div>
       ) : (
-        <div className="border border-default dark:border-slate-800 rounded-lg overflow-hidden">
+        <div className="border border-default rounded-lg overflow-hidden">
           <table className="w-full text-base">
-            <thead className="bg-slate-50 dark:bg-slate-900 border-b border-default dark:border-slate-800">
+            <thead className="bg-sunken border-b border-default">
               <tr className="text-left">
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.workflows.col.code')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.workflows.col.label')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.workflows.col.stages')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.workflows.col.families')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.workflows.col.code')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.workflows.col.label')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.workflows.col.stages')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.workflows.col.families')}</th>
                 <th className="px-3 py-2 w-8" aria-label="Actions" />
               </tr>
             </thead>
@@ -174,9 +174,9 @@ export default function WorkflowsClient({ initial, initialError }: Props) {
               {workflows.map((w) => (
                 <tr
                   key={w.id}
-                  className="border-t border-subtle dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
+                  className="border-t border-subtle hover:bg-sunken"
                 >
-                  <td className="px-3 py-2 font-mono text-sm text-slate-700 dark:text-slate-300">
+                  <td className="px-3 py-2 font-mono text-sm text-secondary">
                     {/* W5.45 — was Link to /settings/pim/workflows/[id]
                         which doesn't exist. Per-workflow editor lives
                         inline on this page; the row label can stay
@@ -185,18 +185,18 @@ export default function WorkflowsClient({ initial, initialError }: Props) {
                       {w.code}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-slate-900 dark:text-slate-100">
+                  <td className="px-3 py-2 text-primary">
                     {w.label}
                     {w.description && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-md">
+                      <div className="text-xs text-tertiary truncate max-w-md">
                         {w.description}
                       </div>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                  <td className="px-3 py-2 text-right tabular-nums text-secondary">
                     {w._count?.stages ?? 0}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                  <td className="px-3 py-2 text-right tabular-nums text-secondary">
                     {w._count?.families ?? 0}
                   </td>
                   <td className="px-1 py-2">
@@ -313,7 +313,7 @@ function CreateWorkflowModal({
       <div className="p-5 space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
               Code <span className="text-rose-500">*</span>
             </label>
             <input
@@ -322,11 +322,11 @@ function CreateWorkflowModal({
               onChange={(e) => setCode(e.target.value.toLowerCase())}
               placeholder="standard_pim"
               autoFocus
-              className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default dark:border-slate-800' : 'border-rose-300 dark:border-rose-700'} dark:bg-slate-900 dark:text-slate-100`}
+              className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
             />
           </div>
           <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
               Label <span className="text-rose-500">*</span>
             </label>
             <input
@@ -334,28 +334,28 @@ function CreateWorkflowModal({
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Standard PIM"
-              className="w-full h-9 px-2 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+              className="w-full h-9 px-2 text-base border border-default rounded bg-card text-primary"
             />
           </div>
         </div>
 
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Description
           </label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
-            className="w-full px-2 py-1.5 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+            className="w-full px-2 py-1.5 text-base border border-default rounded bg-card text-primary"
           />
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary">
               Stages <span className="text-rose-500">*</span>{' '}
-              <span className="text-xs text-tertiary dark:text-slate-500 normal-case font-normal tracking-normal">
+              <span className="text-xs text-tertiary normal-case font-normal tracking-normal">
                 ({initialCount} initial · {terminalCount} terminal)
               </span>
             </label>
@@ -369,22 +369,22 @@ function CreateWorkflowModal({
             </Button>
           </div>
 
-          <div className="border border-default dark:border-slate-800 rounded overflow-hidden">
+          <div className="border border-default rounded overflow-hidden">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-900">
+              <thead className="bg-sunken">
                 <tr className="text-left">
-                  <th className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-300 text-xs">Code</th>
-                  <th className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-300 text-xs">Label</th>
-                  <th className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-300 text-xs">SLA (h)</th>
-                  <th className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-300 text-xs">Initial</th>
-                  <th className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-300 text-xs">Terminal</th>
-                  <th className="px-2 py-1.5 font-semibold text-slate-700 dark:text-slate-300 text-xs">Publish</th>
+                  <th className="px-2 py-1.5 font-semibold text-secondary text-xs">Code</th>
+                  <th className="px-2 py-1.5 font-semibold text-secondary text-xs">Label</th>
+                  <th className="px-2 py-1.5 font-semibold text-secondary text-xs">SLA (h)</th>
+                  <th className="px-2 py-1.5 font-semibold text-secondary text-xs">Initial</th>
+                  <th className="px-2 py-1.5 font-semibold text-secondary text-xs">Terminal</th>
+                  <th className="px-2 py-1.5 font-semibold text-secondary text-xs">Publish</th>
                   <th className="px-1 w-6" />
                 </tr>
               </thead>
               <tbody>
                 {stages.map((s, i) => (
-                  <tr key={i} className="border-t border-subtle dark:border-slate-800">
+                  <tr key={i} className="border-t border-subtle">
                     <td className="px-2 py-1">
                       <input
                         type="text"
@@ -392,7 +392,7 @@ function CreateWorkflowModal({
                         onChange={(e) =>
                           updateStage(i, { code: e.target.value.toLowerCase() })
                         }
-                        className="w-full h-7 px-1.5 text-sm font-mono border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+                        className="w-full h-7 px-1.5 text-sm font-mono border border-default rounded bg-card text-primary"
                       />
                     </td>
                     <td className="px-2 py-1">
@@ -400,7 +400,7 @@ function CreateWorkflowModal({
                         type="text"
                         value={s.label}
                         onChange={(e) => updateStage(i, { label: e.target.value })}
-                        className="w-full h-7 px-1.5 text-sm border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+                        className="w-full h-7 px-1.5 text-sm border border-default rounded bg-card text-primary"
                       />
                     </td>
                     <td className="px-2 py-1">
@@ -413,7 +413,7 @@ function CreateWorkflowModal({
                           updateStage(i, { slaHours: v === '' ? null : Number(v) })
                         }}
                         placeholder="—"
-                        className="w-16 h-7 px-1.5 text-sm border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100 tabular-nums"
+                        className="w-16 h-7 px-1.5 text-sm border border-default rounded bg-card text-primary tabular-nums"
                       />
                     </td>
                     <td className="px-2 py-1 text-center">
@@ -462,7 +462,7 @@ function CreateWorkflowModal({
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-tertiary">
             Exactly one stage must be marked Initial. At most one Terminal.
             Publish is a UI hint — the workflow does NOT mutate Product.status;
             you flip status to ACTIVE manually after the operator confirms.

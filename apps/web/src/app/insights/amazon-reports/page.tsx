@@ -7,7 +7,7 @@ export default function InsightsAmazonReportsPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-6 text-slate-500">Loading Amazon reports…</div>
+        <div className="p-6 text-tertiary">Reading…</div>
       }
     >
       <AmazonReportsClient />

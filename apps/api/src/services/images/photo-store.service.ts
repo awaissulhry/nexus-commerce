@@ -103,7 +103,9 @@ async function lookAlikeOf(scope: string[], hashes: { perceptualHash: string | n
 
 /** The bytes at the business's photo store (its Shopify store when one is connected, else Cloudinary) and the library row. */
 async function store(input: SavePhotoInput, facts: PhotoFacts, hashes: { contentHash: string; perceptualHash: string | null; dhash256: string | null }): Promise<{ image: LibraryPhoto; reused: boolean }> {
-  const extra = { ...(input.derivedFromImageId ? { derivedFromImageId: input.derivedFromImageId } : {}), ...(input.languageTag ? { languageTag: input.languageTag } : {}) }
+  const extra = { ...(input.derivedFromImageId ? { derivedFromImageId: input.derivedFromImageId } : {}), ...(input.languageTag ? { languageTag: input.languageTag } : {}),
+    // The name of an uploaded file, apart from the alt text: a file's name is never sent to a shop as the photo's words.
+    ...(input.source === 'upload' ? { fileName: input.fileName.slice(0, 300) } : {}) }
   const { defaultShopifyMediaAccount, uploadReadyShopifyAsset, attachShopifyImage, ShopifyMediaError } = await import('../shopify/media-library.service.js')
   let accountId: string | null
   try {

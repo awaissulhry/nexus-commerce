@@ -14,7 +14,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Sparkles,
   Activity,
   RefreshCw,
   CheckCircle2,
@@ -130,7 +129,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 }
 
 const fmtUSD = (n: number) =>
-  n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`
+  n > 0 && n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`
 
 const fmtTokens = (n: number) =>
   n >= 1_000_000
@@ -141,10 +140,10 @@ const fmtTokens = (n: number) =>
 
 const fmtRelative = (iso: string) => {
   const diff = Date.now() - new Date(iso).getTime()
-  if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`
-  return `${Math.floor(diff / 86_400_000)}d ago`
+  if (diff < 60_000) return 'just now'
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} min ago`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} h ago`
+  return `${Math.floor(diff / 86_400_000)} days ago`
 }
 
 export default function AiUsageClient({
@@ -217,22 +216,16 @@ export default function AiUsageClient({
     <div className="space-y-6">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-purple-600" />
-            AI providers + spend
-          </h1>
-          <p className="text-base text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Per-provider configuration and token + cost telemetry across
-            every server-side AI call. Costs are computed at the moment
-            each call ran against the provider&apos;s rate card —
-            historical rows reflect what was billable then, not today.
+          <h2 className="text-lg font-semibold text-primary">What AI costs</h2>
+          <p className="text-base text-tertiary mt-1 max-w-2xl">
+            Every question Nexus asked an AI, and what it cost at that moment.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void refresh()}
           disabled={refreshing}
-          className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="h-8 px-3 text-base border border-default rounded hover:bg-sunken inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           {refreshing ? (
             <Loader2 className="w-3 h-3 animate-spin" />
@@ -285,51 +278,43 @@ export default function AiUsageClient({
 
       {/* Providers */}
       <section className="space-y-2">
-        <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-          Providers
+        <h2 className="text-md font-semibold text-secondary uppercase tracking-wider">
+          AI services
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {providers.map((p) => (
             <div
               key={p.name}
-              className="border border-default dark:border-slate-700 rounded-md p-3 bg-white dark:bg-slate-900"
+              className="border border-default rounded-md p-3 bg-card"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-lg font-medium text-slate-900 dark:text-slate-100">
+                  <div className="text-lg font-medium text-primary">
                     {PROVIDER_LABEL[p.name] ?? p.name}
                   </div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                  <div className="text-sm text-tertiary font-mono mt-0.5">
                     {p.defaultModel}
                   </div>
                 </div>
                 {p.configured ? (
                   <span className="inline-flex items-center gap-1 text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded px-1.5 py-0.5">
                     <CheckCircle2 className="w-3 h-3" />
-                    Configured
+                    Connected
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-sm text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 rounded px-1.5 py-0.5">
-                    Set{' '}
-                    <span className="font-mono">
-                      {p.name === 'gemini'
-                        ? 'GEMINI_API_KEY'
-                        : 'ANTHROPIC_API_KEY'}
-                    </span>
+                    No key on the server
                   </span>
                 )}
               </div>
             </div>
           ))}
         </div>
-        <div className="text-sm text-slate-500 dark:text-slate-400">
-          Default provider: <span className="font-mono">AI_PROVIDER</span> env
-          var (currently{' '}
-          <span className="font-mono">
-            {summary7?.byProvider[0]?.name ?? 'gemini'}
-          </span>{' '}
-          based on most recent calls). Per-call override via{' '}
-          <span className="font-mono">?provider=</span> on AI endpoints.
+        <div className="text-sm text-tertiary">
+          {summary7?.byProvider[0]
+            ? `Most questions of the last 7 days went to ${PROVIDER_LABEL[summary7.byProvider[0].name] ?? summary7.byProvider[0].name}.`
+            : 'No question in the last 7 days.'}{' '}
+          The keys are set on the server, by the person who runs Nexus.
         </div>
       </section>
 
@@ -347,37 +332,37 @@ export default function AiUsageClient({
 
       {/* Recent calls live tail */}
       <section className="space-y-2">
-        <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider inline-flex items-center gap-1.5">
+        <h2 className="text-md font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5">
           <Activity className="w-3 h-3" />
-          Recent calls
+          Last questions
         </h2>
-        <div className="border border-default dark:border-slate-700 rounded-md overflow-hidden bg-white dark:bg-slate-900">
+        <div className="border border-default rounded-md overflow-hidden bg-card">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800 border-b border-default dark:border-slate-700">
+            <thead className="bg-sunken border-b border-default">
               <tr>
-                <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-24">
+                <th className="px-3 py-2 text-left font-semibold text-secondary uppercase tracking-wider w-24">
                   When
                 </th>
-                <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-28">
-                  Provider
+                <th className="px-3 py-2 text-left font-semibold text-secondary uppercase tracking-wider w-28">
+                  Service
                 </th>
-                <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  Feature
+                <th className="px-3 py-2 text-left font-semibold text-secondary uppercase tracking-wider">
+                  What for
                 </th>
-                <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-40">
+                <th className="px-3 py-2 text-left font-semibold text-secondary uppercase tracking-wider w-40">
                   Model
                 </th>
-                <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-20">
-                  In
+                <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-20">
+                  Read
                 </th>
-                <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-20">
-                  Out
+                <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-20">
+                  Written
                 </th>
-                <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-20">
+                <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-20">
                   Cost
                 </th>
-                <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-16">
-                  ms
+                <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-16">
+                  Took
                 </th>
               </tr>
             </thead>
@@ -386,44 +371,43 @@ export default function AiUsageClient({
                 <tr>
                   <td
                     colSpan={8}
-                    className="px-3 py-8 text-center text-tertiary dark:text-slate-500 italic"
+                    className="px-3 py-8 text-center text-tertiary italic"
                   >
-                    No AI calls yet. Trigger a bulk fill on /products and
-                    refresh.
+                    No question yet.
                   </td>
                 </tr>
               )}
               {recent.map((r) => (
                 <tr
                   key={r.id}
-                  className={`border-b border-subtle dark:border-slate-800 ${
+                  className={`border-b border-subtle ${
                     r.ok ? '' : 'bg-danger-soft/40'
                   }`}
                   title={r.errorMessage ?? undefined}
                 >
-                  <td className="px-3 py-1.5 text-slate-600 dark:text-slate-400">
+                  <td className="px-3 py-1.5 text-secondary">
                     {fmtRelative(r.createdAt)}
                   </td>
-                  <td className="px-3 py-1.5 text-slate-700 dark:text-slate-300">
+                  <td className="px-3 py-1.5 text-secondary">
                     {PROVIDER_LABEL[r.provider] ?? r.provider}
                   </td>
-                  <td className="px-3 py-1.5 text-slate-700 dark:text-slate-300">
-                    {r.feature ?? <span className="text-tertiary dark:text-slate-500">—</span>}
+                  <td className="px-3 py-1.5 text-secondary">
+                    {r.feature ?? <span className="text-tertiary">—</span>}
                   </td>
-                  <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400 font-mono truncate">
+                  <td className="px-3 py-1.5 text-tertiary font-mono truncate">
                     {r.model}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-400">
+                  <td className="px-3 py-1.5 text-right tabular-nums text-secondary">
                     {fmtTokens(r.inputTokens)}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-400">
+                  <td className="px-3 py-1.5 text-right tabular-nums text-secondary">
                     {fmtTokens(r.outputTokens)}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-slate-900 dark:text-slate-100 font-medium">
+                  <td className="px-3 py-1.5 text-right tabular-nums text-primary font-medium">
                     {fmtUSD(r.costUSD)}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-slate-500 dark:text-slate-400">
-                    {r.latencyMs ?? ''}
+                  <td className="px-3 py-1.5 text-right tabular-nums text-tertiary">
+                    {r.latencyMs == null ? '' : `${(r.latencyMs / 1000).toFixed(1)} s`}
                     {!r.ok && (
                       <XCircle className="w-3 h-3 text-rose-600 dark:text-rose-400 inline ml-1" />
                     )}
@@ -447,63 +431,63 @@ function RollupCard({
 }) {
   if (!summary) {
     return (
-      <div className="border border-default dark:border-slate-700 rounded-md p-3 bg-white dark:bg-slate-900">
-        <div className="text-md font-semibold text-slate-700 dark:text-slate-300">{title}</div>
-        <div className="text-base text-slate-500 dark:text-slate-400 mt-2 italic">
+      <div className="border border-default rounded-md p-3 bg-card">
+        <div className="text-md font-semibold text-secondary">{title}</div>
+        <div className="text-base text-tertiary mt-2 italic">
           No data
         </div>
       </div>
     )
   }
   return (
-    <div className="border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900">
-      <div className="px-3 py-2 border-b border-subtle dark:border-slate-800 flex items-center justify-between gap-2">
-        <div className="text-md font-semibold text-slate-700 dark:text-slate-300">{title}</div>
-        <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+    <div className="border border-default rounded-md bg-card">
+      <div className="px-3 py-2 border-b border-subtle flex items-center justify-between gap-2">
+        <div className="text-md font-semibold text-secondary">{title}</div>
+        <div className="text-2xl font-semibold tabular-nums text-primary">
           {fmtUSD(summary.totals.costUSD)}
         </div>
       </div>
-      <div className="px-3 py-2 grid grid-cols-3 gap-2 text-sm text-slate-600 dark:text-slate-400 border-b border-subtle dark:border-slate-800">
+      <div className="px-3 py-2 grid grid-cols-3 gap-2 text-sm text-secondary border-b border-subtle">
         <div>
-          <div className="text-tertiary dark:text-slate-500 uppercase tracking-wider text-xs">
-            Calls
+          <div className="text-tertiary uppercase tracking-wider text-xs">
+            Questions
           </div>
-          <div className="text-lg font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+          <div className="text-lg font-medium text-primary tabular-nums">
             {summary.totals.calls.toLocaleString()}
           </div>
         </div>
         <div>
-          <div className="text-tertiary dark:text-slate-500 uppercase tracking-wider text-xs">
-            Input
+          <div className="text-tertiary uppercase tracking-wider text-xs">
+            Tokens read
           </div>
-          <div className="text-lg font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+          <div className="text-lg font-medium text-primary tabular-nums">
             {fmtTokens(summary.totals.inputTokens)}
           </div>
         </div>
         <div>
-          <div className="text-tertiary dark:text-slate-500 uppercase tracking-wider text-xs">
-            Output
+          <div className="text-tertiary uppercase tracking-wider text-xs">
+            Tokens written
           </div>
-          <div className="text-lg font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+          <div className="text-lg font-medium text-primary tabular-nums">
             {fmtTokens(summary.totals.outputTokens)}
           </div>
         </div>
       </div>
 
       {summary.byProvider.length > 0 && (
-        <div className="px-3 py-2 border-b border-subtle dark:border-slate-800">
-          <div className="text-xs text-tertiary dark:text-slate-500 uppercase tracking-wider mb-1">
-            By provider
+        <div className="px-3 py-2 border-b border-subtle">
+          <div className="text-xs text-tertiary uppercase tracking-wider mb-1">
+            By service
           </div>
           <div className="space-y-1">
             {summary.byProvider.map((p) => (
               <div key={p.name} className="flex items-center justify-between text-base">
-                <span className="text-slate-700 dark:text-slate-300">
+                <span className="text-secondary">
                   {PROVIDER_LABEL[p.name] ?? p.name}
                 </span>
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="text-tertiary tabular-nums">
                   {p.calls} call{p.calls === 1 ? '' : 's'} ·{' '}
-                  <span className="text-slate-900 dark:text-slate-100 font-medium">
+                  <span className="text-primary font-medium">
                     {fmtUSD(p.costUSD)}
                   </span>
                 </span>
@@ -515,16 +499,16 @@ function RollupCard({
 
       {summary.byFeature.length > 0 && (
         <div className="px-3 py-2">
-          <div className="text-xs text-tertiary dark:text-slate-500 uppercase tracking-wider mb-1">
-            By feature
+          <div className="text-xs text-tertiary uppercase tracking-wider mb-1">
+            What for
           </div>
           <div className="space-y-1">
             {summary.byFeature.map((f) => (
               <div key={f.name} className="flex items-center justify-between text-base">
-                <span className="text-slate-700 dark:text-slate-300 truncate">{f.name}</span>
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="text-secondary truncate">{f.name}</span>
+                <span className="text-tertiary tabular-nums">
                   {f.calls} call{f.calls === 1 ? '' : 's'} ·{' '}
-                  <span className="text-slate-900 dark:text-slate-100 font-medium">
+                  <span className="text-primary font-medium">
                     {fmtUSD(f.costUSD)}
                   </span>
                 </span>
@@ -546,30 +530,30 @@ function BudgetPostureCard({ posture }: { posture: BudgetPosture }) {
   const limits = posture.limits
   return (
     <section className="space-y-2">
-      <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider inline-flex items-center gap-1.5">
+      <h2 className="text-md font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5">
         <Wallet className="w-3 h-3" />
-        Budget posture
+        Limits
       </h2>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <BudgetHorizonCard
-          label="Today (rolling 24h)"
+          label="Last 24 hours"
           spent={posture.current.perDay}
           limit={limits.perDayUSD}
           calls={posture.current.perDayCalls}
           warned={posture.hitWarn === 'per_day'}
         />
         <BudgetHorizonCard
-          label="This month (rolling 30d)"
+          label="Last 30 days"
           spent={posture.current.perMonth}
           limit={limits.perMonthUSD}
           calls={posture.current.perMonthCalls}
           warned={posture.hitWarn === 'per_month'}
         />
       </div>
-      <div className="text-sm text-slate-500 dark:text-slate-400 px-1">
+      <div className="text-sm text-tertiary px-1">
         Limit for one question:{' '}
         {limits.perCallUSD > 0 ? (
-          <span className="font-mono text-slate-700 dark:text-slate-300">
+          <span className="font-mono text-secondary">
             {fmtUSD(limits.perCallUSD)}
           </span>
         ) : (
@@ -578,7 +562,7 @@ function BudgetPostureCard({ posture }: { posture: BudgetPosture }) {
         ·{' '}
         for one new listing:{' '}
         {limits.perWizardUSD > 0 ? (
-          <span className="font-mono text-slate-700 dark:text-slate-300">
+          <span className="font-mono text-secondary">
             {fmtUSD(limits.perWizardUSD)}
           </span>
         ) : (
@@ -608,10 +592,10 @@ function BudgetHorizonCard({
   const over = !disabled && spent > limit
   const tone = disabled
     ? {
-        border: 'border-default dark:border-slate-700',
-        bg: 'bg-white dark:bg-slate-900',
+        border: 'border-default',
+        bg: 'bg-card',
         bar: 'bg-slate-300 dark:bg-slate-700',
-        text: 'text-slate-500 dark:text-slate-400',
+        text: 'text-tertiary',
       }
     : over
       ? {
@@ -628,10 +612,10 @@ function BudgetHorizonCard({
             text: 'text-amber-700 dark:text-amber-300',
           }
         : {
-            border: 'border-default dark:border-slate-700',
-            bg: 'bg-white dark:bg-slate-900',
+            border: 'border-default',
+            bg: 'bg-card',
             bar: 'bg-emerald-500',
-            text: 'text-slate-500 dark:text-slate-400',
+            text: 'text-tertiary',
           }
   return (
     <div
@@ -640,7 +624,7 @@ function BudgetHorizonCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-md font-medium text-slate-700 dark:text-slate-300">
+          <div className="text-md font-medium text-secondary">
             {label}
           </div>
           <div className={cn('text-sm tabular-nums mt-0.5', tone.text)}>
@@ -648,23 +632,23 @@ function BudgetHorizonCard({
           </div>
         </div>
         <div className="text-right">
-          <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+          <div className="text-2xl font-semibold tabular-nums text-primary">
             {fmtUSD(spent)}
           </div>
           {!disabled && (
-            <div className="text-sm text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+            <div className="text-sm text-tertiary tabular-nums mt-0.5">
               of {fmtUSD(limit)}
             </div>
           )}
           {disabled && (
-            <div className="text-sm text-tertiary dark:text-slate-500 italic mt-0.5">
+            <div className="text-sm text-tertiary italic mt-0.5">
               cap disabled
             </div>
           )}
         </div>
       </div>
       {!disabled && (
-        <div className="mt-2 h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded overflow-hidden">
+        <div className="mt-2 h-1.5 w-full bg-sunken rounded overflow-hidden">
           <div
             className={cn('h-full transition-all', tone.bar)}
             style={{ width: `${pct.toFixed(1)}%` }}
@@ -673,14 +657,12 @@ function BudgetHorizonCard({
       )}
       {warned && !over && (
         <div className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-          ≥90% of cap — calls still allowed but the next big burst
-          will refuse.
+          Nearly at the limit. When it is reached, Nexus asks no AI.
         </div>
       )}
       {over && (
         <div className="mt-2 text-sm text-rose-700 dark:text-rose-300">
-          Over cap — every new AI call is refused with HTTP 402 until
-          the window rolls over.
+          The limit is reached: Nexus asks no AI until this time is over.
         </div>
       )}
     </div>
@@ -698,11 +680,11 @@ function TopWizardsCard({ topWizards }: { topWizards: TopWizards }) {
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider inline-flex items-center gap-1.5">
+        <h2 className="text-md font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5">
           <TrendingUp className="w-3 h-3" />
-          Top wizards by AI cost · last {range.days}d
+          Listings that cost the most AI · last {range.days} days
         </h2>
-        <div className="text-sm text-slate-500 dark:text-slate-400 tabular-nums">
+        <div className="text-sm text-tertiary tabular-nums">
           {fmtUSD(totals.aiCostUSD)} spent · {fmtUSD(totals.timeSavedUSD)}{' '}
           time saved
           {overallRoi != null && (
@@ -715,29 +697,29 @@ function TopWizardsCard({ topWizards }: { topWizards: TopWizards }) {
           )}
         </div>
       </div>
-      <div className="border border-default dark:border-slate-700 rounded-md overflow-hidden bg-white dark:bg-slate-900">
+      <div className="border border-default rounded-md overflow-hidden bg-card">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 dark:bg-slate-800 border-b border-default dark:border-slate-700">
+          <thead className="bg-sunken border-b border-default">
             <tr>
-              <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+              <th className="px-3 py-2 text-left font-semibold text-secondary uppercase tracking-wider">
                 Product
               </th>
-              <th className="px-3 py-2 text-left font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-24">
+              <th className="px-3 py-2 text-left font-semibold text-secondary uppercase tracking-wider w-24">
                 Status
               </th>
-              <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-16">
+              <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-16">
                 Channels
               </th>
-              <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-16">
-                Calls
+              <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-16">
+                Questions
               </th>
-              <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-20">
+              <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-20">
                 AI cost
               </th>
-              <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-20">
+              <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-20">
                 Time saved
               </th>
-              <th className="px-3 py-2 text-right font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider w-16">
+              <th className="px-3 py-2 text-right font-semibold text-secondary uppercase tracking-wider w-16">
                 ROI
               </th>
             </tr>
@@ -749,7 +731,7 @@ function TopWizardsCard({ topWizards }: { topWizards: TopWizards }) {
           </tbody>
         </table>
       </div>
-      <div className="text-sm text-slate-500 dark:text-slate-400 px-1">
+      <div className="text-sm text-tertiary px-1">
         Time saved assumes{' '}
         <span className="font-mono">
           {rates.minutesPerChannel} min/channel
@@ -770,14 +752,14 @@ function TopWizardRowView({ row }: { row: TopWizardRow }) {
         ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900 text-blue-800 dark:text-blue-300'
         : row.status === 'FAILED'
           ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-300'
-          : 'bg-slate-50 dark:bg-slate-800 border-default dark:border-slate-700 text-slate-700 dark:text-slate-300'
+          : 'bg-sunken border-default text-secondary'
   const isPublished = row.status === 'LIVE' || row.status === 'SUBMITTED'
   const productHref = row.productId
     ? productStudioPath(row.productId)
     : null
   return (
     <tr
-      className="border-b border-subtle dark:border-slate-800 last:border-b-0"
+      className="border-b border-subtle last:border-b-0"
     >
       <td className="px-3 py-1.5">
         {productHref ? (
@@ -785,17 +767,17 @@ function TopWizardRowView({ row }: { row: TopWizardRow }) {
             href={productHref}
             className="text-blue-700 dark:text-blue-300 hover:underline"
           >
-            <span className="font-mono text-slate-900 dark:text-slate-100">
+            <span className="font-mono text-primary">
               {row.productSku ?? 'unknown'}
             </span>
             {row.productName && (
-              <span className="ml-2 text-slate-600 dark:text-slate-400 truncate">
+              <span className="ml-2 text-secondary truncate">
                 {row.productName}
               </span>
             )}
           </Link>
         ) : (
-          <span className="text-slate-500 dark:text-slate-400 italic">
+          <span className="text-tertiary italic">
             wizard {row.wizardId?.slice(0, 8) ?? 'unknown'}…
           </span>
         )}
@@ -810,22 +792,22 @@ function TopWizardRowView({ row }: { row: TopWizardRow }) {
           {row.status}
         </span>
       </td>
-      <td className="px-3 py-1.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
+      <td className="px-3 py-1.5 text-right tabular-nums text-secondary">
         {row.channels}
       </td>
-      <td className="px-3 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-400">
+      <td className="px-3 py-1.5 text-right tabular-nums text-secondary">
         {row.aiCalls}
       </td>
-      <td className="px-3 py-1.5 text-right tabular-nums text-slate-900 dark:text-slate-100 font-medium">
+      <td className="px-3 py-1.5 text-right tabular-nums text-primary font-medium">
         {fmtUSD(row.aiCostUSD)}
       </td>
       <td className="px-3 py-1.5 text-right tabular-nums">
         {isPublished && row.minutesSaved > 0 ? (
-          <span className="text-slate-700 dark:text-slate-300">
+          <span className="text-secondary">
             {fmtUSD(row.timeSavedUSD)}
           </span>
         ) : (
-          <span className="text-tertiary dark:text-slate-500 italic">
+          <span className="text-tertiary italic">
             —
           </span>
         )}
@@ -844,7 +826,7 @@ function TopWizardRowView({ row }: { row: TopWizardRow }) {
             {row.roi >= 100 ? `${row.roi.toFixed(0)}×` : `${row.roi.toFixed(1)}×`}
           </span>
         ) : (
-          <span className="text-tertiary dark:text-slate-500 italic">
+          <span className="text-tertiary italic">
             —
           </span>
         )}

@@ -12,11 +12,12 @@
  * An address on documents that is not the one in parts is said (`documentAddress`), and stays as it is until somebody saves the
  * address here.
  */
-import { BUSINESS_COUNTRIES } from '@nexus/shared/business-profile'
+import { BORN_ZONE, BUSINESS_COUNTRIES, businessClock, isZone, type BusinessClock } from '@nexus/shared/business-profile'
 import prisma from '../../db.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { writeSettingsAudit } from '../../utils/settings-audit.js'
 import { euroCentsOf, yesCheck } from '../buying/approval-limit.js'
+import { forgetPlace } from '../numbers/period.js'
 import { brandSnapshot, checkBrandUpdate, ensureBrandSettings, sanitizeBrandUpdate, type BrandSettingsInput } from './brand-settings.service.js'
 
 export type ApprovalMode = 'never' | 'over' | 'always'
@@ -27,6 +28,8 @@ export interface CompanyValues {
   signature: string; orderText: string; sender: string
   approval: ApprovalMode; approvalCents: number | null; approver: string
   market: string
+  /** The time zone that a person chose; '' = the time of the country, which then goes with the country. */
+  timeZone: string
 }
 export type CompanyField = keyof CompanyValues
 export interface CompanyView {
@@ -38,8 +41,10 @@ export interface CompanyView {
   documentAddress: string[] | null
   /** The name that stands on documents, when it is not the one of the form. */
   documentName: string | null
-  /** Kept, but nothing reads them. */
-  unused: { timezone: string; currency: string }
+  /** The clock that counts now, and since when: null = nobody chose one. */
+  clock: Pick<BusinessClock, 'timeZone' | 'how'> & { since: string | null }
+  /** Kept, but nothing reads it. */
+  unused: { currency: string }
   people: Array<{ name: string; email: string }>
   /** What the last purchase orders cost in euro cents, newest first; null for one without a rate. Null = this person may not see money. */
   lastOrders: Array<number | null> | null
@@ -60,6 +65,12 @@ type Account = NonNullable<Awaited<ReturnType<typeof prisma.accountSettings.find
 type Brand = Awaited<ReturnType<typeof ensureBrandSettings>>
 const versionOf = (account: Account | null, brand: Brand) => `${account?.updatedAt.getTime() ?? 0}.${brand.updatedAt.getTime()}`
 
+/** The time of a country, whatever stands in the row. */
+const timeOf = (country: string) => businessClock({ timezone: '', country }).timeZone
+const clockOf = (account: Account | null) => businessClock(account && { ...account, since: account.timezoneSince })
+/** A row that nobody ever filled in holds "US", as it was born. The whole app takes it for an Italian business, so the form says Italy too. */
+const countryOf = (account: Account | null) => (!account || clockOf(account).how === 'HOME' ? 'IT' : account.country)
+
 /** The province stood only in the lines of the documents ("36100 Vicenza VI"): the form has a box of its own for it. */
 function provinceOnDocuments(account: Account | null, brand: Brand): string {
   if (!account?.postalCode || !account.city) return ''
@@ -73,12 +84,12 @@ function provinceOnDocuments(account: Account | null, brand: Brand): string {
 function valuesOf(account: Account | null, brand: Brand): CompanyValues {
   const s = (v: string | null | undefined) => v ?? ''
   return {
-    name: s(account?.businessName) || s(brand.companyName), street: s(account?.addressLine1), street2: s(account?.addressLine2), postcode: s(account?.postalCode), city: s(account?.city), province: s(account?.state) || provinceOnDocuments(account, brand), country: s(account?.country) || 'IT',
+    name: s(account?.businessName) || s(brand.companyName), street: s(account?.addressLine1), street2: s(account?.addressLine2), postcode: s(account?.postalCode), city: s(account?.city), province: s(account?.state) || provinceOnDocuments(account, brand), country: countryOf(account),
     email: s(brand.contactEmail), phone: s(brand.contactPhone), website: s(brand.websiteUrl),
     vat: s(brand.piva), taxCode: s(brand.codiceFiscale), sdi: s(brand.sdiCode), pec: s(brand.pecEmail), vatScheme: s(brand.vatScheme), oldTaxNumber: s(brand.taxId),
     signature: s(brand.signatureBlockText), orderText: s(brand.defaultPoNotes), sender: s(brand.factoryEmailFrom),
     approval: brand.requireApprovalForPo ? 'always' : brand.poApprovalThresholdCents === null ? 'never' : 'over', approvalCents: brand.poApprovalThresholdCents, approver: s(brand.poApprovalApproverEmail),
-    market: s(account?.primaryMarketplace),
+    market: s(account?.primaryMarketplace), timeZone: account && clockOf(account).how === 'CHOSEN' && account.timezone !== timeOf(account.country) ? account.timezone : '',
   }
 }
 
@@ -94,7 +105,8 @@ export async function readCompany(seesMoney: boolean): Promise<CompanyView> {
     values, version: versionOf(account, brand), logoUrl: brand.logoUrl,
     documentAddress: brand.addressLines.length > 0 && plain(brand.addressLines) !== plain(own) ? brand.addressLines : null,
     documentName: brand.companyName && brand.companyName.trim() !== values.name ? brand.companyName : null,
-    unused: { timezone: account?.timezone ?? '', currency: account?.currency ?? '' },
+    clock: { timeZone: clockOf(account).timeZone, how: clockOf(account).how, since: account?.timezoneSince?.toISOString() ?? null },
+    unused: { currency: account?.currency ?? '' },
     people: members.map(({ user }) => ({ name: user.displayName.trim() || user.email, email: user.email.toLowerCase() })),
     lastOrders: orders ? await Promise.all(orders.map((o) => euroCentsOf(prisma, o.totalCents, o.currencyCode))) : null,
   }
@@ -109,12 +121,15 @@ const BRAND_FIELD: Partial<Record<CompanyField, keyof BrandSettingsInput>> = {
   signature: 'signatureBlockText', orderText: 'defaultPoNotes', sender: 'factoryEmailFrom', approver: 'poApprovalApproverEmail',
 }
 const ADDRESS: readonly CompanyField[] = ['street', 'street2', 'postcode', 'city', 'province', 'country']
-const FIELDS = new Set<string>([...Object.keys(ACCOUNT_FIELD), ...Object.keys(BRAND_FIELD), 'approval', 'approvalCents'])
+const FIELDS = new Set<string>([...Object.keys(ACCOUNT_FIELD), ...Object.keys(BRAND_FIELD), 'approval', 'approvalCents', 'timeZone'])
+const FASTER = { ok: false as const, status: 409 as const, error: 'Somebody else changed the company in between. Reload the page, then change it again.' }
+/** What a row holds that was never there: the first save can go back to it. */
+const BORN = { businessName: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: 'US', timezone: BORN_ZONE, timezoneSince: null, primaryMarketplace: null }
 export type SaveCompany = { ok: true; view: CompanyView } | { ok: false; status: 400 | 409; error: string; fields?: Partial<Record<CompanyField, string>> }
 
 export async function saveCompany(input: Record<string, unknown>, version: string, seesMoney: boolean): Promise<SaveCompany> {
   const [account, brand] = await Promise.all([prisma.accountSettings.findFirst(), ensureBrandSettings()])
-  if (version !== versionOf(account, brand)) return { ok: false, status: 409, error: 'Somebody else changed the company in between. Reload the page, then change it again.' }
+  if (version !== versionOf(account, brand)) return FASTER
   const now = valuesOf(account, brand)
   const next: CompanyValues = { ...now }
   const changed = new Set<CompanyField>()
@@ -131,6 +146,8 @@ export async function saveCompany(input: Record<string, unknown>, version: strin
   for (const f of ADDRESS) if (changed.has(f) && next[f] !== null && String(next[f]).length > 200) fields[f] = 'At most 200 letters.'
   if (!BUSINESS_COUNTRIES.includes(next.country)) fields.country = 'Choose a country.'
   if (next.market && !BUSINESS_COUNTRIES.includes(next.market)) fields.market = 'Choose a market.'
+  if (next.timeZone && !isZone(next.timeZone)) fields.timeZone = 'Choose a time zone.'
+  if (next.timeZone === timeOf(next.country)) next.timeZone = ''
   if (!['never', 'over', 'always'].includes(next.approval)) fields.approval = 'Choose one of the three.'
   if (next.approval === 'over' && (next.approvalCents === null || !Number.isFinite(next.approvalCents) || next.approvalCents <= 0)) fields.approvalCents = 'Type an amount over 0.'
   if (next.approval !== 'never' && (changed.has('approval') || changed.has('approver')) && !next.approver) fields.approver = 'Choose who says yes.'
@@ -147,15 +164,30 @@ export async function saveCompany(input: Record<string, unknown>, version: strin
 
   const accountData: Record<string, unknown> = {}
   for (const [field, column] of Object.entries(ACCOUNT_FIELD)) if (changed.has(field as CompanyField)) accountData[column] = field === 'market' ? next.market || null : next[field as CompanyField]
-  await prisma.$transaction(async (tx) => {
+  // The country that the form shows is the country that is saved, also when nobody touched it: a new row is born with "US".
+  if (Object.keys(accountData).length > 0 && next.country !== account?.country) accountData.country = next.country
+  // The time zone goes with it. New York is also what a row is born with, so a person who says "United States" says New York.
+  if (changed.has('timeZone') || 'country' in accountData) {
+    accountData.timezone = next.timeZone || timeOf(next.country)
+    if (!next.timeZone && next.country !== 'US') accountData.timezoneSince = null
+    else if (changed.has('timeZone') || !account?.timezoneSince) accountData.timezoneSince = new Date()
+  }
+  const saved = await prisma.$transaction(async (tx) => {
+    // Two people at once: the second one waits here, finds the newer version, and hears it.
+    await tx.$queryRaw`SELECT id FROM "BrandSettings" WHERE id = ${brand.id} FOR UPDATE`
+    if (version !== versionOf(await tx.accountSettings.findFirst(), await tx.brandSettings.findUniqueOrThrow({ where: { id: brand.id } }))) return false
     if (Object.keys(accountData).length > 0) {
       if (account) await tx.accountSettings.update({ where: { id: account.id }, data: accountData })
       else await tx.accountSettings.create({ data: accountData })
     }
     if (Object.keys(update).length > 0) await tx.brandSettings.update({ where: { id: brand.id }, data: update })
+    return true
   })
-  const pick = (row: Record<string, unknown> | null, keys: string[]) => Object.fromEntries(keys.map((k) => [k, row?.[k] ?? null]))
-  if (Object.keys(accountData).length > 0) await writeSettingsAudit({ key: 'account', action: account ? 'update' : 'create', before: account && pick(account, Object.keys(accountData)), after: accountData })
-  if (Object.keys(update).length > 0) await writeSettingsAudit({ key: 'company', action: 'update', before: pick(brandSnapshot(brand), Object.keys(update)), after: pick({ ...brandSnapshot(brand), ...update }, Object.keys(update)) })
+  if (!saved) return FASTER
+  forgetPlace()
+  const pick = (row: object, keys: string[]) => Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k] ?? null]))
+  // One save is one line in the history, over both tables, so one Undo takes all of it back (`settings-revert.service.ts`).
+  const keys = [...Object.keys(accountData), ...Object.keys(update)], was = { ...BORN, ...account, ...brandSnapshot(brand) }
+  if (keys.length > 0) await writeSettingsAudit({ key: 'company', action: 'update', before: pick(was, keys), after: pick({ ...was, ...accountData, ...update }, keys) })
   return { ok: true, view: await readCompany(seesMoney) }
 }

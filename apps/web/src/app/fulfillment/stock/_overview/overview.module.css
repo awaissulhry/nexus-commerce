@@ -245,7 +245,7 @@
 
 /* Why Enter saved nothing: beside the field, over the next cells, never cut. */
 .countProblem {
-  color: var(--nds-danger);
+  color: var(--nds-danger-strong);
   font-size: var(--nds-font-size-xs);
   font-weight: 600;
   white-space: nowrap;

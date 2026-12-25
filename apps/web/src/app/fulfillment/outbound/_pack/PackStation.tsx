@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Boxes, ChevronLeft, FileText, ScanLine } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useActionConfirm, useNarrow, useToast } from '@/design-system/components'
 import { FEEDBACK_FLASH_MS, confirmFeedback } from '@/design-system/floor'
 import {
   GridCard, GridFooterStrip, GridKeyHint, NexusGrid, useGridShortcuts,
@@ -45,6 +45,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
+import { notPaidAsk } from '../_lib/notPaid'
 import { useScanGuard } from '../_lib/useScanGuard'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
@@ -157,12 +158,9 @@ function Station({ shipmentId }: { shipmentId: string }) {
    * Reads the parcel alone. `fresh`: the box fields start again from what the parcel stores (first read, after a split).
    * Other goods than before take the ticks and the weight away and say so loudly: the packer has the old goods in the hand.
    */
-  const readParcel = useCallback(async (fresh: boolean): Promise<{ parcel: PackShipment; changed: boolean } | null> => {
+  const readParcel = useCallback(async (fresh: boolean): Promise<{ parcel?: PackShipment; changed?: boolean; failed?: { words: string; missing: boolean } }> => {
     const r = await readJson<PackShipment & ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}`)
-    if (!r.ok || !r.body) {
-      setReadError({ words: r.status == null ? 'No answer from Nexus.' : refusalWords(r.status, r.body, 'open the pack station'), missing: r.status === 404 })
-      return null
-    }
+    if (!r.ok || !r.body) return { failed: { words: r.status == null ? 'No answer from Nexus.' : refusalWords(r.status, r.body, 'open the pack station'), missing: r.status === 404 } }
     const next: PackShipment = { ...r.body, items: Array.isArray(r.body.items) ? r.body.items : [] }
     const before = shown.current
     const other = !fresh && before !== null && linesChanged(before.items, next.items)
@@ -178,15 +176,16 @@ function Station({ shipmentId }: { shipmentId: string }) {
       setLast(null)
       setNotice(null)
       setMoves({})
+      // "The label was refused, try again" belongs to the goods of before.
+      setEnd((e) => (e?.kind === 'refused' ? null : e))
       confirmFeedback('error', { muted: !soundNow.current, haptics: true })
     }
     return { parcel: next, changed: other }
   }, [shipmentId])
 
   const load = useCallback(async (fresh: boolean) => {
-    const read = await readParcel(fresh)
-    if (!read) return
-    const next = read.parcel
+    const { parcel: next, failed } = await readParcel(fresh)
+    if (!next) { setReadError(failed ?? null); return }
     const [orderRead, batchRead, customsRead] = await Promise.all([
       next.orderId ? readJson<PackOrder>(`/fulfillment/outbound/orders/${encodeURIComponent(next.orderId)}`) : Promise.resolve(null),
       next.pickBatchId ? readJson<{ batch?: { code?: string } }>(`/fulfillment/pick-batches/${encodeURIComponent(next.pickBatchId)}`) : Promise.resolve(null),
@@ -274,19 +273,17 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const printHeld = shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
 
   const pack = useCallback(async (): Promise<boolean> => {
-    const send = (version?: number) => readJson<ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack`, {
-      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(packBody(form, items, version)),
+    // The goods as they are now, not as they were when the station was opened: the ticks were made on what stood here.
+    const now = await readParcel(false)
+    if (!now.parcel) { setResult({ tone: 'danger', title: 'Not packed', desc: `The parcel could not be read again: ${now.failed?.words ?? ''} Nothing was packed.` }); return false }
+    // Other goods: the loud line stands already; the price and the customs check are read again.
+    if (now.changed) { void load(false); return false }
+    const res = await readJson<ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack`, {
+      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(packBody(form, items, now.parcel.version)),
     })
-    let res = await send(shown.current?.version)
-    if (res.status === 409 && res.body?.code === PARCEL_CHANGED) {
-      const now = await readParcel(false)
-      if (!now) return false
-      // Other goods: the loud line stands already, and the prices and the customs check are read again.
-      if (now.changed) { void load(false); return false }
-      // Only something beside the goods changed (picked, another carrier): the ticks are still right.
-      res = await send(now.parcel.version)
-    }
     if (res.ok) { setChanged(null); return true }
+    // It changed in this very moment.
+    if (res.body?.code === PARCEL_CHANGED) void load(false)
     setResult({ tone: 'danger', title: 'Not packed', desc: res.status == null ? 'No answer from Nexus: reload to see whether it was packed.' : refusalWords(res.status, res.body, 'pack') })
     return false
   }, [shipmentId, form, items, readParcel, load])
@@ -369,8 +366,10 @@ function Station({ shipmentId }: { shipmentId: string }) {
     emitInvalidation({ type: 'shipment.updated', id: shipmentId })
   }, [rate, shipmentId, ref, shipment, readNext, readRate])
 
+  const { ask: askNotPaid, element: notPaidQuestion } = useActionConfirm()
   const packAndPrint = useCallback(async () => {
     if (printHeld || rate?.state !== 'ok') return
+    if (rate.rate.notPaid && !(await askNotPaid(notPaidAsk(ref)))) return
     const tab = openTab()
     setBusy('print')
     setResult(null)
@@ -382,7 +381,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     } finally {
       setBusy(null)
     }
-  }, [printHeld, rate, pack, shipmentId, buy, load])
+  }, [printHeld, rate, pack, shipmentId, buy, load, askNotPaid, ref])
 
   const tryAgainHeld = busy ? 'Working…' : rate?.state === 'ok' ? null : rate?.state === 'none' ? `No price: ${rate.why.replace(/[.!?]+$/, '')}` : 'Reading the price…'
   const tryAgain = useCallback(async () => {
@@ -390,12 +389,13 @@ function Station({ shipmentId }: { shipmentId: string }) {
     const tab = openTab()
     setBusy('print')
     try {
-      await buy(tab)
+      if ((await readParcel(false)).changed) tab?.close()
+      else await buy(tab)
       await load(false)
     } finally {
       setBusy(null)
     }
-  }, [tryAgainHeld, buy, load])
+  }, [tryAgainHeld, buy, load, readParcel])
 
   const reprint = useCallback(async () => {
     const tab = openTab()
@@ -686,7 +686,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
       </div>
     </Modal>
   )
-  const tags = order?.channel ? <OrderTags channel={order.channel} fulfilment={order.fulfilment} prime={!!order.isPrime} business={!!order.isBusinessOrder} hideChannel /> : null
+  const tags = order?.channel ? <OrderTags channel={order.channel} fulfilment={order.fulfilment} prime={!!order.isPrime} business={!!order.isBusinessOrder} payment={shipment.payment} hideChannel /> : null
 
   // ── Phone (O17) ──
   if (narrow) {
@@ -723,6 +723,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           onProblem={openHold}
         />
         {holdModal}
+        {notPaidQuestion}
       </OutboundFrame>
     )
   }
@@ -740,6 +741,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
           </div>
         </div>
         {holdModal}
+        {notPaidQuestion}
       </OutboundFrame>
     )
   }

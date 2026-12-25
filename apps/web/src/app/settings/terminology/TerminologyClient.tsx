@@ -150,7 +150,7 @@ export default function TerminologyClient({ initial, initialError }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-base text-slate-500 dark:text-slate-400">
+        <p className="text-base text-tertiary">
           {items.length.toLocaleString()} preference
           {items.length === 1 ? '' : 's'}
         </p>
@@ -176,11 +176,11 @@ export default function TerminologyClient({ initial, initialError }: Props) {
       )}
 
       {items.length === 0 ? (
-        <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 px-6 py-12 text-center">
-          <p className="text-lg text-slate-700 dark:text-slate-300 mb-2">
+        <div className="border border-default rounded-lg bg-card px-6 py-12 text-center">
+          <p className="text-lg text-secondary mb-2">
             No terminology preferences configured yet.
           </p>
-          <p className="text-base text-slate-500 dark:text-slate-400 mb-4">
+          <p className="text-base text-tertiary mb-4">
             Add a preference to steer AI-generated titles, bullets, and
             descriptions toward (or away from) specific words.
           </p>
@@ -190,9 +190,9 @@ export default function TerminologyClient({ initial, initialError }: Props) {
           </Button>
         </div>
       ) : (
-        <div className="border border-default dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="border border-default rounded-lg bg-card overflow-hidden">
           <table className="w-full text-md">
-            <thead className="bg-slate-50 dark:bg-slate-800 border-b border-default dark:border-slate-700">
+            <thead className="bg-sunken border-b border-default">
               <tr>
                 <Th>Brand</Th>
                 <Th>Market</Th>
@@ -207,29 +207,29 @@ export default function TerminologyClient({ initial, initialError }: Props) {
               {items.map((it) => (
                 <tr
                   key={it.id}
-                  className="border-b border-subtle dark:border-slate-800 last:border-b-0"
+                  className="border-b border-subtle last:border-b-0"
                 >
                   <Td>
                     {it.brand ? (
                       it.brand
                     ) : (
-                      <span className="italic text-tertiary dark:text-slate-500">All brands</span>
+                      <span className="italic text-tertiary">All brands</span>
                     )}
                   </Td>
                   <Td>{it.marketplace}</Td>
                   <Td>{it.language}</Td>
-                  <Td className="font-medium text-slate-900 dark:text-slate-100">{it.preferred}</Td>
+                  <Td className="font-medium text-primary">{it.preferred}</Td>
                   <Td>
                     {it.avoid.length === 0 ? (
-                      <span className="text-tertiary dark:text-slate-500">—</span>
+                      <span className="text-tertiary">—</span>
                     ) : (
-                      <span className="text-slate-700 dark:text-slate-300">
+                      <span className="text-secondary">
                         {it.avoid.join(', ')}
                       </span>
                     )}
                   </Td>
-                  <Td className="text-slate-600 dark:text-slate-400">
-                    {it.context ?? <span className="text-tertiary dark:text-slate-500">—</span>}
+                  <Td className="text-secondary">
+                    {it.context ?? <span className="text-tertiary">—</span>}
                   </Td>
                   <Td className="text-right">
                     <div className="inline-flex items-center gap-1">
@@ -283,7 +283,7 @@ function Th({
   return (
     <th
       className={cn(
-        'text-left px-3 py-2 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400',
+        'text-left px-3 py-2 text-sm font-semibold uppercase tracking-wide text-tertiary',
         className,
       )}
     >
@@ -322,10 +322,10 @@ function IconButton({
       disabled={disabled}
       title={title}
       className={cn(
-        'inline-flex items-center justify-center w-7 h-7 rounded border text-slate-500 dark:text-slate-400',
+        'inline-flex items-center justify-center w-7 h-7 rounded border text-tertiary',
         danger
-          ? 'border-default dark:border-slate-700 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 hover:border-red-200'
-          : 'border-default dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100',
+          ? 'border-default hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 hover:border-red-200'
+          : 'border-default hover:bg-sunken hover:text-primary',
         disabled && 'opacity-50 cursor-default',
       )}
     >
@@ -353,17 +353,17 @@ function Modal({
       aria-modal="true"
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-default dark:border-slate-700 w-[480px] max-w-[92vw] p-5"
+        className="bg-card rounded-lg shadow-xl border border-default w-[480px] max-w-[92vw] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-3">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="text-lg font-semibold text-primary">
             {editor.id ? 'Edit preference' : 'Add preference'}
           </h3>
           <button
             type="button"
             onClick={() => !saving && setEditor(null)}
-            className="text-tertiary dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+            className="text-tertiary hover:text-primary"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -390,7 +390,7 @@ function Modal({
             {/* Not <Field> — its wrapping <label> must not contain the
                 Listbox popover's option buttons. Same markup, div wrapper. */}
             <div className="block">
-              <div className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+              <div className="text-sm font-semibold uppercase tracking-wide text-tertiary mb-1">
                 Marketplace
               </div>
               <Listbox
@@ -501,14 +501,14 @@ function Field({
 }) {
   return (
     <label className="block">
-      <div className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+      <div className="text-sm font-semibold uppercase tracking-wide text-tertiary mb-1">
         {label}
       </div>
       {children}
-      {help && <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">{help}</div>}
+      {help && <div className="text-sm text-tertiary mt-1">{help}</div>}
     </label>
   )
 }
 
 const inputCls =
-  'w-full h-8 px-2 text-md border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+  'w-full h-8 px-2 text-md border border-default rounded-md bg-card focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500'

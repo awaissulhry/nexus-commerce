@@ -15,10 +15,9 @@ import { money } from '../money-words.js'
 import { randomUUID } from 'node:crypto'
 import { FLOOR_MARGIN, keepOf, lowestPriceFor } from '@nexus/shared/price-keep'
 import prisma from '../../../db.js'
-import { auditLogService } from '../../audit-log.service.js'
-import { logger } from '../../../utils/logger.js'
 import type { PriceChangeSourceLiteral } from '../../price-history.service.js'
 import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget } from '../../pim/channel-price-write.service.js'
+import { keepRecord, writeEachPrice } from '../../pim/price-write-each.js'
 import { forgetPrices, losesMoney, readPriceTable, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
 import { dayWords } from '../days-words.js'
 
@@ -61,6 +60,10 @@ export interface PriceCheck {
   ask?: string
   /** `ask` is about a floor or a ceiling that could not be looked at: there is no rate for the money of the market. */
   noRate?: true
+  /** The database did not take it: nothing is wrong with the price, the same press can be tried again. */
+  broken?: true
+  /** A sale of Nexus holds this price: the way to it. */
+  saleId?: string
 }
 
 export { money } from '../money-words.js'
@@ -109,7 +112,7 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
   else if (nextCents! > HIGHEST) return no('CEILING', `The highest price Nexus can hold is ${say(HIGHEST)}.`, undefined)
   if (nextCents === cell.normalCents && !toMaster && !shopSaleRuns(place) && !(ask.own && cell.follows)) return { ...line, same: true }
   const inTheWay = saleInTheWay(place, nextCents!)
-  if (inTheWay) return no('SALE', inTheWay)
+  if (inTheWay) return { ...no('SALE', inTheWay), ...(cell.sale?.saleId ? { saleId: cell.sale.saleId } : {}) }
   if (cell.floorCents !== null && nextCents! < cell.floorCents) {
     const left = !after ? '' : after.keepCents < 0 ? `You lose ${say(-after.keepCents)} for each piece. ` : `${say(nextCents!)} leaves ${after.margin} % (${say(after.keepCents)}). `
     if (cell.floorHow === 'TYPED') return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents, `${say(nextCents!)} is under the floor of this product, ${say(cell.floorCents)}.`)
@@ -177,10 +180,10 @@ interface ChangeRecord { lines: ChangeLine[] }
 export const CHANGE = 'PriceChange'
 /** The record of a change: what Undo and Settings › Change history read. A run of the Matrix writes it too. */
 export const keepChange = (changeId: string, lines: readonly ChangeLine[], by: string | null, meta: { what: string } & Record<string, unknown>) =>
-  auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'set-prices', before: { lines }, after: { count: lines.length }, metadata: meta })
+  keepRecord({ userId: by, entityType: CHANGE, entityId: changeId, action: 'set-prices', before: { lines } as never, after: { count: lines.length }, metadata: meta as never })
 /** These lines of a change were put back. */
 export const keepUndo = (changeId: string, listingIds: readonly string[], by: string | null) =>
-  auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'undo-prices', before: null, after: { count: listingIds.length, listingIds } })
+  keepRecord({ userId: by, entityType: CHANGE, entityId: changeId, action: 'undo-prices', after: { count: listingIds.length, listingIds: [...listingIds] } })
 
 export interface SaveOptions {
   by: string | null; yes?: readonly Yes[]; what?: string; source?: PriceChangeSourceLiteral; now?: Date; ruleId?: string
@@ -218,63 +221,33 @@ export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions)
     const own = cell.follows || cell.normalCents === null ? null : cell.normalCents / 100
     return { listingId: ask.listingId, price: ask.priceCents === null ? null : line.nextCents! / 100, expectedVersion: cell.v, expectedPrice: own }
   })
-  const results = await writeInParts(targets, { actor: opts.by ?? 'pricing', source: opts.source ?? 'MANUAL_OVERRIDE', reason: opts.what ?? 'Pricing' })
-  const { applied, held } = settle(results, go.map(({ line }) => line), refused)
-  forgetPrices()
-  if (!applied.size) return none({ same, refused, low })
-  const record = go.filter(({ line }) => applied.has(line.listingId)).map(({ ask, line }): ChangeLine => {
-    const { cell } = places.get(ask.listingId)!
-    return { listingId: line.listingId, sku: line.sku, where: line.where, currency: line.currency, follow: cell.follows, priceCents: cell.normalCents, nextCents: ask.priceCents === null ? null : line.nextCents }
-  })
+  const lineOf = new Map(go.map(({ ask, line }) => [line.listingId, { ask, line }]))
   const changeId = opts.changeId ?? randomUUID()
-  await keepChange(changeId, record, opts.by, {
-    what: opts.what ?? 'Pricing', ...(opts.ruleId ? { ruleId: opts.ruleId } : {}),
-    ...(said.size ? { saidYesTo: [...said], under: go.filter(({ line }) => line.ask && applied.has(line.listingId)).map(({ line }) => ({ sku: line.sku, where: line.where, words: line.ask })) } : {}),
+  const record: ChangeLine[] = [], held: PriceAnswer['held'] = []
+  // Each price is its own unit, and each part is written down before the next one begins: what is saved can always be taken back.
+  await writeEachPrice(targets, { actor: opts.by ?? 'pricing', source: opts.source ?? 'MANUAL_OVERRIDE', reason: opts.what ?? 'Pricing' }, async (results) => {
+    const part = settle(results, lineOf, refused)
+    if (!part.applied.length) return
+    held.push(...part.held)
+    const lines = part.applied.map((id): ChangeLine => {
+      const { ask, line } = lineOf.get(id)!, { cell } = places.get(id)!
+      return { listingId: id, sku: line.sku, where: line.where, currency: line.currency, follow: cell.follows, priceCents: cell.normalCents, nextCents: ask.priceCents === null ? null : line.nextCents }
+    })
+    record.push(...lines)
+    const under = said.size ? part.applied.flatMap((id) => { const { line } = lineOf.get(id)!; return line.ask ? [{ sku: line.sku, where: line.where, words: line.ask }] : [] }) : []
+    await keepChange(changeId, lines, opts.by, { what: opts.what ?? 'Pricing', ...(opts.ruleId ? { ruleId: opts.ruleId } : {}), ...(said.size ? { saidYesTo: [...said], under } : {}) })
   })
-  return { answer: { saved: applied.size, same, refused, low, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }, changed: record.map((l) => l.listingId) }
-}
-
-const PART = 100
-/**
- * The door writes each price by itself. When one breaks (the database says no), the ones before it are saved and on their way, so
- * they are written down for Undo like every change, and the broken one is named. A part that breaks is asked again price by price: one that
- * was saved already is the same price now, and the door writes nothing twice. When the first price of all breaks, nothing was saved.
- */
-async function writeInParts(targets: readonly PriceWriteTarget[], by: Omit<Parameters<typeof writeChannelPrices>[0], 'targets'>): Promise<PriceWriteOutcome[]> {
-  const out: PriceWriteOutcome[] = []
-  const broken = (t: PriceWriteTarget, error: unknown): PriceWriteOutcome => {
-    logger.error('pricing: one price could not be written', { listingId: t.listingId, error: error instanceof Error ? error.message : String(error) })
-    return { listingId: t.listingId, productId: null, channel: null, marketplace: null, outcome: 'refused', reason: 'This price could not be saved. Try it again on its own.', version: 0, guarded: true, queueId: null }
-  }
-  for (let from = 0; from < targets.length; from += PART) {
-    const part = targets.slice(from, from + PART)
-    try { out.push(...(await writeChannelPrices({ ...by, targets: part })).results) } catch (error) {
-      if (targets.length === 1) throw error
-      for (const t of part) {
-        try {
-          const [r] = (await writeChannelPrices({ ...by, targets: [t] })).results
-          // Saved a moment ago, before the part broke: the version moved and the price is the wanted one.
-          out.push(r.outcome === 'conflict' && (await holdsNow(t)) ? { ...r, outcome: 'applied', reason: undefined } : r)
-        } catch (one) { out.push(broken(t, one)) }
-      }
-    }
-  }
-  return out
-}
-async function holdsNow(t: PriceWriteTarget): Promise<boolean> {
-  const l = await prisma.channelListing.findUnique({ where: { id: t.listingId }, select: { price: true, priceOverride: true, followMasterPrice: true } })
-  if (!l) return false
-  return t.price === null ? l.followMasterPrice : !l.followMasterPrice && Number(l.priceOverride ?? l.price) === t.price
+  forgetPrices()
+  if (!record.length) return none({ same, refused, low })
+  return { answer: { saved: record.length, same, refused, low, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }, changed: record.map((l) => l.listingId) }
 }
 
 /** The door's answers beside our lines: what it refused joins the refused ones, in its words. */
-function settle(results: readonly PriceWriteOutcome[], lines: readonly PriceCheck[], refused: PriceCheck[]) {
-  const applied = new Set<string>()
-  const held: PriceAnswer['held'] = []
-  const lineOf = new Map(lines.map((l) => [l.listingId, l]))
+function settle(results: readonly PriceWriteOutcome[], lineOf: ReadonlyMap<string, { line: PriceCheck }>, refused: PriceCheck[]) {
+  const applied: string[] = [], held: PriceAnswer['held'] = []
   for (const r of results) {
-    if (r.outcome === 'applied') { applied.add(r.listingId); if (!r.queueId && r.notSent) held.push({ listingId: r.listingId, words: r.notSent }) }
-    else if (r.outcome !== 'noop') refused.push({ ...lineOf.get(r.listingId)!, ok: false, no: r.outcome === 'conflict' ? 'CHANGED' : 'DOOR', words: r.reason ?? 'The price was not changed.' })
+    if (r.outcome === 'applied') { applied.push(r.listingId); if (!r.queueId && r.notSent) held.push({ listingId: r.listingId, words: r.notSent }) }
+    else if (r.outcome !== 'noop') refused.push({ ...lineOf.get(r.listingId)!.line, ok: false, no: r.outcome === 'conflict' ? 'CHANGED' : 'DOOR', words: r.reason ?? 'The price was not changed.', ...(r.broken ? { broken: true as const } : {}), ...(r.saleId ? { saleId: r.saleId } : {}) })
   }
   return { applied, held }
 }
@@ -358,24 +331,27 @@ export async function undoPrices(changeId: string, by: string | null, now = new 
   const { goes: back, left } = plan
   if (!back.length && !left.length) return { back: 0, left: [], already: true, leavesAt: null }
   const skip = (l: ChangeLine, words: string) => { left.push({ listingId: l.listingId, sku: l.sku, where: l.where, words }) }
-  const write = (targets: PriceWriteTarget[]) => writeChannelPrices({ targets, actor: by ?? 'pricing', source: 'MANUAL_OVERRIDE', reason: 'Undo' })
+  const at = { actor: by ?? 'pricing', source: 'MANUAL_OVERRIDE' as const, reason: 'Undo', nameBroken: true as const }
+  const lineOf = new Map(back.map((l) => [l.listingId, l]))
+  let count = 0
   // The version we looked at: somebody who is faster than the write wins, and is named.
-  const { results } = await write(back.map((l): PriceWriteTarget => ({
+  await writeEachPrice(back.map((l): PriceWriteTarget => ({
     listingId: l.listingId, price: l.follow && !l.kept ? null : l.priceCents! / 100,
     expectedVersion: l.cell.v, expectedPrice: l.cell.follows || l.cell.normalCents === null ? null : l.cell.normalCents / 100,
-  })))
-  const failed = new Set<string>()
-  for (const r of results) if (r.outcome === 'refused' || r.outcome === 'conflict') { failed.add(r.listingId); skip(back.find((l) => l.listingId === r.listingId)!, r.reason ?? 'It was not put back.') }
-  const kept = back.filter((l) => l.kept && !failed.has(l.listingId))
-  if (kept.length) await write(kept.map((l) => ({ listingId: l.listingId, follow: true, unguardedReason: 'price-undo' })))
-  forgetPrices()
-  const done = back.map((l) => l.listingId).filter((id) => !failed.has(id))
-  const count = done.length
-  if (count) {
+  })), at, async (results) => {
+    for (const r of results) if (r.outcome === 'refused' || r.outcome === 'conflict') skip(lineOf.get(r.listingId)!, r.reason ?? 'It was not put back.')
+    const done = results.filter((r) => r.outcome === 'applied' || r.outcome === 'noop').map((r) => r.listingId), kept = done.filter((id) => lineOf.get(id)!.kept)
+    if (kept.length) {
+      const follows = await writeChannelPrices({ ...at, targets: kept.map((listingId) => ({ listingId, follow: true, unguardedReason: 'price-undo' })) })
+      for (const r of follows.results) if (r.outcome === 'refused' || r.outcome === 'conflict') skip(lineOf.get(r.listingId)!, 'The old price is back, but it does not follow the master again. Switch that on in the sheet.')
+    }
+    if (!done.length) return
+    count += done.length
     await keepUndo(changeId, done, by)
     // A suggestion that was used and taken back: its rule does not ask the same again for a while.
     await prisma.repricingDecision.updateMany({ where: { changeId, state: 'USED', channelListingId: { in: done } }, data: { applied: false } })
-  }
+  })
+  forgetPrices()
   return { back: count, left, leavesAt: count ? new Date(now.getTime() + 30_000).toISOString() : null }
 }
 

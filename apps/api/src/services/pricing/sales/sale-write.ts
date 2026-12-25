@@ -99,7 +99,7 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
     const free = await take(await stillLower(amazon.filter((l) => !busy.has(listing(l)))))
     if (free.length) {
       const { results } = await writeChannelPrices({
-        targets: free.map((l): PriceWriteTarget => ({ listingId: listing(l), sale: { value: Number(l.salePrice), start: day(sale.firstDay), end: day(sale.lastDay!) }, unguardedReason: 'price-sale' })), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale',
+        targets: free.map((l): PriceWriteTarget => ({ listingId: listing(l), sale: { value: Number(l.salePrice), start: day(sale.firstDay), end: day(sale.lastDay!) }, unguardedReason: 'price-sale' })), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale', nameBroken: true,
       })
       const answers = answersOf(results)
       for (const l of free) {
@@ -160,7 +160,7 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
     const lowest = await lowestBefore(there.map((l) => { const at = before.get(listing(l))!; return { listingId: at.id, productId: at.productId, channel: at.channel, marketplace: at.marketplace, normalCents: wasOf(l) } }), day(sale.firstDay), 30, sale.id)
     const oldOf = (l: Line) => Math.min(wasOf(l), lowest.get(listing(l)) ?? wasOf(l))
     for (const l of there) await mark(l.id, { putBack: backs.get(l.id)! as Prisma.InputJsonValue, wasPrice: wasOf(l) / 100, lowestBefore: oldOf(l) / 100 })
-    const { results } = await writeChannelPrices({ targets: there.map((l): PriceWriteTarget => ({ listingId: listing(l), price: Number(l.salePrice), compareAt: oldOf(l) / 100, unguardedReason: 'price-sale' })), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale' })
+    const { results } = await writeChannelPrices({ targets: there.map((l): PriceWriteTarget => ({ listingId: listing(l), price: Number(l.salePrice), compareAt: oldOf(l) / 100, unguardedReason: 'price-sale' })), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale', nameBroken: true })
     const answers = answersOf(results)
     for (const l of there) {
       const r = answers.get(listing(l))
@@ -274,13 +274,15 @@ async function finish(sale: SaleDays, before: readonly Line[], now: Date): Promi
     const back = (l.putBack ?? {}) as { follow?: boolean; priceCents?: number | null; compareAt?: number | null }
     // Somebody typed another price during the sale: that price stays, only the struck-through one goes away.
     const changed = listing.followMasterPrice || cents(listing.priceOverride ?? listing.price) !== cents(l.salePrice)
+    // An "End" that a stopped server left in the middle: the old price is back already, and only the line did not hear of it.
+    const isBack = back.follow ? listing.followMasterPrice : !listing.followMasterPrice && cents(listing.priceOverride ?? listing.price) === (back.priceCents ?? cents(l.wasPrice))
     writes.push({
-      line: l, words: changed ? 'The price was changed during the sale. It stays.' : null,
+      line: l, words: changed && !isBack ? 'The price was changed during the sale. It stays.' : null,
       target: { listingId: l.channelListingId, compareAt: back.compareAt ?? null, unguardedReason: 'price-sale', ...(changed ? {} : back.follow ? { follow: true } : { price: (back.priceCents ?? cents(l.wasPrice)!) / 100 }) },
     })
   }
   if (writes.length) {
-    const { results } = await writeChannelPrices({ targets: writes.map((w) => w.target), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale ended' })
+    const { results } = await writeChannelPrices({ targets: writes.map((w) => w.target), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale ended', nameBroken: true })
     const answers = answersOf(results)
     for (const { line, words } of writes) {
       const r = answers.get(line.channelListingId!)
@@ -399,7 +401,7 @@ async function newLastDay(sale: SaleDays, lines: readonly Line[], last: string, 
   const failed: Array<{ sku: string; column: string; words: string }> = []
   const amazon = lines.filter((l) => l.way === 'AMAZON' && l.state === 'SENT' && l.channelListingId)
   if (amazon.length) {
-    const { results } = await writeChannelPrices({ targets: amazon.map((l) => ({ listingId: l.channelListingId!, sale: { value: Number(l.salePrice), start: day(sale.firstDay), end: last }, unguardedReason: 'price-sale' as const })), actor: actorOf(sale.id), source: 'MANUAL_OVERRIDE', reason: 'Sale: new last day' })
+    const { results } = await writeChannelPrices({ targets: amazon.map((l) => ({ listingId: l.channelListingId!, sale: { value: Number(l.salePrice), start: day(sale.firstDay), end: last }, unguardedReason: 'price-sale' as const })), actor: actorOf(sale.id), source: 'MANUAL_OVERRIDE', reason: 'Sale: new last day', nameBroken: true })
     const answers = answersOf(results)
     for (const l of amazon) { const r = answers.get(l.channelListingId!); if (!landed(r)) failed.push({ sku: l.sku, column: `AMAZON:${l.marketplace}`, words: says(r) }) }
   }

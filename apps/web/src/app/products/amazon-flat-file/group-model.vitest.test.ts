@@ -4,6 +4,7 @@ import {
   loadGroups, saveGroups, loadGroupMode, saveGroupMode, loadCollapsedGroups, saveCollapsedGroups,
   type FlatFileGroup,
 } from './group-model'
+import { keptLong } from '@/lib/workspaces/kept'
 
 // in-memory localStorage stub
 beforeEach(() => {
@@ -113,7 +114,7 @@ describe('persistence round-trips + safe defaults', () => {
     expect(loadGroupMode('IT')).toBe('family')
     saveGroupMode('IT', 'custom'); expect(loadGroupMode('IT')).toBe('custom')
     saveGroupMode('IT', 'fulfillment'); expect(loadGroupMode('IT')).toBe('fulfillment')
-    localStorage.setItem('ff-amazon-IT-group-mode', '"garbage"')
+    keptLong.set('ff-amazon-IT-group-mode', '"garbage"')
     expect(loadGroupMode('IT')).toBe('family')
   })
   it('collapsed groups round-trip as a Set', () => {

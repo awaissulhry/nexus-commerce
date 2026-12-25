@@ -182,6 +182,23 @@ describe('from the order to the draft', () => {
     await tick(at(0.3))
     for (const o of [planned, drafted, late]) expect(await run(o)).toMatchObject({ state: 'SKIPPED', reason: 'CANCEL_OPEN', reasonWords: 'A cancel of this order is asked at the channel.' })
   })
+  it('🔴 a ready draft whose order went on without it: the press is refused, and two minutes later it is gone with the reason', async () => {
+    await inside(() => createRule({ kind: 'ORDER_RECEIVED', isOn: true, scope: { all: true }, channels: ['SHOPIFY'] }, USER))
+    const { sendRun } = await import('./run-actions.js')
+    const ids = { cancelled: await order({ paidAt: at(-3) }), left: await order({ paidAt: at(-3) }), open: await order({ paidAt: at(-3) }) }
+    await tick(NOW)
+    const both = (id: string) => Promise.all([run(id), run(id, 'ORDER_RECEIVED')])
+    for (const id of Object.values(ids)) expect((await both(id)).map((r) => r!.state)).toEqual(['DRAFT', 'DRAFT'])
+    await inside(async () => {
+      await db().order.update({ where: { id: ids.cancelled }, data: { status: 'CANCELLED' } })
+      await db().order.update({ where: { id: ids.left }, data: { status: 'SHIPPED' } })
+    })
+    for (const id of [ids.cancelled, ids.left]) for (const row of await both(id)) expect(await refused(inside(() => sendRun(row!.id, { actor: USER, sendKey: `k-${row!.id}` })))).toBe('TOO_LATE')
+    await tick(at(0.1))
+    for (const row of await both(ids.cancelled)) expect(row).toMatchObject({ state: 'SKIPPED', reason: 'CLOSED', reasonWords: 'The order was cancelled.', messages: [] })
+    for (const row of await both(ids.left)) expect(row).toMatchObject({ state: 'SKIPPED', reason: 'HAS_LEFT', messages: [] })
+    for (const row of await both(ids.open)) expect(row).toMatchObject({ state: 'DRAFT', messages: [{ status: 'DRAFT' }] })
+  })
   it('the daily limit: the first ones today; the rest tomorrow, or never when tomorrow is too late', async () => {
     const rule = await size()
     await inside(() => saveRule(rule.id, { version: rule.version, dailyCap: 1 }, USER))
@@ -195,6 +212,77 @@ describe('from the order to the draft', () => {
     await inside(async () => { await db().messageRuleRun.updateMany({ where: { orderId: b }, data: { plannedFor: NOW } }); await db().order.update({ where: { id: b }, data: { shipByDate: at(20) } }) })
     expect((await tick(at(0.35))).run).toMatchObject({ no: 1 })
     expect(await run(b)).toMatchObject({ state: 'SKIPPED', reason: 'LIMIT' })
+  })
+})
+
+describe('one buyer, two orders on one day', () => {
+  const ABOUT = 'La domanda riguarda i suoi ordini'
+  /** Two orders of one customer, both planned; the drafts are written 15 minutes later. */
+  async function both(second: Record<string, unknown> = {}) {
+    await inside(() => db().customer.upsert({ where: { id: 'e-buyer' }, create: { id: 'e-buyer', email: 'one-buyer@example.test' } as never, update: {} }))
+    const a = await order({ customerId: 'e-buyer', shopifyMetadata: { name: '#1001' } })
+    const b = await order({ customerId: 'e-buyer', shopifyMetadata: { name: '#1002' }, ...second }, [{ productId: 'e-l', sku: 'T-JKT-L' }])
+    await tick(NOW)
+    await tick(at(0.3))
+    return { a, b }
+  }
+  const drafts = () => inside(() => db().buyerMessage.findMany({ where: { direction: 'OUT' } }))
+  it('🔴 gets ONE question that names both, by the numbers the buyer knows; both parcels wait', async () => {
+    const { a, b } = await both()
+    const all = await drafts()
+    expect(all).toHaveLength(1)
+    expect(all[0].body.split('\n\n').at(-1)).toBe(`${ABOUT} #1001 (Giacca Prova, nero, taglia M) e #1002 (Giacca Prova, nero, taglia L).`)
+    expect(all[0].bodyEn).toContain('The question is about your orders #1001')
+    expect([await run(a), await run(b)]).toEqual([expect.objectContaining({ state: 'DRAFT', messageId: all[0].id }), expect.objectContaining({ state: 'DRAFT', messageId: all[0].id, messages: [] })])
+    expect([await waits(a, at(0.3)), await waits(b, at(0.3))].every(Boolean)).toBe(true)
+    const { sendRun } = await import('./run-actions.js')
+    const second = (await run(b))!.id
+    await expect(inside(() => sendRun(second, { actor: USER, sendKey: 'k-second' }))).rejects.toMatchObject({ code: 'HELD' })
+  })
+  it('it goes out: both are asked, and no machine reads "la L", because it may mean either; a third order of that day is not asked', async () => {
+    const { a, b } = await both()
+    const [message] = await drafts()
+    await inside(() => db().buyerMessage.update({ where: { id: message.id }, data: { status: 'SENT', sentAt: at(0.5) } }))
+    await tick(at(0.6))
+    for (const id of [a, b]) { expect(await run(id)).toMatchObject({ state: 'SENT' }); expect((await parcel(id)).shipSnoozeReason).toBe('We asked the buyer if the size is right') }
+    await inside(() => upsertIncoming({ channel: 'SHOPIFY', orderNumber: `TEST-${a}`, threadKey: `mail:test:${a}`, externalMessageId: `both-${a}`, from: 'BUYER', route: 'EMAIL', body: 'No, la L', at: at(0.7), buyerName: 'Ada Prova', replyTo: 'one-buyer@example.test' }))
+    await tick(at(0.8))
+    for (const id of [a, b]) expect(await run(id)).toMatchObject({ answer: 'UNCLEAR', answerSize: null })
+    const third = await order({ customerId: 'e-buyer', paidAt: at(0.5) })
+    await tick(at(0.9))
+    await tick(at(1.2))
+    expect(await run(third)).toMatchObject({ state: 'SKIPPED', reason: 'ASKED_ALREADY', messages: [] })
+    expect(await waits(third, at(1.2))).toBeNull()
+  })
+  it('one of them is cancelled: the words go on without it; the first one is cancelled: the other is asked by itself', async () => {
+    const one = await both()
+    await inside(() => db().order.update({ where: { id: one.b }, data: { status: 'CANCELLED' } }))
+    await tick(at(0.4))
+    const [message] = await drafts()
+    expect([message.body.includes(ABOUT), message.body.includes('#1002')]).toEqual([false, false])
+    expect(await run(one.b)).toMatchObject({ state: 'SKIPPED', reason: 'CLOSED' })
+    await inside(async () => { await db().messageRuleRun.deleteMany({}); await db().buyerMessage.deleteMany({}); await db().buyerThread.deleteMany({}); await db().order.deleteMany({}) })
+    const two = await both()
+    await inside(() => db().order.update({ where: { id: two.a }, data: { status: 'CANCELLED' } }))
+    await tick(at(0.4))
+    const left = await drafts()
+    expect(left).toHaveLength(1)
+    expect(left[0]).toMatchObject({ orderId: two.b, body: expect.stringContaining('taglia L') })
+    expect(left[0].body).not.toContain(ABOUT)
+    expect(await run(two.b)).toMatchObject({ state: 'DRAFT', messageId: left[0].id })
+  })
+  it('the second order must leave sooner than the first question says: it is not put into it, and the buyer is not asked twice', async () => {
+    const { a, b } = await both({ shipByDate: at(20) })
+    expect(await run(a)).toMatchObject({ state: 'DRAFT' })
+    expect(await run(b)).toMatchObject({ state: 'SKIPPED', reason: 'ASKED_ALREADY' })
+    expect((await drafts()).map((m) => m.body.includes(ABOUT))).toEqual([false])
+  })
+  it('two buyers: each of them is asked', async () => {
+    await order({ shopifyMetadata: { name: '#1001' } })
+    await order({ shopifyMetadata: { name: '#1002' } })
+    await tick(NOW)
+    await tick(at(0.3))
+    expect(await drafts()).toHaveLength(2)
   })
 })
 

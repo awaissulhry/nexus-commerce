@@ -1,0 +1,26 @@
+/*
+ * Phone sizes for the whole app (25 December 2026). `AppShell` marks every page of the app with the design system's
+ * `.nds-phone-touch`: at 760 px and below each of its controls is 44 px high (styles/patterns.css, "Phone touch"). Before, only the
+ * areas that asked for it had them: the studio, Bulk operations, Reviews, Categories and others drew 20 to 31 px buttons.
+ * This file holds what the design system cannot know. The desktop does not change.
+ */
+@media (max-width: 760px) {
+  /* A row of a sheet keeps its height: a button in it is as high as the row lets it be, never cut by it. */
+  .nds-phone-touch .ag-row .nds-btn:not(.inline),
+  .nds-phone-touch .ag-row .nds-listbox-btn,
+  .nds-phone-touch .ag-row .nds-fchip {
+    min-height: 32px;
+  }
+  /* The old kit (components/ui) and pages with sizes of their own: `h-6` to `h-9` are 24 to 36 px. */
+  .nds-phone-touch :is(button, a, select, input):is(.h-6, .h-7, .h-8, .h-9) {
+    min-height: 40px;
+  }
+  /* A line or a link that is pressed, in the old lists of Settings › Products. */
+  .nds-phone-touch .phone-tap {
+    min-height: 40px;
+  }
+  .nds-phone-touch button:is(.h-6, .h-7, .h-8).p-0,
+  .nds-phone-touch button.w-6.h-6 {
+    min-width: 40px;
+  }
+}

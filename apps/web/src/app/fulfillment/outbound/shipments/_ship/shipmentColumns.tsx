@@ -25,6 +25,7 @@ import { MoreLines } from '../../_ui/OrderLine'
 import { lineRest, orderLineWords } from '../../_lib/orderLineModel'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
+import { OWN_COURIER } from '../../_order/parcelsModel'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { hasTypedTracking } from './phoneModel'
 import { PRINTED_HELD } from './printedModel'
@@ -52,6 +53,8 @@ export interface ShipGridContext {
   orderLink: (orderId: string) => string
   buy: (row: ShipRow) => void
   track: (row: ShipRow) => void
+  /** "I use my own courier": no label, the number is typed. */
+  ownCourier: (row: ShipRow) => void
   /** Label printed: the row's steps (usePrintedSteps). */
   ship: (row: ShipRow) => void
   reprint: (row: ShipRow) => void
@@ -83,7 +86,7 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
     <div className={s.orderCell}>
       <div className={s.orderTitle}>
         {title}
-        <span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} hideChannel /></span>
+        <span className={s.tags}><OrderTags channel={v.channel} market={v.market} fulfilment={v.fulfilment} prime={v.prime} business={v.business} payment={v.payment} hideChannel /></span>
       </div>
       <div className="nds-cell-sub" title={v.chanBuyer}>{v.chanBuyer}</div>
     </div>
@@ -257,6 +260,7 @@ function ActionCell({ data, context }: Cell) {
       <Button size="sm" variant="primary" onClick={() => ctx.buy(data)} heldReason={held}>
         <TagIcon size={13} aria-hidden /> {moneyButtonLabel({ verb: 'Buy', noun: 'label', amount })}
       </Button>
+      <Button size="sm" onClick={() => ctx.ownCourier(data)} heldReason={ctx.heldReason ?? ctx.blocked[data.id] ?? null} aria-label={OWN_COURIER} title={OWN_COURIER}><Truck size={13} aria-hidden /></Button>
     </span>
   )
 }
@@ -290,7 +294,7 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
  * the sum stays under 1372 − the 40 px tick column, so nothing sits under the pinned Action.
  */
 const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; stage: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
-  label_to_buy: { order: 331, items: 280, status: 0, stage: 200, carrier: 230, date: 0, money: 0, upload: 0, action: 190 },
+  label_to_buy: { order: 331, items: 280, status: 0, stage: 200, carrier: 230, date: 0, money: 0, upload: 0, action: 222 },
   label_printed: { order: 340, items: 250, status: 0, stage: 180, carrier: 220, date: 0, money: 110, upload: 0, action: 190 },
   in_transit: { order: 300, items: 230, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 160 },
   delivered: { order: 300, items: 240, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 130 },

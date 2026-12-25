@@ -657,6 +657,8 @@ export async function reviewSendingState(now = new Date()) {
   }
   const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0)
   const parsed = parseRunSummary(last?.outputSummary)
+  // The same two switches the senders read (amazon-solicitations.service.ts, email/transport.ts).
+  const off = { amazon: process.env.NEXUS_ENABLE_AMAZON_SOLICITATIONS !== 'true', email: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS !== 'true' }
   // The hourly sender is known to run when it ran on its own in the last 2 hours.
   const hourlyAlive = !!lastCron && now.getTime() - lastCron.startedAt.getTime() < 2 * 60 * 60 * 1000
   return {
@@ -682,7 +684,9 @@ export async function reviewSendingState(now = new Date()) {
       email: { total: total(emailByChannel), byChannel: emailByChannel, checkFirst: checkFirst.email },
       ebay: ebayDue,
     },
-    runHeld: paused ? PAUSED_HELD : running ? RUNNING_HELD : null,
+    switchedOff: off,
+    // "Run now" would only mark every due request as not asked.
+    runHeld: paused ? PAUSED_HELD : running ? RUNNING_HELD : off.amazon && off.email ? 'Sending is switched off on this server.' : null,
   }
 }
 

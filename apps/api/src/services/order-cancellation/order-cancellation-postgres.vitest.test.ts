@@ -389,7 +389,11 @@ describe.skipIf(!serverUrl)('order cancellation gives back exactly what the orde
     await q(`UPDATE "StockLevel" SET quantity=0, available=0 WHERE "productId"=$1`, [empty.a.id])
     for (const { orderId } of [here, empty]) expect(await inW(() => takeAsShipped(orderId, ownerId))).toEqual({ part: false, took: 0, look: 0 })
     await q(`UPDATE "StockLevel" SET quantity=9, available=9 WHERE "productId"=$1`, [empty.a.id])
+    // The control: the same order made "shipped" without the answer. The pass does take its pieces by itself.
+    const plain = await wentAnyway(5, 2)
+    await q(`UPDATE "Order" SET status='SHIPPED', "shippedAt"=now(), "cancelledAt"=NULL WHERE id=$1`, [plain.orderId])
     await owedPass()
+    expect((await level(plain.a.id)).quantity, 'the control').toBe(3)
     expect([await level(here.a.id), await level(empty.a.id)]).toMatchObject([{ quantity: 5, reserved: 0 }, { quantity: 9, reserved: 0 }])
     expect([await orderMovements(here.orderId), await inW(() => wentView(here.orderId))]).toEqual([[], null])
   })

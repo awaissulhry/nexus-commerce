@@ -99,6 +99,21 @@ function without(plan: MediaPlan, ids: ReadonlySet<string>): MediaPlan {
   return mediaPlanSchema.parse({ ...plan, sets })
 }
 
+/** "It stands in the A+ page …": the pages and the brand kit that show one of these photos, in one sentence, or null. */
+async function photosHeldElsewhere(ids: readonly string[]): Promise<string | null> {
+  const photos = await prisma.productImage.findMany({ where: { id: { in: [...ids] } }, select: { id: true, url: true } })
+  const [found, kits] = await Promise.all([
+    prisma.$queryRaw<Array<{ name: string }>>`SELECT DISTINCT c.name FROM "APlusModule" m JOIN "APlusContent" c ON c.id = m."contentId"
+      WHERE c."removedAt" IS NULL AND NOT c."isPattern" AND EXISTS (SELECT 1 FROM unnest(${photos.map(p => `"pi_${p.id}"`)}::text[]) AS photo WHERE strpos(m.payload::text, photo) > 0) ORDER BY c.name`,
+    prisma.brandKit.findMany({ select: { logos: true } }),
+  ])
+  const pages = found.map(row => row.name)
+  const logo = kits.some(k => { const text = JSON.stringify(k.logos ?? null); return photos.some(p => [p.id, `pi_${p.id}`, p.url].some(id => text.includes(JSON.stringify(id)))) })
+  if (!pages.length && !logo) return null
+  const one = photos.length === 1
+  return `${one ? 'This photo stands' : 'One of these photos stands'} in ${[...(pages.length ? [`the A+ page ${pages.slice(0, 3).map(n => `“${n}”`).join(', ')}${pages.length > 3 ? ` and ${pages.length - 3} more` : ''}`] : []), ...(logo ? ['the brand kit'] : [])].join(' and ')}. Take it out there first.`
+}
+
 /**
  * Takes photos out of the library, and out of every photo set that shows them (`takeOut`; without it a used photo is
  * refused with its places). The whole photo is kept in `MediaPhotoRemoval`, its file at the photo store is not touched:
@@ -112,6 +127,9 @@ export async function removePhotos(productId: string, input: { ids: string[]; ta
   // One library card is one picture: its copies on other SKUs go with it.
   const keys = pictureKeys(family)
   const gone = new Set(family.filter(r => wanted.some(id => keys.get(id) === keys.get(r.id))).map(r => r.id))
+  // An A+ page or the brand kit that shows it would have a hole: Content › Library refuses the same, in the same words.
+  const held = await photosHeldElsewhere([...gone])
+  if (held) throw new WorkspaceScopeError(held, 409)
   const home = await photoHome(rootId)
   const plans = await prisma.productMediaPlan.findMany({ where: { productId: rootId }, select: { plan: true } })
   if (home) for (const id of gone) {
@@ -185,8 +203,16 @@ export function readAltTexts(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((e): e is [string, string] => LANGUAGE.test(e[0]) && typeof e[1] === 'string' && !!e[1].trim()))
 }
-/** The alt text for a language: its own, else the photo's one text. */
-export const altTextFor = (photo: { alt: string | null; altByLanguage?: unknown }, language: string) => readAltTexts(photo.altByLanguage)[language] ?? photo.alt ?? ''
+const withoutEnding = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, '').trim().toLowerCase()
+const lastOf = (url: string) => { const last = url.split('?')[0].split('/').pop() ?? ''; try { return decodeURIComponent(last) } catch { return last } }
+/** The photo's one old text, when it is a text: after an upload it holds the file's name ("IMG_0032 (2)"), and nobody can use that. */
+export function wordsOfPhoto(photo: { alt: string | null; fileName?: string | null; url?: string }): string | null {
+  const text = photo.alt?.trim() ?? ''
+  if (!text || [photo.fileName ?? '', lastOf(photo.url ?? '')].some(name => name && withoutEnding(name) === withoutEnding(text))) return null
+  return /\.(jpe?g|png|webp|gif|tiff?|heic|avif)$/i.test(text) || /^(img|dsc[nf]?|pxl|dji|gopr|mvi|photo|image|screenshot|whatsapp image)[\s_-]*\(?\d/i.test(text) || (/^\S+$/.test(text) && /[\d_]/.test(text)) ? null : text
+}
+/** The alt text for a language: its own, else the photo's one text, else nothing: never the name of a file. */
+export const altTextFor = (photo: { alt: string | null; altByLanguage?: unknown; fileName?: string | null; url?: string }, language: string) => readAltTexts(photo.altByLanguage)[language] ?? wordsOfPhoto(photo) ?? ''
 
 /** Saves some languages of one photo's alt text (null or empty = none). The answer holds the texts before, for Undo. */
 export async function saveAltTexts(productId: string, photoId: string, texts: Record<string, string | null>) {

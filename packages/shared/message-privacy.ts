@@ -49,11 +49,39 @@ function isSizeList(text: string): boolean {
 }
 const isPhone = (text: string) => digitsOf(text) >= 9 && !isSizeList(text.trim())
 
-export const linksOf = (text: string): string[] => text.match(LINK) ?? []
+/** "our-shop.example.it", without http or www: an address too. Not "bene.It" (a missing space) and not a mail address. */
+const ENDINGS = 'it|com|de|fr|es|eu|net|org|shop|store|online|info|uk|ch|nl|pl|pt|ie'
+const BARE_LINK = new RegExp(`(?<![\\p{L}\\d@._/-])(?=[A-Za-z\\d-]{0,62}[A-Za-z])(?:[A-Za-z\\d][A-Za-z\\d-]{0,62}\\.){1,4}(?:${ENDINGS}|${ENDINGS.toUpperCase()})(?![\\p{L}\\d@-])(?:/[^\\s<>"')\\]]*)?`, 'gu')
+
+export const linksOf = (text: string): string[] => [...(text.match(LINK) ?? []), ...(text.replace(LINK, ' ').match(BARE_LINK) ?? [])]
 export const hasLink = (text: string): boolean => linksOf(text).length > 0
 export const hasMail = (text: string): boolean => (text.match(MAIL) ?? []).length > 0
-export const hasPhone = (text: string): boolean =>
-  (text.replace(LINK, ' ').replace(ORDER_NUMBER, ' ').replace(DATE, ' ').match(PHONE) ?? []).some(isPhone)
+
+/** Two dates with a hyphen between them ("24.12.2026-28.12.2026") are dates too. */
+const ANY_DATE = /(?<!\d)(?:\d{1,2}[./-]\d{1,2}[./-]20\d{2}|20\d{2}-\d{2}-\d{2})(?!\d)/g
+/** A mobile with its country in front and without the "+" (Italy, Spain, France, Great Britain, Germany). */
+const MOBILE = /^(?:393\d{8,9}|34[67]\d{8}|33[67]\d{8}|447\d{9}|491[567]\d{8,9})$/
+/**
+ * Does a number in a text that goes OUT look like a phone? Written in groups, with "+" or "00", or up to ten digits long.
+ * One long number (a parcel, an EAN, an invoice, an item on eBay) is none: the buyer needs it.
+ */
+function looksLikePhone(found: string): boolean {
+  const text = found.trim()
+  const digits = text.replace(/\D/g, '')
+  if (digits.length < 9 || digits.length > 15 || isSizeList(text)) return false
+  // "2026-000123": an invoice with its year.
+  if (/^20\d{2}[/-]\d+$/.test(text)) return false
+  return !/^\d+$/.test(text) || text.startsWith('00') || digits.length <= 10 || MOBILE.test(digits)
+}
+/** `keep` = the order's own numbers (order, parcel, item): they pass, also written in groups. */
+export function hasPhone(text: string, keep: readonly (string | null | undefined)[] = []): boolean {
+  let rest = text.replace(LINK, ' ').replace(ORDER_NUMBER, ' ').replace(ANY_DATE, ' ')
+  for (const number of keep) {
+    const signs = [...(number ?? '').replace(/[^\p{L}\d]/gu, '')]
+    if (signs.length > 4) rest = rest.replace(new RegExp(`(?<![\\p{L}\\d])${signs.join('[ .-]?')}(?![\\p{L}\\d])`, 'giu'), ' x ')
+  }
+  return (rest.match(PHONE) ?? []).some(looksLikePhone)
+}
 
 const ACCENTS: Record<string, string> = {
   a: 'aàáâãäåāă', c: 'cçćč', d: 'dđď', e: 'eèéêëēėę', g: 'gğ', i: 'iìíîïīı', l: 'lł', n: 'nñńň', o: 'oòóôõöøō', r: 'rř', s: 'sśşšș', t: 'tťț', u: 'uùúûüūů', y: 'yýÿ', z: 'zźżž',

@@ -89,11 +89,11 @@ export default function FamilyEditorLoader({ familyId }: { familyId: string }) {
     return (
       <div className="space-y-5" aria-busy="true">
         <div>
-          <div className="h-6 w-56 rounded-md bg-slate-100 dark:bg-slate-800 animate-pulse" />
-          <div className="h-4 w-96 max-w-full mt-2 rounded-md bg-slate-100 dark:bg-slate-800 animate-pulse" />
+          <div className="h-6 w-56 rounded-md bg-sunken animate-pulse" />
+          <div className="h-4 w-96 max-w-full mt-2 rounded-md bg-sunken animate-pulse" />
         </div>
         {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="h-40 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
+          <div key={i} className="h-40 rounded-md border border-default bg-sunken animate-pulse" />
         ))}
       </div>
     )
@@ -110,10 +110,10 @@ export default function FamilyEditorLoader({ familyId }: { familyId: string }) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-lg font-semibold text-primary">
           {family.label}
         </h2>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+        <p className="text-sm text-secondary mt-0.5">
           {family.description ??
             `Akeneo-style family. Attach attributes here; ${family.parentFamily ? 'inherits ' + (effective.length - family.familyAttributes.length) + ' more from ancestors. ' : ''}Children of this family inherit ALL of these (additive, parent-wins on conflict).`}
         </p>

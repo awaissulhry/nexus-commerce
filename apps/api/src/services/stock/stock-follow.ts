@@ -40,6 +40,17 @@ const BY_HAND: ReadonlySet<string> = new Set(['MANUAL_ADJUSTMENT', 'INVENTORY_CO
 const COMES_BACK: ReadonlySet<string> = new Set(['RETURN_RESTOCKED', 'ORDER_CANCELLED', 'ORDER_REFUNDED'])
 /** The pieces only change their place: still ours, still in their lot. */
 const MOVES: ReadonlySet<string> = new Set(['TRANSFER_OUT', 'TRANSFER_IN'])
+/**
+ * How the note of a layer starts that no delivery made: a returned piece, a count, a number set by hand. Readers that want what
+ * the last delivery really cost (the price floor, pricing-engine.service.ts) leave these out.
+ */
+export const NO_RECEIPT = 'No receipt: '
+const NO_RECEIPT_WORDS: Record<string, string> = {
+  MANUAL_ADJUSTMENT: 'set by hand', INVENTORY_COUNT: 'counted', CHANNEL_STOCK_RECONCILIATION: 'the number of a channel',
+  RETURN_RESTOCKED: 'returned', ORDER_REFUNDED: 'returned', ORDER_CANCELLED: 'the order was cancelled',
+}
+export const noReceiptNote = (reason: string): string => `${NO_RECEIPT}${NO_RECEIPT_WORDS[reason] ?? reason}`
+
 const LEFT_WITH_ORDER = ['ORDER_PLACED', 'RESERVATION_CONSUMED'] as const
 
 export type LayerStep = 'use-up' | 'take-back' | 'give-back' | 'none'

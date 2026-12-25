@@ -2,7 +2,7 @@
  * Outbound › Ship queue — the page's pure logic (plan U2, P3 §3.1). No React: the tests import it in Node.
  *
  *   shipQueueApiQuery(state)        the address → `GET /api/fulfillment/outbound/pending-orders?tab=…` (Outbound T5)
- *   TAB_DEFS / tabCount             Ready to ship · Waiting for stock · On hold · Snoozed, counted by the server
+ *   TAB_DEFS / tabCount             Ready to ship · Waiting for stock · On hold · Snoozed · Not paid yet, counted by the server
  *   URGENCY_DEFS / urgencyCount     the ship-by buckets the tiles filter by
  *   tabActions(tab)                 which verbs a tab offers (an order in the queue has no shipment, so only On hold releases)
  *   snoozeUntil(choice, now)        Snooze 1 hour · 4 hours · Tomorrow 9:00 · 3 days
@@ -15,6 +15,7 @@
  *   sameHeldRows                                On hold: nothing changed, so an order event leaves its rates standing
  *   (the "Shipment created" banner, board O02b, lives in `createdBanner.ts`)
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
 import { URGENCY_DEFS, urgencyOfRow } from '../_lib/statusWords'
 import { clockWords, dayWords, whenInSentence, whenWords } from '../../_lib/whenWords'
@@ -64,6 +65,8 @@ export interface QueueOrder {
   snoozedBy: string | null
   /** The parcel itself waits (the buyer was asked, or somebody holds it), or a cancel is open at the channel (kind CANCEL, no end time). */
   wait?: { kind: string; reason: string }
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
   /** On hold tab only: the held shipment. */
   hold?: {
     shipmentId: string; heldAt: string | null; reason: string | null
@@ -116,6 +119,7 @@ export const TAB_DEFS: readonly TabDef[] = [
   { id: 'waiting', label: 'Waiting for stock', key: '2', empty: 'No order is waiting for stock', emptyHint: 'An order lands here when a line is short or has no product linked.' },
   { id: 'held', label: 'On hold', key: '3', empty: 'No order is on hold', emptyHint: 'An order lands here when its shipment is put on hold, by a person or a shipping rule.' },
   { id: 'snoozed', label: 'Snoozed', key: '4', empty: 'No order is snoozed', emptyHint: 'A snoozed order comes back to its tab by itself when the time is up.' },
+  { id: 'unpaid', label: 'Not paid yet', key: '5', empty: 'No order waits for its money', emptyHint: 'An order lands here while its channel says: not paid. It moves to Ready to ship by itself when the money is there.' },
 ]
 
 export function tabDef(tab: ShipQueueTab): TabDef {

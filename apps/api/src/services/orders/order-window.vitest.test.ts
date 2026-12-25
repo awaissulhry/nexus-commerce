@@ -3,7 +3,7 @@
  * the papers and the history. Real SQL (PGlite, production schema and policies). Invented people and orders only.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -18,6 +18,7 @@ import { orderWindow } from './order-window.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+aroundEach((run) => withWorkspace(business, run))
 const db = () => database.client as any
 const HOUR = 3_600_000
 const at = (h: number) => new Date(Date.now() + h * HOUR)

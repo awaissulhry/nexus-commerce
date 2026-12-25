@@ -67,6 +67,12 @@ describe('the export service makes Listings and Stock files', () => {
     const jobs = new Map<string, Record<string, unknown>>()
     return {
       ...makeDb(),
+      // The person who made the file owns the business: with business profiles on, an export follows their rights there.
+      $queryRaw: async () => [{
+        id: 'm1', status: 'active', version: 1, userId: 'u1', createdAt: new Date(),
+        user: { status: 'active' }, workspace: { id: 'w1', name: 'W', status: 'active', version: 1 },
+        roles: [{ role: { id: 'r1', key: 'OWNER', name: 'Owner', permissions: [] } }],
+      }],
       exportJob: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
           const job = { id: `job${jobs.size + 1}`, workspaceId: 'w1', createdAt: new Date(), status: 'PENDING', withheldColumns: [], ...data }

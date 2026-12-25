@@ -91,7 +91,8 @@ beforeAll(async () => {
     })).id
   })
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+  // The owner of the business asks: with business profiles on, money is shown only to a person with that right.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   const { default: fulfillmentRoutes } = await import('../../routes/fulfillment.routes.js')
   await app.register(fulfillmentRoutes, { prefix: '/api' })
   await app.ready()

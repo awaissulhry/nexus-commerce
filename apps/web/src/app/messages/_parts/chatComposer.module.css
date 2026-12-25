@@ -1,5 +1,6 @@
 .box { --pane-h: 117px; container: composer / inline-size; flex: none; display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); border-top: 1px solid var(--nds-border); background: var(--nds-surface); }
 .tools, .foot { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.tools { flex-wrap: wrap; }
 .tools > * { flex: none; }
 .grow { flex: 1 1 0 !important; min-width: 0; }
 .prepared { flex: 0 1 auto !important; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -22,6 +23,8 @@
 .reason { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-6) var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-8) var(--nds-space-6) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .why { flex: 1 1 200px; display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; font-size: var(--nds-font-size-sm-plus); line-height: 17px; color: var(--nds-text); }
 .why svg { flex: none; color: var(--nds-text-3); }
+.notKept { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); color: var(--nds-danger-text); }
+.notKept svg { flex: none; }
 .check { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; font-size: var(--nds-font-size-sm-plus); line-height: 17px; color: var(--nds-success-text); }
 .check svg { flex: none; }
 .check[data-tone='empty'] { color: var(--nds-text-muted); }
@@ -34,7 +37,7 @@
 
 /* A narrow column (a phone, or a small window): one text at a time, the tools slide, the buttons take their own row. */
 @container composer (max-width: 480px) {
-  .tools { overflow-x: auto; scrollbar-width: none; }
+  .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .tools .grow, .prepared { display: none; }
   .sides { display: flex; gap: var(--nds-space-6); }
   .panes { grid-template-columns: minmax(0, 1fr); }

@@ -10,7 +10,7 @@ import { WorkspaceError, type WorkspaceContext } from '@nexus/database/workspace
 import { navPagePermission, settingsNavPermission } from '../auth/nav-permissions'
 import { getBackendUrl } from '../backend-url'
 import { prisma } from '@nexus/database'
-import { isIdentityPath } from './paths'
+import { isIdentityPath, signInHref } from './paths'
 
 // Control reads only: sessions, users and memberships. Business data always uses scopedPrisma.
 const control = new Pool({ connectionString: process.env.DATABASE_URL, max: 2, connectionTimeoutMillis: 30_000, idleTimeoutMillis: 10_000 })
@@ -81,18 +81,19 @@ export async function requireWebPage() {
   if (process.env.NEXT_PUBLIC_WORKSPACES_ENABLED !== '1') return
   const incoming = await headers()
   const path = incoming.get('x-nexus-page-path') ?? '/'
+  const address = incoming.get('x-nexus-page-address') ?? path
   if (isIdentityPath(path) && path !== '/profiles' && !path.startsWith('/settings/')) return
   try { await currentWebUser() }
   catch (error) {
     if (!(error instanceof WorkspaceError) || error.statusCode !== 401) throw error
-    redirect(`/login?next=${encodeURIComponent(path)}`)
+    redirect(signInHref(address))
   }
   try { await webWorkspace() }
   catch (error) {
     if (!(error instanceof WorkspaceError)) throw error
     if (error.code === 'workspace_unavailable') redirect('/profiles?unavailable=1')
     // Two-factor not completed on this sign-in: the profiles page says how to complete it (not "no permission").
-    if (error.code === 'mfa_required') redirect('/profiles')
+    if (error.code === 'mfa_required') redirect(`/profiles?next=${encodeURIComponent(address)}`)
     // The closed page says which page and which business it was, so it can name the right and ask an owner for it.
     const business = incoming.get('x-nexus-page-workspace')
     redirect(`/403?${new URLSearchParams({ page: path, ...(business ? { w: business } : {}) })}`)

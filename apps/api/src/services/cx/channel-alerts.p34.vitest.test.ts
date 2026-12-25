@@ -173,7 +173,7 @@ describe('P3.4 — channel alerts reach the owning profile’s owners', () => {
     it('says so, and does not throw, when a business has no active owner', async () => {
       const r = await inWorkspace(OTHER_WS, null, () => svc.raiseChannelAlert(svc.deadLetterAlert('EBAY', 9, 24)!))
       expect(r.recipients).toBe(1) // the other business DOES have one — control
-      await q(`UPDATE "WorkspaceMembership" SET status = 'invited' WHERE id = 'm-other'`)
+      await q(`UPDATE "WorkspaceMembership" SET status = 'revoked' WHERE id = 'm-other'`)
       const none = await inWorkspace(OTHER_WS, null, () => svc.raiseChannelAlert(svc.deadLetterAlert('EBAY', 9, 24)!))
       expect(none).toEqual({ created: 0, deduped: 0, recipients: 0 })
       await q(`UPDATE "WorkspaceMembership" SET status = 'active' WHERE id = 'm-other'`)
@@ -199,6 +199,28 @@ describe('P3.4 — channel alerts reach the owning profile’s owners', () => {
       const again = await inWs(() => svc.raiseChannelAlert(alert))
       expect(again.created).toBe(2)
       expect(await notices()).toHaveLength(4)
+    })
+
+    // 13-20 — a STATE that the sweep finds every 15 minutes: read once, it stood there again after the next sweep, for up to 30 days.
+    it('🔴 a state that a person has read stays away while it goes on, whatever its number says', async () => {
+      const found = (daysLeft: number) => inWs(() => svc.raiseChannelAlert({ ...svc.secretExpiryAlert('EBAY', 'production', daysLeft)!, goneAfterHours: 1 }))
+      expect((await found(20)).created).toBe(2)
+      await q(`UPDATE "Notification" SET "readAt" = CURRENT_TIMESTAMP`)
+      for (const days of [20, 19, 18]) expect(await found(days)).toMatchObject({ created: 0, deduped: 2 })
+      expect(await notices()).toHaveLength(2)
+      // The last week is a reason of its own, and so is the end.
+      expect((await found(7)).created).toBe(2)
+      await q(`UPDATE "Notification" SET "readAt" = CURRENT_TIMESTAMP`)
+      expect((await found(5)).created).toBe(0)
+      expect((await found(-1)).created).toBe(2)
+    })
+    it('it was well in between, and fails again: it rings again', async () => {
+      const found = () => inWs(() => svc.raiseChannelAlert({ ...svc.deadLetterAlert('AMAZON', 7, 24)!, goneAfterHours: 1 }))
+      await found()
+      await q(`UPDATE "Notification" SET "readAt" = CURRENT_TIMESTAMP`)
+      expect((await found()).created).toBe(0)
+      await q(`UPDATE "Notification" SET "createdAt" = CURRENT_TIMESTAMP - interval '3 hours', meta = jsonb_set(meta, '{stillThereAt}', to_jsonb((CURRENT_TIMESTAMP - interval '2 hours')::text))`)
+      expect((await found()).created).toBe(2)
     })
 
     it('keeps two channels apart — one bad channel does not silence the other', async () => {

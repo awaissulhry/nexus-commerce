@@ -14,6 +14,7 @@
  *
  * Money is euros as the API answers it (bulk rates: priceEur; a bought label: costCents). Words copied from the boards.
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import { channelWords, type FulfilmentInput } from '../../_lib/outboundWords'
 
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
@@ -24,6 +25,7 @@ import { statusTone } from '../../../_ui/statusTone'
 import { answerWords } from '../../../_lib/readErrorWords'
 import { durationWords, hoursBetween } from '../../../_lib/ageWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
+import { paidOrNot } from '../../_lib/notPaid'
 import { SHIP_REASONS, reasonApi, type ShipReason } from './stageModel'
 
 const FULFILMENTS: readonly string[] = ['FBM', 'FBA', 'MCF', 'OWN', 'Shopify', 'Own warehouse']
@@ -224,6 +226,8 @@ export interface ShipRow {
   /** The parcel waits (the buyer was asked, or somebody holds the order): no label, no Mark shipped until then. */
   /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
   wait?: StandsStill
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
   warehouse?: { code: string; name: string } | null
   items: Array<{ sku: string; quantity: number; title?: string | null; variant?: string | null; thumbnailUrl?: string | null }>
   order?: {
@@ -254,7 +258,7 @@ export interface ShipListAnswer {
 
 /** POST /fulfillment/shipments/bulk-rates, one id: the rate the parcel would get, or why there is none. */
 export type BulkRate =
-  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode?: string; source: string; matched?: 'SERVICE' | 'CHEAPEST' }
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode?: string; source: string; matched?: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: asked once before the label is bought. */ notPaid?: true }
   | { id: string; error: string }
 
 /** A row's rate read: not read yet, being read, read, or refused with the API's words. */
@@ -432,6 +436,7 @@ export interface ShipRowView {
   fulfilment: FulfilmentInput | null
   prime: boolean
   business: boolean
+  payment?: OrderPayment
   lines: OrderLineItem[]
   stTone: Tone
   stText: string
@@ -475,6 +480,7 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
     fulfilment: FULFILMENTS.includes(o?.fulfilment as FulfilmentInput) ? (o?.fulfilment as FulfilmentInput) : null,
     prime: !!o?.isPrime,
     business: !!o?.isBusinessOrder,
+    payment: row.payment,
     lines: rowLines(row),
     stTone: exc ? exc.tone : row.wait ? 'warning' : stTone,
     stText: exc ? exc.text : row.wait ? 'Waits' : stWord,
@@ -658,7 +664,8 @@ export const labelsWord = (n: number) => (n === 1 ? 'label' : 'labels')
 
 /** POST /shipments/:id/print-label body: the rate shown, so the server buys it at most at this price or refuses. */
 export function buyBody(rate: Extract<BulkRate, { priceEur: number }>) {
-  return { source: rate.source, carrier: rate.carrier, serviceName: rate.serviceName, priceCents: Math.round(rate.priceEur * 100), currencyCode: 'EUR' }
+  // Every page asks before it buys for an order that is not paid (`rate.notPaid`, _lib/notPaid.ts); the body carries that yes.
+  return paidOrNot({ source: rate.source, carrier: rate.carrier, serviceName: rate.serviceName, priceCents: Math.round(rate.priceEur * 100), currencyCode: 'EUR' }, rate.notPaid)
 }
 
 /** A buy-confirm line: "402-… · XAVIA-GLV-RED-S × 1 · €6.20 · Sendcloud · GLS Business Parcel 0-2 kg". */

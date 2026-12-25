@@ -11,6 +11,9 @@ export async function readTeamLang(): Promise<TeamLang> {
 }
 export const readAcceptLanguage = async (): Promise<string | null> => (await headers()).get('accept-language')
 
+/** The key in an address of ours. A broken % sign (a mail program that cut the link) is looked for as it is: "this link does not work". */
+export const plainToken = (raw: string): string => { try { return decodeURIComponent(raw) } catch { return raw } }
+
 /**
  * One read of the API for a page without a sign-in. `body`: the answer; `missing`: this link names nothing; `down`: no answer now.
  * The visitor's address goes along, so the API's limits count the visitor and not our web server.

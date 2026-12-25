@@ -10,7 +10,7 @@ import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { JobProgress } from '@/design-system/components'
 import { Pill, Tag } from '@/design-system/primitives'
 import {
-  dayAndTime, isRunning, reached, runFlag, runStatus, runSub, runTook, runType, type RunRow,
+  dayAndTime, isRunning, reached, runFlag, runStatus, runSub, runTook, runType, type RunRow, jobTitle
 } from './historyModel'
 import s from './history.module.css'
 
@@ -27,7 +27,7 @@ const NameCell = memo(function NameCell({ data }: Cell) {
   if (!data) return null
   return (
     <span className={s.stack}>
-      <span className={s.name} title={data.jobName}>{data.jobName}</span>
+      <span className={s.name} title={jobTitle(data.jobName)}>{jobTitle(data.jobName)}</span>
       <span className={s.sub} title={runSub(data)}>{runSub(data)}</span>
     </span>
   )

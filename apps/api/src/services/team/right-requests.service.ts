@@ -30,7 +30,10 @@ export const ASKABLE: Record<string, readonly string[]> = {
 
 const isAskable = (right: unknown): right is string => typeof right === 'string' && Object.prototype.hasOwnProperty.call(ASKABLE, right)
 
+/** An open question. It is open until an owner says yes or no: to have read it in the bell is no answer (25 December 2026). */
 const ASKED = 'right.asked'
+/** The same question after the answer: the kind of the notice changes, so that two owners can answer it only once. */
+const DONE = 'right.asked.done'
 const ANSWERED = 'right.answered'
 const DAY = 86_400_000
 const WEEK = 7 * DAY
@@ -54,7 +57,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
     where: { workspaceId, status: 'active', user: { status: 'active' }, roles: { some: { role: { key: 'OWNER' } } } }, orderBy: { createdAt: 'asc' }, take: 10, select: { userId: true, user: { select: { displayName: true, email: true } } },
   })
   const keyOf = (membershipId: string, right: string) => `${membershipId}:${right}`
-  const open = (membershipId: string, right: string) => db.notification.findFirst({ where: { type: ASKED, entityId: keyOf(membershipId, right), readAt: null, createdAt: { gt: new Date(Date.now() - WEEK) } }, select: { id: true } })
+  const open = (membershipId: string, right: string) => db.notification.findFirst({ where: { type: ASKED, entityId: keyOf(membershipId, right), createdAt: { gt: new Date(Date.now() - WEEK) } }, select: { id: true } })
 
   async function lookAtRight(userId: string, workspaceId: string, right: unknown) {
     const access = await service.membership(userId, workspaceId)
@@ -75,7 +78,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
     const to = await owners(workspaceId)
     const who = to.map((owner) => owner.user.displayName)
     if (await open(access.id, right)) return { state: 'ASKED' as const, who }
-    const today = to.length ? await db.notification.count({ where: { type: ASKED, userId: to[0].userId, entityId: { startsWith: `${access.id}:` }, createdAt: { gt: new Date(Date.now() - DAY) } } }) : 0
+    const today = to.length ? await db.notification.count({ where: { type: { in: [ASKED, DONE] }, userId: to[0].userId, entityId: { startsWith: `${access.id}:` }, createdAt: { gt: new Date(Date.now() - DAY) } } }) : 0
     if (today >= ASK_PER_DAY) throw new WorkspaceError('asked_enough', 'You asked 5 times today. Ask again tomorrow, or talk to an owner.', 429)
     const me = await db.userProfile.findUniqueOrThrow({ where: { id: userId }, select: { displayName: true, email: true } })
     const page = pageOf(input.page)
@@ -88,7 +91,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
   async function find(userId: string, workspaceId: string, id: string) {
     const access = await service.membership(userId, workspaceId)
     if (!access.isOwner) throw new WorkspaceError('workspace_owner_required', 'Only an owner of this business can answer this.')
-    const note = await db.notification.findFirst({ where: { id, userId, type: ASKED }, select: { id: true, meta: true, readAt: true, createdAt: true } })
+    const note = await db.notification.findFirst({ where: { id, userId, type: { in: [ASKED, DONE] } }, select: { id: true, type: true, meta: true, createdAt: true } })
     const meta = metaOf(note?.meta)
     if (!note || !meta) throw new WorkspaceError('request_gone', 'This question is not there any more.', 404)
     const person = await db.workspaceMembership.findFirst({ where: { id: meta.membershipId, workspaceId, status: 'active', user: { status: 'active' } }, select: { id: true, userId: true, user: { select: { displayName: true, email: true } }, roles: { select: { role: { select: { id: true, key: true, name: true, permissions: true } } } } } })
@@ -101,7 +104,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
     const { business, note, meta, person, gives, has } = await find(userId, workspaceId, id)
     return {
       business, right: meta.right, page: meta.page, gives, askedAt: note.createdAt, person: person ? { name: person.user.displayName, email: person.user.email, roleNames: roleNamesOf(person.roles) } : null,
-      state: !person ? 'GONE' as const : has ? 'GIVEN' as const : note.readAt ? 'ANSWERED' as const : 'OPEN' as const,
+      state: !person ? 'GONE' as const : has ? 'GIVEN' as const : note.type === DONE ? 'ANSWERED' as const : 'OPEN' as const,
     }
   }
 
@@ -126,7 +129,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
       })
     }
     // Answered for every owner. The first answer tells the person; a second press tells nothing again.
-    const { count } = await db.notification.updateMany({ where: { type: ASKED, entityId: keyOf(person.id, meta.right), readAt: null }, data: { readAt: new Date() } })
+    const { count } = await db.notification.updateMany({ where: { type: ASKED, entityId: keyOf(person.id, meta.right) }, data: { type: DONE, readAt: new Date() } })
     if (count > 0) {
       const title = yes ? 'You can open the page now' : 'Not this time'
       const body = yes ? `An owner of ${business} said yes.` : `An owner of ${business} said no to the page you asked for.`

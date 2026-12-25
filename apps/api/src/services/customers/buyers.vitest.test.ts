@@ -69,7 +69,7 @@ describe('the list', () => {
   })
   it('one row: both channels, money without the cancelled order, the usual size, the last country, who blocked them', async () => {
     const rows = (await list()).rows
-    expect(rows.find((r) => r.id === 'anna')).toMatchObject({ name: 'Prova anna', orders: 2, sentBackOf: 2, spentCents: 20000, usualSize: 'L', sizes: 'Gloves L', newest: { channel: 'SHOPIFY' }, taxOrder: null, tags: ['vip'], city: 'Torino', country: 'IT', channels: [{ label: 'Shopify', count: 1 }, { label: 'eBay', count: 1 }], decision: null })
+    expect(rows.find((r) => r.id === 'anna')).toMatchObject({ name: 'Prova anna', orders: 2, sentBackOf: 2, spentCents: 20000, usualSize: 'L', sizes: 'Gloves L', newest: { channel: 'SHOPIFY' }, taxOrder: null, tags: ['vip'], city: 'Torino', country: 'IT', channels: [{ label: 'eBay', count: 1 }, { label: 'Shopify', count: 1 }], decision: null })
     expect(rows.find((r) => r.id === 'ditta')).toMatchObject({ taxMissing: ['invoiceAddress'], taxOrder: { id: expect.stringMatching(/^ditta-/), total: { amount: 100, currency: 'EUR' } } })
     expect(rows.find((r) => r.id === 'risky')).toMatchObject({ decision: { id: 'CHECK' }, why: ['First order'] })
     expect(rows.find((r) => r.id === 'blocked')!.decision).toMatchObject({ id: 'BLOCKED', words: expect.stringContaining('blocked by Prova Titolare') })

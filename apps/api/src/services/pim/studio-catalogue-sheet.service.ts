@@ -73,7 +73,7 @@ export interface CatalogueSheetQuery {
   priceMax?: number
   /**
    * Stock (PAGE-2b): families whose stock is in one of these levels — the products list's own rule (`stockMatches`: in
-   * > 0, low up to the product's own limit, out ≤ 0) over its own roll-up (`stockRollup`: the family's available units). Read only.
+   * > 0, low up to the product's own limit, out ≤ 0) over the family's own pieces (`stockFacts`). Read only.
    */
   stock?: Array<'in' | 'low' | 'out'>
   /** Read exactly these families back (≤ 200): after a lost answer, or the rows a save touched. Page and filters are ignored. */
@@ -203,13 +203,13 @@ export async function getCatalogueSheet(q: CatalogueSheetQuery): Promise<Catalog
         ...priceRangeWhere(q.priceMin, q.priceMax),
       ],
     }
-    // Stock: the products list's roll-up and rule, over the families the other filters leave (one query for them all).
+    // Stock: the products list's own numbers and rule, over the families the other filters leave (one query for them all).
     if (!readBack && q.stock?.length) {
-      const { stockRollup, stockMatches } = await import('../products/list-products.service.js')
+      const { stockFacts, stockMatches } = await import('../products/list-products.service.js')
       const candidates = await prisma.product.findMany({ where: where as Prisma.ProductWhereInput, select: { id: true, lowStockThreshold: true } })
-      const qty = await stockRollup(candidates.map((c) => c.id))
+      const facts = await stockFacts(candidates.map((c) => c.id))
       const levels = [...q.stock]
-      where.AND.push({ id: { in: candidates.filter((c) => stockMatches(qty.get(c.id) ?? 0, { levels }, c.lowStockThreshold)).map((c) => c.id) } })
+      where.AND.push({ id: { in: candidates.filter((c) => stockMatches(facts.get(c.id)!, { levels }, c.lowStockThreshold)).map((c) => c.id) } })
       mark('stock-filter')
     }
     const { total, rootIds } = readBack

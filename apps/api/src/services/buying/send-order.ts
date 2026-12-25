@@ -7,6 +7,7 @@
  *   toldByHand      "I sent it myself" (phone, WhatsApp): the first time markAsSent; after a change: they know the change now
  *
  * No order leaves with a line nobody knows the price of (line-price.ts): not by mail, not by link, not "sent by hand".
+ * And none leaves for the first time with a day that is over (wish-day.ts). "I sent it myself" writes down what happened: it may.
  *
  * SWITCH: NEXUS_ENABLE_SUPPLIER_ORDER_MAIL=1 (off by default), and the general one for all mail
  * (NEXUS_ENABLE_OUTBOUND_EMAILS=true). With either off nothing is handed to the mail service: the order is approved, the
@@ -38,6 +39,7 @@ import { readApprover, readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import { assertPriced, shownTotal } from './line-price.js'
 import { placeOf } from './order-place.js'
+import { assertDayAhead } from './wish-day.js'
 import { languageOf, mailText, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
 
 export const SUPPLIER_MAIL_SWITCH = 'NEXUS_ENABLE_SUPPLIER_ORDER_MAIL'
@@ -132,6 +134,7 @@ export async function mailOrder(id: string, options: { kind?: MailKind; actor: s
     if (!po.supplier) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
     if (!canMail(kind, po.status)) throw new BuyingError('NOT_READY', `${po.poNumber} cannot be sent now: it is ${po.status.toLowerCase()}.`)
     if (kind !== 'CANCEL') assertPriced(po.poNumber, po.items)
+    if (kind !== 'CANCEL' && po.status === 'APPROVED') assertDayAhead(po.poNumber, po.expectedDeliveryDate, now)
 
     const last = await tx.supplierComm.findFirst({ where: { purchaseOrderId: id, channel: 'EMAIL', direction: 'OUT', kind: { not: null } }, orderBy: { createdAt: 'desc' } })
     const age = last ? now.getTime() - last.createdAt.getTime() : Infinity
@@ -268,7 +271,7 @@ export interface SendResult {
 }
 
 const summary = async (id: string) => {
-  const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, poNumber: true, status: true, totalCents: true, currencyCode: true, deletedAt: true, emailTo: true, supplier: { select: { id: true, name: true } }, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
+  const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, poNumber: true, status: true, totalCents: true, currencyCode: true, deletedAt: true, emailTo: true, expectedDeliveryDate: true, supplier: { select: { id: true, name: true } }, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
   return { po, base: { orderId: po.id, number: po.poNumber, supplier: po.supplier, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0), totalCents: shownTotal(po.totalCents, po.items), currency: po.currencyCode } }
 }
 const YES_WORDS = { ALWAYS: 'Every order needs a yes first.', LIMIT: 'It is over the limit.', NO_RATE: 'No exchange rate is stored for its currency, so nobody can say that it is under the limit.', NO_PRICE: 'A price is not known, so nobody can say that it is under the limit.' } as const
@@ -285,6 +288,7 @@ export async function approveAndSend(id: string, options: { actor: string | null
   if (!po.items.some((i) => i.quantityOrdered > 0)) throw new BuyingError('NO_LINES', `${po.poNumber} has no pieces yet.`)
   // Before the yes is asked: nobody can say yes to a sum that is not known.
   assertPriced(po.poNumber, po.items)
+  if (['DRAFT', 'REVIEW', 'APPROVED'].includes(po.status)) assertDayAhead(po.poNumber, po.expectedDeliveryDate)
   if (['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL', 'RECEIVED'].includes(po.status)) {
     // The second press of a moment ago gets the first mail as its answer; later it is a question of "Send again".
     const recent = await prisma.supplierComm.findFirst({ where: { purchaseOrderId: id, kind: 'ORDER', mailState: { in: ['SENT', 'WAITING'] }, createdAt: { gt: new Date(Date.now() - JUST_SENT_MS) } }, select: { id: true } })
@@ -383,12 +387,13 @@ export async function sendAgain(id: string, options: { actor: string | null; ema
 export async function orderLink(id: string, actor: string | null, options: { toAnswer?: boolean } = {}): Promise<{ link: string; until: string }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
-    const po = await tx.purchaseOrder.findUnique({ where: { id }, select: { id: true, poNumber: true, status: true, deletedAt: true, supplierId: true, supplierAckToken: true, supplierAckExpiresAt: true, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, select: { id: true, poNumber: true, status: true, deletedAt: true, supplierId: true, expectedDeliveryDate: true, supplierAckToken: true, supplierAckExpiresAt: true, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } } })
     if (!po) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
     if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
     if (!po.supplierId) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
     if (!canMail('ORDER', po.status)) throw new BuyingError('NOT_READY', po.status === 'DRAFT' || po.status === 'REVIEW' ? `${po.poNumber} is not approved yet. Approve it first: the link shows it to the supplier.` : `${po.poNumber} has no link: it is ${po.status.toLowerCase()}.`)
     if (!options.toAnswer) assertPriced(po.poNumber, po.items)
+    if (!options.toAnswer && po.status === 'APPROVED') assertDayAhead(po.poNumber, po.expectedDeliveryDate)
     const now = new Date()
     if (po.supplierAckToken && po.supplierAckExpiresAt && po.supplierAckExpiresAt > now) return { link: linkOf(po.supplierAckToken), until: po.supplierAckExpiresAt.toISOString() }
     const { token, until } = await giveLink(tx, po, now)

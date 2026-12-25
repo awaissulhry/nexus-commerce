@@ -23,7 +23,9 @@ import productsTabsRoutes from '../../routes/products-tabs.routes.js'
 import type { MarketsView } from './markets.js'
 import type { MissingPage } from './missing.js'
 import { isProtective, papersFor } from './papers-need.js'
-import type { ReadyView } from './ready.js'
+import { READINESS_RULES_VERSION } from '../pim/readiness-model.js'
+import { blocksOf } from './publish-takes.js'
+import { factValue, type ReadyView } from './ready.js'
 
 // A database inside the test process: a busy machine needs longer than the usual 10 seconds, never fewer tests.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
@@ -47,7 +49,7 @@ beforeEach(async () => {
   await prisma.marketplace.createMany({ data: [market('AMAZON', 'IT', 'it'), market('AMAZON', 'UK', 'en', { currency: 'GBP' }), market('EBAY', 'DE', 'de'), market('EBAY', 'IT', 'it')] })
   await prisma.stockLocation.createMany({ data: [{ id: 'house', code: 'HOUSE', name: 'House', type: 'WAREHOUSE' }, { id: 'fba', code: 'FBA', name: 'Amazon', type: 'AMAZON_FBA' }] as never })
   await make('fern', { name: 'Pantaloni Fern', isParent: true, variationAxes: ['Colore', 'Taglia'], description: 'Jeans da moto', bulletPoints: ['Uno'], keywords: ['jeans'] })
-  for (const z of ['48', '50']) { await make(`fern-${z}`, { name: `Pantaloni Fern Blu ${z}`, parentId: 'fern', categoryAttributes: { variations: { Colore: 'Blu', Taglia: z } } }); await prisma.stockLevel.create({ data: { productId: `fern-${z}`, locationId: 'fba', quantity: 9 } as never }) }
+  for (const z of ['48', '50']) { await make(`fern-${z}`, { name: `Pantaloni Fern Blu ${z}`, parentId: 'fern', categoryAttributes: { variations: { Colore: 'Blu', Taglia: z } } }); await prisma.stockLevel.create({ data: { productId: `fern-${z}`, locationId: 'fba', quantity: 9, available: 9 } as never }) }
   await list('fern', 'AMAZON', 'IT')
 })
 afterAll(async () => { vi.useRealTimers(); await app.close(); await fixture.database.close() })
@@ -77,6 +79,58 @@ describe('what is not listed', () => {
   })
 })
 
+describe('🔴 "ready" is only what Publish would take', () => {
+  /** What the judge of Publish wrote about this product on this place. */
+  const judged = (productId: string, missing: object[], over: Record<string, unknown> = {}) => prisma.readinessIndex.create({ data: { productId, coordinateKey: `${productId}|EBAY|IT`, channel: 'EBAY', market: 'IT', accountId: 'ebay', language: 'it', label: 'eBay · IT', state: 'absent', standing: 'notListed', requiredFilled: 1, requiredTotal: 2, missing, computedAt: new Date(), rulesVersion: READINESS_RULES_VERSION, ...over } as never })
+  const row = async () => { vi.setSystemTime(new Date(Date.now() + 60_000)); return (await page('EBAY:IT')).rows.find((r) => r.id === 'oak')! }
+  beforeEach(async () => {
+    await make('oak', { name: 'Giacca Oak', description: 'Giacca da moto', images: { create: [{ url: 'https://photos.test/oak.jpg', type: 'MAIN', width: 1600, height: 1600 }] } })
+    await prisma.stockLevel.create({ data: { productId: 'oak', locationId: 'house', quantity: 4, reserved: 0, available: 4 } as never })
+    await list('oak', 'EBAY', 'IT', { listingStatus: 'DRAFT', externalListingId: null, platformAttributes: { categoryId: '177118' } })
+  })
+  it('nobody looked yet: it says so, and never "ready"', async () => {
+    expect((await row()).miss).toEqual([{ id: 'check', label: 'Checking…' }])
+    await judged('oak', [], { rulesVersion: READINESS_RULES_VERSION - 1 })
+    expect((await row()).miss).toEqual([{ id: 'check', label: 'Checking…' }])
+  })
+  it('a condition that is not there, a text that nobody read: named; a warning stops nothing; then it is ready', async () => {
+    const { id } = await judged('oak', [{ field: 'conditionId', label: 'Condition', reason: 'Condition is required by eBay · IT', rule: 'required', requiredEmpty: true, blocks: true }, { field: 'name', label: 'Title', reason: 'Review the Italian (it) title before publishing.', rule: 'nexus', blocks: true }, { field: 'color', label: 'Colour', reason: 'Not on the list' }])
+    expect((await row()).miss).toEqual([{ id: 'review', label: 'Read the Italian text' }, { id: 'asked', label: 'Condition' }])
+    const markets = (await call('GET', '/markets/oak')).body as MarketsView
+    expect(markets.rows.find((r) => r.spot === 'EBAY:IT')).toMatchObject({ state: { word: 'Not listed', sub: '2 things are missing' }, text: { t: 'Not read yet', tone: 'warn' }, act: { kind: 'ready' } })
+    await prisma.readinessIndex.update({ where: { id }, data: { missing: [{ field: 'color', label: 'Colour', reason: 'Not on the list' }] } })
+    expect((await row()).miss).toEqual([])
+    expect(((await call('GET', '/markets/oak')).body as MarketsView).rows.find((r) => r.spot === 'EBAY:IT')).toMatchObject({ state: { word: 'Ready' }, act: { kind: 'publish' } })
+  })
+  it('the photos as Publish gets them: a plan without a photo for all colours is not ready, with the words of Publish', async () => {
+    await judged('oak', [])
+    expect((await row()).miss).toEqual([])
+    // On the photo plan, with nothing in it yet: eBay has no search photo.
+    await prisma.productMediaPlan.create({ data: { productId: 'oak', layer: 'SHARED', channel: '', marketplace: '', channelConnectionId: '', aliasKey: '', plan: {}, revision: 1 } as never })
+    expect((await row()).miss).toEqual([{ id: 'photo', label: 'A photo for all colours' }])
+    expect(((await call('GET', '/missing/oak?place=EBAY:IT')).body as ReadyView).checks.find((c) => c.id === 'photo')).toMatchObject({ ok: false, words: expect.stringContaining('search photo') })
+  })
+  it('the same thing of twelve sizes is one thing; without the rules of the channel it says that', () => {
+    const at = { channel: 'AMAZON', languages: ['de'] }
+    expect(blocksOf(['48', '50', '52'].map(() => ({ field: 'size', label: 'Size', rule: 'required' })), at).map((b) => [b.id, b.label])).toEqual([['asked', 'Size']])
+    expect(blocksOf([{ field: 'productType', kind: 'rules-missing', reason: 'x' }, { field: 'bulletPoints_1', rule: 'count' }, { field: 'productType', kind: 'category-unset' }], at).map((b) => [b.id, b.label])).toEqual([['rules', 'Rules of Amazon'], ['text', 'German text'], ['category', 'Category']])
+  })
+})
+
+describe('🔴 the boxes of Make ready never hold a word of another language', () => {
+  const ask = (said: string, language: string, over = {}) => factValue({ key: 'style', options: null, said, language, ...over })
+  it('Italian words stay out of a German listing and stand beside the box; the home market takes them', () => {
+    expect(ask('Moderno', 'de')).toEqual({ value: '', from: null, other: { words: 'Moderno', language: 'Italian' } })
+    expect(ask('Moderno', 'it')).toEqual({ value: 'Moderno', from: 'the product' })
+  })
+  it('a list takes its own word that is the same; a number and a brand read the same everywhere', () => {
+    const options = [{ value: 'Nylon', label: 'Nylon' }, { value: 'Leder', label: 'Leder' }]
+    expect(ask('nylon', 'de', { options })).toEqual({ value: 'Nylon', from: 'the product' })
+    expect(ask('Pelle', 'de', { options })).toEqual({ value: '', from: null, other: { words: 'Pelle', language: 'Italian' } })
+    expect([ask('32', 'de').value, ask('Testa', 'de', { key: 'brand' }).value, factValue({ key: 'conditionId', options: [{ value: 'NEW', label: 'Neu' }], said: '', language: 'de' }).value]).toEqual(['32', 'Testa', 'NEW'])
+  })
+})
+
 describe('make ready', () => {
   it('🔴 saves a draft in Nexus only, and Undo takes it away', async () => {
     const view = (await call('GET', '/missing/fern?place=EBAY:DE')).body as ReadyView
@@ -90,6 +144,17 @@ describe('make ready', () => {
     expect(await prisma.outboundSyncQueue.count()).toBe(0)
     expect((await call('POST', '/missing/undo', { undo: saved.body.undo })).status).toBe(200)
     expect(await prisma.channelListing.count({ where: { channel: 'EBAY' } })).toBe(0)
+  })
+  it('🔴 two savings, both taken back: nothing is left; what somebody changed since stays', async () => {
+    const one = await call('POST', '/missing/fern', { place: 'EBAY:DE', categoryId: '177118' }), two = await call('POST', '/missing/fern', { place: 'EBAY:DE', categoryId: '177118' })
+    for (const undo of [one.body.undo, two.body.undo]) expect((await call('POST', '/missing/undo', { undo })).status).toBe(200)
+    expect(await prisma.channelListing.count({ where: { channel: 'EBAY' } })).toBe(0)
+    const first = await call('POST', '/missing/fern', { place: 'EBAY:DE', categoryId: '1' }), second = await call('POST', '/missing/fern', { place: 'EBAY:DE', categoryId: '2' })
+    await call('POST', '/missing/undo', { undo: first.body.undo })
+    const now = async () => ((await prisma.channelListing.findFirst({ where: { productId: 'fern', channel: 'EBAY', marketplace: 'DE' } }))?.platformAttributes as { categoryId?: string } | null)?.categoryId ?? null
+    expect(await now()).toBe('2')
+    await call('POST', '/missing/undo', { undo: second.body.undo })
+    expect(await now()).toBe('1')
   })
   it('🔴 a product that is on sale there is refused; a draft that stood there keeps its own values after Undo', async () => {
     expect(await call('POST', '/missing/fern', { place: 'AMAZON:IT', categoryId: 'PANTS' })).toMatchObject({ status: 409 })

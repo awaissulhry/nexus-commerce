@@ -44,8 +44,8 @@ export const answerCancel = async (id: string, cancelled: boolean): Promise<Prob
 export interface Went { part: boolean; pieces: number; shared: number }
 export const readWent = (id: string) => get<{ went: Went | null }>(`/orders/${at(id)}/cancel`)
 /** A person saw it there. `took` left the stock now; `look` = pieces nobody but a person can count. */
-export const sayItShipped = (id: string, takePieces: boolean) => send<{ part: boolean; took: number; look: number }>('POST', `/orders/${at(id)}/cancel/answer`, { cancelled: false, takePieces })
-export const putPiecesBack = async (id: string): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer/undo`)).error
+export const sayItShipped = (id: string, takePieces: boolean) => send<{ part: boolean; took: number; look: number }>('POST', `/orders/${at(id)}/cancel/answer`, { cancelled: false, takePieces }, { key: commandKeyFor(`it-shipped:${id}`) })
+export const putPiecesBack = async (id: string): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer/undo`, undefined, { key: commandKeyFor(`it-shipped-undo:${id}`) })).error
 export const lookAtChange = (id: string) => send<{ state: string; words: string }>('POST', `/orders/${at(id)}/change-size/look`)
 export interface SizePress { lineId: string; toProductId: string; fromProductId: string | null; way: string | null; tookOut?: boolean }
 export interface SizeAnswer { state: 'DONE' | 'NOT_SURE'; changeId: string; words: string }

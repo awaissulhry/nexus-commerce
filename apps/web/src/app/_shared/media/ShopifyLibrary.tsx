@@ -124,7 +124,7 @@ export function ShopifyLibrary({ store, imagesOnly = false, onUse, onBusyChange 
           { value: 'all', label: 'All files' }, { value: 'image', label: 'Images' }, { value: 'video', label: 'Videos' }, { value: 'document', label: 'Documents & other files' }, { value: 'model3d', label: '3D models' },
         ]} /></Field>}
       </div>
-      {error && <Banner tone="danger" title="Library could not be loaded" action={<Button disabled={loading} onClick={() => matches && snapshot.data.nextCursor ? void loadMore() : setRevision(value => value + 1)}>Retry</Button>}>{error}</Banner>}
+      {error && <Banner tone="danger" title="Library could not be loaded" action={<Button disabled={loading} onClick={() => matches && snapshot.data.nextCursor ? void loadMore() : setRevision(value => value + 1)}>Try again</Button>}>{error}</Banner>}
       {actionError && <Banner tone="danger" onDismiss={() => setActionError(null)}>{actionError}</Banner>}
       <p className={styles.count} role="status">{loading || search.trim() !== debounced ? 'Loading Shopify files…' : matches ? `${items.length.toLocaleString()} ${items.length === 1 ? 'file' : 'files'} loaded${snapshot.data.nextCursor ? ' · More available' : ''}` : ''}</p>
       {!loading && !error && matches && !items.length && <EmptyState icon={<ImageIcon size={28} />} title={search || type !== 'all' ? 'No matching files' : 'Your Shopify library is empty'} description={search || type !== 'all' ? 'Try a different filename or file type.' : 'Upload a file here or add media in Shopify, then refresh.'} />}

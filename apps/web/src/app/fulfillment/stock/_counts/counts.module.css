@@ -58,8 +58,8 @@
 .twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .num { font-variant-numeric: tabular-nums; }
-.out { color: var(--nds-danger); font-weight: 600; font-variant-numeric: tabular-nums; }
-.in { color: var(--nds-success, var(--nds-text)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.out { color: var(--nds-danger-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+.in { color: var(--nds-success-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
 .muted { color: var(--nds-text-2); }
 .actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .linesCell { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-width: 0; }
@@ -70,7 +70,7 @@
 .countInput { width: 64px; }
 .countInput > input { text-align: right; font-variant-numeric: tabular-nums; }
 .saving { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
-.notSaved { font-size: var(--nds-font-size-xs); color: var(--nds-danger); font-weight: 600; }
+.notSaved { font-size: var(--nds-font-size-xs); color: var(--nds-danger-strong); font-weight: 600; }
 .statusCell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 
 /* ── Due panel (S07) ────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -86,7 +86,7 @@
 .dueWords { flex: 1 1 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .dueEnd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
 .overdue { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
-.overdueWords { color: var(--nds-danger); white-space: nowrap; }
+.overdueWords { color: var(--nds-danger-strong); white-space: nowrap; }
 .overdueTrack { display: inline-block; width: 48px; height: 4px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken, var(--nds-border)); overflow: hidden; }
 .overdueFill { display: block; height: 100%; background: var(--nds-text-2); }
 
@@ -103,7 +103,7 @@
 }
 
 .saveLineWords { flex: 1 1 auto; min-width: 0; color: var(--nds-text-2); }
-.saveLineFailed { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-danger); }
+.saveLineFailed { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-danger-strong); }
 
 .scanCard {
   display: flex;
@@ -122,7 +122,7 @@
 
 /* ── Dialogs ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .dialogForm { display: flex; flex-direction: column; gap: var(--nds-space-12); }
-.dialogError { margin: 0; color: var(--nds-danger); font-size: var(--nds-font-size-sm); }
+.dialogError { margin: 0; color: var(--nds-danger-strong); font-size: var(--nds-font-size-sm); }
 .dialogHint { margin: var(--nds-space-8) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .confirmLine { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.5; }
 .applyList { list-style: none; margin: var(--nds-space-12) 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-6); }

@@ -23,6 +23,7 @@ import { ordersMoney } from './order-money.js'
 import { NO_INVOICE_WHERE, orderFilters, safeNum, csvParam } from './order-scope.js'
 import { linesOfOrder, orderRow, ROW_LINES } from './needs-you.js'
 import { shipToOf } from './ship-to.js'
+import { notPaidIds } from './unpaid.js'
 
 type Where = Prisma.OrderWhereInput
 type Query = Record<string, unknown>
@@ -39,15 +40,20 @@ const HERE: Where = { status: { in: ['PENDING', 'PROCESSING'] }, NOT: [AMAZON_SH
 const HELD: Where = { shipments: { some: { deletedAt: null, status: 'ON_HOLD' } } }
 const HELD_BY_A_PERSON: Where = { shipments: { some: { deletedAt: null, status: 'ON_HOLD', OR: [{ heldReason: null }, { heldReason: { not: WAITING_FOR_STOCK } }] } } }
 
-/** The orders of a view. The words of the state column say the same (order-needs.ts `orderStateOf`). */
-export function viewWhere(view: OrderView, now: Date): Where {
+/** A label is printed, and the parcel is still here: somebody decided that it goes, paid or not. */
+const LABELLED: Where = { shipments: { some: { ...LIVE, status: 'LABEL_PRINTED' } } }
+
+/** The orders of a view. The words of the state column say the same (order-needs.ts `orderStateOf`). `notPaid` = the ids of unpaid.ts. */
+export function viewWhere(view: OrderView, now: Date, notPaid: string[]): Where {
   const margin = new Date(now.getTime() + SHIP_BY_MARGIN_HOURS * 3_600_000)
   const size: Where = { shipSnoozeKind: 'SIZE_CHECK', cancelOpen: null, changeOpen: null, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: margin } }] }
   // Its opposite written out: a NOT is "unknown" for an empty column, and the order would stand in no view.
   const notSize: Where = { OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { not: 'SIZE_CHECK' } }, { cancelOpen: { not: null } }, { changeOpen: { not: null } }, { shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipByDate: { lte: margin } }] }
   switch (view) {
     case 'all': case 'trash': return {}
-    case 'to_ship': return { AND: [HERE, notHiddenWhere(now), { NOT: HELD_BY_A_PERSON }] }
+    case 'to_ship': return { AND: [HERE, notHiddenWhere(now), { NOT: HELD_BY_A_PERSON }, { OR: [{ id: { notIn: notPaid } }, LABELLED] }] }
+    // Also what Amazon ships: it waits for the same money.
+    case 'not_paid': return { AND: [{ id: { in: notPaid } }, notHiddenWhere(now), { NOT: HELD_BY_A_PERSON }, { NOT: LABELLED }, { NOT: GONE }] }
     case 'size': return { AND: [HERE, size] }
     case 'hold': return { OR: [{ status: 'ON_HOLD' }, { AND: [HERE, notSize, { OR: [hiddenWhere(now), HELD_BY_A_PERSON, { shipSnoozeKind: BLOCKED }] }] }, { AND: [{ status: 'PARTIALLY_SHIPPED' }, HELD] }] }
     case 'shipped': return { OR: [{ status: { in: ['SHIPPED', 'PARTIALLY_SHIPPED', 'DELIVERED'] } }, { AND: [{ status: { in: ['PENDING', 'PROCESSING'] } }, GONE] }] }
@@ -82,9 +88,9 @@ const SORTS: Record<OrderSort, Prisma.OrderOrderByWithRelationInput[]> = {
 const pick = <T extends string>(list: readonly T[], value: unknown, other: T): T => list.find((x) => x === value) ?? other
 
 /** The one question of the list and of its file. */
-export function listQuestion(q: Query, timeZone: string, now: Date): { view: OrderView; where: Where; filtersFor: (view: OrderView) => Where; orderBy: Prisma.OrderOrderByWithRelationInput[] } {
+export function listQuestion(q: Query, timeZone: string, now: Date, notPaid: string[]): { view: OrderView; where: Where; filtersFor: (view: OrderView) => Where; orderBy: Prisma.OrderOrderByWithRelationInput[] } {
   const view = pick(ORDER_VIEWS, q.view, 'all')
-  const filtersFor = (v: OrderView): Where => ({ AND: [...listFilters(q, v, timeZone, now), viewWhere(v, now)] })
+  const filtersFor = (v: OrderView): Where => ({ AND: [...listFilters(q, v, timeZone, now), viewWhere(v, now, notPaid)] })
   // The id last: rows with the same value keep their place, so no order stands on two pages.
   return { view, where: filtersFor(view), filtersFor, orderBy: [...SORTS[pick(ORDER_SORTS, q.sort, 'newest')], { id: 'desc' }] }
 }
@@ -123,8 +129,8 @@ function columnsOf({ order }: OrderFact, more: More | undefined): Omit<AllOrders
 
 /** GET /api/orders/all — one page, with the count of every view under the same filters. */
 export async function allOrders(viewer: Viewer, q: Query, now = new Date()): Promise<AllOrdersView> {
-  const { timeZone } = await businessPlace()
-  const ask = listQuestion(q, timeZone, now)
+  const [{ timeZone }, notPaid] = await Promise.all([businessPlace(), notPaidIds()])
+  const ask = listQuestion(q, timeZone, now, notPaid)
   const pageSize = Math.min(PAGE_MAX, Math.max(1, Math.floor(safeNum(q.pageSize, PAGE_SIZE) ?? PAGE_SIZE)))
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
   const [ids, ...counts] = await Promise.all([
@@ -178,8 +184,8 @@ const isPerson = (id: OrderColumn) => ORDER_COLUMNS.some((c) => c.id === id && '
  * ticked ones). A column stands where it was asked: what this person may not have of a buyer stays as an empty column.
  */
 export async function exportAllOrders(viewer: Viewer, q: Query, now = new Date()): Promise<{ filename: string; body: string; rows: number; cut: boolean }> {
-  const { timeZone } = await businessPlace()
-  const ask = listQuestion(q, timeZone, now)
+  const [{ timeZone }, notPaid] = await Promise.all([businessPlace(), notPaidIds()])
+  const ask = listQuestion(q, timeZone, now, notPaid)
   const ticked = csvParam(q.ids)
   const wanted = csvParam(q.columns)
   const columns = (wanted?.length ? wanted.flatMap((id) => ORDER_COLUMNS.find((c) => c.id === id) ?? []) : [...ORDER_COLUMNS]).filter((c) => viewer.seesMoney || !isMoney(c.id))

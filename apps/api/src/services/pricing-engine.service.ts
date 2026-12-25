@@ -1,3 +1,4 @@
+import { NO_RECEIPT } from './stock/stock-follow.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * G.1.2 — Pricing engine.
@@ -134,13 +135,15 @@ const DEFAULT_MIN_MARGIN_PERCENT = 10
  * an aging guess. Picks the most recent receipt regardless of
  * unitsRemaining: even when the layer is depleted, it's the most accurate
  * replacement-cost signal we have until the next inbound shipment.
+ * A receipt that was taken back (nothing received any more) is no receipt, nor
+ * is a layer that a count, a return or a number set by hand made.
  */
-async function getLatestLandedCost(
+export async function latestLandedCost(
   prisma: PrismaClient,
   productId: string,
 ): Promise<number | null> {
   const layer = await prisma.stockCostLayer.findFirst({
-    where: { productId },
+    where: { productId, unitsReceived: { gt: 0 }, OR: [{ notes: null }, { NOT: { notes: { startsWith: NO_RECEIPT } } }] },
     orderBy: { receivedAt: 'desc' },
     select: {
       unitCost: true,
@@ -350,7 +353,7 @@ export async function resolvePrice(
   // the floor calc enforces against; fall back to operator-entered
   // costPrice when no receipts exist yet (catalog SKU not yet inbound).
   const landedCost = productId
-    ? await getLatestLandedCost(prisma, productId)
+    ? await latestLandedCost(prisma, productId)
     : null
   const effectiveCostBasis = landedCost ?? costPrice
   if (landedCost != null && costPrice != null && landedCost > costPrice * 1.01) {

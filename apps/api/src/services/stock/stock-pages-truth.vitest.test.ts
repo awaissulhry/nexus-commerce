@@ -9,6 +9,7 @@
  *   5  the tiles count no deleted product; the capital tile adds only pieces that are here, at a cost in euro
  *   6  Apply of a number a channel reported books once, and not at all when the stock moved after the report
  *   7  Pause selling answers what each shelf held, so one press brings it back
+ *   9  year-end and the cost layers open for the people who may see costs (the real roles), and for nobody else
  *   8  an order that shipped although it was cancelled here, and whose pieces a person counted away, never takes them again
  *
  * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
@@ -19,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { SYSTEM_ROLES } from '@nexus/shared/permissions'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 /** Set: every transaction fails as it does when the pool has no free connection. */
@@ -54,10 +56,12 @@ vi.mock('../../lib/queue.js', () => {
 vi.mock('../product-read-cache.service.js', () => ({ productReadCacheService: { refresh: vi.fn(async () => undefined), refreshMany: vi.fn(async () => undefined), refreshInTransaction: vi.fn(async () => undefined) } }))
 vi.mock('../supply/supply-change.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), recheckSupply: vi.fn() }))
 
-const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: 'u-anna', membershipId: null, roleKeys: ['OWNER'] }
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const db = () => database.client
 const PERSON = 'u-anna'
+/** Who is signed in; the roles are the shared list's own. */
+let signedIn: { id: string; permissionsVersion: number; roleKeys: string[] } = { id: PERSON, permissionsVersion: 1, roleKeys: ['OWNER'] }
 const HOUR = 3_600_000
 
 type Json = any
@@ -87,7 +91,7 @@ beforeAll(async () => {
     loc.shop = (await db().stockLocation.create({ data: { type: 'SHOPIFY_LOCATION', code: 'TEST-TRUTH-SHOP', name: 'Shop' } })).id
   })
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: { id: string } }).authUser = { id: PERSON }; withWorkspace(business, done) })
+  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: typeof signedIn }).authUser = signedIn; withWorkspace(business, done) })
   await app.register((await import('../../routes/stock.routes.js')).default, { prefix: '/api' })
   await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
   await app.ready()
@@ -115,7 +119,7 @@ describe('1 — a hold ends when the person said', () => {
     const endless = await hold(p.id, 'MANUAL_HOLD', new Date(now - 366 * 24 * HOUR), new Date(now - 24 * HOUR))
     const damaged = await hold(p.id, 'DAMAGED', new Date(now - 50 * HOUR), new Date(now - 2 * HOUR))
     // For an order: the order settles it, whatever end somebody typed.
-    const order = await inside(() => db().order.create({ data: { channel: 'MANUAL', channelOrderId: randomUUID(), status: 'PENDING', totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test' } as never }))
+    const order = await inside(() => db().order.create({ data: { channel: 'MANUAL', channelOrderId: randomUUID(), status: 'PENDING', totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test', shippingAddress: {} } as never }))
     const forOrder = await hold(p.id, 'MANUAL_HOLD', new Date(now - 5 * HOUR), new Date(now - HOUR))
     await inside(() => db().stockReservation.update({ where: { id: forOrder }, data: { orderId: order.id } }))
     const { sweepExpiredReservations } = await import('../stock-level.service.js')
@@ -279,7 +283,7 @@ describe('8 — shipped although cancelled here', () => {
   it('the mark moves nothing, and the owed-order pass takes nothing, also when goods come in later', async () => {
     const p = await aProduct(0)
     const order: Json = await inside(() => db().order.create({ data: {
-      channel: 'AMAZON', channelOrderId: randomUUID(), status: 'SHIPPED', fulfillmentMethod: 'FBM', shippedAt: new Date(), totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test',
+      channel: 'AMAZON', channelOrderId: randomUUID(), status: 'SHIPPED', fulfillmentMethod: 'FBM', shippedAt: new Date(), totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test', shippingAddress: {},
       items: { create: [{ productId: p.id, sku: p.sku, quantity: 2, price: 1 }] },
     } as never }))
     const { settleOwedWithoutMovementInTx } = await import('../stock-level.service.js')
@@ -291,5 +295,26 @@ describe('8 — shipped although cancelled here', () => {
     const pass = await inside(() => takeOwedAmazonFbmOrders())
     expect(pass.taken).toBe(0)
     expect(await level(p.id)).toEqual({ quantity: 10, reserved: 0, available: 10 })
+  })
+})
+
+describe('9 — who may see what the stock cost', () => {
+  beforeAll(() => inside(async () => {
+    for (const role of Object.values(SYSTEM_ROLES)) {
+      await db().role.upsert({ where: { key: role.key }, create: { key: role.key, name: role.key, permissions: [...role.permissions], isSystem: true }, update: { permissions: [...role.permissions] } })
+    }
+  }))
+  it.each([
+    ['OWNER', 200], ['ADMIN', 200], ['FINANCE', 200], ['OPS_MANAGER', 403], ['FULFILLMENT', 403], ['VIEWER', 403],
+  ] as const)('%s: %i', async (role, status) => {
+    signedIn = { id: `u-${role}`, permissionsVersion: 1, roleKeys: [role] }
+    try {
+      for (const url of ['/stock/year-end-valuation?year=2026', '/stock/layer-check']) {
+        const r = await call('GET', url)
+        expect([url, r.status]).toEqual([url, status])
+        // A refusal carries no sum.
+        if (status === 403) expect(JSON.stringify(r.body)).not.toMatch(/cents/i)
+      }
+    } finally { signedIn = { id: PERSON, permissionsVersion: 1, roleKeys: ['OWNER'] } }
   })
 })

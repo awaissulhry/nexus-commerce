@@ -1,4 +1,6 @@
 /** Settings › Alerts: how a rule reads and what a person types. Pure. */
+import { amountError, typedAmount } from '@/lib/typed-money'
+
 export interface AlertRule {
   id: string; name: string; description: string | null; metric: string; operator: string; threshold: number; windowMinutes: number; channel: string | null; notificationChannels: string[]; enabled: boolean
   lastEvaluatedAt: string | null; lastValue: number | null; lastFired: boolean
@@ -13,11 +15,18 @@ export const METRICS: ReadonlyArray<{ value: string; label: string; unit: string
 ]
 export const OPERATORS = [{ value: 'gt', label: 'more than' }, { value: 'gte', label: 'at least' }, { value: 'lt', label: 'less than' }, { value: 'lte', label: 'at most' }] as const
 export const CHANNEL: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
-const metricOf = (value: string) => METRICS.find((m) => m.value === value) ?? { value, label: value, unit: '' }
-export const numberWords = (metric: string, value: number | null): string => { if (value === null) return 'Not known'; const m = metricOf(metric); return m.share ? `${+(value * 100).toFixed(2)} %` : `${Math.round(value).toLocaleString('en-GB')}${m.unit ? ` ${m.unit}` : ''}` }
+const HEALTH = 'platformHealth:'
+/** A daily health check of Nexus: "platformHealth:orderSync" is the check "Order sync". Its number is 0 (right), 1 (look) or 2 (wrong). */
+const healthOf = (value: string): string | null => {
+  if (!value.startsWith(HEALTH)) return null
+  const plain = value.slice(HEALTH.length).replace(/[-_]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+  return plain.charAt(0).toUpperCase() + plain.slice(1)
+}
+export const metricOf = (value: string): (typeof METRICS)[number] => METRICS.find((m) => m.value === value) ?? { value, label: healthOf(value) ? `Health check “${healthOf(value)}”` : value, unit: '' }
+export const numberWords = (metric: string, value: number | null): string => { if (value === null) return 'Not known'; if (healthOf(metric)) return value >= 2 ? 'wrong' : value >= 1 ? 'needs a look' : 'right'; const m = metricOf(metric); return m.share ? `${+(value * 100).toFixed(2)} %` : `${Math.round(value).toLocaleString('en-GB')}${m.unit ? ` ${m.unit}` : ''}` }
 /** "Calls that fail: more than 5 %, looked at over 15 minutes, only eBay". */
 export const ruleWords = (r: Pick<AlertRule, 'metric' | 'operator' | 'threshold' | 'windowMinutes' | 'channel'>): string =>
-  `${metricOf(r.metric).label}: ${OPERATORS.find((o) => o.value === r.operator)?.label ?? r.operator} ${numberWords(r.metric, r.threshold)}, over ${r.windowMinutes} minutes${r.channel ? `, only ${CHANNEL[r.channel] ?? r.channel}` : ''}`
+  healthOf(r.metric) ? `${metricOf(r.metric).label} is not right. Nexus looks once a day` : `${metricOf(r.metric).label}: ${OPERATORS.find((o) => o.value === r.operator)?.label ?? r.operator} ${numberWords(r.metric, r.threshold)}, over ${r.windowMinutes} minutes${r.channel ? `, only ${CHANNEL[r.channel] ?? r.channel}` : ''}`
 
 /** Where a rule sends its message. The server's log always gets it. */
 export interface Ways { mail: string; slack: string; webhook: string }
@@ -36,11 +45,15 @@ export const NEW_RULE: RuleForm = { name: '', metric: 'errorRate', operator: 'gt
 export const formOf = (r: AlertRule): RuleForm => ({ name: r.name, metric: r.metric, operator: r.operator, threshold: String(metricOf(r.metric).share ? +(r.threshold * 100).toFixed(4) : r.threshold), minutes: String(r.windowMinutes), channel: r.channel ?? '', ways: waysOf(r.notificationChannels) })
 export function whyHeld(f: RuleForm): string | null {
   if (!f.name.trim()) return 'Give the rule a name'
-  if (f.threshold.trim() === '' || !Number.isFinite(Number(f.threshold))) return 'Type a number'
+  if (f.threshold.trim() === '') return 'Type a number'
+  const odd = amountError(f.threshold, 'Type a number')
+  if (odd) return odd
   if (!Number.isInteger(Number(f.minutes)) || Number(f.minutes) < 1) return 'Type the minutes'
   const mails = f.ways.mail.split(/[,\s]+/).filter(Boolean)
   if (mails.some((m) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m))) return 'One mail address is not complete'
-  if ([f.ways.slack, f.ways.webhook].some((u) => u.trim() && !/^https:\/\//.test(u.trim()))) return 'An address starts with https://'
+  // "#name" is an older rule: it goes to the Slack address of the server.
+  if (f.ways.slack.trim() && !/^(https:\/\/hooks\.slack\.com\/|#)/.test(f.ways.slack.trim())) return 'A Slack address starts with https://hooks.slack.com/'
+  if (f.ways.webhook.trim() && !/^https:\/\//.test(f.ways.webhook.trim())) return 'An address starts with https://'
   return null
 }
-export const bodyOf = (f: RuleForm) => ({ name: f.name.trim(), metric: f.metric, operator: f.operator, threshold: metricOf(f.metric).share ? Number(f.threshold) / 100 : Number(f.threshold), windowMinutes: Number(f.minutes), channel: f.channel || null, notificationChannels: channelsOf(f.ways) })
+export const bodyOf = (f: RuleForm) => ({ name: f.name.trim(), metric: f.metric, operator: f.operator, threshold: (typedAmount(f.threshold) ?? 0) / (metricOf(f.metric).share ? 100 : 1), windowMinutes: Number(f.minutes), channel: f.channel || null, notificationChannels: channelsOf(f.ways) })

@@ -15,13 +15,12 @@ import { AreaGridFooter } from '../../fulfillment/_ui/AreaGridFooter'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { Thing } from './Thing'
 import { useSheetQuery } from './useSheetQuery'
+import { changesAsk } from './changesAsk'
 import s from './history.module.css'
 
 const BY: Record<Who['kind'], typeof Zap> = { person: UserRound, rule: Workflow, claude: Bot, order: Zap, nexus: Zap }
 const KINDS: ReadonlyArray<[HistoryKind, string]> = [['prices', 'Prices'], ['stock', 'Stock'], ['texts', 'Texts and photos'], ['listings', 'Listings'], ['orders', 'Orders'], ['settings', 'Settings'], ['channels', 'Channels'], ['ads', 'Advertising'], ['other', 'Other']]
 const CHANNELS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
-/** "7" → since when; empty = the last 7 days; "all" = two years. */
-export const daysOf = (days: string | undefined): string => new Date(Date.now() - (days === 'all' ? 730 : Number(days) || 7) * 86_400_000).toISOString().slice(0, 10)
 const LOADING = { label: 'Reading the changes' }, ROW_ID = (p: { data: HistoryRow }) => p.data.id
 type C = ICellRendererParams<HistoryRow>
 
@@ -29,7 +28,7 @@ export function Changes({ only }: { only: HistoryKind | null }) {
   const narrow = useNarrow(), sheet = useSheetQuery()
   const { done, failed } = useUndo()
   const kind = only ?? sheet.get('kind'), person = sheet.get('person'), days = sheet.get('days'), channel = sheet.get('channel'), product = sheet.get('product')
-  const read = useRead<Page>(query('/change-history', { kind, q: sheet.get('q'), person, channel, product, since: daysOf(days), page: sheet.page, pageSize: sheet.size }), 60_000)
+  const read = useRead<Page>(query('/change-history', { ...changesAsk(sheet.get, only ?? null), page: sheet.page, pageSize: sheet.size }), 60_000)
   const people = useRead<{ people: Array<{ id: string; name: string }> }>('/change-history/people')
   const reload = useCallback(() => void read.reload(), [read])
   const turn = useUndoChange({ onDone: (_id, words) => { done(words); reload() }, onFailed: (words) => { failed(words); reload() } })

@@ -10,7 +10,7 @@ import { amazonFamilies, amazonPicture, assetIdsOf, avoidRows, checksOf, firstPi
 import { aplusParts, tierOf, isAplusModuleType } from './aplus-modules.js'
 import type { DraftModule } from './aplus-old-modules.js'
 import { aplusMarkets, type AplusMarketView } from './aplus-read.service.js'
-import { cannotSendAplus, lastSends, sendDoor, sendView, uploadedPictures, type SendRow, type SendView } from './aplus-send.service.js'
+import { cannotSendAplus, lastSends, lostSendRefusal, sendDoor, sendView, uploadedPictures, type SendRow, type SendView } from './aplus-send.service.js'
 import { amazonAsinsOf, amazonDocumentOf, asinsOf, bringOldRowsIn, draftOf, findDoc, groupOf, lastLiveVersion, LIVE_ROW, modulesOf, oldRowsWait, publishedOn, refuse, withParts, type DocKind, type DocRow } from './aplus-store.service.js'
 
 export type DocState = 'live' | 'checking' | 'refused' | 'draft' | 'sending' | 'approved' | 'unknown'
@@ -134,7 +134,7 @@ export async function docView(id: string): Promise<DocView> {
     cell: cellOf(row, last, live.get(id), market?.host ?? 'amazon.com'), changedAt: row.changedAt?.toISOString() ?? null, atAmazon: !!row.amazonDocumentId && !!row.amazonReadAt && !row.amazonGoneAt,
     modules, asins: asinsOf(row), english: (row.english ?? {}) as Record<string, string>, pictures, shownOn, checks,
     countries: markets.map(m => { const other = others.find(o => o.marketplace === m.code); return { market: m.code, name: m.name, language: m.language, id: other?.id ?? null, state: other ? docState(other, sends.get(other.id)).state : null } }),
-    send: { why: cannotSendAplus(asinsOf(row)), last: last ? sendView(last) : null },
+    send: { why: cannotSendAplus(asinsOf(row)) ?? await lostSendRefusal(row, last ?? null), last: last ? sendView(last) : null },
   }
 }
 

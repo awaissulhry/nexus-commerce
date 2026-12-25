@@ -172,7 +172,7 @@ describe('resolver availability is the server’s answer', () => {
       collisions: { ...CANVAS_AMAZON_DE_OUTERWEAR.collisions, resolvers: [] },
     }
     expect(resolverAvailability(stripped, 'fold').available).toBe(false)
-    expect(resolverAvailability(stripped, 'fold').reason).toMatch(/not offered/)
+    expect(resolverAvailability(stripped, 'fold').reason).toBe('Not possible here.')
   })
 })
 

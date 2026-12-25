@@ -176,7 +176,8 @@ describe('T9 — tracking pushback job', () => {
 
   it('D4: FAILED rows from before T9 older than 7 days go to DEAD_LETTER with the reason; younger ones are retried', async () => {
     const { LEGACY_FAILED_REASON } = await import('./tracking-pushback.job.js')
-    const longAgo = new Date(Date.now() - 10 * DAY)
+    // A day before T9 went live (9 December 2026), never "10 days ago": since 19 December that is a day after it.
+    const longAgo = new Date('2026-12-01T00:00:00.000Z')
     const old = await row('EBAY', { status: 'FAILED', attemptCount: 1, createdAt: longAgo, lastAttemptedAt: longAgo, nextAttemptAt: new Date(longAgo.getTime() + 300_000) })
     const young = await row('EBAY', { status: 'FAILED', attemptCount: 1, createdAt: new Date(Date.now() - 3 * DAY), lastAttemptedAt: new Date(Date.now() - 3 * DAY) })
     // An old row tried since T9 (a person's retry) is not swept away by D4.

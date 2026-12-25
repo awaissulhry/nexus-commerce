@@ -103,7 +103,7 @@ import { LISTING_CARD_HEIGHT, LISTING_FAMILY_CARD_HEIGHT, ListingFullWidthRow } 
 import { ListingDialog } from './ListingDialog'
 import { destinationForRow, navIds, openDestination, tabForChip, type ListingTab, type ViewRow } from './listingDialogModel'
 import { usePermission } from '@/lib/auth/AuthProvider'
-import { EMPTY_SELECTION, PUBLISH_PERMISSION_REASON, TRANSLATE_PERMISSION_REASON, bulkSelection, destinationsInScope, isSelectableRow, menuDestination, publishKeys, rowMenuItems } from './listingsBulk'
+import { EMPTY_SELECTION, EXPORT_PERMISSION_REASON, PUBLISH_PERMISSION_REASON, TRANSLATE_PERMISSION_REASON, bulkSelection, destinationsInScope, isSelectableRow, menuDestination, publishKeys, rowMenuItems } from './listingsBulk'
 import { useListingsBulk } from './useListingsBulk'
 import styles from './readiness.module.css'
 import { readinessColumns, readinessTreeColumn, type ReadinessGridContext } from './readinessColumns'
@@ -121,6 +121,7 @@ import {
   isPageSize,
   notFoundWords,
   parseReadinessQuery,
+  rangeValue,
   selectorChipText,
   serializeReadinessQuery,
   translateScope,
@@ -766,7 +767,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   /** The typed ranges of a market page's own columns, for when they are on (`listingFilters.ts`). */
   const bounds = (min: string | undefined, max: string | undefined) => ({ min: min ? Number(min) : null, max: max ? Number(max) : null })
   const typedInto = (min: 'priceMin' | 'qtyMin', max: 'priceMax' | 'qtyMax') => (range: { min: number | null; max: number | null }) =>
-    setQuery((q) => ({ ...q, [min]: range.min === null ? '' : String(range.min), [max]: range.max === null ? '' : String(range.max), page: 1 }))
+    setQuery((q) => ({ ...q, [min]: rangeValue(min, range.min), [max]: rangeValue(max, range.max), page: 1 }))
   const priceRange = useTypedRange(bounds(query?.priceMin, query?.priceMax), typedInto('priceMin', 'priceMax'))
   const qtyRange = useTypedRange(bounds(query?.qtyMin, query?.qtyMax), typedInto('qtyMin', 'qtyMax'))
   const barFilters = useMemo(() => (query ? listingBarFilters(query, {
@@ -947,7 +948,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // ── Translate ─────────────────────────────────────────────────
   const [translateOpen, setTranslateOpen] = useState(false)
   const translate = query ? translateScope(query) : null
-  const noTranslate = !usePermission('ai.run'), noPublish = !usePermission('products.publish')
+  const noTranslate = !usePermission('ai.run'), noPublish = !usePermission('products.publish'), noExport = !usePermission('products.export')
   const translateHeld = noTranslate ? TRANSLATE_PERMISSION_REASON : !translate ? 'Loading…' : !translate.ok ? translate.reason : families && families.total === 0 ? 'No products match these filters.' : null
 
   // ── The bulk bar (step 6): the destinations in scope, the bar, the row menu ──
@@ -988,7 +989,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   const exportItems = useMemo<MenuItemDef[]>(() => {
     if (!query) return []
     const inView = families ? listingsInView(families.stats, query.state) : null
-    const held = query.parent ? 'Export the list of families: one family’s own page is not a filter the export reads.' : !families ? 'Loading…' : null
+    const held = noExport ? EXPORT_PERMISSION_REASON : query.parent ? 'Export the list of families: one family’s own page is not a filter the export reads.' : !families ? 'Loading…' : null
     const ordered = query.sort && isDestinationSort(query.sort) && !destinationReady ? { ...query, sort: '' as const, dir: 'asc' as const } : query
     const workspaceId = WORKSPACES_ENABLED ? browserWorkspaceId() : null
     const item = (id: string, label: string, format: 'csv' | 'xlsx', level: 'listing' | 'family', rows: number | null, note: string): MenuItemDef => {
@@ -1004,7 +1005,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
       item('csv-families', 'CSV, one row per family', 'csv', 'family', families?.total ?? null, scope === 'market' ? 'With its price, quantity and status here' : 'Readiness only: values across markets are not added up'),
       item('xlsx-families', 'Excel, one row per family', 'xlsx', 'family', families?.total ?? null, scope === 'market' ? 'With its price, quantity and status here' : 'Readiness only: values across markets are not added up'),
     ]
-  }, [query, families, destinationReady, backendUrl, scope])
+  }, [query, families, destinationReady, backendUrl, scope, noExport])
   // ── Live layer step 7: Products | Problems ────────────────────
   const [problemsPage, setProblemsPage] = useState<ReadinessProblemsPage | null>(null)
   const problemWords = useProblemWords(query)
@@ -1101,12 +1102,16 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
       status={!phone && <LiveNote updatedAt={readAt} live={streamsEnabled()} failed={!!listError} reading={updating} onRefresh={refetch} />}
       actions={phone ? undefined : (
         <>
+          {/* A laptop has no room for four buttons beside the title and the tabs: there they stand in one menu, as on a phone. */}
+          <span className={styles.bandMore}>{phoneMenu}</span>
+          <span className={styles.bandButtons}>
           <Button size="sm" heldReason={translateHeld} onClick={() => setTranslateOpen(true)}>Translate…</Button>
           <Button asChild size="sm"><Link href="/listings/publish-status"><History size={13} /> Publish history</Link></Button>
           <Menu align="right" label={<><Download size={13} aria-hidden /> Export <ChevronDown size={13} aria-hidden /></>} items={exportItems} triggerProps={{ className: 'nds-btn sm' }} />
           {lock?.channel === 'EBAY' && (
             <Menu align="right" label={<>eBay tools <ChevronDown size={13} aria-hidden /></>} items={ebayTools(lock)} triggerProps={{ className: 'nds-btn sm' }} />
           )}
+          </span>
         </>
       )}
     />

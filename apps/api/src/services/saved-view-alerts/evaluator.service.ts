@@ -16,10 +16,17 @@
  * with CHANGE_ABS / CHANGE_PCT is "tell me when this *moves* from
  * its current normal", and rebaselining after a fire gives them
  * exactly that.
+ *
+ * When the RULE changes by which products are counted (`COUNT_RULE`), the numbers of all alerts change at once though nothing
+ * happened to a product. The first run after that rings for nobody: it takes the new number as the baseline and notes it in
+ * `quietCount`; the alert speaks again as soon as its number is another one.
  */
 
 import type { PrismaClient, Prisma } from '@prisma/client'
 import { buildProductWhereFromSavedView } from '../saved-views/build-where.service.js'
+
+/** Raise it by one whenever `saved-views/build-where.service.ts` counts other products for the same view. 2 = the grid's filters. */
+export const COUNT_RULE = 2
 
 export interface AlertEvalContext {
   prisma: PrismaClient
@@ -43,6 +50,8 @@ interface AlertWithView {
   baselineCount: number
   lastFiredAt: Date | null
   cooldownMinutes: number
+  countRule: number
+  quietCount: number | null
   savedView: { id: string; name: string; surface: string; filters: unknown }
 }
 
@@ -207,14 +216,20 @@ export async function evaluateAlert(
   if (surface === 'outbound.pending') {
     count = await countOutboundPending(prisma, alert.savedView.filters)
   } else {
-    const where = await buildProductWhereFromSavedView(
-      prisma,
-      alert.savedView.filters as any,
-    )
+    const where = await buildProductWhereFromSavedView(alert.savedView.filters as any)
     count = await prisma.product.count({ where })
   }
+  // Only the products are counted by the rule that changed; the orders of the other surface never were.
+  if (surface !== 'outbound.pending' && alert.countRule !== COUNT_RULE) {
+    await prisma.savedViewAlert.update({
+      where: { id: alert.id },
+      data: { lastCheckedAt: new Date(), lastCount: count, baselineCount: count, countRule: COUNT_RULE, quietCount: count },
+    })
+    return { alertId: alert.id, count, matched: false, fired: false, reason: 'counted by the new rule for the first time' }
+  }
+  const quiet = alert.quietCount !== null && alert.quietCount === count
   const threshold = Number(alert.threshold)
-  const matched = compare(
+  const matched = !quiet && compare(
     alert.comparison,
     count,
     alert.baselineCount,
@@ -240,6 +255,7 @@ export async function evaluateAlert(
     data: {
       lastCheckedAt: new Date(),
       lastCount: count,
+      ...(alert.quietCount !== null && !quiet ? { quietCount: null } : {}),
       ...(fired
         ? { lastFiredAt: new Date(), baselineCount: count }
         : {}),

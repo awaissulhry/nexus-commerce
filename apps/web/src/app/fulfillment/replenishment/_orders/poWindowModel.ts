@@ -17,6 +17,8 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
     case 'add_price': return { tone: 'warning', title: 'A price is missing', why: `${noPriceWords(w.rows) ?? 'A line has no price'}. The order stays here until every line has one.` }
     case 'restore': return { tone: 'neutral', title: 'In the trash', why: 'Restore it to work on it again.' }
     case 'send': {
+      // Before the yes too: nobody can say yes to a day that is over.
+      if (dayIsOver(w.details.date, now)) return { tone: 'warning', title: 'The day is over', why: `${dayIsOver(w.details.date, now)}. Then send it.` }
       if (w.state === 'waits_for_yes') {
         const why = w.yes.reason === 'LIMIT' && w.yes.limitCents != null ? `It is over the ${amount(w.yes.limitCents, 'EUR', 'auto')} limit.` : w.yes.reason === 'NO_RATE' ? `There is no rate for ${w.currency}, so nobody can say that it is under the limit.` : w.yes.reason === 'ALWAYS' ? 'Every order needs a second yes.' : 'It was sent for a second yes.'
         // Who says yes must know to how much, also without the right to see money.
@@ -27,7 +29,6 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
       if (w.sentBackReason) return { tone: 'warning', title: 'The approver said no', why: `"${w.sentBackReason}" Change the order and send it again.` }
       if (!w.pieces) return { tone: 'info', title: 'No pieces yet', why: 'Type how many of each size.' }
       if (!w.details.date) return { tone: 'warning', title: 'When do you want it?', why: 'Set "We want it by" first.' }
-      if (dayIsOver(w.details.date, now)) return { tone: 'warning', title: 'The day is over', why: `${dayIsOver(w.details.date, now)}. Then send it.` }
       if (minimum != null && w.totalCents != null && w.totalCents < minimum) return { tone: 'info', title: 'Ready to send', why: `It is ${amount(minimum - w.totalCents, w.currency)} under the minimum of this supplier. It ${goes}.` }
       return { tone: 'info', title: 'Ready to send', why: `${minimum != null && w.totalCents != null ? 'The minimum is reached. ' : ''}It ${goes}.${w.yes.needed && !w.yes.mayApprove ? ` ${w.yes.askedPerson ?? 'A second person'} must say yes first.` : ''}` }
     }
@@ -137,18 +138,20 @@ export function changeBody(w: OrderWindow, before: OrderDraft, d: OrderDraft, re
 /** The line over the list. `earlier`: goods that came in before Nexus could say so; for them nothing happens without a press. */
 export function notSureWords(n: Board['numbers']['costNotSure']): { title: string; why: string } {
   const now = 'No rate or no price was known when they came. Open the order, tab "Arrivals and costs", and put it in. Then Nexus sets their cost right.'
-  const before = `${n.earlier === n.pieces ? 'They' : `${plural(n.earlier, 'piece')} of them`} came in without a rate some time ago. Nothing changes by itself: open the order, tab "Arrivals and costs", and press "Set their cost".`
+  const before = `${n.earlier === n.pieces ? 'They' : `${plural(n.earlier, 'piece')} of them`} came in without a rate or a price some time ago. Nothing changes by itself: open the order, tab "Arrivals and costs", and press "Set their cost".`
   return { title: `${plural(n.pieces, 'piece')} came in, and their cost is not sure`, why: !n.earlier ? now : n.earlier === n.pieces ? before : `${now} ${before}` }
 }
 /** The same goods in the order's own window: at what they count, what they would cost, and why the button is grey. `typed`: a rate stands in the field. */
-export function earlierWords(costs: Pick<OrderCosts, 'earlier' | 'noPrice'>, typed: boolean, now?: Date): { title: string; why: string; held: string | null } | null {
-  const e = costs.earlier
-  if (!e) return null
-  const title = `${plural(e.pieces, 'piece')} came in earlier without a rate`
+export function earlierWords(e: OrderCosts['earlier'][number], typed: boolean, now?: Date): { title: string; why: string; held: string | null } {
+  const noPrice = e.why === 'NO_PRICE'
+  const title = `${plural(e.pieces, 'piece')} came in earlier without a ${noPrice ? 'price' : 'rate'}`
   const still = e.left < e.pieces ? ` ${e.left ? `${e.left} ${e.left === 1 ? 'is' : 'are'} still here` : 'None is here any more'}; sold pieces keep the cost they left with.` : ''
   if (e.nowCents === undefined) return { title, why: `Their cost is not sure. A person who may see costs can set it.${still}`, held: 'You need the right to see what we pay suppliers.' }
-  const at = `They count at ${amount(e.nowCents, 'EUR')} each: the cost the product had that day.`
-  if (costs.noPrice.length) return { title, why: `${at} The order has no price for ${costs.noPrice.slice(0, 3).join(', ')}. Type its cost in Inbound first.${still}`, held: 'Type the price first' }
+  const at = `They count at ${amount(e.nowCents, 'EUR')} each${noPrice ? '' : ': the cost the product had that day'}.`
+  const names = `${e.skus.slice(0, 3).join(', ')}${e.skus.length > 3 ? ` and ${e.skus.length - 3} more` : ''}`
+  if (noPrice) return e.newCents == null
+    ? { title, why: `${at} The order has no price for ${names}. Type the cost of the line in Inbound, then come back here. Were they free of charge? Then say so.${still}`, held: 'Type the price in Inbound first' }
+    : { title, why: `${at} With the price of the line it is ${amount(e.newCents, 'EUR')}. Nothing changes until you press.${still}`, held: null }
   if (typed) return { title, why: `${at} With the rate you typed they get their own cost.${still}`, held: null }
   if (e.newCents == null) return { title, why: `${at} No rate is stored for ${longDay(e.cameAt, now)}, the day they came. Type it under "Rate of the day".${still}`, held: 'Type the rate of the day they came first' }
   return { title, why: `${at} With the rate ${e.rated ? 'of their delivery' : `for ${longDay(e.cameAt, now)}, the day they came,`} it is ${amount(e.newCents, 'EUR')}. Nothing changes until you press.${still}`, held: null }

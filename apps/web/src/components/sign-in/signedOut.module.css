@@ -1,0 +1,5 @@
+/* Over everything of the page, under the lists that open from the layer itself (the language). */
+.layer { position: fixed; inset: 0; z-index: calc(var(--nds-z-popover) - 1); overflow: auto; background: var(--nds-surface-sunken); color: var(--nds-text); }
+.plain { box-sizing: border-box; max-inline-size: 440px; margin: 12dvh auto; padding: var(--nds-space-24); border-radius: var(--nds-radius-3xl); background: var(--nds-surface); display: flex; flex-direction: column; gap: var(--nds-space-14); }
+.plain h1 { margin: 0; font-size: var(--nds-font-size-xl); outline: none; }
+.plain p { margin: 0; color: var(--nds-text-2); }

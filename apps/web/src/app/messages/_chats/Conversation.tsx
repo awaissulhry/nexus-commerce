@@ -21,7 +21,7 @@ import { copyWords } from '../_lib/clipboard'
 import { answerThere, checkLine, dropOldEnglish, goesTo, isEmpty, placePaste, putAt, refusedWords, secondsLeft, sendButton, templateBox, templatesFor, type Box } from '../_lib/composerModel'
 import { messagesHref } from '../_lib/messagesRoutes'
 import { headClock } from '../_lib/listModel'
-import { readyWords } from '../_lib/draftModel'
+import { pickedOf, readyWords } from '../_lib/draftModel'
 import { aiHeld } from '../_lib/ready'
 import { momentWords } from '../_lib/timeWords'
 import type { ChatBox, Sent } from '../_lib/useChatBox'
@@ -32,7 +32,7 @@ import { ChatComposer, type ChatComposerHandle, type Side } from '../_parts/Chat
 import { ChatThread, GreyThread } from '../_parts/ChatThread'
 import { CopyPanel } from '../_parts/CopyPanel'
 import { FailedNote } from './FailedNote'
-import { firstStep, SizeCard, type SizeStepId } from './SizeCard'
+import { SizeCard, type SizeStepId } from './SizeCard'
 import { snoozeItems, ThreadHead } from './ThreadHead'
 import s from './chats.module.css'
 
@@ -171,7 +171,8 @@ export function Conversation(props: ConversationProps) {
   const words: Box = state?.box ?? { text: '', textEn: '' }
   const card = detail?.card ?? null
   // A press of a list can name a step this channel does not have: then the best one stands picked, as always.
-  const picked = card ? (step && card.steps.some((one) => one.id === step) ? step : firstStep(card)) : null
+  // Words kept earlier bring their own step back; kept words without one pick none.
+  const picked = card ? pickedOf(card, step, state) : null
   const pickedStep = card?.steps.find((one) => one.id === picked) ?? null
   const proactive = !messages.some((message) => message.side === 'buyer') && !thread?.hasEarlier
   const draftHeld = aiHeld(composer, 'draft')
@@ -183,7 +184,9 @@ export function Conversation(props: ConversationProps) {
   const filledIn = useRef(new Map<string, Box>())
   /** The ready answers the size card put in last, per chat. */
   const lastReady = useRef(new Map<string, Box[]>())
-  const setBox = (next: Box, more?: Parameters<ChatBox['set']>[1]) => { if (more && id) filledIn.current.set(id, next); box.set(next, more); onTyping() }
+  const setBox = (next: Box, more?: Parameters<ChatBox['set']>[1]) => { if (more && id) filledIn.current.set(id, next); box.set(next, { ...(card ? { step: picked } : {}), ...more }); onTyping() }
+  /** The step each message left with, for its Undo. */
+  const sentStep = useRef(new Map<string, SizeStepId | null>())
 
   // ── The ready answer of the picked step ──
   // It changes with the step while the box holds nothing of the person's own, once per step: a box they empty stays empty.
@@ -199,8 +202,9 @@ export function Conversation(props: ConversationProps) {
     const old = lastReady.current.get(id) ?? []
     const ready = card ? card.steps.flatMap((one) => (one.reply ? [asBox(one.reply)] : [])) : old
     const next = pickedStep?.reply ? asBox(pickedStep.reply) : null
-    const put = readyWords(words, [...ready, ...old], next)
-    if (put) { filledIn.current.set(id, put); suggest(put, next && pickedStep ? `Ready answer: ${pickedStep.title}` : null) }
+    // Kept words without a step stay as they are, also when they are a ready answer's.
+    const put = !picked && state?.draftId ? null : readyWords(words, [...ready, ...old], next)
+    if (put) { filledIn.current.set(id, put); suggest(put, next && pickedStep ? `Ready answer: ${pickedStep.title}` : null, picked) }
     else if (step && next && !isEmpty(words)) toast('Your own words stay in the box. Empty it to get the ready answer.', 'info')
     readyFor.current.set(id, stepKey)
     lastReady.current.set(id, ready)
@@ -213,7 +217,7 @@ export function Conversation(props: ConversationProps) {
     setPicking(false)
     void act(async () => {
       for (const file of list) {
-        const answer = await box.attach(file)
+        const answer = await box.attach(file, picked)
         if (answer.error) return { error: `${file.name}: ${answer.error}` }
       }
       return { error: null }
@@ -242,20 +246,26 @@ export function Conversation(props: ConversationProps) {
     const action = pickedStep?.action ?? null
     // The size the card showed is the size that is sent, whatever the buyer writes meanwhile.
     const change = action === 'CHANGE_SIZE' && card?.wantedProductId ? { toProductId: card.wantedProductId } : null
+    if (id) sentStep.current.set(id, picked)
     void box.submit({ action, change }, composer.seenMessageId).then((answer) => after(answer, text))
   }
   /** Copies the text, opens the channel's own page, and keeps the question "Did you send it?" in the chat. */
+  const copying = useRef(false)
   const copyAndOpen = async (text: Box, other = false) => {
-    if (!composer) return
-    const copying = copyWords(text.text)
-    openChannel()
-    const copied = await copying
-    if (!copied) { toast('Your browser did not let Nexus copy. Pick the text in the box and press Ctrl C.', 'warning', { duration: 7_000 }); return }
-    toast(`Copied. ${composer.open ? 'The chat opens in a new tab: paste it there.' : 'Paste it where you answer.'}`, 'success')
-    if (!canSend) return
-    const answer = await box.submit({ copied: true }, composer.seenMessageId, other ? text : undefined)
-    if (answer.error) await after(answer, text)
-    else { await refresh(); onSent() }
+    // A double click is one press: one tab, one question.
+    if (!composer || copying.current) return
+    copying.current = true
+    try {
+      const copy = copyWords(text.text)
+      openChannel()
+      const copied = await copy
+      if (!copied) { toast('Your browser did not let Nexus copy. Pick the text in the box and press Ctrl C.', 'warning', { duration: 7_000 }); return }
+      toast(`Copied. ${composer.open ? 'The chat opens in a new tab: paste it there.' : 'Paste it where you answer.'}`, 'success')
+      if (!canSend) return
+      const answer = await box.submit({ copied: true }, composer.seenMessageId, other ? text : undefined)
+      if (answer.error) await after(answer, text)
+      else { await refresh(); onSent() }
+    } finally { copying.current = false }
   }
   const undoSend = useCallback((): boolean => {
     if (!out || !id || seconds === 0 || acting) return false
@@ -265,7 +275,7 @@ export function Conversation(props: ConversationProps) {
       if (answer.error) toast(answer.error, 'danger', { duration: 7_000 })
       else {
         watching.current = null
-        box.restore(id, text, out.id)
+        box.restore(id, text, out.id, sentStep.current.get(id) ?? null)
         open.patch(id, (chat) => ({ ...chat, messages: chat.messages.filter((message) => message.id !== out.id) }))
         toast('Not sent. Your text is back in the box.', 'success')
       }
@@ -371,7 +381,7 @@ export function Conversation(props: ConversationProps) {
   const silent = !thread || thread.kind !== 'BUYER' || thread.deleted
   const sizeCard = card && detail && (
     <SizeCard
-      card={card} buyer={buyer} picked={picked} onPick={setStep} stacked={narrow || !!inOrder} now={now} wrongHeld={held ?? (acting ? 'One moment…' : null)} keepHeld={held ?? (acting ? 'One moment…' : null)}
+      card={card} buyer={buyer} picked={picked} onPick={(one) => { setStep(one); if (state?.draftId) box.set(words, { step: one }) }} stacked={narrow || !!inOrder} now={now} wrongHeld={held ?? (acting ? 'One moment…' : null)} keepHeld={held ?? (acting ? 'One moment…' : null)}
       onWrong={() => void act(() => send('POST', paths.words(id, 'size'), { kind: 'UNCLEAR' }), 'The card is gone.')}
       onKeep={(keep) => void act(() => send('POST', paths.words(id, 'keep-size'), { size: card.wanted, keep }), keep ? `1 × ${card.wanted} is kept for 24 hours. The shops show one less.` : `1 × ${card.wanted} is free again.`)}
     />
@@ -443,7 +453,7 @@ export function Conversation(props: ConversationProps) {
           ref={composerRef} label={`Answer to ${buyer}`} gets={`${calledFirst(buyer)} gets`} language={composer.languageName === 'Not known' ? 'their language' : composer.languageName} languageCode={composer.language} english={composer.english}
           box={words} onBox={(next, side) => setBox(side === 'local' ? dropOldEnglish(next, filledIn.current.get(id) ?? null) : next)} readOnly={!canSend} onSend={sendNow}
           placeholder={{ en: translateHeld ? 'Your words in English, for you and your team.' : `Write in English, then press “Put it in ${composer.languageName}”.`, local: composer.english ? 'Write your answer, or type / for a saved one.' : `Write or paste the ${composer.languageName} answer here. Type / for a saved one.` }}
-          prepared={state?.saveProblem ?? (isEmpty(words) ? null : state?.prepared ?? (state?.draftId ? 'Draft kept' : null))} check={state?.problem ? { ...line, tone: 'bad', words: state.problem, short: state.problem } : line} presence={presence ? 'Somebody else writes an answer now' : null}
+          notKept={state?.saveProblem ?? null} prepared={isEmpty(words) ? null : state?.prepared ?? (state?.draftId && !state.saveProblem ? 'Draft kept' : null)} check={state?.problem ? { ...line, tone: 'bad', words: state.problem, short: state.problem } : line} presence={presence ? 'Somebody else writes an answer now' : null}
           suggest={(q) => templatesFor(templates, thread!.topic, thread!.channel, q).map((template) => ({ id: template.id, name: template.name, hint: `${template.shortcut ? `/${template.shortcut} · ` : ''}${template.texts[composer.language as keyof TemplateView['texts']]?.text ?? template.texts.en?.text ?? 'No text yet'}` }))}
           onSuggestion={(one, side, from, to) => { const template = templates.find((t) => t.id === one); if (template) fillWith(template, side, from, to) }}
           onPasteWhole={(raw) => takePaste(raw)}

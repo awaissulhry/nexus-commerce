@@ -55,6 +55,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   })
   const set = (change: Partial<SaleForm>) => setForm((f) => ({ ...f, ...change }))
   const [picking, setPicking] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
   // No product yet: the list to choose from opens by itself (after this window, so that it stands over it).
   useEffect(() => { if (start.pick) setPicking(true) }, [start.pick])
   const { onProducts } = start
@@ -179,7 +180,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={form.name} placeholder={`Sale from ${shortDay(form.firstDay)}`} onChange={(e) => set({ name: e.target.value })} /></label>
           {!start.running && (
             <div className={s.field}>
-              <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
+              <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
               <ProductChips products={products} touch={narrow} onChange={setProducts} />
             </div>
           )}
@@ -251,7 +252,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           </div>
         )}
       </div>
-      {picking && <ProductPicker data={read.data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, rows ?? []))} />}
+      {picking && <ProductPicker opener={addButton} data={read.data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, rows ?? []))} />}
     </Modal>
   )
 }

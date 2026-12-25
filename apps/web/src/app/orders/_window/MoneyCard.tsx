@@ -3,7 +3,7 @@
 import { Card } from '@/design-system/components'
 import type { OrderWindowData } from '@nexus/shared/orders'
 import { totalInWindow } from '../_lib/words'
-import { moneyLines, noMoneyWords } from './windowWords'
+import { moneyLines, noMoneyWords, paidWords } from './windowWords'
 import s from './orderWindow.module.css'
 
 /** What the buyer paid, down to what stays. The same sums as Insights; ads belong to no single order, so they are said, not counted. */
@@ -12,11 +12,11 @@ export function MoneyCard({ order }: { order: OrderWindowData }) {
   if (row.money === undefined) return <Card header="Money" headingLevel={3}><p className={s.note}>Hidden for you. Ask an owner for the right to see money.</p></Card>
   if (row.money === null) return (
     <Card header="Money" headingLevel={3}>
-      <dl className={s.money}><dt>The buyer paid</dt><dd>{totalInWindow(row)}</dd></dl>
+      <dl className={s.money}><dt>{paidWords(row)}</dt><dd>{totalInWindow(row)}</dd></dl>
       <p className={`${s.note} ${s.gap}`}>{noMoneyWords(row)}</p>
     </Card>
   )
-  const { lines, profit } = moneyLines(row.money, row.channelName, order.parcels.find((parcel) => parcel.carrier)?.carrier ?? null)
+  const { lines, profit } = moneyLines(row.money, row.channelName, order.parcels.find((parcel) => parcel.carrier)?.carrier ?? null, paidWords(row))
   return (
     <Card header="Money" headingLevel={3}>
       <dl className={s.money}>

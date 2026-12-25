@@ -14,7 +14,7 @@ import { toSearchParams, type SearchInput } from './legacyRootRedirect'
 
 export { OUTBOUND_SHIPMENTS, toSearchParams } from './legacyRootRedirect'
 
-export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed'] as const
+export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed', 'unpaid'] as const
 export type ShipQueueTab = (typeof SHIP_QUEUE_TABS)[number]
 
 /** The ship-by buckets of the API (`pendingOrdersWhere`), in the order the page shows them. */
@@ -51,6 +51,7 @@ export function parseTab(value: string | null | undefined): ShipQueueTab {
   if (v === 'waiting' || v === 'waitingstock' || v === 'waiting-stock') return 'waiting'
   if (v === 'held' || v === 'hold' || v === 'onhold' || v === 'on-hold') return 'held'
   if (v === 'snoozed') return 'snoozed'
+  if (v === 'unpaid' || v === 'notpaid' || v === 'not-paid') return 'unpaid'
   return 'ready'
 }
 

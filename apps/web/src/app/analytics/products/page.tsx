@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * PA.4 — Portfolio Intelligence.
+ * PA.4 — Health of the products.
  *
  * Cross-catalog health ranking: all active products sorted by composite
  * health score (worst first). Surfaces which SKUs need attention —
@@ -19,7 +19,6 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { BarChart2 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { PortfolioClient } from './PortfolioClient'
 
@@ -88,14 +87,13 @@ function PortfolioPageInner() {
 
   if (!data) {
     return (
-      <div className="px-4 py-4 max-w-6xl" aria-busy="true">
+      <div className="px-4 py-4" aria-busy="true">
         <div className="flex items-start gap-3 mb-5">
-          <BarChart2 className="h-6 w-6 text-violet-600 dark:text-violet-400 mt-0.5 shrink-0" />
           <div>
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-              Portfolio Intelligence
+            <h1 className="text-xl font-semibold text-primary">
+              Health of the products
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-sm text-tertiary mt-0.5">
               All active SKUs ranked by composite health score (quality × sales × stock).
               Products below 60 need attention. Sorted worst-first.
             </p>
@@ -103,10 +101,10 @@ function PortfolioPageInner() {
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-16 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            <div key={i} className="h-16 rounded-md border border-default bg-sunken animate-pulse" />
           ))}
         </div>
-        <div className="h-64 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
+        <div className="h-64 rounded-md border border-default bg-sunken animate-pulse" />
       </div>
     )
   }
@@ -116,16 +114,14 @@ function PortfolioPageInner() {
   const lowQuality = data.products.filter((p) => p.qualityScore != null && p.qualityScore < 60).length
 
   return (
-    <div className="px-4 py-4 max-w-6xl">
+    <div className="px-4 py-4">
       <div className="flex items-start gap-3 mb-5">
-        <BarChart2 className="h-6 w-6 text-violet-600 dark:text-violet-400 mt-0.5 shrink-0" />
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-            Portfolio Intelligence
+          <h1 className="text-xl font-semibold text-primary">
+            Health of the products
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            All active SKUs ranked by composite health score (quality × sales × stock).
-            Products below 60 need attention. Sorted worst-first.
+          <p className="text-sm text-tertiary mt-0.5">
+            Texts and photos, sales and stock in one number from 0 to 100. Below 60 a product needs you. The worst are on top.
           </p>
         </div>
       </div>
@@ -151,11 +147,10 @@ export default function PortfolioPage() {
   return (
     <Suspense
       fallback={
-        <div className="px-4 py-4 max-w-6xl" aria-busy="true">
+        <div className="px-4 py-4" aria-busy="true">
           <div className="flex items-start gap-3 mb-5">
-            <BarChart2 className="h-6 w-6 text-violet-600 dark:text-violet-400 mt-0.5 shrink-0" />
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-              Portfolio Intelligence
+            <h1 className="text-xl font-semibold text-primary">
+              Health of the products
             </h1>
           </div>
         </div>
@@ -168,9 +163,9 @@ export default function PortfolioPage() {
 
 function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   return (
-    <div className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-md px-3 py-2">
-      <div className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={`text-xl font-semibold tabular-nums ${warn ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}>
+    <div className="bg-card border border-default rounded-md px-3 py-2">
+      <div className="text-[10px] uppercase tracking-wider text-tertiary">{label}</div>
+      <div className={`text-xl font-semibold tabular-nums ${warn ? 'text-rose-700 dark:text-rose-400' : 'text-primary'}`}>
         {value}
       </div>
     </div>

@@ -299,7 +299,7 @@ export function ChatsClient() {
           step={step} endOpen={orderOpen} labels={{ start: 'Chats', main: known ? `Chat with ${known.buyer}` : 'Chat', end: 'The order' }}
           start={(
             <ListPane
-              at={at} threads={threads} sources={area.sources} now={now} redBeforeHours={redBeforeHours} current={at.chat} hrefOf={hrefOf} search={typed} onSearch={setTyped} searchRef={searchRef}
+              at={at} threads={threads} sources={area.sources} sourcesKnown={area.sourcesKnown} now={now} redBeforeHours={redBeforeHours} current={at.chat} hrefOf={hrefOf} search={typed} onSearch={setTyped} searchRef={searchRef}
               onAt={(change) => go('view' in change && change.view !== at.view ? { ...change, chat: null, step: 'list' } : change, 'replace')}
               onOpen={(id) => openChat(id, id === at.chat && !narrow ? 'replace' : 'push')} onNear={prefetch}
               ticked={ticked} onTick={(id, shift) => { const from = lastTick.current; lastTick.current = id; setTicked((old) => tick(rows, old, id, from, shift)) }} onTickAll={setTicked} onBulk={bulk} me={myId} canChange={canSend} canDelete={canManage}

@@ -8,7 +8,7 @@
  */
 import multipart from '@fastify/multipart'
 import Fastify from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({ database: null as any, mails: [] as Array<{ to: unknown; subject: string }>, money: true, dead: [] as string[], put: [] as string[], gone: [] as string[] }))
 vi.mock('@nexus/database', async () => {
@@ -23,7 +23,7 @@ vi.mock('../net/safe-fetch.js', async (original) => ({ ...(await original<object
 vi.mock('../cloudinary.service.js', () => ({ isCloudinaryConfigured: () => process.env.CLOUDINARY_API_KEY === 'test', uploadBufferToCloudinary: async (_b: Buffer, o: { folder: string; publicId: string }) => { fixture.put.push(o.folder); return { url: `https://pictures.example.test/${fixture.put.length}`, publicId: o.publicId } }, deleteFromCloudinary: async (id: string) => { fixture.gone.push(id); return true } }))
 import prisma from '../../db.js'
 import productsPapersRoutes from '../../routes/products-papers.routes.js'
-import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace, workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { forgetDeletedPapers, hasLeather, tellPapers, townOf, type PapersPage } from './papers.js'
 import type { SheetsView } from './sheets.js'
 
@@ -36,6 +36,8 @@ const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString(
 const row = (p: PapersPage, id: string) => p.rows.find((r) => r.id === id)
 let me = 0
 
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+aroundEach((run) => withWorkspace(business, run))
 beforeAll(async () => { await app.register(multipart); await app.register(productsPapersRoutes, { prefix: '/api' }); await app.ready() })
 beforeEach(async () => {
   vi.setSystemTime(new Date(Date.now() + 60_000)); fixture.mails = []; fixture.money = true; fixture.dead = []; fixture.put = []; fixture.gone = []; vi.unstubAllEnvs()

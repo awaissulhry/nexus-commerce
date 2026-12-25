@@ -115,7 +115,7 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
   it('equals the Ship queue Ready + Waiting totals; snoozed, held, live shipment, shipped and Amazon-ships left out', async () => {
     const queue = await get('/fulfillment/outbound/pending-orders?tab=ready')
     expect(queue.status).toBe(200)
-    expect(queue.body.counts.tabs).toEqual({ ready: 2, waiting: 1, held: 1, snoozed: 1 })
+    expect(queue.body.counts.tabs).toEqual({ ready: 2, waiting: 1, unpaid: 0, held: 1, snoozed: 1 })
 
     const { status, body } = await get('/sidebar/counts')
     expect(status).toBe(200)

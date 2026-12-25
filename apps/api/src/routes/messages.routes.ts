@@ -97,7 +97,7 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
     const threadId = text(body.threadId) ?? refuse('BAD_INPUT')
     const words = typeof body.text === 'string' ? cleanPaste(body.text) : refuse('BAD_INPUT')
     const { composer, proactive } = await composerForThread(threadId)
-    return { text: words, issues: checkText({ text: words, route: composer.route, language: composer.language, proactive }), language: guessLanguage(words), length: words.length, max: composer.max }
+    return { text: words, issues: checkText({ text: words, route: composer.route, language: composer.language, proactive, keep: composer.keep }), language: guessLanguage(words), length: words.length, max: composer.max }
   }))
 
   // ── What a person does to chats ───────────────────────────────────

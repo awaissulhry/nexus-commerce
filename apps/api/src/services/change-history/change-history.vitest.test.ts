@@ -220,6 +220,18 @@ describe('Change history and Undo', () => {
     expect(await scoped(() => prisma.auditLog.count({ where: { entityType: 'Undo', entityId: `stock:${step.id}` } }))).toBe(1)
   })
 
+  it('a line of the stock without a piece says what was done and offers no Undo (it could only fail); its raw audit row is not a second line', async () => {
+    const other = await scoped(async () => {
+      const id = (await prisma.product.create({ data: { sku: 'CH-LAYERS', name: 'Test boots', basePrice: 9, totalStock: 10 } })).id
+      await prisma.stockMovement.create({ data: { productId: id, locationId: warehouse, change: 0, balanceAfter: 10, quantityBefore: 10, reason: 'MANUAL_ADJUSTMENT', referenceType: 'CostLayers', notes: 'Cost layers put right: 110 → 10 pieces', actor: 'person-1' } as never })
+      await prisma.auditLog.create({ data: { userId: 'person-1', entityType: 'CostLayers', entityId: id, action: 'match', after: { pieces: 10 } } })
+      return id
+    })
+    const rows = (await call('GET', `/change-history?product=${other}`)).body.rows
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ changes: [{ label: 'Cost layers put right: 110 → 10 pieces', from: null, to: null }], undo: { can: false, words: 'No piece moved' } })
+  })
+
   it('a setting: at once when nobody touched it, a question when somebody did; a password never', async () => {
     const change = (id: string, before: object, after: object, minutes: number) => scoped(() => prisma.auditLog.create({ data: { id, userId: 'person-2', entityType: 'Settings', entityId: 'company', action: 'update', before, after, createdAt: ago(minutes) } as never }))
     await scoped(() => prisma.brandSettings.create({ data: { companyName: 'New name', signatureBlockText: 'Later' } as never }))
@@ -243,6 +255,33 @@ describe('Change history and Undo', () => {
     expect((await read()).changes[0]).toMatchObject({ label: 'Cost', from: '11', to: '12' })
     state.rights.delete('financials.view')
     expect(await read()).toMatchObject({ hidden: 1, changes: [{ label: 'Changed', from: null, to: null }] })
+  })
+
+  // 13-3 — the sheet notes no value before for a channel cell, so it is the value of the change before: of the SAME shop account.
+  it('🔴 a text of one shop: Undo never offers the text of another shop account, and says when another size changed after it', async () => {
+    const ids = await scoped(async () => {
+      const family = (await prisma.product.create({ data: { sku: 'CH-FAM', name: 'Test jacket', basePrice: 90, isParent: true } as never })).id
+      const [m, l] = await Promise.all(['M', 'L'].map(async (size) => (await prisma.product.create({ data: { sku: `CH-FAM-${size}`, name: `Test jacket ${size}`, basePrice: 90, parentId: family } as never })).id))
+      return { family, m, l }
+    })
+    const cell = (id: string, entityId: string, accountId: string | null, value: string, minutes: number) => scoped(() => prisma.auditLog.create({ data: { id, userId: 'person-2', entityType: 'Product', entityId, action: 'update', after: { field: 'attr_material', value }, metadata: { source: 'bulk-patch', layer: 'channel', channel: 'EBAY', marketplace: 'IT', aliasKey: '', language: 'it', accountId }, createdAt: ago(minutes) } as never }))
+    await cell('sh-main-1', ids.m, 'main', 'Leather', 50)
+    await cell('sh-out-1', ids.m, 'outlet', 'Cheap leather', 40)
+    await cell('sh-main-2', ids.m, 'main', 'Kangaroo', 30)
+    const look = async (id: string) => (await call('GET', `/change-history/audit:${id}/undo`)).body
+    // Before: "Cheap leather", the text of the outlet shop.
+    expect((await look('sh-main-2')).question).toMatchObject({ changed: false, line: { from: 'Kangaroo', to: 'Leather' }, notes: [expect.stringMatching(/Nobody changed it again in the product sheet after that\.$/)] })
+    // The first text of the outlet: nothing stood there before that Nexus knows.
+    const row = async (id: string) => (await call('GET', `/change-history?product=${ids.m}`)).body.rows.find((r: any) => r.id === `audit:${id}`).undo
+    expect(await row('sh-out-1')).toMatchObject({ can: false, words: 'The value before was not kept' })
+    // Size L of the same listing gets a new text: on eBay both sizes can show one stored value.
+    await cell('sh-main-l', ids.l, 'main', 'Suede', 20)
+    expect((await look('sh-main-2')).question).toMatchObject({ changed: true, notes: [expect.stringMatching(/Another size of this product got a new value here after that/)] })
+    // A save for more places at once notes no account: it can be this one, so it is newer; before a change it hides what stood there.
+    await cell('sh-many', ids.m, null, 'Nylon', 10)
+    expect([await row('sh-main-2'), await row('sh-many')]).toMatchObject([{ can: false, words: 'A newer value is set' }, { can: false, words: 'It was saved for more places at once' }])
+    await cell('sh-main-3', ids.m, 'main', 'Mesh', 5)
+    expect(await row('sh-main-3')).toMatchObject({ can: false, words: 'The value before was not kept' })
   })
 
   it('every filter keeps list and number together', async () => {

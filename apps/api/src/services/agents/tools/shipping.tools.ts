@@ -36,6 +36,7 @@ import {
 import { joinRefusal, joinShipment, packShipment, splitShipment } from '../../fulfillment/parcel-change.service.js'
 import { planPartShipment, shipWhatWeHave, WAITING_FOR_STOCK, type PartPlan } from '../../fulfillment/part-shipment.service.js'
 import { loadShipReadiness } from '../../fulfillment/ship-readiness.js'
+import { openPayments } from '../../orders/unpaid.js'
 import { BEFORE_LABEL_WHERE } from '../../fulfillment/shipment-state.js'
 import { shipsWithoutLabel, takesStockAtShip } from '../../fulfillment/ship-shipment.service.js'
 import { unclearLabelPurchases } from '../../fulfillment/label-unclear.js'
@@ -517,7 +518,7 @@ export const BUY_LABEL_LIMITS = z.object({
 })
 
 /** `estimatedEur`: the price in EUR, null when it is not known or in another currency. `rate`: what the run may buy, and nothing else. */
-type LabelLine = { shipmentId: string; orderNumber: string | null; carrier: string; service: string | null; destination: string; weightKg: number; estimatedEur: number | null; rate: PickedRate | null; weightNote?: string }
+type LabelLine = { shipmentId: string; orderNumber: string | null; carrier: string; service: string | null; destination: string; weightKg: number; estimatedEur: number | null; rate: PickedRate | null; weightNote?: string; notPaid?: string }
 
 /**
  * The one rate that is bought for a shipment: the one the person picked, else the service set on it, else the one the
@@ -578,7 +579,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
         },
       })
     : []
-  const unclear = await unclearLabelPurchases(shipmentIds)
+  const [unclear, payments] = await Promise.all([unclearLabelPurchases(shipmentIds), openPayments()])
   const missing = shipmentIds.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
   const labels: LabelLine[] = []
@@ -599,6 +600,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
       shipmentId: id, orderNumber: row.order.channelOrderId, carrier: row.carrierCode, service: rate?.serviceName ?? null, destination: quote.destination, weightKg: quote.weightKg,
       estimatedEur: !rate ? 0 : rate.currencyCode === 'EUR' ? rate.priceCents / 100 : null, rate,
       ...(rate && !row.weightGrams ? { weightNote: WEIGHT_NOTE } : {}),
+      ...(payments.get(row.order.id) === 'NOT_PAID' ? { notPaid: 'The channel says that this order is not paid yet. Buy its label only when it is paid on delivery, or when the money came.' } : {}),
     })
   }
   const returns = returnIds.length
@@ -634,6 +636,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
 export function buyLabelWithinLimits(preview: unknown, limits: Record<string, unknown>): string | null {
   const p = preview as { labels?: LabelLine[]; returnLabels?: unknown[]; count?: number; totalEur?: number; unknownPrices?: number } | null
   if (!p?.labels) return 'there is no preview of the change to judge'
+  if (p.labels.some((l) => l.notPaid)) return 'an order in it is not paid yet'
   if (Number(p.count) > Number(limits.maxLabels)) return `it buys ${p.count} labels, more than the ${limits.maxLabels} allowed without a person in Nexus`
   if (Number(p.unknownPrices) > 0) return `${p.unknownPrices} label price${Number(p.unknownPrices) > 1 ? 's are' : ' is'} not known before buying`
   const dear = p.labels.find((l) => (l.estimatedEur ?? 0) > Number(limits.maxEurPerLabel))
@@ -726,9 +729,10 @@ const buyShippingLabel: AgentTool = {
     const unclear: Unclear[] = []
     // A throw can come after the carrier was asked: then nobody knows, and the labels bought before it must still be told.
     const asked = async (work: Promise<RouteAnswer>) => work.catch((error: unknown) => new RouteAnswer(500, { error: error instanceof Error ? error.message : String(error) }))
-    for (const { shipmentId: id, rate, weightNote } of (checked.fresh.preview as { labels: LabelLine[] }).labels) {
+    // `notPaid` stood in the preview: the person who said yes has read it.
+    for (const { shipmentId: id, rate, weightNote, notPaid } of (checked.fresh.preview as { labels: LabelLine[] }).labels) {
       const prior = await prisma.shipment.findFirst({ where: { id }, select: { status: true } })
-      const answer = await asked(printShipmentLabel(id, toolLog, rate ? { ...rate, exactPrice: true } : undefined))
+      const answer = await asked(printShipmentLabel(id, toolLog, { ...(rate ? { ...rate, exactPrice: true } : {}), ...(notPaid ? { notPaidOk: true } : {}) }))
       if (!answer.ok && answer.body?.code === 'LABEL_BOUGHT_STATE_CHANGED') {
         unrecorded.push({
           shipmentId: id, carrier: answer.body.carrier, carrierShipmentId: answer.body.carrierShipmentId ?? null,

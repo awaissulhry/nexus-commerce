@@ -5,9 +5,9 @@ import type { MediaOp } from '@nexus/shared/media-plan'
 
 import { apiSend } from '../api'
 import { boardOf, ownFirst, skuRow } from './board'
-import { setRows, type LayerView, type MediaRead } from './model'
+import type { LayerView, MediaRead } from './model'
 import { placeId, type PlaceLayout, type PlaceRef } from './places'
-import { libraryUpdate, placedAsset, placementOps, settledBatches, uploadView, type UploadItem } from './uploadModel'
+import { behindColour, libraryUpdate, placedAsset, placementOps, settledBatches, sizesThatJoin, uploadView, type UploadItem } from './uploadModel'
 import type { UploadStore } from './uploadStore'
 import type { MediaPlanState, OpsEntry } from './useMediaPlan'
 
@@ -40,7 +40,7 @@ export function usePlacing({ read, plan, store, items, place, layouts, onLook, s
     let placed = 0
     const names: string[] = [], skipped: string[] = []
     for (const { view, items: list } of groups.values()) {
-      const planned = placementOps(fresh, view, list)
+      const planned = placementOps(fresh, view, behindColour(fresh, view, list))
       const ops: MediaOp[] = [...ownSku(fresh, view, list, now.layouts), ...planned.ops]
       for (let i = 0; i < ops.length; i += steps) {
         const outcome = await now.plan.edit(view, ops.slice(i, i + steps), `Put ${list.length} photo${list.length === 1 ? '' : 's'} in ${list.length === 1 ? 'its slot' : 'their slots'}`)
@@ -71,10 +71,9 @@ export function usePlacing({ read, plan, store, items, place, layouts, onLook, s
   }
 }
 
-/** A size that shows the photos of its colour keeps them when a photo is dropped on its row. */
+/** A size that shows the photos of its colour keeps them when a photo is dropped on its row, or a file names the size. */
 function ownSku(read: MediaRead, view: LayerView, items: readonly UploadItem[], layouts: ReadonlyMap<string, PlaceLayout>): MediaOp[] {
-  const at = view.layer === 'LISTING' ? layouts.get(placeId({ key: view.destination, market: view.market ?? null })) ?? null : null, rows = setRows(read, view, { skus: true })
-  const wanted = [...new Set(items.filter(i => i.byHand && i.set.startsWith('sku:') && rows.find(r => r.ref === i.set)?.source === null).map(i => i.set.slice(4)))]
+  const at = view.layer === 'LISTING' ? layouts.get(placeId({ key: view.destination, market: view.market ?? null })) ?? null : null, wanted = sizesThatJoin(read, view, items)
   if (!wanted.length) return []
   const board = boardOf(read, at, null)
   return wanted.flatMap(id => { const row = skuRow(read, at, board, id); return row ? ownFirst(row, board.values.find(v => v.value === row.value) ?? board.common) : [] })

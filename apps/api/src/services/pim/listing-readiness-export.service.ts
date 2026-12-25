@@ -20,6 +20,7 @@ import {
   NOT_LISTED_LABEL, READINESS_EXPORT_MAX_ROWS,
   type ReadinessExportFormat, type ReadinessExportLevel, type ReadinessLiveSummary, type ReadinessNextStep, type ReadinessPushSummary, type ReadinessScopeState,
   type ReadinessStateFilter,
+  plainField, plainMessage,
 } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { inDatabaseReadTransaction } from '../../lib/database-context.js'
@@ -95,8 +96,9 @@ export function statusWords(live: ReadinessLiveSummary): string {
   return `${word} (${[...counts].map(([label, n]) => `${n.toLocaleString('en')} ${label}`).join(' · ')})`
 }
 
-const stepWords = (step: ReadinessNextStep | null, where?: string) =>
-  step ? `${step.label}${step.message ? `: ${step.message}` : ''}${where ? ` (${where})` : ''}` : ''
+/** As on the page (`readinessColumns.tsx`): never a code name of a field or of a language. */
+export const stepWords = (step: ReadinessNextStep | null, where?: string) =>
+  step ? `${plainField(step.label)}${step.message ? `: ${plainMessage(step.message)}` : ''}${where ? ` (${where})` : ''}` : ''
 
 /* ── the file ─────────────────────────────────────────────────────────────────────────────── */
 

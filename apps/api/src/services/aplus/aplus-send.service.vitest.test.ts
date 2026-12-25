@@ -147,6 +147,25 @@ describe('the send', () => {
     expect(await cell(row.id)).toMatchObject({ state: 'unknown' }); expect((await cell(row.id)).note).toContain('Read again')
     await work(); expect(f.calls.filter(c => c === 'create')).toHaveLength(1)
   })
+  it('no answer: a second press waits until Amazon was read again after it (03-11)', async () => {
+    f.silent = 'create'
+    const row = await draft(); await send(row.id); await work(); f.silent = null
+    expect((await scoped(() => docView(row.id))).send.why).toContain('may have this document already')
+    await expect(send(row.id)).rejects.toThrow('Press “Read again” first')
+    expect(await scoped(() => prisma.aplusSend.count({ where: { docId: row.id } }))).toBe(1)
+    await scoped(() => readAplusNow())
+    expect((await scoped(() => docView(row.id))).send.why).toBeNull()
+    await send(row.id); await work(); expect(f.docs.size).toBe(1)
+  })
+  it('every ASIN is looked at before a send, not only the first 20 (03-12)', async () => {
+    const many = Array.from({ length: 24 }, (_, i) => `B0MANY${String(i).padStart(4, '0')}`)
+    await scoped(async () => { for (const asin of many) { const product = await prisma.product.create({ data: { sku: asin, name: `Test jacket ${asin}`, brand: 'Testbrand', basePrice: 10, parentId: 'p-TJ' } as never })
+      await prisma.channelListing.create({ data: { productId: product.id, channel: 'AMAZON', marketplace: 'IT', region: 'IT', channelMarket: 'AMAZON_IT', externalListingId: asin, channelConnectionId: 'acc' } }) } })
+    const row = await draft({ asins: many }), preview = await scoped(() => sendPreview(row.id))
+    f.docs.set('MP-IT|LATE', { doc: { contentType: 'EBC' }, meta: {} }); f.sale.set(`MP-IT|${many[23]}`, 'LATE')
+    await scoped(() => startAplusSend(row.id, { requestKey: 'press-many', revision: preview.revision, replaces: preview.keys }, null)); await work()
+    expect((await lastSend(row.id))?.message).toContain(`Buyers see another document on ${many[23]}`); expect(f.calls).not.toContain('create')
+  })
   it('a worker that died after "create" goes on with the same document', async () => {
     const row = await draft(); await send(row.id)
     f.during = step => step === 'asins' ? new Promise<void>(() => undefined) : Promise.resolve()

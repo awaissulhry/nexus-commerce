@@ -1,6 +1,6 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
-import { FEATURES } from '@nexus/shared/permissions'
+import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
 import { assertRequestPermission, sessionActor } from '../lib/auth/request-permission.js'
 import { databaseAnswer, FAILED_WORDS } from '../lib/busy-answer.js'
@@ -1611,7 +1611,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //   locationId (optional, filter to one location)
   //
   // Costs: only for a person who may see them (financials.costs.view); warehouse people and viewers do not.
-  const seesCosts = { preHandler: async (request: FastifyRequest) => assertRequestPermission(request, FEATURES.financialsCostsView) }
+  const seesCosts = { preHandler: async (request: FastifyRequest) => assertRequestPermission(request, FIELDS.financialsCostsView) }
   fastify.get('/stock/year-end-valuation', seesCosts, async (request, reply) => {
     try {
       const q = request.query as any

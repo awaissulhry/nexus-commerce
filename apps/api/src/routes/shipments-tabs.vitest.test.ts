@@ -65,6 +65,11 @@ const SHIPMENTS: Array<[string, number, string | null, Record<string, unknown>]>
   ['s-binned-transit', -33, null, { status: 'IN_TRANSIT', deletedAt: hours(-2), carrierCode: 'MANUAL' }], // bin
 ]
 
+/** One order has one first parcel (Shipment_one_root_per_order); its later ones are parts of it. A cancelled or a deleted parcel does not count. */
+const FIRST: Record<string, string> = { 'o-1': 's-draft', 'o-2': 's-packed', 'o-3': 's-label-stale' }
+const partOf = (id: string, orderId: string | null, fields: Record<string, unknown> = {}) =>
+  (orderId && FIRST[orderId] !== id && fields.status !== 'CANCELLED' && !fields.deletedAt ? { splitFromShipmentId: FIRST[orderId] } : {})
+
 async function seed() {
   const db = database.client
   await inside(async () => {
@@ -79,7 +84,7 @@ async function seed() {
     for (const [id, created, orderId, fields] of SHIPMENTS) {
       const { sku, ...data } = fields
       await db.shipment.create({ data: {
-        id, orderId, warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', createdAt: hours(created), ...data,
+        id, orderId, warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', createdAt: hours(created), ...partOf(id, orderId, data), ...data,
         items: { create: [{ id: `item-${id}`, sku: (sku as string | undefined) ?? `TEST-SKU-${id.toUpperCase()}`, quantity: 1 }] },
       } as never })
     }
@@ -230,9 +235,9 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
       await db.product.create({ data: { id: 'test-p-kg', sku: 'TEST-P-KG', name: 'Test boots', basePrice: '10.00', weightValue: '1.5', weightUnit: 'kg', variantAttributes: { Color: 'Brown', Size: '43' } } as never })
       await db.productImage.create({ data: { productId: 'test-p-kg', url: 'https://img.example.test/boots.jpg', type: 'MAIN', isPrimary: true } as never })
       await db.product.create({ data: { id: 'test-p-none', sku: 'TEST-P-NONE', name: 'Test key ring', basePrice: '10.00' } as never })
-      await db.shipment.create({ data: { id: 's-pack-known', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED',
+      await db.shipment.create({ data: { id: 's-pack-known', orderId: 'o-1', ...partOf('s-pack-known', 'o-1'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED',
         items: { create: [{ id: 'item-pack-1', sku: 'TEST-P-KG', productId: 'test-p-kg', quantity: 2 }] } } as never })
-      await db.shipment.create({ data: { id: 's-pack-unknown', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED',
+      await db.shipment.create({ data: { id: 's-pack-unknown', orderId: 'o-1', ...partOf('s-pack-unknown', 'o-1'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED',
         items: { create: [{ id: 'item-pack-2', sku: 'TEST-P-KG', productId: 'test-p-kg', quantity: 1 }, { id: 'item-pack-3', sku: 'TEST-P-NONE', productId: 'test-p-none', quantity: 1 }] } } as never })
     })
     const known = (await get('/fulfillment/shipments/s-pack-known')).json()
@@ -248,8 +253,8 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
   it('Outbound v2 — exceptionReason: one per reason, null when healthy, and on the Exceptions tab exactly when not null', async () => {
     const db = database.client as any
     await inside(async () => {
-      await db.shipment.create({ data: { id: 's-attempted', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'IN_TRANSIT', shippedAt: hours(-30), lastTrackingCode: 'DELIVERY_ATTEMPTED', lastTrackingAt: hours(-1), createdAt: hours(-31) } })
-      await db.shipment.create({ data: { id: 's-returned-plain', orderId: 'o-2', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'RETURNED', shippedAt: hours(-90), createdAt: hours(-91) } })
+      await db.shipment.create({ data: { id: 's-attempted', orderId: 'o-1', ...partOf('s-attempted', 'o-1'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'IN_TRANSIT', shippedAt: hours(-30), lastTrackingCode: 'DELIVERY_ATTEMPTED', lastTrackingAt: hours(-1), createdAt: hours(-31) } })
+      await db.shipment.create({ data: { id: 's-returned-plain', orderId: 'o-2', ...partOf('s-returned-plain', 'o-2'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'RETURNED', shippedAt: hours(-90), createdAt: hours(-91) } })
     })
     const reasons = new Map<string, string | null>()
     const inExceptions = new Set<string>()
@@ -274,8 +279,8 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
   it('Outbound v2 — a parcel in transit whose tracking upload failed is in Exceptions only, never also In transit (lead ruling 12-11)', async () => {
     const db = database.client as any
     await inside(async () => {
-      await db.shipment.create({ data: { id: 's-transit-push-failed', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'IN_TRANSIT', shippedAt: hours(-6), lastTrackingCode: 'IN_TRANSIT', lastTrackingAt: hours(-1), trackingPushError: 'eBay refused the carrier name', createdAt: hours(-7) } })
-      await db.shipment.create({ data: { id: 's-shipped-push-failed', orderId: 'o-2', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: hours(-3), trackingPushError: 'Test push refused', createdAt: hours(-4) } })
+      await db.shipment.create({ data: { id: 's-transit-push-failed', orderId: 'o-1', ...partOf('s-transit-push-failed', 'o-1'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'IN_TRANSIT', shippedAt: hours(-6), lastTrackingCode: 'IN_TRANSIT', lastTrackingAt: hours(-1), trackingPushError: 'eBay refused the carrier name', createdAt: hours(-7) } })
+      await db.shipment.create({ data: { id: 's-shipped-push-failed', orderId: 'o-2', ...partOf('s-shipped-push-failed', 'o-2'), warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: hours(-3), trackingPushError: 'Test push refused', createdAt: hours(-4) } })
     })
     try {
       const transit = (await get('/fulfillment/shipments?tab=in_transit&pageSize=200')).json()
@@ -308,9 +313,9 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
     for (const id of ['s-transit-exc', 's-shipped-stale']) expect([id, exceptions.includes(id), transit.includes(id)]).toEqual([id, true, false])
     // Edge rows of the NULL-safe "not": no scan code at all, a carrier with no scans, no dates.
     await inside(async () => {
-      await db.shipment.create({ data: { id: 's-rv7-noscan-fresh', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'SHIPPED', shippedAt: hours(-10), createdAt: hours(-11) } })
-      await db.shipment.create({ data: { id: 's-rv7-no-carrier', orderId: 'o-2', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: hours(-200), createdAt: hours(-201) } })
-      await db.shipment.create({ data: { id: 's-rv7-no-dates', orderId: 'o-3', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'SHIPPED', createdAt: hours(-300) } })
+      await db.shipment.create({ data: { id: 's-rv7-noscan-fresh', orderId: 'o-1', ...partOf('s-rv7-noscan-fresh', 'o-1'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'SHIPPED', shippedAt: hours(-10), createdAt: hours(-11) } })
+      await db.shipment.create({ data: { id: 's-rv7-no-carrier', orderId: 'o-2', ...partOf('s-rv7-no-carrier', 'o-2'), warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: hours(-200), createdAt: hours(-201) } })
+      await db.shipment.create({ data: { id: 's-rv7-no-dates', orderId: 'o-3', ...partOf('s-rv7-no-dates', 'o-3'), warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'SHIPPED', createdAt: hours(-300) } })
     })
     try {
       const t = await transitIds()

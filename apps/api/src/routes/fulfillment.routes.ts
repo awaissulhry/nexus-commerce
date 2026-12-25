@@ -59,6 +59,7 @@ import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, 
 import { applyRevision } from '../services/buying/change-order.js'
 import { changeSupplier, dayExists, dayIn, editHead, editLines, mergeOrders, type HeadInput } from '../services/buying/edit-draft.js'
 import { makeOrder } from '../services/buying/make-order.js'
+import { dayWords, isOver } from '../services/buying/wish-day.js'
 import { approveByLink, askNewLink, confirmOrder, declineByLink, declineOrder, markOpened, publicPdf, readApproverOrder, readPublicOrder } from '../services/buying/public-order.js'
 import { orderFromList } from '../services/buying/repeat-orders.js'
 import { readPoSpend } from '../services/supply/po-spend.js'
@@ -7118,6 +7119,7 @@ Return ONLY valid JSON, no prose:
         const expectedRaw = String((r['expectedDeliveryDate'] ?? '') as any).trim() || null
         const currencyText = String((r['currencyCode'] ?? '') as any).trim().toUpperCase()
         const isDay = !!expectedRaw && dayExists(expectedRaw)
+        const dayOver = isDay && isOver(new Date(expectedRaw))
         const currencyCode = currencyText || (supplierId ? (supplierById.get(supplierId)?.defaultCurrency ?? 'EUR').toUpperCase() : null)
 
         const groupErrors: string[] = []
@@ -7131,13 +7133,14 @@ Return ONLY valid JSON, no prose:
         if (expectedRaw && !isDay) {
           groupErrors.push(`Invalid expectedDeliveryDate "${expectedRaw}"; ignored.`)
         }
+        if (dayOver) groupErrors.push(`${dayWords(new Date(expectedRaw))} is over; ignored. The order gets the day the supplier needs.`)
 
         groupsByKey.set(groupKey, {
           groupKey,
           supplierName,
           supplierId,
           warehouseCode,
-          expectedDeliveryDate: isDay ? expectedRaw : null,
+          expectedDeliveryDate: isDay && !dayOver ? expectedRaw : null,
           currencyCode,
           lines: [],
           groupErrors,
@@ -8380,6 +8383,7 @@ Return ONLY valid JSON, no prose:
         alreadyOnDraft: result.skipped[0]?.reason === 'ALREADY_ON_DRAFT',
       }
     } catch (error: any) {
+      if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[replenishment/draft-po] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -9504,8 +9508,8 @@ Return ONLY valid JSON, no prose:
               count(*) FILTER (WHERE "withinBand" = true)::bigint AS within
             FROM "ForecastAccuracy"
             WHERE day >= ${day30dAgo}::date`,
-          // Only pieces that are here (own and Amazon): goods on the way are not stock yet. A product holds one row per
-          // channel scope, so its newest row alone counts. Without a cost in euro it is named, not added.
+          // Only pieces that are here (own and Amazon): goods on the way are not stock yet. One row a product: the database
+          // allows one active suggestion, and the newest alone counts here in any case. Without a cost in euro it is named, not added.
           prisma.$queryRaw<Array<{ total_cents: bigint | null; without_cost: bigint }>>`
             WITH newest AS (
               SELECT DISTINCT ON ("productId") "totalAvailable" AS units, ${SUGGESTION_EURO_CENTS} AS cents

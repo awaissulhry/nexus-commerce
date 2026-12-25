@@ -595,6 +595,7 @@
     "AplusRead",
     "LibraryRemoval",
     "ChannelCancel",
+    "OrderNotTaken",
     "OrderLineChange",
     "PriceSale",
     "PriceSaleLine",

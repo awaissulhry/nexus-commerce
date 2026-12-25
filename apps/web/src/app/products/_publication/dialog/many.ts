@@ -332,6 +332,21 @@ export function manyStartAsOptions(): Array<{ value: '' | StartAsTarget; label: 
   ]
 }
 
+/**
+ * "Not listed yet", "Make ready" and "Ready per market": the person looked at a place where the product is NOT and pressed Publish.
+ * That means "for sale now", so the window starts with it; "switched off" is the other choice. ("As each row says" skipped every one
+ * of them there: the check always ended in "Nothing to publish".)
+ */
+export const NEW_HERE_LABEL = 'New listings start'
+export const NEW_HERE_OPTIONS: ReadonlyArray<{ value: StartAsTarget; label: string }> = [{ value: 'active', label: 'For sale at once' }, { value: 'inactive', label: 'Switched off' }]
+export const newHereHint = (startAs: StartAsTarget | null) => (startAs === 'inactive' ? START_AS_HINT.inactive : 'A new listing is for sale as soon as the channel has it.')
+/** "New, starts for sale at once": what one checked row makes; null when it makes nothing new. */
+export function newRowWords(creates: ReadonlyArray<{ sku: string; startsAs: StartAsTarget }>): string | null {
+  if (!creates.length) return null
+  const off = creates.filter((row) => row.startsAs === 'inactive').length, many = creates.length > 1 ? ` (${creates.length.toLocaleString('en')} listings)` : ''
+  return off === 0 ? `New, starts for sale at once${many}` : off === creates.length ? `New, starts switched off${many}` : `New (${creates.length.toLocaleString('en')} listings): ${off.toLocaleString('en')} start switched off, the others for sale at once`
+}
+
 /** What the chosen value does, said under the control. */
 export const manyStartAsHint = (startAs: StartAsTarget | null) => (startAs ? START_AS_HINT[startAs] : START_AS_EACH_ROW_HINT)
 

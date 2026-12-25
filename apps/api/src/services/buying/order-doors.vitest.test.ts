@@ -54,7 +54,7 @@ const order = (data: Record<string, unknown> = {}, who: Record<string, unknown> 
   n++
   const supplier = await db().supplier.create({ data: { name: `Test factory ${n}`, email: `orders${n}@factory.test`, country: 'PT', ...who } as never })
   const items = (data.items as { create: Array<{ quantityOrdered: number; unitCostCents: number }> } | undefined) ?? { create: [LINE] }
-  return (await db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}`, supplierId: supplier.id, status: 'DRAFT', totalCents: items.create.reduce((sum, i) => sum + i.quantityOrdered * i.unitCostCents, 0), currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2027-02-14'), ...data, items } as never })).id
+  return (await db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}`, supplierId: supplier.id, status: 'DRAFT', totalCents: items.create.reduce((sum, i) => sum + i.quantityOrdered * i.unitCostCents, 0), currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2099-02-14'), ...data, items } as never })).id
 })
 const read = (id: string) => inside(() => db().purchaseOrder.findUniqueOrThrow({ where: { id }, include: { items: { orderBy: { lineOrder: 'asc' } }, mails: { orderBy: { createdAt: 'asc' } }, revisions: { orderBy: { version: 'asc' } } } })) as Promise<Json>
 const send = async (id: string) => (await good('POST', `${ORDERS}/send`, { ids: [id] })).results[0]
@@ -220,7 +220,7 @@ describe('🔴 a line nobody knows the price of', () => {
     expect((await change(id, [line(22), { sku: 'NEW-1', productId: null, quantityOrdered: 4 }])).body.code).toBe('NO_PRICE')
     const one = await order({ items: { create: [{ sku: 'M-1', quantityOrdered: 5, unitCostCents: 0 }, { sku: 'M-2', quantityOrdered: 1, unitCostCents: 0, freeOfCharge: true }] } })
     const { supplierId } = await read(one)
-    const two = await inside(() => db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}-b`, supplierId, status: 'DRAFT', totalCents: 0, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2027-02-14'), items: { create: [{ sku: 'M-1', quantityOrdered: 5, unitCostCents: 0 }] } } as never }))
+    const two = await inside(() => db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}-b`, supplierId, status: 'DRAFT', totalCents: 0, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2099-02-14'), items: { create: [{ sku: 'M-1', quantityOrdered: 5, unitCostCents: 0 }] } } as never }))
     const merged = await good('POST', `${ORDERS}/bulk-merge`, { ids: [one, two.id] })
     expect((await read(merged.newPoId)).items.map((i: Json) => [i.sku, i.quantityOrdered, i.freeOfCharge])).toEqual([['M-1', 10, false], ['M-2', 1, true]])
     expect(await send(merged.newPoId)).toMatchObject({ outcome: 'REFUSED', code: 'NO_PRICE' })
@@ -337,7 +337,7 @@ describe('drafts of before the rebuild', () => {
   it('merging: two that go to other places, or by other words, stay apart; the same ones keep them', async () => {
     const first = await order({ shipToAddress: { company: 'Other place', city: 'Elsewhere', addressLines: ['Street 1'] } })
     const { supplierId } = await read(first)
-    const second = (more: Record<string, unknown>) => inside(async () => (await db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}-${Math.random()}`, supplierId, status: 'DRAFT', totalCents: 2000, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2027-02-14'), items: { create: [{ sku: 'TEST-B', quantityOrdered: 1, unitCostCents: 2000 }] }, ...more } as never })).id)
+    const second = (more: Record<string, unknown>) => inside(async () => (await db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}-${Math.random()}`, supplierId, status: 'DRAFT', totalCents: 2000, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2099-02-14'), items: { create: [{ sku: 'TEST-B', quantityOrdered: 1, unitCostCents: 2000 }] }, ...more } as never })).id)
     expect(await call('POST', `${ORDERS}/bulk-merge`, { ids: [first, await second({})] })).toMatchObject({ status: 409, body: { code: 'MERGE_HEAD' } })
     const merged = await good('POST', `${ORDERS}/bulk-merge`, { ids: [first, await second({ shipToAddress: { company: 'Other place', city: 'Elsewhere', addressLines: ['Street 1'] } })] })
     expect((await read(merged.newPoId)).shipToAddress).toMatchObject({ company: 'Other place' })
@@ -349,3 +349,65 @@ describe('drafts of before the rebuild', () => {
   })
 })
 
+describe('🔴 "We want it by" is a day that is over', () => {
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  const old = { expectedDeliveryDate: new Date(day(-10)) }
+  it('no order leaves for the first time with it, by no door; the words name the day', async () => {
+    const id = await order(old)
+    expect(await send(id)).toMatchObject({ outcome: 'REFUSED', code: 'DAY_OVER', words: expect.stringMatching(/^PO-D-\d+ stays here: "We want it by" says \d+ \w+ \d{4}, and that day is over\. Set a new day first\.$/) })
+    expect(await call('POST', `${ORDERS}/${id}/transition`, { transition: 'submit-for-review' })).toMatchObject({ status: 409, body: { code: 'DAY_OVER' } })
+    expect((await good('POST', `${ORDERS}/bulk-transition`, { ids: [id], transition: 'submit-for-review' })).skipped).toMatchObject([{ poId: id, reason: expect.stringContaining('that day is over') }])
+    // Approved while the day was still ahead.
+    const waited = await order({ ...old, status: 'APPROVED' })
+    for (const [door, body] of [['send-again', {}], ['link', undefined]] as const) expect(await call('POST', `${ORDERS}/${waited}/${door}`, body), door).toMatchObject({ status: 409, body: { code: 'DAY_OVER' } })
+    // The approver's own link.
+    const asked = await order({ ...old, status: 'REVIEW', approverAckToken: 't-day-over', approverAckExpiresAt: new Date(Date.now() + 86_400_000), sendWhenApproved: true })
+    expect(await call('POST', '/po/approve/t-day-over/approve', {})).toMatchObject({ status: 409, body: { code: 'DAY_OVER' } })
+    expect([(await read(id)).status, (await read(waited)).status, (await read(asked)).status]).toEqual(['DRAFT', 'APPROVED', 'REVIEW'])
+    expect(post.out).toHaveLength(0)
+    // A new day, and it goes.
+    expect(await place(id, 'send', [{ sku: 'TEST-A', quantity: 22, unitCostCents: 2000 }], { allLines: true, date: day(20) })).toMatchObject({ outcome: 'SENT' })
+  })
+  it('nobody saves it as a wish: a draft, a new order, a file, Claude. The one that stands there already may stay', async () => {
+    const id = await order()
+    const lines = [{ sku: 'TEST-A', quantity: 22, unitCostCents: 2000 }]
+    expect(await place(id, 'draft', lines, { allLines: true, date: day(-1) })).toMatchObject({ outcome: 'REFUSED', code: 'DAY_OVER' })
+    expect((await read(id)).expectedDeliveryDate.toISOString().slice(0, 10)).toBe('2099-02-14')
+    expect(await place(id, 'draft', lines, { allLines: true, date: day(0) })).toMatchObject({ outcome: 'DRAFT' })
+    const po = await read(id)
+    const waited = await order(old)
+    expect(await place(waited, 'draft', [{ ...lines[0], quantity: 5 }], { allLines: true })).toMatchObject({ outcome: 'DRAFT' })
+    expect((await read(waited)).items[0].quantityOrdered).toBe(5)
+
+    const supplier = await inside(() => db().supplier.findUniqueOrThrow({ where: { id: po.supplierId } }))
+    const csv = ['groupKey,supplierName,sku,quantityOrdered,unitCostCents,expectedDeliveryDate', `1,${supplier.name},F-1,5,100,${day(-3)}`].join('\n')
+    expect((await good('POST', `${ORDERS}/import-preview`, { csv })).groups[0]).toMatchObject({ expectedDeliveryDate: null, groupErrors: [expect.stringContaining('is over; ignored')] })
+
+    const { SUPPLY_CHANGE_TOOLS } = await import('../agents/tools/supply.tools.js')
+    const claude = (name: string, args: Record<string, unknown>) => inside(() => SUPPLY_CHANGE_TOOLS.find((t) => t.name === name)!.handler(args as never, { userId: 'u-ask', can: () => true, via: 'claude' } as never)) as Promise<Json>
+    expect(await claude('draft-purchase-order', { purchaseOrderId: id, expectedDeliveryDate: day(-1) })).toMatchObject({ ok: false, error: expect.stringContaining('is over. Set a day from today on.') })
+    expect(await claude('advance-purchase-order', { purchaseOrderId: waited, transition: 'submit-for-review' })).toMatchObject({ ok: false, error: expect.stringContaining('is over. Set a new day first') })
+  })
+  it('an order the supplier has: a new day must lie ahead, the old one does not stop a change; goods on their way are written down as they are', async () => {
+    const id = await order()
+    await send(id)
+    await inside(() => db().purchaseOrder.update({ where: { id }, data: { expectedDeliveryDate: new Date(day(-2)) } }))
+    expect(await change(id, [line(20)], { head: { expectedDeliveryDate: day(-1) } })).toMatchObject({ status: 400, body: { code: 'DAY_OVER' } })
+    expect((await read(id)).items[0].quantityOrdered).toBe(22)
+    expect((await change(id, [line(21)])).status).toBe(200)
+    expect((await call('POST', `${ORDERS}/${id}/link`)).status).toBe(200)
+    await inside(() => db().inboundShipment.updateMany({ where: { purchaseOrderId: id }, data: { status: 'IN_TRANSIT' } }))
+    expect((await change(id, [line(21)], { head: { expectedDeliveryDate: day(-1) } })).status).toBe(200)
+  })
+  it('merging drafts takes the first day that is still ahead; days are those of Rome', async () => {
+    const first = await order(old)
+    const { supplierId } = await read(first)
+    const second = await inside(async () => (await db().purchaseOrder.create({ data: { poNumber: `PO-D-${n}-m`, supplierId, status: 'DRAFT', totalCents: 2000, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date(day(40)), items: { create: [{ sku: 'TEST-B', quantityOrdered: 1, unitCostCents: 2000 }] } } as never })).id)
+    const merged = await good('POST', `${ORDERS}/bulk-merge`, { ids: [first, second] })
+    expect((await read(merged.newPoId)).expectedDeliveryDate.toISOString().slice(0, 10)).toBe(day(40))
+    const { isOver } = await import('./wish-day.js')
+    const at = new Date('2027-01-05')
+    // 23:30 in London is 00:30 of the next day in Rome.
+    expect([isOver(at, new Date('2027-01-05T22:30:00Z')), isOver(at, new Date('2027-01-05T23:30:00Z')), isOver(null)]).toEqual([false, true, false])
+  })
+})

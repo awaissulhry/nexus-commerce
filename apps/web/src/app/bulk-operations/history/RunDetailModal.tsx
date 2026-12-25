@@ -25,7 +25,7 @@ import { readRetryPreview, readRollbackPreview, retryFailed, rollBack, useItems 
 import {
   ITEMS_READ, RUNNING_NOTE, STOCK_ROLLBACK_HELD, isRunning, itemChanges, itemChips, itemMessageKind, itemStatus, itemTook, itemsShownWords,
   progressDetail, reachWords, reached, retryHeld, retryLabel, retryWords, rollbackHeld, rollbackResultWords, rollbackWords, runMeta, runStatus,
-  runSubtitle, shown, type ItemChip, type RetryPreview, type RollbackPreview, type RunRow,
+  runSubtitle, shown, type ItemChip, type RetryPreview, type RollbackPreview, type RunRow, jobTitle
 } from './historyModel'
 import s from './history.module.css'
 
@@ -116,7 +116,7 @@ export function RunDetailModal({ run, nav, onClose, onChanged, onCancel }: RunDe
     <DetailModal
       open
       onClose={onClose}
-      title={run.jobName}
+      title={jobTitle(run.jobName)}
       subtitle={runSubtitle(run)}
       meta={<><Pill tone={st.tone}>{st.words}</Pill><span>{runMeta(run)}</span></>}
       actions={actions}
@@ -126,7 +126,7 @@ export function RunDetailModal({ run, nav, onClose, onChanged, onCancel }: RunDe
         {running && (
           <Card>
             <JobProgress
-              label={run.jobName}
+              label={jobTitle(run.jobName)}
               value={reached(run)}
               max={run.totalItems || undefined}
               detail={progressDetail(run)}

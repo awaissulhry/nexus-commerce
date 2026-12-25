@@ -68,6 +68,7 @@ export function SideCards({ settings, people, me, held, onSave }: SideCardsProps
       <SideCard title="Privacy">
         <div className={s.rows}>
           <div><span className={s.rule}>Amazon: name and address go <b>30 days after delivery</b></span><Fixed>Amazon’s rule</Fixed></div>
+          <div><span className={s.rule}>Amazon’s own answer address (no name in it) goes <b>30 days after the buyer’s last message</b></span><Fixed>Always</Fixed></div>
           <div><span className={s.rule}>Other channels: name and address go after</span><Listbox size="xs" width={104} disabled={!!held} ariaLabel="Take the person out of a chat after" value={String(settings.keepMonths)} options={keepChoices(settings.keepMonths)} onChange={(value) => onSave({ keepMonths: Number(value) })} /></div>
           <div><span className={s.rule}>Copy for AI and Claude: name, address, phone, e-mail are left out</span><Fixed>Always</Fixed></div>
         </div>

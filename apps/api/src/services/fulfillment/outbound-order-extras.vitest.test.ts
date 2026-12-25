@@ -81,7 +81,7 @@ beforeAll(async () => {
     await db.userProfile.create({ data: { id: 'test-u-picker', email: 'picker@example.test', displayName: 'Pia Picker' } as never })
     await db.userProfile.create({ data: { id: 'test-u-packer', email: 'packer@example.test', displayName: ' ' } as never })
     await db.shipment.create({ data: { id: 'test-ship-1', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'PACKED', pickedBy: 'test-u-picker', packedBy: 'test-u-packer' } as never })
-    await db.shipment.create({ data: { id: 'test-ship-2', orderId: 't-main', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT', pickedBy: 'test-u-gone' } as never })
+    await db.shipment.create({ data: { id: 'test-ship-2', orderId: 't-main', splitFromShipmentId: 'test-ship-1', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'DRAFT', pickedBy: 'test-u-gone' } as never })
   })
 }, 180_000)
 

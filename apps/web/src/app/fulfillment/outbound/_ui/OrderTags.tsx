@@ -10,6 +10,7 @@
  * No `title=` alone: a title reaches neither the keyboard nor every screen reader.
  */
 import type { ReactNode } from 'react'
+import { ORDER_PAYMENT_WORDS, type OrderPayment } from '@nexus/shared/orders'
 import type { TagTone } from '@/design-system/primitives'
 import { InfoTip, Tag } from '@/design-system/primitives'
 import { channelWords, fulfilmentTitle, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
@@ -20,6 +21,8 @@ export interface OrderTagsProps {
   fulfilment?: FulfilmentInput | null
   prime?: boolean
   business?: boolean
+  /** The channel says: not paid yet, or paid at the door. Nothing = paid, or nobody said. */
+  payment?: OrderPayment
   /** Shown on Etsy orders only. */
   gift?: boolean
   /** Leave the channel words out (a caller that shows them in its own sub-line). Default: shown. */
@@ -30,6 +33,10 @@ export interface OrderTagsProps {
 
 export const PRIME_TIP = 'Amazon Prime order: it must ship by the promised date, with a tracked service.'
 export const BUSINESS_TIP = 'Amazon Business order: the buyer is a company and may need a VAT invoice.'
+export const PAYMENT_TIP: Record<OrderPayment, string> = {
+  NOT_PAID: 'The channel says that the money has not come. Look there before you send the parcel.',
+  ON_DELIVERY: 'The buyer pays when the parcel arrives. Send it like any other order.',
+}
 export const GIFT_TIP = 'The buyer marked this Etsy order as a gift.'
 
 /** A Tag with its explanation: reached by Tab, read as "Prime: …", the tip shown on hover and focus. */
@@ -43,12 +50,13 @@ export function TipTag({ tone, label, tip }: { tone: TagTone; label: string; tip
   )
 }
 
-export function OrderTags({ channel, market, fulfilment, prime, business, gift, hideChannel, children }: OrderTagsProps) {
+export function OrderTags({ channel, market, fulfilment, prime, business, payment, gift, hideChannel, children }: OrderTagsProps) {
   const f = fulfilmentWord(channel, fulfilment)
   return (
     <span className="nds-cell-tags">
       {!hideChannel && <span>{channelWords(channel, market)}</span>}
       {f && <Tag tone="neutral" title={fulfilmentTitle(f)}>{f}</Tag>}
+      {payment && <TipTag tone={payment === 'NOT_PAID' ? 'warning' : 'neutral'} label={ORDER_PAYMENT_WORDS[payment]} tip={PAYMENT_TIP[payment]} />}
       {prime && <TipTag tone="info" label="Prime" tip={PRIME_TIP} />}
       {business && <TipTag tone="neutral" label="Business" tip={BUSINESS_TIP} />}
       {gift && channel === 'ETSY' && <TipTag tone="info" label="Gift" tip={GIFT_TIP} />}

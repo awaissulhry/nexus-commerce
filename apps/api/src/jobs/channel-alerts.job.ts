@@ -34,6 +34,8 @@ import {
 } from '../services/cx/channel-alerts.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
+/** This job looks every 15 minutes: a state that it did not find for an hour was well in between, and rings again. */
+const GONE_AFTER_HOURS = 1
 
 export interface ChannelAlertSweepResult {
   /** Notices written. */
@@ -56,7 +58,7 @@ export async function runChannelAlertSweep(now: number = Date.now()): Promise<Ch
 
   const raise = async (alert: Awaited<ReturnType<typeof deadLetterAlert>>) => {
     if (!alert) { out.belowThreshold++; return }
-    const r = await raiseChannelAlert(alert)
+    const r = await raiseChannelAlert({ ...alert, goneAfterHours: GONE_AFTER_HOURS })
     out.created += r.created
     out.deduped += r.deduped
   }

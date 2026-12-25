@@ -11,7 +11,7 @@ import type { SupplierProductRow, SupplierSize } from '../_suppliers/supplierTyp
 import { mailLines, nextButton } from './buyingWords'
 import { blockOf, blockTotal, dayIsOver, leftOut, linesOf, linesOfSheet, needsYes, placeBody, typeLooseCost, whyNot as whyNotAt, yesWords, type OrderBlock } from './orderModel'
 import { afterMail, pdfLocale } from './OrderResult'
-import { deleteOrdersQuestion, deleteSupplierQuestion, leaveQuestion } from './questions'
+import { deleteOrdersQuestion, deleteSupplierQuestion, freeQuestion, leaveQuestion } from './questions'
 import { readCsv } from './sheetFile'
 import { awayFromLast, cartonOf, isFree, noPriceWords, rowTotal, setFree, settleRow, typeCost, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText, unreadWords } from './sizeModel'
 import type { MailResult, OrderCosts, OrderRow, OrderWindow, Plan, PlanBlock, SendResult, SizeCell, SizeRow } from './types'
@@ -34,14 +34,18 @@ const win = (over: Record<string, unknown>) => ({
 
 describe('🔴 a day that is over', () => {
   const late = new Date('2027-02-02T10:00:00Z')
-  it('holds the order and says the day; today itself is fine, and a draft may wait', () => {
+  it('holds the order and says the day; today itself is fine, and a draft may keep an old one', () => {
     const words = '"We want it by" says 1 Feb, and that day is over. Set a new day first'
     expect(whyNot([block()], 'send', late)).toBe(words)
     expect(whyNot([block(), block({ key: 's2', supplier: { ...block().supplier, id: 's2', name: 'Other factory' }, date: '2027-03-01' })], 'send', late)).toBe(`Test factory: ${words}`)
-    expect([whyNot([block()], 'draft', late), whyNot([block()], 'send', new Date('2027-02-01T22:00:00Z')), dayIsOver(null, late)]).toEqual([null, null, null])
+    expect([whyNot([block()], 'send', new Date('2027-02-01T22:00:00Z')), dayIsOver(null, late)]).toEqual([null, null])
+    // Saved as a draft: the server takes no new day that is over; a draft that waited too long keeps its old one.
+    const order = { id: 'o', number: 'PO-1', version: 1, status: 'DRAFT' }
+    expect([whyNot([block()], 'draft', late), whyNot([block({ order })], 'draft', late), whyNot([{ ...block({ order }), date: '2027-01-30' }], 'draft', late)]).toEqual([words, null, words.replace('1 Feb', '30 Jan')])
   })
   it('in the window of an order that waited too long: the title says it', () => {
     expect(heroOf(win({}), late)).toMatchObject({ tone: 'warning', title: 'The day is over', why: expect.stringContaining('Set a new day first') })
+    expect(heroOf(win({ state: 'waits_for_yes' }), late).title).toBe('The day is over')
     expect(heroOf(win({})).title).toBe('Ready to send')
   })
 })
@@ -57,23 +61,25 @@ describe('🔴 the carton of the supplier, while pieces are typed', () => {
   })
 })
 
-describe('🔴 goods that came in earlier without a rate', () => {
-  const costs = (earlier: Partial<NonNullable<OrderCosts['earlier']>>, noPrice: string[] = []) => ({ noPrice, earlier: { pieces: 6, left: 6, cameAt: '2026-06-10T10:00:00Z', rated: false, nowCents: 500, newCents: 625, ...earlier } })
+describe('🔴 goods that came in earlier without a rate or a price', () => {
+  type Earlier = OrderCosts['earlier'][number]
+  const goods = (over: Partial<Earlier> = {}): Earlier => ({ why: 'NO_RATE', skus: ['T-M'], pieces: 6, left: 6, cameAt: '2026-06-10T10:00:00Z', rated: false, nowCents: 500, newCents: 625, ...over })
   it('the list says that nothing changes by itself', () => {
     expect(notSureWords({ orders: 1, pieces: 6, earlier: 0 }).why).not.toContain('by itself')
-    expect(notSureWords({ orders: 1, pieces: 6, earlier: 6 }).why).toMatch(/^They came in without a rate some time ago\. Nothing changes by itself/)
+    expect(notSureWords({ orders: 1, pieces: 6, earlier: 6 }).why).toMatch(/^They came in without a rate or a price some time ago\. Nothing changes by itself/)
     expect(notSureWords({ orders: 2, pieces: 6, earlier: 1 })).toMatchObject({ title: '6 pieces came in, and their cost is not sure', why: expect.stringContaining('1 piece of them came in') })
   })
   it('the order says from what to what before the press, and what is missing when it is grey', () => {
-    expect(earlierWords(costs({}), false, NOW)).toMatchObject({ title: '6 pieces came in earlier without a rate', why: expect.stringMatching(/count at €5\.00 each.*10 Jun.*it is €6\.25\. Nothing changes until you press/), held: null })
-    expect(earlierWords(costs({ rated: true, left: 1 }), false, NOW)!.why).toMatch(/rate of their delivery.* 1 is still here; sold pieces keep/)
-    expect(earlierWords(costs({ newCents: null }), false, NOW)!.held).toBe('Type the rate of the day they came first')
-    expect(earlierWords(costs({ newCents: null }), true, NOW)!.held).toBeNull()
-    expect(earlierWords(costs({ newCents: null }, ['T-M']), true, NOW)).toMatchObject({ why: expect.stringContaining('no price for T-M'), held: 'Type the price first' })
+    expect(earlierWords(goods(), false, NOW)).toMatchObject({ title: '6 pieces came in earlier without a rate', why: expect.stringMatching(/count at €5\.00 each.*10 Jun.*it is €6\.25\. Nothing changes until you press/), held: null })
+    expect(earlierWords(goods({ rated: true, left: 1 }), false, NOW).why).toMatch(/rate of their delivery.* 1 is still here; sold pieces keep/)
+    expect(earlierWords(goods({ newCents: null }), false, NOW).held).toBe('Type the rate of the day they came first')
+    expect(earlierWords(goods({ newCents: null }), true, NOW).held).toBeNull()
+    const noPrice = { why: 'NO_PRICE' as const, nowCents: 0 }
+    expect(earlierWords(goods({ ...noPrice, newCents: null }), true, NOW)).toMatchObject({ title: '6 pieces came in earlier without a price', why: expect.stringMatching(/count at €0\.00 each\. The order has no price for T-M\..*free of charge/), held: 'Type the price in Inbound first' })
+    expect(earlierWords(goods({ ...noPrice, newCents: 900 }), false, NOW)).toMatchObject({ why: expect.stringContaining('it is €9.00'), held: null })
     // Without the right to see costs: no amount, and no button.
-    const hidden = earlierWords(costs({ nowCents: undefined, newCents: undefined }), false, NOW)!
+    const hidden = earlierWords(goods({ nowCents: undefined, newCents: undefined }), false, NOW)
     expect([hidden.why.includes('€'), hidden.held]).toEqual([false, 'You need the right to see what we pay suppliers.'])
-    expect(earlierWords({ noPrice: [], earlier: null }, false)).toBeNull()
   })
 })
 
@@ -232,7 +238,7 @@ describe('🔴 the mail and the yes', () => {
 
 describe('questions and filters', () => {
   it('🔴 "Delete for good" can be answered: the question window refuses one that hides what it does', () => {
-    for (const q of [deleteOrdersQuestion(['PO-1']), deleteOrdersQuestion(['PO-1', 'PO-2']), deleteSupplierQuestion('Test factory'), leaveQuestion('Two costs are not saved.')]) expect(validateImpact(q), q.title).toEqual([])
+    for (const q of [deleteOrdersQuestion(['PO-1']), deleteOrdersQuestion(['PO-1', 'PO-2']), deleteSupplierQuestion('Test factory'), leaveQuestion('Two costs are not saved.'), freeQuestion(3, ['T-M'])]) expect(validateImpact(q), q.title).toEqual([])
     expect(deleteOrdersQuestion(['PO-1', 'PO-2']).confirmPhrase).toBe('2 orders')
   })
   it('orders by their state; the old links name one', () => {

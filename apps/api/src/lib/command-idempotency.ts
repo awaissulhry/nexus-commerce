@@ -223,6 +223,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/messages/automation/runs/:id/send': 'message-run-send',
   // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
   '/api/orders/:id/notes': 'order-note-add',
+  // Cancelled here, shipped on the channel: one press takes the pieces out once, and one Undo puts them back once.
+  '/api/orders/:id/cancel/answer': 'order-it-shipped',
+  '/api/orders/:id/cancel/answer/undo': 'order-it-shipped-undo',
   // Another size: one press asks Shopify once and moves the pieces once.
   '/api/orders/:id/change-size': 'order-change-size',
   '/api/orders/:id/change-size/:changeId/undo': 'order-change-size-undo',

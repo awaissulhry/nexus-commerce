@@ -622,6 +622,8 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     // Auto-PO in B: a recommendation made before the switch (the jacket) is skipped; the cap, B's own, is ordered.
     const supplier = randomUUID()
     await q(`INSERT INTO "Supplier" (id, "workspaceId", name, "autoTriggerEnabled", "updatedAt") VALUES ($1,$2,'Supplier B',true,now())`, [supplier, B])
+    // The page above stored B's own suggestions; a product has one active row (live refuses a second), so they step back first.
+    await q(`UPDATE "ReplenishmentRecommendation" SET status = 'SUPERSEDED', "supersededAt" = now() WHERE "workspaceId" = $1 AND "productId" = ANY($2::text[]) AND status = 'ACTIVE'`, [B, [id.bJacket, id.bCap]])
     for (const [productId, sku] of [[id.bJacket, 'JACKET'], [id.bCap, 'CAP']]) {
       await q(`INSERT INTO "ReplenishmentRecommendation" (id, "workspaceId", "productId", sku, velocity, "velocitySource", "leadTimeDays", "leadTimeSource", "safetyDays", "totalAvailable", "inboundWithinLeadTime", "effectiveStock", "reorderPoint", "reorderQuantity", urgency, "needsReorder", "preferredSupplierId", "unitCostCents")
         VALUES ($1,$2,$3,$4,1,'TRAILING_VELOCITY',7,'FALLBACK',7,0,0,0,10,5,'CRITICAL',true,$5,100)`, [randomUUID(), B, productId, sku, supplier])

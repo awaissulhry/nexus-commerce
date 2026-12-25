@@ -77,7 +77,7 @@ function AutomationPage() {
   return (
     <BulkOperationsFrame
       title="Automation"
-      subtitle={automationSubtitle(rules.rows)}
+      subtitle={automationSubtitle(rules.rows && listing.rows ? [...rules.rows, ...listing.rows] : null)}
       actions={(
         <div className={s.headerActions}>
           <Button asChild size="sm" variant="primary"><Link href={NEW_RULE_HREF}><Plus size={13} aria-hidden /> New rule</Link></Button>

@@ -14,6 +14,7 @@ import {
   TableWithSparkline,
   formatCurrency,
   formatNum,
+  formatDay,
   formatPct,
   readFilterState,
   type InsightsFilterState,
@@ -91,6 +92,9 @@ const RFM_COLORS: Record<string, string> = {
   ONE_TIME: 'rgb(100 116 139)',
 }
 
+/** The buyer groups in words; the server sends codes. */
+const GROUP_WORDS: Record<string, string> = { CHAMPION: 'Best', LOYAL: 'Loyal', POTENTIAL: 'Can become loyal', NEW: 'New', AT_RISK: 'Going away', LOST: 'Gone', ONE_TIME: 'Bought once' }
+
 function buildQuery(state: InsightsFilterState): URLSearchParams {
   const p = new URLSearchParams()
   if (state.window) p.set('window', state.window)
@@ -104,7 +108,7 @@ function buildQuery(state: InsightsFilterState): URLSearchParams {
 }
 
 function cohortToneFor(pct: number): string {
-  if (pct === 0) return 'bg-slate-50 dark:bg-slate-900 text-tertiary'
+  if (pct === 0) return 'bg-sunken text-tertiary'
   if (pct < 0.05) return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
   if (pct < 0.15) return 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-900 dark:text-emerald-100'
   if (pct < 0.3) return 'bg-emerald-300 dark:bg-emerald-800/70 text-emerald-950 dark:text-emerald-50'
@@ -179,14 +183,14 @@ export default function CustomersClient() {
   const topColumns: TableColumn<TopCustomer>[] = [
     {
       key: 'email',
-      label: 'Customer',
+      label: 'Buyer',
       align: 'left',
       accessor: (r) => (
         <div className="min-w-0">
-          <div className="font-medium text-slate-900 dark:text-slate-100 truncate" title={r.name ?? r.email}>
+          <div className="font-medium text-primary truncate" title={r.name ?? r.email}>
             {r.name ?? r.email}
           </div>
-          <div className="text-[10px] text-slate-500 truncate" title={r.email}>
+          <div className="text-[10px] text-tertiary truncate" title={r.email}>
             {r.email}
           </div>
         </div>
@@ -203,20 +207,20 @@ export default function CustomersClient() {
     },
     {
       key: 'spent',
-      label: 'Lifetime spend',
+      label: 'Spent in all',
       align: 'right',
       accessor: (r) => r.totalSpent,
       format: 'currency',
     },
     {
       key: 'rfm',
-      label: 'Segment',
+      label: 'Group',
       align: 'center',
       accessor: (r) =>
         r.rfmLabel ? (
           <span
             className={cn(
-              'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider',
+              'inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold',
               r.rfmLabel === 'CHAMPION'
                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                 : r.rfmLabel === 'AT_RISK'
@@ -226,7 +230,7 @@ export default function CustomersClient() {
                     : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
             )}
           >
-            {r.rfmLabel}
+            {GROUP_WORDS[r.rfmLabel] ?? r.rfmLabel}
           </span>
         ) : (
           <span className="text-tertiary">—</span>
@@ -240,8 +244,8 @@ export default function CustomersClient() {
       align: 'left',
       accessor: (r) =>
         r.lastOrderAt ? (
-          <span className="text-[11px] tabular-nums text-slate-600">
-            {new Date(r.lastOrderAt).toLocaleDateString('it-IT')}
+          <span className="text-[11px] tabular-nums text-secondary">
+            {formatDay(r.lastOrderAt)}
           </span>
         ) : (
           <span className="text-tertiary">—</span>
@@ -260,19 +264,19 @@ export default function CustomersClient() {
     : 0
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto">
+    <div className="p-4 md:px-6">
       <div className="mb-2">
         <Link
           href="/insights"
-          className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"
+          className="inline-flex items-center gap-1 text-xs text-tertiary hover:text-primary"
         >
           <ChevronLeft className="w-3 h-3" />
           Insights
         </Link>
       </div>
       <InsightsHeader
-        title="Customer insights"
-        description="RFM segments, lifetime value, cohort retention and geography mix."
+        title="Buyers in numbers"
+        description="Who comes back, what they spend, and where they are."
         filterState={filterState}
         refreshing={refreshing}
         onRefresh={() => setNonce((n) => n + 1)}
@@ -288,7 +292,7 @@ export default function CustomersClient() {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
         <KPICard
-          label="Active customers"
+          label="Buyers in this time"
           value={report ? formatNum(report.totals.activeCustomers) : loading ? '…' : '—'}
           accent="emerald"
         />
@@ -298,12 +302,12 @@ export default function CustomersClient() {
           accent="blue"
         />
         <KPICard
-          label="Returning"
+          label="Came back"
           value={report ? formatNum(report.totals.returningCustomers) : loading ? '…' : '—'}
           accent="violet"
         />
         <KPICard
-          label="Repeat rate"
+          label="Bought more than once"
           value={
             report?.totals.repeatRatePct != null
               ? formatPct(report.totals.repeatRatePct)
@@ -314,12 +318,12 @@ export default function CustomersClient() {
           accent="emerald"
         />
         <KPICard
-          label="Avg LTV"
+          label="One buyer brings"
           value={report ? formatCurrency(report.totals.avgLifetimeValue, 'EUR') : loading ? '…' : '—'}
           accent="amber"
         />
         <KPICard
-          label="Top-10% concentration"
+          label="The best 10 %"
           value={
             report?.totals.concentrationTop10Pct != null
               ? formatPct(report.totals.concentrationTop10Pct * 100)
@@ -330,35 +334,35 @@ export default function CustomersClient() {
           accent="rose"
           secondary={
             report?.totals.concentrationTop10Pct != null
-              ? `of lifetime spend from top 10%`
+              ? 'of all money comes from them'
               : undefined
           }
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
-        <Card title="RFM segments" description="Population by quintile-derived label">
+        <Card title="Groups of buyers" description="By their last order, how often and how much">
           {report && report.rfm.length > 0 ? (
             <BreakdownPie
               entries={report.rfm.map((r) => ({
                 key: r.key,
-                label: r.label,
+                label: GROUP_WORDS[r.key] ?? r.label,
                 value: r.count,
                 color: RFM_COLORS[r.key],
               }))}
               variant="donut"
               format="number"
               height={220}
-              centerLabel="Customers"
+              centerLabel="Buyers"
               centerValue={formatNum(report.rfm.reduce((s, r) => s + r.count, 0))}
             />
           ) : (
             <div className="h-[220px] flex items-center justify-center text-tertiary text-sm">
-              {loading ? 'Loading…' : 'No RFM data'}
+              {loading ? 'Reading…' : 'No buyers in this time'}
             </div>
           )}
         </Card>
-        <Card title="LTV distribution" description="Customers by lifetime spend band">
+        <Card title="What a buyer has spent in all" description="Number of buyers">
           {report && report.ltvBands.length > 0 ? (
             <BreakdownBar
               entries={report.ltvBands.map((b) => ({
@@ -371,59 +375,59 @@ export default function CustomersClient() {
             />
           ) : (
             <div className="h-[220px] flex items-center justify-center text-tertiary text-sm">
-              {loading ? 'Loading…' : 'No LTV data'}
+              {loading ? 'Reading…' : 'No buyers in this time'}
             </div>
           )}
         </Card>
-        <Card title="New vs returning" description="Revenue mix this window">
+        <Card title="New and old buyers" description="Their part of the sales">
           {report ? (
             <div className="space-y-3">
-              <div className="rounded-md border border-default dark:border-slate-700 p-2.5">
+              <div className="rounded-md border border-default p-2.5">
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="font-medium text-secondary">Returning</span>
+                  <span className="font-medium text-secondary">Bought before</span>
                   <span className="tabular-nums font-semibold">
                     {formatCurrency(report.totals.revenueReturning, 'EUR')}
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-2 rounded-full bg-sunken overflow-hidden">
                   <div
                     className="h-full bg-emerald-500 rounded-full"
                     style={{ width: `${newReturningPct}%` }}
                   />
                 </div>
                 <div className="text-[10px] text-tertiary mt-1">
-                  {newReturningPct.toFixed(1)}% of window revenue
+                  {formatPct(newReturningPct)} of the sales
                 </div>
               </div>
-              <div className="rounded-md border border-default dark:border-slate-700 p-2.5">
+              <div className="rounded-md border border-default p-2.5">
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span className="font-medium text-secondary">New</span>
                   <span className="tabular-nums font-semibold">
                     {formatCurrency(report.totals.revenueNew, 'EUR')}
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-2 rounded-full bg-sunken overflow-hidden">
                   <div
                     className="h-full bg-blue-500 rounded-full"
                     style={{ width: `${100 - newReturningPct}%` }}
                   />
                 </div>
                 <div className="text-[10px] text-tertiary mt-1">
-                  {(100 - newReturningPct).toFixed(1)}% of window revenue
+                  {formatPct(100 - newReturningPct)} of the sales
                 </div>
               </div>
             </div>
           ) : (
             <div className="h-[220px] flex items-center justify-center text-tertiary text-sm">
-              {loading ? 'Loading…' : ''}
+              {loading ? 'Reading…' : ''}
             </div>
           )}
         </Card>
       </div>
 
       <Card
-        title="Cohort retention"
-        description="Customers' first-order month vs subsequent months. Each cell is the % of the cohort that ordered again that many months later."
+        title="Who comes back"
+        description="One row for the buyers of one month. The boxes say how many of them bought again 1, 2, 3 … months later."
         className="mb-3"
         noPadding
       >
@@ -432,16 +436,16 @@ export default function CustomersClient() {
             <table className="text-xs border-separate border-spacing-[2px]">
               <thead>
                 <tr>
-                  <th className="text-left text-slate-500 font-medium px-2 py-1 sticky left-0 bg-white dark:bg-slate-900 z-10">
-                    Cohort
+                  <th className="text-left text-tertiary font-medium px-2 py-1 sticky left-0 bg-card z-10">
+                    First order
                   </th>
-                  <th className="text-right text-slate-500 font-medium px-2 py-1">
-                    Size
+                  <th className="text-right text-tertiary font-medium px-2 py-1">
+                    Buyers
                   </th>
                   {Array.from({ length: 12 }, (_, i) => (
                     <th
                       key={i}
-                      className="text-center text-slate-500 font-medium px-2 py-1"
+                      className="text-center text-tertiary font-medium px-2 py-1"
                     >
                       M{i}
                     </th>
@@ -451,10 +455,10 @@ export default function CustomersClient() {
               <tbody>
                 {report.cohort.map((row) => (
                   <tr key={row.cohort}>
-                    <th className="text-left font-medium text-slate-700 dark:text-slate-200 px-2 py-1 sticky left-0 bg-white dark:bg-slate-900 z-10">
+                    <th className="text-left font-medium text-secondary px-2 py-1 sticky left-0 bg-card z-10">
                       {row.cohort}
                     </th>
-                    <td className="text-right tabular-nums text-slate-700 dark:text-slate-200 px-2 py-1">
+                    <td className="text-right tabular-nums text-secondary px-2 py-1">
                       {formatNum(row.cohortSize)}
                     </td>
                     {row.cells.map((c) => (
@@ -464,11 +468,11 @@ export default function CustomersClient() {
                           'text-center tabular-nums px-2 py-1 rounded-sm',
                           cohortToneFor(c.retainedPct),
                         )}
-                        title={`${row.cohort} → M${c.monthOffset}: ${c.retainedCount} retained (${(c.retainedPct * 100).toFixed(1)}%)`}
+                        title={`${row.cohort} → M${c.monthOffset}: ${c.retainedCount} came back (${formatPct(c.retainedPct * 100)})`}
                       >
                         {c.retainedPct === 0
                           ? '—'
-                          : `${(c.retainedPct * 100).toFixed(0)}%`}
+                          : `${(c.retainedPct * 100).toFixed(0)} %`}
                       </td>
                     ))}
                   </tr>
@@ -477,14 +481,14 @@ export default function CustomersClient() {
             </table>
           ) : (
             <div className="h-[200px] flex items-center justify-center text-tertiary text-sm">
-              {loading ? 'Loading…' : 'No cohort data'}
+              {loading ? 'Reading…' : 'No buyers in this time'}
             </div>
           )}
         </div>
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
-        <Card title="Geography" description="Customers + revenue by marketplace">
+        <Card title="Markets" description="Sales of each market">
           {report && report.byGeography.length > 0 ? (
             <BreakdownBar
               entries={report.byGeography.map((g) => ({
@@ -498,31 +502,31 @@ export default function CustomersClient() {
             />
           ) : (
             <div className="h-[200px] flex items-center justify-center text-tertiary text-sm">
-              {loading ? 'Loading…' : 'No data'}
+              {loading ? 'Reading…' : 'No data'}
             </div>
           )}
         </Card>
-        <Card title="Avg orders per customer">
+        <Card title="Orders of one buyer">
           {report ? (
             <div className="flex flex-col items-center justify-center h-[200px]">
-              <div className="text-4xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+              <div className="text-4xl font-semibold tabular-nums text-primary">
                 {report.totals.avgOrdersPerCustomer != null
                   ? report.totals.avgOrdersPerCustomer.toFixed(2)
                   : '—'}
               </div>
-              <div className="text-xs text-slate-500 mt-1">orders / customer this window</div>
+              <div className="text-xs text-tertiary mt-1">orders of one buyer in this time</div>
             </div>
           ) : (
             <div className="h-[200px] flex items-center justify-center text-tertiary text-sm">
-              {loading ? 'Loading…' : ''}
+              {loading ? 'Reading…' : ''}
             </div>
           )}
         </Card>
       </div>
 
       <Card
-        title="Top customers"
-        description="Top 25 by lifetime spend"
+        title="Best buyers"
+        description="The 25 that spent most in all"
       >
         {report ? (
           <TableWithSparkline
@@ -531,11 +535,11 @@ export default function CustomersClient() {
             currency="EUR"
             rowKey={(r) => r.id}
             dense
-            emptyLabel="No customers in scope"
+            emptyLabel="No buyers in this time"
           />
         ) : (
           <div className="text-sm text-tertiary py-6 text-center">
-            {loading ? 'Loading…' : ''}
+            {loading ? 'Reading…' : ''}
           </div>
         )}
       </Card>

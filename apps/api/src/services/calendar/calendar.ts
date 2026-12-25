@@ -5,8 +5,7 @@
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { logger } from '../../utils/logger.js'
-import { notHiddenWhere } from '../fulfillment/order-wait.js'
-import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
+import { toShipWhere } from '../fulfillment/shipment-read.service.js'
 import { addDays, businessPlace, dayOf, daysBetween, isDay, startOf } from '../numbers/period.js'
 import { endlessOffers } from './sale-entries.js'
 import { SOURCES } from './sources.js'
@@ -100,7 +99,7 @@ export async function everyDay(viewer: Viewer, day: string, now = new Date()): P
   const parts: Array<{ words: string; right: string; read: () => Promise<Array<{ words: string; href: string | null }>> }> = [
     { words: 'Orders to ship', right: 'outbound.manage', read: async () => {
       // The orders of the ship queue, no others.
-      const open = [pendingOrdersWhere({}).where, notHiddenWhere(ask.now)]
+      const open = [await toShipWhere(ask.now)]
       const [due, late] = await Promise.all([prisma.order.count({ where: { AND: [...open, { shipByDate: at }] } }), day === ask.today ? prisma.order.count({ where: { AND: [...open, { shipByDate: { lt: ask.now } }] } }) : 0])
       return due || late ? [{ words: `${many(due, 'order')} must ship ${day === ask.today ? 'today' : 'on this day'}${late ? `, ${late} ${late === 1 ? 'is' : 'are'} late` : ''}`, href: '/fulfillment/outbound' }] : []
     } },

@@ -6,6 +6,7 @@
  * Calls /api/auth/2fa/* (operates on the signed-in user).
  */
 
+import { Button } from '@/design-system/primitives'
 import { useCallback, useEffect, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 
@@ -37,11 +38,11 @@ export default function MfaSetup() {
     <div className="mb-6 rounded-lg border border-default p-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900">Your two-factor authentication</h2>
-          <p className="text-xs text-slate-500">{status?.enabled ? `On · ${status.recoveryCodesRemaining} recovery codes left` : 'Add a second factor to protect your account.'}</p>
+          <h2 className="text-sm font-semibold text-primary">Your two-factor authentication</h2>
+          <p className="text-xs text-tertiary">{status?.enabled ? `On · ${status.recoveryCodesRemaining} recovery codes left` : 'Add a second factor to protect your account.'}</p>
         </div>
-        {status && !status.enabled && !enrolling && <button onClick={start} disabled={busy} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">Set up 2FA</button>}
-        {status?.enabled && <div className="flex gap-2"><button onClick={regen} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">New recovery codes</button><button onClick={disable} className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600">Disable</button></div>}
+        {status && !status.enabled && !enrolling && <Button onClick={start} disabled={busy} size="sm" variant="primary">Set up 2FA</Button>}
+        {status?.enabled && <div className="flex gap-2"><Button onClick={regen} size="sm">New recovery codes</Button><button onClick={disable} className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600">Disable</button></div>}
       </div>
 
       {err && <div className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div>}
@@ -51,10 +52,10 @@ export default function MfaSetup() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={enrolling.qrDataUrl} alt="2FA QR code" width={160} height={160} className="rounded border border-default" />
           <div className="flex-1">
-            <p className="text-sm text-slate-600">Scan with your authenticator app, or enter the key manually:</p>
-            <code className="mt-1 block break-all rounded bg-slate-50 px-2 py-1 text-xs text-slate-700">{enrolling.secret}</code>
-            <label className="mt-3 block"><span className="mb-1 block text-sm font-medium text-slate-700">Enter the 6-digit code</span><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" className="w-40 rounded-md border border-slate-300 px-3 py-2 text-sm tracking-widest" /></label>
-            <div className="mt-3 flex gap-2"><button onClick={verify} disabled={busy || code.length < 6} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">Verify &amp; enable</button><button onClick={() => setEnrolling(null)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancel</button></div>
+            <p className="text-sm text-secondary">Scan with your authenticator app, or enter the key manually:</p>
+            <code className="mt-1 block break-all rounded bg-slate-50 px-2 py-1 text-xs text-secondary">{enrolling.secret}</code>
+            <label className="mt-3 block"><span className="mb-1 block text-sm font-medium text-secondary">Enter the 6-digit code</span><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" className="w-40 rounded-md border border-slate-300 px-3 py-2 text-sm tracking-widest" /></label>
+            <div className="mt-3 flex gap-2"><Button onClick={verify} disabled={busy || code.length < 6} size="sm" variant="primary">Verify &amp; enable</Button><Button onClick={() => setEnrolling(null)} size="sm">Cancel</Button></div>
           </div>
         </div>
       )}
@@ -63,7 +64,7 @@ export default function MfaSetup() {
         <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3">
           <p className="text-sm font-medium text-amber-800">Save your recovery codes</p>
           <p className="text-xs text-amber-700">Each works once if you lose your device. They won't be shown again.</p>
-          <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-sm text-slate-800 sm:grid-cols-5">{codes.map((c) => <span key={c}>{c}</span>)}</div>
+          <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-sm text-primary sm:grid-cols-5">{codes.map((c) => <span key={c}>{c}</span>)}</div>
           <button onClick={() => setCodes(null)} className="mt-2 text-xs text-blue-600 hover:underline">I've saved them</button>
         </div>
       )}

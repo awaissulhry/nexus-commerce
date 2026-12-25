@@ -415,6 +415,9 @@ describe('the API’s command receipts', () => {
       '/api/messages/threads/:id/messages',
       // Outbound v2 — "Save draft" in Contact buyer (orders/[id]/_outbound/ContactBuyerModal.tsx, through sendCommand).
       '/api/orders/:id/buyer-messages/draft',
+      // Orders, the order window — "Yes, it shipped" and its Undo (outbound/_order/CancelAnswer.tsx, orders/_window/acts.ts).
+      '/api/orders/:id/cancel/answer',
+      '/api/orders/:id/cancel/answer/undo',
       // Orders, the order window — another size is sent, and the way back (orders/_window/SizeWindow.tsx).
       '/api/orders/:id/change-size',
       '/api/orders/:id/change-size/:changeId/undo',
@@ -658,7 +661,7 @@ describe('the API’s command receipts', () => {
     // And Orders writes through nothing else: no file of it has a bare fetch with a write method, and a press that must not run
     // twice hands over its key.
     const keyed = readFileSync(path.join(src, 'app', 'orders', '_window', 'acts.ts'), 'utf8')
-    for (const press of ['/change-size`', '/undo`', 'bulk-issue-invoices', 'bulk-request-reviews', 'bulk-soft-delete', 'bulk-restore', '/notes`']) {
+    for (const press of ['/change-size`', '/undo`', 'takePieces })', 'bulk-issue-invoices', 'bulk-request-reviews', 'bulk-soft-delete', 'bulk-restore', '/notes`']) {
       expect(keyed.split('\n').filter((line) => line.includes(press) && !line.includes('commandKeyFor(')), press).toEqual([])
     }
     for (const door of readdirSync(path.join(src, 'app', 'orders'), { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name) && !name.includes('vitest'))) {

@@ -169,6 +169,13 @@ describe('the sender: a price that is not the newest any more stays here', () =>
     expect(await planQueueRetryNamed({ ids: [old.id] })).toMatchObject({ count: 0, leftOut: { newer: 1 } })
   }))
 
+  it('the newer price was refused by Nexus itself (over the ceiling): the older one goes, as without its failure', () => scoped(async () => {
+    const l = await overtakenOnTheWay('newest-refused')
+    await prisma.outboundSyncQueue.updateMany({ where: { channelListingId: l.id, syncStatus: 'PENDING' }, data: { syncStatus: 'FAILED', isDead: true, errorCode: 'PRICE_OUT_OF_BOUNDS', holdUntil: null } })
+    await tick(l.id)
+    expect(prices()).toEqual([15])
+  }))
+
   it('the clock of the server that wrote the newest price was a moment behind: that price still goes', () => scoped(async () => {
     const l = await seed('newest-clock')
     await set(l.id, { price: 15 })

@@ -82,7 +82,7 @@ export default function SharingClient() {
       </div>
     </header>
     {access.state === 'member' && <Banner tone="info" title="You can view shared products and stock here">Only an owner of {access.business} can create assortments, share them, lend stock, answer offers, copy products or switch a product's stock.</Banner>}
-    {error && <Banner tone="danger" title="Shared products could not be loaded" action={<Button onClick={() => { void load() }}>Retry</Button>}>{error}</Banner>}
+    {error && <Banner tone="danger" title="Shared products could not be loaded" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
     <Tabs ariaLabel="Shared products" idBase="shared-products" overflow="scroll" tabs={tabs} active={tab} onChange={(id) => setTab(id as TabId)} />
     {/* After a failed load the banner says what happened; a panel saying "Loading…" beside it would not be true. */}
     {!(error && (!assortments || !shares || !grants)) && <div {...tabPanelProps('shared-products', tab)} className="shared-products-panel">

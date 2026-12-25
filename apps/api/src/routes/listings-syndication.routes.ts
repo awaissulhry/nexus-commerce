@@ -35,6 +35,7 @@ import { isStillDraftListing } from '@nexus/shared/push-lock'
 import { isManagedShopifyAttribute } from '../services/shopify/linked-state-guard.js'
 import { applyListingBulkPricing, assertPriceEditAllowed, bulkFollowChangesOf, ListingPricingError, parseListingPricingEdit, patchListing, PRICE_ABOVE_ZERO, restoreBulkFollowFlags, type BulkFollowChange, type BulkFollowFlagsBefore, type ListingPricingEdit } from '../services/listings/listing-pricing-edit.service.js'
 import { bulkPriceChangesOf, BulkLineError, BROKEN_LINE, failureLine, failureOf, keepFollowed, nameListings, PRICE_PART, setPricePart, undoPricePart, type BulkPriceLine, type ListingName } from '../services/listings/listing-bulk-price.service.js'
+import { endStoppedListingJobs } from '../services/listings/stopped-bulk-job.js'
 import { keepUndo } from '../services/pricing/prices/price-change.js'
 import { PRICES_IN_A_PART } from '../services/pim/price-write-each.js'
 import { inDatabaseTransaction } from '../lib/database-context.js'
@@ -2474,6 +2475,8 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       let undo: { jobId: string; prices: boolean; before: Map<string, BulkFollowChange> } | null = null
       if (action === 'undo') {
         const undoJobId = typeof body.payload?.jobId === 'string' ? body.payload.jobId : ''
+        // A job that a restart left in the middle ends first: what it did can be taken back.
+        if (undoJobId) await endStoppedListingJobs(undoJobId)
         const original = undoJobId
           ? await prisma.bulkActionJob.findUnique({ where: { id: undoJobId }, select: { actionType: true, actionPayload: true, status: true, rollbackJobId: true, rollbackData: true } })
           : null
@@ -2739,6 +2742,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
 
   fastify.get('/listings/bulk-action/:jobId', async (request, reply) => {
     const { jobId } = request.params as { jobId: string }
+    await endStoppedListingJobs(jobId)
     const job = await prisma.bulkActionJob.findUnique({ where: { id: jobId } })
     if (!job || job.actionType !== LISTING_BULK_ACTION_TYPE) {
       return reply.code(404).send({ error: 'Job not found' })

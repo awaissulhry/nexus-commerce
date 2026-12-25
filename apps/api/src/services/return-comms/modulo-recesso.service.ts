@@ -106,7 +106,7 @@ export async function buildModuloRecessoPdf(input: ModuloRecessoInput): Promise<
         .moveDown(0.2)
         .fontSize(11)
         .text(`Numero RMA: ${input.rmaNumber ?? '—'}`)
-        .text(`ID ordine canale / Channel order id: ${input.channelOrderId ?? '—'}`)
+        .text(`Numero dell’ordine / Order number: ${input.channelOrderId ?? '—'}`)
         .text(`Ordinato il (*) / Ordered on (*): ${orderDateStr}`)
         .text(`Ricevuto il (*) / Received on (*): ${deliveredStr}`)
         .moveDown(0.8)

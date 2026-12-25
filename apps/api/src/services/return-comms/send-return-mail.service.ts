@@ -10,6 +10,7 @@
  * country the parcel went to. The texts exist in Italian and English; for every other language the answer says so and
  * a person chooses (`locale`). The answer says whether the mail went out: `sent`.
  */
+import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import prisma from '../../db.js'
 import { AnswerReply, answered, type RouteAnswer } from '../../lib/route-answer.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
@@ -58,7 +59,7 @@ export async function sendReturnMail(id: string, body: ReturnMailBody, who: Retu
     where: { id },
     include: {
       refunds: { select: { channelStatus: true } },
-      order: { select: { channel: true, marketplace: true, channelOrderId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true } },
+      order: { select: { id: true, channel: true, marketplace: true, channelOrderId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true } },
     },
   })
   if (!ret) return reply.code(404).send({ error: 'Return not found' })
@@ -87,7 +88,7 @@ export async function sendReturnMail(id: string, body: ReturnMailBody, who: Retu
     to,
     customerName: ret.order?.customerName ?? null,
     rmaNumber: ret.rmaNumber,
-    channelOrderId: ret.order?.channelOrderId ?? null,
+    channelOrderId: ret.order ? await readNumberForBuyer(ret.order) : null,
     channel: ret.channel,
     refundCents: ret.refundCents,
     currencyCode: ret.currencyCode,

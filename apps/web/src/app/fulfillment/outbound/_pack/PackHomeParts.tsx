@@ -40,7 +40,7 @@ export type Notice =
 const waitsWords = (w: NonNullable<PackRow['waits']>) => standsLine(w)
 
 function RowTags({ row }: { row: PackRow }) {
-  return row.channel ? <OrderTags channel={row.channel} fulfilment={row.fulfilment} prime={row.prime} business={row.business} hideChannel /> : null
+  return row.channel ? <OrderTags channel={row.channel} fulfilment={row.fulfilment} prime={row.prime} business={row.business} payment={row.payment} hideChannel /> : null
 }
 
 /** Order: the number (opens the order popup), "Next" on the first row; sub "Amazon DE · Lukas Berger" + tags. */

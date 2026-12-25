@@ -642,7 +642,7 @@ export default function PublishStatusClient() {
         subtitle="Every publish from Nexus to your sales channels, with what each channel answered."
       />
       <Disclosure
-        summary="Publishing gate health — switches, circuit breakers and 30-day totals"
+        summary="Is publishing on? Switches, stops after many errors, and the last 30 days"
         onToggle={event => setGateOpen(event.currentTarget.open)}
       >
         {gateOpen ? <GateHealth /> : null}

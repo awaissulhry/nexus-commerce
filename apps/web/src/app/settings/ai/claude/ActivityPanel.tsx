@@ -129,7 +129,7 @@ export function ActivityPanel() {
             <Button size="sm" variant="secondary" type="submit" disabled={busy}>Apply</Button>
           </form>
           {rows === null ? (
-            <p className="claude-note" role="status">Loading…</p>
+            <p className="claude-note" role="status">Reading…</p>
           ) : rows.length === 0 ? (
             <EmptyState title="Nothing yet" description="Claude has made no call here that matches." />
           ) : (

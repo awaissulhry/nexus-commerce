@@ -43,7 +43,23 @@ export const ROUTE_RULES: Record<MessageRoute, RouteRule> = {
 
 const word = (list: string) => new RegExp(`(?<![\\p{L}\\d])(?:${list})(?![\\p{L}\\d])`, 'iu')
 const REVIEW = word('reviews?|feedback|recension[ei]|valutazion[ei]|bewertung(?:en)?|rezension(?:en)?|avis|évaluations?|commentaires?|reseñas?|valoraci(?:ón|ones)|opini(?:ón|ones)|stars?|stelle|sterne|étoiles|estrellas')
-const REWARD = word('discount|coupon|voucher|refund(?:ed)?|free|gift|reward|cashback|rebate|money|sconto|buono|omaggio|gratis|gratuito|gratuita|regalo|rimborso|rimborsiamo|denaro|gutschein|rabatt|geschenk|kostenlos|erstattung|erstatten|geld|réduction|remise|cadeau|gratuit|gratuite|remboursement|bon d[’\']achat|descuento|cupón|reembolso|dinero|gratuita?')
+/** A gift: never in one text with a review. */
+const GIFT = word('discount|coupon|voucher|gift|reward|cashback|rebate|sconto|un buono|buon[oi] (?:sconto|regalo|acquisto|da|di)|omaggio|regalo|gutschein|rabatt|geschenk|réduction|remise|cadeau|bon d[’\']achat|descuento|cupón')
+/** Words of every return: refused only when the money stands FOR the review. */
+const MONEY = word('refund(?:ed)?|free|money|gratis|gratuit[oae]?|rimborso|rimborsiamo|rimborseremo|denaro|kostenlos|erstattung|erstatten|geld|remboursement|remboursons|reembolso|reembolsamos|dinero')
+/** Words that only look like a review or like money: the check of a returned product, a card of the postman, "feel free". */
+const NOT_MEANT = /(?<!\p{L})(?:feel free|avis de (?:passage|livraison|réception)|avis d[’']expédition|valutazione (?:del reso|della merce|del prodotto reso|del danno)|bewertung (?:der|ihrer) (?:rücksendung|retoure|ware)|évaluation (?:du retour|du produit retourné)|valoración (?:de la devolución|del producto devuelto))(?!\p{L})/giu
+/** "Thank you for your feedback": said by itself it promises nothing. */
+const THANKS = /(?<!\p{L})(?:thanks|thank you|grazie|danke|dank|merci|gracias)(?: (?:mille|very much|so much|schön|beaucoup))?,? (?:for|per|für|pour|por|de) (?:\p{L}+ ){0,3}(?:reviews?|feedback|recension[ei]|valutazion[ei]|bewertung(?:en)?|rezension(?:en)?|avis|commentaires?|reseñas?|valoraci(?:ón|ones)|opini(?:ón|ones))(?!\p{L})/giu
+const FOR = word('for|per|für|pour|por|if|se|wenn|falls|si|when|once|quando|quand|cuando|after|dopo|nach|nachdem|après|después|and|then|e|poi|und|dann|et|puis|y|luego|exchange|cambio|échange')
+/** Money and a review in ONE sentence with a word that ties them together. */
+const paidReview = (text: string): string | null => {
+  for (const sentence of text.split(/[.!?\n]+/)) {
+    const money = REVIEW.test(sentence) ? MONEY.exec(sentence) : null
+    if (money && FOR.test(sentence)) return money[0]
+  }
+  return null
+}
 const PUSH = word('5[- ]?stars?|five[- ]?stars?|positive (?:review|feedback)|good review|great review|recension[ei] positiv[ae]|(?:5|cinque) stelle|positive bewertung|(?:5|fünf) sterne|avis positif|(?:5|cinq) étoiles|reseña positiva|valoración positiva|(?:5|cinco) estrellas')
 const CHANGE_REVIEW = /(?<!\p{L})(?:remove|change|update|edit|delete|rimuovere|togliere|modificare|cambiare|löschen|entfernen|ändern|supprimer|modifier|retirer|eliminar|cambiar|quitar)(?!\p{L})[^.!?\n]{0,40}(?<!\p{L})(?:review|feedback|recensione|bewertung|rezension|avis|reseña|valoración)(?!\p{L})/iu
 const ADVERT = word('coupon|voucher|promo(?:tion)? code|discount code|codice sconto|buono sconto|gutschein(?:code)?|rabattcode|code promo|bon de réduction|cupón|código de descuento|newsletter')
@@ -63,6 +79,8 @@ export interface CheckInput {
   files?: number
   /** We start the talk, the buyer did not write first (the automatic messages and a first message). */
   proactive?: boolean
+  /** The order's own numbers (order, parcel, item): never taken for a phone number. */
+  keep?: readonly (string | null | undefined)[]
 }
 
 /** Every reason this text should not go out like this; an empty list = OK. */
@@ -80,12 +98,14 @@ export function checkMessage(input: CheckInput): CheckIssue[] {
   if (text.length > rule.max) add('TOO_LONG', 'block', `${(text.length - rule.max).toLocaleString('en-GB')} signs too long for ${rule.name}: ${rule.max.toLocaleString('en-GB')} is the most.`)
 
   if (rule.links !== 'yes') {
-    const bad = linksOf(text).find((link) => rule.links === 'no' || !EBAY_ITEM.test(link))
+    // The channel's own name ("look on amazon.it") leads nobody away.
+    const own = rule.links === 'own' ? /^ebay\.[a-z.]{2,6}$/i : /^amazon\.[a-z.]{2,6}$/i
+    const bad = linksOf(text).find((link) => !own.test(link) && (rule.links === 'no' || !EBAY_ITEM.test(link)))
     if (bad) add('LINK', 'block', rule.links === 'own' ? `${rule.name} refuses links to other sites. A link to an eBay item is fine.` : `${rule.name} refuses links. Take the link out.`, bad)
   }
   if (!rule.contacts) {
     if (hasMail(text)) add('MAIL', 'block', `${rule.name} refuses e-mail addresses. Take it out.`)
-    if (hasPhone(text)) add('PHONE', 'block', `${rule.name} refuses phone numbers. Take it out.`)
+    if (hasPhone(text, input.keep)) add('PHONE', 'block', `${rule.name} refuses phone numbers. Take it out.`)
   }
   if (rule.name === 'Amazon') {
     const important = /\[\s*(important|importante|wichtig)\s*\]/i.exec(text)
@@ -95,8 +115,11 @@ export function checkMessage(input: CheckInput): CheckIssue[] {
   const html = HTML.exec(text)
   if (html && input.route !== 'EMAIL') add('HTML', 'block', `Take the code ${html[0]} out: the buyer would see it.`, html[0])
 
-  const reward = REVIEW.test(text) ? REWARD.exec(text) : null
-  if (reward) add('REVIEW_REWARD', 'block', 'A gift or money for a review is forbidden on every channel. Take one of the two out.', reward[0])
+  const meant = text.replace(NOT_MEANT, ' ')
+  const plain = meant.replace(THANKS, ' ')
+  const reward = REVIEW.test(meant) ? GIFT.exec(meant)?.[0] ?? paidReview(plain) : null
+  if (reward) add('REVIEW_REWARD', 'block', 'A gift or money for a review is forbidden on every channel. Take one of the two out.', reward)
+  else if (REVIEW.test(plain) && MONEY.test(plain)) add('REVIEW_REWARD', 'warn', 'A review and money stand in one text. Read it again: never give money for a review.')
   const push = PUSH.exec(text) ?? CHANGE_REVIEW.exec(text)
   if (push) add('REVIEW_PUSH', 'block', 'Never ask for a good review, or to change one. Ask only for an honest one.', push[0])
   if (rule.adverts) {
@@ -122,6 +145,10 @@ export function checkMessage(input: CheckInput): CheckIssue[] {
 /** The first thing that stops it; null = it may go. */
 export const blockOf = (issues: readonly CheckIssue[]): CheckIssue | null => issues.find((issue) => issue.level === 'block') ?? null
 
+const ANSWER_WORD = 'answer|reply|response|message|draft|translation|risposta|messaggio|traduzione|bozza|antwort|nachricht|entwurf|übersetzung|réponse|message|traduction|respuesta|mensaje|traducción'
+/** The AI's own first line: "Here is the answer:", "Ecco la risposta:", "Reply (Italian):". A line to the buyer ("Dear Marco, here is the answer to your question:") stays. */
+const AI_LINE = new RegExp(`^(?!.*(?:question|domanda|frage|pregunta|to your (?!buyer|customer|client)|all?a? su[aoe]|auf ihre|à votre|a su ))(?:(?:(?:sure|certainly|of course|certo|certamente|natürlich|gerne|bien sûr|claro)[,!.]?\\s+)?(?:here(?:['’]s| is| are)|ecco|hier ist|voici|aquí (?:tienes|tiene|está))\\s[^\\n]{0,60}?)?(?:${ANSWER_WORD})(?:\\s[^\\n:,]{0,60})?:$`, 'iu')
+
 /**
  * An answer pasted from ChatGPT, Claude or Gemini, made ready for the box: without the quotes, the code fence, the bold
  * marks and the "Here is the answer:" line around it. The words themselves are never changed.
@@ -131,7 +158,7 @@ export function cleanPaste(raw: string): string {
   const fence = /^```[a-z]*\n([\s\S]*?)\n?```$/i.exec(text)
   if (fence) text = fence[1].trim()
   const lines = text.split('\n')
-  if (lines.length > 1 && /^[^\n]{0,120}:$/.test(lines[0].trim()) && /answer|reply|message|draft|here is|here’s|here's|risposta|antwort|réponse|respuesta/i.test(lines[0])) text = lines.slice(1).join('\n').trim()
+  if (lines.length > 1 && AI_LINE.test(lines[0].trim())) text = lines.slice(1).join('\n').trim()
   text = text.replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/^>\s?/gm, '').trim()
   const quoted = /^["“«„](?:\s?)([\s\S]+?)(?:\s?)["”»“]$/.exec(text)
   if (quoted && !/["“”«»„]/.test(quoted[1])) text = quoted[1].trim()

@@ -62,7 +62,7 @@ export function TaxonomyDialog({ source, assignment, token, revision, onClose, o
         {!!results.data?.pages && results.data.pages > 1 && <Pagination page={page} pageCount={results.data.pages} onPage={setPage} />}
       </div>
       <section className={styles.detail} aria-label="Category requirements" aria-busy={details.loading}>
-        {!selected ? <EmptyState title="Choose a category" description="Inspect its requirements before assigning products." /> : details.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Retry</Button>}>{details.error}</Banner> : !details.data ? <p role="status">Loading requirements…</p> : <div className={styles.stack}>
+        {!selected ? <EmptyState title="Choose a category" description="Inspect its requirements before assigning products." /> : details.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Try again</Button>}>{details.error}</Banner> : !details.data ? <p role="status">Loading requirements…</p> : <div className={styles.stack}>
           <h2>{details.data.node.name}</h2><p className={styles.secondary}>{details.data.node.path}</p>
           <KeyValue items={[{ label: 'Category ID', value: details.data.node.externalId }, { label: 'Scope', value: `${source.label} · ${source.market}` }]} />
           {source.kind === 'productTypes' && <Banner tone="info">Amazon product types determine attribute requirements. Browse-node placement remains a separate listing field.</Banner>}

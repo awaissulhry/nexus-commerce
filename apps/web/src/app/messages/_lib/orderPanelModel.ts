@@ -21,7 +21,7 @@ export const hasLeft = (order: OrderView): boolean => !!order.shippedAt || ['SHI
 
 /** The amber line: why the parcel waits and when that ends; null = it does not wait. */
 export function waitLine(order: OrderView, now: Date): string | null {
-  if (order.wait) return order.wait.stopsParcel ? `${order.wait.reason ?? 'The parcel waits.'} Ends by itself ${momentWords(order.wait.until, now)}.` : `Hidden from the Ship queue until ${momentWords(order.wait.until, now)}. A label can still be bought.`
+  if (order.wait) return order.wait.stopsParcel ? `${(order.wait.reason ?? 'The parcel waits').replace(/[.\s]+$/, '')}. Ends by itself ${momentWords(order.wait.until, now)}.` : `Hidden from the Ship queue until ${momentWords(order.wait.until, now)}. A label can still be bought.`
   return order.notes.find((note) => note.words.startsWith('On hold'))?.words ?? null
 }
 

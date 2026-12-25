@@ -29,7 +29,7 @@
 
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
-import { evaluateAlert } from '../services/saved-view-alerts/evaluator.service.js'
+import { COUNT_RULE, evaluateAlert } from '../services/saved-view-alerts/evaluator.service.js'
 import { LEGACY_OWNER, savedViewOwner } from '../services/saved-views/persistence.service.js'
 
 const ALLOWED_COMPARISONS = new Set([
@@ -125,10 +125,7 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
       const { buildProductWhereFromSavedView } = await import(
         '../services/saved-views/build-where.service.js'
       )
-      const where = await buildProductWhereFromSavedView(
-        prisma,
-        view.filters as any,
-      )
+      const where = await buildProductWhereFromSavedView(view.filters as any)
       const seedCount = await prisma.product.count({ where })
 
       const alert = await prisma.savedViewAlert.create({
@@ -142,6 +139,7 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
           baselineCount: seedCount,
           lastCount: seedCount,
           lastCheckedAt: new Date(),
+          countRule: COUNT_RULE,
         },
       })
       return { ...alert, threshold: Number(alert.threshold) }
@@ -184,6 +182,8 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
         const c = Math.max(1, Math.floor(Number(body.cooldownMinutes)) || 60)
         data.cooldownMinutes = c
       }
+      // Somebody gave it another question: it answers now, also while it was quiet after a change of the rule.
+      if (data.threshold !== undefined || data.comparison !== undefined) data.quietCount = null
       const updated = await prisma.savedViewAlert.update({
         where: { id },
         data,

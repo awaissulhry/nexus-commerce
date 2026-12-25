@@ -26,7 +26,8 @@ import {
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { BEFORE_LABEL_WHERE, UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
-import { shipShipment, type ShipSource } from './ship-shipment.service.js'
+import { LEFT_STATUSES, shipShipment, type ShipSource } from './ship-shipment.service.js'
+import { enqueueTrackingUpload } from './tracking-upload.service.js'
 import { VOID_CHECKED_ACTION, VOID_UNKNOWN_ACTION, isVoidUnconfirmed, labelStamp, voidUnconfirmedRefusal } from './void-unconfirmed.js'
 import {
   claimLabelAttempt,
@@ -44,6 +45,9 @@ import { labelBoughtStateChanged, money as formatMoney, parsePickedRate, pickedR
 import { pickBuyShippingService, type BuyShippingPick } from './buy-shipping-pick.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { worthOfPieces } from '../orders/line-money.js'
+import { paymentOf, payOnDeliveryNames } from '../orders/unpaid.js'
+import { lockWhoShips } from './order-lock.js'
+import { isStillPaid, stillPaidWhere } from './label-still-paid.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
 //
@@ -55,6 +59,9 @@ import { worthOfPieces } from '../orders/line-money.js'
 
 /** Order statuses that never get a new shipment. */
 export const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFUNDED', 'RETURNED'] as const
+
+/** Orders that are over: no label is bought any more. A shipped one may still have a second parcel. */
+const NO_LABEL_FOR: readonly string[] = ['CANCELLED', 'REFUNDED']
 
 /** Which path created a shipment (the `source` of `shipment.created`). */
 export type ShipmentCreateSource = 'outbound' | 'bulk' | 'buy-shipping' | 'split' | 'ship' | 'part-ship'
@@ -140,8 +147,7 @@ export async function createOrderShipmentInTx(tx: Db, args: {
   items?: Array<{ orderItemId: string | null; productId: string | null; sku: string; quantity: number }>
   source?: ShipmentCreateSource
 }): Promise<{ ok: true; shipment: any; refusal?: undefined } | { ok: false; shipment?: undefined; refusal: ShipmentCreateRefusal }> {
-  const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', args.order.id])}, 0))`
+  await lockWhoShips(tx, args.order.id)
 
   // The order row is locked (FOR KEY SHARE) until the create commits, so it cannot be deleted under the insert: without
   // the lock a delete that commits in between (an order purge; the local stack's reseed) made the insert's foreign-key
@@ -285,6 +291,14 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     // The parcel waits: no label on any carrier, MANUAL too. The claim below asks again under the order's lock.
     const waits = waitRefusal(order)
     if (waits) return reply.code(waits.status).send(waits.body)
+    // An order that is over gets no label: before, only "Mark shipped" said no, and the label was paid by then.
+    if (NO_LABEL_FOR.includes(order.status)) {
+      return reply.code(409).send({ error: `This order is ${order.status === 'REFUNDED' ? 'paid back' : 'cancelled'}: no label is bought for it.`, code: 'NO_LABEL_ORDER_OVER', orderStatus: order.status })
+    }
+    // Not paid yet, and nobody said that it goes all the same (`notPaidOk`): asked once, never a block.
+    if ((body as { notPaidOk?: unknown } | null | undefined)?.notPaidOk !== true && paymentOf(order, await payOnDeliveryNames()) === 'NOT_PAID') {
+      return reply.code(409).send({ error: 'This order is not paid yet: the channel says so. Nothing was bought.', code: 'NOT_PAID' })
+    }
 
     // CR.4: shared inputs that every carrier branch needs. Pulled
     // out of the Sendcloud-specific path so AMAZON_BUY_SHIPPING +
@@ -1006,9 +1020,68 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
       ...(body.carrierCode ? { carrierCode: body.carrierCode } : {}),
       ...(body.serviceCode != null ? { serviceCode: body.serviceCode } : {}),
       ...(body.serviceName != null ? { serviceName: body.serviceName } : {}),
+      // "I use my own courier": the service of the other carrier goes with it.
+      ...(body.carrierCode === 'MANUAL' && body.serviceName == null && shipment.carrierCode !== 'MANUAL' ? { serviceCode: null, serviceName: null, trackingCarrier: null } : {}),
     })
     return reply.code(answer.status).send(answer.body)
   })())
+}
+
+/** What the carrier did with the label. `refused`: it said no. `unknown`: no clear answer, the label may be gone. */
+export type LabelTakenBack =
+  | { outcome: 'voided' }
+  | { outcome: 'refused' | 'unknown'; reason: string }
+  | { outcome: 'not_possible'; reason: string; status: number; body: { error: string; code: string } }
+
+/** Asks the carrier that sold the label, on the account that bought it, to take it back. Writes nothing. */
+export async function takeLabelBack(shipment: { warehouseId: string | null; carrierCode: string | null; sendcloudParcelId: string | null; carrierShipmentId: string | null; order: { channel: string; channelOrderId: string } | null }): Promise<LabelTakenBack> {
+  const no = (error: string, code: string, status = 409): LabelTakenBack => ({ outcome: 'not_possible', reason: error, status, body: { error, code } })
+  const carrier = shipment.carrierCode ?? 'SENDCLOUD'
+  if (carrier === 'SENDCLOUD') {
+    if (!shipment.sendcloudParcelId) return no('No Sendcloud parcel to void: void it in the Sendcloud panel.', 'NO_CARRIER_LABEL')
+    const sendcloud = await import('../sendcloud/index.js')
+    let creds
+    try {
+      creds = await sendcloud.resolveCredentials(shipment.warehouseId)
+    } catch (e: any) {
+      if (e instanceof sendcloud.SendcloudError) return no(e.message, String(e.code), e.status)
+      throw e
+    }
+    try {
+      const result = await sendcloud.voidParcel(creds, Number(shipment.sendcloudParcelId))
+      if (result.ok === false) {
+        const failure = result as { ok: false; reason: string; httpStatus?: number }
+        // A 4xx is Sendcloud's own no; a 5xx says nothing about whether the parcel was cancelled.
+        return { outcome: typeof failure.httpStatus === 'number' && failure.httpStatus >= 500 ? 'unknown' : 'refused', reason: failure.reason }
+      }
+    } catch (e: any) {
+      return { outcome: 'unknown', reason: e?.message ?? String(e) }
+    }
+  } else if (carrier === 'AMAZON_BUY_SHIPPING') {
+    if (!shipment.carrierShipmentId) return no('This Buy Shipping label was bought before Nexus kept Amazon\'s shipment id, so Nexus cannot void it. Void it in Seller Central › Manage Orders.', 'VOID_IN_SELLER_CENTRAL')
+    const amazonOrderId = shipment.order?.channel === 'AMAZON' ? shipment.order.channelOrderId : null
+    if (!amazonOrderId) return no('The shipment\'s order is not an Amazon order: void it in Seller Central.', 'VOID_IN_SELLER_CENTRAL')
+    const buyShipping = await import('../amazon-pushback/buy-shipping.js')
+    const result = await buyShipping.cancelBuyShippingShipment(shipment.carrierShipmentId, amazonOrderId)
+    if (result.ok === false) {
+      const failure = result as { ok: false; reason: string; definite: boolean }
+      return { outcome: failure.definite ? 'refused' : 'unknown', reason: failure.reason }
+    }
+  }
+  return { outcome: 'voided' }
+}
+
+/** A cancelled parcel whose label is settled now (voided here, or a person saw at the carrier that it is): it leaves Exceptions. */
+async function settleStillPaid(shipment: { id: string; sendcloudParcelId: string | null; carrierShipmentId: string | null }, by: { userId: string; labelBefore: Record<string, unknown>; note: string; bulk?: boolean }): Promise<any> {
+  await prisma.shipment.updateMany({
+    where: { id: shipment.id, ...stillPaidWhere, sendcloudParcelId: shipment.sendcloudParcelId, carrierShipmentId: shipment.carrierShipmentId },
+    data: { ...LABEL_GONE, heldReason: null, version: { increment: 1 } },
+  })
+  const { auditLogService } = await import('../audit-log.service.js')
+  void auditLogService.write({ entityType: 'Shipment', entityId: shipment.id, action: 'void-label', userId: by.userId, before: by.labelBefore, after: { status: 'CANCELLED' }, metadata: { cancelledOrder: true, found: by.note, ...(by.bulk ? { bulk: true } : {}) } })
+  const { publishOutboundEvent } = await import('../outbound-events.service.js')
+  publishOutboundEvent({ type: 'shipment.updated', shipmentId: shipment.id, status: 'CANCELLED', ts: Date.now() })
+  return prisma.shipment.findUnique({ where: { id: shipment.id } })
 }
 
 /**
@@ -1038,7 +1111,9 @@ export async function voidShipmentLabel(
     const shipment = await prisma.shipment.findUnique({ where: { id }, include: { order: { select: { channel: true, channelOrderId: true } } } })
     if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
     const to = shipment.weightGrams ? 'PACKED' : 'DRAFT'
-    if (shipment.status !== 'LABEL_PRINTED') {
+    // The order was cancelled and its label is still paid: it is voided too, and the parcel stays cancelled.
+    const cancelled = isStillPaid(shipment)
+    if (shipment.status !== 'LABEL_PRINTED' && !cancelled) {
       return reply.code(409).send(shipmentStateRefusal(shipment.status, to, `Cannot void from status ${shipment.status}. Only LABEL_PRINTED labels can be voided.`))
     }
     // An earlier void of this label has no known outcome: a second carrier void proves nothing (void-unconfirmed.ts).
@@ -1047,7 +1122,7 @@ export async function voidShipmentLabel(
     const { auditLogService } = await import('../audit-log.service.js')
     const bulk = options.bulk ? { bulk: true } : {}
     const labelBefore = {
-      status: 'LABEL_PRINTED',
+      status: shipment.status,
       carrierCode: carrier,
       sendcloudParcelId: shipment.sendcloudParcelId,
       carrierShipmentId: shipment.carrierShipmentId,
@@ -1084,50 +1159,13 @@ export async function voidShipmentLabel(
       })
     }
 
-    if (carrier === 'SENDCLOUD') {
-      if (!shipment.sendcloudParcelId) {
-        return reply.code(409).send({ error: 'No Sendcloud parcel to void: void it in the Sendcloud panel.', code: 'NO_CARRIER_LABEL' })
-      }
-      const sendcloud = await import('../sendcloud/index.js')
-      let creds
-      try {
-        creds = await sendcloud.resolveCredentials(shipment.warehouseId)
-      } catch (e: any) {
-        if (e instanceof sendcloud.SendcloudError) return reply.code(e.status).send({ error: e.message, code: e.code })
-        throw e
-      }
-      let result: Awaited<ReturnType<typeof sendcloud.voidParcel>>
-      try {
-        result = await sendcloud.voidParcel(creds, Number(shipment.sendcloudParcelId))
-      } catch (e: any) {
-        return await unknown(e?.message ?? String(e))
-      }
-      if (result.ok === false) {
-        const failure = result as { ok: false; reason: string; httpStatus?: number }
-        // A 4xx is Sendcloud's own no; a 5xx says nothing about whether the parcel was cancelled.
-        if (typeof failure.httpStatus === 'number' && failure.httpStatus >= 500) return await unknown(failure.reason)
-        return refused(failure.reason)
-      }
-    } else if (carrier === 'AMAZON_BUY_SHIPPING') {
-      if (!shipment.carrierShipmentId) {
-        return reply.code(409).send({
-          error: 'This Buy Shipping label was bought before Nexus kept Amazon\'s shipment id, so Nexus cannot void it. Void it in Seller Central › Manage Orders.',
-          code: 'VOID_IN_SELLER_CENTRAL',
-        })
-      }
-      const amazonOrderId = shipment.order?.channel === 'AMAZON' ? shipment.order.channelOrderId : null
-      if (!amazonOrderId) {
-        return reply.code(409).send({ error: 'The shipment\'s order is not an Amazon order: void it in Seller Central.', code: 'VOID_IN_SELLER_CENTRAL' })
-      }
-      const buyShipping = await import('../amazon-pushback/buy-shipping.js')
-      const result = await buyShipping.cancelBuyShippingShipment(shipment.carrierShipmentId, amazonOrderId)
-      if (result.ok === false) {
-        const failure = result as { ok: false; reason: string; definite: boolean }
-        return failure.definite ? refused(failure.reason) : await unknown(failure.reason)
-      }
-    }
+    const taken = await takeLabelBack({ ...shipment, carrierCode: carrier })
+    if (taken.outcome === 'not_possible') return reply.code(taken.status).send(taken.body)
+    if (taken.outcome === 'refused') return refused(taken.reason)
+    if (taken.outcome === 'unknown') return await unknown(taken.reason)
     // MANUAL: no carrier holds a label; only the local fields go.
 
+    if (cancelled) return settleStillPaid(shipment, { userId, labelBefore, note: 'voided', bulk: options.bulk })
     const done = await recordLabelVoided({ shipment, to, userId, log, labelBefore, metadata: options.bulk ? bulk : undefined })
     if (!done.ok) return reply.code(409).send(done.refusal)
     return done.row
@@ -1254,6 +1292,11 @@ export async function confirmVoidChecked(id: string, body: { found?: unknown }, 
   if (found !== 'voided' && found !== 'not-voided') return new RouteAnswer(400, { error: "found must be 'voided' or 'not-voided'" })
   const shipment = await prisma.shipment.findFirst({ where: { id, deletedAt: null } })
   if (!shipment) return new RouteAnswer(404, { error: 'Shipment not found' })
+  // A cancelled order: the person looked at the carrier. Voided there → settled. Still paid → it stays in the list.
+  if (isStillPaid(shipment)) {
+    if (found === 'not-voided') return new RouteAnswer(200, shipment)
+    return new RouteAnswer(200, await settleStillPaid(shipment, { userId, note: 'voided-at-the-carrier', labelBefore: { status: shipment.status, carrierCode: shipment.carrierCode, sendcloudParcelId: shipment.sendcloudParcelId, carrierShipmentId: shipment.carrierShipmentId, trackingNumber: shipment.trackingNumber } }))
+  }
   if (shipment.status !== 'LABEL_PRINTED' || !(await isVoidUnconfirmed(prisma, shipment))) {
     return new RouteAnswer(409, { error: 'This label has no void waiting for a check: reload the shipment.', code: 'NO_UNCONFIRMED_VOID' })
   }
@@ -1432,8 +1475,8 @@ export async function markShipmentShipped(id: string, _log: RouteLog, source: Sh
 }
 
 /**
- * 07 O9 — the tracking number of a MANUAL-carrier shipment, before it ships (a carrier label has its own). Trimmed;
- * an empty one is refused.
+ * 07 O9 — the tracking number of a MANUAL-carrier shipment (a carrier label has its own). Trimmed; an empty one is refused.
+ * A parcel that left without one can get it later, while the channel has heard nothing: it is saved and goes out at once.
  *
  * T8 (G9, G23, N2) — which carrier it travels with: `carrier` (a key of @nexus/shared/tracking-carriers, checked
  * against the order's channel) or `carrier: 'OTHER'` with `carrierOther` (free text). Stored as
@@ -1454,16 +1497,22 @@ export async function setManualTrackingNumber(
   const shipment = await prisma.shipment.findFirst({ where: { id, deletedAt: null }, include: { order: { select: { channel: true } } } })
   if (!shipment) return new RouteAnswer(404, { error: 'Shipment not found' })
   if (shipment.carrierCode !== 'MANUAL') return new RouteAnswer(400, { error: `A ${shipment.carrierCode} label carries its own tracking number.` })
-  if (!['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD'].includes(shipment.status)) {
-    return new RouteAnswer(400, { error: `The shipment is ${shipment.status}: its tracking number is set before it ships.` })
+  const left = (LEFT_STATUSES as readonly string[]).includes(shipment.status)
+  if (!left && !['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'LABEL_PRINTED', 'ON_HOLD'].includes(shipment.status)) {
+    return new RouteAnswer(400, { error: `The shipment is ${shipment.status}: it gets no tracking number.` })
   }
 
   const carrier = resolveManualCarrier(body, shipment.order?.channel ?? null)
   if ('error' in carrier) return new RouteAnswer(400, { error: carrier.error, code: 'CARRIER_NOT_VALID_FOR_CHANNEL' })
 
-  const sent = await prisma.trackingMessageLog.count({ where: { shipmentId: id, status: 'SUCCESS' } })
-  if (sent > 0) {
+  const messages = await prisma.trackingMessageLog.findMany({ where: { shipmentId: id }, select: { status: true } })
+  if (messages.some((m) => m.status === 'SUCCESS')) {
     return new RouteAnswer(409, { error: 'The channel already has this shipment\'s tracking; change it in the channel (e.g. Seller Central).', code: 'TRACKING_ALREADY_SENT' })
+  }
+
+  // The message already names a number: another one here would tell the buyer and the channel two things.
+  if (left && messages.length > 0) {
+    return new RouteAnswer(409, { error: 'The number of this parcel is on its way to the channel already. Look at it under Tracking to channels.', code: 'TRACKING_ALREADY_QUEUED' })
   }
 
   const templateUrl = !typedUrl && !shipment.trackingUrl && carrier.stored ? trackingUrlFor(carrier.stored, trackingNumber) : null
@@ -1477,7 +1526,9 @@ export async function setManualTrackingNumber(
       version: { increment: 1 },
     },
   })
-  return new RouteAnswer(200, updated)
+  if (!left) return new RouteAnswer(200, updated)
+  const upload = await enqueueTrackingUpload(id, { shippedAt: updated.shippedAt ?? new Date(), trackingNumber: updated.trackingNumber, trackingUrl: updated.trackingUrl, carrierCode: 'MANUAL' }, { explicit: true })
+  return new RouteAnswer(200, { ...updated, upload })
 }
 
 /**

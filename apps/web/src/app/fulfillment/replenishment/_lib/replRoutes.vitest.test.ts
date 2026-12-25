@@ -52,10 +52,10 @@ describe('Replenishment route table', () => {
     expect(replTitle(R)).toBe('Suggestions')
   })
 
-  it('Cmd+K keeps g r r and the Critical / Order now views; no hash rows', () => {
+  it('Ctrl+K has g e (g r is Pricing) and the Critical / Order now views; no hash rows', () => {
     const commands = replCommands()
     const home = commands.find(c => c.href === R)
-    expect(home?.chord).toBe('g r r')
+    expect(home?.chord).toBe('g e')
     expect(commands.map(c => c.href)).toEqual(expect.arrayContaining([`${R}?supply=${encodeURIComponent('OUT,CRITICAL')}`, `${R}?filter=NEEDS_REORDER`]))
     expect(commands.some(c => c.href.includes('#'))).toBe(false)
     expect(commands.map(c => c.href)).toContain(`${R}/supply-desk`)

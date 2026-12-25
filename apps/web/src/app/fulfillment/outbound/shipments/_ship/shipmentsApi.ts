@@ -10,6 +10,7 @@
  *   readTrackingOptions(ch)     GET  /api/fulfillment/carriers/tracking-options?channel=
  *   readCustoms(id)             GET  /api/fulfillment/shipments/:id/customs-preflight
  *   saveTracking(id, body)      PATCH /api/fulfillment/shipments/:id/tracking
+ *   toOwnCourier(id)           PATCH /api/fulfillment/shipments/:id/service {carrierCode: 'MANUAL'}
  *   holdShipments(ids, reason)  POST /api/fulfillment/shipments/bulk-hold
  *   trashShipments(ids)         POST /api/fulfillment/shipments/bulk-soft-delete
  *   markShipped(id)             POST /api/fulfillment/shipments/:id/mark-shipped           (not keyed: a second press is
@@ -116,6 +117,10 @@ export const readCustoms = (id: string) => call<CustomsPreflight>(`/fulfillment/
 
 export const saveTracking = (id: string, body: { trackingNumber: string; carrier: string; carrierOther?: string }) =>
   call<Refusal>(`/fulfillment/shipments/${id}/tracking`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body) })
+
+/** "I use my own courier": no label is bought; the number is typed by hand. */
+export const toOwnCourier = (id: string) =>
+  call<Refusal>(`/fulfillment/shipments/${encodeURIComponent(id)}/service`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ carrierCode: 'MANUAL' }) })
 
 export const holdShipments = (ids: readonly string[], reason: string) =>
   call<{ held: number; skipped: number } & Refusal>('/fulfillment/shipments/bulk-hold', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ shipmentIds: ids, reason }) })

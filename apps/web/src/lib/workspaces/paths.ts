@@ -40,9 +40,20 @@ export function withoutNextInternals(href: string): string {
   return `${beforeHash.slice(0, queryAt)}${kept.length ? `?${kept.join('&')}` : ''}${hashAt < 0 ? '' : href.slice(hashAt)}`
 }
 
-/** Where sign-in goes: a same-site `next` path (never another site, never a backslash trick) without Next's internals, else Today. */
+/**
+ * An address inside our own app: it begins with one slash. Never another site: not `//`, not a backslash, and no sign that a browser
+ * leaves out while it reads (a tab or a line end: `/<tab>/example.com` opens example.com).
+ */
+export function isOwnPath(href: string | null | undefined): href is string {
+  return !!href && href.startsWith('/') && !href.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(href)
+}
+/** Where sign-in goes: the page that was asked for, without Next's internals, else Today. */
 export function afterSignInPath(next: string | null | undefined): string {
-  return next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? withoutNextInternals(next) : HOME
+  return isOwnPath(next) ? withoutNextInternals(next) : HOME
+}
+/** The sign-in page that comes back to `address` (path and query, as the browser shows it). */
+export function signInHref(address: string): string {
+  return `/login?next=${encodeURIComponent(withoutNextInternals(address))}`
 }
 
 export function browserWorkspaceId(): string | null {
@@ -58,7 +69,7 @@ export function leavesBusiness(href: string, here = browserWorkspaceId()): boole
 /** Preserve a section when switching, while leaving record IDs and account filters behind. */
 export function workspaceSwitchPath(path: string): string {
   const current = withoutWorkspace(path).split(/[?#]/)[0]
-  const sections = ['/channels/activity', '/channels/mapping', '/channels', '/settings/my-account', '/settings/history', '/settings/alerts', '/settings/company', '/settings/team', '/settings/terminology', '/settings/sharing', '/settings/profiles', '/fulfillment/stock', '/fulfillment/inbound', '/fulfillment/outbound', '/fulfillment/returns', '/fulfillment/replenishment/purchase-orders', '/fulfillment/replenishment/suppliers', '/fulfillment/replenishment', '/products', '/listings', '/orders', '/pricing', '/insights', '/marketing/reviews', '/bulk-operations']
+  const sections = ['/channels/activity', '/channels/mapping', '/channels', '/settings/my-account', '/settings/history', '/settings/alerts', '/settings/company', '/settings/team', '/settings/terminology', '/settings/sharing', '/settings/profiles', '/fulfillment/stock', '/fulfillment/inbound', '/fulfillment/outbound', '/fulfillment/returns', '/fulfillment/replenishment/purchase-orders', '/fulfillment/replenishment/suppliers', '/fulfillment/replenishment', '/messages', '/marketing/calendar', '/marketing/content', '/products', '/listings', '/orders', '/pricing', '/insights', '/marketing/reviews', '/bulk-operations']
   return sections.find(section => current === section || current.startsWith(`${section}/`)) ?? HOME
 }
 
@@ -70,7 +81,7 @@ export function workspaceSwitchPath(path: string): string {
  */
 export function profileEntryHref(profileId: string, next: string | null | undefined): string {
   const first = `/w/${profileId}`
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return first
+  if (!isOwnPath(next)) return first
   next = withoutNextInternals(next)
   const at = next.search(/[?#]/)
   const path = withoutWorkspace(at < 0 ? next : next.slice(0, at))

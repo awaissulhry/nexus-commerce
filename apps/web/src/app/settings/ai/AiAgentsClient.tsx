@@ -149,19 +149,19 @@ export default function AiAgentsClient() {
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider inline-flex items-center gap-1.5">
+        <h2 className="text-md font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5">
           <Bot className="w-4 h-4" />
           Autonomous agents
         </h2>
         <button
           type="button"
           onClick={() => void load()}
-          className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+          className="h-8 px-3 text-base border border-default rounded hover:bg-sunken inline-flex items-center gap-1.5"
         >
           <RefreshCw className="w-3 h-3" /> Refresh
         </button>
       </div>
-      <p className="text-sm text-slate-500 dark:text-slate-400 max-w-2xl">
+      <p className="text-sm text-tertiary max-w-2xl">
         Agents work on a schedule and queue proposals on the Approvals page
         — they never apply anything on their own. Toggle a schedule off,
         or run one now.
@@ -177,7 +177,7 @@ export default function AiAgentsClient() {
       )}
 
       {loading ? (
-        <div className="text-base text-slate-500 inline-flex items-center gap-2">
+        <div className="text-base text-tertiary inline-flex items-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" /> loading…
         </div>
       ) : (
@@ -185,15 +185,15 @@ export default function AiAgentsClient() {
           {agents.map((a) => (
             <div
               key={a.key}
-              className="border border-default dark:border-slate-700 rounded-md p-3 bg-white dark:bg-slate-900"
+              className="border border-default rounded-md p-3 bg-card"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-900 dark:text-slate-100">
+                  <div className="font-medium text-primary">
                     {a.name}
                   </div>
                   {a.schedule && (
-                    <div className="text-sm text-tertiary dark:text-slate-500 inline-flex items-center gap-1">
+                    <div className="text-sm text-tertiary inline-flex items-center gap-1">
                       <Clock className="w-3 h-3" /> {a.schedule}
                     </div>
                   )}
@@ -219,13 +219,13 @@ export default function AiAgentsClient() {
                 </button>
               </div>
 
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-1.5 text-sm text-tertiary">
                 {a.description}
               </p>
 
               <div className="mt-2 flex items-center gap-3 text-sm">
                 {a.lastRun ? (
-                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1 text-tertiary">
                     <StatusDot status={a.lastRun.status} ok={a.lastRun.ok} />
                     {a.lastRun.summary ?? a.lastRun.status} ·{' '}
                     {ago(a.lastRun.at)}
@@ -252,7 +252,7 @@ export default function AiAgentsClient() {
                   type="button"
                   disabled={busy === a.key}
                   onClick={() => void runNow(a.key)}
-                  className="h-8 px-3 text-base rounded border border-default dark:border-slate-700 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                  className="h-8 px-3 text-base rounded border border-default inline-flex items-center gap-1.5 hover:bg-sunken disabled:opacity-50"
                 >
                   {busy === a.key ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -268,15 +268,15 @@ export default function AiAgentsClient() {
       )}
 
       {/* Recent activity feed */}
-      <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider inline-flex items-center gap-1.5 pt-2">
+      <h3 className="text-sm font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5 pt-2">
         <Activity className="w-3.5 h-3.5" /> Recent activity
       </h3>
       {runs.length === 0 ? (
         <div className="text-sm text-tertiary">No agent runs yet.</div>
       ) : (
-        <div className="border border-default dark:border-slate-700 rounded-md overflow-hidden">
+        <div className="border border-default rounded-md overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400">
+            <thead className="bg-sunken text-tertiary">
               <tr>
                 <th className="text-left font-medium px-3 py-1.5">Agent</th>
                 <th className="text-left font-medium px-3 py-1.5">Trigger</th>
@@ -289,19 +289,19 @@ export default function AiAgentsClient() {
               {runs.map((r) => (
                 <tr
                   key={r.id}
-                  className="border-t border-subtle dark:border-slate-800"
+                  className="border-t border-subtle"
                 >
-                  <td className="px-3 py-1.5 font-mono text-slate-700 dark:text-slate-300">
+                  <td className="px-3 py-1.5 font-mono text-secondary">
                     {r.agentKey}
                   </td>
-                  <td className="px-3 py-1.5 text-slate-500">{r.trigger}</td>
+                  <td className="px-3 py-1.5 text-tertiary">{r.trigger}</td>
                   <td className="px-3 py-1.5">
-                    <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1 text-secondary">
                       <StatusDot status={r.status} ok={r.ok} />
                       {r.status}
                     </span>
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums text-slate-500">
+                  <td className="px-3 py-1.5 text-right tabular-nums text-tertiary">
                     ${Number(r.costUSD ?? 0).toFixed(4)}
                   </td>
                   <td className="px-3 py-1.5 text-right text-tertiary">

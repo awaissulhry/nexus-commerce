@@ -48,16 +48,33 @@ export function cellOf(audit: Pick<AuditLog, 'entityType' | 'action' | 'after' |
 const isPriceOf = (after: unknown, field: string) => !!after && typeof after === 'object' && field in after
 /** The cost a cell change wrote; null = it was emptied. */
 const costOf = (after: unknown): number | null => { const v = (after as { value?: unknown } | null)?.value; return v === null || v === undefined || v === '' ? null : Number(v) }
-/** For each cell change: a newer change of the same cell, and the value before (kept with the change, or the change before it). */
-export async function cellFacts(ids: readonly string[]): Promise<Map<string, { newer: boolean; known: boolean; before: unknown }>> {
+export interface CellFact {
+  /** The same cell got a newer value. */
+  newer: boolean
+  known: boolean
+  before: unknown
+  /** Another size of the product got a value for the same field and place after this. On eBay both can be one stored value. */
+  sizeAfter: boolean
+}
+/**
+ * For each cell change: a newer change of the same cell, and the value before (kept with the change, or the change before it).
+ *
+ * Two shop accounts of one channel are two cells. A save for more places at once notes no account: it can be this one, so after
+ * the change it counts as newer, and before it the value is not known. A guess would put the text of another shop into this one.
+ */
+export async function cellFacts(ids: readonly string[]): Promise<Map<string, CellFact>> {
   if (ids.length === 0) return new Map()
-  const sameCell = Prisma.sql`x."entityType" = 'Product' AND x.action = 'update' AND x."entityId" = a."entityId" AND x.after->>'field' = a.after->>'field' AND x.metadata->>'layer' IS NOT DISTINCT FROM a.metadata->>'layer'
-    AND x.metadata->>'channel' IS NOT DISTINCT FROM a.metadata->>'channel' AND x.metadata->>'marketplace' IS NOT DISTINCT FROM a.metadata->>'marketplace' AND COALESCE(x.metadata->>'aliasKey', '') = COALESCE(a.metadata->>'aliasKey', '') AND x.metadata->>'language' IS NOT DISTINCT FROM a.metadata->>'language'`
-  const rows = await prisma.$queryRaw<Array<{ id: string; newer: boolean; own: boolean; before: unknown; prior: unknown; hasPrior: boolean }>>(Prisma.sql`
-    SELECT a.id, EXISTS (SELECT 1 FROM "AuditLog" x WHERE ${sameCell} AND x."createdAt" > a."createdAt") AS newer, COALESCE(a.before ? 'value', false) AS own, a.before->'value' AS before, p.value AS prior, p.id IS NOT NULL AS "hasPrior"
-    FROM "AuditLog" a LEFT JOIN LATERAL (SELECT x.id, x.after->'value' AS value FROM "AuditLog" x WHERE ${sameCell} AND x."createdAt" < a."createdAt" ORDER BY x."createdAt" DESC LIMIT 1) p ON true
+  const samePlace = Prisma.sql`x."entityType" = 'Product' AND x.action = 'update' AND x.after->>'field' = a.after->>'field' AND x.metadata->>'layer' IS NOT DISTINCT FROM a.metadata->>'layer'
+    AND x.metadata->>'channel' IS NOT DISTINCT FROM a.metadata->>'channel' AND x.metadata->>'marketplace' IS NOT DISTINCT FROM a.metadata->>'marketplace' AND COALESCE(x.metadata->>'aliasKey', '') = COALESCE(a.metadata->>'aliasKey', '') AND x.metadata->>'language' IS NOT DISTINCT FROM a.metadata->>'language'
+    AND (x.metadata->>'accountId' IS NULL OR a.metadata->>'accountId' IS NULL OR x.metadata->>'accountId' = a.metadata->>'accountId')`
+  const sameCell = Prisma.sql`x."entityId" = a."entityId" AND ${samePlace}`
+  const rows = await prisma.$queryRaw<Array<{ id: string; newer: boolean; own: boolean; before: unknown; prior: unknown; hasPrior: boolean; sizeAfter: boolean }>>(Prisma.sql`
+    SELECT a.id, EXISTS (SELECT 1 FROM "AuditLog" x WHERE ${sameCell} AND x."createdAt" > a."createdAt") AS newer, COALESCE(a.before ? 'value', false) AS own, a.before->'value' AS before, p.value AS prior, COALESCE(p.sure, false) AS "hasPrior",
+      a.metadata->>'layer' = 'channel' AND EXISTS (SELECT 1 FROM "Product" me JOIN "Product" size ON COALESCE(size."parentId", size.id) = COALESCE(me."parentId", me.id) AND size.id <> me.id
+        JOIN "AuditLog" x ON x."entityId" = size.id WHERE me.id = a."entityId" AND ${samePlace} AND x."createdAt" > a."createdAt") AS "sizeAfter"
+    FROM "AuditLog" a LEFT JOIN LATERAL (SELECT x.id, x.after->'value' AS value, x.metadata->>'accountId' IS NOT DISTINCT FROM a.metadata->>'accountId' AS sure FROM "AuditLog" x WHERE ${sameCell} AND x."createdAt" < a."createdAt" ORDER BY x."createdAt" DESC LIMIT 1) p ON true
     WHERE a.id = ANY(${[...ids]}::text[])`)
-  return new Map(rows.map((r) => [r.id, { newer: r.newer, known: r.own || r.hasPrior, before: r.own ? r.before : r.prior }]))
+  return new Map(rows.map((r) => [r.id, { newer: r.newer, known: r.own || r.hasPrior, before: r.own ? r.before : r.prior, sizeAfter: !!r.sizeAfter }]))
 }
 
 /** The state of each row of a page, by its id in the list (`price:…`, `stock:…`, `audit:…`). */
@@ -94,7 +111,7 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
       : p.source === 'PROMO_START' || p.source === 'PROMO_END' || p.actor?.startsWith('sale:') ? no('End the sale in Pricing') : !viewer.can(F.pricingEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true })
   }
   for (const m of moves) {
-    put(`stock:${m.id}`, m.location?.type === 'AMAZON_FBA' ? no('Amazon counts this stock') : m.referenceType === 'Undo' ? no('This is an Undo') : !(HAND_REASONS as readonly string[]).includes(m.reason) ? no(STOCK_WHY[m.reason] ?? 'Nexus made it by itself')
+    put(`stock:${m.id}`, m.location?.type === 'AMAZON_FBA' ? no('Amazon counts this stock') : m.referenceType === 'Undo' ? no('This is an Undo') : m.change === 0 ? no('No piece moved') : !(HAND_REASONS as readonly string[]).includes(m.reason) ? no(STOCK_WHY[m.reason] ?? 'Nexus made it by itself')
       : !viewer.can(F.inventoryAdjust) ? no(NO_RIGHT) : { can: true, words: null, asks: true })
   }
   const gone = new Set(deleted.map((d) => d.id))
@@ -118,6 +135,8 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
     else if (a.entityType === 'Product' && a.action === 'cost') state = no('Change it in Purchase orders')
     else if (cell?.field === 'costPrice' && !viewer.can(F.pricingCostsEdit)) state = no(NO_RIGHT)
     else if (cell?.field === 'costPrice' && (costNow.get(a.entityId) ?? null) !== costOf(a.after)) state = no('Another cost is set now')
+    // Its log names one place only, so an Undo would put back a part of it.
+    else if (cell?.layer === 'channel' && !cell.accountId) state = no('It was saved for more places at once')
     else if (cell) state = fact?.newer ? no('A newer value is set') : !fact?.known ? no('The value before was not kept') : !viewer.can(F.productsEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true }
     else if (listEditsOf(a)) state = !viewer.can(F.pimManage) ? no(NO_RIGHT) : { can: true, words: null }
     else if (a.entityType === 'Order' || a.entityType === 'Shipment' || a.entityType === 'Refund' || a.entityType === 'Return') state = no('Change it in the order')

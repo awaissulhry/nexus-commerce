@@ -64,6 +64,17 @@ export function sendingBannerView(s: SendingState, timeZone?: string): SendingBa
       runHeld: s.runHeld ?? 'Sending is paused. Resume first, then run.',
     }
   }
+  const off = s.switchedOff
+  if (off && (off.amazon || off.email)) {
+    const both = off.amazon && off.email
+    return {
+      state: 'on',
+      tone: 'warning',
+      title: both ? 'Sending is switched off on this server — nobody is asked' : off.amazon ? 'Amazon’s request is switched off on this server — only our own emails go out' : 'Our emails are switched off on this server — only Amazon’s requests go out',
+      detail: `${due > 0 ? `${plural(due, 'request is', 'requests are')} due now. ` : ''}A due request that cannot go out is marked “not asked” by the hourly sender. Pause sending to keep them.`,
+      runHeld: s.runHeld,
+    }
+  }
   const title = s.nextRunAt ? `Sending is on — next run ${clockWords(s.nextRunAt, timeZone)}` : 'Sending is on'
   const last = s.lastRun?.at
     ? `Last run ${dateTimeWords(s.lastRun.at, timeZone)} by ${s.lastRun.by} — ${s.lastRun.words}.`

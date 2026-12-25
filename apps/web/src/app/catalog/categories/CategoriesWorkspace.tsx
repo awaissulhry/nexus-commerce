@@ -88,7 +88,7 @@ export function CategoriesWorkspace({ initialView, initialChannel, initialMarket
     <Tabs overflow="scroll" idBase={id} ariaLabel="Category workspace" tabs={tabs} active={view} onChange={selectView} />
     <div {...tabPanelProps(id, view)} className={styles.content}>
       {notice && <Banner tone="success" onDismiss={() => setNotice(null)}>{notice}</Banner>}
-      {(error || resultError) && <Banner tone="danger" title="Could not complete the request" action={<Button size="sm" onClick={() => { setError(null); changed() }}>Retry</Button>}>{error ?? resultError}</Banner>}
+      {(error || resultError) && <Banner tone="danger" title="Could not complete the request" action={<Button size="sm" onClick={() => { setError(null); changed() }}>Try again</Button>}>{error ?? resultError}</Banner>}
       {view === 'categories' && <>
         <div className={styles.toolbar}>
           <div className={styles.search}><Input fieldClassName={styles.searchField} size="sm" aria-label="Search internal categories" placeholder="Search category names, paths, or codes" leadingIcon={<Search size={14} aria-hidden />} value={query} onChange={event => { setQuery(event.target.value); setPage(1) }} /></div>
@@ -161,7 +161,7 @@ function HistoryDialog({ source, onClose }: { source: Source; onClose: () => voi
   const [retry, setRetry] = useState(0)
   const result = useResource<{ runs: ImportRun[] }>(`taxonomies/${encodeURIComponent(source.sourceId!)}/history`, retry)
   return <Modal open title="Taxonomy history" subtitle={`${source.label} · ${source.market} · latest 25 imports`} size="lg" onClose={onClose} footer={<Button size="sm" onClick={onClose}>Close</Button>}>
-    {result.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Retry</Button>}>{result.error}</Banner> : result.loading ? <ProgressBar indeterminate ariaLabel="Loading import history" /> : <DataGrid ariaLabel="Taxonomy import history" rows={result.data?.runs ?? []} rowKey={row => row.id} columns={[
+    {result.error ? <Banner tone="danger" action={<Button size="sm" onClick={() => setRetry(v => v + 1)}>Try again</Button>}>{result.error}</Banner> : result.loading ? <ProgressBar indeterminate ariaLabel="Loading import history" /> : <DataGrid ariaLabel="Taxonomy import history" rows={result.data?.runs ?? []} rowKey={row => row.id} columns={[
       { key: 'date', label: 'Started', render: row => dateLabel(row.createdAt) }, { key: 'status', label: 'Result', render: row => row.status === 'SUCCEEDED' ? 'Imported' : row.status === 'IMPORTING' ? 'Import started' : 'Failed' },
       { key: 'nodes', label: 'Categories', numeric: true, render: row => num(row.nodeCount) }, { key: 'changes', label: 'Changes', render: row => row.error ?? `${row.addedCount} added · ${row.changedCount} changed · ${row.removedCount} removed` },
     ]} emptyState={<EmptyState title="No completed imports yet" description="The first import will appear here once its download has been validated." />} />}

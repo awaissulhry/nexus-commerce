@@ -6,11 +6,11 @@ import type { Cents, Plan, PlanBlock, Rate, SizeRow } from './types'
 
 /** Another place than the warehouse, as it stands on the order (the old form's fields). */
 export interface OtherPlace { company?: string; contactName?: string; addressLines?: string[]; postalCode?: string; city?: string; country?: string; phone?: string; instructions?: string }
-export interface OrderBlock extends Omit<PlanBlock, 'shipToAddress'> { place: OtherPlace | null; again?: boolean; /** The address the window opened with: only then is an empty field a choice ("no mail"). */ emailWas?: string | null }
+export interface OrderBlock extends Omit<PlanBlock, 'shipToAddress'> { place: OtherPlace | null; again?: boolean; /** The day the draft had when the window opened: an old one may stay on a draft. */ dateWas?: string | null; /** The address the window opened with: only then is an empty field a choice ("no mail"). */ emailWas?: string | null }
 export type OrderSource = 'SUGGESTIONS' | 'SUPPLIER' | 'REPEAT' | 'HAND'
 
 const placeIn = (v: unknown): OtherPlace | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as OtherPlace) : null)
-export const blockOf = ({ shipToAddress, ...b }: PlanBlock): OrderBlock => ({ ...b, place: placeIn(shipToAddress), emailWas: b.emailTo })
+export const blockOf = ({ shipToAddress, ...b }: PlanBlock): OrderBlock => ({ ...b, place: placeIn(shipToAddress), emailWas: b.emailTo, dateWas: b.date })
 
 export const blockTotal = (b: OrderBlock): Cents => {
   const table = totalOf(b.rows)
@@ -53,11 +53,13 @@ export function whyNot(blocks: readonly OrderBlock[], action: 'send' | 'draft', 
   // The server makes no new order for them, not even a draft.
   const paused = blocks.find((b) => !b.supplier.active && !b.order)
   if (paused) return `${paused.supplier.name} is paused: set them to Active in Suppliers first`
-  if (action === 'draft') return null
+  // The server saves no new day that is over; a draft that waited too long keeps its old one until it is sent.
+  const over = blocks.find((b) => dayIsOver(b.date, now) && (action === 'send' || !b.order || b.date?.slice(0, 10) !== b.dateWas?.slice(0, 10)))
+  const overWords = over ? (blocks.length === 1 ? dayIsOver(over.date, now) : `${over.supplier.name}: ${dayIsOver(over.date, now)}`) : null
+  if (action === 'draft') return overWords
   const date = blocks.find((b) => !b.date)
   if (date) return blocks.length === 1 ? 'Set the day first' : `Set the day for ${date.supplier.name} first`
-  const over = blocks.find((b) => dayIsOver(b.date, now))
-  if (over) return blocks.length === 1 ? dayIsOver(over.date, now) : `${over.supplier.name}: ${dayIsOver(over.date, now)}`
+  if (overWords) return overWords
   return blocks.map((b) => noPriceWords(b.rows) ?? looseWords(b)).find(Boolean) ?? null
 }
 const looseWords = (b: OrderBlock) => { const l = b.loose.find((x) => x.noPrice); return l ? (b.order ? `${l.sku} has no price yet. Open the order and type it` : `Type the price of ${l.sku} first, or take it out`) : null }

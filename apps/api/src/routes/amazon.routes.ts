@@ -10,6 +10,7 @@ import { amazonOrdersService } from '../services/amazon-orders.service.js'
 import { amazonInventoryService } from '../services/amazon-inventory.service.js'
 import { amazonSpApiClient } from '../clients/amazon-sp-api.client.js'
 import prisma from '../db.js'
+import { whatStays } from '../services/products/stays-under-deleted.js'
 import { assertCanDeleteRelationshipProduct, relationshipProduct, relationshipTransaction, unlinkProducts } from '../services/pim/product-relationship.service.js'
 import {
   detectVariationGroups,
@@ -958,7 +959,7 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
         await relationshipTransaction(async tx => {
           await relationshipProduct(tx, masterId)
           const children = await tx.product.findMany({ where: { parentId: masterId }, select: { id: true } })
-          await assertCanDeleteRelationshipProduct(tx, [masterId, ...children.map(child => child.id)])
+          await assertCanDeleteRelationshipProduct(tx, [masterId, ...children.map(child => child.id)], [masterId])
           await tx.product.updateMany({ where: { parentId: masterId }, data: { parentId: null, version: { increment: 1 } } })
           await tx.product.delete({ where: { id: masterId } })
           await productReadCacheService.refreshInTransaction(tx, [masterId, ...children.map(child => child.id)])
@@ -1047,6 +1048,10 @@ const amazonRoutes: FastifyPluginAsync = async (fastify) => {
           }
 
           if (!confirmedAbsent) continue
+
+          // The rule of every delete for good: pieces, cost layers, transfers and recalls keep their product.
+          const held = (await whatStays([local.id])).get(local.id)
+          if (held) { skippedReasons.push({ sku, reason: held.reason }); continue }
 
           // 3. Unlink any children that pointed to this product, then delete.
           // ChannelListing cleanup is best-effort: if the table doesn't

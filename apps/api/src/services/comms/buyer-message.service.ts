@@ -30,6 +30,7 @@ import type { LintIssue } from './message-lint.js'
 import { AMAZON_QUESTION_KIND, amazonKindFor, amazonMessagingMode, ebayMessagingMode, sendAmazonMessage, sendEbayMemberMessage } from './marketplace-messaging.service.js'
 import { amazonMarketplaceIdFor } from '../reviews/amazon-solicitations.service.js'
 import { checkMessage } from '@nexus/shared/message-check'
+import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import { languageOfPlace, MESSAGE_LANGUAGES, type MessageLanguage } from '@nexus/shared/message-language'
 import { firstNameOf } from '../messages/automation/rule-text.js'
 import { ensureThreadForOrder, recount } from '../messages/thread-store.js'
@@ -178,13 +179,15 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
     if (suppressed.suppressed) return { ok: false, error: `${which}: the buyer has opted out of e-mails (${suppressed.source ?? 'opt-out'}). Nothing was queued.` }
   }
   const language = request.language ?? languageFor(order.marketplace, shipToCountryOf(order))
-  const templated = request.template ? MESSAGE_TEMPLATES[request.template][language].replace('{orderNumber}', order.channelOrderId).replace('{brand}', identity.brandName).replace('{this}', THIS[language][route === 'EMAIL' ? 0 : 1]) : ''
+  // Only a ready text names the order.
+  const number = request.template ? await readNumberForBuyer(order) : order.channelOrderId
+  const templated = request.template ? MESSAGE_TEMPLATES[request.template][language].replace('{orderNumber}', () => number).replace('{brand}', identity.brandName).replace('{this}', THIS[language][route === 'EMAIL' ? 0 : 1]) : ''
   const body = [templated, request.message?.trim() ?? ''].filter(Boolean).join('\n\n')
   const subject = SUBJECT[language](identity.brandName)
   // One check for every route (what the channel forbids is refused, the rest is a warning). The order's number and the
   // template's own words are fine by it (buyer-message.vitest.test.ts).
   // Only Amazon's question kind needs a question; its other kinds follow the rules of an answer.
-  const issues = checkMessage({ text: body, route: amazon && amazon.kind !== AMAZON_QUESTION_KIND ? 'AMAZON_MAIL' : route, language })
+  const issues = checkMessage({ text: body, route: amazon && amazon.kind !== AMAZON_QUESTION_KIND ? 'AMAZON_MAIL' : route, language, keep: [number, order.channelOrderId] })
   const blocked = issues.filter((issue) => issue.level === 'block')
   if (blocked.length) return { ok: false, error: `${which}: this cannot go to the buyer. ${blocked.map((issue) => `${issue.words}${issue.match ? ` ("${issue.match}")` : ''}`).join(' ')} Nothing was queued.` }
   const lint: LintIssue[] = issues.map((issue) => ({ severity: 'warn', message: issue.words, ...(issue.match ? { match: issue.match } : {}) }))

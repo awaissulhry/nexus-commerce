@@ -14,6 +14,7 @@
  *   labelCard        the Label card's words from the bulk-rates read of this one parcel
  *   customsCard      the Customs card's words from GET …/customs-preflight (international parcels only)
  */
+import type { OrderPayment } from '@nexus/shared/orders'
 import { amountError, typedAmount } from '@/lib/typed-money'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
@@ -57,6 +58,8 @@ export interface PackShipment {
   /** The parcel waits (the buyer was asked, or somebody holds the order): it may be packed, but it gets no label. */
   /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
   wait?: StandsStill
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
 }
 
 /** The part of GET /fulfillment/outbound/orders/:id the header reads. */

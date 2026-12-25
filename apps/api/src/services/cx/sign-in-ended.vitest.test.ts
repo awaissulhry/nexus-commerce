@@ -63,6 +63,36 @@ describe('🔴 a shop\'s sign-in ended', () => {
     expect(h.mails[0].subject).toBe('eBay sign-in ended: Test shop-1')
   })
 
+  it('🔴 13-19 — the mail service says no for a moment: the next sweep mails those people again, once, and nobody else', async () => {
+    await account('shop-1', 'EBAY')
+    h.mail = { ok: false, provider: 'resend', dryRun: false, error: 'try later' }
+    await goTo('shop-1', 'needs_reauth')
+    expect(h.mails.map((m) => m.to).sort()).toEqual(['p-admin@example.com', 'p-owner@example.com'])
+    await scoped(() => sweepSignInNotices())
+    expect(h.mails).toHaveLength(4)
+    h.mails = []; h.mail = { ok: true, provider: 'resend', dryRun: false }
+    // Read in between: the mail is still open.
+    await scoped(() => prisma.notification.updateMany({ data: { readAt: new Date() } }))
+    for (let i = 0; i < 3; i++) await scoped(() => sweepSignInNotices())
+    expect(h.mails.map((m) => m.to).sort()).toEqual(['p-admin@example.com', 'p-owner@example.com'])
+    expect((await bell())[0].meta).not.toHaveProperty('openMails')
+  })
+  it('it is not tried for ever, and not after the sign-in works again', async () => {
+    await account('shop-1', 'EBAY')
+    h.mail = { ok: false, provider: 'resend', dryRun: false, error: 'try later' }
+    await goTo('shop-1', 'needs_reauth')
+    const [notice] = await bell()
+    await scoped(() => prisma.notification.update({ where: { id: notice.id }, data: { meta: { ...(notice.meta as object), openMails: { ...(notice.meta as any).openMails, tries: 96 } } } }))
+    h.mails = []
+    await scoped(() => sweepSignInNotices())
+    expect(h.mails).toEqual([])
+    await scoped(() => prisma.notification.update({ where: { id: notice.id }, data: { meta: notice.meta as object } }))
+    await goTo('shop-1', 'connected')
+    h.mails = []
+    await scoped(() => sweepSignInNotices())
+    expect(h.mails).toEqual([])
+  })
+
   it('once per ending: the 15-minute checks add nothing, also after the row was read', async () => {
     await account('shop-1', 'EBAY')
     await goTo('shop-1', 'needs_reauth')

@@ -36,6 +36,7 @@ describe('the way out', () => {
     ['we ship, not left yet', 'AMAZON', input(), null],
     ['Amazon does not know our sending address', 'AMAZON_MAIL', input({ source: { kind: 'AMAZON_MAIL', address: 'a@in.example.test', sendingAddress: null } }), 'NOT_CONNECTED'],
     ['the buyer is erased', 'AMAZON_MAIL', input({ thread: thread({ purgedAt: NOW }) }), 'PURGED'],
+    ['the name is erased, Amazon’s masked address is still there', 'AMAZON_MAIL', input({ thread: thread({ purgedAt: NOW, replyTo: 'p@marketplace.example.test' }), source: { sendingAddress: 'us@example.test', address: null, kind: 'AMAZON_MAIL' } }), null],
     ['the eBay sign-in ended', 'EBAY', input({ thread: thread({ channel: 'EBAY', externalThreadId: 'c' }), connection: { grantedScopes: ['https://api.ebay.com/oauth/api_scope/commerce.message'], authStatus: 'needs_reauth' } }), 'NOT_CONNECTED'],
     ['eBay gave no message right', 'EBAY', input({ thread: thread({ channel: 'EBAY', externalThreadId: 'c' }), connection: { grantedScopes: [], authStatus: 'connected' } }), 'NOT_CONNECTED'],
     ['no eBay item and no conversation', 'EBAY', input({ thread: thread({ channel: 'EBAY', replyTo: 'test_rider' }), connection: { grantedScopes: ['https://api.ebay.com/oauth/api_scope/commerce.message'], authStatus: 'connected' } }), 'NO_ADDRESS'],

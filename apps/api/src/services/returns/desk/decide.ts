@@ -16,7 +16,7 @@ import { MONEY_JOB, statusAfterGoods } from '../return-facts.js'
 import { addStep, canTell, doneByHand, startStep, takeBack, UNDO_MS, type StepPayload, type StepRow } from './channel-steps.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
 import { returnAddressFor } from './address.js'
-import { noteState, noteText, type NoteFacts } from './note.js'
+import { noteState, noteText, type NoteFacts, numberInNote } from './note.js'
 import { refusalIn } from './refusals.js'
 import { payPage } from './pay.js'
 import { cash } from './steps.js'
@@ -80,11 +80,11 @@ export async function approveQuestion(id: string, viewer: Viewer, context?: Desk
 const audit = (tx: Prisma.TransactionClient, who: ReturnWho, returnId: string, action: string, after: Record<string, unknown>, before: Record<string, unknown> = {}) => tx.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: returnId, action, before: before as Prisma.InputJsonValue, after: after as Prisma.InputJsonValue } })
 const lock = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
 
-/** The note that goes with a decision, or null when none can go. */
-export async function noteFor(desk: Desk, context: DeskContext, kind: ReturnTextKind, asked: Pick<NoteFacts, 'reason' | 'size' | 'pays' | 'leaves'>, label: boolean): Promise<StepPayload['note']> {
+/** The note that goes with a decision, or null when none can go. `posted`: the goods left the buyer already, so nobody is asked to send them. */
+export async function noteFor(desk: Desk, context: DeskContext, kind: ReturnTextKind, { posted, ...asked }: Pick<NoteFacts, 'reason' | 'size' | 'pays' | 'leaves'> & { posted?: boolean }, label: boolean): Promise<StepPayload['note']> {
   const state = await noteState(desk)
   if (state.mode !== 'SEND') return null
-  const facts: NoteFacts = { ...asked, ...(asked.reason ? { reason: refusalIn(asked.reason, state.language) } : {}), to: await returnAddressFor(desk.country ?? '') }
+  const facts: NoteFacts = { order: await numberInNote(desk), ...asked, ...(asked.reason ? { reason: refusalIn(asked.reason, state.language) } : {}), ...(posted ? { pays: null } : { to: await returnAddressFor(desk.country ?? '') }) }
   const text = noteText(kind, state.language, context.book, desk, facts)
   // eBay refuses links to other sites; its label stands on eBay.
   return { text, language: state.language, ...(label && desk.row.channel !== 'EBAY' ? { withLabel: noteText(kind, state.language, context.book, desk, { ...facts, labelUrl: '{label}' }) } : {}) }

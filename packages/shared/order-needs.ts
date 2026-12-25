@@ -73,6 +73,8 @@ export interface NeedFacts {
   buyer: string
   ships: 'US' | 'AMAZON'
   status: string
+  /** NOT_PAID: the channel says that the money has not come (api services/orders/unpaid.ts); ON_DELIVERY: it is paid at the door. */
+  payment?: 'NOT_PAID' | 'ON_DELIVERY' | null
   shipBy: Date | null
   /** Every parcel has left, or the order is over: nothing waits. */
   left: boolean
@@ -133,7 +135,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     return out
   }
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }
-  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change ? [] : [{ id: 'label', label: 'Print label' }]
+  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change || f.payment === 'NOT_PAID' ? [] : [{ id: 'label', label: 'Print label' }]
   const lastDay = (until: Date) => until.getTime() - now.getTime() <= LAST_DAY_MS
   const ago = (since: Date | null) => (since ? `Asked ${durationWords(now.getTime() - since.getTime())} ago. ` : '')
 
@@ -257,7 +259,7 @@ export const ORDER_STATE_WORDS: Record<OrderState, { words: string; tone: Tone }
   WAITS_ADDRESS: { words: 'Waiting for address', tone: 'warning' }, ON_HOLD: { words: 'On hold', tone: 'warning' }, CANCEL_ASKED: { words: 'Cancel asked', tone: 'warning' }, LABEL_READY: { words: 'Label printed', tone: 'info' }, PART_LEFT: { words: 'Part shipped', tone: 'info' },
   SHIPPED: { words: 'Shipped', tone: 'info' }, DELIVERED: { words: 'Delivered', tone: 'success' }, RETURNED: { words: 'Returned', tone: 'neutral' }, PAID_BACK: { words: 'Paid back', tone: 'neutral' }, CANCELLED: { words: 'Cancelled', tone: 'neutral' },
 }
-export function orderStateOf(f: Pick<NeedFacts, 'status' | 'ships' | 'left' | 'cancel' | 'change' | 'block' | 'wait' | 'putAsideUntil' | 'hold' | 'hasLabel' | 'stock'>): OrderState {
+export function orderStateOf(f: Pick<NeedFacts, 'status' | 'payment' | 'ships' | 'left' | 'cancel' | 'change' | 'block' | 'wait' | 'putAsideUntil' | 'hold' | 'hasLabel' | 'stock'>): OrderState {
   switch (f.status) {
     case 'CANCELLED': return 'CANCELLED'
     case 'REFUNDED': return 'PAID_BACK'
@@ -269,12 +271,13 @@ export function orderStateOf(f: Pick<NeedFacts, 'status' | 'ships' | 'left' | 'c
   if (f.left) return 'SHIPPED'
   if (f.status === 'PARTIALLY_SHIPPED' && !f.hold) return 'PART_LEFT'
   // Amazon ships it: what happens in its warehouse nobody tells us.
-  if (f.ships === 'AMAZON') return 'PENDING'
+  if (f.ships === 'AMAZON') return f.payment === 'NOT_PAID' ? 'NOT_PAID' : 'PENDING'
   if (f.cancel) return 'CANCEL_ASKED'
   if (f.block || f.change) return 'ON_HOLD'
   if (f.wait) return f.wait.kind === 'SIZE_CHECK' ? 'WAITS_SIZE' : f.wait.kind === 'ADDRESS_CHECK' ? 'WAITS_ADDRESS' : 'ON_HOLD'
   if (f.hold) return f.hold.kind === 'STOCK' ? 'NO_STOCK' : 'ON_HOLD'
   if (f.putAsideUntil || f.status === 'ON_HOLD') return 'ON_HOLD'
   if (f.hasLabel) return 'LABEL_READY'
+  if (f.payment === 'NOT_PAID') return 'NOT_PAID'
   return f.stock?.short.length ? 'NO_STOCK' : 'TO_SHIP'
 }

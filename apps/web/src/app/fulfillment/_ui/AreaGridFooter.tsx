@@ -14,6 +14,7 @@
  */
 import { useNarrow } from '@/design-system/components'
 import { GridSheetFooter, type KeyHint } from '@/design-system/grid'
+import { withLetters } from '@/lib/list-letters'
 import { usePageKeys } from '@/lib/page-keys'
 import { NOT_READ } from '../_lib/readErrorWords'
 
@@ -51,7 +52,7 @@ export function AreaGridFooter({ offset, pageSize, total, onPage, onPageSize, hi
   return (
     <GridSheetFooter
       count={rangeWords(offset, pageSize, total)}
-      hints={hints}
+      hints={hints && withLetters(hints)}
       touch={narrow}
       pager={{
         page: Math.floor(offset / pageSize) + 1,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BELL_READ_PATH, bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, entryTime, nothingNewWords, quietHoursUntil, readFailedWords,
   rowsForChip, snoozeBody, snoozeWords, snoozedToastWords, snoozesByProduct, splitSupplyBody,
-  supplyEntryOf, bellUnreadCount, isOpenChannelAlert, untilWords, type BellAlertSettings, type NotificationRow,
+  supplyEntryOf, bellUnreadCount, isOpenChannelAlert, untilWords, waitsForYou, type BellAlertSettings, type NotificationRow,
 } from './supplyBellModel'
 
 const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi)
@@ -90,6 +90,13 @@ describe('chips and the bell count', () => {
     ]
     expect(bellUnreadCount([...rows, ...others])).toBe(1)
     expect([ended, ...others].filter(isOpenChannelAlert).map((r) => r.id)).toEqual(['c'])
+  })
+
+  it('🔴 a question that waits for a yes or no counts and stands in the first view, read or not; an answered or an old one does not', () => {
+    const hours = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString()
+    const read = row({ id: 'q', type: 'right.asked', createdAt: hours(1), readAt: hours(0) })
+    expect(bellUnreadCount([read])).toBe(1)
+    expect([read, row({ id: 'done', type: 'right.asked.done', createdAt: hours(1) }), row({ id: 'old', type: 'right.asked', createdAt: hours(8 * 24) })].filter(waitsForYou).map((r) => r.id)).toEqual(['q'])
   })
 
   it('chip numbers: Unread is the API count (never less than the unread rows read)', () => {

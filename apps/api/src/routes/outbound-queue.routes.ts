@@ -31,7 +31,7 @@ const HELD_RETRY_REFUSAL = 'This price is kept in Nexus while the listing is pau
 const CHANNELS = new Set<string>(Object.values(SyncChannel))
 
 /** A row whose value was changed again later: sending it would put the old value back over the new one. */
-const NEWER_RETRY_REFUSAL = 'A newer change of the same thing is already in this list. Send that one again: this one holds the old value.'
+const NEWER_RETRY_REFUSAL = 'There is a newer change of the same thing. This one holds the old value, so it does not go. Did the newer one not arrive? Send that one again, or save the value once more.'
 
 export default async function outboundQueueRoutes(fastify: FastifyInstance) {
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { Button } from '@/design-system/primitives'
 import { useState, useTransition } from 'react'
 import { useRouter } from '@/lib/workspaces/navigation'
 import {
@@ -118,18 +119,16 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
     <div className="space-y-4">
       {/* Toolbar */}
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => { setEditingSegment(null); setDrawerOpen(true) }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-violet-600 hover:bg-violet-700 text-white"
+        <Button
+          onClick={() => { setEditingSegment(null); setDrawerOpen(true) }} size="sm" variant="primary"
         >
           <Plus className="h-4 w-4" />
           New segment
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => startTransition(() => router.refresh())}
-          className="p-1.5 rounded text-tertiary hover:text-slate-700 dark:hover:text-slate-200"
+          className="p-1.5 rounded text-tertiary hover:text-primary"
         >
           <RefreshCw className="h-3.5 w-3.5" />
         </button>
@@ -137,9 +136,9 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
 
       {/* Segment cards */}
       {segments.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-md px-6 py-10 text-center">
-          <Users className="h-8 w-8 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
-          <p className="text-sm text-slate-500">No segments yet.</p>
+        <div className="bg-card border border-default rounded-md px-6 py-10 text-center">
+          <Users className="h-8 w-8 text-tertiary dark:text-slate-700 mx-auto mb-3" />
+          <p className="text-sm text-tertiary">No segments yet.</p>
           <p className="text-xs text-tertiary mt-1">
             Click <strong>New segment</strong> to define your first customer cohort.
           </p>
@@ -149,23 +148,21 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
           {segments.map((seg) => (
             <div
               key={seg.id}
-              className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-md p-4"
+              className="bg-card border border-default rounded-md p-4"
             >
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{seg.name}</h3>
+                  <h3 className="text-sm font-semibold text-primary">{seg.name}</h3>
                   {seg.description && (
-                    <p className="text-xs text-slate-500 mt-0.5">{seg.description}</p>
+                    <p className="text-xs text-tertiary mt-0.5">{seg.description}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => { setEditingSegment(seg); setDrawerOpen(true) }}
-                    className="px-2 py-1 text-xs rounded ring-1 ring-inset ring-slate-300 dark:ring-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+                  <Button
+                    onClick={() => { setEditingSegment(seg); setDrawerOpen(true) }} size="sm"
                   >
                     Edit
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => deleteSegment(seg.id)}
@@ -182,10 +179,10 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
                 {seg.conditions.map((c, i) => (
                   <span
                     key={i}
-                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sunken text-secondary"
                   >
                     {FIELD_LABELS[c.field] ?? c.field}{' '}
-                    <span className="text-violet-600 dark:text-violet-400">{OP_LABELS[c.op] ?? c.op}</span>{' '}
+                    <span className="text-link">{OP_LABELS[c.op] ?? c.op}</span>{' '}
                     {c.value !== undefined ? JSON.stringify(c.value) : ''}
                   </span>
                 ))}
@@ -198,7 +195,7 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
               <div className="flex items-center gap-3 flex-wrap">
                 <div className="flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-tertiary" />
-                  <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                  <span className="text-sm font-semibold tabular-nums text-primary">
                     {seg.customerCount.toLocaleString()}
                   </span>
                   <span className="text-xs text-tertiary">customers</span>
@@ -209,24 +206,20 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
                   )}
                 </div>
 
-                <button
-                  type="button"
+                <Button
                   onClick={() => evaluate(seg)}
-                  disabled={evaluatingId === seg.id}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded ring-1 ring-inset ring-slate-300 dark:ring-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 disabled:opacity-40"
+                  disabled={evaluatingId === seg.id} size="sm"
                 >
                   {evaluatingId === seg.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
                   Recount
-                </button>
+                </Button>
 
-                <button
-                  type="button"
-                  onClick={() => exportCSV(seg.id)}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded ring-1 ring-inset ring-slate-300 dark:ring-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50"
+                <Button
+                  onClick={() => exportCSV(seg.id)} size="sm"
                 >
                   <Download className="h-3 w-3" />
                   Export CSV
-                </button>
+                </Button>
 
                 {/* Bulk tag */}
                 <div className="flex items-center gap-1">
@@ -236,17 +229,15 @@ export function SegmentsClient({ initialSegments }: { initialSegments: Segment[]
                     value={tagInputs[seg.id] ?? ''}
                     onChange={(e) => setTagInputs((prev) => ({ ...prev, [seg.id]: e.target.value }))}
                     onKeyDown={(e) => e.key === 'Enter' && bulkTag(seg.id)}
-                    className="w-24 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-violet-400"
+                    className="w-24 text-xs rounded border border-default bg-card px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
                   />
-                  <button
-                    type="button"
+                  <Button
                     onClick={() => bulkTag(seg.id)}
-                    disabled={taggingId === seg.id || !tagInputs[seg.id]?.trim()}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded ring-1 ring-inset ring-slate-300 dark:ring-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 disabled:opacity-40"
+                    disabled={taggingId === seg.id || !tagInputs[seg.id]?.trim()} size="sm"
                   >
                     {taggingId === seg.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Tag className="h-3 w-3" />}
                     Tag all
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>

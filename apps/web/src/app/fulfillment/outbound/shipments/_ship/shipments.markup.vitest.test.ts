@@ -38,7 +38,7 @@ function ctx(over: Partial<Ctx> = {}): { ref: RefObject<Ctx> } {
   const c: Ctx = {
     tab: 'label_to_buy', now: new Date(2026, 11, 9, 12, 0), rates: { s1: { state: 'read', rate: RATE } }, blocked: {},
     tracked: new Set(), heldReason: null, running: false, orderLink: (id) => `/fulfillment/outbound/shipments?order=${id}`, buy: () => {}, track: () => {},
-    ship: () => {}, reprint: () => {}, voidOne: () => {}, openOrder: () => {},
+    ship: () => {}, ownCourier: () => {}, reprint: () => {}, voidOne: () => {}, openOrder: () => {},
     retry: () => {}, release: () => {}, contact: () => {}, openTracking: () => {}, restore: () => {},
     ...over,
   }

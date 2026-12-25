@@ -162,11 +162,11 @@ export default function AiModelsClient({
     <section className="space-y-2">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider inline-flex items-center gap-1.5">
+          <h2 className="text-md font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5">
             <Cpu className="w-3 h-3" />
             Model selection
           </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+          <p className="text-sm text-tertiary mt-1 max-w-2xl">
             Choose which model each AI feature uses. Resolution is{' '}
             <span className="font-medium">per-feature</span> →{' '}
             <span className="font-medium">global default</span> →{' '}
@@ -178,7 +178,7 @@ export default function AiModelsClient({
           type="button"
           onClick={() => void refreshModels()}
           disabled={refreshing}
-          className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 disabled:opacity-50 flex-shrink-0"
+          className="h-8 px-3 text-base border border-default rounded hover:bg-sunken inline-flex items-center gap-1.5 disabled:opacity-50 flex-shrink-0"
         >
           {refreshing ? (
             <Loader2 className="w-3 h-3 animate-spin" />
@@ -201,28 +201,24 @@ export default function AiModelsClient({
       {anthropicMissing && (
         <div className="border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 rounded-md px-3 py-2 text-sm text-amber-800 dark:text-amber-200 inline-flex items-center gap-1.5">
           <KeyRound className="w-3.5 h-3.5 flex-shrink-0" />
-          Set <span className="font-mono">ANTHROPIC_API_KEY</span> on the API
-          host to make Claude models selectable here.
+          Claude has no key on the server yet. The person who runs Nexus sets it; then its models stand here.
         </div>
       )}
 
       {configured.length === 0 ? (
-        <div className="border border-default dark:border-slate-700 rounded-md p-4 bg-white dark:bg-slate-900 text-base text-slate-500 dark:text-slate-400">
-          No AI providers are configured. Set{' '}
-          <span className="font-mono">GEMINI_API_KEY</span> or{' '}
-          <span className="font-mono">ANTHROPIC_API_KEY</span> on the API host,
-          then Refresh.
+        <div className="border border-default rounded-md p-4 bg-card text-base text-tertiary">
+          No AI service is connected. The person who runs Nexus sets a key on the server; then the models stand here.
         </div>
       ) : (
         <>
           {/* Global default */}
-          <div className="border border-default dark:border-slate-700 rounded-md p-3 bg-slate-50/60 dark:bg-slate-900">
+          <div className="border border-default rounded-md p-3 bg-sunken">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <div className="text-lg font-medium text-slate-900 dark:text-slate-100">
+                <div className="text-lg font-medium text-primary">
                   Global default
                 </div>
-                <div className="text-sm text-slate-500 dark:text-slate-400">
+                <div className="text-sm text-tertiary">
                   Used by every feature without its own selection below.
                 </div>
               </div>
@@ -237,10 +233,10 @@ export default function AiModelsClient({
           </div>
 
           {/* Per-feature table */}
-          <div className="border border-default dark:border-slate-700 rounded-md overflow-hidden bg-white dark:bg-slate-900">
+          <div className="border border-default rounded-md overflow-hidden bg-card">
             <table className="w-full text-base">
               <thead>
-                <tr className="border-b border-default dark:border-slate-700 text-sm text-slate-500 dark:text-slate-400 text-left">
+                <tr className="border-b border-default text-sm text-tertiary text-left">
                   <th className="px-3 py-2 font-medium">Feature</th>
                   <th className="px-3 py-2 font-medium">Model</th>
                   <th className="px-3 py-2 font-medium whitespace-nowrap">
@@ -258,20 +254,20 @@ export default function AiModelsClient({
                   return (
                     <tr
                       key={f.key}
-                      className="border-b border-subtle dark:border-slate-800 last:border-0 align-top"
+                      className="border-b border-subtle last:border-0 align-top"
                     >
                       <td className="px-3 py-2">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                        <div className="font-medium text-primary">
                           {f.label}
                         </div>
-                        <div className="text-sm text-slate-500 dark:text-slate-400 max-w-md">
+                        <div className="text-sm text-tertiary max-w-md">
                           {f.description}
                         </div>
                       </td>
                       <td className="px-3 py-2">
                         {f.lockedProvider ? (
-                          <div className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2 flex-wrap">
-                            <span className="inline-flex items-center gap-1 border border-default dark:border-slate-700 rounded px-1.5 py-0.5">
+                          <div className="text-sm text-tertiary flex items-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1 border border-default rounded px-1.5 py-0.5">
                               {PROVIDER_LABEL[f.lockedProvider] ?? f.lockedProvider} only
                             </span>
                             {f.effective && (
@@ -295,14 +291,14 @@ export default function AiModelsClient({
                               onChange={(v) => void setPref(f.key, v)}
                             />
                             {!overridden && f.effective && (
-                              <div className="text-sm text-tertiary dark:text-slate-500 mt-1 font-mono">
+                              <div className="text-sm text-tertiary mt-1 font-mono">
                                 → {f.effective.model}
                               </div>
                             )}
                           </>
                         )}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                      <td className="px-3 py-2 whitespace-nowrap text-secondary">
                         {effModel ? (
                           <span className="font-mono text-sm">
                             {fmtPrice(effModel)}
@@ -320,7 +316,7 @@ export default function AiModelsClient({
                             title="Reset to default"
                             aria-label={`Reset ${f.label} to default`}
                             onClick={() => void setPref(f.key, DEFAULT_VALUE)}
-                            className="text-tertiary hover:text-slate-700 dark:hover:text-slate-200"
+                            className="text-tertiary hover:text-primary"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                           </button>

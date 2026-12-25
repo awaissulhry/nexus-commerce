@@ -9,9 +9,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const db = vi.hoisted(() => ({
+  /** The name Shopify gave the order (orders/number-for-buyer.ts). */
+  $queryRaw: vi.fn(async () => [] as Array<{ name: string | null }>),
   reviewRequest: { updateMany: vi.fn(async () => ({ count: 0 })), findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
   reviewSentimentCheck: { update: vi.fn(async () => ({})) },
   reviewSendWindow: { findMany: vi.fn(async () => [] as unknown[]) },
+  // The shop's own review page (review-links.service.ts): no store, no website.
+  channelConnection: { findMany: vi.fn(async () => [] as unknown[]) },
+  brandSettings: { findFirst: vi.fn(async () => null) },
 }))
 const spies = vi.hoisted(() => ({
   schedulePendingOrders: vi.fn(async () => ({ examined: 0, scheduled: 0, skipped: 0, errors: 0 })),
@@ -234,7 +239,7 @@ describe('runReviewMailerOnce', () => {
     db.reviewRequest.findMany.mockResolvedValue([due('fr1', 'SHOPIFY', null, 12, { sentimentCheck: { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } })].map((row) => ({ ...row, order: { ...row.order, shippingAddress: { country_code: 'FR' } } })))
     spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
     await runReviewMailerOnce({ onlyIds: ['fr1'] })
-    expect(spies.sendSentimentCheckEmail.mock.calls[0][0]).toMatchObject({ locale: 'fr' })
+    expect(spies.sendSentimentCheckEmail.mock.calls[0][0]).toMatchObject({ locale: 'fr', channelOrderId: 'ORDER-fr1' })
   })
 
   it('eBay: never e-mailed (Owner, 2026-10-27) — a waiting eBay request ends not asked, before any e-mail, the "How was it?" check included', async () => {
@@ -275,6 +280,15 @@ describe('runReviewMailerOnce', () => {
       'ORDER-none': { locale: 'it', ruleText: null },
       'ORDER-bad': { locale: 'en', ruleText: null },
     })
+  })
+
+  it('🔴 the buyer reads the number that Shopify told them, never our inner one', async () => {
+    db.$queryRaw.mockResolvedValue([{ name: '#1499' }])
+    db.reviewRequest.findMany.mockResolvedValue([due('n1', 'SHOPIFY', 'IT', 12)])
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    await runReviewMailerOnce({ onlyIds: ['n1'] })
+    expect(spies.sendReviewRequestEmail.mock.calls[0][0].channelOrderId).toBe('#1499')
+    db.$queryRaw.mockResolvedValue([])
   })
 
   it('paused: nothing is read or sent, also with onlyIds', async () => {

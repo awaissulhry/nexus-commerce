@@ -998,15 +998,15 @@ export async function releaseOpenOrder(args: {
 // ── An order's units given back, and taken at ingest (R2: one owner for order stock) ─────────────
 
 /**
- * An order's units taken at ingest in their own transaction, lot-aware (FEFO): the mock order ingestion.
+ * An order's units taken at ingest, lot-aware (FEFO): in their own transaction (the mock order ingestion), or in the caller's (`tx`).
  * Partial lot coverage does not block the order — the remainder is taken as non-lot stock with a notes
  * prefix the stock report can split out (allowShortfall). The ORDER_PLACED movement carries the order.
  */
-export async function takeOrderUnitsWithLots(args: { orderId: string; productId: string; quantity: number; actor: string; notes?: string }) {
+export async function takeOrderUnitsWithLots(args: { orderId: string; productId: string; quantity: number; actor: string; notes?: string; locationId?: string | null; referenceType?: 'Order' | 'ORDER'; tx?: Prisma.TransactionClient }) {
   const { consumeWithFefo } = await import('./lot.service.js')
   return await consumeWithFefo({
-    productId: args.productId, quantity: args.quantity, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: args.orderId,
-    orderId: args.orderId, actor: args.actor, ...(args.notes ? { notes: args.notes } : {}), allowShortfall: true,
+    productId: args.productId, quantity: args.quantity, reason: 'ORDER_PLACED', referenceType: args.referenceType ?? 'Order', referenceId: args.orderId,
+    orderId: args.orderId, actor: args.actor, ...(args.notes ? { notes: args.notes } : {}), ...(args.locationId ? { locationId: args.locationId } : {}), allowShortfall: true, ...(args.tx ? { tx: args.tx } : {}),
   })
 }
 
@@ -1029,8 +1029,7 @@ export async function takeOrderUnitsInTx(tx: Prisma.TransactionClient, args: { o
     const locationId = args.locationId ?? (await (await import('./default-stock-location.js')).defaultStockLocation(tx))?.id
     const level = locationId ? await tx.stockLevel.findFirst({ where: { productId, locationId, variationId: null }, select: { quantity: true } }) : null
     if (level && level.quantity >= quantity) {
-      const { consumeWithFefo } = await import('./lot.service.js')
-      return (await consumeWithFefo({ ...common, productId, quantity, reason: 'ORDER_PLACED', allowShortfall: true, tx })).committed
+      return (await takeOrderUnitsWithLots({ orderId, productId, quantity, actor, notes: args.notes, locationId: args.locationId, referenceType: 'ORDER', tx })).committed
     }
   }
   return [await applyStockMovementInTx(tx, { ...common, productId, change: -quantity, reason: 'ORDER_PLACED' })]

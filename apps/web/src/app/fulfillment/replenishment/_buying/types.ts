@@ -90,8 +90,8 @@ export interface OrderCosts {
   extrasEuroCents?: { shipping: number; customs: number; duties: number; insurance: number }; pieces: number; counted: 'ordered' | 'received'; piecesHere: number
   /** Lines without a price: the real cost is not known. */
   noPrice: string[]; piecesNotSure: number; notSure: string[]
-  /** Goods that came in without a rate before Nexus could say so. Their cost changes only by a person's press. newCents null: no rate for the day they came. */
-  earlier: { pieces: number; left: number; cameAt: string; /** The delivery has a rate by now. */ rated: boolean; nowCents?: Cents; newCents?: Cents } | null
+  /** Goods that came in without a rate or a price before Nexus could say so, one part for each reason. Their cost changes only by a person's press. newCents null: the rate or the price is still missing. */
+  earlier: Array<{ why: 'NO_RATE' | 'NO_PRICE'; skus: string[]; pieces: number; left: number; cameAt: string; /** The delivery has a rate by now. */ rated: boolean; nowCents?: Cents; newCents?: Cents }>
   piece?: { goods: number; shipping: number; customs: number; duties: number; insurance: number; total: number } | null
   changes: Array<{ key: string; name: string; colour: string | null; photoUrl: string | null; pieces: number; nowCents?: Cents; newCents?: Cents; differenceCents?: Cents; priceCents: number | null; profitNowCents?: Cents; profitNewCents?: Cents }>
   usedAt: string | null; piecesAtOldCost: number

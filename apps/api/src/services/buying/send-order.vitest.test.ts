@@ -40,7 +40,7 @@ const order = async (data: Record<string, unknown> = {}, who: Record<string, unk
   n++
   return inside(async () => {
     const supplier = await db().supplier.create({ data: { name: `Test factory ${n}`, contactName: 'Marta', email: `orders${n}@factory.test`, country: 'PT', ...who } as never })
-    const po = await db().purchaseOrder.create({ data: { poNumber: `PO-S-${n}`, supplierId: supplier.id, status: 'DRAFT', totalCents: 44_000, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2027-02-14'), items: { create: [{ sku: 'TEST-A', quantityOrdered: 22, unitCostCents: 2000 }] }, ...data } as never })
+    const po = await db().purchaseOrder.create({ data: { poNumber: `PO-S-${n}`, supplierId: supplier.id, status: 'DRAFT', totalCents: 44_000, currencyCode: 'EUR', warehouseId, expectedDeliveryDate: new Date('2099-02-14'), items: { create: [{ sku: 'TEST-A', quantityOrdered: 22, unitCostCents: 2000 }] }, ...data } as never })
     return po.id
   })
 }
@@ -71,7 +71,7 @@ describe('one press', () => {
     expect(done).toMatchObject({ outcome: 'SENT', title: `Sent to orders${n}@factory.test`, pieces: 22, mail: { state: 'SENT', language: 'en', withPdf: true } })
     expect(mails()).toHaveLength(1)
     const [mail] = mails()
-    expect(mail.text).toContain(`Hello Marta, here is our order PO-S-${n}: 22 pieces, €440.00, to our warehouse in Testville by 14 February 2027.`)
+    expect(mail.text).toContain(`Hello Marta, here is our order PO-S-${n}: 22 pieces, €440.00, to our warehouse in Testville by 14 February 2099.`)
     expect(mail.text).toContain(done.mail!.link)
     expect(mail).toMatchObject({ replyTo: 'office@racing.test', attachments: [{ filename: 'order.pdf' }] })
     const po = await read(id)
@@ -95,7 +95,7 @@ describe('one press', () => {
     await press(await order({}, { country: 'IT' }))
     await press(await order({ language: 'zh' }))
     expect(mails()[0].text).toContain('ecco il nostro ordine')
-    expect(mails()[0].text).toContain('entro il 14 febbraio 2027')
+    expect(mails()[0].text).toContain('entro il 14 febbraio 2099')
     expect(mails()[1].text).toContain('这是我们的订单')
     for (const m of mails()) expect(m.text).toContain('English: Hello Marta, here is our order')
   })
@@ -198,14 +198,14 @@ describe('what the supplier does', () => {
     expect((await read(id)).supplierOpenedAt).toBeNull() // reading is not opening: the page says it
     await page('POST', `/po/ack/${token}/opened`)
     expect((await read(id)).supplierOpenedAt).not.toBeNull()
-    expect((await page('POST', `/po/ack/${token}/confirm`, { confirmedDeliveryDate: '2027-02-26', name: 'Marta', reference: 'F-9' })).status).toBe(200)
+    expect((await page('POST', `/po/ack/${token}/confirm`, { confirmedDeliveryDate: '2099-02-26', name: 'Marta', reference: 'F-9' })).status).toBe(200)
     const po = await read(id)
     expect(po).toMatchObject({ status: 'ACKNOWLEDGED', supplierAnsweredBy: 'Marta', supplierReference: 'F-9' })
-    expect(po.inboundShipments[0].expectedAt?.toISOString().slice(0, 10)).toBe('2027-02-26')
+    expect(po.inboundShipments[0].expectedAt?.toISOString().slice(0, 10)).toBe('2099-02-26')
     expect((await page('GET', `/po/ack/${token}`)).body.state).toBe('new_date')
     await inside(() => change.acceptNewDate(id))
     expect((await page('GET', `/po/ack/${token}`)).body.state).toBe('confirmed')
-    expect((await read(id)).mails.at(-1)).toMatchObject({ channel: 'PORTAL', direction: 'IN', body: 'Confirmed for 2027-02-26. We asked for 2027-02-14.' })
+    expect((await read(id)).mails.at(-1)).toMatchObject({ channel: 'PORTAL', direction: 'IN', body: 'Confirmed for 2099-02-26. We asked for 2099-02-14.' })
   })
   it('a link sent by hand: their yes makes the order sent', async () => {
     switches(false)

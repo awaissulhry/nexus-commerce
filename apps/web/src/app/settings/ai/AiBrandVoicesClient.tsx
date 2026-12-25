@@ -281,7 +281,7 @@ export default function AiBrandVoicesClient({
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-md font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider inline-flex items-center gap-1.5">
+        <h2 className="text-md font-semibold text-secondary uppercase tracking-wider inline-flex items-center gap-1.5">
           <Sparkles className="w-3 h-3" />
           Brand voices
         </h2>
@@ -289,7 +289,7 @@ export default function AiBrandVoicesClient({
           <button
             type="button"
             onClick={() => setCreating((v) => !v)}
-            className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+            className="h-8 px-3 text-base border border-default rounded hover:bg-sunken inline-flex items-center gap-1.5"
           >
             <Plus className="w-3 h-3" />
             New brand voice
@@ -298,7 +298,7 @@ export default function AiBrandVoicesClient({
             type="button"
             onClick={() => void refresh()}
             disabled={refreshing}
-            className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="h-8 px-3 text-base border border-default rounded hover:bg-sunken inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {refreshing ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -309,7 +309,7 @@ export default function AiBrandVoicesClient({
           </button>
         </div>
       </div>
-      <div className="text-sm text-slate-500 dark:text-slate-400">
+      <div className="text-sm text-tertiary">
         Operator-authored tone / structure / style guidance bolted onto every
         Step 5 AI prompt. Most-specific match wins (brand + marketplace +
         language → brand → global).
@@ -330,12 +330,12 @@ export default function AiBrandVoicesClient({
       )}
 
       {rows.length === 0 ? (
-        <div className="border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 px-4 py-6 text-center text-base text-slate-500 dark:text-slate-400 italic">
+        <div className="border border-default rounded-md bg-card px-4 py-6 text-center text-base text-tertiary italic">
           No brand voices yet. Add one to inject style guidance into AI
           prompts.
         </div>
       ) : (
-        <div className="border border-default dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="border border-default rounded-md bg-card overflow-hidden">
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {rows.map((row) => {
               const isExpanded = expanded.has(row.id)
@@ -360,35 +360,35 @@ export default function AiBrandVoicesClient({
                         className="flex-1 min-w-0 text-left flex items-start gap-2"
                       >
                         {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 mt-0.5 text-tertiary dark:text-slate-500 flex-shrink-0" />
+                          <ChevronDown className="w-4 h-4 mt-0.5 text-tertiary flex-shrink-0" />
                         ) : (
-                          <ChevronRight className="w-4 h-4 mt-0.5 text-tertiary dark:text-slate-500 flex-shrink-0" />
+                          <ChevronRight className="w-4 h-4 mt-0.5 text-tertiary flex-shrink-0" />
                         )}
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <ActiveBadge active={row.isActive} />
                             {row.brand && (
-                              <span className="text-xs text-slate-700 dark:text-slate-300 font-mono">
+                              <span className="text-xs text-secondary font-mono">
                                 brand={row.brand}
                               </span>
                             )}
                             {row.marketplace && (
-                              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                              <span className="text-xs text-tertiary font-mono">
                                 market={row.marketplace}
                               </span>
                             )}
                             {row.language && (
-                              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                              <span className="text-xs text-tertiary font-mono">
                                 lang={row.language}
                               </span>
                             )}
                             {!row.brand && !row.marketplace && !row.language && (
-                              <span className="text-xs text-slate-500 dark:text-slate-400 italic">
+                              <span className="text-xs text-tertiary italic">
                                 global (all scopes)
                               </span>
                             )}
                           </div>
-                          <div className="text-md text-slate-700 dark:text-slate-300 mt-0.5 line-clamp-1">
+                          <div className="text-md text-secondary mt-0.5 line-clamp-1">
                             {row.body}
                           </div>
                         </div>
@@ -415,7 +415,7 @@ export default function AiBrandVoicesClient({
                           type="button"
                           onClick={() => void onDelete(row)}
                           disabled={isBusy}
-                          className="p-1 text-tertiary dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50"
+                          className="p-1 text-tertiary hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50"
                           title="Delete"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -426,11 +426,11 @@ export default function AiBrandVoicesClient({
 
                   {isExpanded && !isEditing && (
                     <div className="mt-2 pl-6 space-y-1 text-sm">
-                      <pre className="whitespace-pre-wrap font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/40 px-2 py-1.5 rounded text-sm">
+                      <pre className="whitespace-pre-wrap font-mono text-secondary bg-sunken px-2 py-1.5 rounded text-sm">
                         {row.body}
                       </pre>
                       {row.notes && (
-                        <div className="text-slate-500 dark:text-slate-400 italic">
+                        <div className="text-tertiary italic">
                           Notes: {row.notes}
                         </div>
                       )}
@@ -452,7 +452,7 @@ function ActiveBadge({ active }: { active: boolean }) {
       <CheckCircle2 className="w-3 h-3" /> Active
     </span>
   ) : (
-    <span className="text-xs px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 inline-flex items-center gap-1">
+    <span className="text-xs px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-secondary inline-flex items-center gap-1">
       <PauseCircle className="w-3 h-3" /> Paused
     </span>
   )
@@ -474,28 +474,28 @@ function DraftForm({
   busy: boolean
 }) {
   return (
-    <div className="border border-default dark:border-slate-700 rounded-md bg-slate-50 dark:bg-slate-800/40 px-3 py-3 space-y-2">
+    <div className="border border-default rounded-md bg-sunken px-3 py-3 space-y-2">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <input
           type="text"
           placeholder="brand (optional)"
           value={draft.brand}
           onChange={(e) => onChange({ ...draft, brand: e.target.value })}
-          className="h-8 px-2 text-base border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900"
+          className="h-8 px-2 text-base border border-default rounded bg-card"
         />
         <input
           type="text"
           placeholder="marketplace (e.g. IT)"
           value={draft.marketplace}
           onChange={(e) => onChange({ ...draft, marketplace: e.target.value })}
-          className="h-8 px-2 text-base border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900"
+          className="h-8 px-2 text-base border border-default rounded bg-card"
         />
         <input
           type="text"
           placeholder="language (e.g. it)"
           value={draft.language}
           onChange={(e) => onChange({ ...draft, language: e.target.value })}
-          className="h-8 px-2 text-base border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900"
+          className="h-8 px-2 text-base border border-default rounded bg-card"
         />
       </div>
       <textarea
@@ -503,7 +503,7 @@ function DraftForm({
         value={draft.body}
         onChange={(e) => onChange({ ...draft, body: e.target.value })}
         rows={4}
-        className="w-full px-2 py-1.5 text-base border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900 font-mono"
+        className="w-full px-2 py-1.5 text-base border border-default rounded bg-card font-mono"
       />
       <textarea
         placeholder="Notes — operator-only memo (never sent to AI)"
@@ -512,7 +512,7 @@ function DraftForm({
         rows={2}
         className={cn(
           'w-full px-2 py-1.5 text-base border rounded',
-          'border-default dark:border-slate-700 bg-white dark:bg-slate-900',
+          'border-default bg-card',
         )}
       />
       {/* BV.6 — preview the rendered prompt block exactly the way
@@ -520,13 +520,13 @@ function DraftForm({
           sanity-check the prefix + body wrap before saving. */}
       {draft.body.trim().length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1">
+          <summary className="cursor-pointer text-tertiary hover:text-primary inline-flex items-center gap-1">
             Preview rendered prompt block
           </summary>
-          <pre className="mt-1 whitespace-pre-wrap font-mono text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-default dark:border-slate-700 px-2 py-1.5 rounded text-sm">
+          <pre className="mt-1 whitespace-pre-wrap font-mono text-secondary bg-card border border-default px-2 py-1.5 rounded text-sm">
 {`Brand voice:\n${draft.body.trim()}`}
           </pre>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs text-tertiary mt-1">
             This is appended after the prompt body, separated by two
             newlines. Match how the AI parses headed sections — keep
             the body terse and instructional.
@@ -547,7 +547,7 @@ function DraftForm({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 disabled:opacity-50"
+          className="text-sm text-tertiary hover:text-primary disabled:opacity-50"
         >
           Cancel
         </button>

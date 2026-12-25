@@ -72,7 +72,7 @@ export default function WorkspaceTeamClient() {
   }
   return <div className="business-profiles">
     <header className="business-profiles-heading"><div><h2>{activeProfile?.name ?? 'Business team'}</h2><p>Roles apply within this business.</p></div><Button variant="primary" disabled={!canManage} onClick={() => setEditing('invite')}>Invite member</Button></header>
-    {error && <Banner tone="danger" action={<Button onClick={() => { void load() }}>Retry</Button>}>{error}</Banner>}
+    {error && <Banner tone="danger" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
     {invitationLink && <Card header="Invitation ready" description="Share this private link with the invited person. It expires in 7 days."><div className="business-profile-form"><Field label="Invitation link"><Input readOnly value={invitationLink} onFocus={event => event.target.select()} /></Field><Button onClick={async () => { try { await navigator.clipboard.writeText(invitationLink); setCopied(true) } catch { setError('Select and copy the invitation link above.') } }}>{copied ? 'Copied' : 'Copy invitation link'}</Button></div></Card>}
     {roster && !canManage && <Banner tone="info">{OWNER_ONLY_TEAM_NOTE}</Banner>}
     {!roster && !error && <p role="status">Loading team…</p>}

@@ -94,7 +94,7 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
         else done(on ? `They have the tag “${name}” already.` : `None of them had the tag “${name}”.`)
       })} />
     } else if (asked.what === 'shipped') {
-      window_ = once(`Mark ${plural(n, 'order')} as shipped?`, 'Only for parcels that have really left. The channel hears it, with the tracking number that stands in the order.', 'They have left', () => void run(async () => {
+      window_ = once(`Mark ${plural(n, 'order')} as shipped?`, 'Only for parcels that have really left. The channel hears it when the parcel has a tracking number. Without one it hears nothing: type the number in the order, now or later.', 'They have left', () => void run(async () => {
         const answer = await act.markShipped(list)
         if (answer.error !== null) { fail(answer.error); return }
         const { updated, refused } = answer.data

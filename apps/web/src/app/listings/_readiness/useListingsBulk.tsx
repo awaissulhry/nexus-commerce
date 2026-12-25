@@ -354,6 +354,7 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
           productIds={publishing.ids}
           familyCount={publishing.families}
           initialKeys={publishing.keys.length ? publishing.keys : undefined}
+          exact={!!lock?.marketplace}
           onClose={() => setPublishing(null)}
         />
       )}

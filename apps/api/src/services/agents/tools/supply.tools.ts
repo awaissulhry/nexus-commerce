@@ -25,7 +25,9 @@ import { draftLineCosts } from '../../supply/draft-line-costs.service.js'
 import { nextStatus, transitionPo, type WorkflowTransition } from '../../po-workflow.service.js'
 import { readYesCheck, readYesRule, type YesCheck } from '../../buying/approval-limit.js'
 import { supplierMailOn } from '../../buying/send-order.js'
-import { keepFactoryNaming } from '../../buying/edit-draft.js'
+import { dayIn, keepFactoryNaming } from '../../buying/edit-draft.js'
+import { BuyingError } from '../../buying/buying-error.js'
+import { assertNewDay, dayWords, isOver } from '../../buying/wish-day.js'
 import { publishPoEvent } from '../../po-events.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
@@ -356,6 +358,11 @@ async function linesFor(supplierId: string, asked: Array<{ productId: string; qu
   }
 }
 
+/** A day that is over is refused before a person is asked to approve it (buying/wish-day.ts). */
+const dayRefusal = (day: string | null | undefined, stood: Date | null = null): Refusal | null => {
+  try { assertNewDay(day ? dayIn(day) : null, stood); return null } catch (error) { if (error instanceof BuyingError) return { error: error.message }; throw error }
+}
+
 async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Refusal> {
   const rule = await readYesRule(prisma as never)
   const thresholdCents = rule.limitCents
@@ -375,6 +382,8 @@ async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Ref
     if (po.status !== 'DRAFT') return { error: `Only a DRAFT purchase order is edited; ${po.poNumber} is ${po.status}.` }
     if (args.version != null && Number(args.version) !== po.version) return { error: `${po.poNumber} changed since (version ${po.version}, not ${args.version}): read it again.` }
     if (!po.supplier) return { error: `${po.poNumber} has no supplier: edit it in Nexus.` }
+    const over = dayRefusal(header.expectedDeliveryDate, po.expectedDeliveryDate)
+    if (over) return over
     const linesBefore = po.items.map((i) => ({ productId: i.productId ?? '', sku: i.sku, supplierSku: i.supplierSku, quantity: i.quantityOrdered, unitCostCents: i.unitCostCents }))
     let lines: DraftLine[] | null = null
     if (asked) {
@@ -390,6 +399,8 @@ async function planDraft(args: Record<string, unknown>): Promise<DraftPlan | Ref
       yes: await yes(totalOf(lines ?? linesBefore), po.currencyCode),
     }
   }
+  const over = dayRefusal(header.expectedDeliveryDate)
+  if (over) return over
   const supplierId = args.supplierId as string | undefined
   if (!supplierId) return { error: 'supplierId is required to draft a purchase order (or purchaseOrderId to edit one)' }
   const supplier = await prisma.supplier.findUnique({ where: { id: supplierId }, select: { id: true, name: true, email: true, isActive: true } })
@@ -549,7 +560,7 @@ const NEEDS_APPROVE = new Set(['approve', 'send'])
 async function poForWorkflow(args: Record<string, unknown>) {
   const po = await prisma.purchaseOrder.findUnique({
     where: { id: String(args.purchaseOrderId ?? '') },
-    select: { id: true, poNumber: true, status: true, version: true, deletedAt: true, totalCents: true, currencyCode: true, supplier: { select: { name: true, email: true } }, _count: { select: { items: true } } },
+    select: { id: true, poNumber: true, status: true, version: true, deletedAt: true, totalCents: true, currencyCode: true, expectedDeliveryDate: true, supplier: { select: { name: true, email: true } }, _count: { select: { items: true } } },
   })
   if (!po || po.deletedAt) return { error: 'Purchase order not found' } as Refusal
   if (args.version != null && Number(args.version) !== po.version) return { error: `${po.poNumber} changed since (version ${po.version}, not ${args.version}): read it again.` } as Refusal
@@ -587,6 +598,7 @@ const advancePurchaseOrder: AgentTool = {
     const { needsYes } = await readYesCheck(prisma as never, po)
     const step = nextStatus({ current: po.status, transition: args.transition as WorkflowTransition, requireApproval: needsYes })
     if (step.ok === false) return { ok: false, error: `${po.poNumber}: ${step.reason}.` }
+    if (args.transition !== 'acknowledge' && isOver(po.expectedDeliveryDate)) return { ok: false, error: `${po.poNumber}: the day it asks for, ${dayWords(po.expectedDeliveryDate!)}, is over. Set a new day first (draft-purchase-order).` }
     return {
       ok: true,
       preview: {

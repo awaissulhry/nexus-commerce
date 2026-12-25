@@ -45,7 +45,7 @@ export function BreakdownPie({
   if (entries.length === 0) {
     return (
       <div
-        className="text-sm text-slate-500 dark:text-slate-400 text-center"
+        className="text-sm text-tertiary text-center"
         style={{ height }}
       >
         No data
@@ -102,12 +102,12 @@ export function BreakdownPie({
       {variant === 'donut' && (centerLabel || centerValue) && (
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none -mt-3">
           {centerValue && (
-            <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="text-lg font-semibold text-primary tabular-nums">
               {centerValue}
             </div>
           )}
           {centerLabel && (
-            <div className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="text-[11px] uppercase tracking-wider text-tertiary mt-0.5">
               {centerLabel}
             </div>
           )}

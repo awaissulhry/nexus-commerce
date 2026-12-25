@@ -11,8 +11,8 @@ export interface OutgoingMessage {
   language: string
   orderId: string | null
   connectionId: string | null
-  /** The order's number and market on the channel. */
-  order: { number: string; marketplace: string | null } | null
+  /** The order's number and market on the channel, and the number the buyer knows. */
+  order: { number: string; forBuyer: string; marketplace: string | null } | null
   /** The masked Amazon address, the eBay name, or the buyer's e-mail address. */
   to: string | null
   externalThreadId: string | null

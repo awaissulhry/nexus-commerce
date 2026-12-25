@@ -50,8 +50,8 @@ const inPlace = (open: () => void) => (event: MouseEvent) => { if (event.metaKey
 function Head({ title, order, onCopy, onOpenOrder, onHide }: { title: string; order: OrderView | null; onCopy: OrderPanelProps['onCopy']; onOpenOrder: OrderPanelProps['onOpenOrder']; onHide?: () => void }) {
   return (
     <div className={s.head}>
-      <h2 className={s.title}>{title}{order && <span className={s.number} title={order.number}>{order.number}</span>}</h2>
-      {order && <ToolbarButton icon={<Copy size={14} />} label="Copy the order number" size="sm" onClick={() => onCopy(order.number, 'the order number')} />}
+      <h2 className={s.title}>{title}{order && <span className={s.number} title={order.buyerNumber && order.buyerNumber !== order.number ? `${order.buyerNumber} · ${order.number} at the channel` : order.number}>{order.buyerNumber ?? order.number}</span>}</h2>
+      {order && <ToolbarButton icon={<Copy size={14} />} label="Copy the order number" size="sm" onClick={() => onCopy(order.buyerNumber ?? order.number, 'the order number')} />}
       {order && <Button size="sm" variant="quiet" className={`icon ${s.headLink}`} asChild><Link href={orderAddress(order.id)} onClick={inPlace(() => onOpenOrder(order.id))} aria-label="Open the whole order" title="Open the whole order"><PanelTopOpen size={14} aria-hidden /></Link></Button>}
       {onHide && <ToolbarButton icon={<PanelRightClose size={16} />} label="Hide the order" size="sm" tooltipAlign="end" onClick={onHide} />}
     </div>

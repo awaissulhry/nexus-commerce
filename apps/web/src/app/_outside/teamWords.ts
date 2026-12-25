@@ -5,7 +5,7 @@ const EN = {
   nexus: 'Nexus Commerce', signedInAs: 'You are signed in as {mail}', other: 'Sign in as somebody else', otherFailed: 'You are still signed in: Nexus did not answer. Try again.', otherUnsaved: 'Drafts in this browser that are not saved: {n}. When you sign out, they are thrown away.', otherAnyway: 'Throw them away and sign out', loading: 'One moment…', again: 'Try again',
   down: 'Nexus does not answer. Try again in a minute. Your words stay here.',
   in: {
-    title: 'Sign in', sub: 'To your Nexus', mail: 'E-mail', pass: 'Password', show: 'Show password', keep: 'Stay signed in on this device', forgot: 'I forgot my password', way: ['Order', 'Pack', 'Send', 'Arrived'], busy: 'Signing in…',
+    title: 'Sign in', sub: 'To your Nexus', ended: 'You were signed out', endedS: 'Sign in to go on where you were.', mail: 'E-mail', pass: 'Password', show: 'Show password', keep: 'Stay signed in on this device', forgot: 'I forgot my password', way: ['Order', 'Pack', 'Send', 'Arrived'], busy: 'Signing in…',
     wrong: 'E-mail or password is not right.', left: '{n} tries are left.', left1: '1 try is left.', wait: 'Too many wrong tries. Wait {n}, then try again: until then also the right password does not open.', minute: '1 minute', minutes: '{n} minutes',
     network: 'Too many wrong tries from this place. Wait 15 minutes, then try again.', off: 'This sign-in is switched off. Ask an owner of your business.', page: 'This page was open for too long. Press again.', failed: 'You could not be signed in. Try again.', done: 'Your new password works now. Sign in with it.', needMail: 'Type your e-mail', needPass: 'Type your password',
   },
@@ -51,7 +51,7 @@ export const TEAM: Record<TeamLang, TeamWords> = {
     nexus: 'Nexus Commerce', signedInAs: 'Sei collegato come {mail}', other: 'Accedi con un altro nome', otherFailed: 'Sei ancora collegato: Nexus non risponde. Riprova.', otherUnsaved: 'Bozze non salvate in questo browser: {n}. Se esci, vengono buttate via.', otherAnyway: 'Buttale via ed esci', loading: 'Un momento…', again: 'Riprova',
     down: 'Nexus non risponde. Riprova tra un minuto. Le tue parole restano qui.',
     in: {
-      title: 'Accedi', sub: 'Al tuo Nexus', mail: 'E-mail', pass: 'Password', show: 'Mostra la password', keep: 'Resta collegato su questo dispositivo', forgot: 'Ho dimenticato la password', way: ['Ordine', 'Pacco', 'Invio', 'Arrivato'], busy: 'Un momento…',
+      title: 'Accedi', sub: 'Al tuo Nexus', ended: 'Sei stato disconnesso', endedS: 'Accedi per continuare da dove eri.', mail: 'E-mail', pass: 'Password', show: 'Mostra la password', keep: 'Resta collegato su questo dispositivo', forgot: 'Ho dimenticato la password', way: ['Ordine', 'Pacco', 'Invio', 'Arrivato'], busy: 'Un momento…',
       wrong: 'E-mail o password non corretta.', left: 'Restano {n} tentativi.', left1: 'Resta 1 tentativo.', wait: 'Troppi tentativi sbagliati. Aspetta {n}, poi riprova: fino ad allora non apre neanche la password giusta.', minute: '1 minuto', minutes: '{n} minuti',
       network: 'Troppi tentativi sbagliati da questo posto. Aspetta 15 minuti, poi riprova.', off: 'Questo accesso è spento. Chiedi a un titolare della tua azienda.', page: 'Questa pagina era aperta da troppo tempo. Premi ancora.', failed: 'Non è stato possibile entrare. Riprova.', done: 'La nuova password funziona. Usala per accedere.', needMail: 'Scrivi la tua e-mail', needPass: 'Scrivi la tua password',
     },

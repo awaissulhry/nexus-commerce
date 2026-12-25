@@ -15,6 +15,7 @@ import { routeIsLive, routeOf } from '../../messages/message-route.js'
 import { MessageRefusal } from '../../messages/refusal.js'
 import { composerFor, readThreadRow } from '../../messages/thread-read.js'
 import { firstNameOf } from '../../messages/automation/rule-text.js'
+import { readNumberForBuyer } from '../../orders/number-for-buyer.js'
 import type { LabelAddress } from './address.js'
 import type { Desk } from './facts.js'
 import { PAYS_WORDS } from './refusals.js'
@@ -50,16 +51,19 @@ const LEAVES: Record<NoteLanguage, Record<SwapLeaves, string>> = {
 export const TEXT_FIELDS: Record<ReturnTextKind, string[]> = { yes: ['name', 'order', 'label', 'to', 'pays'], label: ['name', 'order', 'label'], here: ['name', 'order', 'money'], paid: ['name', 'order', 'amount'], no: ['name', 'order', 'reason'], swap: ['name', 'order', 'size', 'label', 'to', 'pays', 'leaves'], odd: ['name', 'order'] }
 
 /** `pays`, `to` and `leaves`: only what the rule or the person said. Left out, the text says nothing about it. */
-export interface NoteFacts { amount?: string | null; reason?: string | null; size?: string | null; labelUrl?: string | null; moneyComes?: boolean; pays?: 'US' | 'BUYER' | null; to?: LabelAddress | null; leaves?: SwapLeaves | null }
+export interface NoteFacts { /** The order's number as the buyer knows it (`numberInNote`). */ order?: string | null; amount?: string | null; reason?: string | null; size?: string | null; labelUrl?: string | null; moneyComes?: boolean; pays?: 'US' | 'BUYER' | null; to?: LabelAddress | null; leaves?: SwapLeaves | null }
 const addressLine = (a: LabelAddress, language: NoteLanguage): string => [a.name, a.address, a.address2, `${a.postalCode} ${a.city}`, new Intl.DisplayNames([language], { type: 'region' }).of(a.country)].filter(Boolean).join(', ')
 export const noteLanguage = (desk: Pick<Desk, 'row' | 'country'>): NoteLanguage => { const code = languageOfPlace(desk.row.market, desk.country); return (TEXT_LANGUAGES as readonly string[]).includes(code) ? code as NoteLanguage : 'en' }
+
+/** Shopify's buyer knows "#1499", not the inner number that Nexus stores. */
+export const numberInNote = async (desk: Pick<Desk, 'row'>): Promise<string | null> => (desk.row.order ? readNumberForBuyer({ id: desk.row.order.id, channel: desk.row.channel, channelOrderId: desk.row.order.number }) : null)
 
 export function noteText(kind: ReturnTextKind, language: NoteLanguage, book: Pick<RuleBook, 'texts'>, desk: Pick<Desk, 'row'>, facts: NoteFacts): string {
   const text = book.texts[kind]?.[language]?.trim() || START_TEXTS[kind][language]
   const bare = kind === 'label'
   const values: Record<string, string> = {
     // eBay's name is a nickname: "Buongiorno kurvenblick_88" is right there. No name at all: the greeting stands alone.
-    name: desk.row.channel === 'EBAY' ? desk.row.buyer ?? '' : firstNameOf(desk.row.buyer), order: desk.row.order?.number ?? '', amount: facts.amount ?? '', size: facts.size ?? '',
+    name: desk.row.channel === 'EBAY' ? desk.row.buyer ?? '' : firstNameOf(desk.row.buyer), order: facts.order ?? desk.row.order?.number ?? '', amount: facts.amount ?? '', size: facts.size ?? '',
     reason: facts.reason?.trim() ?? '', label: facts.labelUrl ? (bare ? facts.labelUrl : LABEL_LINE[language](facts.labelUrl)) : '', money: MONEY_COMES[language][facts.moneyComes ? 0 : 1],
     pays: facts.pays ? `${PAYS_WORDS[language][facts.pays]} ` : '', leaves: facts.leaves ? LEAVES[language][facts.leaves] : '',
     // eBay shows the buyer the address of the return itself.

@@ -2589,12 +2589,14 @@ CREATE TABLE "AccountSettings" (
     "postalCode" TEXT NOT NULL DEFAULT '',
     "country" TEXT NOT NULL DEFAULT 'US',
     "timezone" TEXT NOT NULL DEFAULT 'America/New_York',
+    "timezoneSince" TIMESTAMP(3),
     "currency" TEXT NOT NULL DEFAULT 'USD',
     "primaryMarketplace" TEXT,
     "metaConversionsApiOnAt" TIMESTAMP(3),
     "metaConversionsApiOnBy" TEXT,
     "metaCustomerListsOnAt" TIMESTAMP(3),
     "metaCustomerListsOnBy" TEXT,
+    "payOnDeliveryNames" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -8229,6 +8231,8 @@ CREATE TABLE "SavedViewAlert" (
     "lastCount" INTEGER NOT NULL DEFAULT 0,
     "lastFiredAt" TIMESTAMP(3),
     "cooldownMinutes" INTEGER NOT NULL DEFAULT 60,
+    "countRule" INTEGER NOT NULL DEFAULT 1,
+    "quietCount" INTEGER,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -12481,6 +12485,31 @@ CREATE TABLE "EtsyReceiptRefusal" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "EtsyReceiptRefusal_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "OrderNotTaken" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "connectionId" TEXT,
+    "channelOrderId" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "words" TEXT NOT NULL,
+    "partly" BOOLEAN NOT NULL DEFAULT false,
+    "eventId" TEXT,
+    "firstAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "times" INTEGER NOT NULL DEFAULT 1,
+    "nextTryAt" TIMESTAMP(3),
+    "toldAt" TIMESTAMP(3),
+    "settledAt" TIMESTAMP(3),
+    "settledHow" TEXT,
+    "settledBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "OrderNotTaken_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -19542,6 +19571,18 @@ CREATE INDEX "EtsyReceiptRefusal_workspaceId_idx" ON "EtsyReceiptRefusal"("works
 CREATE UNIQUE INDEX "EtsyReceiptRefusal_version_code_key" ON "EtsyReceiptRefusal"("workspaceId", "connectionId", "receiptId", "receiptVersion", "code");
 
 -- CreateIndex
+CREATE INDEX "OrderNotTaken_settledAt_nextTryAt_idx" ON "OrderNotTaken"("settledAt", "nextTryAt");
+
+-- CreateIndex
+CREATE INDEX "OrderNotTaken_connectionId_idx" ON "OrderNotTaken"("connectionId");
+
+-- CreateIndex
+CREATE INDEX "OrderNotTaken_workspaceId_idx" ON "OrderNotTaken"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "OrderNotTaken_channel_channelOrderId_key" ON "OrderNotTaken"("workspaceId", "channel", "channelOrderId");
+
+-- CreateIndex
 CREATE INDEX "StockPoolTask_workspaceId_claimedAt_createdAt_idx" ON "StockPoolTask"("workspaceId", "claimedAt", "createdAt");
 
 -- CreateIndex
@@ -21079,6 +21120,9 @@ ALTER TABLE "ShopifyMarketingConsent" ADD CONSTRAINT "ShopifyMarketingConsent_co
 
 -- AddForeignKey
 ALTER TABLE "EtsyReceiptRefusal" ADD CONSTRAINT "EtsyReceiptRefusal_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "OrderNotTaken" ADD CONSTRAINT "OrderNotTaken_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "StockPoolTask" ADD CONSTRAINT "StockPoolTask_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;

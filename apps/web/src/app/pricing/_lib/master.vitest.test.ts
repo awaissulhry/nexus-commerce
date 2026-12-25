@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { PartsRow, PriceCell, PriceColumn, PriceSize } from './answers'
 import { checkMaster, crossed, followedBy } from './master'
 
-const parts: PartsRow[] = [{ vatPercent: 22, feeShare: 0.15, feeCents: 0, shippingCents: 500, returnsShare: 0.03, costCents: 3000, how: { fee: 'LIST', vat: 'KNOWN' } }]
+// With these parts a price covers its costs from €38.76 and leaves 15 % from €47.90.
+const parts: PartsRow[] = [{ vatPercent: 22, feeShare: 0.15, feeCents: 0, shippingCents: 500, returnsShare: 0.03, costCents: 2000, how: { fee: 'LIST', vat: 'KNOWN' } }]
 const column = (channel: string, market: string, currency = 'EUR'): PriceColumn => ({ key: `${channel}:${market}`, channel, channelName: channel === 'AMAZON' ? 'Amazon' : 'eBay', market, name: market, currency, account: null })
 const columns = [column('AMAZON', 'IT'), column('AMAZON', 'UK', 'GBP'), column('EBAY', 'IT')]
-const cell = (over: Partial<PriceCell> = {}): PriceCell => ({ listingId: 'l', v: 1, priceCents: 5490, why: 'MASTER', normalCents: 5490, whyNormal: 'MASTER', follows: true, keepCents: 0, margin: 0, parts: 0, floorCents: 5400, floorHow: 'COSTS', ceilingCents: null, ...over })
-const size = (name: string, cells: Record<string, PriceCell>, over: Partial<PriceSize> = {}): PriceSize => ({ productId: name, sku: name, size: name, sold: 0, costCents: 3000, masterCents: 5490, floorCents: null, ceilingCents: null, minMargin: 15, marginTyped: false, cells, ...over })
+const cell = (over: Partial<PriceCell> = {}): PriceCell => ({ listingId: 'l', v: 1, priceCents: 5490, why: 'MASTER', normalCents: 5490, whyNormal: 'MASTER', follows: true, keepCents: 0, margin: 0, parts: 0, floorCents: 4790, floorHow: 'COSTS', ceilingCents: null, ...over })
+const size = (name: string, cells: Record<string, PriceCell>, over: Partial<PriceSize> = {}): PriceSize => ({ productId: name, sku: name, size: name, sold: 0, costCents: 2000, masterCents: 5490, floorCents: null, ceilingCents: null, minMargin: 15, marginTyped: false, cells, ...over })
 const at = { columns, parts, master: 'EUR' }
 const look = (cents: number, one = size('M', { 'AMAZON:IT': cell() }), day?: string) => checkMaster([{ size: one, cents }], { ...at, day })
 
@@ -16,8 +17,8 @@ describe('🔴 a new master price asks what the price of one market asks', () =>
     expect(look(6000)).toMatchObject({ asks: [] })
   })
   it('under the costs: what you lose; under 15 %: what is left', () => {
-    expect(look(3900).asks).toEqual([expect.stringMatching(/^You lose €\d+\.\d\d for each piece on Amazon IT\.$/)])
-    expect(look(5000).asks).toEqual([expect.stringMatching(/^It leaves \d+ % on Amazon IT\. Under 15 %\.$/)])
+    expect(look(3500).asks).toEqual([expect.stringMatching(/^You lose €\d+\.\d\d for each piece on Amazon IT\.$/)])
+    expect(look(4500).asks).toEqual([expect.stringMatching(/^It leaves \d+ % on Amazon IT\. Under 15 %\.$/)])
   })
   it('the floor, the ceiling and the smallest margin of the product are walls: that size is not changed', () => {
     expect([...look(4000, size('M', {}, { floorCents: 4500 })).no.values()]).toEqual(['Under the floor, €45.00.'])
@@ -36,7 +37,7 @@ describe('🔴 a new master price asks what the price of one market asks', () =>
     expect(followedBy(size('M', { 'AMAZON:IT': cell({ off: 'PAUSED' }) }), 5000, at)).toEqual([])
   })
   it('many sizes: the worst one speaks, the others are counted, and each has its own words', () => {
-    const { asks, askOf } = checkMaster(['S', 'M', 'L'].map((name) => ({ size: size(name, { 'AMAZON:IT': cell() }), cents: name === 'L' ? 6000 : name === 'M' ? 3000 : 3900 })), at)
+    const { asks, askOf } = checkMaster(['S', 'M', 'L'].map((name) => ({ size: size(name, { 'AMAZON:IT': cell() }), cents: name === 'L' ? 6000 : name === 'M' ? 3000 : 3500 })), at)
     expect(asks).toEqual([expect.stringMatching(/^You lose €\d+\.\d\d for each piece on Amazon IT, size M\. 1 more size loses money\.$/)])
     expect([...askOf.keys()].sort()).toEqual(['M', 'S'])
   })
@@ -44,7 +45,7 @@ describe('🔴 a new master price asks what the price of one market asks', () =>
 
 it('🔴 a floor over the ceiling is refused with words: no price would fit any more', () => {
   const sizes = [size('S', {}), size('M', {}, { floorCents: 5000, ceilingCents: 12000 })]
-  expect(crossed(sizes, 'floor', 20000, 'EUR')).toBe('The floor is over the ceiling (€120.00), size M. No price would fit.')
+  expect(crossed(sizes, 'floor', 20000, 'EUR')).toBe('The floor is over the ceiling (€120.00, size M). No price would fit.')
   expect(crossed([sizes[1]], 'ceiling', 4000, 'EUR')).toBe('The ceiling is under the floor (€50.00). No price would fit.')
   expect([crossed(sizes, 'floor', 12000, 'EUR'), crossed(sizes, 'floor', null, 'EUR'), crossed(sizes, 'cost', 99999, 'EUR')]).toEqual([null, null, null])
 })

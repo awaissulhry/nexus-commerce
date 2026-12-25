@@ -73,8 +73,8 @@
 .grow { flex: 1 1 auto; }
 
 /* ── Cells ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-.in { color: var(--nds-success); font-variant-numeric: tabular-nums; }
-.out { color: var(--nds-danger); font-variant-numeric: tabular-nums; }
+.in { color: var(--nds-success-strong); font-variant-numeric: tabular-nums; }
+.out { color: var(--nds-danger-strong); font-variant-numeric: tabular-nums; }
 .muted { color: var(--nds-text-2); }
 .mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
 .lockLabel { display: inline-flex; align-items: center; gap: 4px; }

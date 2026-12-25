@@ -41,7 +41,8 @@ import {
   FACE_IMAGE_ORDER_BY,
   FACE_IMAGE_SELECT,
 } from '../product-read-cache.service.js'
-import { deriveFulfillmentMethod } from '../fulfillment-derivation.service.js'
+import { deriveFulfillmentMethod, type FulfillmentMethod } from '../fulfillment-derivation.service.js'
+import { countedStock, stockLevelOf } from '@nexus/shared/products-grid'
 import { computeAvailableToPublish } from '../available-to-publish.service.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { getPendingMcfReservedByProduct } from '../amazon-mcf.service.js'
@@ -257,29 +258,68 @@ export async function stockRollup(ids: readonly string[]): Promise<Map<string, n
   return new Map(rows.map((r) => [r.id, Number(r.qty)]))
 }
 
-/** The stock predicates a query carries, evaluated against the roll-up rather than the column. */
+/** What the ROW of a product says about its stock, for a set of ids: the same inputs and the same rules as the row itself. */
+export interface StockFacts {
+  /** Every available piece, wherever it lies (self + variations): the sort and the filter "Units". */
+  total: number
+  /** The pieces that say out or low (`countedStock`): its own ones, or those at Amazon when it lives only there. */
+  counted: number
+  /** FBA, FBM or both, by its live offers and its stock; null = neither says it (then the stored word counts). */
+  fulfilment: FulfillmentMethod
+}
+export async function stockFacts(ids: readonly string[]): Promise<Map<string, StockFacts>> {
+  if (ids.length === 0) return new Map()
+  const [offers, stock] = await Promise.all([
+    prisma.$queryRaw<Array<{ id: string; method: 'FBA' | 'FBM' }>>`
+      SELECT DISTINCT cl."productId" AS id, o."fulfillmentMethod"::text AS method
+      FROM "Offer" o JOIN "ChannelListing" cl ON cl.id = o."channelListingId"
+      WHERE o."isActive" AND cl."productId" = ANY(${[...ids]}::text[])`,
+    // `own` = our own warehouses, the "FBM" number of the row; a Shopify location is the channel's number (W1-9).
+    prisma.$queryRaw<Array<{ id: string; total: number; own: number; fba: number; non: number }>>`
+      SELECT own.id, COALESCE(SUM(sl.available), 0)::float AS total,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type = 'WAREHOUSE'), 0)::float AS own,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type = 'AMAZON_FBA'), 0)::float AS fba,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type <> 'AMAZON_FBA'), 0)::float AS non
+      FROM unnest(${[...ids]}::text[]) AS own(id)
+      JOIN "Product" c ON c.id = own.id OR (c."parentId" = own.id AND c."deletedAt" IS NULL)
+      JOIN "StockLevel" sl ON sl."productId" = c.id
+      JOIN "StockLocation" l ON l.id = sl."locationId"
+      GROUP BY own.id`,
+  ])
+  const methods = new Map<string, Set<'FBA' | 'FBM'>>()
+  for (const offer of offers) methods.set(offer.id, (methods.get(offer.id) ?? new Set()).add(offer.method))
+  const pieces = new Map(stock.map((s) => [s.id, { total: Number(s.total), own: Number(s.own), fba: Number(s.fba), non: Number(s.non) }]))
+  return new Map(ids.map((id): [string, StockFacts] => {
+    const s = pieces.get(id) ?? { total: 0, own: 0, fba: 0, non: 0 }
+    const fulfilment = deriveFulfillmentMethod({ offerMethods: methods.get(id), stock: s, fallback: null })
+    return [id, { total: s.total, counted: countedStock({ own: s.own, amazon: s.fba, fulfilment }).pieces, fulfilment }]
+  }))
+}
+const NO_STOCK: StockFacts = { total: 0, counted: 0, fulfilment: null }
+
+/** The stock predicates a query carries, evaluated against what the row says rather than against the column. */
 export interface StockPredicate {
   levels: string[]
   min?: number
   max?: number
 }
-/** "Low" is the limit of each product (`Product.lowStockThreshold`), as the row, the stock pages and Replenishment say it; 5 where there is none. */
-export const LOW_STOCK_WITHOUT_LIMIT = 5
-export const stockMatches = (qty: number, p: StockPredicate, limit: number | null | undefined): boolean => {
-  if (p.min !== undefined && qty < p.min) return false
-  if (p.max !== undefined && qty > p.max) return false
+/** `in` = not out, so what is low is in it too. `limit` = the product's own (`Product.lowStockThreshold`). */
+export const stockMatches = (stock: Pick<StockFacts, 'total' | 'counted'>, p: StockPredicate, limit: number | null | undefined): boolean => {
+  if (p.min !== undefined && stock.total < p.min) return false
+  if (p.max !== undefined && stock.total > p.max) return false
   if (p.levels.length === 0) return true
-  return (p.levels.includes('in') && qty > 0) || (p.levels.includes('low') && qty > 0 && qty <= (limit ?? LOW_STOCK_WITHOUT_LIMIT)) || (p.levels.includes('out') && qty <= 0)
+  const level = stockLevelOf(stock.counted, limit)
+  return p.levels.includes(level) || (p.levels.includes('in') && level !== 'out')
 }
 
-/** Restrict `where` to the ids the roll-up admits. Candidates come from the base scope first. */
+/** Restrict `where` to the ids the predicates admit. Candidates come from the base scope first. */
 async function restrictToStock(where: any, cacheWhere: any, useCache: boolean, p: StockPredicate): Promise<void> {
   const select = { id: true, lowStockThreshold: true } as const
   const candidates: Array<{ id: string; lowStockThreshold: number | null }> = useCache
     ? await prisma.productReadCache.findMany({ where: cacheWhere, select })
     : await prisma.product.findMany({ where, select })
-  const qty = await stockRollup(candidates.map((c) => c.id))
-  keepOnly(where, cacheWhere, candidates.filter((c) => stockMatches(qty.get(c.id) ?? 0, p, c.lowStockThreshold)).map((c) => c.id))
+  const facts = await stockFacts(candidates.map((c) => c.id))
+  keepOnly(where, cacheWhere, candidates.filter((c) => stockMatches(facts.get(c.id) ?? NO_STOCK, p, c.lowStockThreshold)).map((c) => c.id))
 }
 function keepOnly(where: any, cacheWhere: any, kept: string[]): void {
   where.AND = [...((where.AND as any[]) ?? []), { id: { in: kept } }]
@@ -295,28 +335,10 @@ async function restrictToFulfilment(where: any, cacheWhere: any, useCache: boole
   const candidates: Array<{ id: string; fulfillmentMethod: string | null }> = useCache
     ? await prisma.productReadCache.findMany({ where: cacheWhere, select })
     : await prisma.product.findMany({ where, select })
-  const ids = candidates.map((c) => c.id)
-  if (ids.length === 0) return
-  const [offers, stock] = await Promise.all([
-    prisma.$queryRaw<Array<{ id: string; method: 'FBA' | 'FBM' }>>`
-      SELECT DISTINCT cl."productId" AS id, o."fulfillmentMethod"::text AS method
-      FROM "Offer" o JOIN "ChannelListing" cl ON cl.id = o."channelListingId"
-      WHERE o."isActive" AND cl."productId" = ANY(${ids}::text[])`,
-    prisma.$queryRaw<Array<{ id: string; fba: number; non: number }>>`
-      SELECT own.id, COALESCE(SUM(sl.available) FILTER (WHERE l.type = 'AMAZON_FBA'), 0)::float AS fba,
-             COALESCE(SUM(sl.available) FILTER (WHERE l.type <> 'AMAZON_FBA'), 0)::float AS non
-      FROM unnest(${ids}::text[]) AS own(id)
-      JOIN "Product" c ON c.id = own.id OR (c."parentId" = own.id AND c."deletedAt" IS NULL)
-      JOIN "StockLevel" sl ON sl."productId" = c.id
-      JOIN "StockLocation" l ON l.id = sl."locationId"
-      GROUP BY own.id`,
-  ])
-  const methods = new Map<string, Set<'FBA' | 'FBM'>>()
-  for (const offer of offers) methods.set(offer.id, (methods.get(offer.id) ?? new Set()).add(offer.method))
-  const pieces = new Map(stock.map((s) => [s.id, { fba: Number(s.fba), non: Number(s.non) }]))
+  const facts = await stockFacts(candidates.map((c) => c.id))
   keepOnly(where, cacheWhere, candidates.filter((c) => {
-    const says = deriveFulfillmentMethod({ offerMethods: methods.get(c.id), stock: pieces.get(c.id), fallback: c.fulfillmentMethod as 'FBA' | 'FBM' | null })
-    return says !== null && (asked.includes(says) || (says === 'BOTH' && (asked.includes('FBA') || asked.includes('FBM'))))
+    const says = facts.get(c.id)?.fulfilment ?? c.fulfillmentMethod
+    return !!says && (asked.includes(says) || (says === 'BOTH' && (asked.includes('FBA') || asked.includes('FBM'))))
   }).map((c) => c.id))
 }
 
@@ -390,13 +412,13 @@ function cachedStatsTuple(scope: { where: any; cacheWhere: any; useCache: boolea
 async function countStatsTuple(scope: { where: any; cacheWhere: any; useCache: boolean }): Promise<[number, number, number, number, number]> {
   const { where, cacheWhere, useCache } = scope
   if (!useCache) return (await numbersOfScope(where)).tuple
-  // In / out of stock are the ROLL-UP's answer: a family with 539 units across its variations
-  // is in stock, whatever its own (stale) `totalStock` column says.
+  // In / out of stock as the row and the Stock filter say it (`stockFacts`): over all variations, never the (stale)
+  // `totalStock` column.
   const stockCounts = async (): Promise<[number, number]> => {
     const ids: Array<{ id: string }> = await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
-    const qty = await stockRollup(ids.map((r) => r.id))
+    const facts = await stockFacts(ids.map((r) => r.id))
     let inStock = 0, outOfStock = 0
-    for (const r of ids) { if ((qty.get(r.id) ?? 0) > 0) inStock++; else outOfStock++ }
+    for (const r of ids) { if ((facts.get(r.id) ?? NO_STOCK).counted > 0) inStock++; else outOfStock++ }
     return [inStock, outOfStock]
   }
   const [total, active, draft, [inStock, outOfStock]] = await Promise.all([
@@ -416,8 +438,8 @@ async function countStatsTuple(scope: { where: any; cacheWhere: any; useCache: b
 async function numbersOfScope(where: any): Promise<{ ids: string[]; tuple: [number, number, number, number, number] }> {
   const rows = await prisma.product.findMany({ where, select: { id: true, status: true } })
   const ids = rows.map((row) => row.id)
-  const qty = await stockRollup(ids)
-  const inStock = ids.filter((id) => (qty.get(id) ?? 0) > 0).length
+  const facts = await stockFacts(ids)
+  const inStock = ids.filter((id) => (facts.get(id) ?? NO_STOCK).counted > 0).length
   const of = (status: string) => rows.filter((row) => row.status === status).length
   return { ids, tuple: [ids.length, of('ACTIVE'), of('DRAFT'), inStock, ids.length - inStock] }
 }

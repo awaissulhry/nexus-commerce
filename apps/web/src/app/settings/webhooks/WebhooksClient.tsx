@@ -17,6 +17,7 @@
  * to validate the setup.
  */
 
+import { Button } from '@/design-system/primitives'
 import { useCallback, useState } from 'react'
 import {
   Webhook,
@@ -48,13 +49,10 @@ export interface WebhookRow {
   createdAt: string
 }
 
+/** Only what Nexus really sends (25 December 2026): a person could tick "New order", and nothing ever came. An older webhook can still name one of the others. */
 const ALL_EVENTS = [
-  { value: 'NEW_ORDER', label: 'New order' },
-  { value: 'LOW_STOCK', label: 'Low stock' },
-  { value: 'SUPPLY_STATUS', label: 'Supply status' },
-  { value: 'RETURN_REQUEST', label: 'Return request' },
-  { value: 'SYNC_FAILURE', label: 'Sync failure' },
-  { value: 'AI_COMPLETE', label: 'AI job complete' },
+  { value: 'SYNC_FAILURE', label: 'A shop has a problem or needs a new sign-in' },
+  { value: 'SUPPLY_STATUS', label: 'Stock alerts' },
 ] as const
 
 interface Props {
@@ -77,7 +75,7 @@ export default function WebhooksClient({ initial, initialError }: Props) {
       const res = await fetch(`${getBackendUrl()}/api/settings/webhooks`, {
         cache: 'no-store',
       })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) throw new Error('The webhooks could not be read. Reload the page.')
       const data = (await res.json()) as { webhooks: WebhookRow[] }
       setRows(data.webhooks ?? [])
     } catch (e: any) {
@@ -86,7 +84,7 @@ export default function WebhooksClient({ initial, initialError }: Props) {
   }, [])
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="space-y-6">
       <Header onCreateToggle={() => setCreateOpen((o) => !o)} createOpen={createOpen} />
 
       {error && (
@@ -104,7 +102,7 @@ export default function WebhooksClient({ initial, initialError }: Props) {
         />
       )}
 
-      {/* On top: nothing of ours is sent to these addresses by itself yet. */}
+      {/* On top: what goes to these addresses by itself, and what does not. */}
       <DeliveryNote />
 
       {createOpen && (
@@ -123,8 +121,9 @@ export default function WebhooksClient({ initial, initialError }: Props) {
         />
       )}
 
+      {/* After a read that failed nobody knows if there are none. */}
       {rows.length === 0 ? (
-        <EmptyState onCreate={() => setCreateOpen(true)} />
+        !error && <EmptyState onCreate={() => setCreateOpen(true)} />
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (
@@ -152,17 +151,17 @@ function Header({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-start gap-3">
-        <div className="shrink-0 w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-400">
+        <div className="shrink-0 w-9 h-9 rounded-md bg-sunken flex items-center justify-center text-secondary">
           <Webhook size={16} />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base font-semibold text-primary">
             Outbound webhooks
           </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 max-w-2xl">
+          <p className="text-sm text-tertiary mt-0.5 max-w-2xl">
             Forward selected events to a URL. Each subscription has a unique
             HMAC secret; we sign every payload with{' '}
-            <code className="font-mono text-xs px-1 rounded bg-slate-100 dark:bg-slate-800">
+            <code className="font-mono text-xs px-1 rounded bg-sunken">
               X-Nexus-Signature: sha256=…
             </code>{' '}
             so your receiver can verify authenticity.
@@ -172,7 +171,7 @@ function Header({
       <button
         type="button"
         onClick={onCreateToggle}
-        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-default bg-card text-sm text-secondary hover:bg-sunken"
       >
         {createOpen ? <X size={13} /> : <Plus size={13} />}
         {createOpen ? 'Cancel' : 'New webhook'}
@@ -183,37 +182,36 @@ function Header({
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-950/40 p-10 text-center">
+    <div className="rounded-lg border border-dashed border-default bg-sunken p-10 text-center">
       <Webhook
         size={28}
-        className="mx-auto text-slate-300 dark:text-slate-600 mb-3"
+        className="mx-auto text-tertiary mb-3"
       />
-      <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+      <p className="text-sm font-medium text-secondary">
         No webhook subscriptions yet
       </p>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-        Create one to forward events (orders, stock alerts, sync failures, AI
-        completions) to a URL of your choice.
+      <p className="text-xs text-tertiary mt-1 max-w-md mx-auto">
+        Make one to send stock alerts, or the problems of a shop, to a program
+        of yours.
       </p>
-      <button
-        type="button"
-        onClick={onCreate}
-        className="inline-flex items-center gap-1.5 mt-4 h-8 px-3 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-slate-700"
+      <Button
+        onClick={onCreate} size="sm" variant="primary"
       >
         <Plus size={13} />
         Create webhook
-      </button>
+      </Button>
     </div>
   )
 }
 
 function DeliveryNote() {
   return (
-    <div className="flex items-start gap-2 p-3 rounded-md border border-default dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-xs text-slate-600 dark:text-slate-400">
+    <div className="flex items-start gap-2 p-3 rounded-md border border-default bg-sunken text-xs text-secondary">
       <Clock size={12} className="mt-0.5 shrink-0" />
       <span>
-        Not in use yet: Nexus sends nothing to these addresses by itself. Only
-        “Test” sends.
+        Nexus sends two things by itself: that a shop has a problem or needs a
+        new sign-in, and stock alerts (to the webhook that you choose in
+        Settings, Alerts). “Test” sends one message now.
       </span>
     </div>
   )
@@ -260,16 +258,16 @@ function CreateForm({
   return (
     <form
       onSubmit={submit}
-      className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg p-5 space-y-4"
+      className="bg-card border border-default rounded-lg p-5 space-y-4"
     >
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <h3 className="text-sm font-semibold text-primary">
         New webhook
       </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label
             htmlFor="wh-label"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
+            className="block text-sm font-medium text-secondary mb-1"
           >
             Label
           </label>
@@ -280,13 +278,13 @@ function CreateForm({
             placeholder="Slack #ops bridge"
             maxLength={80}
             required
-            className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="w-full px-3 py-2 text-sm border border-default rounded-md bg-card text-primary focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           />
         </div>
         <div>
           <label
             htmlFor="wh-url"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
+            className="block text-sm font-medium text-secondary mb-1"
           >
             URL
           </label>
@@ -297,15 +295,15 @@ function CreateForm({
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://hooks.example.com/nexus"
             required
-            className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
+            className="w-full px-3 py-2 text-sm border border-default rounded-md bg-card text-primary focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
           />
         </div>
       </div>
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+        <label className="block text-sm font-medium text-secondary mb-1.5">
           Events
         </label>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+        <p className="text-xs text-tertiary mb-2">
           Pick which event-types this subscription receives. Leave all unchecked
           for ALL events.
         </p>
@@ -325,7 +323,7 @@ function CreateForm({
                   'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs border transition-colors',
                   on
                     ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500'
-                    : 'bg-white text-slate-700 border-slate-300 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 hover:border-slate-400',
+                    : 'bg-card text-secondary border-default hover:border-slate-400',
                 )}
               >
                 {on && <Check size={11} />}
@@ -340,18 +338,17 @@ function CreateForm({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="h-9 px-3 rounded-md border border-slate-300 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="h-9 px-3 rounded-md border border-default text-sm text-secondary hover:bg-sunken"
         >
           Cancel
         </button>
-        <button
+        <Button
           type="submit"
-          disabled={busy || label.trim().length === 0 || url.trim().length === 0}
-          className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50"
+          disabled={busy || label.trim().length === 0 || url.trim().length === 0} size="sm" variant="primary"
         >
           {busy && <Loader2 size={13} className="animate-spin" />}
           Create
-        </button>
+        </Button>
       </div>
     </form>
   )
@@ -386,7 +383,7 @@ function SecretPanel({
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <code className="flex-1 px-2 py-1.5 rounded bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900 font-mono text-xs select-all break-all text-slate-800 dark:text-slate-200">
+        <code className="flex-1 px-2 py-1.5 rounded bg-card border border-amber-200 dark:border-amber-900 font-mono text-xs select-all break-all text-primary">
           {secret}
         </code>
         <button
@@ -400,7 +397,7 @@ function SecretPanel({
               /* ignore */
             }
           }}
-          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-xs border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-white dark:bg-slate-900 hover:bg-amber-100"
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-xs border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-card hover:bg-amber-100"
         >
           {copied ? <Check size={11} /> : <Copy size={11} />}
           {copied ? 'Copied' : 'Copy'}
@@ -501,14 +498,14 @@ function SubscriptionRow({
   return (
     <li
       className={cn(
-        'bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg p-4',
+        'bg-card border border-default rounded-lg p-4',
         !row.isActive && 'opacity-60',
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <h4 className="text-sm font-semibold text-primary truncate">
               {row.label}
             </h4>
             {!row.isActive && (
@@ -517,14 +514,14 @@ function SubscriptionRow({
               </span>
             )}
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate">
+          <div className="text-xs text-tertiary font-mono mt-0.5 truncate">
             {row.url}
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-3 flex-wrap">
+          <div className="text-xs text-tertiary mt-1 flex items-center gap-3 flex-wrap">
             <span>
-              Events: <span className="text-slate-700 dark:text-slate-300">{eventsLabel}</span>
+              Events: <span className="text-secondary">{eventsLabel}</span>
             </span>
-            <span className="text-tertiary dark:text-slate-500">·</span>
+            <span className="text-tertiary">·</span>
             <span>
               Secret <code className="font-mono">{row.secretPrefix}…</code>
             </span>
@@ -541,7 +538,7 @@ function SubscriptionRow({
               >
                 {row.lastStatus ?? 'ERR'}
               </span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-tertiary">
                 Last fired {new Date(row.lastFiredAt).toLocaleString()}
               </span>
               {row.consecutiveFails > 0 && (
@@ -579,7 +576,7 @@ function SubscriptionRow({
             type="button"
             onClick={test}
             disabled={busy !== null}
-            className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-default text-secondary hover:bg-sunken disabled:opacity-50"
           >
             {busy === 'test' ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
             Test
@@ -591,7 +588,7 @@ function SubscriptionRow({
             className={cn(
               'inline-flex items-center gap-1 h-7 px-2 rounded text-xs border disabled:opacity-50',
               row.isActive
-                ? 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                ? 'border-default text-secondary hover:bg-sunken'
                 : 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40',
             )}
           >

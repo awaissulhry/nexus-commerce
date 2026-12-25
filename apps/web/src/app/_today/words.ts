@@ -39,15 +39,16 @@ export interface CalendarAnswer { today: string; entries: CalendarEntry[]; needs
 export interface DayLine { id: string; when: string; words: string; sub: string; href: string | null; late: boolean }
 export const DAYS_SHOWN = 6
 const KIND_WORDS: Record<string, string> = { reminder: 'Your reminder', note: 'Your note', event: 'An event' }
-/** Late deliveries as one line, then what BEGINS in the next seven days, the nearest first; what runs already is no news. */
+/** Late deliveries as one line and each reminder that nobody did, then what BEGINS in the next seven days, the nearest first; what runs already is no news. */
 export function nextDays(answer: CalendarAnswer): { lines: DayLine[]; more: number } {
   const end = addDays(answer.today, 6)
-  const late = answer.needs.find((need) => need.id === 'late')
+  // The Calendar has the late deliveries as one need and each late reminder as its own; both are red there.
+  const late = answer.needs.filter((need) => need.id === 'late' || (need.id.startsWith('reminder-') && need.tone === 'danger'))
   const mine = answer.entries.filter((one) => one.from >= answer.today && one.from <= end && one.tone !== 'late')
   // Three "Order now" of one day are one line with the first of them: the others stand in the Calendar.
   const same = (one: CalendarEntry) => mine.filter((other) => other.from === one.from && other.kind === one.kind)
   const coming = mine.filter((one) => same(one)[0] === one).map((one): DayLine => ({ id: one.id, when: one.from === answer.today ? 'Today' : `${weekday(one.from)} ${dayWords(one.from)}`, words: same(one).length > 1 ? `${one.title}, and ${same(one).length - 1} more` : one.title, sub: one.detail || (one.text === one.title ? KIND_WORDS[one.kind] ?? '' : one.text), href: one.owner?.href ?? '/marketing/calendar', late: false }))
-  const lines: DayLine[] = [...(late ? [{ id: 'late', when: 'Late', words: late.when, sub: late.what, href: late.button.href ?? null, late: true }] : []), ...coming]
+  const lines: DayLine[] = [...late.map((need): DayLine => ({ id: need.id, when: 'Late', words: need.when, sub: need.what, href: need.button.href ?? '/marketing/calendar', late: true })), ...coming]
   return { lines: lines.slice(0, DAYS_SHOWN), more: Math.max(0, lines.length - DAYS_SHOWN) }
 }
 

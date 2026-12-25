@@ -40,6 +40,8 @@ export interface PlaceToday {
   note?: string
   /** Shopify: the photos of each colour's own product. */
   products?: { today: Record<string, string[]>; after(layout: ChannelMediaLayout): Record<string, string[] | null>; valueKey: Record<string, string> }
+  /** The listing's own list without the photos that only a size holds (they stand in the gallery behind it). */
+  base?: string[]
   /** The whole own list of a size when `today.rows` can show only a part of it (Etsy: one photo per value). */
   lists?: Record<string, string[]>
   /** Amazon: the product-safety photos of the older photo tool, and how a photo of the plan is named as a picture. */
@@ -52,7 +54,7 @@ export interface PlaceToday {
 type Family = Awaited<ReturnType<typeof loadFamily>>
 interface File { id: string; productId: string; url: string; mediaType: string | null }
 export interface TodayInput {
-  rootId: string; fam: Family; destinations: Destination[]; files: File[]; contentOf: ReadonlyMap<string, unknown>; imageAxis: string | null
+  rootId: string; fam: Family; destinations: Destination[]; files: File[]; contentOf: ReadonlyMap<string, unknown>; imageAxis: string | null; mainLanguage: string
   ebayRows: Array<{ id: string; productId: string; marketplace: string; channelConnectionId: string | null; aliasKey: string; externalListingId?: string | null; platformAttributes: unknown }>
   excluded: ReadonlySet<string>
   /** The picture at an address, and of a library row or an import: the library card's id, else the address itself. */
@@ -108,7 +110,7 @@ function ebayToday(input: TodayInput, d: Destination): PlaceToday {
   const list = rowPhotos(input, rootId, main?.platformAttributes, locale)
   const gallery = list ?? []
   let unread = list === null
-  const shown = new Map(variants.map(v => {
+  const shown = new Map(variants.map((v): [string, string[]] => {
     const row = rows.find(l => l.productId === v.productId)
     try {
       if (!rowHasOwnPhotos({ listingAttributes: row?.platformAttributes, productContent: input.contentOf.get(v.productId), ownFileCount: input.files.filter(f => f.productId === v.productId).length, locale })) return [v.productId, gallery]
@@ -154,7 +156,9 @@ async function amazonToday(input: TodayInput, d: Destination): Promise<PlaceToda
     return { gallery: l.parent ? list(l.parent.slots) : [], rows: Object.fromEntries(l.items.map(i => [i.productId, list(i.slots)])), marks: Object.fromEntries(l.items.map(i => [i.productId, i.slots.SWCH ? input.pictureOf(i.slots.SWCH) : null])) }
   }
   const out: PlaceToday[] = []
-  for (const market of unique(listings.map(l => l.marketplace))) {
+  // One set serves all markets: when two markets say something else, the one of the main language is asked first, never the alphabet.
+  const main = (code: string) => Number(languages.get(code) === input.mainLanguage)
+  for (const market of unique(listings.map(l => l.marketplace)).sort((a, b) => main(b) - main(a))) {
     const here = listings.filter(l => l.marketplace === market && !l.aliasKey), root = here.find(l => l.productId === rootId)
     const today: Shown = { gallery: null, rows: {}, marks: {} }
     let note: string | undefined
@@ -235,7 +239,7 @@ async function shopifyToday(input: TodayInput, d: Destination): Promise<PlaceTod
         marks: Object.fromEntries(of.filter(([id]) => id !== rootId).map(([id, r]) => [id, r.featuredId ? input.pictureOf(r.featuredId) : null])) }
     }
     const files = input.files.map(f => ({ ...f, alt: null }))
-    return [{ market: null, today: shown(read.draft), stoppedByErrors: true, after: layout => {
+    return [{ market: null, today: shown(read.draft), base: unique(resolveShopifyContent(read.draft, null).assetIds.map(input.pictureOf)), stoppedByErrors: true, after: layout => {
       // The plan's own errors are named apart (`stoppedByErrors`); an address that is still to be added is a file too.
       const l = { ...(layout as ShopifyMediaLayout), checks: [] }, known = new Set(files.map(f => f.id))
       const added = [...l.media, ...Object.values(l.variantImages)].filter((id): id is string => !!id && !known.has(id)).map(id => ({ id, productId: rootId, url: 'https://added', mediaType: 'IMAGE', alt: null }))
@@ -262,7 +266,7 @@ async function etsyToday(input: TodayInput, d: Destination): Promise<PlaceToday[
     const photos = new Set(input.files.filter(f => (f.mediaType ?? 'IMAGE') === 'IMAGE').map(f => input.pictureOf(f.id))), only = (list: string[]) => list.filter(p => photos.has(p))
     const main = only(lists.get(rootId) ?? rowPhotos(input, rootId, {}, locale) ?? [])
     // Etsy shows one photo per value; a size's own list beyond its first photo stands in the listing's gallery.
-    return [{ market: null, after, stoppedByErrors: false, lists: Object.fromEntries(variants.flatMap(v => lists.has(v.productId) ? [[v.productId, only(lists.get(v.productId)!)]] : [])), today: { gallery: unique([...main, ...variants.flatMap(v => only(lists.get(v.productId) ?? []))]).slice(0, 20), marks: {},
+    return [{ market: null, after, stoppedByErrors: false, base: main, lists: Object.fromEntries(variants.flatMap(v => lists.has(v.productId) ? [[v.productId, only(lists.get(v.productId)!)]] : [])), today: { gallery: unique([...main, ...variants.flatMap(v => only(lists.get(v.productId) ?? []))]).slice(0, 20), marks: {},
       rows: Object.fromEntries(variants.flatMap(v => lists.has(v.productId) ? [[v.productId, only(lists.get(v.productId)!).slice(0, 1)]] : [])) } }]
   } catch { return [{ market: null, today: { gallery: null, rows: {}, marks: {} }, after, stoppedByErrors: false, note: 'A saved photo list of this listing cannot be read.' }] }
 }
@@ -309,8 +313,8 @@ export function plansLikeToday(input: { places: PlaceToday[]; channel: string; f
     if (!today.gallery && !rows.length) { if (place.safety?.length) make(undefined, {}); continue }
     const gallery = today.gallery ?? []
     if (!amazon || !marks.length) make(null, { common: items(gallery.length ? gallery : rows[0]?.[1] ?? []) })
-    // Etsy's own list first, without the photos that only a size holds: those come with their value.
-    const common = place.lists ? gallery.filter(id => !rows.some(([, list]) => list.includes(id))) : gallery
+    // Photos that only a size holds come with their value, not in the Common row.
+    const common = place.base ?? gallery
     // The main product of Amazon can have other photos than the sizes: a set of its own, so no size gets them.
     const main = amazon && today.gallery && fam.family.variants.length ? { [rootId]: items(gallery) } : null
     for (const axis of axes) {
@@ -318,14 +322,14 @@ export function plansLikeToday(input: { places: PlaceToday[]; channel: string; f
       const agree = (map: Map<string, unknown>, id: string, value: unknown) => { const key = valueOf(id, axis.code); if (!key) return false; if (!map.has(key)) map.set(key, value); return JSON.stringify(map.get(key)) === JSON.stringify(value) }
       if (!rows.every(([id, list]) => agree(values, id, list)) || (amazon && !marks.every(([id, mark]) => agree(swatches, id, mark)))) continue
       // A value without photos of its own must not take the Shared ones: it gets an empty set where the channel allows one.
-      if (channel === 'ETSY' || channel === 'SHOPIFY') for (const value of axis.values) if (!values.has(value.key) || same(values.get(value.key)!, gallery)) values.set(value.key, [])
+      if (channel === 'ETSY' || channel === 'SHOPIFY') for (const value of axis.values) if (!values.has(value.key) || same(values.get(value.key)!, common)) values.set(value.key, [])
       for (const own of common.length === gallery.length ? [gallery] : [common, gallery]) make(axis.code, { common: amazon ? [] : items(own), values: Object.fromEntries([...values].map(([key, list]) => [key, items(channel === 'EBAY' ? list.slice(0, EBAY_PHOTOS_PER_VALUE) : list)])),
         ...(main ? { skus: main } : {}), ...(swatches.size ? { swatches: Object.fromEntries([...swatches].map(([key, id]) => [key, items([id])[0]])) } : {}) })
     }
     if (!amazon && channel !== 'SHOPIFY') continue
     const axis = fam.family.defaultAxis, swatches: Record<string, { assetId: string }> = {}
     if (amazon && axis) for (const [id, mark] of marks) { const key = valueOf(id, axis); if (key) swatches[key] ??= items([mark])[0] }
-    make(Object.keys(swatches).length ? axis : null, { common: amazon ? [] : items(gallery), skus: { ...Object.fromEntries(rows.filter(([, list]) => amazon || !same(list, gallery)).map(([id, list]) => [id, items(list)])), ...main }, ...(Object.keys(swatches).length ? { swatches } : {}) })
+    make(Object.keys(swatches).length ? axis : null, { common: amazon ? [] : items(common), skus: { ...Object.fromEntries(rows.filter(([, list]) => amazon || !same(list, common)).map(([id, list]) => [id, items(list)])), ...main }, ...(Object.keys(swatches).length ? { swatches } : {}) })
   }
   return out
 }

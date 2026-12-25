@@ -10,13 +10,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { CommandKey } from '@/lib/command-key'
 import { BuyingRefusal, placeOrders, wordsOf } from '../_buying/api'
 import type { OrderWindow } from '../_buying/types'
-import { linesOf } from '../_buying/orderModel'
+import { dayIsOver, linesOf } from '../_buying/orderModel'
 import { unreadWords } from '../_buying/sizeModel'
 import { draftOf, isChanged, type OrderDraft } from './poWindowModel'
 
 export type SaveState = 'idle' | 'waiting' | 'held' | 'saving' | 'saved' | 'failed'
 interface Edit { id: string; version: number; start: OrderDraft; saved: OrderDraft; now: OrderDraft; supplierId: string | null }
 const WAIT = 900
+/** A field nobody can read, or a new day that is over: the server saves neither. */
+const cannotSave = (now: OrderDraft, saved: OrderDraft) => unreadWords(now.rows) ?? (now.date !== saved.date ? dayIsOver(now.date) : null)
 
 export function useOrderEdit(w: OrderWindow | null, onSaved: () => void) {
   const [edit, setEditState] = useState<Edit | null>(null)
@@ -38,7 +40,7 @@ export function useOrderEdit(w: OrderWindow | null, onSaved: () => void) {
     if (running.current) await running.current
     const e = ref.current
     if (!e || !e.supplierId || !isChanged(e.now, e.saved)) { setState((s) => (s === 'waiting' ? 'saved' : s)); return true }
-    const unread = unreadWords(e.now.rows)
+    const unread = cannotSave(e.now, e.saved)
     if (unread) { setState('held'); if (!quiet) setProblem({ words: `${unread}.`, theirs: false }); return false }
     setState('saving'); setProblem(null)
     const work = (async () => {
@@ -82,7 +84,9 @@ export function useOrderEdit(w: OrderWindow | null, onSaved: () => void) {
   const undo = useCallback(() => {
     const e = ref.current
     if (!e) return
-    if (byItself && isChanged(e.start, e.saved)) { setEdit({ ...e, now: e.start }); void save().then((ok) => { if (ok) { setEdit(null); setState('idle') } }) } else { setEdit(null); setState('idle'); setProblem(null) }
+    // An old day that is over cannot come back: everything else does.
+    const back = dayIsOver(e.start.date) ? { ...e.start, date: e.saved.date } : e.start
+    if (byItself && isChanged(back, e.saved)) { setEdit({ ...e, now: back }); void save().then((ok) => { if (ok) { setEdit(null); setState('idle') } }) } else { setEdit(null); setState('idle'); setProblem(null) }
   }, [byItself, save, setEdit])
   /** What is typed was written by another door ("Save and tell the supplier"): it stays on screen until the server's own answer comes. */
   const kept = useCallback(() => { const e = ref.current; if (e) setEdit({ ...e, start: e.now, saved: e.now }); setState('idle'); setProblem(null) }, [setEdit])
@@ -95,7 +99,7 @@ export function useOrderEdit(w: OrderWindow | null, onSaved: () => void) {
   useEffect(() => () => { if (timer.current) void save(true) }, [id, save])
 
   /** Typed, and lost when the window closes now: a change of an order the supplier has, or a field nobody can read. */
-  const wouldLose = unsaved && (!byItself || !!(now && unreadWords(now.rows)))
+  const wouldLose = unsaved && (!byItself || !!(mine && cannotSave(mine.now, mine.saved)))
 
   return { now, dirty, unsaved, wouldLose, state, problem, change, save, undo, drop, kept, /** Something was typed since the server's last answer. */ typed: !!mine, version: mine?.version ?? w?.version ?? 0, start: mine?.start ?? now }
 }

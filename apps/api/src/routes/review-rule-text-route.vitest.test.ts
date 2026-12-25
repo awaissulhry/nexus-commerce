@@ -81,7 +81,8 @@ describe('N3 — a rule’s own e-mail text through the routes', () => {
       [{ it: { ...ownIt, body: `Se sei soddisfatto, lascia una recensione.\n\n${ownIt.body}` } }, /^Italian text: It asks only happy buyers/],
       [{ en: { ...ownEn, body: ownEn.body.replace('{unsubscribe_link}', '') } }, /^English text: The unsubscribe link is missing: put \{unsubscribe_link\} back/],
       [{ en: { ...ownEn, body: ownEn.body.replace('{review_button}', '') } }, /^English text: The review button is missing/],
-      [{ de: ownEn }, /only in Italian \(it\) and English \(en\)/],
+      [{ nl: ownEn }, /only in Italian, German, French, Spanish and English, not in “nl”/],
+      [{ de: { ...ownEn, body: `${ownEn.body}\n\nSie bekommen einen Gutschein.` } }, /^German text: It offers something for a review/],
     ]
     for (const [emailText, words] of cases) {
       const refused = await call('PATCH', '/review-rules/rule-shop', { emailText, notes: 'not saved either' })

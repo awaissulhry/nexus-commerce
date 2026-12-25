@@ -68,8 +68,8 @@ it('🔴 the unsubscribe link leads to a page in the language of the mail, with 
   expect(`${page.origin}${page.pathname}`).toBe('https://web.example/unsubscribed')
   expect(Object.fromEntries(page.searchParams)).toEqual({ channel: 'review-sentiment-check', lang: 'de', from: `w.${SECOND}.seller` })
   expect(h.suppressed).toEqual([expect.objectContaining({ email: 'buyer@example.com', source: 'UNSUBSCRIBE_LINK' })])
-  // The request mail is written in Italian or English only: a German order got the English one.
-  expect(new URL((await get(`/email/unsubscribe?token=${await tokenOf(SECOND)}&channel=review-request`)).headers.location as string).searchParams.get('lang')).toBe('en')
+  // The request mail speaks the language of the buyer too, since 25 December 2026: a German order gets the German one.
+  expect(new URL((await get(`/email/unsubscribe?token=${await tokenOf(SECOND)}&channel=review-request`)).headers.location as string).searchParams.get('lang')).toBe('de')
 })
 it('an unknown language says nothing about it; the opt-out is kept all the same', async () => {
   h.market = null

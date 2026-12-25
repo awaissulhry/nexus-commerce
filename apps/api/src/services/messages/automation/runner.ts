@@ -24,6 +24,7 @@ import { textFor } from './rule-text.js'
 import { engineRule, readState, type EngineRule } from './rule-store.js'
 import { ENGINE, RELEASED, stopRun } from './run-store.js'
 import { stateOfNo } from './planner.js'
+import { ASKED_TODAY, joinQuestion, settleJoined } from './same-buyer.js'
 
 type Tx = Prisma.TransactionClient
 type Outcome = 'draft' | 'no' | 'later' | 'none'
@@ -59,6 +60,13 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
   const inEnglish = english && english !== 'NEVER' && english.level === decision.text.level ? await compose(input, english.text, 'en') : null
   const bad = blockOf(checkText({ text: words.text, route: facts.route, language: facts.language, proactive: true }))
   if (bad) return stop('TEXT_REFUSED', `The text cannot go out: ${bad.words}`)
+
+  // One buyer, two orders on one day: one question that names both. Never two.
+  if (rule.kind === 'SIZE_CHECK' && decision.waitUntil) {
+    const other = await joinQuestion({ runId: run.id, order, itemId: decision.line?.itemId ?? null, waitUntil: decision.waitUntil }, now)
+    if (other?.joined === false) return stop('ASKED_ALREADY', ASKED_TODAY)
+    if (other) { threadChanged(other.threadId); return 'draft' }
+  }
 
   const made: Made = await prisma.$transaction(async (tx): Promise<Made> => {
     const threadId = await ensureThreadForOrder(order.id, tx)
@@ -97,6 +105,7 @@ class CancelAsked extends Error {}
 /** Every run that is due now, the oldest first. One that breaks does not stop the others. */
 export async function runDue(now = new Date()): Promise<{ drafts: number; no: number; later: number }> {
   const answer = { drafts: 0, no: 0, later: 0 }
+  await settleJoined(now)
   const state = await readState()
   if (state.automation === 'OFF' || state.pausedAt) return answer
   const runs = await prisma.messageRuleRun.findMany({ where: { state: 'PLANNED', plannedFor: { lte: now } }, orderBy: [{ plannedFor: 'asc' }, { id: 'asc' }], take: 300, select: { id: true, orderId: true, ruleId: true } })

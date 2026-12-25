@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ComposerDraft, MessageView, ThreadDetail } from '@nexus/shared/messages'
 import { byDay, calledAs, calledFirst, chatNotice, firstName, joinMessages, refreshed } from './chatModel'
-import { adoptDraft, fromDraft, STALE_FOR, readyWords } from './draftModel'
+import { adoptDraft, fromDraft, pickedOf, STALE_FOR, readyWords, unsaved } from './draftModel'
 import { aiHeld } from './ready'
 
 const message = (id: string, at: string, over: Partial<MessageView> = {}) => ({ id, at, side: 'buyer', status: 'RECEIVED', ...over }) as MessageView
@@ -10,6 +10,7 @@ const detail = (id: string, messages: MessageView[], hasEarlier = false) => ({ t
 describe('names', () => {
   it('a person has a first name, a shop name stays whole, nobody is "the buyer"', () => {
     expect([firstName('Test B.'), firstName('curva_prova'), firstName('Buyer')]).toEqual(['Test', null, null])
+    expect([firstName('Buyer (name deleted)'), calledAs('Buyer (name deleted)'), calledFirst('Buyer (name deleted)')]).toEqual([null, 'the buyer', 'The buyer'])
     expect([calledAs('Test B.'), calledAs('curva_prova'), calledAs('Amazon customer'), calledFirst('Buyer'), calledFirst('curva_prova')]).toEqual(['Test', 'curva_prova', 'the buyer', 'The buyer', 'curva_prova'])
   })
 })
@@ -35,6 +36,9 @@ describe('messages', () => {
     expect(notice({})).toBeNull()
     expect(notice({ snoozedUntil: '2026-12-25T08:00:00Z' })).toMatchObject({ title: 'Snoozed: this chat comes back tomorrow 09:00.', action: 'wake' })
     expect(notice({ kind: 'SPAM', purgedAt: 'x' })?.tone).toBe('danger')
+    // The name goes on Amazon's day; while its masked address is there, an answer goes out.
+    expect(notice({ purgedAt: 'x' }, { heldCode: 'PURGED' })).toMatchObject({ title: 'Name and address of this buyer are deleted.', words: 'Amazon asks for that 30 days after the delivery. The words of the chat stay.' })
+    expect(notice({ purgedAt: 'x' }, { heldCode: null })).toMatchObject({ title: 'The name of this buyer is deleted.', words: expect.stringContaining('You can still answer') })
     expect(notice({}, { draft: { by: 'RULE' } })?.title).toBe('This automatic message waits for your yes.')
     expect(notice({}, { route: 'ETSY' })?.title).toBe('Etsy lets nobody answer from outside.')
   })
@@ -72,6 +76,29 @@ describe('the ready answer of a step on the size card', () => {
     expect(readyWords(cancel, [cancel], null)).toEqual({ text: '', textEn: '' })
     expect(readyWords(cancel, [cancel], cancel)).toBeNull()
     expect(readyWords({ text: '', textEn: '' }, [], null)).toBeNull()
+  })
+})
+
+describe('the step that stands picked', () => {
+  const steps = [{ id: 'swap', best: true, held: null, action: null }, { id: 'keep', best: false, held: null, action: 'RELEASE' }, { id: 'cancel', best: false, held: 'Not today.', action: 'CANCEL_ORDER' }]
+  const card = { picked: null, steps } as never
+  const kept = (over: object = {}) => ({ ...fromDraft({ messageId: 'd', text: 'Spediamo la M, grazie!', textEn: null, language: 'it', by: 'PERSON', updatedAt: '2026-12-24T10:00:00Z' }, 'it'), ...over })
+  it('🔴 words kept with "Keep M and ship" bring that step back; kept words without a step pick none', () => {
+    expect(pickedOf(card, null, null)).toBe('swap')
+    expect(pickedOf(card, null, fromDraft(null, 'it'))).toBe('swap')
+    expect(pickedOf(card, null, kept({ step: 'keep' }))).toBe('keep')
+    expect(pickedOf(card, null, kept())).toBeNull()
+    // An undone message says what it would have done; a step that is shut now is not picked.
+    expect(pickedOf(card, null, kept({ action: 'RELEASE' }))).toBe('keep')
+    expect(pickedOf(card, null, kept({ step: 'cancel' }))).toBeNull()
+    // A press on the card wins; a box they emptied starts again.
+    expect(pickedOf(card, 'swap', kept({ step: 'keep' }))).toBe('swap')
+    expect(pickedOf(card, null, kept({ step: 'keep', box: { text: ' ', textEn: '' } }))).toBe('swap')
+  })
+  it('another step for the same kept words is kept too; ready words nobody touched are not', () => {
+    expect(unsaved(kept())).toBe(false)
+    expect(unsaved(kept({ step: 'keep' }))).toBe(true)
+    expect(unsaved({ ...fromDraft(null, 'it'), step: 'keep' })).toBe(false)
   })
 })
 

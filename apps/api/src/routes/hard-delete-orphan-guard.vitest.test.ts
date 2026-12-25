@@ -58,7 +58,7 @@ vi.mock('../db.js', () => {
     listing: { deleteMany: async () => ({ count: 0 }) },
     stockLog: { deleteMany: async () => ({ count: 0 }) },
     fBAShipmentItem: { deleteMany: async () => ({ count: 0 }) },
-    stockTransferLine: { findMany: async () => [] },
+    stockTransferLine: { findMany: async () => [] }, lotRecall: { findMany: async () => [] }, stockLevel: { findMany: async () => [] }, stockCostLayer: { groupBy: async () => [] },
     listingWizard: { deleteMany: async () => ({ count: 0 }) },
   }
   return { default: { ...tx, $transaction: async (work: (db: unknown) => unknown) => { mocks.order.push('transaction'); return work(tx) } } }

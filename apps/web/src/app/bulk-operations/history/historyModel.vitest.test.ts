@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cadenceWords, cancelAction, chipOf, dayAndTime, durationWords, itemChanges, itemMessageKind, reachWords, retryHeld, retryLabel, rollbackHeld,
   rollbackResultWords, rollbackWords, runFlag, runMeta, runStatus, runSub, runTook, runsPagerWords, runsUrl, scheduleBulk, scheduleKind,
-  scheduleNext, tabOf, valueNoun, agoWords, sourceWords, fieldsWords, saveResult, sheetFieldWords, sheetSavesUrl, type RollbackPreview, type RunRow, type ScheduleRow,
+  scheduleNext, tabOf, valueNoun, agoWords, sourceWords, fieldsWords, saveResult, sheetFieldWords, sheetSavesUrl, type RollbackPreview, type RunRow, type ScheduleRow, jobTitle
 } from './historyModel'
 
 const NOW = new Date('2026-12-08T15:00:00')
@@ -181,5 +181,14 @@ describe('edits (HIST-2)', () => {
     expect(saveResult({ saved: 152, refused: 8, firstRefusal: 'Too long for Amazon DE' })).toEqual({ words: '152 saved · 8 refused', tone: 'warning', note: 'Too long for Amazon DE' })
     expect(saveResult({ saved: 0, refused: 9, firstRefusal: 'Above the maximum price' })).toEqual({ words: 'Refused', tone: 'danger', note: 'Above the maximum price' })
     expect([agoWords(new Date(NOW.getTime() - 6 * 60_000).toISOString(), NOW.getTime()), agoWords(new Date(NOW.getTime() - 3 * 3_600_000).toISOString(), NOW.getTime())]).toEqual(['6 min ago', '3 h ago'])
+  })
+})
+
+describe('the name of a run', () => {
+  it('a press on Listings in words, every other name as a person typed it', () => {
+    expect(jobTitle('Listings: set-price (6)')).toBe('Set price, 6 listings')
+    expect(jobTitle('Listings: follow-master (1)')).toBe('Follow the master price, 1 listing')
+    expect(jobTitle('Listings: some-new-press (1200)')).toBe('some new press, 1,200 listings')
+    expect(jobTitle('Winter jackets')).toBe('Winter jackets')
   })
 })

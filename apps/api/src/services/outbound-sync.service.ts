@@ -48,7 +48,7 @@ import { loadChannelPolicies, policyFor } from "./sync-control-policy.service.js
 import { publishOrderEvent } from "./order-events.service.js";
 import { productEventService } from "./product-event.service.js";
 import { recordListingSyncOutcome } from "./listing-sync-outcome.js";
-import { PRICE_REPLACED_CODE, priceToSend } from './pim/newest-price.js'
+import { newerPriceThan, PRICE_REPLACED_CODE, priceToSend } from './pim/newest-price.js'
 import { TEXT_REPLACED_CODE, textToSend } from './pim/newest-text.js'
 import { PERSON_STOCK_SOURCES } from "./stock-push-sources.js";
 import {
@@ -3590,13 +3590,20 @@ export class OutboundSyncService {
     try {
       for (const candidate of candidates ?? []) {
         if (!etsyJoinable(candidate)) continue;
-        // An older price waits for its own turn, where it is skipped with words (`dispatchSync`).
-        if ('replaced' in await priceToSend(candidate)) continue;
         const won = await prisma.outboundSyncQueue.updateMany({
           where: { id: candidate.id, syncStatus: "PENDING" },
           data: { syncStatus: "IN_PROGRESS" },
         });
         if (won.count) claimed.push(candidate);
+      }
+      // Two prices of one SKU in this write: the lane decides (`syncToEtsy`). A price whose newer one is not in this write (it
+      // went already, or still waits its 30 seconds) goes back and waits for its own turn, where it is skipped with words.
+      const here = new Set([queueItem.id, ...claimed.map((row) => row.id)]);
+      for (const row of [...claimed]) {
+        const newer = await newerPriceThan(row);
+        if (!newer || here.has(newer.id)) continue;
+        await this.releaseEtsySiblings([row.id]);
+        claimed.splice(claimed.indexOf(row), 1);
       }
     } catch (error) {
       await this.releaseEtsySiblings(claimed.map((row) => row.id));

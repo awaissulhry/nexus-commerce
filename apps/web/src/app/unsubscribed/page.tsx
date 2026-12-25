@@ -14,7 +14,9 @@ export const dynamic = 'force-dynamic'
 interface Props { searchParams: Promise<Record<string, string | string[] | undefined>> }
 const langOf = async (query: Record<string, string | string[] | undefined>) => buyerLang(query.lang, undefined, await readAcceptLanguage())
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  return { title: BUYER[await langOf(await searchParams)].mails.title, robots: { index: false, follow: false }, referrer: 'no-referrer' }
+  const query = await searchParams
+  const words = BUYER[await langOf(query)].mails
+  return { title: query.failed === '1' ? words.offTitle : words.title, robots: { index: false, follow: false }, referrer: 'no-referrer' }
 }
 
 export default async function UnsubscribedPage({ searchParams }: Props) {

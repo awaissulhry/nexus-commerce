@@ -113,11 +113,15 @@ export async function sendEbayLine(line: SendLine, ctx: SendContext): Promise<Li
     const differ = photos.filter(c => c.status !== 'SAME')
     if (!differ.length) return { status: 'SAME', message: 'eBay has these photos already. Nothing was sent.' }
     const left = blockedChanges(review), send = differ.filter(c => c.selectable && !left.has(c.id))
-    if (!send.length) return failed(differ.map(c => left.has(c.id) ? leftOutReason(left.get(c.id)!) : c.reason).filter(Boolean).join(' ') || 'eBay does not take this photo change.')
+    const why = (changes: typeof differ) => [...new Set(changes.map(c => left.has(c.id) ? leftOutReason(left.get(c.id)!) : c.reason).filter(Boolean))].join(' ')
+    if (!send.length) return failed(why(differ) || 'eBay does not take this photo change.')
+    // A part that eBay does not take is named: "Sent" alone would say that everything went.
+    const held = differ.filter(c => !send.includes(c)), missed = held.length ? `Not sent: ${held.map(c => c.label).join(', ')}. ${why(held)}`.trim() : null
     const { token } = await previewStudioPublicationSelection(line.productId, review.id, { selectedIds: send.map(c => c.id) }, ctx.actorId)
     reviewId = review.id
     await ctx.beforeWrite({ reviewId })
-    return ebayOutcome(await submitStudioPublication(line.productId, reviewId, { selectionToken: token }, ctx.actorId), reviewId)
+    const outcome = ebayOutcome(await submitStudioPublication(line.productId, reviewId, { selectionToken: token }, ctx.actorId), reviewId)
+    return missed ? { ...outcome, message: [outcome.message, missed].filter(Boolean).join(' ') } : outcome
   } catch (error) {
     if (!reviewId || notSent(error)) return failed(words(error))
     return { status: 'UNKNOWN', message: `The answer of eBay got lost (${words(error)}). Read again to see what is on sale.`, reference: { reviewId } }
@@ -143,7 +147,7 @@ export async function sendShopifyLine(line: SendLine, targets: ShopifyTarget[], 
     if (!locale) return failed('The main language of the Shopify store could not be read. Refresh the store in Connections.')
     const language = (tag: string) => tag.toLowerCase().split('-')[0], translate = !schema.native || schema.native.scopes.includes('write_translations')
     const ids = [...new Set(targets.flatMap(t => t.assetIds))]
-    const files = new Map((await prisma.productImage.findMany({ where: { id: { in: ids } }, select: { id: true, url: true, alt: true, altByLanguage: true, mediaType: true } })).map(f => [f.id, f]))
+    const files = new Map((await prisma.productImage.findMany({ where: { id: { in: ids } }, select: { id: true, url: true, alt: true, fileName: true, altByLanguage: true, mediaType: true } })).map(f => [f.id, f]))
     if (ids.some(id => !files.has(id))) return failed('A photo of this place was deleted from the library. Look at the place again.')
     if ([...files.values()].some(f => !f.url.startsWith('https://'))) return failed('Shopify takes a photo only from a public https address.')
     const stored = await shopifyStoreFiles(prisma, line.accountId, ids)

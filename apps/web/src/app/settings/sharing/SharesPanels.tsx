@@ -172,7 +172,7 @@ function CopyRuns({ share, canAct, onOpen }: { share: Share; canAct: boolean; on
     catch (err) { setError(err instanceof Error ? err.message : 'Copies could not be loaded.') }
   }, [share.id])
   useEffect(() => { void load() }, [load])
-  if (error) return <Banner tone="danger" action={<Button onClick={() => { void load() }}>Retry</Button>}>{error}</Banner>
+  if (error) return <Banner tone="danger" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>
   if (!runs) return <p role="status" className="shared-products-note">Loading copies…</p>
   if (runs.length === 0) return <p className="shared-products-note">No products copied yet.</p>
   const columns: Array<Column<CopyRunSummary>> = [

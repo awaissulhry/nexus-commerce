@@ -126,7 +126,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-c', 't-a', 't-i'])
     expect(body.items.every((o: any) => o.stockState === 'READY' && o.shortUnits === 0)).toBe(true)
-    expect(body.counts.tabs).toEqual({ ready: 3, waiting: 3, held: 1, snoozed: 1 })
+    expect(body.counts.tabs).toEqual({ ready: 3, waiting: 3, unpaid: 0, held: 1, snoozed: 1 })
     expect(body.total).toBe(3)
   })
 
@@ -157,7 +157,7 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     const { body } = await get('/fulfillment/outbound/pending-orders?tab=nonsense&channel=EBAY')
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-i'])
-    expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, held: 0, snoozed: 0 })
+    expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, unpaid: 0, held: 0, snoozed: 0 })
   })
 
   it('Outbound v2 — every line carries title · variant · photo, every order its tags; amazonMetadata never leaves', async () => {

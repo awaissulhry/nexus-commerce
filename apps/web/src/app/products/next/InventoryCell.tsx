@@ -15,6 +15,7 @@ import { poolSourceSentence } from '@/app/_shared/stock-pool/PoolSourceTag'
 import { DetailPopover, Listbox, useNarrow } from '@/design-system/components'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import { countProblem } from '@/lib/typed-count'
+import { countedStock } from '@nexus/shared/products-grid'
 import { DEFAULT_REASON, REASON_OPTIONS, farFrom, movedWords, stockLevelOf, type MatrixModel } from './inventoryEditor.logic'
 import { useInventoryEditor } from './useInventoryEditor'
 import { useProductCellActions } from './cells/cellActions'
@@ -26,15 +27,17 @@ const n = (value: number) => value.toLocaleString('en-GB')
 function Numbers({ row }: { row: ProductRow }) {
   const split = row.fbaStock != null || row.fbmStock != null
   const own = split ? row.fbmStock ?? 0 : row.totalStock
+  // The same rule as the Stock filter and the chip "Out of stock": the coloured number is the one they count.
+  const counted = countedStock({ own, amazon: row.fbaStock ?? 0, fulfilment: row.fulfillmentMethod }), level = stockLevelOf(counted.pieces, row.lowStockThreshold)
   return (
     <span className={styles.stock}>
       <span className={styles.stockLine}>
-        <SoftValue id={row.id} value={own}><b data-level={stockLevelOf(own, row.lowStockThreshold)}>{n(own)}</b></SoftValue>
+        <SoftValue id={row.id} value={own}><b data-level={counted.from === 'own' ? level : undefined}>{n(own)}</b></SoftValue>
         <span className={styles.stockTag}>{split ? 'FBM' : 'units'}</span>
       </span>
       {split && (
         <span className={styles.stockLine}>
-          <SoftValue id={row.id} value={row.fbaStock ?? 0}><b className={styles.stockFba}>{n(row.fbaStock ?? 0)}</b></SoftValue>
+          <SoftValue id={row.id} value={row.fbaStock ?? 0}><b className={styles.stockFba} data-level={counted.from === 'amazon' ? level : undefined}>{n(row.fbaStock ?? 0)}</b></SoftValue>
           <span className={styles.stockTag}>FBA</span>
           <Lock size={9} aria-hidden />
         </span>

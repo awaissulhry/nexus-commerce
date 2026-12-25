@@ -11,7 +11,7 @@ const COMPANY = { fiscalKind: 'B2B', partitaIva: 'IT01234567890', codiceDestinat
 /** The money of every order here, on every market, unless a test names another. */
 const PAID_IN = 'EUR'
 /** A private buyer that nobody marked. */
-export const NOT_MARKED = { fiscalKind: null, partitaIva: null }
+export const NOT_MARKED = { fiscalKind: null, partitaIva: null, codiceDestinatario: null }
 
 export const inside = <T,>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 const euro = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'))

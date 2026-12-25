@@ -16,7 +16,8 @@ import { ChangeProfileStatus, CreateProfile, RenameProfile } from './dialogs'
 import { mfaStepOf } from './mfaStep'
 import './profiles.css'
 
-export default function ProfilesClient() {
+/** `inSettings`: Settings has a title above it already, so this one is of the second order. */
+export default function ProfilesClient({ inSettings = false }: { inSettings?: boolean } = {}) {
   // The picker has no application top bar to restore the saved theme.
   useTheme()
   const { user } = useAuth()
@@ -44,7 +45,7 @@ export default function ProfilesClient() {
   if (!WORKSPACES_ENABLED) return <div className="business-profiles"><Banner title="Business profiles are being prepared">Your existing workspace is on Today.</Banner><Button asChild><a href="/">Open Today</a></Button></div>
   return <div className="business-profiles">
     <header className="business-profiles-heading">
-      <div><p className="business-profiles-eyebrow">Nexus Commerce · {user?.email}</p><h1>Business profiles</h1><p>Keep each business’s accounts, catalog, settings, and team together.</p></div>
+      <div><p className="business-profiles-eyebrow">Nexus Commerce · {user?.email}</p>{inSettings ? <h2 className="business-profiles-title">Your businesses</h2> : <h1>Business profiles</h1>}<p>Keep each business’s accounts, catalog, settings, and team together.</p></div>
       <Button variant="primary" onClick={() => setCreating(true)}><Plus size={16} aria-hidden />Create profile</Button>
     </header>
     {search.get('unavailable') === '1' && <Banner tone="warning" title="That profile is unavailable">Choose a profile you currently have access to.</Banner>}

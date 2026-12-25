@@ -4,7 +4,7 @@
  * "Buy more, pay less" on eBay: 2, 3 or 4 pieces give a percent off. The steps can be kept and used again. Beside them the real
  * price and what is left of each product with every cost in it. eBay cannot change an offer that runs: end it and make a new one.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, Plus, Trash2 } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
 import { Banner, DateField, EmptyState, Listbox, Modal, useNarrow } from '@/design-system/components'
@@ -37,6 +37,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   const [products, setProducts] = useState<PickedProduct[] | null>(row ? null : first ?? [])
   useEffect(() => { if (products) onProducts?.(products) }, [products, onProducts])
   const [picking, setPicking] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
   const [lowToo, setLowToo] = useState(false)
   const [kept, setKept] = useState<Kept[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +100,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
         <div className={s.form}>
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={name} placeholder="Two pairs of gloves" onChange={(e) => setName(e.target.value)} /></label>
           <div className={s.field}>
-            <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
+            <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button></span>
             <ProductChips products={products} touch={narrow} onChange={setProducts} />
           </div>
           <div className={s.field}>
@@ -152,7 +153,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
           {lines.length > 0 && <p className={s.muted}>The price of one piece. Margin after VAT, fee, one parcel for each piece, returns and cost: with more pieces in one parcel you keep more.</p>}
         </div>
       </div>
-      {picking && <ProductPicker data={data} error={read.error} only="EBAY" touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, data?.rows ?? []))} />}
+      {picking && <ProductPicker opener={addButton} data={data} error={read.error} only="EBAY" touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, data?.rows ?? []))} />}
     </Modal>
   )
 }

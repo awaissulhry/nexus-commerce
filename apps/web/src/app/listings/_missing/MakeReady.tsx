@@ -8,17 +8,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, ImageOff, Lock, Plus, Search, Send, Sparkles } from 'lucide-react'
 import { EmptyState, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, Select, Skeleton } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { read, send } from '../../products/_tabs/api'
 import { ChannelMark } from '../../products/_tabs/ChannelMark'
 import { CHANNEL_NAME, placeWord, plural, textsFor } from '../../products/_tabs/places'
 import { useSay } from '../../products/_tabs/useUndoBar'
-import { asksWords, studioAt, type CategoryOption, type ReadyCheck, type ReadyView } from './model'
+import { asksWords, rulesOf, studioAt, type AskedFact, type CategoryOption, type ReadyCheck, type ReadyView } from './model'
 import s from './listings.module.css'
 
 export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish }: { id: string; spot: string; name: string; held: string | null; onClose: () => void; onChanged: () => void; onPublish: (productIds: string[], spots: Array<{ spot: string; accountId: string }>) => void }) {
-  const narrow = useNarrow(), size = narrow ? 'md' as const : 'sm' as const, router = useRouter(), say = useSay()
-  const [view, setView] = useState<ReadyView | null>(null), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false), [also, setAlso] = useState(false)
+  const narrow = useNarrow(), size = narrow ? 'md' as const : 'sm' as const, router = useRouter(), say = useSay(), { has } = useAuth()
+  const [view, setView] = useState<ReadyView | null>(null), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false), [asking, setAsking] = useState<string | null>(null), [also, setAlso] = useState(false)
   const [cat, setCat] = useState<CategoryOption | null>(null), [facts, setFacts] = useState<Record<string, string>>({}), [seek, setSeek] = useState<string | null>(null), [hits, setHits] = useState<{ items: Array<{ id: string; name: string; path: string }>; known: boolean } | null>(null)
   const take = useCallback((v: ReadyView) => { setView(v); setProblem(null); setFacts(Object.fromEntries(v.facts.map((f) => [f.field, f.value]))); setCat((was) => was ?? (v.category && !v.category.current ? v.category.options[0] ?? null : null)) }, [])
   const load = useCallback(async () => { const a = await read<ReadyView>(`/products-tabs/missing/${id}?place=${spot}`); if (a.data) take(a.data); else setProblem(a.error) }, [id, spot, take])
@@ -41,6 +42,16 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
     say.done(`${name}: saved as a draft for ${placeWord(view.channel, view.market)}. Nothing was sent.`, async () => { const b = await send('/products-tabs/missing/undo', { undo }); onChanged(); void load(); return b.error })
     return null
   }
+  /** The AI proposes the word of this market; the person reads it in the box before it is saved. */
+  const translate = async (f: AskedFact) => {
+    if (!view || !f.other) return
+    setAsking(f.field)
+    const a = await send<{ words: Record<string, string> }>(`/products-tabs/copy/${id}/words`, { items: [{ key: f.field, label: f.label, value: f.other.words, spot, options: f.options, max: f.max ?? null }] })
+    setAsking(null)
+    const word = a.data?.words[f.field]
+    if (a.data === null) setProblem(a.error)
+    else if (word) { setFacts((x) => ({ ...x, [f.field]: word })); setProblem(null) } else setProblem(`The AI found no word that means the same. ${f.options ? 'Choose' : 'Type'} the ${f.label.toLowerCase()} yourself.`)
+  }
   const later = async () => { setBusy(true); const no = await save(); setBusy(false); if (no) setProblem(no); else onClose() }
   const publish = async () => {
     if (!view) return
@@ -57,6 +68,7 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
   const act = (c: ReadyCheck) => {
     if (!view || !c.act) return
     if (c.act.to === 'texts') router.push(c.ok ? studioAt(id, view) : textsFor([id], spot))
+    else if (c.act.to === 'mapping') router.push(rulesOf(view))
     else if (c.act.to === 'codes') router.push(`/products/${id}/edit/studio?tab=sheet`)
     else router.push(c.act.to === 'images' ? studioAt(id, view, 'images') : studioAt(id, view))
   }
@@ -87,12 +99,14 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
                   )}
                   {view.facts.length > 0 && <>
                     <span className={s.quiet}><Sparkles size={13} aria-hidden className={s.inline} /> It asks {plural(view.facts.length, 'more fact')}.{view.facts.some((f) => f.from) ? ' Nexus took what it knows from the product:' : ''}</span>
-                    <div className={s.asks}>{view.facts.map((f) => <Field label={f.label} key={f.field}>{f.options ? <Select size={size} touch={narrow} value={facts[f.field] ?? ''} onChange={(e) => setFacts((x) => ({ ...x, [f.field]: e.target.value }))}><option value="">Choose…</option>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select> : <Input size={size} touch={narrow} value={facts[f.field] ?? ''} onChange={(e) => setFacts((x) => ({ ...x, [f.field]: e.target.value }))} />}</Field>)}</div>
+                    <div className={s.asks}>{view.facts.map((f) => <div key={f.field}><Field label={f.label}>{f.options ? <Select size={size} touch={narrow} value={facts[f.field] ?? ''} onChange={(e) => setFacts((x) => ({ ...x, [f.field]: e.target.value }))}><option value="">Choose…</option>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select> : <Input size={size} touch={narrow} value={facts[f.field] ?? ''} onChange={(e) => setFacts((x) => ({ ...x, [f.field]: e.target.value }))} />}</Field>
+                      {f.other && !facts[f.field] && <span className={s.otherWords}><span>{f.other.language}: “{f.other.words}”</span><Button size="xs" touch={narrow} aria-label={`Translate ${f.label}`} heldReason={has('ai.run') ? (asking ? 'The AI looks for the word…' : null) : 'You do not have the right to use the AI. Ask an owner.'} onClick={() => void translate(f)}><Sparkles size={12} aria-hidden /> {asking === f.field ? 'One moment…' : 'Translate'}</Button></span>}
+                    </div>)}</div>
                   </>}
                 </div>
               </div>
             ) : (
-              <div className={s.check} key={c.id} data-miss={!c.ok || undefined}><i className={s.sign} role="img" aria-label={c.ok ? 'done' : 'missing'}>{c.ok ? <Check size={13} aria-hidden /> : <Plus size={13} aria-hidden />}</i><b>{c.label}</b><span>{c.words}{c.locked && <> <Lock size={12} aria-label="locked" className={s.inline} /> {c.locked}</>}</span>{c.act ? <Button size="xs" touch={narrow} onClick={() => act(c)}>{c.act.label}</Button> : <span />}</div>
+              <div className={s.check} key={c.id + c.label} data-miss={!c.ok || undefined}><i className={s.sign} role="img" aria-label={c.ok ? 'done' : 'missing'}>{c.ok ? <Check size={13} aria-hidden /> : <Plus size={13} aria-hidden />}</i><b>{c.label}</b><span>{c.words}{c.locked && <> <Lock size={12} aria-label="locked" className={s.inline} /> {c.locked}</>}</span>{c.act ? <Button size="xs" touch={narrow} onClick={() => act(c)}>{c.act.label}</Button> : <span />}</div>
             )))}
           </div>
           <aside className={s.preview}>

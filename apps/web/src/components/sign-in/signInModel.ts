@@ -24,6 +24,21 @@ export function signInStateOf(value: unknown): SignInState | null {
   return { ended: v.ended, canRepair: v.canRepair === true, whoCan: Array.isArray(v.whoCan) ? v.whoCan : [] }
 }
 
+/**
+ * What this browser knew before a reload. The bar stands on the page from its first picture; it came with the first answer of the
+ * server, seconds later, and pushed the whole page 44 px down (62 on a phone) under the hand of the person. Older than an hour:
+ * nothing is shown before the server says it. The answer that follows always wins.
+ */
+const KEPT_FOR = 60 * 60_000
+export const keepState = (state: SignInState, now: number): string => JSON.stringify({ at: now, state })
+export function stateKept(text: string | null, now: number): SignInState | null {
+  if (!text) return null
+  try {
+    const kept = JSON.parse(text) as { at?: unknown; state?: unknown } | null
+    return typeof kept?.at === 'number' && now - kept.at >= 0 && now - kept.at <= KEPT_FOR ? signInStateOf(kept.state) : null
+  } catch { return null }
+}
+
 /** The Connections page with the sign-in window of this account open. */
 export const repairHref = (accountId: string): string => `/channels?reconnect=${encodeURIComponent(accountId)}`
 export const CONNECTIONS_HREF = '/channels'

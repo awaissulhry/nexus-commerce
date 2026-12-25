@@ -20,7 +20,7 @@ import prisma from '../../db.js'
 import { layerCents, LAYER_COST, receiveLayerInTx, recomputeWacInTx } from '../cost-layers.service.js'
 import { lockProductStock } from '../stock-lock.js'
 import { readYearEndCheck, type CheckRow } from '../year-end-check.js'
-import { costWithoutReceipt, planTakeBack, type LayerPieces } from './stock-follow.js'
+import { costWithoutReceipt, NO_RECEIPT, planTakeBack, type LayerPieces } from './stock-follow.js'
 
 type Tx = Prisma.TransactionClient
 /** The entity of the audit row and the reference of the ledger line. */
@@ -150,7 +150,6 @@ async function matchOne(ask: MatchAsk, actor: string | null): Promise<MatchResul
 
     const before = (await layersOf(tx, [productId])).get(productId) ?? []
     const place = await placeOf(tx, productId)
-    const { weightedAvgCostCents: averageBefore } = await tx.product.findUniqueOrThrow({ where: { id: productId }, select: { weightedAvgCostCents: true } })
     let changed: LayerPieces[] = []
     let made: { id: string; units: number } | null = null
     if (difference > 0) {
@@ -160,20 +159,21 @@ async function matchOne(ask: MatchAsk, actor: string | null): Promise<MatchResul
       const cost = await costWithoutReceipt(tx, productId)
       const { layerId } = await receiveLayerInTx(tx, {
         productId, locationId: place?.locationId, unitsReceived: -difference, unitCostCents: cost.cents, costUnsure: cost.unsure ?? undefined,
-        notes: 'Put right by hand: these pieces were in no layer',
+        notes: `${NO_RECEIPT}put right by hand, these pieces were in no layer`,
       })
       made = { id: layerId, units: -difference }
     }
-    const averageAfter = await recomputeWacInTx(tx, productId)
+    await recomputeWacInTx(tx, productId)
     const beforeValueCents = valueOf(before)
     const afterValueCents = valueOf((await layersOf(tx, [productId])).get(productId) ?? [])
     const piecesAfter = row.shelf + row.way
 
+    // Pieces only: many people read the audit log, and each layer it names has its own cost.
     const audit = await tx.auditLog.create({
       data: {
         userId: actor, entityType: LAYER_MATCH, entityId: productId, action: 'match',
-        before: { pieces: row.layers, valueCents: beforeValueCents, averageCents: averageBefore, layers: changed.map((c) => keptOf(before.find((l) => l.id === c.id)!)) } as unknown as Prisma.InputJsonValue,
-        after: { pieces: piecesAfter, valueCents: afterValueCents, averageCents: averageAfter, layers: changed.map(keptOf), made } as unknown as Prisma.InputJsonValue,
+        before: { pieces: row.layers, layers: changed.map((c) => keptOf(before.find((l) => l.id === c.id)!)) } as unknown as Prisma.InputJsonValue,
+        after: { pieces: piecesAfter, layers: changed.map(keptOf), made } as unknown as Prisma.InputJsonValue,
         metadata: { sku: row.sku, shelf: row.shelf, way: row.way },
       },
       select: { id: true },

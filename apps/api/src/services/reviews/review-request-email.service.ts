@@ -22,6 +22,7 @@ import { firstNameOf } from '../messages/automation/rule-text.js'
 export interface ReviewEmailContext {
   to: string
   customerName: string | null
+  /** As the buyer knows it (orders/number-for-buyer.ts). */
   channelOrderId: string | null
   channel: string
   marketplace: string | null

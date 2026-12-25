@@ -149,7 +149,7 @@ export function reachBody(selection: BulkSelection, destinations: readonly Readi
 export type ReachState = { kind: 'counting' } | { kind: 'counted'; reach: ListingReach } | { kind: 'failed'; error: string }
 
 /**
- * The note beside the count: "reaches 214 listings on Amazon DE · 6 products not listed there · 1 second listing left
+ * The note beside the count: "reaches 214 listings on Amazon DE · 6 sizes not listed there · 1 second listing left
  * out". Null when the scope has no store (only Shared).
  */
 export function reachWords(state: ReachState, destinations: readonly ReadinessDestination[]): string | null {
@@ -160,7 +160,7 @@ export function reachWords(state: ReachState, destinations: readonly ReadinessDe
   if (state.kind === 'failed') return `the listings on ${place} could not be counted: ${state.error}`
   const { reach } = state
   const parts = [`reaches ${plural(reach.listingIds.length, 'listing')} on ${place}`]
-  if (reach.missing > 0) parts.push(stores.length === 1 ? `${plural(reach.missing, 'product')} not listed there` : `not listed in ${plural(reach.missing, 'place')}`)
+  if (reach.missing > 0) parts.push(stores.length === 1 ? `${plural(reach.missing, 'size')} not listed there` : `not listed in ${plural(reach.missing, 'place')}`)
   if (reach.aliases > 0) parts.push(`${plural(reach.aliases, 'second listing')} left out`)
   return parts.join(' · ')
 }
@@ -171,6 +171,7 @@ export function reachWords(state: ReachState, destinations: readonly ReadinessDe
 export const PRICE_PERMISSION_REASON = needsPermission('Change prices', 'change a price here')
 export const PUBLISH_PERMISSION_REASON = needsPermission('Publish products', 'send products to a channel')
 export const EDIT_PERMISSION_REASON = needsPermission('Edit listings', 'change a listing')
+export const EXPORT_PERMISSION_REASON = needsPermission('Export products', 'take the list out of Nexus')
 export const TRANSLATE_PERMISSION_REASON = needsPermission('Run AI', 'translate products')
 export const BUSY_REASON = 'Wait for the last bulk action to finish.'
 
@@ -258,8 +259,9 @@ export function priceText(value: number, currency: string | null): string {
   return `${value.toFixed(2)}${currency ? ` ${currency}` : ''}`
 }
 
+/** The API counts every size as a product of its own; the bar counts a ticked family once. So the line names sizes, not products. */
 const reachLine = (reach: ListingReach, place: string) =>
-  `${plural(reach.listingIds.length, 'listing')} of ${plural(reach.products, 'product')} on ${place}.`
+  `${plural(reach.listingIds.length, 'listing')} on ${place}.${reach.listingIds.length > 1 ? ' Each size counts as one.' : ''}`
 
 /** The confirm before Follow master: it takes each listing's own price and number away; Undo gives them back. `inSale`: the ones that a sale holds. */
 export function followMasterConfirm(reach: ListingReach, place: string, inSale: readonly { sku: string; where: string }[] = []) {

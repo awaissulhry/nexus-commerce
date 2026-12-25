@@ -10,6 +10,8 @@ import prisma from '../../db.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { ALT_TEXT_MAX, backWords, readAltTexts, removePhotos, replacePhotoEverywhere, restorePhotos, undoReplacePhoto, type ReplaceUndo } from '../images/media-library-edit.service.js'
 import { applyMediaPlanOps } from '../images/media-plan.service.js'
+import { startMediaPlan } from '../images/media-plan-move.service.js'
+import { previewMediaSwitch } from '../images/media-plan-seed.service.js'
 import { libraryChanged } from '../images/photo-store.service.js'
 import { cleanUpUnreferencedMedia } from '../images/media-file-cleanup.service.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
@@ -212,10 +214,27 @@ async function photoIn(card: Card, rootId: string): Promise<{ id: string; added:
 }
 async function rootOf(productId: string) { const p = await prisma.product.findFirst({ where: { id: productId, deletedAt: null }, select: { id: true, parentId: true } }); return p ? p.parentId ?? p.id : refuse('This product is not here any more. Choose another one.', 404) }
 
+/**
+ * A product that is not on the photo plan goes there first, with the photos every place shows today: without a plan a new
+ * file in its library would stand at the end of every place by itself, and "put it in the row" would make a plan that holds
+ * only that file. A product where a person must decide something is refused, by name.
+ */
+async function onThePlan(rootIds: Iterable<string>, actorId: string | null) {
+  const ready: Array<{ rootId: string; revision: string }> = []
+  for (const rootId of new Set(rootIds)) {
+    const seen = await previewMediaSwitch(rootId)
+    if (seen.switched) continue
+    if (seen.decide.length || seen.undone) refuse(`${(await prisma.product.findFirst({ where: { id: rootId }, select: { name: true } }))?.name ?? 'This product'} does not use the photo page yet, and a person must look at its photos first. Open its Images page, then do this again. Nothing was changed.`)
+    ready.push({ rootId, revision: seen.revision })
+  }
+  for (const { rootId, revision } of ready) await startMediaPlan(rootId, { revision }, actorId)
+}
+
 /** Files into a product's photo library; `show`: also at the end of the row for every colour. */
 export async function addToProduct(ids: readonly string[], productId: string, show: boolean, actorId: string | null) {
   const cards = (await cardsOf(ids)).filter(c => c.kind !== 'file'), rootId = await rootOf(productId)
   if (!cards.length) refuse('Only photos and videos go to a product.', 422)
+  await onThePlan([rootId], actorId)
   const rows = []
   for (const card of cards) rows.push(await photoIn(card, rootId))
   if (show) {
@@ -228,6 +247,7 @@ export async function addToProduct(ids: readonly string[], productId: string, sh
 
 async function replaceIn(from: Card, to: Card, actorId: string | null) {
   const steps: Array<{ productId: string; undo: ReplaceUndo }> = [], added: string[] = []
+  await onThePlan(from.photos.map(p => p.rootId).filter(id => from.products.includes(id)), actorId)
   for (const rootId of new Set(from.photos.map(p => p.rootId))) {
     if (!from.products.includes(rootId)) continue
     const target = await photoIn(to, rootId); if (target.added) added.push(target.id)

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { MediaPlan } from '@nexus/shared/media-plan'
 
 import type { LibraryAsset, MediaRead } from './model'
-import { fileNameContext, goesWords, itemFromAnswer, libraryUpdate, named, needsWord, placementOps, plannedSlots, rowFromFile, settledBatches, uploadOrder, uploadView, type UploadItem, type UploadRow, type UploadStatus } from './uploadModel'
+import { SHARED_SETS, testRead } from './testRead'
+import { behindColour, fileNameContext, goesWords, itemFromAnswer, libraryUpdate, named, needsWord, placementOps, plannedSlots, rowFromFile, settledBatches, sizesThatJoin, uploadOrder, uploadView, wholeSizes, type UploadItem, type UploadRow, type UploadStatus } from './uploadModel'
 
 const ids = (...list: string[]) => list.map(assetId => ({ assetId }))
 const asset = (id: string, extra: Partial<LibraryAsset> = {}): LibraryAsset => ({ id, productId: 'root', url: `https://cdn.test/${id}.jpg`, alt: null, mediaType: 'IMAGE',
@@ -88,6 +89,17 @@ describe('the upload window', () => {
     const items = [item('gale-black-01.jpg', { kind: 'waiting' }), item('gale-black-9.jpg', { kind: 'waiting' }), item('gale-black-detail.jpg', { kind: 'waiting' }), item('size-chart-it.jpg', { kind: 'waiting' }), item('size-chart-de.jpg', { kind: 'waiting' }), item('t_ps02.jpg', { kind: 'waiting' })]
     const slots = plannedSlots(read, SHARED_AT, items)
     expect(items.map(i => goesWords(read, i, slots.get(i.key)))).toEqual(['Nero · MAIN', 'Nero · 3', 'Nero · 4', 'Common · 1 · Italian', 'Common · 1 · German', 'Safety · PS1'])
+  })
+  it('a file that names one size is added behind the photos of its colour; three or more ask once: add or replace (03-7)', () => {
+    const seen = testRead({ SHARED: SHARED_SETS }), at = { key: null, market: null }, view = { layer: 'SHARED' as const }
+    const file = (key: string, position: number | null, extra: Partial<UploadItem> = {}) => ({ key, fileName: `${key}.jpg`, preview: null, set: 'sku:bk-xl' as const, position, language: 'zxx', swatch: false, base: key, reason: '', status: { kind: 'new' as const, assetId: key }, choice: 'ask' as const, goes: 'set' as const, size: 1, part: 1, notes: [], at: null, batch: null, away: false, byHand: false, byName: { set: 'sku:bk-xl' as const, position, swatch: false, goes: 'set' as const }, ...extra })
+    const one = [file('fit', 1)]
+    expect(plannedSlots(seen, at, one).get('fit')).toBe(3) // behind b1, b2, b3
+    expect(sizesThatJoin(seen, view, one)).toEqual(['bk-xl']); expect(behindColour(seen, view, one)[0].position).toBeNull(); expect(wholeSizes(seen, at, one).items).toEqual([])
+    const set = [file('p1', 1), file('p2', 2), file('p3', 3)]
+    expect(wholeSizes(seen, at, set)).toMatchObject({ skus: ['BK-XL'], answer: undefined }); expect(wholeSizes(seen, at, set).items).toHaveLength(3)
+    const only = set.map(i => ({ ...i, whole: 'replace' as const }))
+    expect(sizesThatJoin(seen, view, only)).toEqual([]); expect([...plannedSlots(seen, at, only).values()]).toEqual([0, 1, 2]); expect(wholeSizes(seen, at, only).answer).toBe('replace')
   })
   it('safety photos of one market go to all Amazon markets: Amazon has one set', () => {
     const at = { key: 'LISTING:AMAZON:GLOBAL:a:', market: 'DE' }

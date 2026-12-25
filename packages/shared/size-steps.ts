@@ -16,7 +16,8 @@
  */
 import type { MessageAction } from './messages.js'
 
-export type SizeStepId = 'cancel' | 'keep' | 'swap' | 'anyway' | 'return' | 'ask'
+export const SIZE_STEP_IDS = ['cancel', 'keep', 'swap', 'anyway', 'return', 'ask'] as const
+export type SizeStepId = (typeof SIZE_STEP_IDS)[number]
 export interface SizeStep {
   id: SizeStepId
   title: string

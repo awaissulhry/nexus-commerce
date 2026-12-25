@@ -52,7 +52,7 @@ export const mailAdapter: ChannelAdapter = {
     const signature = settings.signatureOn && settings.signature ? `\n\n${settings.signature}` : ''
     return deliver({
       to: message.to, ...(identity.identity.emailFrom ? { from: identity.identity.emailFrom } : {}), replyTo: message.readingAddress ?? identity.identity.supportEmail,
-      subject: answerSubject(message.subject, message.order ? `${identity.identity.brandName}: ${message.order.number}` : identity.identity.brandName), text: `${message.body}${signature}`,
+      subject: answerSubject(message.subject, message.order ? `${identity.identity.brandName}: ${message.order.forBuyer}` : identity.identity.brandName), text: `${message.body}${signature}`,
       headers: threadHeaders(message.inReplyTo), idempotencyKey: keyOf(message), tag: 'buyer-message', ...(attachments.length ? { attachments } : {}),
     })
   },

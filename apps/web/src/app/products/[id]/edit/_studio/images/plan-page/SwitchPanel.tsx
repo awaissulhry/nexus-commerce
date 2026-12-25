@@ -10,16 +10,12 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 
 import { apiGet, apiSend } from '../api'
 import { CHANNEL_LABEL, checkCounts, layoutSummary, type MediaChannel } from './model'
+import { decideRows, type DecideRow, type PlaceToDecide } from './switchWords'
 import styles from './planPage.module.css'
 
 interface PreviewDestination {
   key: string; channel: MediaChannel; marketplace: string; markets: string[]; accountLabel: string | null
   alias: { id: string; label: string } | null; source: string; layout: ChannelMediaLayout; checks: MediaCheck[]
-}
-/** One place that would not keep its photos of today: today → after the start, what would stop a publish, what cannot be read. */
-export interface PlaceToDecide {
-  key: string; stops: string[]; notes: string[]
-  changes: Array<{ market: string | null; who: string | null; whole: boolean; kind: 'photos' | 'mark' | 'safety'; before: string[]; after: string[] }>
 }
 type SwitchPreview = { rootId: string; switched: true } | {
   rootId: string; switched: false; revision: string; sharedSource: string; imports: number; report: string[]; decide: PlaceToDecide[]; undone: boolean
@@ -32,19 +28,6 @@ function firstPhotos(layout: ChannelMediaLayout): string[] {
   if ('items' in layout) return [...(layout.parent ? Object.values(layout.parent.slots) : []), ...layout.items.flatMap(i => Object.values(i.slots))].filter((id): id is string => !!id)
   if ('media' in layout) return layout.media
   return layout.images
-}
-
-type DecideRow = { id: string; place: string; before: string[]; after: string[]; text: string[] }
-/** The rows a person reads before the start: one per difference, the place named once in each. */
-export function decideRows(decide: readonly PlaceToDecide[], placeName: (key: string, market: string | null) => string, channelOf: (key: string) => MediaChannel): DecideRow[] {
-  return decide.flatMap(place => {
-    const channel = channelOf(place.key), text = [...place.stops.map(stop => `${CHANNEL_LABEL[channel]} would stop the next publish: ${stop}`), ...place.notes]
-    const rows = place.changes.map((change, i) => {
-      const what = change.kind === 'safety' ? 'safety photos' : change.kind === 'mark' ? (channel === 'AMAZON' ? 'colour swatch' : 'photo of the size') : change.whole && channel === 'AMAZON' ? 'main product' : change.whole ? 'photos of the listing' : ''
-      return { id: `${place.key}|${i}`, place: [placeName(place.key, change.market), change.who, what].filter(Boolean).join(' · '), before: change.before, after: change.after, text: i ? [] : text }
-    })
-    return rows.length ? rows : [{ id: place.key, place: placeName(place.key, null), before: [], after: [], text }]
-  })
 }
 
 /**

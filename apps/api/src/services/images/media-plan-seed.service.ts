@@ -16,7 +16,7 @@ import { normalizeAmazonImageUrl } from './normalize-amazon-image-url.js'
 import { ebayListingPhotos, legacyImageUrls } from './listing-photos.pure.js'
 import { EBAY_PHOTOS_PER_VALUE, rowHasOwnPhotos } from '../pim/ebay-variation-photos.js'
 import { readExcludedListingIds } from '../pim/variation-excluded.js'
-import { mediaObject, readMediaCollection } from '@nexus/shared/product-media'
+import { isStorePhotoId, mediaObject, readMediaCollection } from '@nexus/shared/product-media'
 import { photosToday, plansLikeToday, sameAsToday, type PhotoChange, type PlaceToday } from './media-plan-today.service.js'
 
 /**
@@ -51,7 +51,8 @@ function newErrors(places: PlaceToday[], layout: ChannelMediaLayout): string[] {
   // No photo at all today: the channel refuses a new listing then as now.
   if (!places.some(p => p.stoppedByErrors) || !photos.some(list => list.length)) return []
   const many = (n: number) => photos.some(list => list.length > n)
-  return unique(layout.checks.filter(c => c.severity === 'error' && !(c.code === 'over-limit' && many('gallery' in layout ? 24 : 50))).map(c => c.message))
+  // Neither eBay nor Amazon is sent a photo without a public https address today; the Shopify document leaves it out.
+  return unique(layout.checks.filter(c => c.severity === 'error' && !(c.code === 'not-https' && !('media' in layout)) && !(c.code === 'over-limit' && many('gallery' in layout ? 24 : 50))).map(c => c.message))
 }
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -249,7 +250,8 @@ export async function buildMediaSeed(productId: string) {
    * every other photo stays in Common, where all colours show it, in the library's order.
    */
   function libraryCuration(): Curation {
-    const photos = library.filter(a => (a.mediaType ?? 'IMAGE') === 'IMAGE')
+    // A photo linked from a Shopify store's files is for that store only: it never joins a list for every place.
+    const photos = library.filter(a => (a.mediaType ?? 'IMAGE') === 'IMAGE' && !isStorePhotoId(a.id))
     const own = photos.filter(a => a.productId === rootId)
     const axis = fam.axes.find(a => a.code === fam.family.defaultAxis)
     if (!axis || axis.values.length < 2) return { source: 'library', axisLabel: null, values: [], common: own.map(a => a.url) }
@@ -322,7 +324,7 @@ export async function buildMediaSeed(productId: string) {
     ...[...imports].map(([url, id]) => [id, { id, url, mediaType: 'IMAGE', width: null, height: null, mimeType: null, fileSize: null, languageTag: 'zxx', versionGroupId: null, label: decodeURIComponent(url.split('/').pop()?.split('?')[0] ?? 'Photo') }] as const),
   ])
   const pictureAt = (url: string) => byUrl.get(normalizeAmazonImageUrl(url)) ?? url
-  const today = await photosToday({ rootId, fam, destinations, files, contentOf, imageAxis: root.imageAxisPreference, ebayRows, excluded, pictureAt,
+  const today = await photosToday({ rootId, fam, destinations, files, contentOf, imageAxis: root.imageAxisPreference, mainLanguage, ebayRows, excluded, pictureAt,
     pictureOf: id => card.get(id) ?? [...imports].find(([, given]) => given === id)?.[0] ?? id })
   const keyOf = (layer: SeedLayer) => mediaLayerKey({ ...layer.address })
   const project = (d: Destination, listing: MediaPlan | null) => projectMediaDestination({ stack: { shared: layers[0].plan, channel: null, listing }, family: fam.family, axes: fam.axes, assets: assets(), target: d, mainLanguage })

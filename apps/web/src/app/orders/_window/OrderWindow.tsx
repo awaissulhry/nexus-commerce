@@ -10,7 +10,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Copy, ExternalLink, FileText, MapPin, MessageSquare, PauseCircle, PlayCircle, RotateCcw, Ruler, ShieldCheck, Tag as TagIcon, Undo2, XCircle, type LucideIcon } from 'lucide-react'
-import type { OrderWindowData, WindowActionId } from '@nexus/shared/orders'
+import { ORDER_PAYMENT_WORDS, type OrderWindowData, type WindowActionId } from '@nexus/shared/orders'
 import { Banner, useNarrow } from '@/design-system/components'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
@@ -115,6 +115,7 @@ export function OrderWindow(props: OrderWindowProps) {
   const meta = row && (
     <>
       <StatePill row={row} /><ChannelMark channel={row.channel} market={row.market} /><Tag tone="neutral">{row.ships === 'US' ? 'We ship' : 'Amazon ships'}</Tag>{row.prime && <Tag tone="info">Prime</Tag>}
+      {row.payment && row.state !== 'NOT_PAID' && <Tag tone={row.payment === 'NOT_PAID' ? 'warning' : 'neutral'}>{ORDER_PAYMENT_WORDS[row.payment]}</Tag>}
       {row.shipBy && <span className={s.due}>Ship by <DueWords row={row} now={now} /></span>}
       {row.tags.map((tag) => <Tag key={tag.id} tone="info">{tag.name}</Tag>)}
       <Button size="xs" variant="quiet" touch={narrow} aria-label="Tag this order" title="Tag this order" onClick={() => acts.run('tag', row)}><TagIcon size={12} aria-hidden />{row.tags.length ? '' : 'Tag'}</Button>

@@ -153,7 +153,7 @@ export function createWorkspaceService(db: PrismaClient) {
           select: { id: true, name: true },
         })
         await tx.workspaceMembership.create({ data: { workspaceId, userId, roles: { create: { roleId: owner.id } } } })
-        await tx.accountSettings.create({ data: { workspaceId, businessName: input.name, country: input.country, currency: input.currency, timezone: input.timezone } })
+        await tx.accountSettings.create({ data: { workspaceId, businessName: input.name, country: input.country, currency: input.currency, timezone: input.timezone, timezoneSince: new Date() } })
         // A-53: the business's markets, in the same transaction — a business without them has nowhere to sell
         // and a product studio that waits forever. `workspaceId` comes from the transaction's business, as the
         // warehouse's does below.

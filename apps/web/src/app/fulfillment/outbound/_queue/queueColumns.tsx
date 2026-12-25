@@ -80,6 +80,7 @@ function OrderCell({ data, verbs }: Cell) {
           fulfilment={data.fulfilment ?? null}
           prime={!!data.isPrime}
           business={!!data.isBusinessOrder}
+          payment={data.payment}
         />
       )}
     />

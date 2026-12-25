@@ -1,7 +1,7 @@
 'use client'
 
 /** "Add products": search, tick, done. The list is the one of Prices, the best sellers first. A pasted list of SKUs ticks itself. */
-import { useMemo, useState, type ClipboardEvent } from 'react'
+import { useMemo, useState, type ClipboardEvent, type RefObject } from 'react'
 import { Check, Search } from 'lucide-react'
 import { Banner, EmptyState, Listbox, Modal, PressableRow, Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
@@ -32,10 +32,12 @@ export function findSkus(data: Pick<PricesAnswer, 'rows'>, text: string): { foun
   return { found: [...new Map(found.map((p) => [p.id, p])).values()], missing: wanted.filter((w) => !bySku.has(w.toLowerCase())) }
 }
 
-export function ProductPicker({ data, error, taken, touch, only, title = 'Add products', onAdd, onClose }: {
+export function ProductPicker({ data, error, taken, touch, only, title = 'Add products', opener, onAdd, onClose }: {
   data: PricesAnswer | null; error: string | null; taken: ReadonlySet<string>; touch: boolean
   /** Only products that are sold on this channel. */
-  only?: string; title?: string; onAdd: (products: PickedProduct[]) => void; onClose: () => void
+  only?: string; title?: string
+  /** The button that opens this list. The list also opens by itself: after it, the keyboard stands on this button all the same. */
+  opener?: RefObject<HTMLButtonElement | null>; onAdd: (products: PickedProduct[]) => void; onClose: () => void
 }) {
   const [search, setSearch] = useState('')
   const [type, setType] = useState('')
@@ -54,7 +56,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
   const all = rows.length > 0 && rows.every((r) => picked.has(r.key))
   const size = touch ? undefined : 'sm' as const
   return (
-    <Modal open onClose={onClose} title={title} size="md" sheet footer={(
+    <Modal open onClose={onClose} title={title} size="md" sheet returnFocusTo={() => opener?.current} footer={(
       <>
         <Button size={size} touch={touch} heldReason={rows.length ? null : 'There is no product here'} onClick={() => setPicked((was) => { const next = new Set(was); for (const r of rows) { if (all) next.delete(r.key); else next.add(r.key) } return next })}>{all ? 'Untick these' : `Tick all ${rows.length}`}</Button>
         <span className="grow" />

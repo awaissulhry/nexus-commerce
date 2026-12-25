@@ -12,6 +12,7 @@
  * The phone walks the same rows one bin at a time (`nextLine`, `scanTick`).
  */
 
+import type { OrderPayment } from '@nexus/shared/orders'
 import { needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { asSentence } from '../../_lib/sentence'
@@ -43,6 +44,8 @@ export interface PickShipment {
   marketplace?: string | null
   fulfilment?: FulfilmentWord | null
   isBusinessOrder?: boolean
+  /** The channel says: not paid yet, or paid at the door. */
+  payment?: OrderPayment
   isPrime?: boolean
   pickBatch?: { id: string; code: string } | null
   createdAt: string
@@ -221,6 +224,7 @@ export interface PickLineShipment {
   fulfilment: FulfilmentWord | null
   prime: boolean
   business: boolean
+  payment?: OrderPayment
   /** The open pick batch the shipment is in. */
   batch: { id: string; code: string } | null
   /** The order's ship-by, or null. */
@@ -271,6 +275,7 @@ function lineShipment(s: PickShipment, quantity: number): PickLineShipment {
     fulfilment: s.fulfilment ?? null,
     prime: !!s.isPrime,
     business: !!s.isBusinessOrder,
+    ...(s.payment ? { payment: s.payment } : {}),
     batch: s.pickBatch ?? null,
     shipBy: s.shipByDate ?? null,
     quantity,

@@ -24,21 +24,10 @@ export type AlertClass =
   | 'accountHealth'
   | 'buyBoxLost'
   | 'listingSuppressed'
-  | 'highValueOrder'
-  // PB.15 — image publish completion / failure on any channel.
-  // Amazon SP-API feeds take 5–30 minutes to process; without these
-  // the operator has to come back and poll the recent-jobs strip.
-  | 'imagePublishComplete'
-  | 'imagePublishFailed'
-  // RX.3 — review alerts.
-  | 'reviewNegative'
-  | 'reviewSpike'
 
 export interface BrowserNotificationConfig {
   enabled: boolean
   classes: Record<AlertClass, boolean>
-  /** Threshold for the high-value-order class, in cents (EUR). */
-  highValueOrderThresholdCents: number
   /** "22:00" and "07:00": nothing is shown between them, but a sign-in that ended comes through. Null = always. */
   quiet: { from: string; to: string } | null
 }
@@ -61,33 +50,17 @@ export const DEFAULT_CONFIG: BrowserNotificationConfig = {
     accountHealth: true,
     buyBoxLost: false,
     listingSuppressed: false,
-    highValueOrder: false,
-    // PB.15 — defaults: failure on, success off. Operators care
-    // about errors immediately but success notifications can be
-    // noisy on a busy day.
-    imagePublishComplete: false,
-    imagePublishFailed: true,
-    // RX.3 — negative reviews on by default (operators want to respond
-    // fast); spikes off by default to avoid noise.
-    reviewNegative: true,
-    reviewSpike: false,
   },
-  highValueOrderThresholdCents: 10_000, // €100
   quiet: null,
 }
 
-/** The words of each kind in Settings › My account, in the order of the list. */
+/** The words of each kind in Settings › My account, in the order of the list. Only what a page really fires: five more stood here that nothing ever sent (25 December 2026). */
 export const ALERT_CLASS_META: Record<AlertClass, { label: string; description: string }> = {
   signInEnded: { label: 'A sign-in ended', description: 'Amazon, eBay, Shopify, Etsy' },
   dlq: { label: 'Changes do not arrive', description: 'prices or stock that a channel did not take' },
-  highValueOrder: { label: 'A big order', description: 'over your amount' },
   accountHealth: { label: 'Amazon account in danger', description: 'at risk or stopped' },
   listingSuppressed: { label: 'Amazon hides a listing', description: 'buyers cannot find it' },
   buyBoxLost: { label: 'Buy Box lost', description: 'another seller took it' },
-  imagePublishFailed: { label: 'Photos did not go out', description: 'on any channel' },
-  imagePublishComplete: { label: 'Photos are online', description: 'on any channel' },
-  reviewNegative: { label: 'A bad review', description: '1 or 2 stars' },
-  reviewSpike: { label: 'Many bad reviews at once', description: 'more than normal' },
 }
 
 export function loadBrowserNotificationConfig(): BrowserNotificationConfig {

@@ -108,6 +108,10 @@ describe('Nexus says / the layers say', () => {
     const line = await inside(() => db().stockMovement.findFirstOrThrow({ where: { productId: id.undone, referenceType: 'CostLayers' } })) as Json
     expect(line).toMatchObject({ change: 0, balanceAfter: 10, actor: 'u-anna', notes: 'Cost layers put right: 110 → 10 pieces' })
     expect(await inside(() => db().outboundSyncQueue.count())).toBe(0)
+    // The audit log is read by people who may not see costs: pieces only.
+    const audit = await inside(() => db().auditLog.findMany({ where: { entityType: 'CostLayers' } })) as Json[]
+    expect(audit).toHaveLength(3)
+    expect(JSON.stringify(audit)).not.toMatch(/cents|euro|cost"/i)
     // Pressed again with the old numbers: refused.
     expect((await match(shown.slice(0, 1)) as Json[])[0]).toMatchObject({ ok: false, code: 'MOVED' })
 
@@ -118,7 +122,7 @@ describe('Nexus says / the layers say', () => {
     expect((await undo(ids.slice(0, 1)) as Json[])[0]).toMatchObject({ ok: false, code: 'DONE' })
   })
 
-  it('refuses a product that moved since the person looked, and an Undo after a sale', async () => {
+  it('refuses a product that moved since the person looked, and an Undo of a layer that a sale used', async () => {
     const seen = await rowOf('counted')
     const { applyStockMovement } = await import('../stock-movement.service.js')
     const sell = (productId: string) => inside(() => applyStockMovement({ productId, locationId: main, change: -1, reason: 'WRITE_OFF', actor: 'test' }))
@@ -127,9 +131,15 @@ describe('Nexus says / the layers say', () => {
     expect((await match([seen]) as Json[])[0]).toMatchObject({ ok: false, code: 'MOVED' })
     expect(await pieces('counted')).toEqual(before)
 
-    const [done] = await match([await rowOf('undone')]) as Json[]
+    // The new layer was used by a sale: it cannot be taken away any more.
+    const [made] = await match([await rowOf('nothing')]) as Json[]
+    await sell(id.nothing)
+    expect((await undo([made.repairId]) as Json[])[0]).toMatchObject({ ok: false, code: 'USED' })
+    expect(await pieces('nothing')).toEqual([[3, 2]])
+    // A sale out of another layer does not stand in the way: only the layers of the step go back.
+    const [shrunk] = await match([await rowOf('undone')]) as Json[]
     await sell(id.undone)
-    expect((await undo([done.repairId]) as Json[])[0]).toMatchObject({ ok: false, code: 'USED' })
-    expect(await pieces('undone')).toEqual([[10, 9], [0, 0]])
+    expect((await undo([shrunk.repairId]) as Json[])[0]).toMatchObject({ ok: true })
+    expect(await pieces('undone')).toEqual([[10, 9], [100, 100]])
   })
 })

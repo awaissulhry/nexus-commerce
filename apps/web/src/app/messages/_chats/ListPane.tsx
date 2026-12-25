@@ -11,9 +11,11 @@ import { EmptyState, Listbox, Menu } from '@/design-system/components'
 import { GridKeyHint } from '@/design-system/grid'
 import { Button, Checkbox, FilterChip, Input, SegmentedControl, Tag, ToolbarButton } from '@/design-system/primitives'
 import { usePageKeys } from '@/lib/page-keys'
+import Link from '@/lib/workspaces/Link'
 import { moreWords } from '../_lib/api'
 import { KEY_HINTS } from '../_lib/keys'
 import { emptyWords, footWords, howMany, mainView, placeOptions, rowClock, rowName, secondLine, VIEW_TITLES, type MainView } from '../_lib/listModel'
+import { messagesHref } from '../_lib/messagesRoutes'
 import { sortOf, type ChatsAddress } from '../_lib/params'
 import { clockAt, snoozeChoices } from '../_lib/timeWords'
 import type { Threads } from '../_lib/useThreads'
@@ -30,6 +32,7 @@ export interface ListPaneProps {
   at: ChatsAddress
   threads: Threads
   sources: readonly SourceView[]
+  sourcesKnown: boolean
   now: Date
   redBeforeHours: number | null
   current: string | null
@@ -51,7 +54,7 @@ export interface ListPaneProps {
 }
 
 export function ListPane(props: ListPaneProps) {
-  const { at, threads, sources, now, redBeforeHours, current, hrefOf, search, onSearch, searchRef, onAt, onOpen, onNear, ticked, onTick, onTickAll, onBulk, me, canChange, canDelete } = props
+  const { at, threads, sources, sourcesKnown, now, redBeforeHours, current, hrefOf, search, onSearch, searchRef, onAt, onOpen, onNear, ticked, onTick, onTickAll, onBulk, me, canChange, canDelete } = props
   const { rows, counts, loading, error } = threads
   const view = mainView(at.view)
   usePageKeys(KEY_HINTS)
@@ -64,7 +67,7 @@ export function ListPane(props: ListPaneProps) {
       marks: <><ChannelMark channel={row.channel} market={row.market} />{row.tag && <Tag tone={row.tag.tone} truncate title={row.tag.words}>{row.tag.words}</Tag>}{row.hasDraft && at.view !== 'drafts' && <Tag tone="neutral">Draft</Tag>}</>,
     }
   }), [rows, at.view, now, redBeforeHours, hrefOf])
-  const empty = emptyWords(at.view, filtered, counts)
+  const empty = emptyWords(at.view, filtered, counts, sourcesKnown && !sources.some((source) => source.lastReadAt || source.lastInAt))
   const all = rows.length > 0 && rows.every((row) => ticked.includes(row.id))
   const held = canChange ? null : 'You can read. Ask an owner for the right to change chats.'
   const total = counts?.[at.view] ?? rows.length
@@ -149,8 +152,8 @@ export function ListPane(props: ListPaneProps) {
         onEnd={threads.hasMore ? () => void threads.more() : undefined}
         empty={error ? null : (
           <EmptyState
-            icon={!filtered && at.view === 'answer' ? <CheckCheck size={22} /> : <Inbox size={22} />} title={empty.title} description={empty.words}
-            action={empty.clear ? <Button size="sm" onClick={() => { onSearch(''); onAt({ q: '', place: null }) }}>Clear the search</Button> : undefined}
+            icon={!filtered && at.view === 'answer' && !empty.connect ? <CheckCheck size={22} /> : <Inbox size={22} />} title={empty.title} description={empty.words}
+            action={empty.clear ? <Button size="sm" onClick={() => { onSearch(''); onAt({ q: '', place: null }) }}>Clear the search</Button> : empty.connect ? <Button size="sm" asChild><Link href={messagesHref('settings')}>Open Settings</Link></Button> : undefined}
           />
         )}
       />

@@ -92,8 +92,9 @@ describe('Outbound v2 — shipmentRatesBulk', () => {
         ['test-ship-cross', { carrierCode: 'SENDCLOUD', trackingCarrier: 'UPS', serviceName: 'AMZ_PARTNERED_UPS_STANDARD' }],
         ...[1, 2, 3, 4].map((n): [string, Record<string, unknown>] => [`test-ship-extra-${n}`, { carrierCode: 'SENDCLOUD' }]),
       ]
+      // One order, eight parcels: the later ones are parts of the first (Shipment_one_root_per_order).
       for (const [id, data] of parcels) {
-        await db.shipment.create({ data: { id, orderId: 'test-order-amazon', warehouseId: 'test-wh-1', status: 'PACKED', weightGrams: 1200, ...data,
+        await db.shipment.create({ data: { id, orderId: 'test-order-amazon', splitFromShipmentId: id === parcels[0][0] ? null : parcels[0][0], warehouseId: 'test-wh-1', status: 'PACKED', weightGrams: 1200, ...data,
           items: { create: [{ id: `${id}-item`, orderItemId: 'test-item-amazon', sku: 'TEST-SKU-A', quantity: 1 }] } } })
       }
     })

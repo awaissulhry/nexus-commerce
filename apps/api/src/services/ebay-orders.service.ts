@@ -26,6 +26,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { EbayAuthService } from './ebay-auth.service.js'
 import { recordApiCall } from './outbound-api-call-log.service.js'
+import { openNumbers, settleNotTaken } from './orders/not-taken/store.js'
 import { ebayAmountCurrency, ebayOrderConnectionLink, ingestEbayOrder, parseEbayAmount, type EbayAmountLike } from './ebay-order-writer.js'
 
 // Pure helpers moved with the writer; re-exported for existing importers.
@@ -169,7 +170,10 @@ export class EbayOrdersService {
       since.setDate(since.getDate() - days)
       const fromDate = since.toISOString()
 
-      const url = `https://api.ebay.com/sell/fulfillment/v1/order?filter=creationdate:[${fromDate}]&limit=200`
+      // Every page of these days: until 25 December 2026 only the first 200 orders were read.
+      const collected: EbayOrder[] = []
+      for (let offset = 0; ; offset += 200) {
+      const url = `https://api.ebay.com/sell/fulfillment/v1/order?filter=creationdate:[${fromDate}]&limit=200${offset ? `&offset=${offset}` : ''}`
       // L.3.3 — wrap in recordApiCall so every cron tick writes an
       // OutboundApiCallLog row (latency, status, error bucket). The
       // SP-API library handles this automatically via instrumentSellingPartner;
@@ -202,7 +206,10 @@ export class EbayOrdersService {
           return (await response.json()) as { orders?: EbayOrder[] }
         },
       )
-      return data.orders ?? []
+      const page = data.orders ?? []
+      collected.push(...page)
+      if (page.length < 200) return collected
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       logger.error('Error fetching eBay orders', { error: message })
@@ -314,10 +321,12 @@ export class EbayOrdersService {
       const orders = await this.fetchEbayOrders(accessToken, 7, connection.id)
       this.stats.ordersFetched = orders.length
       logger.info('Fetched eBay orders', { count: orders.length })
+      const waiting = orders.length ? await openNumbers('EBAY').catch(() => new Set<string>()) : new Set<string>()
 
       for (const order of orders) {
         try {
           await this.processOrder(order, connectionId)
+          if (waiting.has(order.orderId)) await settleNotTaken('EBAY', order.orderId)
         } catch (error) {
           const message =
             error instanceof Error ? error.message : String(error)

@@ -5,7 +5,7 @@
  * a phone a row opens the same editor as a window. Words that are not saved yet stay with their answer while you look at
  * another one.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Plus, Search } from 'lucide-react'
 import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
 import { TOPIC_WORDS, type AutomationView, type TemplateView } from '@nexus/shared/messages'
@@ -92,6 +92,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
   const forget = (key: string) => setDrafts(({ [key]: _gone, ...rest }) => rest)
   const change = (make: (draft: EditorDraft) => EditorDraft) => setDrafts((was) => ({ ...was, [id]: make(was[id] ?? draftOf(row)) }))
 
+  const panel = useRef<HTMLElement>(null)
   const save = async () => {
     const answer = await send<{ id: string; templates: TemplateView[] }>(row ? 'PATCH' : 'POST', row ? one(row.id) : PATH, { ...changesOf(row, draft), ...(row ? { version: row.version } : {}) })
     if (!answer.data) { toast(`Not saved. ${answer.error}`, 'danger', LONG); if (answer.code === 'VERSION') await refresh(); return }
@@ -100,6 +101,8 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
     setCurrent(answer.data.id)
     setOpen(false)
     toast(`Saved: ${draft.name.trim()}`, 'success')
+    // A new answer gets a new form, and Save is held: without this the focus fell to the top of the page.
+    window.setTimeout(() => panel.current?.querySelector('input')?.focus(), 0)
   }
   const remove = async () => {
     if (!row) return
@@ -118,7 +121,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
 
   const list = useMemo<ListRow[]>(() => shown.map((r) => ({ ...r, isOpen: r.id === id, unsaved: unsaved.has(r.id) })), [shown, id, unsaved])
   const columns = useMemo<ColDef<ListRow>[]>(() => [
-    { ...still, colId: 'name', valueGetter: (p) => p.data && `${p.data.name}${p.data.unsaved ? ' (not saved)' : ''}`, headerName: 'Saved answer', flex: 1, minWidth: 250, cellRenderer: ({ data }: Cell) => data && <span className={s.two}><span className={s.strong}>{data.name}</span><span className={s.sub}>{data.unsaved && <b className={s.unsaved}>Not saved yet · </b>}{firstWords(data.texts)}</span></span> },
+    { ...still, colId: 'name', valueGetter: (p) => p.data && `${p.data.name}${p.data.unsaved ? ' (not saved)' : ''}`, headerName: 'Saved answer', flex: 1, minWidth: 250, cellRenderer: ({ data }: Cell) => data && <span className={s.two}><span className={s.strong} title={data.name}>{data.name}</span><span className={s.sub} title={firstWords(data.texts)}>{data.unsaved && <b className={s.unsaved}>Not saved yet · </b>}{firstWords(data.texts)}</span></span> },
     { ...still, colId: 'topic', field: 'topic', headerName: 'Topic', width: 110, cellRenderer: ({ data }: Cell) => data?.topic && <Tag tone="neutral">{TOPIC_WORDS[data.topic].words}</Tag> },
     { ...still, colId: 'shortcut', field: 'shortcut', headerName: 'Type this', width: 100, cellRenderer: ({ data }: Cell) => data?.shortcut && <Kbd>/{data.shortcut}</Kbd> },
     ...LANGUAGES.map((l): ColDef<ListRow> => ({ ...still, colId: l, headerName: l.toUpperCase(), headerTooltip: languageName(l), width: 58, sortable: false, cellRenderer: ({ data }: Cell) => data && <LanguageMark row={data} language={l} /> })),
@@ -168,7 +171,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
           />
         </GridCard>
       </div>
-      <aside className={s.editor} aria-label={row?.name ?? 'New answer'}>{editor}</aside>
+      <aside ref={panel} className={s.editor} aria-label={row?.name ?? 'New answer'}>{editor}</aside>
     </div>
   )
 }

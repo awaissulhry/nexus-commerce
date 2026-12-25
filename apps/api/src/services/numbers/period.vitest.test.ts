@@ -62,4 +62,13 @@ describe('the place of the business', () => {
     expect(placeOf({ timezone: 'Europe/London', country: 'GB' })).toEqual({ timeZone: 'Europe/London', country: 'UK' })
     expect(placeOf({ timezone: 'nonsense', country: 'IT' }).timeZone).toBe(ROME)
   })
+  // 13-2 — every row was born with New York, and until the new version no page used it. So it is nobody's choice.
+  it.each([
+    // country, stored zone, chosen in the new version → the clock and the home country
+    ['', 'America/New_York', false, ROME, 'IT'], ['US', 'America/New_York', false, ROME, 'IT'], ['IT', 'America/New_York', false, ROME, 'IT'], ['DE', 'America/New_York', false, 'Europe/Berlin', 'DE'],
+    ['IT', 'Europe/London', false, ROME, 'IT'], ['IT', 'UTC', false, ROME, 'IT'], ['US', 'America/Chicago', false, 'America/Chicago', 'US'], ['ES', 'Atlantic/Canary', false, 'Atlantic/Canary', 'ES'],
+    ['US', 'America/New_York', true, 'America/New_York', 'US'], ['IT', 'America/New_York', true, 'America/New_York', 'IT'], ['DE', ROME, true, ROME, 'DE'], ['', 'Europe/Berlin', true, 'Europe/Berlin', 'IT'], ['IT', 'nonsense', true, ROME, 'IT'],
+  ])('country "%s", stored %s, chosen %s: the days go by %s', (country, timezone, chosen, timeZone, home) => {
+    expect(placeOf({ timezone, country, timezoneSince: chosen ? new Date() : null })).toEqual({ timeZone, country: home })
+  })
 })

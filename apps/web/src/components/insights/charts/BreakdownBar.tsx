@@ -1,7 +1,7 @@
 'use client'
 
 import { cn } from '@/lib/utils'
-import { formatCurrency, formatNum, formatPct } from '../format'
+import { formatCurrency, formatNum, formatPct, formatSignedPct } from '../format'
 import type { BreakdownEntry } from '../types'
 
 interface BreakdownBarProps {
@@ -39,7 +39,7 @@ export function BreakdownBar({
 }: BreakdownBarProps) {
   if (entries.length === 0) {
     return (
-      <div className="text-sm text-slate-500 dark:text-slate-400 py-8 text-center">
+      <div className="text-sm text-tertiary py-8 text-center">
         {emptyLabel}
       </div>
     )
@@ -73,12 +73,12 @@ export function BreakdownBar({
             onClick={() => onSelect?.(entry.key)}
           >
             <div
-              className="truncate text-slate-700 dark:text-slate-300 font-medium"
+              className="truncate text-secondary font-medium"
               title={entry.label}
             >
               {entry.label}
             </div>
-            <div className="relative h-5 rounded-sm bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="relative h-5 rounded-sm bg-sunken overflow-hidden">
               <div
                 className={cn('absolute inset-y-0 left-0 rounded-sm', color)}
                 style={{ width: `${widthPct}%` }}
@@ -88,11 +88,11 @@ export function BreakdownBar({
                 // difference-blending turned it pink on the green fill and orange on the blue one
                 // (unreadable over every fill colour, light and dark).
                 <span className="absolute inset-0 flex items-center px-2 text-[10px] font-semibold">
-                  <span className="rounded-sm bg-card/85 px-1 text-primary">{sharePct.toFixed(1)}%</span>
+                  <span className="rounded-sm bg-card/85 px-1 text-primary">{formatPct(sharePct)}</span>
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2 tabular-nums text-slate-700 dark:text-slate-200">
+            <div className="flex items-center gap-2 tabular-nums text-secondary">
               <span className="font-semibold">{fmt(entry.value)}</span>
               {showDelta && entry.delta != null && (
                 <span
@@ -105,8 +105,7 @@ export function BreakdownBar({
                         : 'text-tertiary',
                   )}
                 >
-                  {entry.delta > 0 ? '+' : ''}
-                  {entry.delta.toFixed(1)}%
+                  {formatSignedPct(entry.delta)}
                 </span>
               )}
             </div>

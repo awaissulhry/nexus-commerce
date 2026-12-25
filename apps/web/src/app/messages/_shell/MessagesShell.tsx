@@ -22,6 +22,8 @@ interface Shared {
   /** A page that read fresher counts gives them to the tab. */
   setCounts: (counts: ThreadCounts) => void
   sources: SourceView[]
+  /** The channels were read from the server; before that an empty list says nothing. */
+  sourcesKnown: boolean
   band: HealthView[]
   /** Is the live stream open? While it is not, a page reads by itself every 30 s. */
   live: boolean
@@ -40,7 +42,7 @@ export function MessagesShell({ children }: { children?: ReactNode }) {
   const { status } = useAuth()
   const authed = status === 'authed'
   const [counts, setCounts] = useState<ThreadCounts | null>(null)
-  const [health, setHealth] = useState<{ sources: SourceView[]; band: HealthView[] }>({ sources: [], band: [] })
+  const [health, setHealth] = useState<{ sources: SourceView[]; sourcesKnown: boolean; band: HealthView[] }>({ sources: [], sourcesKnown: false, band: [] })
   const [live, setLive] = useState(false)
   const listeners = useRef(new Set<(event: LiveEvent) => void>())
 
@@ -50,7 +52,7 @@ export function MessagesShell({ children }: { children?: ReactNode }) {
       get<{ counts: ThreadCounts }>(messagesPath('/counts')),
     ])
     // A failed read keeps what stands: the band never says "fine" or "broken" because of us.
-    if (sources.data) setHealth({ sources: sources.data.sources ?? [], band: sources.data.band ?? [] })
+    if (sources.data) setHealth({ sources: sources.data.sources ?? [], sourcesKnown: true, band: sources.data.band ?? [] })
     if (numbers.data) setCounts(numbers.data.counts)
   }, [])
 

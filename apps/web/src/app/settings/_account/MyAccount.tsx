@@ -21,6 +21,7 @@ import type { Me } from './loadMyAccount'
 import { deviceOf, placeOf } from './deviceWords'
 import { PasswordWindow, SignInLines, TwoStepWindow, type SignInRow, type TwoStepAsk } from './SecurityWindows'
 import c from './account.module.css'
+import { tellOtherTabs } from '@/lib/auth/session-channel'
 
 interface Session { id: string; userAgent: string | null; ipAddress: string | null; ipCity: string | null; ipCountry: string | null; lastSeenAt: string; revokedAt: string | null; current?: boolean }
 const SHOWN_SIGN_INS = 3, SHOWN_DEVICES = 5
@@ -104,6 +105,7 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
     setBusy('all')
     const { error } = await send('POST', '/settings/sessions/revoke-all')
     if (error) { setBusy(null); setEverywhere(false); onFailed(error); return }
+    tellOtherTabs()
     window.location.assign('/login')
   }
   return <>
@@ -167,9 +169,9 @@ function MyAlerts({ quiet, savedQuiet, onQuiet, onDone, onFailed }: { quiet: { f
         <li aria-hidden><span><small>What happened</small></span><span className={s.ways}><small>Bell</small><small>Mail</small><small>Browser</small></span></li>
         {KINDS.map((k) => { const { label, description } = ALERT_CLASS_META[k]; return (
           <li key={k}>
-            <span><b>{label}</b><small>{k === 'highValueOrder' ? <span className={c.amount}>over EUR <Input size="xs" inputMode="numeric" aria-label="A big order: over how much" value={String(Math.round(config.highValueOrderThresholdCents / 100))} onChange={(e) => keep({ ...config, highValueOrderThresholdCents: (Number(e.target.value.replace(/\D/g, '')) || 0) * 100 })} /></span> : description}</small></span>
+            <span><b>{label}</b><small>{description}</small></span>
             <span className={s.ways}>
-              {k === 'signInEnded' ? <small className={c.always} title="The bell and the red bar always tell you">always</small> : none('No bell for this yet')}
+              {k === 'signInEnded' ? <small className={c.always} title="The red bar on every page tells everybody. The bell tells the owners">always</small> : none('No bell for this yet')}
               {k === 'signInEnded' ? (m?.forMe ? <Toggle size="sm" checked={m.mail} onChange={() => void flipMail(!m.mail)} aria-label={`${label}: mail`} /> : none(mine.error ?? 'Only people who may sign a channel in again get this mail')) : none('No mail for this yet')}
               <Toggle size="sm" checked={config.enabled && allowed === 'granted' && config.classes[k]} disabled={allowed === null} onChange={() => void flip(k, !(config.enabled && allowed === 'granted' && config.classes[k]))} aria-label={`${label}: browser`} />
             </span>

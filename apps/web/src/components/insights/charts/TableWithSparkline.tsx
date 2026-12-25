@@ -1,8 +1,9 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Area, AreaChart, ResponsiveContainer } from 'recharts'
 import { cn } from '@/lib/utils'
-import { formatCurrency, formatNum, formatPct } from '../format'
+import { formatCurrency, formatNum, formatPct, formatSignedPct } from '../format'
 
 export interface TableColumn<T> {
   key: string
@@ -28,7 +29,7 @@ function renderCell(
   col: TableColumn<unknown>,
   raw: unknown,
   currency: string,
-): React.ReactNode {
+): ReactNode {
   switch (col.format) {
     case 'currency':
       return (
@@ -46,15 +47,13 @@ function renderCell(
         return <span className="text-tertiary">—</span>
       const tone =
         Math.abs(v) < 0.5
-          ? 'text-slate-500'
+          ? 'text-tertiary'
           : v > 0
             ? 'text-emerald-600 dark:text-emerald-400'
             : 'text-rose-600 dark:text-rose-400'
-      const sign = v > 0 ? '+' : ''
       return (
         <span className={cn('tabular-nums font-medium', tone)}>
-          {sign}
-          {v.toFixed(1)}%
+          {formatSignedPct(v)}
         </span>
       )
     }
@@ -88,7 +87,8 @@ function renderCell(
       )
     }
     default:
-      return <>{String(raw ?? '')}</>
+      // Words, or what the page drew itself (a name with its mail, a coloured mark). `String()` made "[object Object]" of that.
+      return <>{typeof raw === 'object' ? (raw as ReactNode) : String(raw ?? '')}</>
   }
 }
 
@@ -103,7 +103,7 @@ export function TableWithSparkline<T>({
 }: TableWithSparklineProps<T>) {
   if (rows.length === 0) {
     return (
-      <div className="text-sm text-slate-500 dark:text-slate-400 py-8 text-center">
+      <div className="text-sm text-tertiary py-8 text-center">
         {emptyLabel}
       </div>
     )
@@ -113,12 +113,12 @@ export function TableWithSparkline<T>({
     <div className="overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-default dark:border-slate-800">
+          <tr className="border-b border-default">
             {columns.map((c) => (
               <th
                 key={c.key}
                 className={cn(
-                  'text-[11px] uppercase tracking-wider font-medium text-slate-500 dark:text-slate-400 px-2',
+                  'text-[11px] uppercase tracking-wider font-medium text-tertiary px-2',
                   padY,
                   c.align === 'right' && 'text-right',
                   c.align === 'center' && 'text-center',
@@ -136,9 +136,9 @@ export function TableWithSparkline<T>({
             <tr
               key={rowKey(row)}
               className={cn(
-                'border-b border-subtle dark:border-slate-800/60 last:border-b-0',
+                'border-b border-subtle last:border-b-0',
                 onRowClick &&
-                  'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40',
+                  'cursor-pointer hover:bg-sunken',
               )}
               onClick={() => onRowClick?.(row)}
             >
@@ -146,7 +146,7 @@ export function TableWithSparkline<T>({
                 <td
                   key={c.key}
                   className={cn(
-                    'px-2 text-slate-800 dark:text-slate-200',
+                    'px-2 text-primary',
                     padY,
                     c.align === 'right' && 'text-right',
                     c.align === 'center' && 'text-center',

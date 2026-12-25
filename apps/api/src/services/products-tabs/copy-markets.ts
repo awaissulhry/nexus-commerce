@@ -43,8 +43,17 @@ export function sameColumn(from: Pick<Column, 'key' | 'label'> & { channelLabel?
 }
 export const shown = (value: unknown): string => (value === null || value === undefined ? '' : Array.isArray(value) ? value.map(shown).filter(Boolean).join(', ') : typeof value === 'object' ? '' : String(value).trim())
 /** Numbers, codes and sizes read the same in every language. */
-const wordless = (t: string) => !/\p{L}{3,}/u.test(t)
-const NAME = /^(?:brand|marca|marke|marque|manufacturer|model)/i
+export const wordless = (t: string) => !/\p{L}{3,}/u.test(t)
+export const NAME = /^(?:brand|marca|marke|marque|manufacturer|model)/i
+/** What the listing of this place holds itself; null = it shows the shared value or a rule's. */
+export const ownValue = (cell: { value?: unknown; pinned?: boolean; mapped?: unknown }): unknown => (cell.pinned || (cell.mapped as { provenance?: string } | null | undefined)?.provenance === 'override' ? cell.value ?? null : null)
+/** Where a text of ONE place is saved, in the language of the place: the listing's own words. Null = this fact has no language. The shared text is never the answer. */
+export function pinOf(cell: { contentAddress?: unknown; contentAcknowledgement?: unknown }): unknown {
+  const chosen = (cell.contentAcknowledgement as { pin?: { address?: unknown } } | null | undefined)?.pin?.address, now = cell.contentAddress as { tier?: string } | null | undefined
+  return chosen ?? (now?.tier === 'pin' ? now : null)
+}
+/** The person looked at the words and chose this place alone: the sheet's question "shared, or only here" is answered. */
+export const ofThisPlace = (address: unknown) => ({ contentAddress: address, contentState: 'reviewed', contentAcknowledged: true })
 /** The word of the other list that is the same; null = a person or the AI must say. */
 export function allowedWord(value: string, options: readonly string[], labels: Readonly<Record<string, string>> | undefined): string | null {
   const f = fold(value)
@@ -128,7 +137,7 @@ export interface CopyUndo { places: Array<{ channel: string; market: string; acc
 type Who = Actor & { ip?: string | null }
 async function save(place: CopyUndo['places'][number], changes: ReadonlyArray<{ id: string; field: string; value: unknown; address: unknown }>, actor: Who) {
   const answer = await saveEdits({
-    changes: changes.map((c) => ({ id: c.id, field: c.field, value: c.value as never, target: 'channel' as const, intent: c.value === null ? 'reset' as const : 'set' as const, ...(c.address ? { contentAddress: c.address, contentState: 'reviewed' } : {}) })) as never,
+    changes: changes.map((c) => ({ id: c.id, field: c.field, value: c.value as never, target: 'channel' as const, intent: c.value === null ? 'reset' as const : 'set' as const, ...(c.address ? ofThisPlace(c.address) : {}) })) as never,
     marketplaceContexts: [{ channel: place.channel, marketplace: place.market, accountId: place.accountId } as never],
   }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
   if (answer.errors?.length) throw new CopyError(answer.errors[0].error)
@@ -157,8 +166,8 @@ export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Wh
           if (!family.has(p) || !cell || cell.editable === false || cell.writeTarget !== 'channelListing') throw new CopyError(`${column.label} cannot be changed for ${spot.name}.`)
           const now = shown(cell.value)
           if ((labels?.[now] ?? now) !== w.was && now !== w.was) throw new CopyError(`${column.label} changed on ${spot.name} while you looked. Look again.`)
-          const address = (cell as { contentAcknowledgement?: { pin?: { address?: unknown } }; contentAddress?: unknown }).contentAcknowledgement?.pin?.address ?? (cell as { contentAddress?: unknown }).contentAddress ?? null, list = (column as { shape?: string }).shape === 'list' || Array.isArray(cell.value), value = !list ? w.value : options?.includes(w.value) ? [w.value] : w.value.split(/\s*,\s*/).filter(Boolean)
-          changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: cell.pinned ? cell.value : null, address, fact: column.key, wrote: shown(value) })
+          const address = pinOf(cell as never), list = (column as { shape?: string }).shape === 'list' || Array.isArray(cell.value), value = !list ? w.value : options?.includes(w.value) ? [w.value] : w.value.split(/\s*,\s*/).filter(Boolean)
+          changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: ownValue(cell as never), address, fact: column.key, wrote: shown(value) })
         }
       }
       await rebuildOnce(root, { channel: spot.channel, market: spot.market, accountId: spot.accountId }, () => save(place, changes, actor))

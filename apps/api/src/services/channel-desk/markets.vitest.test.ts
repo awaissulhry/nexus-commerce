@@ -70,5 +70,5 @@ it('🔴 the file of the calls has what one needs to ask about a call; other fil
   const [head, row] = lines((await activityCsv({ kind: 'call' }, null)).csv)
   expect(head.split(',').slice(-12, -3)).toEqual(['Market', 'Address', 'Method', 'Answer code', 'Time (ms)', 'Kind of error', 'Error code', 'Error', 'Id of the request here'])
   expect(row).toContain('IT,/orders/v0/orders,GET,429,812,RATE_LIMIT,QuotaExceeded,Too many,req-77')
-  expect(lines((await activityCsv({ kind: 'job' }, null)).csv)[0].split(',')).toHaveLength(11)
+  expect(lines((await activityCsv({ kind: 'job' }, null)).csv)[0]).toMatch(/Tries,Started by$/)
 }))

@@ -37,6 +37,8 @@ export interface PhotoWindowProps {
   /** A changed copy of the photo, and with `everywhere` in every slot of the old one. */
   onChange(photo: LibraryAsset, change: PhotoChange, everywhere: boolean): Promise<void>
   onAlt(photo: LibraryAsset, texts: Record<string, string | null>): Promise<void>
+  /** A text of a window that is closed already could not be saved. */
+  onLost(message: string): void
   onLanguage(photo: LibraryAsset, tag: string): Promise<void>
   onEdit(photo: LibraryAsset, change: { alt?: string; type?: string }): Promise<void>
   onVersionFile(photo: LibraryAsset, language: string, file: File): Promise<void>
@@ -117,7 +119,7 @@ export function PhotoWindow(props: PhotoWindowProps) {
           {!used.length && facts.sets.has(photo.id) && <p className={w.small}>{facts.sets.get(photo.id)!.slice(0, 6).join(' · ')}</p>}
           {told && <p className={w.small}>{told}</p>}
         </section>
-        {!video && <AltTexts key={photo.id} read={read} photo={photo} held={held} onAlt={props.onAlt} />}
+        {!video && <AltTexts key={photo.id} read={read} photo={photo} held={held} onAlt={props.onAlt} onLost={props.onLost} />}
         <section>
           <h3 className={w.h}>More</h3>
           <div className={w.about}>
@@ -126,7 +128,7 @@ export function PhotoWindow(props: PhotoWindowProps) {
               <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={props.onScene}><Sparkles size={14} aria-hidden />Make a scene with AI</Button></>}
           </div>
           <div className={w.about}>
-            <span>Name</span><span className={w.nameField}><NameField key={photo.id} photo={photo} held={held} onSave={alt => run('name', () => props.onEdit(photo, { alt }))} /></span>
+            <span>Name</span><span className={w.nameField}><NameField key={photo.id} photo={photo} held={held} onSave={alt => run('name', () => props.onEdit(photo, { alt }))} onClosed={alt => { void props.onEdit(photo, { alt }).catch((e: Error) => props.onLost(`The name of the photo was not saved. ${e.message}`)) }} /></span>
             {!video && <Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Kind of photo" disabled={!!held} value={photo.type ?? 'ALT'} onChange={type => void run('type', () => props.onEdit(photo, { type }))} options={[...PHOTO_KINDS, ...(PHOTO_KINDS.some(([k]) => k === (photo.type ?? 'ALT')) ? [] : [[photo.type!, photo.type!]])].map(([v, label]) => ({ value: v, label }))} />}
             <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => props.onToLibrary(photo)}>Keep it in the library of all products</Button>
           </div>
@@ -175,10 +177,17 @@ function BigPicture({ photo, change, onChange }: { photo: LibraryAsset; change: 
 }
 
 /** What a screen reader says, in every language of the product's places. A text is saved when the person leaves the field. */
-function AltTexts({ read, photo, held, onAlt }: { read: MediaRead; photo: LibraryAsset; held: string | null; onAlt: PhotoWindowProps['onAlt'] }) {
+function AltTexts({ read, photo, held, onAlt, onLost }: { read: MediaRead; photo: LibraryAsset; held: string | null; onAlt: PhotoWindowProps['onAlt']; onLost: PhotoWindowProps['onLost'] }) {
   const saved = photo.altByLanguage ?? {}, languages = textLanguages(read, photo)
   const [draft, setDraft] = useState<Record<string, string>>({}), [bad, setBad] = useState<string | null>(null)
   const text = (tag: string) => draft[tag] ?? saved[tag] ?? ''
+  // Esc closes the window without a blur: what was typed is saved then too, and the page says a refusal.
+  const open = useRef(() => {})
+  open.current = () => {
+    const left = Object.fromEntries(Object.entries(draft).filter(([tag, value]) => value.trim() !== (saved[tag] ?? '')).map(([tag, value]) => [tag, value.trim() || null]))
+    if (!held && Object.keys(left).length) void onAlt(photo, left).catch((e: Error) => onLost(`The alt text was not saved. ${e.message}`))
+  }
+  useEffect(() => () => open.current(), [])
   const leave = async (tag: string) => {
     if (draft[tag] === undefined || draft[tag].trim() === (saved[tag] ?? '')) return
     try { await onAlt(photo, { [tag]: draft[tag].trim() || null }); setBad(null); setDraft(d => { const next = { ...d }; delete next[tag]; return next }) } catch (e) { setBad((e as Error).message) }
@@ -193,8 +202,11 @@ function AltTexts({ read, photo, held, onAlt }: { read: MediaRead; photo: Librar
   </section>
 }
 
-function NameField({ photo, held, onSave }: { photo: LibraryAsset; held: string | null; onSave(alt: string): Promise<void> }) {
+function NameField({ photo, held, onSave, onClosed }: { photo: LibraryAsset; held: string | null; onSave(alt: string): Promise<void>; /** The window closed with a new name in the field. */ onClosed(alt: string): void }) {
   const now = photo.fullName ?? photo.label, [name, setName] = useState(now)
-  const leave = () => { const next = name.trim(); if (next && next !== now) void onSave(next); else setName(now) }
+  const leave = () => { const next = name.trim(); if (next && next !== now) { sent.current = next; void onSave(next) } else setName(now) }
+  const open = useRef(() => {}), sent = useRef<string | null>(null)
+  open.current = () => { const next = name.trim(); if (!held && next && next !== now && sent.current !== next) onClosed(next) }
+  useEffect(() => () => open.current(), [])
   return <Input size="sm" aria-label="Name of the photo" disabled={!!held} value={name} onChange={e => setName(e.target.value)} onBlur={leave} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLElement).blur() }} />
 }

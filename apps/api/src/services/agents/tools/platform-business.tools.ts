@@ -20,6 +20,7 @@ import { listConnectionEvents } from '../../cx/events.service.js'
 import { HEALTH_CHANNELS, callsForTrace, channelHealth, type Metric } from '../../cx/channel-health.service.js'
 import { connectionLabel } from '../../connection-label.js'
 import { ebayMarketplaceId } from '../../ebay-account-defaults.js'
+import { placeOf } from '../../numbers/period.js'
 import { AMAZON_EU_SHARED_MARKETS } from '../../amazon-eu-quantity-guard.js'
 import type { AgentTool } from '../tool-types.js'
 import { capped, personName, safeTextOrNull, safeValue } from './claude-safe.js'
@@ -88,7 +89,7 @@ const businessOverview: AgentTool = {
     const [workspace, settings, brand, markets, accounts] = await Promise.all([
       prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }),
       prisma.accountSettings.findFirst({
-        select: { businessName: true, country: true, currency: true, timezone: true, primaryMarketplace: true },
+        select: { businessName: true, country: true, currency: true, timezone: true, timezoneSince: true, primaryMarketplace: true },
       }),
       readBrandSettings(),
       prisma.marketplace.findMany({
@@ -120,7 +121,7 @@ const businessOverview: AgentTool = {
               businessName: settings.businessName || null,
               country: settings.country,
               currency: settings.currency,
-              timezone: settings.timezone,
+              timezone: placeOf(settings).timeZone,
               primaryMarketplace: settings.primaryMarketplace,
             }
           : null,

@@ -87,7 +87,9 @@ type Held = { code: NonNullable<ComposerState['heldCode']>; words: string }
 /** Why nothing can go out on this route; null = only the locks decide. */
 export function routeRefusal(route: MessageRoute, input: RouteInput): Held | null {
   const { thread, order } = input
-  if (thread.purgedAt && route !== 'ETSY') return { code: 'PURGED', words: thread.channel === 'AMAZON' ? 'The address is deleted (Amazon’s rule). Open the chat on Amazon.' : 'The address of this buyer is deleted. Open the order.' }
+  // Amazon's masked address stays longer than the name: while it is there, an answer goes out.
+  const answerable = route === 'AMAZON_MAIL' && !!thread.replyTo
+  if (thread.purgedAt && route !== 'ETSY' && !answerable) return { code: 'PURGED', words: thread.channel === 'AMAZON' ? 'The address is deleted (Amazon’s rule). Open the chat on Amazon.' : 'The address of this buyer is deleted. Open the order.' }
   switch (route) {
     case 'AMAZON':
       if (!order) return { code: 'CHANNEL_FORBIDS', words: 'Amazon lets a shop write first only about an order.' }

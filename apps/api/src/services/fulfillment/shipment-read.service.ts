@@ -23,6 +23,7 @@ import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
+import { notPaidIds, openPayments } from '../orders/unpaid.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
 import { linePrices } from '../orders/line-money.js'
@@ -101,6 +102,11 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
   }
 
   return { where: options.amazonShips === 'only' ? { AND: [where, AMAZON_SHIPS_WHERE] } : where, now, t24, t48, t7d }
+}
+
+/** The orders that can be sent now or once their goods are here: in the queue, not put aside, and paid (or paid on delivery). */
+export async function toShipWhere(now: Date) {
+  return { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now), { id: { notIn: await notPaidIds() } }] }
 }
 
 /** The ship queue's page, filters and counts, exactly as GET /fulfillment/outbound/pending-orders answers them. */
@@ -218,7 +224,7 @@ export async function pendingOrdersQueue(q: any) {
 
 // ── Outbound T5 — the Ship queue's tabs ─────────────────────────────────────────────────────────────────────────────
 
-export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed'] as const
+export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'unpaid', 'held', 'snoozed'] as const
 export type ShipQueueTab = (typeof SHIP_QUEUE_TABS)[number]
 
 /**
@@ -231,16 +237,18 @@ export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
   if (v === 'waiting' || v === 'waitingstock' || v === 'waiting-stock') return 'waiting'
   if (v === 'held' || v === 'hold' || v === 'onhold' || v === 'on-hold') return 'held'
   if (v === 'snoozed') return 'snoozed'
+  if (v === 'unpaid' || v === 'notpaid' || v === 'not-paid') return 'unpaid'
   return 'ready'
 }
 
 /**
  * Outbound T6 — the Outbound nav badge (GET /sidebar/counts → operations.shipQueue): the orders on the Ready and
  * Waiting for stock tabs, one count. Ready and Waiting split the not-snoozed queue by stock, so together they are the
- * queue's base (no filters) minus the snoozed: one COUNT, no readiness read. On hold and Snoozed are left out.
+ * queue's base (no filters) minus the snoozed and the ones that are not paid yet: one COUNT, no readiness read. On hold, Not
+ * paid yet and Snoozed are left out.
  */
-export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
-  return prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now)] } })
+export async function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
+  return prisma.order.count({ where: await toShipWhere(now) })
 }
 
 /**
@@ -248,6 +256,7 @@ export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
  * as the legacy answer, plus `counts.tabs` and per-order stock readiness (ship-readiness.ts).
  *   ready    no live shipment, not snoozed, stock covers every line
  *   waiting  no live shipment, not snoozed, stock short (or a line with no product link)
+ *   unpaid   no live shipment, not snoozed, and the channel says: not paid (orders/unpaid.ts); never in the two above
  *   held     the order's shipment is ON_HOLD (release it to ship)
  *   snoozed  no live shipment, hidden until later, or its parcel waits (order-wait.ts; `wait` says why)
  * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
@@ -266,16 +275,17 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const heldBase = pendingOrdersWhere(noUrgency, { shipments: 'onHold' }).where
 
   // Readiness over the whole competing queue (no channel / search / urgency filter: they all share the stock).
-  const { readiness, readyIds, shortIds } = await loadShipReadiness(
+  const [{ readiness, readyIds, shortIds, notPaidIds: unpaidIds }, payments] = await Promise.all([loadShipReadiness(
     pendingOrdersWhere({}).where,
     pendingOrdersWhere({}, { shipments: 'onHold' }).where,
     now,
-  )
+  ), openPayments()])
 
   // Held orders have a shipment, so they are never in the other three (whose base is "no live shipment").
   const tabClause = {
     ready: { AND: [notHiddenWhere(now), { id: { in: readyIds } }] },
     waiting: { AND: [notHiddenWhere(now), { id: { in: shortIds } }] },
+    unpaid: { AND: [notHiddenWhere(now), { id: { in: unpaidIds } }] },
     snoozed: hiddenWhere(now),
   }
   const where = tab === 'held' ? heldFiltered : { AND: [filtered.where, tabClause[tab]] }
@@ -285,7 +295,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   if (sort === 'value-desc') orderBy = [{ totalPrice: 'desc' }, { shipByDate: 'asc' }]
   else if (sort === 'age-desc') orderBy = [{ purchaseDate: 'asc' }, { shipByDate: 'asc' }]
 
-  const [total, items, ready, waiting, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
+  const [total, items, ready, waiting, unpaid, held, snoozed, overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] = await Promise.all([
     prisma.order.count({ where }),
     prisma.order.findMany({
       where,
@@ -327,6 +337,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     }),
     prisma.order.count({ where: { AND: [filtered.where, tabClause.ready] } }),
     prisma.order.count({ where: { AND: [filtered.where, tabClause.waiting] } }),
+    prisma.order.count({ where: { AND: [filtered.where, tabClause.unpaid] } }),
     prisma.order.count({ where: heldFiltered }),
     prisma.order.count({ where: { AND: [filtered.where, tabClause.snoozed] } }),
     prisma.order.count({ where: { AND: [countBase, { shipByDate: { lt: now } }] } }),
@@ -367,6 +378,8 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       snoozedBy: snoozedUntil ? shipSnoozedBy : null,
       // The parcel itself waits (the buyer was asked, or somebody holds it): no shipment, no label until then.
       ...(wait ? { wait: { kind: wait.kind, reason: wait.reason } } : {}),
+      // Not paid yet, or paid at the door: said on the row, whatever tab it stands on.
+      ...(payments.has(o.id) ? { payment: payments.get(o.id)! } : {}),
       ...(tab === 'held'
         ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason, warehouseCode: shipments[0].warehouse?.code ?? null } : null }
         : {}),
@@ -383,7 +396,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
-    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, held, snoozed } },
+    counts: { overdue, today, tomorrow, thisWeek, later, unknown, byChannel, tabs: { ready, waiting, unpaid, held, snoozed } },
   }
 }
 
@@ -695,7 +708,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
   // Outbound v2 — each line's title · variant · photo and the order's tags (3 queries for the page).
   const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
   // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
-  const unconfirmed = await voidUnconfirmedIds(prisma, items)
+  const [unconfirmed, payments] = await Promise.all([voidUnconfirmedIds(prisma, items), openPayments()])
   // Trash (board O21 "Moved to trash · by M. Prova"): who moved each row, from its newest soft-delete audit row.
   const binnedBy = tab === 'bin' ? await binnedByNames(items.map((s) => s.id)) : new Map<string, string | null>()
   return {
@@ -709,6 +722,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       trackingUpload: trackingMessageLogs[0] ?? null,
       items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
       ...waitField(s.order, now, hasPrintedLabel(s)),
+      ...(s.orderId && payments.has(s.orderId) ? { payment: payments.get(s.orderId)! } : {}),
       order: s.order ? { ...withoutWaitColumns(withoutOrderMetadata(s.order)), ...pickFlags(display.flags(s.order)) } : null,
     })),
     total,
@@ -767,12 +781,13 @@ export async function shipmentById(id: string) {
   if (!shipment) return null
   const { order, ...parcel } = shipment
   const productIds = shipment.items.map((it) => it.productId)
-  const [display, weights] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds)])
+  const [display, weights, payments] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds), openPayments()])
+  const payment = parcel.orderId ? payments.get(parcel.orderId) : undefined
   const items = shipment.items.map((it) => ({ ...it, ...display.line(it.productId), unitWeightGrams: (it.productId && weights.get(it.productId)) ?? null }))
   const suggestedWeightGrams = items.length > 0 && items.every((it) => it.unitWeightGrams != null)
     ? items.reduce((sum, it) => sum + it.unitWeightGrams! * it.quantity, 0)
     : null
-  return { ...parcel, items, suggestedWeightGrams, ...waitField(order, new Date(), hasPrintedLabel(parcel)) }
+  return { ...parcel, items, suggestedWeightGrams, ...waitField(order, new Date(), hasPrintedLabel(parcel)), ...(payment ? { payment } : {}) }
 }
 
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */
@@ -984,7 +999,7 @@ export const BULK_RATES_MAX = 50
 const BULK_RATES_CONCURRENCY = 4
 
 export type BulkRate =
-  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST' }
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: 'SENDCLOUD' | 'AMAZON_BUY_SHIPPING'; matched: 'SERVICE' | 'CHEAPEST'; /** The channel says that the order is not paid: the page asks once before it buys. */ notPaid?: true }
   | { id: string; error: string }
 export type ShipmentRatesBulkAnswer = { status: 400; body: { error: string } } | { status: 200; body: { results: BulkRate[] } }
 
@@ -1000,6 +1015,8 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
     return { status: 400, body: { error: `Send between 1 and ${BULK_RATES_MAX} shipment ids.` } }
   }
   const memo = newRatesMemo()
+  const [payments, parcels] = await Promise.all([openPayments(), prisma.shipment.findMany({ where: { id: { in: list } }, select: { id: true, orderId: true } })])
+  const notPaid = new Set(parcels.filter((p) => p.orderId && payments.get(p.orderId) === 'NOT_PAID').map((p) => p.id))
   const results: BulkRate[] = new Array(list.length)
   let next = 0
   const worker = async () => {
@@ -1013,7 +1030,7 @@ export async function shipmentRatesBulk(ids: unknown, warn: (detail: Record<stri
         const service = chosenServiceRate(rates, chosen)
         const rate = service ?? rates[0]
         results[index] = rate
-          ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST' }
+          ? { id, priceEur: rate.priceEur, carrier: rate.carrier, serviceName: rate.serviceName, serviceCode: rate.serviceCode, source: rate.source, matched: service ? 'SERVICE' : 'CHEAPEST', ...(notPaid.has(id) ? { notPaid: true as const } : {}) }
           : { id, error: 'No carrier offers a rate for this parcel.' }
       } catch (err: any) {
         results[index] = { id, error: err?.message ?? String(err) }

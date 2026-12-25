@@ -98,6 +98,11 @@ describe('Needs you', () => {
     expect(view.rows.slice(-2).map((r) => r.number), 'one group at the end, the oldest cancel last').toEqual(['WENT-1', 'WENT-2'])
     expect([view.went, view.count - 1 + view.others], 'two old ones are one thing to do').toEqual([2, view.rows.length - 2])
     expect(await inside(() => needsYouCount(NOW)), 'the number in the menu').toBe(view.count)
+    // A person who may not read the chats: the page does not say that a buyer wrote, so the menu does not count it.
+    const packer = { can: (right: string) => right !== 'messages.view', seesMoney: false, userId: 'packer' }
+    const theirs = await inside(() => needsYou(packer, {}, NOW))
+    expect(theirs.count, 'one order waits only because of a chat').toBeLessThan(view.count)
+    expect(await inside(() => needsYouCount(NOW, packer)), 'their number in the menu').toBe(theirs.count)
     expect(view.chips.reduce((n, chip) => n + chip.count, 0), 'the chips add up').toBe(view.rows.length)
     expect(view.rows.at(-3)!.need!.turn, 'what others decide stands last, before that group').toBe('OTHERS')
   })

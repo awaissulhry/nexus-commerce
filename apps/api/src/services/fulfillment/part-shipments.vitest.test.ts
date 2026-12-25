@@ -91,12 +91,13 @@ async function anOrder(channelName: string, lines: Array<{ qty: number; productI
   } as never }))
   return id
 }
-/** A shipped parcel of the order carrying (orderItemId, qty). */
+/** A shipped parcel of the order carrying (orderItemId, qty). A later one is a part of the first (Shipment_one_root_per_order). */
 async function aParcel(orderId: string, items: Array<[string, number]>, data: Record<string, unknown> = {}) {
   seq += 1
   const id = `test-ship-ps-${seq}`
+  const first = await inside(() => database.client.shipment.findFirst({ where: { orderId, splitFromShipmentId: null, status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } }))
   await inside(() => database.client.shipment.create({ data: {
-    id, orderId, carrierCode: 'SENDCLOUD', status: 'SHIPPED', shippedAt: new Date(Date.now() - 3_600_000 + seq * 1000), trackingNumber: `TEST-TRK-${seq}`,
+    id, orderId, splitFromShipmentId: first?.id ?? null, carrierCode: 'SENDCLOUD', status: 'SHIPPED', shippedAt: new Date(Date.now() - 3_600_000 + seq * 1000), trackingNumber: `TEST-TRK-${seq}`,
     items: { create: items.map(([orderItemId, quantity]) => ({ orderItemId, quantity, sku: 'TEST-SKU', productId: null })) },
     ...data,
   } as never }))

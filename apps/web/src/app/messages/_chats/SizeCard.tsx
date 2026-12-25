@@ -14,8 +14,6 @@ import { momentWords } from '../_lib/timeWords'
 import s from './sizeCard.module.css'
 
 export type SizeStepId = SizeCardView['steps'][number]['id']
-/** The step that stands picked before anybody touched the card: the best one, or none. Never "the first that is free": that could be "keep the old size". */
-export const firstStep = (card: SizeCardView): SizeStepId | null => card.picked ?? card.steps.find((step) => step.best && !step.held)?.id ?? null
 
 function titleOf(card: SizeCardView, buyer: string): string {
   const who = calledFirst(buyer)

@@ -43,7 +43,7 @@ export function sendsWords(r: ListingRule): { words: string; pill: boolean } {
   return r.dryRun ? { words: 'Nothing, it only says it', pill: false } : { words: `Sends ${list.join(' and ')}`, pill: true }
 }
 /** The question before a rule that sends is turned on; null = no question. */
-export const turnOnQuestion = (r: ListingRule) => (!r.enabled && !r.dryRun && what(r).length ? { title: `Turn on “${r.name}”?`, consequences: [`When somebody starts the check, it sends ${what(r).join(' and ')} to the channels`, 'It does not wait for approval'] } : null)
+export const turnOnQuestion = (r: ListingRule) => (!r.enabled && !r.dryRun && what(r).length ? { title: `Turn on “${r.name}”?`, consequences: [`When somebody starts the check, it sends ${what(r).join(' and ')} to the channels`, ...(r.changes.prices ? ['A listing with its own price loses it: it follows the shared price again, and there is no Undo for a rule'] : []), 'It does not wait for approval'] } : null)
 
 const STATUS: Record<string, StatusWords> = { SUCCESS: { words: 'Done', tone: 'success' }, PARTIAL: { words: 'Partly done', tone: 'warning' }, FAILED: { words: 'Failed', tone: 'danger' }, DRY_RUN: { words: 'Only said it', tone: 'info' }, NO_MATCH: { words: 'Nothing to do', tone: 'neutral' }, CAP_EXCEEDED: { words: 'Over the daily limit', tone: 'neutral' }, YIELDED: { words: 'Another rule went first', tone: 'neutral' } }
 interface Step { type?: string; ok?: boolean; error?: string; output?: Record<string, unknown> }

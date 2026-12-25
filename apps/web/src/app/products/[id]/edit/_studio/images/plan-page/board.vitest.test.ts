@@ -39,7 +39,7 @@ describe('the slot board', () => {
     expect([ebay.safety, shop.safety, ebay.commonStart]).toEqual([null, null, 0])
     expect(ebay.values[0].count).toBe('3 of 12 slots')
     const own = testRead({ SHARED: SHARED_SETS, [OUTLET]: { common: ids('spare') } })
-    expect(board(own, { key: OUTLET, market: null }).common.mark).toBe('Own for ① Outlet')
+    expect(board(own, { key: OUTLET, market: null }).common.mark).toBe('Own for ①') // the whole name does not fit in the head of a row (03-21)
   })
   it('a photo with no slot left says so', () => {
     const many = Array.from({ length: 10 }, (_, i) => `p${i}`), full = testRead({ SHARED: { common: ids('care'), values: { 'color:black': ids(...many) } } }, many.map(id => ({ ...read.library[0], id, label: id })))
@@ -62,6 +62,21 @@ describe('the slot board', () => {
     expect(skuRow(own, at(own, ALL), b, 'bk-xl')).toMatchObject({ mark: 'Own for XL', reset: { view: { layer: 'SHARED' } } })
     const m = skuRow(own, at(own, ALL), b, 'bk-m')!
     expect([m.mark, m.from, m.tiles.every(t => t.index === null)]).toEqual([null, 'Same as Nero', true])
+  })
+  it('the row of one size shows what it is sent: a Common photo that also stands in the row of its colour too (03-20)', () => {
+    const own = testRead({ SHARED: { common: ids('care', 'b2'), values: { 'color:black': ids('b1', 'b2') }, skus: { 'bk-xl': ids('fit') } } }), b = board(own, ALL), xl = skuRow(own, at(own, ALL), b, 'bk-xl')!
+    const sent = at(own, ALL)!.layout as { items: Array<{ productId: string; slots: Record<string, string> }> }
+    expect(show(xl)).toBe('MAIN=fit 1=care* 2=b2*'); expect(Object.values(sent.items.find(i => i.productId === 'bk-xl')!.slots)).toEqual(['fit', 'care', 'b2'])
+  })
+  it('a video has no slot where the channel gets only photos; the photos after it keep the right names (03-20)', () => {
+    const clip = { ...read.library[0], id: 'clip', label: 'clip', mediaType: 'VIDEO' }, own = testRead({ SHARED: { common: ids('care'), values: { 'color:black': ids('b1', 'clip', 'b2') }, skus: { 'bk-xl': ids('clip', 'fit') } } }, [clip])
+    expect(show(board(own, { key: EBAY, market: null }).values[0])).toBe('MAIN=b1 none=clip 1=b2')
+    expect(show(skuRow(own, at(own, ALL), board(own, ALL), 'bk-xl')!)).toBe('none=clip MAIN=fit 1=care*')
+    expect(show(board(own, { key: SHOP, market: null }).values[0])).toBe('MAIN=b1 1=clip 2=b2')
+  })
+  it('a photo with words of another country has no slot here, and says for whom it is (03-5)', () => {
+    const own = testRead({ SHARED: { common: ids('care', 'only-fr'), values: { 'color:black': ids('b1') } } }, [{ ...read.library[0], id: 'only-fr', label: 'only-fr', languageTag: 'fr' }]), row = board(own, { key: EBAY, market: null }).common
+    expect(row.tiles.map(t => [t.shown, t.slot, t.why])).toEqual([['care', 'MAIN', undefined], ['only-fr', null, 'Only for FR']])
   })
   it('says what the product has', () => expect(familyWords(read)).toBe('6 variants · 2 colours · 3 sizes'))
 })
@@ -101,5 +116,9 @@ describe('"Bring in live photos"', () => {
     const ebay = (id: string, photos: string[], error: string | null = null): LiveRow => ({ row: id, label: id, value: null, error, slots: photos.map((url, i) => ({ slot: String(i + 1), url, match: 'SAME', words: '' })) })
     const place = testPlace({ key: EBAY, rows: [], live: [ebay('common', ['b1']), ebay('value:color:black', ['b2', 'b1']), ebay('value:color:yellow', [], 'no answer')] })
     expect(liveOps(at(read, { key: EBAY, market: null })!, place, photo)).toEqual([{ op: 'replace', set: 'common', assetIds: ['b1'] }, { op: 'replace', set: 'value:color:black', assetIds: ['b2', 'b1'] }])
+    // A place that shows one gallery for all until now: the rows of the colours count again; and the other way round.
+    expect(liveOps(at(read, { key: EBAY, market: null })!, place, photo, null)[0]).toEqual({ op: 'axis', axis: 'color' })
+    const flat = testPlace({ key: EBAY, rows: [], live: [ebay('common', ['b1'])] })
+    expect(liveOps(at(read, { key: EBAY, market: null })!, flat, photo, 'color')).toEqual([{ op: 'axis', axis: null }, { op: 'replace', set: 'common', assetIds: ['b1'] }])
   })
 })

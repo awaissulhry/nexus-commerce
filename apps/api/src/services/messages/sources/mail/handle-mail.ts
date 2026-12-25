@@ -15,6 +15,7 @@ import { logger } from '../../../../utils/logger.js'
 import { envEnabled } from '../../../../utils/env-flag.js'
 import { InboundDeferred } from '../../../cx/ingress/ledger.js'
 import { threadChanged } from '../../../message-events.service.js'
+import { numberForBuyer } from '../../../orders/number-for-buyer.js'
 import { refuseSentIn, settleThread } from '../../send-outcome.js'
 import { NOTICE } from '../../thread-facts.js'
 import { threadKeys } from '../../thread-rules.js'
@@ -69,13 +70,16 @@ async function chatKey(source: Source, mail: ParsedMail): Promise<string> {
 }
 
 /** Shop: a number the buyer typed is their order only when the order has their e-mail address. */
-async function shopOrder(mail: ParsedMail): Promise<{ number: string | null; note: string | null }> {
-  if (mail.channel !== 'SHOPIFY' || !mail.namedOrders?.length || !mail.replyTo) return { number: mail.orderNumber, note: null }
-  const names = mail.namedOrders
+async function shopOrder(mail: ParsedMail, subject: string): Promise<{ number: string | null; note: string | null }> {
+  if (mail.channel !== 'SHOPIFY' || mail.kind !== 'BUYER' || !mail.replyTo) return { number: mail.orderNumber, note: null }
+  const names = mail.namedOrders ?? []
   const theirs = await prisma.order.findMany({ where: { channel: 'SHOPIFY', deletedAt: null, customerEmail: { equals: mail.replyTo, mode: 'insensitive' } }, orderBy: { purchaseDate: 'desc' }, take: 50, select: { channelOrderId: true, shopifyMetadata: true } })
-  const nameOf = (order: { shopifyMetadata: unknown }) => String((order.shopifyMetadata as { name?: unknown } | null)?.name ?? '').replace(/^#/, '')
-  const hit = theirs.find((order) => names.includes(nameOf(order)) || names.includes(order.channelOrderId))
+  const nameOf = (order: { channelOrderId: string; shopifyMetadata: unknown }) => numberForBuyer({ channel: 'SHOPIFY', ...order }).replace(/^#/, '')
+  // The subject first: an answer to a mail of ours carries the number WE wrote there ("Re: Our shop: #1499"), whatever it looks like.
+  const inSubject = (number: string) => number.length > 2 && new RegExp(`(?<![\\p{L}\\d])${number.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\d])`, 'iu').test(subject)
+  const hit = theirs.find((order) => inSubject(nameOf(order)) || inSubject(order.channelOrderId)) ?? theirs.find((order) => names.includes(nameOf(order)) || names.includes(order.channelOrderId))
   if (hit) return { number: hit.channelOrderId, note: null }
+  if (!names.length) return { number: null, note: null }
   const other = await prisma.order.findFirst({ where: { channel: 'SHOPIFY', deletedAt: null, OR: [{ channelOrderId: { in: names } }, ...names.map((name) => ({ shopifyMetadata: { path: ['name'], equals: `#${name}` } }))] }, select: { id: true } })
   return { number: null, note: other ? `This mail names an order of another e-mail address. Ask who writes before you say anything about that order.` : null }
 }
@@ -111,7 +115,7 @@ async function markRefused(source: Source, mail: ParsedMail, at: Date, noticeId:
 
 async function store(source: Source, received: ReceivedMail, mail: ParsedMail, now: Date): Promise<void> {
   const at = received.at ?? now
-  const order = await shopOrder(mail)
+  const order = await shopOrder(mail, received.subject)
   const placed = { ...mail, orderNumber: order.number }
   const threadKey = await chatKey(source, placed)
   const message: IncomingMessage = {

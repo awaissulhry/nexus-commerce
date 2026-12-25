@@ -95,6 +95,11 @@ export const CHANNEL_ALERT_KINDS = [
   // Stock model R4/R3 (2026-09-26): shipped units stay deducted after a cancellation; a partial
   // shipment keeps the hold. Both need a person to look at the parcel, never an automatic fix.
   'channel-order-cancelled-after-shipment',
+  // 2026-12-25: a cancelled order whose label nobody took back (fulfillment/label-still-paid.ts), one that Amazon still sends for us
+  // (Multi-Channel), and a new address at the shop after the label was printed (orders/address-moved.ts).
+  'order-cancelled-label-paid',
+  'order-cancelled-amazon-ships',
+  'order-address-after-label',
   'channel-order-partly-shipped',
   'channel-order-stock-unlinked',
   // R5 (2026-09-26): an eBay order recorded although parts of it could not be read.
@@ -142,7 +147,17 @@ export interface ChannelAlert {
   /** Where the operator can act. A bare path; the bell's router adds the business prefix. */
   href?: string | null
   meta?: Record<string, unknown>
+  /**
+   * For a STATE that the sweep finds again every few minutes ("the key ends soon"): once a person has read it, it stays away while it
+   * goes on (the Owner's lead, 25 December 2026; before, a read notice stood there again within 15 minutes, for up to 30 days). It
+   * rings again for another account, for another reason or a higher severity, and when it was gone for this many hours in between.
+   * Left out for an EVENT: each one rings.
+   */
+  goneAfterHours?: number
 }
+
+/** The reason without its numbers: "3 messages" and "4 messages" are one reason. */
+const reasonOf = (n: { severity: string; title: string }) => `${n.severity}|${n.title.replace(/\d+/g, '#')}`
 
 export interface RaiseResult {
   created: number
@@ -226,7 +241,24 @@ export async function raiseChannelAlertInTx(
       },
       select: { id: true },
     })
-    if (unread) { deduped++; continue }
+    if (alert.goneAfterHours === undefined) {
+      if (unread) { deduped++; continue }
+    } else {
+      const last = await tx.notification.findFirst({
+        where: { userId, type: alert.kind, entityType: alert.entityType, entityId: alert.entityId },
+        orderBy: { createdAt: 'desc' }, select: { id: true, readAt: true, severity: true, title: true, createdAt: true, meta: true },
+      })
+      const meta = (last?.meta ?? {}) as { stillThereAt?: string }
+      const there = last ? new Date(meta.stillThereAt ?? last.createdAt).getTime() : 0
+      if (last && reasonOf(last) === reasonOf(alert) && (!last.readAt || Date.now() - there < alert.goneAfterHours * 3_600_000)) {
+        // Noted each time the sweep finds it, so that the hours in between can be counted.
+        await tx.notification.update({ where: { id: last.id }, data: { meta: { ...meta, stillThereAt: new Date().toISOString() } as Prisma.InputJsonValue } })
+        deduped++
+        continue
+      }
+      // The older one that nobody read says something that is over.
+      if (last && !last.readAt) await tx.notification.update({ where: { id: last.id }, data: { readAt: new Date() } })
+    }
     await tx.notification.create({ data: dataFor(userId) })
     created++
   }
@@ -317,7 +349,8 @@ export function secretExpiryAlert(channelKey: string, environment: string, daysL
   const expired = daysLeft < 0
   return {
     kind: 'channel-secret-expiry',
-    severity: expired ? 'danger' : 'warn',
+    // The last week is a reason of its own: who read it at 30 days hears it again.
+    severity: daysLeft <= 7 ? 'danger' : 'warn',
     title: expired
       ? `The ${channelKey} app secret has expired`
       : `The ${channelKey} app secret expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`,

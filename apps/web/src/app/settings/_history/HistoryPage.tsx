@@ -10,7 +10,8 @@ import { download, query, useRead } from '../../channels/_lib/api'
 import type { DeletedPage } from '../../channels/_lib/types'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { SettingsPage } from '../_shell/SettingsShell'
-import { Changes, daysOf } from './Changes'
+import { Changes } from './Changes'
+import { changesAsk } from './changesAsk'
 import { Deleted } from './Deleted'
 import { ProductEvents } from './ProductEvents'
 import s from './history.module.css'
@@ -26,7 +27,7 @@ export function HistoryPage() {
   const file = async () => {
     setBusy(true)
     const p = Object.fromEntries(params.entries())
-    const no = await download(tab === 'deleted' ? query('/deleted/export', { kind: p.kind, q: p.q }) : query('/change-history/export', { kind: tab === 'settings' ? 'settings' : p.kind, q: p.q, person: p.person, channel: p.channel, since: daysOf(p.days) }))
+    const no = await download(tab === 'deleted' ? query('/deleted/export', { kind: p.kind, q: p.q }) : query('/change-history/export', changesAsk((key) => p[key] ?? '', tab === 'settings' ? 'settings' : null)))
     setBusy(false)
     if (no) failed(no)
   }

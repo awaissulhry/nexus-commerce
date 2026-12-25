@@ -11,8 +11,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { AMAZON_SHIPS_WHERE } from '../fulfillment/amazon-fulfilled-order.js'
-import { notHiddenWhere } from '../fulfillment/order-wait.js'
-import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
+import { toShipWhere } from '../fulfillment/shipment-read.service.js'
 import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { colourOfVariant } from '../messages/size-stock.js'
 import { marketOf } from '../messages/thread-rules.js'
@@ -71,7 +70,7 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
   const buyer = order.channel === 'AMAZON' ? null : order.customer?.joinedInto ?? order.customer
   return {
     id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelWords(order.channel), market: marketOf(order.marketplace), country, city: shipToOf(order).city, buyer: shortBuyer(order.customerName), buyerOrders: buyer ? Math.max(1, buyer.totalOrders) : null, boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
-    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', ...(order.isPrime ? { prime: true } : {}),
+    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', ...(order.isPrime ? { prime: true } : {}), ...(facts.payment ? { payment: facts.payment } : {}),
     lines: linesOfOrder(order, photos, ROW_LINES), moreLines: Math.max(0, order.items.length - ROW_LINES), pieces: order.items.reduce((n, i) => n + i.quantity, 0),
     total: { amount: Number(order.totalPrice), currency: order.currencyCode ?? 'EUR' }, tags: order.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, colour: tag.color })),
     need: needs[0] ? needFor(needs[0], ctx.viewer) : null, also: needs.slice(1).map((n) => n.kind),
@@ -81,15 +80,17 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
 /** "9 orders to ship today · 1 is late · Print 14 labels": Outbound's own numbers. */
 export async function topBar(read: Pick<FactsAnswer, 'readyIds' | 'facts'>, now: Date): Promise<TopBar> {
   const { tomorrowStart } = urgencyWindows(now)
-  const queue = (extra: object) => prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now), extra] } })
+  const toShip = await toShipWhere(now)
+  const queue = (extra: object) => prisma.order.count({ where: { AND: [toShip, extra] } })
   const [today, late] = await Promise.all([queue({ shipByDate: { lt: tomorrowStart } }), queue({ shipByDate: { lt: now } })])
   const orders = read.readyIds?.flatMap((id) => { const order = read.facts.get(id)?.order; return order ? [{ id, number: order.channelOrderId, buyer: shortBuyer(order.customerName) }] : [] })
   return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds, orders: orders ?? [] } }
 }
 
 /** The number beside "Orders" in the menu: the orders that wait for a person, exactly as Needs you and Today count them. */
-export async function needsYouCount(now = new Date()): Promise<number> {
-  const read = await readFacts(CAN_WAIT, { now })
+export async function needsYouCount(now = new Date(), viewer?: Pick<Viewer, 'can'>): Promise<number> {
+  // A person who may not read the chats does not see on the page that a buyer wrote: then the menu does not count it either.
+  const read = await readFacts(CAN_WAIT, { now, chats: viewer?.can('messages.view') ?? true })
   const chips = [...read.facts.values()].flatMap(({ facts }) => { const need = needsOf(facts, now, read.timeZone)[0]; return need?.turn === 'YOU' ? [need.chip] : [] })
   return chips.filter((chip) => chip !== WENT_CHIP).length + (chips.includes(WENT_CHIP) ? 1 : 0)
 }

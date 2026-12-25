@@ -65,11 +65,11 @@ export default function AttributesSettingsPage() {
 
   if (!data) {
     return (
-      <div className="max-w-5xl space-y-4" aria-busy="true">
-        <div className="h-10 w-64 rounded-md bg-slate-100 dark:bg-slate-800 animate-pulse" />
+      <div className="space-y-4" aria-busy="true">
+        <div className="h-10 w-64 rounded-md bg-sunken animate-pulse" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-32 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            <div key={i} className="h-32 rounded-md border border-default bg-sunken animate-pulse" />
           ))}
         </div>
       </div>

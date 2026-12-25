@@ -22,9 +22,11 @@ export function readsOnOpen(line: PlaceLine, place: PlaceRead | null): boolean {
   return !!line.d?.targetable && line.d.accountActive && line.channel !== 'ETSY' && line.state?.tone !== 'draft' && place?.live.state === 'NEVER' && !!said && (said.canSend || (!!line.at.market && said.ownPhotos))
 }
 
-export function placeNote(line: PlaceLine, place: PlaceRead | null, failure: string | null = null): PlaceNote {
+/** `apart`: the places with photos of their own. A change of the Shared photos does not reach their rows, so it is said there. */
+export function placeNote(line: PlaceLine, place: PlaceRead | null, failure: string | null = null, apart: readonly string[] = []): PlaceNote {
   const none: PlaceNote = { pill: null, strong: null, text: '', tip: null, act: null }
-  if (!line.d) return { ...none, text: 'Every place shows these photos. A place can have its own.' }
+  if (!line.d) return { ...none, text: !apart.length ? 'Every place shows these photos. A place can have its own.'
+    : `${apart.length > 3 ? `${apart.length} places have` : `${apart.length > 1 ? `${apart.slice(0, -1).join(', ')} and ${apart.at(-1)} have` : `${apart[0]} has`}`} photos of ${apart.length > 1 ? 'their' : 'its'} own: a change here does not reach those rows.`, tip: apart.length ? `${apart.join(', ')}. Open a place and press “Reset” to show the Shared photos there.` : null }
   if (!line.d.targetable) return { ...none, text: line.d.refusal ?? 'This place cannot receive photos.' }
   const said = line.summary, channel = CHANNEL_LABEL[line.d.channel]
   if (!said || !line.state) return { ...none, text: failure ?? '' }

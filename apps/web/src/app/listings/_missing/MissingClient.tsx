@@ -31,7 +31,7 @@ import { useSay } from '../../products/_tabs/useUndoBar'
 import { readinessPath, type ReadinessLock } from '../_readiness/readinessScope'
 import { MakeReady } from './MakeReady'
 import { ProductMarkets, startKeys } from './ProductMarkets'
-import { inJob, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
+import { inJob, missWords, rulesOf, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
 import s from '../../products/_tabs/lists.module.css'
 import l from './listings.module.css'
 import { keptLong } from '@/lib/workspaces/kept'
@@ -86,9 +86,9 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   // Shopify and Etsy ask for more for each product (a stock place, a confirmation): their publish window stands in the studio.
   const oneByOne = !!w && !['AMAZON', 'EBAY'].includes(w.channel)
   const publish = useCallback((list: readonly GapRow[]) => { const place = page?.spots.find((x) => x.key === page.spot); if (place && oneByOne) router.push(studioAt(list[0].id, place)); else if (place) setPublishing({ ids: list.flatMap((r) => r.productIds), families: list.length, keys: startKeys([{ spot: place.key, accountId: place.accountId }]) }) }, [page, oneByOne, router])
-  const open = useCallback((r: GapRow, m: MissId) => { if (m === 'text') router.push(textsFor([r.id], page?.spot ?? undefined)); else if (m === 'code') router.push(studio(r.id)); else setReady(r) }, [router, page])
-  const chip = useCallback((row: GapRow, m: GapRow['miss'][number], touch?: boolean) => (m.id === 'stock' ? <span key={m.id} className={s.quiet}>{m.label}. Not now</span>
-    : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={`${m.label} is missing for ${row.name}`} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}{m.label}</Button>), [open])
+  const open = useCallback((r: GapRow, m: MissId) => { if (m === 'text' || m === 'review') router.push(textsFor([r.id], page?.spot ?? undefined)); else if (m === 'code' || m === 'ship') router.push(studio(r.id)); else if (m === 'rules' && w) router.push(rulesOf(w)); else setReady(r) }, [router, page, w])
+  const chip = useCallback((row: GapRow, m: GapRow['miss'][number], touch?: boolean) => (m.id === 'stock' ? <span key={m.id} className={s.quiet}>{m.label}. Not now</span> : m.id === 'check' ? <span key={m.id} className={s.quiet}>{m.label}</span>
+    : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={missWords(m, row.name)} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}{m.label}</Button>), [open])
   const Miss = useCallback(({ row, touch }: { row: GapRow; touch?: boolean }) => {
     if (!row.miss.length) return <span className={l.readyWord}><CircleCheck size={14} aria-hidden /> Nothing. It is ready</span>
     // The column has room for two; the names of the others stand on "+2", and it opens the window that shows them all.
@@ -112,7 +112,8 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
     } as Parameters<typeof actionsColumn<GapRow>>[0]),
   ], [money, Miss, channel, page, w, most, noStock, publish, neverHere, router, held])
 
-  const of = (j: Job) => all.filter((r) => inJob(r, j)), n = (list: readonly unknown[]) => (page ? list.length : null), full = of('ready'), text = of('text'), category = of('category'), more = of('more'), stock = of('stock')
+  // The cards count and publish what the search leaves on the screen, never a product that nobody sees.
+  const seen = shown(all, null, q), of = (j: Job) => seen.filter((r) => inJob(r, j)), n = (list: readonly unknown[]) => (page ? list.length : null), full = of('ready'), text = of('text'), category = of('category'), more = of('more'), stock = of('stock')
   const cards: JobCard[] = [
     { id: 'ready', n: n(full), what: 'Ready', small: plural(full.reduce((k, r) => k + r.sizes, 0), 'size'), button: <><Send size={13} aria-hidden /> Publish {full.length || ''}…</>, primary: true, held: oneByOne && full.length > 1 ? `${channel} is published one by one. Press Publish on a row.` : null, onDo: () => publish(full) },
     { id: 'text', n: n(text), what: 'Only the text', small: 'AI writes, you read', button: <><Sparkles size={13} aria-hidden /> Write {text.length || ''}</>, onDo: () => router.push(textsFor(text.map((r) => r.id), page?.spot ?? undefined)) },
@@ -165,15 +166,16 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
           ) : (
             <GridCard dock toolbar={picked.length ? bulk : <GridToolbar count={page ? <><b>{rows.length}</b> {rows.length === 1 ? 'product' : 'products'}, {plural(rows.reduce((k, g) => k + g.sizes, 0), 'size')} are not on {name}. What sells best elsewhere is on top</> : '…'} right={<GridSearchSlot compact>{search}</GridSearchSlot>} />}
               footer={<GridSheetFooter count={page ? `${rows.length} of ${plural(all.length, 'product')}` : '…'} hints={KEYS} />}>
-              <NexusGrid<GapRow> fill rows="media" rowData={rows} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false} noRowsOverlayComponent={() => empty}
-                onGridReady={onReady} onSelectionChanged={onSelect} />
+              {/* The words of an empty list stand in place of the grid: the grid draws its own only once, so "Reading…" stayed there after an error. */}
+              {rows.length ? <NexusGrid<GapRow> fill rows="media" rowData={rows} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false}
+                onGridReady={onReady} onSelectionChanged={onSelect} /> : <div className={l.noRows}>{empty}</div>}
             </GridCard>
           )}
         </div>
       </GridDensityProvider>
       {ready && page?.spot && <MakeReady key={ready.id} id={ready.id} spot={page.spot} name={ready.name} held={held} onClose={() => setReady(null)} onChanged={() => { void load(page.spot); emitInvalidation({ type: 'product.updated', meta: { productIds: ready.productIds, source: 'make-ready' } }) }} onPublish={(ids, spots) => { setReady(null); if (oneByOne) publish([ready]); else setPublishing({ ids, families: 1, keys: startKeys(spots) }) }} />}
       {markets && <ProductMarkets key={markets} id={markets} ids={rows.map((r) => r.id)} from="Not listed yet" onGo={setMarkets} onClose={() => setMarkets(null)} />}
-      {publishing && <ProductsPublishDialog exact productIds={publishing.ids} familyCount={publishing.families} initialKeys={publishing.keys} onClose={() => { setPublishing(null); void load(page?.spot ?? null) }} />}
+      {publishing && <ProductsPublishDialog exact forSale productIds={publishing.ids} familyCount={publishing.families} initialKeys={publishing.keys} onClose={() => { setPublishing(null); void load(page?.spot ?? null) }} />}
     </TabsPage>
   )
 }

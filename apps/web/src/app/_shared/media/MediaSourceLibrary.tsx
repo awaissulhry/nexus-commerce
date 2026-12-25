@@ -47,7 +47,7 @@ function SourceLibrary({ nexusLibrary, imagesOnly, onUse, onBusyChange, preferre
   const store = data?.stores.find(item => item.accountId === selected)
   function reportBusy(value: boolean) { setBusy(value); onBusyChange?.(value) }
   return <section className={`${styles.library} nds-readable`} aria-label="Media library">
-    {error ? <Banner tone="danger" title="Media sources could not be loaded" action={<Button onClick={() => setRevision(value => value + 1)}>Retry</Button>}>{error}</Banner>
+    {error ? <Banner tone="danger" title="Media sources could not be loaded" action={<Button onClick={() => setRevision(value => value + 1)}>Try again</Button>}>{error}</Banner>
       : !data ? <p role="status">Loading media sources…</p> : <>
         <div className={styles.sourceBar}>
           <Field label="Media source">

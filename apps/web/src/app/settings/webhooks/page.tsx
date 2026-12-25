@@ -40,16 +40,16 @@ export default function WebhooksPage() {
 
   if (!state) {
     return (
-      <div className="max-w-4xl space-y-6" aria-busy="true">
+      <div className="space-y-6" aria-busy="true">
         <div className="flex items-start gap-3">
-          <div className="shrink-0 w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-400">
+          <div className="shrink-0 w-9 h-9 rounded-md bg-sunken flex items-center justify-center text-secondary">
             <Webhook size={16} />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-primary">
               Outbound webhooks
             </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-sm text-tertiary mt-0.5">
               Loading subscriptions…
             </p>
           </div>
@@ -58,7 +58,7 @@ export default function WebhooksPage() {
           {Array.from({ length: 3 }).map((_, i) => (
             <div
               key={i}
-              className="h-20 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse"
+              className="h-20 rounded-md border border-default bg-sunken animate-pulse"
             />
           ))}
         </div>

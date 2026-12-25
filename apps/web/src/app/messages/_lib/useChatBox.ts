@@ -10,23 +10,28 @@ import type { ComposerDraft, SendRequest, ThreadDetail } from '@nexus/shared/mes
 import { commandKeyFor } from '@/lib/command-key'
 import { paths, send, upload, type Answer } from './api'
 import { EMPTY_BOX, type Box } from './composerModel'
-import { adoptDraft, fromDraft, wordsOf, type BoxState } from './draftModel'
+import type { SizeStepId } from '@nexus/shared/size-steps'
+import { adoptDraft, fromDraft, TRY_AGAIN, unsaved, wordsOf, type BoxState } from './draftModel'
 
 const SAVE_AFTER = 1_000
+/** A try that can never work is not made again: this text or this chat is refused, or somebody else has the draft. */
+const NO_USE = ['BAD_INPUT', 'NOT_FOUND', 'VERSION']
+/** About a quarter of an hour; the next key or the way to another chat tries once more. */
+const MOST_TRIES = 30
 
 export interface Sent { messageId: string; undoUntil: string | null; status: 'QUEUED' | 'DRY_RUN' | 'DRAFT' }
 export interface ChatBox {
   state: BoxState | null
-  set: (box: Box, more?: Partial<Pick<BoxState, 'prepared' | 'templateId'>>) => void
+  set: (box: Box, more?: Partial<Pick<BoxState, 'prepared' | 'templateId' | 'step'>>) => void
   /** Sends (or notes as copied) what stands in the box; the box is empty when the server took it. */
   submit: (extra: Pick<SendRequest, 'action' | 'change' | 'copied'>, seenMessageId: string | null, words?: Box) => Promise<Answer<Sent>>
   /** Ready words (a step of the size card) for a person to read: shown, not kept as a draft until somebody changes them. */
-  suggest: (box: Box, prepared: string | null) => void
-  /** Adds a file to the draft of this chat (the draft is made when there is none), or takes one off. */
-  attach: (file: File) => Promise<Answer<{ draftId: string }>>
+  suggest: (box: Box, prepared: string | null, step?: SizeStepId | null) => void
+  /** Adds a file to the draft of this chat (the draft is made when there is none, with the step its words belong to), or takes one off. */
+  attach: (file: File, step?: SizeStepId | null) => Promise<Answer<{ draftId: string }>>
   detach: (fileId: string) => Promise<Answer<{ draftId: string | null }>>
   /** Undo gave the message back: it is the draft again. */
-  restore: (id: string, box: Box, messageId: string) => void
+  restore: (id: string, box: Box, messageId: string, step?: SizeStepId | null) => void
   busy: boolean
 }
 
@@ -36,33 +41,48 @@ export function useChatBox(id: string | null, detail: ThreadDetail | null, canSe
   const live = useRef(new Map<string, BoxState>())
   const timers = useRef(new Map<string, number>())
   const saving = useRef(new Map<string, Promise<void>>())
+  const tries = useRef(new Map<string, number>())
   const rights = useRef({ canSend, onVersion })
   useEffect(() => { rights.current = { canSend, onVersion } })
 
   const write = useCallback((which: string, state: BoxState) => { live.current.set(which, state); setStates(new Map(live.current)) }, [])
 
+  /** The save itself, for its own next try. */
+  const nextTry = useRef<(which: string) => Promise<void>>(async () => undefined)
   const save = useCallback(async (which: string, keepalive = false): Promise<void> => {
     window.clearTimeout(timers.current.get(which))
     timers.current.delete(which)
     await saving.current.get(which)
     const state = live.current.get(which)
-    if (!state || !rights.current.canSend || wordsOf(state.box) === state.saved) return
+    if (!state || !rights.current.canSend) return
+    if (!unsaved(state)) { if (state.saveProblem) write(which, { ...state, saveProblem: null }); return }
     const words = wordsOf(state.box)
+    const { step } = state
     const run = async () => {
-      const answer = await send<{ messageId: string | null; updatedAt: string | null }>('PUT', paths.draft(which), { text: state.box.text, textEn: state.box.textEn || null, language: state.language, draftId: state.draftId ?? undefined, updatedAt: state.updatedAt ?? undefined }, { keepalive })
+      const answer = await send<{ messageId: string | null; updatedAt: string | null }>('PUT', paths.draft(which), { text: state.box.text, textEn: state.box.textEn || null, language: state.language, step, draftId: state.draftId ?? undefined, updatedAt: state.updatedAt ?? undefined }, { keepalive })
       const now = live.current.get(which)
       if (!now) return
-      if (answer.data) write(which, { ...now, draftId: answer.data.messageId, updatedAt: answer.data.updatedAt, saved: words, savedAt: Date.now(), saveProblem: null })
+      if (answer.data) { tries.current.delete(which); write(which, { ...now, draftId: answer.data.messageId, updatedAt: answer.data.updatedAt, saved: words, savedStep: step, action: null, savedAt: Date.now(), saveProblem: null }) }
       else if (answer.code === 'VERSION') {
         // Somebody sent, deleted or changed this draft: the words here stay and become a draft of their own.
         write(which, { ...now, draftId: null, updatedAt: null, saveProblem: 'Somebody else changed this draft. Your words stay here.' })
         rights.current.onVersion()
-      } else write(which, { ...now, saveProblem: `Not kept yet: ${answer.error}` })
+      } else {
+        const done = tries.current.get(which) ?? 0
+        const again = !NO_USE.includes(answer.code ?? '') && done < MOST_TRIES
+        write(which, { ...now, saveProblem: `Not kept yet: ${answer.error}${again ? ' Nexus tries it again by itself. Keep this page open.' : ''}` })
+        if (!again) return
+        tries.current.set(which, done + 1)
+        // A key pressed meanwhile has its own timer already.
+        if (!timers.current.has(which)) timers.current.set(which, window.setTimeout(() => void nextTry.current(which), TRY_AGAIN[Math.min(done, TRY_AGAIN.length - 1)] * 1_000))
+      }
     }
     const work = run().finally(() => { saving.current.delete(which) })
     saving.current.set(which, work)
     await work
   }, [write])
+
+  useEffect(() => { nextTry.current = save }, [save])
 
   const draft: ComposerDraft | null = detail?.composer.draft ?? null
   const language = detail?.composer.language ?? 'und'
@@ -82,7 +102,7 @@ export function useChatBox(id: string | null, detail: ThreadDetail | null, canSe
     return () => window.removeEventListener('pagehide', onHide)
   }, [save])
 
-  const set = useCallback((box: Box, more: Partial<Pick<BoxState, 'prepared' | 'templateId'>> = {}) => {
+  const set = useCallback((box: Box, more: Partial<Pick<BoxState, 'prepared' | 'templateId' | 'step'>> = {}) => {
     if (!id) return
     const state = live.current.get(id)
     if (!state) return
@@ -111,25 +131,29 @@ export function useChatBox(id: string | null, detail: ThreadDetail | null, canSe
     } finally { setBusy(false) }
   }, [id, write])
 
-  const restore = useCallback((which: string, box: Box, messageId: string) => {
-    write(which, { ...(live.current.get(which) ?? fromDraft(null, 'und')), box, draftId: messageId, updatedAt: null, saved: wordsOf(box), savedAt: Date.now(), problem: null })
-  }, [write])
+  const restore = useCallback((which: string, box: Box, messageId: string, step: SizeStepId | null = null) => {
+    write(which, { ...(live.current.get(which) ?? fromDraft(null, 'und')), box, draftId: messageId, updatedAt: null, saved: wordsOf(box), step, savedStep: null, savedAt: Date.now(), problem: null })
+    // The undone message is the draft again: its step is kept with it.
+    if (step) { window.clearTimeout(timers.current.get(which)); timers.current.set(which, window.setTimeout(() => void save(which), SAVE_AFTER)) }
+  }, [save, write])
 
-  const suggest = useCallback((box: Box, prepared: string | null) => {
+  const suggest = useCallback((box: Box, prepared: string | null, step: SizeStepId | null = null) => {
     const state = id ? live.current.get(id) : null
+    // A draft is kept already: it follows, else a reload would bring the words of the step before.
+    if (state?.draftId) { set(box, { prepared, templateId: null, step }); return }
     // `saved` = these words: nothing is written to the server for a chat somebody only looks at.
     if (id && state) write(id, { ...state, box, saved: wordsOf(box), prepared, templateId: null, problem: null })
-  }, [id, write])
+  }, [id, set, write])
 
   const onDraft = useCallback((which: string, draftId: string | null) => {
     const now = live.current.get(which)
     if (now && now.draftId !== draftId) write(which, { ...now, draftId, updatedAt: null, savedAt: Date.now() })
   }, [write])
-  const attach = useCallback<ChatBox['attach']>(async (file) => {
+  const attach = useCallback<ChatBox['attach']>(async (file, step) => {
     const which = id ?? ''
     // The words first: file and words must stand on one draft.
     const before = live.current.get(which)
-    if (before && !before.draftId && wordsOf(before.box) === before.saved && before.box.text.trim()) write(which, { ...before, saved: '' })
+    if (before && !before.draftId && wordsOf(before.box) === before.saved && before.box.text.trim()) write(which, { ...before, saved: '', step: step ?? before.step })
     await save(which)
     const answer = await upload<{ draftId: string }>(paths.addFile(which, live.current.get(which)?.draftId ?? null), file)
     if (answer.data) onDraft(which, answer.data.draftId)

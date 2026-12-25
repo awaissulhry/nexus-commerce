@@ -63,6 +63,8 @@ export interface UploadItem extends UploadRow {
   away: boolean
   /** Its place was chosen by hand: the switch "Slot" leaves it alone. */
   byHand: boolean
+  /** Files that name one size, which shows the photos of its colour: added to those, or the size shows only these. */
+  whole?: 'add' | 'replace'
   /** What the name said, for the way back to "By file name". */
   byName: Pick<UploadRow, 'set' | 'position' | 'swatch' | 'goes'>
 }
@@ -121,6 +123,27 @@ export function uploadOrder(items: readonly UploadItem[]): UploadItem[] {
 /** The files of a batch once none of them is on its way any more: they go to their slots in one step. */
 export function settledBatches(items: readonly UploadItem[]): UploadItem[][] {
   return [...new Set(items.map(i => i.batch).filter((b): b is string => !!b))].map(batch => items.filter(i => i.batch === batch)).filter(list => !list.some(isMoving))
+}
+
+/** From this many files of one size on, a person says once if they are added or are the whole row of that size. */
+export const WHOLE_FROM = 3
+/** The size a file names, when that size shows the photos of its colour until now; dropped by hand or not, it keeps them. */
+const joinsColour = (item: Pick<UploadItem, 'set' | 'goes' | 'swatch' | 'whole'>, rows: ReturnType<typeof setRows>) => item.goes === 'set' && !item.swatch && item.set.startsWith('sku:') && item.whole !== 'replace' && rows.find(r => r.ref === item.set)?.source === null
+/** A photo of one size goes behind the photos of its colour: the number in its name is no slot there. */
+export function behindColour(read: MediaRead, view: LayerView, items: readonly UploadItem[]): UploadItem[] {
+  const rows = setRows(read, view, { skus: true })
+  return items.map(item => !item.byHand && joinsColour(item, rows) ? { ...item, position: null } : item)
+}
+/** The sizes of a press that must first take the photos of their colour as their own. */
+export function sizesThatJoin(read: MediaRead, view: LayerView, items: readonly UploadItem[]): string[] {
+  const rows = setRows(read, view, { skus: true })
+  return [...new Set(items.filter(item => joinsColour(item, rows)).map(item => item.set.slice(4)))]
+}
+/** Sizes with a whole set of files (`WHOLE_FROM`): the window asks "add or replace" once for all of them. */
+export function wholeSizes(read: MediaRead, place: PlaceRef, items: readonly UploadItem[]): { items: UploadItem[]; skus: string[]; answer: UploadItem['whole'] } {
+  const named = items.filter(item => !item.byHand && !item.batch && item.status.kind !== 'failed' && joinsColour({ ...item, whole: undefined }, setRows(read, uploadView(item, place), { skus: true })))
+  const sets = [...new Set(named.map(item => item.set))].filter(set => named.filter(item => item.set === set).length >= WHOLE_FROM), found = named.filter(item => sets.includes(item.set))
+  return { items: found, skus: sets.map(set => rowName(read, set)), answer: found.every(item => item.whole) ? found[0]?.whole : undefined }
 }
 
 /** The library photo a row places, once its upload answered; null while waiting or when it failed. */
@@ -212,8 +235,10 @@ export function uploadView(item: Pick<UploadItem, 'set' | 'at'>, place: PlaceRef
 export function plannedSlots(read: MediaRead, place: PlaceRef, items: readonly UploadItem[]): Map<string, number> {
   const out = new Map<string, number>(), groups = new Map<string, UploadItem[]>()
   for (const item of items) if (item.goes === 'set' && !item.swatch) { const key = `${JSON.stringify(uploadView(item, place))}|${item.set}`; groups.set(key, [...(groups.get(key) ?? []), item]) }
-  for (const list of groups.values()) {
-    let length = setRows(read, uploadView(list[0], place), { skus: true }).find(r => r.ref === list[0].set)?.items.length ?? 0
+  for (const group of groups.values()) {
+    const view = uploadView(group[0], place), rows = setRows(read, view, { skus: true }), list = behindColour(read, view, group)
+    const axis = viewAxis(read, viewStack(read, view)).axis, colour = axis && list[0].set.startsWith('sku:') && group.some(item => joinsColour(item, rows)) ? read.family.variants.find(v => v.productId === list[0].set.slice(4))?.values[axis] : null
+    let length = (colour ? rows.find(r => r.ref === `value:${colour}`) : rows.find(r => r.ref === list[0].set))?.items.length ?? 0
     const versions = versionRows(list), first = (key: string) => { const group = versions.find(g => g.includes(key)); return group ? placedVersion(list.filter(r => group.includes(r.key)), read.mainLanguage).key : key }
     const heads = list.filter(r => first(r.key) === r.key)
     for (const row of [...heads.filter(r => r.position !== null).sort((a, b) => a.position! - b.position!), ...heads.filter(r => r.position === null)]) {

@@ -53,6 +53,9 @@ export function holdsCascadedPrice(listing: HoldFacts): boolean {
   return listing.syncPaused || isStillDraftListing(listing)
 }
 
+/** A listing that has ended on its channel: the push lock refuses every row of it, so a price is kept until it is listed again. */
+export const hasEnded = (listing: Pick<HoldFacts, 'listingStatus'>): boolean => String(listing.listingStatus ?? '').toUpperCase() === 'ENDED'
+
 /** The sentence for a follower price kept in Nexus by `holdsCascadedPrice`. */
 export function heldPriceSentence(listing: HoldFacts, price: number): string {
   return heldSentence(listing, `The price ${price.toFixed(2)}`)
@@ -64,7 +67,9 @@ export function heldPriceSentence(listing: HoldFacts, price: number): string {
  * (`sendHeldPrices`), or by Publish — so the sentence says when.
  */
 export function heldSentence(listing: HoldFacts, what: string): string {
-  return listing.syncPaused
+  return hasEnded(listing)
+    ? `${what} is saved in Nexus. Nothing was sent: this listing has ended. It is sent when the listing is listed again.`
+    : listing.syncPaused
     ? `${what} is saved in Nexus. Nothing was sent: this listing's sync is paused. It is sent when the listing resumes.`
     : `${what} is saved in Nexus. Nothing was sent: this listing is a draft that has not been published; Publish sends it.`
 }
@@ -89,7 +94,9 @@ export function heldSentence(listing: HoldFacts, what: string): string {
  */
 export const HELD_PAUSED_CODE = 'PUSH_SYNC_PAUSED'
 export const HELD_DRAFT_CODE = 'PRICE_HELD_DRAFT'
-export const HELD_PRICE_CODES = [HELD_PAUSED_CODE, HELD_DRAFT_CODE] as const
+/** The listing has ended (2026-12-25): the door said "sent in 30 seconds", and the push lock refused the row without a word. */
+export const HELD_ENDED_CODE = 'PRICE_HELD_ENDED'
+export const HELD_PRICE_CODES = [HELD_PAUSED_CODE, HELD_DRAFT_CODE, HELD_ENDED_CODE] as const
 /** A `where` for a listing's held price changes. */
 export const HELD_PRICE_ROWS = { syncType: 'PRICE_UPDATE', syncStatus: 'SKIPPED', errorCode: { in: [...HELD_PRICE_CODES] } } satisfies Prisma.OutboundSyncQueueWhereInput
 /**
@@ -128,6 +135,7 @@ export const isHeldPriceRow = (row: { syncType: string | null; syncStatus: strin
 export function heldPriceCode(listing: HoldFacts & { channel: string }, change: { pin: boolean; sale: boolean; followerPrice: number | null }): typeof HELD_PRICE_CODES[number] | null {
   // A draft: Publish carries the price (`listingSendPrice`); only Amazon's sale is left for the go-live to send.
   if (isStillDraftListing(listing)) return change.sale && listing.channel === 'AMAZON' ? HELD_DRAFT_CODE : null
+  if (hasEnded(listing)) return change.pin || change.sale || change.followerPrice != null ? HELD_ENDED_CODE : null
   if (listing.syncPaused) return change.pin || change.sale || change.followerPrice != null ? HELD_PAUSED_CODE : null
   return null
 }
@@ -148,6 +156,7 @@ export function heldPriceRowData(
     errorCode: code,
     errorMessage: code === HELD_PAUSED_CODE
       ? 'Kept in Nexus while this listing’s sync is paused. It is sent once, when the listing resumes.'
+      : code === HELD_ENDED_CODE ? 'Kept in Nexus: this listing has ended. It is sent once, when the listing is listed again.'
       : 'Kept in Nexus while this listing is a draft. It is sent once, when the listing is published.',
     payload: { ...payload, source: 'HELD_PRICE', heldFrom: payload.source ?? null, held: code } as Prisma.InputJsonValue,
   }

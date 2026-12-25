@@ -70,6 +70,9 @@
 .sign { display: grid; place-items: center; inline-size: 22px; block-size: 22px; border-radius: var(--nds-radius-round); background: var(--nds-success-soft); color: var(--nds-success-text); }
 .check[data-open] .sign { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
 .asks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+/* What the product says in another language, beside the empty box. */
+.otherWords { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); margin-block-start: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.noRows { display: grid; flex: 1; place-items: center; min-block-size: 240px; }
 .preview { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .shot { display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); overflow: hidden; }
 .shot > img { inline-size: 100%; block-size: 190px; background: var(--nds-surface-sunken); object-fit: contain; }

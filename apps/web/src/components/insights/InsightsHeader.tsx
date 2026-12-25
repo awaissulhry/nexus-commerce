@@ -1,12 +1,17 @@
 'use client'
 
-import { useCallback, useMemo } from 'react'
+/**
+ * The head of "Buyers in numbers" and "Forecast": its name, one line of words, the period, channels and markets, and the buttons.
+ * The band above holds the page's one title of the first order, so this one is of the second. The old choice "vs Prev · WoW · MoM ·
+ * YoY" is gone (25 December 2026): no answer of the server ever used it.
+ */
+import { useCallback, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { Download, RefreshCw } from 'lucide-react'
-import PageHeader from '@/components/layout/PageHeader'
-import { cn } from '@/lib/utils'
-import { ChannelMarketFilter } from './ChannelMarketFilter'
+import { DateField, MultiSelect } from '@/design-system/components'
+import { Button, SegmentedControl } from '@/design-system/primitives'
+import s from './insightsHeader.module.css'
 import type {
   ChannelCode,
   CompareKey,
@@ -14,24 +19,18 @@ import type {
   WindowKey,
 } from './types'
 
-const WINDOWS: { id: WindowKey; label: string }[] = [
-  { id: 'today', label: 'Today' },
-  { id: '7d', label: '7d' },
-  { id: '30d', label: '30d' },
-  { id: '90d', label: '90d' },
-  { id: 'mtd', label: 'MTD' },
-  { id: 'qtd', label: 'QTD' },
-  { id: 'ytd', label: 'YTD' },
-  { id: 'custom', label: 'Custom' },
+const WINDOWS: { value: WindowKey; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+  { value: '90d', label: '90 days' },
+  { value: 'mtd', label: 'This month' },
+  { value: 'qtd', label: 'This quarter' },
+  { value: 'ytd', label: 'This year' },
+  { value: 'custom', label: 'From … to' },
 ]
-
-const COMPARES: { id: CompareKey; label: string }[] = [
-  { id: 'prev', label: 'vs Prev' },
-  { id: 'wow', label: 'WoW' },
-  { id: 'mom', label: 'MoM' },
-  { id: 'yoy', label: 'YoY' },
-  { id: 'none', label: 'None' },
-]
+const CHANNEL_WORDS: Record<ChannelCode, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify' }
+const MARKET_WORDS: Record<string, string> = { IT: 'Italy', DE: 'Germany', FR: 'France', ES: 'Spain', UK: 'United Kingdom', US: 'United States' }
 
 const ALL_CHANNELS: ChannelCode[] = ['AMAZON', 'EBAY', 'SHOPIFY']
 
@@ -93,7 +92,7 @@ interface InsightsHeaderProps {
   onRefresh?: () => void
   onExport?: () => void
   exportLabel?: string
-  rightExtra?: React.ReactNode
+  rightExtra?: ReactNode
 }
 
 export function InsightsHeader({
@@ -121,114 +120,27 @@ export function InsightsHeader({
     [pathname, router, searchParams],
   )
 
-  const customActive = filterState.window === 'custom'
-
-  const actions = useMemo(
-    () => (
-      <div className="flex items-center gap-2 flex-wrap">
-        <div
-          role="tablist"
-          aria-label="Time window"
-          className="inline-flex items-center border border-default dark:border-slate-700 rounded-md p-0.5 bg-white dark:bg-slate-900"
-        >
-          {WINDOWS.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              role="tab"
-              aria-selected={w.id === filterState.window}
-              onClick={() => update({ window: w.id })}
-              className={cn(
-                'h-6 px-2.5 text-sm rounded transition-colors',
-                'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
-                w.id === filterState.window
-                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100',
-              )}
-            >
-              {w.label}
-            </button>
-          ))}
-        </div>
-        {customActive && (
-          <div className="inline-flex items-center gap-1">
-            <input
-              type="date"
-              aria-label="From"
-              value={filterState.from ?? ''}
-              max={filterState.to ?? undefined}
-              onChange={(e) => update({ from: e.target.value || null })}
-              className="h-7 px-2 text-sm rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            />
-            <span className="text-xs text-tertiary">→</span>
-            <input
-              type="date"
-              aria-label="To"
-              value={filterState.to ?? ''}
-              min={filterState.from ?? undefined}
-              onChange={(e) => update({ to: e.target.value || null })}
-              className="h-7 px-2 text-sm rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            />
-          </div>
-        )}
-        <select
-          aria-label="Comparison period"
-          value={filterState.compare}
-          onChange={(e) => update({ compare: e.target.value as CompareKey })}
-          className="h-7 px-2 pr-7 text-sm rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-        >
-          {COMPARES.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <ChannelMarketFilter
-          channels={filterState.channels}
-          markets={filterState.markets}
-          brands={filterState.brands}
-          availableChannels={ALL_CHANNELS}
-          availableMarkets={availableMarkets}
-          availableBrands={availableBrands}
-          onChange={(patch) => update(patch)}
-        />
-        {rightExtra}
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-sm rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5', refreshing && 'animate-spin')} />
-            Refresh
-          </button>
-        )}
-        {onExport && (
-          <button
-            type="button"
-            onClick={onExport}
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 text-sm rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exportLabel}
-          </button>
-        )}
+  return (
+    <header className={s.head}>
+      <div className={s.words}>
+        <h2>{title}</h2>
+        {description && <p>{description}</p>}
       </div>
-    ),
-    [
-      filterState,
-      customActive,
-      availableBrands,
-      availableMarkets,
-      onRefresh,
-      onExport,
-      exportLabel,
-      refreshing,
-      rightExtra,
-      update,
-    ],
+      <div className={s.actions}>
+        <SegmentedControl size="sm" wrap ariaLabel="Period" options={WINDOWS} value={filterState.window} onChange={(window) => update({ window: window as WindowKey })} />
+        {filterState.window === 'custom' && (
+          <span className={s.days}>
+            <DateField size="sm" ariaLabel="From" value={filterState.from ?? ''} max={filterState.to ?? undefined} onChange={(from) => update({ from: from || null })} />
+            <DateField size="sm" ariaLabel="To" value={filterState.to ?? ''} min={filterState.from ?? undefined} onChange={(to) => update({ to: to || null })} />
+          </span>
+        )}
+        <MultiSelect size="sm" width="auto" ariaLabel="Channels" placeholder="All channels" options={ALL_CHANNELS.map((value) => ({ value, label: CHANNEL_WORDS[value] }))} value={filterState.channels} onChange={(channels) => update({ channels: channels as ChannelCode[] })} />
+        <MultiSelect size="sm" width="auto" ariaLabel="Markets" placeholder="All markets" options={availableMarkets.map((value) => ({ value, label: MARKET_WORDS[value] ?? value }))} value={filterState.markets} onChange={(markets) => update({ markets })} />
+        {availableBrands.length > 0 && <MultiSelect size="sm" width="auto" ariaLabel="Brands" placeholder="All brands" options={availableBrands.map((value) => ({ value, label: value }))} value={filterState.brands} onChange={(brands) => update({ brands })} />}
+        {rightExtra}
+        {onRefresh && <Button size="sm" heldReason={refreshing ? 'Reading…' : null} onClick={onRefresh}><RefreshCw size={13} aria-hidden /> Read again</Button>}
+        {onExport && <Button size="sm" onClick={onExport}><Download size={13} aria-hidden /> {exportLabel}</Button>}
+      </div>
+    </header>
   )
-
-  return <PageHeader title={title} description={description} actions={actions} />
 }

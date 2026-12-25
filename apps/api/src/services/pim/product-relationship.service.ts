@@ -6,6 +6,7 @@ import prisma from '../../db.js'
 import { transactionMustRestart } from '../../lib/database-context.js'
 import { relationshipAliasConflicts } from './relationship-alias-guard.js'
 import { productReadCacheService } from '../product-read-cache.service.js'
+import { whatStays } from '../products/stays-under-deleted.js'
 
 export class ProductRelationshipError extends Error {
   readonly code = 'PRODUCT_RELATIONSHIP_CONFLICT'
@@ -146,10 +147,13 @@ export async function demoteProduct(tx: Prisma.TransactionClient, productId: str
   return { success: true, productId }
 }
 
-export async function assertCanDeleteRelationshipProduct(tx: Prisma.TransactionClient, ids: string[]) {
+/** `gone`: the ones that are really deleted; the others of `ids` only lose their family. */
+export async function assertCanDeleteRelationshipProduct(tx: Prisma.TransactionClient, ids: string[], gone: string[] = ids) {
   await assertNoRelationshipAliases(tx, ids)
   const remote = await tx.channelListing.findFirst({ where: { productId: { in: ids }, OR: [
     { externalListingId: { not: null, notIn: [''] } }, { isPublished: true },
   ] }, select: { id: true } })
   if (remote) throw new ProductRelationshipError('This product still has a marketplace listing. Resolve that listing before deleting its local record.')
+  const [held] = (await whatStays(gone, tx)).values()
+  if (held) throw new ProductRelationshipError(held.reason)
 }

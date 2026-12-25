@@ -23,6 +23,7 @@ import { effectiveLeadTimeDays } from '../replenishment-math.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { draftLineCosts } from '../supply/draft-line-costs.service.js'
 import { BuyingError } from './buying-error.js'
+import { assertNewDay, today } from './wish-day.js'
 
 export const ORDER_SOURCES = ['HAND', 'SUGGESTIONS', 'SUPPLIER', 'REPEAT', 'SCHEDULE', 'ROBOT', 'RULE', 'IMPORT', 'MERGE', 'CLAUDE', 'SAMPLE'] as const
 export type OrderSource = (typeof ORDER_SOURCES)[number]
@@ -90,7 +91,6 @@ async function freeNumber(db: Db): Promise<string> {
   throw new Error('No free order number was found. Try again.')
 }
 
-const day = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
 const offerSelect = { productId: true, supplierSku: true, factoryName: true, factorySize: true, factorySpec: true, leadTimeDaysOverride: true, productionTimeDaysOverride: true, productionUnitsPerDayOverride: true, shippingTimeDaysOverride: true } as const
 const supplierSelect = { id: true, name: true, isActive: true, defaultCurrency: true, leadTimeDays: true, productionTimeDays: true, productionUnitsPerDay: true, shippingTimeDays: true } as const
 type Offer = Prisma.SupplierProductGetPayload<{ select: typeof offerSelect }>
@@ -157,9 +157,10 @@ async function write(tx: Prisma.TransactionClient, input: MakeOrderInput): Promi
   if (supplier && !supplier.isActive && input.source !== 'MERGE') throw new BuyingError('SUPPLIER_OFF', `${supplier.name} is switched off. Switch it on first.`)
 
   const { rows, currencyCode, offers } = await fillLines(tx, supplier?.id ?? null, input.currencyCode ?? null, input.lines)
+  assertNewDay(input.expectedDeliveryDate)
   const warehouseId = input.warehouseId ?? (await tx.warehouse.findFirst({ where: { isDefault: true }, select: { id: true } }))?.id ?? null
   const expectedDeliveryDate = input.expectedDeliveryDate !== undefined ? input.expectedDeliveryDate
-    : supplier ? new Date(day(new Date()).getTime() + daysNeeded(supplier, rows.map((r) => ({ quantity: r.quantityOrdered, offer: r.productId ? offers.get(r.productId) : null }))) * DAY) : null
+    : supplier ? new Date(today().getTime() + daysNeeded(supplier, rows.map((r) => ({ quantity: r.quantityOrdered, offer: r.productId ? offers.get(r.productId) : null }))) * DAY) : null
   const order = await tx.purchaseOrder.create({
     data: {
       poNumber: await freeNumber(tx), supplierId: supplier?.id ?? null, warehouseId, status: 'DRAFT', expectedDeliveryDate, currencyCode,

@@ -18,6 +18,7 @@
  * 'rotated' from the verifier.
  */
 
+import { Button } from '@/design-system/primitives'
 import { useMemo, useState, useTransition } from 'react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import {
@@ -92,7 +93,7 @@ export default function ApiKeysClient({ apiKeys }: Props) {
   }, [])
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="space-y-6">
       <Header
         showCreate={showCreate}
         onToggle={() => setShowCreate((s) => !s)}
@@ -156,14 +157,14 @@ function Header({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-start gap-3">
-        <div className="shrink-0 w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-400">
+        <div className="shrink-0 w-9 h-9 rounded-md bg-sunken flex items-center justify-center text-secondary">
           <KeyRound size={16} />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base font-semibold text-primary">
             API keys
           </h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 max-w-2xl">
+          <p className="text-sm text-tertiary mt-0.5 max-w-2xl">
             Personal access tokens for the Nexus API. Each key has its own
             scopes, optional IP allowlist, and optional expiry. Rotate keys on
             a schedule; revoke immediately if a key leaks.
@@ -171,13 +172,13 @@ function Header({
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <span className="text-xs text-tertiary tabular-nums">
           {keyCount} key{keyCount === 1 ? '' : 's'}
         </span>
         <button
           type="button"
           onClick={onToggle}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-default bg-card text-sm text-secondary hover:bg-sunken"
         >
           {showCreate ? <X size={13} /> : <Plus size={13} />}
           {showCreate ? 'Cancel' : 'New key'}
@@ -189,27 +190,25 @@ function Header({
 
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-950/40 p-10 text-center">
+    <div className="rounded-lg border border-dashed border-default bg-sunken p-10 text-center">
       <KeyRound
         size={28}
-        className="mx-auto text-slate-300 dark:text-slate-600 mb-3"
+        className="mx-auto text-tertiary mb-3"
       />
-      <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+      <p className="text-sm font-medium text-secondary">
         No API keys yet
       </p>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+      <p className="text-xs text-tertiary mt-1 max-w-md mx-auto">
         Create one to call the Nexus API from scripts, integrations, or external
         dashboards. Scope each key narrowly — admin keys should rotate
         frequently.
       </p>
-      <button
-        type="button"
-        onClick={onCreate}
-        className="inline-flex items-center gap-1.5 mt-4 h-8 px-3 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-slate-700"
+      <Button
+        onClick={onCreate} size="sm" variant="primary"
       >
         <Plus size={13} />
         Create API key
-      </button>
+      </Button>
     </div>
   )
 }
@@ -264,9 +263,9 @@ function CreateForm({
   return (
     <form
       onSubmit={submit}
-      className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg p-5 space-y-5"
+      className="bg-card border border-default rounded-lg p-5 space-y-5"
     >
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <h3 className="text-sm font-semibold text-primary">
         New API key
       </h3>
 
@@ -274,7 +273,7 @@ function CreateForm({
         <div>
           <label
             htmlFor="key-label"
-            className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
+            className="block text-sm font-medium text-secondary mb-1"
           >
             Label
           </label>
@@ -285,11 +284,11 @@ function CreateForm({
             placeholder="Slack bot · production"
             maxLength={80}
             required
-            className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            className="w-full px-3 py-2 text-sm border border-default rounded-md bg-card text-primary focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block text-sm font-medium text-secondary mb-1">
             Expires
           </label>
           <Listbox
@@ -307,7 +306,7 @@ function CreateForm({
 
       <div>
         <div className="flex items-baseline justify-between mb-1.5">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="text-sm font-medium text-secondary">
             Scopes
           </label>
           {scopes.length === 0 && (
@@ -319,7 +318,7 @@ function CreateForm({
         <div className="space-y-3">
           {Object.entries(grouped).map(([group, list]) => (
             <div key={group}>
-              <div className="text-xs uppercase tracking-wide font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+              <div className="text-xs uppercase tracking-wide font-semibold text-tertiary mb-1.5">
                 {group}
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -335,7 +334,7 @@ function CreateForm({
                         'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs border transition-colors',
                         on
                           ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500'
-                          : 'bg-white text-slate-700 border-slate-300 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300 hover:border-slate-400',
+                          : 'bg-card text-secondary border-default hover:border-slate-400',
                       )}
                     >
                       {on && <Check size={11} />}
@@ -352,9 +351,9 @@ function CreateForm({
       <div>
         <label
           htmlFor="key-ip"
-          className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
+          className="block text-sm font-medium text-secondary mb-1"
         >
-          IP allowlist <span className="text-slate-500 font-normal">(optional)</span>
+          IP allowlist <span className="text-tertiary font-normal">(optional)</span>
         </label>
         <textarea
           id="key-ip"
@@ -362,9 +361,9 @@ function CreateForm({
           value={ipAllowlist}
           onChange={(e) => setIpAllowlist(e.target.value)}
           placeholder={'203.0.113.5\n198.51.100.0/24\n2001:db8::/32'}
-          className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
+          className="w-full px-3 py-2 text-sm border border-default rounded-md bg-card text-primary focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
         />
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+        <p className="text-xs text-tertiary mt-1">
           One IP or CIDR per line. Empty = any IP.
         </p>
       </div>
@@ -374,18 +373,17 @@ function CreateForm({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="h-9 px-3 rounded-md border border-slate-300 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="h-9 px-3 rounded-md border border-default text-sm text-secondary hover:bg-sunken"
         >
           Cancel
         </button>
-        <button
+        <Button
           type="submit"
-          disabled={busy || label.trim().length === 0 || scopes.length === 0}
-          className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50"
+          disabled={busy || label.trim().length === 0 || scopes.length === 0} size="sm" variant="primary"
         >
           {busy && <Loader2 size={13} className="animate-spin" />}
           Create key
-        </button>
+        </Button>
       </div>
     </form>
   )
@@ -421,7 +419,7 @@ function SecretPanel({
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <code className="flex-1 px-2 py-1.5 rounded bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900 font-mono text-xs select-all break-all text-slate-800 dark:text-slate-200">
+        <code className="flex-1 px-2 py-1.5 rounded bg-card border border-amber-200 dark:border-amber-900 font-mono text-xs select-all break-all text-primary">
           {secret}
         </code>
         <button
@@ -435,7 +433,7 @@ function SecretPanel({
               /* ignore — old browsers */
             }
           }}
-          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-xs border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-white dark:bg-slate-900 hover:bg-amber-100"
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded text-xs border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-card hover:bg-amber-100"
         >
           {copied ? <Check size={11} /> : <Copy size={11} />}
           {copied ? 'Copied' : 'Copy'}
@@ -531,19 +529,19 @@ function KeyRow({
   return (
     <li
       className={cn(
-        'bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg p-4',
+        'bg-card border border-default rounded-lg p-4',
         (row.revokedAt || (row.rotatedAt && !inGrace)) && 'opacity-60',
       )}
     >
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <h4 className="text-sm font-semibold text-primary truncate">
               {row.label}
             </h4>
             <StatusPill status={status} />
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <div className="text-xs text-tertiary mt-0.5">
             <code className="font-mono">{row.keyPrefix}</code> · created{' '}
             {formatRelative(row.createdAt).text}
             {lastUsed && (
@@ -561,7 +559,7 @@ function KeyRow({
               {row.scopes.map((s) => (
                 <span
                   key={s}
-                  className="inline-flex items-center h-5 px-1.5 rounded text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                  className="inline-flex items-center h-5 px-1.5 rounded text-[10px] font-mono bg-sunken text-secondary"
                 >
                   {s}
                 </span>
@@ -573,7 +571,7 @@ function KeyRow({
             </div>
           )}
           {row.ipAllowlist.length > 0 && (
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+            <div className="mt-1.5 text-xs text-tertiary flex items-start gap-1.5">
               <Globe size={11} className="mt-0.5 shrink-0" />
               <span className="font-mono">{row.ipAllowlist.join(' · ')}</span>
             </div>
@@ -586,7 +584,7 @@ function KeyRow({
                   ? 'text-rose-600 dark:text-rose-400'
                   : expiry.tone === 'warn'
                     ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-slate-500 dark:text-slate-400',
+                    : 'text-tertiary',
               )}
             >
               Expires {expiry.text}
@@ -605,7 +603,7 @@ function KeyRow({
               type="button"
               onClick={rotate}
               disabled={busy !== null}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-default text-secondary hover:bg-sunken disabled:opacity-50"
               title="Issue a new key with the same scopes; old key valid for 24h grace"
             >
               {busy === 'rotate' ? (
@@ -635,7 +633,7 @@ function KeyRow({
             type="button"
             onClick={remove}
             disabled={busy !== null}
-            className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-default text-tertiary hover:bg-sunken disabled:opacity-50"
           >
             {busy === 'delete' ? (
               <Loader2 size={11} className="animate-spin" />

@@ -11,7 +11,11 @@
  *     holdout is never asked.
  * The database is a fake: nothing is read or written for real, nothing is sent.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { aroundEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+// Every real caller runs inside a business (the workspace hook of a request, or the clock of the jobs).
+aroundEach((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = vi.hoisted(() => ({
   reviewRule: { findMany: vi.fn(), findUnique: vi.fn() },

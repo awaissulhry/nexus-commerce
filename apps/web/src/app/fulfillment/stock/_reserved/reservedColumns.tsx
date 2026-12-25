@@ -54,7 +54,7 @@ const ForCell = memo(function ForCell({ data, context }: Cell) {
     : data.transferNumber
       ? <Link href={ctx.transferHref(data.transferNumber)} className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>{data.forWords}</Link>
       : <span>{data.forWords}</span>
-  return <span className={s.forCell}>{main}{data.forLine && <span className={s.sub}> · {data.forLine}</span>}</span>
+  return <span className={s.forCell} title={[data.forWords, data.forLine].filter(Boolean).join(' · ')}>{main}{data.forLine && <span className={s.sub}> · {data.forLine}</span>}</span>
 })
 
 const ProductCell = memo(function ProductCell({ data, context }: Cell) {

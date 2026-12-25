@@ -15,3 +15,6 @@ const OUTCOME: Record<string, { words: string; tone: 'success' | 'warning' | 'da
   invalid_password: { words: 'Wrong password', tone: 'warning' }, failure: { words: 'Refused', tone: 'warning' }, failed: { words: 'Refused', tone: 'warning' }, locked: { words: 'Locked', tone: 'danger' }, rate_limited: { words: 'Too many tries', tone: 'warning' }, unknown_user: { words: 'Refused', tone: 'warning' },
 }
 export const outcomeOf = (outcome: string) => OUTCOME[outcome.toLowerCase()] ?? { words: outcome.replace(/[_-]+/g, ' '), tone: 'neutral' as const }
+
+/** The server's own limit (apps/api/src/lib/auth/password.ts, MIN_PASSWORD_LENGTH); a test holds the two together. */
+export const PASSWORD_MIN = 12

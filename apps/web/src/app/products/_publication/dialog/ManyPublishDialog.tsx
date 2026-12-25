@@ -47,14 +47,14 @@ import { batchCancellable, batchChildMeta, batchProgress, batchSentence, batchTo
 import { planBatchSentence, planChildMeta } from './actionPlan'
 import type { PublicationDestinationOption } from './model'
 import { exactChoice } from './exactChoice'
-import { activeTab, childMarketKey, initialChoice, marketShortLabel, refillChoice, type PickerChoice } from './pickers'
+import { activeTab, childMarketKey, initialChoice, marketShortLabel, otherListed, refillChoice, type PickerChoice } from './pickers'
 import { DestinationPicker } from './DestinationPicker'
 import {
   KEEP_CHANNEL_VALUES_HINT, KEEP_CHANNEL_VALUES_LABEL, MANY_ALIASES_NOTE, MANY_CHANNELS_NOTE, MANY_STATUS_CHANNELS_NOTE, MANY_STATUS_HINT, estimateText, keepChannelValuesState,
   manyActionOptions, manyBatchOptions, manyCapMessage, manyCheckButtonText, manyCheckingText, manyCreatesSummary, manyDestinationLabel,
   manyDestinationOptions, manyDiffersSummary, manyListedNote, manyListedSet, manyMarketName, manyMarketTabWords, manyNotListedSummary, manyPlan, manyPlanSummary,
   manyPublishButtonText, manyRequest, manyReviewed, manyReviewing, manyRowLabel, manyRowState,
-  manyStartAsHint, manyStartAsLine, manyStartAsOptions,
+  manyStartAsHint, manyStartAsLine, manyStartAsOptions, NEW_HERE_LABEL, NEW_HERE_OPTIONS, newHereHint, newRowWords,
   stopSellingAction, manyStatusButtonText, manyStatusMarketSummary, manyStatusPlan, manyStatusRowLabel, manyStatusRows, manyStatusSummary, manyStatusTabWords, reviewProgress,
   type ManyListedMarkets, type ManyStatusRow,
 } from './many'
@@ -83,6 +83,8 @@ export interface ManyPublishDialogProps {
   stopSelling?: boolean
   /** Start on `initialKeys` and on nothing else (`exactChoice`): the person pressed one place, not "where it is listed". */
   exact?: boolean
+  /** The person pressed Publish for products that are not on this place yet: new listings are in, and start for sale at once. */
+  forSale?: boolean
   onClose(): void
 }
 
@@ -99,14 +101,14 @@ function statusGroupMeta(children: readonly PublishPlanBatchChild[]) {
   return planChildMeta(open ?? children.find(child => !SUCCEEDED.has(child.status.toUpperCase())) ?? children[0])
 }
 
-export function ManyPublishDialog({ productIds, familyCount, destinations, loadingDestinations = false, discoveryFailed = null, onRetryDestinations, initialKeys = NO_KEYS, stopSelling = false, exact = false, onClose }: ManyPublishDialogProps) {
+export function ManyPublishDialog({ productIds, familyCount, destinations, loadingDestinations = false, discoveryFailed = null, onRetryDestinations, initialKeys = NO_KEYS, stopSelling = false, exact = false, forSale = false, onClose }: ManyPublishDialogProps) {
   const canPublish = usePermission('products.publish')
   // P11 — what the window does: Send changes, or one Status for every listing there.
   const [action, setAction] = useState<ManyPublishAction>(stopSelling ? 'ended' : 'content')
   const [actionPicked, setActionPicked] = useState(false)
   const status: ListedStatusTarget | null = action === 'content' ? null : action
   // ND4 B — how the listings the changes create start; null = as each row says (nothing is sent).
-  const [startAs, setStartAs] = useState<StartAsTarget | null>(null)
+  const [startAs, setStartAs] = useState<StartAsTarget | null>(forSale ? 'active' : null)
   const options = useMemo(() => manyDestinationOptions(destinations, action), [destinations, action])
   // One-click O5 — where the ticked products are listed (Active or Inactive): the pickers start with those markets.
   const productKey = productIds.join('\n')
@@ -249,7 +251,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   // The verdict sits next to the product, so a phone shows it without scrolling sideways. The product's words wrap in a
   // column of their own width (grid audit D8: an unsized column took the whole title on one line and pushed the rest off).
   const rowColumns: Array<Column<PublishPlanBatchChild>> = [
-    { key: 'product', label: 'Product', width: 480, render: c => { const creates = createsSentence(c.creates ?? []); return <span className={styles.destination}><strong>{c.familySku ?? '—'}</strong>{c.familyTitle && <span className={styles.muted}>{c.familyTitle}</span>}{creates && <span className={styles.muted}>{creates}</span>}</span> } },
+    { key: 'product', label: 'Product', width: 480, render: c => { const creates = forSale ? newRowWords(c.creates ?? []) : createsSentence(c.creates ?? []); return <span className={styles.destination}><strong>{c.familySku ?? '—'}</strong>{c.familyTitle && <span className={styles.muted}>{c.familyTitle}</span>}{creates && <span className={styles.muted}>{creates}</span>}</span> } },
     { key: 'review', label: sending ? 'Result' : 'Review', width: 220, render: rowStatus },
     { key: 'changes', label: 'Changes', numeric: true, width: 130, render: c => { const s = manyRowState(c, now); return s.kind === 'ready' ? s.changes.toLocaleString('en') : '—' } },
     { key: 'details', label: <span className="nds-vh">Details</span>, width: 110, render: c => detailsButton(c.publicationId, c.familySku, manyDestinationLabel(c, options)) },
@@ -281,6 +283,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   const families = batch?.request?.families ?? familyCount
   // The options the batch was made with (the server's echo, so they read the same after a reload), else this window's.
   const chosenOptions = manyBatchOptions(batch, { keepChannelValues, startAs })
+  const others = exact && !forSale && !touched && !batch ? otherListed(options, choice, listedSet) : null
   const listedNote = exact && !touched ? null : manyListedNote(choice.keys.filter(key => listedSet?.has(key)).length, listed)
   const marketKeys = useMemo(() => {
     const fromChildren = (batch?.children ?? []).map(childMarketKey)
@@ -335,11 +338,12 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
       {(options.length > 0 || destinations.length > 0) && <div className={styles.top}>
         <div className={styles.pickerControls}>
           {batch ? <p className={styles.destinationLine}>Action: <strong>{MANY_PUBLISH_ACTION_LABEL[action]}</strong>
-            {!status && manyStartAsLine(chosenOptions.startAs) && <> · {manyStartAsLine(chosenOptions.startAs)}</>}
+            {!status && manyStartAsLine(chosenOptions.startAs) && <> · {forSale ? `${NEW_HERE_LABEL}: ${NEW_HERE_OPTIONS.find(o => o.value === chosenOptions.startAs)?.label.toLowerCase()}` : manyStartAsLine(chosenOptions.startAs)}</>}
             {!status && <> · {KEEP_CHANNEL_VALUES_LABEL}: {chosenOptions.keepChannelValues ? 'on' : 'off'}</>}</p>
             : <Listbox size="sm" width="auto" ariaLabel="Action" value={action} options={manyActionOptions()} onChange={pickAction} />}
         </div>
         {options.length > 0 && <DestinationPicker options={options} choice={choice} onChange={pick} locked={!!batch} />}
+        {others && <span><Button size="sm" variant="link" onClick={() => { setTouched(true); setChoice({ ...choice, keys: others.keys }) }}>{others.text}</Button></span>}
         {!batch && options.length > 0 && (listedState === 'loading'
           ? <p className={styles.muted}>Finding the markets where these products are listed…</p>
           : listedNote && <p className={styles.muted}>{listedNote}</p>)}
@@ -375,11 +379,11 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
         </label>
         <p className={styles.muted} id={keepHintId}>{KEEP_CHANNEL_VALUES_HINT} {keepChannelValuesState(keepChannelValues)}</p>
         <div className={styles.pickerControls}>
-          <span>{START_AS_LABEL}</span>
-          <SegmentedControl size="sm" wrap ariaLabel={START_AS_LABEL} options={manyStartAsOptions()} value={startAs ?? ''}
+          <span>{forSale ? NEW_HERE_LABEL : START_AS_LABEL}</span>
+          <SegmentedControl size="sm" wrap ariaLabel={forSale ? NEW_HERE_LABEL : START_AS_LABEL} options={forSale ? [...NEW_HERE_OPTIONS] : manyStartAsOptions()} value={startAs ?? ''}
             onChange={value => setStartAs(isStartAsTarget(value) ? value : null)} />
         </div>
-        <p className={styles.muted}>{manyStartAsHint(startAs)}</p>
+        <p className={styles.muted}>{forSale ? newHereHint(startAs) : manyStartAsHint(startAs)}</p>
       </>}
 
       {reviewing && batch && <Banner tone="info" title={`Checking ${plural(batch.request?.families ?? familyCount, 'product', 'products')} in ${plural(batch.request?.destinations ?? tickedOptions.length, 'market', 'markets')}`}>

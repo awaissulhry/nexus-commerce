@@ -1,6 +1,7 @@
 import { AMAZON_SAFETY_SLOTS, AMAZON_SLOTS, MEDIA_LIMITS, pickVersion, type MediaAsset } from '@nexus/shared/media-plan-channels'
 import { resolveSet, type MediaOp, type MediaSetRef } from '@nexus/shared/media-plan'
 
+import { aliasMarkGlyph } from '@/design-system/primitives'
 import { CHANNEL_LABEL, assetMap, cardOf, listingName, rowReset, sameGroupOf, setRows, siblingListings, swatchRows, valueLabel, viewAxis, viewStack, type LayerView, type LibraryAsset, type MediaChannel, type MediaDestinationRow, type MediaRead, type SetRow } from './model'
 import { saleRows, serverSlot, slotName, slotState, viewOf, type PlaceLayout, type PlaceRead, type PlaceRef, type SlotState } from './places'
 
@@ -18,8 +19,9 @@ export interface BoardTile {
   id: string
   /** The version this place shows of it. */
   shown: string
-  /** Its slot's name, or null when the channel has no slot left for it. */
+  /** Its slot's name, or null when the channel does not get it here; `why` says it in a few words. */
   slot: string | null
+  why?: string
   /** Its position in this row's own set; null = it stands here because it is a Common photo. */
   index: number | null
   /** The language of its words, when it has any; `exact` = the language of this place. */
@@ -83,11 +85,16 @@ const LIMIT: Record<MediaChannel, { common: number; value: number }> = {
   SHOPIFY: { common: MEDIA_LIMITS.SHOPIFY.storefrontGallery, value: MEDIA_LIMITS.SHOPIFY.storefrontGallery }, ETSY: { common: MEDIA_LIMITS.ETSY.images, value: MEDIA_LIMITS.ETSY.images },
 }
 
+const NO_SLOT = 'No slot left'
+const onlyFor = (language: string) => `Only for ${language.toUpperCase()}`
+/** Amazon, eBay and Etsy take photos in these slots; a video there is not sent, so it has no slot name. */
+const notTaken = (channel: MediaChannel | null, photo: Pick<MediaAsset, 'mediaType'> | undefined) => channel && channel !== 'SHOPIFY' && (photo?.mediaType ?? 'IMAGE') !== 'IMAGE' ? 'A video does not go here' : undefined
+
 /** Who owns a row that is not Shared, in a few letters. */
 function markOf(read: MediaRead, row: Pick<SetRow, 'source'>, d: MediaDestinationRow | null, market: string | null): string | null {
   if (!d) return null
   if (row.source === 'MARKET') return `Own for ${market}`
-  if (row.source === 'LISTING' && !market) return `Own for ${d.channel === 'AMAZON' ? 'Amazon' : d.alias || siblingListings(read, d).length > 1 ? listingName(d) : `${CHANNEL_LABEL[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}`}`
+  if (row.source === 'LISTING' && !market) return `Own for ${d.channel === 'AMAZON' ? 'Amazon' : d.alias || siblingListings(read, d).length > 1 ? d.listingMark != null ? aliasMarkGlyph(d.listingMark) : listingName(d) : `${CHANNEL_LABEL[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}`}`
   if (row.source === 'CHANNEL') return `Own for ${CHANNEL_LABEL[d.channel]}`
   return null
 }
@@ -98,13 +105,12 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
   const stack = viewStack(read, view), axis = viewAxis(read, stack), assets = assetMap(read), card = cardOf(read)
   const languages = at?.languages ?? null
   const live = channel ? saleOf(read, at!, place) : () => null
-  const show = (id: string) => {
+  const show = (id: string): Pick<BoardTile, 'shown' | 'language' | 'exact' | 'why'> => {
     if (!languages) { const a = assets.get(id); return { shown: id, language: worded(a?.languageTag), exact: true } }
     const picked = pickVersion(id, assets, languages, read.mainLanguage)
-    return { shown: picked?.assetId ?? id, language: worded(picked?.language), exact: picked?.exact ?? true }
+    return { shown: picked?.assetId ?? id, language: worded(picked?.language), exact: picked?.exact ?? true, ...(picked?.elsewhere ? { why: onlyFor(picked.language) } : {}) }
   }
   const slots = channel === 'AMAZON' ? AMAZON_SLOTS.length : Number.POSITIVE_INFINITY
-  const isPhoto = (id: string) => channel !== 'AMAZON' || (assets.get(id)?.mediaType ?? 'IMAGE') === 'IMAGE'
   const rows = setRows(read, view)
   const common = rows.find(r => r.kind === 'common')!, follows = commonFollows(channel, d)
   /** A row's own photos, then the Common ones it does not hold: the order buyers get. */
@@ -115,8 +121,8 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
       const version = show(id)
       if (index === null && seen.has(version.shown)) return
       seen.add(version.shown)
-      const fits = isPhoto(version.shown) && slot < slots
-      out.push({ id, ...version, index, slot: fits ? slotName(slot) : null, sale: fits ? live(row, slot, version.shown) : null })
+      const why = version.why ?? notTaken(channel, assets.get(version.shown)) ?? (slot < slots ? undefined : NO_SLOT), fits = !why
+      out.push({ id, ...version, index, slot: fits ? slotName(slot) : null, ...(why ? { why } : {}), sale: fits ? live(row, slot, version.shown) : null })
       if (fits) slot++
     }
     items.forEach((id, i) => add(id, i))
@@ -166,12 +172,19 @@ export function skuRow(read: MediaRead, at: PlaceLayout | null, board: Board, pr
   const d = at?.d ?? null, view = viewOf(board.at), set = setRows(read, view, { skus: true }).find(r => r.ref === `sku:${productId}`)!
   const colour = board.values.find(v => v.value === sku.value) ?? board.common
   const assets = assetMap(read), languages = at?.languages ?? null
-  const show = (id: string) => { const picked = languages ? pickVersion(id, assets, languages, read.mainLanguage) : null; return { shown: picked?.assetId ?? id, language: worded(picked?.language ?? assets.get(id)?.languageTag), exact: picked?.exact ?? true } }
-  const linked = colour.tiles.filter(t => t.index === null)
+  const show = (id: string): Pick<BoardTile, 'shown' | 'language' | 'exact' | 'why'> => { const picked = languages ? pickVersion(id, assets, languages, read.mainLanguage) : null; return { shown: picked?.assetId ?? id, language: worded(picked?.language ?? assets.get(id)?.languageTag), exact: picked?.exact ?? true, ...(picked?.elsewhere ? { why: onlyFor(picked.language) } : {}) } }
+  // The Common photos the size does not hold itself, also one that stands in the row of its colour: the size is sent it.
+  const linked = commonFollows(board.channel, d) ? board.common.tiles : []
   const live = at && d ? saleOf(read, at, place) : () => null
-  const placed = (tile: BoardTile, slot: number): BoardTile => slot < colour.capacity ? { ...tile, slot: slotName(slot), sale: live(`sku:${productId}`, slot, tile.shown) } : { ...tile, slot: null, sale: null }
-  const own = set.items.map((id, i): BoardTile => placed({ id, ...show(id), index: i, slot: null, sale: null }, i))
-  const tiles = sku.own ? [...own, ...linked.filter(l => !own.some(o => o.shown === l.shown)).map((l, i) => placed(l, own.length + i))] : colour.tiles.map((t, i) => placed({ ...t, index: null }, i))
+  let slot = 0
+  const placed = (tile: BoardTile): BoardTile => {
+    const { why: _why, ...rest } = tile, why = show(tile.id).why ?? notTaken(board.channel, assets.get(tile.shown)) ?? (slot < colour.capacity ? undefined : NO_SLOT)
+    if (why) return { ...rest, why, slot: null, sale: null }
+    const here = slot++
+    return { ...rest, slot: slotName(here), sale: live(`sku:${productId}`, here, tile.shown) }
+  }
+  const own = set.items.map((id, i): BoardTile => ({ id, ...show(id), index: i, slot: null, sale: null }))
+  const tiles = (sku.own ? [...own, ...linked.filter(l => !own.some(o => o.shown === l.shown)).map(l => ({ ...l, index: null }))] : colour.tiles.map(t => ({ ...t, index: null }))).map(placed)
   const mark = sku.own ? `Own for ${sku.short}` : null
   const reset = set.source === null ? null : set.source === 'SHARED' ? { view: { layer: 'SHARED' as const }, text: 'Show the photos of its colour again' } : d ? rowReset(read, view, set, d) : null
   return { ref: `sku:${productId}`, kind: 'sku', label: sku.label, value: sku.value, line: sku.sku, tiles, own: sku.own ? set.items.length : 0, capacity: colour.capacity, count: Number.isFinite(colour.capacity) ? `${tiles.filter(t => t.slot).length} of ${colour.capacity} slots` : plural(tiles.length, 'photo'), mark, from: mark ? null : `Same as ${colour.label}`, reset, held: null }
@@ -240,9 +253,16 @@ export function holds(read: MediaRead, at: PlaceRef, ref: MediaSetRef, id: strin
 /**
  * "Bring in live photos": the edits that make this place show exactly what is on sale. `photoOf` = the library photo of each
  * live address. Amazon keeps a list per SKU: what every colour shows at its end becomes Common, a colour whose sizes agree
- * becomes the colour's row, and a size that differs gets photos of its own.
+ * becomes the colour's row, and a size that differs gets photos of its own. `axis`: what the photos of this place vary by now;
+ * it changes when the channel shows it otherwise (one gallery for all, or a row for each colour).
  */
-export function liveOps(at: PlaceLayout, place: PlaceRead, photoOf: (url: string) => string | null): MediaOp[] {
+export function liveOps(at: PlaceLayout, place: PlaceRead, photoOf: (url: string) => string | null, axis?: string | null): MediaOp[] {
+  const ops = liveRows(at, place, photoOf)
+  if (axis === undefined || !['AMAZON', 'EBAY'].includes(at.d.channel) || !ops.length) return ops
+  const varies = ops.flatMap(op => op.op === 'replace' && op.set.startsWith('value:') ? [op.set.slice(6).split(':')[0]] : [])[0] ?? null
+  return varies === axis ? ops : [{ op: 'axis', axis: varies }, ...ops]
+}
+function liveRows(at: PlaceLayout, place: PlaceRead, photoOf: (url: string) => string | null): MediaOp[] {
   const list = (row: PlaceRead['live']['rows'][number]) => [...new Set(row.slots.filter(s => s.url && s.slot !== 'SWCH' && s.slot !== 'Variant').flatMap(s => photoOf(s.url!) ?? []))]
   const rows = place.live.rows.filter(r => !r.error)
   const ops: MediaOp[] = [], replace = (set: MediaSetRef, assetIds: string[]) => ops.push({ op: 'replace', set, assetIds })

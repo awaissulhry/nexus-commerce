@@ -135,7 +135,7 @@ const productSearch: AgentTool = {
         return { ok: false, error: `Saved view "${view.name}" is a ${view.surface} view, not a products filter: it cannot narrow a product search.` }
       }
       viewName = view.name
-      where = { AND: [search, await buildProductWhereFromSavedView(prisma as never, view.filters as never)] }
+      where = { AND: [search, await buildProductWhereFromSavedView(view.filters as never)] }
     }
     const rows = await prisma.product.findMany({
       where,

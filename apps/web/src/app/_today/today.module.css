@@ -36,6 +36,8 @@
 
 /* A chat in place: what they wrote (their language, English under it), and the reply line. */
 .chat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr) auto; align-items: start; gap: var(--nds-space-12); padding: var(--nds-space-6) var(--nds-space-8); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+/* No write box: the buyer's words take the room, the reason beside them is short. */
+.noBox { grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr) auto; }
 .said { min-width: 0; }
 .said p { margin: 0; color: var(--nds-text); line-height: 1.4; }
 .chat .en { margin: var(--nds-space-2) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.35; }

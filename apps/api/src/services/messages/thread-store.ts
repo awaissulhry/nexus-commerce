@@ -22,13 +22,14 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { logger } from '../../utils/logger.js'
 import { publishMessageEvent, threadChanged } from '../message-events.service.js'
+import { readNumbersForBuyers } from '../orders/number-for-buyer.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { MESSAGE_AI_SWITCH } from './ai-state.js'
 import { removeFiles } from './file-store.js'
 import { refuse } from './refusal.js'
 import { readSettings } from './settings-store.js'
 import { NOTICE, threadFacts } from './thread-facts.js'
-import { buyerKeyOf, ebayBuyerOf, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
+import { answerableUntil, buyerKeyOf, ebayBuyerOf, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
 
 type Tx = Prisma.TransactionClient
 type Thread = Prisma.BuyerThreadGetPayload<object>
@@ -109,10 +110,13 @@ export async function resetClocks(): Promise<void> {
   }
 }
 
+/** What the day of the clean depends on (thread-rules.ts, `purgeTimeOf`). */
+const PURGE_ORDER = { status: true, deliveredAt: true, shippedAt: true, cancelledAt: true } as const
+
 /** Writes on the chat what its messages say now. Call it in the transaction that changed a message. */
 export async function recount(tx: Tx, threadId: string, extra: Prisma.BuyerThreadUncheckedUpdateInput = {}): Promise<void> {
   const [thread, messages, settings] = await Promise.all([
-    tx.buyerThread.findUnique({ where: { id: threadId }, select: { channel: true, doneAt: true, state: true, purgedAt: true, order: { select: { deliveredAt: true, shippedAt: true } } } }),
+    tx.buyerThread.findUnique({ where: { id: threadId }, select: { channel: true, doneAt: true, state: true, purgedAt: true, replyTo: true, order: { select: PURGE_ORDER } } }),
     tx.buyerMessage.findMany({ where: { threadId, deletedAt: null }, select: FACT_SELECT }),
     readSettings(tx),
   ])
@@ -127,7 +131,7 @@ export async function recount(tx: Tx, threadId: string, extra: Prisma.BuyerThrea
     data: {
       firstInAt: facts.firstInAt, lastInAt: facts.lastInAt, lastOutAt: facts.lastOutAt, lastWords: facts.lastWords, lastWordsEn: facts.lastWordsEn, hasFailed: facts.hasFailed,
       answerSince: open ? facts.answerSince : null, answerBy: open ? facts.answerBy : null, clockKind: open ? facts.clockKind : null,
-      ...(lastAt ? { lastAt, purgeAt: purgeTimeOf({ channel: thread.channel, lastAt, purgedAt: thread.purgedAt, lastInAt: facts.lastInAt, order: thread.order, keepMonths: settings.keepMonths }) } : {}),
+      ...(lastAt ? { lastAt, purgeAt: purgeTimeOf({ channel: thread.channel, lastAt, purgedAt: thread.purgedAt, lastInAt: facts.lastInAt, replyTo: thread.replyTo, order: thread.order, keepMonths: settings.keepMonths }) } : {}),
       ...extra,
       version: { increment: 1 },
     },
@@ -283,7 +287,7 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
         ...(newest && !closed ? { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null, snoozedUntil: null, deletedAt: null, deletedBy: null } : {}),
         ...(newest && topic && !(topic === 'THANKS' && thread.topic) ? { topic, topicBy: RULE_TOPIC } : {}),
         ...ownerFor(thread, topic, settings.owners),
-        // A chat that was cleaned starts again: the new mail brings the person back, for 30 more days.
+        // The new mail brings the person back into a chat that was cleaned: the next night takes them out again.
         ...(thread.purgedAt ? { purgedAt: null } : {}),
       } : {}),
       ...(input.externalThreadId && !thread.externalThreadId ? { externalThreadId: input.externalThreadId } : {}),
@@ -376,9 +380,10 @@ export async function orderCandidates(thread: { channel: string; replyTo: string
   if (!orders.length) return []
   const lines = await prisma.order.findMany({ where: { id: { in: orders.map((o) => o.id) } }, select: { id: true, purchaseDate: true, createdAt: true, items: { select: { sku: true, quantity: true, product: { select: { name: true } } } } } })
   const byId = new Map(lines.map((o) => [o.id, o]))
+  const numbers = await readNumbersForBuyers(orders.map((o) => ({ id: o.id, channel: String(o.channel), channelOrderId: o.channelOrderId })))
   return orders.map((order) => {
     const full = byId.get(order.id)
-    return { orderId: order.id, number: order.channelOrderId, at: (full?.purchaseDate ?? full?.createdAt)?.toISOString() ?? null, words: (full?.items ?? []).map((item) => `${item.quantity} × ${item.product?.name ?? item.sku}`).join(', ') }
+    return { orderId: order.id, number: numbers.get(order.id)!, at: (full?.purchaseDate ?? full?.createdAt)?.toISOString() ?? null, words: (full?.items ?? []).map((item) => `${item.quantity} × ${item.product?.name ?? item.sku}`).join(', ') }
   })
 }
 
@@ -386,18 +391,22 @@ export async function orderCandidates(thread: { channel: string; replyTo: string
 
 const UNDO_FIELDS = ['state', 'doneAt', 'doneBy', 'doneAs', 'snoozedUntil', 'assignedToUserId', 'topic', 'topicBy', 'unread'] as const
 type UndoField = (typeof UNDO_FIELDS)[number]
-const undoOf = (thread: Thread): Record<UndoField, unknown> => Object.fromEntries(UNDO_FIELDS.map((field) => [field, thread[field]])) as Record<UndoField, unknown>
+/** Fields that decide whether somebody sees the chat: they never go back over a newer message of the buyer. */
+const SEEN_FIELDS: readonly string[] = ['state', 'doneAt', 'doneBy', 'doneAs', 'snoozedUntil', 'unread'] satisfies UndoField[]
+/** What this one press changed, as it was before, and the buyer's newest message at that moment. */
+const undoOf = (thread: Thread, changed: object): Record<string, unknown> => ({ ...Object.fromEntries(UNDO_FIELDS.filter((field) => field in changed).map((field) => [field, thread[field]])), lastInAt: thread.lastInAt })
 
 /** The fields of an Undo, checked one by one: it may only put back what a press here can change. */
 function readUndo(fields: Record<string, unknown>): Prisma.BuyerThreadUncheckedUpdateInput {
   const text = (value: unknown) => (typeof value === 'string' && value ? value : null)
   const date = (value: unknown) => { const at = typeof value === 'string' ? new Date(value) : null; return at && !Number.isNaN(at.getTime()) ? at : null }
   const oneOf = <T extends string>(value: unknown, list: readonly T[]): T | null => (list.includes(value as T) ? (value as T) : null)
-  return {
-    state: oneOf(fields.state, ['TO_ANSWER', 'WAITING', 'DONE']) ?? refuse('BAD_INPUT'), doneAt: date(fields.doneAt), doneBy: text(fields.doneBy), doneAs: oneOf(fields.doneAs, ['ANSWERED', 'NOTHING_TO_DO', 'DONE']),
+  const all: Record<UndoField, unknown> = {
+    state: 'state' in fields ? oneOf(fields.state, ['TO_ANSWER', 'WAITING', 'DONE']) ?? refuse('BAD_INPUT') : null, doneAt: date(fields.doneAt), doneBy: text(fields.doneBy), doneAs: oneOf(fields.doneAs, ['ANSWERED', 'NOTHING_TO_DO', 'DONE']),
     snoozedUntil: date(fields.snoozedUntil), assignedToUserId: text(fields.assignedToUserId), topic: oneOf(fields.topic, MESSAGE_TOPICS), topicBy: oneOf(fields.topicBy, ['RULE', 'PERSON']),
     unread: Number.isInteger(fields.unread) && (fields.unread as number) >= 0 ? (fields.unread as number) : 0,
   }
+  return Object.fromEntries(UNDO_FIELDS.filter((field) => field in fields).map((field) => [field, all[field]]))
 }
 
 export const STATE_CHANGE_MAX = 100
@@ -449,7 +458,7 @@ export async function setState(ids: readonly string[], change: ThreadChange, act
       const fields = fieldsOf(change, thread, actor, now)
       if (typeof fields === 'string') return { skipped: fields }
       await recount(tx, id, fields)
-      return { undo: undoOf(thread) }
+      return { undo: undoOf(thread, fields) }
     })
     if ('skipped' in result) { answer.skipped.push({ id, words: result.skipped! }); continue }
     answer.done.push(id)
@@ -460,15 +469,18 @@ export async function setState(ids: readonly string[], change: ThreadChange, act
   return answer
 }
 
-/** Puts back what an earlier `setState` changed. */
+/** Puts back what an earlier `setState` changed. A buyer who wrote meanwhile stays on top: their chat is not closed over the new message. */
 export async function undoState(items: readonly { id: string; fields: Record<string, unknown> }[]): Promise<ThreadChangeAnswer> {
   if (!items.length || items.length > STATE_CHANGE_MAX) refuse('BAD_INPUT')
   const answer: ThreadChangeAnswer = { done: [], skipped: [], undo: null }
   for (const item of items) {
     const fields = readUndo(item.fields ?? {})
     const found = await prisma.$transaction(async (tx) => {
-      if (!(await lockThread(tx, item.id))) return false
-      await recount(tx, item.id, fields)
+      const thread = await lockThread(tx, item.id)
+      if (!thread) return false
+      const then = item.fields?.lastInAt ? new Date(String(item.fields.lastInAt)) : null
+      const wroteSince = 'lastInAt' in (item.fields ?? {}) && !!thread.lastInAt && (!then || thread.lastInAt > then)
+      await recount(tx, item.id, wroteSince ? Object.fromEntries(Object.entries(fields).filter(([field]) => !SEEN_FIELDS.includes(field))) : fields)
       return true
     })
     if (found) { answer.done.push(item.id); threadChanged(item.id) } else answer.skipped.push({ id: item.id, words: 'This chat is not here.' })
@@ -534,12 +546,17 @@ async function removeStoredFiles(threadIds: string[]): Promise<void> {
   await removeFiles(files.flatMap((file) => file.storageKey ?? []))
 }
 
-/** Takes the person out of one chat: name, address, subject and files go; the words stay without them. */
+/**
+ * Takes the person out of one chat: name, address, subject and files go; the words stay without them. Amazon's masked answer
+ * address goes later (`answerableUntil`): the chat is cleaned a second time then.
+ */
 export async function purgeThread(threadId: string, now = new Date()): Promise<void> {
   await removeStoredFiles([threadId])
   await prisma.$transaction(async (tx) => {
     const thread = await lockThread(tx, threadId)
-    if (!thread || (thread.purgedAt && thread.lastInAt && thread.purgedAt >= thread.lastInAt)) return
+    if (!thread || (thread.purgedAt && !thread.replyTo && thread.lastInAt && thread.purgedAt >= thread.lastInAt)) return
+    const until = answerableUntil(thread)
+    const answerable = until && until > now ? until : null
     const order = thread.orderId ? await tx.order.findUnique({ where: { id: thread.orderId }, select: { channelOrderId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true } }) : null
     const places = [personOfAddress(order?.shippingAddress), personOfAddress(order?.shippingAddressOverride)]
     const messages = await tx.buyerMessage.findMany({ where: { threadId }, select: { id: true, body: true, bodyEn: true, authorName: true } })
@@ -547,7 +564,7 @@ export async function purgeThread(threadId: string, now = new Date()): Promise<v
     const person = { names, address: places.flatMap((p) => p.address), keep: [order?.channelOrderId] }
     for (const m of messages) await tx.buyerMessage.update({ where: { id: m.id }, data: { body: withoutPerson(m.body, person), bodyEn: m.bodyEn && withoutPerson(m.bodyEn, person), authorName: null, subject: null } })
     await tx.buyerMessageFile.deleteMany({ where: { messageId: { in: messages.map((m) => m.id) } } })
-    await recount(tx, threadId, { buyerName: null, replyTo: null, subject: null, purgedAt: now, purgeAt: null })
+    await recount(tx, threadId, { buyerName: null, replyTo: answerable ? thread.replyTo : null, subject: null, purgedAt: now, purgeAt: answerable })
   }, { timeout: 30_000 })
   threadChanged(threadId)
 }
@@ -556,9 +573,9 @@ export async function purgeThread(threadId: string, now = new Date()): Promise<v
 export async function purgeDue(now = new Date(), limit = 500): Promise<{ purged: number }> {
   const settings = await readSettings()
   // An Amazon order delivered (or shipped) after its last message moves the date: ask again for every chat not yet cleaned.
-  const waiting = await prisma.buyerThread.findMany({ where: { channel: 'AMAZON', purgedAt: null, kind: 'BUYER' }, select: { id: true, lastAt: true, lastInAt: true, purgedAt: true, purgeAt: true, order: { select: { deliveredAt: true, shippedAt: true } } } })
+  const waiting = await prisma.buyerThread.findMany({ where: { channel: 'AMAZON', purgedAt: null, kind: 'BUYER' }, select: { id: true, lastAt: true, lastInAt: true, purgedAt: true, purgeAt: true, replyTo: true, order: { select: PURGE_ORDER } } })
   for (const row of waiting) {
-    const at = purgeTimeOf({ channel: 'AMAZON', lastAt: row.lastAt, lastInAt: row.lastInAt, purgedAt: row.purgedAt, order: row.order, keepMonths: settings.keepMonths })
+    const at = purgeTimeOf({ channel: 'AMAZON', lastAt: row.lastAt, lastInAt: row.lastInAt, purgedAt: row.purgedAt, replyTo: row.replyTo, order: row.order, keepMonths: settings.keepMonths })
     if (at?.getTime() !== row.purgeAt?.getTime()) await prisma.buyerThread.update({ where: { id: row.id }, data: { purgeAt: at } })
   }
   const due = await prisma.buyerThread.findMany({ where: { purgeAt: { lte: now } }, orderBy: { purgeAt: 'asc' }, take: limit, select: { id: true } })

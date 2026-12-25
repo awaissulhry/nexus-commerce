@@ -13,6 +13,7 @@
 
 import prisma from '../../db.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
+import { notPaidIds } from './unpaid.js'
 import { generateCorrispettiviDaily } from '../corrispettivi.service.js'
 import { listDueReturns } from '../return-policies/deadline-tracker.service.js'
 import { REAL_RETURN } from '../returns/rest-of-refund.js'
@@ -31,7 +32,8 @@ async function ordersReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
   const where = { deletedAt: null, purchaseDate: { gte: since } }
   const live = { ...where, status: { notIn: ['CANCELLED' as const, 'REFUNDED' as const] } }
-  const { where: merchantQueue, now } = pendingOrdersWhere({})
+  const { where: queue, now } = pendingOrdersWhere({})
+  const merchantQueue = { AND: [queue, { id: { notIn: await notPaidIds() } }] }
   const [total, byStatus, byChannel, byMarketplace, sales, toShip, late] = await Promise.all([
     prisma.order.count({ where }),
     prisma.order.groupBy({ by: ['status'], where, _count: { _all: true } }),
@@ -74,7 +76,9 @@ async function syncHealthReport() {
 
 async function shippingReport(days: number) {
   const since = new Date(Date.now() - days * DAY)
-  const { where: merchant, now, t24, t48, t7d } = pendingOrdersWhere({})
+  const { where: queue, now, t24, t48, t7d } = pendingOrdersWhere({})
+  const unpaid = await notPaidIds()
+  const merchant = { AND: [queue, { id: { notIn: unpaid } }] }
   const { where: amazonQueue } = pendingOrdersWhere({}, { amazonShips: 'only' })
   const bucket = (shipByDate: Record<string, unknown> | null) => prisma.order.count({ where: { AND: [merchant, { shipByDate }] } })
   const [overdue, today, tomorrow, thisWeek, later, unknown, amazonShips, shipments, uploads] = await Promise.all([
@@ -91,6 +95,7 @@ async function shippingReport(days: number) {
   return {
     days,
     queue: { overdue, today, tomorrow, thisWeek, later, unknown },
+    notPaidYet: await prisma.order.count({ where: { AND: [queue, { id: { in: unpaid } }] } }),
     amazonShipsNotQueued: amazonShips,
     shipmentsByStatus: counted(shipments, 'status'),
     trackingUploadsByStatus: counted(uploads, 'status'),

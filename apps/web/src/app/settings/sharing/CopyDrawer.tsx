@@ -141,7 +141,7 @@ function WhatArrives({ share, options, busy, setBusy, onClose, onConfirmed }: {
         <Listbox value={market} onChange={setMarket} options={markets.map((code) => ({ value: code, label: code }))} disabled={busy} width="100%" />
       </Field>
     </Disclosure>
-    {loadError && <Banner tone="danger" action={<Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>}>{loadError}</Banner>}
+    {loadError && <Banner tone="danger" action={<Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>{loadError}</Banner>}
     {notice && <Banner tone="warning">{notice}</Banner>}
     {!preview && !loadError && <p role="status">Reading what {share.ownerWorkspaceName} shares…</p>}
     {preview && plan && <>
@@ -221,7 +221,7 @@ function Finish({ runId, onClose }: { runId: string; onClose: () => void }) {
     return () => { cancelled = true; clearTimeout(timer.current) }
   }, [runId, advance])
 
-  if (error) return <Banner tone="danger" action={<Button onClick={() => { void advance() }}>Retry</Button>}>{error}</Banner>
+  if (error) return <Banner tone="danger" action={<Button onClick={() => { void advance() }}>Try again</Button>}>{error}</Banner>
   if (!run) return <p role="status">Finishing the copy…</p>
   const words = runStateWords(run.state)
   const c = run.counts

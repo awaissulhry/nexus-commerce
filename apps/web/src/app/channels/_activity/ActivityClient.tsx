@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Download, ListChecks, Pause, Play, Save, Search, Send, Timer, Trash2, X } from 'lucide-react'
 import { DayBars } from '@/design-system/charts/day-bars'
-import { Banner, EmptyState, Menu, MetricStrip, Thumbnail, useNarrow } from '@/design-system/components'
+import { Banner, EmptyState, Menu, MetricStrip, Modal, Thumbnail, useNarrow } from '@/design-system/components'
 import { ChangeValue, GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel, gridSelection, type ColDef, type GridApi, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
@@ -23,6 +23,7 @@ import { toneOf } from '../_parts/stateTone'
 import { useDesk } from '../_shell/ChannelsShell'
 import { ErrorGroups } from './ErrorGroups'
 import { JobsWindow } from './JobsWindow'
+import { jobEffect } from './jobWords'
 import { LiveEvents, useLiveEvents } from './LiveEvents'
 import { RowPanel } from './RowPanel'
 import { SaveSearch } from './SaveSearch'
@@ -106,21 +107,30 @@ export function ActivityClient() {
   const rowClass = useMemo(() => ({ [s.on]: (p: { data?: ActivityRow }) => !!p.data && idOf(p.data) === openId }), [openId])
   const reload = useCallback(() => { void list.reload(); void head.reload(); void desk.reload() }, [list, head, desk])
 
-  const act = useCallback(async (r: ActivityRow) => {
+  /** The Undo of a cancel. A change that got a newer one in between stays cancelled, and that is said. */
+  const bringBack = useCallback((ids: string[]) => async (): Promise<string | null | { said: string }> => {
+    const { data, error } = await send<{ count: number; stays: number }>('POST', '/outbound-queue/bulk-uncancel', { ids })
+    reload()
+    return error ?? (data!.count === 0 ? 'A newer change stands in its place.' : data!.stays ? { said: `${plural(data!.stays, 'change')} got a newer one and stay cancelled.` } : null)
+  }, [reload])
+  const [runAsk, setRunAsk] = useState<ActivityRow | null>(null)
+  const act = useCallback(async (r: ActivityRow, said_ = false) => {
     if (r.act === 'again') { setAsk({ ids: [r.id] }); return }
+    if (r.act === 'run' && !said_ && jobEffect(r.job ?? '')) { setRunAsk(r); return }
+    setRunAsk(null)
     const [path, said] = r.act === 'cancel' ? [`/outbound-queue/${seg(r.id)}/cancel`, `Cancelled. ${r.place} keeps the value it has.`]
       : r.act === 'read' ? [`/sync-logs/webhooks/${seg(r.id)}/${r.state === 'bad' ? 'retry' : 'replay'}`, 'Nexus reads the message again.'] : [`/sync-logs/cron/${seg(r.job ?? '')}/trigger`, `“${r.title}” starts now.`]
     setBusy(idOf(r))
     const { error } = await send('POST', path)
     setBusy(null)
-    if (error) failed(error); else done(said)
+    if (error) failed(error); else done(said, r.act === 'cancel' ? bringBack([r.id]) : undefined)
     reload()
-  }, [done, failed, reload])
+  }, [bringBack, done, failed, reload])
   const cancelMany = async (ids: string[]) => {
     setBusy('many')
-    const { data, error } = await send<{ cancelled: number }>('POST', '/outbound-queue/bulk-cancel', { ids })
+    const { data, error } = await send<{ count: number }>('POST', '/outbound-queue/bulk-cancel', { ids })
     setBusy(null)
-    if (error) failed(error); else done(`${plural(data!.cancelled, 'change')} cancelled. The channels keep the values they have.`)
+    if (error) failed(error); else done(`${plural(data!.count, 'change')} cancelled. The channels keep the values they have.`, data!.count ? bringBack(ids) : undefined)
     grid.current?.deselectAll(); reload()
   }
   const heldAct = useCallback((r: ActivityRow) => (busy === idOf(r) ? 'One moment…' : (r.act === 'run' ? may.jobs : may.send) ? null : NO_RIGHT), [busy, may])

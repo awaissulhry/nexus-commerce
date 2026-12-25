@@ -10,7 +10,7 @@ import { DayField } from '../_buying/DayField'
 import { pickFile } from '../_buying/pickFile'
 import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN, LANGUAGES, plural } from '../_buying/buyingWords'
-import { leftOut, linesOfSheet } from '../_buying/orderModel'
+import { dayIsOver, leftOut, linesOfSheet } from '../_buying/orderModel'
 import { readSheet, SHEET_TYPES } from '../_buying/sheetFile'
 import { piecesOf, putInto, rowPieces, totalOf, typeTotal } from '../_buying/sizeModel'
 import { SizeLegend, SizeTable } from '../_buying/SizeTable'
@@ -101,7 +101,7 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
           <div className={s.fields}>
             <Field label="Supplier">{draft && editable ? <Listbox size="sm" width="100%" searchable ariaLabel="Supplier" placeholder={names ? 'Pick a supplier' : 'Reading suppliers…'} disabled={!names?.length} options={(names ?? []).map((x) => ({ value: x.id, label: x.name }))} value={supplierId ?? ''} onChange={(id) => void toSupplier(id)} /> : <Input size="sm" touch={narrow} readOnly value={w.supplier?.name ?? 'No supplier'} />}</Field>
             <Field label="Warehouse">{editable && !w.details.shipToAddress ? <Select size="sm" touch={narrow} value={now.warehouseId ?? ''} onChange={(e) => edit.change({ warehouseId: e.target.value || null })}>{!now.warehouseId && <option value="">Pick one</option>}{(places.length ? places : w.warehouse ? [w.warehouse] : []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select> : <Input size="sm" touch={narrow} readOnly value={w.details.shipToAddress ? w.details.deliverTo?.lines.join(', ') ?? 'Another address' : w.warehouse?.name ?? 'Not set'} title={w.details.deliverTo?.lines.join('\n')} />}</Field>
-            <Field label="We want it by"><DayField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
+            <Field label="We want it by" error={editable && (draft || now.date !== edit.start?.date) && dayIsOver(now.date) ? 'This day is over' : undefined}><DayField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
             <Field label="Language of PDF"><Select size="sm" touch={narrow} disabled={!editable || !draft} title={draft ? undefined : 'Change it on the supplier: the next mail takes it'} value={now.language} onChange={(e) => edit.change({ language: e.target.value })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>
             <Field label="Tax"><Input size="sm" touch={narrow} readOnly title={w.details.tax ? 'It follows the country of the supplier' : !w.supplier ? 'Pick a supplier first' : w.unpricedLines ? 'A line has no price yet' : 'Set your VAT number in Settings › Company'} value={w.details.tax ? TAX_WORDS[w.details.tax.rule] : !w.supplier ? 'Needs a supplier' : w.unpricedLines ? 'Needs all prices' : 'Needs a VAT no.'} /></Field>
             <div className={s.wide2}><Field label="Payment"><Input size="sm" touch={narrow} readOnly={!editable || now.paymentTerms === undefined} title={now.paymentTerms ?? undefined} value={now.paymentTerms === undefined ? HIDDEN : now.paymentTerms ?? ''} placeholder="Not known" onChange={(e) => edit.change({ paymentTerms: e.target.value })} /></Field></div>

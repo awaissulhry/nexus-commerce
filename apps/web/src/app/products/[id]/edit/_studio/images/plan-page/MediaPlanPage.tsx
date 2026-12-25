@@ -251,8 +251,10 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     const fresh = await plan.reload(true) ?? raw
     const missed = answer.failed.length ? ` ${answer.failed.length} could not be read.` : '', brought = `${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library.` : 'Your library had all of them.'}${missed}`
     if (!use) { actions.say(brought); return }
+    // A row without the missing photo would take it off the channel with the next publish: the row stays as it is.
+    if (answer.failed.length) { toast(`${answer.failed.length} photo${answer.failed.length === 1 ? '' : 's'} on sale could not be read, so no row was changed. ${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library. ` : ''}Press "Bring in live photos" again in a minute.`, 'error'); return }
     const now = placeLayouts(fresh, languagesOf).get(line.id)
-    if (now && place) await run(view, liveOps(now, place, url => answer.photos[url] ?? null), `Bring in the photos of ${line.title}`, `${line.title} has the photos that are on sale. ${brought}`)
+    if (now && place) await run(view, liveOps(now, place, url => answer.photos[url] ?? null, viewAxis(fresh, viewStack(fresh, view)).axis), `Bring in the photos of ${line.title}`, `${line.title} has the photos that are on sale. ${brought}`)
   }
 
   // ── Keys and drops for the whole page ──
@@ -273,9 +275,10 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const onDrop = (event: DragEvent) => { if (!hasFiles(event) || event.defaultPrevented) return; event.preventDefault(); setDropping(false); openUpload(); addFiles([...event.dataTransfer.files]) }
 
   // ── The parts of the page ──
-  const axis = viewAxis(read, viewStack(read, view)), axisView: LayerView = axis.source === 'SHARED' || axis.source === null ? { layer: 'SHARED' } : axis.source === 'CHANNEL' ? { layer: 'CHANNEL', channel: d!.channel } : axis.source === 'LISTING' ? { layer: 'LISTING', destination: d!.key } : view
+  // On a place the choice is for that place only; the Shared photos have their own.
+  const axis = viewAxis(read, viewStack(read, view)), axisView: LayerView = view
   const varyBy = read.family.axes.length > 0 && <span className={s.vary}><span>Photos vary by</span><Listbox size="sm" width="auto" ariaLabel="Photos vary by" disabled={!!editHeld} value={axis.axis ?? ''}
-    onChange={value => void edit(axisView, [{ op: 'axis', axis: value || null }], 'Photos vary by', value ? `Photos vary by ${axisWord(read.family.axes.find(a => a.code === value)!)}${axisView.layer === 'SHARED' ? '' : forHere}.` : `Every ${axis.info ? axisWord(axis.info) : 'size'} shows the same photos${axisView.layer === 'SHARED' ? '' : forHere}.`)}
+    onChange={value => void edit(axisView, [{ op: 'axis', axis: value || null }], 'Photos vary by', value ? `Photos vary by ${axisWord(read.family.axes.find(a => a.code === value)!)}${d ? forHere : ' on every place that follows Shared'}.` : `Every ${axis.info ? axisWord(axis.info) : 'size'} shows the same photos${d ? forHere : ' on every place that follows Shared'}.`)}
     options={[...read.family.axes.map(a => ({ value: a.code, label: capital(axisWord(a)) })), { value: '', label: 'Nothing: same photos' }]} /></span>
   const undo = <span className={s.undo}>
     <ToolbarButton className={touch.finger} icon={<Undo2 size={15} />} label={plan.undoLabel ? `Undo: ${plan.undoLabel}` : 'Undo'} shortcut="Ctrl+Z" disabled={!plan.canUndo} onClick={plan.undo} />
@@ -286,7 +289,8 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     {amazon && <Button size="sm" variant="secondary" touch={narrow} onClick={() => zip.open(line.at.market)}><FileArchive size={14} aria-hidden />Export ZIP{zip.about ? ` · ${zip.about}` : ''}</Button>}
   </>
   const uploadLabel = moving ? `Upload · ${items.length - moving} of ${items.length}` : waiting ? `Upload · ${waiting}` : 'Upload'
-  const note = placeNote(line, place, places.error), choice = lines.map(l => ({ value: l.id, label: l.title, trailing: l.state?.words, ...(l.mark !== null ? { leading: <AliasMark position={l.mark} /> } : {}) }))
+  const apart = d ? [] : lines.filter(l => l.d?.targetable && !l.at.market && read.layers.some(layer => layer.key === l.d!.key)).map(l => l.title)
+  const note = placeNote(line, place, places.error, apart), choice = lines.map(l => ({ value: l.id, label: l.title, trailing: l.state?.words, ...(l.mark !== null ? { leading: <AliasMark position={l.mark} /> } : {}) }))
   const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
   const market = d?.channel === 'AMAZON' && d.markets.length ? line.at.market ?? (d.markets.includes(zip.market ?? '') ? zip.market! : d.markets[0]) : null
   const alerts = [
@@ -300,7 +304,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const windows = <>
     <UploadWindow read={read} lines={lines} board={uploadBoard(read, layouts, uploadPlace)} store={store} items={items} open={win === 'upload'} onClose={() => setWin(null)} place={uploadPlace} onPlace={setUploadPlace} onFiles={addFiles} left={left} onLeft={() => setLeft([])} onPut={() => { placing.put(items.filter(i => !i.batch)); setWin(null) }} />
     <PhotoWindow read={read} facts={facts} lines={lines} layouts={layouts} places={places} photo={opened} said={said} held={editHeld} onClose={() => setPhotoId(null)} onOpen={setPhotoId} onStep={step} onDelete={photo => removePhotos([photo.id])} onReplace={photo => replacePhoto(photo.id)}
-      onChange={async (photo, change, everywhere) => { const made = await actions.change(photo, change, everywhere); await plan.reload(true); setPhotoId(made) }} onAlt={actions.alt} onLanguage={actions.language} onEdit={actions.editPhoto} onVersionFile={actions.version}
+      onChange={async (photo, change, everywhere) => { const made = await actions.change(photo, change, everywhere); await plan.reload(true); setPhotoId(made) }} onAlt={actions.alt} onLost={message => toast(message, 'error')} onLanguage={actions.language} onEdit={actions.editPhoto} onVersionFile={actions.version}
       onVersionPick={photo => { setPhotoId(null); setPickAsk({ title: `Another language of ${photo.label}`, subtitle: 'Choose the photo that is the same picture with other words.', not: photo.id, files: false, onPick: async other => setPair({ a: photo.id, b: other.id, kind: 'versions' }) }) }}
       onLeaveVersions={photo => void actions.leaveVersions(photo)} onSeparate={(id, label) => void actions.separate(id, label)} onLookalike={(a, b, kind) => { setPhotoId(null); setPair({ a, b, kind }) }} onDistinct={actions.distinct} onScene={() => { setPhotoId(null); setWin('scene') }} onToLibrary={photo => void actions.toLibrary(photo)} />
     <PublishWindow read={read} lines={lines} layouts={layouts} places={places} publishing={publishing} open={win === 'publish'} onClose={() => setWin(null)} held={publishHeld} onZip={l => { setWin(null); zip.open(l.at.market) }} onReadAgain={readNow} onError={actions.refuse} />

@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Check, CircleAlert, Clock, KeyRound, Pencil, RefreshCw, RotateCcw, Share2, Star, TriangleAlert, Unplug } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Disclosure, KeyValue } from '@/design-system/components'
+import { Banner, Disclosure, KeyValue, Modal } from '@/design-system/components'
 import { Button, ColorSwatchPicker, Input, Pill, Skeleton, Tag } from '@/design-system/primitives'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
 import { AppSecretsCard } from '@/app/settings/channels/AppSecretsCard'
@@ -58,9 +58,10 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
   const [signal, setSignal] = useState(0)
   const full = useAccounts(signal, true, held ? null : activeProfile?.id)
   const row = full.data?.accounts.find((a) => a.id === account.id)
+  const others = !!row && !!full.data?.accounts.some((a) => a.id !== row.id && a.channelType === row.channelType && a.isActive)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [open, setOpen] = useState<'disconnect' | 'move' | 'share' | null>(null)
+  const [open, setOpen] = useState<'disconnect' | 'move' | 'share' | 'main' | null>(null)
   const [probe, setProbe] = useState<{ ok: boolean; words: string } | null>(null)
   const now = new Date()
   const changed = () => { setSignal((n) => n + 1); void read.reload(); onChanged() }
@@ -91,6 +92,15 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
     setBusy(null)
     setProbe(data ? { ok: !!data.sampleSearch?.ok && !!data.connection?.tokenOk, words: data.sampleSearch?.ok ? 'eBay finds categories' : data.recommendation ?? data.sampleSearch?.error ?? 'No good answer' } : { ok: false, words: error })
   }
+  const makeMain = async () => {
+    setBusy('main')
+    const { data, error } = await send<{ before: string | null }>('POST', `/accounts/${account.id}/primary`)
+    setBusy(null); setOpen(null)
+    if (!data) { onFailed(error); return }
+    changed()
+    const was = data.before
+    onDone(`${accountTitle(account)} is the main account now.`, was && was !== account.id ? async () => { const back = await send('POST', `/accounts/${was}/primary`); changed(); return back.error } : undefined)
+  }
   const waitFor = (id: string) => (busy === id ? 'One moment…' : held)
   const delay = late.data?.sources?.find((x) => x.source === account.channel && x.p50Ms !== null)
   const has = c.rights.filter((r) => r.has).length
@@ -109,7 +119,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       </section>
 
       <section className={s.card} aria-label="Account">
-        <header><h3>Account</h3><span className={s.acts}>{c.account.isMain ? <Tag tone="info">Main account</Tag> : !ads && <Button size="sm" heldReason={waitFor('main')} onClick={() => void press('main', `/accounts/${account.id}/primary`, `${accountTitle(account)} is the main account now.`)}><Star size={13} aria-hidden /> Make main</Button>}</span></header>
+        <header><h3>Account</h3><span className={s.acts}>{c.account.isMain ? <Tag tone="info">Main account</Tag> : !ads && <Button size="sm" heldReason={waitFor('main')} onClick={() => setOpen('main')}><Star size={13} aria-hidden /> Make main</Button>}</span></header>
         <div className={s.line}>
           <span className={s.lab}>Name here</span>
           {name !== null
@@ -167,8 +177,12 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
 
       <section className={`${s.card} ${s.end}`} aria-label="Disconnect">
         <span><b>Disconnect this account.</b> {ads || !c.account.listings ? 'It goes on at the channel, but Nexus does not read or change it.' : `${count(c.account.listings)} listings stay online but get no stock and prices. New orders do not come in.`} You see the full list first.</span>
-        <Button variant="danger-outline" heldReason={held} onClick={() => setOpen('disconnect')}><Unplug size={14} aria-hidden /> Disconnect</Button>
+        <Button variant="danger-outline" heldReason={held ?? (c.account.isMain && others ? `This is the main account of ${account.channelName}. Make another one the main account first` : null)} onClick={() => setOpen('disconnect')}><Unplug size={14} aria-hidden /> Disconnect</Button>
       </section>
+      <Modal open={open === 'main'} onClose={() => setOpen(null)} size="sm" busy={busy === 'main'} title={`Make ${accountTitle(account)} the main account?`}
+        footer={<><Button onClick={() => setOpen(null)}>Not now</Button><Button variant="primary" heldReason={waitFor('main')} onClick={() => void makeMain()}><Star size={13} aria-hidden /> Make main</Button></>}>
+        <p className={s.quiet}>New listings, photos and files that name no shop go to the main account of {account.channelName} from then on. Listings that stand already stay where they are.</p>
+      </Modal>
       <DisconnectWindow open={open === 'disconnect'} account={account} waiting={waiting} onClose={() => setOpen(null)} onDone={(words) => { onDone(words); changed() }} />
       {open === 'move' && row && activeProfile && <AssignAccountProfileDialog account={row} source={activeProfile} onClose={() => setOpen(null)} onSaved={changed} />}
       {open === 'share' && row && activeProfile && <ShareAccountDialog account={row} source={activeProfile} onClose={() => setOpen(null)} onSaved={changed} />}

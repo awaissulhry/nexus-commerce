@@ -30,9 +30,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { isAppleKeyboard } from '@/lib/apple-keyboard'
 import { Kbd } from '@/design-system/primitives/Kbd'
 import { Modal } from '@/design-system/components'
 import { PageShortcuts } from './PageShortcuts'
+import { paletteFound, type PaletteGroup } from './paletteSearch'
 import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
@@ -63,7 +65,7 @@ export interface Command {
   /** Comma-separated extra keywords for fuzzy matching, e.g. for
    *  "Refresh page" we want "reload" / "fetch" to also match. */
   keywords?: string
-  group: 'Recent' | 'On this page' | 'Navigation' | 'Catalog' | 'System' | 'Action' | 'Listings' | 'Shipments' | 'Pending orders' | 'Replenishment' | 'Marketing'
+  group: PaletteGroup
   /** Either href (navigate) or run (callback). One must be set. */
   href?: string
   run?: (router: AppRouter) => void
@@ -165,7 +167,7 @@ export const COMMANDS: Command[] = [
   { id: 'goto-stock-import', label: 'Go to Stock Import (CSV upload)', icon: Upload, href: '/fulfillment/stock/import', group: 'Navigation', keywords: 'import csv upload stock inventory carico file import csv' },
   { id: 'goto-shopify-locations', label: 'Go to Shopify Locations (multi-warehouse mapping)', icon: Boxes, href: '/fulfillment/stock/locations?view=shopify', group: 'Navigation', keywords: 'shopify location warehouse multi mapping discover sync sedi mappatura' },
   { id: 'goto-fba-pan-eu', label: 'Go to FBA Pan-EU (cross-marketplace distribution)', icon: Globe, href: '/fulfillment/stock/amazon-fba', group: 'Navigation', keywords: 'fba pan-eu pan eu distribution rebalance amazon IT DE FR ES NL trasferimento amazon paneu' },
-  { id: 'goto-replenishment', label: 'Go to Replenishment (forecast, recommendations, automation)', icon: RefreshCw, href: '/fulfillment/replenishment', group: 'Navigation', chord: 'g r r', keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione automation automazione' },
+  { id: 'goto-replenishment', label: 'Go to Replenishment (forecast, recommendations, automation)', icon: RefreshCw, href: '/fulfillment/replenishment', group: 'Navigation', chord: 'g e', keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione automation automazione' },
   { id: 'goto-replen-critical', label: 'Replenishment — Critical only', icon: AlertTriangle, href: '/fulfillment/replenishment?filter=CRITICAL', group: 'Replenishment', keywords: 'critical critico urgent emergenza stockout' },
   { id: 'goto-replen-needs-reorder', label: 'Replenishment — Awaiting review', icon: ClipboardList, href: '/fulfillment/replenishment?filter=NEEDS_REORDER', group: 'Replenishment', keywords: 'awaiting review revisione reorder riordino pending in attesa' },
   { id: 'goto-replen-automation', label: 'Replenishment — Automation rules', icon: Sparkles, href: '/fulfillment/replenishment/rules?tab=automation', group: 'Replenishment', keywords: 'automation regole rules templates auto-approve auto-PO emergency stockout overstock spike' },
@@ -253,23 +255,6 @@ export const COMMANDS: Command[] = [
     href: '/products/catalog-transfer?tab=sources',
     group: 'Action',
     keywords: 'import bulk spreadsheet',
-  },
-  {
-    id: 'action-refresh',
-    label: 'Refresh current page',
-    icon: RefreshCw,
-    run: () => {
-      // Soft refresh — emit the same invalidation signal pages
-      // already listen for, so polled lists re-fetch without a full
-      // navigation round-trip.
-      window.dispatchEvent(
-        new CustomEvent('nexus:invalidation', {
-          detail: { type: 'manual.refresh', meta: { source: 'cmd-k' } },
-        }),
-      )
-    },
-    group: 'Action',
-    keywords: 'reload fetch reload poll',
   },
   {
     id: 'action-show-shortcuts',
@@ -417,11 +402,14 @@ export default function CommandPalette() {
   // which already accepts q.search across channelOrderId / customer
   // name / email / SKU.
   const [remotePending, setRemotePending] = useState<PendingOrderHit[]>([])
+  // A product is found by its SKU, name or barcode, also when it stands on no channel.
+  const [remoteProducts, setRemoteProducts] = useState<Array<{ id: string; sku: string; name: string }>>([])
   useEffect(() => {
     if (!open) {
       setRemoteListings([])
       setRemoteShipments([])
       setRemotePending([])
+      setRemoteProducts([])
       return
     }
     const q = query.trim()
@@ -429,13 +417,14 @@ export default function CommandPalette() {
       setRemoteListings([])
       setRemoteShipments([])
       setRemotePending([])
+      setRemoteProducts([])
       return
     }
     const controller = new AbortController()
     const t = setTimeout(async () => {
       setRemoteLoading(true)
       try {
-        const [listingsRes, shipmentsRes, pendingRes] = await Promise.all([
+        const [listingsRes, shipmentsRes, pendingRes, productsRes] = await Promise.all([
           fetch(
             `${getBackendUrl()}/api/listings?search=${encodeURIComponent(q)}&pageSize=8&sortBy=updatedAt&sortDir=desc`,
             { cache: 'no-store', signal: controller.signal },
@@ -446,6 +435,10 @@ export default function CommandPalette() {
           ).catch(() => null),
           fetch(
             `${getBackendUrl()}/api/fulfillment/outbound/pending-orders?search=${encodeURIComponent(q)}&pageSize=8`,
+            { cache: 'no-store', signal: controller.signal },
+          ).catch(() => null),
+          fetch(
+            `${getBackendUrl()}/api/products/search?search=${encodeURIComponent(q)}&limit=8`,
             { cache: 'no-store', signal: controller.signal },
           ).catch(() => null),
         ])
@@ -469,10 +462,13 @@ export default function CommandPalette() {
         } else {
           setRemotePending([])
         }
+        const found = productsRes?.ok ? await productsRes.json() : null
+        setRemoteProducts(Array.isArray(found?.items) ? found.items : [])
       } catch {
         /* AbortError + network failures: silent — palette UX shouldn't crash. */
       } finally {
-        setRemoteLoading(false)
+        // A newer question is on its way: it says itself when it is done.
+        if (!controller.signal.aborted) setRemoteLoading(false)
       }
     }, 200)
     return () => {
@@ -730,53 +726,15 @@ export default function CommandPalette() {
   // the profile scope allows.
   const { status: authStatus } = useAuth()
   const { has } = useProfileScope()
-  const pool = useMemo(() => {
-    const all = [...activePageCommands, ...remotePendingCommands, ...remoteShipmentCommands, ...remoteListingCommands, ...COMMANDS]
-    return authStatus === 'anon' ? all : all.filter((c) => commandAllowed(c, has))
-  }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteListingCommands, authStatus, has])
+  const remoteProductCommands = useMemo<Command[]>(
+    () => remoteProducts.map((p) => ({ id: `product-${p.id}`, label: `${p.sku} — ${p.name}`, icon: Package, group: 'Products' as const, href: `/products/${p.id}/edit/studio` })),
+    [remoteProducts],
+  )
 
-  // U.11 — fuzzy-ish match: query has to appear in label OR keywords
-  // (not full Levenshtein, but enough that "reload" → "Refresh page"
-  // when the keyword is set). Matching is space-insensitive on the
-  // query side so "create product" still hits "Create new product".
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return pool
-    return pool.filter((c) => {
-      const haystack = `${c.label} ${c.keywords ?? ''}`.toLowerCase()
-      return haystack.includes(q)
-    })
-  }, [pool, query])
-
-  // Group filtered list, preserving the canonical group order.
-  // U.2 — Listings sits high so a SKU lookup query lands at the top
-  // of results when remote matches are available.
-  const GROUP_ORDER: Command['group'][] = [
-    'On this page',
-    // O.90: Pending orders sit above Shipments because a freshly-
-    // received order that hasn't been packed yet is the operator's
-    // most likely "where is X" lookup.
-    'Pending orders',
-    'Shipments',
-    'Listings',
-    'Recent',
-    'Action',
-    'Catalog',
-    'Navigation',
-    'System',
-  ]
-  const grouped: Record<string, Command[]> = {}
-  for (const cmd of filtered) {
-    ;(grouped[cmd.group] ??= []).push(cmd)
-  }
-
-  // Flat list (matches keyboard navigation order). Built in group
-  // order so ↓/↑ moves through what the user sees, not insertion
-  // order.
-  const flat: Command[] = []
-  for (const g of GROUP_ORDER) {
-    if (grouped[g]) flat.push(...grouped[g])
-  }
+  const { groups, flat } = useMemo(() => {
+    const allowed = (list: Command[]) => (authStatus === 'anon' ? list : list.filter((c) => commandAllowed(c, has)))
+    return paletteFound(allowed([...activePageCommands, ...COMMANDS]), allowed([...remotePendingCommands, ...remoteShipmentCommands, ...remoteProductCommands, ...remoteListingCommands]), query)
+  }, [activePageCommands, remotePendingCommands, remoteShipmentCommands, remoteProductCommands, remoteListingCommands, authStatus, has, query])
 
   const optionId = (cmd: Command) => `${listId}-opt-${cmd.id.replace(/[^\w-]/g, '_')}`
   const activeCmd = flat[activeIdx]
@@ -842,13 +800,13 @@ export default function CommandPalette() {
         >
           {flat.length === 0 ? (
             <div className={styles.empty}>
-              {remoteLoading ? 'Searching listings…' : 'No commands found'}
+              {remoteLoading ? 'Searching…' : 'Nothing found'}
             </div>
           ) : (
-            GROUP_ORDER.filter((g) => grouped[g]).map((group) => (
+            groups.map(({ group, lines }) => (
               <div key={group} className={styles.group} role="group" aria-labelledby={`${listId}-g-${group.replace(/\W/g, '_')}`}>
                 <div id={`${listId}-g-${group.replace(/\W/g, '_')}`} className={styles.groupLabel}>{group}</div>
-                {grouped[group]!.map((cmd) => {
+                {lines.map((cmd) => {
                   const flatIdx = flat.indexOf(cmd)
                   const isActive = flatIdx === activeIdx
                   const Icon = cmd.icon
@@ -903,8 +861,10 @@ export default function CommandPalette() {
 function ShortcutHelp({ onClose }: { onClose: () => void }) {
   // Esc, the focus trap and the focus return come from the DS Modal.
   const navChords = COMMANDS.filter((c) => c.chord)
+  // The window opens after a press, so the browser is there: it knows which computer this is.
+  const mod = isAppleKeyboard() ? '⌘' : 'Ctrl'
   const generalShortcuts: Array<{ keys: string; label: string }> = [
-    { keys: '⌘ K', label: 'Open command palette' },
+    { keys: `${mod} K`, label: 'Search, or go to a page' },
     { keys: '?', label: 'Show this help' },
     { keys: '/', label: 'Focus the page search' },
     { keys: 'Esc', label: 'Close any overlay' },
@@ -928,7 +888,7 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
 
         <section>
           <div className={styles.helpSectionLabel}>
-            Navigation (chord — press {'g'} then …)
+            Go to a page: press g, then the letter
           </div>
           <ul className={styles.helpList}>
             {navChords.map((cmd) => (
@@ -941,9 +901,9 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
         </section>
 
         <p className={styles.helpNote}>
-          Shortcuts are skipped while you&rsquo;re typing in a field. The
-          command palette also accepts ⌘ P / ⌘ L / ⌘ O / ⌘ , as direct
-          navigation (legacy).
+          These keys do nothing while you type in a field. The
+          keys {mod} P, {mod} L, {mod} O and {mod} , go straight to Products,
+          Listings, Orders and Settings.
         </p>
       </div>
     </Modal>

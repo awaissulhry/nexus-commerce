@@ -75,6 +75,11 @@ describe('words of the list', () => {
   it('an empty list says why', () => {
     expect(emptyWords('answer', false, { ...counts, all: 9 }).title).toBe('All answered')
     expect(emptyWords('answer', true, counts)).toMatchObject({ title: 'Nothing here', clear: true })
+    // Nothing was ever read: "all answered" would not be true.
+    expect(emptyWords('answer', false, { ...counts, all: 0 }, true)).toMatchObject({ title: 'No channel is read yet', connect: true })
+    expect(emptyWords('answer', false, { ...counts, all: 0 }).title).toBe('All answered')
+    expect(emptyWords('answer', false, { ...counts, all: 9 }, true).title).toBe('All answered')
+    expect(emptyWords('answer', false, null, true).title).toBe('All answered')
   })
   it('the foot counts the week, or the rows', () => {
     expect(footWords('answer', { answered: 41, middleMinutes: 130 }, 6, 6)).toBe('Answered this week: 41 · middle time 2 h 10 min')

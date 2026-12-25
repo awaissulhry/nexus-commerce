@@ -6,6 +6,7 @@
 import prisma from '../../db.js'
 import { currentProfileUser } from '../../lib/auth/current-user.js'
 import type { SettingsAuditKey } from '../../utils/settings-audit.js'
+import { forgetPlace } from '../numbers/period.js'
 import { restoreNotificationSettings } from './notification-revert.service.js'
 
 export const KNOWN_KEYS: ReadonlyArray<SettingsAuditKey> = [
@@ -55,6 +56,7 @@ export async function applySettingsRevert(
         where: { id: row.id },
         data: before,
       })
+      forgetPlace()
       const afterSnapshot: Record<string, unknown> = {}
       for (const k of Object.keys(before)) afterSnapshot[k] = updated[k] ?? null
       return { ok: true, before: beforeSnapshot, after: afterSnapshot }
@@ -88,21 +90,19 @@ export async function applySettingsRevert(
       return { ok: true, ...(await restoreNotificationSettings(user, before)) }
     }
     case 'company': {
-      const row = await prisma.brandSettings.findFirst()
-      if (!row) {
-        return { ok: false, code: 404, error: 'BrandSettings row not found' }
-      }
-      const beforeSnapshot: Record<string, unknown> = {}
-      for (const k of Object.keys(before))
-        beforeSnapshot[k] = (row as any)[k] ?? null
-      const updated = await prisma.brandSettings.update({
-        where: { id: row.id },
-        data: before,
-      })
-      const afterSnapshot: Record<string, unknown> = {}
-      for (const k of Object.keys(before))
-        afterSnapshot[k] = (updated as any)[k] ?? null
-      return { ok: true, before: beforeSnapshot, after: afterSnapshot }
+      // One save of the form writes two tables (`company.service.ts`): each field goes back where it stands.
+      const [account, brand] = await Promise.all([prisma.accountSettings.findFirst(), prisma.brandSettings.findFirst()])
+      if (!brand) return { ok: false, code: 404, error: 'BrandSettings row not found' }
+      const fields = Object.keys(before)
+      const part = (names: string[]) => Object.fromEntries(names.map((k) => [k, before[k]]))
+      const inBrand = fields.filter((k) => k in brand), inAccount = fields.filter((k) => !(k in brand) && !!account && k in account)
+      const [one, two] = await prisma.$transaction(async (tx) => [
+        inAccount.length ? await tx.accountSettings.update({ where: { id: account!.id }, data: part(inAccount) }) : account,
+        inBrand.length ? await tx.brandSettings.update({ where: { id: brand.id }, data: part(inBrand) }) : brand,
+      ] as const)
+      forgetPlace()
+      const pick = (row: object) => Object.fromEntries([...inAccount, ...inBrand].map((k) => [k, (row as Record<string, unknown>)[k] ?? null]))
+      return { ok: true, before: pick({ ...account, ...brand }), after: pick({ ...one, ...two }) }
     }
     // Meta step 33 review F7 — buyers' hashed data leaves Nexus while it is on: only a person with settings.security.manage
     // turns it on or off (Settings › Channels › Meta), never a revert of the history (settings.workspace.edit).
@@ -146,7 +146,7 @@ export async function applySettingsRevert(
 
 /** What the fields of a saved change hold now; null when Nexus cannot tell (then the page asks before it writes). */
 export async function settingsNow(key: SettingsAuditKey, fields: readonly string[]): Promise<Record<string, unknown> | null> {
-  const row = (key === 'account' ? await prisma.accountSettings.findFirst() : key === 'company' ? await prisma.brandSettings.findFirst() : key === 'profile' ? await currentProfileUser() : null) as Record<string, unknown> | null
+  const row = (key === 'account' ? await prisma.accountSettings.findFirst() : key === 'company' ? { ...await prisma.accountSettings.findFirst(), ...await prisma.brandSettings.findFirst() } : key === 'profile' ? await currentProfileUser() : null) as Record<string, unknown> | null
   return row ? Object.fromEntries(fields.map((f) => [f, row[f] ?? null])) : null
 }
 

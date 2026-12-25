@@ -13,6 +13,13 @@
   .crumbs a { position: relative; }
   .crumbs a::after { content: ''; position: absolute; inset: -15px -4px; }
 }
+/* The buttons of the band, and their one menu on a screen under 1560 px. */
+.bandButtons { display: flex; align-items: center; gap: var(--nds-space-8); }
+.bandMore { display: none; }
+@media (max-width: 1559px) {
+  .bandButtons { display: none; }
+  .bandMore { display: flex; }
+}
 .bandMeta { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); text-overflow: ellipsis; white-space: nowrap; }
 .selecting { background: var(--nds-primary-soft); }
 .skuWhole { flex: none; }

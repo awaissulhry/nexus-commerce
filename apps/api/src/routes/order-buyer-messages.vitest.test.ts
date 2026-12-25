@@ -115,7 +115,7 @@ describe('Outbound v2 — Contact buyer saves a draft', () => {
     const { status, body } = await call('POST', `/api/orders/${ids.amazon}/buyer-messages/draft`, { template: 'address-check' })
     expect(status, JSON.stringify(body)).toBe(200)
     expect(body).toMatchObject({ status: 'DRAFT', route: 'AMAZON' })
-    expect(body.body).toMatch(/Puoi rispondere a questo messaggio\?$/)
+    expect(body.body).toMatch(/Può rispondere a questo messaggio\?$/)
     expect(sends.amazon).not.toHaveBeenCalled()
   })
 

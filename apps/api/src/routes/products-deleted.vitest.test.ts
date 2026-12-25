@@ -228,6 +228,39 @@ describe('"Delete for good" on the recycle bin page', () => {
     expect([await isDeleted(main), await isDeleted(size)]).toEqual([true, false])
   })
 
+  it('🔴 a product whose stock still counts stays: pieces, cost layers, a recall; each with its reason and the way there', async () => {
+    can.delete = true
+    const names = ['T-SHELF', 'T-AMZ', 'T-LAYER', 'T-RECALL', 'T-EMPTY'] as const, ids = {} as Record<(typeof names)[number], string>
+    for (const sku of names) ids[sku] = await product(sku, { deletedAt: ago(1) })
+    const layer = (productId: string, unitsRemaining: number) => prisma.stockCostLayer.create({ data: { productId, unitCost: 4, unitsReceived: 9, unitsRemaining } as never })
+    try {
+      await scoped(async () => {
+        const place = (code: string, type: string) => prisma.stockLocation.upsert({ where: { workspace_code: { workspaceId: LEGACY_WORKSPACE_ID, code } }, create: { code, name: code, type } as never, update: {} })
+        const home = await place('T-WH-ONE', 'WAREHOUSE'), amazon = await place('T-AMAZON', 'AMAZON_FBA'), mirror = await place('T-SHOPIFY', 'SHOPIFY_LOCATION')
+        const level = (productId: string, locationId: string, quantity: number) => prisma.stockLevel.create({ data: { productId, locationId, quantity, reserved: 0, available: quantity } as never })
+        // The shelf is named, not its layers: they go together when the count goes to 0.
+        await level(ids['T-SHELF'], home.id, 7); await layer(ids['T-SHELF'], 7)
+        await level(ids['T-AMZ'], amazon.id, 40)
+        await level(ids['T-LAYER'], home.id, 0); await layer(ids['T-LAYER'], 1)
+        const lot = await prisma.lot.create({ data: { productId: ids['T-RECALL'], lotNumber: 'L-12', unitsReceived: 5, unitsRemaining: 0 } as never })
+        await prisma.lotRecall.create({ data: { lotId: lot.id, reason: 'zip', status: 'CLOSED' } as never })
+        // Nothing left anywhere: it goes. The number of a channel's own place is no shelf of ours.
+        await level(ids['T-EMPTY'], mirror.id, 3); await layer(ids['T-EMPTY'], 0)
+      })
+      const { body } = await call('POST', '/products/bulk-hard-delete', { productIds: Object.values(ids) })
+      expect(body).toMatchObject({ purged: 1, refused: 4 })
+      expect(Object.fromEntries(body.outcomes.filter((o: any) => o.outcome === 'refused').map((o: any) => [o.sku, [o.reasons[0], o.way?.href ?? null]]))).toEqual({
+        'T-SHELF': ['7 pieces are still on the shelf (T-WH-ONE). Restore it first, then set its count to 0.', null],
+        'T-AMZ': ['40 pieces are still at Amazon. They must be sold or taken back by Amazon first.', null],
+        'T-LAYER': ['1 piece is still in the cost layers: it belongs to your stock value. Somebody who may see costs puts that right in Stock › Valuation.', '/fulfillment/stock/valuation'],
+        'T-RECALL': ['The lot L-12 was called back. The recall and its orders are kept with the product, so it stays under Deleted.', '/fulfillment/stock/lots?view=recalls&status=all'],
+      })
+      const bin = (await call('POST', '/admin/recycle-bin/purge', { entity: 'product', ids: [ids['T-LAYER']] })).body
+      expect(bin).toMatchObject({ purged: 0, stays: [{ id: ids['T-LAYER'], way: { label: 'Open Valuation' } }] })
+      expect(await scoped(() => prisma.stockCostLayer.count({ where: { unitsRemaining: { gt: 0 } } }))).toBe(2)
+    } finally { await scoped(async () => { await prisma.lotRecall.deleteMany({}); await prisma.lot.deleteMany({}); await prisma.stockCostLayer.deleteMany({}); await prisma.stockLevel.deleteMany({}); await prisma.product.deleteMany({}) }) }
+  })
+
   it('🔴 a product that stands on a transfer between warehouses stays, with its reason; the others of the same press go; the same on both pages', async () => {
     can.delete = true
     const names = ['T-MOVED', 'T-DRAFT', 'T-FREE', 'T-FAM', 'T-FAM-S'] as const, ids = {} as Record<(typeof names)[number], string>

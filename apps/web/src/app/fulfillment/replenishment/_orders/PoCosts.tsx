@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react'
 import { ExternalLink, FileText, Mail, Save, Wand2 } from 'lucide-react'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { Banner, Card, Field, FileDropzone, FileRow, SummaryTable, useToast } from '@/design-system/components'
+import { Banner, Card, Field, FileDropzone, FileRow, SummaryTable, useActionConfirm, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Toggle } from '@/design-system/primitives'
 import { amountError, typedCents, typedRate } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
@@ -15,6 +15,7 @@ import { DayField } from '../_buying/DayField'
 import { pickFile } from '../_buying/pickFile'
 import { ORDERS_API, openFile, request, wordsOf } from '../_buying/api'
 import { amount, currencyName, HIDDEN, longDay, NOT_KNOWN, plural, shortDay } from '../_buying/buyingWords'
+import { freeQuestion } from '../_buying/questions'
 import type { Cents, OrderCosts, OrderWindow } from '../_buying/types'
 import s from '../_buying/buying.module.css'
 import { earlierWords } from './poWindowModel'
@@ -26,6 +27,7 @@ const symbol = (currency: string) => { try { return new Intl.NumberFormat('en-GB
 
 export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void }) {
   const { toast } = useToast()
+  const { ask: confirm, element: question } = useActionConfirm()
   const [fresh, setFresh] = useState<OrderCosts | null>(null)
   const costs = fresh ?? w.costs
   const extras = costs.extrasEuroCents
@@ -61,14 +63,16 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
     } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
   }
   // Goods from before Nexus could say "not sure": only this press gives them their cost.
-  const earlier = earlierWords(costs, typed.rate !== undefined && !!typedRate(typed.rate))
-  const setEarlier = async () => {
+  const setEarlier = async (which: 'NO_RATE' | 'NO_PRICE' | 'FREE', goods: OrderCosts['earlier'][number]) => {
+    if (which === 'FREE' && !(await confirm(freeQuestion(goods.pieces, goods.skus)))) return
     setBusy(true)
     try {
-      const rate = typed.rate === undefined ? null : typedRate(typed.rate)
-      const done = await request<{ costs: OrderCosts }>('PUT', `${ORDERS_API}/${w.id}/costs`, { earlier: true, ...(rate ? { perEuro: rate } : {}) })
-      setFresh(done.costs); setTyped(({ rate: _used, ...rest }) => rest)
-      toast(done.costs.earlier ? `${plural(done.costs.earlier.pieces, 'piece')} still have no sure cost: a rate or a price is missing.` : 'Done. Their cost is right now. The history of the delivery says from what to what.', done.costs.earlier ? 'warning' : 'success', { duration: 9000 })
+      const rate = which === 'NO_RATE' && typed.rate !== undefined ? typedRate(typed.rate) : null
+      const done = await request<{ costs: OrderCosts }>('PUT', `${ORDERS_API}/${w.id}/costs`, { earlier: which, ...(rate ? { perEuro: rate } : {}) })
+      const left = done.costs.earlier.find((e) => e.why === (which === 'NO_RATE' ? 'NO_RATE' : 'NO_PRICE'))
+      setFresh(done.costs)
+      if (rate) setTyped(({ rate: _used, ...rest }) => rest)
+      toast(left ? `${plural(left.pieces, 'piece')} still have no sure cost: a rate or a price is missing.` : which === 'FREE' ? 'Saved. They were free of charge, and count at €0.00.' : 'Done. Their cost is right now. The history of the delivery says from what to what.', left ? 'warning' : 'success', { duration: 9000 })
       onChanged()
     } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
   }
@@ -82,6 +86,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
   const more = costs.changes.reduce<{ cents: number; pieces: number } | null>((sum, c) => (sum && c.differenceCents != null ? { cents: sum.cents + c.differenceCents * c.pieces, pieces: sum.pieces + c.pieces } : null), { cents: 0, pieces: 0 })
   return (
     <div className={s.two}>
+      {question}
       <div className={s.col}>
         <div className={s.bar} role="group" aria-label="Arrivals">
           <h2>Arrivals</h2>
@@ -104,7 +109,15 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
       </div>
       <div className={s.col}>
         {costs.piecesNotSure > 0 && <Banner tone="warning" title={`The cost of ${plural(costs.piecesNotSure, 'piece')} is not sure`}>{costs.notSure.includes('NO_PRICE') ? 'They came in without a price. Open the delivery in Inbound and type the cost of the line' : `They came in without a rate for ${currencyName(w.currency)}. Type the rate of the day here`}: then Nexus sets their cost right. Until then they count at the old cost of the product.</Banner>}
-        {earlier && <Banner tone="warning" title={earlier.title} action={<Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : earlier.held)} onClick={() => void setEarlier()}><Wand2 size={13} aria-hidden /> Set their cost</Button>}>{earlier.why}</Banner>}
+        {costs.earlier.map((e) => {
+          const say = earlierWords(e, typed.rate !== undefined && !!typedRate(typed.rate))
+          return (
+            <Banner key={e.why} tone="warning" title={say.title} action={<span className={s.row}>
+              {e.why === 'NO_PRICE' && e.newCents === null && <Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : null)} onClick={() => void setEarlier('FREE', e)}>They were free</Button>}
+              <Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : say.held)} onClick={() => void setEarlier(e.why, e)}><Wand2 size={13} aria-hidden /> Set their cost</Button>
+            </span>}>{say.why}</Banner>
+          )
+        })}
         <Card header="Real cost of one piece" description={piece ? `Goods and all costs on top, for ${plural(costs.pieces, 'piece')}${costs.counted === 'received' ? ' that came' : costs.piecesHere ? `, ${costs.piecesHere} are here` : ''}` : undefined}>
           {piece === undefined ? <span className={s.muted}>{HIDDEN}: you need the right to see what we pay suppliers.</span> : piece === null ? <Banner tone="info" title="Not known yet">{why}</Banner> : <Waterfall label="Real cost of one piece" good="none" format={(x) => amount(Math.round(x), 'EUR')} steps={steps} />}
         </Card>

@@ -286,7 +286,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrier,
     carrierHint,
     tracking: p.trackingNumber || '—',
-    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? 'Enter it below' : 'Comes with the label',
+    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? (gone(p) ? 'It left without one: type it below' : 'Enter it below') : 'Comes with the label',
     cost,
     costHint,
     weight: weightWords(p),
@@ -324,6 +324,15 @@ export function rateCards(rates: readonly Rate[], chosen: number, own: { index: 
     return { key: rateKey(r), service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
       price: moneyWords(r.priceEur, r.currencyCode ?? 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, r.currencyCode ?? 'EUR')}` }
   })
+}
+
+/** The button of a parcel that gets no label from Nexus. */
+export const OWN_COURIER = 'I use my own courier'
+/** What was done with a typed number. After the parcel left it goes to the channel at once; before, with "Mark shipped". */
+export function trackingSaved(body: { upload?: { queued: boolean; reason?: string } } | null, number: string, channel: string, left: boolean): { tone: 'success' | 'warning'; title: string; desc: string } {
+  if (!left) return { tone: 'success', title: 'Tracking saved', desc: `${number}. Mark the parcel shipped to send it to ${channel}.` }
+  return body?.upload?.queued === false ? { tone: 'warning', title: `Saved, but ${channel} does not hear it`, desc: `${number}: ${body.upload.reason ?? 'no message was made'}.` }
+    : { tone: 'success', title: 'Tracking saved', desc: `${number}. ${channel} hears it in the next few minutes.` }
 }
 
 /** The PATCH /shipments/:id/service body for a picked rate (the parcel's carrier is the rate's source). */

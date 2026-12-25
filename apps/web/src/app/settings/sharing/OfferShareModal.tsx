@@ -62,7 +62,7 @@ export function OfferShareModal({ assortments, initialAssortmentId, onClose, onO
           searchPlaceholder="Search business profiles"
           options={businesses.map((profile) => ({ value: profile.id, label: profile.name, trailing: profile.isOwner ? 'You are an owner' : undefined }))} />
       </Field>
-      {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Retry</Button>}>{directory.error}</Banner>}
+      {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Try again</Button>}>{directory.error}</Banner>}
       {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business profile">
         You belong to no other business profile. Create one on the business profiles page, then share with it.
       </Banner>}

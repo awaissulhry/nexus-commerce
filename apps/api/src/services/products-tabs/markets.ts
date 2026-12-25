@@ -11,6 +11,7 @@ import { missingAt } from './missing.js'
 import { openRows, paperRows, papersFor, type PaperCell } from './papers-need.js'
 import { needOf } from './papers.js'
 import { placesOf, readSpots } from './places.js'
+import { readBlocks, readPhotoBlocks } from './publish-takes.js'
 import { ReadyError } from './ready.js'
 import { contentRows, unitStanding } from './texts-read.js'
 import { coloursOf, readUnits, sizeWord, type Unit, type UnitListing } from './units.js'
@@ -43,17 +44,21 @@ export async function marketsOf(id: string): Promise<MarketsView> {
     prisma.productPlaceNo.findMany({ where: { productId: unit.id } }), needOf(unit),
   ])
   const { product } = need, paper = papersFor(need.input)
+  const stops = await readBlocks([unit], spots), sold = new Set([...unit.listings, ...unit.sizes.flatMap((s) => s.listings)].filter((l) => l.live).map((l) => `${l.channel}:${l.market}`))
+  // The photos are asked only where nothing else is in the way and the product is not on sale yet.
+  const photoStops = new Map(await Promise.all(spots.filter((s) => !sold.has(s.key) && !stops(unit, s).length).map(async (s) => [s.key, (await readPhotoBlocks([unit], s)).get(unit.id) ?? []] as const)))
+  const blocks = (u: Unit, s: (typeof spots)[number]) => [...stops(u, s), ...(photoStops.get(s.key) ?? [])]
   const contexts = await Promise.all(spots.map((s) => (s.channel === 'SHOPIFY' ? null : productCategoryContext([root], s.channel, s.market, s.accountId).catch(() => null))))
   const all: UnitListing[] = [...unit.listings, ...unit.sizes.flatMap((s) => s.listings)].filter((l) => !l.aliasKey)
   const view = spots.map((spot, i): MarketRow => {
     const [place] = placesOf([spot]), now = unitStanding(unit, place, rows, spot.languages), here = all.filter((l) => l.channel === spot.channel && l.market === spot.market), live = here.filter((l) => l.live), no = never.find((n) => n.channel === spot.channel && n.marketplace === spot.market)
-    const category = spot.channel === 'SHOPIFY' ? 'store' : contexts[i]?.byRow.get(`${root}:`)?.channelCategoryId ?? null, miss = missingAt(unit, spot, rows, category), lacks = (what: string) => miss.find((m) => m.id === what)
+    const category = spot.channel === 'SHOPIFY' ? 'store' : contexts[i]?.byRow.get(`${root}:`)?.channelCategoryId ?? null, miss = missingAt(unit, spot, rows, category, blocks(unit, spot)), lacks = (what: string) => miss.find((m) => m.id === what)
     const base = { spot: spot.key, channel: spot.channel, market: spot.market, accountId: spot.accountId, name: ['SHOPIFY', 'ETSY'].includes(spot.channel) ? (spot.channel === 'ETSY' ? 'Handmade shop' : 'Own shop') : countryName(spot.market) }
     const money = (cents: number) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: spot.currency }).format(cents / 100)
     if (no && !live.length) return { ...base, state: { word: 'Not here', tone: 'neutral', sub: `${no.createdByName ? `${no.createdByName} said no` : 'you said no'}, ${dayMonth(no.createdAt)}` }, text: off('—'), photos: off('—'), price: off('—'), sizes: off('—'), asked: off('—'), papers: off('—'), customs: off('—'), act: { kind: 'here', label: 'List it here' } }
     const own = (['title', 'text'] as const).some((k) => now[k].own)
-    const text = lacks('text') ? bad('Missing', languageName(place.language)) : ok(own ? 'Own text' : 'Shared text', spot.languages.map(languageName).join(', '))
-    const photos = lacks('photo') ? bad(unit.photos ? 'Too small' : 'Missing', unit.photos ? `${unit.photoSide} pixels` : undefined) : ok(String(unit.photos))
+    const text = lacks('text') ? bad('Missing', languageName(place.language)) : lacks('review') ? warn('Not read yet', languageName(place.language)) : ok(own ? 'Own text' : 'Shared text', spot.languages.map(languageName).join(', '))
+    const photoStop = photoStops.get(spot.key)?.[0], photos = lacks('photo') ? (photoStop ? bad('Not right yet', photoStop.words) : bad(unit.photos ? 'Too small' : 'Missing', unit.photos ? `${unit.photoSide} pixels` : undefined)) : ok(String(unit.photos))
     const seen = here.flatMap((l) => l.priceCents ?? []).sort((a, b) => a - b), from = seen[0] ?? (spot.currency === masterCurrency() ? unit.priceCents : null)
     const price = from === null ? bad('Missing', `no price in ${spot.currency}`) : ok(money(from), seen.length > 1 && seen[seen.length - 1] !== seen[0] ? `to ${money(seen[seen.length - 1])}` : undefined)
     const colours = coloursOf(unit).length, label = (s: Unit['sizes'][number]) => [colours > 1 ? s.colour : null, sizeWord(s.size)].filter(Boolean).join(' '), onAmazon = spot.channel === 'AMAZON'
@@ -63,7 +68,7 @@ export async function marketsOf(id: string): Promise<MarketsView> {
     // The row that lacks most speaks for the product: on Amazon each size is asked on its own.
     const asks = index.filter((r) => r.channel === spot.channel && r.market === spot.market && (!r.accountId || r.accountId === spot.accountId) && r.standing !== 'leftOut' && r.requiredTotal > 0).sort((a, b) => (b.requiredTotal - b.requiredFilled) - (a.requiredTotal - a.requiredFilled) || b.requiredTotal - a.requiredTotal)[0]
     const empties = asks ? [...new Set((Array.isArray(asks.missing) ? (asks.missing as Array<{ label?: string; requiredEmpty?: boolean }>) : []).filter((m) => m.requiredEmpty && m.label).map((m) => m.label!))] : [], open = asks ? asks.requiredTotal - asks.requiredFilled : 0
-    const asked = !asks ? (lacks('category') ? warn('Not known', 'Choose the category first') : off(spot.channel === 'SHOPIFY' ? 'asks nothing' : 'not checked yet')) : !open ? ok(`${asks.requiredFilled} of ${asks.requiredTotal}`) : (live.length ? warn : live.length || here.length ? bad : warn)(`${asks.requiredFilled} of ${asks.requiredTotal}`, few(empties.length ? empties : ['look in the studio']))
+    const asked = lacks('check') ? off('Checking…') : lacks('rules') ? warn('Not known', `${lacks('rules')!.label} are not here yet`) : !open && lacks('asked') ? warn(lacks('asked')!.label, 'Look in the studio') : !asks ? (lacks('category') ? warn('Not known', 'Choose the category first') : off(spot.channel === 'SHOPIFY' ? 'asks nothing' : 'not checked yet')) : !open ? ok(`${asks.requiredFilled} of ${asks.requiredTotal}`) : (live.length ? warn : live.length || here.length ? bad : warn)(`${asks.requiredFilled} of ${asks.requiredTotal}`, few(empties.length ? empties : ['look in the studio']))
     const papers = paperCell(paper.cell, spot.market)
     const customs = EU.has(spot.market) ? off('not needed') : product.hsCode ? ok(product.hsCode) : bad('Missing', 'the parcel needs it')
     const needs = [text, photos, price, asked, customs].filter((c) => c.tone === 'bad' || c.tone === 'warn').length, error = here.some((l) => l.status === 'ERROR'), hidden = here.some((l) => l.status === 'SUPPRESSED'), ended = here.length > 0 && here.every((l) => l.status === 'ENDED'), paused = here.some((l) => l.status === 'INACTIVE')
@@ -73,7 +78,7 @@ export async function marketsOf(id: string): Promise<MarketsView> {
     if (error || hidden) return { ...base, state: { word: 'Cannot go out', tone: 'danger', sub: needs ? things(needs) : 'The channel refused it' }, ...rest, act: { kind: 'fix', label: needs ? `Fix ${needs}` : 'Look', primary: true } }
     if (ended || paused) return { ...base, state: { word: ended ? 'Ended' : 'Paused', tone: 'neutral', sub: ended ? 'a person can list it again' : 'nobody can buy it there' }, ...rest, act: { kind: 'open', label: 'Open' } }
     const lack = miss.filter((m) => m.id !== 'stock').length + (customs.tone === 'bad' ? 1 : 0)
-    return { ...base, state: lack ? { word: 'Not listed', tone: 'neutral', sub: things(lack) } : { word: 'Ready', tone: 'info', sub: 'not listed yet' }, ...rest, act: lack ? { kind: 'ready', label: 'Make ready' } : { kind: 'publish', label: 'Publish…', primary: true } }
+    return { ...base, state: lack ? { word: 'Not listed', tone: 'neutral', sub: lack === 1 && lacks('check') ? 'Nexus is still looking' : things(lack) } : { word: 'Ready', tone: 'info', sub: 'not listed yet' }, ...rest, act: lack ? { kind: 'ready', label: 'Make ready' } : { kind: 'publish', label: 'Publish…', primary: true } }
   })
   const count = (words: readonly string[]) => view.filter((r) => words.includes(r.state.word)).length
   return {

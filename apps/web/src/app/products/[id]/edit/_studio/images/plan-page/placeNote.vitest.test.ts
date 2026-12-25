@@ -19,6 +19,12 @@ describe('the line above the board', () => {
     expect(placeNote(at(EBAY, null, 'unknown', { readAt: null }), seen(EBAY, null, 'NEVER')).act).toMatchObject({ do: 'read', words: 'Read now' })
     expect(placeNote(at(EBAY, null, 'live'), seen(EBAY, '2026-12-24T08:52:00Z')).act).toBeNull()
   })
+  it('the Shared photos say which places have photos of their own: a change here does not reach them', () => {
+    const shared = placeLines(read, null as never, layouts)[0]
+    expect(placeNote(shared, null).text).toBe('Every place shows these photos. A place can have its own.')
+    expect(placeNote(shared, null, null, ['eBay IT', 'Shop']).text).toBe('eBay IT and Shop have photos of their own: a change here does not reach those rows.')
+    expect(placeNote(shared, null, null, ['eBay IT']).text).toBe('eBay IT has photos of its own: a change here does not reach those rows.')
+  })
   it('offers no read where Nexus cannot read: Etsy', () => {
     const line = at(EBAY, null, 'unknown', { readAt: null })
     expect(placeNote({ ...line, channel: 'ETSY', d: { ...line.d!, channel: 'ETSY' } }, null)).toMatchObject({ act: null, text: expect.stringContaining('does not read the photos of Etsy') })

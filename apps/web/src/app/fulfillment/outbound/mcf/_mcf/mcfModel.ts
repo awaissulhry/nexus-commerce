@@ -84,7 +84,7 @@ export interface McfAnswer { shipments: McfAnswerRow[]; counts?: McfCounts | nul
 
 /** Amazon's fulfilment-order states, in the board's words and tones. */
 const STATUS_WORDS: Record<string, { label: string; tone: Tone }> = tonedWords({
-  NEW: 'New', RECEIVED: 'Received', PLANNING: 'Planning', PROCESSING: 'Processing', COMPLETE: 'Complete',
+  SENDING: 'Asking Amazon', NEW: 'New', RECEIVED: 'Received', PLANNING: 'Planning', PROCESSING: 'Processing', COMPLETE: 'Complete',
   COMPLETE_PARTIALLED: 'Partly complete', CANCELLED: 'Cancelled', UNFULFILLABLE: 'Unfulfillable', INVALID: 'Invalid',
 })
 const TERMINAL = new Set(['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'])
@@ -111,6 +111,8 @@ export const STATUS_GROUPS: readonly StatusGroup[] = ['NEW', 'RECEIVED', 'PLANNI
 /** A status's group on the bar: Partly complete counts as Complete; Cancelled, Unfulfillable and Invalid as Stopped. */
 export function groupOf(status: string): StatusGroup | null {
   if (status === 'COMPLETE_PARTIALLED') return 'COMPLETE'
+  // Amazon was asked, and its yes is not here yet.
+  if (status === 'SENDING') return 'NEW'
   if (STOPPED.has(status)) return 'stopped'
   return (STATUS_GROUPS as readonly string[]).includes(status) ? status as StatusGroup : null
 }

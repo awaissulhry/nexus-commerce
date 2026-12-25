@@ -233,7 +233,8 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
         'reviewOverdueUndelivered',
       ]
       const validOps = ['gt', 'gte', 'lt', 'lte']
-      if (!validMetrics.includes(b.metric)) {
+      // A rule of the daily health checks (`platformHealth:orders`): the Undo of its deletion makes it again.
+      if (!validMetrics.includes(b.metric) && !(typeof b.metric === 'string' && /^platformHealth:[A-Za-z0-9_-]{1,60}$/.test(b.metric))) {
         return reply.code(400).send({
           error: `metric must be one of ${validMetrics.join(', ')}`,
         })
@@ -911,7 +912,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
             await runWithInboundClaim(claim, async (stored, signal) => {
               const handler = await inboundHandlerFor(stored.channel, stored.eventType)
               if (!handler) throw new ReplayUnsupported('The stored event has no replay handler.')
-              await handler(stored.payload, { connectionId: stored.connectionId, eventType: stored.eventType, channel: stored.channel, signal })
+              await handler(stored.payload, { connectionId: stored.connectionId, eventType: stored.eventType, channel: stored.channel, eventId: stored.id, signal })
             })
           } catch (handlerErr) {
             // The claim rescheduled it without spending an attempt (a sign-in hold): say so.

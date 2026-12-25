@@ -189,7 +189,7 @@ describe('shipping-queue — one tab with the reason', () => {
       const page = await inside(() => shipQueueTab({}, name))
       const out = await tab(name)
       expect(out.orders.map((o: Any) => o.id)).toEqual((page.items as Any[]).map((o) => o.id))
-      expect(out.tabs).toEqual({ ready: 2, waiting: 1, held: 1, snoozed: 1 })
+      expect(out.tabs).toEqual({ ready: 2, waiting: 1, unpaid: 0, held: 1, snoozed: 1 })
     }
     expect((await tab('waiting')).orders[0].waitsFor.lines).toMatchObject([{ sku: 'TEST-JACKET', need: 50, reason: 'SHORT' }])
     expect((await tab('held')).orders[0].hold).toMatchObject({ shipmentId: ids['s-held'], reason: 'Wait for a person in Nexus', warehouseCode: 'TEST-WH' })

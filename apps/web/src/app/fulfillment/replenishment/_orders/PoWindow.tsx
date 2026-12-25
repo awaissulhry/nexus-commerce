@@ -101,8 +101,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
   const cancelHeld = !mayWrite ? NO_CREATE : w.state === 'partly_received' ? 'Goods arrived already. Close the rest in Inbound.' : w.state === 'on_the_way' ? 'The goods are on the way. Speak with the supplier, then close the delivery in Inbound.' : null
   const linkHeld = w.group === 'to-send' && w.state !== 'not_sent' ? 'Approve it first: the link shows the order to the supplier' : w.group === 'cancelled' ? 'This order is cancelled' : w.state === 'received' ? 'All is here: the link of this order has ended' : !mayWrite ? NO_CREATE : w.totalCents === undefined ? LINK_HIDDEN : null
   const unread = unreadWords(now.rows)
-  // Who may only say yes cannot set another day: the title tells them, and the button stays theirs.
-  const sendHeld = nextStep === 'send' ? unread ?? noPriceWords(now.rows) ?? (editable ? dayIsOver(now.date) : null) : null
+  const sendHeld = nextStep === 'send' ? unread ?? noPriceWords(now.rows) ?? dayIsOver(now.date) : null
   const tellHeld = unread ?? noPriceWords(now.rows) ?? (now.date !== draftOf(w).date ? dayIsOver(now.date) : null)
   const canHear = mayWrite && w.group === 'with-supplier' && w.state !== 'declined' && w.answer.word !== 'yes'
   // Goods can come before their day: the door to Inbound is there as soon as the supplier has the order.

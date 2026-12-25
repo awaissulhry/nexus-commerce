@@ -1196,7 +1196,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     const missing = stats?.missing
     const chips: Array<Omit<NumberChip, 'pressed' | 'onPress' | 'id'> & { tile: NonNullable<KpiTileKey> }> = [
       { tile: 'active', label: 'Active', value: stats?.active ?? null, tone: 'success', hint: 'Catalog status Active. Nexus only: no channel changes with it' },
-      { tile: 'out-of-stock', label: 'Out of stock', value: stats?.outOfStock ?? null, tone: 'danger', hint: 'No free unit anywhere, all variations together' },
+      { tile: 'out-of-stock', label: 'Out of stock', value: stats?.outOfStock ?? null, tone: 'danger', hint: 'None of your own pieces is free, all variations together. A product that is only at Amazon counts its pieces there' },
       { tile: 'attention', label: 'No photos', value: missing?.photos ?? null, tone: 'warning', hint: 'Needs attention: the product itself has no photo' },
       // What a product lacks, by its name. In one family's page these belong to the main product, not to each variation.
       ...(!familyId && (missing?.description || activeTile === 'no-description') ? [{ tile: 'no-description' as const, label: 'No text', value: missing?.description ?? null, tone: 'warning' as const, hint: 'Needs attention: no description' }] : []),
@@ -1384,7 +1384,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
          option labelled with a count nobody measured is worse than one with none. A word of the link that is no value stands here too. */
       { group: 'product', key: 'variationMapping', label: VARIATION_MAPPING_TITLE, kind: 'multiselect', wide: true, value: variationMappingRequest, onChange: setVariationMappingFilter,
         options: VARIATION_MAPPING_VALUES.map((value) => ({ value, label: VARIATION_MAPPING_LABELS[value] })) },
-      { group: 'stock', key: 'stock', label: 'Stock', kind: 'multiselect', options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }], ...page('stock') },
+      { group: 'stock', key: 'stock', label: 'Stock', kind: 'multiselect', hint: 'Your own free pieces, as the coloured number says it. Low: up to the limit of the product. A product that is only at Amazon counts its pieces there.', options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }], ...page('stock') },
       { group: 'stock', key: 'stockUnits', label: 'Units', kind: 'range', ...unitsRange },
       { group: 'stock', key: 'price', label: 'Price', kind: 'range', unit: '€', ...priceRange },
     ]

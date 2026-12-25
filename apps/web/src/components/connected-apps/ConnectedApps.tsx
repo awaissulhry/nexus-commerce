@@ -47,7 +47,7 @@ export function ConnectedAppsView({ scope, state, onRetry, onAsk, onCancel, onCo
           </div>
         )}
         {state.load === 'failed' ? (
-          <Banner tone="danger" action={<Button onClick={onRetry}>Retry</Button>}>{state.loadError}</Banner>
+          <Banner tone="danger" action={<Button onClick={onRetry}>Try again</Button>}>{state.loadError}</Banner>
         ) : (
           <>
             {!state.enabled && state.grants.length > 0 && (

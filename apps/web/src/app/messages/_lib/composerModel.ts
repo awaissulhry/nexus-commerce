@@ -30,7 +30,7 @@ export function checkLine(box: Box, composer: ComposerState, proactive: boolean,
     const words = box.textEn.trim() && !composer.english ? `Now the ${composer.languageName} words, at the right.` : aiReady ? 'Write an answer, or press “Draft with Claude”.' : 'Write an answer, or type / for a saved one.'
     return { tone: 'empty', words, short: words, block: words }
   }
-  const issues: CheckIssue[] = checkMessage({ text: box.text, route: composer.route, language: composer.language === 'und' ? null : composer.language, proactive })
+  const issues: CheckIssue[] = checkMessage({ text: box.text, route: composer.route, language: composer.language === 'und' ? null : composer.language, proactive, keep: composer.keep })
   const block = blockOf(issues)
   if (block) return { tone: 'bad', words: block.words, short: block.words, block: block.words }
   const length = `${thousands(box.text.length)} of ${thousands(composer.max)}`
@@ -109,7 +109,7 @@ export function fillText(text: string, detail: Pick<ThreadDetail, 'thread' | 'pa
   const sizes = detail.panel.sizes
   const facts: Record<string, string | null> = {
     product: line?.name ?? sizes?.name ?? detail.thread.productName, colour: line?.colour ?? sizes?.colour ?? null, size: line?.size ?? null, 'new size': sizes?.cells.find((cell) => cell.wanted)?.size ?? null,
-    'size help': sizeHelp(sizes, language), 'order number': detail.panel.order?.number ?? null, tracking: detail.panel.order?.tracking?.number ?? null,
+    'size help': sizeHelp(sizes, language), 'order number': detail.panel.order?.buyerNumber ?? detail.panel.order?.number ?? null, tracking: detail.panel.order?.tracking?.number ?? null,
   }
   const name = firstName(detail.thread.buyer)
   // No name: "Buongiorno {first name}, il suo …" becomes "Buongiorno, il suo …"; at the start the comma goes too.

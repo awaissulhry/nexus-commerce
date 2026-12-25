@@ -141,7 +141,7 @@ describe('typed by a person', () => {
 
 describe('papers with a number from before', () => {
   it('🔴 stay as they were printed: nobody decided yet whether a name may change on them', async () => {
-    const { id } = await order('EBAY', '122.00', LINE, { ...CHANNELS[0][1], fiscalKind: 'B2C', partitaIva: null })
+    const { id } = await order('EBAY', '122.00', LINE, { ...CHANNELS[0][1], ...NOT_MARKED, fiscalKind: 'B2C' })
     await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 950, invoiceNumber: '00950/2026', issuedAt: new Date('2026-12-20T10:00:00Z') } }))
     const { html, lines } = await htmlOf(id)
     expect(buyerOn(html)).toEqual(['fast_rider_77', '10000 Testville (IT)', 'fast_rider_77@buyer.ebay.invalid'])

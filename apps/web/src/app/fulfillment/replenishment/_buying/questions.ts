@@ -10,3 +10,8 @@ export const deleteOrdersQuestion = (numbers: readonly string[]): ActionImpact =
 export const deleteSupplierQuestion = (name: string): ActionImpact => forGood(name.trim(), `Delete ${name.trim()}?`, 'Delete supplier', ['Their products, people, messages and follow-ups go too.', 'With orders a supplier cannot be deleted: set the state to Paused.'])
 /** Before a window with typed, unsaved numbers goes. */
 export const leaveQuestion = (what: string): ActionImpact => ({ level: 'confirm', title: 'Leave without saving?', confirmLabel: 'Leave, do not save', consequences: [what] })
+/** "They were free": the mark stays on lines of an order that is finished, and no page takes it back. */
+export const freeQuestion = (pieces: number, skus: readonly string[]): ActionImpact => ({
+  level: 'confirm', title: `${pieces === 1 ? 'Was this piece' : `Were these ${plural(pieces, 'piece')}`} free of charge?`, confirmLabel: 'Yes, free of charge',
+  consequences: [`${skus.slice(0, 4).join(', ')}${skus.length > 4 ? ` and ${skus.length - 4} more` : ''}: they keep a cost of €0.00.`, 'They leave the list "cost not sure". This cannot be taken back here.'],
+})

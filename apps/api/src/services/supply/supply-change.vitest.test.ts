@@ -79,7 +79,7 @@ beforeAll(async () => {
     ids.gloves = (await db.product.create({ data: { sku: 'TEST-SKU-S9-GLOVES', name: 'Test gloves', basePrice: '20.00' } })).id
   })
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: { id: string } }).authUser = { id: 'u-s9-person' }; withWorkspace(business, done) })
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'u-s9-person' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
   await app.ready()
 }, 180_000)

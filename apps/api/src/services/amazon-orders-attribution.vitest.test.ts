@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({
   findUnique: vi.fn(), upsert: vi.fn(), updateMany: vi.fn(),
   fetchOrders: vi.fn(), fetchOrderItems: vi.fn(), fetchOrderById: vi.fn(),
-  amazonAccount: vi.fn(), spClient: vi.fn(), warn: vi.fn(), events: [] as string[],
+  amazonAccount: vi.fn(), spClient: vi.fn(), warn: vi.fn(), events: [] as string[], told: vi.fn(),
 }))
 
 // The status decision and the upsert run in one locked transaction (stock model R1); the account
@@ -31,6 +31,7 @@ vi.mock('./marketplaces/amazon.service.js', () => ({
     fetchOrderById = m.fetchOrderById
   },
 }))
+vi.mock('./channel-word.js', () => ({ tellUnknownWord: m.told }))
 vi.mock('../lib/amazon-sp-client.js', () => ({ amazonAccount: m.amazonAccount, amazonSpClient: m.spClient }))
 vi.mock('./sales-aggregate.service.js', () => ({ recordOrderItem: vi.fn() }))
 vi.mock('./stock-level.service.js', () => ({ reserveOpenOrder: vi.fn(), consumeOpenOrder: vi.fn(), resolveLocationByCode: vi.fn() }))
@@ -147,5 +148,38 @@ describe('review #9 — every read for one order goes through the same account',
     await sync()
     expect(m.fetchOrderById).toHaveBeenCalledWith(RAW.AmazonOrderId, 'acct-A')
     expect(m.fetchOrderItems).toHaveBeenCalledWith(RAW.AmazonOrderId, 'acct-A')
+  })
+})
+
+describe('a state that Nexus does not know', () => {
+  const written = () => m.upsert.mock.calls[0][0]
+  const read = async (OrderStatus: string | undefined, existing: object | null, more: object = {}) => {
+    m.fetchOrders.mockResolvedValue([{ ...RAW, OrderStatus, ...more }])
+    m.findUnique.mockResolvedValue(existing)
+    m.upsert.mockResolvedValue({ id: 'order-1', channelConnectionId: 'acct-A' })
+    await sync()
+  }
+
+  it.each([['AFN'], ['MFN']])('🔴 %s: a shipped order stays shipped, its times too, and the word is told', async (FulfillmentChannel) => {
+    await read('Frozen', { id: 'order-1', status: 'SHIPPED', channelConnectionId: 'acct-A', shippedAt: new Date('2026-09-20T12:00:00Z') }, { FulfillmentChannel })
+    expect(written().update).toMatchObject({ status: 'SHIPPED', shippedAt: undefined, cancelledAt: undefined })
+    expect(m.told).toHaveBeenCalledWith({ channel: 'Amazon', about: 'the state of an order', word: 'Frozen', example: RAW.AmazonOrderId })
+  })
+  it('🔴 an order that is paid and waits does not become "not paid"', async () => {
+    await read('Frozen', { id: 'order-1', status: 'PROCESSING', channelConnectionId: 'acct-A' })
+    expect(written().update.status).toBe('PROCESSING')
+  })
+  it('a new order comes in as PENDING, and the word is told', async () => {
+    await read('Frozen', null)
+    expect(written().create.status).toBe('PENDING')
+    expect(m.told).toHaveBeenCalledTimes(1)
+  })
+  it('a known word is followed as before and nothing is told; no word at all changes no state', async () => {
+    await read('Unshipped', { id: 'order-1', status: 'PENDING', channelConnectionId: 'acct-A' })
+    expect(written().update.status).toBe('PROCESSING')
+    m.upsert.mockClear()
+    await read(undefined, { id: 'order-1', status: 'SHIPPED', channelConnectionId: 'acct-A' })
+    expect(written().update.status).toBe('SHIPPED')
+    expect(m.told).not.toHaveBeenCalled()
   })
 })

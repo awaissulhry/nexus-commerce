@@ -10,6 +10,7 @@
  * Every step is one conditional update, so two runners at once, or one that died in the middle, end the same.
  */
 import type { Prisma } from '@prisma/client'
+import type { RuleKind } from '@nexus/shared/messages'
 import { readSizeAnswer } from '@nexus/shared/size-answer'
 import prisma from '../../../db.js'
 import { threadChanged } from '../../message-events.service.js'
@@ -17,7 +18,8 @@ import { ASKED_KINDS, endOrderWait, waitOf, WAIT_SELECT } from '../../fulfillmen
 import { sizeOfVariant } from '../../reviews/review-fit.js'
 import { NOTICE } from '../thread-facts.js'
 import { recount } from '../thread-store.js'
-import { CANCEL_ASKED_WORDS, type NoReason } from './decide.js'
+import { CANCEL_ASKED_WORDS, overOf, type NoReason } from './decide.js'
+import { baseFacts, ORDER_FACTS_SELECT } from './facts.js'
 
 type Tx = Prisma.TransactionClient
 export const ENGINE = 'message-rules'
@@ -111,13 +113,15 @@ export async function settleRuns(now = new Date()): Promise<{ sent: number; refu
   // 3. The buyer answered: the log says what they wrote, by the word rules alone. A person decides what follows.
   const asked = await prisma.messageRuleRun.findMany({
     where: { state: 'SENT', answeredAt: null, thread: { lastInAt: { not: null } } }, take: 500,
-    select: { id: true, kind: true, orderItemId: true, threadId: true, updatedAt: true, messages: { where: { status: 'SENT' }, orderBy: { createdAt: 'desc' }, take: 1, select: { sentAt: true } }, order: { select: { items: { select: { id: true, productId: true, product: PRODUCT_SIZE } } } } },
+    select: { id: true, kind: true, orderItemId: true, threadId: true, messageId: true, updatedAt: true, messages: { where: { status: 'SENT' }, orderBy: { createdAt: 'desc' }, take: 1, select: { sentAt: true } }, order: { select: { items: { select: { id: true, productId: true, product: PRODUCT_SIZE } } } } },
   })
   for (const run of asked) {
-    const since = run.messages[0]?.sentAt ?? run.updatedAt
+    // Two orders in one question (same-buyer.ts): the message is the other run's, and "la L" may mean either order.
+    const several = !!run.messageId && (await prisma.messageRuleRun.count({ where: { messageId: run.messageId, state: { in: ['DRAFT', 'SENT'] } } })) > 1
+    const since = run.messages[0]?.sentAt ?? (several ? (await prisma.buyerMessage.findUnique({ where: { id: run.messageId! }, select: { sentAt: true } }))?.sentAt : null) ?? run.updatedAt
     const reply = await prisma.buyerMessage.findFirst({ where: { threadId: run.threadId, direction: 'IN', via: { not: NOTICE }, deletedAt: null, OR: [{ channelAt: { gte: since } }, { channelAt: null, createdAt: { gte: since } }] }, orderBy: { createdAt: 'asc' }, select: { body: true, language: true, channelAt: true, createdAt: true } })
     if (!reply) continue
-    const read = run.kind === 'SIZE_CHECK' ? await answerOf(run.order.items, run.orderItemId, reply) : null
+    const read = several ? { kind: 'UNCLEAR' as const, size: null } : run.kind === 'SIZE_CHECK' ? await answerOf(run.order.items, run.orderItemId, reply) : null
     const { count } = await prisma.messageRuleRun.updateMany({ where: { id: run.id, answeredAt: null }, data: { answeredAt: reply.channelAt ?? reply.createdAt, ...(read ? { answer: read.kind === 'QUESTION' ? 'UNCLEAR' : read.kind, answerSize: read.size ?? null } : {}) } })
     done.answered += count
   }
@@ -138,6 +142,12 @@ export async function settleRuns(now = new Date()): Promise<{ sent: number; refu
   // A cancel is asked: the buyer must not get a question about an order that may be gone. (Any kind, also one without a wait.)
   const gone = await prisma.messageRuleRun.findMany({ where: { state: { in: ['PLANNED', 'DRAFT'] }, order: { cancelOpen: { not: null } } }, take: 1000, select: { id: true } })
   for (const run of gone) await stopRun(run.id, { reason: 'CANCEL_OPEN', words: CANCEL_ASKED_WORDS, actor: ENGINE })
+  // A ready draft whose order went on without it: cancelled, left, a label, a return. (A planned one is asked again before it is written.)
+  const ready = await prisma.messageRuleRun.findMany({ where: { state: 'DRAFT', order: { cancelOpen: null } }, orderBy: { id: 'asc' }, take: 1000, select: { id: true, kind: true, order: { select: ORDER_FACTS_SELECT } } })
+  for (const run of ready) {
+    const over = overOf(run.kind as RuleKind, baseFacts(run.order, now))
+    if (over) await stopRun(run.id, { ...over, actor: ENGINE })
+  }
   for (const run of drafts) if (run.order.shipSnoozeRunId !== run.id || !waitOf(run.order, now)) await stopRun(run.id, { reason: 'PUT_ASIDE', words: RELEASED, actor: ENGINE })
   // 6. The safety net: a wait whose question is gone holds no parcel.
   const waiting = await prisma.order.findMany({ where: { shipSnoozeKind: { in: [...ASKED_KINDS] }, shipSnoozedUntil: { gt: now }, shipSnoozeRunId: { not: null } }, take: 1000, select: { id: true, shipSnoozeRunId: true } })

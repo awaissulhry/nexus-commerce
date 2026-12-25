@@ -9,9 +9,10 @@ import { renderInboundDiscrepancyPdf, type DiscrepancyPdfInput } from './inbound
 import { orderMail, type MailFacts } from './buying/order-words.js'
 
 afterEach(() => { vi.restoreAllMocks() })
+/** Taken once: a second paper in the same test would else find the stand-in of the first one here, and it would call itself. */
+const text = PDFDocument.prototype.text
 async function drawn(make: () => Promise<Buffer>): Promise<string> {
   const said: string[] = []
-  const text = PDFDocument.prototype.text
   vi.spyOn(PDFDocument.prototype, 'text').mockImplementation(function (this: PDFKit.PDFDocument, ...args: unknown[]) { said.push(String(args[0])); return (text as (...a: unknown[]) => PDFKit.PDFDocument).apply(this, args) } as never)
   expect((await make()).subarray(0, 5).toString()).toBe('%PDF-')
   return said.join('\n').replace(/\u00a0/g, ' ')

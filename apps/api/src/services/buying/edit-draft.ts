@@ -22,6 +22,7 @@ import { PO_SECRET_OMIT } from '../supply/po-secrets.js'
 import { BuyingError } from './buying-error.js'
 import { noteForSupplier } from './order-words.js'
 import { priceMissing } from './line-price.js'
+import { assertNewDay, isOver } from './wish-day.js'
 import { fillLines, makeOrder, announceOrder, totalOf, type MakeOrderLine } from './make-order.js'
 
 type Tx = Prisma.TransactionClient
@@ -85,6 +86,7 @@ export async function editHead(id: string, input: HeadInput) {
     const po = await claim(tx, id, input.version)
     if (input.supplierId !== undefined && input.supplierId !== po.supplierId) await reprice(tx, po, input.supplierId)
     const has = (key: keyof HeadInput) => input[key] !== undefined
+    if (has('expectedDeliveryDate')) assertNewDay(dayIn(input.expectedDeliveryDate), po.expectedDeliveryDate)
     const asks = has('warehouseId') || has('expectedDeliveryDate') || has('shipToAddress') || has('paymentTerms') || (has('supplierId') && input.supplierId !== po.supplierId)
     // The note stands behind a copied link too; an approver was asked for the goods and the money, not for a note.
     const seen = asks || (has('notes') && po.status !== 'REVIEW')
@@ -258,7 +260,8 @@ export async function mergeOrders(input: { ids: string[]; notes?: string | null;
       own.freeOfCharge &&= item.freeOfCharge
       for (const field of ['note', 'supplierSku', 'factoryName', 'factorySize', 'factorySpec'] as const) own[field] ||= item[field]
     }
-    const days = pos.flatMap((p) => (p.expectedDeliveryDate ? [p.expectedDeliveryDate.getTime()] : []))
+    // The first day of the drafts that is still ahead. All are over: the supplier's own time counts, as for a new order.
+    const days = pos.flatMap((p) => (p.expectedDeliveryDate && !isOver(p.expectedDeliveryDate) ? [p.expectedDeliveryDate.getTime()] : []))
     const { order } = await makeOrder({
       source: 'MERGE', supplierId, currencyCode, warehouseId: warehouseId ?? undefined, createdBy: input.actor, createKey: input.createKey, ...head,
       expectedDeliveryDate: input.expectedDeliveryDate ? dayIn(input.expectedDeliveryDate) : days.length ? new Date(Math.min(...days)) : undefined,

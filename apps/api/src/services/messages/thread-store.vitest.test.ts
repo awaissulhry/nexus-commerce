@@ -17,8 +17,9 @@ vi.mock('../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), t
 
 import { threadFacts, type FactMessage } from './thread-facts.js'
 import { buyerKeyOf, firstWords, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
+import { loadPanelOrder, orderPanel } from './order-panel.js'
 import { refuseSent } from './send-outcome.js'
-import { ensureThreadForOrder, eraseBuyer, purgeDue, resetClocks, upsertIncoming, type IncomingMessage } from './thread-store.js'
+import { ensureThreadForOrder, eraseBuyer, purgeDue, resetClocks, setState, undoState, upsertIncoming, type IncomingMessage } from './thread-store.js'
 
 const SECOND = 'test_store_second_business'
 const inside = <T>(work: () => Promise<T>, workspaceId = LEGACY_WORKSPACE_ID) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -151,6 +152,59 @@ describe('the channel refuses a message after it took it', () => {
   })
 })
 
+describe('the language of a chat', () => {
+  const say = async (id: string, over: Partial<IncomingMessage>) => { const { threadId, messageId } = await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: `mail:lang:${id}`, replyTo: `${id}@example.test`, ...over }); const chat = await thread(threadId); return [chat.language, chat.messages.find((m) => m.id === messageId)!.language] }
+  it('🔴 a short answer never changes it: "No, la L" in an Italian chat stays Italian, not Spanish', async () => {
+    await order({ channelOrderId: '405-0000000-0000021' })
+    const amazon = { channel: 'AMAZON', route: 'AMAZON_MAIL' as const, orderNumber: '405-0000000-0000021', replyTo: 'l@marketplace.example.test' }
+    expect(await say('it', { ...amazon, body: 'No, la L' })).toEqual(['it', 'it'])
+    // A whole sentence in English is English; the chat of Amazon.it stays Italian, as its market says.
+    expect(await say('it', { ...amazon, body: 'Hello, could you please send me the larger size instead?' })).toEqual(['it', 'en'])
+  })
+  it('without a market the words decide, but only a whole sentence', async () => {
+    expect(await say('shop', { body: 'Buongiorno, vorrei sapere se la giacca è disponibile nella taglia L, grazie.' })).toEqual(['it', 'it'])
+    expect(await say('shop', { body: 'No, mejor la L' })).toEqual(['it', 'it'])
+    expect(await say('shop', { body: 'OK' })).toEqual(['it', 'it'])
+    expect((await say('shop', { body: 'Guten Tag, ich möchte die Jacke bitte in der Größe L haben, vielen Dank.' }))[0]).toBe('de')
+  })
+})
+
+describe('this buyer', () => {
+  it('lists the chats of the same customer on every channel; never those of an Amazon buyer', async () => {
+    await inside(() => db().customer.create({ data: { id: 'two-ways', email: 'two-ways@example.test' } as never }))
+    const mine = { customerId: 'two-ways', fulfillmentMethod: null, customerEmail: 'two-ways@example.test' }
+    const shop = await order({ ...mine, channel: 'SHOPIFY', channelOrderId: 'w-1' })
+    const ebay = await order({ ...mine, channel: 'EBAY', channelOrderId: 'w-2', ebayMetadata: { buyer: { username: 'two_ways' } } })
+    const amazon = await order({ ...mine, channel: 'AMAZON', channelOrderId: '405-0000000-0000031' })
+    const chat = async (channel: string, orderNumber: string, body: string) => (await incoming({ channel, route: channel === 'EBAY' ? 'EBAY' : channel === 'AMAZON' ? 'AMAZON_MAIL' : 'EMAIL', threadKey: `mail:two:${orderNumber}`, orderNumber, body, replyTo: channel === 'EBAY' ? 'two_ways' : `${channel}@example.test` })).threadId
+    const ids = { shop: await chat('SHOPIFY', 'w-1', 'Quando parte?'), ebay: await chat('EBAY', 'w-2', 'Sono sempre io.'), amazon: await chat('AMAZON', '405-0000000-0000031', 'Buongiorno.') }
+    const chats = async (id: string, orderId: string) => inside(async () => (await orderPanel(await thread(id), await loadPanelOrder(orderId))).buyer.earlier.filter((e) => e.kind === 'CHAT').map((e) => [e.id, e.words]))
+    expect(await chats(ids.shop, shop)).toEqual([[ids.ebay, 'eBay: Sono sempre io.']])
+    expect(await chats(ids.ebay, ebay)).toEqual([[ids.shop, expect.stringContaining('Quando parte?')]])
+    expect(await chats(ids.amazon, amazon)).toEqual([])
+  })
+})
+
+describe('Undo of a change', () => {
+  it('🔴 puts back only what the press changed, and never closes a chat over a newer message', async () => {
+    const { threadId } = await incoming({ threadKey: 'mail:undo:1', body: 'Buongiorno, dove è il pacco?', at: new Date(Date.now() - 60_000) })
+    const change = (what: Parameters<typeof setState>[1]) => inside(() => setState([threadId], what, 'anna'))
+    const undo = (items: { id: string; fields: Record<string, unknown> }[]) => inside(() => undoState(JSON.parse(JSON.stringify(items))))
+    const closed = await change({ change: 'done' })
+    const topic = await change({ change: 'topic', topic: 'PROBLEM' })
+    expect(Object.keys(topic.undo!.items[0].fields).sort()).toEqual(['lastInAt', 'topic', 'topicBy'])
+    // The buyer writes in these 10 seconds: Undo of the topic, then of "Done". The chat stays on top, unread.
+    await incoming({ threadKey: 'mail:undo:1', body: 'La cerniera è rotta.' })
+    await undo(topic.undo!.items)
+    await undo(closed.undo!.items)
+    expect(await thread(threadId)).toMatchObject({ state: 'TO_ANSWER', topic: 'DELIVERY', topicBy: 'RULE', unread: 1, doneAt: null, answerBy: expect.any(Date) })
+    // Nobody wrote since: everything of the press goes back.
+    const again = await change({ change: 'done' })
+    await undo(again.undo!.items)
+    expect(await thread(threadId)).toMatchObject({ state: 'TO_ANSWER', unread: 1, doneAt: null, doneBy: null, doneAs: null })
+  })
+})
+
 describe('the settings decide who answers and until when', () => {
   it('the line of the topic, else "All other chats"; a chat keeps its person, but "Buongiorno" waits for its topic', async () => {
     await inside(() => db().messageSettings.create({ data: { owners: [{ topic: 'INVOICE', userId: 'sara' }, { topic: 'ALL', userId: 'you' }] } }))
@@ -185,31 +239,64 @@ describe('the settings decide who answers and until when', () => {
 })
 
 describe('how long the person stays', () => {
-  it('Amazon: 30 days after the delivery the person is gone, the words stay; a new mail brings them back for 30 days', async () => {
+  const MASKED = 'p@marketplace.example.test'
+  it('Amazon: 30 days after the delivery the person is gone, the words stay; the masked address stays until 30 days after the last mail of the buyer', async () => {
     const orderId = await order({ channelOrderId: '405-0000000-0000009', status: 'DELIVERED', deliveredAt: new Date(Date.now() - 31 * DAY) })
-    const chat = { threadKey: threadKeys.mail('src', 'p@marketplace.example.test', '405-0000000-0000009'), orderNumber: '405-0000000-0000009', replyTo: 'p@marketplace.example.test' }
-    const { threadId } = await incoming({ ...chat, at: new Date(Date.now() - 40 * DAY), body: 'Sono Marta Prova, tel. 333 123 4567. Il pacco è arrivato rotto.', subject: 'Marta', files: [{ name: 'foto.jpg', sourceRef: 'ref-1' }] })
+    const chat = { threadKey: threadKeys.mail('src', MASKED, '405-0000000-0000009'), orderNumber: '405-0000000-0000009', replyTo: MASKED }
+    const first = new Date(Date.now() - 20 * DAY)
+    const { threadId } = await incoming({ ...chat, at: first, body: 'Sono Marta Prova, tel. 333 123 4567. Il pacco è arrivato rotto.', subject: 'Marta', files: [{ name: 'foto.jpg', sourceRef: 'ref-1' }] })
     expect((await thread(threadId)).orderId).toBe(orderId)
     expect((await inside(() => purgeDue())).purged).toBeGreaterThanOrEqual(1)
     const clean = await thread(threadId)
-    expect(clean).toMatchObject({ buyerName: null, replyTo: null, subject: null, purgeAt: null, purgedAt: expect.any(Date), lastWords: 'Sono [name], tel. [phone]. Il pacco è arrivato rotto.' })
+    expect(clean).toMatchObject({ buyerName: null, subject: null, purgedAt: expect.any(Date), lastWords: 'Sono [name], tel. [phone]. Il pacco è arrivato rotto.' })
     expect(clean.messages[0]).toMatchObject({ authorName: null, files: [], body: 'Sono [name], tel. [phone]. Il pacco è arrivato rotto.' })
+    expect([clean.replyTo, clean.purgeAt]).toEqual([MASKED, new Date(first.getTime() + 30 * DAY)])
     expect((await inside(() => purgeDue())).purged).toBe(0)
-    await incoming({ ...chat, body: 'Avete novità?' })
-    const back = await thread(threadId)
-    expect(back).toMatchObject({ purgedAt: null, buyerName: 'Marta Prova', replyTo: 'p@marketplace.example.test' })
-    expect(back.purgeAt!.getTime()).toBeGreaterThan(Date.now() - DAY)
+    // 30 days after the buyer's last message the address goes too, and nothing is left to do.
+    expect((await inside(() => purgeDue(new Date(first.getTime() + 30 * DAY + 1)))).purged).toBeGreaterThanOrEqual(1)
+    expect(await thread(threadId)).toMatchObject({ buyerName: null, replyTo: null, purgeAt: null })
+    expect((await inside(() => purgeDue(new Date(first.getTime() + 31 * DAY)))).purged).toBe(0)
   })
 
-  it('the date: delivery + 30, else shipped + 40, not shipped = not yet, no order = last message + 30, the others by the setting', () => {
+  it('🔴 the buyer writes 40 days after the delivery: the next night takes the name, the mail can still be answered', async () => {
+    await order({ channelOrderId: '405-0000000-0000010', status: 'DELIVERED', deliveredAt: new Date(Date.now() - 40 * DAY) })
+    const { threadId } = await incoming({ threadKey: threadKeys.mail('src', MASKED, '405-0000000-0000010'), orderNumber: '405-0000000-0000010', replyTo: MASKED, body: 'Sono Marta Prova. Si è aperta una cucitura.' })
+    await inside(() => purgeDue())
+    const chat = await thread(threadId)
+    expect(chat).toMatchObject({ buyerName: null, replyTo: MASKED, state: 'TO_ANSWER', lastWords: 'Sono [name]. Si è aperta una cucitura.' })
+    expect(JSON.stringify(chat)).not.toContain('Marta')
+    // The buyer writes again: the same once more, with a new month for the address.
+    await incoming({ threadKey: threadKeys.mail('src', MASKED, '405-0000000-0000010'), orderNumber: '405-0000000-0000010', replyTo: MASKED, body: 'Avete novità?' })
+    await inside(() => purgeDue())
+    expect(await thread(threadId)).toMatchObject({ buyerName: null, replyTo: MASKED, purgedAt: expect.any(Date) })
+  })
+
+  it('🔴 an Amazon order that was cancelled before it left is cleaned too, 30 days after the cancel', async () => {
+    const day = (n: number) => new Date(Date.now() - n * DAY)
+    await order({ channelOrderId: '405-0000000-0000011', status: 'CANCELLED', cancelledAt: day(190) })
+    const { threadId } = await incoming({ threadKey: threadKeys.mail('src', MASKED, '405-0000000-0000011'), orderNumber: '405-0000000-0000011', replyTo: MASKED, at: day(200), body: 'Sono Marta Prova, annullate per favore.' })
+    await inside(() => purgeDue())
+    expect(await thread(threadId)).toMatchObject({ buyerName: null, replyTo: null, purgeAt: null, purgedAt: expect.any(Date) })
+  })
+
+  it('the date: delivery + 30, else shipped + 40, a cancel + 30, not shipped = not yet, no order = last message + 30, the others by the setting', () => {
     const lastAt = new Date('2027-01-10T00:00:00Z')
-    const base = { channel: 'AMAZON', lastAt, lastInAt: lastAt, purgedAt: null, keepMonths: 24 }
+    const base = { channel: 'AMAZON', lastAt, lastInAt: lastAt, purgedAt: null, replyTo: MASKED, keepMonths: 24 }
+    const on = (date: string) => new Date(`${date}T00:00:00Z`)
+    const of = (over: Partial<NonNullable<Parameters<typeof purgeTimeOf>[0]['order']>>) => ({ status: 'PROCESSING', deliveredAt: null, shippedAt: null, cancelledAt: null, ...over })
     const day = (input: Parameters<typeof purgeTimeOf>[0]) => purgeTimeOf(input)?.toISOString().slice(0, 10) ?? null
-    expect(day({ ...base, order: { deliveredAt: new Date('2027-01-01T00:00:00Z'), shippedAt: new Date('2026-12-28T00:00:00Z') } })).toBe('2027-01-31')
-    expect(day({ ...base, order: { deliveredAt: null, shippedAt: new Date('2027-01-01T00:00:00Z') } })).toBe('2027-02-10')
-    expect(day({ ...base, order: { deliveredAt: null, shippedAt: null } })).toBeNull()
+    expect(day({ ...base, order: of({ deliveredAt: on('2027-01-01'), shippedAt: on('2026-12-28') }) })).toBe('2027-01-31')
+    expect(day({ ...base, order: of({ shippedAt: on('2027-01-01') }) })).toBe('2027-02-10')
+    expect(day({ ...base, order: of({}) })).toBeNull()
     expect(day({ ...base, order: null })).toBe('2027-02-09')
-    expect(day({ ...base, purgedAt: new Date('2027-01-05T00:00:00Z'), order: { deliveredAt: new Date('2026-12-01T00:00:00Z'), shippedAt: null } })).toBe('2027-02-09')
+    expect(day({ ...base, order: of({ status: 'CANCELLED', cancelledAt: on('2026-12-20') }) })).toBe('2027-01-19')
+    expect(day({ ...base, order: of({ status: 'CANCELLED' }) })).toBe('2027-02-09')
+    expect(day({ ...base, order: of({ status: 'SHIPPED' }) })).toBe('2027-02-19')
+    // The name goes on its day whatever the buyer wrote since; a clean chat has only its masked address left, or nothing.
+    expect(day({ ...base, purgedAt: on('2027-01-05'), order: of({ deliveredAt: on('2026-12-01') }) })).toBe('2026-12-31')
+    expect(day({ ...base, purgedAt: on('2027-01-11'), order: of({ deliveredAt: on('2026-12-01') }) })).toBe('2027-02-09')
+    expect(day({ ...base, purgedAt: on('2027-01-11'), replyTo: null, order: of({ deliveredAt: on('2026-12-01') }) })).toBeNull()
+    expect(day({ ...base, purgedAt: on('2027-01-11'), replyTo: 'a.person@example.test', order: null })).toBeNull()
     expect(day({ ...base, channel: 'EBAY', order: null })).toBe('2029-01-10')
   })
 

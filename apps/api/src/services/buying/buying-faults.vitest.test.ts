@@ -51,7 +51,7 @@ beforeAll(async () => {
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'USD', rate: 1.25, asOf: new Date('2026-12-01'), source: 'manual' } as never })
   })
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: { id: string } }).authUser = { id: 'u-test' }; withWorkspace(BUSINESS, done) })
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'u-test' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(BUSINESS, done) })
   await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
   await app.ready()
 }, 180_000)

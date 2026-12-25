@@ -82,6 +82,9 @@ export const THREAD_VIEW_WORDS: Record<ThreadView, string> = {
 export const THREAD_SORTS = ['urgent', 'newest', 'oldest'] as const
 export type ThreadSort = (typeof THREAD_SORTS)[number]
 
+/** The buyer of a chat whose name was cleaned by the 30-day rule. */
+export const NAME_DELETED = 'Buyer (name deleted)'
+
 /** Why a press is refused: `{ error: words, code }`. */
 export const REFUSAL_WORDS = {
   BAD_INPUT: 'Something in this request is not right.',
@@ -122,7 +125,7 @@ export interface ThreadRow {
   market: string | null
   kind: ThreadKind
   state: ThreadState
-  /** The buyer as the page may show them; "Buyer" when Nexus does not know a name. */
+  /** The buyer as the page may show them; "Buyer" when Nexus does not know a name, `NAME_DELETED` when it was cleaned. */
   buyer: string
   /** The newest words, at most 160 signs, and the same in English when they are not. */
   words: string
@@ -207,7 +210,9 @@ export interface MessageView {
   isDraft: boolean
 }
 
-export interface ComposerDraft { messageId: string; text: string; textEn: string | null; language: string; by: 'PERSON' | 'RULE' | 'CLAUDE'; updatedAt: string; files?: MessageFileView[] }
+export interface ComposerDraft { messageId: string; text: string; textEn: string | null; language: string; by: 'PERSON' | 'RULE' | 'CLAUDE'; updatedAt: string; files?: MessageFileView[]
+  /** The step of the size card a person had picked for these words, and what an undone message would have done. */
+  step?: SizeStepId | null; action?: MessageAction | null }
 
 export interface ComposerState {
   route: MessageRoute
@@ -235,6 +240,8 @@ export interface ComposerState {
   seenMessageId: string | null
   /** Why "Draft with Claude" and the translation are grey, in one sentence; null = they work. */
   ai?: { draft: string | null; translate: string | null }
+  /** The order's own numbers (order, parcel, item): the check of the text never takes them for a phone number. */
+  keep?: string[]
 }
 
 export interface OrderCandidate { orderId: string; number: string; at: string | null; words: string }
@@ -254,6 +261,8 @@ export interface ActionState { held: string | null }
 export interface OrderView {
   id: string
   number: string
+  /** The number the buyer knows ("#1499"), when the channel's own one is another. */
+  buyerNumber?: string
   channel: string
   marketplace: string | null
   status: string

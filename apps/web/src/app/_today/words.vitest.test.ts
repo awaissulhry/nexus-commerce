@@ -29,6 +29,12 @@ describe('the next seven days', () => {
     expect(lines.map((l) => [l.when, l.words])).toEqual([['Late', '3 deliveries are late'], ['Today', 'Title a, and 1 more'], ['Tue 12 Jan', 'Title c']])
     expect(more).toBe(0)
   })
+  it('🔴 a reminder of yesterday that nobody did stands on top, as red as in the Calendar; one of today does not stand twice', () => {
+    const need = (id: string, when: string, tone: 'danger' | 'warning') => ({ id, when, what: 'Since Wednesday 6 January', button: { label: 'Open' }, tone })
+    const { lines } = nextDays({ today: '2027-01-07', failed: [], needs: [need('reminder-own:1', 'Call the tax office', 'danger'), need('reminder-own:2', 'Order boxes', 'warning')],
+      entries: [entry('own:1', '2027-01-06', { kind: 'reminder', tone: 'late' }), entry('own:2', '2027-01-07', { kind: 'reminder' })] })
+    expect(lines.map((l) => [l.when, l.words, l.late])).toEqual([['Late', 'Call the tax office', true], ['Today', 'Title own:2', false]])
+  })
   it('a full week says how many more', () => {
     const { lines, more } = nextDays({ today: '2027-01-07', failed: [], needs: [], entries: Array.from({ length: 9 }, (_, i) => entry(`e${i}`, '2027-01-08', { kind: `k${i}` })) })
     expect([lines.length, more]).toEqual([DAYS_SHOWN, 9 - DAYS_SHOWN])

@@ -10,6 +10,7 @@
 // one Apply writes them all in one transaction. The rule is the shared one (`@nexus/shared/stock-cases`):
 // a lower on-hand previews the case it opens (the smallest first); counts the units cannot hold are refused.
 import { typedCount } from '@/lib/typed-count'
+import { LOW_STOCK_WITHOUT_LIMIT } from '@nexus/shared/products-grid'
 import { CASE_COPY, caseCountProblem, countsFor, isCaseSize, sealedCases, sealedUnits, withCounts, type CaseCount } from '@nexus/shared/stock-cases'
 
 /** Location types whose stock we never let the operator edit from the grid. */
@@ -27,22 +28,8 @@ export const REASON_OPTIONS = [
 
 export const DEFAULT_REASON = 'MANUAL_ADJUSTMENT'
 
-/** The products grid's own threshold when a row does not carry one. */
-export const DEFAULT_LOW_STOCK_THRESHOLD = 5
-
-/** Low-stock → status color token; mirrors the grid cell coloring. */
-export function getStockColor(qty: number, threshold: number): string {
-  if (qty === 0) return 'var(--nds-danger)'
-  if (qty <= threshold) return 'var(--nds-warning)'
-  return 'var(--nds-success)'
-}
-
-/** Low-stock as a WORD, for a class name rather than a colour. */
-export function stockLevelOf(qty: number, threshold: number): 'out' | 'low' | 'ok' {
-  if (qty === 0) return 'out'
-  if (qty <= threshold) return 'low'
-  return 'ok'
-}
+/** Out, low or enough: the one rule of the grid, its Stock filter and its chip (the server asks the same functions). */
+export { stockLevelOf } from '@nexus/shared/products-grid'
 
 export type SyncStatus = 'SYNCED' | 'PENDING' | 'FAILED'
 
@@ -152,7 +139,7 @@ export function buildMatrixModel(locations: RawLocation[], children: RawFamilyCh
   const rows = children.map((c) => {
     const cells: MatrixRow['cells'] = {}
     for (const sl of c.stockLevels) cells[sl.locationId] = levelCell(sl)
-    return { productId: c.id, sku: c.sku, name: c.name, thumbnailUrl: c.thumbnailUrl, lowStockThreshold: c.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD, caseSizes: asCaseSizes(c.caseSizes), cells }
+    return { productId: c.id, sku: c.sku, name: c.name, thumbnailUrl: c.thumbnailUrl, lowStockThreshold: c.lowStockThreshold ?? LOW_STOCK_WITHOUT_LIMIT, caseSizes: asCaseSizes(c.caseSizes), cells }
   })
   return { columns, rows }
 }
@@ -171,7 +158,7 @@ export function buildSingleModel(
   for (const lv of levels) cells[lv.location.id] = levelCell(lv)
   return {
     columns,
-    rows: [{ productId: product.id, sku: product.sku, name: product.name, thumbnailUrl: product.thumbnailUrl, lowStockThreshold: product.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD, caseSizes: asCaseSizes(product.caseSizes), cells }],
+    rows: [{ productId: product.id, sku: product.sku, name: product.name, thumbnailUrl: product.thumbnailUrl, lowStockThreshold: product.lowStockThreshold ?? LOW_STOCK_WITHOUT_LIMIT, caseSizes: asCaseSizes(product.caseSizes), cells }],
   }
 }
 

@@ -10,6 +10,7 @@ import { WENT_CHIP } from '@nexus/shared/order-needs'
 import type { OrderRow } from '@nexus/shared/orders'
 import type { TodayExample, TodayLayout, TodayLine, TodayLineId, TodayPart, TodayView } from '@nexus/shared/today'
 import { TODAY_LINES, TODAY_PARTS } from '@nexus/shared/today'
+import { FEATURES, PAGES } from '@nexus/shared/permissions'
 import type { Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
@@ -17,6 +18,7 @@ import { WorkspaceCache } from '../../lib/workspace-cache.js'
 import { workspaceIdForQuery, workspaceKey } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { allOrders as purchaseOrders } from '../buying/order-list.js'
+import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
 import { trackingUploadCounts } from '../fulfillment/tracking-upload-read.service.js'
 import { SIGN_IN_ENDED } from '../messages/source-health.js'
 import { listThreads } from '../messages/thread-read.js'
@@ -35,11 +37,16 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 
 type Found = Pick<TodayLine, 'count' | 'tone' | 'words'> & { tag?: string | null; examples?: TodayExample[]; button?: TodayLine['button'] }
 
-const NAMES: Record<TodayLineId, { label: string; good: string; right: string }> = {
-  ship: { label: 'Orders to ship today', good: 'orders to ship', right: 'outbound.view' }, waits: { label: 'Orders that wait for you', good: 'waiting orders', right: 'orders.view' }, messages: { label: 'Messages to answer', good: 'messages', right: 'messages.view' },
-  signins: { label: 'Sign-ins that ended', good: 'sign-ins', right: 'pages.settings.integrations' }, channels: { label: 'Channel problems', good: 'channels', right: 'listings.view' }, returns: { label: 'Returns and refunds', good: 'returns and refunds', right: 'returns.view' },
-  prices: { label: 'Prices below the floor', good: 'prices', right: 'pricing.view' }, buy: { label: 'Buy now', good: 'stock to buy', right: 'replenishment.view' }, suppliers: { label: 'Orders to suppliers', good: 'orders to suppliers', right: 'po.view' }, approvals: { label: 'Approvals', good: 'approvals', right: 'pages.dashboard' },
-  reviews: { label: 'Reviews to answer', good: 'reviews', right: 'reviews.view' }, tracking: { label: 'Tracking numbers that were not sent', good: 'tracking numbers', right: 'outbound.view' },
+/**
+ * `right`: what the read of that area asks. `page`: the page its button opens (web: lib/auth/nav-permissions.ts); work that a person
+ * cannot reach is no work for them. Names from the registry only: a right that does not exist closed two lines for everybody but
+ * the owner (25 December 2026).
+ */
+const NAMES: Record<TodayLineId, { label: string; good: string; right: string; page: string | null }> = {
+  ship: { label: 'Orders to ship today', good: 'orders to ship', right: FEATURES.outboundManage, page: PAGES.fulfillment }, waits: { label: 'Orders that wait for you', good: 'waiting orders', right: FEATURES.ordersView, page: PAGES.orders }, messages: { label: 'Messages to answer', good: 'messages', right: FEATURES.messagesView, page: PAGES.messages },
+  signins: { label: 'Sign-ins that ended', good: 'sign-ins', right: PAGES.settingsIntegrations, page: null }, channels: { label: 'Channel problems', good: 'channels', right: FEATURES.listingsView, page: null }, returns: { label: 'Returns and refunds', good: 'returns and refunds', right: FEATURES.returnsView, page: PAGES.fulfillment },
+  prices: { label: 'Prices below the floor', good: 'prices', right: FEATURES.pricingView, page: PAGES.pricing }, buy: { label: 'Buy now', good: 'stock to buy', right: FEATURES.replenishmentView, page: PAGES.fulfillment }, suppliers: { label: 'Orders to suppliers', good: 'orders to suppliers', right: FEATURES.poView, page: PAGES.fulfillment }, approvals: { label: 'Approvals', good: 'approvals', right: PAGES.dashboard, page: PAGES.advertising },
+  reviews: { label: 'Reviews to answer', good: 'reviews', right: FEATURES.reviewsView, page: PAGES.reviews }, tracking: { label: 'Tracking numbers that were not sent', good: 'tracking numbers', right: FEATURES.outboundManage, page: PAGES.fulfillment },
 }
 const RANK: Record<Tone, number> = { danger: 0, warning: 1, info: 2, neutral: 3, success: 4 }
 
@@ -69,7 +76,8 @@ function buyingFlow(now: Date): Promise<Flow> {
 
 /** GET /api/today */
 export async function today(viewer: Viewer, now = new Date()): Promise<TodayView> {
-  const may = (id: TodayLineId) => viewer.can(NAMES[id].right)
+  const lacks = (id: TodayLineId) => [NAMES[id].right, NAMES[id].page].find((right) => right !== null && !viewer.can(right))
+  const may = (id: TodayLineId) => !lacks(id)
   // Two lines and the rows come from one read of the orders (ship, waits).
   const orders = may('waits') || may('ship') ? inTime(needsYou(viewer, { first: FIRST_LABELS }, now)) : null
   const buying = may('suppliers') ? inTime(purchaseOrders(now)) : null
@@ -80,8 +88,11 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
   const reads: Record<TodayLineId, () => Promise<Found>> = {
     async ship() {
       const { top } = (await orders)!
+      // One rule for the sentence and the button: every open order that can go now, those that are due later too.
+      const go = top.canGo?.count ?? 0
+      const later = go ? await prisma.order.count({ where: { id: { in: top.canGo!.orderIds }, OR: [{ shipByDate: null }, { shipByDate: { gte: urgencyWindows(now).tomorrowStart } }] } }) : 0
       return {
-        count: top.today, tone: top.late || top.canGo?.count ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : top.canGo.count ? `${top.canGo.count} can get ${top.canGo.count === 1 ? 'its' : 'their'} label now` : 'None can get a label now',
+        count: top.today, tone: top.late || top.canGo?.count ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : go ? `${many(go, 'open order')} can get ${go === 1 ? 'its' : 'their'} label now${later ? `, ${later === go ? 'due later' : `${later} of them due later`}` : ''}` : 'None can get a label now',
         button: { label: top.canGo?.count ? `Print ${many(top.canGo.count, 'label')}` : 'Open the ship queue', href: '/fulfillment/outbound' },
       }
     },
@@ -148,7 +159,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
 
   const read = await Promise.all(TODAY_LINES.map(async (id): Promise<TodayLine> => {
     const { label } = NAMES[id]
-    if (!may(id)) return { id, label, state: 'NO_RIGHT', count: null, tag: null, tone: 'neutral', words: `You need the right to see this: ${NAMES[id].right}`, examples: [], button: null }
+    if (!may(id)) return { id, label, state: 'NO_RIGHT', count: null, tag: null, tone: 'neutral', words: `You need the right to see this: ${lacks(id)}`, examples: [], button: null }
     try {
       const found = await inTime(reads[id]())
       return { id, label, state: 'OPEN', examples: [], button: null, tag: null, ...found }

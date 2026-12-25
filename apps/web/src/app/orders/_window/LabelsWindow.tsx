@@ -60,6 +60,8 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
       for (const id of part) rates.set(id, answer.body?.results?.find((one) => one.id === id) ?? { id, error: answer.ok ? 'No carrier offers a price for this parcel.' : answer.body?.error ?? 'The carriers did not answer.' })
     }
     const paidAlready = readUnrecorded()
+    // Not paid yet: not ticked. A tick is the person's yes (paid at the door, or the money came).
+    setOut(new Set(made.filter((line) => { const rate = line.parcel ? rates.get(line.parcel) : undefined; return rate && 'notPaid' in rate && rate.notPaid }).map((line) => line.id)))
     setLines(made.map((line) => {
       if (line.parcel && paidAlready[line.parcel]) return { ...line, state: 'NO', why: 'A label was paid already, but not written down: settle it in the order first' }
       const rate = line.parcel ? rates.get(line.parcel) : undefined
@@ -119,7 +121,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
             {lines.map((line) => (
               <li key={line.id} data-off={line.state === 'NO' || out.has(line.id) ? '' : undefined}>
                 {phase === 'ask' && line.rate ? <Checkbox label={<b>{line.number}</b>} checked={!out.has(line.id)} onChange={() => setOut((old) => { const next = new Set(old); if (next.has(line.id)) next.delete(line.id); else next.add(line.id); return next })} /> : <b>{line.number}</b>}
-                <span className={s.note}>{[line.who, line.rate ? carrierText(line.rate.source, line.rate.serviceName) : null, line.why].filter(Boolean).join(' · ')}</span>
+                <span className={s.note}>{[line.who, line.rate ? carrierText(line.rate.source, line.rate.serviceName) : null, line.rate?.notPaid && phase === 'ask' ? 'Not paid yet, says the channel. Tick it when it is paid on delivery, or when you know that the money came' : null, line.why].filter(Boolean).join(' · ')}</span>
                 {line.state === 'BUYING' ? <Tag tone="info">Buying…</Tag> : line.state in DONE_WORDS ? <Tag tone={DONE_WORDS[line.state as keyof typeof DONE_WORDS].tone}>{DONE_WORDS[line.state as keyof typeof DONE_WORDS].words}</Tag> : null}
                 {line.url ? <Button size={narrow ? 'md' : 'xs'} touch={narrow} asChild><a href={line.url} target="_blank" rel="noopener noreferrer">Open the label</a></Button> : <b className={s.price}>{line.rate ? moneyWords(line.rate.priceEur) : ''}</b>}
               </li>

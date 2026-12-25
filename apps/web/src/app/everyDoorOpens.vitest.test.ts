@@ -71,8 +71,10 @@ describe('every door opens', () => {
   it('🔴 a command that calls the page is heard by a page', () => {
     const text = (file: string) => readFileSync(file, 'utf8')
     const all = files(join(ROOT, 'apps/web/src'), source).filter((file) => !file.endsWith('CommandPalette.tsx')).map(text).join('\n')
-    const calls = [...new Set([...text(join(ROOT, 'apps/web/src/components/CommandPalette.tsx')).matchAll(/CustomEvent\(\s*'([^']+)'/g)].map((m) => m[1]))]
+    const palette = text(join(ROOT, 'apps/web/src/components/CommandPalette.tsx'))
+    const calls = [...new Set([...palette.matchAll(/CustomEvent\(\s*'([^']+)'/g)].map((m) => m[1]))]
     expect(calls.length).toBeGreaterThan(3)
-    expect(calls.filter((name) => !all.includes(name))).toEqual([])
+    // The "?" window is the palette's own: it hears that call itself.
+    expect(calls.filter((name) => !all.includes(name) && !palette.includes(`addEventListener('${name}'`))).toEqual([])
   })
 })

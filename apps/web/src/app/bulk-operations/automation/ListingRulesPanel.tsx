@@ -86,7 +86,7 @@ export default function ListingRulesPanel({ rules, canPrice }: { rules: ListStat
         {all.length ? <NexusGrid<ListingRule> domLayout="autoHeight" rows="two-line" rowData={all} columnDefs={COLUMNS} getRowId={rowId} context={context} />
           : <EmptyState title="No listing rules" description="Prices: Pricing, Auto-pricing. Stock follows by itself. Texts: Products, AI texts." />}
       </GridCard>
-      <p className={s.note}><Info size={14} aria-hidden className={s.noteIcon} /><span>These rules have no clock: they look at the listings only when a person starts the check. A rule that is off never runs. New price rules are made in <Link href="/pricing/auto">Auto-pricing</Link>, texts in <Link href="/products/texts">AI texts</Link>; stock follows by itself.</span></p>
+      <p className={s.note}><Info size={14} aria-hidden className={s.noteIcon} /><span>These rules have no clock: they look at the listings only when a person starts the check: in <Link href="/channels/activity?kind=job">Channels, Activity</Link> press “All jobs”, look for “listing automation” and press “Run now”. A rule that is off never runs. New price rules are made in <Link href="/pricing/auto">Auto-pricing</Link>, texts in <Link href="/products/texts">AI texts</Link>; stock follows by itself.</span></p>
       {open && <Runs rule={open} onClose={() => setOpen(null)} />}
       {confirm.element}
     </>

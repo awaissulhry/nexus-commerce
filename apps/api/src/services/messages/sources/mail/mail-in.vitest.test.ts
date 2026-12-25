@@ -192,6 +192,16 @@ describe('a mail of a buyer', () => {
     expect(thief.orderId).toBeNull()
     expect(thief.messages.map((m) => m.body)).toEqual([expect.stringContaining('order of another e-mail address'), 'Mandatelo a un altro indirizzo'])
   })
+
+  it('🔴 the shop: a buyer with two open orders answers our question: it lands in the chat of that order, by the number we wrote in the subject', async () => {
+    const mine = { channel: 'SHOPIFY', customerEmail: 'anna@example.test' }
+    const [first, second] = [await order({ ...mine, channelOrderId: '9900001', shopifyMetadata: { name: '#1001' } }), await order({ ...mine, channelOrderId: '9900002', shopifyMetadata: { name: 'XR-1002-IT' } })]
+    const asked = [await inside(() => ensureThreadForOrder(first.id)), await inside(() => ensureThreadForOrder(second.id))]
+    await post({ to: SHOP, from: 'Anna <anna@example.test>', subject: 'Re: Test shop: XR-1002-IT', text: 'Meglio la L, grazie' })
+    await post({ to: SHOP, from: 'Anna <anna@example.test>', subject: 'Re: Test shop: #1001', text: 'Sì, va bene' })
+    const all = await chats()
+    expect(all.map((c) => [c.id, c.orderId, c.messages.map((m) => m.body)])).toEqual([[asked[0], first.id, ['Sì, va bene']], [asked[1], second.id, ['Meglio la L, grazie']]])
+  })
 })
 
 describe('mails that are not from buyers', () => {

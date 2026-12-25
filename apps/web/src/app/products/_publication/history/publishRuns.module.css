@@ -128,3 +128,5 @@
   gap: var(--nds-space-16);
   min-width: 0;
 }
+
+@media (max-width: 760px) { .search { min-height: 40px; } }

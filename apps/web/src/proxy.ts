@@ -18,6 +18,8 @@ export function proxy(request: NextRequest) {
   incoming.delete('x-nexus-page-workspace')
   incoming.set('x-nexus-page-path', withoutWorkspace(path))
   incoming.set('x-nexus-page-method', request.method)
+  // What the browser shows, the business and the query with it: the sign-in comes back to exactly this page.
+  incoming.set('x-nexus-page-address', withoutNextInternals(path + request.nextUrl.search))
   if (/^\/(?:backend|api)(?:\/|$)/.test(path)) return NextResponse.next({ request: { headers: incoming } })
   const id = workspaceFromPath(path)
   if (id) {

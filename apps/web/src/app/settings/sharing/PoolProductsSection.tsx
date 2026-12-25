@@ -39,7 +39,7 @@ export function PoolProductsSection({ grant, canAct, onChanged }: { grant: Grant
   }, [grant.id])
   useEffect(() => { void load() }, [load])
 
-  if (error) return <Banner tone="danger" action={<Button onClick={() => { void load() }}>Retry</Button>}>{error}</Banner>
+  if (error) return <Banner tone="danger" action={<Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>
   if (!products) return <p role="status" className="shared-products-note">Loading the products {grant.ownerWorkspaceName} also has…</p>
   if (products.length === 0) return <EmptyState title="No matching SKUs yet"
     description={`A product can use this stock when ${grant.ownerWorkspaceName} has a product with exactly the same SKU.`} />
@@ -119,7 +119,7 @@ function SwitchPreviewModal({ grant, to, productIds, onClose, onSwitched }: {
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button>
       {preview && refused.length === 0 && <Button variant="primary" disabled={busy} onClick={() => { void run() }}>{busy ? 'Switching…' : `Switch ${count(preview.length, 'product')}`}</Button>}</>}>
     <div className="business-profile-form">
-      {error && <Banner tone="danger" action={preview ? undefined : <Button onClick={() => { void load() }}>Retry</Button>}>{error}</Banner>}
+      {error && <Banner tone="danger" action={preview ? undefined : <Button onClick={() => { void load() }}>Try again</Button>}>{error}</Banner>}
       {!preview && !error && <p role="status" className="shared-products-note">Working out the number each listing will show…</p>}
       {refused.length > 0 && <Banner tone="warning" title={`${count(refused.length, 'product')} cannot switch`}>
         Nothing is switched while one product cannot. Choose again without {refused.length === 1 ? 'it' : 'them'}: {refused.map((p) => `${p.sku} — ${p.refusal}`).join(' · ')}

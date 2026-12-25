@@ -16,10 +16,12 @@
 import { Prisma } from '@prisma/client'
 import { ROUTE_RULES, checkMessage, type CheckIssue } from '@nexus/shared/message-check'
 import type { MessageAction, MessageRoute, SendRequest } from '@nexus/shared/messages'
+import { SIZE_STEP_IDS } from '@nexus/shared/size-steps'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { endOrderWait } from '../fulfillment/order-wait.js'
 import { threadChanged } from '../message-events.service.js'
+import { readNumberForBuyer } from '../orders/number-for-buyer.js'
 import { ADAPTERS } from './adapters/index.js'
 import type { OutgoingFile, OutgoingMessage } from './adapters/types.js'
 import { forgetFiles } from './message-files.js'
@@ -61,8 +63,8 @@ function readRequest(input: Record<string, unknown>): SendRequest {
 }
 
 /** What stops this text on this route, as the page's check line says it. */
-export function checkText(input: { text: string; route: MessageRoute; language: string | null; proactive: boolean; files?: number }): CheckIssue[] {
-  return checkMessage({ files: input.files, text: input.text, route: input.route, language: input.language === 'und' ? null : input.language, proactive: input.proactive })
+export function checkText(input: { text: string; route: MessageRoute; language: string | null; proactive: boolean; files?: number; keep?: string[] }): CheckIssue[] {
+  return checkMessage({ files: input.files, keep: input.keep, text: input.text, route: input.route, language: input.language === 'und' ? null : input.language, proactive: input.proactive })
 }
 function mustPass(issues: CheckIssue[]): void {
   const blocks = issues.filter((issue) => issue.level === 'block')
@@ -126,7 +128,7 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
   const going = request.fileIds ?? onDraft.map((file) => file.id)
   if (going.some((id) => !onDraft.some((file) => file.id === id))) refuse('BAD_INPUT', 'A file is not on this message any more. Add it again.')
   if (going.length && composer.files.max && composer.files.held) refuse('STORAGE_OFF', composer.files.held)
-  mustPass(checkText({ text: request.text, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files: going.length }))
+  mustPass(checkText({ text: request.text, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files: going.length, keep: composer.keep }))
 
   const queued = await prisma.$transaction(async (tx) => {
     await lock(tx, threadId)
@@ -197,10 +199,10 @@ async function handBack(message: Claimed, code: string, words: string): Promise<
   if (message.threadId) threadChanged(message.threadId)
 }
 
-function outgoing(message: { id: string; attempt: number; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[]): OutgoingMessage {
+function outgoing(message: { id: string; attempt: number; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, forBuyer: string | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[]): OutgoingMessage {
   const mail = !['AMAZON', 'EBAY'].includes(thread.channel)
   return {
-    ...message, connectionId: message.connectionId ?? thread.connectionId, order: order ? { number: order.channelOrderId, marketplace: order.marketplace } : null, to: mail ? usableEmail(thread.replyTo) ?? usableEmail(order?.customerEmail) : thread.replyTo,
+    ...message, connectionId: message.connectionId ?? thread.connectionId, order: order ? { number: order.channelOrderId, forBuyer: forBuyer ?? order.channelOrderId, marketplace: order.marketplace } : null, to: mail ? usableEmail(thread.replyTo) ?? usableEmail(order?.customerEmail) : thread.replyTo,
     externalThreadId: thread.externalThreadId, externalListingId: thread.externalListingId, sendingAddress: source?.sendingAddress ?? null, readingAddress: source?.address ?? null, inReplyTo, files,
   }
 }
@@ -253,14 +255,15 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     if (!routeIsLive(message.route)) { await finishSend(messageId, { outcome: 'DRY_RUN', errorCode: 'SENDING_OFF', words: null }); return 'handled' }
     const actionProblem = await runAction(message, thread, row.sentByUserId)
     if (actionProblem) { await finishSend(messageId, { outcome: 'FAILED', errorCode: 'ACTION', words: actionProblem }); return 'handled' }
-    const [source, lastIn] = await Promise.all([
+    const [source, lastIn, forBuyer] = await Promise.all([
       thread.sourceId ? prisma.messageSource.findUnique({ where: { id: thread.sourceId }, select: { sendingAddress: true, address: true } }) : null,
       message.route === 'AMAZON_MAIL' || message.route === 'EMAIL' ? prisma.buyerMessage.findFirst({ where: { threadId: thread.id, direction: 'IN', externalMessageId: { startsWith: '<' } }, orderBy: { createdAt: 'desc' }, select: { externalMessageId: true } }) : null,
+      order ? readNumberForBuyer(order) : null,
     ])
     const { sentByUserId: _who, ...words } = row
     const files = (await filesOf(prisma, messageId)).map((file) => ({ name: file.name, mime: file.mime ?? 'application/octet-stream', storageKey: file.storageKey ?? '' }))
     called = true
-    const result = await adapter.send(outgoing(words, thread, order, source, lastIn?.externalMessageId ?? null, files))
+    const result = await adapter.send(outgoing(words, thread, order, forBuyer, source, lastIn?.externalMessageId ?? null, files))
     await finishSend(messageId, result)
     // The message is out and written down: a fault here must not touch it any more.
     if (result.outcome === 'SENT') await confirmSize(thread.id, message.seenMessageId, row.sentByUserId).catch((error: unknown) => logger.warn('messages: a confirmed size was not noted', { messageId, kind: error instanceof Error ? error.name : 'unknown' }))
@@ -290,7 +293,7 @@ export async function sendAgain(messageId: string, input: { seenMessageId?: stri
   if (!carried?.done) { mayCancel(message!.action, order, ctx); await mayChange(message!.action, order, carried?.toProductId, ctx) }
   const files = (await filesOf(prisma, messageId)).length
   if (files && composer.files.max && composer.files.held) refuse('STORAGE_OFF', composer.files.held)
-  mustPass(checkText({ text: message!.body, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files }))
+  mustPass(checkText({ text: message!.body, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files, keep: composer.keep }))
   const queued = await prisma.$transaction(async (tx) => {
     await lock(tx, threadId)
     const newest = await newestIncoming(tx, threadId)
@@ -357,8 +360,11 @@ export async function saveDraft(threadId: string, input: Record<string, unknown>
       return { messageId: null, updatedAt: null }
     }
     const data = { body: text, bodyEn: textEn, bodyEnBy: textEn ? 'PERSON' : null, language: typeof input.language === 'string' && input.language ? input.language.slice(0, 8) : 'und', savedByUserId: actor, errorCode: null, error: null }
-    const row = old ? await tx.buyerMessage.update({ where: { id: old.id }, data, select: { id: true, updatedAt: true } })
-      : await tx.buyerMessage.create({ data: { ...data, threadId, orderId: thread!.orderId, direction: 'OUT', channel: thread!.channel, route, connectionId: thread!.connectionId, subject: thread!.subject, status: 'DRAFT', via: 'app' }, select: { id: true, updatedAt: true } })
+    // The words and what goes with them stand together: "we ship M" must not come back with "tell them: size L comes".
+    const step = SIZE_STEP_IDS.find((id) => id === input.step) ?? null
+    const carried = 'step' in input ? { action: null, actionState: step ? { step } : Prisma.DbNull } : {}
+    const row = old ? await tx.buyerMessage.update({ where: { id: old.id }, data: { ...data, ...carried }, select: { id: true, updatedAt: true } })
+      : await tx.buyerMessage.create({ data: { ...data, ...carried, threadId, orderId: thread!.orderId, direction: 'OUT', channel: thread!.channel, route, connectionId: thread!.connectionId, subject: thread!.subject, status: 'DRAFT', via: 'app' }, select: { id: true, updatedAt: true } })
     await recount(tx, threadId)
     return { messageId: row.id, updatedAt: row.updatedAt.toISOString() }
   })

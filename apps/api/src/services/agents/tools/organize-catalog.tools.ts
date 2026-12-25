@@ -20,6 +20,7 @@ import { inDatabaseTransaction } from '../../../lib/database-context.js'
 import { addProductTags, createTag, removeProductTag } from '../../products/tags.service.js'
 import { workflowService } from '../../workflow.service.js'
 import { deleteSavedView, SavedViewError, writeSavedView } from '../../saved-views/persistence.service.js'
+import { COUNT_RULE } from '../../saved-view-alerts/evaluator.service.js'
 import { buildProductWhereFromSavedView } from '../../saved-views/build-where.service.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 import { liveProduct, PRODUCT_NOT_FOUND } from './live-product.js'
@@ -377,7 +378,7 @@ const FILTERS = z.object({
   brands: LIST.optional().describe('brands'),
   tags: LIST.optional().describe('tag names'),
   fulfillment: LIST.optional().describe('fulfillment methods, e.g. FBA, FBM'),
-  stockLevel: z.enum(['in', 'low', 'out']).optional().describe('in stock, low (1–5), or out of stock'),
+  stockLevel: z.enum(['in', 'low', 'out']).optional().describe("in stock, low (up to each product's own limit), or out of stock"),
   hasPhotos: z.boolean().optional().describe('only products with photos (true) or without (false)'),
 })
 
@@ -461,16 +462,16 @@ async function writeAlert(viewId: string, owner: string, name: string, filters: 
   if (alertId) {
     await prisma.savedViewAlert.update({
       where: { id: alertId },
-      data: { comparison: alert.comparison, threshold: alert.threshold, cooldownMinutes: alert.cooldownMinutes, isActive: alert.active },
+      data: { comparison: alert.comparison, threshold: alert.threshold, cooldownMinutes: alert.cooldownMinutes, isActive: alert.active, quietCount: null },
     })
     return
   }
   // As POST /saved-views/:viewId/alerts: the baseline is today's count, so a CHANGE_* alert fires on movement.
-  const count = await prisma.product.count({ where: await buildProductWhereFromSavedView(prisma as never, filters as never) })
+  const count = await prisma.product.count({ where: await buildProductWhereFromSavedView(filters as never) })
   await prisma.savedViewAlert.create({
     data: {
       savedViewId: viewId, userId: owner, name, comparison: alert.comparison, threshold: alert.threshold,
-      cooldownMinutes: alert.cooldownMinutes, isActive: alert.active, baselineCount: count, lastCount: count, lastCheckedAt: new Date(),
+      cooldownMinutes: alert.cooldownMinutes, isActive: alert.active, baselineCount: count, lastCount: count, lastCheckedAt: new Date(), countRule: COUNT_RULE,
     },
   })
 }
@@ -535,7 +536,7 @@ const saveView: AgentTool = {
     const plan = await planView(args, ctx)
     if ('error' in plan) return { ok: false, error: plan.error }
     const filters = plan.to?.filters ?? plan.from?.filters ?? {}
-    const products = await prisma.product.count({ where: await buildProductWhereFromSavedView(prisma as never, filters as never) })
+    const products = await prisma.product.count({ where: await buildProductWhereFromSavedView(filters as never) })
     return {
       ok: true,
       preview: {

@@ -9,7 +9,7 @@ import type { MenuItemDef } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { unsavedDrafts } from '@/lib/workspaces/kept'
-import { profileEntryHref, WORKSPACES_ENABLED } from '@/lib/workspaces/paths'
+import { profileEntryHref, signInHref, WORKSPACES_ENABLED } from '@/lib/workspaces/paths'
 import { useProfileDirectory } from '@/lib/workspaces/profile-directory'
 import { TEAM_LANGS, type TeamLang } from '../_outside/languages'
 import { OutsideFrame } from '../_outside/OutsideFrame'
@@ -88,7 +88,7 @@ export function ChooseBusiness({ lang: first }: { lang: TeamLang }) {
   return (
     <OutsideFrame {...frame} title={c.title} sub={c.sub}>
       {search.get('unavailable') === '1' && <Banner tone="warning" title={c.gone}>{c.goneS}</Banner>}
-      {step === 'sign-in-again' && <Banner tone="warning" title={c.factorAgain} action={<Button variant="primary" touch heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void again('/login?next=%2Fprofiles', true)}>{c.factorAgainB}</Button>}>{c.factorAgainS}</Banner>}
+      {step === 'sign-in-again' && <Banner tone="warning" title={c.factorAgain} action={<Button variant="primary" touch heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void again(signInHref(next ?? '/profiles'), true)}>{c.factorAgainB}</Button>}>{c.factorAgainS}</Banner>}
       {step === 'set-up' && <Banner tone="warning" title={c.factorSet} action={<Button asChild variant="primary" touch><a href="/settings/profile">{c.factorSet}</a></Button>}>{c.factorSetS}</Banner>}
       {error && !step && <Banner tone="danger" title={c.failed} action={<Button touch onClick={() => void refresh()}>{w.again}</Button>}>{error}</Banner>}
       {many && <Input touch value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} leadingIcon={<Search size={15} aria-hidden />} aria-label={c.search} placeholder={c.search} />}

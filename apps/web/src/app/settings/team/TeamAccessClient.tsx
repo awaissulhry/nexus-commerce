@@ -9,6 +9,7 @@
  * (the API 409s); this UI surfaces the reason and confirms destructive acts.
  */
 
+import { Button } from '@/design-system/primitives'
 import { useCallback, useEffect, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { usePermission } from '@/lib/auth/AuthProvider'
@@ -51,7 +52,7 @@ async function jsend(path: string, method: string, body?: unknown): Promise<{ ok
 }
 
 const badge = (tone: 'green' | 'slate' | 'amber' | 'blue') =>
-  ({ green: 'bg-green-50 text-green-700 border-green-200', slate: 'bg-slate-100 text-slate-600 border-default', amber: 'bg-amber-50 text-amber-700 border-amber-200', blue: 'bg-blue-50 text-blue-700 border-blue-200' }[tone])
+  ({ green: 'bg-green-50 text-green-700 border-green-200', slate: 'bg-slate-100 text-secondary border-default', amber: 'bg-amber-50 text-amber-700 border-amber-200', blue: 'bg-blue-50 text-blue-700 border-blue-200' }[tone])
 
 export default function TeamAccessClient() {
   const canManage = usePermission('users.manage')
@@ -83,16 +84,16 @@ export default function TeamAccessClient() {
   }
 
   if (!canManage) {
-    return <div className="mx-auto max-w-xl py-16 text-center"><h1 className="text-lg font-semibold text-slate-900">Access denied</h1><p className="mt-2 text-sm text-slate-500">You need the Manage users permission to view Team &amp; Access.</p></div>
+    return <div className="mx-auto max-w-xl py-16 text-center"><h1 className="text-lg font-semibold text-primary">Access denied</h1><p className="mt-2 text-sm text-tertiary">You need the Manage users permission to view Team &amp; Access.</p></div>
   }
 
   const pendingInvites = invites.filter((i) => !i.acceptedAt && !i.revokedAt && new Date(i.expiresAt) > new Date())
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <header className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Team &amp; Access</h1>
-        <p className="mt-1 text-sm text-slate-500">Manage who has access, what they can do, and pending invitations.</p>
+        <h2 className="text-lg font-semibold text-primary">Who may do what</h2>
+        <p className="mt-1 text-sm text-tertiary">Manage who has access, what they can do, and pending invitations.</p>
       </header>
 
       <MfaSetup />
@@ -103,27 +104,27 @@ export default function TeamAccessClient() {
 
       <div className="mb-5 flex gap-1 border-b border-default">
         {([['users', `Members (${users.length})`], ['roles', `Roles (${roles.length})`], ['invites', `Invitations (${pendingInvites.length})`]] as const).map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
+          <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-tertiary hover:text-primary'}`}>{label}</button>
         ))}
       </div>
 
       {tab === 'users' && (
         <section>
           <div className="mb-3 flex justify-end">
-            <button onClick={() => setInviteOpen(true)} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700">Invite member</button>
+            <Button onClick={() => setInviteOpen(true)} size="sm" variant="primary">Invite member</Button>
           </div>
           <div className="overflow-hidden rounded-lg border border-default">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+              <thead className="bg-slate-50 text-left text-xs uppercase text-tertiary">
                 <tr><th className="px-4 py-2.5">Member</th><th className="px-4 py-2.5">Roles</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5">Last login</th><th className="px-4 py-2.5"></th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3"><div className="font-medium text-slate-900">{u.displayName || u.email}</div><div className="text-xs text-slate-500">{u.email}{u.mfaEnabled && <span className="ml-2 text-green-600">· 2FA</span>}</div></td>
+                  <tr key={u.id} className="hover:bg-sunken">
+                    <td className="px-4 py-3"><div className="font-medium text-primary">{u.displayName || u.email}</div><div className="text-xs text-tertiary">{u.email}{u.mfaEnabled && <span className="ml-2 text-green-600">· 2FA</span>}</div></td>
                     <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{u.roles.length ? u.roles.map((r) => <span key={r.key} className={`rounded border px-1.5 py-0.5 text-xs ${r.key === 'OWNER' ? badge('blue') : badge('slate')}`}>{r.name}</span>) : <span className="text-xs text-tertiary">No role</span>}</div></td>
                     <td className="px-4 py-3"><span className={`rounded border px-1.5 py-0.5 text-xs ${u.status === 'active' ? badge('green') : badge('amber')}`}>{u.status}</span></td>
-                    <td className="px-4 py-3 text-xs text-slate-500">{u.lastLoginAt ? dayWords(u.lastLoginAt) : '—'}</td>
+                    <td className="px-4 py-3 text-xs text-tertiary">{u.lastLoginAt ? dayWords(u.lastLoginAt) : '—'}</td>
                     <td className="px-4 py-3 text-right">
                       <UserActions user={u} roles={roles} onAssign={(rk) => act(`/api/team/users/${u.id}/roles`, 'POST', { roleKey: rk }, 'Role assigned')} onRemove={(rk) => act(`/api/team/users/${u.id}/roles/${rk}`, 'DELETE', undefined, 'Role removed')} onDeactivate={() => { if (confirm(`Deactivate ${u.email}? Their sessions end immediately.`)) act(`/api/team/users/${u.id}/deactivate`, 'POST', {}, 'User deactivated') }} onReactivate={() => act(`/api/team/users/${u.id}/reactivate`, 'POST', {}, 'User reactivated')} onSignout={() => act(`/api/team/users/${u.id}/force-signout`, 'POST', {}, 'Signed out everywhere')} onResetMfa={() => { if (confirm(`Reset 2FA for ${u.email}? They'll need to set it up again.`)) act(`/api/team/users/${u.id}/reset-mfa`, 'POST', {}, '2FA reset') }} />
                     </td>
@@ -138,15 +139,15 @@ export default function TeamAccessClient() {
       {tab === 'roles' && (
         <section className="space-y-3">
           <div className="flex justify-end">
-            <button onClick={() => setEditRole({ id: '', key: '', name: '', description: '', permissions: [], isSystem: false, isOwner: false, requireMfa: false, memberCount: 0 })} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700">New role</button>
+            <Button onClick={() => setEditRole({ id: '', key: '', name: '', description: '', permissions: [], isSystem: false, isOwner: false, requireMfa: false, memberCount: 0 })} size="sm" variant="primary">New role</Button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {roles.map((r) => (
               <div key={r.id} className="rounded-lg border border-default p-4">
                 <div className="flex items-start justify-between">
-                  <div><div className="flex items-center gap-2"><span className="font-medium text-slate-900">{r.name}</span>{r.isOwner && <span className={`rounded border px-1.5 py-0.5 text-xs ${badge('blue')}`}>System · locked</span>}{r.isSystem && !r.isOwner && <span className={`rounded border px-1.5 py-0.5 text-xs ${badge('slate')}`}>System</span>}</div><p className="mt-1 text-xs text-slate-500">{r.description}</p></div>
+                  <div><div className="flex items-center gap-2"><span className="font-medium text-primary">{r.name}</span>{r.isOwner && <span className={`rounded border px-1.5 py-0.5 text-xs ${badge('blue')}`}>System · locked</span>}{r.isSystem && !r.isOwner && <span className={`rounded border px-1.5 py-0.5 text-xs ${badge('slate')}`}>System</span>}</div><p className="mt-1 text-xs text-tertiary">{r.description}</p></div>
                 </div>
-                <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                <div className="mt-3 flex items-center justify-between text-xs text-tertiary">
                   <span>{r.isOwner ? 'All permissions' : `${r.permissions.length} permissions`} · {r.memberCount} member{r.memberCount === 1 ? '' : 's'}</span>
                   <div className="flex gap-2">
                     <button onClick={() => setEditRole(r)} className="text-blue-600 hover:underline">{r.isOwner ? 'View' : 'Edit'}</button>
@@ -163,11 +164,11 @@ export default function TeamAccessClient() {
         <section>
           <div className="overflow-hidden rounded-lg border border-default">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th className="px-4 py-2.5">Email</th><th className="px-4 py-2.5">Role</th><th className="px-4 py-2.5">Expires</th><th className="px-4 py-2.5"></th></tr></thead>
+              <thead className="bg-slate-50 text-left text-xs uppercase text-tertiary"><tr><th className="px-4 py-2.5">Email</th><th className="px-4 py-2.5">Role</th><th className="px-4 py-2.5">Expires</th><th className="px-4 py-2.5"></th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {pendingInvites.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-tertiary">No pending invitations.</td></tr>}
                 {pendingInvites.map((i) => (
-                  <tr key={i.id}><td className="px-4 py-3 text-slate-900">{i.email}</td><td className="px-4 py-3 text-slate-600">{i.role.name}</td><td className="px-4 py-3 text-xs text-slate-500">{whenWords(i.expiresAt)}</td><td className="px-4 py-3 text-right"><button onClick={() => { if (confirm(`Revoke the invitation for ${i.email}?`)) act(`/api/auth/invitations/${i.id}/revoke`, 'POST', {}, 'Invitation revoked') }} className="text-red-600 hover:underline">Revoke</button></td></tr>
+                  <tr key={i.id}><td className="px-4 py-3 text-primary">{i.email}</td><td className="px-4 py-3 text-secondary">{i.role.name}</td><td className="px-4 py-3 text-xs text-tertiary">{whenWords(i.expiresAt)}</td><td className="px-4 py-3 text-right"><button onClick={() => { if (confirm(`Revoke the invitation for ${i.email}?`)) act(`/api/auth/invitations/${i.id}/revoke`, 'POST', {}, 'Invitation revoked') }} className="text-red-600 hover:underline">Revoke</button></td></tr>
                 ))}
               </tbody>
             </table>
@@ -186,15 +187,15 @@ function UserActions({ user, roles, onAssign, onRemove, onDeactivate, onReactiva
   const assignable = roles.filter((r) => !user.roles.some((ur) => ur.key === r.key))
   return (
     <div className="relative inline-block text-left">
-      <button onClick={() => setOpen((o) => !o)} className="rounded border border-default px-2 py-1 text-xs text-slate-600 hover:bg-slate-50">Manage ▾</button>
+      <button onClick={() => setOpen((o) => !o)} className="rounded border border-default px-2 py-1 text-xs text-secondary hover:bg-sunken">Manage ▾</button>
       {open && (
         <div className="absolute right-0 z-10 mt-1 w-52 rounded-md border border-default bg-white py-1 text-sm shadow-lg" onMouseLeave={() => setOpen(false)}>
           <div className="px-3 py-1 text-xs font-medium uppercase text-tertiary">Assign role</div>
-          {assignable.length ? assignable.map((r) => <button key={r.key} onClick={() => { onAssign(r.key); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-slate-50">{r.name}</button>) : <div className="px-3 py-1 text-xs text-tertiary">All roles assigned</div>}
-          {user.roles.length > 0 && <><div className="mt-1 border-t border-subtle px-3 py-1 text-xs font-medium uppercase text-tertiary">Remove role</div>{user.roles.map((r) => <button key={r.key} onClick={() => { onRemove(r.key); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-slate-50">{r.name}</button>)}</>}
+          {assignable.length ? assignable.map((r) => <button key={r.key} onClick={() => { onAssign(r.key); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-sunken">{r.name}</button>) : <div className="px-3 py-1 text-xs text-tertiary">All roles assigned</div>}
+          {user.roles.length > 0 && <><div className="mt-1 border-t border-subtle px-3 py-1 text-xs font-medium uppercase text-tertiary">Remove role</div>{user.roles.map((r) => <button key={r.key} onClick={() => { onRemove(r.key); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-sunken">{r.name}</button>)}</>}
           <div className="mt-1 border-t border-subtle" />
-          <button onClick={() => { onSignout(); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-slate-50">Force sign-out</button>
-          {user.mfaEnabled && <button onClick={() => { onResetMfa(); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-slate-50">Reset 2FA</button>}
+          <button onClick={() => { onSignout(); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-sunken">Force sign-out</button>
+          {user.mfaEnabled && <button onClick={() => { onResetMfa(); setOpen(false) }} className="block w-full px-3 py-1.5 text-left hover:bg-sunken">Reset 2FA</button>}
           {user.status === 'active' ? <button onClick={() => { onDeactivate(); setOpen(false) }} className="block w-full px-3 py-1.5 text-left text-red-600 hover:bg-red-50">Deactivate</button> : <button onClick={() => { onReactivate(); setOpen(false) }} className="block w-full px-3 py-1.5 text-left text-green-700 hover:bg-green-50">Reactivate</button>}
         </div>
       )}
@@ -221,9 +222,9 @@ function InviteModal({ roles, onClose, onDone }: { roles: Role[]; onClose: () =>
   return (
     <Modal title="Invite a member" onClose={onClose}>
       {err && <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</div>}
-      <label className="mb-3 block"><span className="mb-1 block text-sm font-medium text-slate-700">Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></label>
-      <div className="mb-4 block"><span className="mb-1 block text-sm font-medium text-slate-700">Role</span><Listbox value={roleKey} onChange={setRoleKey} options={roles.map((r) => ({ value: r.key, label: r.name }))} ariaLabel="Role" className="w-full" /></div>
-      <div className="flex justify-end gap-2"><button onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancel</button><button disabled={busy || !email || !roleKey} onClick={submit} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Sending…' : 'Send invite'}</button></div>
+      <label className="mb-3 block"><span className="mb-1 block text-sm font-medium text-secondary">Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></label>
+      <div className="mb-4 block"><span className="mb-1 block text-sm font-medium text-secondary">Role</span><Listbox value={roleKey} onChange={setRoleKey} options={roles.map((r) => ({ value: r.key, label: r.name }))} ariaLabel="Role" className="w-full" /></div>
+      <div className="flex justify-end gap-2"><Button onClick={onClose} size="sm">Cancel</Button><Button disabled={busy || !email || !roleKey} onClick={submit} size="sm" variant="primary">{busy ? 'Sending…' : 'Send invite'}</Button></div>
     </Modal>
   )
 }
@@ -249,25 +250,25 @@ function RoleEditor({ role, catalog, onClose, onSaved, onError }: { role: Role; 
     <Modal title={isNew ? 'New role' : role.isOwner ? `${role.name} (system)` : `Edit ${role.name}`} onClose={onClose} wide>
       {readOnly && <div className="mb-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">The Owner role holds every permission implicitly and is system-protected — it can't be edited.</div>}
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="mb-1 block text-sm font-medium text-slate-700">Name</span><input disabled={readOnly} value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" /></label>
-        <label className="block"><span className="mb-1 block text-sm font-medium text-slate-700">Description</span><input disabled={readOnly} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" /></label>
+        <label className="block"><span className="mb-1 block text-sm font-medium text-secondary">Name</span><input disabled={readOnly} value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" /></label>
+        <label className="block"><span className="mb-1 block text-sm font-medium text-secondary">Description</span><input disabled={readOnly} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50" /></label>
       </div>
       <div className="mt-4 max-h-[50vh] space-y-4 overflow-auto pr-1">
         {catalog.map((g) => (
           <div key={g.layer + g.label}>
-            <div className="mb-1.5 flex items-center gap-2"><span className="text-xs font-semibold uppercase text-slate-500">{g.label}</span>{g.layer === 'field' && <span className={`rounded border px-1.5 py-0.5 text-[10px] ${badge('amber')}`}>Financial data</span>}</div>
+            <div className="mb-1.5 flex items-center gap-2"><span className="text-xs font-semibold uppercase text-tertiary">{g.label}</span>{g.layer === 'field' && <span className={`rounded border px-1.5 py-0.5 text-[10px] ${badge('amber')}`}>Financial data</span>}</div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {g.items.map((it) => (
                 <label key={it.key} className={`flex items-center gap-2 rounded border px-2 py-1.5 text-sm ${perms.has(it.key) ? 'border-blue-200 bg-blue-50' : 'border-default'} ${readOnly ? 'opacity-60' : 'cursor-pointer'}`}>
                   <input type="checkbox" disabled={readOnly} checked={readOnly ? true : perms.has(it.key)} onChange={() => toggle(it.key)} />
-                  <span className="text-slate-700">{it.label}</span>
+                  <span className="text-secondary">{it.label}</span>
                 </label>
               ))}
             </div>
           </div>
         ))}
       </div>
-      {!readOnly && <div className="mt-4 flex justify-end gap-2"><button onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">Cancel</button><button disabled={busy || !name} onClick={save} className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save role'}</button></div>}
+      {!readOnly && <div className="mt-4 flex justify-end gap-2"><Button onClick={onClose} size="sm">Cancel</Button><Button disabled={busy || !name} onClick={save} size="sm" variant="primary">{busy ? 'Saving…' : 'Save role'}</Button></div>}
     </Modal>
   )
 }
@@ -276,7 +277,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
       <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} rounded-xl bg-white p-5 shadow-xl`} onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between"><h2 className="text-base font-semibold text-slate-900">{title}</h2><button onClick={onClose} className="text-tertiary hover:text-slate-600">✕</button></div>
+        <div className="mb-4 flex items-center justify-between"><h2 className="text-base font-semibold text-primary">{title}</h2><button onClick={onClose} className="text-tertiary hover:text-slate-600">✕</button></div>
         {children}
       </div>
     </div>

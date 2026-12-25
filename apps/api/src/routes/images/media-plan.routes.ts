@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { MEDIA_LAYERS, mediaOpSchema } from '@nexus/shared/media-plan'
 import { applyMediaPlanOps, joinVersions, leaveVersions, markDistinctPhotos, markSamePhoto, MEDIA_LANGUAGE, readMediaWorkspace, separateSamePhoto, undoSamePhoto, undoVersions, updateMediaLibrary, type SamePhotoUndo, type VersionsUndo } from '../../services/images/media-plan.service.js'
 import { previewMediaSwitch } from '../../services/images/media-plan-seed.service.js'
+import { isOnMediaPlan } from '../../services/images/media-plan-switch.js'
 import { startMediaPlan } from '../../services/images/media-plan-move.service.js'
 import { amazonArchiveDownload, amazonArchivePreview, prepareAmazonArchive } from '../../services/images/media-plan-archive.service.js'
 import { AMAZON_ARCHIVE_KINDS } from '@nexus/shared/media-plan-archive'
@@ -63,6 +64,8 @@ export const mediaPlanRoutes: FastifyPluginAsync = async app => {
     reply.header('Cache-Control', 'no-store')
     try {
       const body = opsBodySchema.parse(request.body)
+      // A plan starts with the photos of today (POST /media/switch), never with one photo alone.
+      if (!(await isOnMediaPlan(request.params.productId))) return reply.code(409).send({ error: 'This product does not use the photo page yet. Open its Images page first, then do this again.' })
       return await applyMediaPlanOps(request.params.productId, body, request.authUser?.id ?? null)
     } catch (error) {
       if (error instanceof WorkspaceScopeError) return reply.code(error.statusCode).send({ error: error.message })

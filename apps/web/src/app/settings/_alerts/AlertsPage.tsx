@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react'
 import { Bell, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Banner, EmptyState, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, FilterChip, Input, Pill, Skeleton, Toggle } from '@/design-system/primitives'
+import { amountError } from '@/lib/typed-money'
 import { query, send, useRead } from '../../channels/_lib/api'
 import { agoWords, momentWords } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { SupplyAlertsSection } from '../notifications/_supplyAlerts/SupplyAlertsSection'
 import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
-import { bodyOf, CHANNEL, formOf, METRICS, NEW_RULE, numberWords, OPERATORS, ruleWords, waysWords, whyHeld, type AlertEvent, type AlertRule, type RuleForm } from './rulesModel'
+import { bodyOf, CHANNEL, formOf, metricOf, METRICS, NEW_RULE, numberWords, OPERATORS, ruleWords, waysWords, whyHeld, type AlertEvent, type AlertRule, type RuleForm } from './rulesModel'
 import c from './alerts.module.css'
 
 const TABS: ReadonlyArray<[AlertEvent['status'] | 'ALL', string]> = [['TRIGGERED', 'Now'], ['ACKNOWLEDGED', 'Seen'], ['RESOLVED', 'Solved'], ['ALL', 'All']]
@@ -98,9 +99,9 @@ function RuleWindow({ open, onClose, onDone }: { open: { rule: AlertRule | null 
       <div className={c.form}>
         {error && <div className={c.full}><Banner tone="danger" title="Not saved">{error}</Banner></div>}
         <div className={c.full}><Field label="Name"><Input autoFocus value={f.name} maxLength={80} placeholder="eBay does not answer" onChange={(e) => set({ name: e.target.value })} /></Field></div>
-        <div className={c.full}><Field label="Tell me when" hint={rule ? 'What is measured stays. For another thing, make another rule.' : undefined}><Listbox ariaLabel="Tell me when" width="100%" value={f.metric} disabled={!!rule} onChange={(metric) => set({ metric })} options={METRICS.map((m) => ({ value: m.value, label: m.label }))} /></Field></div>
+        <div className={c.full}><Field label="Tell me when" hint={rule ? 'What is measured stays. For another thing, make another rule.' : undefined}><Listbox ariaLabel="Tell me when" width="100%" value={f.metric} disabled={!!rule} onChange={(metric) => set({ metric })} options={(METRICS.some((m) => m.value === f.metric) ? METRICS : [metricOf(f.metric), ...METRICS]).map((m) => ({ value: m.value, label: m.label }))} /></Field></div>
         <Field label="is"><Listbox ariaLabel="More or less" width="100%" value={f.operator} disabled={!!rule} onChange={(operator) => set({ operator })} options={OPERATORS.map((o) => ({ ...o }))} /></Field>
-        <Field label="this number"><Input inputMode="decimal" value={f.threshold} suffix={unit || undefined} onChange={(e) => set({ threshold: e.target.value.replace(',', '.').replace(/[^\d.]/g, '') })} /></Field>
+        <Field label="this number" error={amountError(f.threshold, 'Type a number')}><Input inputMode="decimal" value={f.threshold} suffix={unit || undefined} onChange={(e) => set({ threshold: e.target.value })} /></Field>
         <Field label="Looked at over"><Input inputMode="numeric" value={f.minutes} suffix="minutes" onChange={(e) => set({ minutes: e.target.value.replace(/\D/g, '') })} /></Field>
         <Field label="Channel"><Listbox ariaLabel="Channel" width="100%" value={f.channel} onChange={(channel) => set({ channel })} options={[{ value: '', label: 'All channels' }, ...Object.entries(CHANNEL).map(([value, label]) => ({ value, label }))]} /></Field>
         <div className={c.full}><Field label="Mail to" hint="More addresses with a comma"><Input type="text" inputMode="email" value={f.ways.mail} placeholder="name@company.example" onChange={(e) => way({ mail: e.target.value })} /></Field></div>

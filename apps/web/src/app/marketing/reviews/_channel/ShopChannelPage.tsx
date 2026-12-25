@@ -84,7 +84,7 @@ function EtsyReviewCell({ data }: EtsyCell) {
   if (!data) return null
   return (
     <span className={s.stack}>
-      <span className={s.snippet}>{data.snippet || 'No text, stars only'}</span>
+      <span className={s.snippet} title={data.snippet || undefined}>{data.snippet || 'No text, stars only'}</span>
       <span className={s.sub}>{[data.buyer ?? 'Buyer not named', lastEditWords(data)].join(' · ')}</span>
     </span>
   )
@@ -204,7 +204,7 @@ function ShopifyReviewCell({ data }: ShopifyCell) {
   const media = mediaWords(data)
   return (
     <span className={s.stack}>
-      <span className={s.snippet}>{data.snippet || 'No text, stars only'}</span>
+      <span className={s.snippet} title={data.snippet || undefined}>{data.snippet || 'No text, stars only'}</span>
       <span className={s.sub}>{[data.buyer ?? 'Reviewer not named', agoWords(data.postedAt, Date.now()), media || null].filter(Boolean).join(' · ')}</span>
     </span>
   )

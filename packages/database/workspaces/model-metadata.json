@@ -3274,6 +3274,12 @@
           "relationFromFields": []
         },
         {
+          "name": "ordersNotTaken",
+          "kind": "object",
+          "type": "OrderNotTaken",
+          "relationFromFields": []
+        },
+        {
           "name": "shopifyOrderIngest",
           "kind": "object",
           "type": "ShopifyOrderIngest",
@@ -8629,6 +8635,20 @@
             "connectionId"
           ],
           "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "OrderNotTaken",
+      "fields": [
+        {
+          "name": "connection",
+          "kind": "object",
+          "type": "ChannelConnection",
+          "relationFromFields": [
+            "connectionId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },

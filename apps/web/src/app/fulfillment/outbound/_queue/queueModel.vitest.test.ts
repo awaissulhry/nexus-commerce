@@ -22,7 +22,7 @@ const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
 
 const answer = (over: Partial<QueueAnswer['counts']> = {}): QueueAnswer => ({
   tab: 'ready', items: [], total: 0, page: 1, pageSize: 50, totalPages: 1,
-  counts: { overdue: 2, today: 0, tomorrow: 1, thisWeek: 4, later: 0, unknown: 3, byChannel: { AMAZON: 9 }, tabs: { ready: 9, waiting: 2, held: 0, snoozed: 1 }, ...over },
+  counts: { overdue: 2, today: 0, tomorrow: 1, thisWeek: 4, later: 0, unknown: 3, byChannel: { AMAZON: 9 }, tabs: { ready: 9, waiting: 2, held: 0, snoozed: 1, unpaid: 0 }, ...over },
 })
 
 describe('the API query', () => {

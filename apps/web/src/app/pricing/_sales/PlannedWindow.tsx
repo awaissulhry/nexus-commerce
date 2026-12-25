@@ -35,6 +35,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   const [in90, setIn90] = useState(true)
   const [day, setDay] = useState(start.day && start.day > today() ? start.day : addDays(today(), 1))
   const [picking, setPicking] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
   // No product yet: the list to choose from opens by itself (after this window, so that it stands over it).
   useEffect(() => { if (start.pick) setPicking(true) }, [start.pick])
   const [error, setError] = useState<string | null>(null)
@@ -114,7 +115,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
       <div className={s.panes}>
         <div className={s.form}>
           <div className={s.field}>
-            <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} {!change && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button>}</span>
+            <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} {!change && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button>}</span>
             <ProductChips products={products} touch={narrow} onChange={setProducts} />
           </div>
           <div className={s.field}>
@@ -152,7 +153,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
         </div>
       </div>
       {question.window}
-      {picking && <ProductPicker data={data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, data?.rows ?? []))} />}
+      {picking && <ProductPicker opener={addButton} data={data} error={read.error} touch={narrow} taken={new Set((products ?? []).map((p) => p.id))} onClose={() => setPicking(false)} onAdd={(more) => setProducts((was) => joinProducts(was ?? [], more, data?.rows ?? []))} />}
     </Modal>
   )
 }

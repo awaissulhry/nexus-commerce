@@ -164,7 +164,7 @@ describe('🔴 the price of goods that come in', () => {
   })
 })
 
-describe('🔴 goods that came in without a rate before a layer could say so', () => {
+describe('🔴 goods that came in without a rate or a price before a layer could say so', () => {
   /** As the old receive left them: no mark on the layer; `silent`: not even the note on the stock movement. */
   const early = async (currency: string, pieces: number, came?: string, silent = false) => {
     const made = await sent(currency, 100_000, pieces)
@@ -181,8 +181,8 @@ describe('🔴 goods that came in without a rate before a layer could say so', (
   it('they stand in the list, and neither the night nor a rate typed for something else changes them; the press does, with a line in the history', async () => {
     const made = await early('KRW', 6)
     expect(await inList(made)).toBe(6)
-    expect(await costs(made)).toMatchObject({ piecesNotSure: 0, earlier: { pieces: 6, left: 6, nowCents: 500, newCents: null } })
-    const refused = await call('PUT', `${ORDERS}/${made.order}/costs`, { earlier: true })
+    expect(await costs(made)).toMatchObject({ piecesNotSure: 0, earlier: [{ why: 'NO_RATE', pieces: 6, left: 6, nowCents: 500, newCents: null }] })
+    const refused = await call('PUT', `${ORDERS}/${made.order}/costs`, { earlier: 'NO_RATE' })
     expect([refused.status, refused.body.code]).toEqual([409, 'NO_RATE'])
     // The rate comes, by hand in Inbound: until 25 December nothing corrected the goods that were here already.
     const { setInboundCosts } = await import('../supply/inbound-shipment.service.js')
@@ -190,27 +190,27 @@ describe('🔴 goods that came in without a rate before a layer could say so', (
     await nightJob()
     expect(await layers(made)).toEqual([{ cents: 500, units: 6, unsure: null }])
     expect(await inList(made)).toBe(6)
-    expect((await costs(made)).earlier).toMatchObject({ nowCents: 500, newCents: 625 })
+    expect((await costs(made)).earlier).toMatchObject([{ nowCents: 500, newCents: 625 }])
     await sell(made, 2, 'sold-krw')
-    expect((await good('PUT', `${ORDERS}/${made.order}/costs`, { earlier: true })).costs.earlier).toBeNull()
+    expect((await good('PUT', `${ORDERS}/${made.order}/costs`, { earlier: 'NO_RATE' })).costs.earlier).toEqual([])
     expect(await layers(made)).toEqual([{ cents: 625, units: 6, unsure: null }])
     expect([await wac(made), await sold('sold-krw'), await inList(made)]).toEqual([625, 1000, 0])
     const [row] = await inside(() => db().auditLog.findMany({ where: { entityType: 'InboundShipment', entityId: made.shipment, action: 'cost-set' } }))
-    expect(row).toMatchObject({ userId: 'u-test', before: { unitCostCents: 500 }, after: { unitCostCents: 625, units: 6, unitsLeft: 4 }, metadata: { source: 'earlier-goods', why: 'EARLIER' } })
+    expect(row).toMatchObject({ userId: 'u-test', before: { unitCostCents: 500 }, after: { unitCostCents: 625, units: 6, unitsLeft: 4 }, metadata: { source: 'earlier-goods', why: 'EARLIER_NO_RATE' } })
   })
   it('without any note too: no rate to this day, or the first rate was written after they came. They take the rate of the day they came', async () => {
     const made = await early('SEK', 4, '2026-06-10T10:00:00Z', true)
     expect(await inList(made)).toBe(4)
     await inside(() => db().fxRate.createMany({ data: [{ fromCurrency: 'EUR', toCurrency: 'SEK', rate: 100, asOf: new Date('2026-06-09') }, { fromCurrency: 'EUR', toCurrency: 'SEK', rate: 200, asOf: TODAY }] }))
-    expect((await costs(made)).earlier).toMatchObject({ newCents: 1000 })
-    await good('PUT', `${ORDERS}/${made.order}/costs`, { earlier: true })
+    expect((await costs(made)).earlier).toMatchObject([{ newCents: 1000 }])
+    await good('PUT', `${ORDERS}/${made.order}/costs`, { earlier: 'NO_RATE' })
     expect(await layers(made)).toMatchObject([{ cents: 1000 }])
     expect((await delivery(made)).exchangeRateOf?.toISOString().slice(0, 10)).toBe('2026-06-09')
 
     const later = await early('NOK', 3, undefined, true)
     const { setInboundCosts } = await import('../supply/inbound-shipment.service.js')
     await inside(() => setInboundCosts(later.shipment, { exchangeRate: 0.008 }))
-    expect((await costs(later)).earlier).toMatchObject({ nowCents: 500, newCents: 800 })
+    expect((await costs(later)).earlier).toMatchObject([{ nowCents: 500, newCents: 800 }])
   })
   it('"Use the new cost" takes them out of the list too; a right cost never stands in it', async () => {
     const made = await early('DKK', 5)
@@ -221,7 +221,38 @@ describe('🔴 goods that came in without a rate before a layer could say so', (
     await receive(dollars, 2)
     const gift = await sent('PLN', 0, 2, { freeOfCharge: true })
     await receive(gift, 2)
-    expect([await inList(dollars), await inList(gift), (await costs(dollars)).earlier, (await costs(gift)).earlier]).toEqual([0, 0, null, null])
+    expect([await inList(dollars), await inList(gift), (await costs(dollars)).earlier, (await costs(gift)).earlier]).toEqual([0, 0, [], []])
+  })
+  it('a price of 0 that nobody marked "Free of charge": in the same list as "no price"; a person types the price, or says that they were free', async () => {
+    /** The old receive booked them at 0.00. */
+    const unpriced = async (pieces: number) => {
+      const made = await sent('EUR', 1000, pieces)
+      await receive(made, pieces)
+      await inside(async () => {
+        await db().purchaseOrderItem.updateMany({ where: { purchaseOrderId: made.order }, data: { unitCostCents: 0 } })
+        await db().inboundShipmentItem.update({ where: { id: made.item }, data: { unitCostCents: 0 } })
+        await db().stockCostLayer.updateMany({ where: { productId: made.product }, data: { unitCost: 0 } })
+      })
+      return made
+    }
+    const made = await unpriced(5)
+    expect(await inList(made)).toBe(5)
+    expect((await costs(made)).earlier).toMatchObject([{ why: 'NO_PRICE', skus: [made.sku], pieces: 5, nowCents: 0, newCents: null }])
+    const refused = await call('PUT', `${ORDERS}/${made.order}/costs`, { earlier: 'NO_PRICE' })
+    expect([refused.status, refused.body.code]).toEqual([409, 'NO_PRICE'])
+    const { setInboundCosts } = await import('../supply/inbound-shipment.service.js')
+    await inside(() => setInboundCosts(made.shipment, { items: [{ id: made.item, unitCostCents: 900 }] }))
+    await nightJob()
+    expect(await layers(made)).toEqual([{ cents: 0, units: 5, unsure: null }])
+    expect((await costs(made)).earlier).toMatchObject([{ why: 'NO_PRICE', nowCents: 0, newCents: 900 }])
+    expect((await good('PUT', `${ORDERS}/${made.order}/costs`, { earlier: 'NO_PRICE' })).costs.earlier).toEqual([])
+    expect([await layers(made), await wac(made), await inList(made)]).toEqual([[{ cents: 900, units: 5, unsure: null }], 900, 0])
+
+    const gift = await unpriced(3)
+    expect((await good('PUT', `${ORDERS}/${gift.order}/costs`, { earlier: 'FREE' })).costs).toMatchObject({ earlier: [], noPrice: [] })
+    expect(await layers(gift)).toEqual([{ cents: 0, units: 3, unsure: null }])
+    expect(await inList(gift)).toBe(0)
+    expect((await call('PUT', `${ORDERS}/${gift.order}/costs`, { earlier: 'YES' })).status).toBe(400)
   })
   it('sold out, and newer goods came since: nothing reads that cost any more, so nobody is asked', async () => {
     const made = await early('CZK', 2)

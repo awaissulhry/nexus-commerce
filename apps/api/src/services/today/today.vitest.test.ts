@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { SYSTEM_ROLES } from '@nexus/shared/permissions'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
@@ -60,6 +61,10 @@ describe('the list of work', () => {
     // "Print 1 label" is pressed on Today: the same orders as the bar of Needs you, the soonest first as a row.
     expect([view.print!.orders.map((o) => o.id), view.print!.first.map((r) => r.id)]).toEqual([needs.top.canGo!.orderIds, needs.top.canGo!.orderIds.slice(0, 2)])
     expect(view.lines.find((l) => l.id === 'ship')!.tag).toBe('1 late')
+    // The sentence and the button count the same orders: every open one that can go now.
+    const go = needs.top.canGo!.count
+    expect(view.lines.find((l) => l.id === 'ship')!.words).toMatch(new RegExp(`^${go} open orders? can get (its|their) label now`))
+    expect(view.lines.find((l) => l.id === 'ship')!.button!.label).toBe(`Print ${go} ${go === 1 ? 'label' : 'labels'}`)
   })
   it('🔴 red first; what needs nobody stands in "All good", not as a line with 0', async () => {
     const view = await inside(() => today(owner))
@@ -81,6 +86,16 @@ describe('the list of work', () => {
       expect(view.allGood).not.toContain('reviews')
       expect(view.lines.find((l) => l.id === 'ship')).toMatchObject({ state: 'OPEN', count: 1 })
     } finally { broken.reviews = false }
+  })
+  it('🔴 the person who packs sees what to ship and the numbers that were not sent; nobody is sent to a page that is closed to them', async () => {
+    const as = (role: keyof typeof SYSTEM_ROLES) => { const held = new Set<string>(SYSTEM_ROLES[role].permissions); return { can: (right: string) => held.has(right), seesMoney: false, userId: role } }
+    for (const role of ['FULFILLMENT', 'ADMIN', 'OPS_MANAGER'] as const) {
+      const view = await inside(() => today(as(role)))
+      expect(view.lines.find((l) => l.id === 'ship'), role).toMatchObject({ state: 'OPEN', count: 1 })
+      expect(view.lines.find((l) => l.id === 'tracking')?.state ?? 'OPEN', role).toBe('OPEN')
+    }
+    const viewer = await inside(() => today(as('VIEWER')))
+    for (const id of ['prices', 'approvals']) expect(viewer.lines.find((l) => l.id === id), id).toMatchObject({ state: 'NO_RIGHT', button: null })
   })
   it('🔴 without the right for an area: the line without its number, and nothing of its content', async () => {
     const helper = { can: (right: string) => !['messages.view', 'orders.view'].includes(right), seesMoney: false, userId: 'u2' }
@@ -117,7 +132,7 @@ describe('the layout', () => {
 it('the routes answer', async () => {
   const { default: routes } = await import('../../routes/today.routes.js')
   const app: FastifyInstance = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: unknown }).authUser = { id: 'user-1' }; withWorkspace(business, done) })
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'user-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(routes, { prefix: '/api' })
   for (const url of ['/api/today', '/api/today/sales', '/api/today/channels', '/api/today/layout']) expect((await app.inject(url)).statusCode, url).toBe(200)
   expect((await app.inject({ method: 'PUT', url: '/api/today/layout', payload: { order: ['week'], hidden: [] } })).json().order[0]).toBe('week')

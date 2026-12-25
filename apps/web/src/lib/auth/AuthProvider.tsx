@@ -13,6 +13,9 @@
  * NEXT_PUBLIC_AUTH_ENFORCE is on — flipped together with the API's
  * NEXUS_RBAC_MODE=enforce (S3 go-live). Until then the app stays open for
  * anonymous use (shadow), so shipping this changes nothing user-visible.
+ *
+ * A sign-in that ends while a person works does not take their page away: a layer lies over it (`SignedOut`), and the same page is
+ * there again after the sign-in. `session-step.ts` holds the rule.
  */
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -24,7 +27,11 @@ import { setCsrfToken } from './csrf-store'
 import { setBrowserUserId } from '../workspaces/browser-identity'
 import { isPublicPath } from './public-paths'
 import { ANSWERS_AGAIN, nexusAnswers, useNexusAnswers, watchConnection } from './nexus-answers'
-import { readSession, rendersBeforeSession } from './session-read'
+import { readSession, rendersBeforeSession, type SessionAnswer } from './session-read'
+import { onOtherTab } from './session-channel'
+import { REFUSED, REFUSED_CALM_MS, sessionStep } from './session-step'
+import { SignedOut } from '@/components/sign-in/SignedOut'
+import { HOME, signInHref } from '../workspaces/paths'
 
 /** Read only when the first answer does not come: this provider stands around every page. */
 const NoAnswer = dynamic(() => import('@/app/_outside/NoAnswer'), { ssr: false })
@@ -89,27 +96,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/'
   const router = useRouter()
   const loadedOnce = useRef(false)
+  /** Whose page this is, and whether their sign-in ended while they were on it. */
+  const known = useRef<string | null>(null)
+  const [ended, setEnded] = useState(false)
+  const over = useRef(false)
+  const asking = useRef(false)
+  const calmUntil = useRef(0)
 
   // The fetch patch (credentials, workspace header, CSRF) must be in place before ANY child effect runs: a route that
   // draws while the session loads (`rendersBeforeSession`) starts its reads in effects that run before this provider's.
   useState(() => { installAuthFetch(); return null })
+
+  /** The layer over a page whose sign-in ended comes, goes, or gives way to another person's own page. True: nothing more to do. */
+  function covered({ state, me }: Pick<SessionAnswer, 'state' | 'me'>): boolean {
+    if (!ENFORCE) return false
+    const id = (me as { user?: AuthUser | null } | null)?.user?.id ?? null
+    const step = sessionStep(known.current, { state, id }, isPublicPath(window.location.pathname))
+    if (step === 'other') { over.current = true; setEnded(true); window.location.replace(HOME); return true }
+    if (step === 'ended') { over.current = true; setEnded(true); return true }
+    if (step === 'same' && over.current) {
+      over.current = false; setEnded(false)
+      // What stood still meanwhile is read again, as when the person comes back to the tab.
+      setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), 0)
+    }
+    return false
+  }
+  /** Is the person of this page still signed in? Asked once for each doubt; an answer "yes" changes nothing on the page. */
+  async function ask(): Promise<void> {
+    if (!ENFORCE || !known.current || asking.current) return
+    asking.current = true
+    const answer = await readSession(getBackendUrl())
+    asking.current = false
+    calmUntil.current = Date.now() + REFUSED_CALM_MS
+    if (answer.csrfToken) setCsrfToken(answer.csrfToken)
+    covered(answer)
+  }
 
   async function load(): Promise<void> {
     installAuthFetch() // already installed by the first render; kept so `refresh` can never run without it
     // CSRF and the session together (P2, I4-2): the token is needed by the first write, not by the session read.
     const { csrfToken, state, me } = await readSession(getBackendUrl())
     if (csrfToken) setCsrfToken(csrfToken)
+    if (covered({ state, me })) return
     // No answer is not "signed out": who the person is stays as it was (at the first load: not known, and nothing is shown),
     // and the connection asks again by itself.
     if (state === 'none') { nexusAnswers.lose(); return }
     if (me) {
       const data = me as { user?: AuthUser | null; isOwner?: boolean; permissions?: string[] }
+      known.current = data.user?.id ?? null
       setUser(data.user ?? null)
       setBrowserUserId(data.user?.id ?? null)
       setIsOwner(!!data.isOwner)
       setPermissions(new Set<string>(data.permissions ?? []))
       setStatus('authed')
     } else {
+      known.current = null
       setBrowserUserId(null)
       setUser(null)
       setIsOwner(false)
@@ -133,11 +174,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(ANSWERS_AGAIN, again)
   }, [])
 
-  // Enforce-only: bounce anonymous users off protected routes to login.
+  // The doubts: a call that was refused, a sign-in or sign-out in another tab, a page that the browser brings back from before
+  // (its Back button), and a look at a tab that is covered.
+  useEffect(() => {
+    const refused = () => { if (!over.current && Date.now() >= calmUntil.current) void ask() }
+    const back = (event: PageTransitionEvent) => { if (event.persisted) void ask() }
+    const look = () => { if (over.current && document.visibilityState === 'visible') void ask() }
+    const other = onOtherTab(() => void ask())
+    window.addEventListener(REFUSED, refused)
+    window.addEventListener('pageshow', back)
+    document.addEventListener('visibilitychange', look)
+    window.addEventListener('focus', look)
+    return () => { other(); window.removeEventListener(REFUSED, refused); window.removeEventListener('pageshow', back); document.removeEventListener('visibilitychange', look); window.removeEventListener('focus', look) }
+  }, [])
+
+  // Enforce-only: bounce anonymous users off protected routes to login. It comes back to exactly this page.
   useEffect(() => {
     if (!ENFORCE) return
     if (status === 'anon' && !isPublicPath(pathname)) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`)
+      router.replace(signInHref(window.location.pathname + window.location.search))
     }
   }, [status, pathname, router])
 
@@ -154,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{ status, user, isOwner, permissions, has, refresh: load }}>
       {children}
+      {ended && <SignedOut mail={user?.email ?? null} />}
     </AuthContext.Provider>
   )
 }

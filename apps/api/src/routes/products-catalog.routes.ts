@@ -3,7 +3,8 @@ import { cancelScheduledChange, createScheduledChange, listScheduledChanges, res
 import { OPERATIONAL_IMPACT_TARGET_CAP, parseOperationalImpact, readHardDeletePreflight, readOperationalImpact } from '../services/products/operational-impact.service.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import prisma from '../db.js'
-import { onStockTransfers, sizesLeftBehind } from '../services/products/purge-products.service.js'
+import { sizesLeftBehind } from '../services/products/purge-products.service.js'
+import { whatStays } from '../services/products/stays-under-deleted.js'
 import { DeleteProductsError, moveProductsToDeleted } from '../services/products/soft-delete-products.service.js'
 import { DuplicateProductsError, duplicateProducts } from '../services/products/duplicate-products.service.js'
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from '../services/master-price.service.js'
@@ -1646,7 +1647,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             // Step 1.2 — the same keys on every path, so a caller never has to test for their
             // presence to know whether anything was refused.
             refused: 0,
-            outcomes: [] as Array<{ productId: string; sku: string | null; outcome: 'deleted' | 'refused'; reasons: string[] }>,
+            outcomes: [] as Array<{ productId: string; sku: string | null; outcome: 'deleted' | 'refused'; reasons: string[]; way?: { label: string; href: string } }>,
             channelCascadeEnqueued: 0,
             channelSkipped: [],
             dependents: {
@@ -1720,8 +1721,9 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
           })
         }
 
-        // A product on a transfer between warehouses stays: the stock history needs it, and the database refuses its delete.
-        for (const [productId, reason] of await onStockTransfers(eligibleIds, tx)) orphanWould.push({ productId, reason })
+        // A product whose stock still counts stays, and one that is the proof of a transfer or a recall.
+        const held = await whatStays(eligibleIds, tx)
+        for (const [productId, { reason }] of held) orphanWould.push({ productId, reason })
 
         const refusedReasons = new Map<string, string[]>()
         // Deleting a main product deletes its sizes too (the key cascades): one with sizes that are not going stays.
@@ -1858,6 +1860,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
               sku: r.sku,
               outcome: 'refused' as const,
               reasons: refusedReasons.get(r.id) ?? [],
+              ...(held.get(r.id)?.way && refusedReasons.get(r.id)?.[0] === held.get(r.id)?.reason ? { way: held.get(r.id)!.way } : {}),
             })),
           ],
           channelCascadeEnqueued,

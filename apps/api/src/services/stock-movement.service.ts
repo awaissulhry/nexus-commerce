@@ -18,7 +18,7 @@ import { productReadCacheService } from './product-read-cache.service.js'
 import { announceListingValues } from './listing-values-events.js'
 import { lockProductStock } from './stock-lock.js'
 import { keepCasesInTx } from './stock/stock-cases.service.js'
-import { backIntoLotInTx, binsDownInTx, layersDownInTx, layerStepOf, layerUpInTx, lotsDownInTx, type TakesBack } from './stock/stock-follow.js'
+import { backIntoLotInTx, binsDownInTx, layersDownInTx, layerStepOf, layerUpInTx, lotsDownInTx, noReceiptNote, type TakesBack } from './stock/stock-follow.js'
 import type { CaseChange } from '@nexus/shared/stock-cases'
 import { ledgerInputs, loadSyncLedgers } from './stock-pool/sync-ledgers.js'
 import { pooledNow, PooledProductError } from './stock-pool/pool-guard.js'
@@ -678,7 +678,7 @@ export async function applyStockMovementInTx(
         // No cost anywhere: the layer says so, else 0 would read as free of charge.
         costUnsure: input.receiveLayerUnsure ?? comesBack?.unsure ?? (statedUnitCostCents === undefined && product?.costPrice == null ? 'NO_COST' : undefined),
         stockMovementId: movement.id,
-        notes: `auto-layer: ${reason}`,
+        notes: comesBack ? noReceiptNote(reason as string) : `auto-layer: ${reason}`,
       })
     } catch (err) {
       logger.warn('applyStockMovement: cost-layer receive failed (continuing)', {

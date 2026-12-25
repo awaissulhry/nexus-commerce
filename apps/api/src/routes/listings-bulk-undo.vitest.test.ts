@@ -294,8 +294,8 @@ describe('🔴 the Undo of "follow-master" gives the own price and the own numbe
     const [own, texts, follower] = await scoped(async () => [
       await seed('follow-own', { price: { own: 15 }, quantity: { own: 3 }, texts: false }), await seed('follow-texts', { texts: false }), await seed('follow-already'),
     ])
-    const untouched = await listing(follower.id)
     const follow = await run({ action: 'follow-master', listingIds: [own.id, texts.id, follower.id] })
+    const untouched = await listing(follower.id)
     expect(follow.answer).toMatchObject({ status: 'COMPLETED', changed: [own.id, texts.id] })
     expect(await listing(own.id)).toMatchObject({ ...ALL_FOLLOW, priceOverride: null, quantity: STOCK })
     const undo = await run({ action: 'undo', payload: { jobId: follow.job.id } })
@@ -320,6 +320,22 @@ describe('🔴 the Undo of "follow-master" gives the own price and the own numbe
     const old = await scoped(() => prisma.bulkActionJob.create({ data: { jobName: 'old', actionType: 'LISTING_BULK_ACTION', status: 'COMPLETED', actionPayload: { action: 'follow-master', listingIds: ['x'] }, rollbackData: { followFlagsBefore: [{ listingId: 'x', before: { followMasterPrice: false } }] }, totalItems: 1 } as never }))
     const answer = await post({ action: 'undo', payload: { jobId: old.id } })
     expect([answer.statusCode, answer.json().error]).toEqual([409, 'The own prices of before were not kept, so this cannot be undone.'])
+  })
+})
+
+describe('🔴 the server was started again in the middle of a job', () => {
+  it('it ends with what is done, names the rest, and its Undo works; one that still moves is left alone', async () => {
+    const [a, b, c] = await scoped(async () => [await seed('stop-a'), await seed('stop-b'), await seed('stop-c')])
+    const set = await run({ action: 'set-price', listingIds: [a.id], payload: { price: 20 } })
+    // As it stood when the server stopped: one of three was written down.
+    const left = (updatedAt: Date) => scoped(() => prisma.bulkActionJob.update({ where: { id: set.job.id }, data: { status: 'IN_PROGRESS', totalItems: 3, targetProductIds: [a.id, b.id, c.id], completedAt: null, updatedAt } }))
+    await left(new Date())
+    expect((await post({ action: 'undo', payload: { jobId: set.job.id } })).json().error).toBe('This bulk action is still running. Undo it once it has finished.')
+    await left(new Date(Date.now() - 11 * 60_000))
+    const answer = (await scoped(async () => app.inject({ method: 'GET', url: `/api/listings/bulk-action/${set.job.id}` }))).json()
+    expect(answer).toMatchObject({ status: 'PARTIALLY_COMPLETED', succeeded: 1, failed: 2, changed: [a.id], errors: [{ listingId: b.id, sku: 'TEST-STOP-B', again: true }, { listingId: c.id, again: true }] })
+    expect((await run({ action: 'undo', payload: { jobId: set.job.id } })).job).toMatchObject({ status: 'COMPLETED', processedItems: 1 })
+    expect(Number((await listing(a.id)).price)).toBe(10)
   })
 })
 

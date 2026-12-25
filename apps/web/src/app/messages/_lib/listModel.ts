@@ -130,10 +130,14 @@ export function footWords(view: ThreadView, week: WeekNumbers | null, shown: num
   return `${shown} of ${total}`
 }
 
-export interface EmptyWords { title: string; words: string; clear: boolean }
-/** An empty list says why it is empty. Never "all answered" when the read failed: the page draws the error then. */
-export function emptyWords(view: ThreadView, filtered: boolean, counts: ThreadCounts | null): EmptyWords {
+export interface EmptyWords { title: string; words: string; clear: boolean; /** The way to Settings stands under the words. */ connect?: boolean }
+/**
+ * An empty list says why it is empty. Never "all answered" when the read failed: the page draws the error then. `unread` = no
+ * channel was ever read: nobody knows whether a buyer wrote.
+ */
+export function emptyWords(view: ThreadView, filtered: boolean, counts: ThreadCounts | null, unread = false): EmptyWords {
   if (filtered) return { title: 'Nothing here', words: 'No chat matches. Clear the search or pick another view.', clear: true }
+  if (unread && counts?.all === 0 && (view === 'answer' || view === 'all')) return { title: 'No channel is read yet', words: 'Nexus does not know whether a buyer wrote. Connect a channel in Settings: then its messages come in here.', clear: false, connect: true }
   switch (view) {
     case 'answer': return { title: 'All answered', words: counts && counts.all === 0 ? 'No buyer wrote yet. New messages come in by themselves.' : 'Nobody waits for you. New messages come in by themselves.', clear: false }
     case 'waiting': return { title: 'Nobody to wait for', words: 'A chat stands here after your answer, until the buyer writes again.', clear: false }

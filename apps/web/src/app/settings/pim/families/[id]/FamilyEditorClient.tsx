@@ -264,25 +264,25 @@ export default function FamilyEditorClient({
       )}
 
       {/* Header card */}
-      <div className="border border-default dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 p-4 space-y-2">
+      <div className="border border-default rounded-lg bg-card p-4 space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-mono text-sm text-slate-500 dark:text-slate-400">
+          <span className="font-mono text-sm text-tertiary">
             {family.code}
           </span>
           {family.parentFamily ? (
             <Link
               href={`/settings/pim/families/${family.parentFamily.id}`}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs bg-slate-100 dark:bg-slate-800 rounded text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs bg-sunken rounded text-secondary hover:bg-slate-200 dark:hover:bg-slate-700"
             >
               parent: {family.parentFamily.label}
               <ArrowUpRight className="w-3 h-3" />
             </Link>
           ) : (
-            <span className="px-1.5 py-0.5 text-xs bg-slate-50 dark:bg-slate-900 rounded text-slate-500 dark:text-slate-400 italic border border-default dark:border-slate-800">
+            <span className="px-1.5 py-0.5 text-xs bg-sunken rounded text-tertiary italic border border-default">
               {t('pim.familyEditor.rootFamily')}
             </span>
           )}
-          <span className="text-sm text-slate-500 dark:text-slate-400">
+          <span className="text-sm text-tertiary">
             ·{' '}
             {t(
               family._count.products === 1
@@ -303,13 +303,13 @@ export default function FamilyEditorClient({
           </button>
         </div>
         {family.childFamilies.length > 0 && (
-          <div className="text-sm text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5 flex-wrap">
-            <span className="text-slate-500 dark:text-slate-500">{t('pim.familyEditor.children')}</span>
+          <div className="text-sm text-secondary inline-flex items-center gap-1.5 flex-wrap">
+            <span className="text-tertiary">{t('pim.familyEditor.children')}</span>
             {family.childFamilies.map((c) => (
               <Link
                 key={c.id}
                 href={`/settings/pim/families/${c.id}`}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs bg-slate-100 dark:bg-slate-800 rounded text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs bg-sunken rounded text-secondary hover:bg-slate-200 dark:hover:bg-slate-700"
               >
                 {c.label}
               </Link>
@@ -319,9 +319,9 @@ export default function FamilyEditorClient({
       </div>
 
       {/* Own attributes */}
-      <div className="border border-default dark:border-slate-800 rounded-lg overflow-hidden bg-white dark:bg-slate-900">
-        <div className="px-3 py-2 border-b border-default dark:border-slate-800 flex items-center justify-between">
-          <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+      <div className="border border-default rounded-lg overflow-hidden bg-card">
+        <div className="px-3 py-2 border-b border-default flex items-center justify-between">
+          <div className="text-sm font-semibold text-secondary">
             {t('pim.familyEditor.own.title', { count: family.familyAttributes.length })}
           </div>
           <Button
@@ -335,7 +335,7 @@ export default function FamilyEditorClient({
           </Button>
         </div>
         {family.familyAttributes.length === 0 ? (
-          <div className="p-6 text-center text-base text-slate-500 dark:text-slate-400">
+          <div className="p-6 text-center text-base text-tertiary">
             {t('pim.familyEditor.own.empty.lead')}
             {inheritedOnly.length > 0 &&
               ' ' +
@@ -356,22 +356,22 @@ export default function FamilyEditorClient({
 
       {/* Inherited preview */}
       {inheritedOnly.length > 0 && (
-        <div className="border border-default dark:border-slate-800 rounded-lg overflow-hidden bg-slate-50 dark:bg-slate-900/40">
-          <div className="px-3 py-2 border-b border-default dark:border-slate-800">
-            <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <div className="border border-default rounded-lg overflow-hidden bg-sunken">
+          <div className="px-3 py-2 border-b border-default">
+            <div className="text-sm font-semibold text-secondary">
               {t('pim.familyEditor.inherited.title', { count: inheritedOnly.length })}
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="text-xs text-tertiary mt-0.5">
               {t('pim.familyEditor.inherited.body')}
             </div>
           </div>
           <table className="w-full text-base">
-            <thead className="bg-slate-100/60 dark:bg-slate-900 border-b border-default dark:border-slate-800">
+            <thead className="bg-sunken border-b border-default">
               <tr className="text-left">
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.attribute')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.required')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.channels')}</th>
-                <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.source')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.attribute')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.required')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.channels')}</th>
+                <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.source')}</th>
               </tr>
             </thead>
             <tbody>
@@ -382,20 +382,20 @@ export default function FamilyEditorClient({
                     key={e.attributeId}
                     className="border-t border-default/60 dark:border-slate-800"
                   >
-                    <td className="px-3 py-2 text-slate-900 dark:text-slate-100">
+                    <td className="px-3 py-2 text-primary">
                       {attr ? attr.label : <span className="font-mono text-xs">{e.attributeId}</span>}
                       {attr && (
-                        <span className="ml-2 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                        <span className="ml-2 text-xs text-tertiary font-mono">
                           {attr.code} · {attr.type}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 text-secondary">
                       {e.required
                         ? t('pim.familyEditor.required.true')
                         : t('pim.familyEditor.required.false')}
                     </td>
-                    <td className="px-3 py-2 text-slate-600 dark:text-slate-400 text-sm">
+                    <td className="px-3 py-2 text-secondary text-sm">
                       {e.channels.length === 0
                         ? t('pim.familyEditor.channels.all')
                         : e.channels.join(', ')}
@@ -502,7 +502,7 @@ function AddAttributeModal({
         size="md"
         title="No attributes available to attach"
       >
-        <div className="p-5 text-base text-slate-700 dark:text-slate-300 space-y-3">
+        <div className="p-5 text-base text-secondary space-y-3">
           <p>
             All attributes are either already attached to this family or
             inherited from an ancestor. Akeneo-strict additive: a child
@@ -539,7 +539,7 @@ function AddAttributeModal({
     >
       <div className="p-5 space-y-4">
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Attribute
           </label>
           <Listbox
@@ -554,7 +554,7 @@ function AddAttributeModal({
           />
         </div>
         <div>
-          <label className="inline-flex items-center gap-2 text-base text-slate-700 dark:text-slate-300">
+          <label className="inline-flex items-center gap-2 text-base text-secondary">
             <input
               type="checkbox"
               checked={required}
@@ -562,12 +562,12 @@ function AddAttributeModal({
             />
             Required
           </label>
-          <p className="text-sm text-slate-500 dark:text-slate-400 ml-6 mt-1">
+          <p className="text-sm text-tertiary ml-6 mt-1">
             When required, products must fill this before publishing.
           </p>
         </div>
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Channels (comma-separated)
           </label>
           <input
@@ -576,9 +576,9 @@ function AddAttributeModal({
             onChange={(e) => setChannelsRaw(e.target.value)}
             placeholder="AMAZON, EBAY, SHOPIFY"
             disabled={!required}
-            className="w-full h-9 px-2 text-base font-mono border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100 disabled:opacity-50"
+            className="w-full h-9 px-2 text-base font-mono border border-default rounded bg-card text-primary disabled:opacity-50"
           />
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-tertiary">
             Empty = required on every channel. Listed = required only on those channels. Only meaningful when "Required" is checked.
           </p>
         </div>
@@ -629,10 +629,10 @@ function ChannelsTagInput({
           setEditing(true)
         }}
         disabled={disabled}
-        className="text-base text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 disabled:opacity-50 inline-flex items-center gap-1 font-mono text-sm"
+        className="text-base text-secondary hover:text-primary disabled:opacity-50 inline-flex items-center gap-1 font-mono text-sm"
       >
         {value.length === 0 ? (
-          <span className="italic text-tertiary dark:text-slate-500">all</span>
+          <span className="italic text-tertiary">all</span>
         ) : (
           value.join(', ')
         )}
@@ -661,7 +661,7 @@ function ChannelsTagInput({
         }
       }}
       autoFocus
-      className="w-full h-7 px-1.5 text-sm font-mono border border-slate-300 dark:border-slate-700 rounded dark:bg-slate-900 dark:text-slate-100"
+      className="w-full h-7 px-1.5 text-sm font-mono border border-default rounded bg-card text-primary"
     />
   )
 }
@@ -756,7 +756,7 @@ function ReparentModal({
     >
       <div className="p-5 space-y-3">
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Parent family
           </label>
           <Listbox
@@ -872,14 +872,14 @@ function SortableAttributesTable({
       onDragEnd={onDragEnd}
     >
       <table className="w-full text-base">
-        <thead className="bg-slate-50 dark:bg-slate-900 border-b border-default dark:border-slate-800">
+        <thead className="bg-sunken border-b border-default">
           <tr className="text-left">
             <th className="px-1 w-7" aria-label="Drag handle" />
-            <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.code')}</th>
-            <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.label')}</th>
-            <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.type')}</th>
-            <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.required')}</th>
-            <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.familyEditor.col.channels')}</th>
+            <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.code')}</th>
+            <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.label')}</th>
+            <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.type')}</th>
+            <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.required')}</th>
+            <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.familyEditor.col.channels')}</th>
             <th className="px-3 py-2 w-8" aria-label="Actions" />
           </tr>
         </thead>
@@ -933,7 +933,7 @@ function SortableAttributeRow({
         transition,
         opacity: isDragging ? 0.5 : 1,
       }}
-      className="border-t border-subtle dark:border-slate-800"
+      className="border-t border-subtle"
     >
       <td className="px-1 py-2 text-center align-middle">
         <button
@@ -941,22 +941,22 @@ function SortableAttributeRow({
           {...attributes}
           {...listeners}
           aria-label={`Drag to reorder ${fa.attribute.label}`}
-          className="inline-flex items-center justify-center h-7 w-5 text-tertiary dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing"
+          className="inline-flex items-center justify-center h-7 w-5 text-tertiary hover:text-primary cursor-grab active:cursor-grabbing"
         >
           <GripVertical className="w-3.5 h-3.5" />
         </button>
       </td>
-      <td className="px-3 py-2 font-mono text-sm text-slate-700 dark:text-slate-300">
+      <td className="px-3 py-2 font-mono text-sm text-secondary">
         {fa.attribute.code}
       </td>
-      <td className="px-3 py-2 text-slate-900 dark:text-slate-100">
+      <td className="px-3 py-2 text-primary">
         {fa.attribute.label}
       </td>
-      <td className="px-3 py-2 text-sm text-slate-600 dark:text-slate-400">
+      <td className="px-3 py-2 text-sm text-secondary">
         {fa.attribute.type}
       </td>
       <td className="px-3 py-2">
-        <label className="inline-flex items-center gap-1.5 text-base text-slate-700 dark:text-slate-300">
+        <label className="inline-flex items-center gap-1.5 text-base text-secondary">
           <input
             type="checkbox"
             checked={fa.required}

@@ -145,6 +145,38 @@ describe('the locks: each of them alone keeps every message here', () => {
   })
 })
 
+describe('what goes with the words', () => {
+  it('🔴 the step a person picked is kept with the draft and comes back with it; an undone message says what it would have done', async () => {
+    const chat = await ebayChat()
+    const draft = async () => (await inside(() => threadDetail(chat, { viewer: ACTOR })))!.composer.draft
+    const kept = await inside(() => saveDraft(chat, { text: 'Wir senden Größe M, danke!', language: 'de', step: 'keep' }, ACTOR))
+    expect(await draft()).toMatchObject({ messageId: kept.messageId, step: 'keep', action: null })
+    // Another step, then one that does not exist, then a page that does not know steps: the last one changes nothing.
+    await inside(() => saveDraft(chat, { text: 'Wir senden Größe M, danke!', language: 'de', step: 'ask', draftId: kept.messageId }, ACTOR))
+    await inside(() => saveDraft(chat, { text: 'Wir senden Größe M, vielen Dank!', language: 'de', draftId: kept.messageId }, ACTOR))
+    expect(await draft()).toMatchObject({ text: 'Wir senden Größe M, vielen Dank!', step: 'ask' })
+    await inside(() => saveDraft(chat, { text: 'Hallo', language: 'de', step: 'delete everything', draftId: kept.messageId }, ACTOR))
+    expect(await draft()).toMatchObject({ text: 'Hallo', step: null })
+    open('EBAY')
+    const sent = await queue(chat, { action: 'RELEASE', draftId: kept.messageId })
+    await inside(() => undoSend(sent.messageId))
+    expect(await draft()).toMatchObject({ messageId: kept.messageId, step: null, action: 'RELEASE' })
+  })
+
+  it('🔴 "Where is my parcel?": the number of this order\'s own parcel goes out, another number like it is a phone', async () => {
+    const number = '405-0000000-0000077'
+    await inside(async () => {
+      const { id } = await db().order.create({ data: { channel: 'AMAZON', marketplace: 'IT', status: 'SHIPPED', fulfillmentMethod: 'FBM', currencyCode: 'EUR', totalPrice: '10.00', customerName: 'Amazon customer', customerEmail: 'none', shippingAddress: {}, channelOrderId: number } as never })
+      await db().warehouse.create({ data: { id: 's-wh', code: 'S-WH', name: 'Test', addressLine1: 'x', city: 'x', postalCode: '1', country: 'IT' } as never })
+      await db().shipment.create({ data: { orderId: id, warehouseId: 's-wh', carrierCode: 'SENDCLOUD', status: 'SHIPPED', trackingNumber: '0312345678' } as never })
+    })
+    const { threadId } = await incoming({ channel: 'AMAZON', route: 'AMAZON_MAIL', threadKey: threadKeys.mail('a', 'z@marketplace.example.test', number), sourceId: ids.amazonSource, orderNumber: number, replyTo: 'z@marketplace.example.test', body: 'Buongiorno, dove è il mio pacco?' })
+    open('AMAZON_MAIL')
+    await expect(queue(threadId, { text: 'Il pacco è con BRT, numero 0398765432.', language: 'it' })).rejects.toMatchObject({ code: 'CHECK' })
+    expect(await queue(threadId, { text: 'Il pacco è con BRT, numero 0312345678. Oppure 031 234 5678.', language: 'it' })).toMatchObject({ status: 'QUEUED' })
+  })
+})
+
 describe('10 seconds, Undo, and one claim', () => {
   it('waits 10 seconds by the database clock, and one job is planned for the moment after', async () => {
     open('EBAY')
@@ -474,7 +506,7 @@ describe('"Send size L anyway": the piece is changed first, then the words go', 
     // The chat shows no "another size" any more: what they want is what we send.
     const late = await sizeChat()
     const second = await inside(() => press(late.threadId))
-    await inside(() => db().stockLevel.updateMany({ where: { productId: 'jacket-L' }, data: { quantity: 0, available: 0 } }))
+    await inside(() => db().stockLevel.updateMany({ where: { productId: 'jacket-L' }, data: { quantity: 0, reserved: 0, available: 0 } }))
     await due(second.messageId)
     await inside(() => deliver(second.messageId))
     expect(await row(second.messageId)).toMatchObject({ status: 'FAILED', errorCode: 'ACTION', error: 'Size L is not here: 0 pieces are free.' })

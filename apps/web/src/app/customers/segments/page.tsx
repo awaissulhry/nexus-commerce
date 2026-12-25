@@ -14,7 +14,6 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Filter } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { SegmentsClient } from './SegmentsClient'
 
@@ -53,16 +52,14 @@ export default function SegmentsPage() {
   }, [])
 
   return (
-    <div className="px-4 py-4 max-w-4xl" aria-busy={segments === null}>
+    <div className="px-4 py-4" aria-busy={segments === null}>
       <div className="flex items-start gap-3 mb-5">
-        <Filter className="h-6 w-6 text-violet-600 dark:text-violet-400 mt-0.5 shrink-0" />
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-            Customer Segments
+          <h1 className="text-xl font-semibold text-primary">
+            Buyer groups
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Named customer cohorts defined by multi-field filter conditions.
-            Use segments to export emails, apply tags, or schedule review requests.
+          <p className="text-sm text-tertiary mt-0.5">
+            A group keeps itself up to date: you say who belongs in it. Use it for a file of addresses or for a tag.
           </p>
         </div>
       </div>
@@ -70,7 +67,7 @@ export default function SegmentsPage() {
       {segments === null ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-20 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
+            <div key={i} className="h-20 rounded-md border border-default bg-sunken animate-pulse" />
           ))}
         </div>
       ) : (

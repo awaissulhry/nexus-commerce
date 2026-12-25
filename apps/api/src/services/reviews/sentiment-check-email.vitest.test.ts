@@ -50,6 +50,10 @@ describe('"How was it?" e-mail', () => {
       for (const text of [mail.subject, mail.html, mail.text]) expect(text, locale).not.toMatch(/xavia/i)
     }
   })
+  it('🔴 "#1499" stands there with one #', () => {
+    const html = (channelOrderId: string) => renderSentimentCheckEmail({ to: 'b@example.test', customerName: '', productName: null, baseUrl: 'https://x.example.test/r/T', channelOrderId, locale: 'de' }, xaviaIdentity()).html
+    expect(html('#1499')).toContain('Bestellung #1499<'); expect(html('TEST-1')).toContain('Bestellung #TEST-1<')
+  })
   it('🔴 a review is not promised or offered to the happy buyer alone: the mail speaks of none, both pages show the same link', () => {
     for (const locale of LOCALES) expect(render(locale).html).not.toMatch(/review invitation|public review/i)
   })

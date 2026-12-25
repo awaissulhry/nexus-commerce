@@ -11,5 +11,5 @@
 .face img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .always { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 .none { color: var(--nds-text-muted); }
-.amount { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
-.amount > :last-child { inline-size: 84px; }
+
+

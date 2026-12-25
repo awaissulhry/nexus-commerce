@@ -180,7 +180,7 @@ export default function PrivacyClient({
   }, [])
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       {error && (
         <div className="flex items-start gap-2 p-3 rounded-md border border-rose-200 bg-rose-50 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
@@ -222,19 +222,19 @@ function Card({
   children: React.ReactNode
 }) {
   return (
-    <section className="bg-white dark:bg-slate-900 border border-default dark:border-slate-800 rounded-lg p-5">
-      <div className="flex items-start gap-3 mb-4 pb-3 border-b border-subtle dark:border-slate-800">
+    <section className="bg-card border border-default rounded-lg p-5">
+      <div className="flex items-start gap-3 mb-4 pb-3 border-b border-subtle">
         {icon && (
-          <div className="shrink-0 w-8 h-8 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-400">
+          <div className="shrink-0 w-8 h-8 rounded-md bg-sunken flex items-center justify-center text-secondary">
             {icon}
           </div>
         )}
         <div className="flex-1">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="text-sm font-semibold text-primary">
             {title}
           </h3>
           {description && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-tertiary mt-0.5">
               {description}
             </p>
           )}
@@ -284,23 +284,21 @@ function ExportCard({
       icon={<FileDown size={14} />}
     >
       <div className="space-y-4">
-        <button
-          type="button"
+        <DesignButton
           onClick={run}
-          disabled={busy}
-          className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50"
+          disabled={busy} size="sm" variant="primary"
         >
           {busy && <Loader2 size={13} className="animate-spin" />}
           <Download size={13} />
           Generate export
-        </button>
+        </DesignButton>
 
         {rows.length > 0 && (
           <div>
-            <div className="text-xs uppercase tracking-wide font-semibold text-slate-500 dark:text-slate-400 mb-1.5 inline-flex items-center gap-1.5">
+            <div className="text-xs uppercase tracking-wide font-semibold text-tertiary mb-1.5 inline-flex items-center gap-1.5">
               <History size={11} /> Recent exports
             </div>
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800 rounded border border-default dark:border-slate-800">
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800 rounded border border-default">
               {rows.map((r) => (
                 <ExportRowItem key={r.id} row={r} />
               ))}
@@ -332,11 +330,11 @@ function ExportRowItem({ row }: { row: ExportRow }) {
         >
           {row.status}
         </span>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-xs text-tertiary">
           {whenWords(row.createdAt)}
         </span>
         {row.bytes != null && (
-          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <span className="text-xs text-tertiary tabular-nums">
             · {formatBytes(row.bytes)}
           </span>
         )}
@@ -351,12 +349,12 @@ function ExportRowItem({ row }: { row: ExportRow }) {
           href={fileUrl(row.downloadUrl)}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          className="inline-flex items-center gap-1 h-7 px-2 rounded text-xs border border-default text-secondary hover:bg-sunken"
         >
           <Download size={11} /> Download
         </a>
       ) : expired ? (
-        <span className="text-xs text-slate-500 dark:text-slate-500 inline-flex items-center gap-1">
+        <span className="text-xs text-tertiary inline-flex items-center gap-1">
           <Slash size={11} /> Link expired
         </span>
       ) : null}
@@ -542,10 +540,10 @@ function ConsentCard({
           return (
             <li key={c.kind} className="py-3 flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                <div className="text-sm font-medium text-primary">
                   {c.label}
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">
+                <div className="text-xs text-tertiary">
                   {c.description}
                 </div>
                 {state && (
@@ -554,7 +552,7 @@ function ConsentCard({
                       'text-xs mt-1 inline-flex items-center gap-1.5',
                       versionMismatch
                         ? 'text-amber-700 dark:text-amber-400'
-                        : 'text-slate-500 dark:text-slate-400',
+                        : 'text-tertiary',
                     )}
                   >
                     {versionMismatch && <AlertTriangle size={11} />}
@@ -573,7 +571,7 @@ function ConsentCard({
                     'h-7 px-2 rounded text-xs border',
                     accepted && !versionMismatch
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                      : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800',
+                      : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 hover:bg-sunken',
                   )}
                 >
                   {busy === c.kind ? (
@@ -591,7 +589,7 @@ function ConsentCard({
                     'h-7 px-2 rounded text-xs border',
                     state && !accepted
                       ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
-                      : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800',
+                      : 'border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 hover:bg-sunken',
                   )}
                 >
                   Opt out
@@ -653,9 +651,9 @@ function DeleteAccountCard({ onError }: { onError: (msg: string) => void }) {
         </button>
 
         {preview && (
-          <div className="rounded-md border border-default dark:border-slate-800 p-3 text-sm space-y-3">
+          <div className="rounded-md border border-default p-3 text-sm space-y-3">
             <div>
-              <div className="text-xs uppercase tracking-wide font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+              <div className="text-xs uppercase tracking-wide font-semibold text-tertiary mb-1.5">
                 Would be deleted
               </div>
               <ul className="grid grid-cols-2 gap-1 text-xs">
@@ -664,10 +662,10 @@ function DeleteAccountCard({ onError }: { onError: (msg: string) => void }) {
                     key={k}
                     className="flex items-center justify-between font-mono"
                   >
-                    <span className="text-slate-700 dark:text-slate-300">
+                    <span className="text-secondary">
                       {k}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="text-tertiary tabular-nums">
                       {v}
                     </span>
                   </li>
@@ -676,10 +674,10 @@ function DeleteAccountCard({ onError }: { onError: (msg: string) => void }) {
             </div>
             {preview.wouldSurvive.length > 0 && (
               <div>
-                <div className="text-xs uppercase tracking-wide font-semibold text-slate-500 dark:text-slate-400 mb-1.5">
+                <div className="text-xs uppercase tracking-wide font-semibold text-tertiary mb-1.5">
                   Would survive
                 </div>
-                <ul className="list-disc list-inside text-xs text-slate-700 dark:text-slate-300 space-y-0.5">
+                <ul className="list-disc list-inside text-xs text-secondary space-y-0.5">
                   {preview.wouldSurvive.map((s, i) => (
                     <li key={i}>{s}</li>
                   ))}

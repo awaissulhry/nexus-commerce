@@ -60,7 +60,7 @@ export function ConnectAccountDialog({ channel, options, accountLabel, busy, err
       {setup.checking && <p role="status">Checking {channel.displayName} connection setup…</p>}
       {setup.error && <Banner tone="warning" title={`${channel.displayName} connection needs setup`} action={<Button onClick={setup.retry}>Check again</Button>}>{setup.error}</Banner>}
       {error && <Banner tone="danger" title="Sign-in could not be opened">{error}</Banner>}
-      {WORKSPACES_ENABLED && profilesError && <Banner tone="danger" title="Profiles could not be loaded" action={<Button onClick={() => { void refresh() }}>Retry</Button>}>{profilesError}</Banner>}
+      {WORKSPACES_ENABLED && profilesError && <Banner tone="danger" title="Profiles could not be loaded" action={<Button onClick={() => { void refresh() }}>Try again</Button>}>{profilesError}</Banner>}
       {WORKSPACES_ENABLED && !loaded && <p role="status">Loading business profiles…</p>}
       {WORKSPACES_ENABLED && <Field label="Connect to business profile" hint={reconnecting
           ? 'Reconnecting renews access for the profile that owns this account.'

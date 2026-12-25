@@ -30,6 +30,8 @@ export interface ChatComposerProps {
   /** Tools above the boxes; the last thing on that line says who filled the box. */
   tools: ReactNode
   prepared: string | null
+  /** The words could not be kept: why, on a line of its own that everybody sees. */
+  notKept?: string | null
   /** The files that go with the answer. */
   files?: { id: string; name: string; size: string | null; href: string | null }[]
   onRemoveFile?: (id: string) => void
@@ -56,7 +58,7 @@ export interface ChatComposerProps {
 const UNDO_SECONDS = 10
 
 export function ChatComposer(props: ChatComposerProps) {
-  const { label, gets, language, languageCode, english, box, onBox, tools, prepared, placeholder, check, reason, reasonActions, actions, sending, presence, suggest, onSuggestion, onPasteWhole, onSend, readOnly, ref, files = [], onRemoveFile, filesHeld } = props
+  const { label, gets, language, languageCode, english, box, onBox, tools, prepared, notKept, placeholder, check, reason, reasonActions, actions, sending, presence, suggest, onSuggestion, onPasteWhole, onSend, readOnly, ref, files = [], onRemoveFile, filesHeld } = props
   const [side, setSide] = useState<Side>('local')
   const areas = useRef<Record<Side, HTMLTextAreaElement | null>>({ local: null, en: null })
   const [slash, setSlash] = useState<{ side: Side; from: number; to: number; q: string; at: number } | null>(null)
@@ -173,6 +175,7 @@ export function ChatComposer(props: ChatComposerProps) {
           ))}
         </ul>
       )}
+      {notKept && <p className={s.notKept} role="alert"><AlertTriangle size={14} aria-hidden />{notKept}</p>}
       {reason && (
         <div className={s.reason} role="status">
           <span className={s.why}><Lock size={13} strokeWidth={2.25} aria-hidden />{reason}</span>

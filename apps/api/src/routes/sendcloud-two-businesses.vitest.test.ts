@@ -106,6 +106,14 @@ describe('🔴 a message goes to the business whose Sendcloud signed it', () => 
     expect((await send('second-secret')).statusCode).toBe(200)
     expect((await found(B)).parcels).toEqual(['IN_TRANSIT'])
   })
+  it('🔴 a state of the parcel that nobody knows is a scan, but it hides no problem, and Channels › Activity names it', async () => {
+    await carrier(B, { webhookSecret: encryptSecret('second-secret') }); await parcel(B)
+    const scan = async (id: number, words: string, timestamp: number) => expect((await send('second-secret', message({ timestamp, parcel: { id: 555, status: { id, message: words } } }))).statusCode).toBe(200)
+    await scan(80, 'Unable to deliver', 1_798_000_000); await scan(4711, 'Frozen', 1_798_000_100)
+    expect(await inside(B, () => db().shipment.findFirstOrThrow({ select: { lastTrackingCode: true, lastTrackingAt: true } }))).toEqual({ lastTrackingCode: 'EXCEPTION', lastTrackingAt: new Date(1_798_000_100_000) })
+    expect((await found(B)).scans).toBe(2)
+    expect(await inside(B, () => db().cronRun.findMany({ where: { jobName: 'unknown-channel-word' }, select: { errorMessage: true } }))).toEqual([{ errorMessage: expect.stringContaining('Sendcloud says “4711 Frozen” for the state of a parcel.') }])
+  })
   it('a return on its way back is found in the same way', async () => {
     await carrier(B, { webhookSecret: encryptSecret('second-secret') })
     for (const id of [A, B]) await inside(id, () => db().return.create({ data: { id: `ret-${id}`, channel: 'SHOPIFY', rmaNumber: `TEST-RMA-${id}`, status: 'AUTHORIZED', sendcloudParcelId: '555' } }))

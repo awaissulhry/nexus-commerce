@@ -23,7 +23,7 @@ vi.mock('../product-read-cache.service.js', () => ({ productReadCacheService: { 
 import prisma from '../../db.js'
 import { inDatabaseTransaction } from '../../lib/database-context.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
-import { BROKEN_PRICE, writeChannelPrices, type PriceWriteTarget } from './channel-price-write.service.js'
+import { BROKEN_PRICE, sendHeldPrices, writeChannelPrices, type PriceWriteTarget } from './channel-price-write.service.js'
 import { keepRecord, writeEachPrice } from './price-write-each.js'
 
 vi.setConfig({ testTimeout: 60_000 })
@@ -93,9 +93,25 @@ describe('🔴 many prices in one press', () => {
   }))
   it('the record for Undo is tried again, and says when it could not be kept', () => scoped(async () => {
     const row = { entityType: 'PriceChange', entityId: 'ea-record', action: 'set-prices' }
-    await state.db.db.exec(`CREATE SEQUENCE no_seq; CREATE FUNCTION no_note() RETURNS trigger AS $$ BEGIN IF nextval('no_seq') = 1 THEN RAISE EXCEPTION 'busy'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql; CREATE TRIGGER no_note BEFORE INSERT ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION no_note();`)
+    await state.db.db.exec(`CREATE SEQUENCE no_seq; CREATE FUNCTION no_note() RETURNS trigger AS $$ BEGIN IF nextval('no_seq') = 1 THEN RAISE EXCEPTION 'busy'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql SECURITY DEFINER; CREATE TRIGGER no_note BEFORE INSERT ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION no_note();`)
     try { expect(await keepRecord(row)).toBe(true) } finally { await state.db.db.exec('DROP TRIGGER no_note ON "AuditLog"; DROP FUNCTION no_note(); DROP SEQUENCE no_seq;') }
     expect(await prisma.auditLog.count({ where: { entityId: 'ea-record' } })).toBe(1)
+  }))
+})
+
+describe('🔴 a listing that has ended', () => {
+  it('keeps the price in Nexus and says so; it goes out once when the listing is listed again', () => scoped(async () => {
+    const id = await seed('ea-ended', { listingStatus: 'ENDED' }, 'EBAY', 'DE')
+    const { results: [r] } = await writeChannelPrices({ ...press, targets: [to(id, 90)] })
+    expect(r).toMatchObject({ outcome: 'applied', queueId: null, notSent: 'The price 90.00 is saved in Nexus. Nothing was sent: this listing has ended. It is sent when the listing is listed again.' })
+    expect([await at(id), await waiting(id)]).toEqual([{ price: 90, follows: false }, []])
+    expect(await sendHeldPrices({ listingIds: [id], actor: 'test', cause: 'publish' })).toMatchObject({ sent: [], stillHeld: [id] })
+    await prisma.channelListing.update({ where: { id }, data: { listingStatus: 'ACTIVE' } })
+    expect(await sendHeldPrices({ listingIds: [id], actor: 'test', cause: 'publish' })).toMatchObject({ sent: [id] })
+    expect(await waiting(id)).toEqual([90])
+    // Asked to send it once more while it has ended: a no with the reason, never "sent".
+    await prisma.channelListing.update({ where: { id }, data: { listingStatus: 'ENDED' } })
+    expect((await writeChannelPrices({ ...press, targets: [{ listingId: id, resend: true, unguardedReason: 'pricing-push' }] })).results[0]).toMatchObject({ outcome: 'refused', reason: expect.stringContaining('this listing has ended') })
   }))
 })
 

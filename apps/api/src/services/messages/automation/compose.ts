@@ -6,6 +6,7 @@
 import type { MessageLanguage } from '@nexus/shared/message-language'
 import type { BodySizeMeasures } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
+import { readNumberForBuyer } from '../../orders/number-for-buyer.js'
 import { shipToOf } from '../../orders/ship-to.js'
 import { sizeStock } from '../size-stock.js'
 import { shownName } from '../thread-rules.js'
@@ -47,10 +48,10 @@ export async function valuesFor(input: ComposeInput, language: MessageLanguage):
   const { order, line } = input
   // eBay shows a nickname as the buyer; the parcel carries the real name. Amazon says no name at all.
   const name = order.channel === 'AMAZON' ? null : order.channel === 'EBAY' ? shipToOf({ ...order, customerName: null }).name : shownName(order.customerName)
-  const [product, table] = await Promise.all([line ? nameIn(line.lineId, line.name, language) : '', bodySizes(line?.productId ?? null)])
+  const [product, table, number] = await Promise.all([line ? nameIn(line.lineId, line.name, language) : '', bodySizes(line?.productId ?? null), readNumberForBuyer(order)])
   return {
     'first name': firstNameOf(name), product, colour: colourIn(line?.colour ?? null, language), size: joined(input.sizes, language), 'size help': sizeHelp(table, input.sizes, language),
-    'order number': order.channelOrderId, 'answer until': input.waitUntil ? untilWords(input.waitUntil, language, input.facts.timeZone) : '', 'missing part': input.facts.addressGap ? MISSING_PART[input.facts.addressGap][language] : '',
+    'order number': number, 'answer until': input.waitUntil ? untilWords(input.waitUntil, language, input.facts.timeZone) : '', 'missing part': input.facts.addressGap ? MISSING_PART[input.facts.addressGap][language] : '',
   }
 }
 

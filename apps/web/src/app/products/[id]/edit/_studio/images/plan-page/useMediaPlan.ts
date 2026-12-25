@@ -70,7 +70,8 @@ export function useMediaPlan(productId: string) {
 
   useEffect(() => { void load() }, [load])
 
-  const busy = () => held.current || [...pending.current.values()].some(n => n > 0)
+  const busySaving = () => [...pending.current.values()].some(n => n > 0)
+  const busy = () => held.current || busySaving()
   const refreshTimer = useRef<number | null>(null)
   const refreshSoon = useCallback(() => {
     if (busy()) { stale.current = true; return }
@@ -158,16 +159,21 @@ export function useMediaPlan(productId: string) {
     await load(true)
   }, [load, setHistory])
   /** One step back or forward: the newest, or (a message's Undo) exactly the edit the message is about. */
-  const step = useCallback((side: 'undo' | 'redo', wanted?: HistoryEntry) => {
+  const step = useCallback(async (side: 'undo' | 'redo', wanted?: HistoryEntry) => {
+    // An edit that is still being saved is the last thing the person did: its way back comes with the server's answer, so
+    // Undo waits for it. When it could not be saved there is nothing to take back, and an older step stays where it is.
+    const before = historyRef.current[side][0], waits = !wanted && busySaving()
+    for (let last: unknown; last !== queue.current;) { last = queue.current; await last }
+    if (waits && side === 'undo' && historyRef.current.undo[0] === before) return
     const { entry, history: next } = takeEntry<HistoryEntry>(historyRef.current, side, wanted)
     if (!entry) return
     if (isAction(entry)) { void runAction(entry, side); return }
     setHistory(next)
     void send(entry.view, entry.ops, entry.label, side)
   }, [runAction, send, setHistory])
-  const undo = useCallback(() => step('undo'), [step])
-  const redo = useCallback(() => step('redo'), [step])
-  const undoEdit = useCallback((entry: OpsEntry) => step('undo', entry), [step])
+  const undo = useCallback(() => { void step('undo') }, [step])
+  const redo = useCallback(() => { void step('redo') }, [step])
+  const undoEdit = useCallback((entry: OpsEntry) => { void step('undo', entry) }, [step])
   const undoAction = useCallback((entry: ActionEntry) => runAction(entry, 'undo'), [runAction])
 
   const layouts = useMemo(() => state.status === 'ready' ? computeLayouts(state.read) : {}, [state])

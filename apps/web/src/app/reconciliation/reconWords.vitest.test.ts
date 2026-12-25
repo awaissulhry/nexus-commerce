@@ -18,12 +18,19 @@ describe('the answer in words', () => {
 })
 
 describe('the page', () => {
-  const page = readFileSync(join(process.cwd(), 'src/app/reconciliation/ReconciliationClient.tsx'), 'utf8')
+  const page = readFileSync(join(process.cwd(), 'src/app/reconciliation/Found.tsx'), 'utf8')
   it('names the number of ALL pages on "Confirm all", and asks before it confirms them', () => {
-    expect(page).not.toContain('this page)')
-    expect(page).toContain('itemPage?.highConfidence')
+    expect(page).toContain('list?.highConfidence')
     // The page's button opens the question; only the question's own button confirms.
-    expect(page.match(/handleConfirmAllHigh\(\)/g)).toHaveLength(1)
-    expect(page).toMatch(/<button onClick=\{\(\) => setAsking\(true\)\}/)
+    expect(page.match(/bulk\/confirm-all-high/g)).toHaveLength(1)
+    const question = page.slice(page.indexOf('<Modal open={asking}'), page.indexOf('</Modal>'))
+    expect(question).toContain('bulk/confirm-all-high')
+    expect(page).toMatch(/onClick=\{\(\) => setAsking\(true\)\}/)
+  })
+  it('every button of the page before is still there', () => {
+    for (const words of ["'confirm'", "'link'", "'status'", '/reconciliation/run', '/reconciliation/bulk/confirm', '/reconciliation/bulk/status', 'Read all markets', 'onPageSize']) expect(page).toContain(words)
+    const read = (name: string) => readFileSync(join(process.cwd(), 'src/app/reconciliation', name), 'utf8')
+    for (const words of ['/start-all', '/status-all/', '/status/']) expect(read('PullFromAmazon.tsx')).toContain(words)
+    for (const words of ['/reconciliation/propagate/start', '/reconciliation/propagate/status/', 'translateText', 'translateEnums']) expect(read('CopyToMarkets.tsx')).toContain(words)
   })
 })

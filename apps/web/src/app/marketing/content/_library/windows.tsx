@@ -92,9 +92,13 @@ export function AltTextWindow({ ids, languages, held, onClose, onDone }: { ids: 
 }
 
 export function DeleteWindow({ ids, onClose, onDone }: { ids: string[]; onClose(): void; onDone: Done }) {
-  const [facts, setFacts] = useState<{ files: number; used: number; products: number; held: Array<{ name: string; where: string }> } | null>(null), { busy, error, run } = useSend()
-  useEffect(() => { let on = true; void send<NonNullable<typeof facts>>('POST', '/library/delete-facts', { ids }).then(a => { if (!on) return; if (a.data) { setFacts(a.data); if (!a.data.used && !a.data.held.length) void drop() } }); return () => { on = false } }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [facts, setFacts] = useState<{ files: number; used: number; products: number; held: Array<{ name: string; where: string }> } | null>(null), [unread, setUnread] = useState<string | null>(null), [asked, setAsked] = useState(0), { busy, error, run } = useSend()
+  useEffect(() => { let on = true; void send<NonNullable<typeof facts>>('POST', '/library/delete-facts', { ids }).then(a => { if (!on) return; if (a.data) { setFacts(a.data); if (!a.data.used && !a.data.held.length) void drop() } else setUnread(a.error ?? 'Nexus did not answer.') }); return () => { on = false } }, [ids, asked]) // eslint-disable-line react-hooks/exhaustive-deps
   const drop = async () => { const r = await run<{ deleted: number; undo: Undo }>('POST', '/library/delete', { ids }); if (r) onDone(`${plural(r.deleted, 'file')} in the bin.`, r.undo) }
+  // Where the files are used is not known: nothing is deleted, and it is said (03-18).
+  if (unread) return <Modal open onClose={onClose} size="sm" sheet title="Nothing was deleted" footer={<><Button variant="secondary" onClick={onClose}>Close</Button><Button variant="primary" onClick={() => { setUnread(null); setAsked(n => n + 1) }}>Try again</Button></>}>
+    <p className={s.say}>Nexus could not see where {ids.length === 1 ? 'this file is' : 'these files are'} used.</p><Wrong error={unread} />
+  </Modal>
   if (!facts?.used && !facts?.held.length && !error) return null
   return <Modal open onClose={onClose} size="sm" sheet title={facts?.held.length ? 'These files are in use' : `Delete ${plural(ids.length, 'file')}?`} footer={<Foot busy={busy} onClose={onClose}>{!facts?.held.length && <Button variant="danger" heldReason={busy ? 'Working…' : null} onClick={() => void drop()}><Trash2 size={14} aria-hidden />Delete</Button>}</Foot>}>
     {facts?.held.length ? <><p className={s.say}>Take them out there first:</p><ul className={s.plain}>{facts.held.map(h => <li key={h.name}><b>{h.name}</b> stands in {h.where}.</li>)}</ul></>

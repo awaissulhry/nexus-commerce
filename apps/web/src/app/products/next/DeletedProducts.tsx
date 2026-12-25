@@ -25,6 +25,7 @@ import { Button, Input, Tag } from '@/design-system/primitives'
 import { gridGeometry } from '@/design-system/tokens/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
@@ -149,10 +150,10 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
         for (const size of ((await res.json()) as { products: Array<{ id: string }> }).products) ids.add(size.id)
       }
       const res = await fetch(`${getBackendUrl()}/api/products/bulk-hard-delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productIds: [...ids], channelAction: 'none' }) })
-      const answer = (await res.json().catch(() => ({}))) as { error?: string; refused?: number; outcomes?: Array<{ sku: string | null; outcome: string; reasons: string[] }> }
+      const answer = (await res.json().catch(() => ({}))) as { error?: string; refused?: number; outcomes?: Array<{ sku: string | null; outcome: string; reasons: string[]; way?: { label: string; href: string } }> }
       if (!res.ok) throw new Error(answer.error ?? `HTTP ${res.status}`)
       const kept = (answer.outcomes ?? []).find((o) => o.outcome === 'refused')
-      toast(kept ? `${answer.refused} not deleted. ${kept.sku ?? ''}: ${kept.reasons[0] ?? 'refused'}` : `${rowsWords(rows)} deleted for good.`, kept ? 'warning' : 'success', { duration: UNDO_MS })
+      toast(kept ? <>{`${answer.refused} not deleted. ${kept.sku ?? ''}: ${kept.reasons[0] ?? 'refused'}`}{kept.way && <> <Link href={kept.way.href}>{kept.way.label}</Link></>}</> : `${rowsWords(rows)} deleted for good.`, kept ? 'warning' : 'success', { duration: UNDO_MS })
       setForGood(null)
       setTicked([])
       tell([...ids], 'product.deleted')

@@ -14,7 +14,7 @@ const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet', 'FieldValueMap', 'SizeScaleMap'],
 }
 /** Never in the list: sign-ins stand in My account, the bookkeeping of an Undo stands on the change it took back, and a price change stands there with its old and new price from the price log (many prices at once have one row more: `history.service.ts`). */
-export const NOT_LISTED = ['Auth', 'PasswordReset', 'Undo', 'PriceChange']
+export const NOT_LISTED = ['Auth', 'PasswordReset', 'Undo', 'PriceChange', 'CostLayers']
 export const thingsOf = (kind: HistoryKind): readonly string[] => THINGS[kind] ?? []
 export const ALL_NAMED = Object.values(THINGS).flat()
 
@@ -81,10 +81,12 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
   }
   const skip = /^(id|workspaceId|updatedAt|createdAt|version|deletedAt|.*Id)$/
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !skip.test(k) && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
-  const shown = keys.filter((k) => !SECRET_FIELD.test(k) && (seesMoney || !MONEY_FIELD.test(k)))
+  // One save of the company writes its name and address two times (for Nexus, and as documents print them), and since when a time zone counts.
+  const twice = (k: string) => (k === 'companyName' && 'businessName' in after) || (k === 'addressLines' && ['addressLine1', 'addressLine2', 'postalCode', 'city', 'state', 'country'].some((f) => f in after)) || k === 'timezoneSince'
+  const shown = keys.filter((k) => !SECRET_FIELD.test(k) && (seesMoney || !MONEY_FIELD.test(k)) && !twice(k))
   // An amount kept in cents reads as money: "Cost: €9.80", never "Cost cents: 980".
   const cents = (k: string, v: unknown) => (typeof v === 'number' ? (v / 100).toFixed(2) : valueWords(v))
-  return { changes: shown.map((k) => (/Cents$/.test(k) ? { label: fieldName(k.replace(/Cents$/, '')), from: cents(k, before[k]), to: cents(k, after[k]), currency: 'EUR' } : { label: fieldName(k), from: fieldWords(k, before[k]), to: fieldWords(k, after[k]), currency: null })), hidden: keys.length - shown.length }
+  return { changes: shown.map((k) => (/Cents$/.test(k) ? { label: fieldName(k.replace(/Cents$/, '')), from: cents(k, before[k]), to: cents(k, after[k]), currency: 'EUR' } : { label: fieldName(k), from: fieldWords(k, before[k]), to: fieldWords(k, after[k]), currency: null })), hidden: keys.filter((k) => !twice(k)).length - shown.length }
 }
 
 const ACTIONS: Record<string, string> = {

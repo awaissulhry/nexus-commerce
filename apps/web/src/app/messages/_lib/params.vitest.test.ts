@@ -47,6 +47,7 @@ describe('the order beside the chat', () => {
   const order = (over: object) => ({ shipBy: { at: '2026-12-25T11:00:00Z', tone: 'warning' }, wait: null, notes: [], ...over }) as never
   it('says why the parcel waits, and never more than is true', () => {
     expect(waitLine(order({ wait: { reason: 'On hold for the size.', until: '2026-12-25T09:00:00Z', stopsParcel: true } }), NOW)).toBe('On hold for the size. Ends by itself tomorrow 10:00.')
+    expect(waitLine(order({ wait: { reason: 'We asked the buyer if the size is right', until: '2026-12-25T09:00:00Z', stopsParcel: true } }), NOW)).toMatch(/^We asked the buyer if the size is right\. Ends by itself /)
     expect(waitLine(order({ wait: { reason: null, until: '2026-12-25T09:00:00Z', stopsParcel: false } }), NOW)).toBe('Hidden from the Ship queue until tomorrow 10:00. A label can still be bought.')
     expect(waitLine(order({ notes: [{ words: 'On hold: Held from the Ship queue', tone: 'warning' }] }), NOW)).toBe('On hold: Held from the Ship queue')
     expect(waitLine(order({}), NOW)).toBeNull()

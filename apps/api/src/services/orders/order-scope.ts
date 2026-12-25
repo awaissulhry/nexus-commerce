@@ -57,7 +57,7 @@ const like = (text: string) => ({ contains: likeEscaped(text), mode: 'insensitiv
 /** The name on the parcel, under the keys that the channels and a person's correction use (ship-to.ts). */
 const onParcel = (text: string): Where[] => {
   const has = (key: string) => ({ path: [key], string_contains: likeEscaped(text), mode: 'insensitive' as const })
-  return [...['fullName', 'name', 'Name'].map((key) => ({ shippingAddress: has(key) })), { shippingAddressOverride: has('name') }]
+  return [['shippingAddress', 'fullName'], ['shippingAddress', 'name'], ['shippingAddress', 'Name'], ['shippingAddressOverride', 'name']].map(([column, key]): Where => ({ [column]: has(key) }))
 }
 /** Every place an order can be found by; null = nothing is searched. */
 export function searchWhere(q: unknown): Where | null {

@@ -10,7 +10,8 @@
  *   • add the x-nexus-csrf header on mutating methods (double-submit).
  * Non-API requests pass through untouched. Idempotent + client-only.
  * EventSource and XMLHttpRequest get the same rule below (streams; uploads).
- * Each answer of the API, or its silence, is told to `nexus-answers.ts`: the page says it when Nexus does not answer.
+ * Each answer of the API, or its silence, is told to `nexus-answers.ts`: the page says it when Nexus does not answer. A 401 is told to
+ * AuthProvider (`REFUSED`): it asks whether the sign-in ended.
  *
  * Under Option A (custom same-site domain) the credentials part becomes
  * unnecessary, but keeping it is harmless.
@@ -20,6 +21,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { getCsrfToken } from './csrf-store'
 import { nexusAnswers } from './nexus-answers'
 import { answerKind } from './session-read'
+import { isRefusal, REFUSED } from './session-step'
 import { browserWorkspaceId, WORKSPACES_ENABLED } from '../workspaces/paths'
 
 let installed = false
@@ -65,7 +67,7 @@ export function installAuthFetch(): void {
         opts.headers = headers
         const answer = original(input, opts)
         // Only the API's own calls: with business profiles on, the pages of the web itself have the same origin.
-        if (resolved.href.startsWith(apiCalls)) answer.then((response) => nexusAnswers.note(answerKind(response)), (error: unknown) => { if ((error as { name?: string } | null)?.name !== 'AbortError') nexusAnswers.note('doubt') })
+        if (resolved.href.startsWith(apiCalls)) answer.then((response) => { nexusAnswers.note(answerKind(response)); if (isRefusal(resolved.pathname, response.status)) window.dispatchEvent(new Event(REFUSED)) }, (error: unknown) => { if ((error as { name?: string } | null)?.name !== 'AbortError') nexusAnswers.note('doubt') })
         return answer
       }
     } catch {

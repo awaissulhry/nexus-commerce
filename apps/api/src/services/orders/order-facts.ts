@@ -32,6 +32,7 @@ import { storedSize } from '../messages/size-card.js'
 import { colourOfVariant } from '../messages/size-stock.js'
 import { marketOf, shownName } from '../messages/thread-rules.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
+import { openPayments } from './unpaid.js'
 import { cancelledButShipped } from '../order-cancellation/cancelled-but-shipped.js'
 import { comingOf } from '../numbers/sizes.js'
 import { channelLabel } from '../pim/matrix-cells.js'
@@ -107,7 +108,7 @@ async function wantedStock(wanted: ReadonlyArray<{ product: FactOrderRow['items'
 export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOptions = {}): Promise<FactsAnswer> {
   const now = options.now ?? new Date()
   const notRead: string[] = []
-  const [orders, place] = await Promise.all([prisma.order.findMany({ where, select: FACT_SELECT, take: 5_000 }), businessPlace()])
+  const [orders, place, payments] = await Promise.all([prisma.order.findMany({ where, select: FACT_SELECT, take: 5_000 }), businessPlace(), openPayments()])
   const open = orders.filter((o) => !CLOSED_ORDER.includes(o.status) && !hasLeftOrder(o) && !amazonShipsOrder(o))
   const [stock, unsure, settings] = await Promise.all([
     open.length ? part('stock', notRead, () => loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, now)) : { readiness: new Map<string, ShipReadiness>(), readyIds: [], shortIds: [] },
@@ -144,7 +145,9 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
     const cancel = cancelOf(order)
     const hidden = hiddenUntil(order, now)
     const country = shipToCountryOf(order)
-    const ready = stock?.readiness.get(order.id) ?? null
+    const payment = left ? null : payments.get(order.id) ?? null
+    // Nobody looks for goods that nobody paid: what is missing is said when the money is here.
+    const ready = payment === 'NOT_PAID' ? null : stock?.readiness.get(order.id) ?? null
     const parcel = order.shipments.find((s) => s.status === 'ON_HOLD') ?? null
     const labelled = order.shipments.some((s) => hasPrintedLabel(s) && !LEFT_PARCEL.includes(s.status))
     const lines = sized(order)
@@ -171,7 +174,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
     facts.set(order.id, {
       order,
       facts: {
-        channel: order.channel, channelName: channelWords(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: statusSeen(order), shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
+        channel: order.channel, channelName: channelWords(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: statusSeen(order), payment, shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
         change: changeOf(order) && { state: changeOf(order)!.state },
         cancelledButShipped: wentAnyway.has(order.id),
         cancel: cancel && { state: cancel.state, since: order.channelCancels[0]?.askedAt ?? null },

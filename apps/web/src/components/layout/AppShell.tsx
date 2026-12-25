@@ -37,9 +37,13 @@ import type { ReactNode } from 'react'
 // Closes TODO(P7).
 import '@/app/_shared/shared-shell.css'
 import '@/app/_shared/app-topbar.css'
+import '@/app/_shared/phone-touch.css'
+import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@/design-system/lib/phoneTouch'
 import { AppTopBar } from '@/app/_shared/AppTopBar'
 import { SignInBar } from '@/components/sign-in/SignInBar'
 import isrShell from './isr-area-shell.module.css'
+import { ListLetters } from './ListLetters'
+import { hasPhoneSizes } from './phoneSizes'
 
 /**
  * Routes that bring their own shell and rail, and so render the top bar but not the app rail.
@@ -110,11 +114,12 @@ export default function AppShell({
   // Content (Library, A+ content, Brand Story, Brand kit): the same low band (marketing/content/_shell/content-frame.css).
   // Channels (Channels, Activity, Field mapping): the same low band (channels/_shell/channels-frame.css). The presets of the listing
   // wizard stand under the same address and keep the padding.
+  // Reconciliation: the low band of Products and Listings (products/_tabs/TabsPage.tsx).
   // ISR v2: Inbound, Stock and Replenishment draw the same band; their old pages keep the padding (isr-area-shell.module.css).
   const isrArea = ISR_AREAS.some((root) => hrefMatchesPath(root, pathname))
   const subheaderShell =
     pathname === '/' || hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
-    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/fulfillment/returns', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
+    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/fulfillment/returns', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || hrefMatchesPath('/reconciliation', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the
@@ -127,6 +132,7 @@ export default function AppShell({
     )
   }
 
+  const phone = hasPhoneSizes(pathname), sizes = phone ? ` ${PHONE_TOUCH_CLASS}` : ''
   if (noRail) {
     // The route's own layout renders `.h10-shell`, which subtracts `--nds-chrome-top` from its
     // height — so its rail lands below the bar without `.h10-rail` itself being touched (that
@@ -136,11 +142,12 @@ export default function AppShell({
         <div className="nds-chrome-host">
           <AppTopBar />
           <SignInBar overShell />
-          <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 overflow-hidden">
-            {children}
+          <main id="main-content" tabIndex={-1} className={`flex-1 min-h-0 overflow-hidden${sizes}`}>
+            <PhoneTouchProvider value={phone}>{children}</PhoneTouchProvider>
           </main>
         </div>
         <div data-print-hide>{overlays}</div>
+        <ListLetters />
       </>
     )
   }
@@ -167,15 +174,16 @@ export default function AppShell({
           {sidebar}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
             <SignInBar />
-            <main id="main-content" className="flex-1 overflow-auto" tabIndex={-1}>
+            <main id="main-content" className={`flex-1 overflow-auto${sizes}`} tabIndex={-1}>
               <div data-print-hide>{banners}</div>
               {/* Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding. */}
-              <div className={subheaderShell ? (isrArea ? `min-h-full flex flex-col ${isrShell.area}` : 'min-h-full flex flex-col') : 'p-3 md:p-6'}>{children}</div>
+              <div className={subheaderShell ? (isrArea ? `min-h-full flex flex-col ${isrShell.area}` : 'min-h-full flex flex-col') : 'p-3 md:p-6'}><PhoneTouchProvider value={phone}>{children}</PhoneTouchProvider></div>
             </main>
           </div>
         </div>
       </div>
       <div data-print-hide>{overlays}</div>
+        <ListLetters />
     </>
   )
 }

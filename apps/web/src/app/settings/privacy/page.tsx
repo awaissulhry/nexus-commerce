@@ -56,9 +56,9 @@ export default function PrivacyPage() {
 
   if (!data) {
     return (
-      <div className="max-w-3xl space-y-6" aria-busy="true">
+      <div className="space-y-6" aria-busy="true">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-40 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
+          <div key={i} className="h-40 rounded-md border border-default bg-sunken animate-pulse" />
         ))}
       </div>
     )

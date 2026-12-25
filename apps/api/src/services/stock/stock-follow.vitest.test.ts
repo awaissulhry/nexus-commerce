@@ -185,7 +185,7 @@ describe('counts and numbers set by hand', () => {
 
 describe('pieces that come back', () => {
   const anOrder = (p: Json) => inside(() => db().order.create({ data: {
-    channel: 'EBAY', channelOrderId: randomUUID(), status: 'PENDING', totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test',
+    channel: 'EBAY', channelOrderId: randomUUID(), status: 'PENDING', totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test', shippingAddress: {},
     items: { create: [{ productId: p.id, sku: p.sku, quantity: 1, price: 1 }] },
   } as never })) as Promise<Json>
 
@@ -252,5 +252,26 @@ describe('bins and lots', () => {
     expect(await beside(p.id)).toMatchObject({ onHand: 8, layers: 8, lots: 8, bins: 5, euro: 80 })
     await move(p.id, -5, 'INVENTORY_COUNT')
     expect(await beside(p.id)).toMatchObject({ onHand: 3, layers: 3, lots: 3, bins: 0 })
+  })
+})
+
+describe('the price floor reads real deliveries only', () => {
+  it('not a receipt that was taken back, and not the layer of a count or a return', async () => {
+    const p = await aProduct({ costPrice: '1.00' })
+    await receive(await arrival(p, 5, 20), 5)
+    const wrong = await arrival(p, 5, 90)
+    await receive(wrong, 5)
+    await receive(wrong, 0, { expectedReceived: 5 })
+    await move(p.id, 3, 'INVENTORY_COUNT')
+    const layers = await inside(() => db().stockCostLayer.findMany({ where: { productId: p.id }, orderBy: { receivedAt: 'asc' }, select: { unitsReceived: true, notes: true } })) as Json[]
+    expect(layers.map((l) => [l.unitsReceived, l.notes])).toEqual([[5, 'auto-layer: SUPPLIER_DELIVERY'], [0, 'auto-layer: SUPPLIER_DELIVERY'], [3, 'No receipt: counted']])
+    const { latestLandedCost } = await import('../pricing-engine.service.js')
+    expect(await inside(() => latestLandedCost(db() as never, p.id))).toBe(20)
+    // Its only delivery was taken back: no cost is known, and that is null, never 0.
+    const none = await aProduct()
+    const only = await arrival(none, 5, 90)
+    await receive(only, 5)
+    await receive(only, 0, { expectedReceived: 5 })
+    expect(await inside(() => latestLandedCost(db() as never, none.id))).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import { isOutsidePage } from './outsidePages'
 import { isPublicPath } from './public-paths'
 
 it('🔴 every page for people outside has no frame, and each one opens without signing in', () => {
-  for (const page of ['/track/ABC123', '/unsubscribed', '/r/token/positive', '/r/token/negative', '/po/ack/token', '/po/approve/token']) {
+  for (const page of ['/track', '/r', '/po/ack', '/track/ABC123', '/unsubscribed', '/r/token/positive', '/r/token/negative', '/po/ack/token', '/po/approve/token']) {
     expect(isOutsidePage(page), page).toBe(true)
     expect(isPublicPath(page), page).toBe(true)
   }

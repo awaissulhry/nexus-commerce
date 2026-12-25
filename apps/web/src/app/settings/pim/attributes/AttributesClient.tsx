@@ -229,9 +229,9 @@ export default function AttributesClient({
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4">
         {/* Groups rail */}
-        <div className="border border-default dark:border-slate-800 rounded-lg overflow-hidden bg-white dark:bg-slate-900">
-          <div className="px-3 py-2 border-b border-default dark:border-slate-800 flex items-center justify-between">
-            <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <div className="border border-default rounded-lg overflow-hidden bg-card">
+          <div className="px-3 py-2 border-b border-default flex items-center justify-between">
+            <div className="text-sm font-semibold text-secondary">
               {t('pim.attributes.groupsRail.title', { count: groups.length })}
             </div>
             <IconButton
@@ -244,7 +244,7 @@ export default function AttributesClient({
             </IconButton>
           </div>
           {groups.length === 0 ? (
-            <div className="px-3 py-6 text-sm text-slate-500 dark:text-slate-400 text-center">
+            <div className="px-3 py-6 text-sm text-tertiary text-center">
               {t('pim.attributes.groupsRail.empty')}
             </div>
           ) : (
@@ -254,15 +254,15 @@ export default function AttributesClient({
                   type="button"
                   onClick={() => setSelectedGroupId(null)}
                   className={cn(
-                    'w-full text-left px-3 py-2 text-base hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-between',
+                    'phone-tap w-full text-left px-3 py-2 text-base hover:bg-sunken inline-flex items-center justify-between',
                     selectedGroupId === null &&
                       'bg-blue-50 dark:bg-blue-950/40',
                   )}
                 >
-                  <span className="text-slate-700 dark:text-slate-300 italic">
+                  <span className="text-secondary italic">
                     {t('pim.attributes.groupsRail.allAttributes')}
                   </span>
-                  <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  <span className="text-xs tabular-nums text-tertiary">
                     {attributes.length}
                   </span>
                 </button>
@@ -278,12 +278,12 @@ export default function AttributesClient({
                   <button
                     type="button"
                     onClick={() => setSelectedGroupId(g.id)}
-                    className="flex-1 text-left px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800 min-w-0"
+                    className="flex-1 text-left px-3 py-2 hover:bg-sunken min-w-0"
                   >
-                    <div className="text-base text-slate-900 dark:text-slate-100 truncate">
+                    <div className="text-base text-primary truncate">
                       {g.label}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                    <div className="text-xs text-tertiary font-mono">
                       {g.code} ·{' '}
                       {t(
                         g._count?.attributes === 1
@@ -309,9 +309,9 @@ export default function AttributesClient({
         </div>
 
         {/* Attributes table */}
-        <div className="border border-default dark:border-slate-800 rounded-lg overflow-hidden bg-white dark:bg-slate-900">
-          <div className="px-3 py-2 border-b border-default dark:border-slate-800 flex items-center justify-between">
-            <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <div className="border border-default rounded-lg overflow-hidden bg-card">
+          <div className="px-3 py-2 border-b border-default flex items-center justify-between">
+            <div className="text-sm font-semibold text-secondary">
               {selectedGroupId === null
                 ? t('pim.attributes.attrs.titleAll', { count: attributes.length })
                 : t('pim.attributes.attrs.titleGroup', {
@@ -336,8 +336,8 @@ export default function AttributesClient({
           </div>
           {filteredAttrs.length === 0 ? (
             <div className="p-12 text-center">
-              <Tag className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-              <div className="text-md text-slate-700 dark:text-slate-300">
+              <Tag className="w-8 h-8 mx-auto text-tertiary mb-2" />
+              <div className="text-md text-secondary">
                 {groups.length === 0
                   ? t('pim.attributes.attrs.empty.noGroups')
                   : t('pim.attributes.attrs.empty.noAttrs')}
@@ -345,16 +345,16 @@ export default function AttributesClient({
             </div>
           ) : (
             <table className="w-full text-base">
-              <thead className="bg-slate-50 dark:bg-slate-900 border-b border-default dark:border-slate-800">
+              <thead className="bg-sunken border-b border-default">
                 <tr className="text-left">
-                  <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.attributes.attrs.col.code')}</th>
-                  <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.attributes.attrs.col.label')}</th>
-                  <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.attributes.attrs.col.type')}</th>
+                  <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.code')}</th>
+                  <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.label')}</th>
+                  <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.type')}</th>
                   {selectedGroupId === null && (
-                    <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300">{t('pim.attributes.attrs.col.group')}</th>
+                    <th className="px-3 py-2 text-sm font-semibold text-secondary">{t('pim.attributes.attrs.col.group')}</th>
                   )}
-                  <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.attributes.attrs.col.options')}</th>
-                  <th className="px-3 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 text-right">{t('pim.attributes.attrs.col.usedBy')}</th>
+                  <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.attributes.attrs.col.options')}</th>
+                  <th className="px-3 py-2 text-sm font-semibold text-secondary text-right">{t('pim.attributes.attrs.col.usedBy')}</th>
                   <th className="px-3 py-2 w-8" aria-label="Actions" />
                 </tr>
               </thead>
@@ -362,15 +362,15 @@ export default function AttributesClient({
                 {filteredAttrs.map((a) => (
                   <tr
                     key={a.id}
-                    className="border-t border-subtle dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/40"
+                    className="border-t border-subtle hover:bg-sunken"
                   >
-                    <td className="px-3 py-2 font-mono text-sm text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 font-mono text-sm text-secondary">
                       {a.code}
                     </td>
-                    <td className="px-3 py-2 text-slate-900 dark:text-slate-100">
+                    <td className="px-3 py-2 text-primary">
                       {a.label}
                       {(a.localizable || a.scope === 'per_variant') && (
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 inline-flex items-center gap-2">
+                        <div className="text-xs text-tertiary mt-0.5 inline-flex items-center gap-2">
                           {a.localizable && <span>· localizable</span>}
                           {a.scope === 'per_variant' && (
                             <span>· per-variant</span>
@@ -389,7 +389,7 @@ export default function AttributesClient({
                       </span>
                     </td>
                     {selectedGroupId === null && (
-                      <td className="px-3 py-2 text-slate-600 dark:text-slate-400 text-sm">
+                      <td className="px-3 py-2 text-secondary text-sm">
                         {a.group?.label ?? '—'}
                       </td>
                     )}
@@ -403,12 +403,12 @@ export default function AttributesClient({
                           {a._count?.options ?? 0}
                         </button>
                       ) : (
-                        <span className="text-tertiary dark:text-slate-500">
+                        <span className="text-tertiary">
                           —
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="px-3 py-2 text-right tabular-nums text-secondary">
                       {a._count?.familyAttributes ?? 0}
                     </td>
                     <td className="px-1 py-2">
@@ -512,7 +512,7 @@ function CreateGroupModal({
     >
       <div className="p-5 space-y-4">
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Code <span className="text-rose-500">*</span>
           </label>
           <input
@@ -521,11 +521,11 @@ function CreateGroupModal({
             onChange={(e) => setCode(e.target.value.toLowerCase())}
             placeholder="sizing"
             autoFocus
-            className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default dark:border-slate-800' : 'border-rose-300 dark:border-rose-700'} dark:bg-slate-900 dark:text-slate-100`}
+            className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
           />
         </div>
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Label <span className="text-rose-500">*</span>
           </label>
           <input
@@ -533,7 +533,7 @@ function CreateGroupModal({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Sizing & Fit"
-            className="w-full h-9 px-2 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+            className="w-full h-9 px-2 text-base border border-default rounded bg-card text-primary"
           />
         </div>
         {err && (
@@ -629,7 +629,7 @@ function CreateAttributeModal({
       <div className="p-5 space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
               Code <span className="text-rose-500">*</span>
             </label>
             <input
@@ -638,11 +638,11 @@ function CreateAttributeModal({
               onChange={(e) => setCode(e.target.value.toLowerCase())}
               placeholder="ce_certification"
               autoFocus
-              className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default dark:border-slate-800' : 'border-rose-300 dark:border-rose-700'} dark:bg-slate-900 dark:text-slate-100`}
+              className={`w-full h-9 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
             />
           </div>
           <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
               Group <span className="text-rose-500">*</span>
             </label>
             <Listbox
@@ -655,7 +655,7 @@ function CreateAttributeModal({
           </div>
         </div>
         <div className="space-y-1">
-          <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+          <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
             Label <span className="text-rose-500">*</span>
           </label>
           <input
@@ -663,12 +663,12 @@ function CreateAttributeModal({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="CE Certification"
-            className="w-full h-9 px-2 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+            className="w-full h-9 px-2 text-base border border-default rounded bg-card text-primary"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
               Type
             </label>
             <Listbox
@@ -683,7 +683,7 @@ function CreateAttributeModal({
             />
           </div>
           <div className="space-y-1">
-            <label className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+            <label className="text-sm uppercase tracking-wider font-semibold text-tertiary block">
               Scope
             </label>
             <Listbox
@@ -699,7 +699,7 @@ function CreateAttributeModal({
           </div>
         </div>
         <div>
-          <label className="inline-flex items-center gap-2 text-base text-slate-700 dark:text-slate-300">
+          <label className="inline-flex items-center gap-2 text-base text-secondary">
             <input
               type="checkbox"
               checked={localizable}
@@ -831,21 +831,21 @@ function OptionsModal({
     >
       <div className="p-5 space-y-3">
         {loading ? (
-          <div className="text-base text-slate-500 dark:text-slate-400">
+          <div className="text-base text-tertiary">
             Loading options…
           </div>
         ) : options && options.length > 0 ? (
-          <ul className="border border-default dark:border-slate-800 rounded divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="border border-default rounded divide-y divide-slate-100 dark:divide-slate-800">
             {options.map((o) => (
               <li
                 key={o.id}
                 className="px-3 py-2 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-base text-slate-900 dark:text-slate-100">
+                  <div className="text-base text-primary">
                     {o.label}
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <div className="text-xs text-tertiary font-mono">
                     {o.code}
                   </div>
                 </div>
@@ -861,13 +861,13 @@ function OptionsModal({
             ))}
           </ul>
         ) : (
-          <div className="text-base text-slate-500 dark:text-slate-400 italic">
+          <div className="text-base text-tertiary italic">
             No options yet. Add the first one below.
           </div>
         )}
 
-        <div className="border border-default dark:border-slate-800 rounded p-3 space-y-2">
-          <div className="text-sm uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">
+        <div className="border border-default rounded p-3 space-y-2">
+          <div className="text-sm uppercase tracking-wider font-semibold text-tertiary">
             New option
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -876,14 +876,14 @@ function OptionsModal({
               value={newCode}
               onChange={(e) => setNewCode(e.target.value.toLowerCase())}
               placeholder="code (e.g. red)"
-              className={`w-full h-8 px-2 text-base font-mono border rounded ${codeValid ? 'border-default dark:border-slate-800' : 'border-rose-300 dark:border-rose-700'} dark:bg-slate-900 dark:text-slate-100`}
+              className={`w-full h-8 px-2 text-base font-mono border rounded ${codeValid ? 'border-default' : 'border-rose-300 dark:border-rose-700'} bg-card text-primary`}
             />
             <input
               type="text"
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="label (e.g. Red)"
-              className="w-full h-8 px-2 text-base border border-default dark:border-slate-800 rounded dark:bg-slate-900 dark:text-slate-100"
+              className="w-full h-8 px-2 text-base border border-default rounded bg-card text-primary"
             />
           </div>
           <div className="flex justify-end">

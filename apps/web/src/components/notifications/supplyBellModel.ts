@@ -118,6 +118,12 @@ export function supplyEntryOf(row: NotificationRow): SupplyEntry | null {
 /** An unread red alert of a sales channel (`channel-…`: a sign-in that ended, orders that could not be read, …). */
 export const isOpenChannelAlert = (row: NotificationRow): boolean => row.readAt === null && row.severity === 'danger' && row.type.startsWith('channel-')
 
+/** A question that waits for this person's yes or no (`right.asked`, services/team/right-requests.service.ts). Read is not answered: it
+ *  stands until an answer changes its kind, at most a week, as long as the server counts it. */
+export const isOpenQuestion = (row: NotificationRow, now = Date.now()): boolean => row.type === 'right.asked' && now - Date.parse(row.createdAt) < 7 * 86_400_000
+/** What stands above the Supply entries, whatever chip is chosen. */
+export const waitsForYou = (row: NotificationRow): boolean => isOpenChannelAlert(row) || isOpenQuestion(row)
+
 /** What the Supply chip shows and the bell counts: a level change, or a send to Amazon that needs its person. */
 export const isSupplyRow = (row: NotificationRow): boolean => row.type === FBA_SEND_TYPE || supplyEntryOf(row) !== null
 
@@ -136,8 +142,8 @@ export function rowsForChip(rows: readonly NotificationRow[], chip: BellChip): N
   return [...rows]
 }
 
-/** The bell's count (X14): what needs somebody. Unread supply entries, and the red channel alerts that stand open. */
-export const bellUnreadCount = (rows: readonly NotificationRow[]): number => rows.filter((r) => r.readAt === null && (isSupplyRow(r) || isOpenChannelAlert(r))).length
+/** The bell's count (X14): what needs somebody. Unread supply entries, the red channel alerts and the questions that stand open. */
+export const bellUnreadCount = (rows: readonly NotificationRow[]): number => rows.filter((r) => waitsForYou(r) || (r.readAt === null && isSupplyRow(r))).length
 
 /** What the bell button is called. */
 export const bellLabel = (unread: number): string => (unread > 0 ? `Notifications, ${unread} unread` : 'Notifications')

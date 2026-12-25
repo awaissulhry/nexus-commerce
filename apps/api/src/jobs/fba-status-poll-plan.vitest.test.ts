@@ -99,7 +99,7 @@ describe('mapAmazonShipmentStatusToLocal', () => {
       ['CANCELLED', 'CANCELLED'], ['DELETED', 'DELETED'], ['ERROR', 'ERROR'],
     ]
     for (const [amazonWord, local] of cases) expect(mapAmazonShipmentStatusToLocal(amazonWord)).toBe(local)
-    expect(mapAmazonShipmentStatusToLocal('SOMETHING_NEW' as never)).toBe('WORKING')
+    expect(mapAmazonShipmentStatusToLocal('SOMETHING_NEW' as never), 'a word nobody knows is no guess').toBeNull()
   })
 
   it('names the four terminal statuses', () => {
@@ -141,6 +141,16 @@ describe('runFbaStatusPoll with Send-to-FBA plans', () => {
     amazon.asked = []
     await inside(() => runFbaStatusPoll())
     expect(amazon.asked.flat()).not.toContain('FBA15TEST001')
+  })
+
+  it('🔴 a word nobody knows: the shipment keeps its state, Amazon\'s own word is kept beside it, and it is told', async () => {
+    amazon.statuses = { ...amazon.statuses, FBA15LOOSE01: 'FROZEN' }
+    const before = await shipmentStatus(ids.loose)
+    expect(before).toBe('IN_TRANSIT')
+    expect(await inside(() => runFbaStatusPoll())).toMatchObject({ errors: 0 })
+    expect(await inside(() => db().fBAShipment.findUniqueOrThrow({ where: { id: ids.loose }, select: { status: true, amazonStatus: true } }))).toEqual({ status: before, amazonStatus: 'FROZEN' })
+    expect(await inside(() => db().cronRun.findMany({ where: { jobName: 'unknown-channel-word' }, select: { errorMessage: true } }))).toEqual([{ errorMessage: expect.stringMatching(/“FROZEN”.*FBA15LOOSE01/) }])
+    amazon.statuses = { ...amazon.statuses, FBA15LOOSE01: 'IN_TRANSIT' }
   })
 
   it('a shipment of no plan publishes nothing', async () => {

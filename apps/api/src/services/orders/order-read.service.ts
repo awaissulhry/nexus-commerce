@@ -95,11 +95,11 @@ export async function listOrders(q: any) {
   // (not held, not snoozed) — the same read the queue's tabs use, so "Ready to ship" / "Waiting for stock" agree with it.
   const stages = new Map(rawOrders.map((o) => [o.id, outboundStage(o, listNow)]))
   const needsReadiness = rawOrders.some((o) => stages.get(o.id) === 'shipQueue' && queueStateOf(o, 'shipQueue', null, listNow) === null)
-  let queueReadiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string> } | null = null
+  let queueReadiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string>; notPaidIds: ReadonlySet<string> } | null = null
   if (needsReadiness) {
     try {
       const r = await loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, listNow)
-      queueReadiness = { readyIds: new Set(r.readyIds), shortIds: new Set(r.shortIds) }
+      queueReadiness = { readyIds: new Set(r.readyIds), shortIds: new Set(r.shortIds), notPaidIds: new Set(r.notPaidIds) }
     } catch {
       // A queue too large to read (413 on the queue itself): the row keeps the order's own status word.
       queueReadiness = null

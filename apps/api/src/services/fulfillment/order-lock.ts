@@ -5,10 +5,14 @@
  */
 import type { Prisma } from '@prisma/client'
 
-export async function lockOrderAndParcels(tx: Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw'>, orderId: string): Promise<void> {
+/** The first of them alone: who sends this order, a parcel of our own (createOrderShipmentInTx) or Amazon for us (amazon-mcf.service.ts). */
+export async function lockWhoShips(tx: Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw'>, orderId: string): Promise<void> {
   const [scope] = await tx.$queryRaw`SELECT COALESCE(NULLIF(current_setting('nexus.workspace_id', true), ''), '') AS "workspaceId"` as Array<{ workspaceId: string }>
-  // The same per-order lock the shipment creator takes (shipment.service.ts createOrderShipmentInTx).
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-shipment-create', scope?.workspaceId ?? '', orderId])}, 0))`
+}
+
+export async function lockOrderAndParcels(tx: Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw'>, orderId: string): Promise<void> {
+  await lockWhoShips(tx, orderId)
   await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
   await tx.$queryRaw`SELECT id FROM "Shipment" WHERE "orderId" = ${orderId} FOR UPDATE`
 }

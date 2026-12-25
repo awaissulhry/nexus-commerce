@@ -37,10 +37,11 @@ export function Jobs({ read, has, narrow, now, changed }: { read: Read<TodayView
   const size = narrow ? 'md' as const : 'sm' as const
   const label = (row: OrderRow): LabelOrder => ({ id: row.id, number: row.number, who: row.buyer })
 
-  const mini = (row: OrderRow, title: string, hot: ReactNode, button: ReactNode) => (
+  /** `said`: the words of `hot`, for the hint of a line that is cut. */
+  const mini = (row: OrderRow, title: string, hot: ReactNode, button: ReactNode, said: string) => (
     <li key={row.id} className={s.row}>
       <Thumbnail src={row.lines[0]?.image ?? null} alt="" />
-      <span className={s.words}><Button variant="link" inline className={s.open} onClick={() => openOrder(row.id)}><span className={s.rowTitle} title={title}>{title}</span></Button><span className={s.rowSub}>{hot} · {[`${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}</span></span>
+      <span className={s.words}><Button variant="link" inline className={s.open} onClick={() => openOrder(row.id)}><span className={s.rowTitle} title={title}>{title}</span></Button><span className={s.rowSub} title={[said, `${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}>{hot} · {[`${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}</span></span>
       <span className={s.btn}>{button}</span>
     </li>
   )
@@ -48,17 +49,18 @@ export function Jobs({ read, has, narrow, now, changed }: { read: Read<TodayView
     if (line.id === 'ship' && view?.print?.first.length) {
       return <ul className={s.rows}>{view.print.first.map((row) => {
         const due = dueOf(row, now)
-        return mini(row, `${productWords(row.lines[0])} ${row.lines[0]?.size ?? ''}`.trim(), <span className={s.hot} data-tone={due?.tone}>{due ? due.late ? due.words : `Ship by ${due.words.replace(/^To/, 'to')}` : 'No ship-by day'}</span>, <Button size={size} touch={narrow} heldReason={mayPrint} aria-label={`Print the label of ${row.number}`} onClick={() => setLabels([label(row)])}>Print label</Button>)
+        const said = due ? due.late ? due.words : `Ship by ${due.words.replace(/^To/, 'to')}` : 'No ship-by day'
+        return mini(row, `${productWords(row.lines[0])} ${row.lines[0]?.size ?? ''}`.trim(), <span className={s.hot} data-tone={due?.tone}>{said}</span>, <Button size={size} touch={narrow} heldReason={mayPrint} aria-label={`Print the label of ${row.number}`} onClick={() => setLabels([label(row)])}>Print label</Button>, said)
       })}</ul>
     }
     if (line.id === 'waits' && view?.waiting?.length) {
       return <ul className={s.rows}>{view.waiting.slice(0, 2).map((row) => {
         const verb = row.need?.verbs[0]
-        return mini(row, row.need?.title ?? row.number, <span className={s.hot} data-tone={row.need?.tone}>{row.need?.short}</span>, verb ? <Button size={size} touch={narrow} heldReason={verb.held ?? (acts.busy ? 'One moment…' : null)} aria-label={`${verb.label}: ${row.number}`} onClick={() => acts.press(verb, row)}>{verb.label}</Button> : <Button size={size} touch={narrow} onClick={() => openOrder(row.id)}>Open</Button>)
+        return mini(row, row.need?.title ?? row.number, <span className={s.hot} data-tone={row.need?.tone}>{row.need?.short}</span>, verb ? <Button size={size} touch={narrow} heldReason={verb.held ?? (acts.busy ? 'One moment…' : null)} aria-label={`${verb.label}: ${row.number}`} onClick={() => acts.press(verb, row)}>{verb.label}</Button> : <Button size={size} touch={narrow} onClick={() => openOrder(row.id)}>Open</Button>, row.need?.short ?? '')
       })}</ul>
     }
     const chat = line.id === 'messages' ? /[?&]chat=([^&]+)/.exec(line.examples[0]?.href ?? '')?.[1] : undefined
-    return chat ? <QuickAnswer key={chat} threadId={decodeURIComponent(chat)} canSend={has('messages.reply')} narrow={narrow} onSent={changed} /> : null
+    return chat ? <QuickAnswer key={chat} threadId={decodeURIComponent(chat)} canSend={has('messages.send')} narrow={narrow} onSent={changed} /> : null
   }
 
   return (

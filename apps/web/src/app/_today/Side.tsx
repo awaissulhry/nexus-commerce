@@ -6,6 +6,7 @@ import type { TodayChannel, TodaySales } from '@nexus/shared/today'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { Card } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
 import type { Read } from '../insights/_lib/useAnswer'
 import { clockAt } from '../messages/_lib/timeWords'
@@ -16,8 +17,10 @@ import { bestDay, nextDays, profitWords, saleNumbers, type CalendarAnswer } from
 import s from './today.module.css'
 
 export type Reading<T> = Read<T> & { again: () => void }
+/** A link stands there only when this person may open its page. */
 export function Head({ title, link, more }: { title: string; link?: { label: string; href: string }; more?: ReactNode }) {
-  return <div className={s.head}><h2>{title}</h2>{more}{link && <Button asChild size="xs" variant="link" inline className={s.tap}><Link href={link.href}>{link.label}</Link></Button>}</div>
+  const mayOpen = useMayOpen()
+  return <div className={s.head}><h2>{title}</h2>{more}{link && mayOpen(link.href) && <Button asChild size="xs" variant="link" inline className={s.tap}><Link href={link.href}>{link.label}</Link></Button>}</div>
 }
 /** What a part says while it is read, when it could not be read, and when this person may not see it. Never a 0. */
 export function Unread({ read, rows, narrow }: { read: Reading<unknown>; rows: number; narrow: boolean }): ReactNode {
@@ -30,7 +33,9 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
   const sales = read.data
   const profit = sales && profitWords(sales)
   const clock = sales ? clockAt(sales.readAt, sales.timeZone) : ''
+  const noCost = !sales?.withoutCost ? null : sales.withoutCost === 1 ? '1 size has no cost' : `${sales.withoutCost} sizes have no cost`
   const [mail, setMail] = useState(false)
+  const mayOpen = useMayOpen()
   return (
     <Card>
       <Head title="Sales, without VAT" more={<Button size="xs" variant="link" inline className={`${s.pushed} ${s.tap}`} onClick={() => setMail(true)}>By e-mail or PDF</Button>} link={{ label: 'Open Insights', href: '/insights' }} />
@@ -48,7 +53,7 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
               <span className={s.saleNote}><b>{profit.name}</b>{profit.note && ` · ${profit.note}`}</span>
               <span className={s.saleValue}>{profit.value ?? (sales.seesMoney ? 'Not known' : 'Hidden')}</span>
               {!sales.seesMoney ? <span className={s.muted}>You need the right to see money</span>
-                : sales.withoutCost > 0 ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost&amp;period=month">{sales.withoutCost === 1 ? '1 size has no cost' : `${sales.withoutCost} sizes have no cost`}</Link></Button>
+                : noCost ? mayOpen('/insights') ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost&amp;period=month">{noCost}</Link></Button> : <span className={s.muted}>{noCost}</span>
                   : <span className={s.muted}>{profit.value === null ? 'No sold size has a cost yet' : 'Every size has a cost'}</span>}
             </div>
           </div>
@@ -96,6 +101,7 @@ export function Channels({ read, narrow }: { read: Reading<{ rows: TodayChannel[
 
 export function NextDays({ read, narrow }: { read: Reading<CalendarAnswer>; narrow: boolean }) {
   const days = read.data && nextDays(read.data)
+  const mayOpen = useMayOpen()
   return (
     <Card>
       <Head title="Next 7 days" link={{ label: 'Open Calendar', href: '/marketing/calendar' }} />
@@ -106,7 +112,7 @@ export function NextDays({ read, narrow }: { read: Reading<CalendarAnswer>; narr
             {days.lines.map((line) => (
               <li key={line.id} className={`${s.line} ${s.day}`} data-tone={line.late ? 'danger' : undefined}>
                 <span>{line.when}</span>
-                <span className={s.words}>{line.href ? <Button variant="link" inline className={s.open} asChild><Link href={line.href}><span className={s.rowTitle} title={line.words}>{line.words}</span></Link></Button> : <span className={s.rowTitle}>{line.words}</span>}<span className={s.rowSub} title={line.sub}>{line.sub}</span></span>
+                <span className={s.words}>{line.href && mayOpen(line.href) ? <Button variant="link" inline className={s.open} asChild><Link href={line.href}><span className={s.rowTitle} title={line.words}>{line.words}</span></Link></Button> : <span className={s.rowTitle}>{line.words}</span>}<span className={s.rowSub} title={line.sub}>{line.sub}</span></span>
               </li>
             ))}
           </ul>

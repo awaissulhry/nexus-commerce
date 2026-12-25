@@ -77,6 +77,24 @@ it('🔴 one Yes opens the page for this one person, and nobody else; they hear 
   expect(await inside(marco.id, id, () => rights.lookAtRight(marco.id, id, 'pages.settings'))).toMatchObject({ roleNames: ['Warehouse'], has: false })
   expect((await service.list(marco.id)).find((profile: { id: string }) => profile.id === id)?.roleNames).toEqual(['Warehouse'])
 })
+it('🔴 reading the question in the bell is no answer: it stays open until an owner says yes or no', async () => {
+  const { paola, marco, id } = await team()
+  const ask = () => inside(marco.id, id, () => rights.askForRight(marco.id, id, { right: 'pages.orders', page: '/orders' }))
+  await ask()
+  const [question] = await questions(paola.id, id)
+  // The bell marks a notice as read when it is pressed, and "Mark all read" does it for all.
+  await inside(paola.id, id, () => db().notification.updateMany({ where: { userId: paola.id }, data: { readAt: new Date() } }))
+  expect((await inside(paola.id, id, () => rights.readRequest(paola.id, id, question.id))).state).toBe('OPEN')
+  expect((await inside(marco.id, id, () => rights.lookAtRight(marco.id, id, 'pages.orders'))).asked).toBe(true)
+  mails.length = 0
+  expect(await ask()).toMatchObject({ state: 'ASKED' })
+  expect(mails).toEqual([])
+  await inside(paola.id, id, () => rights.answerRequest(paola.id, id, question.id, true))
+  expect((await service.membership(marco.id, id)).permissions.has('pages.orders')).toBe(true)
+  expect(mails.map((mail) => mail.to)).toEqual([marco.email])
+  // Answered: it stands no longer among the open questions of the bell.
+  expect(await questions(paola.id, id)).toEqual([])
+})
 it('No changes nothing, and says so to the person', async () => {
   const { paola, marco, id } = await team()
   await inside(marco.id, id, () => rights.askForRight(marco.id, id, { right: 'pages.pricing', page: '//evil.example' }))

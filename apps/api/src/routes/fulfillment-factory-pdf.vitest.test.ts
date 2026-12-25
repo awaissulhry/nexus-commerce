@@ -22,7 +22,7 @@ vi.mock('../lib/queue.js', () => {
 })
 
 const product = (id: string, over: Record<string, unknown> = {}) => ({ id, sku: id, name: `Name ${id}`, productType: 'OUTERWEAR', brand: 'Test', parentId: null, isParent: false, images: [], ...over })
-const item = (sku: string, productId: string | null, quantityOrdered: number, over: Record<string, unknown> = {}) => ({ id: `l-${sku}`, sku, productId, quantityOrdered, factoryName: null, factorySize: null, ...over })
+const item = (sku: string, productId: string | null, quantityOrdered: number, over: Record<string, unknown> = {}) => ({ id: `l-${sku}`, sku, productId, quantityOrdered, unitCostCents: 1000, factoryName: null, factorySize: null, ...over })
 const PO = {
   id: 'po-1', poNumber: 'PO-2664', status: 'SUBMITTED', totalCents: 10000, currencyCode: 'EUR', notes: 'Pack flat', expectedDeliveryDate: null, createdAt: new Date('2026-12-22T00:00:00Z'),
   supplier: { id: 's1', name: 'Tessuti Test', contactName: 'Marta', email: 'marta@supplier.test', phone: null, country: 'it' },
@@ -34,8 +34,11 @@ const PO = {
 }
 
 let app: FastifyInstance
+let seesMoney = true
 beforeAll(async () => {
   app = Fastify()
+  // As the access hook leaves a request: the owner sees what we pay; a person without that right gets the paper without money.
+  app.addHook('preHandler', async (request) => { Object.assign(request, { authUser: { id: 'u-test' }, __rbacResolved: { isOwner: seesMoney, permissions: new Set() } }) })
   const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
   await app.register(fulfillmentRoutes, { prefix: '/api' })
   await app.ready()
@@ -44,6 +47,7 @@ afterAll(async () => { await app?.close() })
 
 beforeEach(() => {
   m.render.mockClear()
+  seesMoney = true
   m.rows.purchaseOrder = { findUnique: async ({ where }: { where: { id: string } }) => (where.id === 'po-1' ? PO : null) }
   m.rows.productVariation = { findMany: async () => ['M', 'L'].map((s) => ({ sku: `VAR-${s}`, productId: 'master', variationAttributes: { Size: s }, product: product('master', { images: [{ url: 'https://img.test/a.jpg' }] }) })) }
   // The first read gives the order's own products, the second their missing parents.
@@ -77,6 +81,13 @@ describe('factory.pdf', () => {
         { productId: '__orphan_LOST', productName: 'Unknown product (SKU: LOST)', productType: null, brand: null, imageUrl: null, factoryName: null, lines: [{ sku: 'LOST', quantity: 1, variationAttributes: null, factorySize: null }] },
       ],
     }))
+  })
+
+  it('a person who may not see what we pay gets the paper without a total', async () => {
+    seesMoney = false
+    await get()
+    const [input] = m.render.mock.calls[0] as [Record<string, unknown>]
+    expect([input.poNumber, input.totalUnits, input.totalNetCents, input.totalGrossCents]).toEqual(['PO-2664', 10, undefined, undefined])
   })
 
   it('a language asked for wins; an order that does not exist is a 404', async () => {

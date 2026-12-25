@@ -161,7 +161,8 @@ export function resultWords(verb: string, done: number, failed: number, noun = '
   return { words: `${verb} ${plural(done)} · ${failed} could not be changed`, tone: 'warning' }
 }
 
-export function automationSubtitle(rules: readonly RuleRow[] | null): string {
+/** The head stands over both tabs with rules (Rules, Listing rules), so it counts both. */
+export function automationSubtitle(rules: ReadonlyArray<Pick<RuleRow, 'enabled'>> | null): string {
   const base = 'Rules that run bulk changes on their own'
   if (!rules) return `${base} · Loading…`
   const on = rules.filter((r) => r.enabled).length

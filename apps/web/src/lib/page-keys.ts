@@ -7,6 +7,7 @@
  *
  *   usePageKeys(KEY_HINTS)     in the page, or in the footer several pages share (`AreaGridFooter`)
  *
+ * A list that says arrows or a tick gets J, K and X too (`list-letters.ts`), so what a page says here is also what works.
  * Two lists on one page (two grids) stand together; a key named twice stands once; a held key is left out.
  */
 import { useEffect, useSyncExternalStore } from 'react'

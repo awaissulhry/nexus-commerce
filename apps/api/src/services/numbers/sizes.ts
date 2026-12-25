@@ -10,7 +10,7 @@
  */
 import prisma from '../../db.js'
 import { resolveAtp, type ProductAtp } from '../atp.service.js'
-import { shipToOf } from '../orders/ship-to.js'
+import { shipToOf, type ShipToSource } from '../orders/ship-to.js'
 import { reasonOf } from '../returns/desk/reasons.js'
 import { compareSizes, returnFitDirection, sizeKey } from '../reviews/review-fit.js'
 import { marketOf, type SaleLine } from './definition.js'
@@ -131,7 +131,7 @@ export function scalesOf(rows: readonly SizeRow[]): SizeMap['scales'] {
 }
 
 /** The market of an order by the rule of the sales: the marketplace, else the country of the buyer. */
-export function marketOfOrder(order: { marketplace: string | null; shippingAddress: unknown; shippingAddressOverride: unknown }): string {
+export function marketOfOrder(order: { marketplace: string | null } & Pick<ShipToSource, 'shippingAddress' | 'shippingAddressOverride'>): string {
   const country = shipToOf(order).countryCode
   return marketOf(order.marketplace, country === 'GB' ? 'UK' : country)
 }

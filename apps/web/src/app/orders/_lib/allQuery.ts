@@ -101,7 +101,7 @@ export function readColumns(value: unknown, columns: ReadonlyArray<{ id: string 
 // ── The older list ──────────────────────────────────────────────────
 
 const OLD_KEYS = ['status', 'noInvoice', 'showDeleted', 'deleted', 'lens', 'list', 'fulfillment', 'dateRange', 'sortBy', 'sortDir', ...FILTERS, 'search'] as const
-const VIEW_OF_STATE: Record<string, OrderView> = { SHIPPED: 'shipped', DELIVERED: 'shipped', PARTIALLY_SHIPPED: 'shipped', RETURNED: 'returned', REFUNDED: 'returned', CANCELLED: 'cancelled', PROCESSING: 'to_ship', ON_HOLD: 'hold', PENDING: 'to_ship' }
+const VIEW_OF_STATE: Record<string, OrderView> = { SHIPPED: 'shipped', DELIVERED: 'shipped', PARTIALLY_SHIPPED: 'shipped', RETURNED: 'returned', REFUNDED: 'returned', CANCELLED: 'cancelled', PROCESSING: 'to_ship', ON_HOLD: 'hold', PENDING: 'not_paid', AWAITING_PAYMENT: 'not_paid' }
 const DAYS: Record<string, number> = { '24h': 1, '7d': 7, '30d': 30, '90d': 90 }
 
 /** The words of an address (or a saved view) of the older list as the words of this one; null = it is not one of it. */

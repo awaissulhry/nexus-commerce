@@ -22,6 +22,7 @@ import { countryWords } from './order-place.js'
 import { languageOf } from './order-words.js'
 import { addressOf, refusedResult, sendOne, SUPPLIER_MAIL_SWITCH, supplierMailOn, type SendResult } from './send-order.js'
 import { sizeFacts, type SizeFacts } from './size-table.js'
+import { today } from './wish-day.js'
 
 export interface PlanInput {
   /** Products to order; with none of these four: every suggestion that waits. */
@@ -158,7 +159,7 @@ export async function planOrders(input: PlanInput, options: { mayApprove: boolea
     blocks.push({
       key: w.order?.id ?? supplier.id, order: w.order ?? null,
       supplier: { id: supplier.id, name: supplier.name, country: countryWords(supplier.country), contact: supplier.contactName, active: supplier.isActive, minOrderCents: (supplier.defaultCurrency ?? 'EUR').toUpperCase() === currency ? supplier.minOrderCents : null, days },
-      currency, warehouseId: w.head?.warehouseId ?? warehouses[0]?.id ?? null, date: iso(w.head?.date ?? null) ?? (w.order ? null : iso(new Date(now.getTime() + days * 86_400_000))),
+      currency, warehouseId: w.head?.warehouseId ?? warehouses[0]?.id ?? null, date: iso(w.head?.date ?? null) ?? (w.order ? null : iso(new Date(today(now).getTime() + days * 86_400_000))),
       /** '': a person chose "no mail" for this order; null: there is no address. */
       emailTo: w.head?.emailTo === '' ? '' : addressOf({ emailTo: w.head?.emailTo, supplier }), language: languageOf({ language: w.head?.language }, supplier), paymentTerms: w.head?.paymentTerms ?? supplier.paymentTerms, notes: w.head?.notes ?? null,
       shipToAddress: w.head?.shipToAddress ?? null,

@@ -58,4 +58,7 @@ describe('the pages where a letter spends money or sends a parcel', () => {
     expect(keys.map((k) => k.key)).toEqual(['/', 's', 'p', 'm', 'h'])
     expect(keys.filter((k) => !k.guarded)).toEqual([])
   })
+  it.each(['../shipments/_ship/ShipmentsScreen.tsx', '../_queue/ShipQueueClient.tsx', '../_pick/PickListScreen.tsx', '../end-of-day/_eod/EndOfDayScreen.tsx'])('%s: the whole list of keys goes through the guard', (path) => {
+    expect(readFileSync(new URL(path, import.meta.url), 'utf8')).toMatch(/useGridShortcuts\(hostRef, aloneKeys\(alone, shortcuts\)/)
+  })
 })

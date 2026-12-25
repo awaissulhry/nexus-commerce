@@ -222,7 +222,7 @@ const CommentCell = memo(function CommentCell({ data }: Cell) {
   if (!data) return null
   const body = (
     <span className={s.stack}>
-      <span className={s.snippet}>{data.snippet || 'No comment'}</span>
+      <span className={s.snippet} title={data.snippet || undefined}>{data.snippet || 'No comment'}</span>
       <span className={s.sub}>{[data.buyer, languageWords(data.language), photoWords(data)].filter(Boolean).join(' · ') || 'Buyer not named'}</span>
     </span>
   )

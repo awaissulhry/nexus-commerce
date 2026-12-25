@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, Clock, FileText, Lock, MailWarning, MapPin, MessageSquare, PackageX, PauseCircle, Ruler, ShieldAlert, Tag as TagIcon, Unlink, XCircle, type LucideIcon } from 'lucide-react'
 import type { Need, NeedKind } from '@nexus/shared/order-needs'
-import type { AllOrdersRow, OrderRow } from '@nexus/shared/orders'
+import { ORDER_PAYMENT_WORDS, type AllOrdersRow, type OrderRow } from '@nexus/shared/orders'
 import { IdentityCell } from '@/design-system/grid'
 import { Pill, Tag } from '@/design-system/primitives'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
@@ -38,7 +38,7 @@ export function WhyCell({ row }: { row: OrderRow }) {
 }
 
 export function OrderCell({ row, now }: { row: OrderRow; now: Date }) {
-  return <IdentityCell noImage title={<span className={`${s.strong} ${s.cut}`} title={row.number}>{row.number}</span>} sub={<span className={s.line}><ChannelMark channel={row.channel} market={row.market} /><span className={s.cut}>{boughtWords(row.boughtAt, now)}</span>{row.prime && <b className={s.strong}>Prime</b>}</span>} />
+  return <IdentityCell noImage title={<span className={`${s.strong} ${s.cut}`} title={row.number}>{row.number}</span>} sub={<span className={s.line}><ChannelMark channel={row.channel} market={row.market} /><span className={s.cut}>{boughtWords(row.boughtAt, now)}</span>{row.prime && <b className={s.strong}>Prime</b>}{row.payment && row.state !== 'NOT_PAID' && <b className={s.strong}>{ORDER_PAYMENT_WORDS[row.payment]}</b>}</span>} />
 }
 
 export function ProductCell({ row }: { row: OrderRow }) {

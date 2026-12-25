@@ -16,6 +16,9 @@ it('switches sections without carrying another business’s record ID or account
   expect(paths.workspaceSwitchPath('/w/business_a/channels?account=foreign&part=connection')).toBe('/channels')
   expect(paths.workspaceSwitchPath('/w/business_a/channels/activity?product=foreign')).toBe('/channels/activity')
   expect(paths.workspaceSwitchPath('/settings/profile')).toBe('/')
+  expect(paths.workspaceSwitchPath('/w/business_a/messages?chat=foreign')).toBe('/messages')
+  expect(paths.workspaceSwitchPath('/w/business_a/marketing/calendar?day=2026-12-25')).toBe('/marketing/calendar')
+  expect(paths.workspaceSwitchPath('/w/business_a/marketing/content/aplus?doc=foreign')).toBe('/marketing/content')
   // Reviews: a rule or a product of the other business is left behind; the Reviews area stays.
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews/requests/rules/foreign-rule')).toBe('/marketing/reviews')
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews?period=7d')).toBe('/marketing/reviews')
@@ -45,9 +48,21 @@ it('drops Next’s internal `_rsc` from a destination and keeps everything else 
 it('signs in to a same-site `next` without `_rsc`, and to Today otherwise', () => {
   expect(paths.afterSignInPath('/dashboard/overview?_rsc=TvnZkL2Whu58I-dd')).toBe('/dashboard/overview')
   expect(paths.afterSignInPath('/oauth/authorize?client_id=c&state=s')).toBe('/oauth/authorize?client_id=c&state=s')
-  for (const unsafe of [null, undefined, '', 'https://example.test/', '//example.test/', '/\\example.test', 'dashboard']) {
+  // A browser leaves out a tab and a line end while it reads an address: `/<tab>/example.test` is another site.
+  for (const unsafe of [null, undefined, '', 'https://example.test/', '//example.test/', '/\\example.test', '/\t/example.test', '/\n/example.test', '\t//example.test', 'dashboard']) {
     expect(paths.afterSignInPath(unsafe)).toBe('/')
+    expect(paths.profileEntryHref('business_a', unsafe)).toBe('/w/business_a')
   }
+})
+
+it('the sign-in comes back to exactly the page that was asked for: business, page and query', () => {
+  const wanted = '/w/business_a/messages?chat=c1&view=answer'
+  const login = new URL(paths.signInHref(`${wanted}&_rsc=abc`), 'https://nexus.test')
+  expect(login.pathname).toBe('/login')
+  expect(paths.afterSignInPath(login.searchParams.get('next'))).toBe(wanted)
+  // A page without a business: first the sign-in, then the choice, then the page.
+  const chooser = new URL(paths.afterSignInPath(new URL(paths.signInHref('/profiles?next=%2Fproducts%3Fsearch%3Da'), 'https://nexus.test').searchParams.get('next')), 'https://nexus.test')
+  expect(paths.profileEntryHref('business_a', chooser.searchParams.get('next'))).toBe('/w/business_a/products?search=a')
 })
 
 it('a link into another business is a new page, so that no page keeps the rows of the last one in memory', () => {

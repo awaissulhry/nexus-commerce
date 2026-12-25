@@ -7,7 +7,7 @@ const run = (status: string, steps: unknown[], more = {}) => runWords({ status, 
 
 describe('listing rules', () => {
   it('🔴 a rule that sends says so, and asks before it is turned on; one that only says it does not', () => {
-    expect(sendsWords(rule())).toEqual({ words: 'Sends prices', pill: true }); expect(turnOnQuestion(rule())?.consequences[0]).toContain('sends prices to the channels')
+    expect(sendsWords(rule())).toEqual({ words: 'Sends prices', pill: true }); expect(turnOnQuestion(rule())?.consequences[0]).toContain('sends prices to the channels'); expect(turnOnQuestion(rule())?.consequences[1]).toContain('A listing with its own price loses it')
     expect(sendsWords(rule({ dryRun: true }))).toEqual({ words: 'Nothing, it only says it', pill: false }); expect(turnOnQuestion(rule({ dryRun: true }))).toBeNull()
     // Turning off never asks: a live rule always has its "off".
     expect(turnOnQuestion(rule({ enabled: true }))).toBeNull()

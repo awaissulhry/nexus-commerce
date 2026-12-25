@@ -238,7 +238,7 @@ export async function snapshotYearEndValuation(
 export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEndSummary> {
   if (valuation.source === 'live') return yearEndSummaryNow()
   const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year: valuation.year }) }, select: { layerCheck: true, amazonFba: true } })
-  return yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as AmazonGoods | null })
+  return yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as unknown as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as unknown as AmazonGoods | null })
 }
 
 /**
@@ -254,7 +254,7 @@ export async function readYearEndSnapshot(year: number): Promise<YearEndValuatio
     asOf: row.asOf.toISOString(),
     scope: { all: true },
     total: { units: row.totalUnits, valueEurCents: row.totalValueEurCents },
-    onTopEurCents: (row.layerCheck as LayerCheck | null)?.onTopEurCents ?? null,
+    onTopEurCents: (row.layerCheck as unknown as LayerCheck | null)?.onTopEurCents ?? null,
     byLocation: row.byLocation as YearEndValuation['byLocation'],
     byMethod: row.byMethod as YearEndValuation['byMethod'],
     byCurrency: row.byCurrency as YearEndValuation['byCurrency'],

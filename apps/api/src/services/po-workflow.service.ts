@@ -26,6 +26,7 @@ import type { PurchaseOrderStatus } from '@prisma/client'
 import { readYesCheck } from './buying/approval-limit.js'
 import { BuyingError } from './buying/buying-error.js'
 import { assertPriced, shownTotal } from './buying/line-price.js'
+import { assertDayAhead } from './buying/wish-day.js'
 
 export type WorkflowTransition =
   | 'submit-for-review'
@@ -121,7 +122,7 @@ export async function transitionPo(args: {
     where: { id: args.poId },
     // PO.7 — read totalCents alongside status so the value-based
     // approval ladder can decide whether to auto-advance.
-    select: { id: true, poNumber: true, status: true, version: true, totalCents: true, currencyCode: true, deletedAt: true, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } },
+    select: { id: true, poNumber: true, status: true, version: true, totalCents: true, currencyCode: true, deletedAt: true, expectedDeliveryDate: true, items: { select: { sku: true, quantityOrdered: true, unitCostCents: true, freeOfCharge: true } } },
   })
   if (!po) throw new Error(`PO not found: ${args.poId}`)
   // An order in the bin goes nowhere (2026-12-24): it was sent to the supplier while nobody could see it any more.
@@ -145,9 +146,9 @@ export async function transitionPo(args: {
     }
   }
 
-  // Forward only with a price on every line (buying/line-price.ts): this is the door of the old pages, the robots and Claude.
+  // Forward only with a price on every line (buying/line-price.ts) and a day that is still ahead (buying/wish-day.ts): this is the door of the old pages, the robots and Claude.
   const forward = args.transition === 'submit-for-review' || args.transition === 'approve' || args.transition === 'send'
-  if (forward) assertPriced(po.poNumber, po.items)
+  if (forward) { assertPriced(po.poNumber, po.items); assertDayAhead(po.poNumber, po.expectedDeliveryDate) }
 
   // PO.7 — value-based ladder: "always ask" OR a total above the limit stops at REVIEW. The limit is in euro.
   const { needsYes: requireApproval } = await readYesCheck(prisma as never, { totalCents: shownTotal(po.totalCents, po.items), currencyCode: po.currencyCode })

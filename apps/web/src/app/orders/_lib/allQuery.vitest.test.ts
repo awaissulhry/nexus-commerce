@@ -53,7 +53,7 @@ describe('a press on the head of a column', () => {
 describe('🔴 links and views of the older list', () => {
   it.each([
     ['showDeleted=true', { view: 'trash' }], ['status=SHIPPED', { view: 'shipped' }], ['status=PROCESSING,ON_HOLD', { view: 'to_ship' }], ['noInvoice=true', { view: 'no_invoice' }], ['lens=returns', { view: 'returned' }], ['status=ALL&search=Marco', { search: 'Marco' }],
-    ['fulfillment=FBA&status=PENDING,AWAITING_PAYMENT', { view: 'to_ship', ships: 'AMAZON' }], ['fulfillment=FBM', { ships: 'US' }], ['reviewStatus=SENT', { reviewStatus: 'SENT' }], ['awaitingPrice=true', { awaitingPrice: 'true' }], ['marketplace=IT', { marketplace: 'IT' }], ['customerEmail=a@example.test', { customerEmail: 'a@example.test' }],
+    ['fulfillment=FBA&status=PENDING,AWAITING_PAYMENT', { view: 'not_paid', ships: 'AMAZON' }], ['fulfillment=FBM', { ships: 'US' }], ['reviewStatus=SENT', { reviewStatus: 'SENT' }], ['awaitingPrice=true', { awaitingPrice: 'true' }], ['marketplace=IT', { marketplace: 'IT' }], ['customerEmail=a@example.test', { customerEmail: 'a@example.test' }],
     ['sortBy=totalPrice&sortDir=desc', { sort: 'total_high' }], ['sortBy=purchaseDate&sortDir=asc', { sort: 'oldest' }], ['dateRange=7d', { dateFrom: '2026-12-17' }],
   ])('%s', (query, want) => { expect(old(query)).toEqual(want) })
   it('an address of the new list is not read as an old one', () => {

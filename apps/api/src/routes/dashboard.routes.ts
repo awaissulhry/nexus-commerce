@@ -34,8 +34,7 @@ import { listActiveConnections } from '../services/connection-resolver.service.j
 // MCP full control P3 — the snapshot and market-health reads, and the Europe/Rome day they share with this file.
 import { insightsFilters, resolveCompareRange, resolveWindowRange } from '../services/insights/index.js'
 import { overviewSales, salesSince } from '../services/dashboard/overview-sales.js'
-import { notHiddenWhere } from '../services/fulfillment/order-wait.js'
-import { pendingOrdersWhere, shipQueueToShipCount } from '../services/fulfillment/shipment-read.service.js'
+import { shipQueueToShipCount, toShipWhere } from '../services/fulfillment/shipment-read.service.js'
 import { globalSnapshot, marketHealth } from '../services/dashboard/global-snapshot.service.js'
 import { OPERATOR_TIMEZONE, zonedStartOfDay, zonedStartOfYear } from '../services/dashboard/zoned-time.js'
 
@@ -391,7 +390,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         // The Ship queue's own count, so this page and Outbound agree: no order Amazon ships, none that waits. Late = its
         // ship-by time is over now, whatever days the page shows.
         shipQueueToShipCount(at).catch(() => 0),
-        prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(at), { shipByDate: { lt: at } }] } }).catch(() => 0),
+        toShipWhere(at).then((queue) => prisma.order.count({ where: { AND: [queue, { shipByDate: { lt: at } }] } })).catch(() => 0),
         prisma.return
           .count({
             where: {

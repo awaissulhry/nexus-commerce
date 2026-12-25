@@ -60,7 +60,7 @@
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .ends { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .endsWarn { color: var(--nds-warning-text, var(--nds-warning)); font-weight: 600; }
-.endsDanger { color: var(--nds-danger); font-weight: 600; }
+.endsDanger { color: var(--nds-danger-strong); font-weight: 600; }
 .forCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .settles { font-size: var(--nds-font-size-xs); line-height: 1.3; color: var(--nds-text-2); white-space: normal; }

@@ -34,6 +34,7 @@ import { GridToolbar } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { aloneKeys, useScanGuard } from '../_lib/useScanGuard'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { usePageKeys } from '@/lib/page-keys'
@@ -400,7 +401,9 @@ function PickList() {
     ...PICK_TABS.map((t) => ({ key: t.key, label: t.label, run: () => setTab(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks, disabled: !onToPick },
   ]
-  const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow, fromPage: true })
+  // A scan while nothing has the focus: no letter of the code is a key (06-11).
+  const alone = useScanGuard({ enabled: !narrow })
+  const hints = useGridShortcuts(hostRef, aloneKeys(alone, shortcuts), { enabled: !narrow, fromPage: true })
   const keyHints = useMemo(() => [...keyHintWords(hints, PICK_TABS.map((t) => t.key)), ...(onToPick ? PICK_GESTURE_HINTS : [])], [hints, onToPick])
   usePageKeys(narrow ? null : keyHints)
 

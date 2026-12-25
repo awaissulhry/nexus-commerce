@@ -27,6 +27,17 @@ describe('sending banner', () => {
     expect(v).toMatchObject({ tone: 'warning', title: 'Sending is on', detail: 'The hourly sender has not run in the last 2 hours. No run yet.' })
   })
 
+  it('says when nothing goes out because it is switched off on the server; it never says "on" then', () => {
+    const both = sendingBannerView({ ...ON, switchedOff: { amazon: true, email: true }, runHeld: 'Sending is switched off on this server.' }, TZ)
+    expect(both).toMatchObject({ tone: 'warning', title: 'Sending is switched off on this server — nobody is asked', runHeld: 'Sending is switched off on this server.' })
+    expect(both.detail).toBe('18 requests are due now. A due request that cannot go out is marked “not asked” by the hourly sender. Pause sending to keep them.')
+    expect(sendingBannerView({ ...ON, switchedOff: { amazon: true, email: false } }, TZ).title).toBe('Amazon’s request is switched off on this server — only our own emails go out')
+    expect(sendingBannerView({ ...ON, switchedOff: { amazon: false, email: true } }, TZ).title).toBe('Our emails are switched off on this server — only Amazon’s requests go out')
+    expect(sendingBannerView({ ...ON, switchedOff: { amazon: false, email: false } }, TZ).title).toBe('Sending is on — next run 14:00')
+    // Paused stands above it.
+    expect(sendingBannerView({ ...ON, switchedOff: { amazon: true, email: true }, paused: { by: 'A person', at: null, reason: null } }, TZ).state).toBe('paused')
+  })
+
   it('says who paused, when and why, what waits, and holds Run now', () => {
     const v = sendingBannerView({ ...ON, paused: { by: 'A person', at: '2026-10-25T16:40:00Z', reason: 'Checking the new rule' }, runHeld: 'Sending is paused. Resume first, then run.' }, TZ)
     expect(v.state).toBe('paused')

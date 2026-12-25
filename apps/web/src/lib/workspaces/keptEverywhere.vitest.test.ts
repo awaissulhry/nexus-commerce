@@ -26,6 +26,7 @@ const DIRECT: Record<string, { uses: number; why: string }> = {
   'lib/theme/use-theme.ts': { uses: 3, why: 'light or dark' },
   'lib/i18n/use-translations.ts': { uses: 2, why: 'language' },
   'app/_outside/NoAnswer.tsx': { uses: 1, why: 'language' },
+  'components/sign-in/SignInAgain.tsx': { uses: 1, why: 'language' },
   'app/_outside/NotHere.tsx': { uses: 1, why: 'language' },
   'app/_outside/OutsideFrame.tsx': { uses: 2, why: 'light or dark' },
   'app/_shared/AppNavRail.tsx': { uses: 4, why: 'the menu: pinned, folded' },

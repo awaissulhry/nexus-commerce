@@ -5518,6 +5518,8 @@ model AccountSettings {
   postalCode   String    @default("")
   country      String    @default("US")
   timezone     String    @default("America/New_York")
+  /// When a person chose the time zone; null = nobody did, and the time of the country counts (businessClock in @nexus/shared/business-profile).
+  timezoneSince DateTime?
   currency     String    @default("USD")
 
   // PSM.1 — primary marketplace ISO country code (e.g. "IT" for
@@ -5537,6 +5539,9 @@ model AccountSettings {
   metaCustomerListsOnAt  DateTime?
   /// Meta consent PR 2 — the name of the person who turned it on.
   metaCustomerListsOnBy  String?
+
+  /// What this business calls "pay on delivery" at its shop, beside the names that Nexus knows (services/orders/unpaid.ts).
+  payOnDeliveryNames     String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -8540,6 +8545,7 @@ model ChannelConnection {
   // CX Etsy — receipt ingest state (activation time, poll cursor, lease) and durable refusals.
   etsyReceiptIngest        EtsyReceiptIngest[]
   etsyReceiptRefusals      EtsyReceiptRefusal[]
+  ordersNotTaken OrderNotTaken[]
   // Shopify order import — the start date (T0) recorded when a person switched it on for this account.
   shopifyOrderIngest       ShopifyOrderIngest[]
   /// Shopify marketing consent (2026-10-26) — the buyers' hashed e-mail consent read through this account.
@@ -14960,7 +14966,7 @@ model FbaAutomationRun {
   id          String                     @id @default(cuid())
   ruleId      String
   rule        FbaAutomationRule          @relation(fields: [ruleId], references: [id], onDelete: Restrict)
-  /// SCHEDULED | MANUAL.
+  /// SCHEDULED | MANUAL | LOW_STOCK.
   kind        String
   /// The effective level at run time: OFF | OBSERVE | PROPOSE | AUTO.
   level       String
@@ -17218,6 +17224,11 @@ model SavedViewAlert {
   // baselineCount is bumped to lastCount on every fire so flapping
   // doesn't repeatedly notify.
   cooldownMinutes Int       @default(60)
+  /// By which rule the numbers above were counted (`COUNT_RULE` in saved-view-alerts/evaluator.service.ts). An older one: the next
+  /// run counts again, rings for nobody and notes that number in `quietCount`.
+  countRule       Int       @default(1)
+  /// The number at the change of the rule. The alert is quiet while its number is still this one; null = it speaks as usual.
+  quietCount      Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -25272,6 +25283,49 @@ model EtsyReceiptRefusal {
 
   @@unique([workspaceId, connectionId, receiptId, receiptVersion, code], name: "connectionId_receiptId_receiptVersion_code", map: "EtsyReceiptRefusal_version_code_key")
   @@index([connectionId, createdAt])
+  @@index([workspaceId])
+}
+
+/// An order of a channel that Nexus could not take in, or a later reading of one that it could not write. Written OUTSIDE the
+/// failed write (that one is rolled back), so an order is never lost without a word: it stands in Orders › Needs you, the owners
+/// get one notice, and Nexus asks the channel for this one number again with growing pauses until it is in, or until a person
+/// says that they did it by hand. One row per order, however often it is read (services/orders/not-taken/).
+model OrderNotTaken {
+  // Business ownership comes from verified database context.
+  workspaceId    String             @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String             @id @default(cuid())
+  /// AMAZON | EBAY | SHOPIFY | ETSY
+  channel        String
+  connectionId   String?
+  connection     ChannelConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  /// The channel's own number of the order; "unknown:<account>" when the channel sent none.
+  channelOrderId String
+  /// A stable code of the reason, and the reason in words for people. Never an answer of the channel, never a buyer's data.
+  code           String
+  words          String
+  /// The order stands in Nexus, but not as the channel has it now: a line, or a later change, could not be written.
+  partly         Boolean            @default(false)
+  /// Shopify: the stored message to run again (WebhookEvent.id). Shopify sends an order only once.
+  eventId        String?
+  firstAt        DateTime           @default(now())
+  lastAt         DateTime           @default(now())
+  /// Readings that failed, the first one too.
+  times          Int                @default(1)
+  /// Nexus asks the channel for it again then; null = nothing to ask any more.
+  nextTryAt      DateTime?
+  /// When the owners were told; null = it failed once because the database was busy, and nobody has to know yet.
+  toldAt         DateTime?
+  settledAt      DateTime?
+  /// CAME_IN | BY_HAND
+  settledHow     String?
+  /// The person who did it by hand.
+  settledBy      String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([workspaceId, channel, channelOrderId], name: "channel_channelOrderId", map: "OrderNotTaken_channel_channelOrderId_key")
+  @@index([settledAt, nextTryAt])
+  @@index([connectionId])
   @@index([workspaceId])
 }
 

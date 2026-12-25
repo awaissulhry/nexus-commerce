@@ -75,16 +75,26 @@ export function topicOf(text: string): MessageTopic | null {
 export interface PurgeInput {
   channel: string
   lastAt: Date
-  /** The first message that came after an earlier clean; null = never cleaned. */
+  /** When the person went out; null = never, or a newer mail brought them back. */
   purgedAt: Date | null
   lastInAt: Date | null
-  order: { deliveredAt: Date | null; shippedAt: Date | null } | null
+  /** Where an answer goes. Amazon's masked address may stay a little longer than the name (`answerableUntil`). */
+  replyTo: string | null
+  order: { status: string; deliveredAt: Date | null; shippedAt: Date | null; cancelledAt: Date | null } | null
   keepMonths: number
 }
 /**
+ * Amazon's masked address says nothing about the person, and without it nobody can answer: it stays until 30 days after the
+ * buyer's last message, also when the name is gone. null = there is no such address, or the buyer never wrote.
+ */
+export function answerableUntil(chat: Pick<PurgeInput, 'channel' | 'replyTo' | 'lastInAt'>): Date | null {
+  return chat.channel === 'AMAZON' && chat.lastInAt && /@marketplace\./i.test(chat.replyTo ?? '') ? new Date(chat.lastInAt.getTime() + 30 * DAY) : null
+}
+/**
  * When the person goes out of the chat. Amazon: 30 days after the delivery (no delivery date: 40 days after the parcel
- * left); a chat with no order, or a mail after an earlier clean: 30 days after the last message. An Amazon order that has
- * not left yet has no date (null): the nightly job asks again. Every other channel: the last message + `keepMonths`.
+ * left), or after the day of a cancel, whatever the buyer wrote since; a chat with no order, or an order that ended and has
+ * no date at all: 30 days after the last message. An Amazon order that has not left yet has no date (null): the nightly job
+ * asks again. A chat that is clean already: the day its masked address goes. Every other channel: the last message + `keepMonths`.
  */
 export function purgeTimeOf(input: PurgeInput): Date | null {
   if (input.channel !== 'AMAZON') {
@@ -92,12 +102,15 @@ export function purgeTimeOf(input: PurgeInput): Date | null {
     at.setUTCMonth(at.getUTCMonth() + Math.max(1, input.keepMonths))
     return at
   }
-  const again = input.purgedAt && input.lastInAt && input.lastInAt > input.purgedAt ? new Date(input.lastInAt.getTime() + 30 * DAY) : null
-  if (again) return again
-  if (!input.order) return new Date(input.lastAt.getTime() + 30 * DAY)
-  if (input.order.deliveredAt) return new Date(input.order.deliveredAt.getTime() + 30 * DAY)
-  if (input.order.shippedAt) return new Date(input.order.shippedAt.getTime() + 40 * DAY)
-  return null
+  if (input.purgedAt && !(input.lastInAt && input.lastInAt > input.purgedAt)) return answerableUntil(input)
+  const after = (from: Date, days: number) => new Date(from.getTime() + days * DAY)
+  const { order } = input
+  if (!order) return after(input.lastAt, 30)
+  if (order.deliveredAt) return after(order.deliveredAt, 30)
+  if (order.shippedAt) return after(order.shippedAt, 40)
+  if (['CANCELLED', 'REFUNDED', 'RETURNED'].includes(order.status)) return after(order.cancelledAt ?? input.lastAt, 30)
+  // It left or arrived, and nobody wrote down when.
+  return ['SHIPPED', 'PARTIALLY_SHIPPED', 'DELIVERED'].includes(order.status) ? after(input.lastAt, 40) : null
 }
 
 /** The two-letter market of a chat for its mark ("EBAY-GLOBAL" says none). */

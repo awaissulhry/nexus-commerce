@@ -10,11 +10,18 @@
  * (without one it is only kept away from the keys). A focused text field and an open window keep all their keys.
  */
 import { useCallback, useEffect, useRef } from 'react'
+import type { GridShortcut } from '@/design-system/grid'
 import { createScanGuard, KEY_PAUSE_MS } from './scanGuard'
 
 const FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="spinbutton"]'
 
-export function useScanGuard({ enabled, onScan }: { enabled: boolean; onScan?: (code: string) => void }): (run: () => void) => () => void {
+type Run = GridShortcut['run']
+
+/** Every single-letter key of a list, given through the guard. Keys that move while they are held (j, k) stay as they are. */
+export const aloneKeys = (alone: (run: Run) => Run, keys: readonly GridShortcut[]): GridShortcut[] =>
+  keys.map((key) => (key.key.length === 1 && !key.repeat ? { ...key, run: alone(key.run) } : key))
+
+export function useScanGuard({ enabled, onScan }: { enabled: boolean; onScan?: (code: string) => void }): (run: Run) => Run {
   const latest = useRef(onScan)
   latest.current = onScan
   const waits = useRef<number | null>(null)
@@ -38,14 +45,14 @@ export function useScanGuard({ enabled, onScan }: { enabled: boolean; onScan?: (
     return () => { stop(); document.removeEventListener('keydown', press, true) }
   }, [enabled, stop])
 
-  return useCallback((run) => () => {
+  return useCallback((run) => (event) => {
     stop()
     const wait = (from: number) => {
       waits.current = window.setTimeout(() => {
         // The page was busy: letters may still wait in the queue behind this timer. Give them their turn first.
         if (performance.now() - from > KEY_PAUSE_MS * 1.5) { wait(performance.now()); return }
         waits.current = null
-        run()
+        run(event)
       }, KEY_PAUSE_MS)
     }
     wait(performance.now())

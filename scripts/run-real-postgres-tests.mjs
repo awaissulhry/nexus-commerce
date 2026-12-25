@@ -46,6 +46,7 @@
  *   · `pricing/sales/sale-race-postgres.vitest.test.ts` (Prices, 2026-12-25) — the clock and an Undo pressed by several at once: a
  *     price is sent by one hand, the price to put back is never the sale price, one discount goes to eBay.
  *   · `change-history/undo-once-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight Undos of one stock step take it back once.
+ *   · `settings/company-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight saves of one opened company form: one is saved.
  *   · `pim/family-moves-race-postgres.vitest.test.ts` (Products › Families, 2026-12-25) — five persons put sizes into five families at
  *     once and all are done; two who want the same size: one gets it, the other one reads why not.
  *   · `fulfillment/part-ship-race-postgres.vitest.test.ts` (part shipments, 2026-12-10) — "Ship what we have" clicked twice or
@@ -324,6 +325,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Buying at the same moment (2026-12-24: one press one order, one mail, one turn of the repeat clock)', file: 'src/services/buying/buying-race-postgres.vitest.test.ts', expect: 6 },
   { name: 'Sales at the same moment (six clocks on the first day note the old price once; six Undos of End now make one discount at eBay)', file: 'src/services/pricing/sales/sale-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a stock step taken back once (eight Undos of one step at once, two steps of one product at once, pieces that are sold)', file: 'src/services/change-history/undo-once-postgres.vitest.test.ts', expect: 3 },
+  { name: 'the company form saved once (eight saves of one opened form at once: one is saved, seven hear it)', file: 'src/services/settings/company-postgres.vitest.test.ts', expect: 1 },
   { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'the create_po rule action drafts once (Replenishment PR 2: five runs on one recommendation at once, one DRAFT)', file: 'src/services/replenishment/automation-create-po-postgres.vitest.test.ts', expect: 2 },
@@ -332,7 +334,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'one paid label per shipment (T11: two and eight simultaneous print-label clicks, one carrier call, one audit row)', file: 'src/services/fulfillment/label-purchase-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a parcel that waits against its label (the wait and the label claim lock the order: forty rounds at once, always exactly one of the two)', file: 'src/services/fulfillment/order-wait-race-postgres.vitest.test.ts', expect: 4 },
   { name: 'one automatic question per order (four planners and runners at once: one run, one wait, one draft; address or size, never both; the daily limit; Pause all in the middle)', file: 'src/services/messages/automation/messages-once-postgres.vitest.test.ts', expect: 4 },
-  { name: 'two Claude tools racing the page (update-shipment: a carrier change, a cancel and the undo refused while a label is bought, the page\'s rule the same; transfer-stock: units an order reserves before or under the write never move, the undo too; the page\'s POST /api/stock/transfer the same)', file: 'src/services/agents/tools/tool-races-postgres.vitest.test.ts', expect: 22 },
+  { name: 'two Claude tools racing the page (update-shipment: a carrier change, a cancel and the undo refused while a label is bought, the page\'s rule the same; transfer-stock: units an order reserves before or under the write never move, the undo too; the page\'s POST /api/stock/transfer the same)', file: 'src/services/agents/tools/tool-races-postgres.vitest.test.ts', expect: 23 },
   { name: 'one PO line count per receipt (inbound A1: five shipments of one PO line received at once add up; a correction racing a receive ends at the sum)', file: 'src/services/supply/po-received-counter-concurrency.vitest.test.ts', expect: 2 },
   { name: 'held units released once (inbound A2: four releases racing over 5 held units book 3; a double click moves once; a receive racing a release adds up)', file: 'src/services/supply/qc-release-concurrency.vitest.test.ts', expect: 3 },
   { name: 'one expected line per unit owed (inbound A3: five Receive clicks on an older PO make one shipment; a send racing two clicks too)', file: 'src/services/supply/po-expected-inbound-concurrency.vitest.test.ts', expect: 2 },
@@ -364,7 +366,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'shared stock by SKU end to end (no product share: connect by SKU, every listing, real-time wake under 2 s, D1 SKU lock, disconnect)', file: 'src/services/stock-pool/stock-pool-sku-e2e.vitest.test.ts', expect: 7 },
   { name: 'listing end times (Sync Control, the job, the database rule)', file: 'src/services/listing-end-times.vitest.test.ts', expect: 25 },
   { name: 'shared stock orders (sales, holds, cancellations, returns, repair, stock pages)', file: 'src/services/stock-pool/stock-pool-orders.vitest.test.ts', expect: 25 },
-  { name: 'transactional eBay order writer (atomic lines and stock, shortfalls, races, locks, attribution)', file: 'src/services/ebay-order-writer-postgres.vitest.test.ts', expect: 36 },
+  { name: 'transactional eBay order writer (atomic lines and stock, shortfalls, races, locks, attribution)', file: 'src/services/ebay-order-writer-postgres.vitest.test.ts', expect: 37 },
   { name: 'eBay holds at import and takes on ship (Outbound K6, NEXUS_EBAY_HOLD_AT_IMPORT × NEXUS_SHIP_TAKES_STOCK: import holds, G1 shortfall never negative and held on a later read, Mark shipped or the eBay shipped read takes once, rollback, old orders ship 0 and give back once on cancel, held cancel releases, mixed order, flag off = today)', file: 'src/services/ebay-hold-at-import-postgres.vitest.test.ts', expect: 12 },
   { name: 'eBay mixed own and pool stock (global Product locks, durable cancellation retries; K6 flag-on twin: own and pooled holds, taken once on the shipped read)', file: 'src/services/ebay-order-pool-postgres.vitest.test.ts', expect: 13 },
   { name: 'eBay ORDER_CONFIRMATION execution (held until switched on; seller checked; one read, own account, atomic receipt)', file: 'src/services/cx/ingress/ebay-order-processing-postgres.vitest.test.ts', expect: 20 },

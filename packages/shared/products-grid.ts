@@ -108,6 +108,23 @@ export interface CatalogTranslatePreview {
   gate: string
 }
 
+// ── Out, low or enough: ONE rule for the Stock filter, the chip "Out of stock" and the colour in the row ─────────────
+/** Where a product without a limit of its own is "low". (The database gives every product one, `Product.lowStockThreshold`.) */
+export const LOW_STOCK_WITHOUT_LIMIT = 5
+export type StockLevelWord = 'out' | 'low' | 'ok'
+/**
+ * The pieces that say whether a product is out or low: its OWN ones, the number that the row shows first. Only a product that lives at
+ * Amazon alone (no own piece, and its fulfilment is FBA) is judged by its pieces there. `fulfilment` is the word of the row.
+ */
+export function countedStock(stock: { own: number; amazon: number; fulfilment: string | null | undefined }): { from: 'own' | 'amazon'; pieces: number } {
+  return stock.own <= 0 && stock.fulfilment === 'FBA' ? { from: 'amazon', pieces: stock.amazon } : { from: 'own', pieces: stock.own }
+}
+/** `limit`: the product's own ("low" up to and with it). */
+export function stockLevelOf(pieces: number, limit: number | null | undefined): StockLevelWord {
+  if (pieces <= 0) return 'out'
+  return pieces <= (limit ?? LOW_STOCK_WITHOUT_LIMIT) ? 'low' : 'ok'
+}
+
 // ── AG's filter model, the three shapes this grid uses ────────────────────────────────────────
 export interface GridSetFilterModel {
   filterType: 'set'

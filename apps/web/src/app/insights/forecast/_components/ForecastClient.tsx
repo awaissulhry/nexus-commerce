@@ -74,6 +74,9 @@ interface ForecastReport {
   accuracyByModel: AccuracyBucket[]
 }
 
+/** How a forecast was calculated, in words; the server sends codes. */
+const WAY_WORDS: Record<string, string> = { COLD_START: 'New product, few sales', TRAILING_MEAN_FALLBACK: 'Average of the last weeks', TRAILING_MEAN: 'Average of the last weeks', HOLT_LINEAR: 'With the trend', HOLT_WINTERS: 'With trend and season' }
+
 function buildQuery(state: InsightsFilterState): URLSearchParams {
   const p = new URLSearchParams()
   if (state.window) p.set('window', state.window)
@@ -179,12 +182,12 @@ export default function ForecastClient() {
     },
     {
       key: 'f30',
-      label: '30d (units)',
+      label: '30 days',
       align: 'right',
       accessor: (r) => (
         <span className="tabular-nums">
           <span className="font-semibold">{formatNum(r.forecast30)}</span>
-          <span className="text-[10px] text-slate-500 ml-1">
+          <span className="text-[10px] text-tertiary ml-1">
             ({r.lower30}–{r.upper30})
           </span>
         </span>
@@ -194,7 +197,7 @@ export default function ForecastClient() {
     },
     {
       key: 'f60',
-      label: '60d',
+      label: '60 days',
       align: 'right',
       accessor: (r) => r.forecast60,
       format: 'number',
@@ -202,7 +205,7 @@ export default function ForecastClient() {
     },
     {
       key: 'f90',
-      label: '90d',
+      label: '90 days',
       align: 'right',
       accessor: (r) => r.forecast90,
       format: 'number',
@@ -210,7 +213,7 @@ export default function ForecastClient() {
     },
     {
       key: 'revenue',
-      label: 'Proj. revenue 30d',
+      label: 'Sales, 30 days',
       align: 'right',
       accessor: (r) => r.projectedRevenue30,
       format: 'currency',
@@ -225,7 +228,7 @@ export default function ForecastClient() {
     },
     {
       key: 'dts',
-      label: 'Days to OOS',
+      label: 'Gone in',
       align: 'right',
       accessor: (r) =>
         r.daysToStockout == null ? '—' : (
@@ -239,7 +242,7 @@ export default function ForecastClient() {
                   : '',
             )}
           >
-            {Math.round(r.daysToStockout)}d
+            {Math.round(r.daysToStockout)} days
           </span>
         ),
       format: 'text',
@@ -247,17 +250,17 @@ export default function ForecastClient() {
     },
     {
       key: 'signals',
-      label: 'Signals',
+      label: 'Counted in',
       align: 'left',
       accessor: (r) =>
         r.signalsActive.length === 0 ? (
-          <span className="text-slate-300">—</span>
+          <span className="text-tertiary">—</span>
         ) : (
           <div className="flex items-center gap-0.5 flex-wrap">
             {r.signalsActive.map((s) => (
               <span
                 key={s}
-                className="inline-flex items-center px-1 py-0.5 rounded text-[9px] font-mono bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
+                className="inline-flex items-center px-1 py-0.5 rounded text-[9px] font-mono bg-sunken text-link"
                 title={`${s} signal applied`}
               >
                 {s}
@@ -271,19 +274,19 @@ export default function ForecastClient() {
   ]
 
   return (
-    <div className="p-6 max-w-[1600px] mx-auto">
+    <div className="p-4 md:px-6">
       <div className="mb-2">
         <Link
           href="/insights"
-          className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"
+          className="inline-flex items-center gap-1 text-xs text-tertiary hover:text-primary"
         >
           <ChevronLeft className="w-3 h-3" />
           Insights
         </Link>
       </div>
       <InsightsHeader
-        title="Forecast & projections"
-        description="90-day demand forecast per SKU with prediction intervals + projected stockouts + accuracy vs recent actuals."
+        title="Forecast"
+        description="What will sell in the next 90 days, what runs out, and how good the forecast was."
         filterState={filterState}
         refreshing={refreshing}
         onRefresh={() => setNonce((n) => n + 1)}
@@ -299,22 +302,22 @@ export default function ForecastClient() {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
         <KPICard
-          label="Forecast 30d (units)"
+          label="Pieces, next 30 days"
           value={report ? formatNum(report.totals.forecast30) : loading ? '…' : '—'}
           accent="emerald"
         />
         <KPICard
-          label="Forecast 60d"
+          label="Next 60 days"
           value={report ? formatNum(report.totals.forecast60) : loading ? '…' : '—'}
           accent="blue"
         />
         <KPICard
-          label="Forecast 90d"
+          label="Next 90 days"
           value={report ? formatNum(report.totals.forecast90) : loading ? '…' : '—'}
           accent="violet"
         />
         <KPICard
-          label="Projected revenue 30d"
+          label="Sales, next 30 days"
           value={
             report
               ? formatCurrency(report.totals.projectedRevenue30, 'EUR')
@@ -325,16 +328,16 @@ export default function ForecastClient() {
           accent="emerald"
         />
         <KPICard
-          label="Stockout risk SKUs"
+          label="Sizes that run out"
           value={
             report ? formatNum(report.totals.stockoutRiskCount) : loading ? '…' : '—'
           }
           accent="rose"
           invertDelta
-          secondary="< 21 days inventory"
+          secondary="in less than 21 days"
         />
         <KPICard
-          label="Forecast MAPE"
+          label="Forecast was wrong by"
           value={
             report?.accuracyOverall.mape != null
               ? formatPct(report.accuracyOverall.mape)
@@ -346,15 +349,15 @@ export default function ForecastClient() {
           invertDelta
           secondary={
             report?.accuracyOverall.withinBandPct != null
-              ? `${formatPct(report.accuracyOverall.withinBandPct)} within band`
+              ? `${formatPct(report.accuracyOverall.withinBandPct)} inside the expected range`
               : undefined
           }
         />
       </div>
 
       <Card
-        title="90-day demand forecast"
-        description="Daily units forecast across all SKUs in scope, with 80% prediction interval"
+        title="Pieces per day, next 90 days"
+        description="The dashed lines: 8 of 10 days end between them"
         className="mb-3"
         noPadding
       >
@@ -370,7 +373,7 @@ export default function ForecastClient() {
               series={[
                 {
                   key: 'upper80',
-                  label: 'Upper 80%',
+                  label: 'Highest expected',
                   color: trendColor(2),
                   dashed: true,
                   format: 'number',
@@ -383,7 +386,7 @@ export default function ForecastClient() {
                 },
                 {
                   key: 'lower80',
-                  label: 'Lower 80%',
+                  label: 'Lowest expected',
                   color: trendColor(2),
                   dashed: true,
                   format: 'number',
@@ -396,8 +399,8 @@ export default function ForecastClient() {
           ) : (
             <div className="h-[280px] flex items-center justify-center text-tertiary text-sm">
               {loading
-                ? 'Loading…'
-                : 'No forecast data yet — the replenishment worker needs to run at least once.'}
+                ? 'Reading…'
+                : 'No forecast yet. It is made in the night.'}
             </div>
           )}
         </div>
@@ -408,10 +411,10 @@ export default function ForecastClient() {
           title={
             <span className="inline-flex items-center gap-1.5">
               <ZapOff className="w-4 h-4 text-rose-500" />
-              Stockout watch
+              Runs out soon
             </span>
           }
-          description="SKUs projected to run out within 21 days at forecast pace"
+          description="Gone in 21 days or less when they sell as expected"
           className="mb-3"
         >
           <TableWithSparkline
@@ -425,8 +428,8 @@ export default function ForecastClient() {
       )}
 
       <Card
-        title="Top SKUs by forecast volume"
-        description="Sorted by 30-day forecast units"
+        title="What will sell most"
+        description="Most pieces in the next 30 days first"
         className="mb-3"
       >
         {report ? (
@@ -436,11 +439,11 @@ export default function ForecastClient() {
             currency="EUR"
             rowKey={(r) => r.sku}
             dense
-            emptyLabel="No forecast rows"
+            emptyLabel="No forecast yet"
           />
         ) : (
           <div className="text-sm text-tertiary py-6 text-center">
-            {loading ? 'Loading…' : ''}
+            {loading ? 'Reading…' : ''}
           </div>
         )}
       </Card>
@@ -450,19 +453,19 @@ export default function ForecastClient() {
           title={
             <span className="inline-flex items-center gap-1.5">
               <Target className="w-4 h-4 text-blue-500" />
-              Accuracy — last 30 days
+              How good was it? Last 30 days
             </span>
           }
-          description="How close the forecast was to actuals"
+          description="The forecast beside what really sold"
         >
           {report ? (
             <dl className="space-y-1.5 text-sm">
               <Row
-                label="Rows evaluated"
+                label="Days and sizes compared"
                 value={formatNum(report.accuracyOverall.rowCount)}
               />
               <Row
-                label="MAPE"
+                label="Wrong by, on average"
                 value={
                   report.accuracyOverall.mape != null
                     ? formatPct(report.accuracyOverall.mape)
@@ -471,17 +474,17 @@ export default function ForecastClient() {
                 bold
               />
               <Row
-                label="Mean absolute error"
-                value={`${formatNum(report.accuracyOverall.meanAbsError)} units`}
+                label="Pieces beside it, on average"
+                value={`${formatNum(report.accuracyOverall.meanAbsError)} pieces`}
               />
               <Row
-                label="Within prediction band"
+                label="Inside the expected range"
                 value={formatPct(report.accuracyOverall.withinBandPct)}
               />
             </dl>
           ) : (
             <div className="text-sm text-tertiary py-6 text-center">
-              {loading ? 'Loading…' : ''}
+              {loading ? 'Reading…' : ''}
             </div>
           )}
         </Card>
@@ -489,27 +492,27 @@ export default function ForecastClient() {
         <Card
           title={
             <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-violet-500" />
-              Accuracy by model regime
+              <Sparkles className="w-4 h-4 text-tertiary" />
+              How good is each way to calculate?
             </span>
           }
-          description="Compare cold-start vs trailing-mean vs Holt-Winters"
+          description="New products, the average of the last weeks, and the season"
         >
           {report && report.accuracyByModel.length > 0 ? (
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-default dark:border-slate-800">
-                  <th className="text-left text-[11px] uppercase tracking-wider font-medium text-slate-500 px-2 py-1.5">
-                    Regime
+                <tr className="border-b border-default">
+                  <th className="text-left text-[11px] uppercase tracking-wider font-medium text-tertiary px-2 py-1.5">
+                    Way
                   </th>
-                  <th className="text-right text-[11px] uppercase tracking-wider font-medium text-slate-500 px-2 py-1.5">
-                    Rows
+                  <th className="text-right text-[11px] uppercase tracking-wider font-medium text-tertiary px-2 py-1.5">
+                    Compared
                   </th>
-                  <th className="text-right text-[11px] uppercase tracking-wider font-medium text-slate-500 px-2 py-1.5">
-                    MAPE
+                  <th className="text-right text-[11px] uppercase tracking-wider font-medium text-tertiary px-2 py-1.5">
+                    Wrong by
                   </th>
-                  <th className="text-right text-[11px] uppercase tracking-wider font-medium text-slate-500 px-2 py-1.5">
-                    Within band
+                  <th className="text-right text-[11px] uppercase tracking-wider font-medium text-tertiary px-2 py-1.5">
+                    Inside the range
                   </th>
                 </tr>
               </thead>
@@ -517,10 +520,10 @@ export default function ForecastClient() {
                 {report.accuracyByModel.map((row) => (
                   <tr
                     key={row.modelRegime}
-                    className="border-b border-subtle dark:border-slate-800/60 last:border-b-0"
+                    className="border-b border-subtle last:border-b-0"
                   >
-                    <td className="px-2 py-1.5 font-mono text-[11px]">
-                      {row.modelRegime}
+                    <td className="px-2 py-1.5">
+                      {WAY_WORDS[row.modelRegime] ?? row.modelRegime}
                     </td>
                     <td className="px-2 py-1.5 text-right tabular-nums">
                       {formatNum(row.rowCount)}
@@ -537,7 +540,7 @@ export default function ForecastClient() {
             </table>
           ) : (
             <div className="text-sm text-tertiary py-6 text-center">
-              {loading ? 'Loading…' : 'No accuracy data — needs forecast-accuracy job to have run'}
+              {loading ? 'Reading…' : 'Nothing to compare yet. It is worked out in the night.'}
             </div>
           )}
         </Card>
@@ -556,14 +559,14 @@ function Row({
   bold?: boolean
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-2 border-b border-subtle dark:border-slate-800/60 last:border-b-0 py-1">
-      <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+    <div className="flex items-baseline justify-between gap-2 border-b border-subtle last:border-b-0 py-1">
+      <dt className="text-tertiary">{label}</dt>
       <dd
         className={cn(
           'tabular-nums',
           bold
-            ? 'font-semibold text-slate-900 dark:text-slate-100'
-            : 'text-slate-700 dark:text-slate-200',
+            ? 'font-semibold text-primary'
+            : 'text-secondary',
         )}
       >
         {value}

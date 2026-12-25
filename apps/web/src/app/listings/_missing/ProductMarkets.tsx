@@ -87,7 +87,7 @@ export function ProductMarkets({ id, ids, from, startTab = 'markets', onGo, onCl
             )}
       </DetailModal>
       {ready && view && <MakeReady id={view.id} spot={ready.spot} name={view.name} held={held} onClose={() => setReady(null)} onChanged={() => void load()} onPublish={(productIds, spots) => { const at = ready; setReady(null); if (!['AMAZON', 'EBAY'].includes(at.channel)) router.push(studioAt(view.id, at)); else setPublishing({ ids: productIds, keys: startKeys(spots) }) }} />}
-      {publishing && <ProductsPublishDialog exact productIds={publishing.ids} familyCount={1} initialKeys={publishing.keys} onClose={() => { setPublishing(null); void load() }} />}
+      {publishing && <ProductsPublishDialog exact forSale productIds={publishing.ids} familyCount={1} initialKeys={publishing.keys} onClose={() => { setPublishing(null); void load() }} />}
     </>
   )
 }

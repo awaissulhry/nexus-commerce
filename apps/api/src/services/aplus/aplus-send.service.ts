@@ -22,8 +22,8 @@ import { submitAplus, writeAplusAsins, writeAplusDocument } from './aplus-write.
 
 const STALE_MS = 30 * 60_000
 const LEASE_MS = 3 * 60_000
-/** The ASINs whose publish record is asked right before the send. */
-const LOOK_ASINS = 20
+/** Every ASIN's publish record is asked right before the send, one after another. A document on more than this is refused. */
+const LOOK_ASINS = 200
 export type SendStatus = 'WAITING' | 'WORKING' | 'SENT' | 'FAILED' | 'UNKNOWN' | 'STOPPED'
 export type SendRow = Prisma.AplusSendGetPayload<object>
 export interface SendView { id: string; docId: string; status: SendStatus; message: string | null; messages: AplusPlacedMessage[]; startedAt: string; finishedAt: string | null }
@@ -36,6 +36,18 @@ export function cannotSendAplus(asins: readonly string[]): string | null {
   return getAmazonPublishMode() === 'live' ? null : APLUS_SEND_OFF
 }
 export const sendDoor = () => ({ mode: aplusSendMode(), why: aplusSendMode() === 'test' ? null : cannotSendAplus([]) })
+
+/**
+ * After a send without a clear answer the document may be at Amazon already: a second send would make a second one. So it
+ * waits until Amazon was read again in that market after the lost send. Null = the last send was clear, or Amazon was read.
+ */
+export async function lostSendRefusal(row: Pick<DocRow, 'id' | 'marketplace'>, last?: SendRow | null): Promise<string | null> {
+  const lost = last === undefined ? await prisma.aplusSend.findFirst({ where: { docId: row.id }, orderBy: { createdAt: 'desc' } }) : last
+  if (lost?.status !== 'UNKNOWN') return null
+  const accountId = (lost.reference as Reference | null)?.accountId, since = lost.finishedAt ?? lost.updatedAt
+  const read = await prisma.aplusRead.findFirst({ where: { market: row.marketplace, readAt: { gt: since }, ...(accountId ? { accountId } : {}) }, select: { id: true } })
+  return read ? null : 'Amazon gave no clear answer to the last send, so it may have this document already. Press “Read again” first and look, then send.'
+}
 
 /** What was pressed, as one hash: the name, the modules, the language and the ASINs. */
 export const pressHash = (row: DocRow) => factHash({ name: row.name, locale: row.locale, modules: draftOf(row), asins: asinsOf(row) })
@@ -51,6 +63,9 @@ export async function startAplusSend(docId: string, press: SendPress, actorId: s
   if (row.revision !== press.revision) refuse('Somebody changed this document in another window. Reload it, look, then send.')
   const stop = cannotSendAplus(asins)
   if (stop) refuse(stop)
+  const lost = await lostSendRefusal(row)
+  if (lost) refuse(lost)
+  if (asins.length > LOOK_ASINS) refuse(`This document stands on ${asins.length} ASINs. Nexus looks at each one before a send, at most ${LOOK_ASINS}. Split it into two documents.`, 422)
   if (row.status === 'SUBMITTED' && row.amazonReadAt) refuse('Amazon still checks the last version of this document. Wait for its answer, then send the new one.')
   if (!row.changedAt && row.status === 'APPROVED' && row.amazonReadAt) refuse('Amazon has this version already. There is nothing new to send.')
   const open = openChecks(await checksOf(row))
@@ -119,7 +134,7 @@ async function sendOne(send: SendRow): Promise<Outcome> {
   // So must what buyers see on these ASINs.
   if (!reference.saved) {
     const seen = new Set(plan.replaces)
-    for (const asin of asins.slice(0, LOOK_ASINS)) {
+    for (const asin of asins) {
       const { records } = await searchContentPublishRecords(target, asin)
       const other = records.find(r => (r.contentType === 'BrandStory') === (row.kind === 'BRAND_STORY') && r.contentReferenceKey !== reference.key && !seen.has(r.contentReferenceKey))
       if (other) return failed(`Buyers see another document on ${asin} that you did not see before you pressed “Send”, so nothing was sent. Press “Read again”, look, then send.`)

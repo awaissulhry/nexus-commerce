@@ -13,11 +13,13 @@ import { copyContext } from '@nexus/shared/copy-for-ai'
 import { languageName } from '@nexus/shared/message-language'
 import { namesOf, personOfAddress } from '@nexus/shared/message-privacy'
 import {
-  ACTION_WORDS, MESSAGE_TOPICS, READ_BY_BUYER, RULE_KIND_WORDS, STATUS_WORDS, THREAD_VIEWS, TOPIC_WORDS,
+  ACTION_WORDS, MESSAGE_TOPICS, NAME_DELETED, READ_BY_BUYER, RULE_KIND_WORDS, STATUS_WORDS, THREAD_VIEWS, TOPIC_WORDS,
   type ComposerDraft, type ComposerState, type MessageAction, type MessageRoute, type MessageStatus, type MessageTopic, type MessageView, type RuleKind, type ThreadCounts, type ThreadDetail, type ThreadHead, type ThreadList, type ThreadRow, type ThreadSort, type ThreadView, type WeekNumbers,
 } from '@nexus/shared/messages'
+import { SIZE_STEP_IDS } from '@nexus/shared/size-steps'
 import prisma from '../../db.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
+import { businessPlace } from '../numbers/period.js'
 import { userNames } from '../pim/publication-history/users.js'
 import { isEmailSuppressed } from '../reviews/email-suppression.service.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
@@ -170,7 +172,7 @@ function rowView(row: RowSource, ctx: { names: Map<string, string | null>; produ
   const clock = open && row.answerBy && row.clockKind ? clockWords({ answerBy: row.answerBy, kind: row.clockKind as 'SCORE' }, ctx.now, ctx.redBeforeHours) : null
   return {
     id: row.id, channel: row.channel, marketplace: row.marketplace, market, kind: row.kind as ThreadRow['kind'], state: row.state as ThreadRow['state'],
-    buyer: (row.purgedAt ? null : row.buyerName ?? shownName(row.order?.customerName)) ?? 'Buyer', words: row.lastWords ?? row.subject ?? '', wordsEn: row.lastWordsEn,
+    buyer: row.purgedAt ? NAME_DELETED : row.buyerName ?? shownName(row.order?.customerName) ?? 'Buyer', words: row.lastWords ?? row.subject ?? '', wordsEn: row.lastWordsEn,
     lastFrom: row.lastInAt && (!row.lastOutAt || row.lastInAt > row.lastOutAt) && !row.hasFailed ? 'BUYER' : 'US', language: row.language, lastAt: row.lastAt.toISOString(), unread: row.unread, hasFailed: row.hasFailed, hasDraft: row.messages.length > 0,
     snoozedUntil: row.snoozedUntil && row.snoozedUntil > ctx.now ? row.snoozedUntil.toISOString() : null,
     assignedTo: row.assignedToUserId ? { id: row.assignedToUserId, name: ctx.names.get(row.assignedToUserId) ?? 'Somebody' } : null, topic: topicView(row.topic), tag: tagOf(row),
@@ -256,7 +258,7 @@ type DraftSource = Pick<MessageSource, 'id' | 'body' | 'bodyEn' | 'language' | '
 /** The draft that stands in the write box: the newest one that nobody copied away. */
 function draftOf(messages: readonly DraftSource[]): ComposerDraft | null {
   const draft = messages.filter((m) => m.status === 'DRAFT' && m.errorCode !== COPIED).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0]
-  return draft ? { messageId: draft.id, text: draft.body, textEn: draft.bodyEn, language: draft.language, by: byOf(draft as MessageSource).kind, updatedAt: draft.updatedAt.toISOString(), files: draft.files.map(fileView) } : null
+  return draft ? { messageId: draft.id, text: draft.body, textEn: draft.bodyEn, language: draft.language, by: byOf(draft as MessageSource).kind, updatedAt: draft.updatedAt.toISOString(), files: draft.files.map(fileView), step: SIZE_STEP_IDS.find((id) => id === (draft.actionState as { step?: unknown } | null)?.step) ?? null, action: draft.action as MessageAction | null } : null
 }
 
 /** Whether, how and in which language an answer can go out of this chat now. */
@@ -269,7 +271,8 @@ export async function composerFor(row: RowSource, order: PanelOrder | null, now:
   const email = usableEmail(row.replyTo) ?? usableEmail(order?.customerEmail)
   const mail = !['AMAZON', 'EBAY', 'ETSY', 'INSTAGRAM', 'MESSENGER'].includes(row.channel)
   const optedOut = mail && email ? (await isEmailSuppressed(email, SUPPRESSION_CHANNEL)).suppressed : false
-  return composerOf({ thread: row, order: order ? { ...order, activeMcf: order.mcfShipments.length } : null, source, connection, optedOut, now, market: marketOf(row.marketplace) ?? marketOf(order?.marketplace) })
+  const composer = composerOf({ thread: row, order: order ? { ...order, activeMcf: order.mcfShipments.length } : null, source, connection, optedOut, now, market: marketOf(row.marketplace) ?? marketOf(order?.marketplace) })
+  return { ...composer, keep: [order?.channelOrderId, row.externalListingId, ...(order?.shipments ?? []).map((s) => s.trackingNumber)].filter((number): number is string => !!number) }
 }
 
 export async function readThreadRow(id: string): Promise<RowSource | null> {
@@ -281,10 +284,11 @@ export async function threadDetail(id: string, options: { viewer: string | null;
   const row = await readThreadRow(id)
   if (!row) return null
   const before = options.before ? await prisma.buyerMessage.findFirst({ where: { id: options.before, threadId: id }, select: { createdAt: true } }) : null
-  const [messages, order, account] = await Promise.all([
+  const [messages, order, { timeZone }] = await Promise.all([
     prisma.buyerMessage.findMany({ where: { threadId: id, deletedAt: null, ...(before ? { createdAt: { lt: before.createdAt } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: DETAIL_LIMIT + 1, select: MESSAGE_SELECT }),
     loadPanelOrder(row.orderId),
-    prisma.accountSettings.findFirst({ select: { timezone: true } }),
+    // The clock of the business: a settings row nobody filled in still says New York (numbers/period.ts).
+    businessPlace(),
   ])
   const shown = messages.slice(0, DETAIL_LIMIT).sort((a, b) => messageTime(a).getTime() - messageTime(b).getTime() || a.id.localeCompare(b.id))
   const [ctx, names, panel, composer, draftHeld, translateHeld] = await Promise.all([rowContext([row], now), userNames(shown.flatMap((m) => [m.sentByUserId, m.savedByUserId])), orderPanel(row, order, now), composerFor(row, order, now), aiProblem('message-draft'), aiProblem('message-translate')])
@@ -297,7 +301,7 @@ export async function threadDetail(id: string, options: { viewer: string | null;
     ...head, subject: row.subject, languageName: languageName(row.language), place, orderBasis: row.orderBasis as ThreadHead['orderBasis'], purgedAt: iso(row.purgedAt), hasEarlier: messages.length > DETAIL_LIMIT,
   }
   const noRight = options.canSend === false
-  const card = await sizeCard({ thread: row, order, sizes: panel.sizes, image: head.image, buyer: head.buyer, language: composer.language, timeZone: account?.timezone || 'Europe/Rome', now })
+  const card = await sizeCard({ thread: row, order, sizes: panel.sizes, image: head.image, buyer: head.buyer, language: composer.language, timeZone, now })
   return {
     thread,
     messages: spoken.concat(shown.filter((m) => m.status === 'DRAFT' && m.errorCode === COPIED)).map((m) => messageView(m, { buyer: head.buyer, names, viewer: options.viewer, now })),
@@ -305,9 +309,9 @@ export async function threadDetail(id: string, options: { viewer: string | null;
     card,
     panel,
     copy: copyContext({
-      channel: row.channel, place: place?.words ?? null, route: composer.route, language: composer.language, timeZone: account?.timezone || 'Europe/Rome', now, person: personOf(row, order),
+      channel: row.channel, place: place?.words ?? null, route: composer.route, language: composer.language, timeZone, now, person: personOf(row, order),
       messages: spoken.filter((m) => m.via !== NOTICE && (m.direction === 'IN' || m.status === 'SENT')).map((m) => ({ id: m.id, from: m.direction === 'IN' ? 'BUYER' as const : 'US' as const, at: messageTime(m), text: m.body })),
-      order: order ? { number: order.channelOrderId, ships: amazonShips(order) ? 'AMAZON' as const : 'US' as const, shipBy: panel.order?.shipBy ? order.shipByDate : null, state: orderStatusWords(order.status).words.toLowerCase(), lines: order.items.map((item) => ({ name: item.product?.parent?.name ?? item.product?.name ?? item.sku, colour: item.product ? colourOfVariant(item.product) : null, size: item.product ? sizeOfVariant(item.product) : null, quantity: item.quantity })) } : null,
+      order: order ? { number: panel.order?.buyerNumber ?? order.channelOrderId, ships: amazonShips(order) ? 'AMAZON' as const : 'US' as const, shipBy: panel.order?.shipBy ? order.shipByDate : null, state: orderStatusWords(order.status).words.toLowerCase(), lines: order.items.map((item) => ({ name: item.product?.parent?.name ?? item.product?.name ?? item.sku, colour: item.product ? colourOfVariant(item.product) : null, size: item.product ? sizeOfVariant(item.product) : null, quantity: item.quantity })) } : null,
       sizes: panel.sizes,
     }),
   }

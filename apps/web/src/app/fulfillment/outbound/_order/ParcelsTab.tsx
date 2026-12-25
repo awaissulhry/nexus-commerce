@@ -26,13 +26,15 @@ import { Banner, Card, EmptyState, Field, KeyValue, Modal, Thumbnail, Timeline, 
 import { Button, Checkbox, Input, RadioCard, Select, Tag } from '@/design-system/primitives'
 import { MoneyButton } from '../_ui/MoneyButton'
 import { heroOf, parcelBlock, type WindowOrder } from './windowModel'
-import { needsLabel, type OutboundOrder } from './orderModalModel'
+import { gone as goneParcel, needsLabel, type OutboundOrder } from './orderModalModel'
 import { moneyWords } from '../../_lib/money'
 import {
   boughtWords, chosenRateIndex, labelBody, labelIntent, parcelStamp, parcelEvents, parcelList, parcelView, pickedIndex, rateCards, rateKey, serviceBody,
-  SOURCE_WORD, splitWords, voidedWords, voidWords,
+  OWN_COURIER, SOURCE_WORD, splitWords, trackingSaved, voidedWords, voidWords,
   type OrderLineItem, type ParcelShipment, type ParcelView, type Rate, type RatesRead, type ShipmentAnswer,
 } from './parcelsModel'
+import { NOT_PAID_QUESTION } from '@nexus/shared/orders'
+import { NOT_PAID_CODE, paidOrNot } from '../_lib/notPaid'
 import { CHOOSE_CARRIER, lastCarrier, rememberCarrier, startCarrier } from '../_lib/lastCarrier'
 import { refusalBanner, unknownOutcome, type RefusalBanner, type RefusalBody } from './refusals'
 import styles from './orderModal.module.css'
@@ -100,7 +102,7 @@ export function buyAnswer(r: Answer, n: number, channel: string | undefined): Fl
 }
 
 /** PRICE_CHANGED: the rate costs more now. Nothing was bought; the person says yes to the new price or keeps it. */
-export interface PriceAsk { p: ParcelShipment; n: number; rate: Rate; nowCents: number; currency: string }
+export interface PriceAsk { p: ParcelShipment; n: number; rate: Rate; nowCents: number; currency: string; /** Not the price: the channel says that the order is not paid. */ notPaid?: true }
 
 export interface ParcelsControl {
   rates: Record<string, RatesRead>
@@ -227,11 +229,11 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     timers.current.set(p.id, setTimeout(() => save(p, rate), PICK_SETTLE_MS))
   }, [rates, save])
 
-  const purchase = useCallback((p: ParcelShipment, n: number, rate: Rate, at?: { priceCents: number; currency: string }) => {
+  const purchase = useCallback((p: ParcelShipment, n: number, rate: Rate, at?: { priceCents: number; currency: string; notPaidOk?: boolean }) => {
     // A pick still waiting to be saved is dropped: the purchase names the rate itself and saves it with the label.
     const t = timers.current.get(p.id)
     if (t) { clearTimeout(t); timers.current.delete(p.id) }
-    const body = { ...labelBody(rate), ...(at ? { priceCents: at.priceCents, currencyCode: at.currency } : {}) }
+    const body = paidOrNot({ ...labelBody(rate), ...(at ? { priceCents: at.priceCents, currencyCode: at.currency } : {}) }, at?.notPaidOk)
     buying.current.add(p.id)
     setBuyingIds((x) => ({ ...x, [p.id]: true }))
     void run(async () => {
@@ -244,6 +246,10 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
       if (code === 'PRICE_CHANGED' && now?.priceCents != null) {
         setPriceAsk({ p, n, rate, nowCents: now.priceCents, currency: now.currencyCode ?? rate.currencyCode ?? 'EUR' })
         return { tone: 'info', title: 'The price changed: nothing was bought', desc: 'Buy at the new price, or pick another rate.' }
+      }
+      if (code === NOT_PAID_CODE) {
+        setPriceAsk({ p, n, rate, nowCents: body.priceCents, currency: body.currencyCode, notPaid: true })
+        return null
       }
       if (code === 'RATE_GONE') readRates(p.id)
       if (code === 'LABEL_BOUGHT_STATE_CHANGED') unsure(p.id)
@@ -277,7 +283,7 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
     const ask = priceAsk
     setPriceAsk(null)
     if (!ask || !yes) return
-    purchase(ask.p, ask.n, ask.rate, { priceCents: ask.nowCents, currency: ask.currency })
+    purchase(ask.p, ask.n, ask.rate, { priceCents: ask.nowCents, currency: ask.currency, notPaidOk: ask.notPaid })
   }, [priceAsk, purchase])
 
   return { rates, picked, chosen, pick, saving: (id) => !!inflight[id], buying: (id) => !!buyingIds[id], buy, readRates: (id) => void readRates(id), heldFor, forget, unsure, priceAsk, answerPriceAsk }
@@ -287,6 +293,12 @@ export function useParcels(order: ParcelOrder | null, run: (step: () => Promise<
 export function PriceChangedModal({ ctl, busy }: { ctl: ParcelsControl; busy: boolean }) {
   const ask = ctl.priceAsk
   if (!ask) return null
+  if (ask.notPaid) return (
+    <Modal open onClose={() => ctl.answerPriceAsk(false)} size="md" title={NOT_PAID_QUESTION.title}
+      footer={<><Button data-autofocus onClick={() => ctl.answerPriceAsk(false)}>{NOT_PAID_QUESTION.no}</Button><Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={() => ctl.answerPriceAsk(true)}>{NOT_PAID_QUESTION.yes}</Button></>}>
+      {NOT_PAID_QUESTION.words}
+    </Modal>
+  )
   const was = moneyWords(ask.rate.priceEur, ask.rate.currencyCode ?? 'EUR')
   const now = moneyWords(ask.nowCents / 100, ask.currency)
   return (
@@ -435,6 +447,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                         onClick={() => ctl.buy(p, v.n)} />
                     )}
                     {v.canSplit && <SplitButton v={v} held={ctl.heldFor(p.id)} onSplit={() => setConfirm({ kind: 'split', id: p.id, ticked: new Set() })} />}
+                    <Button size="sm" heldReason={ctl.heldFor(p.id) ?? (ctl.buying(p.id) ? 'Its label is being bought' : busy ? 'Working…' : null)} onClick={() => void run(() => toCarrier(p, 'MANUAL', channel))}><Truck size={14} aria-hidden /> {OWN_COURIER}</Button>
                   </div>
                 )}
 
@@ -561,6 +574,14 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
   )
 }
 
+/** The parcel goes with another carrier, before any label: our own courier (the number is typed), or a label again. */
+async function toCarrier(p: ParcelShipment, carrierCode: 'MANUAL' | 'SENDCLOUD', channel: string): Promise<Flash> {
+  const r = await send('PATCH', `${ship(p.id)}/service`, { carrierCode })
+  if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the carrier was changed', desc: 'Nexus reads the order again.', reload: true }
+  if (!r.ok) return refusalBanner(r.status ?? 0, r.body, { channel })
+  return carrierCode === 'MANUAL' ? { tone: 'success', title: 'This parcel goes with your own courier', desc: 'Type the tracking number from the receipt below. No label is bought.' } : { tone: 'success', title: 'This parcel gets a label', desc: 'The prices are read now.' }
+}
+
 function SplitButton({ v, held, onSplit }: { v: ParcelView; held: string | null; onSplit: () => void }) {
   return <Button size="sm" heldReason={v.splitHeld ?? held} onClick={onSplit}><Scissors size={14} aria-hidden /> Split parcel…</Button>
 }
@@ -581,7 +602,7 @@ function Rates({ p, v, read, ctl, order, amazon }: { p: ParcelShipment; v: Parce
     return (
       <div className={styles.rates}>
         {head('No rates')}
-        <p className={styles.note}>No carrier offers a rate for this parcel. Check the carriers in Carriers, or set the parcel to a manual carrier in Pack.</p>
+        <p className={styles.note}>No carrier offers a rate for this parcel. Check the carriers in Carriers, or press “{OWN_COURIER}” and type the number of the receipt.</p>
       </div>
     )
   }
@@ -637,6 +658,7 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
   }, [order.channel])
 
   const isOther = carrier === 'OTHER'
+  const left = goneParcel(p)
   const save = () => {
     const num = number.trim()
     if (!carrier) { setError(CHOOSE_CARRIER); return }
@@ -646,7 +668,7 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
     const word = isOther ? other.trim() : options?.find((c) => c.key === carrier)?.label ?? carrier
     void run(async () => {
       const r = await send('PATCH', `${ship(p.id)}/tracking`, { trackingNumber: num, carrier, ...(isOther ? { carrierOther: other.trim() } : {}) })
-      if (r.ok) { rememberCarrier(carrier); setNumber(''); setOther(''); return { tone: 'success', title: 'Tracking saved', desc: `${word} ${num}. Mark the parcel shipped to send it to ${channel}.` } }
+      if (r.ok) { rememberCarrier(carrier); setNumber(''); setOther(''); return trackingSaved(r.body, `${word} ${num}`, channel, left) }
       if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the tracking was saved', desc: 'Reload the order to see the parcel.', reload: true }
       return refusalBanner(r.status ?? 0, r.body, { channel })
     })
@@ -672,8 +694,9 @@ function TrackingForm({ p, order, channel, run, busy, split }: { p: ParcelShipme
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }} />
       </Field>
       <div className={styles.row}>
-        <Button size="sm" heldReason={held} onClick={save}>Save tracking</Button>
+        <Button size="sm" heldReason={held} onClick={save}>{left ? `Save and send to ${channel}` : 'Save tracking'}</Button>
         {split}
+        {!left && !p.trackingNumber && <Button size="sm" heldReason={busy ? 'Working…' : null} onClick={() => void run(() => toCarrier(p, 'SENDCLOUD', channel))}>Buy a label instead</Button>}
       </div>
     </div>
   )

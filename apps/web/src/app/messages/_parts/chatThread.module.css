@@ -27,9 +27,9 @@
 .msg[data-ours] .en { border-top-color: var(--nds-tonal-border); }
 .action { display: flex; align-items: center; gap: var(--nds-space-5); margin: var(--nds-space-6) 0 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .files { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); margin-top: var(--nds-space-6); }
-.file { display: inline-flex; align-items: center; gap: var(--nds-space-5); padding: var(--nds-space-3) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-link); text-decoration: none; overflow-wrap: anywhere; }
+.file { display: inline-flex; align-items: center; max-width: 100%; gap: var(--nds-space-5); padding: var(--nds-space-3) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-link); text-decoration: none; overflow-wrap: anywhere; }
 .file[data-gone] { color: var(--nds-text-2); }
-.fileNote { font-weight: var(--nds-font-weight-medium); color: var(--nds-text-muted); }
+.fileNote { flex: none; overflow-wrap: normal; font-weight: var(--nds-font-weight-medium); color: var(--nds-text-muted); }
 .photo { display: block; max-width: 220px; max-height: 180px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-white); object-fit: contain; }
 .photoLink { display: inline-flex; border-radius: var(--nds-radius-lg); }
 .photoLink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }

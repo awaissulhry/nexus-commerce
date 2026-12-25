@@ -18,6 +18,9 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.
 import { makeMediaFamily, type MediaFamilyIds } from '../../test-support/media-family.js'
 import { applyMediaPlanOps } from '../images/media-plan.service.js'
 import { photoUse } from '../images/photo-use.service.js'
+import { altTextFor, removePhotos } from '../images/media-library-edit.service.js'
+import { isOnMediaPlan } from '../images/media-plan-switch.js'
+import { sheetMediaPlan } from '../images/media-plan.service.js'
 import { readLibrary, sameLooking, type LibraryQuery } from './library-read.js'
 import { addToProduct, changeFile, deleteFiles, deleteFolder, deleteForGood, fileView, keepOne, moveFiles, proposeAlts, readBin, replaceFile, restoreFolder, restoreFromBin, saveAlts, saveFolder, tagFiles, undoLibrary } from './library-edit.service.js'
 import { cleanUpUnreferencedMedia } from '../images/media-file-cleanup.service.js'
@@ -107,6 +110,34 @@ describe('new files, products, doubles, bin', () => {
     const added = await scoped(() => addToProduct([fresh.id], ids.root, false, null)); expect(added).toMatchObject({ added: 1, there: 0 }); expect((await scoped(() => fileView(fresh.id))).usedIn).toEqual([]); await scoped(() => undoLibrary(added.undo)); expect((await scoped(() => fileView(fresh.id))).alsoIn).toEqual([])
     const before = await slots(a), done = await scoped(() => replaceFile(pi(a), fresh.id, null)); expect(done.products).toBe(1); expect(await slots(a)).toEqual([]); expect((await scoped(() => fileView(fresh.id))).usedIn).toHaveLength(1)
     await scoped(() => undoLibrary(done.undo)); expect(await slots(a)).toEqual(before); expect((await scoped(() => fileView(fresh.id))).usedIn).toEqual([])
+  })
+  it('🔴 a product that is not on the photo plan goes there first, with all its photos (03-2, 03-10)', async () => {
+    const make = async (sku: string) => scoped(async () => { const product = await prisma.product.create({ data: { sku, name: `Gloves ${sku}`, basePrice: 5 } }), photos: string[] = []
+      for (const [i, name] of ['one', 'two', 'three'].entries()) photos.push((await prisma.productImage.create({ data: { productId: product.id, url: `https://cdn.example/${sku}-${name}.jpg`, type: i ? 'ALT' : 'MAIN', sortOrder: i, width: 1600, height: 1600 } })).id); return { id: product.id, photos } })
+    const row = (rootId: string) => scoped(async () => (await sheetMediaPlan(rootId))!.row(rootId, null, 'it').items.map(i => i.id))
+    const chart = await scoped(async () => storeFile({ buffer: await picture(211), fileName: 'chart.jpg' }))
+    const gloves = await make('GLV'); await scoped(() => addToProduct([chart.id], gloves.id, true, null))
+    const shown = await row(gloves.id); expect(shown.slice(0, 3)).toEqual(gloves.photos); expect(shown).toHaveLength(4)
+    // Not shown: its rows stay as they were, on the plan.
+    const quiet = await make('GLW'); await scoped(() => addToProduct([chart.id], quiet.id, false, null)); expect(await row(quiet.id)).toEqual(quiet.photos)
+    // Replace everywhere: the new photo takes the place of the old one.
+    const swap = await make('GLX'), other = await scoped(async () => storeFile({ buffer: await picture(17), fileName: 'other.jpg' }))
+    expect((await scoped(() => replaceFile(pi(swap.photos[0]), other.id, null))).products).toBe(1)
+    const after = await row(swap.id); expect(after.slice(1)).toEqual(swap.photos.slice(1)); expect(after[0]).not.toBe(swap.photos[0])
+    // Where a person must decide first (photos of the older eBay page), nothing is changed.
+    const old = await make('GLY'); await scoped(async () => { await prisma.channelListing.create({ data: { productId: old.id, channel: 'EBAY', marketplace: 'IT', channelMarket: 'EBAY_IT', region: 'IT', channelConnectionId: ids.ebay } }); await prisma.listingImage.create({ data: { productId: old.id, platform: 'EBAY', scope: 'PLATFORM', role: 'GALLERY', url: 'https://cdn.example/GLY-two.jpg', position: 0 } as never }) })
+    await expect(scoped(() => addToProduct([chart.id], old.id, true, null))).rejects.toThrow('Open its Images page, then do this again')
+    expect(await scoped(() => isOnMediaPlan(old.id))).toBe(false); expect(await scoped(() => prisma.productImage.count({ where: { productId: old.id } }))).toBe(3)
+  })
+  it('🔴 a photo that an A+ page or the brand kit shows is not deleted on the Images page either (03-16)', async () => {
+    const doc = await scoped(() => prisma.aPlusContent.create({ data: { name: 'Rain page', marketplace: 'IT', locale: 'it-IT', modules: { create: { type: 'STANDARD_HEADER_IMAGE_TEXT', payload: { block: { image: { assetId: pi(b), altText: 'x' } } } } } } as never }))
+    await expect(scoped(() => removePhotos(ids.root, { ids: [b], takeOut: true }, null))).rejects.toThrow('This photo stands in the A+ page “Rain page”. Take it out there first.')
+    await scoped(() => prisma.aPlusContent.delete({ where: { id: doc.id } }))
+  })
+  it('the name of a file is never an alt text for a shop (03-19)', () => {
+    const photo = (alt: string | null, over = {}) => altTextFor({ alt, url: 'https://cdn.example/x9.jpg', ...over }, 'it')
+    expect([photo('IMG_0032 (2)'), photo('RV-1-BK_front'), photo('front.jpg'), photo('Giacca', { fileName: 'giacca.png' }), photo(null)]).toEqual(['', '', '', '', ''])
+    expect(photo('Giacca da moto nera')).toBe('Giacca da moto nera'); expect(photo('IMG_1', { altByLanguage: { it: 'Guanti' } })).toBe('Guanti')
   })
   it('delete is the bin: out of every place, back with every place; "for good" also drops the stored file', async () => {
     const before = await slots(b), gone = await scoped(() => deleteFiles([pi(b)], null)); expect((await read()).items.some(i => i.id === pi(b))).toBe(false); expect((await read()).bin).toBe(1)

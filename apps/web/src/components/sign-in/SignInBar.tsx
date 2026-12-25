@@ -19,12 +19,13 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { fireBrowserNotification } from '@/lib/notifications/browser-notifications'
 import Link from '@/lib/workspaces/Link'
 import { workspaceFromPath } from '@/lib/workspaces/paths'
-import { SIGN_IN_PATH, signInStateOf, signInWords, type SignInState } from './signInModel'
+import { SIGN_IN_PATH, keepState, signInStateOf, signInWords, stateKept, type SignInState } from './signInModel'
 import s from './signInBar.module.css'
-import { keptTab } from '@/lib/workspaces/kept'
+import { keptLong, keptTab } from '@/lib/workspaces/kept'
 
 const POLL_MS = 60_000
 const TIMEOUT_MS = 15_000
+const KNOWN = 'nexus.signIn'
 
 function useSignInState(): SignInState | null {
   const { status } = useAuth()
@@ -39,9 +40,15 @@ function useSignInState(): SignInState | null {
       const response = await fetch(`${getBackendUrl()}${SIGN_IN_PATH}`, { cache: 'no-store', credentials: 'include', signal: AbortSignal.timeout(TIMEOUT_MS) })
       const value = response.ok ? signInStateOf(await response.json()) : null
       // A failed read says nothing about the sign-in: what was known stays.
-      if (value) setState({ for: workspaceId, value })
+      if (value) { setState({ for: workspaceId, value }); keptLong.set(KNOWN, keepState(value, Date.now())) }
     } catch { /* the same */ } finally { busy.current = false }
   }, [status, workspaceId])
+
+  // Before the first picture: what this browser knew of this business (signInModel.ts, `stateKept`).
+  useLayoutEffect(() => {
+    const value = stateKept(keptLong.get(KNOWN), Date.now())
+    if (value) setState((now) => (now?.for === workspaceId ? now : { for: workspaceId, value }))
+  }, [workspaceId])
 
   useEffect(() => {
     void read()

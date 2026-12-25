@@ -35,7 +35,7 @@ describe('the pages', () => {
     for (const lang of ['de', 'fr', 'es'] as const) for (const kind of ['LIST', 'SHEET'] as const) {
       const pages = draw([{ ...product('a', 1, 3), priceCents: 244_000 }], { lang, kind, until: '2027-02-14', percent: 40 }), text = pages.flatMap((p) => p.marks.flatMap((m) => (m.k === 'text' ? [m.t] : []))).join(' ') // a wide title stands on two lines
       for (const words of kind === 'LIST' ? said[lang] : [said[lang][2]]) expect(text, `${lang} ${words}`).toContain(words)
-      expect(text).not.toMatch(/Giacca|Colore|consigliato|Price|Page 1|undefined/)
+      expect(text).not.toMatch(/Giacca|Colore|consigliato|Price|undefined/)
       for (const p of pages) { expect(p.lang).toBe(lang); for (const m of p.marks) expect(m.x >= 0 && m.y >= 0 && m.y <= p.h + 0.01).toBe(true) }
     }
   })

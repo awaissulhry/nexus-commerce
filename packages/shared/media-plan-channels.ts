@@ -9,10 +9,10 @@ import { resolveAxis, resolveSet, resolveSwatch, valueKeyAttribute, type MediaPl
 /** Channel limits (eBay: 24 per listing, 12 per variation value; Amazon: MAIN + PT01–08; Shopify: 250; Etsy: 20). */
 export const MEDIA_LIMITS = {
   EBAY: { gallery: 24, perValue: 12, minLongEdge: 500, maxBytes: 12 * 1024 * 1024, tradingUrlChars: 3975 },
-  AMAZON: { others: 8, safety: 6, minLongEdge: 500, zoomLongEdge: 1000 },
+  AMAZON: { others: 8, safety: 6, minLongEdge: 500, zoomLongEdge: 1000, maxLongEdge: 10_000, maxBytes: 10 * 1024 * 1024 },
   // Shopify allows 250 media per product; Nexus publishes at most 50 per resolved storefront gallery (shopify-content.ts).
   SHOPIFY: { media: 250, storefrontGallery: 50, maxPixels: 20_000_000, maxBytes: 20 * 1024 * 1024 },
-  ETSY: { images: 20, videos: 2, variationOptions: 20, firstMinEdge: 635 },
+  ETSY: { images: 20, videos: 2, variationOptions: 20, firstMinEdge: 635, maxBytes: 20 * 1024 * 1024 },
 } as const
 export const AMAZON_SLOTS = ['MAIN', 'PT01', 'PT02', 'PT03', 'PT04', 'PT05', 'PT06', 'PT07', 'PT08'] as const
 export const AMAZON_SAFETY_SLOTS = ['PS01', 'PS02', 'PS03', 'PS04', 'PS05', 'PS06'] as const
@@ -62,9 +62,14 @@ export interface ShopifyColourProductTarget { productId: string; valueKey: strin
 export type MediaCheckSeverity = 'error' | 'warning'
 export interface MediaCheck { severity: MediaCheckSeverity; code: string; message: string; set?: MediaSetRef; assetId?: string }
 
-export interface PickedAsset { assetId: string; placedId: string; exact: boolean; language: string }
+export interface PickedAsset { assetId: string; placedId: string; exact: boolean; language: string
+  /** The photo has words in a language of other places only: it does not go here. */
+  elsewhere?: true }
 
-/** The version of a photo a destination shows: its language → English → several languages → main language → any (D6). */
+/**
+ * The version of a photo a destination shows: its language → English → several languages → main language (D6). A photo that
+ * only exists in another language goes only to the places of that language (2026-12-25): `elsewhere`.
+ */
 export function pickVersion(placedId: string, assets: ReadonlyMap<string, MediaAsset>, languages: readonly string[], mainLanguage: string): PickedAsset | null {
   const placed = assets.get(placedId)
   if (!placed) return null
@@ -79,8 +84,12 @@ export function pickVersion(placedId: string, assets: ReadonlyMap<string, MediaA
     const hit = versions.find(v => v.languageTag === language)
     if (hit) return { assetId: hit.id, placedId, exact: language === 'mul' || language === 'zxx', language }
   }
-  return { assetId: versions[0].id, placedId, exact: false, language: versions[0].languageTag }
+  return { assetId: versions[0].id, placedId, exact: false, language: versions[0].languageTag, elsewhere: true }
 }
+
+/** The kinds of picture file each channel takes; Shopify makes its own copy of any kind. */
+const FILE_KINDS: Record<string, readonly string[]> = { AMAZON: ['image/jpeg', 'image/png', 'image/gif', 'image/tiff'], EBAY: ['image/jpeg', 'image/png', 'image/gif', 'image/tiff', 'image/bmp', 'image/webp', 'image/heic', 'image/avif'], ETSY: ['image/jpeg', 'image/png', 'image/gif'] }
+const kindWord = (mime: string) => mime.replace('image/', '').replace('jpeg', 'JPG').toUpperCase()
 
 interface Context { stack: MediaPlanStack; family: MediaFamily; assets: ReadonlyMap<string, MediaAsset>; destination: MediaDestination; checks: MediaCheck[] }
 
@@ -94,6 +103,8 @@ function pickAll(ctx: Context, ids: string[], ref: MediaSetRef, kinds: ReadonlyS
     if (!picked) { ctx.checks.push({ severity: 'error', code: 'missing-photo', set: ref, assetId: id, message: 'A photo in this set was deleted from the library. Remove it or add it again.' }); continue }
     const asset = ctx.assets.get(picked.assetId)!
     if (!kinds.has(asset.mediaType)) continue
+    if (picked.elsewhere) { ctx.checks.push({ severity: 'warning', code: 'other-language', set: ref, assetId: id,
+      message: `${name(ctx, id)} has words in ${picked.language.toUpperCase()} and no version for this place, so it does not go here.` }); continue }
     if (!picked.exact) ctx.checks.push({ severity: 'warning', code: 'language-fallback', set: ref, assetId: id,
       message: `${name(ctx, id)} has no ${ctx.destination.languages.filter(l => l !== 'mul').join('/').toUpperCase() || 'matching'} version — shows ${picked.language.toUpperCase()}.` })
     if (!out.includes(picked.assetId)) out.push(picked.assetId)
@@ -112,11 +123,25 @@ function axisPlan(ctx: Context) {
   return { axis, values, included, keyOf }
 }
 
+/** What a channel demands of the file itself: a public https address (else nothing can be sent: an error), its kind and its weight. */
+function fileChecks(ctx: Context, ids: Iterable<string>, ref?: MediaSetRef) {
+  const { channel } = ctx.destination, word = channel === 'EBAY' ? 'eBay' : channel.charAt(0) + channel.slice(1).toLowerCase(), limit = channel === 'SHOPIFY' ? null : MEDIA_LIMITS[channel].maxBytes
+  for (const id of new Set(ids)) {
+    const asset = ctx.assets.get(id), at = { ...(ref ? { set: ref } : {}), assetId: id }
+    if (!asset) continue
+    if (!/^https:\/\//i.test(asset.url)) ctx.checks.push({ severity: 'error', code: 'not-https', ...at, message: `${name(ctx, id)} is not on a public HTTPS address.` })
+    if (asset.mediaType !== 'IMAGE') continue
+    const kinds = FILE_KINDS[channel], mime = asset.mimeType?.toLowerCase().replace('image/jpg', 'image/jpeg')
+    if (kinds && mime?.startsWith('image/') && !kinds.includes(mime)) ctx.checks.push({ severity: 'warning', code: 'file-kind', ...at, message: `${name(ctx, id)} is a ${kindWord(mime)} file. ${word} takes ${kinds.slice(0, 4).map(kindWord).join(', ')}.` })
+    if (limit && asset.fileSize && asset.fileSize > limit) ctx.checks.push({ severity: 'warning', code: 'file-weight', ...at, message: `${name(ctx, id)} is ${Math.round(asset.fileSize / 1024 / 1024)} MB. ${word} takes up to ${limit / 1024 / 1024} MB.` })
+  }
+}
+
 function sizeChecks(ctx: Context, ids: string[], ref: MediaSetRef, minLongEdge: number, message: (label: string, edge: number) => string) {
+  fileChecks(ctx, ids, ref)
   for (const id of ids) {
     const asset = ctx.assets.get(id)
     if (!asset) continue
-    if (!/^https:\/\//i.test(asset.url)) ctx.checks.push({ severity: 'error', code: 'not-https', set: ref, assetId: id, message: `${name(ctx, id)} is not on a public HTTPS address.` })
     if (asset.width == null || asset.height == null) ctx.checks.push({ severity: 'warning', code: 'size-unknown', set: ref, assetId: id, message: `${name(ctx, id)}: size unknown — cannot check it.` })
     else if (Math.max(asset.width, asset.height) < minLongEdge) ctx.checks.push({ severity: 'error', code: 'too-small', set: ref, assetId: id, message: message(name(ctx, id), Math.max(asset.width, asset.height)) })
   }
@@ -218,11 +243,13 @@ export function projectAmazon(stack: MediaPlanStack, family: MediaFamily, assets
   const safety = pickAll(ctx, resolveSet(stack, 'safety').items, 'safety')
   if (safety.length > MEDIA_LIMITS.AMAZON.safety) ctx.checks.push({ severity: 'error', code: 'over-limit', set: 'safety', message: `Safety has ${safety.length} photos; Amazon allows ${MEDIA_LIMITS.AMAZON.safety} (PS01–PS06).` })
   const shown = new Set([...items, ...(parent ? [parent] : [])].flatMap(i => Object.values(i.slots)))
+  fileChecks(ctx, [...shown, ...safety].filter((id): id is string => !!id))
   for (const id of shown) {
     const asset = assets.get(id!)
     if (!asset || asset.width == null || asset.height == null) continue
     const edge = Math.max(asset.width, asset.height)
     if (edge < MEDIA_LIMITS.AMAZON.minLongEdge) ctx.checks.push({ severity: 'error', code: 'too-small', assetId: id, message: `${name(ctx, id!)} is ${edge} px — Amazon needs ${MEDIA_LIMITS.AMAZON.minLongEdge} px.` })
+    else if (edge > MEDIA_LIMITS.AMAZON.maxLongEdge) ctx.checks.push({ severity: 'warning', code: 'too-large', assetId: id, message: `${name(ctx, id!)} is ${edge.toLocaleString('en-US')} px. Amazon takes up to ${MEDIA_LIMITS.AMAZON.maxLongEdge.toLocaleString('en-US')} px.` })
     else if (edge < MEDIA_LIMITS.AMAZON.zoomLongEdge) ctx.checks.push({ severity: 'warning', code: 'no-zoom', assetId: id, message: `${name(ctx, id!)} is ${edge} px — buyers cannot zoom below ${MEDIA_LIMITS.AMAZON.zoomLongEdge} px.` })
   }
   return { parent, items, safety, checks: ctx.checks }
@@ -267,6 +294,7 @@ export function projectShopify(stack: MediaPlanStack, family: MediaFamily, asset
 }
 
 function shopifyGalleryChecks(ctx: Context, media: string[]) {
+  fileChecks(ctx, media)
   if (media.length > MEDIA_LIMITS.SHOPIFY.media) ctx.checks.push({ severity: 'error', code: 'over-limit', message: `Shopify allows ${MEDIA_LIMITS.SHOPIFY.media} media per product; this has ${media.length}.` })
   else if (media.length > MEDIA_LIMITS.SHOPIFY.storefrontGallery) ctx.checks.push({ severity: 'error', code: 'over-limit', message: `Nexus publishes at most ${MEDIA_LIMITS.SHOPIFY.storefrontGallery} photos in a Shopify gallery; this has ${media.length}.` })
   for (const id of media) {
@@ -312,6 +340,7 @@ export function projectEtsy(stack: MediaPlanStack, family: MediaFamily, assets: 
     if (ids[0]) variationImages.push({ valueKey: key, value: destination.valueNames[key] ?? valueLabel(ctx, key), assetId: ids[0] })
   }
   const images = all.slice(0, limits.images), cut = all.slice(limits.images)
+  fileChecks(ctx, images)
   if (cut.length) ctx.checks.push({ severity: 'warning', code: 'does-not-fit', message: `Etsy shows ${limits.images} photos — ${cut.length} do not fit: ${cut.map(id => name(ctx, id)).join(', ')}.` })
   for (const v of variationImages) if (!images.includes(v.assetId)) ctx.checks.push({ severity: 'error', code: 'variation-photo-cut', set: `value:${v.valueKey}`, message: `${v.value}'s main photo is not among the first ${limits.images}, and Etsy can only link a listing photo.` })
   if (variationImages.length > limits.variationOptions) ctx.checks.push({ severity: 'error', code: 'over-limit', message: `Etsy links photos to at most ${limits.variationOptions} options; this has ${variationImages.length}.` })

@@ -29,7 +29,7 @@ export const BIN_KINDS: ReadonlyArray<{ key: BinKind; label: string; href: strin
 export const isBinKind = (value: unknown): value is BinKind => BIN_KINDS.some((k) => k.key === value)
 
 export interface BinItem { id: string; label: string; detail: string | null; deletedAt: string }
-export interface BinPurgePlan { kind: BinKind; goes: BinItem[]; stays: Array<{ id: string; label: string; reason: string }>; more: boolean }
+export interface BinPurgePlan { kind: BinKind; goes: BinItem[]; stays: Array<{ id: string; label: string; reason: string; /** Where a person can do something about it. */ way?: { label: string; href: string } }>; more: boolean }
 export interface BinPurgeResult { kind: BinKind; purged: number; stays: BinPurgePlan['stays'] }
 
 type Db = Prisma.TransactionClient | typeof prisma
@@ -68,7 +68,7 @@ const PLANS: Record<BinKind, (scope: Scope, db: Db) => Promise<Planned>> = {
     const label = new Map(shown.map((r) => [r.id, words(r.name, r.sku) ?? r.id]))
     return {
       goes: plan.goes.map((p) => item(p.id, p.name || p.sku, p.sku, p.deletedAt, { sku: p.sku, name: p.name })),
-      stays: plan.stays.map((s) => ({ id: s.id, label: label.get(s.id) ?? s.sku, reason: s.reason })),
+      stays: plan.stays.map((s) => ({ id: s.id, label: label.get(s.id) ?? s.sku, reason: s.reason, ...(s.way ? { way: s.way } : {}) })),
       more: rows.length > BIN_PURGE_MAX,
     }
   },
@@ -149,7 +149,7 @@ export async function purgeBin(kind: BinKind, ids: string[], actor: string | nul
   const wanted = [...new Set(ids)]
   if (kind === 'product') {
     const done = await purgeProducts(wanted, { actor, source: 'admin-recycle-bin-purge' })
-    return { kind, purged: done.purged, stays: done.kept.map((k) => ({ id: k.id, label: k.sku, reason: k.reason })) }
+    return { kind, purged: done.purged, stays: done.kept.map((k) => ({ id: k.id, label: k.sku, reason: k.reason, ...(k.way ? { way: k.way } : {}) })) }
   }
   return prisma.$transaction(async (tx) => {
     const { goes, stays } = await PLANS[kind]({ ids: wanted }, tx)

@@ -1,5 +1,6 @@
 import { buyerLanguageOf } from '../services/outside/buyer-language.js'
 import { parcelPageUrl } from '../services/outside/parcel-link.js'
+import { readNumberForBuyer } from '../services/orders/number-for-buyer.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * O.7 — Sendcloud webhook receiver.
@@ -34,6 +35,7 @@ import type { FastifyInstance } from 'fastify'
 import prisma from '../db.js'
 import { withIngressWorkspace } from '../lib/workspace-ingress.js'
 import { logger } from '../utils/logger.js'
+import { tellUnknownWord } from '../services/channel-word.js'
 import { claimInbound, runWithInboundClaim } from '../services/cx/ingress/claims.js'
 import { digestOf, inboundNotRecorded, recordInbound } from '../services/cx/ingress/ledger.js'
 import { keptOf, ownerOfMessage, SENDCLOUD_EVENT, type OwnerOfMessage, type SendcloudMessage } from '../services/fulfillment/sendcloud-message.js'
@@ -137,6 +139,14 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
 type Log = Record<'info' | 'warn' | 'error', (context: object, words: string) => void>
 const ours: Log = { info: (context, words) => logger.info(words, context), warn: (context, words) => logger.warn(words, context), error: (context, words) => logger.error(words, context) }
 
+/** True when Sendcloud names a state that is not in the list above; it is told once a day (services/channel-word.ts). */
+async function tellUnknownParcelWord(parcel: { id?: unknown; status?: { id?: number; message?: string } | null }): Promise<boolean> {
+  const id = parcel.status?.id
+  if (id == null || PARCEL_STATUS_MAP[id]) return false
+  await tellUnknownWord({ channel: 'Sendcloud', about: 'the state of a parcel', word: `${id} ${parcel.status?.message ?? ''}`, example: `parcel ${String(parcel.id)}` })
+  return true
+}
+
 /** One message of a parcel, inside its business: the receiver above and a later try both come here, with what the ledger keeps. */
 export async function handleSendcloudMessage(payload: unknown, _context?: unknown, log: Log = ours): Promise<Record<string, unknown>> {
     const body = (payload ?? {}) as SendcloudMessage
@@ -170,6 +180,7 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
       })
       if (ret) {
         const mapped = PARCEL_STATUS_MAP[parcel.status?.id ?? 0] ?? { trackingCode: 'INFO' }
+        await tellUnknownParcelWord(parcel)
         // Every scan is kept (`lastScanAt`): ten days without one, and the parcel may be lost.
         // "Delivered" says that the parcel is here, not that somebody saw it: the clocks of the channel run from that day, and
         // the page asks for it after 48 hours (`arrivalFrom` CARRIER, services/returns/desk/steps.ts). The check stays a person's.
@@ -235,6 +246,7 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
     const statusId = parcel.status?.id ?? 0
     const mapped = PARCEL_STATUS_MAP[statusId] ?? { trackingCode: 'INFO' }
     const description = parcel.status?.message ?? mapped.trackingCode
+    const unknown = await tellUnknownParcelWord(parcel)
 
     // Idempotency: dedupe on (shipmentId, code, occurredAt). Sendcloud
     // occasionally re-delivers the same status; we don't want duplicate
@@ -279,7 +291,8 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
     // an older scan replayed out of order never overwrites a newer one.
     await prisma.shipment.updateMany({
       where: { id: shipment.id, OR: [{ lastTrackingAt: null }, { lastTrackingAt: { lte: occurredAt } }] },
-      data: { lastTrackingCode: mapped.trackingCode, lastTrackingAt: occurredAt },
+      // A state that Nexus does not know is a scan all the same, but it never takes a problem off the Exceptions tab.
+      data: { ...(unknown ? {} : { lastTrackingCode: mapped.trackingCode }), lastTrackingAt: occurredAt },
     })
 
     // T8 (N2) — the real carrier (Sendcloud's carrier.code → a tracking-carrier key) for the channel's tracking upload,
@@ -408,7 +421,7 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
                   to: fullOrder.customerEmail,
                   customerName: fullOrder.customerName ?? '',
                   orderId: shipment.order!.id,
-                  orderChannelId: fullOrder.channelOrderId,
+                  orderChannelId: await readNumberForBuyer({ id: shipment.order!.id, channel: String(shipment.order!.channel), channelOrderId: fullOrder.channelOrderId }),
                   trackingNumber,
                   trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
                   carrier: carrierNameFor(parcel.carrier?.code ?? shipment.carrierCode),

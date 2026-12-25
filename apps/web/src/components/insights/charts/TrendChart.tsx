@@ -12,7 +12,7 @@ import {
   YAxis,
   Legend,
 } from 'recharts'
-import { formatCurrency, formatNum, NUM_FMT } from '../format'
+import { formatCurrency, formatNum } from '../format'
 import type { MultiSeriesPoint } from '../types'
 
 export interface TrendSeries {
@@ -102,7 +102,7 @@ export function TrendChart({
             tick={{ fontSize: 11, fill: 'currentColor' }}
             tickFormatter={tickX}
             interval={stride - 1}
-            className="text-slate-500 dark:text-slate-400"
+            className="text-tertiary"
           />
           <YAxis
             yAxisId="left"
@@ -114,12 +114,12 @@ export function TrendChart({
                 (s) => (s.yAxisId ?? 'left') === 'left',
               )
               if (leftPrimary?.format === 'currency') {
-                return formatCurrency(v, currency).replace(/[^\d€$£,.kKMm]/g, '')
+                return formatCurrency(v, currency)
               }
-              return NUM_FMT.format(v)
+              return formatNum(v)
             }}
             width={52}
-            className="text-slate-500 dark:text-slate-400"
+            className="text-tertiary"
           />
           {hasRightAxis && (
             <YAxis
@@ -130,12 +130,12 @@ export function TrendChart({
               tick={{ fontSize: 11, fill: 'currentColor' }}
               tickFormatter={(v: number) => {
                 if (rightAxisFormat === 'currency')
-                  return formatCurrency(v, currency).replace(/[^\d€$£,.kKMm]/g, '')
-                if (rightAxisFormat === 'percent') return `${v.toFixed(0)}%`
-                return NUM_FMT.format(v)
+                  return formatCurrency(v, currency)
+                if (rightAxisFormat === 'percent') return `${v.toFixed(0)} %`
+                return formatNum(v)
               }}
               width={48}
-              className="text-slate-500 dark:text-slate-400"
+              className="text-tertiary"
             />
           )}
           <Tooltip

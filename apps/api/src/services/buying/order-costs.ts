@@ -115,7 +115,7 @@ export async function readOrderCosts(orderId: string) {
     /** Pieces of this order that are here and count at another cost than this one: "Use the new cost" has work to do. */
     piecesAtOldCost: costs ? layers.filter((l) => { const c = costs.find((x) => x.productId === l.productId); return !!c && Math.abs(layerCents(l) - c.total) >= 1 }).reduce((n, l) => n + l.unitsRemaining, 0) : 0,
     /** Pieces that came in while the rate or the price was not known: they count at the product's old cost until it is typed. */
-    /** Goods that came in without a rate before Nexus could say so. Nothing changes them but the press "Set their cost" (or "Use the new cost"). */
+    /** Goods that came in without a rate or a price before Nexus could say so, one part for each reason. Nothing changes them but the press "Set their cost" (or "Use the new cost"). */
     earlier: await earlierCosts(orderId),
     piecesNotSure: unsure.reduce((n, l) => n + l.unitsReceived, 0), notSure: [...new Set(unsure.map((l) => l.costUnsure!))],
     arrivals: po.inboundShipments.map((s) => ({ id: s.id, reference: s.reference, status: s.status, version: s.version, expectedAt: s.expectedAt, arrivedAt: s.arrivedAt, carrier: s.carrierCode, tracking: s.trackingNumber, trackingUrl: s.trackingUrl, expected: s.items.reduce((n, i) => n + i.quantityExpected, 0), received: s.items.reduce((n, i) => n + i.quantityReceived, 0) })),
@@ -145,8 +145,11 @@ export interface SaveCosts {
   split?: CostSplit
   /** Give the real cost to Profit, Pricing and Replenishment. */
   use?: boolean
-  /** A person's press: the goods that came in earlier without a rate get their cost, with the rate of the day they came (or the typed one). */
-  earlier?: boolean
+  /**
+   * A person's press for the goods that came in earlier. NO_RATE: they get their cost with the rate of the day they came (or the
+   * typed one). NO_PRICE: with the price that was typed since. FREE: they were free of charge, 0.00 is right.
+   */
+  earlier?: 'NO_RATE' | 'NO_PRICE' | 'FREE'
 }
 
 export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: string | null) {
@@ -199,18 +202,31 @@ export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: s
     }
   }
   if (input.split) await prisma.purchaseOrder.update({ where: { id: orderId }, data: { costSplit: input.split, version: { increment: 1 } } })
-  if (input.earlier) {
-    const goods = await earlierGoods(orderId)
-    // A typed rate is for every delivery that has none and brought such goods, not only the newest one.
-    if (input.perEuro && code !== 'EUR') for (const s of po.inboundShipments) {
-      if (s.exchangeRate == null && s.id !== po.inboundShipments[0].id && (s.currencyCode ?? code).toUpperCase() === code && goods.some((g) => g.shipmentId === s.id)) await setInboundCosts(s.id, { exchangeRate: Math.round((1 / input.perEuro) * 1_000_000) / 1_000_000 }, { actor, source: 'page' })
-    }
-    const done = await settleLayerCosts({ shipmentIds: po.inboundShipments.map((s) => s.id), earlierOf: orderId }, { actor, source: 'earlier-goods' })
-    if (goods.length && !done.layers) throw new BuyingError('NO_RATE', 'Their cost is still not known: the rate of the day they came, or the price of a line, is missing. Type it first.')
-  }
+  if (input.earlier) await setEarlier(orderId, input, po, code, actor)
   const used = input.use ? await useCosts(orderId, actor) : null
   publishPoEvent({ type: 'po.updated', poId: orderId, reason: used ? 'costs-used' : 'costs', ts: Date.now() })
   return { costs: await readOrderCosts(orderId), used }
+}
+
+async function setEarlier(orderId: string, input: SaveCosts, po: { inboundShipments: Shipment[] }, code: string, actor: string | null) {
+  if (!['NO_RATE', 'NO_PRICE', 'FREE'].includes(input.earlier!)) throw new BuyingError('BAD_INPUT', 'Say which goods: without a rate, without a price, or free of charge.', 400)
+  const why = input.earlier === 'NO_RATE' ? 'NO_RATE' as const : 'NO_PRICE' as const
+  const goods = (await earlierGoods(orderId)).filter((g) => g.why === why)
+  if (!goods.length) return
+  // A typed rate is for every delivery that has none and brought such goods, not only the newest one.
+  if (input.perEuro && code !== 'EUR') for (const s of po.inboundShipments) {
+    if (s.exchangeRate == null && s.id !== po.inboundShipments[0].id && (s.currencyCode ?? code).toUpperCase() === code && goods.some((g) => g.shipmentId === s.id)) await setInboundCosts(s.id, { exchangeRate: Math.round((1 / input.perEuro) * 1_000_000) / 1_000_000 }, { actor, source: 'page' })
+  }
+  // Only a line without a price can be free: one that has a price by now keeps it.
+  if (input.earlier === 'FREE') {
+    const { count } = await prisma.purchaseOrderItem.updateMany({ where: { id: { in: goods.flatMap((g) => g.orderLineId ?? []) }, unitCostCents: { lte: 0 } }, data: { freeOfCharge: true } })
+    if (!count) throw new BuyingError('HAS_PRICE', 'These lines have a price by now. Press "Set their cost".')
+    await prisma.purchaseOrder.update({ where: { id: orderId }, data: { version: { increment: 1 } } })
+    await prisma.auditLog.create({ data: { userId: actor, entityType: 'PurchaseOrder', entityId: orderId, action: 'free-of-charge', before: { freeOfCharge: false }, after: { freeOfCharge: true, skus: [...new Set(goods.map((g) => g.sku))] }, metadata: { source: 'earlier-goods' } } })
+    return
+  }
+  const done = await settleLayerCosts({ shipmentIds: po.inboundShipments.map((s) => s.id), earlierOf: { orderId, why } }, { actor, source: 'earlier-goods' })
+  if (!done.layers) throw new BuyingError(why, why === 'NO_RATE' ? 'Their cost is still not known: the rate of the day they came, or the price of a line, is missing. Type it first.' : 'Their cost is still not known: the line has no price. Type the cost of the line in Inbound first, or say that they were free of charge.')
 }
 
 /** Writes the real cost where Profit, Pricing and Replenishment read it. One history row for each product that changed. */

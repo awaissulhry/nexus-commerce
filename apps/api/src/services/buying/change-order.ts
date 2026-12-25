@@ -23,6 +23,7 @@ import { dayIn, keepFactoryNaming, withCosts } from './edit-draft.js'
 import { assertPriced } from './line-price.js'
 import { mailOrder, type MailResult } from './send-order.js'
 import { askedForNewDate } from './public-order.js'
+import { assertNewDay } from './wish-day.js'
 
 type Tx = Prisma.TransactionClient
 export interface ChangeLine { productId: string | null; supplierSku: string | null; sku: string; quantityOrdered: number; unitCostCents: number; freeOfCharge?: boolean; note: string | null }
@@ -74,6 +75,9 @@ async function replaceLines(tx: Tx, id: string, after: readonly ChangeLine[]) {
   }
 }
 
+const onTheirWay = async (tx: Tx, id: string, status: string) => status === 'PARTIAL' || status === 'RECEIVED'
+  || (await tx.inboundShipment.count({ where: { purchaseOrderId: id, deletedAt: null, status: { notIn: ['DRAFT', 'SUBMITTED', 'CANCELLED'] } } })) > 0
+
 async function apply(tx: Tx, id: string, revision: { id: string; status: string; snapshotJson: Prisma.JsonValue }, actor: string | null) {
   const snapshot = revision.snapshotJson as unknown as Snapshot
   const after = snapshot?.after ?? []
@@ -82,11 +86,13 @@ async function apply(tx: Tx, id: string, revision: { id: string; status: string;
   const marked = await tx.purchaseOrderRevision.updateMany({ where: { id: revision.id, status: revision.status, snapshotJson: { equals: revision.snapshotJson as Prisma.InputJsonValue } }, data: { status: 'APPLIED', appliedAt: new Date() } })
   if (marked.count === 0) throw new Error('REVISION_CHANGED')
   await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
-  const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { poNumber: true, status: true, deletedAt: true } })
+  const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { poNumber: true, status: true, deletedAt: true, expectedDeliveryDate: true } })
   assertPriced(po.poNumber, after)
   if (po.deletedAt || !MAY_CHANGE.includes(po.status)) throw new BuyingError('NOT_SENT', `${po.poNumber} is ${po.deletedAt ? 'in the bin' : po.status.toLowerCase()}: only an order the supplier has is changed this way.`)
   await replaceLines(tx, id, after)
   const head = snapshot.headAfter ?? {}
+  // A new wish must lie ahead. Goods that are on their way or partly here: the day is written down as it is.
+  if (head.expectedDeliveryDate && !(await onTheirWay(tx, id, po.status))) assertNewDay(dayIn(head.expectedDeliveryDate), po.expectedDeliveryDate)
   const status = po.status === 'ACKNOWLEDGED' || po.status === 'CONFIRMED' ? 'SUBMITTED' as const : po.status
   await tx.purchaseOrder.update({
     where: { id },

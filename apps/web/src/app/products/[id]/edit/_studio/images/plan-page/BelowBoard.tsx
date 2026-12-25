@@ -101,7 +101,7 @@ function BuyerTab({ read, line, at, board, onOpen }: BelowBoardProps) {
 
 // ── Checks ──────────────────────────────────────────────────────────────────────────────────────────────────────
 interface CheckLine { id: string; severity: 'error' | 'warning'; message: string; assetId?: string; code: string }
-const WORD: Record<string, string> = { 'no-zoom': 'Small photo', 'too-small': 'Too small', 'too-large': 'Too big', 'size-unknown': 'Size not known', 'language-fallback': 'Other language', 'does-not-fit': 'No slot left', 'over-limit': 'Too many', 'missing-photo': 'Deleted photo', 'no-main': 'No MAIN photo', 'no-common': 'No photo', 'value-without-photos': 'No photo', 'value-name-missing': 'No name', 'value-unmapped': 'Unknown option', 'axis-unmapped': 'No theme', 'not-https': 'No public address', 'duplicate-listing-photos': 'Same as another listing', 'sku-photos-unused': 'Not used here' }
+const WORD: Record<string, string> = { 'no-zoom': 'Small photo', 'too-small': 'Too small', 'too-large': 'Too big', 'size-unknown': 'Size not known', 'language-fallback': 'Other language', 'other-language': 'Not for this place', 'file-kind': 'Kind of file', 'file-weight': 'Too big', 'does-not-fit': 'No slot left', 'over-limit': 'Too many', 'missing-photo': 'Deleted photo', 'no-main': 'No MAIN photo', 'no-common': 'No photo', 'value-without-photos': 'No photo', 'value-name-missing': 'No name', 'value-unmapped': 'Unknown option', 'axis-unmapped': 'No theme', 'not-https': 'No public address', 'duplicate-listing-photos': 'Same as another listing', 'sku-photos-unused': 'Not used here' }
 function checkLines(layout: ChannelMediaLayout | undefined): CheckLine[] {
   if (!layout) return []
   const { errors, warnings } = checkCounts(layout.checks)
@@ -110,8 +110,10 @@ function checkLines(layout: ChannelMediaLayout | undefined): CheckLine[] {
 function Checks({ read, line, place, checks, onOpen, onSheet }: BelowBoardProps & { checks: CheckLine[] }) {
   if (!line.d) return <p className={s.belowText}>Pick a place: each channel has its own rules for photos.</p>
   const dot = place?.dot, listing = dot && ['warn', 'blocked'].includes(dot.state)
-  if (!checks.length && !listing && !read.family.unmapped.length) return <p className={s.belowText}>Nothing to repair. The photos of {line.title} are good to go.</p>
-  return <ul className={s.checks}>
+  // Nexus does not measure the ground of a photo here, so it is said once and never as a fault.
+  const white = line.channel === 'AMAZON' && <p className={s.belowText}>Amazon wants the MAIN photo on a white ground, without words or frames. Nexus does not check this: look at it yourself.</p>
+  if (!checks.length && !listing && !read.family.unmapped.length) return <><p className={s.belowText}>Nothing to repair. The photos of {line.title} are good to go.</p>{white}</>
+  return <>{white}<ul className={s.checks}>
     {listing && <li><Pill tone={dot.state === 'blocked' ? 'danger' : 'warning'} dot>The listing</Pill><span data-text><b>{dot.headline}</b> {dot.items.slice(0, 3).map(i => `${i.sku ? `${i.sku}: ` : ''}${i.text}`).join(' ')}{dot.items.length > 3 || dot.more ? ' And more.' : ''}</span><Button className={touch.finger} size="xs" variant="secondary" onClick={onSheet}>Open the information</Button></li>}
     {read.family.unmapped.length > 0 && <li><Pill tone="warning" dot>Unknown option</Pill><span data-text>{read.family.unmapped.map(k => read.family.valueLabels[k] ?? k).join(', ')}: Nexus does not know {read.family.unmapped.length === 1 ? 'this option' : 'these options'}, so the photos cannot reach eBay. Map {read.family.unmapped.length === 1 ? 'it' : 'them'} in Variants.</span></li>}
     {checks.map(c => <li key={c.id}>
@@ -120,7 +122,7 @@ function Checks({ read, line, place, checks, onOpen, onSheet }: BelowBoardProps 
       <span data-text>{c.message}</span>
       {c.assetId && photoOf(read, c.assetId) && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => onOpen(c.assetId!)}>Open the photo</Button>}
     </li>)}
-  </ul>
+  </ul></>
 }
 
 // ── Sent ────────────────────────────────────────────────────────────────────────────────────────────────────────

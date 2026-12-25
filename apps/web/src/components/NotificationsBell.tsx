@@ -46,6 +46,7 @@ import { AlertCircle, AlertTriangle, Bell, BellRing, CheckCircle2, Info, Moon, R
 import { Banner, EmptyState, Modal, ToastProvider, ToolbarButton, useNarrow, useToast } from '@/design-system/components'
 import { usePopoverPosition } from '@/design-system/components/usePopoverPosition'
 import { Button, FilterChip } from '@/design-system/primitives'
+import { useMayOpen } from '@/lib/auth/use-may-open'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -56,7 +57,7 @@ import { SupplyBellEntry } from './notifications/SupplyBellEntry'
 import {
   ALERT_SETTINGS_HREF, BELL_CHIPS, BELL_CHIP_WORDS, BELL_READ_PATH,
   bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, nothingNewWords, quietHoursUntil, readFailedWords, rowsForChip,
-  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, bellUnreadCount, isOpenChannelAlert,
+  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, bellUnreadCount, waitsForYou,
   type BellAlertSettings, type BellChip, type BellReadFailure, type NotificationRow, type SnoozeChoice, type SnoozeView,
   type SupplyEntry,
 } from './notifications/supplyBellModel'
@@ -98,6 +99,7 @@ export default function NotificationsBell() {
 function BellPanel() {
   const router = useRouter()
   const { toast } = useToast()
+  const mayOpen = useMayOpen()
   const narrow = useNarrow()
   const panelId = useId()
   const [open, setOpen] = useState(false)
@@ -277,7 +279,7 @@ function BellPanel() {
 
   const counts = chipCounts(rows, unreadCount)
   const bellCount = bellUnreadCount(rows)
-  const alerts = rows.filter(isOpenChannelAlert)
+  const alerts = rows.filter(waitsForYou)
   const quietUntil = quietHoursUntil(settings, now)
   const shown = useMemo(() => rowsForChip(rows, chip), [rows, chip])
 
@@ -395,9 +397,11 @@ function BellPanel() {
 
       <div className={entryStyles.foot}>
         <span>One entry per level change · repeats go in the digest</span>
-        <Button asChild size="xs" variant="link">
-          <Link href={SUPPLY_DESK_HREF} onClick={() => close(false)}>Open the Supply desk</Link>
-        </Button>
+        {mayOpen(SUPPLY_DESK_HREF) && (
+          <Button asChild size="xs" variant="link">
+            <Link href={SUPPLY_DESK_HREF} onClick={() => close(false)}>Open the Supply desk</Link>
+          </Button>
+        )}
       </div>
       <div className={styles.footer}>
         <Button asChild size="xs" variant="link">
@@ -413,9 +417,11 @@ function BellPanel() {
   const headerActions = (
     <>
       {unreadCount > 0 && <Button size="xs" variant="quiet" onClick={() => void markAllRead()}>Mark all read</Button>}
-      <Button asChild size="xs" variant="ghost">
-        <Link href={ALERT_SETTINGS_HREF} aria-label="Notification settings" onClick={() => close(false)}><Settings size={14} aria-hidden /></Link>
-      </Button>
+      {mayOpen(ALERT_SETTINGS_HREF) && (
+        <Button asChild size="xs" variant="ghost">
+          <Link href={ALERT_SETTINGS_HREF} aria-label="Notification settings" onClick={() => close(false)}><Settings size={14} aria-hidden /></Link>
+        </Button>
+      )}
     </>
   )
 

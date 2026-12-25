@@ -97,7 +97,7 @@ const EditCell = memo(function EditCell({ data, context }: Cell<LocationRow>) {
 export const LOCATION_COLUMNS: ColDef<LocationRow>[] = [
   { colId: 'code', headerName: 'Code', cellRenderer: CodeCell, width: 170, lockVisible: true },
   { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeWord, width: 130 },
-  { colId: 'address', headerName: 'Address', valueGetter: (p) => p.data?.address ?? '—', minWidth: 200, flex: 1 },
+  { colId: 'address', headerName: 'Address', valueGetter: (p) => p.data?.address ?? '—', tooltipValueGetter: (p) => p.data?.address ?? null, minWidth: 200, flex: 1 },
   { colId: 'active', headerName: 'Active', cellRenderer: ActiveCell, width: 160, suppressKeyboardEvent: rendererOwnsKeyboard },
   { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 100, ...numericColumn },
   { colId: 'reserved', headerName: 'Reserved', cellRenderer: ReservedCell, width: 100, ...numericColumn },

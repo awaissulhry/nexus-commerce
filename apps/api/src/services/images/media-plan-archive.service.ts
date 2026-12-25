@@ -36,7 +36,7 @@ async function archivePlan(productId: string, input: AmazonArchiveRequest) {
   // `marketLayout`: what the market shows, as the Media page shows it in "Only <market>" — the country ZIP's photos.
   const media = await mediaLayoutFor({ productId, channel: 'AMAZON', marketplace: market, accountId: input.accountId, ...(input.kind === 'country' ? { amazonMarket: { market, languages } } : {}) })
   if (!media) throw new WorkspaceScopeError('This product does not use the photo plan yet. Start it on the Media page.', 409)
-  if (!media.destination.markets.includes(market)) throw new WorkspaceScopeError(`This Amazon account has no listing of this product on ${market}.`, 404)
+  if (!media.destination.listed || !media.destination.markets.includes(market)) throw new WorkspaceScopeError(`This Amazon account has no listing of this product on ${market}.`, 404)
   if (media.layout.channel !== 'AMAZON') throw new WorkspaceScopeError('This destination is not an Amazon listing.', 409)
   if (input.kind === 'country' && !language) throw new WorkspaceScopeError(`Amazon ${market} has no language set, so its country photos cannot be chosen. Set it in the marketplace settings.`, 422)
   const api = media.layout as unknown as AmazonMediaLayout

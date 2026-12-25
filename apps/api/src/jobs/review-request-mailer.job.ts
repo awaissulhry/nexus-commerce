@@ -43,6 +43,7 @@ import {
 import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
 import { nameForBuyer } from '../services/messages/automation/compose.js'
 import { buyerLanguageOf } from '../services/outside/buyer-language.js'
+import { readNumberForBuyer } from '../services/orders/number-for-buyer.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
 import {
   ANSWERED_CODE, ANSWERED_WORDS, CHAT_OPEN_CODE, chatIsOpen, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS, RULE_EXCLUSION_PREFIX, stopBeforeSend,
@@ -361,7 +362,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
               customerName: order.customerName,
               productName: await nameForBuyer(order.items[0]?.product, buyerLanguageOf(order)),
               baseUrl: `${baseUrl}/r/${sentimentCheck.token}`,
-              channelOrderId: order.channelOrderId,
+              channelOrderId: await readNumberForBuyer(order),
               // The same rule as the page behind its links (services/outside/buyer-language.ts).
               locale: buyerLanguageOf(order),
             })
@@ -560,7 +561,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
         const result = await sendReviewRequestEmail({
           to: order.customerEmail,
           customerName: order.customerName,
-          channelOrderId: order.channelOrderId,
+          channelOrderId: await readNumberForBuyer(order),
           channel: order.channel,
           marketplace: order.marketplace,
           productName: await nameForBuyer(firstProduct, locale),

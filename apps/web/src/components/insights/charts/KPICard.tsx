@@ -33,8 +33,8 @@ const ACCENT_CLASSES: Record<string, { spark: string; gradId: string }> = {
 const TONE_TEXT: Record<DeltaTone, string> = {
   pos: 'text-emerald-600 dark:text-emerald-400',
   neg: 'text-rose-600 dark:text-rose-400',
-  flat: 'text-slate-500 dark:text-slate-400',
-  na: 'text-tertiary dark:text-slate-500',
+  flat: 'text-tertiary',
+  na: 'text-tertiary',
 }
 
 export function KPICard({
@@ -59,7 +59,7 @@ export function KPICard({
   const inner = (
     <div
       className={cn(
-        'group relative overflow-hidden rounded-lg border border-default dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 flex flex-col gap-1.5',
+        'group relative overflow-hidden rounded-lg border border-default bg-card px-3.5 py-3 flex flex-col gap-1.5',
         interactive &&
           'transition hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm cursor-pointer',
       )}
@@ -69,7 +69,7 @@ export function KPICard({
     >
       <div className="flex items-center justify-between gap-2 min-w-0">
         <span
-          className="text-[11px] uppercase tracking-wider font-medium text-slate-500 dark:text-slate-400 truncate"
+          className="text-[11px] uppercase tracking-wider font-medium text-tertiary truncate"
           title={label}
         >
           {label}
@@ -89,13 +89,13 @@ export function KPICard({
       <div className="flex items-end justify-between gap-3 min-w-0">
         <div className="min-w-0 flex-1">
           <div
-            className="text-xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums truncate"
+            className="text-xl font-semibold text-primary tabular-nums truncate"
             title={value}
           >
             {value}
           </div>
           {secondary && (
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            <div className="text-[11px] text-tertiary truncate mt-0.5">
               {secondary}
             </div>
           )}

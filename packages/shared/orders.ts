@@ -7,6 +7,18 @@ import type { SizeStockView, Tone } from './messages.js'
 
 /** `sku` and `size` = what is SENT. `orderedSku` = what the buyer ordered, only when we send another size; null = as ordered. */
 export interface OrderLine { id: string; sku: string; orderedSku: string | null; productId: string | null; name: string; size: string | null; colour: string | null; quantity: number; image: string | null; /** What this line cost the buyer, in the order's currency; null = the channel did not say. */ amount: number | null }
+/**
+ * What the shop says about the money of an order that has not left. NOT_PAID: it has not come (a bank transfer, a card that is
+ * still checked). ON_DELIVERY: it is paid at the door, and is sent like any other. Nothing = paid, or nobody said.
+ */
+export type OrderPayment = 'NOT_PAID' | 'ON_DELIVERY'
+export const ORDER_PAYMENT_WORDS: Record<OrderPayment, string> = { NOT_PAID: 'Not paid yet', ON_DELIVERY: 'Pay on delivery' }
+/** Asked once before a label for an order that is not paid; the answer is never "you cannot". */
+export const NOT_PAID_QUESTION = {
+  title: 'This order is not paid yet',
+  words: 'The channel says: not paid. Is it paid on delivery, or do you know that the money came? Then print the label.',
+  yes: 'Print the label', no: 'Wait for the money',
+} as const
 export interface ShipByView { at: string; /** "today 17:00", "2 days late". */ words: string; tone: Tone }
 /** One order in a list. Money of the shop (cost, profit) stands in `money` only when it was asked for and this person may see it. */
 export interface OrderRow {
@@ -31,6 +43,7 @@ export interface OrderRow {
   ships: 'US' | 'AMAZON'
   /** Amazon Prime: a late parcel counts double there. */
   prime?: boolean
+  payment?: OrderPayment
   /** The first lines; `moreLines` = how many are not here. */
   lines: OrderLine[]
   moreLines: number
@@ -52,6 +65,28 @@ export interface TopBar {
   /** Orders in the ship queue whose goods are here: they can get a label now. null = the stock could not be read. */
   canGo: { count: number; orderIds: string[]; /** The same orders by name, for the list of labels. */ orders: Array<{ id: string; number: string; buyer: string | null }> } | null
 }
+/** An order that a channel sent and Nexus could not take in: it stands in no list, so it is said here (services/orders/not-taken). */
+export interface NotTakenRow {
+  id: string
+  channel: string
+  channelName: string
+  /** The name of the account it came from; null = not known. */
+  account: string | null
+  connectionId: string | null
+  /** The channel's number; null = it sent none. */
+  number: string | null
+  /** "Etsy sent an order that Nexus could not read: 1234567890". */
+  title: string
+  /** The reason, in words. */
+  why: string
+  since: string
+  /** How often it was read and could not be written. */
+  times: number
+  /** When Nexus asks for it again by itself. */
+  nextTryAt: string | null
+  /** The order on the channel's own page. */
+  link: { words: string; url: string } | null
+}
 export interface NeedsYouView {
   readAt: string
   /** Orders that wait for a person: the number in the menu. All of `went` together count as one. */
@@ -62,6 +97,8 @@ export interface NeedsYouView {
   others: number
   chips: Array<{ id: string; label: string; count: number }>
   rows: OrderRow[]
+  /** Orders that are not in Nexus at all; each counts in `count`. */
+  notTaken: NotTakenRow[]
   /** More rows than one answer holds. */
   more: number
   top: TopBar
@@ -99,9 +136,9 @@ export interface OrderMoney {
   byAmazon: boolean
 }
 
-export const ORDER_VIEWS = ['all', 'to_ship', 'size', 'hold', 'shipped', 'returned', 'no_invoice', 'cancelled', 'trash'] as const
+export const ORDER_VIEWS = ['all', 'to_ship', 'not_paid', 'size', 'hold', 'shipped', 'returned', 'no_invoice', 'cancelled', 'trash'] as const
 export type OrderView = (typeof ORDER_VIEWS)[number]
-export const ORDER_VIEW_LABELS: Record<OrderView, string> = { all: 'All', to_ship: 'To ship', size: 'Waiting for size', hold: 'On hold', shipped: 'Shipped', returned: 'Returned', no_invoice: 'No invoice', cancelled: 'Cancelled', trash: 'Trash' }
+export const ORDER_VIEW_LABELS: Record<OrderView, string> = { all: 'All', to_ship: 'To ship', not_paid: 'Not paid yet', size: 'Waiting for size', hold: 'On hold', shipped: 'Shipped', returned: 'Returned', no_invoice: 'No invoice', cancelled: 'Cancelled', trash: 'Trash' }
 export const ORDER_SORTS = ['newest', 'oldest', 'ship_by', 'total_high', 'total_low', 'buyer'] as const
 export type OrderSort = (typeof ORDER_SORTS)[number]
 export const ORDER_SORT_LABELS: Record<OrderSort, string> = { newest: 'Newest first', oldest: 'Oldest first', ship_by: 'Ship by, soonest first', total_high: 'Total, high to low', total_low: 'Total, low to high', buyer: 'Buyer, A to Z' }

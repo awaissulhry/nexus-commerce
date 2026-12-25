@@ -120,9 +120,9 @@ export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook
     const fact = (await cellFacts([a.id])).get(a.id)!
     const place = cell.channel ? placeName(cell.channel, cell.marketplace) : null
     return { ok: true, asks: true, question: {
-      title: 'Put the old value back?', changed: false, yes: 'Put it back', sub: place ? `It is saved for ${place}. Buyers see it after the next Publish.` : 'The shared product changes. Listings that follow it change too.',
+      title: 'Put the old value back?', changed: fact.sizeAfter, yes: 'Put it back', sub: place ? `It is saved for ${place}. Buyers see it after the next Publish.` : 'The shared product changes. Listings that follow it change too.',
       line: await lineOf(a.entityId, place, { label: fieldName(cell.field), from: valueWords((a.after as { value?: unknown }).value), to: valueWords(fact.before) }),
-      notes: [`${await nameOfPerson(a.userId, viewer)} changed it: ${when(a.createdAt)}. Nobody changed it again after that.`],
+      notes: [`${await nameOfPerson(a.userId, viewer)} changed it: ${when(a.createdAt)}. ${fact.sizeAfter ? 'Another size of this product got a new value here after that. If both show one value, your Undo writes over the newer one.' : 'Nobody changed it again in the product sheet after that.'}`],
     } }
   }
   if (a.entityType === 'Settings') {

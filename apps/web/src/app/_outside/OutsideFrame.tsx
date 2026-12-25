@@ -14,7 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { Mail } from 'lucide-react'
 import { Listbox } from '@/design-system/components'
-import { PhoneTouchProvider } from '@/design-system/lib/phoneTouch'
+import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@/design-system/lib/phoneTouch'
 import { Button } from '@/design-system/primitives'
 import { LANGUAGES, PICKER, type Lang } from './languages'
 import s from './outside.module.css'
@@ -69,7 +69,7 @@ export function OutsideSheet({ who, lang, aside, wide, children }: OutsideSheetP
       {script}
       {/* Lists and windows that open over the page get rows for a thumb on a phone. */}
       <PhoneTouchProvider value>
-        <div className={s.screen} lang={lang} data-who={who === 'nexus' && !wide ? 'nexus' : undefined}>
+        <div className={`${s.screen} ${PHONE_TOUCH_CLASS}`} lang={lang} data-who={who === 'nexus' && !wide ? 'nexus' : undefined}>
           <div className={s.sheet}>
             <header className={s.top}>
               {name || logo ? (

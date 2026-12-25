@@ -26,7 +26,7 @@ import { claimForReturn } from './claims.js'
 import { returnCosts } from './costs.js'
 import { no, NOT_HERE, type Answer } from './decide.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
-import { noteLanguage, noteState, noteText, sendNote } from './note.js'
+import { noteLanguage, noteState, noteText, sendNote, numberInNote } from './note.js'
 import { factsToCopy, namelessWords, NO_REFUND_RIGHT, payHeld, payPage, payReturn } from './pay.js'
 import { cash } from './steps.js'
 import { newSizeCameBack, swapMoves } from './swap.js'
@@ -129,7 +129,7 @@ export async function stationView(id: string, viewer: Viewer): Promise<StationVi
       ],
       done: amazon ? 'Set aside, open Seller Central' : 'Set aside',
     },
-    note: { mode: note.mode, picked: note.mode === 'SEND' && desk.rule.noteOnArrival, held: viewer.can('messages.send') ? note.held : 'You need the right: write to buyers.', language: languageName(note.language), text: note.mode === 'NONE' ? null : noteText('here', note.language, context.book, desk, { moneyComes: moneyComes && facts.money !== 'paid' }), words: note.words },
+    note: { mode: note.mode, picked: note.mode === 'SEND' && desk.rule.noteOnArrival, held: viewer.can('messages.send') ? note.held : 'You need the right: write to buyers.', language: languageName(note.language), text: note.mode === 'NONE' ? null : noteText('here', note.language, context.book, desk, { order: await numberInNote(desk), moneyComes: moneyComes && facts.money !== 'paid' }), words: note.words },
   }
 }
 
@@ -272,7 +272,7 @@ export async function checkReturn(id: string, body: CheckRequest, viewer: Viewer
   let copy: string | null = null
   if (body.sendNote) {
     const state = await noteState(after)
-    const text = noteText(odd ? 'odd' : 'here', state.language, context.book, after, { moneyComes: paid })
+    const text = noteText(odd ? 'odd' : 'here', state.language, context.book, after, { order: await numberInNote(after), moneyComes: paid })
     if (canCopy) { copy = text; done.push({ part: 'note', ok: true, words: 'The note is ready to copy.' }) } else if (!viewer.can('messages.send')) done.push({ part: 'note', ok: false, words: 'No note: you need the right to write to buyers.' })
     else { const sent = await sendNote(after, text, state.language, `return-check:${id}:${key}`, who.userId); done.push({ part: 'note', ok: sent.ok, words: sent.words }) }
   }
