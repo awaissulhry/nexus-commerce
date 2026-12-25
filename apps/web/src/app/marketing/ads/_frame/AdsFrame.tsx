@@ -11,6 +11,7 @@
  */
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { AppRail, type RailLinkProps } from '@/design-system/patterns/shell'
+import { TooltipPortalProvider } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { filterNavByPermission } from '@/lib/auth/nav-permissions'
 import { usePathname } from '@/lib/workspaces/navigation'
@@ -45,7 +46,8 @@ export function AdsFrame({ children }: { children: ReactNode }) {
   // On <body>, because windows and menus are drawn beside the page, not in it.
   useEffect(() => { document.body.classList.add('ads-long-words'); return () => document.body.classList.remove('ads-long-words') }, [])
   return (
-    <FrameFactsProvider>
+    // A hint is drawn over the window, not in its list or card: there it was cut at the edge.
+    <TooltipPortalProvider><FrameFactsProvider>
       <WhereProvider>
         <AdsTopBar />
         <CutNames />
@@ -59,6 +61,6 @@ export function AdsFrame({ children }: { children: ReactNode }) {
           </div>
         </div>
       </WhereProvider>
-    </FrameFactsProvider>
+    </FrameFactsProvider></TooltipPortalProvider>
   )
 }
