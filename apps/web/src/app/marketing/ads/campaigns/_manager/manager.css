@@ -115,6 +115,7 @@
   .am-chw { grid-template-columns: 1fr; min-height: 0; }
   .am-chw .what { flex-direction: row; overflow-x: auto; border-right: 0; padding: 0 0 var(--nds-space-6); }
   .am-chw .what .am-what { flex: none; border: 1px solid var(--nds-border); }
+  .am-chw .what .am-what[aria-selected='true'] { font-weight: inherit; }
 }
 .am-goes { display: inline-flex; align-items: center; gap: var(--nds-space-5); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); white-space: nowrap; }
 .am-goes svg { flex: none; }
@@ -394,3 +395,7 @@
 @media (min-width: 661px) { .am-dates .nds-dp-presets { max-height: 330px; overflow-y: auto; } }
 /* A held list is read, not pressed: its box says the whole name to the pointer and to the keyboard. */
 .am-w240[tabindex] > * { pointer-events: none; }
+/* The button of the dates has room for the longest dates. */
+.am-dates .nds-dp > .nds-btn { min-width: 250px; }
+/* A long name in a list to pick from goes on in the next line. */
+.nds-listbox-pop > [role='option'] { white-space: normal; overflow-wrap: anywhere; }

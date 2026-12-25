@@ -29,16 +29,28 @@ export function Reading({ rows = 10, label }: { rows?: number; label: string }) 
 export function GoesTo({ to }: { to: string }) {
   return <span className="am-goes">{to === 'Nexus' ? <><HardDrive size={12} aria-hidden /> Stays in Nexus</> : <><CloudUpload size={12} aria-hidden /> Goes to {to}</>}</span>
 }
+/** A window keeps its place from the first press in it: what comes in after a choice, or a long refusal, makes it grow down only, and never below the foot of the screen. */
+function stayAt(box: HTMLElement) {
+  const at = box.getBoundingClientRect(), around = box.parentElement
+  if (!around || box.dataset.stays || !at.height || at.height >= window.innerHeight - 2) return
+  box.dataset.stays = ''
+  Object.assign(box.style, { alignSelf: 'flex-start', marginTop: `${Math.max(0, at.top - around.getBoundingClientRect().top - parseFloat(getComputedStyle(around).paddingTop))}px`, maxHeight: `calc(100dvh - ${Math.round(at.top)}px - 8px)` })
+}
+/** Once per page: it watches the windows for `stayAt`. */
+export function WindowsStay() {
+  useEffect(() => {
+    const press = (e: Event) => { const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.nds-modal') : null; if (box) stayAt(box) }
+    const free = () => document.querySelectorAll<HTMLElement>('.nds-modal[data-stays]').forEach((box) => { delete box.dataset.stays; Object.assign(box.style, { alignSelf: '', marginTop: '', maxHeight: '' }) })
+    document.addEventListener('pointerdown', press, true); document.addEventListener('keydown', press, true); window.addEventListener('resize', free)
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', press, true); window.removeEventListener('resize', free) }
+  }, [])
+  return null
+}
 /** A button that works on something: it keeps its size, says so, and cannot be pressed twice. The turning sign stands over its words, so nothing beside it moves. */
 export function Go({ busy, room, heldReason, children, className, ...rest }: ButtonProps & { busy?: boolean; /** The longest word this button can say while its window is open: it has room for it from the start. */ room?: string }) {
   const words = useRef<HTMLSpanElement>(null)
-  // What happened stands in the same window as the question: the window keeps its place and gets no smaller, so its buttons
-  // stay under the hand. A long refusal makes it grow down only, and never below the foot of the screen.
-  useEffect(() => {
-    const box = busy ? words.current?.closest<HTMLElement>('[role=dialog]') : null; if (!box) return
-    const at = box.getBoundingClientRect()
-    if (at.height && at.height < window.innerHeight - 2) Object.assign(box.style, { minHeight: `${box.offsetHeight}px`, alignSelf: 'flex-start', marginTop: `${Math.max(0, at.top - box.parentElement!.getBoundingClientRect().top - parseFloat(getComputedStyle(box.parentElement!).paddingTop))}px`, maxHeight: `calc(100dvh - ${Math.round(at.top)}px - 8px)` })
-  }, [busy])
+  // What happened stands in the same window as the question: the window gets no smaller, so its buttons stay under the hand.
+  useEffect(() => { const box = busy ? words.current?.closest<HTMLElement>('.nds-modal') : null; if (box) { stayAt(box); box.style.minHeight = `${box.offsetHeight}px` } }, [busy])
   return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-room" data-room={room}><span className="am-go-in" ref={words}>{children}</span></span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
 }
 /** Words that change with the dates or a filter: their place keeps the size it had once, so what stands beside or under it does not move. */

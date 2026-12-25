@@ -12,6 +12,7 @@ import { Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Tag, Toggle } from '@/design-system/primitives'
 import { ChannelMark } from '../../_frame'
+import { WindowsStay } from './parts'
 
 const NOOP = () => {}
 export const TONES = ['positive', 'neutral', 'info', 'warning', 'danger'] as const
@@ -37,6 +38,7 @@ export function Stamps({ channels }: { channels: readonly string[] }) {
   })
   const all = [...new Set(['amazon', 'ebay', 'google', 'meta', ...channels.map((c) => c.toLowerCase())])]
   return <>
+    <WindowsStay />
     <div ref={box} hidden aria-hidden>
       {TONES.map((t) => <span key={t} data-stamp={`tag-${t}`}><Tag tone={t}>x</Tag></span>)}
       <span data-stamp="on"><Toggle checked onChange={NOOP} aria-label="x" /></span>

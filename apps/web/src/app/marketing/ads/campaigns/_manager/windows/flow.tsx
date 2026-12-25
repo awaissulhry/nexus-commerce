@@ -34,7 +34,7 @@ export interface Flow {
 }
 
 /** Back at the question the window has its own height again (`Go` held it while it sent). Its place stays. */
-function freeHeight() { const box = document.querySelector<HTMLElement>('[role=dialog]'); if (box) box.style.minHeight = '' }
+function freeHeight() { const box = document.querySelector<HTMLElement>('.nds-modal'); if (box) box.style.minHeight = '' }
 
 export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The window knows it: a listing of eBay does not say it by itself. */ test = false): Flow {
   const [phase, setPhase] = useState<Phase>('look')

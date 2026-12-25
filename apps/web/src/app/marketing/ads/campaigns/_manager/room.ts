@@ -19,8 +19,8 @@ export function widest(rows: readonly Row[], value: (r: Row) => unknown): Row[] 
   return [max, min, words].filter((r): r is Row => !!r)
 }
 
-/** The sides of a cell and of a head, and the arrow of the column that gives the order. */
-const CELL = 28, HEAD = 30, ARROW = 24
+/** The sides of a cell (and of the button in it) and of a head, and the arrow of the column that gives the order. */
+const CELL = 32, HEAD = 30, ARROW = 24
 
 /** What each column of numbers needs, in px. */
 export function roomFor(cols: readonly RoomCol[], rows: readonly Row[], totals: readonly Row[]): Record<string, number> {
