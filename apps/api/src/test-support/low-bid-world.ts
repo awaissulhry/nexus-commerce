@@ -5,6 +5,7 @@
  *
  * vi.mock is hoisted per file, so each test file mocks the modules itself and hands them the factories below.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { formulaDatabase } from './formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
@@ -35,22 +36,33 @@ export const world = {
   asked: 0,
   /** The process ends at its next call of this database operation ('adTarget.findMany'), once. */
   endsAt: null as string | null,
+  /** The percents of places Amazon has for a campaign, and every set of them that was sent. */
+  lanes: new Map<string, Array<{ placement: string; percentage: number }>>(),
+  sentLanes: [] as Array<{ id: string; lanes: Array<{ placement: string; percentage: number }> }>,
   /** The jobs asked for, with their delay. They never run by themselves: the drain sends what is due. */
   jobs: [] as Array<{ queueId: string; delay: number }>,
   /** The `after` next transactions work, then `times` fail: they never begin, or (`atEnd`) run out of time after their last statement. */
   noTransaction: null as { after: number; times: number; atEnd?: boolean } | null,
+  /** What was asked of the plain client while a transaction of the same work was open: that needs a second connection. */
+  outsideTheTransaction: [] as string[],
   /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
   slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown> } | null,
 }
 export const db = () => world.database!.client
+const inTransaction = new AsyncLocalStorage<true>()
 export const inside = <T>(work: () => Promise<T>) =>
   withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 
 export async function dbMock() {
   const { contextualDatabase } = await import('../lib/database-context.js')
-  let wrapped: object | null = null
-  const real = (p: PropertyKey) => Reflect.get((wrapped ??= contextualDatabase(world.database!.client as never)), p)
+  // A test file may open a second world: the wrapper belongs to the database it was made for.
+  let wrapped: object | null = null, of: object | null = null
+  const real = (p: PropertyKey) => {
+    if (of !== world.database!.client) { of = world.database!.client; wrapped = contextualDatabase(of as never) }
+    return Reflect.get(wrapped!, p)
+  }
   const get = (_t: object, model: PropertyKey) => {
+    if (inTransaction.getStore()) world.outsideTheTransaction.push(String(model))
     if (model === '$transaction' && world.noTransaction) {
       const no = world.noTransaction
       if (no.after > 0) no.after--
@@ -72,6 +84,9 @@ export async function dbMock() {
         }),
       })
     }
+    if (model === '$transaction') {
+      return (work: unknown, ...rest: unknown[]) => (real(model) as (...a: unknown[]) => Promise<unknown>)(typeof work === 'function' ? (tx: unknown) => inTransaction.run(true, () => (work as (t: unknown) => unknown)(tx)) : work, ...rest)
+    }
     if (!world.endsAt?.startsWith(`${String(model)}.`)) return real(model)
     const operation = world.endsAt.split('.')[1]
     return new Proxy({}, {
@@ -81,7 +96,7 @@ export async function dbMock() {
   return { default: new Proxy({}, { get }) }
 }
 export function queueMock() {
-  const queue = { add: async (_name?: string, data?: { queueId?: string }, opts?: { delay?: number }) => { if (data?.queueId) world.jobs.push({ queueId: data.queueId, delay: opts?.delay ?? 0 }); return {} }, addBulk: async () => [], getJob: async () => null, getJobCounts: async () => ({}) }
+  const queue = { add: async (_name?: string, data?: { queueId?: string }, opts?: { delay?: number }) => { if (data?.queueId) world.jobs.push({ queueId: data.queueId, delay: opts?.delay ?? 0 }); return {} }, addBulk: async (jobs: Array<{ data?: { queueId?: string }; opts?: { delay?: number } }> = []) => { for (const j of jobs) if (j.data?.queueId) world.jobs.push({ queueId: j.data.queueId, delay: j.opts?.delay ?? 0 }); return [] }, getJob: async () => null, getJobCounts: async () => ({}) }
   return {
     addJobSafely: async () => ({ enqueued: false, skipped: true }),
     outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
@@ -89,26 +104,25 @@ export function queueMock() {
     getRedisRuntimeStatus: () => ({ configured: true, status: 'ready' }), resolveRedisTarget: () => null, resetEnqueueCircuitForTests() {}, redis: null,
   }
 }
-export const destinationMock = async (original: () => Promise<object>) => ({
-  ...(await original()), resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
-})
 export const gateMock = async (original: () => Promise<object>) => ({
   ...(await original()),
   checkAdsWriteGate: async (ask: GateAsk) => { world.asked++; return world.gate(ask) },
   logGateDeny: () => undefined, recordSuccessfulWrite: async () => undefined, recordCampaignLiveWrite: async () => undefined,
 })
 export const amazonMock = async (original: () => Promise<object>) => {
-  const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number }) => {
+  const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number; placementBidding?: Array<{ placement: string; percentage: number }> }) => {
     if (world.slowMs) await new Promise((done) => setTimeout(done, Math.random() * world.slowMs))
     const eur = patch.bid ?? patch.defaultBid
     if (eur != null) world.calls.push(id)
-    if (world.fail) return { ok: false, rawResponse: null, error: world.fail }
+    if (world.fail) return { ok: false, mode: 'live', rawResponse: null, error: world.fail }
+    if (patch.placementBidding) { world.lanes.set(id, patch.placementBidding); world.sentLanes.push({ id, lanes: patch.placementBidding }) }
     if (eur != null && world.refuses.has(id)) return { ok: false, rawResponse: null, error: world.refuses.get(id)! }
     if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
-    return { ok: true, rawResponse: {} }
+    return { ok: true, mode: 'live', rawResponse: {} }
   }
   return {
-    ...(await original()), adsMode: () => 'live', updateTarget: write, updateAdGroup: write, updateCampaign: write,
+    ...(await original()), adsMode: () => 'live', updateTarget: write,
+    listCampaignsV3: async (_ctx: unknown, o: { campaignIds: string[] }) => o.campaignIds.map((campaignId) => ({ campaignId, dynamicBidding: { strategy: 'LEGACY_FOR_SALES', placementBidding: world.lanes.get(campaignId) ?? [] } })), updateAdGroup: write, updateCampaign: write,
     listAdGroupsV3: async (_ctx: unknown, o: { campaignIds?: string[] }) => [...world.adGroupsAtAmazon].filter(([, g]) => o.campaignIds?.includes(g.campaignId)).map(([adGroupId, g]) => ({ adGroupId, campaignId: g.campaignId, name: adGroupId, state: 'ENABLED', ...(world.amazon.has(adGroupId) ? { defaultBid: world.amazon.get(adGroupId)! / 100 } : {}) })),
     // The v3 keyword list, as Amazon answers it: the bids it holds now.
     liveCall: async (call: { path: string }) => {
@@ -122,11 +136,21 @@ export const amazonMock = async (original: () => Promise<object>) => {
 }
 
 export async function openWorld(): Promise<void> { world.database = await formulaDatabase() }
+/**
+ * Somebody who works in a business: this one, or another one that is made for them. With business profiles on only the active
+ * members of the business are told of what happens in it (ads-automation-notify.service.ts), as on the live site.
+ */
+export async function member(id: string, business: string = LEGACY_WORKSPACE_ID): Promise<void> {
+  const q = world.database!.client
+  if (business !== LEGACY_WORKSPACE_ID) await q.$executeRawUnsafe(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING`, business)
+  await q.userProfile.create({ data: { id, email: `${id}@example.test`, displayName: 'Test person', passwordHash: 'x', status: 'active' } as never })
+  await q.workspaceMembership.create({ data: { workspaceId: business, userId: id, status: 'active' } })
+}
 export async function closeWorld(): Promise<void> { await world.database?.close() }
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.lanes.clear(); world.sentLanes = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})

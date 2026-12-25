@@ -10,6 +10,7 @@ import { languageName } from '../../../lib/language-name'
 import type { LabelPlan } from '../api'
 import { STANDARD_LABEL_NS, type AskLine } from '../model'
 import './standard-label.css'
+import '../../../areas/quality/_shared/quality.css'
 
 export interface StandardLabelModel {
   /** This reader keeps the labels; else the line says who does. */

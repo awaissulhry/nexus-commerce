@@ -40,14 +40,14 @@ const dayText = (date: string, locale: 'it' | 'en') => formatDate(`${date}T12:00
 /** The panel's head: its title, what it says, and its own controls. */
 function Head({ id, title, hint, children }: { id: string; title: string; hint?: string | undefined; children?: ReactNode }) {
   return (
-    <div className="fw-cr-head">
-      <div className="fw-cr-head-text">
-        <h2 className="fw-cr-h2" id={id}>
+    <div className="fw-crep-head">
+      <div className="fw-crep-head-text">
+        <h2 className="fw-crep-h2" id={id}>
           {title}
         </h2>
-        {hint ? <p className="fw-cr-hint">{hint}</p> : null}
+        {hint ? <p className="fw-crep-hint">{hint}</p> : null}
       </div>
-      {children ? <div className="fw-cr-head-controls">{children}</div> : null}
+      {children ? <div className="fw-crep-head-controls">{children}</div> : null}
     </div>
   )
 }
@@ -56,7 +56,7 @@ function Head({ id, title, hint, children }: { id: string; title: string; hint?:
 function Shape({ kind }: { kind: 'tiles' | 'bars' | 'months' | 'table' }) {
   const t = useT('compliance-reports')
   return (
-    <div className={`fw-cr-shape fw-cr-shape-${kind}`} role="status" aria-label={t('common.loading')}>
+    <div className={`fw-crep-shape fw-crep-shape-${kind}`} role="status" aria-label={t('common.loading')}>
       {kind === 'tiles'
         ? Array.from({ length: 6 }, (_, index) => <Skeleton key={index} height={72} radius={8} />)
         : kind === 'months'
@@ -92,7 +92,7 @@ function stateOf<T>(read: Read<T>, failedTitle: string, shape: 'tiles' | 'bars' 
 /** A link when there is somewhere to go, else the words alone. */
 function MaybeLink({ href, children }: { href: string | null; children: ReactNode }) {
   return href ? (
-    <Link className="fw-cr-link" href={href}>
+    <Link className="fw-crep-link" href={href}>
       {children}
     </Link>
   ) : (
@@ -133,7 +133,7 @@ function tileHint(kpi: KpiKey, value: Kpis, t: ReturnType<typeof useT>, locale: 
 export function keepCodeWhole(label: string): ReactNode {
   const parts = label.split(/(\([^()\s]*-[^()\s]*\))/)
   if (parts.length === 1) return label
-  return <span>{parts.map((part, index) => (index % 2 === 1 ? <span key={index} className="fw-cr-keep">{part}</span> : part))}</span>
+  return <span>{parts.map((part, index) => (index % 2 === 1 ? <span key={index} className="fw-crep-keep">{part}</span> : part))}</span>
 }
 
 export function KpiPanel({ model, actions }: Props) {
@@ -148,10 +148,10 @@ export function KpiPanel({ model, actions }: Props) {
         const href = seen ? tileHref(kpi, model.prefix, model.can) : null
         const held = seen && !href ? tileHeld(kpi, model.can) : null
         const hint = (
-          <span className="fw-cr-tile-hint">
+          <span className="fw-crep-tile-hint">
             <span>{tileHint(kpi, value, t, locale)}</span>
-            {kpi === 'crViLots' && seen ? <span className="fw-cr-muted">{t('tile.crViTarget')}</span> : null}
-            {held ? <span className="fw-cr-muted">{t(held)}</span> : null}
+            {kpi === 'crViLots' && seen ? <span className="fw-crep-muted">{t('tile.crViTarget')}</span> : null}
+            {held ? <span className="fw-crep-muted">{t(held)}</span> : null}
           </span>
         )
         return { label: keepCodeWhole(t(`kpi.${kpi}`)), value: seen ? kpiValueText(kpi, value.kpis, locale) : '—', hint, ...(href ? { href } : {}) }
@@ -159,13 +159,13 @@ export function KpiPanel({ model, actions }: Props) {
     : []
   return (
     <Card padded>
-      <section aria-labelledby="fw-cr-kpi" className="fw-cr-panel" id="fw-cr-kpis">
+      <section aria-labelledby="fw-cr-kpi" className="fw-crep-panel" id="fw-cr-kpis">
         <Head id="fw-cr-kpi" title={t('section.kpi')} hint={t('kpi.hint')} />
         {state ?? (
           <>
             <MetricStrip metrics={metrics} minTileWidth={180} />
-            {value?.styles?.more ? <p className="fw-cr-hint">{t('kpi.partial', { count: value.styles.read })}</p> : null}
-            {value?.styles ? <p className="fw-cr-hint">{t('kpi.markets', { markets: value.styles.markets.map((market) => market.name).join(', ') || '—', count: value.styles.read })}</p> : null}
+            {value?.styles?.more ? <p className="fw-crep-hint">{t('kpi.partial', { count: value.styles.read })}</p> : null}
+            {value?.styles ? <p className="fw-crep-hint">{t('kpi.markets', { markets: value.styles.markets.map((market) => market.name).join(', ') || '—', count: value.styles.read })}</p> : null}
           </>
         )}
       </section>
@@ -187,7 +187,7 @@ export function GapsPanel({ model, actions }: Props) {
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   return (
     <Card padded>
-      <section aria-labelledby="fw-cr-gaps-title" className="fw-cr-panel" id="fw-cr-gaps">
+      <section aria-labelledby="fw-cr-gaps-title" className="fw-crep-panel" id="fw-cr-gaps">
         <Head id="fw-cr-gaps-title" title={t('section.gaps')} hint={t('gaps.hint')} />
         {state ??
           (nothingSeen ? (
@@ -226,8 +226,8 @@ export function GapsPanel({ model, actions }: Props) {
                   ],
                 }))}
               />
-              <p className="fw-cr-hint">{boardBuilt() ? t('gaps.boardOpen') : t('gaps.boardHint')}</p>
-              {value.styles?.more ? <p className="fw-cr-hint">{t('kpi.partial', { count: value.styles.read })}</p> : null}
+              <p className="fw-crep-hint">{boardBuilt() ? t('gaps.boardOpen') : t('gaps.boardHint')}</p>
+              {value.styles?.more ? <p className="fw-crep-hint">{t('kpi.partial', { count: value.styles.read })}</p> : null}
             </>
           ) : null)}
       </section>
@@ -243,16 +243,16 @@ function ExpiryChip({ item, model }: { item: ExpiryItem; model: ReportsModel }) 
   const what = item.recordType === 'Certificate' ? t('expiry.certificate', { label: item.label, detail: item.detail ?? '' }) : t('expiry.declaration', { label: item.label, kind: item.detail ? t(`declaration.${item.detail}`) : '', party: item.party ?? '' })
   const tone = item.status === 'SUSPENDED' || item.endsWithBase ? 'warning' : item.recordType === 'Certificate' ? 'info' : 'neutral'
   return (
-    <li className="fw-cr-chip-item">
-      <Link className="fw-cr-chip" href={expiryHref(item, model.prefix)} aria-label={t('expiry.chipLabel', { what, date: dayText(item.validTo, locale) })}>
+    <li className="fw-crep-chip-item">
+      <Link className="fw-crep-chip" href={expiryHref(item, model.prefix)} aria-label={t('expiry.chipLabel', { what, date: dayText(item.validTo, locale) })}>
         <Tag tone={tone}>{item.recordType === 'Certificate' ? t('expiry.kindCertificate') : t('expiry.kindDeclaration')}</Tag>
-        <span className="fw-cr-chip-text">
-          <span className="fw-cr-chip-label">{item.label}</span>
-          <span className="fw-cr-muted">{dayText(item.validTo, locale)}</span>
+        <span className="fw-crep-chip-text">
+          <span className="fw-crep-chip-label">{item.label}</span>
+          <span className="fw-crep-muted">{dayText(item.validTo, locale)}</span>
         </span>
       </Link>
-      {item.status === 'SUSPENDED' ? <span className="fw-cr-muted">{t('expiry.suspended')}</span> : null}
-      {item.endsWithBase ? <span className="fw-cr-muted">{t('expiry.endsWithBase')}</span> : null}
+      {item.status === 'SUSPENDED' ? <span className="fw-crep-muted">{t('expiry.suspended')}</span> : null}
+      {item.endsWithBase ? <span className="fw-crep-muted">{t('expiry.endsWithBase')}</span> : null}
     </li>
   )
 }
@@ -265,7 +265,7 @@ export function ExpiryPanel({ model, actions }: Props) {
   const state = stateOf(read, t('expiry.failed'), 'months', () => actions?.onRetry?.('expiry'))
   return (
     <Card padded>
-      <section aria-labelledby="fw-cr-expiry-title" className="fw-cr-panel" id="fw-cr-expiry">
+      <section aria-labelledby="fw-cr-expiry-title" className="fw-crep-panel" id="fw-cr-expiry">
         <Head id="fw-cr-expiry-title" title={t('section.expiry')} hint={value ? t('expiry.hintRange', { from: dayText(value.from, locale), to: dayText(value.to, locale) }) : t('expiry.hint')} />
         {state ??
           (value && !value.sight.certificates ? (
@@ -274,15 +274,15 @@ export function ExpiryPanel({ model, actions }: Props) {
             <EmptyState title={t('expiry.empty')} description={t('expiry.emptyBody')} />
           ) : value ? (
             <>
-              <ol className="fw-cr-months" aria-label={t('expiry.monthsLabel')}>
+              <ol className="fw-crep-months" aria-label={t('expiry.monthsLabel')}>
                 {value.months.map((month) => (
-                  <li key={month.month} className="fw-cr-month">
-                    <p className="fw-cr-month-head">
-                      <span className="fw-cr-month-name">{monthLabel(month.month, locale)}</span>
-                      <span className="fw-cr-muted">{month.count === 0 ? '—' : t('expiry.count', { count: month.count })}</span>
+                  <li key={month.month} className="fw-crep-month">
+                    <p className="fw-crep-month-head">
+                      <span className="fw-crep-month-name">{monthLabel(month.month, locale)}</span>
+                      <span className="fw-crep-muted">{month.count === 0 ? '—' : t('expiry.count', { count: month.count })}</span>
                     </p>
                     {month.items.length > 0 ? (
-                      <ul className="fw-cr-chips">
+                      <ul className="fw-crep-chips">
                         {month.items.map((item) => (
                           <ExpiryChip key={`${item.recordType}-${item.recordId}`} item={item} model={model} />
                         ))}
@@ -291,7 +291,7 @@ export function ExpiryPanel({ model, actions }: Props) {
                   </li>
                 ))}
               </ol>
-              {model.address.brandId ? <p className="fw-cr-hint">{t('expiry.brandHint')}</p> : null}
+              {model.address.brandId ? <p className="fw-crep-hint">{t('expiry.brandHint')}</p> : null}
             </>
           ) : null)}
       </section>
@@ -311,7 +311,7 @@ export function Cr6Panel({ model, actions }: Props) {
   const failed = failedLotsHref(model.prefix, model.can)
   return (
     <Card padded>
-      <section aria-labelledby="fw-cr-cr6-title" className="fw-cr-panel" id="fw-cr-cr6">
+      <section aria-labelledby="fw-cr-cr6-title" className="fw-crep-panel" id="fw-cr-cr6">
         <Head id="fw-cr-cr6-title" title={t('section.cr6')} hint={t('cr6.hint')} />
         {state ??
           (value && !value.sight.lots ? (
@@ -353,15 +353,15 @@ export function Cr6Panel({ model, actions }: Props) {
                       ) : (
                         countText(row.fails, locale)
                       ),
-                      <span key="e" className="fw-cr-stack">
+                      <span key="e" className="fw-crep-stack">
                         <span>{t('cr6.reports', { lot: row.lotReports, supplier: row.supplierReports })}</span>
-                        {row.belowDetection > 0 ? <span className="fw-cr-muted">{t('cr6.belowDetection', { count: row.belowDetection })}</span> : null}
+                        {row.belowDetection > 0 ? <span className="fw-crep-muted">{t('cr6.belowDetection', { count: row.belowDetection })}</span> : null}
                       </span>,
                     ],
                   }
                 })}
               />
-              <p className="fw-cr-hint">{t('cr6.rowHint', { results: value.results })}</p>
+              <p className="fw-crep-hint">{t('cr6.rowHint', { results: value.results })}</p>
             </>
           ) : null)}
       </section>
@@ -379,7 +379,7 @@ export function RegisterPanel({ model, actions }: Props) {
   const state = stateOf(read, t('register.failed'), 'table', () => actions?.onRetry?.('register'))
   return (
     <Card padded>
-      <section aria-labelledby="fw-cr-register-title" className="fw-cr-panel" id="fw-cr-register">
+      <section aria-labelledby="fw-cr-register-title" className="fw-crep-panel" id="fw-cr-register">
         <Head id="fw-cr-register-title" title={t('section.register')} hint={t('register.hint')} />
         {state ??
           (value && !value.sight.register ? (
@@ -429,7 +429,7 @@ export function RegisterPanel({ model, actions }: Props) {
                     : []),
                 ]}
               />
-              <ul className="fw-cr-facts" aria-label={t('register.factsLabel')}>
+              <ul className="fw-crep-facts" aria-label={t('register.factsLabel')}>
                 {value.notices ? <li>{t('register.notices', { sent: value.notices.sent, drafts: value.notices.drafts })}</li> : null}
                 {value.recalls ? <li>{t('register.recalls', { active: value.recalls.active, closed: value.recalls.closed, out: countText(value.recalls.unitsStillOut, locale) })}</li> : null}
                 {value.requests ? (
@@ -439,7 +439,7 @@ export function RegisterPanel({ model, actions }: Props) {
                   </li>
                 ) : null}
               </ul>
-              {value.months.length > 1 ? <p className="fw-cr-hint">{t('register.trendHint', { from: monthLabel(value.months[0]!, locale), to: monthLabel(value.months.at(-1)!, locale) })}</p> : null}
+              {value.months.length > 1 ? <p className="fw-crep-hint">{t('register.trendHint', { from: monthLabel(value.months[0]!, locale), to: monthLabel(value.months.at(-1)!, locale) })}</p> : null}
             </>
           ) : null)}
       </section>

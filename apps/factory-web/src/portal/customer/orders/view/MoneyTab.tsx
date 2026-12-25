@@ -20,6 +20,7 @@ import { AnswerLine, capital, Flow, rich, Row, RowGroup, Section, type SectionTo
 import './order-tabs.css'
 import { PayFacts } from '../../documents/pay/view/PayFacts'
 import '../../../../lib/order-claim/claim-window.css' // owr-s2-33: the choice cards ("I paid") live with the ONE claim window
+import '../../documents/documents.css'
 
 /**
  * owb-po6.2 / owb-po-lm4 (plan § 5m "Money (price holders)"; prototype rec.js `moneyTab('portal', …)`, LOOK MATCH) — Order › Money, for a

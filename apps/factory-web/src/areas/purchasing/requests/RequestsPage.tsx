@@ -44,7 +44,7 @@ import { RequestsView as RequestsScreen } from './view/RequestsView'
 import { rejectAsked } from './ask/api'
 import { useAskToBuy } from './ask/AskToBuy'
 import { MineContainer } from './ask/MineContainer'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /** The live events that may change the queue: a conversion, a plan run or decision, a PO, an approved source. */
 const LIVE_PREFIXES = ['purchase_requests.', 'planning.', 'purchase_order.', 'supplier_item.'] as const
@@ -91,7 +91,7 @@ function QueueContainer() {
   const here = { view, f: filters.f }
   const tilesUnder = REQUESTS_BAR.counts(here)
   const open = openOf(params)
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
 
   const [rows, setRows] = useState<RequestsModel['rows']>({ items: null, more: false, matching: null, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)

@@ -18,6 +18,8 @@ import { claimWall } from '../claims/claims'
 import { askedWall } from '../plan-wall'
 import { dayOf, officeContextOf, quantityText, seesCost, type Reader } from '../store'
 import type { ORDERED_STATES } from './contract'
+import { companyZones } from '../../../core/zones'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * The tab "Ordered" (purchasing.view): every order that still asks something of somebody, the ones for the buyer first, then what is late,
@@ -65,13 +67,14 @@ async function cameLately(client: Reader, actor: Actor, where: Prisma.PurchaseOr
   const lines = new Map(lately.flatMap((order) => order.lines.map((line) => [line.id, order.id] as const)))
   const billed = lines.size === 0 ? [] : await client.supplierInvoiceLine.findMany({ where: { purchaseOrderLineId: { in: [...lines.keys()] }, invoice: { is: { status: { not: 'VOIDED' }, kind: 'INVOICE' } } }, select: { purchaseOrderLineId: true } })
   const withInvoice = new Set(billed.map((row) => lines.get(row.purchaseOrderLineId!)))
+  const zoneOf = await companyZones(client)
   const came = lately.map((order) => ({
     id: order.id,
     number: order.number,
     supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },
     things: order.lines.length,
     first: firstOf(order.lines),
-    cameOn: businessDate(order.goodsReceipts[0]!.postedAt!),
+    cameOn: businessDate(order.goodsReceipts[0]!.postedAt!, zoneOf(order.companyId)),
     // Nobody may use it before its test is good; what was found bad waits for no test.
     waitsTest: order.goodsReceipts.some((receipt) => receipt.lines.some((line) => line.lots.some((lot) => onlyWaits(holdWhyOf({ ...lot, noted: lot.qualityNote !== null }, { byHold: false, atHoldPlace: false }))))),
     invoice: can(actor, PAYABLES_VIEW, { companyId: order.companyId, partyId: order.partyId }) ? withInvoice.has(order.id) : null,
@@ -87,9 +90,9 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, now)
     const words: Prisma.PurchaseOrderWhereInput = query.q
       ? {
           OR: [
@@ -125,7 +128,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
     })
     const page = rows.slice(0, PAGE)
     const ids = page.map((order) => order.id)
-    const waitingLines: readonly WorkLine[] = ids.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: ids } }], today, now)).lines
+    const waitingLines: readonly WorkLine[] = ids.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: ids } }], days, now)).lines
     const reached = page.filter((order) => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: order.companyId, siteId: order.siteId }))
     const every = new Set(reached.map((order) => order.id))
     const { blocks } = await blocksOf(client, waitingLines.filter((line) => every.has(line.purchaseOrderId)).map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
@@ -160,7 +163,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
     })
     const rank = (row: (typeof orders)[number]): number => (MINE.includes(row.state) ? 0 : row.daysLate > 0 ? 1 : 2)
     orders.sort((a, b) => rank(a) - rank(b) || b.daysLate - a.daysLate || (a.comes?.day ?? '9999').localeCompare(b.comes?.day ?? '9999') || b.number.localeCompare(a.number))
-    return { asOf: toUtcIso(now), today, orders, more: rows.length > PAGE, ...(await cameLately(client, actor, asked, now)) }
+    return { asOf: toUtcIso(now), today: dayToSay(days), orders, more: rows.length > PAGE, ...(await cameLately(client, actor, asked, now)) }
   })
 }
 

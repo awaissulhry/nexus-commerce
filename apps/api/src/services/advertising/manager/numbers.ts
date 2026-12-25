@@ -31,7 +31,16 @@ export type Numbers = { k: string[]; x: string[]; c1: string[]; c2: string[] } &
 export const NO_NUMBERS: Numbers = { k: [], x: [], c1: [], c2: [] }
 
 /** `only`: of each place only these days (both sides of a comparison were read). */
-export interface NumbersWindow { from: string; to: string; only?: { places: ManagerPlace[]; days: ReadonlyMap<string, readonly string[]> } }
+export interface NumbersWindow { from: string; to: string; only?: { places: ManagerPlace[]; days: ReadonlyMap<string, readonly string[]> }; within?: Within }
+
+/** Only these campaigns, or the campaigns of these portfolios: the page of one of them reads its own rows, not everybody's. */
+export interface Within { campaigns?: readonly string[]; portfolios?: readonly string[] }
+/** Few named ones are worth a read of their own; with many, the kept numbers of all are quicker. */
+export function withinOf(f: { campaign?: string[]; portfolio?: string[] }): Within | undefined {
+  if (f.campaign?.length && f.campaign.length <= 20) return { campaigns: [...f.campaign].sort() }
+  if (f.portfolio?.length && f.portfolio.length <= 5 && !f.portfolio.includes('none')) return { portfolios: [...f.portfolio].sort() }
+  return undefined
+}
 
 const sum = (column: string) => `SUM(${column})::float8`
 /** A column the shop leaves empty when it does not count it: no value is not zero. */
@@ -60,11 +69,22 @@ const META: Record<Measure, string> = { ...EMPTY, cost: sum('p."spendMicros"::fl
 export const GOOGLE_ACCOUNT = `(SELECT a."externalId" FROM "GoogleAccountLink" a WHERE a.product::text = 'ADS' LIMIT 1)`
 export const META_ACCOUNT = `(SELECT a."externalId" FROM "MetaAccountLink" a WHERE a.product::text = 'AD_ACCOUNT' LIMIT 1)`
 
-interface Source { channel: string; table: string; key: string; x: string; currency: string; measures: Record<Measure, string>; where: string }
+interface Source { channel: string; table: string; key: string; x: string; currency: string; measures: Record<Measure, string>; where: string; rowsOf?: (pick: string) => string }
 const notTheStream = ` AND p."reportRunId" IS DISTINCT FROM '${AMS_DAILY_MARKER}'` // its copy of the same days (ads-core/ams-daily.ts)
-const amazon = (entity: string, key: string, where = ''): Source => ({ channel: 'AMAZON', table: 'AmazonAdsDailyPerformance', key, x: 'MIN(p.marketplace)', currency: '"currencyCode"', measures: AMAZON, where: `p."entityType" = '${entity}'${notTheStream}${where}` })
+/** The keys of the rows that belong to some campaigns (`pick` names them by the alias `c`). */
+const OF_AMAZON: Record<string, (pick: string) => string> = {
+  CAMPAIGN: (pick) => `SELECT c."externalCampaignId" FROM "Campaign" c WHERE ${pick}`,
+  PRODUCT_AD: (pick) => `SELECT a.id FROM "AdProductAd" a JOIN "AdGroup" g ON g.id = a."adGroupId" JOIN "Campaign" c ON c.id = g."campaignId" WHERE ${pick}`,
+  AD_TARGET: (pick) => `SELECT t.id FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId" JOIN "Campaign" c ON c.id = g."campaignId" WHERE ${pick}`,
+}
+const OF_EBAY: Record<string, (pick: string) => string> = {
+  CAMPAIGN: (pick) => `SELECT c."externalCampaignId" FROM "EbayCampaign" c WHERE ${pick}`,
+  LISTING: (pick) => `SELECT a."listingId" FROM "EbayAd" a JOIN "EbayCampaign" c ON c.id = a."campaignId" WHERE a."listingId" IS NOT NULL AND ${pick}`,
+  KEYWORD: (pick) => `SELECT k."externalKeywordId" FROM "EbayKeyword" k JOIN "EbayCampaign" c ON c.id = k."campaignId" WHERE ${pick}`,
+}
+const amazon = (entity: string, key: string, where = ''): Source => ({ rowsOf: OF_AMAZON[entity], channel: 'AMAZON', table: 'AmazonAdsDailyPerformance', key, x: 'MIN(p.marketplace)', currency: '"currencyCode"', measures: AMAZON, where: `p."entityType" = '${entity}'${notTheStream}${where}` })
 const display = (entity: string): Source => ({ ...amazon(entity, '"localEntityId"'), table: 'AmazonAdsSdDailyPerformance', measures: DISPLAY, where: `p."entityType" = '${entity}' AND p."localEntityId" IS NOT NULL` })
-const ebay = (entity: string, x = 'MIN(p.marketplace)'): Source => ({ channel: 'EBAY', table: 'EbayAdsDailyPerformance', key: '"entityId"', x, currency: 'currency', measures: EBAY, where: `p."entityType" = '${entity}'` })
+const ebay = (entity: string, x = 'MIN(p.marketplace)'): Source => ({ rowsOf: OF_EBAY[entity], channel: 'EBAY', table: 'EbayAdsDailyPerformance', key: '"entityId"', x, currency: 'currency', measures: EBAY, where: `p."entityType" = '${entity}'` })
 const SOURCES: Record<Report, Source[]> = {
   amazon_campaign: [amazon('CAMPAIGN', '"entityId"')],
   amazon_ad: [amazon('PRODUCT_AD', '"localEntityId"', ' AND p."localEntityId" IS NOT NULL'), display('PRODUCT_AD')],
@@ -89,10 +109,18 @@ export function numbersSql(report: Report, w: NumbersWindow, measures: readonly 
   const values: unknown[] = [w.from, w.to]
   const pairs = w.only && pairsOf(w.only, SOURCES[report][0]!.channel)
   if (pairs) values.push(pairs.raws, pairs.days)
+  if (w.within) values.push(w.within.campaigns ?? w.within.portfolios)
+  // As a list that is worked out first: PostgreSQL then goes through the index of the key, not through every row of the days.
+  const near = (s: Source) => {
+    if (!w.within || !s.rowsOf) return ''
+    const asked = `$${values.length}::text[]`
+    const pick = w.within.campaigns ? `c.id = ANY(${asked})` : s.channel === 'EBAY' ? `${asked} IS NULL` : `c."portfolioId" = ANY(${asked})`
+    return ` AND p.${s.key} = ANY(ARRAY(${s.rowsOf(pick)}))`
+  }
   const parts = SOURCES[report].map((s) => {
     const market = s.channel === 'GOOGLE' || s.channel === 'META' ? `''` : 'p.marketplace'
     return `SELECT p.${s.key} AS k, ${s.x} AS x, MIN(p.${s.currency}) AS c1, MAX(p.${s.currency}) AS c2, ${measures.map((m) => `${s.measures[m]} AS ${m}`).join(', ')}
-              FROM "${s.table}" p WHERE ${s.where} AND p.date = ${daysSql('$1', '$2')}${pairs ? ` AND (${market}, p.date) IN (SELECT * FROM unnest($3::text[], $4::date[]))` : ''}
+              FROM "${s.table}" p WHERE ${s.where} AND p.date = ${daysSql('$1', '$2')}${pairs ? ` AND (${market}, p.date) IN (SELECT * FROM unnest($3::text[], $4::date[]))` : ''}${near(s)}
              GROUP BY p.${s.key}${s.x.startsWith('COALESCE') ? `, ${s.x}` : ''}`
   })
   const columns = ['k', 'x', 'c1', 'c2', ...measures]
@@ -103,7 +131,7 @@ export function numbersSql(report: Report, w: NumbersWindow, measures: readonly 
 export async function readNumbers(report: Report, w: NumbersWindow, opts: { wide?: boolean; fresh?: boolean } = {}): Promise<Numbers> {
   const measures = opts.wide ? WIDE : BASE
   const { text, values } = numbersSql(report, w, measures)
-  const days = w.only ? `:${createHash('sha1').update(JSON.stringify(values)).digest('hex')}` : ''
+  const days = w.only || w.within ? `:${createHash('sha1').update(JSON.stringify([values, !!w.within?.portfolios])).digest('hex')}` : ''
   return cached(`manager-numbers:${report}:${opts.wide ? 'wide' : 'base'}:${w.from}:${w.to}${days}`, 300, async () =>
     (await prisma.$queryRawUnsafe<Array<{ numbers: Numbers }>>(text, ...values))[0]!.numbers, { refresh: opts.fresh })
 }

@@ -7,7 +7,7 @@ import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pe
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
-import { formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDateTime, formatMoney } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StylePatch, StyleView } from '../../api'
@@ -82,7 +82,7 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
   if (draft.brandPartyId !== (style.brand?.id ?? null)) patch.brandPartyId = draft.brandPartyId
   if (text(draft.description) !== style.description) patch.description = text(draft.description)
   if (draft.mtmAllowed !== style.mtmAllowed) patch.mtmAllowed = draft.mtmAllowed
-  if (draft.ppe.ppeCategory !== null && (!style.protectionSaid || asksAgain(style, draft.productType) || draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass)) {
+  if (draft.ppe.ppeCategory !== null && (!style.protectionSaid || asksAgain(style, draft, style.typeName) || draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass)) {
     patch.ppeCategory = draft.ppe.ppeCategory
     patch.ppeStandard = draft.ppe.ppeStandard
     patch.ppeClass = draft.ppe.ppeClass
@@ -91,12 +91,17 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
 }
 const sameIdentity = (a: Identity, b: Identity) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Another type. Other goods that become riding clothing: their "no" is no answer any more, so none is chosen; back again, it is what it was. */
-export function typeChosen(style: StyleView, draft: Identity, productType: StyleView['productType']): Identity {
-  const was = asksAgain(style, draft.productType)
-  const now = asksAgain(style, productType)
+/**
+ * Another type or another name. Other goods that become riding clothing, or get the name of something that protects: their "no" is no answer any
+ * more, so none is chosen; back again, it is what it was.
+ */
+export function kindChosen(style: StyleView, draft: Identity, chosen: Partial<Pick<Identity, 'productType' | 'name' | 'description'>>): Identity {
+  const next = { ...draft, ...chosen }
+  const { productType } = next
+  const was = asksAgain(style, draft, style.typeName)
+  const now = asksAgain(style, next, style.typeName)
   const ppe = now && !was && draft.ppe.ppeCategory === 'NOT_PPE' ? { ppeCategory: null, ppeStandard: null, ppeClass: null } : was && !now && draft.ppe.ppeCategory === null ? identityOf(style).ppe : draft.ppe
-  return { ...draft, productType, ppe: settlePpe(ppe, productType) }
+  return { ...next, ppe: settlePpe(ppe, productType) }
 }
 
 function applyDesignDraft(style: StyleView, base: Identity, patch: StylePatch): Partial<Identity> {
@@ -104,7 +109,7 @@ function applyDesignDraft(style: StyleView, base: Identity, patch: StylePatch): 
     ...(patch.name !== undefined ? { name: patch.name ?? '' } : {}),
     ...(patch.productType !== undefined ? { productType: patch.productType } : {}),
     ...(patch.season !== undefined ? { season: patch.season ?? '' } : {}),
-    ...(patch.ppeCategory !== undefined ? { ppe: { ppeCategory: patch.ppeCategory, ppeStandard: patch.ppeStandard ?? null, ppeClass: patch.ppeClass ?? null } } : { ppe: patch.productType === undefined ? base.ppe : typeChosen(style, base, patch.productType).ppe }),
+    ...(patch.ppeCategory !== undefined ? { ppe: { ppeCategory: patch.ppeCategory, ppeStandard: patch.ppeStandard ?? null, ppeClass: patch.ppeClass ?? null } } : { ppe: patch.productType === undefined && patch.name === undefined ? base.ppe : kindChosen(style, base, { ...(patch.productType !== undefined ? { productType: patch.productType } : {}), ...(patch.name ? { name: patch.name } : {}) }).ppe }),
     customs: {
       hsCode: patch.hsCode !== undefined ? (patch.hsCode ?? '') : base.customs.hsCode,
       originCountry: patch.originCountry !== undefined ? (patch.originCountry ?? '') : base.customs.originCountry,
@@ -134,7 +139,7 @@ export function OverviewTab({ style, model, actions, depth, stillOpen }: { style
           {stillOpen ?? <ReleaseSection style={style} model={model} />}
           <MadeSection style={style} model={model} />
           <SizesShort style={style} model={model} actions={actions} />
-          <PricesSection model={model} />
+          <PricesSection model={model} onType={actions?.onTypePrice} />
         </div>
         <div>
           <PictureSection model={model} actions={actions} />
@@ -407,13 +412,14 @@ function ReleaseSection({ style, model }: { style: StyleView; model: StyleRecord
   )
 }
 
-/** Agreed prices (owb-pd-lm2, A4): the lowest and highest agreed price of the product over every customer (price grain); without it one line. */
-function PricesSection({ model }: { model: StyleRecordViewModel }) {
+/** What it costs: the price for every customer, and what is agreed (owb-pd-lm2, A4): the lowest and highest agreed price of the product over every customer (price grain); without it one line. */
+function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?: (() => void) | undefined }) {
   const { t } = useProductWords()
   const locale = useLocale()
   const part = model.agreed
   const row = part?.status === 'ready' ? part.value : null
   const text = row ? agreedText(row.agreedRange ?? null, locale) : null
+  const everyone = model.grains.price ? model.everyone : undefined
   const lists =
     model.grains.price && model.can.prices ? (
       <Button key="lists" size="sm" asChild>
@@ -437,10 +443,27 @@ function PricesSection({ model }: { model: StyleRecordViewModel }) {
       said
     )
   ) : part?.status === 'ready' ? (
-    t('overview.prices.none')
+    t(everyone?.priced || everyone?.own?.length ? 'overview.prices.noneAgreed' : 'overview.prices.none')
   ) : undefined
+  const type = onType ? (
+    <Button key="type" size="sm" variant={everyone?.priced ? 'secondary' : 'primary'} onClick={onType}>
+      {t(everyone?.priced ? 'overview.prices.typeOne' : 'overview.prices.type')}
+    </Button>
+  ) : null
   return (
-    <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={lists ? [lists] : []} info={<p>{t('overview.prices.info')}</p>}>
+    <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={[type, lists].filter((button) => button !== null)} info={<p>{t('overview.prices.info')}</p>}>
+      {everyone?.priced ? (
+        <p className="fw-pd-every">
+          {everyone.price === null ? t('overview.prices.everyoneSome') : t(everyone.notAll ? 'overview.prices.everyoneBut' : 'overview.prices.everyone', { price: formatMoney(Number(everyone.price), everyone.currency, locale) })}{' '}
+          {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
+        </p>
+      ) : null}
+      {everyone?.own?.map((row) => (
+        <p key={row.id} className="fw-pd-every">
+          {row.price === null ? t('overview.prices.oneSome', { customer: row.name }) : t('overview.prices.one', { price: formatMoney(Number(row.price), everyone.currency, locale), customer: row.name })}
+        </p>
+      ))}
+      {everyone?.ownMore ? <p className="fw-pd-every">{t('overview.prices.more', { count: everyone.ownMore })}</p> : null}
       {!model.grains.price ? null : !part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
     </Section>
   )
@@ -466,16 +489,16 @@ function MadeSection({ style, model }: { style: StyleView; model: StyleRecordVie
       {route.length === 0 ? (
         <Quiet>{t('overview.made.none')}</Quiet>
       ) : (
-        <ol className="fw-md-route" aria-label={t('overview.made.title')}>
+        <ol className="fw-made-route" aria-label={t('overview.made.title')}>
           {route.map((dept, index) => (
             <Fragment key={`${index}:${dept.no}`}>
-              <li className={`fw-md-tile ${departmentToneClass(dept.tone)}`}>
-                <span className="fw-md-tile-face">
+              <li className={`fw-made-tile ${departmentToneClass(dept.tone)}`}>
+                <span className="fw-made-tile-face">
                   <DepartmentFace dept={dept} name={dept.shortName} />
                 </span>
               </li>
               {index < route.length - 1 && (
-                <li className="fw-md-then" aria-hidden="true">
+                <li className="fw-made-then" aria-hidden="true">
                   <ChevronRight size={14} />
                 </li>
               )}
@@ -485,7 +508,7 @@ function MadeSection({ style, model }: { style: StyleView; model: StyleRecordVie
       )}
       {model.can.bomView && lines.length > 0 && (
         <>
-          <table className="fw-md-table">
+          <table className="fw-made-table">
             <thead>
               <tr>
                 <th scope="col">{t('overview.made.material')}</th>
@@ -658,6 +681,8 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
     if (done) onDone()
   }
   const brandName = style.brand ? style.brand.name : t('identity.ownCollection')
+  /** Which field opened the question again: said beside it. */
+  const asked = draft.ppe.ppeCategory !== null || !asksAgain(style, draft, style.typeName) ? null : asksAgain(style, { ...style, productType: draft.productType }, style.typeName) ? 'TYPE' : 'NAME'
   return (
     <div className="fw-st-form">
       <p className="fw-st-hint">{t('identity.intro')}</p>
@@ -665,15 +690,15 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         <Field label={t('identity.code')} required hint={codeFrozen ? t('identity.codeFrozen') : t('identity.codeHint')}>
           {codeFrozen ? <p className="fw-st-static">{style.code}</p> : <Input value={draft.code} maxLength={24} onChange={(event) => set('code', event.target.value.toUpperCase())} />}
         </Field>
-        <Field label={t('identity.name')} required>
-          <Input value={draft.name} maxLength={200} onChange={(event) => set('name', event.target.value)} />
+        <Field label={t('identity.name')} required hint={asked === 'NAME' ? t('ppe.again') : undefined}>
+          <Input value={draft.name} maxLength={200} onChange={(event) => setDraft((current) => kindChosen(style, current, { name: event.target.value }))} />
         </Field>
-        <Field label={t('identity.type')} hint={draft.ppe.ppeCategory === null && asksAgain(style, draft.productType) ? t('ppe.again') : undefined}>
+        <Field label={t('identity.type')} hint={asked === 'TYPE' ? t('ppe.again') : undefined}>
           <Select
             value={draft.productType}
             onChange={(event) => {
               const productType = event.target.value as StyleView['productType']
-              setDraft((current) => typeChosen(style, current, productType))
+              setDraft((current) => kindChosen(style, current, { productType }))
             }}
           >
             {PRODUCT_TYPES.map((type) => (
@@ -730,7 +755,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         </div>
       </div>
       <Field label={t('identity.description')} hint={t('identity.descriptionHint')}>
-        <Textarea value={draft.description} rows={3} maxLength={4000} onChange={(event) => set('description', event.target.value)} />
+        <Textarea value={draft.description} rows={3} maxLength={4000} onChange={(event) => setDraft((current) => kindChosen(style, current, { description: event.target.value }))} />
       </Field>
       {count > 0 ? (
         <EditModeBar count={count} message={t('identity.unsaved', { count })} onDiscard={() => setDraft(base)} onApply={() => void save()} applyLabel={t('identity.save')} applyHeldReason={held} busy={saving} saveShortcut />

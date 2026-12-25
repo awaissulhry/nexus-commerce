@@ -3,7 +3,8 @@
 import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useMemo } from 'react'
 import { Banner, Card, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -146,7 +147,7 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
           <EmptyState title={t('fit.empty')} description={fit.spec ? t('fit.emptyBody') : t('refusal.NO_SPEC')} />
         ) : (
           <div className="fw-smp-grid" role="region" aria-label={t('fit.title')}>
-            <NexusGrid<FitRow> {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
+            <FitGrid<FitRow> {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
           </div>
         )}
         <p className="fw-smp-hint">{t('fit.hint')}</p>

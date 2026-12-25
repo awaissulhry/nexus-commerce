@@ -639,6 +639,8 @@ function noteOf(ap: ApprovalRow, state: QueueState, decider: QueueDecider | null
     }
     case 'done':
       if (plan && reason) return capitalised(reason)
+      // It ran, and not all of it: what did not is what a person has to know.
+      if (reason.startsWith('partly run — ')) return reason.slice('partly run — '.length)
       return decider?.kind === 'rule' ? 'Ran by your rule' : decider ? `Ran · approved by ${decider.label}` : 'Ran'
     case 'rejected': {
       const words = (ap.operatorNote ?? '').trim() || reason

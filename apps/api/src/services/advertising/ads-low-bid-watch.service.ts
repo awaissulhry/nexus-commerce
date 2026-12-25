@@ -28,6 +28,7 @@
  * refused write per bid. What one run writes is limited (runLimit), so the anomaly breaker, which halts every ads engine, is
  * never near; the finishing has a limit of its own, so it is quick and takes nothing from the engine that lowered. Every step can run again: an interrupted run is finished by the next.
  */
+import { Prisma } from '@prisma/client'
 import { SPONSORED_DISPLAY, SPONSORED_PRODUCTS, adProductOf } from '@nexus/shared/ads-ad-product'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -41,6 +42,7 @@ import { breakerLimits, engineForActor, engineLabel, type BreakerBucket, type En
 import { brainYieldsTo } from './ads-write-gate.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
+import { lanesWaited } from './bid-brain/stop-recipe.js'
 import { STILL_THERE, closeGiveBack, refusedBids, type RefusedBid } from './low-bid-memory.js'
 import { isHeldLow } from './normal-bid.js'
 import { floorOwnerWords, isRankOwnedFloor, rankHeldNow, releaseWaitWhy } from './rank-release.service.js'
@@ -217,7 +219,37 @@ async function giveBacksUnderWay(run: Run): Promise<void> {
     })
   }
   await run.each('base bids', () => refusedBaseBids(run))
+  await run.each('places and bidding types', () => settingsThatGaveWay(run))
 }
+
+/**
+ * The places and the bidding type a stop had saved, whose way back gave way to a person's change that was on its way: the bids
+ * are back, so no restore looks at the campaign any more. Only those: a way back that was refused waits for the next restore.
+ */
+async function settingsThatGaveWay(run: Run): Promise<void> {
+  const rows = await prisma.campaign.findMany({
+    where: { OR: [{ suppressedFromPlacements: { not: Prisma.DbNull } }, { suppressedFromBiddingStrategy: { not: null } }], bidsSuppressedAt: null, bidsGiveBackAt: null, status: 'ENABLED' },
+    select: { ...CAMPAIGN, suppressedFromPlacements: true, suppressedFromBiddingStrategy: true },
+  })
+  if (!rows.length) return
+  const owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
+  const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
+  for (const c of rows) {
+    if (owned.has(c.id) || !(lanesWaited(c.suppressedFromPlacements) || (c.suppressedFromBiddingStrategy && (await personChangedTheType(c.id, run.now))))) continue
+    const why = 'the places and the bidding type from before a stop waited for a person\'s change'
+    await run.step({
+      campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why, actor: LOW_BID_FINISH_ACTOR,
+      count: async () => 0,
+      write: async (_limit, out) => {
+        const r = await giveBackStopMemory(c.id, { actor: LOW_BID_FINISH_ACTOR, reason: `asked again: ${why}` })
+        if (r.refused.length) Object.assign(out, { failed: r.refused.length, refused: r.refused[0] })
+        return r.sent
+      },
+    })
+  }
+}
+const personChangedTheType = async (campaignId: string, now: Date): Promise<boolean> =>
+  (await prisma.adMutation.count({ where: { entityType: 'CAMPAIGN', entityId: campaignId, field: 'biddingStrategy', actor: { startsWith: 'user:' }, createdAt: { gt: new Date(now.getTime() - 24 * 60 * MINUTE) } } })) > 0
 
 /** An hour's base bid whose way back was asked and did not land, on a campaign no plan looks at every quarter of an hour. */
 async function refusedBaseBids(run: Run): Promise<void> {

@@ -5,9 +5,11 @@
  * The server says in each answer until when that change can be stopped (`stopUntil`); no time means that it went at once, as
  * everything of eBay does.
  */
-export const WAIT_SECONDS = 20
+import { STOP_WINDOW_SECONDS } from '@nexus/shared/ads-stop-window'
+
+export const WAIT_SECONDS = STOP_WINDOW_SECONDS
 /** What the Brain is told (a goal, its step in a campaign) and what a page asks to be approved runs after this time. */
-export const BRAIN_SECONDS = 20
+export const BRAIN_SECONDS = STOP_WINDOW_SECONDS
 
 /** What a write asks, so that it waits the time of a person and can be stopped. */
 export const HELD = { stopWindow: 'person' } as const

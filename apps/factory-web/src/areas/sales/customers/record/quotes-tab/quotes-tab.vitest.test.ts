@@ -533,7 +533,7 @@ describe('cq fx2: the walk\'s gaps', () => {
     expect(list).toContain('actionsColumn<DraftRow>({')
     expect(narrow.reduce((sum, width) => sum + width, 0) + 88 /* the Open button */ + 76 /* the Picture */).toBeLessThanOrEqual(779 - 40)
     expect(src('../QuotesIncomingTab.tsx')).toContain('room: tab.room /* cq fx2 W-04 */')
-    expect(src('./quotes-tab.css')).toContain('.fw-cwd-cell.is-wrap .fw-cwd-sub')
+    expect(src('../view/customer-work.css')).toContain('.fw-cwd-cell.is-wrap .fw-cwd-sub')
   })
 
   it('W-05: narrow headers whole — New messages draws its icon (its words its name), ⋯ draws no word and keeps its button whole', () => {
@@ -707,7 +707,7 @@ describe('cq fx5: the last look\'s gaps', () => {
     const list = src('../drafts/view/CustomerDraftsList.tsx')
     expect(list).toContain('<span className="fw-cwd-inline is-wrap">')
     expect(list).toContain("{ colId: 'wanted', headerName: t('customers.drafts.col.wanted'), minWidth: 132,")
-    expect(src('./quotes-tab.css')).toContain('.fw-cwd-inline.is-wrap {\n  display: flex;\n  flex-wrap: wrap;')
+    expect(src('../view/customer-work.css')).toContain('.fw-cwd-inline.is-wrap {\n  display: flex;\n  flex-wrap: wrap;')
   })
 
   it('W-12: the Sales pages at 1440 — New messages an icon at 52–64 px; Number / Customer (quotes), Customer / Subject (requests) wrap', () => {

@@ -18,7 +18,6 @@ const src = (rel: string) => readFileSync(join(ads, rel), 'utf8')
 const CONTROLS: Array<{ file: string; button: RegExp }> = [
   { file: 'rules-automation/keyword-tracker/BidAction.tsx', button: /disabled=\{loading \|\| !!blocked\}/ },
   { file: 'rules-automation/keyword-tracker/BidAction.tsx', button: /disabled=\{!p\.canPropose \|\| loading \|\| !!blocked\}/ },
-  { file: 'campaigns/[id]/tabs/DetailsTab.tsx', button: /\|\| !!writeBlock\}/ },
 ]
 
 /** The Bid page: each write control and the pattern that holds it with the market's reason. */
@@ -55,10 +54,18 @@ describe('🔴 the Bid page — every write control is held with the market\'s r
 
 describe('🔴 4c — write controls on a reading-only market are off, with a focusable reason', () => {
   it('the Ad Manager: the server gives each line its reason; a held line keeps its menu and says why', () => {
-    const page = src('campaigns/_manager/AdManager.tsx'), rules = src('campaigns/_manager/changes.ts')
+    const page = src('campaigns/_manager/LevelList.tsx'), rules = src('campaigns/_manager/changes.ts')
     expect(page).toMatch(/const why = heldWhy\(l\), held = why \? \{ disabled: true, description: why \}/)
     expect(page).toMatch(/off = heldWhy\(l\), held = off \? \{ disabled: true, description: off \}/)
     expect(rules).toMatch(/export const heldWhy|export function heldWhy/)
+  })
+  it('the settings of one campaign: a line that goes to the shop, and one that stays in Nexus, are each held with their reason', () => {
+    const s = src('campaigns/_one/Settings.tsx')
+    expect(s).toMatch(/why = to \? \(to === 'Nexus' \? held\.nexus : held\.shop\) : null/)
+    expect(s).toMatch(/<fieldset disabled title=\{why\}/)
+    expect(s.match(/<Held\.Provider value=\{\{ shop: (why|shopHeldWhy)/g)).toHaveLength(2)
+    const page = src('campaigns/_one/OneCampaign.tsx')
+    expect(page).toMatch(/const off = line \? shopHeldWhy\(line\)/)
   })
   for (const c of CONTROLS) {
     it(`${c.file}: disabled by the market's write block, reason in WriteBlockedTip`, () => {

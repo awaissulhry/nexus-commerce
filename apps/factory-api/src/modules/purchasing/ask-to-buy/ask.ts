@@ -36,6 +36,7 @@ import { askedRaws, buildRequests } from '../requests/build'
 import { markConverted } from './convert'
 import { ASKED_COLUMNS, namesOf, type AskedRow } from './store'
 import { reachesWorkOrder, workOrderWhere } from '../../production/work-orders/scope' // B-PR-10; gh-c WS-PU-2
+import { oneDay } from '../../../core/today'
 
 /**
  * Ask to buy (B-W2b-332; SCM-035, SCM-037; design purchasing.requests pop-up "Ask to buy", planning.mrp "Short on open work
@@ -297,7 +298,7 @@ export async function askFromShortage(caller: CommandCaller, body: FromShortageI
     )
     let draft: { purchaseOrderId: string; number: string; created: boolean; purchaseOrderLineId: string } | null = null
     if (body.then === 'DRAFT') {
-      const [built] = await buildRequests(tx, await askedRaws(tx, { id }), { today: live.today, choices: body.supplierId ? new Map([[requestIdOf('ASKED', id), { supplierId: body.supplierId }]]) : undefined, triggeredOnly: false })
+      const [built] = await buildRequests(tx, await askedRaws(tx, { id }), { today: oneDay(live.today), choices: body.supplierId ? new Map([[requestIdOf('ASKED', id), { supplierId: body.supplierId }]]) : undefined, triggeredOnly: false })
       if (!built) throw new NotFoundError('Request not found.')
       if (built.supplier) assertMay(context, PURCHASING_MANAGE, { companyId: built.companyId, siteId: built.siteId, partyId: built.supplier.id }, 'Request')
       const line = draftLineOf(built, 'body', { requestId: built.id, kind: 'ASKED', refId: id, quantityFrom: built.quantityFrom, sourceId: built.source?.id ?? null, fromShortage: true })

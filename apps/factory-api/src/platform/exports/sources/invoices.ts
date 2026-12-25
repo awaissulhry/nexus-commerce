@@ -1,9 +1,9 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVOICE_DOC_TYPES, INVOICE_STATUSES, type InvoiceDocType, type InvoiceStatus } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listInvoices, type ListInvoicesQuery } from '../../../modules/invoicing/invoices'
 import { barTermWith, defineExportSource } from '../source'
+import { groupToday } from '../../../core/today'
 
 /**
  * Finance › Invoices (SCR-080, `/finance/invoices`), its SECOND list frame "All invoices" (list key `finance.invoices.2`;
@@ -15,7 +15,7 @@ import { barTermWith, defineExportSource } from '../source'
  * the payment state (it is made from the amounts paid and open) are the price grain: absent from the file without it.
  */
 
-type Row = Awaited<ReturnType<typeof listInvoices>>['invoices'][number]
+type Row = Awaited<ReturnType<typeof listInvoices>>['invoices'][number] & { readonly today: string }
 type Query = Pick<ListInvoicesQuery, 'f'>
 
 const isStatus = (value: string | null): value is InvoiceStatus => value !== null && (INVOICE_STATUSES as readonly string[]).includes(value)
@@ -27,15 +27,15 @@ const SDI_CODE: Readonly<Record<InvoiceStatus, string>> = { DRAFT: 'DRAFT', ISSU
 const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
 /** The payment column's words (the screen's payStateOf): a credit note or a deposit invoice is not collected on its own. */
-function payWords(row: Row, today: string, words: (code: string) => string): string | null {
+function payWords(row: Row, words: (code: string) => string): string | null {
   if (row.status === 'DRAFT') return null
   if (row.docType === 'TD02') return words('pay.BY_DEPOSIT')
   if (row.docType === 'TD04') return words('pay.CREDIT')
   const open = Number(row.openAmount)
   if (!Number.isFinite(open)) return null
   if (open <= 0) return words('pay.PAID')
-  if (row.dueDate && row.dueDate < today) {
-    const days = daysBetween(row.dueDate, today)
+  if (row.dueDate && row.dueDate < row.today) {
+    const days = daysBetween(row.dueDate, row.today)
     return words(`pay.OVERDUE_${days === 1 ? 'one' : 'other'}`).replace('{count}', String(days))
   }
   return words(Number(row.paidAmount) > 0 ? 'pay.PART_PAID' : 'pay.UNPAID')
@@ -54,7 +54,9 @@ export const invoices = defineExportSource<Query, Row>({
   },
   async read(caller, query, cursor, limit) {
     const page = await listInvoices(caller, { ...query, cursor: cursor ?? undefined, limit })
-    return { rows: page.invoices, next: page.nextCursor }
+    // Late by the day of each invoice's company, as the page says it.
+    const days = await caller.withClient((client) => groupToday(client, new Date()))
+    return { rows: page.invoices.map((row) => ({ ...row, today: days.of(row.companyId) })), next: page.nextCursor }
   },
   columns: {
     number: { value: (row, words) => row.number ?? words('list.draft') },
@@ -64,7 +66,7 @@ export const invoices = defineExportSource<Query, Row>({
     vat: { grain: 'price', value: (row) => amount(row.vatTotal, row.currency) },
     gross: { grain: 'price', value: (row) => amount(row.grossTotal, row.currency) },
     sdi: { value: (row, words) => words(`sdi.state.${SDI_CODE[row.status as InvoiceStatus] ?? 'ERROR'}`) },
-    pay: { grain: 'price', value: (row, words) => payWords(row, businessDate(new Date()), words) },
+    pay: { grain: 'price', value: (row, words) => payWords(row, words) },
     due: { value: (row) => (row.dueDate && (row.docType === 'TD01' || row.docType === 'TD24') ? { day: row.dueDate } : null) },
   },
   words: {

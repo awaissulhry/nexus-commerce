@@ -17,7 +17,7 @@ import { recordAddress, listAddress } from '../../../lib/records/record-links'
 import { firstOfficePage, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { demoBom, demoRouting, demoStyle, REV, ROWS, SIZES } from './demo/fixtures'
 import { customsDraftOf } from './record/customs'
-import { identityPatch, typeChosen } from './record/view/OverviewTab'
+import { identityPatch, kindChosen } from './record/view/OverviewTab'
 import { designScreen as listScreen } from './list/fixtures'
 import { CHIP_VIEWS } from './list/list-model'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -202,14 +202,19 @@ describe('the forms say only what the API accepts', () => {
     const none = { ppeStandard: null, ppeClass: null }
     const style = { ...demoStyle(), productType: 'OTHER' as const, ppeCategory: 'NOT_PPE' as const, protectionSaid: true, ...none }
     const same = { code: style.code, name: style.name, productType: style.productType, season: style.season ?? '', brandPartyId: style.brand?.id ?? null, description: style.description ?? '', mtmAllowed: style.mtmAllowed, ppe: { ppeCategory: style.ppeCategory, ...none }, customs: customsDraftOf(style, 'it') }
-    const jacket = typeChosen(style, same, 'JACKET')
+    const jacket = kindChosen(style, same, { productType: 'JACKET' })
     expect(jacket.ppe).toEqual({ ppeCategory: null, ...none })
     expect(identityPatch(style, jacket)).toEqual({ productType: 'JACKET' })
     expect(identityPatch(style, { ...jacket, ppe: { ppeCategory: 'NOT_PPE', ...none } })).toEqual({ productType: 'JACKET', ppeCategory: 'NOT_PPE', ...none })
-    expect(typeChosen(style, jacket, 'VEST').ppe.ppeCategory).toBeNull()
-    expect(identityPatch(style, typeChosen(style, jacket, 'OTHER'))).toEqual({})
+    expect(kindChosen(style, jacket, { productType: 'VEST' }).ppe.ppeCategory).toBeNull()
+    expect(identityPatch(style, kindChosen(style, jacket, { productType: 'OTHER' }))).toEqual({})
+    // The same by a new name: a mug that becomes a protector.
+    const mug = { ...style, name: 'Tazza' }
+    const named = kindChosen(mug, { ...same, name: 'Tazza' }, { name: 'Protettore spalla' })
+    expect(identityPatch(mug, named)).toEqual({ name: 'Protettore spalla' })
+    expect(identityPatch(mug, kindChosen(mug, named, { name: 'Tazza blu' }))).toEqual({ name: 'Tazza blu' })
     // An answer the person chose already stays chosen.
-    expect(typeChosen(style, { ...same, ppe: { ppeCategory: 'CATEGORY_I', ...none } }, 'JACKET').ppe.ppeCategory).toBe('CATEGORY_I')
+    expect(kindChosen(style, { ...same, ppe: { ppeCategory: 'CATEGORY_I', ...none } }, { productType: 'JACKET' }).ppe.ppeCategory).toBe('CATEGORY_I')
   })
 
   it('reads decimals typed either way, refuses what is not a number', () => {

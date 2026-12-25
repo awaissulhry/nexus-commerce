@@ -42,7 +42,7 @@ export type DesignWindowAction = { readonly type: 'close' } | { readonly type: '
 export function DesignWindowView({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const close = (
-    <FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: 'close' })}>
+    <FloorButton size="sm" variant="secondary" className="fw-bdesign-close" onClick={() => onAction({ type: 'close' })}>
       {tb('steps.close')}
     </FloorButton>
   )
@@ -58,19 +58,19 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
   const { load } = model
   if (load.state === 'reading')
     return (
-      <p className="fw-fd-state" role="status">
+      <p className="fw-bdesign-state" role="status">
         {tb('design.reading')}
       </p>
     )
   if (load.state === 'offline')
     return (
-      <p className="fw-fd-state" role="status">
+      <p className="fw-bdesign-state" role="status">
         {tb('design.offline')}
       </p>
     )
   if (load.state === 'failed')
     return (
-      <div className="fw-fd-state" role="alert">
+      <div className="fw-bdesign-state" role="alert">
         <span>{load.words ?? tb('design.failed')}</span>
         <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'retry' })}>
           {tb('page.retry')}
@@ -79,14 +79,14 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
     )
   const sheet = designSheetOf(load.design, model.locale)
   return (
-    <div className="fw-fd" data-design-sheet="">
+    <div className="fw-bdesign" data-design-sheet="">
       {sheet.toMeasure ? (
-        <div className="fw-fd-make">
+        <div className="fw-bdesign-make">
           <strong>{tb('design.toMeasure')}</strong>
           <span>{tb(sheet.toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}</span>
         </div>
       ) : sheet.size ? (
-        <div className="fw-fd-make">
+        <div className="fw-bdesign-make">
           <span>{tb('design.size')}</span>
           <strong>
             <bdi>{sheet.size}</bdi>
@@ -94,21 +94,21 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
         </div>
       ) : null}
       {model.since ? (
-        <p className="fw-fd-new" role="status">
+        <p className="fw-bdesign-new" role="status">
           <ImageIcon aria-hidden="true" />
           {tb('design.newSince', { time: model.since })}
         </p>
       ) : null}
       {sheet.from === 'NONE' ? (
-        <p className="fw-fd-open">
+        <p className="fw-bdesign-open">
           <Hourglass aria-hidden="true" />
           {tb('design.none')}
         </p>
       ) : (
         <>
-          {sheet.from === 'PRODUCT' && (sheet.front || sheet.back) ? <p className="fw-fd-note">{tb('design.ofProduct')}</p> : <Design model={model} from={sheet.from} onAction={onAction} />}
+          {sheet.from === 'PRODUCT' && (sheet.front || sheet.back) ? <p className="fw-bdesign-note">{tb('design.ofProduct')}</p> : <Design model={model} from={sheet.from} onAction={onAction} />}
           {sheet.front || sheet.back ? (
-            <div className="fw-fd-views">
+            <div className="fw-bdesign-views">
               <SideView picture={sheet.front} word={tb('design.front')} />
               <SideView picture={sheet.back} word={tb('design.back')} />
             </div>
@@ -117,10 +117,10 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
       )}
       {/* Made to measure: the measures are on paper (said above), and a table of a size would be wrong. */}
       {sheet.toMeasure ? null : (
-        <section className="fw-fd-sec">
-          <h3 className="fw-fd-h">{tb('design.measures')}</h3>
+        <section className="fw-bdesign-sec">
+          <h3 className="fw-bdesign-h">{tb('design.measures')}</h3>
           {sheet.measurements.length > 0 ? (
-            <table className="fw-fd-table">
+            <table className="fw-bdesign-table">
               <tbody>
                 {sheet.measurements.map((row) => (
                   <tr key={row.key}>
@@ -134,7 +134,7 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
             </table>
           ) : sheet.sizeOnly ? (
             // owr-s5-f2 (FLOOR finish audit row 7; P ui.js:300): no measurement table for this size — its size, as P's sheet of a piece
-            <table className="fw-fd-table">
+            <table className="fw-bdesign-table">
               <tbody>
                 <tr>
                   <td>{tb('design.size')}</td>
@@ -145,16 +145,16 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
               </tbody>
             </table>
           ) : (
-            <p className="fw-fd-open">
+            <p className="fw-bdesign-open">
               <Hourglass aria-hidden="true" />
               {tb('design.noMeasures')}
             </p>
           )}
         </section>
       )}
-      <section className="fw-fd-sec">
-        <h3 className="fw-fd-h">{tb('design.details')}</h3>
-        <table className="fw-fd-table">
+      <section className="fw-bdesign-sec">
+        <h3 className="fw-bdesign-h">{tb('design.details')}</h3>
+        <table className="fw-bdesign-table">
           <tbody>
             {sheet.details.map((row) => (
               <tr key={row.key}>
@@ -175,22 +175,22 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
 function Design({ model, from, onAction }: { readonly model: DesignWindowModel; readonly from: 'LINE' | 'ORDER' | 'PRODUCT'; readonly onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const { pages, whole } = model
-  if (pages === null) return <p className="fw-fd-note">{tb('design.notHere')}</p>
+  if (pages === null) return <p className="fw-bdesign-note">{tb('design.notHere')}</p>
   if (pages === undefined)
     return (
-      <p className="fw-fd-state" role="status">
+      <p className="fw-bdesign-state" role="status">
         {tb('design.reading')}
       </p>
     )
   const shown = whole ? pages.drawn : pages.drawn.slice(0, 1)
   return (
-    <section className="fw-fd-design">
+    <section className="fw-bdesign-design">
       {shown.map((src, index) => (
         <Page key={index} src={src} name={tb('design.page', { page: index + 1, count: pages.count })} />
       ))}
-      {from === 'LINE' ? null : <p className="fw-fd-note">{tb(from === 'ORDER' ? 'design.ofOrder' : 'design.ofProduct')}</p>}
+      {from === 'LINE' ? null : <p className="fw-bdesign-note">{tb(from === 'ORDER' ? 'design.ofOrder' : 'design.ofProduct')}</p>}
       {pages.count > 1 ? (
-        <div className="fw-fd-pages">
+        <div className="fw-bdesign-pages">
           <span>{tb('design.pages', { count: pages.count })}</span>
           <FloorButton size="md" variant="secondary" icon={<Maximize2 />} aria-expanded={whole === true} onClick={() => onAction({ type: 'whole' })}>
             {tb(whole ? 'design.firstOnly' : 'design.openAll')}
@@ -206,7 +206,7 @@ function Page({ src, name }: { readonly src: string; readonly name: string }) {
   const tb = useT(BASKET_NS)
   const [big, setBig] = useState(false)
   return (
-    <button type="button" className="fw-fd-page" data-big={big || undefined} aria-pressed={big} aria-label={`${name} · ${tb('design.bigger')}`} onClick={() => setBig(!big)}>
+    <button type="button" className="fw-bdesign-page" data-big={big || undefined} aria-pressed={big} aria-label={`${name} · ${tb('design.bigger')}`} onClick={() => setBig(!big)}>
       <StoreImage src={src} alt={name} decoding="async" />
     </button>
   )
@@ -215,8 +215,8 @@ function Page({ src, name }: { readonly src: string; readonly name: string }) {
 /** One side of the garment (P `.dsheet .view`): its picture, or the shirt mark, and its word under it. */
 function SideView({ picture, word }: { picture: DesignPicture | null; word: string }) {
   return (
-    <figure className="fw-fd-view">
-      {picture ? <StoreImage src={picture.src} alt={word} decoding="async" /> : <Shirt className="fw-fd-none" aria-hidden="true" />}
+    <figure className="fw-bdesign-view">
+      {picture ? <StoreImage src={picture.src} alt={word} decoding="async" /> : <Shirt className="fw-bdesign-none" aria-hidden="true" />}
       <figcaption>{word}</figcaption>
     </figure>
   )

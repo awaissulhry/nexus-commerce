@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { addArea, isAreaUom, noArea, twoNumbersWords, withOtherUnit, type AreaUom, type TwoNumbers } from '@nexus/factory-domain/inventory/hides/area'
 import { INVENTORY_ISSUE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { MINIMUM_REMNANT, minimumRemnantIn, type RemnantState } from '@nexus/factory-domain/inventory/remnants/rules'
@@ -16,6 +16,7 @@ import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehous
 import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
 import { pickedColours } from '../stock/read-kit'
+import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 
 /**
  * The remnants' reads (B-W2b-100; SCM-254; design warehouse.hides "Remnants" view and tile, floor.scan "remnant"): the list
@@ -91,7 +92,7 @@ export interface RemnantsQuery {
 const sameWord = (value: string) => ({ equals: value, mode: 'insensitive' as const })
 
 /** N33: the bar of the Hides page as a where of the pieces, each field as a piece's row says it. */
-const pieceBar = (actor: Actor, term: string | undefined): Prisma.RemnantWhereInput =>
+const pieceBar = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.RemnantWhereInput =>
   filterWhere<typeof HIDE_FILTERS, Prisma.RemnantWhereInput>(HIDE_FILTERS, asksOf(actor, HIDE_FILTERS, term), {
     material: ({ values }) => ({ hide: { itemId: { in: [...values] } } }),
     colour: ({ values }) => ({ hide: { lot: { itemColour: pickedColours(values) } } }),
@@ -102,7 +103,7 @@ const pieceBar = (actor: Actor, term: string | undefined): Prisma.RemnantWhereIn
     place: ({ values }) => ({ locationId: { in: [...values] } }),
     // A piece is a remnant: it has no state of a hide (full, partly cut …), so no piece answers it.
     state: () => ({ id: { in: [] } }),
-    received: (ask) => dayWhere<Prisma.RemnantWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ hide: { lot: { receivedAt } } }), zone: BUSINESS_TIME_ZONE }),
+    received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.RemnantWhereInput>(ask, { today: day, column: (receivedAt) => ({ hide: { lot: { receivedAt } } }), zone })),
     thickness: (ask) => ({ hide: { thicknessMm: numberRange(ask) } }),
     site: ({ values }) => ({ siteId: { in: [...values] } }),
   })
@@ -112,11 +113,12 @@ export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) 
   const context = officeContextOf(caller)
   await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const state = query.state ?? 'IN_STOCK'
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const where: Prisma.RemnantWhereInput = {
     AND: [
       scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.RemnantWhereInput,
       query.siteId ? { siteId: query.siteId } : {},
-      pieceBar(actorOf(context), query.f), // N33
+      pieceBar(actorOf(context), query.f, today), // N33
       state === 'all' ? {} : { state },
       query.lotId ? { lotId: query.lotId } : {},
       query.hideId ? { hideId: query.hideId } : {},

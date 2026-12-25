@@ -6,6 +6,7 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { GATE_LIMITS } from '@nexus/factory-domain/planning/milestones/rules'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../model'
+import '../milestones.css'
 
 export interface StartBeforeGate {
   readonly id: string

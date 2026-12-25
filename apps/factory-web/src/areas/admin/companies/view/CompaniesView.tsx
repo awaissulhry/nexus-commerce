@@ -15,7 +15,7 @@ import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { adminHref, shownOf } from '../../shared/model'
 import { FrameState, ListKeysHelp, ListSearch, NoticeBanner, PageHead } from '../../shared/view/parts'
 import {
-  blankSite,
+  blankSite, readySiteCode,
   dialogToShow,
   issueKey,
   newSiteProblems,
@@ -237,11 +237,11 @@ export function NewSiteModal({
   const t = useT('admin')
   const first = companyId ?? companies[0]?.id ?? ''
   const companyOf = (id: string) => companies.find((company) => company.id === id)
-  const [draft, setDraft] = useState<NewSiteDraft>(() => blankSite(companyOf(first)))
+  const [draft, setDraft] = useState<NewSiteDraft>(() => ({ ...blankSite(companyOf(first)), code: readySiteCode(taken) }))
   const [tried, setTried] = useState(false)
   useEffect(() => {
     if (open) {
-      setDraft(blankSite(companyOf(first)))
+      setDraft({ ...blankSite(companyOf(first)), code: readySiteCode(taken) })
       setTried(false)
     }
   }, [open, first])

@@ -110,10 +110,10 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
   const pictures = chain ? chainPicturesOf(chain) : []
   const tone = chain ? chainToneOf(chain, place) : null
   return (
-    <div className="fw-ch-page">
+    <div className="fw-chains-page">
       <PageBand title={t('chain.title')} line={t('chain.line')} />
       {model.lines.length > 1 ? (
-        <div className="fw-ch-bar">
+        <div className="fw-chains-bar">
           <Field label={t('chain.pick')} htmlFor="fw-ch-line">
             <Select id="fw-ch-line" value={model.lineId ?? ''} onChange={(event) => onLine(event.target.value)}>
               {model.lines.map((line) => (
@@ -136,31 +136,31 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
           }
         />
       ) : null}
-      {model.state === 'loading' ? <p className="fw-ch-muted">{t('chain.loading')}</p> : null}
+      {model.state === 'loading' ? <p className="fw-chains-muted">{t('chain.loading')}</p> : null}
       {model.state === 'ready' && model.lines.length === 0 ? <EmptyState icon={<Route aria-hidden />} title={t('chain.noLines')} description={t('chain.noLinesHint')} /> : null}
       {model.state === 'ready' && chain && facts ? (
         <>
-          <section className={`fw-ch-hero${tone ? ` ${departmentToneClass(tone)}` : ''}`} data-tone={tone ? '' : undefined} data-pictures={pictures.length > 0 || undefined} aria-labelledby="fw-ch-name">
+          <section className={`fw-chains-hero${tone ? ` ${departmentToneClass(tone)}` : ''}`} data-tone={tone ? '' : undefined} data-pictures={pictures.length > 0 || undefined} aria-labelledby="fw-ch-name">
             {pictures.length > 0 ? (
-              <span className="fw-ch-pics">
+              <span className="fw-chains-pics">
                 {pictures.map((picture) => (
                   <OrderPic key={picture.fileId} id={picture.fileId} number={chain.order?.number ?? chain.line.name} picture={picture} size="board" />
                 ))}
               </span>
             ) : (
               // owr-s5-17 (look row W-8 (1); P/ui.js orderPics: the order's garment pictures): no picture, the garment sign
-              <span className="fw-ch-hero-icon" aria-hidden>
+              <span className="fw-chains-hero-icon" aria-hidden>
                 <Shirt />
               </span>
             )}
-            <div className="fw-ch-hero-text">
-              {codeLine ? <span className="fw-ch-hero-code">{codeLine}</span> : null}
-              <h2 id="fw-ch-name" className="fw-ch-hero-name">
+            <div className="fw-chains-hero-text">
+              {codeLine ? <span className="fw-chains-hero-code">{codeLine}</span> : null}
+              <h2 id="fw-ch-name" className="fw-chains-hero-name">
                 {facts.pieces > 0 ? t('chain.namePieces', { name: chainNameOf(chain), count: facts.pieces }) : chainNameOf(chain)}
               </h2>
-              <span className="fw-ch-hero-row">
+              <span className="fw-chains-hero-row">
                 {place ? (
-                  <span className={`fw-dept-chip fw-ch-life ${departmentToneClass(toneOf(place))}`}>
+                  <span className={`fw-dept-chip fw-chains-life ${departmentToneClass(toneOf(place))}`}>
                     <span className="fw-dept-dot" aria-hidden>
                       <Route />
                     </span>
@@ -169,12 +169,12 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                 ) : chain.order ? (
                   <StateChip life={chain.order.life} />
                 ) : null}
-                <span className="fw-ch-hero-facts">
+                <span className="fw-chains-hero-facts">
                   {[t('chain.one'), t('chain.models', { count: facts.models }), t('chain.lots', { count: facts.lots }), ...(facts.bundle ? [t('chain.bundles', { count: facts.bundle })] : [])].join(' · ')}
                 </span>
               </span>
               {chain.steps.length > 0 ? (
-                <span className="fw-ch-hero-bar" aria-hidden>
+                <span className="fw-chains-hero-bar" aria-hidden>
                   {chain.steps.map((step) => (
                     <i key={step.operationId} className={departmentToneClass(toneOf(step))}>
                       <b style={{ inlineSize: `${stepShare(step, facts.pieces)}%` }} />
@@ -187,32 +187,32 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
           {chain.lots.length === 0 ? (
             <EmptyState icon={<Route aria-hidden />} title={t('chain.noLots')} description={t('chain.noLotsHint')} />
           ) : (
-            <section className="fw-ch-card" aria-labelledby="fw-ch-matrix">
-              <div className="fw-ch-cardhead">
-                <h2 id="fw-ch-matrix" className="fw-ch-cardtitle">
+            <section className="fw-chains-card" aria-labelledby="fw-ch-matrix">
+              <div className="fw-chains-cardhead">
+                <h2 id="fw-ch-matrix" className="fw-chains-cardtitle">
                   {t('chain.matrix')}
                 </h2>
-                <span className="fw-ch-muted">{t('chain.legend')}</span>
+                <span className="fw-chains-muted">{t('chain.legend')}</span>
               </div>
-              <div className="fw-ch-frame">
-                <table className="fw-ch-table">
+              <div className="fw-chains-frame">
+                <table className="fw-chains-table">
                   <caption className="nds-vh">{t('chain.caption', { name: chain.line.name })}</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="fw-ch-lot">
+                      <th scope="col" className="fw-chains-lot">
                         {t('chain.lot')}
                       </th>
                       {chain.steps.map((step, index) => (
                         <th key={step.operationId} scope="col" className={departmentToneClass(toneOf(step))} data-slowest={step.slowest || undefined}>
-                          <span className="fw-ch-head">
-                            <span className="fw-ch-no">{index + 1}</span>
-                            <span className="fw-ch-stepname">{stepName(step)}</span>
+                          <span className="fw-chains-head">
+                            <span className="fw-chains-no">{index + 1}</span>
+                            <span className="fw-chains-stepname">{stepName(step)}</span>
                           </span>
-                          <span className="fw-ch-total">
+                          <span className="fw-chains-total">
                             {step.done} / {facts.pieces}
                           </span>
                           {step.slowest ? (
-                            <span className="fw-ch-slow">
+                            <span className="fw-chains-slow">
                               <Hourglass aria-hidden /> {t('chain.slowWord', { count: step.waiting })}
                             </span>
                           ) : null}
@@ -223,13 +223,13 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                   <tbody>
                     {chain.lots.map((lot) => (
                       <tr key={lot.workOrderSizeId}>
-                        <th scope="row" className="fw-ch-lot">
-                          <span className="fw-ch-lotrow">
+                        <th scope="row" className="fw-chains-lot">
+                          <span className="fw-chains-lotrow">
                             {/* owr-s5-20 step 11b (look W-8 (2b)): every lot its model's picture (or the shirt mark) and the model's name */}
                             <OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />
                             <span>
-                              <span className="fw-ch-model">{lotNameOf(lot)}</span> <span className="fw-ch-size">{lot.size}</span>
-                              {lot.quantity !== undefined ? <span className="fw-ch-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
+                              <span className="fw-chains-model">{lotNameOf(lot)}</span> <span className="fw-chains-size">{lot.size}</span>
+                              {lot.quantity !== undefined ? <span className="fw-chains-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
                             </span>
                           </span>
                         </th>
@@ -238,14 +238,14 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                           const full = cellFull(lot, cell.done)
                           const inner = (
                             <>
-                              {full ? <Check aria-hidden className="fw-ch-tick" /> : null}
+                              {full ? <Check aria-hidden className="fw-chains-tick" /> : null}
                               <b>{cell.done}</b>
-                              {lot.quantity !== undefined ? <span className="fw-ch-of">/ {lot.quantity}</span> : null}
+                              {lot.quantity !== undefined ? <span className="fw-chains-of">/ {lot.quantity}</span> : null}
                               {cell.waiting > 0 ? <span className="nds-vh">{t('chain.waiting', { count: cell.waiting })}</span> : null}
                               <i style={{ inlineSize: `${cellShare(lot, cell.done)}%` }} aria-hidden />
                             </>
                           )
-                          const look = { className: `fw-ch-cell ${departmentToneClass(toneOf(step))}`, 'data-full': full || undefined, 'data-part': (!full && cell.done > 0) || undefined }
+                          const look = { className: `fw-chains-cell ${departmentToneClass(toneOf(step))}`, 'data-full': full || undefined, 'data-part': (!full && cell.done > 0) || undefined }
                           const on = model.sel?.workOrderSizeId === lot.workOrderSizeId && model.sel?.operationId === step.operationId
                           return (
                             <td key={step.operationId}>
@@ -289,14 +289,14 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
   const stepName = useStepName()
   const selected = selectionOf(chain, model.sel ?? null)
   const note = model.note ? (
-    <p className={`fw-ch-note fw-ch-note-${model.note.tone}`} role="status">
+    <p className={`fw-chains-note fw-chains-note-${model.note.tone}`} role="status">
       {[t(model.note.said.key, model.note.said.values), ...(model.note.why ? [t(model.note.why.key, model.note.why.values)] : [])].join(' ')}
     </p>
   ) : null
   if (!selected) {
     return (
       <>
-        <p className="fw-ch-muted fw-ch-hint">{t('sel.hint')}</p>
+        <p className="fw-chains-muted fw-chains-hint">{t('sel.hint')}</p>
         {note}
       </>
     )
@@ -312,13 +312,13 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
   const facts = [t('sel.done', { done: selected.done, quantity: selected.quantity ?? '—' }), ...(selected.waiting !== null ? [t('sel.wait', { n: selected.waiting })] : [])].join(' · ')
   return (
     <>
-      <div className={`fw-ch-sel ${tone}`} role="group" aria-labelledby="fw-ch-sel-name">
+      <div className={`fw-chains-sel ${tone}`} role="group" aria-labelledby="fw-chains-sel-name">
         <OrderPic id={selected.lot.workOrderSizeId} number={lotNameOf(selected.lot)} picture={selected.lot.picture ?? null} size="line" />
-        <div className="fw-ch-sel-text">
-          <span id="fw-ch-sel-name" className="fw-ch-sel-name">
+        <div className="fw-chains-sel-text">
+          <span id="fw-chains-sel-name" className="fw-chains-sel-name">
             {t('sel.name', { model: lotNameOf(selected.lot), size: selected.lot.size, step: stepName(selected.step) })}
           </span>
-          <span className="fw-ch-sel-facts">{facts}</span>
+          <span className="fw-chains-sel-facts">{facts}</span>
         </div>
         <Field label={t('sel.who')} htmlFor="fw-ch-who">
           <Select id="fw-ch-who" value={who ?? ''} onChange={(event) => actions.onWho(event.target.value)}>
@@ -332,7 +332,7 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
             ))}
           </Select>
         </Field>
-        <span className="fw-ch-sel-acts">
+        <span className="fw-chains-sel-acts">
           <Button heldReason={model.busy ? t('sel.busy') : bar.minusBundle ? phrase(bar.minusBundle) : null} aria-label={t('sel.takeBackLabel', { count: bar.pieces })} onClick={takeBack}>
             <RotateCcw aria-hidden /> {t('sel.takeBack', { count: bar.pieces })}
           </Button>
@@ -342,7 +342,7 @@ function SelBar({ chain, model, behalf, actions }: { readonly chain: Chain; read
           <Button heldReason={heldReason ?? (bar.plusOne ? phrase(bar.plusOne) : null)} onClick={() => actions.onCount(false)}>
             {t('sel.plus', { count: 1 })}
           </Button>
-          <Button className="fw-ch-tone" heldReason={heldReason} onClick={() => actions.onCount(false)}>
+          <Button className="fw-chains-tone" heldReason={heldReason} onClick={() => actions.onCount(false)}>
             <Plus aria-hidden /> {selected.bundle ? t('sel.bundle', { count: selected.bundle }) : t('sel.bundleWord')}
           </Button>
           <Button heldReason={heldReason} onClick={() => actions.onCount(true)}>

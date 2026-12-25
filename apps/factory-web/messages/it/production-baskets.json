@@ -5,7 +5,12 @@
     "label": "Cesti per reparto",
     "keys": "Tab passa da un cesto all'altro · Invio apre il cesto · Esc chiude la sua finestra",
     "loading": "Lettura dei cesti…",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "none": {
+      "title": "Nessun cesto in reparto",
+      "line": "Stampa un ordine: ogni capo ha un cesto con la sua scheda, e qui vedi dov’è.",
+      "orders": "Apri gli ordini"
+    }
   },
   "column": {
     "ready": "Pronto da spedire",

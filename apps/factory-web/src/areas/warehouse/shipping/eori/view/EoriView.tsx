@@ -15,6 +15,7 @@ import { countryName } from '../../../papers-needed/model'
 import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
+import '../../../shipments/shipments.css'
 
 /**
  * SCR-658 — Carriers & shipping › EORI (B-W2b-412 on B-W2b-409; LOG-095, LOG-097; design warehouse.shipping sec sp-eori):

@@ -19,6 +19,7 @@ import { changePromise } from '../../api'
 import { readTakeBacks, takeConfirmBack, takeEndBack, takePrintBack, type TakeBackAct, type TakeBacks } from '../../draft/look-api'
 import { useFlowWords } from '../flow-words'
 import { actsSaid, leavesOf, needsWindow, refusalText } from './model'
+import { endMessage } from './standing'
 import './take-back.css'
 
 const ICON: Readonly<Record<TakeBackAct['kind'], LucideIcon>> = { PROMISE: CalendarDays, PRIORITY: Flag, PRINT: Printer, CONFIRM: Check, CANCEL: Ban, CLOSE: Archive }
@@ -65,6 +66,7 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
       else if (act.kind === 'CANCEL' || act.kind === 'CLOSE') await takeEndBack(api, orderId, act.kind === 'CANCEL' ? 'cancel' : 'close', why, key)
       else if (act.kind === 'PROMISE') await changePromise(api, orderId, { version: read.version, promiseDate: act.from!, reason: words || f('tb.promiseReason') }, key)
       else await setPriority(api, orderId, { version: read.version, priorityLevel: act.from as 'NORMAL', ...(act.from === 'URGENT' ? { urgentReason: f('tb.priorityReason') } : {}) }, key)
+      if (act.kind !== 'PROMISE' && act.kind !== 'PRIORITY') endMessage(act.kind, orderId)
       onClose()
       onDone()
       toast(f(`tb.done.${act.kind}`, { number }), 'success')

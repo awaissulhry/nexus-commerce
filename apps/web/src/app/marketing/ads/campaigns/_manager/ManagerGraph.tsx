@@ -47,7 +47,7 @@ function SixInOne({ rows, metrics, all, height }: { rows: Rows; metrics: Metric[
         <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={`${metrics.map((m) => m.label).join(', ')}, each day`}>{metrics.map((m, i) => <path key={m.key} d={path(m.key)} stroke={COLORS[i]} />)}</svg>
         {at != null && <i className="cur" style={{ left: `${((at + 0.5) / n) * 100}%` }} />}
       </div>
-      <div className="ax">{rows.map((r, i) => <span key={String(r.date)} data-on={i % step === 0 || undefined}>{i % step === 0 ? r.day : ''}</span>)}</div>
+      <div className="ax">{rows.map((r, i) => <span key={String(r.date)} data-last={i === n - 1 || undefined} data-even={(i / step) % 2 === 1 || undefined}>{i % step === 0 ? r.day : ''}</span>)}</div>
       <div className="lg">
         {metrics.map((m, i) => { const v = at == null ? all(m) : (rows[at]![m.key] as number | null); return <span key={m.key} style={{ ['--c' as never]: COLORS[i] }}><i />{m.label} <b>{v == null ? '–' : m.show(v)}</b></span> })}
         <em>{at == null ? `All ${n} days` : String(rows[at]!.day)}</em>
@@ -73,7 +73,7 @@ function Marked({ marks, days, height, children }: { marks: Mark[]; days: number
   )
 }
 
-export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide }: { summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
+export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide, of, marks: hasMarks = true, few }: { /** One campaign sells on some days only: sales and orders are bars. */ few?: boolean; /** Only the changes of this one. */ of?: { campaignId?: string; entityId?: string }; /** false: nobody can say which changes belong here. */ marks?: boolean; summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
   const [state, setState] = useState<Required<Omit<Kept, 'six'>> & { six: MetricKey[] | null }>({ mode: 'two', height: 210, middle: false, marks: true, moves: false, six: null })
   useEffect(() => { const k = kept(); setState((s) => ({ ...s, ...k, six: k.six ?? s.six })) }, [])
   const set = (next: Partial<typeof state>) => setState((s) => { const all = { ...s, ...next }; try { window.localStorage.setItem(KEY, JSON.stringify(all)) } catch { /* for this visit */ } return all })
@@ -83,14 +83,16 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
   const rows = useMemo(() => graphRows(summary.days, metrics, middle), [summary, metrics, middle])
   const find = (k: string) => metrics.find((m) => m.key === k)
   const [a, b] = twoLines(metrics, lines)
-  const two = useMemo(() => rows.map((r) => ({ day: r.day, a: r[a.key] == null ? null : (r[a.key] as number) / perUnit(a.key), b: r[b.key] == null ? null : (r[b.key] as number) / perUnit(b.key) })), [rows, a.key, b.key])
+  // The numbers beside the graph have room for five figures: bigger ones stand there in thousands, and the line says so.
+  const unit = useMemo(() => Object.fromEntries([a, b].map((m) => { const per = perUnit(m.key), top = Math.max(0, ...rows.map((r) => Math.abs(Number(r[m.key] ?? 0)) / per)); return [m.key, top >= 100_000 ? per * 1000 : per] })) as Record<string, number>, [rows, a, b])
+  const two = useMemo(() => rows.map((r) => ({ day: r.day, a: r[a.key] == null ? null : (r[a.key] as number) / unit[a.key]!, b: r[b.key] == null ? null : (r[b.key] as number) / unit[b.key]! })), [rows, a.key, b.key, unit])
   const six = (state.six ?? ['spend', metrics[1]?.key, metrics[2]?.key, 'cpc', 'orders', 'clicks']).flatMap((k) => find(k ?? '') ?? []).slice(0, 6)
   const all = (m: Metric) => m.of(summary.days)
   const options = metrics.map((m) => ({ value: m.key, label: m.label }))
   const pickSix = (i: number, k: string) => set({ six: six.map((m, j) => (j === i ? k : m.key)) })
 
   const range = useMemo(() => { const f = summary.days[0]?.date, t = summary.days.at(-1)?.date; return { from: f ? new Date(`${f}T00:00:00`) : null, to: t ? new Date(`${t}T23:59:59`) : null } }, [summary])
-  const flags = useChangeAnnotations(range.from, range.to, { enabled: mode !== 'six' && (state.marks || state.moves), includeRoutine: state.moves })
+  const flags = useChangeAnnotations(range.from, range.to, { enabled: hasMarks && mode !== 'six' && (state.marks || state.moves), includeRoutine: state.moves, of })
   const marks = useMemo((): Mark[] => summary.days.flatMap((d, i) => {
     const on = flags.byDate.get(d.date)
     if (!on) return []
@@ -100,18 +102,18 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
   }), [summary, flags.byDate, rows])
 
   const pull = useRef<{ y: number; h: number } | null>(null)
-  const draw = (key: 'a' | 'b', m: Metric) => ({ key, label: m.label, format: (v: number) => m.show(v * perUnit(m.key)) })
+  const draw = (key: 'a' | 'b', m: Metric) => ({ key, label: unit[m.key]! > perUnit(m.key) ? `${m.label}, in thousands` : m.label, format: (v: number) => m.show(v * unit[m.key]!) })
   return (
     <section className="am-graph" aria-label="Graph">
       <div className="top">
         {mode === 'two' && <><Listbox size="sm" width={176} ariaLabel="Left line" value={a.key} onChange={(v) => onLines([v, b.key])} options={options} /><span className="am-sub">with</span><Listbox size="sm" width={176} ariaLabel="Right line" value={b.key} onChange={(v) => onLines([a.key, v])} options={options} /></>}
         <span className="am-grow" />
         <Checkbox checked={middle} onChange={(e) => set({ middle: e.target.checked })} label="Middle of 7 days" />
-        {mode !== 'six' && <><Checkbox checked={state.marks} onChange={(e) => set({ marks: e.target.checked, ...(e.target.checked ? {} : { moves: false }) })} label="Changes" /><Checkbox checked={state.moves} onChange={(e) => set({ moves: e.target.checked, ...(e.target.checked ? { marks: true } : {}) })} label="Also bid moves" /></>}
+        {mode !== 'six' && hasMarks && <><Checkbox checked={state.marks} onChange={(e) => set({ marks: e.target.checked, ...(e.target.checked ? {} : { moves: false }) })} label="Changes" /><Checkbox checked={state.moves} onChange={(e) => set({ moves: e.target.checked, ...(e.target.checked ? { marks: true } : {}) })} label="Also bid moves" /></>}
         <SegmentedControl size="sm" ariaLabel="Graph" value={mode} onChange={(v) => set({ mode: v as Mode })} options={MODES} />
         <ToolbarButton icon={<X size={15} />} label="Hide the graph" onClick={onHide} />
       </div>
-      {mode === 'two' && <Marked marks={marks} days={rows.length} height={height}><PerformanceGraph data={two as never} xKey="day" height={height} left={{ ...draw('a', a), color: COLORS[0]!, axis: 'left' }} right={{ ...draw('b', b), color: COLORS[1]!, axis: 'right' }} /></Marked>}
+      {mode === 'two' && <Marked marks={marks} days={rows.length} height={height}><PerformanceGraph data={two as never} xKey="day" height={height} left={{ ...draw('a', a), color: COLORS[0]!, axis: 'left' }} right={{ ...draw('b', b), color: COLORS[1]!, axis: 'right', ...(few && /^(sales|orders)/.test(b.key) ? { shape: 'bar' as const } : {}) }} /></Marked>}
       {mode === 'one' && <>
         <div className="am-row am-tight">{six.map((m, i) => <Listbox key={i} size="xs" width={150} ariaLabel={`Line ${i + 1}`} value={m.key} onChange={(v) => pickSix(i, v)} options={options} />)}</div>
         <Marked marks={marks} days={rows.length} height={height}><SixInOne rows={rows} metrics={six} all={all} height={height} /></Marked>

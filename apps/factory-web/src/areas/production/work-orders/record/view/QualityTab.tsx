@@ -56,7 +56,7 @@ export function QualityTab({ workOrder, model, actions }: { workOrder: WorkOrder
     <div className="fw-pr-stack">
     {scrap}
     <div className="fw-pr-cards">
-      <Card padded className="fw-pr-card">
+      <Card padded className="fw-pr-card fw-pr-full-row fw-pr-words-table">
         <h2 className="fw-pr-h2">{t('quality.inspections')}</h2>
         {final.inspections.length === 0 ? (
           <p className="fw-pr-hint">{t('quality.none')}</p>

@@ -20,6 +20,8 @@ import { manifest } from './manifest'
 import { activateVersion, compareVersions, deleteVersion, editVersion, getVersion, nextVersion, setPrices } from './versions'
 // B-W2b-380 (XF6:01): the price list PDF kept for mail.
 import { keepPriceListPdfContract, priceListPdfsContract, sendPriceListPdfContract } from './contract'
+import { firstPriceBackContract, firstPriceContract, setFirstPriceContract } from './contract'
+import { readFirstPrice, setFirstPrice, takeBackFirstPrice } from './first-price'
 import { getPriceListPdfs, keepPriceListPdf, sendPriceListPdf } from './pdf-store'
 
 /**
@@ -68,4 +70,10 @@ export default defineRoutes('sales.pricelists', manifest, async (app) => {
   app.post('/sales/price-lists/:listId/versions/:versionId/pdf/send', { schema: sendPriceListPdfContract }, async (request, reply) =>
     reply.code(201).send(await sendPriceListPdf(request, request.params.listId, request.params.versionId, request.body, idempotencyKeyFrom(request))),
   )
+
+  app.get('/sales/first-price', { schema: firstPriceContract }, async (request) => readFirstPrice(request, request.query))
+
+  app.post('/sales/first-price', { schema: setFirstPriceContract }, async (request, reply) => reply.code(201).send(await setFirstPrice(request, request.body, idempotencyKeyFrom(request))))
+
+  app.post('/sales/first-price/:entryId/take-back', { schema: firstPriceBackContract }, async (request) => takeBackFirstPrice(request, request.params.entryId, idempotencyKeyFrom(request)))
 })

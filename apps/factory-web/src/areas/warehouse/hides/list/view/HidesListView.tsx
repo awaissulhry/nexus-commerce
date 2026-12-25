@@ -94,18 +94,18 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
     const unit = (uom: HideRow['areaUom']) => t(`stock:uom.${uom}`)
     const TagCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-wl-code" href={href(data)}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-wl-code" href={href(data)}>
             {data.code}
           </Link>
-          <span className="fw-st-sub">{data.supplierCode ? t('hd.tannery', { number: data.supplierCode }) : '—'}</span>
+          <span className="fw-stock-sub">{data.supplierCode ? t('hd.tannery', { number: data.supplierCode }) : '—'}</span>
         </span>
       ) : null
     const ArticleCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
-          <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
+          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
         </span>
       ) : null
     const LotCell = ({ data }: ICellRendererParams<HideRow>) => {
@@ -114,15 +114,15 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       const why = hold ? t('hd.daily.onHold', { reason: holdReasonWords(hold, model.holdReasons, locale) }) : null
       return (
         // Two lines, as every row: the lot and its pills, then a hold's reason in words (B-W2a-64: held, never free).
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span className="fw-wl-line">
-            <Link className="fw-st-link fw-wl-code" href={`${model.prefix}/warehouse/lots/${encodeURIComponent(data.lot.id)}`}>
+            <Link className="fw-stock-link fw-wl-code" href={`${model.prefix}/warehouse/lots/${encodeURIComponent(data.lot.id)}`}>
               {data.lot.code}
             </Link>
             <QualityPill status={data.lot.qualityStatus} />
           </span>
           {why && (
-            <span className="fw-st-sub fw-wl-held" title={why}>
+            <span className="fw-stock-sub fw-wl-held" title={why}>
               {why}
             </span>
           )}
@@ -131,22 +131,22 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
     }
     const ReservedCell = ({ data }: ICellRendererParams<HideRow>) => {
       if (!data) return null
-      if (!data.reservedFor) return <span className="fw-st-sub">—</span>
+      if (!data.reservedFor) return <span className="fw-stock-sub">—</span>
       const target = demandRecord(data.reservedFor.demand)
       return (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-wl-code" href={`${model.prefix}${recordAddress(target, OFFICE_PAGES)}`}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-wl-code" href={`${model.prefix}${recordAddress(target, OFFICE_PAGES)}`}>
             {demandLabel(data.reservedFor.demand)}
           </Link>
-          <span className="fw-st-sub">{data.reservedFor.stale ? t('hd.daily.stale') : t(data.reservedFor.demand.type === 'WorkOrder' ? 'hd.daily.forWorkOrder' : 'hd.daily.forOrderLine')}</span>
+          <span className="fw-stock-sub">{data.reservedFor.stale ? t('hd.daily.stale') : t(data.reservedFor.demand.type === 'WorkOrder' ? 'hd.daily.forWorkOrder' : 'hd.daily.forOrderLine')}</span>
         </span>
       )
     }
     const BatchCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{data.lot.dyeBatch ?? '—'}</span>
-          <span className="fw-st-sub">{data.shade ?? data.lot.shade ? t('hd.shade', { shade: data.shade ?? data.lot.shade ?? '' }) : ''}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{data.lot.dyeBatch ?? '—'}</span>
+          <span className="fw-stock-sub">{data.shade ?? data.lot.shade ? t('hd.shade', { shade: data.shade ?? data.lot.shade ?? '' }) : ''}</span>
         </span>
       ) : null
     const AreaCell = ({ data }: ICellRendererParams<HideRow>) => {
@@ -155,37 +155,37 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       const other = otherAreaUnit(data.areaUom)
       const converted = other ? convertArea(value, data.areaUom, other) : null
       return (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{`${quantity(data.area, locale)} ${unit(data.areaUom)}`}</span>
-          <span className="fw-st-sub">{converted !== null && other ? `${quantity(converted, locale)} ${unit(other)}` : ''}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{`${quantity(data.area, locale)} ${unit(data.areaUom)}`}</span>
+          <span className="fw-stock-sub">{converted !== null && other ? `${quantity(converted, locale)} ${unit(other)}` : ''}</span>
         </span>
       )
     }
     const LeftCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num strong">{`${quantity(data.left, locale)} ${unit(data.item.baseUom)}`}</span>
-          <span className="fw-st-sub">{data.onHand === '0.0000' && data.left !== '0.0000' ? t('hd.atCutting') : ''}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num strong">{`${quantity(data.left, locale)} ${unit(data.item.baseUom)}`}</span>
+          <span className="fw-stock-sub">{data.onHand === '0.0000' && data.left !== '0.0000' ? t('hd.atCutting') : ''}</span>
         </span>
       ) : null
     const PhotoCell = ({ data }: ICellRendererParams<HideRow>) => {
       if (!data || !model.photos) return null
       const photos = model.photos.byHide[data.id] ?? []
       const latest = latestPhoto(photos)
-      if (!latest) return <span className="fw-st-sub">{model.photos.loading ? '…' : '—'}</span>
+      if (!latest) return <span className="fw-stock-sub">{model.photos.loading ? '…' : '—'}</span>
       return <Thumbnail src={latest.src} photoCount={photos.length} alt={h('photo.alt', { code: data.code })} title={h('photo.open', { code: data.code, count: photos.length })} onClick={() => actions?.onPhoto?.(data.id, data.code)} />
     }
     const StateCell = ({ data }: ICellRendererParams<HideRow>) => (data ? <HideStatePill state={data.state} /> : null)
     const PlaceCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? data.location ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{data.location.code}</span>
-          <span className="fw-st-sub">{data.location.name}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{data.location.code}</span>
+          <span className="fw-stock-sub">{data.location.name}</span>
         </span>
       ) : (
-        <span className="fw-st-sub">{data.state === 'CONSUMED' || data.state === 'SCRAPPED' ? '—' : t('hd.noPlace')}</span>
+        <span className="fw-stock-sub">{data.state === 'CONSUMED' || data.state === 'SCRAPPED' ? '—' : t('hd.noPlace')}</span>
       ) : null
-    const DefectsCell = ({ data }: ICellRendererParams<HideRow>) => (data ? <span className="fw-st-ellipsis" title={data.defects ?? undefined}>{data.defects ?? '—'}</span> : null)
+    const DefectsCell = ({ data }: ICellRendererParams<HideRow>) => (data ? <span className="fw-stock-ellipsis" title={data.defects ?? undefined}>{data.defects ?? '—'}</span> : null)
     return [
       { colId: 'tag', headerName: t('hd.col.tag'), minWidth: 150, flex: 1, cellRenderer: TagCell },
       ...(model.photos ? [{ colId: 'photo', headerName: h('photo.col'), minWidth: 76, maxWidth: 90, sortable: false, cellRenderer: PhotoCell } satisfies ColDef<HideRow>] : []),
@@ -219,7 +219,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
 
   if (!model.can.stockView) {
     return (
-      <div className="fw-st">
+      <div className="fw-stock">
         <NoAccess permission="inventory.stock.view" />
       </div>
     )
@@ -308,8 +308,8 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
   const printing = model.print ? (model.rows.items ?? []).filter((row) => model.print!.hideIds.includes(row.id)) : []
 
   return (
-    <div className="fw-st">
-      <div className="fw-st-head">
+    <div className="fw-stock">
+      <div className="fw-stock-head">
         <span className="fw-wl-status" role="status">
           <b>{stateWords(model.matching, t, locale)}</b>
           {/* owr-s5-gh-visual-2 (V12-P04): at 390 the line broke before a dot ("· Updated 04:42"); the dot now stays at the end of
@@ -319,7 +319,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
           {'\u00a0· '}
           {t(`stock:live.${model.live}`)}
         </span>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           <Button size="sm" variant="primary" onClick={() => actions?.onFind?.()}>
             <PackageSearch size={14} aria-hidden /> {h('find.open')}
           </Button>
@@ -367,7 +367,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       <ListFilterBar filter={filter} />
       {model.view === 'remnants' && model.remnants ? (
         <>
-          <div className="fw-st-head">{tools}</div>
+          <div className="fw-stock-head">{tools}</div>
           <RemnantsList model={model.remnants} actions={actions?.remnants} filter={filter} />
         </>
       ) : (
@@ -389,7 +389,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
           onChange: setSelected,
           actions: (
             <>
-              <span className="fw-st-sub">{t('hd.list.selectedLeft', { area: pickedLeft })}</span>
+              <span className="fw-stock-sub">{t('hd.list.selectedLeft', { area: pickedLeft })}</span>
               <Button size="sm" variant="primary" aria-label={t('hd.bulk.print', { count: picked.length })} heldReason={printHeld} onClick={() => actions?.print?.onOpen?.(picked.map((row) => row.id))}>
                 <Printer size={13} aria-hidden /> <SelectionLabel>{t('hd.bulk.print', { count: picked.length })}</SelectionLabel>
               </Button>

@@ -165,6 +165,13 @@ describe('owr-b-35 — the design\'s Changes table: nouns, "26/11 07:30", no ord
     expect(css).toContain('.fw-clog-face .fw-rt-av.is-sm {\n  width: 22px;\n  height: 22px;') // above the Avatar's own 20 px (parts.css .fw-rt-av.is-sm)
   })
 
+  it('what a print went past stands in Why beside a reason, in the reader\'s language', () => {
+    const past = one({ action: 'PRINT_STARTED', reason: 'The leather comes today.', said: { en: 'No page prints for line 2 · Gloves.', it: 'Nessuna pagina si stampa per riga 2 · Gloves.' } })
+    expect(draw(model([past]))).toContain('<span class="fw-clog-reason">The leather comes today. No page prints for line 2 · Gloves.</span>')
+    expect(changeLogWordsFor('it').locale).toBe('it')
+    expect(draw(model([one({ action: 'PRINT_STARTED' })]))).not.toContain('fw-clog-reason')
+  })
+
   it('the order\'s own number is never a row\'s part; a line, a basket, a shipment is', () => {
     expect(partLabelOf({ kind: 'ORDER', label: 'SO-0099' })).toBeNull()
     expect(partLabelOf({ kind: 'LINE', label: 'Race suit · 50' })).toBe('Race suit · 50')

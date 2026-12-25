@@ -641,6 +641,11 @@ model StockMove {
   postingDate    DateTime?       @db.Date
   /// The move this one reverses: the same move with its locations swapped. At most one reversal per move.
   reversalOfId   String?         @db.Uuid
+  /// Which garment it is, when somebody said it: the garment's own number (one piece), and the move that brought the piece
+  /// onto its hold place (a garment without a number, or several, is known by that). The ledger counts pieces of a kind; Quality
+  /// says of one of them that it is good. null: nobody said it.
+  garmentSerial  String?
+  ofMoveId       String?         @db.Uuid
   /// Unique in the tenant: the command's idempotency key, so a retried scan or request posts once.
   idempotencyKey String
   /// When it happened: the device's time for a floor scan (createdAt is the server's).
@@ -662,6 +667,9 @@ model StockMove {
   receiptLine  GoodsReceiptLine? @relation(fields: [tenantId, siteId, receiptLineId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   reversalOf   StockMove?        @relation("StockMoveReversal", fields: [tenantId, siteId, reversalOfId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   reversals    StockMove[]       @relation("StockMoveReversal")
+  garment      GarmentSerial?    @relation("StockMoveGarment", fields: [tenantId, garmentSerial], references: [tenantId, serial], onDelete: Restrict, onUpdate: Restrict)
+  ofMove       StockMove?        @relation("StockMoveOf", fields: [tenantId, siteId, ofMoveId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  movesOf      StockMove[]       @relation("StockMoveOf")
   // W2a stockcount.prisma: the count line whose difference it posts (a COUNT move).
   stockCountLines StockCountLine[]
   // W2a ncr.prisma: the NCR decision it carried out (a scrap, a move to quarantine).
@@ -697,6 +705,7 @@ model StockMove {
   @@index([tenantId, returnLineId])
   @@index([tenantId, shipmentLineId])
   // W2b-5: the moves of a transfer line.
+  @@index([tenantId, garmentSerial])
   @@index([tenantId, transferLineId])
 }
 

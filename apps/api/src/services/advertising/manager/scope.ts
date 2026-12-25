@@ -73,12 +73,14 @@ async function withRowDays(channel: string, entity: string, places: PlaceRow[], 
   const open = places.flatMap((p) => daysOf(from, to).filter((d) => !read.get(p.id)?.has(d)).flatMap((day) => rawMarkets(channel, p.market).map((raw) => ({ id: p.id, day, raw }))))
   if (!open.length) return read
   const has = channel === 'EBAY'
-    ? 'SELECT 1 FROM "EbayAdsDailyPerformance" r WHERE r."entityType" = \'CAMPAIGN\' AND r.date = x.day::date AND r.marketplace = x.raw'
+    ? 'SELECT 1 FROM "EbayAdsDailyPerformance" r WHERE r."entityType" = \'CAMPAIGN\' AND r.date = x.day AND r.marketplace = x.raw'
     : entity === 'SEARCH_TERM'
-      ? 'SELECT 1 FROM "AmazonAdsSearchTerm" r WHERE r.date = x.day::date AND r.marketplace = x.raw'
-      : `SELECT 1 FROM "AmazonAdsDailyPerformance" r WHERE r."entityType" = '${entity}' AND r.date = x.day::date AND r.marketplace = x.raw`
+      ? 'SELECT 1 FROM "AmazonAdsSearchTerm" r WHERE r.date = x.day AND r.marketplace = x.raw'
+      : `SELECT 1 FROM "AmazonAdsDailyPerformance" r WHERE r."entityType" = '${entity}' AND r.date = x.day AND r.marketplace = x.raw`
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string; day: string }>>(
-    `SELECT DISTINCT x.id, x.day FROM unnest($1::text[], $2::text[], $3::text[]) AS x(id, day, raw) WHERE EXISTS (${has})`,
+    // One look into the index for each day and market, whatever the planner thinks of it: LIMIT 1 keeps it from reading the whole
+    // report. The day is a date before it is compared: under row-level security a cast there would keep the index from being used.
+    `SELECT DISTINCT x.id, x.day::text AS day FROM unnest($1::text[], $2::text[]::date[], $3::text[]) AS x(id, day, raw) CROSS JOIN LATERAL (${has} LIMIT 1) h`,
     open.map((o) => o.id), open.map((o) => o.day), open.map((o) => o.raw))
   const out = new Map(places.map((p) => [p.id, new Set(read.get(p.id) ?? [])]))
   for (const r of rows) out.get(r.id)?.add(r.day)

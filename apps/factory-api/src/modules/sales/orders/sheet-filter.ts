@@ -1,6 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 import { FLOOR_PROBLEM_CODES } from '@nexus/factory-domain/production/baskets/signals'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -20,7 +19,7 @@ import { ordersUserIsOn } from './on-the-order'
 import { depositOpenFor } from './money-waits' // FR-11: the ONE definition of an open deposit (the orders list's, Today's flow and panel)
 import { officeSeenReader, rowNewsFor } from './seen'
 import { officeWaitsReader, orderWaitsOf } from './waits'
-import { onItsDay, type GroupToday } from '../../../core/today'
+import { onItsDay, type GroupToday, onItsClock } from '../../../core/today'
 
 /**
  * N33 — the filter bar of Sales › Orders (`f` of GET /sales/orders/sheet), over the two records of the ONE list. It only narrows: every
@@ -118,7 +117,7 @@ export async function sheetFilter(client: FactoryClient, caller: CommandCaller, 
         kind: ({ values }) => ({ lines: { some: { removedAt: null, kind: { in: kindsOf(['CATALOGUE', 'DESCRIBED', 'MADE_TO_MEASURE'], values) } } } }),
         wanted: (ask) => onItsDay(today, (day) => dayWhere<RequestWhere>(ask, { today: day, column: (requestedDate) => ({ requestedDate }) })),
         // The day a Sent order was sent; a draft has none.
-        ordered: (ask) => onItsDay(today, (day) => dayWhere<RequestWhere>(ask, { today: day, column: (sentAt) => (sentAt ? { sentAt } : NO_REQUEST), zone: BUSINESS_TIME_ZONE })),
+        ordered: (ask) => onItsClock(today, (day, zone) => dayWhere<RequestWhere>(ask, { today: day, column: (sentAt) => (sentAt ? { sentAt } : NO_REQUEST), zone })),
         problem: () => NO_REQUEST,
         deposit: () => NO_REQUEST, // a Draft or Sent order asks no deposit yet
         stage: () => NO_REQUEST, // nor is it confirmed, made or shipped

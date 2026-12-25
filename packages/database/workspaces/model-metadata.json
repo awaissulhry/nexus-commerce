@@ -6601,6 +6601,10 @@
       "fields": []
     },
     {
+      "name": "AdPress",
+      "fields": []
+    },
+    {
       "name": "AdBlueprintApplication",
       "fields": []
     },

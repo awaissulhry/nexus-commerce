@@ -98,10 +98,10 @@ export function RecordState({ backHref, loaded, onRetry }: { backHref: string; l
   if (loaded.status === 'loading') {
     return (
       <Card padded aria-busy="true">
-        <p className="fw-pl-hint" role="status">
+        <p className="fw-plist-hint" role="status">
           <Spinner size={14} /> {t('record.loading')}
         </p>
-        <div className="fw-pl-stack tight">
+        <div className="fw-plist-stack tight">
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} height={22} />
           ))}
@@ -154,7 +154,7 @@ export function PartState({ problem, loading, label, onRetry }: { problem: strin
   if (!loading) return null
   return (
     <Card padded aria-busy="true">
-      <p className="fw-pl-hint" role="status">
+      <p className="fw-plist-hint" role="status">
         <Spinner size={14} /> {t('record.partLoading', { part: label })}
       </p>
     </Card>
@@ -167,7 +167,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
   const lists = useT('lists')
   return (
     <Modal open onClose={onClose} title={t('keys.title')} size="sm">
-      <ul className="fw-pl-list">
+      <ul className="fw-plist-list">
         {listKeys(own, withSelection).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
             <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
@@ -182,7 +182,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
 export function Freshness({ asOf, live, time }: { asOf: string | null; live: 'connecting' | 'live' | 'offline'; time: (iso: string) => string }) {
   const t = useWords()
   return (
-    <span className="fw-pl-hint" role="status">
+    <span className="fw-plist-hint" role="status">
       {asOf ? t('live.updated', { time: time(asOf) }) : t('live.notYet')} · {t(`live.${live}`)}
     </span>
   )

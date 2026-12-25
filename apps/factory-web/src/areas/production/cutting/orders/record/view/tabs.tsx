@@ -50,7 +50,7 @@ function PartState({ label, part, onRetry }: { label: string; part: Part<unknown
   }
   return (
     <Card padded aria-busy="true">
-      <p className="fw-ct-hint" role="status">
+      <p className="fw-cutting-hint" role="status">
         <Spinner size={14} /> {t('part.loading', { part: label })}
       </p>
     </Card>
@@ -79,36 +79,36 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
   const columns = useMemo<ColDef<LayView>[]>(() => {
     const LayCell = ({ data }: ICellRendererParams<LayView>) =>
       data ? (
-        <span className="fw-ct-cell fw-ct-grow">
-          <span className="fw-ct-inline">
+        <span className="fw-cutting-cell fw-cutting-grow">
+          <span className="fw-cutting-inline">
             <span>{t('lays.layOf', { seq: data.seq, of: lays.length })}</span>
             <Pill tone={LAY_TONE[data.status]}>{t(`layStatus.${data.status}`)}</Pill>
           </span>
-          <span className="fw-ct-sub">{data.ticket ? t('lays.ticket', { number: data.ticket.number, status: t(`ticketStatus.${data.ticket.status}`) }) : t('lays.noTicket')}</span>
+          <span className="fw-cutting-sub">{data.ticket ? t('lays.ticket', { number: data.ticket.number, status: t(`ticketStatus.${data.ticket.status}`) }) : t('lays.noTicket')}</span>
         </span>
       ) : null
     const MarkerCell = ({ data }: ICellRendererParams<LayView>) =>
       data ? (
-        <span className="fw-ct-cell">
-          <span className="fw-ct-ellipsis">{marker?.name ?? '—'}</span>
-          <span className="fw-ct-sub">{marker?.widthCm ? t('lays.width', { width: decimalText(marker.widthCm, locale) }) : t('lays.widthUnknown')}</span>
+        <span className="fw-cutting-cell">
+          <span className="fw-cutting-ellipsis">{marker?.name ?? '—'}</span>
+          <span className="fw-cutting-sub">{marker?.widthCm ? t('lays.width', { width: decimalText(marker.widthCm, locale) }) : t('lays.widthUnknown')}</span>
         </span>
       ) : null
     const PliesCell = ({ data }: ICellRendererParams<LayView>) =>
       data ? (
-        <span className="fw-ct-cell">
-          <span className="fw-ct-num">{t('lays.plies', { count: data.plies })}</span>
-          <span className="fw-ct-sub">{data.counted !== null ? t('lays.counted', { count: data.counted }) : t('lays.allocated', { allocated: data.allocated, plies: data.plies })}</span>
+        <span className="fw-cutting-cell">
+          <span className="fw-cutting-num">{t('lays.plies', { count: data.plies })}</span>
+          <span className="fw-cutting-sub">{data.counted !== null ? t('lays.counted', { count: data.counted }) : t('lays.allocated', { allocated: data.allocated, plies: data.plies })}</span>
         </span>
       ) : null
     const RollsCell = ({ data }: ICellRendererParams<LayView>) =>
       data ? (
         data.rolls.length === 0 ? (
-          <span className="fw-ct-hint">{t('lays.noRolls')}</span>
+          <span className="fw-cutting-hint">{t('lays.noRolls')}</span>
         ) : (
-          <span className="fw-ct-cell" title={layRollsText(data)}>
-            <span className="fw-ct-ellipsis">{layRollsText(data)}</span>
-            <span className="fw-ct-sub">{t('lays.groups', { shade: layShade(data) ?? '—', shrinkage: data.shrinkageGroup ?? '—' })}</span>
+          <span className="fw-cutting-cell" title={layRollsText(data)}>
+            <span className="fw-cutting-ellipsis">{layRollsText(data)}</span>
+            <span className="fw-cutting-sub">{t('lays.groups', { shade: layShade(data) ?? '—', shrinkage: data.shrinkageGroup ?? '—' })}</span>
           </span>
         )
       ) : null
@@ -143,32 +143,32 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
   if (order.kind === 'LEATHER') {
     const workOrders = [...new Map(record.lines.map((line) => [line.workOrder.id, line.workOrder])).values()]
     return (
-      <Card padded className="fw-ct-card">
-        <h2 className="fw-ct-h2">{t('hides.title')}</h2>
-        <p className="fw-ct-hint">{t('hides.body')}</p>
-        <ul className="fw-ct-list">
+      <Card padded className="fw-cutting-card">
+        <h2 className="fw-cutting-h2">{t('hides.title')}</h2>
+        <p className="fw-cutting-hint">{t('hides.body')}</p>
+        <ul className="fw-cutting-list">
           {workOrders.map((workOrder) => (
             <li key={workOrder.id}>
               {model.can.workOrders ? (
-                <Link className="fw-ct-link" href={`${model.prefix}/production/cutting/${workOrder.id}`}>
+                <Link className="fw-cutting-link" href={`${model.prefix}/production/cutting/${workOrder.id}`}>
                   {t('hides.ofWorkOrder', { number: workOrder.number })}
                 </Link>
               ) : (
                 <span>{t('hides.ofWorkOrder', { number: workOrder.number })}</span>
               )}
-              <span className="fw-ct-hint">{t('hides.garments', { count: record.lines.filter((line) => line.workOrder.id === workOrder.id).reduce((sum, line) => sum + line.quantity, 0) })}</span>
+              <span className="fw-cutting-hint">{t('hides.garments', { count: record.lines.filter((line) => line.workOrder.id === workOrder.id).reduce((sum, line) => sum + line.quantity, 0) })}</span>
             </li>
           ))}
         </ul>
-        {!model.can.workOrders && <p className="fw-ct-hint">{t('noAccess.body', { right: rightRef('workorders.view') })}</p>}
+        {!model.can.workOrders && <p className="fw-cutting-hint">{t('noAccess.body', { right: rightRef('workorders.view') })}</p>}
       </Card>
     )
   }
 
   return (
     <>
-      <Card padded className="fw-ct-card">
-        <h2 className="fw-ct-h2">{t('marker.title')}</h2>
+      <Card padded className="fw-cutting-card">
+        <h2 className="fw-cutting-h2">{t('marker.title')}</h2>
         {marker ? (
           <KeyValue
             columns={3}
@@ -182,13 +182,13 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
             ]}
           />
         ) : (
-          <p className="fw-ct-hint">{t('marker.none')}</p>
+          <p className="fw-cutting-hint">{t('marker.none')}</p>
         )}
-        <p className="fw-ct-hint">{t('marker.cad')}</p>
+        <p className="fw-cutting-hint">{t('marker.cad')}</p>
       </Card>
-      <section className="fw-ct-card" aria-label={t('lays.title')}>
-        <div className="fw-ct-card-head">
-          <h2 className="fw-ct-h2">{t('lays.title')}</h2>
+      <section className="fw-cutting-card" aria-label={t('lays.title')}>
+        <div className="fw-cutting-card-head">
+          <h2 className="fw-cutting-h2">{t('lays.title')}</h2>
           <Button size="sm" asChild>
             <a href={sheetHref(model.prefix, order.id)} target="_blank" rel="noopener noreferrer">
               <FileText size={13} aria-hidden /> {t('record.sheet')}
@@ -205,16 +205,16 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
           onOpen={(lay) => actions?.onDialog?.({ kind: 'rolls', layId: lay.id })}
           state={lays.length === 0 ? <EmptyState title={t('lays.empty.title')} description={t('lays.empty.body')} /> : undefined}
         />
-        <p className="fw-ct-hint">{t('lays.hint')}</p>
-        {cancelled > 0 && <p className="fw-ct-hint">{t('lays.cancelled', { count: cancelled })}</p>}
+        <p className="fw-cutting-hint">{t('lays.hint')}</p>
+        {cancelled > 0 && <p className="fw-cutting-hint">{t('lays.cancelled', { count: cancelled })}</p>}
         {lays.some((lay) => lay.status === 'PLANNED') && (order.status === 'RELEASED' || order.status === 'IN_PROGRESS') && (
-          <p className="fw-ct-hint">
+          <p className="fw-cutting-hint">
             <Layers size={12} aria-hidden /> {t('lays.allocateHint')}
           </p>
         )}
       </section>
-      <section className="fw-ct-card" aria-label={t('lines.title')}>
-        <h2 className="fw-ct-h2">{t('lines.title')}</h2>
+      <section className="fw-cutting-card" aria-label={t('lines.title')}>
+        <h2 className="fw-cutting-h2">{t('lines.title')}</h2>
         <SummaryTable
           label={t('lines.title')}
           stackOnPhone
@@ -231,7 +231,7 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
             ],
           }))}
         />
-        <p className="fw-ct-hint">{t('lines.hint', { when: order.releasedAt ? formatDateTime(order.releasedAt, place) : t('lines.notReleased') })}</p>
+        <p className="fw-cutting-hint">{t('lines.hint', { when: order.releasedAt ? formatDateTime(order.releasedAt, place) : t('lines.notReleased') })}</p>
       </section>
     </>
   )
@@ -246,10 +246,10 @@ export function PiecesTab({ record, model, actions }: { record: CutOrderRecord; 
   if (!recon) return <PartState label={t('tab.pieces')} part={model.recon} onRetry={() => actions?.onRetryPart?.('recon')} />
   return (
     <>
-      <Card padded className="fw-ct-card">
-        <div className="fw-ct-card-head">
-          <h2 className="fw-ct-h2">{t('pieces.bySize')}</h2>
-          <span className="fw-ct-hint">{t('pieces.sum', { ordered: recon.garments.ordered, cut: recon.garments.cut, difference: signed(recon.garments.cut - recon.garments.ordered) })}</span>
+      <Card padded className="fw-cutting-card">
+        <div className="fw-cutting-card-head">
+          <h2 className="fw-cutting-h2">{t('pieces.bySize')}</h2>
+          <span className="fw-cutting-hint">{t('pieces.sum', { ordered: recon.garments.ordered, cut: recon.garments.cut, difference: signed(recon.garments.cut - recon.garments.ordered) })}</span>
         </div>
         <SummaryTable
           label={t('pieces.bySize')}
@@ -259,8 +259,8 @@ export function PiecesTab({ record, model, actions }: { record: CutOrderRecord; 
           rows={recon.sizes.map((size) => ({ id: size.size, cells: [size.size, String(size.ordered), String(size.cut), String(size.recut), signed(size.difference)] }))}
         />
       </Card>
-      <Card padded className="fw-ct-card">
-        <h2 className="fw-ct-h2">{t('pieces.byLine')}</h2>
+      <Card padded className="fw-cutting-card">
+        <h2 className="fw-cutting-h2">{t('pieces.byLine')}</h2>
         <SummaryTable
           label={t('pieces.byLine')}
           stackOnPhone
@@ -279,7 +279,7 @@ export function PiecesTab({ record, model, actions }: { record: CutOrderRecord; 
             ],
           }))}
         />
-        <p className="fw-ct-hint">{record.cutOrder.kind === 'FABRIC' ? t('pieces.hintFabric') : t('pieces.hintLeather')}</p>
+        <p className="fw-cutting-hint">{record.cutOrder.kind === 'FABRIC' ? t('pieces.hintFabric') : t('pieces.hintLeather')}</p>
       </Card>
     </>
   )
@@ -300,12 +300,12 @@ export function YieldTab({ record, model, actions }: { record: CutOrderRecord; m
   if (order.kind === 'LEATHER') {
     const workOrders = [...new Map(record.lines.map((line) => [line.workOrder.id, line.workOrder])).values()]
     return (
-      <Card padded className="fw-ct-card">
-        <h2 className="fw-ct-h2">{t('yield.title')}</h2>
-        <p className="fw-ct-hint">{t('yield.leather')}</p>
-        <ul className="fw-ct-list">
+      <Card padded className="fw-cutting-card">
+        <h2 className="fw-cutting-h2">{t('yield.title')}</h2>
+        <p className="fw-cutting-hint">{t('yield.leather')}</p>
+        <ul className="fw-cutting-list">
           {workOrders.map((workOrder) => (
-            <li key={workOrder.id}>{model.can.workOrders ? <Link className="fw-ct-link" href={`${model.prefix}/production/cutting/${workOrder.id}?tab=yield`}>{t('yield.ofWorkOrder', { number: workOrder.number })}</Link> : <span>{t('yield.ofWorkOrder', { number: workOrder.number })}</span>}</li>
+            <li key={workOrder.id}>{model.can.workOrders ? <Link className="fw-cutting-link" href={`${model.prefix}/production/cutting/${workOrder.id}?tab=yield`}>{t('yield.ofWorkOrder', { number: workOrder.number })}</Link> : <span>{t('yield.ofWorkOrder', { number: workOrder.number })}</span>}</li>
           ))}
         </ul>
       </Card>
@@ -316,8 +316,8 @@ export function YieldTab({ record, model, actions }: { record: CutOrderRecord; m
   const material = recon.material
   if (!material || material.lays.length === 0) {
     return (
-      <Card padded className="fw-ct-card">
-        <h2 className="fw-ct-h2">{t('yield.title')}</h2>
+      <Card padded className="fw-cutting-card">
+        <h2 className="fw-cutting-h2">{t('yield.title')}</h2>
         <EmptyState title={t('yield.none.title')} description={t('yield.none.body')} />
       </Card>
     )
@@ -327,9 +327,9 @@ export function YieldTab({ record, model, actions }: { record: CutOrderRecord; m
   const unconfirmed = material.lays.filter((lay) => !lay.confirmed).map((lay) => lay.seq)
   return (
     <>
-      <Card padded className="fw-ct-card">
-        <div className="fw-ct-card-head">
-          <h2 className="fw-ct-h2">{t('yield.balance')}</h2>
+      <Card padded className="fw-cutting-card">
+        <div className="fw-cutting-card-head">
+          <h2 className="fw-cutting-h2">{t('yield.balance')}</h2>
           {against && <Tag tone={Number(sum.used) > Number(sum.estimated) ? 'warning' : 'success'}>{say(against)}</Tag>}
         </div>
         <KeyValue
@@ -344,10 +344,10 @@ export function YieldTab({ record, model, actions }: { record: CutOrderRecord; m
           ]}
         />
         {unconfirmed.length > 0 && <Banner tone="info" title={t('material.unconfirmed', { lays: unconfirmed.join(', '), count: unconfirmed.length })} />}
-        <p className="fw-ct-hint">{t('material.hint')}</p>
+        <p className="fw-cutting-hint">{t('material.hint')}</p>
       </Card>
-      <Card padded className="fw-ct-card">
-        <h2 className="fw-ct-h2">{t('yield.perLay')}</h2>
+      <Card padded className="fw-cutting-card">
+        <h2 className="fw-cutting-h2">{t('yield.perLay')}</h2>
         <SummaryTable
           label={t('yield.perLay')}
           stackOnPhone
@@ -361,7 +361,7 @@ export function YieldTab({ record, model, actions }: { record: CutOrderRecord; m
             { id: 'sum', cells: [t('material.sum'), String(material.lays.reduce((total, lay) => total + lay.plies, 0)), metres(sum.estimated, locale), metres(sum.recorded, locale), metres(sum.used, locale), metres(sum.issued, locale), metres(sum.endLoss, locale), metres(sum.endsReturned, locale)] },
           ]}
         />
-        <p className="fw-ct-hint">{t('yield.never')}</p>
+        <p className="fw-cutting-hint">{t('yield.never')}</p>
       </Card>
     </>
   )
@@ -382,18 +382,18 @@ export function TicketsTab({ record, model, actions }: { record: CutOrderRecord;
     const at = (value: string | null) => (value ? formatDateTime(value, place) : '—')
     const NumberCell = ({ data }: ICellRendererParams<CutTicket>) =>
       data ? (
-        <span className="fw-ct-cell">
-          <span className="fw-ct-code">{data.number}</span>
-          <span className="fw-ct-sub">{data.laySeq !== null ? t('tickets.lay', { seq: data.laySeq }) : t('tickets.leather')}</span>
+        <span className="fw-cutting-cell">
+          <span className="fw-cutting-code">{data.number}</span>
+          <span className="fw-cutting-sub">{data.laySeq !== null ? t('tickets.lay', { seq: data.laySeq }) : t('tickets.leather')}</span>
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<CutTicket>) =>
       data ? (
-        <span className="fw-ct-cell">
+        <span className="fw-cutting-cell">
           <span>
             <Pill tone={TICKET_TONE[data.status]}>{t(`ticketStatus.${data.status}`)}</Pill>
           </span>
-          {data.status === 'VOID' && data.voidReason ? <span className="fw-ct-sub" title={data.voidReason}>{data.voidReason}</span> : <span className="fw-ct-sub">{data.printedAt ? t('tickets.printedAt', { at: at(data.printedAt) }) : t('tickets.notPrinted')}</span>}
+          {data.status === 'VOID' && data.voidReason ? <span className="fw-cutting-sub" title={data.voidReason}>{data.voidReason}</span> : <span className="fw-cutting-sub">{data.printedAt ? t('tickets.printedAt', { at: at(data.printedAt) }) : t('tickets.notPrinted')}</span>}
         </span>
       ) : null
     const ticketMenu = (data: CutTicket): MenuItemDef[] => {
@@ -416,9 +416,9 @@ export function TicketsTab({ record, model, actions }: { record: CutOrderRecord;
   const shown = model.shown
   return (
     <>
-      <section className="fw-ct-card" aria-label={t('tickets.title')}>
-        <div className="fw-ct-card-head">
-          <h2 className="fw-ct-h2">{t('tickets.title')}</h2>
+      <section className="fw-cutting-card" aria-label={t('tickets.title')}>
+        <div className="fw-cutting-card-head">
+          <h2 className="fw-cutting-h2">{t('tickets.title')}</h2>
           <Button size="sm" asChild>
             <a href={sheetHref(model.prefix, record.cutOrder.id)} target="_blank" rel="noopener noreferrer">
               <FileText size={13} aria-hidden /> {t('record.sheet')}
@@ -443,12 +443,12 @@ export function TicketsTab({ record, model, actions }: { record: CutOrderRecord;
           }}
           state={tickets.length === 0 ? <EmptyState title={t('tickets.empty.title')} description={record.cutOrder.status === 'PLANNED' ? t('tickets.empty.planned') : t('tickets.empty.body')} /> : undefined}
         />
-        <p className="fw-ct-hint">{t('tickets.hint')}</p>
+        <p className="fw-cutting-hint">{t('tickets.hint')}</p>
       </section>
       {shown && (
-        <Card padded className="fw-ct-card">
-          <div className="fw-ct-card-head">
-            <h2 className="fw-ct-h2">{t('tickets.shown', { number: shown.ticket.number })}</h2>
+        <Card padded className="fw-cutting-card">
+          <div className="fw-cutting-card-head">
+            <h2 className="fw-cutting-h2">{t('tickets.shown', { number: shown.ticket.number })}</h2>
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissShown?.()}>
               {t('common.dismiss')}
             </Button>

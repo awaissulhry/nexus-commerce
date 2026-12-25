@@ -144,8 +144,22 @@
   line-height: 1.3;
 }
 
+.fw-tpl-cell > .fw-adm-docs-link {
+  display: block;
+  max-width: 100%;
+}
+
 .fw-tpl-cell > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-tpl-cell > span {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

@@ -118,19 +118,19 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
     const WhenCell = ({ data }: ICellRendererParams<LedgerRow>) => {
       const postingDate = (data as MoveRow | undefined)?.postingDate ?? null
       return data ? (
-        <span className="fw-st-cell" title={t('mv.clocks', { device: formatDateTime(data.occurredAt, place), server: formatDateTime(data.createdAt, place) })}>
-          <span className="fw-st-num">{formatDateTime(data.occurredAt, place)}</span>
-          <span className={postingDate ? 'fw-st-sub fw-st-warning' : 'fw-st-sub'}>{postingDate ? w('wd.posting.countsOnShort', { day: formatDate(`${postingDate}T12:00:00Z`, { locale, timeZone: 'UTC' }) }) : data.siteCode}</span>
+        <span className="fw-stock-cell" title={t('mv.clocks', { device: formatDateTime(data.occurredAt, place), server: formatDateTime(data.createdAt, place) })}>
+          <span className="fw-stock-num">{formatDateTime(data.occurredAt, place)}</span>
+          <span className={postingDate ? 'fw-stock-sub fw-stock-warning' : 'fw-stock-sub'}>{postingDate ? w('wd.posting.countsOnShort', { day: formatDate(`${postingDate}T12:00:00Z`, { locale, timeZone: 'UTC' }) }) : data.siteCode}</span>
         </span>
       ) : null
     }
     const ReasonCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className={data.reversedById ? 'fw-st-struck' : undefined}>
+        <span className="fw-stock-cell">
+          <span className={data.reversedById ? 'fw-stock-struck' : undefined}>
             <ReasonTag reason={data.reason} />
           </span>
-          <span className="fw-st-sub">
+          <span className="fw-stock-sub">
             {data.reversalOfId ? (
               <button type="button" className="fw-stk-reason-button" onClick={() => actions?.onOpen?.(data.reversalOfId)}>
                 {t('mv.reversalOf')}
@@ -149,25 +149,25 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow">
-          <span className="fw-st-wrap" title={`${data.item.code} · ${data.item.name}`}>
+        <span className="fw-stock-cell fw-stock-grow">
+          <span className="fw-stock-wrap" title={`${data.item.code} · ${data.item.name}`}>
             {data.item.code} · {data.item.name}
           </span>
-          <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : ''}</span>
+          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : ''}</span>
         </span>
       ) : null
     const LotCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           {data.lot ? (
-            <Link className="fw-st-link" href={`${model.prefix}${recordAddress({ type: 'Lot', id: data.lot.id }, OFFICE_PAGES)}`}>
+            <Link className="fw-stock-link" href={`${model.prefix}${recordAddress({ type: 'Lot', id: data.lot.id }, OFFICE_PAGES)}`}>
               {data.lot.code}
             </Link>
           ) : (
-            <span className="fw-st-sub">—</span>
+            <span className="fw-stock-sub">—</span>
           )}
           {data.hide && (
-            <Link className="fw-st-link fw-st-sub" href={`${model.prefix}${recordAddress({ type: 'Hide', id: data.hide.id }, OFFICE_PAGES)}`}>
+            <Link className="fw-stock-link fw-stock-sub" href={`${model.prefix}${recordAddress({ type: 'Hide', id: data.hide.id }, OFFICE_PAGES)}`}>
               {data.hide.code}
             </Link>
           )}
@@ -178,9 +178,9 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       const from = sideWords(data.from)
       const to = sideWords(data.to)
       return (
-        <span className="fw-st-cell" title={`${[from.main, from.sub].filter(Boolean).join(' · ')} → ${[to.main, to.sub].filter(Boolean).join(' · ')}`}>
-          <span className="fw-st-ellipsis">{from.main}</span>
-          <span className="fw-st-sub">→ {to.main}</span>
+        <span className="fw-stock-cell" title={`${[from.main, from.sub].filter(Boolean).join(' · ')} → ${[to.main, to.sub].filter(Boolean).join(' · ')}`}>
+          <span className="fw-stock-ellipsis">{from.main}</span>
+          <span className="fw-stock-sub">→ {to.main}</span>
         </span>
       )
     }
@@ -189,9 +189,9 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       const keyed = hasKey(address)
       const unit = s(`uom.${data.item.baseUom}`)
       return (
-        <span className="fw-st-cell">
-          <span className={`fw-st-num${data.reversedById ? ' fw-st-struck' : ''}`}>{keyed ? `${signed(data.delta, locale)} ${unit}` : `${quantity(data.baseQuantity, locale)} ${unit}`}</span>
-          {data.uom !== data.item.baseUom && <span className="fw-st-sub">{t('mv.asEntered', { quantity: quantity(data.quantity, locale), unit: s(`uom.${data.uom}`) })}</span>}
+        <span className="fw-stock-cell">
+          <span className={`fw-stock-num${data.reversedById ? ' fw-stock-struck' : ''}`}>{keyed ? `${signed(data.delta, locale)} ${unit}` : `${quantity(data.baseQuantity, locale)} ${unit}`}</span>
+          {data.uom !== data.item.baseUom && <span className="fw-stock-sub">{t('mv.asEntered', { quantity: quantity(data.quantity, locale), unit: s(`uom.${data.uom}`) })}</span>}
         </span>
       )
     }
@@ -203,15 +203,15 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       const note = data.writeOff ? data.writeOff.note : data.note
       const extra = note ?? (href && data.reference && data.reference !== data.document?.number ? data.reference : null)
       return (
-        <span className="fw-st-cell" title={[data.document?.number ?? data.reference, note].filter(Boolean).join(' · ') || undefined}>
+        <span className="fw-stock-cell" title={[data.document?.number ?? data.reference, note].filter(Boolean).join(' · ') || undefined}>
           {href && data.document ? (
-            <Link className="fw-st-link" href={href}>
+            <Link className="fw-stock-link" href={href}>
               {data.document.number}
             </Link>
           ) : (
-            <span className="fw-st-ellipsis">{data.reference ?? '—'}</span>
+            <span className="fw-stock-ellipsis">{data.reference ?? '—'}</span>
           )}
-          {extra && <span className="fw-st-sub">{extra}</span>}
+          {extra && <span className="fw-stock-sub">{extra}</span>}
         </span>
       )
     }
@@ -219,9 +219,9 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       if (!data) return null
       const by = data.postedBy
       const main = by.audience === 'FLOOR' ? (by.device ? s('postedBy.FLOOR', { device: by.device.name }) : s('postedBy.floorNoDevice')) : by.audience === 'SYSTEM' ? s('postedBy.SYSTEM') : (by.name ?? s('postedBy.officeNoName'))
-      return <span className="fw-st-ellipsis">{main}</span>
+      return <span className="fw-stock-ellipsis">{main}</span>
     }
-    const ValueCell = ({ data }: ICellRendererParams<LedgerRow>) => (data ? <span className="fw-st-num">{data.valuation ? money(data.valuation.valueAmount, data.valuation.currency, locale) : '—'}</span> : null)
+    const ValueCell = ({ data }: ICellRendererParams<LedgerRow>) => (data ? <span className="fw-stock-num">{data.valuation ? money(data.valuation.valueAmount, data.valuation.currency, locale) : '—'}</span> : null)
     return [
       { colId: 'when', headerName: t('mv.col.when'), minWidth: 155, flex: 0.8, cellRenderer: WhenCell },
       { colId: 'reason', headerName: t('mv.col.reason'), minWidth: 140, flex: 0.9, cellRenderer: ReasonCell },
@@ -257,7 +257,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
 
   if (!can.stockView) {
     return (
-      <div className="fw-st">
+      <div className="fw-stock">
         <NoAccess permission="inventory.stock.view" />
       </div>
     )
@@ -338,7 +338,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
     />
   )
   const tools = (
-    <span className="fw-st-actions">
+    <span className="fw-stock-actions">
       <Select size="sm" aria-label={t('mv.period.label')} value={address.period} onChange={(event) => actions?.onAddress?.({ period: event.target.value as Period })}>
         {PERIODS.map((period) => (
           <option key={period} value={period}>
@@ -372,9 +372,9 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
     : '—'
 
   return (
-    <div className="fw-st">
-      <div className="fw-st-head">
-        <span className="fw-st-actions">
+    <div className="fw-stock">
+      <div className="fw-stock-head">
+        <span className="fw-stock-actions">
           <span className="fw-stk-status" role="status">
             {model.asOf ? s('live.updated', { time: formatTime(model.asOf, place) }) : t('st.notYet')}
             {' · '}
@@ -384,7 +384,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
           </span>
           <WaitingPopover model={model} actions={actions} />
         </span>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           <Menu
             label={<MoreHorizontal size={16} aria-hidden />}
             align="right"
@@ -450,7 +450,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
         rowId={(row) => row.id}
         columns={columns}
         count={
-          <span className="fw-st-inline">
+          <span className="fw-stock-inline">
             {count}
             {model.loadingMore && <Spinner size={12} />}
           </span>
@@ -558,7 +558,7 @@ function WhyPanel({ model, actions }: { model: MovesPageModel; actions?: MovesPa
         <div className="fw-stk-why-sum">
           <span className="fw-stk-hint">{t('mv.why.title')}</span>
           <p className="fw-stk-why-figure">{`${q(why.end)} ${unit}`}</p>
-          <span className="fw-st-sub" title={what}>
+          <span className="fw-stock-sub" title={what}>
             {what}
           </span>
           <span className="fw-stk-hint">{why.period.from ? w('wd.why.period', { from: day(why.period.from), to: day(why.period.to) }) : w('wd.why.periodAll', { to: day(why.period.to) })}</span>
@@ -598,7 +598,7 @@ function WaitingPopover({ model, actions }: { model: MovesPageModel; actions?: M
   return (
     <DetailPopover
       trigger={
-        <span className="fw-st-inline">
+        <span className="fw-stock-inline">
           <Pill tone={count === null ? 'danger' : 'warning'}>{count === null ? '!' : String(count)}</Pill> {w('wd.waiting.button')}
         </span>
       }
@@ -624,12 +624,12 @@ function WaitingPopover({ model, actions }: { model: MovesPageModel; actions?: M
           <ul className="fw-wd-moves">
             {rows.map((row) => (
               <li key={row.requestId} aria-current={focus === row.requestId || focus === row.taskId ? 'true' : undefined}>
-                <span className="fw-st-cell">
+                <span className="fw-stock-cell">
                   <b>{`${row.item.code} · ${row.location.code}`}</b>
-                  <span className="fw-st-sub">{w(row.direction === 'IN' ? 'wd.waiting.up' : 'wd.waiting.down', { quantity: quantity(row.baseQuantity, locale), unit: s(`uom.${row.item.baseUom}`), from: quantity(row.onHand.from, locale), to: quantity(row.onHand.to, locale) })}</span>
-                  <span className="fw-st-sub">{waitingWords(w, row, place)}</span>
+                  <span className="fw-stock-sub">{w(row.direction === 'IN' ? 'wd.waiting.up' : 'wd.waiting.down', { quantity: quantity(row.baseQuantity, locale), unit: s(`uom.${row.item.baseUom}`), from: quantity(row.onHand.from, locale), to: quantity(row.onHand.to, locale) })}</span>
+                  <span className="fw-stock-sub">{waitingWords(w, row, place)}</span>
                 </span>
-                <Link className="fw-st-link" href={requestHref(model.prefix, row.taskId)}>
+                <Link className="fw-stock-link" href={requestHref(model.prefix, row.taskId)}>
                   {w('wd.waiting.open')}
                 </Link>
               </li>

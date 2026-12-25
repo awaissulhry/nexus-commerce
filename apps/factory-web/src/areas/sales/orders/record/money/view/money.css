@@ -105,7 +105,8 @@
   .fw-om-pr-m { align-items: flex-end; text-align: right; padding-left: 0; }
   .fw-om-pr-a { justify-content: flex-end; flex-wrap: nowrap; margin-top: 0; }
   .fw-om-pr-a:empty { display: flex; }
-  .fw-om-pr-a .nds-btn { min-height: var(--nds-control-h-sm); flex: none; }
+  /* a button with many words ("Accept the short payment (bank charges)…") takes a second line in its place, never the sum beside it */
+  .fw-om-pr-a .nds-btn { min-height: var(--nds-control-h-sm); height: auto; max-width: 100%; flex: 0 1 auto; white-space: normal; line-height: 1.2; }
 }
 @container ompl (min-width: 1000px) {
   .fw-om-pr-g { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 160px 216px 32px; grid-template-areas: "k d m a o" "n d m a o"; }

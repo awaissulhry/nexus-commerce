@@ -138,10 +138,12 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const toBuy = depth?.noLabels || !model.can.buyLabels ? 0 : labelsToBuy(facts)
   // B-W2b-410: a hold in force stops packing, labels and the hand-over (the DB refuses them): the primary says why.
   const holdHeld = depth?.stepHeld && step.kind && step.kind !== 'issueDdt' ? depth.stepHeld : null
+  // Held for the credit limit alone, packed goods answer the press: the yes is asked, or somebody said no.
+  const leaveHeld = step.kind === 'handOver' && depth?.waitsForCredit ? null : holdHeld
   // Who packs has ONE window from here to the paper and the label; the goods leave with one press (another time: in ⋯).
   const byWindow = model.packs === true && (step.kind === 'pack' || (step.kind === 'issueDdt' && !step.held))
   const leavesNow = step.kind === 'handOver' && !step.held && actions?.onLeft !== undefined
-  const stepHeld = byWindow ? (step.kind === 'pack' ? (holdHeld ?? null) : null) ?? (model.busy ? t('held.busy') : null) : step.held ? t(step.held.key, step.held.params) : (holdHeld ?? (model.busy ? t('held.busy') : null))
+  const stepHeld = byWindow ? (step.kind === 'pack' ? (holdHeld ?? null) : null) ?? (model.busy ? t('held.busy') : null) : step.held ? t(step.held.key, step.held.params) : (leaveHeld ?? (model.busy ? t('held.busy') : null))
   const checks = readyChecks(facts)
   const runStep = () => {
     if (!step.kind || stepHeld) return

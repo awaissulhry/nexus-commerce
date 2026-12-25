@@ -20,13 +20,13 @@
     "MARGIN_FLOOR": "margine sotto la soglia",
     "DISCOUNT_LIMIT": "sconto oltre il limite",
     "AMOUNT_LIMIT": "importo oltre il limite",
-    "SPECIAL_ITEM": "articolo speciale"
+    "SPECIAL_ITEM": "una riga senza prezzo"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
     "DISCOUNT_LIMIT": "Sconto rispetto al limite",
     "AMOUNT_LIMIT": "Importo rispetto al limite",
-    "SPECIAL_ITEM": "Articoli speciali"
+    "SPECIAL_ITEM": "Righe senza prezzo"
   },
   "severity": {
     "BLOCKS": "Blocca",
@@ -283,10 +283,19 @@
     "orderWaits": {
       "NO_SALES_ORDER_SERIES": "L'ordine aspetta: l'azienda non ha ancora una numerazione degli ordini. Un amministratore imposta la serie, poi l'ordine viene creato.",
       "ACCOUNT_ON_HOLD": "L'ordine aspetta: il cliente è bloccato per questa azienda. Guarda il blocco prima di crearlo: Crea l'ordine ora chiede il tuo motivo, e il blocco resta.",
-      "PO_NUMBER_REQUIRED": "L'ordine aspetta: le condizioni di questo cliente chiedono il suo numero d'ordine su ogni ordine, e l'offerta non lo ha. Crea l'ordine ora procede senza, con il tuo motivo: la fattura lo chiede di nuovo.",
+      "PO_NUMBER_REQUIRED": "L’ordine aspetta: questo cliente vuole il proprio numero su ogni ordine e l’offerta non ne ha. Premi «Crea l'ordine ora»: scrivi il loro numero, o vai avanti senza.",
       "NOT_MADE": "L'ordine aspetta: il cliente ha accettato l'offerta e il suo ordine non è ancora stato creato."
     },
     "makeOrder": "Crea l'ordine ora",
+    "theirNumber": "Il loro numero d’ordine",
+    "noOrder": {
+      "press": "Non ci sarà un ordine",
+      "lead": "Esce da Oggi, per tutti. Il cliente non riceve nulla da noi. Il suo sì resta qui e l’ordine si può ancora fare qui, più tardi.",
+      "why": "Che cosa è successo",
+      "whyHint": "Resta nella cronologia dell’offerta, con il tuo nome.",
+      "held": "Scrivi prima che cosa è successo.",
+      "said": "Non ci sarà un ordine: «{note}» ({who}, {at}). Si può ancora fare qui."
+    },
     "requestWithdrawn": "Il cliente ha ritirato la richiesta",
     "requestWithdrawnOn": "Il cliente ha ritirato la richiesta il {date}",
     "withdrawnFlag": "Ritirata"
@@ -656,10 +665,24 @@
     "ask": {
       "title": "Chiedi approvazione",
       "body": "L'offerta non rispetta: {reasons}. Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
+      "bodyPlain": "Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
       "note": "Nota per l'approvatore",
       "noteHint": "Perché questo prezzo ha senso (facoltativa).",
-      "noteSpecial": "Perché una riga ha prezzo 0 — un pezzo gratuito o una sostituzione (necessaria: chi approva la legge).",
       "go": "Invia la richiesta"
+    },
+    "askedAnew": "È stata chiesta di nuovo nel frattempo: chiudi questa finestra e rileggi.",
+    "zero": {
+      "title_one": "La riga {lines} non ha un prezzo",
+      "title_other": "Le righe {lines} non hanno un prezzo",
+      "type": "Scrivi prima il prezzo sulla riga. È gratis (un omaggio, una sostituzione)? Allora scrivi perché, qui sotto.",
+      "other": "Lo scrive chi vede i prezzi: chiedi prima a loro. È gratis (un omaggio, una sostituzione)? Allora scrivi perché, qui sotto.",
+      "press": "Scrivi il prezzo",
+      "why": "Perché è gratis?",
+      "whyHint": "Lo legge chi approva. Il cliente non paga nulla.",
+      "held": "Scrivi prima il prezzo, o scrivi perché è gratis.",
+      "heldOther": "Fai scrivere prima il prezzo, o scrivi perché è gratis.",
+      "approve": "Il cliente non paga nulla. Approva solo se è gratis.",
+      "approveWhy": "Il cliente non paga nulla. Approva solo se è gratis. La nota dice: «{note}»"
     },
     "withdraw": {
       "title": "Ritirare la richiesta di approvazione?",

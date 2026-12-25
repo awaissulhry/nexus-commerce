@@ -1,0 +1,34 @@
+/*
+ * The edges of every list (Owner 2026-12-24: "the text is overflowing"). One file for every grid of the factory, office and portal.
+ *
+ * A scroll bar that lies over the page (every Mac, unless its person says otherwise) takes no room of its own. The grid keeps a strip of 16 px
+ * for it at its right edge and at its foot all the same, painted and in front of the rows: it covered the end of the buttons pinned at the right
+ * ("Confirm", the three dots) and took the presses on them. The strips have no colour now. The one at the right never takes a press: after a
+ * turn of the wheel it stayed awake under the pointer and the next press on the three dots was lost. The one at the foot takes a press only
+ * while its bar is on the screen. A bar with room of its own (Windows) is not touched: there the grid moves the pinned column beside it.
+ */
+.nds-ag-nexus :is(.ag-body-vertical-scroll, .ag-body-horizontal-scroll).ag-scrollbar-invisible > * {
+  background: none;
+  border-color: transparent;
+}
+.nds-ag-nexus .ag-body-vertical-scroll.ag-scrollbar-invisible,
+.nds-ag-nexus .ag-body-vertical-scroll.ag-scrollbar-invisible > *,
+.nds-ag-nexus .ag-body-horizontal-scroll.ag-scrollbar-invisible:not(.ag-scrollbar-scrolling, .ag-scrollbar-active),
+.nds-ag-nexus .ag-body-horizontal-scroll.ag-scrollbar-invisible:not(.ag-scrollbar-scrolling, .ag-scrollbar-active) > * {
+  pointer-events: none;
+}
+
+/*
+ * Where a list goes on beyond its edge, a soft shadow says so (the design system fades the columns out there, and the words at the edge with
+ * them: "NEV"). The words stay readable up to the edge.
+ */
+.nds-ag-wrap.nds-ag-nexus .ag-root::before,
+.nds-ag-wrap.nds-ag-nexus .ag-root::after {
+  width: var(--nds-space-8);
+}
+.nds-ag-wrap.nds-ag-nexus .ag-root::before {
+  background: linear-gradient(to right, rgb(var(--nds-shadow-rgb) / 0.1), transparent);
+}
+.nds-ag-wrap.nds-ag-nexus .ag-root::after {
+  background: linear-gradient(to left, rgb(var(--nds-shadow-rgb) / 0.1), transparent);
+}

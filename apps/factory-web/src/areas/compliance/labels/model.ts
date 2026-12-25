@@ -2,7 +2,6 @@ import { activationProblems, renderLabel, type LabelQr, type LabelTemplateFacts,
 import {
   CARE_CATEGORIES,
   CARE_SYMBOLS,
-  LAYOUT_PRESETS,
   LISTED_ONLY_FIELDS,
   printedFields,
   type CareCategory,
@@ -19,15 +18,14 @@ import type { FilterChoice } from '../../../list-frame/filters/host'
 import { addressBar, codeChoice, rowChoices, termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors' // owr-s4-37: a refused Create in words
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
-import type { LabelBlock, LabelLayout as SheetLayout, LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
+import type { LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
 import type { CellValues, ContentPatch, LabelDetail, LabelIssue, LabelTemplate, PrintJob, Rendered } from './api'
 import { NO_DEPTH, type ListDepth, type MarkingDraft } from './depth/model'
 
 /**
  * The rules of Labels & marking (SCR-053), pure — no React, no API client: who may do what, the list's views and tiles,
  * the builder's draft and what Save sends, the browser's own render of a draft being typed (factory-domain renderLabel
- * with the cell values the server rendered with: the same blocks, the same problems), the rendered blocks drawn as the
- * DS LabelPreview's layout with the CE mark, the pictogram and the care symbols as named stand-ins, the rule checks in
+ * with the cell values the server rendered with: the same blocks, the same problems; ./paper draws them), the rule checks in
  * our words by the field they are about, and the held reasons said before the click.
  */
 
@@ -420,74 +418,7 @@ export function languagesTyped(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).map((entry) => entry.trim().toLowerCase()).filter((entry) => entry !== ''))].slice(0, 8)
 }
 
-// ---- the rendered label as the DS sheet --------------------------------------------------------------------------------------------
-
-/** A stand-in mark on the sheet: what it stands for, drawn as words in a dashed box (never the artwork). */
-export interface StandIn {
-  /** B-W2b-270: 'qr' — a batch QR whose address is known only at print (a box, never a made-up code). */
-  kind: 'ce' | 'pictogram' | 'care' | 'qr'
-  /** The care symbol's stand-in letters ("W40"), the pictogram's standard and class, the CE's notified body. */
-  text: string
-  /** The words a screen reader reads (the care symbol's meaning; the stand-in words for the rest). */
-  words: string
-}
-
-export interface Sheet {
-  layout: SheetLayout
-  /** The stand-ins by mark id (renderMark draws them). */
-  marks: Record<string, StandIn>
-}
-
-const mm = (hundredths: number): number => Math.round(hundredths) / 100
-
-/**
- * The rendered blocks as the DS LabelPreview's layout, to scale: the SAMPLE banner first, then each field's drawn element
- * (the CE mark, the pictogram, the care symbols: stand-ins named as such; the batch or serial as Code 128 bars when there
- * is a value) and its printed lines, as the printer wraps them.
- */
-export function sheetOf(label: Rendered, widthMm: number, heightMm: number, words: { name: string; ce: string; pictogram: (standard: string, ppeClass: string) => string; care: (symbolWords: string) => string; test?: string | null; qr?: string }): Sheet {
-  const preset = LAYOUT_PRESETS[label.preset]
-  const blocks: LabelBlock[] = []
-  const marks: Record<string, StandIn> = {}
-  if (words.test) blocks.push({ kind: 'text', text: words.test, size: 'sm', bold: true, align: 'center' })
-  for (const line of label.banner) blocks.push({ kind: 'text', text: line, size: 'sm', bold: true, align: 'center' })
-  if (label.banner.length > 0 || words.test) blocks.push({ kind: 'rule' })
-  for (const block of label.blocks) {
-    const graphic = block.graphic
-    if (graphic?.kind === 'CE') {
-      const id = `ce:${blocks.length}`
-      marks[id] = { kind: 'ce', text: graphic.notifiedBodyNumber ?? '', words: words.ce }
-      blocks.push({ kind: 'row', blocks: [{ kind: 'mark', id, label: words.ce, sizeMm: mm(preset.ce) }, ...(graphic.notifiedBodyNumber ? [{ kind: 'text' as const, text: graphic.notifiedBodyNumber, size: 'md' as const, bold: true }] : [])] })
-    } else if (graphic?.kind === 'PICTOGRAM') {
-      const id = `pictogram:${blocks.length}`
-      const said = words.pictogram(graphic.standardCode ?? '', graphic.ppeClass ?? '')
-      marks[id] = { kind: 'pictogram', text: [graphic.standardCode, graphic.ppeClass].filter(Boolean).join(' '), words: said }
-      blocks.push({ kind: 'row', blocks: [{ kind: 'mark', id, label: said, sizeMm: mm(preset.pictogram) }, ...(graphic.ppeClass ? [{ kind: 'text' as const, text: graphic.ppeClass, size: 'xl' as const, bold: true }] : [])] })
-    } else if (graphic?.kind === 'CARE' && graphic.symbols.length > 0) {
-      blocks.push({
-        kind: 'row',
-        blocks: graphic.symbols.map((symbol, index) => {
-          const id = `care:${blocks.length}:${index}`
-          marks[id] = { kind: 'care', text: symbol.mark, words: words.care(symbol.words) }
-          return { kind: 'mark' as const, id, label: words.care(symbol.words), sizeMm: mm(preset.care) }
-        }),
-      })
-    } else if (graphic?.kind === 'BARCODE' && graphic.value) {
-      blocks.push({ kind: 'barcode', value: graphic.value, heightMm: mm(preset.barcode) * 0.6, showText: false })
-    } else if (block.field === 'qr') {
-      // B-W2b-253: the QR block has no graphic entry; its address is `value` (drawn as a QR), none yet: a box (B-W2b-270).
-      if (block.value) blocks.push({ kind: 'qr', value: block.value, sizeMm: mm(preset.qr) })
-      else {
-        const id = `qr:${blocks.length}`
-        marks[id] = { kind: 'qr', text: 'QR', words: words.qr ?? 'QR' }
-        blocks.push({ kind: 'mark', id, label: words.qr ?? 'QR', sizeMm: mm(preset.qr) })
-      }
-    }
-    for (const line of block.lines) blocks.push({ kind: 'text', text: line.text, size: 'sm', bold: block.field === 'model' || block.field === 'size' })
-  }
-  return { layout: { name: words.name, widthMm, heightMm, paddingMm: mm(preset.margin), blocks }, marks }
-}
-
+// ---- the size of the sheet ----------------------------------------------------------------------------------------------------------
 /** A size written "50" or "50.5" as a number for the sheet; the defaults when it is not readable. */
 export function sheetSize(value: string, fallback: number): number {
   const number = Number(mmTyped(value))

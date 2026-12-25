@@ -94,7 +94,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
   if (!notice) {
     return (
       <Modal open onClose={close} title={t('pv.notice.title')} size="lg">
-        {dialog.notice.problem ? <Banner tone="danger" title={t(dialog.notice.problem)} /> : <p className="fw-pv-muted" role="status">{admin('list.loading')}</p>}
+        {dialog.notice.problem ? <Banner tone="danger" title={t(dialog.notice.problem)} /> : <p className="fw-priv-muted" role="status">{admin('list.loading')}</p>}
       </Modal>
     )
   }
@@ -113,7 +113,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
   const asking = editable && dialog.askSample
   const footer = asking ? (
     <>
-      <span className="fw-pv-ask" role="status">
+      <span className="fw-priv-ask" role="status">
         {t('pv.sample.question')}
       </span>
       <span className="grow" />
@@ -153,7 +153,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
       size="detail"
       title={t('pv.notice.titleOf', { kind: t(`pv.kind.${notice.kind}.name`), label: notice.label })}
       subtitle={
-        <span className="fw-pv-inline">
+        <span className="fw-priv-inline">
           <Pill tone={STATUS_TONE[notice.status]}>{t(`pv.status.${notice.status}`)}</Pill>
           {notice.sample && <Pill tone="warning">{t('pv.sample.mark')}</Pill>}
           <span>{notice.publishedAt ? t('pv.notice.publishedOn', { date: formatDateTime(notice.publishedAt, place) }) : t('pv.notice.notPublished')}</span>
@@ -162,7 +162,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
       }
       footer={footer}
     >
-      <div className="fw-pv-dialog">
+      <div className="fw-priv-dialog">
         {sample === 'line' && editable ? (
           <Banner
             tone="warning"
@@ -187,7 +187,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
             tone="danger"
             title={t('pv.notice.deleteConfirm', { label: notice.label })}
             action={
-              <span className="fw-pv-inline">
+              <span className="fw-priv-inline">
                 <Button size="sm" onClick={() => actions?.onDeleteDraft?.(false)}>
                   {admin('common.cancel')}
                 </Button>
@@ -198,20 +198,20 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
             }
           />
         )}
-        <p className="fw-pv-muted">{t(`pv.kind.${notice.kind}.means`)}</p>
+        <p className="fw-priv-muted">{t(`pv.kind.${notice.kind}.means`)}</p>
         {draft && missing.length > 0 && <Banner tone="info" title={t('pv.notice.missing', { languages: missing.map(languageName).join(', ') })} />}
 
-        <div className="fw-pv-texts">
+        <div className="fw-priv-texts">
           {shown.map((code) => {
             const language = notice.languages.find((entry) => entry.locale === code) ?? null
             const typed = dialog.texts[code] ?? language?.body ?? ''
             return (
-              <section key={code} className="fw-pv-text" lang={code} aria-label={languageName(code)}>
-                <header className="fw-pv-text-head">
-                  <h3 className="fw-pv-h3">
-                    {languageName(code)} <span className="fw-pv-sub">{code.toUpperCase()}</span>
+              <section key={code} className="fw-priv-text" lang={code} aria-label={languageName(code)}>
+                <header className="fw-priv-text-head">
+                  <h3 className="fw-priv-h3">
+                    {languageName(code)} <span className="fw-priv-sub">{code.toUpperCase()}</span>
                   </h3>
-                  <span className="fw-pv-inline">
+                  <span className="fw-priv-inline">
                     {language?.fileId && model.can.files && (
                       <Button size="sm" variant="quiet" onClick={() => actions?.onOpenFile?.(language.fileId!)}>
                         <ExternalLink size={13} aria-hidden /> {t('pv.notice.openPdf')}
@@ -224,12 +224,12 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
                   <>
                     <Textarea
                       aria-label={t('pv.notice.textOf', { language: languageName(code) })}
-                      className="fw-pv-textarea"
+                      className="fw-priv-textarea"
                       value={typed}
                       onChange={(event) => actions?.onText?.(code, event.target.value)}
                       dir={code === 'ar' || code === 'ur' ? 'rtl' : undefined}
                     />
-                    <span className="fw-pv-inline">
+                    <span className="fw-priv-inline">
                       <Button size="sm" variant="primary" onClick={() => actions?.onSaveText?.(code)} heldReason={edited.includes(code) ? (typed.trim() === '' ? t('pv.held.emptyText') : null) : t('pv.held.nothingTyped')} disabled={dialog.busy}>
                         {t('pv.notice.saveText')}
                       </Button>
@@ -241,16 +241,16 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
                     </span>
                   </>
                 ) : editable && language && !language.hasText ? (
-                  <span className="fw-pv-inline">
-                    <span className="fw-pv-muted">{t('pv.notice.pdfLanguage')}</span>
+                  <span className="fw-priv-inline">
+                    <span className="fw-priv-muted">{t('pv.notice.pdfLanguage')}</span>
                     <Button size="sm" variant="quiet" onClick={() => actions?.onRemoveText?.(code)} disabled={dialog.busy}>
                       {t('pv.notice.removeLanguage')}
                     </Button>
                   </span>
                 ) : language?.body ? (
-                  <div className="fw-pv-body">{language.body}</div>
+                  <div className="fw-priv-body">{language.body}</div>
                 ) : (
-                  <p className="fw-pv-muted">{t('pv.notice.pdfLanguage')}</p>
+                  <p className="fw-priv-muted">{t('pv.notice.pdfLanguage')}</p>
                 )}
               </section>
             )
@@ -259,7 +259,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
 
         {editable && <AddLanguage model={model} dialog={dialog} notice={notice} actions={actions} />}
         {!draft && COUNTED_KINDS.includes(notice.kind) && <Acknowledgements model={model} dialog={dialog} notice={notice} acks={dialog.acks.value} actions={actions} />}
-        {notice.kind === 'WORKER_FLOOR' && draft && <p className="fw-pv-muted">{t('pv.notice.publishMeans.WORKER_FLOOR')}</p>}
+        {notice.kind === 'WORKER_FLOOR' && draft && <p className="fw-priv-muted">{t('pv.notice.publishMeans.WORKER_FLOOR')}</p>}
       </div>
     </Modal>
   )
@@ -272,10 +272,10 @@ function AddLanguage({ model, dialog, notice, actions }: { model: PrivacyViewMod
   const adding = dialog.adding
   if (choices.length === 0) return null
   return (
-    <section className="fw-pv-add" aria-label={t('pv.notice.addLanguage')}>
-      <h3 className="fw-pv-h3">{t('pv.notice.addLanguage')}</h3>
-      <p className="fw-pv-muted">{t('pv.notice.addLanguageIntro')}</p>
-      <div className="fw-pv-inline">
+    <section className="fw-priv-add" aria-label={t('pv.notice.addLanguage')}>
+      <h3 className="fw-priv-h3">{t('pv.notice.addLanguage')}</h3>
+      <p className="fw-priv-muted">{t('pv.notice.addLanguageIntro')}</p>
+      <div className="fw-priv-inline">
         <Select size="sm" aria-label={t('pv.notice.language')} value={adding?.locale ?? ''} onChange={(event) => actions?.onAddLanguage?.(event.target.value ? { locale: event.target.value, as: adding?.as ?? 'pdf' } : null)}>
           <option value="">{t('pv.notice.pickLanguage')}</option>
           {choices.map((code) => (
@@ -295,9 +295,9 @@ function AddLanguage({ model, dialog, notice, actions }: { model: PrivacyViewMod
         (model.can.upload ? (
           <FileDropzone accept=".pdf" maxBytes={20 * 1024 * 1024} disabled={model.uploading || dialog.busy} hint={t('pv.notice.dropPdf', { language: languageName(adding.locale) })} onFiles={(files) => files[0] && actions?.onUploadTextPdf?.(adding.locale, files[0])} />
         ) : (
-          <p className="fw-pv-muted">{t('pv.held.upload')}</p>
+          <p className="fw-priv-muted">{t('pv.held.upload')}</p>
         ))}
-      {adding?.as === 'text' && <p className="fw-pv-muted">{t('pv.notice.textAdded', { language: languageName(adding.locale) })}</p>}
+      {adding?.as === 'text' && <p className="fw-priv-muted">{t('pv.notice.textAdded', { language: languageName(adding.locale) })}</p>}
     </section>
   )
 }
@@ -312,16 +312,16 @@ function Acknowledgements({ model, dialog, notice, acks, actions }: { model: Pri
   const waiting = notYetAcknowledged(acks?.people)
   const held = paperHeld(notice, acks, model.can, dialog.paper)
   return (
-    <section className="fw-pv-acks" aria-label={t('pv.ack.title')}>
-      <h3 className="fw-pv-h3">{t('pv.ack.title')}</h3>
-      <p className="fw-pv-ack-line">
+    <section className="fw-priv-acks" aria-label={t('pv.ack.title')}>
+      <h3 className="fw-priv-h3">{t('pv.ack.title')}</h3>
+      <p className="fw-priv-ack-line">
         <strong>{t(words.key, words.params)}</strong>
-        {counts && counts.notAcknowledged > 0 && <span className="fw-pv-warning"> · {t('pv.ack.notYetN', { count: counts.notAcknowledged })}</span>}
+        {counts && counts.notAcknowledged > 0 && <span className="fw-priv-warning"> · {t('pv.ack.notYetN', { count: counts.notAcknowledged })}</span>}
       </p>
       {dialog.acks.problem && <Banner tone="danger" title={t(dialog.acks.problem)} />}
       {acks?.people ? (
         <>
-          <p className="fw-pv-muted">{t('pv.ack.namesHere')}</p>
+          <p className="fw-priv-muted">{t('pv.ack.namesHere')}</p>
           {acks.people.length > 0 && (
             <SummaryTable
               label={t('pv.ack.title')}
@@ -332,7 +332,7 @@ function Acknowledgements({ model, dialog, notice, acks, actions }: { model: Pri
                 id: person.id,
                 cells: [
                   person.displayName,
-                  person.acknowledgedAt ? formatDateTime(person.acknowledgedAt, place) : <span className="fw-pv-warning">{t('pv.ack.notYetOne')}</span>,
+                  person.acknowledgedAt ? formatDateTime(person.acknowledgedAt, place) : <span className="fw-priv-warning">{t('pv.ack.notYetOne')}</span>,
                   person.channel ? t(`pv.ack.channel.${person.channel}`) : '—',
                   person.locale ? languageName(person.locale) : '—',
                 ],
@@ -340,13 +340,13 @@ function Acknowledgements({ model, dialog, notice, acks, actions }: { model: Pri
             />
           )}
           {notice.kind === 'WORKER_FLOOR' && notice.status === 'PUBLISHED' && model.can.manage && (
-            <div className="fw-pv-paper">
-              <h4 className="fw-pv-h4">{t('pv.paper.title')}</h4>
-              <p className="fw-pv-muted">{t('pv.paper.intro')}</p>
+            <div className="fw-priv-paper">
+              <h4 className="fw-priv-h4">{t('pv.paper.title')}</h4>
+              <p className="fw-priv-muted">{t('pv.paper.intro')}</p>
               {waiting.length === 0 ? (
-                <p className="fw-pv-muted">{t('pv.paper.everyone')}</p>
+                <p className="fw-priv-muted">{t('pv.paper.everyone')}</p>
               ) : (
-                <div className="fw-pv-inline">
+                <div className="fw-priv-inline">
                   <Select size="sm" aria-label={t('pv.paper.worker')} value={dialog.paper.workerId} onChange={(event) => actions?.onPaper?.({ workerId: event.target.value })}>
                     <option value="">{t('pv.paper.pickWorker')}</option>
                     {waiting.map((person) => (
@@ -371,7 +371,7 @@ function Acknowledgements({ model, dialog, notice, acks, actions }: { model: Pri
           )}
         </>
       ) : (
-        <p className="fw-pv-muted">{t('pv.ack.countsOnly')}</p>
+        <p className="fw-priv-muted">{t('pv.ack.countsOnly')}</p>
       )}
     </section>
   )
@@ -400,7 +400,7 @@ function NewNoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; 
         </>
       }
     >
-      <div className="fw-pv-dialog">
+      <div className="fw-priv-dialog">
         {dialog.problem && <Banner tone="danger" title={say(dialog.problem)} />}
         <Field label={t('pv.newNotice.kind')} hint={t(`pv.kind.${dialog.draft.kind}.means`)}>
           <Select value={dialog.draft.kind} onChange={(event) => actions?.onNewNoticeDraft?.({ kind: event.target.value as NoticeKind })}>
@@ -415,7 +415,7 @@ function NewNoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; 
           <Input value={dialog.draft.label} maxLength={40} onChange={(event) => actions?.onNewNoticeDraft?.({ label: event.target.value })} />
         </Field>
         <Checkbox checked={dialog.draft.copyTexts} onChange={(event) => actions?.onNewNoticeDraft?.({ copyTexts: event.target.checked })} label={t(first ? 'pv.newNotice.sample' : 'pv.newNotice.copy')} />
-        <p className="fw-pv-muted">{t('pv.newNotice.after')}</p>
+        <p className="fw-priv-muted">{t('pv.newNotice.after')}</p>
       </div>
     </Modal>
   )
@@ -442,12 +442,12 @@ function NewDpiaDialog({ dialog, actions }: { dialog: Extract<PrivacyDialog, { k
         </>
       }
     >
-      <div className="fw-pv-dialog">
+      <div className="fw-priv-dialog">
         {dialog.problem && <Banner tone="danger" title={say(dialog.problem)} />}
         <Field label={t('pv.dpia.scope')} hint={t('pv.dpia.scopeHint')}>
-          <Textarea className="fw-pv-textarea short" value={dialog.scope} maxLength={5000} onChange={(event) => actions?.onDpiaScope?.(event.target.value)} />
+          <Textarea className="fw-priv-textarea short" value={dialog.scope} maxLength={5000} onChange={(event) => actions?.onDpiaScope?.(event.target.value)} />
         </Field>
-        <p className="fw-pv-muted">{t('pv.dpia.after')}</p>
+        <p className="fw-priv-muted">{t('pv.dpia.after')}</p>
       </div>
     </Modal>
   )
@@ -498,7 +498,7 @@ function ActivityDialog({ model, dialog, actions }: { model: PrivacyViewModel; d
         </>
       }
     >
-      <div className="fw-pv-dialog">
+      <div className="fw-priv-dialog">
         {dialog.problem && <Banner tone="danger" title={say(dialog.problem)} />}
         {!editable && activity ? (
           <KeyValue
@@ -511,7 +511,7 @@ function ActivityDialog({ model, dialog, actions }: { model: PrivacyViewModel; d
             ]}
           />
         ) : (
-          <div className="fw-pv-form-grid">
+          <div className="fw-priv-form-grid">
             {isNew && (
               <Field label={t('pv.form.code')} hint={t('pv.form.codeHint')} error={shownError('code')} required>
                 <Input value={dialog.draft.code} maxLength={40} onChange={(event) => actions?.onActivityDraft?.({ code: event.target.value.toUpperCase() })} />
@@ -526,7 +526,7 @@ function ActivityDialog({ model, dialog, actions }: { model: PrivacyViewModel; d
                 required={field !== 'recipients' && field !== 'processors'}
               >
                 {long || list ? (
-                  <Textarea className="fw-pv-textarea short" value={dialog.draft[field as keyof ActivityDraft]} onChange={(event) => actions?.onActivityDraft?.({ [field]: event.target.value } as Partial<ActivityDraft>)} />
+                  <Textarea className="fw-priv-textarea short" value={dialog.draft[field as keyof ActivityDraft]} onChange={(event) => actions?.onActivityDraft?.({ [field]: event.target.value } as Partial<ActivityDraft>)} />
                 ) : (
                   <Input value={dialog.draft[field as keyof ActivityDraft]} onChange={(event) => actions?.onActivityDraft?.({ [field]: event.target.value } as Partial<ActivityDraft>)} />
                 )}
@@ -559,7 +559,7 @@ function ArchiveDialog({ model, dialog, actions }: { model: PrivacyViewModel; di
         </>
       }
     >
-      <div className="fw-pv-dialog">
+      <div className="fw-priv-dialog">
         {dialog.problem && <Banner tone="danger" title={say(dialog.problem)} />}
         <p>{t('pv.archive.body')}</p>
       </div>

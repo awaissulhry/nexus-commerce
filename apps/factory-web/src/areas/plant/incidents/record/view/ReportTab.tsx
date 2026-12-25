@@ -147,7 +147,7 @@ function EditForm({ model, incident, actions }: { model: IncidentRecordModel; in
     <div className="fw-inc-form">
       {edit.problem && !edit.problem.field && <Banner tone="danger" title={t('what.refused')}>{t(edit.problem.key)}</Banner>}
       <Field label={t('what.kind')} error={at('kind')}>
-        <SegmentedControl ariaLabel={t('what.kind')} value={draft.kind} onChange={(kind) => set({ kind: kind as IncidentKind })} options={INCIDENT_KINDS.map((kind) => ({ value: kind, label: t(`kind.${kind}`), disabled: kind !== 'INJURY' && incident.people.injured > 0 }))} />
+        <SegmentedControl wrap ariaLabel={t('what.kind')} value={draft.kind} onChange={(kind) => set({ kind: kind as IncidentKind })} options={INCIDENT_KINDS.map((kind) => ({ value: kind, label: t(`kind.${kind}`), disabled: kind !== 'INJURY' && incident.people.injured > 0 }))} />
       </Field>
       <div className="fw-inc-form-row">
         <Field label={t('what.what')} required error={at('what')}>

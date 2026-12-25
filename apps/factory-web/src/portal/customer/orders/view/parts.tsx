@@ -5,6 +5,7 @@ import { AlertCircle, Lock } from 'lucide-react'
 import { EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { useOrderWords } from '../words'
+import '../orders.css'
 
 /**
  * Small parts of the Orders & tracking views (B-W2b-191): the "not part of your access" panel (design noPermission), a

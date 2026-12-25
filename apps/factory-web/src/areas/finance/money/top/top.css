@@ -1,5 +1,5 @@
 /* The top of Finance › Money. DS tokens only. */
-.fw-mt {
+.fw-mtop {
   display: grid;
   gap: var(--nds-space-16);
   min-width: 0;

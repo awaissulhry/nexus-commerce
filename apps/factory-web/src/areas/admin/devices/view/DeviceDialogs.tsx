@@ -9,7 +9,7 @@ import { useStateOf } from '../../../../lib/use-state-of'
 import { Countdown, Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { DEVICE_KINDS, FLOOR_DEVICE_MODES, PRINTER_KINDS, PRINTER_STATUSES, type Device, type DeviceKind, type FloorDeviceMode, type Printer, type PrinterKind, type PrinterStatus } from '../../shared/api'
-import { enrolProblems, nextPrinter, printerDraft, printerProblems, TECHNICAL_FIELDS, showsLine, suggestDeviceName, type EnrolDraft, type EnrolModel, type PersonChoice, type PrinterDialog, type PrinterDraft, type SiteChoice } from '../model'
+import { AT_WAREHOUSE, enrolProblems, nextPrinter, printerDraft, printerProblems, TECHNICAL_FIELDS, showsLine, suggestDeviceName, type EnrolDraft, type EnrolModel, type PersonChoice, type PrinterDialog, type PrinterDraft, type SiteChoice } from '../model'
 
 /**
  * The Devices dialogs (design 02 admin.devices pop-ups): Enrol a device (a stepper: where it will work and what it is for
@@ -64,7 +64,7 @@ export function EnrolWizard({
   }, [model?.step, draft.mode, draft.siteId])
   if (!model) return null
   const site = sites.find((item) => item.id === draft.siteId)
-  const problems = enrolProblems(draft)
+  const problems = enrolProblems(draft, site?.stationOnly === true)
   const ready = Object.keys(problems).length === 0
   const index = STEPS.indexOf(model.step)
   const submit = () => {
@@ -105,7 +105,7 @@ export function EnrolWizard({
       }
     >
       <div className="fw-adm-modal-body">
-        <Stepper steps={STEPS.map((step) => ({ key: step, label: t(`devices.step.${step}`) }))} current={index} />
+        <Stepper className="fw-adm-enrol-steps" steps={STEPS.map((step) => ({ key: step, label: t(`devices.step.${step}`) }))} current={index} />
         {problem && <Banner tone="danger" title={t(problem)} />}
         {model.step === 'where' && (
           <form
@@ -138,7 +138,12 @@ export function EnrolWizard({
               ))}
             </div>
             {draft.mode === 'STATION' && (
-              <Field label={t('devices.field.station')} hint={t('devices.field.stationHint')}>
+              <Field
+                label={t('devices.field.station')}
+                required={site?.stationOnly === true}
+                error={tried && problems.stationId ? t(problems.stationId) : undefined}
+                hint={site?.stationOnly ? `${t('devices.field.stationNeeded')}${site.stations.length === 0 ? ` ${t('devices.noStationsYet')}` : ''}` : t('devices.field.stationHint')}
+              >
                 <Select
                   value={draft.stationId}
                   onChange={(event) => {
@@ -147,15 +152,18 @@ export function EnrolWizard({
                     setDraft({ ...draft, stationId, name: named ? draft.name : suggestDeviceName(t(`devices.kind.${draft.kind}`), station?.name) })
                   }}
                 >
-                  <option value="">{t('devices.noStation')}</option>
+                  <option value="">{t(site?.stationOnly ? 'devices.pickStation' : 'devices.noStation')}</option>
                   {(site?.stations ?? []).map((station) => (
                     <option key={station.id} value={station.id}>
                       {station.code} · {station.name}
                     </option>
                   ))}
+                  {/* A tablet of the warehouse has none: said, never left out. */}
+                  {site?.stationOnly ? <option value={AT_WAREHOUSE}>{t('devices.atWarehouse')}</option> : null}
                 </Select>
               </Field>
             )}
+            {site?.stationOnly && (draft.mode === 'PHONE' || draft.mode === 'LINE') ? <Banner tone="warning" title={t(`devices.stationOnly.${draft.mode}`)} /> : null}
             {showsLine(draft.mode) && (
               <Field label={t('devices.field.line')} required error={tried && problems.lineId ? t(problems.lineId) : undefined} hint={(site?.lines ?? []).length === 0 ? t('devices.noLines') : undefined}>
                 <Select

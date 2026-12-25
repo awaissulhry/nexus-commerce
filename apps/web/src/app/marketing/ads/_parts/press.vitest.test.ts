@@ -83,6 +83,18 @@ describe('Stop', () => {
     expect(await say(503, { error: 'not_saved', message: 'Nexus could not save the stop. Try again.' })).toEqual(['Nexus could not save the stop. Try again.', true])
     server(new Error('offline')); expect(await stopPress(ID)).toEqual({ ok: false, sent: false, again: true, words: 'Not stopped: offline', lines: {} })
   })
+  it('a stop that is there before its press asks again until the press is known, and says "stopped" only then', async () => {
+    const press = newPress(); let answer!: (r: Response) => void, stops = 0
+    vi.stubGlobal('fetch', vi.fn((u: string) => (/mutations\/stop$/.test(String(u))
+      ? Promise.resolve(new Response(JSON.stringify(++stops < 3 ? { ok: false, error: 'not_found' } : { ok: true, count: 0 }), { status: stops < 3 ? 404 : 200 }))
+      : new Promise<Response>((r) => { answer = r }))))
+    const sent = sendPress('/api/x', {}, press)
+    expect(await stopPress(press.pressId, 1)).toEqual({ ok: true, sent: false, words: STOPPED_WORDS, lines: {} }); expect(stops).toBe(3)
+    answer(new Response(JSON.stringify({ ok: true, pressId: press.pressId, stopped: true, stopUntil: null }), { status: 200 }))
+    expect(pressIn((await sent).body)?.stopped).toBe(true)
+    // Its answer is there: a 404 is a refusal, said once.
+    stops = 0; expect(await stopPress(press.pressId, 1)).toMatchObject({ ok: false, words: expect.stringContaining('does not know') }); expect(stops).toBe(1)
+  })
   it('a change that no press holds is stopped alone', async () => {
     const alone = vi.fn(async () => ({ ok: true, sent: false, words: 'x' }))
     server([200, { ok: true }])

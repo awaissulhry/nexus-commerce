@@ -40,9 +40,9 @@ describe('owr-b-61: which refusal opens "Do it anyway…"', () => {
 describe('owr-b-61: the window (pins) and its words', () => {
   it('each stop with its tick, the reason box only when one needs words, the act\'s OWN button held until every stop has its yes', () => {
     const view = readFileSync(new URL('./view/DoItAnywayWindow.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('act={{ words: act.words, onAct: () => (held === null ? act.run(anywayOf(stops, reason)) : undefined), held: held === null ? null : t(held), busy: act.busy ?? false }}')
+    expect(view).toContain('act={{ words: act.words, onAct: () => (held === null ? go() : undefined), held: held === null ? null : t(held), busy: act.busy ?? false }}')
     expect(view).toContain("<p className=\"fw-stop-lead\">{t('override.lead')}</p>")
-    expect(view).toContain('{stops.some(needsWords) ? (')
+    expect(view).toContain('{left.some(needsWords) ? (')
     expect(view).toContain('<Textarea rows={3} maxLength={OVERRIDE_REASON.max} value={reason}')
   })
   it('one stop as a card: open with its tick, answered with the green check; the tick is told what it passes', () => {

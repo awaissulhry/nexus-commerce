@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
+import { WithMessages } from '../../../record-panels/i18n'
 import { MACHINE_TABS } from '../_tabs/MachineTabs'
 import type { CheckPlan } from '../preventive/api'
 import { ChecksView } from './ChecksView'
@@ -12,7 +13,7 @@ const plan = (id: string, asset: string, en: string, it: string, nextDueOn: stri
 const PLANS = [plan('1', 'SEED-PR-01', 'Yearly check', 'Verifica annuale', '2026-12-18', 'OVERDUE'), plan('2', 'SEED-CT-02', 'Two-hand control', 'Comando a due mani', '2026-12-28', 'DUE_SOON'), plan('3', 'SEED-LIFT', 'Check of the lift', 'Verifica del montacarichi', '2027-06-15', 'PLANNED')]
 const checks = (over: Partial<ChecksModel> = {}): ChecksModel => ({ plans: PLANS, today: '2026-12-22', problem: null, prefix: '/w/SEED%20A', tabs: MACHINE_TABS, mayRecord: true, mayLock: true, dialog: null, busy: false, dialogProblem: null, ...over })
 const doneOf = (outcome: 'PASSED' | 'FAILED'): NonNullable<ChecksModel['dialog']> => ({ plan: PLANS[0]!, performedOn: '2026-12-22', outcome, performedBy: 'Milo Maintenance', remarks: '', paper: null })
-const Checks = ({ model: still }: { readonly model: ChecksModel }) => createElement(ChecksView, { model: still, onAction: () => undefined })
+const Checks = ({ model: still }: { readonly model: ChecksModel }) => createElement(WithMessages, { namespaces: ['plant-repairs', 'ds-words'], children: createElement(ChecksView, { model: still, onAction: () => undefined }) })
 
 export const designScreen = defineDesignScreen<ChecksModel>({
   screen: 'SCR-266-due',

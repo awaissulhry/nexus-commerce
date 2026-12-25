@@ -4,7 +4,7 @@ import type { AgeingQuery } from '@nexus/factory-domain/receivables/contracts'
 import { AGEING_BUCKETS, addToAgeing, bucketOf, BUCKET_WORDS, daysBetween, emptyAgeing, firstOpenDueDate, mergeAgeing, type AgeingTotals } from '@nexus/factory-domain/receivables/ledger' // F-CM-S7: + bucketOf
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { CommandCaller } from '../../core/command'
-import { mayOn, officeContextOf, openInvoices, receivablesClock, today, type Reader } from './store'
+import { mayOn, officeContextOf, openInvoices, receivablesClock, todays, type Reader } from './store'
 // B-W2b-304: the credit limit used of each customer row (design "credit limit used (W2b)"), with the price grain.
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { actorOf } from '../../core/context'
@@ -14,6 +14,7 @@ import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { asksOf } from '../../platform/list-filters/where'
 import { creditUsedFor } from '../sales/credit/reading'
+import { dayToSay, oneDay, testOnItsDay, lastDayOf } from '../../core/today'
 
 /**
  * What customers owe (B-W2a-55; FIN-110; design finance.receivables "What customers owe": Open · Overdue · 0–30 · 31–60 ·
@@ -43,26 +44,31 @@ interface Group {
  */
 export async function overduePartyIds(caller: CommandCaller): Promise<ReadonlySet<string>> {
   const context = officeContextOf(caller)
-  const asOf = today()
-  const rows = (await caller.withClient((db) => openInvoices(db, { companyId: null, partyId: null, asOf }))).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
-  return new Set(rows.filter((row) => row.instalments.some((instalment) => instalment.open > 0 && bucketOf(instalment.dueDate, asOf) !== 'NOT_DUE')).map((row) => row.partyId))
+  const { asOf, open } = await caller.withClient(async (db) => {
+    const asOf = await todays(db)
+    return { asOf, open: await openInvoices(db, { companyId: null, partyId: null, asOf }) }
+  })
+  const rows = open.filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
+  return new Set(rows.filter((row) => row.instalments.some((instalment) => instalment.open > 0 && bucketOf(instalment.dueDate, asOf.of(row.companyId)) !== 'NOT_DUE')).map((row) => row.partyId))
 }
 
 /** N33: the customers of the list as it opens (they owe today), for the filter bar's choices: through the list's own wall. */
 export async function owingParties(db: Reader, actor: Actor): Promise<{ id: string; name: string; country: string | null }[]> {
-  const rows = (await openInvoices(db, { companyId: null, partyId: null, asOf: today() })).filter((row) => can(actor, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: row.partyId }))
+  const rows = (await openInvoices(db, { companyId: null, partyId: null })).filter((row) => can(actor, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: row.partyId }))
   return (await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true, tradeName: true, country: true } })).map((party) => ({ id: party.id, name: partyNameOf(party), country: party.country }))
 }
 
 export async function ageing(caller: CommandCaller, query: AgeingQuery) {
   const context = officeContextOf(caller)
-  const asOf = query.asOf ?? today()
   const asks = asksOf(actorOf(context), RECEIVABLES_FILTERS, query.f) // N33: a wrong or held term is refused before anything is read
   return caller.withClient(async (db) => {
-    const rows = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: query.partyId ?? null, asOf })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
+    // Without a day of its own the page ages each company's invoices on that company's today.
+    const days = query.asOf ? oneDay(query.asOf) : await todays(db)
+    const rows = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: query.partyId ?? null, asOf: days })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
     const groups = new Map<string, Group>()
     for (const row of rows) {
       const key = `${row.companyId}|${row.partyId}|${row.currency}`
+      const asOf = days.of(row.companyId)
       const group = groups.get(key) ?? { companyId: row.companyId, partyId: row.partyId, currency: row.currency, totals: emptyAgeing(), invoices: 0, lateInvoices: 0, oldestDueDate: null }
       addToAgeing(group.totals, row.instalments, asOf)
       group.invoices++
@@ -88,9 +94,10 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
     // used is worked out for every row only when the bar asks for it.
     const usedOf = asks.has('creditUsed') ? await creditUsedFor(db, found, receivablesClock().now()) : null
     const facts = (group: Group) => ({ partyId: group.partyId, country: parties.get(group.partyId)?.country ?? null, open: group.totals.open, overdue: group.totals.overdue, buckets: group.totals.buckets, oldestDueDate: group.oldestDueDate, creditUsed: usedOf?.get(`${group.companyId}|${group.partyId}|${group.currency}`) ?? null })
-    const passes = rowTest<typeof RECEIVABLES_FILTERS, OwedFacts>(RECEIVABLES_FILTERS, asks, RECEIVABLES_VALUES, asOf)
-    const beside = rowTest<typeof RECEIVABLES_FILTERS, OwedFacts>(RECEIVABLES_FILTERS, new Map([...asks].filter(([key]) => key !== 'ageing' && key !== 'overdue')), RECEIVABLES_VALUES, asOf)
-    const matching = found.filter((group) => beside(facts(group)))
+    const testOf = (terms: typeof asks) => testOnItsDay<Group>(days, (day) => { const test = rowTest<typeof RECEIVABLES_FILTERS, OwedFacts>(RECEIVABLES_FILTERS, terms, RECEIVABLES_VALUES, day); return (group) => test(facts(group)) }, (group) => group.companyId)
+    const passes = testOf(asks)
+    const beside = testOf(new Map([...asks].filter(([key]) => key !== 'ageing' && key !== 'overdue')))
+    const matching = found.filter((group) => beside(group))
 
     // The tiles over every matching customer (the table's filter by tile does not change them).
     const tiles = new Map<string, { currency: string; customers: Set<string>; invoices: number; totals: AgeingTotals }>()
@@ -104,21 +111,21 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
 
     const filtered = matching
       .filter((group) => (query.bucket === undefined ? true : query.bucket === 'OVERDUE' ? group.totals.overdue > 0 : group.totals.buckets[query.bucket] > 0))
-      .filter((group) => passes(facts(group))) // N33
+      .filter((group) => passes(group)) // N33
       .sort((a, b) => b.totals.overdue - a.totals.overdue || b.totals.open - a.totals.open || nameOf(a.partyId).localeCompare(nameOf(b.partyId)) || a.partyId.localeCompare(b.partyId))
     const start = query.cursor ?? 0
     const page = filtered.slice(start, start + query.limit)
 
     const pagePartyIds = [...new Set(page.map((group) => group.partyId))]
     const pageCompanyIds = [...new Set(page.map((group) => group.companyId))]
-    const payments = pagePartyIds.length === 0 ? [] : await db.payment.groupBy({ by: ['companyId', 'partyId'], where: { status: 'RECEIVED', partyId: { in: pagePartyIds }, companyId: { in: pageCompanyIds }, receivedOn: { lte: new Date(`${asOf}T00:00:00.000Z`) } }, _max: { receivedOn: true } })
+    const payments = pagePartyIds.length === 0 ? [] : await db.payment.groupBy({ by: ['companyId', 'partyId'], where: { status: 'RECEIVED', partyId: { in: pagePartyIds }, companyId: { in: pageCompanyIds }, receivedOn: { lte: new Date(`${query.asOf ?? lastDayOf(days)}T00:00:00.000Z`) } }, _max: { receivedOn: true } })
     const reminders = pagePartyIds.length === 0 ? [] : await db.paymentReminder.groupBy({ by: ['companyId', 'partyId', 'status'], where: { partyId: { in: pagePartyIds }, companyId: { in: pageCompanyIds } }, _count: { _all: true }, _max: { sentAt: true } })
     const of = <T extends { companyId: string; partyId: string }>(list: readonly T[], group: Group) => list.filter((entry) => entry.companyId === group.companyId && entry.partyId === group.partyId)
     // B-W2b-304: the share of each row's credit limit used (open orders not invoiced + invoices not paid), price grain only.
     const creditUsed = holds(actorOf(context), 'money.price') ? await creditUsedFor(db, page, receivablesClock().now()) : new Map<string, number>()
 
     return {
-      asOf,
+      asOf: query.asOf ?? dayToSay(days, query.companyId),
       readAt: toUtcIso(receivablesClock().now()),
       tiles: [...tiles.values()]
         .sort((a, b) => a.currency.localeCompare(b.currency))
@@ -129,7 +136,7 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
         const lastPayment = of(payments, group)[0]?._max.receivedOn ?? null
         const own = of(reminders, group)
         const sent = own.find((entry) => entry.status === 'SENT')
-        const lateDays = group.oldestDueDate ? daysBetween(group.oldestDueDate, asOf) : null
+        const lateDays = group.oldestDueDate ? daysBetween(group.oldestDueDate, days.of(group.companyId)) : null
         return {
           company: { id: group.companyId, code: company?.code ?? '', name: company?.legalName ?? '' },
           customer: { id: group.partyId, code: party?.code ?? '', name: party ? partyNameOf(party) : '' },

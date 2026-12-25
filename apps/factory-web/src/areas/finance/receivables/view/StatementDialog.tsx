@@ -12,6 +12,7 @@ import { bucketTone, moneyText, RECEIVABLES_NAMESPACE, statementKey, type Receiv
 import { AgeBar, dayText } from './parts'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
+import '../receivables.css'
 
 export interface StatementState {
   readonly ref: StatementRef

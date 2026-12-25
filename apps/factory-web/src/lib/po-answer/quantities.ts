@@ -1,6 +1,6 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { Locale } from '../i18n/locales'
-import { SERVER_DAY_ZONE } from '../i18n/clock'
+import { pageTimeZone } from '../i18n/clock'
 
 /**
  * Quantities and days as a supplier types and reads them (B-W1-31's PO link; shared through src/lib since B-W2b-179 with the
@@ -46,6 +46,6 @@ export function addDaysIso(day: string, days: number): string {
 }
 
 /** The day in a zone (the supplier's today as the API counts it). */
-export function dayIn(now: Date, timeZone = SERVER_DAY_ZONE): string {
+export function dayIn(now: Date, timeZone = pageTimeZone()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }

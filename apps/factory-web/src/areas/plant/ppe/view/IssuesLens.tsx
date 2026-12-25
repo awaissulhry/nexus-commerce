@@ -62,7 +62,7 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
       data ? (
         <span className="fw-ppe-row fw-ppe-nowrap">
           {data.voided ? (
-            <span className="fw-ppe-cell fw-ppe-muted" title={data.voided.reason ?? undefined}>
+            <span className="fw-ppe-cell fw-ppe-muted" title={[t('issues.voidedOn', { date: day(data.voided.at) }), data.voided.reason].filter(Boolean).join(' · ')}>
               <span>{t('issues.voidedOn', { date: day(data.voided.at) })}</span>
               <span>{data.voided.reason ?? '—'}</span>
             </span>

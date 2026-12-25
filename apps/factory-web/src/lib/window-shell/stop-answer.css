@@ -21,6 +21,12 @@
   color: var(--nds-text-2);
 }
 
+/* What is missing, typed beside the tick. */
+.fw-stop-typed { width: 11rem; }
+@media (max-width: 640px) {
+  .fw-stop-typed { width: 100%; }
+}
+
 /* The words keep a readable width; the answer goes under them when there is no room beside. */
 .fw-stop > .nds-banner-body {
   flex: 1 1 14rem;

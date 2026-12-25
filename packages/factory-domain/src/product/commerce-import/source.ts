@@ -17,8 +17,8 @@ import { COMMERCE_IMPORT_LIMITS, COMMERCE_IMPORTER_KEY } from './importer'
  * The answer below is what `GET /product/commerce-import` says, so the screen draws the switch from the server's word.
  */
 
-/** The file formats an export is read in (the imports engine's). */
-export const SHEET_FORMATS = ['csv', 'xlsx'] as const satisfies readonly (keyof typeof SHEET_TYPES)[]
+/** The file formats an export is read in (the imports engine's), and a ZIP of workbooks, as the shop writes a big one. */
+export const SHEET_FORMATS = ['csv', 'xlsx', 'zip'] as const satisfies readonly (keyof typeof SHEET_TYPES | 'zip')[]
 
 export const COMMERCE_SOURCES = ['EXPORT_FILE', 'LIVE_READ'] as const
 export type CommerceSource = (typeof COMMERCE_SOURCES)[number]

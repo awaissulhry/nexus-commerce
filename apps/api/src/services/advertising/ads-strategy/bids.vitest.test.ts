@@ -356,8 +356,8 @@ describe('bid_apply rules: the same chain and band', () => {
 
   it('a live write keeps which level supplied the target and the limits; the step clamp still paces it', async () => {
     const out = await run({ adTargetId: ids['t-strat'], op: 'targetAcos', windowDays: 30 }, false)
-    expect(out).toMatchObject({ ok: true, output: { newBidCents: 24 } })
-    // 42¢ → 24¢ asked; the strategy's 30 % largest change lands it at 29¢.
+    // 42¢ → 24¢ asked; the strategy's 30 % largest change lands it at 29¢. The answer names what was written, and what was asked.
+    expect(out).toMatchObject({ ok: true, output: { newBidCents: 29, stepped: { wantedCents: 24, bidCents: 29 } } })
     expect(await inA(() => db().adTarget.findUniqueOrThrow({ where: { id: ids['t-strat'] }, select: { bidCents: true } }))).toEqual({ bidCents: 29 })
     const log = await inA(() => db().advertisingActionLog.findFirstOrThrow({ where: { entityId: ids['t-strat'], userId: 'automation:rule-test' }, select: { evidence: true } }))
     expect(log.evidence).toEqual({ sources: {

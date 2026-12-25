@@ -1,6 +1,6 @@
 import { addressesNow, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import type { ReactNode } from 'react'
-import type { CatalogueAccepted, CatalogueRecord } from './api'
+import type { CatalogueAccepted, CatalogueOrder, CatalogueRecord } from './api'
 import type { InquiriesCan, Loaded, Notice, Phrase } from './model'
 // ---- F-CP-157: the accept's line map ----
 import type { AcceptMapBody, CatalogueCustomLine, StyleOption } from './api'
@@ -286,6 +286,20 @@ export function refuseHeld(reason: string, offline: boolean): Phrase | null {
   if (text.length > REFUSE_MAX) return { key: 'decline.held.long', params: { max: REFUSE_MAX } }
   if (offline) return { key: 'held.offline' }
   return null
+}
+
+/** Who answered a sent order, and how: a colleague, or the customer who took it back. `who` null: not known here (not read yet, or not for this reader). */
+export interface AnsweredBy {
+  readonly how: 'CONFIRMED' | 'OFFERED' | 'REFUSED' | 'WITHDRAWN' | 'TAKEN_BACK'
+  readonly who: string | null
+  readonly at: string | null
+}
+/** How a sent order was answered; null: it still waits. */
+export function answeredOf(request: { readonly status: CatalogueOrder['status']; readonly quote?: unknown; readonly salesOrder?: unknown; readonly decidedBy?: string | null; readonly decidedAt?: string | null }): AnsweredBy | null {
+  if (request.status === 'SENT') return null
+  const decided = { who: request.decidedBy ?? null, at: request.decidedAt ?? null }
+  if (request.status === 'ACCEPTED') return { how: request.quote && !request.salesOrder ? 'OFFERED' : 'CONFIRMED', ...decided }
+  return request.status === 'REFUSED' ? { how: 'REFUSED', ...decided } : { how: request.status === 'WITHDRAWN' ? 'WITHDRAWN' : 'TAKEN_BACK', who: null, at: null }
 }
 
 /** Once decided or withdrawn: the outcome line (what it became, the words it was refused with, the customer's withdrawal). */

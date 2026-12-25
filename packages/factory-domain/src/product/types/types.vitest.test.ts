@@ -27,7 +27,7 @@ describe('product types inherit (PRD-008)', () => {
     ])
     expect(effective.defaults.defaultSizeScaleId).toEqual({ value: 'scale', fromTypeId: 'jacket' })
     expect(effective.defaults.defaultPpeClass).toEqual({ value: 'AA', fromTypeId: 'touring' })
-    expect(styleDefaultsOf(effective)).toEqual({ sizeScaleId: 'scale', measurementTemplateId: 'template', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA', labelTemplateId: 'label' })
+    expect(styleDefaultsOf(effective)).toEqual({ kind: 'Test jacket', sizeScaleId: 'scale', measurementTemplateId: 'template', ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA', labelTemplateId: 'label' })
     expect(inheritedPpeProblems('JACKET', effective)).toEqual([])
   })
 
@@ -40,7 +40,11 @@ describe('product types inherit (PRD-008)', () => {
     // A type of riding clothing that says less: no product takes it, for that is declared for each one. Other goods take it.
     const less = { ...defaults, ppeCategory: 'NOT_PPE' as const, ppeStandard: null, ppeClass: null }
     expect(fillFromType({ productType: 'GLOVES' }, less)).not.toHaveProperty('ppeCategory')
-    expect(fillFromType({ productType: 'OTHER' }, less)).toMatchObject({ ppeCategory: 'NOT_PPE' })
+    // Other goods take it only where it is harmless for sure: by the name, or by the name of the type.
+    expect(fillFromType({ productType: 'OTHER', name: 'Tazza' }, { ...less, kind: 'Goods' })).toMatchObject({ ppeCategory: 'NOT_PPE' })
+    expect(fillFromType({ productType: 'OTHER', name: 'Estate' }, { ...less, kind: 'T-shirt' })).toMatchObject({ ppeCategory: 'NOT_PPE' })
+    for (const name of ['Protettore spalla', 'Estate']) expect(fillFromType({ productType: 'OTHER', name }, { ...less, kind: 'Goods' }), name).not.toHaveProperty('ppeCategory')
+    expect(fillFromType({ productType: 'OTHER', name: 'Protettore spalla' }, { ...less, kind: 'T-shirt' })).not.toHaveProperty('ppeCategory')
     // The person leaves the question open: the type gives its sizes, and no answer.
     expect(fillFromType({ productType: 'JACKET', protectionSaid: false }, defaults)).toEqual({ productType: 'JACKET', protectionSaid: false, sizeScaleId: 'scale' })
     expect(fillFromType({ ppeClass: null }, defaults)).toMatchObject({ ppeClass: null, ppeStandard: 'EN 17092-3:2020' })

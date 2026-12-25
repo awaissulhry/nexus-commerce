@@ -242,11 +242,7 @@ p.fw-prr-muted[role='status'] {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-prr-print-button) > .fw-office-subheader,
   .fw-prr-print-button {
     display: none !important;
   }

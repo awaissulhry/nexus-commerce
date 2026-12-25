@@ -440,3 +440,11 @@
   color: var(--nds-text-2);
   opacity: 1;
 }
+
+/* a tile with a number above zero wears its tone */
+.fw-me-daytile[data-count] {
+  gap: var(--nds-space-6);
+  border-color: var(--fw-dept-rule);
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+}

@@ -99,10 +99,11 @@ function FactRow({ fact, held, onChange, ask }: FaceProps) {
 function FactChip({ fact }: { readonly fact: Fact }) {
   const t = useT(SUPERVISOR_NS)
   if (fact.kind === 'none') return null
+  const words = fact.kind === 'notSet' ? t('fact.notSet') : `${t('fact.label', { name: fact.name })} · ${t(`fact.from.${fact.from}`)}`
   return (
     <>
-      <Tag tone="neutral">
-        <UserCog size={11} aria-hidden /> {fact.kind === 'notSet' ? t('fact.notSet') : `${t('fact.label', { name: fact.name })} · ${t(`fact.from.${fact.from}`)}`}
+      <Tag tone="neutral" className="fw-psv-chip" truncate title={words}>
+        <UserCog size={11} aria-hidden /> {words}
       </Tag>
       <FactTags fact={fact} />
     </>

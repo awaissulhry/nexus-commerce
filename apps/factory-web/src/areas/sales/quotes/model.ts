@@ -517,6 +517,12 @@ export function nextStep(quote: QuoteDetail, me: string, can: QuoteAbilities, gr
   return { step: 'none', held: null }
 }
 
+/** The lines with a price of 0, by the number that the page gives them: a price nobody typed, or a free piece. */
+export const linesWithoutPrice = (quote: Pick<QuoteDetail, 'issues' | 'lines'>): number[] => {
+  const without = new Set(quote.issues.filter((issue) => issue.code === 'NOT_PRICED').map((issue) => issue.lineId))
+  return quote.lines.filter((line) => without.has(line.id)).map((line) => line.seq)
+}
+
 /** The first issue that stops the approval request (BLOCKS), as a held reason. */
 export function firstBlock(issues: readonly QuoteIssue[]): NextStepView['held'] {
   const block = issues.find((issue) => issue.severity === 'BLOCKS')

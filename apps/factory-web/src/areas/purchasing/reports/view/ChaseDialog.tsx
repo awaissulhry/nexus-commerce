@@ -56,7 +56,7 @@ export function ChaseDialog({ model, actions }: { model: ReportsModel; actions?:
   )
   return (
     <Modal open onClose={() => actions?.onChase?.(null)} title={title} subtitle={t('chase.subtitle')} size="lg" footer={footer}>
-      <div className="fw-pr-chase">
+      <div className="fw-purep-chase">
         {chase.results ? (
           <SummaryTable
             label={t('chase.results')}
@@ -76,10 +76,10 @@ export function ChaseDialog({ model, actions }: { model: ReportsModel; actions?:
                   columns={[t('chase.col.line'), t('chase.col.needed'), t('chase.col.confirmed'), t('chase.col.why')]}
                   rows={preview.lines.map((line) => ({ id: line.lineId, cells: [line.label, day(line.needDate), day(line.confirmedDate), line.reasons.map((reason) => t(`reason.${reason}`)).join(', ')] }))}
                 />
-                <p className="fw-pr-muted">{preview.recipient ? t('chase.to', { name: preview.recipient.name, email: preview.recipient.email ?? '—', language: t(`language.${preview.language}`) }) : t('chase.noContact')}</p>
-                <div className="fw-pr-mail" aria-label={t('chase.mailLabel')}>
-                  <p className="fw-pr-mail-subject">{preview.subject}</p>
-                  <pre className="fw-pr-mail-body">{preview.body}</pre>
+                <p className="fw-purep-muted">{preview.recipient ? t('chase.to', { name: preview.recipient.name, email: preview.recipient.email ?? '—', language: t(`language.${preview.language}`) }) : t('chase.noContact')}</p>
+                <div className="fw-purep-mail" aria-label={t('chase.mailLabel')}>
+                  <p className="fw-purep-mail-subject">{preview.subject}</p>
+                  <pre className="fw-purep-mail-body">{preview.body}</pre>
                 </div>
               </>
             ) : null}

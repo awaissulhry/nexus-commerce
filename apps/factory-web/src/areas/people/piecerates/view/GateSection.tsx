@@ -46,29 +46,31 @@ export function GateSection({ model, actions }: { model: PieceModel; actions?: P
           const held = view.state === 'OFF' && !view.canSwitch ? t('gate.heldRight', { right: rightRef('people.piecerates.switch') }) : null
           return (
             <>
-              <LegalGate
-                title={t(view.state === 'ON' ? 'gate.titleOn' : 'gate.titleOff', { site })}
-                items={items}
-                on={view.state === 'ON'}
-                onSince={dayText(view.onFrom, locale) ?? ''}
-                {...(view.canSwitch ? { action: { label: t('gate.start', { site, day: dayText(startDayFloor(view), locale) ?? '' }), onClick: () => actions?.onStart() } } : {})}
-                labels={{ ...ds.legalGate, recordedBy: (who: string) => who }}
-                lawLabels={ds.lawRef}
-              >
-                <div className="fw-pr8-row">
-                  {view.canManage && (
-                    <Button size="sm" variant="secondary" onClick={() => actions?.onPreconditions()}>
-                      {t(view.state === 'ON' ? 'gate.note' : 'gate.recordAll')}
-                    </Button>
-                  )}
-                  {view.state === 'ON' && view.canSwitch && (
-                    <Button size="sm" variant="quiet" onClick={() => actions?.onStop()}>
-                      {t('gate.stop')}
-                    </Button>
-                  )}
-                  {held && <span className="fw-pr8-hint">{held}</span>}
-                </div>
-              </LegalGate>
+              <div className="fw-pr8-gate">
+                <LegalGate
+                  title={t(view.state === 'ON' ? 'gate.titleOn' : 'gate.titleOff', { site })}
+                  items={items}
+                  on={view.state === 'ON'}
+                  onSince={dayText(view.onFrom, locale) ?? ''}
+                  {...(view.canSwitch ? { action: { label: t('gate.start', { site, day: dayText(startDayFloor(view), locale) ?? '' }), onClick: () => actions?.onStart() } } : {})}
+                  labels={{ ...ds.legalGate, recordedBy: (who: string) => who }}
+                  lawLabels={ds.lawRef}
+                >
+                  <div className="fw-pr8-row">
+                    {view.canManage && (
+                      <Button size="sm" variant="secondary" onClick={() => actions?.onPreconditions()}>
+                        {t(view.state === 'ON' ? 'gate.note' : 'gate.recordAll')}
+                      </Button>
+                    )}
+                    {view.state === 'ON' && view.canSwitch && (
+                      <Button size="sm" variant="quiet" onClick={() => actions?.onStop()}>
+                        {t('gate.stop')}
+                      </Button>
+                    )}
+                    {held && <span className="fw-pr8-hint">{held}</span>}
+                  </div>
+                </LegalGate>
+              </div>
               {view.state === 'OFF' && view.offFrom && <Banner tone="info" title={t('gate.stoppedTitle', { day: dayText(view.offFrom, locale) ?? '' })}>{t('gate.stoppedBody')}</Banner>}
               {view.noticeReadBy && view.recorded.workerNotice && view.state === 'OFF' && <p className="fw-pr8-hint">{t('gate.noticeRead', { read: view.noticeReadBy.read, of: view.noticeReadBy.of })}</p>}
               {view.state === 'OFF' && (

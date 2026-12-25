@@ -343,9 +343,12 @@
   },
   "banner": {
     "testMode": {
-      "title": "Test mode: nothing reaches a real customer",
-      "carrier": "Carrier test mode at {sites}: labels are marked TEST, none reaches a carrier or is charged.",
-      "eInvoicing": "E-invoicing test mode for {companies}: no invoice reaches SDI."
+      "titleBoth": "Invoices and shipping labels are in test mode",
+      "titleCarrier": "Shipping labels are in test mode: none reaches a carrier",
+      "titleEInvoicing": "Invoices are in test mode: none reaches the tax office",
+      "carrier": "Labels at {sites} are marked TEST: no carrier gets them, nothing is charged.",
+      "eInvoicing": "E-invoices of {companies} do not go to the tax office (SDI).",
+      "mailIsReal": "Mails are real: they reach your customers."
     }
   },
   "subnav": {

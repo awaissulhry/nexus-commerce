@@ -1,7 +1,6 @@
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
@@ -14,6 +13,7 @@ import { assertBuyable, insertDraft } from '../orders'
 import { assertMay, ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, readOrder, SITE_COLUMNS, type ItemRow } from '../store'
 import { sampleRowOf } from './list'
 import { refuseSample } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * POST /purchasing/sample-orders (purchasing.manage over the company, delivery site and supplier; design pop "New sample order",
@@ -74,7 +74,7 @@ export async function createSampleOrder(caller: CommandCaller, body: CreateSampl
   try {
     const { result } = await command(caller, { name: 'purchasing.sampleOrders.create', idempotencyKey, input: body }, async (tools) => {
       const { tx, now } = tools
-      const today = businessDate(now)
+      const today = await companyDay(tx, body.companyId, now)
       const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
       if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
       if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')

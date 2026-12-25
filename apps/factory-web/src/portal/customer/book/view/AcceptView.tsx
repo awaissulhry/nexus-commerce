@@ -20,36 +20,36 @@ export function AcceptView({ agreement, company, admins, busy, refused, onAccept
   return (
     <div className="fw-bk-accept">
       <Card padded>
-        <div className="fw-bk-accept-body">
-          <div className="fw-bk-accept-head">
-            <span className="fw-bk-micon fw-bk-tone-emerald" aria-hidden>
+        <div className="fw-book-accept-body">
+          <div className="fw-book-accept-head">
+            <span className="fw-book-micon fw-book-tone-emerald" aria-hidden>
               <Lock size={20} />
             </span>
-            <h2 className="fw-bk-accept-h">{t('accept.title')}</h2>
+            <h2 className="fw-book-accept-h">{t('accept.title')}</h2>
           </div>
           <p>{t('accept.lead')}</p>
-          <p className="fw-bk-muted">{t('accept.body')}</p>
-          <section className="fw-bk-accept-text" aria-label={t('accept.text')}>
-            <div className="fw-bk-accept-texthead">
+          <p className="fw-book-muted">{t('accept.body')}</p>
+          <section className="fw-book-accept-text" aria-label={t('accept.text')}>
+            <div className="fw-book-accept-texthead">
               <FileText size={16} aria-hidden />
               <b>{t('accept.text')}</b>
-              <span className="fw-bk-small is-muted">{t('accept.version', { version: agreement.textVersion })}</span>
+              <span className="fw-book-small is-muted">{t('accept.version', { version: agreement.textVersion })}</span>
             </div>
-            <p className="fw-bk-muted">{t('accept.placeholder')}</p>
+            <p className="fw-book-muted">{t('accept.placeholder')}</p>
           </section>
           {refused ? (
-            <p className="fw-bk-refused" role="alert">
+            <p className="fw-book-refused" role="alert">
               {refused}
             </p>
           ) : null}
-          <div className="fw-bk-accept-foot">
+          <div className="fw-book-accept-foot">
             {agreement.mayAccept ? (
               <Button variant="primary" onClick={onAccept} heldReason={busy ? t('grid.saving') : null}>
                 <ShieldCheck size={16} aria-hidden />
                 {company ? t('accept.go', { company }) : t('accept.goShort')}
               </Button>
             ) : agreement.final ? (
-              <p className="fw-bk-muted">{admins.length > 0 ? t('accept.notYou', { admins: admins.join(', ') }) : t('accept.notYouNobody')}</p>
+              <p className="fw-book-muted">{admins.length > 0 ? t('accept.notYou', { admins: admins.join(', ') }) : t('accept.notYouNobody')}</p>
             ) : null}
           </div>
         </div>

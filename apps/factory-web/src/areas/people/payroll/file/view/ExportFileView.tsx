@@ -15,6 +15,7 @@ import type { ExportFile, ExportRecord } from '../../api'
 import { fileHeld, fileOf, monthWords, type FileKind, type PayrollCan, type Words } from '../../model'
 import { LayoutWarning, PAYROLL_NAMESPACES, SectionLoading, usePayrollWords, useSaid } from '../../view/parts'
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import '../../../_shared/people.css'
 
 /** SCR-159-file — a file's new tab: its view model. */
 export interface ExportFileModel {

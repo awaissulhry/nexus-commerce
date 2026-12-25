@@ -50,6 +50,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ag-cell .fw-df-cell {
+  max-width: 100%;
+}
+.ag-cell .fw-df-cell > :is(.fw-df-name, .fw-df-sub) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .fw-df-words.is-category {
   font-weight: var(--nds-font-weight-semibold);
 }

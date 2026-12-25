@@ -1,5 +1,6 @@
 'use client'
 
+import { SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
 import { maySayProtection } from '../../../../record-panels/protection/model'
 import { ProtectionWindow } from '../../../../record-panels/protection/Protection'
 import type { AskedProduct } from '../../../../record-panels/protection/view/ManyProtection'
@@ -13,8 +14,9 @@ import { archiveStyle, countStyles, listStyles, updateStyle } from '../api'
 import { listTypes } from '../../settings/api'
 import { abilitiesOf, grainsOf, stylesCsv, viewQuery } from '../model'
 import { readProblem, writeProblem } from '../problems'
-import { CHIP_VIEWS, filtersOf, rowsQuery, searchOf, STYLE_BAR, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
+import { askedFirst, askedOf, CHIP_VIEWS, filtersOf, rowsQuery, searchOf, STYLE_BAR, type StyleFilters, type StylesListViewModel, type TypeChip } from './list-model'
 import { StylesListView } from './view/StylesListView'
+import { useShopProducts } from '../import/use-shop-products'
 import { NEW_NS } from '../new/model'
 import { useNewProduct } from '../new/use-new-product'
 // owb-pd4 (step 4.1): the picture column's looks.
@@ -32,6 +34,9 @@ import { useAddToProject } from '../../projects/add-to/use-add-to-project'
  * keeps live changes behind "N updates · Show". A new product (`?new=1`, `c`, or "Fill it…" of a product that came with an order) opens its
  * window (../new/use-new-product.tsx): like one we make, from a customer's design, or empty.
  */
+/** How long changes of other people are gathered before the list says how many there are. */
+const UPDATES_MS = 250
+
 export function StylesPage() {
   return (
     <WithMessages namespaces={['products', NEW_NS]}>
@@ -164,9 +169,20 @@ function StylesContainer() {
     loadTiles()
   }, [loadTiles])
 
+  const heard = useRef(0)
+  const hearing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => (hearing.current ? clearTimeout(hearing.current) : undefined), [])
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('style.')) setUpdates((count) => count + 1)
+      if (!change.type.startsWith('style.')) return
+      // An import changes hundreds of products in a moment: they are one redraw, not one each (the browser would stop it).
+      heard.current += 1
+      hearing.current ??= setTimeout(() => {
+        const more = heard.current
+        heard.current = 0
+        hearing.current = null
+        setUpdates((count) => count + more)
+      }, UPDATES_MS)
     },
     // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
     // more update": counted, it said "N updates" every 30 s while nothing changed.
@@ -244,6 +260,24 @@ function StylesContainer() {
       if (askedNew) router.replace(`${pathname}${searchOf(filters)}`)
     },
   })
+  // The shop's products came in as drafts: the one question that a file cannot answer is asked at once, a window of them after the other, until
+  // all have their answer or the person closes it (the list's own filter and press ask it again).
+  const asking = useRef(false)
+  const askProtection = () => {
+    if (!maySayProtection(session.permissions)) return
+    listStyles(api, { status: 'OPEN', f: 'ppe:NOT_SAID', limit: SAY_PROTECTION_MAX })
+      .then((page) => {
+        const next = askedFirst(page.styles.map(askedOf))
+        asking.current = next.length > 0
+        if (asking.current) setProtecting(next)
+      })
+      .catch(() => undefined)
+  }
+  const shop = useShopProducts(() => {
+    void load()
+    loadTiles()
+    askProtection()
+  })
   const openNew = (designId?: string) => newProduct.open(designId ? { designId } : {})
   // `?new=1` (Today's New ▾, the `c` key from elsewhere) opens New style once.
   const askedNew = params?.get('new') === '1'
@@ -290,6 +324,7 @@ function StylesContainer() {
         onArchiveMany: archiveMany,
         ...(maySayProtection(session.permissions) ? { onProtection: setProtecting } : {}),
         onNewStyle: () => openNew(),
+        ...(shop.open ? { onShop: shop.open } : {}),
         onFill: openNew,
         onDismissNotice: () => setNotice(null),
         // B-W2b-237
@@ -300,14 +335,20 @@ function StylesContainer() {
         addToProject: addToProject.actions,
       }}
     />
+    {shop.window}
     {protecting ? (
       <ProtectionWindow
+        key={protecting[0]?.id}
         products={protecting}
         onSaid={() => {
           void load()
           loadTiles()
+          if (asking.current) askProtection()
         }}
-        onClose={() => setProtecting(null)}
+        onClose={() => {
+          asking.current = false
+          setProtecting(null)
+        }}
       />
     ) : null}
     </>

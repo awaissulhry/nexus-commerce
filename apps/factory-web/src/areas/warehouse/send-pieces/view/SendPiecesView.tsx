@@ -73,7 +73,7 @@ export function SendPiecesView({ model, actions }: { readonly model: SendPiecesM
 
 const Step = ({ n, words, children, act }: { readonly n: number; readonly words: string; readonly children: ReactNode; readonly act?: ReactNode }) => (
   <section className="fw-pww-step">
-    <h3 className="fw-spc-h">
+    <h3 className="fw-sendpc-h">
       <span>
         {n} · {words}
       </span>
@@ -125,7 +125,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
           ) : null
         }
       >
-        <ul className="fw-pww-in fw-spc-list">
+        <ul className="fw-pww-in fw-sendpc-list">
           {facts.goods.filter((row) => pack === null || (draft.pieces[row.shipmentLineId] ?? 0) > 0).map((row) => {
             const quantity = draft.pieces[row.shipmentLineId] ?? 0
             const name = [`${row.name} ${row.colour}`.trim(), row.size].filter(Boolean).join(', ')
@@ -164,7 +164,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
       <Step n={2} words={t('to.title')}>
         {pack !== null && placeOf(pack) ? (
           <>
-            <p className="fw-spc-to">
+            <p className="fw-sendpc-to">
               <strong>{draft.typed.name}</strong>
               <span>{[draft.typed.line1, [draft.typed.postalCode, draft.typed.city].filter(Boolean).join(' '), pack.to.country ? countryName(pack.to.country, locale) : null].filter(Boolean).join(', ')}</span>
             </p>
@@ -241,7 +241,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
             </Field>
           </div>
         ) : null}
-        <div className="fw-spc-foot">
+        <div className="fw-sendpc-foot">
           <span className="fw-pww-weight">
             <span aria-hidden>{t('weight.title')}</span>
             <Input size="sm" inputMode="decimal" aria-label={t('weight.title')} maxLength={12} value={draft.weight} suffix="kg" onChange={(event) => set({ weight: event.target.value, weighed: true })} />

@@ -1,4 +1,4 @@
-import { MONEY_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/holds'
+import { MONEY_HOLD_REASONS, waitsForCreditOnly } from '@nexus/factory-domain/shipping/holds/holds'
 import type { Order } from '../../api'
 import { MTM_KIND } from '../../mtm-groups'
 import { rowAnchor } from '../dock/discuss'
@@ -217,13 +217,14 @@ export function carriesOf(row: ShipmentRow, order: Pick<Order, 'id' | 'lines'>, 
   }
 }
 
-/** Warehouse's next step, worded as its own `step.*` (H2 pick A): DRAFT pack it; PACKED the DDT, the labels, hand it over; a hold first. */
+/** Warehouse's next step, worded as its own `step.*` (H2 pick A): DRAFT pack it; PACKED the DDT, the labels, hand it over; a hold first, but for the system's own over the credit limit: the hand-over asks for that yes. */
 export function nextOf(row: ShipmentRow): NextStep | null {
   if (row.status === 'DRAFT') return (row.holds ?? []).length > 0 ? { kind: 'held' } : { kind: 'step', step: 'pack', tab: 'lines' }
   if (row.status !== 'PACKED') return null
-  if ((row.holds ?? []).length > 0) return { kind: 'held' }
+  const noPaper = row.origin !== 'ELSEWHERE' && row.ddtRequired !== false && !row.ddt
+  if ((row.holds ?? []).length > 0 && (noPaper || !waitsForCreditOnly(row.holds ?? []))) return { kind: 'held' }
   // A Nexus shipment leaves with a DDT unless a person said it travels without one (B-OS-001 `ddtRequired`; absent: a DDT is needed).
-  if (row.origin !== 'ELSEWHERE' && row.ddtRequired !== false && !row.ddt) return { kind: 'step', step: 'ddt', tab: 'documents' }
+  if (noPaper) return { kind: 'step', step: 'ddt', tab: 'documents' }
   // The courier's label is no step before that: it can be bought on the shipment's page, and its number is typed or scanned later too.
   return { kind: 'step', step: 'hand', tab: 'carrier' }
 }

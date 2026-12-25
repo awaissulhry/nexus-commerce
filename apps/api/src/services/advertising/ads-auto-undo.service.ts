@@ -506,7 +506,7 @@ async function newestWrites(rows: Candidate[], since: Date): Promise<Map<string,
       actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] },
       AND: [
         { OR: [...byType].map(([entityType, ids]) => ({ entityType, entityId: { in: [...new Set(ids)] } })) },
-        { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }] },
+        { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'CANCELLED'] } }] }, // never made
       ],
     },
     _max: { createdAt: true },

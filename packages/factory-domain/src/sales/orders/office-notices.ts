@@ -13,6 +13,7 @@ import { approvalOfficeNotice, noticeRequestIds, type OfficeNotice } from '../..
  *                                 approvalOfficeNotice is null: the two never tell one answer twice): a design (ARTWORK, PROOF), a
  *                                 changed order (REVISED_ORDER), a price for one order (ORDER_PRICE), a sample that is no production round, a colour, a leather
  *   payment_notice.sent           "I paid": it waits for our answer
+ *   quote.accepted                yes to our quote, when something holds its order back: the order waits for us
  *   partner_task.closed           the customer marked done what an office person asked it by hand
  *   customer_file_ask.asked       the customer asks us for a file, or asks again for one
  *   customer_file_ask.withdrawn   next round PR-11b (D3 = A): the customer cancelled that ask — its notice is settled (no line of its own)
@@ -56,6 +57,10 @@ export function answerOfficeNotice(request: { readonly kind: ApprovalKind; reado
 /** "I paid": the office answers it (recorded, or not found). */
 export const PAID_OFFICE_KEY = 'notifications.orders.customerPaid' satisfies MessageKey
 export const paidOfficeNotice = (): OfficeNotice => notice(PAID_OFFICE_KEY, 'ASSIGNMENT')
+
+/** Yes to our quote, and its order waits: it is made by hand, on the quote. */
+export const YES_WAITS_OFFICE_KEY = 'notifications.orders.customerSaidYes' satisfies MessageKey
+export const yesWaitsOfficeNotice = (): OfficeNotice => notice(YES_WAITS_OFFICE_KEY, 'ASSIGNMENT')
 
 /** The customer's ask for a file: the first time, or again. */
 export const FILE_ASK_OFFICE_KEYS = Object.freeze({ first: 'notifications.orders.customerAskedFile', again: 'notifications.orders.customerAskedFileAgain' } as const satisfies Readonly<Record<'first' | 'again', MessageKey>>)

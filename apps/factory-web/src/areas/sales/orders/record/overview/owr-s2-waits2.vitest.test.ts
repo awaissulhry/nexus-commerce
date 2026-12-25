@@ -40,7 +40,7 @@ describe('L-6: P’s icon on every row', () => {
   it('the real page draws it before the words, 15 px in the row’s quiet colour; the older face none', () => {
     const section = read('../changes/view/WaitingSection.tsx')
     expect(section).toContain('{model.flow ? <RowIcon icon={waitIconOf(row)} /> : null}')
-    expect(read('../changes/view/changes.css')).toContain('.fw-oc-groups.is-flow .fw-oc-row-ic { width: 15px; height: 15px; flex: none; color: var(--nds-text-2); }')
+    expect(read('../changes/view/changes.css')).toContain('.fw-oc-groups.is-flow .fw-oc-crow-ic { width: 15px; height: 15px; flex: none; color: var(--nds-text-2); }')
   })
   it('the answer as P’s, "your turn" P’s word, no line for an empty group on the real page', () => {
     const section = read('../changes/view/WaitingSection.tsx')

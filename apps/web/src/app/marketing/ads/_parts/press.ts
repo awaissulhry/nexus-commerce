@@ -60,13 +60,18 @@ export function knownPress(status: number, body: unknown, now = Date.now()): Kno
   return { ok: true, words: p.open === true ? 'It is being sent now' : 'Nexus got it the first time. Nothing was sent twice', ...(id && stopAt ? { queue: { queueId: id, pressId: id, stopAt } } : {}) }
 }
 
+/** The presses that this page is sending now. */
+const sending = new Set<string>()
 export interface PressAnswer { status: number; body: unknown; known: KnownPress | null }
 /** Sends a press. When its answer is lost it is asked for once more with the same id: the server then says what became of it. Throws when there is no answer at all. */
 export async function sendPress(path: string, body: Record<string, unknown>, press: Press, method: 'POST' | 'PATCH' = 'POST'): Promise<PressAnswer> {
   const ask = async () => { const r = await fetch(`${getBackendUrl()}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...press }) }); return { status: r.status, body: (await r.json().catch(() => null)) as unknown } }
   // Lost: no answer, or the gateway's own page in place of the server's words.
-  const first = await ask().catch(() => null), a = !first || (first.status >= 502 && first.status <= 504 && !said(first.body)) ? await ask() : first
-  return { ...a, known: knownPress(a.status, a.body) }
+  sending.add(press.pressId)
+  try {
+    const first = await ask().catch(() => null), a = !first || (first.status >= 502 && first.status <= 504 && !said(first.body)) ? await ask() : first
+    return { ...a, known: knownPress(a.status, a.body) }
+  } finally { sending.delete(press.pressId) }
 }
 
 // ── the stop ────────────────────────────────────────────────────────────────────────────────────
@@ -83,12 +88,22 @@ export function stopRefused(status: number, body: unknown): PressStop {
   // Nothing was saved, or the server is in trouble: the same press can be stopped again.
   return { ok: false, sent: left, words, lines: Object.fromEntries(late), ...(status >= 500 ? { again: true } : {}) }
 }
-/** Stops a press, also while it is still being sent. Never throws. */
-export async function stopPress(pressId: string): Promise<PressStop> {
+/**
+ * Stops a press, also while it is still being sent: a stop can then be there before the press is, and the server does not know
+ * it yet (404), so it is asked again until the press has its answer, and once more after that. Only an "ok" is a stop. Never throws.
+ */
+export async function stopPress(pressId: string, wait = 300): Promise<PressStop> {
+  for (;;) {
+    const open = sending.has(pressId), out = await stopOnce(pressId)
+    if (out.ok || out.status !== 404 || !open) { const { status: _, ...rest } = out; return rest }
+    await new Promise((r) => setTimeout(r, wait))
+  }
+}
+async function stopOnce(pressId: string): Promise<PressStop & { status: number }> {
   try {
     const r = await fetch(`${getBackendUrl()}/api/advertising/mutations/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pressId }) }), b = (await r.json().catch(() => null)) as unknown
-    return r.ok && said(b)?.ok !== false ? { ok: true, sent: false, words: STOPPED_WORDS, lines: {} } : stopRefused(r.status, b)
-  } catch (e) { return { ok: false, sent: false, again: true, words: e instanceof Error ? `Not stopped: ${e.message}` : 'Not stopped: no answer from the server.', lines: {} } }
+    return r.ok && said(b)?.ok !== false ? { ok: true, sent: false, words: STOPPED_WORDS, lines: {}, status: r.status } : { ...stopRefused(r.status, b), status: r.status }
+  } catch (e) { return { ok: false, sent: false, again: true, words: e instanceof Error ? `Not stopped: ${e.message}` : 'Not stopped: no answer from the server.', lines: {}, status: 0 } }
 }
 
 /** What a refused stop says to one line (null: to the whole press): its own reason, or that another line held it. Pure. */

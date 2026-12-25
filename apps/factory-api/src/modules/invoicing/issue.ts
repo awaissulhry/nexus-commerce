@@ -1,6 +1,6 @@
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { issueStops, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { seriesKindsFor, type InvoiceDocType } from '@nexus/factory-domain/invoicing/invoices'
@@ -39,6 +39,7 @@ import { chargesBilledTwice, feeCreditsAtIssue } from './from-shipment/fees'
 import { depthAtIssue, selfInvoiceAtIssue } from './self-invoices/hooks'
 import { lookAtIssue } from './paper-facts'
 import { paperAtIssue } from './paper-kept'
+import { companyDay } from '../../core/zones'
 
 /**
  * Issuing an invoice (B-W1-28 invoice core; A2 SCR-081 "Check and issue"; FIN-057, FIN-061, FIN-085; DPR 633/1972
@@ -105,7 +106,7 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
 
   // The company stays where it is until this is done: a change of its country waits, and then counts this invoice.
   await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${invoice.companyId}::uuid FOR SHARE`
-  const date = businessDate(now)
+  const date = await companyDay(tx, invoice.companyId, now)
   const review = await reviewIssue(tx, invoice, lines, date, now)
   const kind = await seriesKindFor(tx, invoice.companyId, invoice.docType)
   // B-W2a-F1: today inside a HARD period lock of the company is a problem of the issue (409 in words, no number taken),
@@ -215,7 +216,7 @@ export interface DraftChecks {
 /** The same, for a draft read already: on the client, or inside a command (a press checks the draft it just made). */
 export async function draftChecks(db: Reader, invoice: InvoiceRow): Promise<DraftChecks> {
   const now = serverClock.now()
-  const date = businessDate(now)
+  const date = await companyDay(db, invoice.companyId, now)
   const lines = await readLines(db, invoice.id)
   const review = await reviewIssue(db, invoice, lines, date, now)
   const kind = await seriesKindFor(db, invoice.companyId, invoice.docType)
@@ -263,10 +264,11 @@ export async function issueInvoice(files: FilesRuntime, caller: CommandCaller, i
   if (invoice.status === 'DRAFT') {
     const now = serverClock.now()
     const review = await caller.withClient(async (client) => {
+      const date = await companyDay(client, invoice.companyId, now)
       const lines = await readLines(client, invoice.id)
-      const checked = await reviewIssue(client, invoice, lines, businessDate(now), now)
+      const checked = await reviewIssue(client, invoice, lines, date, now)
       const kind = await seriesKindFor(client, invoice.companyId, invoice.docType)
-      return [...checked.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...rateProblems(await invoiceRateOf(client, invoice, businessDate(now)), checked)]
+      return [...checked.problems, ...(kind === null ? [noSeries(invoice.docType)] : []), ...rateProblems(await invoiceRateOf(client, invoice, date), checked)]
     })
     // owr-ov-d1 (BLOCKS D54): the stops answer at once; a warning (a blocked customer) is the command's (passChecks).
     if (issueStops(review).stops.length > 0) throw refusal(review)

@@ -98,7 +98,7 @@ export function TargetPriceCard({ model, actions }: { model: TargetPriceModel; a
               </Select>
             </Field>
           )}
-          <span className="fw-st-actions fw-cs-formactions">
+          <span className="fw-st-actions fw-csheet-formactions">
             <Button type="submit" variant="primary" size="sm" heldReason={seekHeld}>
               {t('goal.seek')}
             </Button>
@@ -153,13 +153,13 @@ function GoalAnswer({ view, grains, money, pct, kind }: { view: GoalSeekView; gr
   return (
     <div className="fw-st-stack">
       {/* B-W2b-437: the state is a sentence: its Pill wraps at phone width (cost-sheets.css). */}
-      <span className="fw-cs-goalstate">
+      <span className="fw-csheet-goalstate">
         <Pill tone={state.tone}>{t(state.key)}</Pill>
       </span>
       <MetricStrip metrics={metrics} className="fw-money" /* N18: the margin figures hide with the amounts (lib/money-privacy) */ />
       {view.lines.length > 0 && (
         <>
-          <h3 className="fw-cs-h3">{t('goal.lines')}</h3>
+          <h3 className="fw-csheet-h3">{t('goal.lines')}</h3>
           <SummaryTable
             label={t('goal.lines')}
             stackOnPhone

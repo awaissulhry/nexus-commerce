@@ -26,4 +26,8 @@ export const manifest = defineManifest({
   'GET /sales/price-lists/:listId/versions/:versionId/pdf': { audiences: ['office'], permission: 'pricelists.view', scope: 'record' },
   'POST /sales/price-lists/:listId/versions/:versionId/pdf': { audiences: ['office'], permission: 'pricelists.manage', scope: 'record' },
   'POST /sales/price-lists/:listId/versions/:versionId/pdf/send': { audiences: ['office'], permission: 'pricelists.manage', scope: 'record' },
+  // The small window "What does it cost?": the first price of one product (the price right checked in the handler).
+  'GET /sales/first-price': { audiences: ['office'], permission: 'pricelists.view', scope: 'record' },
+  'POST /sales/first-price': { audiences: ['office'], permission: 'pricelists.manage', scope: 'record' },
+  'POST /sales/first-price/:entryId/take-back': { audiences: ['office'], permission: 'pricelists.manage', scope: 'record' },
 })

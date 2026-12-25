@@ -1,18 +1,34 @@
 import type { ApiClient } from '../../../../../lib/api/client'
 import { browserAddress } from '../../../../../lib/api/browser-address'
+import { opensHere, type Opens } from '../../../../../lib/pdf/opens-here'
 import { printPdf } from '../../../../../lib/print-pdf'
 import { downloadLink } from '../../../../../record-panels/api'
 import { readFromStore } from '../../../../../record-panels/store'
 
-type StoredDrawing = { readonly fileId: string; readonly contentType: string }
+type StoredDrawing = { readonly fileId: string; readonly contentType: string; readonly name?: string | null }
+
+/** A PDF that does not print from here, and why: a person who can open it prints it themselves. */
+export class DrawingShut extends Error {
+  constructor(
+    readonly file: { readonly name: string; readonly bytes: Uint8Array },
+    readonly why: Exclude<Opens, 'YES'>,
+  ) {
+    super('The drawing does not print from here.')
+  }
+}
 
 /**
- * Stored drawings, read whole and ready: their print. What cannot be read fails here, before anybody says that it was printed. All PDFs are ONE print (one
+ * Stored drawings, read whole, opened and ready: their print. What cannot be read, or does not open, fails here, before anybody says that it was printed: the
+ * browser would ask for the password in a frame that nobody sees. All PDFs are ONE print (one
  * after the other would throw the first away), each page at its own size; the pictures are one print too, each on a sheet. Browser only.
  */
 export async function printableOf(api: ApiClient, drawings: readonly StoredDrawing[]): Promise<() => Promise<void>> {
   const isPdf = (drawing: StoredDrawing): boolean => drawing.contentType === 'application/pdf'
   const pdfs = await Promise.all(drawings.filter(isPdf).map(async (drawing) => readFromStore((await downloadLink(api, drawing.fileId)).download)))
+  for (const [index, drawing] of drawings.filter(isPdf).entries()) {
+    const opens = await opensHere(pdfs[index]!)
+    if (opens !== 'YES') throw new DrawingShut({ name: drawing.name ?? '', bytes: pdfs[index]! }, opens)
+  }
   const pictures = await Promise.all(drawings.filter((drawing) => !isPdf(drawing)).map(async (drawing) => browserAddress((await downloadLink(api, drawing.fileId)).download.url)))
   const sheets = pictures.length > 0 ? await pictureSheets(pictures) : null
   return async () => {

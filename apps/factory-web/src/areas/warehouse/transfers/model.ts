@@ -20,7 +20,7 @@ import {
 import { TRANSFER_FILTERS, withTransferStatus } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360 the list, SCR-361 a transfer; design warehouse.transfers, SCR-133;
@@ -427,7 +427,7 @@ export function fieldOfPath(path: string): string {
 }
 
 /** Today in Europe/Rome (YYYY-MM-DD). */
-export const todayOf = (instant: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant))
+export const todayOf = (instant: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant))
 
 /** A quantity as a person reads it, in the page's language. */
 export function quantityWords(text: string | null | undefined, locale: string): string {

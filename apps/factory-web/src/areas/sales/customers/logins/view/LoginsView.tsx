@@ -80,20 +80,20 @@ function State({ person, now, closed, inList = false }: { readonly person: Login
   const words = person.state === 'ENDS_SOON' && person.accessUntil ? t('state.endsIn', { count: daysUntil(person.accessUntil, now) }) : t(`state.${person.state}`)
   const line = stateLine(t, locale, person, now, closed, inList)
   return (
-    <span className="fw-lg-cell">
+    <span className="fw-cll-cell">
       <span>
-        <Pill tone={TONE[person.state]}>{words}</Pill>
+        <Pill tone={TONE[person.state]} className="fw-cll-state">{words}</Pill>
       </span>
-      {line && <span className="fw-lg-sub">{line}</span>}
+      {line && <span className="fw-cll-sub">{line}</span>}
     </span>
   )
 }
 
 function Who({ person }: { readonly person: Login }) {
   return (
-    <span className="fw-lg-cell">
+    <span className="fw-cll-cell">
       <b>{person.displayName}</b>
-      <span className="fw-lg-sub">{person.email}</span>
+      <span className="fw-cll-sub">{person.email}</span>
     </span>
   )
 }
@@ -115,7 +115,7 @@ function RowActs({ brand, person, ofBrand = null, actions }: { readonly brand: L
     : []
   const words = (kind: Act) => (kind === 'newLink' && person.way === 'PASSWORD' && !buttons.includes('newLink') ? t('act.passwordLink') : t(`act.${kind}`))
   return (
-    <span className="fw-lg-acts">
+    <span className="fw-cll-acts">
       {opens ? (
         <Button size="sm" onClick={() => actions?.onOpen?.({ kind: 'openDoor', brand, person: null })}>
           {t('act.openDoor')}
@@ -169,7 +169,7 @@ function Failed({ problem, onRetry }: { readonly problem: string; readonly onRet
 }
 
 const Reading = () => (
-  <div className="fw-lg-reading" aria-busy="true">
+  <div className="fw-cll-reading" aria-busy="true">
     <Skeleton height={44} />
     <Skeleton height={44} />
     <Skeleton height={44} />
@@ -218,7 +218,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
   /** `alone`: the brand's only person. One row for the two: the brand's name above, its acts behind the person's. */
   const cellsOf = (brand: LoginBrand, person: Login, alone: boolean) => [
     alone ? (
-      <span key="who" className="fw-lg-cell">
+      <span key="who" className="fw-cll-cell">
         <Link href={model.hrefOf(brand)}>{brand.party.name}</Link>
         <Who person={person} />
       </span>
@@ -229,9 +229,9 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
     t(person.seesPrices ? 'yes' : 'no'),
     person.since ? day(person.since) : person.invitedAt ? t('invitedOn', { date: day(person.invitedAt) }) : '—',
     person.last ? (
-      <span key="last" className="fw-lg-cell">
+      <span key="last" className="fw-cll-cell">
         <span>{when(t, locale, person.last.at, now)}</span>
-        {fromWhere(person) && <span className="fw-lg-sub">{fromWhere(person)}</span>}
+        {fromWhere(person) && <span className="fw-cll-sub">{fromWhere(person)}</span>}
       </span>
     ) : (
       t('never')
@@ -247,16 +247,16 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
         id: brand.party.id,
         tone: 'total' as const,
         cells: [
-          <span key="brand" className="fw-lg-cell">
+          <span key="brand" className="fw-cll-cell">
             <Link href={model.hrefOf(brand)}>{brand.party.name}</Link>
-            <span className="fw-lg-sub">{brand.people.length === 0 ? t('brand.nobody') : brand.closed ? t('brand.blocked') : t(brand.portalOn ? 'brand.on' : 'brand.off', { count: brand.people.length })}</span>
+            <span className="fw-cll-sub">{brand.people.length === 0 ? t('brand.nobody') : brand.closed ? t('brand.blocked') : t(brand.portalOn ? 'brand.on' : 'brand.off', { count: brand.people.length })}</span>
           </span>,
           '',
           '',
           '',
           '',
           '',
-          <span key="acts" className="fw-lg-acts is-brand">
+          <span key="acts" className="fw-cll-acts is-brand">
             {mayOpenDoor(brand) && (
               <Button size="sm" onClick={() => actions?.onOpen?.({ kind: 'openDoor', brand, person: null })}>
                 {t('act.openDoor')}
@@ -280,9 +280,9 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
   })
   return (
     <Card padded>
-      <div className="fw-lg-tools">
+      <div className="fw-cll-tools">
         <SegmentedControl ariaLabel={t('filter.label')} size="sm" wrap value={model.filter} onChange={(value) => actions?.onFilter?.(value as Filter)} options={model.filters.map(({ filter, count }) => ({ value: filter, label: t(`filter.${filter}`, { count }) }))} />
-        <span className="fw-lg-tools-end">
+        <span className="fw-cll-tools-end">
           <ListSearch label={t('search')} value={model.query} onChange={actions?.onQuery} />
           {newBrand}
         </span>
@@ -299,10 +299,10 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
       ) : rows.length === 0 ? (
         <EmptyState icon={<KeyRound size={22} aria-hidden />} title={t('empty.filter')} />
       ) : (
-        <SummaryTable label={t('title')} density="roomy" stackOnPhone columns={[t('col.person'), t('col.mayDo'), t('col.prices'), t('col.since'), t('col.last'), t('col.state'), t('col.next')]} widths={['22%', '10%', '8%', '11%', '13%', '16%', undefined]} align={['left', 'left', 'left', 'left', 'left', 'left', 'right']} rows={rows} />
+        <SummaryTable label={t('title')} density="roomy" stackOnPhone columns={[t('col.person'), t('col.mayDo'), t('col.prices'), t('col.since'), t('col.last'), t('col.state'), t('col.next')]} widths={['20%', '14%', '7%', '11%', '12%', '16%', undefined]} align={['left', 'left', 'left', 'left', 'left', 'left', 'right']} rows={rows} />
       )}
       {model.brands.length > model.shown && (
-        <p className="fw-lg-more">
+        <p className="fw-cll-more">
           <Button onClick={() => actions?.onMore?.()}>{t('more', { count: model.brands.length - model.shown })}</Button>
         </p>
       )}
@@ -331,10 +331,10 @@ export function LoginsCardView({ model, actions }: { readonly model: LoginsCardM
   const on = brand?.portalOn === true
   return (
     <Card padded>
-      <div className="fw-lg-head">
-        <h2 className="fw-lg-title">{t('card.title')}</h2>
+      <div className="fw-cll-head">
+        <h2 className="fw-cll-title">{t('card.title')}</h2>
         {brand && brand.people.length > 0 && (
-          <span className="fw-lg-switch">
+          <span className="fw-cll-switch">
             {brand.may.manage && !brand.closed && <Toggle checked={on} onChange={() => actions?.onOpen?.({ kind: on ? 'closeDoor' : 'openDoor', brand, person: null })} aria-label={t('card.mayEnter', { brand: brand.party.name })} />}
             <span>{t(on ? 'card.mayEnter' : 'card.mayNotEnter', { brand: brand.party.name })}</span>
           </span>

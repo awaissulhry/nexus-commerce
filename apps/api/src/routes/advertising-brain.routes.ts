@@ -132,7 +132,7 @@ const advertisingBrainRoutes: FastifyPluginAsync = async (fastify) => {
     const base = { approvalId: asked.approvalId, tool, expiresAt: asked.expiresAt?.toISOString() ?? null, preview: asked.preview, needsCode: !!stepUp, ...(stepUp ? { stepUp } : {}) }
     if (atOnce(args)) {
       const ran = await decideApproval(asked.approvalId, 'approve', person)
-      if (ran.ok) return reply.code(200).send(withoutHiddenMoney(request, { ...base, status: 'executed', result: ran.result, undo: 'Recorded: undo-change (or the activity page\'s Undo) asks for the opposite.' }, BRAIN_VIEW_MONEY))
+      if (ran.ok) return reply.code(200).send(withoutHiddenMoney(request, { ...base, status: 'executed', ...(ran.partly ? { partly: true, error: ran.error } : {}), result: ran.result, undo: 'Recorded: undo-change (or the activity page\'s Undo) asks for the opposite.' }, BRAIN_VIEW_MONEY))
       return reply.code(202).send(withoutHiddenMoney(request, { ...base, status: 'pending', approve: { ok: false, error: ran.error ?? 'it did not run' } }, BRAIN_VIEW_MONEY))
     }
     if (body.approve === true) {

@@ -1,7 +1,7 @@
 import type { Issue } from '@nexus/factory-domain/core/errors'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
-import { importerRegistry, type ExistingRecord, type Importer, type ImporterRegistry, type RecordValues, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
+import { importerRegistry, type ExistingRecord, type Importer, type ImportNote, type ImporterRegistry, type RecordValues, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { locationsImportAdapter } from '../../modules/inventory/locations/importer'
 import { partiesImportAdapter } from '../../modules/parties/importer'
@@ -80,6 +80,8 @@ import { CUSTOM_VALUE_IMPORT_ADAPTERS } from '../fields/importer'
 export interface ImportScope {
   /** The job's company; null for tenant-wide master data. */
   readonly companyId: string | null
+  /** The apply: what the check settled stands in the rows (`settle`), so nothing is chosen again. */
+  readonly applying?: true
 }
 
 /** A row as the adapter's `check` reads it: its key columns' values and every value it gives. */
@@ -114,6 +116,10 @@ export interface ImportAdapter {
   readonly authorize?: (actor: Actor, job: ImportScope, columns: readonly string[]) => readonly Issue[]
   /** Per-row problems that need the database (see above): one list per row, in order. */
   readonly check?: (client: CommandTx, rows: readonly CheckRow[], scope: ImportScope, actor: Actor) => Promise<readonly (readonly RowIssue[])[]>
+  /** What the check chose for a row, by its number (after `check`, of the same client): the row's values as they are planned, shown and written. */
+  readonly settle?: (client: CommandTx, rows: readonly CheckRow[]) => ReadonlyMap<number, RowValues>
+  /** What the check found that the import settles by itself, and what does not come (after the plan; `client`: the one of `check`, only to find what it kept; `rows`: every row of the sheet): said before it starts. */
+  readonly notes?: (client: CommandTx, rows: readonly { readonly values: RowValues; readonly refused: boolean }[]) => readonly ImportNote[]
   load(client: CommandTx, keys: readonly Readonly<Record<string, CellValue>>[], scope: ImportScope): Promise<readonly ExistingRecord[]>
   write(tools: CommandTools, row: WriteRow, scope: ImportScope): Promise<{ readonly recordId: string }>
 }

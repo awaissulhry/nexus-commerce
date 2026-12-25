@@ -24,7 +24,7 @@ vi.mock('../db.js', () => ({
     $queryRaw: vi.fn(async () => []),
   },
 }))
-vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: h.update }))
+vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: h.update, givesWayFor: async () => new Set() }))
 vi.mock('../services/advertising/ads-engine-guard.js', () => ({
   openEngineGuard: async () => ({ permit: () => ({ forward: true }), settle: () => {}, report: () => undefined }),
   allowChange: () => true,

@@ -54,7 +54,7 @@ export function AssessmentsSection({ model, actions, onHelp }: { model: RiskPage
     const NameCell = ({ data }: ICellRendererParams<Assessment>) =>
       data ? (
         <span className="fw-rk-cell">
-          <Link href={recordHref(model.prefix, data.id)} className="fw-rk-strong">
+          <Link href={recordHref(model.prefix, data.id)} className="fw-rk-strong fw-rk-ellipsis" title={data.name}>
             {data.name}
           </Link>
           {!scope.allSites && data.name !== data.site.name ? <span className="fw-rk-muted">{data.site.name}</span> : null}
@@ -248,7 +248,7 @@ export function RolesSection({ model, actions, onHelp }: { model: RiskPageModel;
     const RoleCell = ({ data }: ICellRendererParams<SheetRow>) =>
       data ? (
         <span className="fw-rk-cell">
-          <Link href={`${model.prefix}/plant/risk${addressText(withAddress(address, { sheet: data.id }))}`} className="fw-rk-strong" scroll={false}>
+          <Link href={`${model.prefix}/plant/risk${addressText(withAddress(address, { sheet: data.id }))}`} className="fw-rk-strong fw-rk-ellipsis" title={localName(data, locale)} scroll={false}>
             {localName(data, locale)}
           </Link>
           <span className="fw-rk-muted fw-rk-code">{data.code}</span>

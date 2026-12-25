@@ -71,7 +71,7 @@ export function TestsTab({ model, actions }: { model: RecordModel; actions?: Rec
       { colId: 'lab', headerName: t('tests.col.lab'), minWidth: 130, flex: 1, valueGetter: (params) => params.data?.lab ?? '—' },
       { colId: 'clause', headerName: t('tests.col.clause'), minWidth: 130, flex: 1, valueGetter: (params) => params.data?.standardClause ?? '—' },
       { colId: 'sample', headerName: t('tests.col.sample'), minWidth: 120, flex: 0.9, valueGetter: (params) => params.data?.sample ?? '—' },
-      { colId: 'result', headerName: t('tests.col.result'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data?.result ? t(`result.${params.data.result}`) : ''), cellRenderer: ResultCell },
+      { colId: 'result', headerName: t('tests.col.result'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data?.result ? t(`result.${params.data.result}`) : ''), cellRenderer: ResultCell },
       { colId: 'date', headerName: t('tests.col.date'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? day(params.data.date) : '') },
       { colId: 'file', headerName: t('tests.col.file'), minWidth: 200, flex: 1.4, valueGetter: (params) => params.data?.file?.name ?? '', cellRenderer: FileCell, autoHeight: true },
       { colId: 'certificate', headerName: t('tests.col.certificate'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.certificate?.number ?? '', cellRenderer: CertificateCell },

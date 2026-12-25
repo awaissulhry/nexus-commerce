@@ -4,17 +4,16 @@ import Link from 'next/link'
 import { BadgeCheck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
-import { DateField, FileDropzone, Modal } from '../../../lib/i18n/ds-parts'
-import { useLocale, useT } from '../../../lib/i18n/provider'
+import { FileDropzone, Modal } from '../../../lib/i18n/ds-parts'
+import { useT } from '../../../lib/i18n/provider'
 import { draftProblems, grantedClass, STANDARD_SUGGESTIONS, type CertificateDraft, type DraftField } from '../certificates/model'
-import { dateLocale, FiveYears, useProblemWords } from '../certificates/view/parts'
+import { FiveYears, useProblemWords } from '../certificates/view/parts'
 import { windowHeld, type CertificateWindow } from './certificate'
 import { NS, type MissingModel, type OnMissing } from './model'
 
 /** "Add it…" for a certificate: what stands on the paper, once, and it is in the register. View only. */
 export function CertificateWindowView({ window: open, model, onAction }: { readonly window: CertificateWindow; readonly model: MissingModel; readonly onAction: OnMissing }) {
   const t = useT(NS)
-  const locale = useLocale()
   const words = useProblemWords()
   const { draft, product } = open
   const change = (patch: Partial<CertificateWindow>) => onAction({ type: 'certificate', window: { ...open, ...patch } })
@@ -70,11 +69,12 @@ export function CertificateWindowView({ window: open, model, onAction }: { reado
         </Field>
         <div className="fw-missing-papers-fields">
           <Field label={t('certificate.from')} required error={error('validFrom')}>
-            <DateField value={draft.validFrom} onChange={(value) => change({ draft: { ...draft, validFrom: value }, touched: [...new Set([...open.touched, 'validFrom' as const])] })} locale={dateLocale(locale)} />
+            {/* Typed as it stands on the paper: its first day can be years ago. */}
+            <Input type="date" value={draft.validFrom} onChange={(event) => change({ draft: { ...draft, validFrom: event.target.value }, touched: [...new Set([...open.touched, 'validFrom' as const])] })} />
           </Field>
           <div>
             <Field label={t('certificate.to')} required error={error('validTo')}>
-              <DateField value={draft.validTo} onChange={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} min={draft.validFrom || undefined} locale={dateLocale(locale)} />
+              <Input type="date" value={draft.validTo} min={draft.validFrom || undefined} onChange={(event) => change({ draft: { ...draft, validTo: event.target.value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} />
             </Field>
             <FiveYears from={draft.validFrom} to={draft.validTo} onPick={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} />
           </div>

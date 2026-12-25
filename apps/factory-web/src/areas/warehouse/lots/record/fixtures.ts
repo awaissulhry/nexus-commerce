@@ -170,7 +170,7 @@ export const designScreen = defineDesignScreen<LotCase>({
       model: lotCase('quality', rejectedStock, {
         record: { status: 'ready', value: REJECTED_RECORD },
         figures: part({ lot: null, reservations: [] }),
-        writeOff: writeOffDialog({ kind: 'quantity', siteId: SITE.id, item: ITEMS.leather, colour: null, lot: { id: rejectedStock.id, code: rejectedStock.code }, location: named(LOCATIONS.quarantine), onHand: '96.3000' }, { draft: { reasonCode: 'OTHER', note: 'Lotto rifiutato: la conceria non lo riprende', reference: '', quantity: '96,3', photo: null, photoStep: false, openNcr: true, ncrSeverity: 'MAJOR' } }),
+        writeOff: writeOffDialog({ kind: 'quantity', siteId: SITE.id, item: ITEMS.leather, colour: null, lot: { id: rejectedStock.id, code: rejectedStock.code }, location: named(LOCATIONS.quarantine), onHand: '96.3000' }, { draft: { reasonCode: 'OTHER', note: 'Lotto rifiutato: la conceria non lo riprende', reference: '', quantity: '96,3', photo: null, photoStep: false, openNcr: true, which: {}, ncrSeverity: 'MAJOR' } }),
       }),
     },
     { id: 'sales', label: 'Sales: no inventory.stock.view', model: lotCase('sales') },

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissions'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
@@ -16,6 +16,7 @@ import { officeContextOf, officePayment, type Reader } from '../store'
 import { toleranceOf } from '../write-offs/sums'
 import { bankAccess, LINE_COLUMNS, lineView, MATCH_COLUMNS, matchContext, matchView, type LineRow, type MatchRow } from './store'
 import { AWAY, LIVE, TO_MATCH } from './to-match'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The bank's reads (B-W2b-393; FIN-130, FIN-132; design finance.bank: tiles, "Match bank lines", the statements; design
@@ -42,7 +43,7 @@ export type LineListView = (typeof LINE_VIEWS)[number]
 
 const dateValue = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
 const day = (value: Date): string => value.toISOString().slice(0, 10)
-const today = (): string => businessDate(serverClock.now())
+const todayAt = (db: Reader, companyId: string): Promise<string> => companyDay(db, companyId, serverClock.now())
 const daysBefore = (from: string, days: number): string => day(new Date(Date.parse(`${from}T00:00:00Z`) - days * 86_400_000))
 
 
@@ -55,7 +56,7 @@ async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[])
   const depositRequestIds = [...new Set(suggestions.flatMap((row) => row.depositRequestIds))]
   const open = invoiceIds.length === 0 && depositRequestIds.length === 0 ? [] : await openItemsOf(db, companyId, { invoiceIds, depositRequestIds })
   const context = await matchContext(db, matches, open, (await toleranceOf(db, companyId)).amount)
-  const now = today()
+  const now = await todayAt(db, companyId)
   const by = [...new Set(lines.flatMap((line) => line.asides.map((aside) => aside.putAwayById)))]
   const people = new Map((by.length === 0 ? [] : await db.user.findMany({ where: { id: { in: by } }, select: { id: true, displayName: true } })).map((person) => [person.id, person.displayName]))
   return lines.map((line) => lineView(line, matches, context, now, people))
@@ -100,7 +101,7 @@ export async function getStatement(caller: CommandCaller, statementId: string, q
   if (!row) throw new NotFoundError('Statement not found.')
   const asks = asksOf(actorOf(bankAccess(caller, row.companyId)), BANK_LINE_FILTERS, query.f)
   return caller.withClient(async (db) => {
-    const lines = await db.bankLine.findMany({ where: { AND: [{ statementId: row.id }, await barWhere(db, row.companyId, asks)] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: 'asc' }, { id: 'asc' }] })
+    const lines = await db.bankLine.findMany({ where: { AND: [{ statementId: row.id }, await barWhere(db, row.companyId, asks, await todayAt(db, row.companyId))] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: 'asc' }, { id: 'asc' }] })
     const importer = await db.user.findUnique({ where: { id: row.importedById }, select: { displayName: true } })
     return {
       statement: { id: row.id, companyId: row.companyId, bankAccountId: row.bankAccountId, fileId: row.fileId, fileName: row.file.originalName, format: row.format, periodStart: day(row.periodStart), periodEnd: day(row.periodEnd), importedById: row.importedById, importedBy: importer?.displayName ?? null, importedAt: toUtcIso(row.importedAt) },
@@ -128,14 +129,14 @@ function viewWhere(view: LineListView, now: string): Prisma.BankLineWhereInput {
 }
 
 /** N33: the filter bar, beside the company. A payer is picked by one of their lines: every line with the same name. An amount is the size of the line, in or out. */
-async function barWhere(db: Reader, companyId: string, asks: ReadonlyMap<string, Ask>): Promise<Prisma.BankLineWhereInput> {
+async function barWhere(db: Reader, companyId: string, asks: ReadonlyMap<string, Ask>, today: string): Promise<Prisma.BankLineWhereInput> {
   const payers = choiceOf(asks, 'payer')
   const names = payers ? (await db.bankLine.findMany({ where: { companyId, id: { in: [...payers] } }, select: { counterpartyName: true } })).flatMap((line) => line.counterpartyName ?? []) : []
   return filterWhere<typeof BANK_LINE_FILTERS, Prisma.BankLineWhereInput>(BANK_LINE_FILTERS, asks, {
-    state: ({ values }) => ({ OR: values.map((state) => viewWhere(state as (typeof BANK_LINE_STATES)[number], today())) }),
+    state: ({ values }) => ({ OR: values.map((state) => viewWhere(state as (typeof BANK_LINE_STATES)[number], today)) }),
     account: ({ values }) => ({ bankAccountId: { in: [...values] } }),
     direction: ({ values }) => ({ OR: values.map((direction) => ({ amount: direction === 'IN' ? { gt: 0 } : { lt: 0 } })) }),
-    booked: (ask) => dayWhere<Prisma.BankLineWhereInput>(ask, { today: today(), column: (bookedOn) => (bookedOn ? { bookedOn } : { id: { in: [] } }) }),
+    booked: (ask) => dayWhere<Prisma.BankLineWhereInput>(ask, { today, column: (bookedOn) => (bookedOn ? { bookedOn } : { id: { in: [] } }) }),
     payer: () => ({ counterpartyName: { in: names } }),
     amount: ({ min, max }) => ({ OR: [{ amount: { gte: min ?? 0, ...(max !== null ? { lte: max } : {}) } }, { amount: { lte: -(min ?? 0), ...(max !== null ? { gte: -max } : {}) } }] }),
   })
@@ -152,7 +153,7 @@ export async function listLines(caller: CommandCaller, query: { readonly company
     if (!booked || !id || !isUuid(id) || !/^\d{4}-\d{2}-\d{2}$/.test(booked)) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Unknown cursor.' }])
     after = { bookedOn: booked, id }
   }
-  const now = today()
+  const now = await caller.withClient((db) => todayAt(db, query.companyId))
   const where: Prisma.BankLineWhereInput = {
     AND: [
       { companyId: query.companyId },
@@ -168,7 +169,7 @@ export async function listLines(caller: CommandCaller, query: { readonly company
   }
   return caller.withClient(async (db) => {
     const order = newestFirst ? ('desc' as const) : ('asc' as const)
-    const rows = await db.bankLine.findMany({ where: { AND: [where, await barWhere(db, query.companyId, asks)] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: order }, { id: order }], take: query.limit + 1 })
+    const rows = await db.bankLine.findMany({ where: { AND: [where, await barWhere(db, query.companyId, asks, now)] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: order }, { id: order }], take: query.limit + 1 })
     const page = rows.slice(0, query.limit)
     const last = page[page.length - 1]
     return { view, lines: await viewsOf(db, query.companyId, page), nextCursor: rows.length > query.limit && last ? `${day(last.bookedOn)}|${last.id}` : null }
@@ -178,9 +179,9 @@ export async function listLines(caller: CommandCaller, query: { readonly company
 /** GET /payments/bank/lines/counts: the tiles (a count, never money), under the filter bar (N33). */
 export async function lineCounts(caller: CommandCaller, query: { readonly companyId: string; readonly f?: string | undefined }) {
   const asks = asksOf(actorOf(bankAccess(caller, query.companyId)), BANK_LINE_FILTERS, query.f)
-  const now = today()
+  const now = await caller.withClient((db) => todayAt(db, query.companyId))
   return caller.withClient(async (db) => {
-    const bar = await barWhere(db, query.companyId, asks)
+    const bar = await barWhere(db, query.companyId, asks, now)
     const count = async (view: LineListView) => db.bankLine.count({ where: { AND: [{ companyId: query.companyId }, bar, viewWhere(view, now)] } })
     const toMatch = await count('TO_MATCH')
     const sure = await count('SURE')

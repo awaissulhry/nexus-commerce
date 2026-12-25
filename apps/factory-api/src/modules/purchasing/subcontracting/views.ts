@@ -18,6 +18,7 @@ import { dayOf, quantityText, type Reader } from '../store'
 import { receiptsOfOrder } from './receive-back'
 import { KIT_COLUMNS, nameOf, OPERATION_COLUMNS, sizesOf, type KitRow, type OperationRow, type OrderRow } from './store'
 import { NO_NEW_ORDER, type SupplierStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { type GroupToday } from '../../../core/today'
 
 /**
  * The subcontract orders as the screens read them (design purchasing.subcontracting: the grid, the record's tabs
@@ -119,10 +120,10 @@ function summaryOf(order: OrderRow, found: Lookups, today: BusinessDate) {
 export type OrderSummaryView = ReturnType<typeof summaryOf>
 
 /** The list's rows, in the order given. */
-export async function orderSummaries(db: Reader, orders: readonly OrderRow[], today: BusinessDate): Promise<OrderSummaryView[]> {
+export async function orderSummaries(db: Reader, orders: readonly OrderRow[], today: GroupToday): Promise<OrderSummaryView[]> {
   if (orders.length === 0) return []
   const found = await lookups(db, orders)
-  return orders.map((order) => summaryOf(order, found, today))
+  return orders.map((order) => summaryOf(order, found, today.of(order.companyId)))
 }
 
 // ---- the receipts (from the audit rows of their command) -----------------------------------------------------------------

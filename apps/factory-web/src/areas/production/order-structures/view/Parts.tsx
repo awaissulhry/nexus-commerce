@@ -55,19 +55,19 @@ interface FactsRow {
 export function StructureFacts({ row, departments }: { row: FactsRow; departments: readonly Department[] | undefined }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   return (
-    <div className="fw-os-facts">
-      <RouteFlags steps={row.steps} departments={departments} empty={<span className="fw-os-sub">{t('structures.steps')}</span>} />
-      <span className="fw-os-chips">
-        {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-os-sub">{t('structures.noTeam')}</span>}
+    <div className="fw-ostr-facts">
+      <RouteFlags steps={row.steps} departments={departments} empty={<span className="fw-ostr-sub">{t('structures.steps')}</span>} />
+      <span className="fw-ostr-chips">
+        {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-ostr-sub">{t('structures.noTeam')}</span>}
       </span>
       {row.people.length ? (
-        <span className="fw-os-people">
-          <span className="fw-os-stack">
+        <span className="fw-ostr-people">
+          <span className="fw-ostr-stack">
             {row.people.map((person) => (
               <PeoplePicture key={person.userId} source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
             ))}
           </span>
-          <span className="fw-os-sub">{row.people.map((person) => person.name).join(', ')}</span>
+          <span className="fw-ostr-sub">{row.people.map((person) => person.name).join(', ')}</span>
         </span>
       ) : null}
     </div>
@@ -183,15 +183,15 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
           <></>
         )
       ) : (
-        <ul className="fw-os-lines">
+        <ul className="fw-ostr-lines">
           {part.lines.map((line) => (
             <li key={line.salesOrderLineId}>
               {/* owr-s3-fin2 (audit row 20; rules.js:180 `itemPic(x.it, 28)`): each line row with its garment picture — a held address needs
                   its picture row, or the part stays in its "reading" face (as the order window's group head, Windows.tsx) */}
               <RecordPicture source="order" recordId={line.salesOrderLineId} number={line.label} size="log" picture={line.picture ? { styleId: '', styleCode: '', styleName: line.label, fileId: null, small: true } : null} held={line.picture ?? null} read={null} />
-              <span className="fw-os-grow">
-                <b className="fw-os-line-l">{line.label}</b>
-                <small className="fw-os-sub">
+              <span className="fw-ostr-grow">
+                <b className="fw-ostr-line-l">{line.label}</b>
+                <small className="fw-ostr-sub">
                   {line.structure?.name ?? t('rules.normalWay')} — {fromOf(t, line, model.rules)}
                 </small>
               </span>
@@ -268,15 +268,15 @@ export function CustomerStructurePartView({ model, actions }: { model: CustomerS
           {t(model.problem ?? 'error.read')}
         </Banner>
       ) : rows.length === 0 ? null : (
-        <ol className="fw-os-crows">
+        <ol className="fw-ostr-crows">
           {rows.map((rule) => {
             const row = byId.get(rule.structure.id)
             return (
-              <li key={rule.id} className="fw-os-crow">
-                <span className="fw-os-no">{ruleNo(rule) || '–'}</span>
-                <span className="fw-os-grow">
+              <li key={rule.id} className="fw-ostr-crow">
+                <span className="fw-ostr-no">{ruleNo(rule) || '–'}</span>
+                <span className="fw-ostr-grow">
                   <RuleChips rule={rule} />
-                  <small className="fw-os-sub">
+                  <small className="fw-ostr-sub">
                     → <b>{rule.structure.name}</b>
                     {row ? ` · ${summaryWordsOf(t, row)}` : ''}
                   </small>

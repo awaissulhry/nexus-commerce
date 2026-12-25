@@ -391,9 +391,11 @@ export function creativeText(r: Pick<MetaAdsAdRow, 'creative'>): string {
   return pick ? (pick.length > 90 ? `${pick.slice(0, 89)}…` : pick) : DASH
 }
 
+/** What Meta tries to get, in short words; a goal that is not here is shown as Meta says it. */
+const GOALS: Record<string, string> = { OFFSITE_CONVERSIONS: 'Orders', VALUE: 'Value of orders', LANDING_PAGE_VIEWS: 'Page visits', LINK_CLICKS: 'Clicks', REACH: 'Many people', IMPRESSIONS: 'Views', THRUPLAY: 'Video views', POST_ENGAGEMENT: 'Reactions', LEAD_GENERATION: 'Contacts' }
 /** An ad set's optimisation goal in words. */
 export function goalLabel(r: Pick<MetaAdsAdSetRow, 'optimizationGoal'>): string {
-  return r.optimizationGoal ? sentence(r.optimizationGoal) : DASH
+  return r.optimizationGoal ? GOALS[r.optimizationGoal] ?? sentence(r.optimizationGoal) : DASH
 }
 
 // ─── The campaign window: days ─────────────────────────────────────────

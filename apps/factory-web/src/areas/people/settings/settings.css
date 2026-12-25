@@ -3,7 +3,7 @@
  * one, the worked example, each limit's block, each site's gates. No page max-width (Owner rule 2026-10-29): the page fills the
  * main area. The controls are the design system's; semantic tokens only.
  */
-.fw-ps-grid {
+.fw-pset-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
   gap: var(--nds-space-14);
@@ -11,18 +11,18 @@
   min-width: 0;
 }
 
-.fw-ps-stack {
+.fw-pset-stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-ps-stack.tight {
+.fw-pset-stack.tight {
   gap: var(--nds-space-6);
 }
 
-.fw-ps-cardhead {
+.fw-pset-cardhead {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -31,26 +31,26 @@
   min-width: 0;
 }
 
-.fw-ps-cardhead h2,
-.fw-ps-cardhead h3,
-.fw-ps-site h3,
-.fw-ps-example h3 {
+.fw-pset-cardhead h2,
+.fw-pset-cardhead h3,
+.fw-pset-site h3,
+.fw-pset-example h3 {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-ps-cardhead h2 {
+.fw-pset-cardhead h2 {
   font-size: var(--nds-font-size-lg);
 }
 
-.fw-ps-hint {
+.fw-pset-hint {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
 }
 
-.fw-ps-row {
+.fw-pset-row {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -58,34 +58,34 @@
   min-width: 0;
 }
 
-.fw-ps-fields {
+.fw-pset-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-ps-example {
+.fw-pset-example {
   padding: var(--nds-space-10) var(--nds-space-12);
   border-radius: var(--nds-radius-md);
   background: var(--nds-surface-sunken);
 }
 
-.fw-ps-example ul {
+.fw-pset-example ul {
   margin: var(--nds-space-4) 0 0;
   padding-left: var(--nds-space-16);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-ps-limits {
+.fw-pset-limits {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-ps-limit,
-.fw-ps-site {
+.fw-pset-limit,
+.fw-pset-site {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -94,8 +94,8 @@
   border-top: 1px solid var(--nds-border);
 }
 
-.fw-ps-roles,
-.fw-ps-who {
+.fw-pset-roles,
+.fw-pset-who {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-4) var(--nds-space-12);
@@ -105,24 +105,24 @@
   border: 0;
 }
 
-.fw-ps-roles legend,
-.fw-ps-who legend {
+.fw-pset-roles legend,
+.fw-pset-who legend {
   padding: 0;
   margin-bottom: var(--nds-space-4);
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
 }
 
-.fw-ps-roles .fw-ps-hint {
+.fw-pset-roles .fw-pset-hint {
   flex-basis: 100%;
 }
 
-.fw-ps-who {
+.fw-pset-who {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 
-.fw-ps-sites {
+.fw-pset-sites {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
   gap: var(--nds-space-14);
@@ -131,25 +131,25 @@
 
 /* owr-gh-s2-nl-people (V05-P19): the audit log opens in the office shell, which gives the inset — no second padding of its own
    (it started 16 px further in than every other People page). */
-.fw-ps-window {
+.fw-pset-window {
   padding: 0;
 }
 
-.fw-ps-window h1 {
+.fw-pset-window h1 {
   margin: 0;
   font-size: var(--nds-font-size-lg);
 }
 
-.fw-ps-fields .nds-nstep {
+.fw-pset-fields .nds-nstep {
   max-width: 220px;
 }
 
 /* owr-gh-s2-nl-people (V05-P18): a stepper under its label is as wide as its content ("– 11 h +"), not stretched to the column
    with an empty box tail. */
-.fw-ps-fields .nds-field-w > .nds-nstep {
+.fw-pset-fields .nds-field-w > .nds-nstep {
   align-self: flex-start;
 }
 
-.fw-ps-value {
+.fw-pset-value {
   margin: 0;
 }

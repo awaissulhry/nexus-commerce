@@ -29,7 +29,7 @@ export function TypedLines({ row, record, model, actions }: { row: VersionRow; r
   return (
     <div className="fw-st-stack">
       <div className="fw-st-sheetrow">
-        <h3 className="fw-cs-h3">{t('typed.title')}</h3>
+        <h3 className="fw-csheet-h3">{t('typed.title')}</h3>
         <span className="fw-st-grow" />
         {row.state === 'DRAFT' && (
           <Button size="sm" variant="secondary" heldReason={say(held)} onClick={() => actions?.onDialog?.({ kind: 'typed' })}>

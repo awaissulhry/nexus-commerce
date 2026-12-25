@@ -34,6 +34,7 @@ const rowSchema = z.object({
   from: maybeValue,
   to: maybeValue,
   reason: z.string().nullable().optional().default(null),
+  said: z.object({ en: z.string(), it: z.string() }).optional(),
 })
 export const orderLogAnswerSchema = z.object({ rows: z.array(rowSchema), nextCursor: z.string().nullable().optional().default(null) })
 

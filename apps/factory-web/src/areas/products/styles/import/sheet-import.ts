@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { COMMERCE_IMPORTER_KEY } from '@nexus/factory-domain/product/commerce-import/importer'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { StoreError } from '../../../../record-panels/store'
@@ -48,7 +49,7 @@ export interface SheetImportOptions {
 const NONE: Loaded<ImportRow> = { items: [], problem: null }
 
 /** The importer before `GET /imports/importers` answers: our words name it (KNOWN_IMPORTERS). */
-export const standInImporter = (key: string): Importer => ({ key, label: key, description: null, columns: [], keyColumns: [], maxRows: 0 })
+export const standInImporter = (key: string): Importer => ({ key, label: key, description: null, columns: [], keyColumns: [], maxRows: 0, zip: key === COMMERCE_IMPORTER_KEY })
 
 /** The rows a job's step shows (as Admin › Import & export): refused and planned changes for a review, skipped ones after. */
 async function rowsFor(api: ApiClient, job: ImportJob): Promise<Pick<WizardModel, 'refused' | 'changes' | 'skipped'>> {

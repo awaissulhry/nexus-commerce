@@ -5,6 +5,7 @@ import type { Phrase } from '../../../_shared/stock/model'
 import type { PickerReason } from '../../../_shared/reasons/api'
 import type { HoldPreview, WorkOrderOption } from './api'
 import type { HoldDraft, WriteOffDraft, WriteOffTarget } from './model'
+import { whichHeld, type Waits } from '../../stock-now/now/which'
 
 /**
  * The view models of the warehouse's every-day dialogs (B-W2a-64), one per dialog, built by their hooks (useWriteOff,
@@ -41,6 +42,8 @@ export interface WriteOffDialogModel {
   canPhoto: boolean
   /** quality.ncr.raise and a lot or hide to raise it from. */
   canNcr: boolean
+  /** The garments that wait there one by one, when it matters which of them leaves; null: they are read now, left out: nobody asks. */
+  waits?: Waits | null
   posting: boolean
   problem: Phrase | null
   done: WriteOffDone | null
@@ -131,4 +134,9 @@ export interface ReserveActions {
   onOverride?: (passed: OverrideInput) => void
   /** owr-ov-ffloor: the window closed: nothing was reserved. */
   onOverrideClose?: () => void
+}
+
+/** The garments that wait there: they are read, and it is said which of them; else the words of Stock say why the press waits. */
+export function writeOffWaits(model: Pick<WriteOffDialogModel, 'waits' | 'draft'>): Phrase | null {
+  return model.waits === null ? { key: 'reading' } : model.waits ? whichHeld(model.waits, model.draft.which) : null
 }

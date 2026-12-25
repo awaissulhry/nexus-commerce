@@ -4,18 +4,16 @@
  *
  * RULES
  *   · Nothing is a pause by accident: "sleep" lowers the bids and keeps the old ones, "pause" is its own choice.
- *   · A person's change waits the five minutes the server has, so it can be stopped. What makes ads stop goes at once.
+ *   · A person's change waits a moment (`wait.ts`), so it can be stopped. What makes ads stop goes at once.
  *   · What a shop refuses is left out before it is sent, with the reason; the server has the last word on all others.
  *   · A budget goes with the budget it was worked out from: when that moved, the server refuses it.
  */
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
-import { isAdsTestMode } from '@nexus/shared/ads-places'
+import { adsMarketName, isAdsTestMode } from '@nexus/shared/ads-places'
 import { nextDailyBudget, type BudgetMode } from '../../_shared/budgetInput'
 import { AMAZON_PLACEMENT } from '../../_shared/placementLanes'
 import { DASH, money, percent, unitsOf } from './format'
-
-/** How long the server holds a change before it goes to the shop, unless it is told to send at once. */
-export const WAIT_MINUTES = 5
+import { AT_ONCE, HELD } from './wait'
 
 export type Line = AdsManagerCampaignLine
 export type Kind = 'budget' | 'rate' | 'rates' | 'onoff' | 'acos' | 'bids' | 'limits' | 'places' | 'type' | 'may' | 'portfolio' | 'self' | 'algo' | 'rule' | 'agent'
@@ -43,7 +41,8 @@ export interface Asked {
   may?: { on: boolean; /** Give bids that are held low back before Nexus may not write any more. */ lowFirst: boolean }
   portfolio?: { id: string; name: string } | null
   self?: boolean
-  algo?: BidGoal
+  /** null: no goal. */
+  algo?: BidGoal | null
   /** Budget rules to put on (true) or take off (false); a rule not in it stays as it is. */
   rule?: Record<string, boolean>
 }
@@ -57,6 +56,8 @@ export interface Step {
   line: StepLine
   now: string
   next: string
+  /** What is changed, when the word of its kind does not say it. */
+  what?: string
   note?: string
   /** The sentence of a limit the person set that this passes: they are asked before it is sent. */
   past?: string
@@ -81,10 +82,12 @@ const BRAND_WORDS: Record<string, string> = { sb: 'Brands', sd: 'Display', tv: '
 /** In test mode every change may be tried: it stays in Nexus. */
 export const isTest = (l: { access?: Line['access'] }): boolean => l.access?.mayWrite === 'read' && isAdsTestMode(l.access.why)
 
-/** Why nothing of this line can be changed from Nexus; null = it can. */
-export function heldWhy(l: Pick<Line, 'access' | 'channel'>): string | null {
+/** Why nothing of this line can be changed from Nexus; null = it can. A market that is not open for writing is said in short words. */
+export function heldWhy(l: Pick<Line, 'access' | 'channel'> & { market?: string | null }): string | null {
   if (l.channel !== 'AMAZON' && l.channel !== 'EBAY') return 'Nexus only reads this channel. Change it there.'
-  return l.access.mayWrite === 'read' && !isTest(l) ? l.access.why ?? 'Nexus only reads here.' : null
+  if (l.access.mayWrite !== 'read' || isTest(l)) return null
+  const why = l.access.why ?? ''
+  return why && !/writes are off for this market/i.test(why) ? why : l.market ? `Nexus only reads ${isEbay(l) ? 'eBay' : 'Amazon'} ${adsMarketName(l.market)}` : 'Nexus only reads here.'
 }
 /** Why a change that goes to the shop is held: also Brands, Display and TV, which the server refuses. */
 export const shopHeldWhy = (l: Pick<Line, 'access' | 'channel' | 'kind'>): string | null =>
@@ -146,7 +149,7 @@ export function budgetPast(l: Line, budgetCents: number): string | undefined {
   return undefined
 }
 
-const campaign = (l: Line, body: Record<string, unknown>, o: { now?: boolean } = {}): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}`, body: { ...body, applyImmediately: o.now === true, reason: 'Ad Manager' } })
+const campaign = (l: Line, body: Record<string, unknown>, o: { now?: boolean } = {}): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}`, body: { ...body, ...(o.now ? AT_ONCE : HELD), reason: 'Ad Manager' } })
 const automation = (l: Line, body: Record<string, unknown>): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}/automation`, body })
 const guardrails = (l: Line, body: Record<string, unknown>): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}/guardrails`, body })
 const LANE: Record<Lane, string> = { top: AMAZON_PLACEMENT.tos, rest: AMAZON_PLACEMENT.ros, page: AMAZON_PLACEMENT.pdp }
@@ -246,7 +249,7 @@ export function planOf(l: Line, k: Kind, asked: Asked, o: { budgetRules?: readon
       return step(asked.portfolio?.name ?? 'None', campaign(l, { portfolioId: asked.portfolio?.id ?? null }))
     }
     case 'self': return asked.self === undefined || asked.self === (s?.bidsByItself ?? false) ? same : step(asked.self ? 'On' : 'Off', automation(l, { bidAutomation: asked.self }), { back: automation(l, { bidAutomation: !asked.self }) })
-    case 'algo': return !asked.algo || asked.algo === s?.bidGoal ? same : step(GOAL_WORDS[asked.algo], automation(l, { bidAlgorithm: asked.algo }), s?.bidGoal ? { back: automation(l, { bidAlgorithm: s.bidGoal }) } : {})
+    case 'algo': return asked.algo === undefined || asked.algo === (s?.bidGoal ?? null) ? same : step(goalWords(asked.algo), automation(l, { bidAlgorithm: asked.algo }), { back: automation(l, { bidAlgorithm: s?.bidGoal ?? null }) })
     case 'rule': {
       const has = [...(o.budgetRules ?? [])], want = asked.rule ?? {}
       const next = [...new Set([...has.filter((id) => want[id] !== false), ...Object.keys(want).filter((id) => want[id])])]

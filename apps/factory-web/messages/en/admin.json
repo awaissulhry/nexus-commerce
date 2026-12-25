@@ -1368,7 +1368,8 @@
     "field": {
       "site": "Site",
       "station": "Station",
-      "stationHint": "Optional: it can move to a station of the same site later.",
+      "stationHint": "Optional. Where the floor writes the station only, a tablet without a station reports no work.",
+      "stationNeeded": "The floor of this site writes the station only: without a station this tablet reports no work.",
       "name": "Name",
       "kind": "Kind",
       "mode": "What it is for",
@@ -1377,6 +1378,14 @@
       "personHint": "Only this person signs in on it."
     },
     "noStation": "No station yet",
+    "noStationsYet": "This site has no station yet: add one in Admin › Companies & sites.",
+    "chooseStation": "Choose its station",
+    "stationOnly": {
+      "PHONE": "The floor of this site writes the station only, no names: from a person’s own phone nobody can report work.",
+      "LINE": "The floor of this site writes the station only, no names: this tablet reports no work until it has a station. Give it one on its page, once it is connected."
+    },
+    "atWarehouse": "None: it stands at the warehouse and reports no work",
+    "pickStation": "Pick its station…",
     "scanBody": "On {name}, open the camera or the Nexus Factory start page and scan this code. It works once, for 15 minutes.",
     "qrLabel": "Enrolment code for {name}",
     "expiresIn": "Valid for {left}",
@@ -1437,6 +1446,7 @@
     },
     "modeProblem": {
       "line": "Pick the line it shows.",
+      "station": "Pick its station, or say that it stands at the warehouse.",
       "person": "Pick the person it is for.",
       "pc": "A personal phone is a handheld or a tablet, not a PC."
     },

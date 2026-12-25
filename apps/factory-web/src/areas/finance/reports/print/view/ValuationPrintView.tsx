@@ -48,7 +48,7 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
   const dayText = formatDate(`${day}T12:00:00Z`, { locale })
   if (!model.can.view) {
     return (
-      <article className="fw-frv-print">
+      <article className="fw-frep-print">
         <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
       </article>
     )
@@ -59,16 +59,16 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
   // N33: the paper names the fields that filter it, and the search.
   const filters = [...new Set(parseTerm(model.address.f).clauses.map((clause) => filterWords(`field.${clause.key}`)))]
   return (
-    <article className="fw-frv-print">
-      <header className="fw-frv-print-head">
-        <h2 className="fw-frv-print-title">{t('print.title', { company: model.company, day: dayText })}</h2>
-        <p className="fw-frv-muted">{model.readAt ? t('print.meta', { at: formatDateTime(model.readAt, { locale }), person: model.person }) : model.person}</p>
-        {filters.length > 0 && <p className="fw-frv-muted">{t('print.filtered', { fields: filters.join(', ') })}</p>}
-        {model.address.q && <p className="fw-frv-muted">{t('print.searched', { text: model.address.q })}</p>}
-        {method && <p className="fw-frv-muted">{t(method.key)}</p>}
-        <p className="fw-frv-muted">{t('method.accountant')}</p>
-        {!cost && <p className="fw-frv-muted">{t('method.noCost')}</p>}
-        <Button className="fw-frv-print-button" variant="secondary" onClick={() => window.print()} heldReason={valuation ? undefined : t('print.held')}>
+    <article className="fw-frep-print">
+      <header className="fw-frep-print-head">
+        <h2 className="fw-frep-print-title">{t('print.title', { company: model.company, day: dayText })}</h2>
+        <p className="fw-frep-muted">{model.readAt ? t('print.meta', { at: formatDateTime(model.readAt, { locale }), person: model.person }) : model.person}</p>
+        {filters.length > 0 && <p className="fw-frep-muted">{t('print.filtered', { fields: filters.join(', ') })}</p>}
+        {model.address.q && <p className="fw-frep-muted">{t('print.searched', { text: model.address.q })}</p>}
+        {method && <p className="fw-frep-muted">{t(method.key)}</p>}
+        <p className="fw-frep-muted">{t('method.accountant')}</p>
+        {!cost && <p className="fw-frep-muted">{t('method.noCost')}</p>}
+        <Button className="fw-frep-print-button" variant="secondary" onClick={() => window.print()} heldReason={valuation ? undefined : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>
       </header>
@@ -77,14 +77,14 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
           {t(model.valuation.problem)}
         </Banner>
       ) : !valuation ? (
-        <p className="fw-frv-muted" role="status">
+        <p className="fw-frep-muted" role="status">
           <Spinner size={14} /> {t('common.loading')}
         </p>
       ) : rows.length === 0 ? (
         <EmptyState title={t('list.empty.title')} description={t('list.empty.body', { day: dayText })} />
       ) : (
         <>
-          <section className="fw-frv-print-section" aria-label={t('totals.title')}>
+          <section className="fw-frep-print-section" aria-label={t('totals.title')}>
             <SummaryTable
               label={t('totals.title')}
               columns={cost ? [t('col.category'), t('totals.rows'), t('col.value')] : [t('col.category'), t('totals.rows')]}
@@ -96,7 +96,7 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
               ]}
             />
             {reportNotes(valuation, model.can).map((note) => (
-              <p key={note.key} className="fw-frv-muted">
+              <p key={note.key} className="fw-frep-muted">
                 {t(note.key, { ...note.params, residue: moneyText(valuation.residue ?? null, valuation.currency, locale) })}
               </p>
             ))}
@@ -105,8 +105,8 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
             const mine = rows.filter((row) => row.category === category)
             if (mine.length === 0) return null
             return (
-              <section key={category} className="fw-frv-print-section" aria-label={t(`category.${category}`)}>
-                <h2 className="fw-frv-h2">{t(`category.${category}`)}</h2>
+              <section key={category} className="fw-frep-print-section" aria-label={t(`category.${category}`)}>
+                <h2 className="fw-frep-h2">{t(`category.${category}`)}</h2>
                 <SummaryTable
                   // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
                   stackOnPhone

@@ -1,6 +1,6 @@
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import type { CsvEncoding } from '@nexus/factory-domain/imports/job'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -23,6 +23,7 @@ import { isUniqueViolation } from '../payments'
 import { refreshSuggestions } from '../matching/suggest'
 import { officeContextOf, type Reader } from '../store'
 import { bankAccess } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Importing a bank statement (B-W2b-393; FIN-130; design finance.bank pop:import "ImportFlow: file (CAMT.053, CSV, XLSX,
@@ -117,6 +118,8 @@ export interface StatementImportBody extends StatementReadBody {
 
 interface ReadStatement {
   readonly companyId: string
+  /** The company's day: no line of a statement is of a day after it. */
+  readonly today: BusinessDate
   readonly statementId: string
   readonly file: { readonly id: string; readonly originalName: string }
   readonly format: BankFormat
@@ -132,13 +135,14 @@ interface ReadStatement {
 const MAX_FILE_BYTES = 10 * 1_048_576
 
 /** The statement file, read and parsed for its account (outside any transaction): every refusal in words. */
-async function readStatement(caller: CommandCaller, body: StatementReadBody, today: BusinessDate): Promise<ReadStatement> {
+async function readStatement(caller: CommandCaller, body: StatementReadBody): Promise<ReadStatement> {
   const row = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true, originalName: true, contentType: true, sizeBytes: true, storeAccountId: true, storageKey: true } }))
   if (!row || row.companyId === null) throw new NotFoundError('File not found.')
   bankAccess(caller, row.companyId, PAYMENTS_BANK_IMPORT)
   if (row.recordType !== 'BankStatement') throw refused('NOT_A_STATEMENT_FILE')
   if (row.status !== 'AVAILABLE') throw refused('FILE_NOT_READY')
   const companyId = row.companyId
+  const today = await caller.withClient((client) => companyDay(client, companyId, serverClock.now()))
   const used = await caller.withClient((client) => client.bankStatement.findFirst({ where: { OR: [{ fileId: row.id }, { id: row.recordId }] }, select: { id: true } }))
   if (used) throw refused('FILE_USED')
   const format = body.format ?? formatOfName(row.originalName)
@@ -188,7 +192,7 @@ async function readStatement(caller: CommandCaller, body: StatementReadBody, tod
     throw error
   }
   if (asks && (await ofAnotherCompany(caller, companyId, account.iban))) throw refused('ACCOUNT_OF_ANOTHER_COMPANY')
-  return { companyId, statementId: row.recordId, file: { id: row.id, originalName: row.originalName }, format, statement, account, asks, mapping, sheet }
+  return { companyId, today, statementId: row.recordId, file: { id: row.id, originalName: row.originalName }, format, statement, account, asks, mapping, sheet }
 }
 
 /** Is it an account of another company of the factory (its settings' account or one it has at a bank, switched off too)? */
@@ -259,8 +263,8 @@ async function yesOf(caller: CommandCaller, read: ReadStatement) {
 
 /** POST /payments/bank/statements/dry-run: what an import of this file would do; nothing is written. */
 export async function dryRunStatement(caller: CommandCaller, body: StatementReadBody) {
-  const today = businessDate(serverClock.now())
-  const read = await readStatement(caller, body, today)
+  const read = await readStatement(caller, body)
+  const { today } = read
   const yes = await yesOf(caller, read)
   if (!read.statement) return planView(read, NO_PLAN, yes)
   const statement = read.statement
@@ -271,8 +275,8 @@ export async function dryRunStatement(caller: CommandCaller, body: StatementRead
 
 /** POST /payments/bank/statements: imports the file's new lines as one statement, in one command. */
 export async function importStatement(caller: CommandCaller, body: StatementImportBody, stepUp: () => void | Promise<void>, idempotencyKey?: string) {
-  const today = businessDate(serverClock.now())
-  const read = await readStatement(caller, body, today)
+  const read = await readStatement(caller, body)
+  const { today } = read
   if (!read.statement) throw refused('MAPPING_INCOMPLETE')
   const statement = read.statement
   const actorId = bankAccess(caller, read.companyId, PAYMENTS_BANK_IMPORT).actorId

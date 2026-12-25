@@ -240,6 +240,11 @@ p.fw-pr-hint[role='status'] {
   overflow-wrap: anywhere;
 }
 
+/* A line of a list with ticks has room below: what it says stands whole. */
+.fw-pr-check-body .fw-pr-cell-sub {
+  white-space: normal;
+}
+
 .fw-pr-check-problems {
   margin: 0;
   padding-left: var(--nds-space-16);
@@ -485,3 +490,54 @@ fieldset.fw-pr-list > legend {
   flex: 1;
 }
 
+/*
+ * No word leaves its place: a mark, or a button in a table, that has no room for all its words says them on two lines, inside its own border.
+ */
+.fw-pr-card :is(.nds-tag, .nds-pill):not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* A list's row has one height: there a mark stays in one line. */
+.fw-pr-card .ag-cell :is(.nds-tag, .nds-pill) {
+  white-space: nowrap;
+}
+
+/* A button that names a customer: a long name goes on a second line, inside the card. */
+.fw-pr-card .fw-pr-inline > :has(.nds-btn) {
+  max-width: 100%;
+}
+
+.fw-pr-card .fw-pr-inline .nds-btn.sm {
+  height: auto;
+  min-height: var(--nds-control-h-sm);
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.fw-pr-card .nds-summary-table .nds-btn.sm {
+  height: auto;
+  min-height: var(--nds-control-h-sm);
+  max-width: 100%;
+  padding-block: var(--nds-space-4);
+  white-space: normal;
+  text-align: start;
+}
+
+/* A table with many columns, or with a button in one: each column takes the room its words need. */
+@media (min-width: 761px) {
+  .fw-pr-words-table .nds-summary-table {
+    table-layout: auto;
+  }
+
+  .fw-pr-words-table .fw-pr-cell > .nds-tag {
+    white-space: nowrap;
+  }
+}
+
+/* The final checks take the whole width: their sizes stand below them. */
+.fw-pr-cards > .fw-pr-full-row {
+  grid-column: 1 / -1;
+}

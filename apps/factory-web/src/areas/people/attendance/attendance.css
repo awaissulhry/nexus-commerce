@@ -224,11 +224,7 @@
   }
 }
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-at-noprint) > .fw-office-subheader,
   .fw-at-noprint {
     display: none !important;
   }
@@ -236,4 +232,14 @@
   .fw-at-table {
     overflow: visible;
   }
+}
+
+/* On a phone's card there is room below: each tag stands whole, on the next line when it must. */
+.nds-cardlist-cards .fw-at-tones {
+  flex-wrap: wrap;
+}
+
+/* A day of the table on a phone stands as lines below one another: its state is as wide as its word, not as the line. */
+.fw-at-table td > .nds-pill {
+  justify-self: start;
 }

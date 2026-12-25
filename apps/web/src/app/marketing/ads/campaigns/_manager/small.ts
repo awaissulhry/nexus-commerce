@@ -6,6 +6,7 @@ import { keywordWords } from './levels'
 import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { shopHeldWhy, type Plan, type Req, type Step } from './changes'
 import { money, unitsOf } from './format'
+import { AT_ONCE, HELD } from './wait'
 
 export type SmallLine = AdsManagerGroupLine | AdsManagerKeywordLine | AdsManagerAdLine
 export type RunTo = 'on' | 'pause' | 'archive'
@@ -29,12 +30,12 @@ export function bidPlan(l: SmallLine, cents: number): Plan {
   if (cents === bid!.bidCents) return { state: 'same', now }
   const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). Your new bid waits, and comes when the stop ends` : `${cents > bid!.bidCents ? '+' : '−'}${money(Math.abs(cents - bid!.bidCents), l.currency)} for a click`
   const next = money(cents, l.currency)
-  if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, applyImmediately: false, reason: 'Ad Manager' } }, { note })
+  if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, ...HELD, reason: 'Ad Manager' } }, { note })
   if (ebay(l)) {
     const update = (bidCents: number): Req => ({ method: 'POST', path: `${E}/campaigns/${encodeURIComponent(l.campaign.id)}/keywords/update`, body: { updates: [{ keywordId: l.id, bidCents }] } })
     return stepOf(l, 'bid', now, next, update(cents), { note, many: `ebay:${l.campaign.id}`, back: update(bid!.bidCents) })
   }
-  return stepOf(l, 'bid', now, next, { method: 'POST', path: `${A}/ad-targets/bulk-bid`, body: { entries: [{ adTargetId: l.id, bidCents: cents }], applyImmediately: false, reason: 'Ad Manager' } }, { note, many: 'bids' })
+  return stepOf(l, 'bid', now, next, { method: 'POST', path: `${A}/ad-targets/bulk-bid`, body: { entries: [{ adTargetId: l.id, bidCents: cents }], ...HELD, reason: 'Ad Manager' } }, { note, many: 'bids' })
 }
 
 const RUN_WORDS: Record<RunTo, string> = { on: 'On', pause: 'Paused', archive: 'Archived' }
@@ -51,7 +52,7 @@ export function runPlan(l: SmallLine, to: RunTo, o: { release?: boolean } = {}):
     const update = (status: string): Req => ({ method: 'POST', path: `${E}/campaigns/${encodeURIComponent(l.campaign.id)}/keywords/update`, body: { updates: [{ keywordId: l.id, status }] } })
     return stepOf(l, 'run', now, RUN_WORDS[to], update(to === 'on' ? 'ACTIVE' : 'PAUSED'), { stops: to !== 'on', many: `ebay:${l.campaign.id}:${to}`, back: update(to === 'on' ? 'PAUSED' : 'ACTIVE') })
   }
-  return stepOf(l, 'run', now, RUN_WORDS[to], { method: 'PATCH', path: `${A}/${PATH[l.level]}/${encodeURIComponent(l.id)}`, body: { status: STATUS[to], applyImmediately: to !== 'on', reason: 'Ad Manager', ...(o.release ? { releaseKeptPaused: true } : {}) } }, { stops: to !== 'on' })
+  return stepOf(l, 'run', now, RUN_WORDS[to], { method: 'PATCH', path: `${A}/${PATH[l.level]}/${encodeURIComponent(l.id)}`, body: { status: STATUS[to], ...(to === 'on' ? HELD : AT_ONCE), reason: 'Ad Manager', ...(o.release ? { releaseKeptPaused: true } : {}) } }, { stops: to !== 'on' })
 }
 /** "Only I set it" and "Let Nexus set it": Nexus keeps it, no shop hears of it. */
 export function modePlan(l: AdsManagerKeywordLine, mode: 'MANUAL' | 'AUTO'): Plan {
@@ -66,7 +67,7 @@ export function namePlan(l: AdsManagerGroupLine, name: string): Plan {
   const why = shopHeldWhy(l) ?? (ebay(l) ? 'eBay: the name is changed at eBay' : null)
   if (why) return { state: 'out', now: l.name, why }
   if (!name.trim() || name.trim() === l.name) return { state: 'same', now: l.name }
-  return stepOf(l, 'name', l.name, name.trim(), { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { name: name.trim(), applyImmediately: false, reason: 'Ad Manager' } })
+  return stepOf(l, 'name', l.name, name.trim(), { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { name: name.trim(), ...HELD, reason: 'Ad Manager' } })
 }
 
 /** A search can be a product number: an ad on another product's page. Amazon takes it as a product, never as a word. */

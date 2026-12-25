@@ -228,7 +228,7 @@ export interface AdsPlacesSummary {
     /** The places these numbers are made of. */
     places: string[]
     split: AdsPlaceSplit
-    /** Places asked for by id that the business does not have (an old saved view). */
+    /** Places asked for by id that the business does not have (an old saved view), and channels Nexus does not know (`tiktok`). */
     unknown: string[]
     /** Places of a chosen channel that do not say their market, while markets were chosen: not in these numbers. */
     noMarket: string[]
@@ -255,6 +255,13 @@ const MARKET = /^[A-Z]{2}$/
 export function adsPlaceId(channel: string, market: string | null): string {
   const c = channel.trim().toLowerCase()
   return market ? `${c}-${market.trim().toUpperCase()}` : c
+}
+
+/** A person's own quick pick of the bar "Where": GET, POST /api/advertising/places/picks, DELETE …/picks/:id. null = all of them. */
+export interface AdsPlacePick {
+  id: string
+  name: string
+  choice: { channels: string[] | null; markets: string[] | null; places: string[] | null }
 }
 
 /** `Amazon-it` → { channel: 'AMAZON', market: 'IT' }; null when it is no place id. */

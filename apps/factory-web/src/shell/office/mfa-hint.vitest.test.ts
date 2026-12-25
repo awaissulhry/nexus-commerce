@@ -63,9 +63,9 @@ describe('the TEST MODE bar on the local test server (B-W2b-F58)', () => {
   const notices = { carrierSites: [{ siteId: 's1', name: 'Plant A' }], eInvoicingCompanies: [{ companyId: 'c1', name: 'Company One' }] }
   const rights = { carrierPage: true, eInvoicingPage: true }
   it('no bar when GET /shell/notices says it is hidden, though the test modes are named; the bar otherwise', () => {
-    expect(testModeBanner({ notices: { ...notices, bannerHidden: true }, rights })).toBeNull()
-    expect(testModeBanner({ notices: { ...notices, bannerHidden: false }, rights })).toMatchObject({ carrierSites: ['Plant A'], eInvoicingCompanies: ['Company One'] })
-    expect(testModeBanner({ notices, rights })).not.toBeNull()
+    expect(testModeBanner({ notices: { ...notices, bannerHidden: true }, rights, mailIsReal: false })).toBeNull()
+    expect(testModeBanner({ notices: { ...notices, bannerHidden: false }, rights, mailIsReal: false })).toMatchObject({ carrierSites: ['Plant A'], eInvoicingCompanies: ['Company One'] })
+    expect(testModeBanner({ notices, rights, mailIsReal: false })).not.toBeNull()
     expect(NO_TEST_MODES.bannerHidden).toBe(false)
   })
 
@@ -74,7 +74,7 @@ describe('the TEST MODE bar on the local test server (B-W2b-F58)', () => {
     expect(local.model.banners).toEqual([])
     expect(local.model.localMailbox).toBe(true)
     const html = render('en', 'test-mode-hidden-local')
-    expect(html).not.toContain(CATALOGUE.en.shell?.['banner.testMode.title'] as string)
-    expect(render('en', 'test-mode')).toContain(CATALOGUE.en.shell?.['banner.testMode.title'] as string)
+    expect(html).not.toContain(CATALOGUE.en.shell?.['banner.testMode.titleBoth'] as string)
+    expect(render('en', 'test-mode')).toContain(CATALOGUE.en.shell?.['banner.testMode.titleBoth'] as string)
   })
 })

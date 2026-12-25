@@ -3,7 +3,7 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { isBusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, manualMethodRefusal, isOwnReference, normaliseBankReference, ownReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
@@ -27,6 +27,8 @@ import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-
 import { allocatedOf, assertMay, officeContextOf, officePayment, paymentDetail, placedOn, readPayment, targetLabels, type PaymentDetail, type PaymentRow, type Reader } from './store'
 import { paidOnDeposit } from './paid-on-deposit'
 import { depositUndoVerdict } from './undo'
+import { companyDay } from '../../core/zones'
+import { groupToday, onItsDay, type GroupToday } from '../../core/today'
 
 /**
  * Payments received (B-W1-28; FIN-121, FIN-122; Q12: bank transfers; A2 SCR-082): record a transfer (its bank reference
@@ -217,7 +219,7 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
   const bankWords = normaliseBankReference(body.externalRef)
   const referenceProblem = bankWords === null ? null : bankReferenceProblem(bankWords)
   if (referenceProblem) issues.push({ path: 'body/externalRef', message: referenceProblem })
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, body.companyId, serverClock.now()))
   if (!isBusinessDate(body.receivedOn)) issues.push({ path: 'body/receivedOn', message: 'Expected the value date, YYYY-MM-DD.' })
   else if (body.receivedOn > today) issues.push({ path: 'body/receivedOn', message: 'The money arrived on a day that has not come yet: check the value date.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
@@ -242,8 +244,8 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
 async function refuseCountedReference(db: Reader, companyId: string, externalRef: string): Promise<void> {
   const existing = await db.payment.findFirst({ where: { companyId, externalRef }, select: { id: true, receivedOn: true, createdAt: true } })
   if (existing) {
-    // B-W2b-F35: the Rome day it was recorded on (a person reads it), not its UTC day.
-    const on = businessDate(existing.createdAt)
+    // B-W2b-F35: the company's day it was recorded on (a person reads it), not its UTC day.
+    const on = await companyDay(db, companyId, existing.createdAt)
     throw new DomainError('conflict', `This bank reference was recorded on ${on} (payment ${existing.id}, received ${existing.receivedOn.toISOString().slice(0, 10)}): a transfer is counted once.`, [{ path: 'body/externalRef', message: 'Recorded already.' }])
   }
 }
@@ -331,10 +333,10 @@ export interface ListPaymentsQuery {
 // ---- N33: the filter bar
 /** The payments this person's list holds (the choices of the bar are read through it too). */
 export const paymentWall = (actor: Actor): Prisma.PaymentWhereInput => scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentWhereInput
-const barWhere = (actor: Actor, term: string | undefined): Prisma.PaymentWhereInput =>
+const barWhere = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.PaymentWhereInput =>
   filterWhere<typeof PAYMENT_FILTERS, Prisma.PaymentWhereInput>(PAYMENT_FILTERS, asksOf(actor, PAYMENT_FILTERS, term), {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
-    received: (ask) => dayWhere<Prisma.PaymentWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedOn) => (receivedOn ? { receivedOn } : { id: { in: [] } }) }),
+    received: (ask) => onItsDay(today, (day) => dayWhere<Prisma.PaymentWhereInput>(ask, { today: day, column: (receivedOn) => (receivedOn ? { receivedOn } : { id: { in: [] } }) })),
     reference: ({ values }) => ({ id: { in: [...values] } }),
     method: ({ values }) => ({ method: { in: [...values] as PaymentMethod[] } }),
     status: ({ values }) => ({ status: { in: [...values] as PaymentStatus[] } }),
@@ -345,10 +347,11 @@ const barWhere = (actor: Actor, term: string | undefined): Prisma.PaymentWhereIn
 /** The payments the caller may see (its companies and parties), newest first. */
 export async function listPayments(caller: CommandCaller, query: ListPaymentsQuery) {
   const context = officeContextOf(caller)
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const where: Prisma.PaymentWhereInput = {
     AND: [
       paymentWall(actorOf(context)),
-      barWhere(actorOf(context), query.f), // N33
+      barWhere(actorOf(context), query.f, today), // N33
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
       query.status ? { status: query.status } : {},

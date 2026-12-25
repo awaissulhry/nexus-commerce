@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { questionsOf } from '@nexus/factory-domain/purchasing/questionnaire/questions'
 import { questionData } from '@nexus/factory-domain/purchasing/questionnaire/schema'
@@ -83,10 +83,10 @@ export async function versionsOf(client: Reader, companyId: string): Promise<Ver
 }
 
 /** The supplier as we hold it today: legal name, VAT number in force, registered address in one line, website. */
-export async function supplierFacts(client: Reader, partyId: string, today: Date) {
+export async function supplierFacts(client: Reader, partyId: string, today: BusinessDate) {
   const party = await client.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, legalName: true, tradeName: true, website: true, language: true, companyId: true, roles: true, status: true } })
   if (!party) return null
-  const day = new Date(`${businessDate(today)}T00:00:00.000Z`)
+  const day = new Date(`${today}T00:00:00.000Z`)
   const identity = await client.partyTaxIdentity.findFirst({ where: { partyId, validFrom: { lte: day } }, orderBy: { validFrom: 'desc' }, select: { vatNumber: true } })
   const addresses = await client.partyAddress.findMany({ where: { partyId, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' }, select: { kinds: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true } })
   const registered = addresses.find((row) => row.kinds.includes('REGISTERED')) ?? addresses[0] ?? null

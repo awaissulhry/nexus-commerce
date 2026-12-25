@@ -10,10 +10,11 @@
 .am-sub { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .am-num { font-variant-numeric: tabular-nums; }
 .am-search { display: inline-flex; width: 190px; flex: none; }
+.am-search[data-wide] { width: 236px; }
 .am-search > * { width: 100%; min-width: 0; }
 .am-picked { font-size: var(--nds-font-size-sm-plus); }
 .am-phone { display: flex; flex-direction: column; gap: var(--nds-space-10); }
-.am-phone-tools { display: flex; gap: var(--nds-space-8); overflow-x: auto; }
+.am-phone-tools { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
 .am-card { background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); padding: var(--nds-space-18) var(--nds-space-20); display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .am-card > .hd { display: flex; align-items: flex-start; gap: var(--nds-space-12); flex-wrap: wrap; }
 .am-card > .hd .t { display: flex; flex-direction: column; gap: var(--nds-space-2); flex: 1; min-width: 200px; }
@@ -94,12 +95,12 @@
 .am-graph .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .am-minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); }
 .am-mini { border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); padding: var(--nds-space-10) var(--nds-space-12); }
-.am-mini .l { display: flex; align-items: baseline; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.am-mini .l { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .am-mini .l b { font-size: var(--nds-font-size-md); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; margin-left: auto; }
 @media (max-width: 760px) {
   .am-minis { grid-template-columns: 1fr; }
 }
-.am-chw { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: var(--nds-space-20); min-height: 420px; }
+.am-chw { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: var(--nds-space-20); min-height: 420px; }
 .am-chw .what { display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--nds-border-subtle); padding-right: var(--nds-space-12); }
 .am-chw .what .am-what { justify-content: flex-start; line-height: 1.4; border-color: transparent; background: transparent; white-space: normal; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-md); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-normal); color: var(--nds-text); text-align: left; }
 .am-chw .what .am-what svg { color: var(--nds-text-3); flex: none; }
@@ -107,13 +108,15 @@
 .am-chw .what .am-what[aria-selected='true'] { background: var(--nds-primary-soft); color: var(--nds-primary); font-weight: var(--nds-font-weight-semibold); }
 .am-chw .what .am-what[aria-selected='true'] svg { color: var(--nds-primary); }
 .am-chw .how { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
-.am-chw .set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
-.am-w120 { display: inline-flex; width: 120px; }
-.am-w120 > * { width: 100%; min-width: 0; }
+.am-chw .set > :not(.nds-field-w) { align-self: flex-end; }
+.am-chw .set { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.am-w136 { display: inline-flex; width: 136px; }
+.am-w136 > * { width: 100%; min-width: 0; }
 @media (max-width: 760px) {
   .am-chw { grid-template-columns: 1fr; min-height: 0; }
   .am-chw .what { flex-direction: row; overflow-x: auto; border-right: 0; padding: 0 0 var(--nds-space-6); }
   .am-chw .what .am-what { flex: none; border: 1px solid var(--nds-border); }
+  .am-chw .what .am-what[aria-selected='true'] { font-weight: inherit; }
 }
 .am-goes { display: inline-flex; align-items: center; gap: var(--nds-space-5); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); white-space: nowrap; }
 .am-goes svg { flex: none; }
@@ -141,7 +144,7 @@
 .am-dock .grip { color: var(--nds-text-3); }
 .am-dock .t { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .am-dock .t b { font-size: var(--nds-font-size-sm-plus); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.am-dock .t em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-dock .t em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .am-dock .b { grid-column: 2 / -1; display: flex; gap: var(--nds-space-6); }
 .am-docked .am-dock-edge { height: auto; white-space: nowrap; display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-12) 0; width: 44px; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); color: var(--nds-text-2); }
 .am-docked .am-dock-edge:hover { border-color: var(--nds-primary); color: var(--nds-primary); }
@@ -190,11 +193,12 @@
 .am-six path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .am-six .cur { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--nds-text-3); pointer-events: none; }
 .am-six .ax { display: flex; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); padding-top: var(--nds-space-4); }
-.am-six .ax span { flex: 1; min-width: 0; overflow: visible; white-space: nowrap; }
+.am-six .ax span { flex: 1; display: flex; min-width: 0; overflow: visible; white-space: nowrap; }
+.am-six .ax span[data-last='true'] { justify-content: flex-end; }
 @media (max-width: 760px) {
   .am-six { padding: 0 6px; }
   .am-six .lg span { flex: 1 1 44%; }
-  .am-six .ax span[data-on='true']:nth-child(10n + 6) { visibility: hidden; }
+  .am-six .ax span[data-even='true'] { visibility: hidden; }
 }
 .am-check.bad { color: var(--nds-danger-strong, var(--nds-danger)); }
 .am-check.bad svg { color: var(--nds-danger); }
@@ -207,7 +211,7 @@
 @media (max-width: 760px) {
   .stack-phone .am-lv > b { white-space: normal; }
 }
-.am-money { display: grid; grid-template-columns: 112px repeat(var(--n, 4), minmax(76px, 1fr)) 116px; overflow-x: auto; gap: var(--nds-space-6); }
+.am-money { display: grid; grid-template-columns: minmax(112px, max-content) repeat(var(--n, 4), minmax(max-content, 1fr)) minmax(116px, max-content); overflow-x: auto; gap: var(--nds-space-6); }
 .am-money > * { min-width: 0; }
 .am-money .h { color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); padding: var(--nds-space-2) var(--nds-space-10); }
 .am-money .h.r, .am-money .t { text-align: right; }
@@ -222,7 +226,7 @@
 .am-money .t { display: flex; flex-direction: column; justify-content: center; padding: 0 var(--nds-space-10); font-variant-numeric: tabular-nums; }
 .am-money .sum { border-top: 1px solid var(--nds-border); padding-top: var(--nds-space-8); }
 @media (max-width: 760px) {
-  .am-money { grid-template-columns: 64px repeat(var(--n, 4), minmax(74px, 1fr)) 74px; }
+  .am-money { grid-template-columns: minmax(64px, max-content) repeat(var(--n, 4), minmax(max-content, 1fr)) minmax(74px, max-content); }
   .am-omni .am-money .c { padding: var(--nds-space-6); }
   .am-omni .am-money .c em { display: none; }
   .am-money .h, .am-money .t { padding-inline: var(--nds-space-4); }
@@ -291,7 +295,7 @@
 .am-reading > .am-row { flex-wrap: nowrap; gap: var(--nds-space-24); }
 .am-notes { display: flex; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.5; }
 .am-notes > svg { flex: none; margin-top: 3px; }
-.am-notes > div { display: flex; flex-direction: column; }
+.am-notes > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .am-notes .am-link { display: inline; }
 .am-help svg { flex: none; }
 .am-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
@@ -329,3 +333,83 @@
   .am-door { grid-template-columns: 22px minmax(0, 1fr); }
   .am-door > :last-child { grid-column: 2; justify-self: start; }
 }
+.am-listing { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.am-listing > .am-two { min-width: 0; flex: 1; }
+
+/* ── nothing leaves its place ── */
+.am-dots { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-tag1 { max-width: 100%; min-width: 0; }
+.nds-metric > .nds-metric-body { container-type: inline-size; min-width: 0; }
+.am-figure { font-size: min(1em, calc(100cqi / var(--am-w, 1))); white-space: nowrap; }
+.am-go { position: relative; }
+.am-go-in { display: inline-flex; align-items: center; gap: inherit; min-width: 0; }
+.am-go[aria-busy='true'] .am-go-in { opacity: 0; }
+.am-go-room { display: inline-grid; column-gap: inherit; justify-items: center; }
+.am-go-room[data-room]::after { content: attr(data-room); visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
+.am-go[data-none] { visibility: hidden; }
+.am-steady { display: inline-block; }
+@media (min-width: 761px) { .nds-modal-f .am-goes { min-width: 9.8em; } }
+.am-go-busy { position: absolute; inset: 0; display: grid; place-items: center; }
+.am-measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; white-space: nowrap; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.am-measure > div { width: max-content; height: auto; }
+.am-measure > .hd { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+/* Five or six tiles stand on one line, or on two equal ones: never one alone. */
+.am-tilebox[data-n='6'] > .nds-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .am-phone .am-lv { flex-wrap: wrap; }
+  .am-phone .am-cell > .nds-tag { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .am-phone .nds-cardlist-search { flex: 1 1 100%; }
+  .am-phone .am-lv b, .am-phone .am-two b, .am-phone .am-two em { white-space: normal; overflow-wrap: anywhere; }
+}
+.am-tilebox .nds-metric .hint, .am-tilebox .nds-metric .lbl { overflow-wrap: anywhere; min-width: 0; }
+/* `_parts/Table` makes blocks where a table has no room at all. Between that and its own width it slides in itself. */
+.am-tablebox > .ads-table { overflow-x: auto; }
+@container (min-width: 781px) { .am-tablebox .ads-table > table { min-width: var(--am-min); } }
+/* In a table words go on in the next line; only the lists have dots. */
+.am-col .nds-summary-table td { overflow-wrap: anywhere; }
+.am-col .nds-summary-table .am-two b, .am-col .nds-summary-table .am-two em { white-space: normal; }
+/* A window can be about a thing with a long name. */
+.nds-modal-hl > * { overflow-wrap: anywhere; }
+.am-rn em.am-subwords { display: flex; align-items: center; gap: var(--nds-space-4); overflow: visible; }
+.am-subwords > :not(.am-dots) { flex: none; }
+@media (min-width: 761px) {
+  .am-cell > .am-lv { min-width: 0; max-width: 100%; }
+  .am-cell > .am-lv > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.nds-summary-table .am-lv { min-width: 0; max-width: 100%; white-space: normal; }
+.nds-summary-table .am-lv > b { min-width: 0; overflow-wrap: anywhere; }
+.nds-summary-table .am-lv > svg { flex: none; }
+.am-fact .am-low { white-space: normal; }
+.am-nowrap { white-space: nowrap; }
+.am-minis > * { min-width: 0; }
+@media (max-width: 760px) {
+  .am-minis { grid-template-columns: minmax(0, 1fr); }
+  .nds-modal.xxl .nds-modal-hl > .sub { min-height: 4.4em; }
+}
+@media (max-width: 760px) { .am-col .nds-summary-table .nds-tag { width: fit-content; max-width: 100%; height: auto; white-space: normal; } }
+/* The buttons of the big change window have their own line on a phone: what is said before them may grow and shrink. */
+@media (max-width: 760px) { .nds-modal-f > .am-newline { flex-basis: 100%; } }
+/* The ready choices of the calendar are longer than its months: they slide in their own column. */
+@media (min-width: 661px) { .am-dates .nds-dp-presets { max-height: 330px; overflow-y: auto; } }
+/* A held list is read, not pressed: its box says the whole name to the pointer and to the keyboard. */
+.am-w240[tabindex] > * { pointer-events: none; }
+/* The button of the dates has room for the longest dates. */
+.am-dates .nds-dp > .nds-btn { min-width: 250px; }
+/* A long name in a list to pick from goes on in the next line. */
+.nds-listbox-pop > [role='option'] { white-space: normal; overflow-wrap: anywhere; }
+/* The filters on a phone: a long name takes the lines it needs, and the count beside "Filters" has its room. */
+.nds-modal.detail .nds-btn.touch { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.am-phone .nds-cardlist-bar > .nds-btn { min-width: 122px; font-variant-numeric: tabular-nums; }
+/* A list that gets short takes the scroll bar of the page away: its room stays, so nothing moves to the side.
+   The same in a window. */
+.h10-main, .nds-modal-b { scrollbar-gutter: stable; }
+.am-check b { min-width: 0; overflow-wrap: anywhere; }
+/* What the graph says at the finger stays in its card: a long name goes on in the next line. */
+.am-graph .nds-chart-tt { max-width: min(280px, 58vw); }
+.am-graph .nds-chart-tt .r { flex-wrap: wrap; }
+.am-graph .nds-chart-tt .r > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .am-prod4 .am-two b, .am-prod4 .am-two em { white-space: normal; overflow-wrap: anywhere; } .am-places .pl { min-height: 50px; } }
+.am-phone .am-prod em { white-space: normal; }

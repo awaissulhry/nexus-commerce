@@ -20,7 +20,7 @@ let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', async () => {
   const { contextualDatabase } = await import('../../../lib/database-context.js')
   let wrapped: object | null = null
-  return { default: new Proxy({}, { get: (_t, p) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), p) }) }
+  return { default: new Proxy({}, { get: (_t, p) => Reflect.get((wrapped ??= withBrokenSaves(contextualDatabase(database.client as never) as object)), p) }) }
 })
 vi.mock('../../../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
@@ -40,6 +40,7 @@ vi.mock('../../outbound-destination.js', async (importOriginal) => ({
   resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
 }))
 
+import { brokenSave, withBrokenSaves } from '../../../test-support/broken-save.js'
 import { callTool, type UserPrincipal } from '../call-tool.js'
 import { decideApproval, runOrQueueTool } from '../approval-gate.service.js'
 import { undoRequestFor } from '../change-record.service.js'
@@ -226,6 +227,27 @@ describe('A7 — bulk-ad-bid-change', () => {
     const put = await ask('undo-ad-change', { changeSetId: asked.approvalId })
     expect(await approve(put.approvalId!)).toMatchObject({ ok: true, result: { reversed: 22 } })
     expect((await sql<{ n: number }>('SELECT count(*)::int AS n FROM "AdTarget" WHERE id LIKE $1 AND "bidCents" = 30', ['x-%']))[0].n).toBe(22)
+  })
+
+  it('partly run: what was written is recorded, a partial undo leaves the rest to undo, and nothing written is a failed run', async () => {
+    const bidOf = async (id: string) => (await sql<{ b: number }>('SELECT "bidCents" AS b FROM "AdTarget" WHERE id = $1', [id]))[0].b
+    const saves = async <T>(broken: string[], work: () => Promise<T>) => { broken.forEach((id) => brokenSave.ids.add(id)); try { return await work() } finally { brokenSave.ids.clear() } }
+    const rows = ['x-10', 'x-11', 'x-12'], bids = rows.map((targetId) => ({ targetId, bidCents: 36 }))
+    const none = await ask('bulk-ad-bid-change', { bids })
+    expect(await saves(rows, () => approve(none.approvalId!))).toMatchObject({ ok: false, status: 'pending', error: expect.stringMatching(/^Not run: /) })
+    expect(await inside(() => database.client.agentChange.count({ where: { approvalId: none.approvalId! } }))).toBe(0)
+
+    const asked = await ask('bulk-ad-bid-change', { bids })
+    expect(await saves(['x-12'], () => approve(asked.approvalId!))).toMatchObject({ ok: true, partly: true, error: expect.stringMatching(/^Partly run: 2 queued, 1 refused/) })
+    expect([await bidOf('x-10'), await bidOf('x-11'), await bidOf('x-12')]).toEqual([36, 36, 30])
+
+    const change = () => inside(() => database.client.agentChange.findFirstOrThrow({ where: { approvalId: asked.approvalId! } }))
+    const first = await ask('undo-ad-change', { changeSetId: asked.approvalId })
+    expect(await saves(['x-11'], () => approve(first.approvalId!))).toMatchObject({ ok: true, partly: true, error: expect.stringMatching(/^Partly undone: 1 write put back, 1 not/) })
+    expect([await bidOf('x-10'), await bidOf('x-11')]).toEqual([30, 36]); expect((await change()).undoneAt).toBeNull()
+    const rest = await ask('undo-ad-change', { changeSetId: asked.approvalId })
+    expect(await approve(rest.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { reversed: 1 } })
+    expect(await bidOf('x-11')).toBe(30); expect((await change()).undoneAt).toBeInstanceOf(Date)
   })
 
   it('a bid that moved after approval stops the whole request; the euro exposure counts euros only', async () => {

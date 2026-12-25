@@ -1,0 +1,71 @@
+{
+  "title": "What does {product} cost?",
+  "titleNone": "What does it cost?",
+  "product": "Product",
+  "productPick": "Choose a product",
+  "price": "Price for one piece, without VAT ({currency})",
+  "example": "For example 480",
+  "whose": "For whom",
+  "everyone": {
+    "title": "For every customer",
+    "words": "Every customer finds the product with this price.",
+    "any": "Every customer gets this price.",
+    "draft": "Every customer gets this price. They find the product when it is put into use.",
+    "noSizes": "Every customer gets this price. They find the product when it has a colour with sizes.",
+    "brand": "The product is made for one brand: only that brand gets this price.",
+    "but_one": "Every customer gets this price, but not {count}: it has a price list of its own.",
+    "but_other": "Every customer gets this price, but not {count}: they have price lists of their own.",
+    "brandOwn": "The product is made for one brand. That brand has a price list of its own: it does not get this price.",
+    "notYours": "Who keeps the prices of every customer types this one."
+  },
+  "one": {
+    "title": "For one customer",
+    "words": "Only this customer pays this price.",
+    "pick": "Customer",
+    "find": "Type a name"
+  },
+  "save": "Save",
+  "atOnce": "It counts from now on.",
+  "until": "It counts from now on, until {date}: then this price list ends.",
+  "closes_one": "This is your first price. From now on customers find only products with a price. {count} other product that they find today has none yet.",
+  "closes_other": "This is your first price. From now on customers find only products with a price. {count} other products that they find today have none yet.",
+  "whole": "Make a whole price list",
+  "openList": "Open the price list",
+  "openAgreed": "Open the agreed prices",
+  "no": {
+    "PRICED": "It costs {price} already. You change that price on its price list.",
+    "PRICED_SOME": "It has a price in some colours or on some days already. You change that on its price list.",
+    "AGREED": "{customer} has an agreed price for this product already. You change it there.",
+    "OTHER_LIST": "{customer} shares a price list with others, or has one that is not in use. You type the price there.",
+    "WRITTEN": "A price list is written, but it does not count yet. Put it in force first.",
+    "CURRENCY": "The papers of {customer} are in another currency than yours. Make a price list in that currency.",
+    "MEANWHILE": "Somebody changed these prices just now. Look again, then save.",
+    "TOO_LATE": "The time to undo is over. You change the price on its price list.",
+    "MOVED_ON": "Somebody made a new version of the price list since. You change the price there."
+  },
+  "held": {
+    "busy": "Saving…",
+    "reading": "One moment.",
+    "product": "Choose a product first.",
+    "price": "Type the price first.",
+    "unclear": "Type the price as a number above 0, like 480 or 58,50.",
+    "customer": "Choose the customer first.",
+    "notYours": "You do not keep the prices of this customer.",
+    "list": "You type this price on another page: see above."
+  },
+  "done": {
+    "everyone": "{product} costs {price} for every customer.",
+    "but": "{product} costs {price} for every customer without a price list of their own.",
+    "one": "{product} costs {price} for {customer}.",
+    "undone": "Undone. The price is gone."
+  },
+  "problem": {
+    "read": "The prices could not be read. Try again.",
+    "failed": "Not saved. Try again.",
+    "forbidden": "Prices are not in your role."
+  },
+  "none": "Every product has a price already.",
+  "noneOne": "{customer} has a price of their own for every product.",
+  "listName": "Standard prices",
+  "again": "Try again"
+}

@@ -256,7 +256,7 @@ const withQuotes = (base: QuotesTabCase, over: Partial<QuotesListViewModel>): Qu
 const withIncoming = (base: QuotesTabCase, over: Partial<InquiriesModel>): QuotesTabCase => ({ ...base, incoming: { ...base.incoming, ...over } })
 /** The quote a row's window opens on (the page's customer: its code and name). */
 const detailOf = (number: string, status: QuoteDetail['status'] = 'DRAFT'): QuoteDetail => quoteDetail({ number, partyId: PARTY.id, party: { code: PARTY.code, legalName: PARTY.name, status: 'ACTIVE' }, status, current: { status } })
-const quoteDialogOn = (dialog: QuoteDialog, detail = detailOf('SEED-QT-0011')) => ({ quote: detail, model: { dialog, me: PEOPLE[0]!.id, can: abilitiesOf(PERMISSIONS.owner), grains: grainsOf(PERMISSIONS.owner), busy: false } })
+const quoteDialogOn = (dialog: QuoteDialog, detail = detailOf('SEED-QT-0011')) => ({ quote: detail, model: { dialog, me: PEOPLE[0]!.id, can: abilitiesOf(PERMISSIONS.owner), grains: grainsOf(PERMISSIONS.owner), busy: false, notice: null } })
 const VERB_VIEW: InquiryView = { ...VIEW, number: 'SEED-INQ-0008', party: REF, fromWords: PARTY.name, prospect: false }
 const PORTAL_RECORD: CatalogueRecord = { ...CATALOGUE_RECORD, request: { ...CATALOGUE_RECORD.request, number: 'SEED-RQ-0087', party: REF } }
 const PENDING_QUOTE: QuoteDetail = { ...pendingQuote(), number: APPROVAL_QUOTE.number, partyId: PARTY.id, party: { code: PARTY.code, legalName: PARTY.name, status: 'ACTIVE' } }

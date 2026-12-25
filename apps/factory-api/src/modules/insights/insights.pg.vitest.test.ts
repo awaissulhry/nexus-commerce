@@ -314,7 +314,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // (B-W2b-F13b: a delivery address a customer added, decided on the customer's record.)
     // (B-W2b-307: a change order, an SMV change and an inspection plan version, each decided on its own page.)
     // (B-SA-044: a work-order change waiting to be applied, decided on the work order.)
-    for (const item of answer.items as Json[]) expect(item.category, item.kind).toBe(item.decide === 'REVIEW' || ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', 'DESIGNER_WAITS', 'FLOOR_ASK', 'SUPPLIER_INVOICE_YES'].includes(item.kind) ? 'APPROVAL' : 'ALERT')
+    for (const item of answer.items as Json[]) expect(item.category, item.kind).toBe(item.decide === 'REVIEW' || ['NCR_DECISION', 'PORTAL_ORDER_REQUEST', 'QUOTE_ORDER_WAITS', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'SUPPLIER_CHANGE', 'SUPPLIER_DOCUMENT', 'DELIVERY_ADDRESS', 'CHANGE_ORDER', 'SMV_CHANGE', 'PLAN_VERSION', 'WORK_ORDER_CHANGE', 'DESIGNER_WAITS', 'FLOOR_ASK', 'SUPPLIER_INVOICE_YES'].includes(item.kind) ? 'APPROVAL' : 'ALERT')
     expect(answer.counts.now).toBe((answer.items as Json[]).filter((item) => item.group === 'NOW').length)
     for (const [category, count] of [['APPROVAL', approvals], ['ALERT', alerts]] as const) {
       const pressed = await ok('owner', `/home/today?limit=200&category=${category}`)
@@ -354,7 +354,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + RETURN_TURN, REPAIR_TURN (the next act of ours on a return whose goods are here, and on a repair).
     // + NOTE_MISSING (packed goods without their delivery note).
     // + PRODUCT_PROTECTION (products nobody said yet if they protect their rider, one row for each company).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(52)
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(53)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)
@@ -460,7 +460,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
     // B-W2b-F13b: + the delivery addresses customers added (a tile at 0 here).
     // B-W2b-307: + the approval engine's requests addressed to me.
     // B-W2b-385: + inquiries waiting for us over a working day (a tile at 0 here).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN', /* the next act of ours on a return and on a repair */ 'RETURN_TURN', 'REPAIR_TURN'])
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toEqual(['ORDER_PROMISE', 'MAIL_TO_SORT', 'PORTAL_ORDER_REQUEST', /* a yes of a customer whose order waits */ 'QUOTE_ORDER_WAITS', 'RETURN_REQUEST', 'ORDER_CHANGE_REQUEST', 'DELIVERY_ADDRESS', 'APPROVAL_TASK', 'INQUIRY_WAITING', 'DESIGNER_WAITS', 'FLOOR_ASK', 'YES_AGAIN', /* the next act of ours on a return and on a repair */ 'RETURN_TURN', 'REPAIR_TURN'])
   })
 
   it('mail to sort: the email-in list of whoever sorts the company’s mail (triage, held, unreadable), opened in its own review', async () => {

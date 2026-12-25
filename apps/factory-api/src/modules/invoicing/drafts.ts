@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { chargeLineProblems, chargeVat, type ChargeKind } from '@nexus/factory-domain/invoicing/charges/charges'
 import { depositInvoiceDraft, depositTreatment } from '@nexus/factory-domain/invoicing/deposit'
 import { carriedWords, ownWordKeys } from '@nexus/factory-domain/documents/look/papers'
@@ -29,6 +28,7 @@ import { taxedLines } from './tax-codes/apply'
 import { draftLanguageFor } from './language-currency/store'
 // B-W2b-401: a self-invoice's draft is deleted only by cancelling the self-invoice.
 import { refuseSelfInvoiceDraft } from './self-invoices/hooks'
+import { companyDay } from '../../core/zones'
 
 /**
  * Draft invoices (B-W1-28 invoice core; FIN-054, FIN-061, FIN-098, FIN-099): create one (generic TD01/TD24, or a TD02
@@ -312,15 +312,16 @@ export async function insertDraft(
   draft: { id: string; companyId: string; buyerPartyId: string; docType: InvoiceDocType; priceBasis: PriceBasis; currency: string; salesOrderId: string | null; depositRequestId: string | null; creditOfId?: string | null; debitOfId?: string | null; causale: string | null; documentRefs: Prisma.InputJsonValue | null; payment: PaymentInput | null; termsSource?: TermsSource | null; internalNote: string | null },
   lines: readonly PreparedLine[],
 ): Promise<InvoiceTotals> {
+  const today = await companyDay(tools.tx, draft.companyId, tools.now)
   // B-W2b-392: the company's tax rules (the stamp duty line decided again; the tax codes' law), GATE-ACCOUNTANT switch by switch.
-  lines = await taxedLines(tools.tx, draft, lines, draft.priceBasis, businessDate(tools.now))
+  lines = await taxedLines(tools.tx, draft, lines, draft.priceBasis, today)
   const totals = computeInvoiceTotals(lines.map((line) => line.core), draft.priceBasis, draft.currency)
   refuseNegative(totals)
-  const facts = await partyFacts(tools.tx, draft.buyerPartyId, businessDate(tools.now), tools.now, draft.companyId)
+  const facts = await partyFacts(tools.tx, draft.buyerPartyId, today, tools.now, draft.companyId)
   const billTo = facts ? billToFrom(facts).billTo : null
   // B-W2a-54: the office's payment wins, else the source the flow names (the order's or customer's terms, an advance).
   const source = draft.payment ? await sourceTyped(tools.tx, draft.companyId, draft.payment) : (draft.termsSource ?? null)
-  const terms = await termsJsonOf(tools.tx, draft.companyId, source, totals.grossTotal, businessDate(tools.now))
+  const terms = await termsJsonOf(tools.tx, draft.companyId, source, totals.grossTotal, today)
   await tools.tx.invoice.create({
     data: {
       id: draft.id,
@@ -376,7 +377,7 @@ export async function createDraft(caller: CommandCaller, body: CreateDraftInput,
       if (!order || order.companyId !== body.companyId || order.partyId !== body.buyerPartyId) throw new ValidationError('Not an order of this customer and company.', [{ path: 'body/salesOrderId', message: 'Expected an order of this customer and company.' }])
       currency = order.currency
     }
-    const facts = await partyFacts(client, body.buyerPartyId, businessDate(serverClock.now()), serverClock.now(), body.companyId)
+    const facts = await partyFacts(client, body.buyerPartyId, await companyDay(client, body.companyId, serverClock.now()), serverClock.now(), body.companyId)
     return { currency, profile: facts?.profile ?? null }
   })
   const lines = prepareLines(body.lines, plan.profile)
@@ -422,7 +423,7 @@ export async function depositNotInvoiced(db: CommandTx, depositRequestId: string
  * goods are for the buyer (factory-domain invoicing/deposit). Returns its id.
  */
 export async function insertDepositDraft(tools: CommandTools, request: { id: string; companyId: string; partyId: string; currency: string; depositPct: string | null; orderId: string | null }, amount: number, paidOn: string): Promise<string> {
-  const facts = await partyFacts(tools.tx, request.partyId, businessDate(tools.now), tools.now, request.companyId)
+  const facts = await partyFacts(tools.tx, request.partyId, await companyDay(tools.tx, request.companyId, tools.now), tools.now, request.companyId)
   const treatment = facts?.profile ? depositTreatment(facts.profile) : { problem: NO_TAX_DETAILS }
   if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: facts?.abroad ? HOME_TAX_RATE_PATH : 'party/taxIdentity', message: treatment.problem }])
   const order = request.orderId ? await tools.tx.salesOrder.findUnique({ where: { id: request.orderId }, select: { orderDate: true, customerRef: true, customerSeq: true } }) : null
@@ -505,13 +506,14 @@ export async function onDraft<Result>(caller: CommandCaller, invoice: InvoiceRow
  * from (./terms.ts; storedSourceOf the draft's own to keep them).
  */
 export async function refreshDraft(tools: CommandTools, current: InvoiceRow, lines: readonly PreparedLine[], basis: PriceBasis, source: TermsSource | null): Promise<InvoiceTotals> {
+  const today = await companyDay(tools.tx, current.companyId, tools.now)
   // B-W2b-392: the company's tax rules (the stamp duty line decided again; the tax codes' law), GATE-ACCOUNTANT switch by switch.
-  lines = await taxedLines(tools.tx, current, lines, basis, businessDate(tools.now))
+  lines = await taxedLines(tools.tx, current, lines, basis, today)
   const totals = computeInvoiceTotals(lines.map((line) => line.core), basis, current.currency)
   refuseNegative(totals)
-  const facts = await partyFacts(tools.tx, current.buyerPartyId, businessDate(tools.now), tools.now, current.companyId)
+  const facts = await partyFacts(tools.tx, current.buyerPartyId, today, tools.now, current.companyId)
   const billTo = facts ? billToFrom(facts).billTo : null
-  const terms = await termsJsonOf(tools.tx, current.companyId, source, totals.grossTotal, businessDate(tools.now))
+  const terms = await termsJsonOf(tools.tx, current.companyId, source, totals.grossTotal, today)
   await writeLines(tools, current, lines, totals)
   await tools.tx.invoice.update({
     where: { id: current.id },
@@ -526,7 +528,7 @@ export async function refreshDraft(tools: CommandTools, current: InvoiceRow, lin
 /** invoices.manage: replaces a draft's goods, services and charge lines (the totals follow); its deposit deductions stay. */
 export async function replaceLines(caller: CommandCaller, invoiceId: string, body: { version?: number | undefined; lines: readonly LineInput[] }, idempotencyKey?: string): Promise<{ invoice: InvoiceDetail }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, businessDate(serverClock.now()), serverClock.now(), invoice.companyId))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, await companyDay(client, invoice.companyId, serverClock.now()), serverClock.now(), invoice.companyId))?.profile ?? null)
   const lines = prepareLines(body.lines, profile)
   return onDraft(caller, invoice, { name: 'invoices.replaceLines', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     // B-W2a-61: a credit note from a return credits what the return's decision says; typed lines would lose that link.

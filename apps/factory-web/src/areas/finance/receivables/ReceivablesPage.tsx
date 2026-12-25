@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { romeToday } from '../costing/model'
+import { companyToday } from '../_shared/model'
 import { downloadText, useLive } from '../_shared/hooks'
 import {
   approveReminder,
@@ -328,7 +328,7 @@ export function ReceivablesPage() {
   const model: ReceivablesModel = {
     prefix,
     can,
-    today: romeToday(),
+    today: companyToday(),
     address,
     ageing,
     rows,

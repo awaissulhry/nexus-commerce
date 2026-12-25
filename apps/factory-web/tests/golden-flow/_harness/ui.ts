@@ -145,10 +145,20 @@ export async function answerOf(page: Page, method: string, path: RegExp, action:
 /**
  * Opens a DS Menu by its trigger and picks an item. A grid that draws its rows again (a save, a live update) closes a menu
  * opened on one of its rows, so the menu is opened again until the item is picked.
+ *
+ * `opens`: what the item opens, where the new page has no such item any more. On a slow machine a press may open its page and
+ * still be told "too late"; so before every further try this is looked for: it stands there = the press is done.
  */
-export async function chooseFromMenu(trigger: Locator, item: Locator): Promise<void> {
+export async function chooseFromMenu(trigger: Locator, item: Locator, opens?: Locator): Promise<void> {
+  let pressed = false
   await expect(async () => {
+    if (pressed && opens && (await opens.isVisible())) {
+      // A try that came too early may have opened the new page's own menu: it is closed again.
+      if ((await trigger.getAttribute('aria-expanded')) === 'true') await trigger.press('Escape')
+      return
+    }
     if (!(await item.isVisible())) await trigger.click()
+    pressed = true
     await item.click({ timeout: 3_000 })
   }).toPass({ timeout: 45_000 })
 }

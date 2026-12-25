@@ -102,7 +102,7 @@ export function CostPageView({ model, actions, ratesDoor, detail }: { model: Cos
   )
   return (
     <div className="fw-ct-room">
-      <div className="fw-ct fw-cs">
+      <div className="fw-ct fw-csheet">
         {/* owb-pd-lm5 (LOOK MATCH, prototype prodCostTab): the answer line on top, tinted by the margin, then ONE lock line. owr-s4-14c
             (SP-15; cost.js:48): the shared AnswerLine card — its chart tile, the tone, the bold lead "Standard cost € x". */}
         <AnswerLine

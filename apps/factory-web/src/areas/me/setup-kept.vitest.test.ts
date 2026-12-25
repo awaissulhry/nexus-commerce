@@ -60,6 +60,6 @@ describe('the set-up that waits for its code, over a reload', () => {
     }
     const css = readFileSync(new URL('./me.css', import.meta.url), 'utf8')
     // Only on a phone: on a tablet the app may be on the person's phone, which scans it.
-    expect(css).toMatch(/@media \(hover: none\) and \(pointer: coarse\) and \(max-width: 719px\) \{[\s\S]*\.fw-me-qr-key \.nds-qr-plate \{\s*display: none;/)
+    expect(css).toMatch(/@media \(hover: none\) and \(pointer: coarse\) and \(max-width: 719px\) \{[\s\S]*\.fw-omine-qr-key \.nds-qr-plate \{\s*display: none;/)
   })
 })

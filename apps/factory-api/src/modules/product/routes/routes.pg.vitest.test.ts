@@ -72,7 +72,7 @@ beforeAll(async () => {
     },
   )
   // A product of our own range (no customer) and its first revision, a draft.
-  style = (await ok('manager', 'POST', '/product/styles', { code: 'OWB-RT-01', name: 'Route test jacket', productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], ppeCategory: 'NOT_PPE' }, 201)).style
+  style = (await ok('manager', 'POST', '/product/styles', { code: 'OWB-RT-01', name: 'Mug for the route test', productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], ppeCategory: 'NOT_PPE' }, 201)).style
   revision = (await ok('manager', 'POST', `/product/styles/${style.id}/revisions`, { changeNote: 'First.' }, 201)).revision
 }, 180_000)
 

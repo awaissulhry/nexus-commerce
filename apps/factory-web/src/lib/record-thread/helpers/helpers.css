@@ -52,3 +52,12 @@
 .fw-rtm-followup { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .fw-rtm-followup.is-on { background: var(--nds-info-soft); border-color: var(--nds-info); color: var(--nds-info-text); font-weight: 600; }
 .fw-rtm-followup:disabled { cursor: default; color: var(--nds-text-muted); }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-rtm-name {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
