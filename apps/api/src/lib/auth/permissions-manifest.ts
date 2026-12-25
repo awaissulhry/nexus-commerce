@@ -513,9 +513,10 @@ export const ENTRIES: Entry[] = [
   // The pages Budgets and Placements (routes/advertising-money-pages.routes.ts). Reads: ads.view, money keys stripped (the
   // hours of some campaigns are a POST only because their list is too long for an address). Many budgets, start values,
   // places or bids and a place together: ads.campaigns.manage, as the one-campaign routes (the last one asks ads.bids.edit
-  // too, in the route). Archive and bring back a rule: ads.automation.manage. Named on their own, before the /budget rule.
-  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/money-pages\/(budgets|runs-out|places|places\/[^/]+\/days|schedules\/[^/]+\/(effect|history)|rules\/(budget|placement)(\/[^/]+\/days)?)$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/money-pages/empty-hours')),
+  // too, in the route). Shared money of the Budget Manager: ads.budgets.edit, as the pools it stands for. Archive and bring back a rule: ads.automation.manage. Named on their own, before the /budget rule.
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/money-pages\/(budgets|runs-out|month(\/(past|next-look|limits))?|pools(\/(look|history))?|places|places\/[^/]+\/days|schedules\/[^/]+\/(effect|history)|rules\/(budget|placement)(\/[^/]+\/days)?)$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/money-pages/empty-hours')),
   P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/(set-budgets|start-values|set-places|pay-less)$/.test(p)),
+  P(F.adsBudgetsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/pools(\/(mode|remove))?$/.test(p)),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/money-pages\/rules\/(budget|placement)\/[^/]+\/(archive|unarchive)$/.test(p)),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.

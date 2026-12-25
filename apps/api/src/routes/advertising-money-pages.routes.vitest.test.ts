@@ -19,6 +19,9 @@ vi.mock('../db.js', () => ({ default: { advertisingActionLog: { findFirst: log }
 vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
 vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
 vi.mock('../services/advertising/ads-cache.js', async (all) => ({ ...(await all<object>()), flushAdsCache: vi.fn(async () => undefined) }))
+const savePool = vi.fn(async () => ({ ok: true, key: 'a:p1' }))
+vi.mock('../services/advertising/money-pages/month.js', () => ({ monthBoard: async (q: { month?: string }) => ({ month: q.month ?? 'now', rows: [{ id: 'amazon-IT', plan: { budgetCents: 100, stop: true }, last: { spendCents: 1, budgetCents: 2 }, settingsLimitCents: 5, spendCents: 7, dailySpendCents: [3, 4], campaigns: 9 }] }), nextLook: vi.fn(), monthLimits: vi.fn(), pastMonths: async () => null }))
+vi.mock('../services/advertising/money-pages/pools.js', () => ({ poolBoard: vi.fn(), poolHistory: vi.fn(), poolLook: vi.fn(), removePool: async () => null, savePool: (...a: never[]) => savePool(...a), setPoolMode: vi.fn() }))
 vi.mock('../services/advertising/money-pages/rules.js', () => ({ listMoneyRules: async (kind: string) => ({ kind, rules: [{ id: 'r', effect: { before: { spendCents: 5, acosPct: 20, orders: 2 } } }] }), moneyRuleDays: async () => null, setMoneyRuleArchived: async (kind: string, id: string, archived: boolean, actor: string) => (id === 'gone' ? null : { kind, id, archived, actor }) }))
 
 let app: FastifyInstance
@@ -42,6 +45,8 @@ describe('who may', () => {
     ['GET', 'budgets', FEATURES.adsView], ['GET', 'runs-out', FEATURES.adsView], ['POST', 'empty-hours', FEATURES.adsView], ['GET', 'schedules/s1/effect', FEATURES.adsView], ['GET', 'schedules/s1/history', FEATURES.adsView],
     ['GET', 'places', FEATURES.adsView], ['GET', 'places/c1/days', FEATURES.adsView], ['GET', 'rules/budget', FEATURES.adsView], ['GET', 'rules/placement/r1/days', FEATURES.adsView],
     ['POST', 'set-budgets', FEATURES.adsCampaignsManage], ['POST', 'start-values', FEATURES.adsCampaignsManage], ['POST', 'set-places', FEATURES.adsCampaignsManage], ['POST', 'pay-less', FEATURES.adsCampaignsManage],
+    ['GET', 'month', FEATURES.adsView], ['GET', 'month/past', FEATURES.adsView], ['GET', 'month/next-look', FEATURES.adsView], ['GET', 'month/limits', FEATURES.adsView], ['GET', 'pools', FEATURES.adsView], ['GET', 'pools/look', FEATURES.adsView], ['GET', 'pools/history', FEATURES.adsView],
+    ['POST', 'pools', FEATURES.adsBudgetsEdit], ['POST', 'pools/mode', FEATURES.adsBudgetsEdit], ['POST', 'pools/remove', FEATURES.adsBudgetsEdit],
     ['POST', 'rules/budget/r1/archive', FEATURES.adsAutomationManage], ['POST', 'rules/placement/r1/unarchive', FEATURES.adsAutomationManage],
   ])('%s %s', (method, path, right) => expect(permissionForRoute(method, `${P}/${path}`)).toBe(right))
 
@@ -130,5 +135,24 @@ describe('the answers', () => {
     permissions = { isOwner: false, permissions: new Set([FEATURES.adsView]) }
     expect((await app.inject({ url: `${P}/rules/budget` })).json().rules[0].effect.before).toEqual({ orders: 2 })
     expect(FIELDS.financialsAdspendView).toBeTruthy()
+  })
+})
+
+describe('the month and the shared money', () => {
+  const pool = { name: 'Two', dayCents: 4000, how: 'earn', mode: 'WATCH', restMinutes: 60, mostPct: 20, campaigns: [{ id: 'a', channel: 'AMAZON', sharePct: 50, leastCents: 100 }, { id: 'b', channel: 'AMAZON', sharePct: 50, leastCents: 100 }] }
+  it('a month is asked as YYYY-MM, a place as amazon-IT, and what is not there says so', async () => {
+    const get = (path: string) => app.inject({ method: 'GET', url: `${P}/${path}` })
+    expect((await get('month?month=2026-12')).json()).toMatchObject({ month: '2026-12' })
+    expect((await get('month?month=2026-13')).statusCode).toBe(400); expect((await get('month/past?place=IT')).statusCode).toBe(400); expect((await get('month/past?place=amazon-FR')).statusCode).toBe(404)
+  })
+  it('a person who may not see money gets the month without one amount', async () => {
+    permissions = { isOwner: false, permissions: new Set([FEATURES.adsView]) }
+    const row = (await app.inject({ method: 'GET', url: `${P}/month` })).json().rows[0]
+    expect(row).toMatchObject({ id: 'amazon-IT', campaigns: 9, plan: { stop: true } }); expect(JSON.stringify(row)).not.toMatch(/100|\b[1-7]\b/)
+  })
+  it('shared money needs a name, an amount, two campaigns and each of them once', async () => {
+    expect((await post('pools', pool)).json()).toEqual({ ok: true, key: 'a:p1' }); expect(savePool).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EUR', campaigns: [expect.objectContaining({ id: 'a', mostCents: null }), expect.anything()] }), 'user:u1')
+    for (const bad of [{ name: ' ' }, { dayCents: 99 }, { campaigns: pool.campaigns.slice(0, 1) }, { campaigns: [pool.campaigns[0], pool.campaigns[0]] }, { how: 'magic' }, { key: 'p1' }]) expect((await post('pools', { ...pool, ...bad })).statusCode, JSON.stringify(bad)).toBe(400)
+    expect(savePool).toHaveBeenCalledTimes(1); expect((await post('pools/remove', { key: 'x:gone' })).statusCode).toBe(404)
   })
 })

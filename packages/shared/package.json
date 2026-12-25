@@ -166,6 +166,10 @@
       "types": "./dist/ads-manager.d.ts",
       "default": "./dist/ads-manager.js"
     },
+    "./ads-month": {
+      "types": "./dist/ads-month.d.ts",
+      "default": "./dist/ads-month.js"
+    },
     "./ads-one": {
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
