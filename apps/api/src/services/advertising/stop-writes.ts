@@ -43,7 +43,7 @@ type Outcome = StopAnswer & { put: Map<string, Put>; stands?: string[] }
 const SELECT = { id: true, syncStatus: true, syncType: true, errorCode: true, holdUntil: true, createdAt: true, payload: true } as const
 interface Row { id: string; syncStatus: string; syncType: string; errorCode: string | null; holdUntil: Date | null; createdAt: Date; payload: unknown }
 interface Kept {
-  entityType?: string; entityId?: string; fieldChanges?: FieldChange[]; actor?: string; pressId?: string; pressedBy?: string; yes?: Yes
+  entityType?: string; entityId?: string; fieldChanges?: FieldChange[]; actor?: string; pressId?: string; pressedBy?: string; yes?: Yes; transfer?: string
   force?: boolean; lowBid?: string | null; remembered?: MemoryMoves; releasedHold?: Parameters<typeof holdAgain>[0]['held']
   brainHold?: BrainHoldNote
 }
@@ -142,7 +142,7 @@ async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, wh
 
   let all = rows.map((r) => r.id), typed = [...lines.values()].flat()
   let newer = await newerOnes(tx, typed.map((l) => l.id), all)
-  const money = left ? moneyThatStands(typed, newer) : null
+  const money = left ? moneyThatStands(rows, lines, newer) : null
   if (money?.size) {
     stands.push(...money)
     await letItStand(tx, (which as { pressId: string }).pressId, [...money], left!.why)
@@ -176,12 +176,20 @@ async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, wh
 /**
  * Money moved from one campaign to another by a press that nobody finished, and a newer change of the person stands on one of the
  * budgets: they went on from what they saw. Taking the other half back would leave that money twice (15 and 25 of 20 and 20, 5 of
- * the 25 moved on: 20 and 20 and 25). So none of its budgets is taken back; a person is told (left-presses.ts).
+ * the 25 moved on: 20 and 20 and 25). So neither half is taken back; a person is told (left-presses.ts). Only the two halves of a
+ * move, by the mark it was queued with (EnqueueArgs.transfer), and only when what one lost the other got: budgets that were set
+ * together, one lower and one higher, are not one thing.
  */
-function moneyThatStands(lines: readonly Line[], newer: readonly Newer[]): Set<string> {
-  const budgets = lines.filter((l) => l.field === 'dailyBudget' && l.outboundQueueId), step = (l: Line) => Number(l.intendedValue) - Number(l.previousValue)
-  const moved = budgets.some((l) => step(l) < 0) && budgets.some((l) => step(l) > 0)
-  return new Set(moved && newer.some((n) => n.field === 'dailyBudget') ? budgets.map((l) => l.outboundQueueId!) : [])
+function moneyThatStands(rows: readonly Row[], lines: ReadonlyMap<string, Line[]>, newer: readonly Newer[]): Set<string> {
+  const moves = new Map<string, Line[]>()
+  for (const row of rows) {
+    const { transfer } = kept(row), half = lines.get(row.id)?.find((l) => l.field === 'dailyBudget')
+    if (transfer && half) moves.set(transfer, [...(moves.get(transfer) ?? []), half])
+  }
+  const cents = (l: Line) => Math.round((Number(l.intendedValue) - Number(l.previousValue)) * 100)
+  const stands = [...moves.values()].filter((halves) => halves.length === 2 && cents(halves[0]!) + cents(halves[1]!) === 0
+    && newer.some((n) => n.field === 'dailyBudget' && halves.some((l) => l.outboundQueueId === n.mine)))
+  return new Set(stands.flat().map((l) => l.outboundQueueId!))
 }
 /** They leave as after any press, 20 seconds from now, and can be stopped by its id until then. The change log says what happened. */
 async function letItStand(tx: Tx, pressId: string, ids: string[], why: string): Promise<void> {

@@ -737,6 +737,8 @@ interface EnqueueArgs {
   manual?: boolean
   /** 3A — the person confirmed "Send anyway" past his own limits; on the queue row's JSON, honoured by the gate only with `manual`. */
   confirmOwnLimits?: boolean
+  /** One half of money that is moved from one budget to another: the same id on both halves. On the queue row's JSON, for a stop (stop-writes.ts moneyThatStands). */
+  transfer?: string
   /** AA-W2-12 — a deliberate pause or archive (see isLetGoWrite). Kept on the queue row's JSON, like `force`; the worker hands it to the gate (and sends a marked archive as Amazon's delete). */
   letsGo?: boolean
   /**
@@ -916,6 +918,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
         ...(args.manual && args.confirmOwnLimits ? { confirmOwnLimits: true } : {}),
         // AA-W2-12 — and that it is a deliberate pause (isLetGoWrite).
         ...(args.letsGo ? { letsGo: true } : {}),
+        ...(args.transfer ? { transfer: args.transfer } : {}),
         // W4-11 — and that this layer let an SB/SD write through (EnqueueArgs.sbSd).
         ...(args.sbSd ? { sbSd: true } : {}),
         // What it is to a stop's low bids (EnqueueArgs.lowBid).
@@ -1656,6 +1659,8 @@ export async function updateCampaignWithSync(args: {
   confirmOwnLimits?: boolean
   /** AA-W2-12 — a deliberate pause or archive (pause-ads, archive-ads): the halt does not hold it (isLetGoWrite). Nothing else is skipped. */
   letsGo?: boolean
+  /** One half of money that is moved to another budget (EnqueueArgs.transfer). */
+  transfer?: string
   /**
    * W4-11 — a Claude request: a Sponsored Brands or Display campaign's daily budget and on/off state are sent to their
    * own endpoints (see adProductRefused). Absent: Sponsored Products only, as before. P2b — and a Sponsored Display
@@ -1873,6 +1878,7 @@ export async function updateCampaignWithSync(args: {
     manual: person,
     confirmOwnLimits,
     letsGo: args.letsGo,
+    transfer: args.transfer,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing),
   }, local)
   if (notQueued(queued)) return queued.refused
