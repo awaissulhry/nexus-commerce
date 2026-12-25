@@ -16,19 +16,15 @@ export function Dates(props: ComponentProps<typeof DateRangePicker>) {
       const pop = box.current?.querySelector<HTMLElement>('.nds-dp-pop'); if (!pop) return
       // The page scrolls in its own box: the edge is where the scroll bar of that box begins, not the edge of the window.
       const page = pop.closest<HTMLElement>('.h10-main')
-      pop.style.marginLeft = ''
-      // A day that takes the focus while the calendar still stands out makes the page slide to it: then it seems to have room.
-      if (page?.scrollLeft) page.scrollLeft = 0
+      // For a person who asked for less motion every change of style runs for a moment: measured at once, the old place would be read.
+      pop.style.setProperty('transition', 'none', 'important'); pop.style.marginLeft = ''
       const edge = page ? page.getBoundingClientRect().left + page.clientWidth : document.documentElement.clientWidth
       const at = pop.getBoundingClientRect(), out = at.right - (edge - 8)
       if (out > 0) pop.style.marginLeft = `${-Math.min(out, Math.max(0, at.left - 8))}px`
     }
-    // At once, before it is painted; and once more when the focus has found its day.
-    let next = 0
-    const again = () => { put(); cancelAnimationFrame(next); next = requestAnimationFrame(put) }
-    const opens = new MutationObserver(again)
+    const opens = new MutationObserver(put)
     opens.observe(box.current!, { childList: true, subtree: true }); window.addEventListener('resize', put)
-    return () => { opens.disconnect(); cancelAnimationFrame(next); window.removeEventListener('resize', put) }
+    return () => { opens.disconnect(); window.removeEventListener('resize', put) }
   }, [])
   const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
     const open = e.key === 'Escape' ? e.currentTarget.querySelector<HTMLButtonElement>('[aria-expanded="true"]') : null

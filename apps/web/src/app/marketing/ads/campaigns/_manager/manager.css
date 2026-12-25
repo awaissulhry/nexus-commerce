@@ -354,7 +354,7 @@
 .am-go-room { display: inline-grid; column-gap: inherit; justify-items: center; }
 .am-go-room[data-room]::after { content: attr(data-room); visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
 .am-go[data-none] { visibility: hidden; }
-.am-steady { display: inline-block; font-variant-numeric: tabular-nums; }
+.am-steady { display: inline-block; font-variant-numeric: tabular-nums; transition: none !important; }
 .am-tabcount { box-sizing: border-box; font-variant-numeric: tabular-nums; }
 .am-tabcount[data-none] { visibility: hidden; }
 @media (min-width: 761px) { .nds-modal-f > .am-goes { min-width: 9.8em; } }
