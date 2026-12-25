@@ -7,6 +7,7 @@ import { Banner, SummaryTable, Thumbnail } from '@/design-system/components'
 import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
 import { Swap } from '../../../_parts/Swap'
+import { Wraps } from '../../../_parts/Wraps'
 import type { CandidateSource, HarvestCandidateRow, TermNumbers } from '../_shared/types'
 import { cash, goesTo, howWord, matchWord, nameOf, plural } from './searchModel'
 import type { Write } from './questionWrites'
@@ -46,7 +47,7 @@ export function NewsLine({ t }: { t: SearchTasks }) {
   useEffect(() => { if (!at) return; const w = window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) box.current?.querySelector('button')?.focus() }, 150); return () => window.clearTimeout(w) }, [at])
   if (!n) return null
   return (
-    <div ref={box} className="ads-h-news"><Banner tone={n.tone} title={n.words || 'Nothing was changed'} onDismiss={t.dropNews} action={(t.can.length > 0 || n.back) && <span className="ads-row">
+    <div ref={box} className="ads-h-news"><Banner tone={n.tone} title={<Wraps>{n.words || 'Nothing was changed'}</Wraps>} onDismiss={t.dropNews} action={(t.can.length > 0 || n.back) && <span className="ads-row">
       {t.can.length > 0 && <Button size="sm" heldReason={t.stopping ? 'One moment…' : null} onClick={() => void t.stop(t.can)}><Undo2 size={13} aria-hidden /> <Swap now={t.stopping ? 'Stopping…' : 'Stop'} all={['Stopping…']} /></Button>}
       {n.back && <Button size="sm" heldReason={t.busy ? 'One moment…' : null} onClick={() => void t.undoSaid(Object.values(t.acts).filter((a) => a.back).map((a) => a.row), n.back!)}><Undo2 size={13} aria-hidden /> <Swap now={t.busy ? 'Taking back…' : n.back.label} all={['Taking back…']} /></Button>}
     </span>}>{t.time}{n.no.map((x) => <span key={x} className="no">{x}</span>)}</Banner></div>

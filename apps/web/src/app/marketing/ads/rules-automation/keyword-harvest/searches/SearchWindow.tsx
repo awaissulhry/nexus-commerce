@@ -4,7 +4,7 @@
  * The window of one search: why Nexus says yes, what a yes does, where the search runs now, if its keyword helped, and what
  * happened. Every number is read from the server; what it does not say stands as "Not known".
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { Check, ChevronDown, Sprout, Undo2, X } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, MetricStrip, RecordLayout, Sparkline, SummaryTable, Timeline, type TimelineStep } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
@@ -82,25 +82,27 @@ export function SearchWindow(p: SearchWindowProps) {
 
 interface ViewProps extends SearchWindowProps { r: Row; bar: Bar; n: ReturnType<Numbers['of']>; record: HistoryRow | null; history: { rows: HistoryRow[] | null; error: string | null }; again: () => void }
 
+/** A banner whose first line can hold a long name. */
+const Say = ({ title, ...rest }: ComponentProps<typeof Banner>) => <Banner {...rest} title={<Wraps>{title}</Wraps>} />
 function Said({ r, record, onRule, ruleName }: ViewProps) {
   const { c } = r, h = c.lastHarvest, before = h?.before?.acosPct, now = c.sinceHarvest?.acosPct, from = `ACoS ${pct(before)} → ${pct(now)}`, days = c.metrics.windowDays, state = stateOf(r), by = c.waiting?.by, sprout = <Sprout size={18} aria-hidden />
   const both = typeof before === 'number' && typeof now === 'number'
   if (r.group === 'harvested') {
-    if (goesBack(c)) return <Banner tone="danger" title={`${asker(c)} asks: take it back?${both ? ` ${from}` : ''}`}>Take back pauses the keyword and opens the search in the old places again. “Keep it” leaves it as it is.</Banner>
-    if (isPart(c)) return <Banner tone="warning" title="Part done: its keyword runs, but not every block is written">So an old place still buys it too, and you can pay twice. “Finish it” writes what is missing.</Banner>
-    if (h?.keyword && h.keyword.state !== 'ENABLED') return <Banner tone="info" title="Its keyword does not run now">{backHeld(c) ?? 'It was paused after the harvest.'}</Banner>
-    if (isWorse(c)) return <Banner tone="danger" title={both ? `Worse: its ${from}` : 'Worse than before'}>Take it back, or lower its bid.</Banner>
-    if (h?.verdict === 'better') return <Banner tone="success" title={both ? `It helped: its ${from}` : 'It helped'}>{c.sinceHarvest ? `${plural(c.sinceHarvest.orders, 'order')} in ${plural(c.sinceHarvest.days, 'day')} as a keyword of its own.` : 'It does better as a keyword of its own.'}</Banner>
+    if (goesBack(c)) return <Say tone="danger" title={`${asker(c)} asks: take it back?${both ? ` ${from}` : ''}`}>Take back pauses the keyword and opens the search in the old places again. “Keep it” leaves it as it is.</Say>
+    if (isPart(c)) return <Say tone="warning" title="Part done: its keyword runs, but not every block is written">So an old place still buys it too, and you can pay twice. “Finish it” writes what is missing.</Say>
+    if (h?.keyword && h.keyword.state !== 'ENABLED') return <Say tone="info" title="Its keyword does not run now">{backHeld(c) ?? 'It was paused after the harvest.'}</Say>
+    if (isWorse(c)) return <Say tone="danger" title={both ? `Worse: its ${from}` : 'Worse than before'}>Take it back, or lower its bid.</Say>
+    if (h?.verdict === 'better') return <Say tone="success" title={both ? `It helped: its ${from}` : 'It helped'}>{c.sinceHarvest ? `${plural(c.sinceHarvest.orders, 'order')} in ${plural(c.sinceHarvest.days, 'day')} as a keyword of its own.` : 'It does better as a keyword of its own.'}</Say>
     const when = judgedIn(h?.judge?.after ?? record?.judge.judgeAfter)
-    return <Banner tone="info" title={c.sinceHarvest ? `Too early to say: ${plural(c.sinceHarvest.days, 'day')} of numbers` : 'Too early to say'}>Nexus compares when all late sales are in and there are enough clicks{when ? `: ${when} at the earliest` : ''}. With few clicks it takes up to 30 days.</Banner>
+    return <Say tone="info" title={c.sinceHarvest ? `Too early to say: ${plural(c.sinceHarvest.days, 'day')} of numbers` : 'Too early to say'}>Nexus compares when all late sales are in and there are enough clicks{when ? `: ${when} at the earliest` : ''}. With few clicks it takes up to 30 days.</Say>
   }
-  if (r.group === 'place') return <Banner tone="warning" title={`It sold ${plural(c.metrics.orders, 'time')}, but it has no place to go`}>{c.heldBy?.reason ?? 'No campaign can take it.'} Press “Harvest to…” and pick another place.</Banner>
-  if (r.group === 'waiting') return <Banner tone="info" icon={sprout} title={`${by?.kind === 'RULE' ? `The rule “${by.name ?? ruleName(by.id ?? '') ?? 'A rule'}”` : asker(c)} ${asker(c) === 'You' ? 'ask' : 'asks'}: make it a keyword of its own?`}>It sold {plural(c.metrics.orders, 'time')} in {days} days at an ACoS of {pct(c.metrics.acosPct)}. {askedSaid(c)}.{goesTo(c)?.isNew && ' It needs a new campaign, so “Yes” first shows you its budget.'}{by?.kind === 'RULE' && by.id && <> <Button variant="link" size="xs" inline wrap onClick={() => onRule(by.id!)}>Open the rule</Button></>}</Banner>
-  if (r.group === 'skipped') return <Banner tone="info" title={c.skipped?.until ? `Skipped until ${dayWords(c.skipped.until)}` : 'Skipped for good'}>Nexus does not ask about it. “Bring back” puts it in the list again.</Banner>
-  if (r.group === 'read') return <Banner tone="info" title={state.why}>It sold {plural(c.metrics.orders, 'time')}, and it would be ready. Open the market in your Ads settings, then you can harvest it here.</Banner>
-  if (r.group === 'stale') return <Banner tone="warning" title="This question is out of date">{state.why}. You can only say no now. Nexus asks again when it still fits.</Banner>
-  if (r.group === 'notready') return <Banner tone="info" title={`Not ready: ${state.word.toLowerCase()}`}>{state.why}.</Banner>
-  return <Banner tone="success" icon={sprout} title={`It sold ${plural(c.metrics.orders, 'time')} in ${days} days, and you do not bid on it yet`}>Its ACoS is {pct(c.metrics.acosPct)}. With a keyword of its own it gets its own bid{c.sources.length > 0 && `, and you stop paying for it in ${plural(c.sources.length, 'wide place')}`}.</Banner>
+  if (r.group === 'place') return <Say tone="warning" title={`It sold ${plural(c.metrics.orders, 'time')}, but it has no place to go`}>{c.heldBy?.reason ?? 'No campaign can take it.'} Press “Harvest to…” and pick another place.</Say>
+  if (r.group === 'waiting') return <Say tone="info" icon={sprout} title={`${by?.kind === 'RULE' ? `The rule “${by.name ?? ruleName(by.id ?? '') ?? 'A rule'}”` : asker(c)} ${asker(c) === 'You' ? 'ask' : 'asks'}: make it a keyword of its own?`}>It sold {plural(c.metrics.orders, 'time')} in {days} days at an ACoS of {pct(c.metrics.acosPct)}. {askedSaid(c)}.{goesTo(c)?.isNew && ' It needs a new campaign, so “Yes” first shows you its budget.'}{by?.kind === 'RULE' && by.id && <> <Button variant="link" size="xs" inline wrap onClick={() => onRule(by.id!)}>Open the rule</Button></>}</Say>
+  if (r.group === 'skipped') return <Say tone="info" title={c.skipped?.until ? `Skipped until ${dayWords(c.skipped.until)}` : 'Skipped for good'}>Nexus does not ask about it. “Bring back” puts it in the list again.</Say>
+  if (r.group === 'read') return <Say tone="info" title={state.why}>It sold {plural(c.metrics.orders, 'time')}, and it would be ready. Open the market in your Ads settings, then you can harvest it here.</Say>
+  if (r.group === 'stale') return <Say tone="warning" title="This question is out of date">{state.why}. You can only say no now. Nexus asks again when it still fits.</Say>
+  if (r.group === 'notready') return <Say tone="info" title={`Not ready: ${state.word.toLowerCase()}`}>{state.why}.</Say>
+  return <Say tone="success" icon={sprout} title={`It sold ${plural(c.metrics.orders, 'time')} in ${days} days, and you do not bid on it yet`}>Its ACoS is {pct(c.metrics.acosPct)}. With a keyword of its own it gets its own bid{c.sources.length > 0 && `, and you stop paying for it in ${plural(c.sources.length, 'wide place')}`}.</Say>
 }
 
 function Overview(p: ViewProps) {
