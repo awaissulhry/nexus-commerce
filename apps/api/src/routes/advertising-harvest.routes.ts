@@ -9,6 +9,8 @@
  *                                                       campaignIds, adGroupIds — comma-separated, at most 500 each, a
  *                                                       singular merged in as a list of one; OR inside, AND across; the
  *                                                       rows and the totals follow it
+ *   POST /api/advertising/harvest/numbers               a few terms: sales of each week, what each of their ad groups did,
+ *                                                       first seen and first sold (reads only)
  *   GET  /api/advertising/harvest/destinations          the product's portfolio → campaign → ad group tree (held, suggested)
  *   POST /api/advertising/harvest/preview               the change set step by step (writes nothing), with its planHash
  *   POST /api/advertising/harvest/apply                 ONE apply-harvest request (an approval, never a direct write);
@@ -39,7 +41,7 @@ import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
 import { requestPrincipal, ToolAccessError, type UserPrincipal } from '../services/agents/call-tool.js'
 import {
   HARVEST_MONEY, ITEM_INPUT, MAX_ITEMS, NEW_CAMPAIGN_INPUT, NEW_PORTFOLIO_INPUT,
-  assignSources, decideHarvestRequests, detachSources, harvestCandidates, harvestDestinations, harvestHistory,
+  assignSources, decideHarvestRequests, detachSources, harvestCandidates, harvestDestinations, harvestHistory, MAX_NUMBER_TERMS, termNumbers,
   harvestRuleHistory, harvestSources, listHarvestRules, marketsOf, pauseSources, previewChangeSet, previewHarvestRule, requestHarvestTool,
   resumeSources, setHarvestRuleArchived, setHarvestRulesMode, skipCandidates, unknownHarvests, unskipCandidates,
 } from '../services/advertising/harvest/index.js'
@@ -58,6 +60,7 @@ const CANDIDATES_QUERY = z.object({
   page: z.coerce.number().int().min(1).max(10_000).optional(), pageSize: z.coerce.number().int().min(1).max(500).optional(),
   sort: z.string().trim().max(20).optional(),
 })
+const NUMBERS_BODY = z.object({ items: z.array(z.object({ id: z.string().trim().min(5).max(300), term: z.string().trim().min(1).max(300), adGroupIds: z.array(ID).max(50) })).min(1).max(MAX_NUMBER_TERMS) })
 const DESTINATIONS_QUERY = z.object({ market: MARKET.optional(), productId: ID.optional(), candidateId: z.string().trim().min(5).max(300).optional(), match: z.enum(['EXACT', 'PHRASE']).optional() })
 const PREVIEW_BODY = z.object({
   items: z.array(ITEM_INPUT).min(1).max(MAX_ITEMS),
@@ -70,7 +73,7 @@ const UNSKIP_BODY = z.object({ ids: z.array(z.string().trim().min(5).max(300)).m
 /** R6 (release review) — every decision is its own request's: many are decided in one call, one by one (a page of 2,000). */
 const MAX_DECISIONS = 2000
 const DECIDE_BODY = z.object({ decisions: z.array(z.object({ approvalId: ID, decide: z.enum(['approve', 'reject']), code: z.string().trim().max(16).optional() })).min(1).max(MAX_DECISIONS), reason: z.string().trim().max(500).optional() })
-const HISTORY_QUERY = z.object({ market: MARKET, productId: ID.optional(), days: z.coerce.number().int().min(1).max(365).optional(), actor: z.string().trim().max(10).optional(), verdict: z.enum(['better', 'worse', 'too-early', 'none']).optional() })
+const HISTORY_QUERY = z.object({ market: MARKET, productId: ID.optional(), days: z.coerce.number().int().min(1).max(365).optional(), actor: z.string().trim().max(10).optional(), verdict: z.enum(['better', 'worse', 'too-early', 'none']).optional(), /** Only these harvests, however old. */ ids: ID_LIST.optional() })
 const UNDO_BODY = z.object({ harvestIds: z.array(ID).min(1).max(200), why: z.string().trim().max(300).optional(), approve: z.boolean().optional(), code: z.string().trim().max(16).optional() })
 const RULES_QUERY = z.object({ market: z.string().trim().min(2).max(20).optional() })
 const RULE_HISTORY_QUERY = z.object({ market: z.string().trim().min(2).max(20).optional(), days: z.coerce.number().int().min(1).max(90).default(7), limit: z.coerce.number().int().min(1).max(500).default(200) })
@@ -152,6 +155,7 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
     state: q.state ? q.state.split(',').map((s) => s.trim()).filter(Boolean) : null,
   })
   fastify.get('/advertising/harvest/candidates', handle(CANDIDATES_QUERY, 'query', (q) => harvestCandidates(candidatesQuery(q))))
+  fastify.post('/advertising/harvest/numbers', handle(NUMBERS_BODY, 'body', (b) => termNumbers(b.items)))
   fastify.get('/advertising/harvest/destinations', handle(DESTINATIONS_QUERY, 'query', async (q) => {
     if (!q.candidateId && (!q.market || !q.productId)) return { error: 'market and productId (or candidateId): name the product', status: 400 }
     return harvestDestinations({ market: q.market ?? '', productId: q.productId ?? null, candidateId: q.candidateId ?? null, match: q.match ?? null })
@@ -190,7 +194,7 @@ const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/advertising/harvest/history', handle(HISTORY_QUERY, 'query', async (q) => {
     const markets = await marketsOf(q.market)
     if ('error' in markets) return { error: markets.error, status: 400 }
-    return harvestHistory({ market: markets, productId: q.productId ?? null, days: q.days, actor: q.actor ?? null, verdict: q.verdict ?? null })
+    return harvestHistory({ market: markets, productId: q.productId ?? null, days: q.days, actor: q.actor ?? null, verdict: q.verdict ?? null, ids: q.ids ?? null })
   }))
   fastify.post('/advertising/harvest/undo', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')

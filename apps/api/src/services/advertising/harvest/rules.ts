@@ -26,9 +26,12 @@ import { autoGateHold, HOLDS, MODE_OF_LEVEL, modeActs, ruleMode, ruleRunTimes, s
 import { harvestCeiling } from '../brain/harvest-load.js'
 import { GRADUATION_GATE } from '../ads-rule-crud.service.js'
 import { ARCHIVED_ADS_DOMAIN, harvestAutoConfirmed, harvestRulesReach, isHarvestRule, PICK_AUTO_AGAIN } from './rule-reach.js'
-import { settledBounds } from '../ads-settled-window.js'
+import { settledBounds, settledEnd } from '../ads-settled-window.js'
 import { termKey } from '../brain/terms.js'
+import { PLACED, verdictOf } from './constants.js'
 import { harvestHistory, type HistoryRow } from './history.js'
+import { sinceHarvestMany } from './judge.js'
+import { beforeOf } from './numbers.js'
 import type { Hold as PlanHold } from './plan.js'
 import { productRef, type Ref } from './ids.js'
 
@@ -126,6 +129,44 @@ async function harvestedToday(ruleIds: string[], now: Date): Promise<Map<string,
 }
 
 /** GET /rules — every harvest rule (the brain first), its honest mode, scope and week. */
+/** The harvests of 60 days: what the searches did before, and what their keywords did since (the judge's own days). */
+const EFFECT_DAYS = 60
+/**
+ * Before and after for each rule, in the shape of a bid rule's effect: `keywords` were judged better or worse, `tooEarly` were
+ * not yet. Only the judged ones are summed. The two sides have not the same number of days, so only the ACoS compares.
+ */
+async function ruleEffects(ids: readonly string[], market: string | null, now: Date): Promise<Map<string, NonNullable<HarvestRuleRow['effect']>>> {
+  const out = new Map<string, NonNullable<HarvestRuleRow['effect']>>()
+  if (!ids.length) return out
+  const records = await prisma.adsBrainHarvest.findMany({
+    where: { actorKind: 'RULE', actorId: { in: [...ids] }, status: { in: [...PLACED] }, landedAt: { gte: new Date(now.getTime() - EFFECT_DAYS * DAY) }, ...(market ? { marketplace: market } : {}) },
+    select: { id: true, actorId: true, term: true, match: true, destAdGroupId: true, landedAt: true, verdict: true, evidence: true },
+  })
+  const judged = records.filter((r) => ['better', 'worse'].includes(verdictOf(r.verdict) ?? ''))
+  const since = await sinceHarvestMany(judged, now)
+  const groups = new Map((await prisma.adGroup.findMany({ where: { id: { in: [...new Set(judged.map((r) => r.destAdGroupId).filter((x): x is string => !!x))] } }, select: { id: true, campaign: { select: { dailyBudgetCurrency: true } } } })).map((g) => [g.id, g.campaign?.dailyBudgetCurrency ?? null]))
+  const settledThrough = settledEnd('SPONSORED_PRODUCTS', { now }).until.toISOString().slice(0, 10), acos = (s: { spendCents: number; salesCents: number }) => (s.salesCents > 0 ? Math.round((s.spendCents / s.salesCents) * 1000) / 10 : null)
+  for (const id of ids) {
+    const mine = records.filter((r) => r.actorId === id)
+    if (!mine.length) continue
+    const side = () => ({ clicks: 0, orders: 0, spendCents: 0, salesCents: 0, acosPct: null as number | null }), before = side(), after = side()
+    let keywords = 0, days = 0
+    for (const r of judged) {
+      const was = r.actorId === id ? beforeOf(r.evidence) : null, is = since.get(r.id)
+      if (!was || !is) continue
+      keywords++; days += is.days
+      for (const k of ['clicks', 'orders', 'spendCents', 'salesCents'] as const) { before[k] += was[k]; after[k] += is[k] }
+    }
+    before.acosPct = acos(before); after.acosPct = acos(after)
+    // Euros and pounds are never one sum: a rule whose harvests bill in two currencies has no effect to show.
+    const currencies = new Set(judged.filter((r) => r.actorId === id).map((r) => (r.destAdGroupId ? groups.get(r.destAdGroupId) ?? null : null)).filter((x): x is string => !!x))
+    if (currencies.size > 1) continue
+    const currency = [...currencies][0] ?? null
+    out.set(id, { window: { settledThrough }, keywords, tooEarly: mine.length - keywords, days, currency, before, after })
+  }
+  return out
+}
+
 export async function listHarvestRules(q: { market?: string | null }, opts: { now?: Date } = {}): Promise<{ market: string | null; rules: HarvestRuleRow[]; totals: HarvestRulesTotals }> {
   const now = opts.now ?? new Date()
   const market = normMarket(q.market)
@@ -146,6 +187,7 @@ export async function listHarvestRules(q: { market?: string | null }, opts: { no
     ids.length ? prisma.advertisingActionLog.findMany({ where: { userId: { in: ids.flatMap((id) => [`automation:${id}`, `automation:automation:${id}`]) }, createdAt: { gte: weekAgo } }, select: { userId: true, entityType: true, entityId: true, amazonResponseStatus: true } }) : Promise.resolve([]),
     prisma.adKeywordProtection.count({ where: { mode: 'WHITELIST' } }),
   ])
+  const effects = await ruleEffects(ids, market, now)
   const count = (rows: Array<{ ruleId: string; _count: { _all: number } }>) => new Map(rows.map((r) => [r.ruleId, r._count._all]))
   const asksBy = count(asks as never)
   const appliedBy = count(applied as never)
@@ -232,7 +274,7 @@ export async function listHarvestRules(q: { market?: string | null }, opts: { no
       waiting: archived ? 0 : waitingBy.get(r.id) ?? 0,
       lastRunAt: r.lastEvaluatedAt?.toISOString() ?? null,
       nextRunAt: runsAt.nextRunAt?.toISOString() ?? null, firstRunAt: runsAt.firstRunAt?.toISOString() ?? null, thenRunAt: runsAt.thenRunAt?.toISOString() ?? null,
-      schedule: scheduleWords(schedule), effect: null, archived,
+      schedule: scheduleWords(schedule), effect: effects.get(r.id) ?? null, archived,
     })
   }
   const productIds = [...new Set(rows.map((r) => r.scope.product?.id).filter((x): x is string => !!x))]
