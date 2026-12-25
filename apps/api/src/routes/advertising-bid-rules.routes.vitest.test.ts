@@ -376,8 +376,9 @@ describe('POST /api/advertising/bid-rules/preview', () => {
   })
 
   it('raise_bids_for_rank_defense counts its keywords; pause_target and enable_target say the state', async () => {
-    // Every enabled keyword of c-it, counted by the handler without a list.
-    expect(await simulate([{ type: 'raise_bids_for_rank_defense', percent: 20 }])).toMatchObject({ wouldChange: 3, unsampled: 3, sample: [] })
+    // Every enabled keyword of c-it, counted by the handler without a list — but not t-sup: a stop holds it at 2¢, and the
+    // rule raises no bid from there (it looks again when the bids are back).
+    expect(await simulate([{ type: 'raise_bids_for_rank_defense', percent: 20 }])).toMatchObject({ wouldChange: 2, unsampled: 2, sample: [] })
     expect(await simulate([{ type: 'pause_target' }])).toMatchObject({ wouldChange: 1, sample: [{ target: { id: 't-it' }, field: 'state', from: 'ENABLED', to: 'PAUSED', held: null }] })
     expect(await simulate([{ type: 'enable_target' }])).toMatchObject({ wouldChange: 0, brainInputs: 0, locked: 0, refused: 0, sample: [] })
     // The builder's Pause THEN runs pause_target's own handler, not bid_apply's.

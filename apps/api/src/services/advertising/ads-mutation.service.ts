@@ -39,12 +39,13 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
-import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
+import { BID_MEMORY_SELECT, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
+import { PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
 import type { LowBidWrite } from './low-bid-memory.js'
-import { HOLD_ACTIONS, HOLD_SELECT, NO_HOLD, actorNames, holdActive, holdData, holderWords, holdOf, keptPausedRefusal, logKeptPausedRefusal, recordHoldChange, resolveTurnedOn, type HoldColumns, type KeepPausedAsk } from './waste/hold.js'
+import { HOLD_ACTIONS, HOLD_SELECT, NO_HOLD, actorNames, holdActive, holdData, holderWords, holdAgain, holdOf, keptPausedRefusal, logKeptPausedRefusal, recordHoldChange, resolveTurnedOn, type HoldColumns, type KeepPausedAsk } from './waste/hold.js'
 
 // Conservative grace window. Operators have 5 min to cancel before
 // the worker actually calls Amazon. Override via env for testing.
@@ -70,6 +71,24 @@ export function isPersonApprovedWrite(manual: unknown, actor: string | null | un
  */
 export function holdUntilFor(args: { applyImmediately: boolean; personApproved: boolean }, now: Date = new Date()): Date {
   return args.applyImmediately || args.personApproved ? now : new Date(now.getTime() + GRACE_PERIOD_MS)
+}
+
+/** The job is asked for a moment after the hold ends: a worker whose clock is a little behind would call it "not due" and leave it to the next minute. */
+const JOB_AFTER_HOLD_MS = 500
+
+/**
+ * When a write may leave (`holdUntil`) and when its job comes (`jobDelayMs`). The person's 20 seconds (stop-window.ts) are for
+ * who asks for them, and only for a person's own click: an engine, a rule, a request that was approved elsewhere, an undo
+ * and a stop's or a give-back's own writes get what they got before (holdUntilFor, and the minute sweep sends what goes at
+ * once). Of those who ask, a pause and an archive never wait: they are stops.
+ */
+function leaves(args: Pick<EnqueueArgs, 'applyImmediately' | 'manual' | 'actor' | 'stopWindow' | 'reversal' | 'force' | 'lowBid' | 'fieldChanges'>): { holdUntil: Date; jobDelayMs: number } {
+  const now = new Date()
+  const own = args.stopWindow === 'person' && isPersonEdit(args.manual, args.actor) && !isPersonApprovedRun() && !args.reversal && !args.force && !args.lowBid
+  if (!own) return { holdUntil: holdUntilFor({ applyImmediately: args.applyImmediately, personApproved: isPersonApprovedWrite(args.manual, args.actor) }, now), jobDelayMs: GRACE_PERIOD_MS }
+  const stops = args.fieldChanges.some((c) => c.field === 'status' && c.newValue != null && c.newValue in LET_GO_STATUSES)
+  const waitMs = args.applyImmediately || stops ? 0 : PERSON_STOP_WINDOW_MS
+  return { holdUntil: new Date(now.getTime() + waitMs), jobDelayMs: waitMs + JOB_AFTER_HOLD_MS }
 }
 
 /**
@@ -262,6 +281,19 @@ function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryT
   const follows = want != null && args.lowBid !== 'stop' && !aStops && remembered != null && now >= remembered && want !== remembered
   return { ...(follows ? { suppressedFromBidCents: want } : {}), ...(args.remember ?? {}) }
 }
+/** What a bid write moved of the row's memories: from, to. */
+const MEMORIES = ['suppressedFromBidCents', 'baseBidFromCents'] as const
+export type MemoryMoves = Partial<Record<keyof BidMemoryToSave, { was: number | null; set: number }>>
+/** Null: nothing moved, or the write is a stop's, a give-back's or forced: those keep their memories themselves. */
+function memoryMoves(args: { force?: boolean; lowBid?: LowBidWrite | null }, row: { suppressedFromBidCents: number | null; baseBidFromCents: number | null }, data: Record<string, unknown>): MemoryMoves | null {
+  if (args.force || args.lowBid) return null
+  const moves: MemoryMoves = {}
+  for (const k of MEMORIES) {
+    const set = data[k]
+    if (typeof set === 'number' && set !== row[k]) moves[k] = { was: row[k], set }
+  }
+  return Object.keys(moves).length ? moves : null
+}
 /** The bid brain's keyword bids (bid-brain/live-writer.ts). */
 const BID_BRAIN_ACTOR = 'automation:bid-brain'
 
@@ -307,6 +339,11 @@ export interface MutationOutcome {
    * and asks for his confirmation instead (`needsConfirmation`).
    */
   warnings?: string[]
+  /**
+   * Until when the queued write can be stopped (DELETE /advertising/mutations/:id, cancelPendingMutation): an ISO time, or
+   * null when it went at once. Absent when nothing was queued.
+   */
+  stopUntil?: string | null
   /** The largest bid change per step moved the bid asked for (an engine's, a rule's): what was written instead. */
   stepped?: { wantedCents: number; bidCents: number }
   /**
@@ -692,7 +729,17 @@ interface EnqueueArgs {
    * forgets the remembered bid only when a give-back landed, and keeps asking Amazon while it is busy.
    */
   lowBid?: LowBidWrite | null
+  /** The person's 20 seconds to stop it (stop-window.ts); who may ask: `leaves`. */
+  stopWindow?: StopWindow | null
+  /** An Undo: it waits as before, whoever asks. */
+  reversal?: boolean
+  /** What this bid moved of what the row remembers. Kept on the queue row's JSON: stopped in time, it goes back (putBackStopped). */
+  remembered?: MemoryMoves | null
+  /** The kept-paused hold this turn-on releases (waste/hold.ts). Kept the same way: stopped in time, it holds again. */
+  releasedHold?: HoldColumns | null
 }
+/** A queued write: its row, until when it can be stopped (null: it went at once), and when its job comes. */
+interface Queued { id: string; stopUntil: string | null; jobDelayMs: number }
 
 /** Nexus's own copy of the change, written with its queue row. False: its condition does not hold any more (another value now, a stop that is over). */
 type LocalWrite = (tx: Tx) => Promise<boolean>
@@ -731,9 +778,8 @@ const TRIES_TO_BEGIN = 3
  * the rest is inserted, so this waits for no lock that another writer could hold against it.
  * Null: the condition of `local` did not hold any more (a compare-and-set, a stop that is over); nothing was written.
  */
-async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<string | null> {
-  // Owner 2026-10-12 — a write a person approved goes at once; every other write as before.
-  const holdUntil = holdUntilFor({ applyImmediately: args.applyImmediately, personApproved: isPersonApprovedWrite(args.manual, args.actor) })
+async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Queued | null> {
+  const { holdUntil, jobDelayMs } = leaves(args)
   // AX-ZD.1f — the queue row and its typed rows are now written in ONE
   // transaction. While AdMutation was bookkeeping only, a failed write there
   // was better swallowed than allowed to fail an operator's change. Now that
@@ -746,7 +792,7 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<st
         if (!(await local(tx))) return null
         const id = await createQueueRow(tx, args, holdUntil)
         await recordAdMutations(tx, id, args, holdUntil)
-        return id
+        return { id, stopUntil: holdUntil.getTime() > Date.now() ? holdUntil.toISOString() : null, jobDelayMs }
       })
     } catch (err) {
       if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
@@ -793,6 +839,8 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date): Promi
         // A forced write that is nothing to a stop says so (null): a row without the key is from an older release
         // (low-bid-memory.ts keepLostGiveBack).
         ...(args.lowBid || args.force ? { lowBid: args.lowBid ?? null } : {}),
+        ...(args.remembered ? { remembered: args.remembered } : {}),
+        ...(args.releasedHold ? { releasedHold: args.releasedHold } : {}),
       } as object,
       holdUntil,
       externalListingId: args.externalId,
@@ -1424,14 +1472,14 @@ async function writeBidHistory(args: {
 // persisted to OutboundSyncQueue, so timing out here is safe.
 const ENQUEUE_TIMEOUT_MS = Number(process.env.NEXUS_ADS_ENQUEUE_TIMEOUT_MS ?? 1500)
 
-async function enqueueBullMQJob(queueRowId: string, syncType: AdSyncType): Promise<void> {
+async function enqueueBullMQJob({ id: queueRowId, jobDelayMs }: Queued, syncType: AdSyncType): Promise<void> {
   // Best-effort BullMQ enqueue. If Redis is down/slow or the queue isn't
   // initialized, the row still sits in OutboundSyncQueue and gets drained by
   // the cron fallback (drain-ads-sync). Never block or fail the operator write.
   try {
     const { adsSyncQueue } = await import('../../lib/queue.js')
     const add = adsSyncQueue
-      .add(syncType, { queueId: queueRowId, syncType }, { delay: GRACE_PERIOD_MS, jobId: adsSyncJobId(queueRowId) })
+      .add(syncType, { queueId: queueRowId, syncType }, { delay: jobDelayMs, jobId: adsSyncJobId(queueRowId) })
       .then(() => undefined)
       .catch((err: unknown) => {
         logger.warn('[ads-mutation] BullMQ enqueue failed (cron drain will handle)', {
@@ -1470,6 +1518,8 @@ export async function updateCampaignWithSync(args: {
   actor: AdsActor
   reason?: string | null
   applyImmediately?: boolean
+  /** The person's 20 seconds to stop it (stop-window.ts). Honoured for a person's own change only; a stop goes at once. */
+  stopWindow?: StopWindow
   /** AX-IE.6 — tag this write as part of a revertible change set. */
   changeSetId?: string | null
   /** 1e — a person's own edit from a screen (see isPersonEdit). Set only by the routes. */
@@ -1680,7 +1730,7 @@ export async function updateCampaignWithSync(args: {
     return true
   }
 
-  const outboundQueueId = await enqueueOutbound({
+  const queued = await enqueueOutbound({
     entityType: 'CAMPAIGN',
     entityId: args.campaignId,
     externalId: existing.externalCampaignId,
@@ -1690,17 +1740,19 @@ export async function updateCampaignWithSync(args: {
     actor: args.actor,
     reason: args.reason ?? null,
     applyImmediately: args.applyImmediately ?? false,
+    stopWindow: args.stopWindow,
     manual: person,
     confirmOwnLimits,
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing),
   }, local)
-  if (outboundQueueId == null) {
+  if (queued == null) {
     const now = await prisma.campaign.findUnique({ where: { id: args.campaignId } })
     const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field], existing.dailyBudgetCurrency)
   }
 
+  const outboundQueueId = queued.id
   const bidHistoryIds = await writeBidHistory({
     entityType: 'CAMPAIGN',
     entityId: args.campaignId,
@@ -1741,9 +1793,9 @@ export async function updateCampaignWithSync(args: {
     await recordStrategyHold({ campaignId: args.campaignId, actor: args.actor, manual: person, reason: args.reason ?? null, changeSetId: args.changeSetId ?? null })
   }
 
-  await enqueueBullMQJob(outboundQueueId, syncType)
+  await enqueueBullMQJob(queued, syncType)
 
-  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null }
+  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, stopUntil: queued.stopUntil }
 }
 
 export interface AdGroupPatch {
@@ -1761,6 +1813,8 @@ export async function updateAdGroupWithSync(args: {
   actor: AdsActor
   reason?: string | null
   applyImmediately?: boolean
+  /** The person's 20 seconds to stop it (stop-window.ts). Honoured for a person's own change only; a stop goes at once. */
+  stopWindow?: StopWindow
   force?: boolean // NP — bypass the 5¢ floor for deliberate bid suppression/restore
   forceResync?: boolean // WC — push to Amazon even if the local value is unchanged (one-time re-sync of stale Amazon state)
   /** AX-IE.6 — tag this write as part of a revertible change set. */
@@ -1929,7 +1983,7 @@ export async function updateAdGroupWithSync(args: {
     return true
   }
 
-  const outboundQueueId = await enqueueOutbound({
+  const queued = await enqueueOutbound({
     entityType: 'AD_GROUP',
     entityId: args.adGroupId,
     externalId: existing.externalAdGroupId,
@@ -1939,6 +1993,9 @@ export async function updateAdGroupWithSync(args: {
     actor: args.actor,
     reason: args.reason ?? null,
     applyImmediately: args.applyImmediately ?? false,
+    stopWindow: args.stopWindow,
+    reversal: args.reversal,
+    remembered: memoryMoves(args, existing, data),
     force: args.force,
     manual: person,
     confirmOwnLimits,
@@ -1946,13 +2003,14 @@ export async function updateAdGroupWithSync(args: {
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.campaign),
     lowBid: args.lowBid,
   }, local)
-  if (outboundQueueId == null && !args.expected) return STOP_IS_OVER
-  if (outboundQueueId == null) {
+  if (queued == null && !args.expected) return STOP_IS_OVER
+  if (queued == null) {
     const now = await prisma.adGroup.findUnique({ where: { id: args.adGroupId } })
     const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
   }
 
+  const outboundQueueId = queued.id
   const bidHistoryIds = await writeBidHistory({
     entityType: 'AD_GROUP',
     entityId: args.adGroupId,
@@ -1982,8 +2040,8 @@ export async function updateAdGroupWithSync(args: {
     outboundQueueId,
   })
 
-  await enqueueBullMQJob(outboundQueueId, syncType)
-  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, ...(kept != null ? { keptForAfterStop: { bidCents: kept, nowCents: existing.defaultBidCents } } : {}) }
+  await enqueueBullMQJob(queued, syncType)
+  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, stopUntil: queued.stopUntil, ...(kept != null ? { keptForAfterStop: { bidCents: kept, nowCents: existing.defaultBidCents } } : {}) }
 }
 
 // AF.5 — product ad enable/pause. Status-only (product ads carry no bid).
@@ -1993,6 +2051,8 @@ export async function updateProductAdWithSync(args: {
   actor: AdsActor
   reason?: string | null
   applyImmediately?: boolean
+  /** The person's 20 seconds to stop it (stop-window.ts). Honoured for a person's own change only; a stop goes at once. */
+  stopWindow?: StopWindow
   /** AX-IE.6 — tag this write as part of a revertible change set. */
   changeSetId?: string | null
   /** 1e — a person's own edit from a screen (see isPersonEdit). Set only by the routes. */
@@ -2025,7 +2085,7 @@ export async function updateProductAdWithSync(args: {
   })
   if (atDispatch) return atDispatch
   const local: LocalWrite = async (tx) => { await tx.adProductAd.update({ where: { id: args.productAdId }, data: { status: args.status } }); return true }
-  const outboundQueueId = await enqueueOutbound({
+  const queued = await enqueueOutbound({
     entityType: 'PRODUCT_AD',
     entityId: args.productAdId,
     externalId: existing.externalAdId,
@@ -2035,10 +2095,12 @@ export async function updateProductAdWithSync(args: {
     actor: args.actor,
     reason: args.reason ?? null,
     applyImmediately: args.applyImmediately ?? false,
+    stopWindow: args.stopWindow,
     manual: isPersonEdit(args.manual, args.actor),
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
-  }, local) as string // no compare-and-set here: a row, or a throw
+  }, local) as Queued // no compare-and-set here: a row, or a throw
+  const outboundQueueId = queued.id
   const actionLogId = await writeAdvertisingActionLog({
     changeSetId: args.changeSetId ?? null,
     actor: args.actor,
@@ -2049,8 +2111,8 @@ export async function updateProductAdWithSync(args: {
     payloadAfter: { status: args.status },
     outboundQueueId,
   })
-  await enqueueBullMQJob(outboundQueueId, 'AD_ENTITY_STATE_UPDATE')
-  return { ok: true, outboundQueueId, bidHistoryIds: [], actionLogId, error: null }
+  await enqueueBullMQJob(queued, 'AD_ENTITY_STATE_UPDATE')
+  return { ok: true, outboundQueueId, bidHistoryIds: [], actionLogId, error: null, stopUntil: queued.stopUntil }
 }
 
 export interface AdTargetPatch {
@@ -2092,6 +2154,8 @@ export async function updateAdTargetWithSync(args: {
   actor: AdsActor
   reason?: string | null
   applyImmediately?: boolean
+  /** The person's 20 seconds to stop it (stop-window.ts). Honoured for a person's own change only; a stop goes at once. */
+  stopWindow?: StopWindow
   force?: boolean // NP — bypass the change-clamp + 5¢ floor for deliberate bid suppression/restore
   forceResync?: boolean // WC — push to Amazon even if the local value is unchanged (one-time re-sync of stale Amazon state)
   /** AX-IE.6 — tag this write as part of a revertible change set. */
@@ -2391,7 +2455,7 @@ export async function updateAdTargetWithSync(args: {
     return true
   }
 
-  const outboundQueueId = await enqueueOutbound({
+  const queued = await enqueueOutbound({
     entityType: 'AD_TARGET',
     entityId: args.adTargetId,
     externalId: existing.externalTargetId,
@@ -2401,21 +2465,26 @@ export async function updateAdTargetWithSync(args: {
     actor: args.actor,
     reason: args.reason ?? null,
     applyImmediately: args.applyImmediately ?? false,
+    stopWindow: args.stopWindow,
+    reversal: args.reversal,
+    remembered: memoryMoves(args, existing, data),
     // D4 — a stop rides the queue row's lowering-only mark, so the worker's gate judges it as one (isSuppressionWrite).
     force: forcedLowering,
     lowBid: args.lowBid,
+    releasedHold: releasing ? hold : null,
     manual: person,
     confirmOwnLimits,
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
   }, local)
-  if (outboundQueueId == null && !args.expected) return STOP_IS_OVER
-  if (outboundQueueId == null) {
+  if (queued == null && !args.expected) return STOP_IS_OVER
+  if (queued == null) {
     const now = await prisma.adTarget.findUnique({ where: { id: args.adTargetId } })
     const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
     return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
   }
 
+  const outboundQueueId = queued.id
   const bidHistoryIds = await writeBidHistory({
     entityType: 'AD_TARGET',
     entityId: args.adTargetId,
@@ -2458,8 +2527,8 @@ export async function updateAdTargetWithSync(args: {
     await recordBrainHold({ campaignId: existing.adGroup?.campaign?.id, targetId: args.adTargetId, actor: args.actor, manual: person, changeSetId: args.changeSetId ?? null, handBack: args.evidence?.handBack === 'auto-bid', reason: args.reason ?? null })
   }
 
-  await enqueueBullMQJob(outboundQueueId, syncType)
-  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, ...(warnings.length ? { warnings } : {}), ...(stepped ? { stepped } : {}), ...(kept != null ? { keptForAfterStop: { bidCents: kept, nowCents: existing.bidCents } } : {}) }
+  await enqueueBullMQJob(queued, syncType)
+  return { ok: true, outboundQueueId, bidHistoryIds, actionLogId, error: null, stopUntil: queued.stopUntil, ...(warnings.length ? { warnings } : {}), ...(stepped ? { stepped } : {}), ...(kept != null ? { keptForAfterStop: { bidCents: kept, nowCents: existing.bidCents } } : {}) }
 }
 
 /**
@@ -2546,6 +2615,8 @@ export async function bulkUpdateAdTargetBids(args: {
   actor: AdsActor
   reason?: string | null
   applyImmediately?: boolean
+  /** The person's 20 seconds to stop it, for each line from when it is queued (updateAdTargetWithSync). */
+  stopWindow?: StopWindow
   /**
    * SG.10 (additive) — stamp every write in this batch with ONE change-set id, so the batch is
    * reversible as a unit: `AdvertisingActionLog.executionId` IS the change set, and
@@ -2582,6 +2653,7 @@ export async function bulkUpdateAdTargetBids(args: {
         actor: args.actor,
         reason: args.reason ?? null,
         applyImmediately: args.applyImmediately ?? false,
+        stopWindow: args.stopWindow,
         changeSetId: args.changeSetId ?? null,
         manual: args.manual,
         askGate: args.askGate,
@@ -2685,7 +2757,7 @@ export async function updatePortfolioWithSync(args: {
   if (atDispatch) return atDispatch
 
   const local: LocalWrite = async (tx) => { await tx.amazonAdsPortfolio.update({ where: { id: existing.id }, data }); return true }
-  const outboundQueueId = await enqueueOutbound({
+  const queued = await enqueueOutbound({
     entityType: 'PORTFOLIO',
     entityId: existing.id,
     externalId: existing.externalPortfolioId ?? null,
@@ -2695,7 +2767,8 @@ export async function updatePortfolioWithSync(args: {
     actor: args.actor,
     reason: args.reason ?? null,
     applyImmediately: args.applyImmediately === true,
-  }, local) as string // no compare-and-set here: a row, or a throw
+  }, local) as Queued // no compare-and-set here: a row, or a throw
+  const outboundQueueId = queued.id
 
   const actionLogId = await writeAdvertisingActionLog({
     actor: args.actor,
@@ -2708,8 +2781,99 @@ export async function updatePortfolioWithSync(args: {
     changeSetId: args.changeSetId ?? null,
   })
 
-  await enqueueBullMQJob(outboundQueueId, 'AD_PORTFOLIO_UPDATE')
-  return { ok: true, outboundQueueId, bidHistoryIds: [], actionLogId, error: null }
+  await enqueueBullMQJob(queued, 'AD_PORTFOLIO_UPDATE')
+  return { ok: true, outboundQueueId, bidHistoryIds: [], actionLogId, error: null, stopUntil: queued.stopUntil }
+}
+
+const BID_FIELD = { AD_TARGET: 'bid', AD_GROUP: 'defaultBid' } as const
+
+/**
+ * A write stopped in its window: each field goes back to what Amazon holds.
+ *
+ *   · The write may have replaced another one that never left (superseded): then the value before that one is Amazon's.
+ *   · A newer write that still waits was to replace the stopped value: it replaces Amazon's now, so stopping it too, or a
+ *     refusal of it, does not bring the stopped value back.
+ *   · A bid is not only the bid: what the row remembers of it goes back as well (putBackBid).
+ */
+async function putBackStopped(queueId: string, payload: DispatchPayload, moved: MemoryMoves | null): Promise<{ restored: string[]; kept: string[] }> {
+  const mine = await prisma.adMutation.findMany({ where: { outboundQueueId: queueId }, select: { field: true, createdAt: true } })
+  const fieldChanges: FieldChange[] = []
+  let memory = moved
+  for (const c of dedupeFieldChanges(payload.fieldChanges ?? [])) {
+    const own = mine.find((m) => m.field === c.field)
+    let oldValue = c.oldValue
+    if (own) {
+      const same = { entityType: payload.entityType, entityId: payload.entityId, field: c.field, NOT: { outboundQueueId: queueId } }
+      for (let before = own.createdAt; ;) {
+        const prior = await prisma.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, createdAt: true, outboundQueueId: true } })
+        if (prior?.state !== 'SUPERSEDED') break
+        oldValue = prior.previousValue
+        before = prior.createdAt
+        if (c.field === BID_FIELD[payload.entityType as keyof typeof BID_FIELD]) memory = earlierMoves(memory, await movesOf(prior.outboundQueueId))
+      }
+      const next = await prisma.adMutation.findFirst({ where: { ...same, state: 'PENDING', previousValue: c.newValue, createdAt: { gt: own.createdAt } }, orderBy: { createdAt: 'asc' }, select: { id: true, outboundQueueId: true } })
+      if (next) {
+        await prisma.adMutation.updateMany({ where: { id: next.id, state: 'PENDING' }, data: { previousValue: oldValue } })
+        await replacesNow(next.outboundQueueId, memory)
+      }
+    }
+    fieldChanges.push({ ...c, oldValue })
+  }
+  const bid = fieldChanges.find((c) => c.field === BID_FIELD[payload.entityType as keyof typeof BID_FIELD])
+  const put = await putBackRefusedWrite({ ...payload, fieldChanges: fieldChanges.filter((c) => c !== bid) }, { queueId })
+  if (bid && (await putBackBid(payload.entityType as 'AD_TARGET' | 'AD_GROUP', payload.entityId, Number(bid.oldValue), Number(bid.newValue), memory))) put.restored.push(bid.field)
+  else if (bid && bid.oldValue !== bid.newValue) put.kept.push(bid.field)
+  return put
+}
+const movesOf = async (queueId: string | null): Promise<MemoryMoves | null> => {
+  const row = queueId ? await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }) : null
+  return (row?.payload as { remembered?: MemoryMoves } | null)?.remembered ?? null
+}
+/** Two writes that never left, one after the other: together they moved a memory from the first one's `was` to the last one's `set`. */
+function earlierMoves(last: MemoryMoves | null, first: MemoryMoves | null): MemoryMoves | null {
+  const out: MemoryMoves = { ...first, ...last }
+  for (const k of MEMORIES) if (last?.[k] && first?.[k]) out[k] = { was: first[k]!.was, set: last[k]!.set }
+  return Object.keys(out).length ? out : null
+}
+/** The write after the stopped one moved the memories on from it: from now on, from where they were before. */
+async function replacesNow(queueId: string | null, stopped: MemoryMoves | null): Promise<void> {
+  const row = queueId && stopped ? await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }) : null
+  const payload = row?.payload as { remembered?: MemoryMoves } | null
+  if (!payload?.remembered) return
+  const remembered = earlierMoves(payload.remembered, Object.fromEntries(MEMORIES.filter((k) => payload.remembered![k] && stopped![k]).map((k) => [k, stopped![k]!])))
+  await prisma.outboundSyncQueue.updateMany({ where: { id: queueId!, syncStatus: 'PENDING' }, data: { payload: { ...payload, remembered } as object } })
+}
+
+/**
+ * A stopped bid goes back with what the row remembers, in one statement on the values just read. True: the bid itself went
+ * back. When something newer holds the row (a stop, the hour's plan), the bid stays, but the stopped bid is no normal bid:
+ *   · a stop that came in the window remembers the stopped bid → it remembers the bid from before it;
+ *   · the hour's baseline the stopped bid had moved → the baseline from before it. Also when the hour ended meanwhile and the
+ *     baseline is gone: the bid that goes back is the hour's, so the way to the normal bid must be known again.
+ */
+async function putBackBid(entity: 'AD_TARGET' | 'AD_GROUP', id: string, oldCents: number, stoppedCents: number, moved: MemoryMoves | null): Promise<boolean> {
+  if (!Number.isFinite(oldCents) || !Number.isFinite(stoppedCents) || oldCents === stoppedCents) return false
+  for (let tries = 0; tries < 3; tries++) {
+    const row = entity === 'AD_GROUP'
+      ? await prisma.adGroup.findUnique({ where: { id }, select: { defaultBidCents: true, ...BID_MEMORY_SELECT } }).then((g) => g && { bidCents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents, baseBidFromCents: g.baseBidFromCents })
+      : await prisma.adTarget.findUnique({ where: { id }, select: { bidCents: true, ...BID_MEMORY_SELECT } })
+    if (!row) return false
+    const back = row.bidCents === stoppedCents
+    const { suppressedFromBidCents: low, baseBidFromCents: base } = moved ?? {}
+    const next = {
+      bidCents: back ? oldCents : row.bidCents,
+      suppressedFromBidCents: low && row.suppressedFromBidCents === low.set ? low.was
+        : !back && row.suppressedFromBidCents === stoppedCents && row.bidCents < stoppedCents ? oldCents : row.suppressedFromBidCents,
+      baseBidFromCents: base && (row.baseBidFromCents === base.set || (back && row.baseBidFromCents == null)) ? base.was : row.baseBidFromCents,
+    }
+    if (next.bidCents === row.bidCents && next.suppressedFromBidCents === row.suppressedFromBidCents && next.baseBidFromCents === row.baseBidFromCents) return false
+    const as = ({ bidCents, ...memory }: typeof next) => (entity === 'AD_GROUP' ? { defaultBidCents: bidCents, ...memory } : { bidCents, ...memory })
+    const n = entity === 'AD_GROUP'
+      ? (await prisma.adGroup.updateMany({ where: { id, ...as(row) } as Prisma.AdGroupWhereInput, data: as(next) as Prisma.AdGroupUpdateManyMutationInput })).count
+      : (await prisma.adTarget.updateMany({ where: { id, ...as(row) } as Prisma.AdTargetWhereInput, data: as(next) as Prisma.AdTargetUpdateManyMutationInput })).count
+    if (n > 0) return back
+  }
+  return false
 }
 
 // AD.4 hook — operator cancel within grace window. Flips
@@ -2746,7 +2910,9 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
   try {
     const payload = (await dispatchPayloadFromMutations(outboundQueueId).catch(() => null))
       ?? (row.payload as unknown as DispatchPayload | null)
-    if (payload?.entityType && payload.entityId) put = await putBackRefusedWrite(payload, { queueId: outboundQueueId })
+    const kept = row.payload as { remembered?: MemoryMoves; releasedHold?: Parameters<typeof holdAgain>[0]['held'] } | null
+    if (payload?.entityType && payload.entityId) put = await putBackStopped(outboundQueueId, payload, kept?.remembered ?? null)
+    if (kept?.releasedHold && put.restored.includes('status')) await holdAgain({ targetId: payload!.entityId, held: kept.releasedHold, actor: payload!.actor })
   } catch (err) {
     logger.warn('[ads-mutation] could not put back a cancelled write', {
       outboundQueueId, error: err instanceof Error ? err.message : String(err),
@@ -2761,4 +2927,19 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
     .updateMany({ where: { outboundQueueId, amazonResponseStatus: 'PENDING' }, data: { amazonResponseStatus: 'CANCELLED' } })
     .catch(() => { /* audit-update failure must not fail the cancel */ })
   return { ok: true, error: null, restored: put.restored, kept: put.kept }
+}
+
+/** Why a change cannot be stopped any more, as it is: sent, leaving now, stopped before, replaced, or never taken. */
+export async function tooLateToStop(outboundQueueId: string): Promise<{ alreadySent: boolean; reason: string }> {
+  const row = await prisma.outboundSyncQueue.findUnique({ where: { id: outboundQueueId }, select: { syncStatus: true, errorCode: true } })
+  switch (row?.syncStatus as string | undefined) {
+    case undefined: return { alreadySent: false, reason: 'Nexus does not know this change.' }
+    case 'SUCCESS': return { alreadySent: true, reason: 'Already sent: Amazon has it. Take it back instead.' }
+    case 'IN_PROGRESS': return { alreadySent: true, reason: 'Already sent: it is on its way to Amazon now. Take it back instead.' }
+    case 'PENDING': return { alreadySent: false, reason: 'Too late: the time to stop it is over, and it leaves for Amazon now. Take it back instead.' }
+    case 'CANCELLED': return row!.errorCode === 'ADS_SUPERSEDED'
+      ? { alreadySent: false, reason: 'Nothing to stop: a newer change replaced it before it was sent.' }
+      : { alreadySent: false, reason: 'It was stopped already. Nothing was sent.' }
+    default: return { alreadySent: false, reason: 'Nothing to stop: it was not taken by Amazon, or a limit refused it.' }
+  }
 }

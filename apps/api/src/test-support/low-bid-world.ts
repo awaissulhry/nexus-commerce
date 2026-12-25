@@ -35,6 +35,8 @@ export const world = {
   asked: 0,
   /** The process ends at its next call of this database operation ('adTarget.findMany'), once. */
   endsAt: null as string | null,
+  /** The jobs asked for, with their delay. They never run by themselves: the drain sends what is due. */
+  jobs: [] as Array<{ queueId: string; delay: number }>,
   /** The `after` next transactions work, then `times` fail: they never begin, or (`atEnd`) run out of time after their last statement. */
   noTransaction: null as { after: number; times: number; atEnd?: boolean } | null,
   /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
@@ -79,7 +81,7 @@ export async function dbMock() {
   return { default: new Proxy({}, { get }) }
 }
 export function queueMock() {
-  const queue = { add: async () => ({}), addBulk: async () => [], getJob: async () => null, getJobCounts: async () => ({}) }
+  const queue = { add: async (_name?: string, data?: { queueId?: string }, opts?: { delay?: number }) => { if (data?.queueId) world.jobs.push({ queueId: data.queueId, delay: opts?.delay ?? 0 }); return {} }, addBulk: async () => [], getJob: async () => null, getJobCounts: async () => ({}) }
   return {
     addJobSafely: async () => ({ enqueued: false, skipped: true }),
     outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
@@ -124,7 +126,7 @@ export async function closeWorld(): Promise<void> { await world.database?.close(
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})

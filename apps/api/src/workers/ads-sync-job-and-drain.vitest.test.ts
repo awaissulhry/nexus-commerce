@@ -7,13 +7,15 @@
  *   1  the real enqueue asks BullMQ for an id it accepts ("ads-sync-<row>"), delayed by the row's own hold window
  *   2  inside the 5-minute window neither the drain nor a job that fires early sends it
  *   3  after the window the job sends it; the drain's next tick, and the job delivered again, send nothing more
+ *   5  a person's own change that asks for it: the job comes after 20 seconds and sends it; without Redis, and after a restart
+ *      in the window (no job), the drain sends it, once
  *   4  the job and the drain on the same due row at the same moment: one send — by the entity claim, and (the claim
  *      failing open) by the row's compare-and-set
  *
  * PGlite with the production schema. The gate allows everything (mode live); Amazon is a recorder, nothing leaves the
  * process. The BullMQ worker's processor is taken from a stand-in Worker. All ids are made up.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Job } from 'bullmq'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
@@ -30,10 +32,10 @@ vi.mock('../services/outbound-destination.js', async (importOriginal) => ({
   resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
 }))
 type Added = { name: string; data: { queueId: string; syncType: string }; opts: { jobId?: string; delay?: number }; at: number }
-const queued = vi.hoisted(() => ({ adds: [] as Added[] }))
+const queued = vi.hoisted(() => ({ adds: [] as Added[], redisOff: false }))
 vi.mock('../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
-  const adsSyncQueue = { ...queue, add: vi.fn(async (name: string, data: Added['data'], opts: Added['opts']) => { queued.adds.push({ name, data, opts, at: Date.now() }); return {} }) }
+  const adsSyncQueue = { ...queue, add: vi.fn(async (name: string, data: Added['data'], opts: Added['opts']) => { if (queued.redisOff) throw new Error('connect ECONNREFUSED'); queued.adds.push({ name, data, opts, at: Date.now() }); return {} }) }
   return {
     addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
     outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue,
@@ -130,7 +132,7 @@ beforeAll(async () => {
       } as never,
     })
     await db.adGroup.create({ data: { id: 'jd-g', campaignId: 'jd-c', name: 'jd-g', externalAdGroupId: 'EXT-jd-g', defaultBidCents: 40 } as never })
-    for (const id of ['jd-t1', 'jd-t2', 'jd-t3']) {
+    for (const id of ['jd-t1', 'jd-t2', 'jd-t3', 'jd-t4', 'jd-t5']) {
       await db.adTarget.create({ data: { id, adGroupId: 'jd-g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `kw ${id}`, bidCents: 35, externalTargetId: `EXT-${id}` } as never })
     }
   })
@@ -200,5 +202,40 @@ describe('a queued ad write: its job and the drain send it once', () => {
     expect(race.met).toMatchObject({ results: [{ queueId: id }] })
     expect(amazon.calls.map((c) => c.externalId)).toEqual(['EXT-jd-t3'])
     expect((await rowOf(id)).syncStatus).toBe('SUCCESS')
+  })
+
+  describe('a person\'s own change with 20 seconds to stop it', () => {
+    const change = (adTargetId: string, bidCents: number) => inside(() => updateAdTargetWithSync({ adTargetId, patch: { bidCents }, actor: 'user:test', manual: true, stopWindow: 'person' }))
+    afterEach(() => { vi.useRealTimers(); queued.redisOff = false })
+
+    it('its job comes when the 20 seconds are over, not at the next minute, and sends it; the drain and a second process send nothing more', async () => {
+      const start = Date.now()
+      const r = await change('jd-t4', 50)
+      const { at, opts, data } = queued.adds.at(-1)!
+      expect(data.queueId).toBe(r.outboundQueueId)
+      const due = at + opts.delay!
+      expect(due - start).toBeGreaterThan(20_000); expect(due - start).toBeLessThan(23_000)
+      expect(due).toBeGreaterThan((await rowOf(data.queueId)).holdUntil!.getTime())
+      vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(start + 15_000)
+      expect((await inside(() => drainAdsSyncOnce(50))).results).toEqual([])
+      vi.setSystemTime(due)
+      const job = { id: opts.jobId, data }
+      await Promise.all([runJob(job), runJob(job), inside(() => drainAdsSyncOnce(50))])
+      await inside(() => drainAdsSyncOnce(50)); await runJob(job)
+      expect(amazon.calls.map((c) => c.externalId)).toEqual(['EXT-jd-t4'])
+      expect((await rowOf(data.queueId)).syncStatus).toBe('SUCCESS')
+    })
+
+    it('Redis is off (or the process ended before its job was asked for): the minute sweep sends it once, after the window', async () => {
+      queued.redisOff = true
+      const start = Date.now(), jobs = queued.adds.length
+      const r = await change('jd-t5', 50)
+      expect(r).toMatchObject({ ok: true, stopUntil: expect.any(String) }); expect(queued.adds).toHaveLength(jobs)
+      vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(start + 15_000)
+      expect((await inside(() => drainAdsSyncOnce(50))).results).toEqual([])
+      vi.setSystemTime(start + 60_000)
+      await inside(() => drainAdsSyncOnce(50)); await inside(() => drainAdsSyncOnce(50))
+      expect(amazon.calls.map((c) => c.externalId)).toEqual(['EXT-jd-t5'])
+    })
   })
 })
