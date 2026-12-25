@@ -150,7 +150,11 @@ export function backHeld(c: Pick<HarvestCandidateRow, 'state' | 'lastHarvest' | 
   const u = c.lastHarvest?.undo
   if (!c.lastHarvest || !u) return 'It was not harvested'
   if (u.available) return null
-  const w = (u.why ?? '').trim()
+  return backWhy(u.why)
+}
+/** The server's "why not" of a way back, short. */
+export function backWhy(why: string | null | undefined): string {
+  const w = (why ?? '').trim()
   return !w || /left to put back|put back already|not running/i.test(w) ? 'It is taken back already' : /waits for a person/i.test(w) ? 'A question about it waits for you' : w
 }
 

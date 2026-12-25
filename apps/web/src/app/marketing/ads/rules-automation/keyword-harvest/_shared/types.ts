@@ -221,7 +221,6 @@ export interface CandidateQuery {
   sort?: string | null
 }
 
-
 // ── preview / apply ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** One term of a change set. `to` absent = the suggested place. */
@@ -435,24 +434,6 @@ export interface SourcesResumeAnswer { resumed: number }
 
 // ── the page's contracts between lanes ────────────────────────────────────────────────────────────────────────────────
 
-/** TERMS → HTO: what `<HarvestToWindow/>` (`keyword-harvest/harvest-to/index.ts`) harvests — the ticked rows. */
-export type HarvestToSource = { rows: HarvestCandidateRow[] }
-/** 'suggested' = every term to its own suggested place (one review); 'choose' = one destination for all. */
-export type HarvestToMode = 'suggested' | 'choose'
-/** The props of `<HarvestToWindow/>` (contract in HARVEST-WAVE2.md). */
-export interface HarvestToWindowProps {
-  open: boolean
-  source: HarvestToSource
-  mode: HarvestToMode
-  market: string
-  productId?: string | null
-  /** Where the focus goes when the window closes (a grid cell). */
-  returnFocusTo?: () => HTMLElement | null
-  onClose(): void
-  /** Once, when the window closes after a change set was asked; then `onClose`. */
-  onDone(): void
-}
-
 /** A tile a view reports (the Rules and Sources views, lane HRULES): its id is the `?show=` value that filters it. */
 export interface ViewTile {
   id: string
@@ -462,5 +443,3 @@ export interface ViewTile {
   /** Clicking it filters (false: nothing to show, it only counts). */
   filters: boolean
 }
-/** What the Rules and Sources views report after each read (`onTotals`): at least their tiles. */
-export interface ViewReport { tiles: readonly ViewTile[] }

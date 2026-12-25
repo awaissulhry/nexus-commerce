@@ -2,14 +2,16 @@
 import { helpedCell, nowWords } from '../../_rules/ruleLines'
 import type { RulePage } from '../../_rules/page'
 import type { Outcome } from '../../_rules/ruleApi'
-import { MODE_WORD, holdsOf, plural, reasonSaid, type BidRuleRow } from '../../bid/rules/bidRulesModel'
+import { holdsOf, plural, reasonSaid, type BidRuleRow } from '../../bid/rules/bidRulesModel'
 import { archiveHarvestRule, unarchiveHarvestRule } from '../_shared/harvestApi'
-import { modeBase, pickHarvestMode, shownHarvestMode, type ModeBefore } from './harvestRuleChanges'
+import { harvestModeReviewChanges, pickHarvestMode, shownHarvestMode, type ModeBefore } from './harvestRuleChanges'
 import { restoreHarvestMode, saveHarvestMode, type Done } from './harvestRulesApi'
 import { BRAIN_HARVEST_LOCK, bulkModeOptions, harvestHeldStep, harvestLast7Text, keywords7d, plainHold, plainRefusal, ruleLine } from './harvestRulesModel'
 
 const out = (d: Done, body: unknown = null): Outcome => (d.ok ? { ok: true, body } : { ok: false, words: plainRefusal(d.words) })
 const beforeOf = (body: unknown): ModeBefore | null => ((body as { before?: ModeBefore } | null)?.before) ?? null
+
+const NEXT_SAYS = { OFF: 'It does nothing', WATCH: 'It only writes down what it would do', ASK: 'You say yes or no to each search', AUTO: 'Alone, inside its limits of a day' } as const
 
 export const harvestPage: RulePage = {
   maker: 'keyword-harvesting',
@@ -28,12 +30,7 @@ export const harvestPage: RulePage = {
   helped: (r) => { const h = helpedCell(r); return h && h.what === 'acos' ? { ...h, unit: '%' } : null },
   helpedWhy: (r) => (r.effect?.tooEarly ? `${plural(r.effect.tooEarly, 'keyword')} it made: too early to say` : 'It made no keyword in 60 days that could be compared'),
   // From "Ask me" on, a yes can make keywords: that needs the tick too.
-  review: (draft, rows) => Object.entries(draft).flatMap(([id, next]) => {
-    const r = rows.get(id)
-    if (!r) return []
-    const now = modeBase(r.mode)
-    return [{ id, where: r.name, what: 'How it runs', now: MODE_WORD[now], next: MODE_WORD[next], raise: RANK[next] > RANK[now] && RANK[next] > 1, note: next === 'AUTO' ? 'Alone, inside its limits of a day' : next === 'ASK' ? 'You say yes or no to each search' : next === 'WATCH' ? 'It only writes down what it would do' : 'It does nothing' }]
-  }),
+  review: (draft, rows) => harvestModeReviewChanges(draft, rows, NEXT_SAYS.AUTO).map((c) => ({ ...c, what: 'How it runs', note: c.note && c.note !== 'Can add keywords' ? c.note : NEXT_SAYS[draft[c.id]!] })),
   sure: (many) => (many ? 'I understand: from their next check these rules can make keywords and block where they were found.' : 'I understand: from its next check this rule can make keywords and block where they were found.'),
   stays: (one) => `Keywords ${one ? 'it' : 'they'} made stay, and so do their blocks`,
   write: {
@@ -51,5 +48,4 @@ export const harvestPage: RulePage = {
     },
   },
 }
-const RANK = { OFF: 0, WATCH: 1, ASK: 2, AUTO: 3 } as const
 export const isRule = (r: BidRuleRow): boolean => r.kind !== 'brain' && !r.archived

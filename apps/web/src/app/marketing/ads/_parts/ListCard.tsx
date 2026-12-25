@@ -58,6 +58,8 @@ export interface ListCardProps<T extends { id: string }> {
   pinned?: readonly T[]
   /** Saved views (`useGridState`): the grid's own memory then holds the columns, and `remember` only names the file. */
   saved?: Pick<GridStateApi<never>, 'initialState' | 'bind'>
+  /** The words in the empty search box: "Search a word". */
+  searchWords?: string
   /** The search, when the page keeps it. */
   q?: string; onQ?: (q: string) => void
   /** The rows of this page in the order shown: for what is read only for the rows a person sees. */
@@ -135,7 +137,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const ticked = useMemo(() => { const now = new Map(shown.map((r) => [r.id, r])); return picked.flatMap((r) => now.get(r.id) ?? []) }, [picked, shown])
 
   const views = p.views && <SegmentedControl size="sm" ariaLabel="View" options={p.views} value={p.view!} onChange={(v) => p.onView?.(v)} wrap={false} />
-  const label = `Search ${p.noun}`
+  const label = p.searchWords ?? `Search ${p.noun}`
   const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />

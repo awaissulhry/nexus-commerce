@@ -23,7 +23,7 @@ export async function readWhole(q: CandidateQuery): Promise<CandidatesAnswer & {
 type Whole = Awaited<ReturnType<typeof readWhole>>
 
 export interface Searches {
-  rows: Row[] | null; answer: Whole | null; error: string | null; reading: boolean; /** When it was read the last time. */ at: number | null
+  rows: Row[] | null; /** The list that is open is still being read. */ wait: boolean; answer: Whole | null; error: string | null; reading: boolean; /** When it was read the last time. */ at: number | null
   /** The lists that are read whole. */ more: ReadonlySet<Show>; load: () => Promise<void>
 }
 export function useSearches({ on, market, filter, show, blockOf, paused }: { on: boolean; market: string; filter: ScopeFilter; show: Show; blockOf: (market: string) => string | null; paused: boolean }): Searches {
@@ -56,5 +56,5 @@ export function useSearches({ on, market, filter, show, blockOf, paused }: { on:
 
   const now = read?.key === key ? read.a : null, more = useMemo(() => new Set(extra.key === key ? (Object.keys(extra.of) as Show[]) : []), [extra, key])
   const rows = useMemo(() => (now && !filter.pending ? [...new Map([now, ...(extra.key === key ? Object.values(extra.of) : [])].flatMap((a) => a!.rows).map((c) => [c.id, c])).values()].map((c) => rowOf(c, blockOf(c.market))) : null), [now, extra, key, blockOf, filter.pending])
-  return { rows, answer: now, error, reading, at, more, load }
+  return { rows, wait: need && !error, answer: now, error, reading, at, more, load }
 }

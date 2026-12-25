@@ -2,7 +2,7 @@
 
 /**
  * The window of a rule before the rule is known: opened from an address while the list is read, or for a rule the list does
- * not hold (another market, or gone) — said, with a way on. The Bids page and Keyword Harvest use it.
+ * not hold (another market, or gone) — said, with a way on.
  */
 import { DetailModal } from '@/design-system/patterns'
 

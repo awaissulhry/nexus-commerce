@@ -22,11 +22,9 @@ import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { SourceShow } from '../address'
 import { Go, HowTag, ProductCell, Two } from '../searches/parts'
 import { plural } from '../searches/searchModel'
+import { SOURCE_SHOW } from './sourcesModel'
 import type { Source } from './useSources'
 
-export const SHOW: Readonly<Record<SourceShow, { word: string; fits: (r: Source) => boolean }>> = {
-  '': { word: 'All', fits: () => true }, with: { word: 'With a rule', fits: (r) => r.s.rules.length > 0 }, without: { word: 'Without a rule', fits: (r) => !r.s.rules.length && !r.block }, sold: { word: 'Sold something', fits: (r) => r.s.sellingTerms > 0 }, off: { word: 'Harvest is off', fits: (r) => !!r.s.paused },
-}
 export interface SourceActs {
   open: (id: string) => void; assign: (rows: Source[]) => void; detach: (rows: Source[]) => void
   /** Switches at once; the line above says it, with the way back. */
@@ -48,7 +46,7 @@ export function SourcesList(p: {
   filter: ScopeFilter; q: string; onQ: (q: string) => void; clearAll: () => void; acts: SourceActs; held: string | null
   order: { current: () => string[] }; unread: boolean; nothing?: ReactNode; news?: ReactNode; allSearches: (r: Source) => void
 }) {
-  const { acts, held } = p, phone = useNarrow(), router = useRouter(), lines = useMemo(() => p.rows?.filter(SHOW[p.show].fits) ?? null, [p.rows, p.show]), now = useRef(p); now.current = p
+  const { acts, held } = p, phone = useNarrow(), router = useRouter(), lines = useMemo(() => p.rows?.filter(SOURCE_SHOW[p.show].fits) ?? null, [p.rows, p.show]), now = useRef(p); now.current = p
   const cols = useMemo<ColDef<Source>[]>(() => {
     const all = p.rows ?? [], wide = (min: number, of: (r: Source) => Array<string | null>, more?: number) => fitWidth(all.flatMap(of), { min, more }), x = now as MutableRefObject<typeof p>
     return ([
@@ -67,9 +65,9 @@ export function SourcesList(p: {
   const state = useRef<{ show?: SourceShow }>({}); state.current = { show: p.show }
   const restoring = useRef(false), views = useGridState<{ show?: SourceShow | string | null }>({ surface: 'ads-harvest-sources:2', viewsSurface: 'ads-harvest-sources', landOnLateDefault: true, baseUrl: getBackendUrl(), persistKeys: KEEP, getPageState: () => state.current, applyPageState: (g) => { if (!restoring.current) p.onShow((g?.show ?? '') as SourceShow) } })
   const saved = useMemo(() => ({ initialState: views.initialState, bind: (api: Parameters<typeof views.bind>[0]) => { restoring.current = true; views.bind(api); restoring.current = false } }), [views])
-  const dims = scopeDims(p.filter), bare = (p.rows ?? []).filter(SHOW.without.fits)
+  const dims = scopeDims(p.filter), bare = (p.rows ?? []).filter(SOURCE_SHOW.without.fits)
   return (<>
-    <ShowChips options={(Object.keys(SHOW) as SourceShow[]).map((k) => ({ value: k, word: SHOW[k].word, n: p.rows ? p.rows.filter(SHOW[k].fits).length : null }))} value={p.show} onChange={(v) => p.onShow(v as SourceShow)} right={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} /><Button size="sm" variant="primary" heldReason={held ?? (bare.length ? null : 'Every ad group has a rule')} onClick={() => acts.assign(bare)}>Give a rule…</Button></>} />
+    <ShowChips options={(Object.keys(SOURCE_SHOW) as SourceShow[]).map((k) => ({ value: k, word: SOURCE_SHOW[k].word, n: p.rows ? p.rows.filter(SOURCE_SHOW[k].fits).length : null }))} value={p.show} onChange={(v) => p.onShow(v as SourceShow)} right={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} /><Button size="sm" variant="primary" heldReason={held ?? (bare.length ? null : 'Every ad group has a rule')} onClick={() => acts.assign(bare)}>Give a rule…</Button></>} />
     {p.news}
     <ListCard<Source> unread={p.unread} noun="ad groups" one="ad group" rows={lines} total={lines?.length ?? 0} cols={cols} searchIn={(r) => [r.s.campaign.name, r.s.adGroup.name, r.s.portfolio?.name ?? '', r.s.product?.name ?? '', r.market, ...r.s.rules.map((x) => x.name)].join(' ')} remember="harvest-sources" saved={saved} kind="two-line"
       {...p.viewSwitch} q={p.q} onQ={p.onQ} filters={[dims.product, dims.portfolio]} more={[dims.campaign, dims.adGroup]} onClear={p.clearAll} onOpen={(r) => acts.open(r.id)} rowMenu={menu} rowMenuName={(r) => `More for ${r.s.campaign.name}, ${r.s.adGroup.name}`} order={p.order}

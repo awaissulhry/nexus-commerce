@@ -92,7 +92,7 @@ export interface HarvestCandidateRow {
     before: BeforeHarvest | null
     judge: { why: string | null }
   }
-  /** S7 — the keyword's own numbers since it landed (HARVESTED rows; null otherwise). */
+  /** S7 — the keyword's own numbers since it landed (HARVESTED rows, and those somebody asks to take back; null otherwise). */
   sinceHarvest: SinceHarvest | null
 }
 
@@ -284,7 +284,7 @@ export function candidateRow(c: Context, p: EngineProduct, term: string): Harves
         judge: { why: judgeWhy(record.judgement) },
       }
       : null,
-    sinceHarvest: state === 'HARVESTED' && record ? c.since.get(record.id) ?? null : null,
+    sinceHarvest: record && (state === 'HARVESTED' || record.status === 'UNDO_PROPOSED') ? c.since.get(record.id) ?? null : null,
   }
 }
 
@@ -356,7 +356,7 @@ export async function marketRows(market: string, opts: { productId?: string | nu
   const [undo, keywords, since] = await Promise.all([
     undoAnswers(shown),
     keywordIds.length ? prisma.adTarget.findMany({ where: { id: { in: keywordIds } }, select: { id: true, status: true, bidCents: true, suppressedFromBidCents: true } }) : Promise.resolve([]),
-    sinceHarvestMany(shown.filter((r) => PLACED.includes(r.status)), now),
+    sinceHarvestMany(shown.filter((r) => PLACED.includes(r.status) || r.status === 'UNDO_PROPOSED'), now),
   ])
   const ctx: Context = { facts, reach, waiting, landing, brainWaiting, undo, keyword: new Map(keywords.map((k) => [k.id, { status: String(k.status), bidCents: k.suppressedFromBidCents ?? k.bidCents }])), since, now }
   const rows: HarvestCandidateRow[] = []

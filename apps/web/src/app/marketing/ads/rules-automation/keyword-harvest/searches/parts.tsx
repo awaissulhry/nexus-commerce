@@ -8,6 +8,7 @@ import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
 import type { CandidateSource, HarvestCandidateRow, TermNumbers } from '../_shared/types'
 import { cash, goesTo, howWord, matchWord, nameOf, plural } from './searchModel'
+import type { Write } from './questionWrites'
 import type { SearchTasks } from './useSearchTasks'
 
 /** Two lines in a cell. A number is never cut; a name may end in "…" and then says itself on the pointer. */
@@ -15,7 +16,7 @@ export const Two = ({ a, b, right, title }: { a: ReactNode; b?: ReactNode; right
 /** Auto, Broad, Phrase: how the ad found the buyer. */
 export const HowTag = ({ role }: { role: string | null | undefined }) => { const w = howWord(role); return w ? <span className="ads-how">{w}</span> : null }
 export const Go = ({ href, children }: { href: string | null | undefined; children: string }) => (href ? <AdsLink className="ads-link" href={href} title={children}>{children}</AdsLink> : <span title={children}>{children}</span>)
-export const ProductCell = ({ name, market, src }: { name: string; market?: string; src?: string | null }) => <span className="ads-h-prod"><Thumbnail src={src ?? null} alt="" hoverPreview={false} /><Two a={name} b={market ? marketName(market) : undefined} title={name} /></span>
+export const ProductCell = ({ name, market, src }: { name: string; market?: string; src?: string | null }) => <span className="ads-h-prod"><span className="pic"><Thumbnail src={src ?? null} alt="" hoverPreview={false} /></span><Two a={name} b={market ? marketName(market) : undefined} title={name} /></span>
 
 /** The way of a harvest in one picture: the places where the search is found now, and its own keyword. */
 export function SearchMove({ c, numbers }: { c: HarvestCandidateRow; numbers: TermNumbers | null }) {
@@ -32,7 +33,6 @@ export function SearchMove({ c, numbers }: { c: HarvestCandidateRow; numbers: Te
 const Blk = ({ s }: { s: CandidateSource }) => (s.action === 'negate' ? <span className="blk"><Ban size={12} aria-hidden /> Blocked here</span> : s.action === 'standing' ? <span className="blk"><Ban size={12} aria-hidden /> Blocked already</span> : <Tooltip label={s.why || 'Your setting keeps this place'} portal><span className="blk" tabIndex={0}>Keeps running</span></Tooltip>)
 
 /** Every change, one by one, in its groups. */
-export interface Write { id: string; group: 'keywords' | 'negatives' | 'campaign' | 'portfolio'; what: string; change: string; where: Array<{ name: string; href?: string | null }> }
 const GROUPS: ReadonlyArray<{ id: Write['group']; word: string; where: string }> = [{ id: 'campaign', word: 'New campaign', where: 'Portfolio' }, { id: 'portfolio', word: 'New portfolio', where: 'Where' }, { id: 'keywords', word: 'Keywords', where: 'Campaign and ad group' }, { id: 'negatives', word: 'Blocks', where: 'Campaign and ad group' }]
 export function Writes({ list }: { list: readonly Write[] }) {
   return <div className="ads-col ads-gap">{GROUPS.map((g) => { const mine = list.filter((w) => w.group === g.id); return mine.length ? <div key={g.id} className="ads-col"><h4 className="ads-h-group">{g.word} <Tag>{mine.length}</Tag></h4><SummaryTable label={g.word} density="roomy" stackOnPhone columns={['What', 'Change', g.where]} widths={['32%', '30%', '38%']} align={[undefined, undefined, 'left']} rows={mine.map((w) => ({ id: w.id, cells: [<b key="w" className="ads-h-wrap">{w.what}</b>, w.change, w.where.length ? <span key="p" className="ads-h-wrap">{w.where.map((r, i) => <span key={i}>{i > 0 && ', '}<Go href={r.href}>{r.name}</Go></span>)}</span> : '–'] }))} /></div> : null })}</div>

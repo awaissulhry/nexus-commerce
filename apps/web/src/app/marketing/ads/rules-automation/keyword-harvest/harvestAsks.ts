@@ -2,29 +2,18 @@
 import type { AskCalls, Answered } from '../_rules/AskTable'
 import type { AskLine } from '../_rules/asks'
 import { decideAsks } from '../_rules/ruleApi'
+import { sentencesOf, writesOf } from './searches/questionWrites'
 import { answered, stopOne } from './searches/harvestCalls'
-import { askedSaid, cash, curOf, goesTo, isPage, matchWord, nameOf, pct, plural, searches, stateOf, type Row } from './searches/searchModel'
+import { askedSaid, cash, curOf, goesTo, matchWord, nameOf, pct, plural, searches, stateOf, type Row } from './searches/searchModel'
 import { decideWaiting } from './_shared/harvestApi'
 
-/** Every change of a question, in words: the new campaign first, then each keyword and its blocks. */
-export function changesOf(rows: readonly Row[]): string[] {
-  const camps = new Set<string>()
-  return rows.flatMap(({ c }) => {
-    const to = goesTo(c), out: string[] = []
-    if (to?.isNew && !camps.has(to.campaign)) { camps.add(to.campaign); out.push(`New campaign ${to.campaign}, ${cash(c, to.budgetCents)} a day, bidding down only`) }
-    out.push(`New ${matchWord(c).toLowerCase()} ${isPage(c) ? '' : 'keyword '}“${nameOf(c)}”, ${cash(c, c.startBidCents)}${to ? `, in ${to.campaign}, ${to.group}` : ''}`)
-    for (const s of c.sources) if (s.action === 'negate') out.push(`Block “${nameOf(c)}”, exact, in ${s.campaign.name}, ${s.adGroup.name}`)
-    for (const f of c.funnel) out.push(`Block “${nameOf(c)}”, ${f.match === 'PHRASE' ? 'phrase' : 'exact'}, in ${f.campaign.name}, ${f.adGroup.name}`)
-    return out
-  })
-}
 /** One line for each question that waits. `ruleId` names its rule, "brain" the Brain, "you" a person or Claude. */
 export const askerId = (r: Row): string => (r.c.waiting?.by.kind === 'RULE' ? r.c.waiting.by.id ?? 'you' : r.c.waiting?.by.kind === 'BRAIN' ? 'brain' : 'you')
 export function askLines(rows: readonly Row[], held: string | null, now = Date.now()): AskLine[] {
   const by = new Map<string, Row[]>()
   for (const r of rows) if (r.c.waiting && r.group !== 'harvested') by.set(r.c.waiting.approvalId, [...(by.get(r.c.waiting.approvalId) ?? []), r])
   return [...by].map(([id, mine]) => {
-    const first = mine[0]!, c = first.c, to = goesTo(c), changes = changesOf(mine), stale = mine.find((r) => r.group === 'stale'), blocks = mine.reduce((n, r) => n + r.c.sources.filter((s) => s.action === 'negate').length + r.c.funnel.length, 0), camps = changes.filter((x) => x.startsWith('New campaign')).length
+    const first = mine[0]!, c = first.c, to = goesTo(c), changes = sentencesOf(writesOf(mine)), stale = mine.find((r) => r.group === 'stale'), blocks = mine.reduce((n, r) => n + r.c.sources.filter((s) => s.action === 'negate').length + r.c.funnel.length, 0), camps = changes.filter((x) => x.startsWith('New campaign')).length
     return {
       id, target: first.id, group: askerId(first), ebay: false, name: mine.length > 1 ? `${nameOf(c)} and ${mine.length - 1} more` : nameOf(c), match: null,
       to: 'To', campaign: to ? { name: to.campaign, href: to.campaignHref } : null, adGroup: null,

@@ -119,11 +119,13 @@ export function Past({ rule: r, market, held, tasks }: { rule: BidRuleRow; marke
         <section key={hs[0]!.harvestId} className="ads-b-run" data-open="true"><header><b title={relWords(hs[0]!.at)}>{when}</b><span className="w">Harvested {searches(hs.length)}</span>{free.length > 1 && <Button size="sm" heldReason={held} onClick={() => back(free)}><Undo2 size={13} aria-hidden /> Take back all {free.length}…</Button>}</header>
           <div className="in"><SummaryTable label={`Harvests, ${when}`} density="roomy" stackOnPhone columns={['Search', 'Went to', 'Now', '']} widths={['30%', '32%', '20%', '18%']} align={[undefined, undefined, undefined, 'right']} rows={hs.map((h) => { const s = historyStateView(h), u = harvestUndoView(h), v = h.judge.verdict; return { id: h.harvestId, cells: [
             <span key="q" className="ads-two-line ads-h-long"><b>{h.term}</b><em>{h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact'}, {h.product.name}</em></span>, <span key="t" className="ads-h-wrap"><Go href={h.destination?.campaign?.href}>{h.destination?.campaign?.name ?? '–'}</Go>{h.destination?.adGroup && <>, <Go href={h.destination.adGroup.href}>{h.destination.adGroup.name}</Go></>}</span>,
-            <span key="s" className="ads-row tight"><Tag tone={toneOf(s.tone)}>{h.status === 'HALF_DONE' ? 'Part done' : s.word}</Tag>{v && s.word !== 'Undone' && <Tag tone={toneOf(VERDICT_TONE[v])}>{VERDICT_WORD[v]}</Tag>}</span>,
+            <span key="s" className="ads-row tight"><Tag tone={toneOf(s.tone)}>{NOW_WORD[s.word] ?? s.word}</Tag>{v && s.word !== 'Undone' && <Tag tone={toneOf(VERDICT_TONE[v])}>{VERDICT_WORD[v]}</Tag>}</span>,
             u.kind === 'undo' ? <Button key="b" size="sm" heldReason={held} onClick={() => back([h])}><Undo2 size={13} aria-hidden /> Take back…</Button> : <span key="b" className="ads-small ads-muted">{u.reason}</span>] } })} /></div></section>) })}</div>}
     </div>
   )
 }
+/** What became of a harvest, in the words of this page. */
+const NOW_WORD: Record<string, string> = { 'Part live': 'Part done', 'Undo waits': 'Take back waits', Undone: 'Taken back', Live: 'Runs', 'Not running': 'Does not run' }
 const toneOf = (t: string) => (t === 'success' ? 'positive' as const : t === 'danger' || t === 'warning' || t === 'info' ? t : 'neutral' as const)
 
 /** Before = a search in a wide campaign; now = a keyword of its own. */

@@ -16,7 +16,7 @@ import { harvestPage } from '../rules/harvestPage'
 import { harvestStatusView } from '../rules/harvestRulesModel'
 import { nameOf, pct, plural, rowOf, searches, sendHeld, stateOf, type Row } from '../searches/searchModel'
 import type { SearchTasks } from '../searches/useSearchTasks'
-import { detachOptions, EVERY_RULE, SCOPE_REFUSAL, type PickRule } from './sourcesModel'
+import { detachOptions, detachPlan, EVERY_RULE, SCOPE_REFUSAL, type PickRule } from './sourcesModel'
 import { SwitchHere, type SourceActs } from './SourcesList'
 import type { Source } from './useSources'
 
@@ -89,9 +89,8 @@ export function DetachWindow({ rows, picks, onDone, onClose }: { rows: Source[];
   const gone = (r: Source) => r.s.rules.filter((x) => (at === EVERY_RULE || x.id === at) && reach.get(x.id) === 'mapping'), hit = rows.filter((r) => gone(r).length), byScope = options.filter((o) => o.heldReason)
   const save = async () => {
     setBusy(true)
-    const per = new Map<string, string[]>(), bad: string[] = [], done: Array<[string, string[]]> = []
-    for (const r of hit) for (const x of gone(r)) per.set(x.id, [...(per.get(x.id) ?? []), r.id])
-    for (const [id, ids] of per) { const o = await detachSources(ids, id), res = o.ok ? o.data.results.find((x) => x.id === id) : null; if (o.ok && (!res || res.ok)) done.push([id, ids]); else bad.push(o.ok ? res?.error ?? 'Not saved' : o.words) }
+    const bad: string[] = [], done: Array<[string, string[]]> = []
+    for (const [id, ids] of detachPlan(rows.map((r) => r.s), at, reach)) { const o = await detachSources(ids, id), res = o.ok ? o.data.results.find((x) => x.id === id) : null; if (o.ok && (!res || res.ok)) done.push([id, ids]); else bad.push(o.ok ? res?.error ?? 'Not saved' : o.words) }
     onDone({ good: done.length ? `Taken away from ${plural(new Set(done.flatMap((d) => d[1])).size, 'ad group')}. Keywords that were harvested stay.` : '', bad, ...(done.length ? { back: async () => { const no: string[] = []; for (const [id, ids] of done) { const o = await assignSources(id, ids); if (!o.ok || !o.data.ok) no.push(o.ok ? o.data.error ?? 'Not saved' : o.words) } return { good: no.length ? '' : 'Taken back: the rule looks there again.', bad: no } } } : {}) }); onClose()
   }
   return (

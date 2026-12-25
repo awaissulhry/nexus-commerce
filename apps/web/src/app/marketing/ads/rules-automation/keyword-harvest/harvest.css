@@ -12,7 +12,8 @@
 .ads-h-q .n > b, .ads-h-q .t > em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-h-q .t > em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-h-prod { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; height: 100%; }
-.ads-h-prod > :first-child { flex: none; }
+/* The design system's picture is 40 px in a list; beside two lines of words it stands at 28. */
+.ads-h-prod > .pic { flex: none; line-height: 0; zoom: 0.7; }
 .ads-h-goes { display: flex; flex-direction: column; justify-content: center; min-width: 0; height: 100%; line-height: 1.35; }
 .ads-h-goes > b, .ads-h-goes > em { display: flex; align-items: center; gap: var(--nds-space-6); min-width: 0; font-style: normal; }
 .ads-h-goes > b > :first-child, .ads-h-goes > em > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HarvestCandidateRow } from '../_shared/types'
+import { askLines } from '../harvestAsks'
 import { answered, askAgain, decideRows, harvestNow, stopOne, undoRows } from './harvestCalls'
+import { sentencesOf, writesOf } from './questionWrites'
 import { backHeld, barOf, checksOf, countsOf, fits, lowerBid, nameOf, repairOf, rowOf, sendHeld, SHOWS, skipAgain, stateOf, together } from './searchModel'
 
 const DAY = 86_400_000, soon = (s = 20) => new Date(Date.now() + s * 1000).toISOString()
@@ -55,6 +57,29 @@ describe('what it takes, and what repairs it', () => {
     expect([lowerBid(50, 20, 40), lowerBid(50, 20, 21), lowerBid(50, null, 40), lowerBid(5, 1, 90)]).toEqual([25, 45, 45, 5])
     const now = Date.parse('2026-05-10T00:00:00Z')
     expect([skipAgain(null, now), skipAgain('2026-05-14T00:00:00Z', now), skipAgain('2026-06-04T00:00:00Z', now)]).toEqual([null, 7, 30])
+  })
+})
+
+describe('every change of one yes', () => {
+  const wide = { campaign: { id: 'c3', name: 'Corvara Phrase' }, adGroup: { id: 'g3', name: 'Phrase 1' }, match: 'EXACT' as const }
+  it('the keyword with its place and its bid, each block where it was found, each wider block', () => {
+    const list = writesOf([row({ ...waits('q1'), startBidCents: 130, funnel: [wide] })])
+    expect(list.map((w) => [w.group, w.what, w.change, w.where.map((x) => x.name).join(', ')])).toEqual([['keywords', 'rain jacket', 'New exact keyword, €1.30', 'Corvara Exact, Exact 1'], ['negatives', 'rain jacket', 'Block, exact', 'Corvara Auto, Auto 1'], ['negatives', 'rain jacket', 'Block, exact', 'Corvara Phrase, Phrase 1']])
+    expect(sentencesOf(list)).toEqual(['New exact keyword “rain jacket”, €1.30, in Corvara Exact, Exact 1', 'Block “rain jacket”, exact, in Corvara Auto, Auto 1', 'Block “rain jacket”, exact, in Corvara Phrase, Phrase 1'])
+  })
+  it('a new campaign stands first, once for its question, with its budget', () => {
+    const plan = { ...waits('q9'), destination: { kind: 'new' as const, how: 'new' as const, match: 'EXACT' as const, plan: { name: 'COR Exact Harvest', adGroupName: 'COR 1', portfolio: { id: 'pf', name: 'Jackets' }, dailyBudgetCents: 1000 } }, funnel: [wide] }
+    const list = writesOf([row({ ...plan, id: 'IT|p1|a', term: 'a' }), row({ ...plan, id: 'IT|p1|b', term: 'b' })])
+    expect(list.filter((w) => w.group === 'campaign')).toMatchObject([{ what: 'COR Exact Harvest', change: '€10.00 a day, bidding down only', where: [{ name: 'Jackets' }] }])
+    expect([list.filter((w) => w.group === 'keywords').map((w) => w.what), list.filter((w) => w.group === 'negatives').length, new Set(list.map((w) => w.id)).size]).toEqual([['a', 'b'], 4, 7])
+  })
+  it('each row in the money of its own market', () => {
+    const uk = { ...waits('q2'), id: 'UK|p1|x', market: 'UK', currency: null, startBidCents: 130 }
+    expect(writesOf([row({ ...waits('q1'), startBidCents: 130 }), row(uk)]).filter((w) => w.group === 'keywords').map((w) => w.change)).toEqual(['New exact keyword, €1.30', 'New exact keyword, £1.30'])
+  })
+  it('one line for each question: how many searches and changes one yes sends; one that is out of date can only get a no', () => {
+    const lines = askLines([row({ id: 'IT|p1|a', term: 'a', ...waits('q1') }), row({ id: 'IT|p1|b', term: 'b', ...waits('q1') }), row({ id: 'IT|p1|c', term: 'c', ...waits('q2', { stale: { why: 'The rule changed' } }) }), row({ ...done({ status: 'UNDO_PROPOSED' }), ...waits('u', { op: 'undo' }) })], null)
+    expect(lines.map((l) => [l.id, l.name, l.group, l.also?.tag, l.effect, l.held])).toEqual([['q1', 'a and 1 more', 'r1', 'One yes: 2 searches, 4 changes', 'Exact, 2 blocks', null], ['q2', 'c', 'r1', 'One yes: 2 changes', 'Exact, 1 block', 'The rule changed']])
   })
 })
 

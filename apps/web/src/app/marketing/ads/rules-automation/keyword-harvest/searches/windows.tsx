@@ -13,8 +13,8 @@ import { sendBids, type BidReason } from '../../bid/bids/bidsApi'
 import { readHistory, resumeSources } from '../_shared/harvestApi'
 import type { HistoryRow } from '../_shared/types'
 import { undoPlanOf } from '../harvest-to/harvestToModel'
-import { decideChanges } from '../terms/termsModel'
 import { Go, Writes } from './parts'
+import { writesOf } from './questionWrites'
 import { cash, curOf, goesBack, goesTo, lowerBid, nameOf, pct, plural, searches, type Row } from './searchModel'
 import type { SearchTasks } from './useSearchTasks'
 
@@ -66,7 +66,7 @@ export function LowerBid({ row, t, onClose }: { row: Row; t: SearchTasks; onClos
 
 /** A yes that makes a new campaign: its budget and every change stand here before it goes. */
 export function YesWindow({ rows, t, onClose }: { rows: Row[]; t: SearchTasks; onClose: () => void }) {
-  const list = decideChanges(rows.map((r) => r.c), 'approve').map((w) => ({ id: w.id, group: w.group, what: w.group === 'campaign' ? w.term.replace(/^Campaign · /, '') : w.term, change: w.group === 'campaign' ? `${String(w.next)}, bidding down only` : String(w.next).replace(' · ', ', ').replace('Negative', 'Block,'), where: w.place.filter((x): x is NonNullable<typeof x> => !!x) }))
+  const list = writesOf(rows)
   const camps = list.filter((w) => w.group === 'campaign'), n = rows.length
   return (
     <Modal open size="xl" initialFocus="dialog" onClose={onClose} title={n === 1 ? `Yes to “${nameOf(rows[0]!.c)}”?` : `Yes to ${searches(n)}?`} subtitle={`One yes sends ${plural(list.length, 'change')}${camps.length ? `, ${camps.length === 1 ? 'with a new campaign' : `with ${camps.length} new campaigns`}` : ''}.`}

@@ -16,7 +16,7 @@ import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
   HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, NumbersAnswer, PreviewAnswer, PreviewBody,
-  RuleArchiveAnswer, RuleHistoryAnswer, RulePreviewAnswer, RulePreviewBody, SkipAnswer, SkipDays,
+  RuleArchiveAnswer, SkipAnswer, SkipDays,
   SourcesAssignAnswer, SourcesDetachAnswer, SourcesPauseAnswer, SourcesResumeAnswer, UndoAnswer, UndoBody, WaitingDecision,
 } from './types'
 
@@ -135,16 +135,6 @@ const marketParam = (market: string | null | undefined) => (market && market !==
 
 export const readHarvestRules = (market: string | null): Promise<HarvestRulesAnswer> => getJson(`/rules${marketParam(market)}`)
 
-export function readRuleHistory(id: string, opts: { market?: string | null; days?: number; limit?: number } = {}): Promise<RuleHistoryAnswer> {
-  const qs = new URLSearchParams()
-  if (opts.market && opts.market !== 'all') qs.set('market', opts.market)
-  if (opts.days) qs.set('days', String(opts.days))
-  if (opts.limit) qs.set('limit', String(opts.limit))
-  const s = qs.toString()
-  return getJson(`/rules/${encodeURIComponent(id)}/history${s ? `?${s}` : ''}`)
-}
-
-export const previewHarvestRule = (body: RulePreviewBody): Promise<Sent<RulePreviewAnswer>> => send('/rules/preview', body)
 export const archiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/archive`, {})
 export const unarchiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/unarchive`, {})
 
