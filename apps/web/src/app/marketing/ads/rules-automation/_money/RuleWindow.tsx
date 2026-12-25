@@ -12,7 +12,7 @@ import { Changes } from '../../_parts/money/ChangeTable'
 import { euro, euro0, many } from '../../_parts/money/format'
 import { MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
 import { useRead } from '../dayparting/_data/api'
-import { daySaid, whenSaid } from '../dayparting/_model/clock'
+import { dateSaid, whenSaid } from '../dayparting/_model/clock'
 import { RuleWords } from '../_maker/bits'
 import { KINDS, makerHref } from '../_maker/kinds'
 import { ModeCards } from '../_maker/ModeCards'
@@ -100,12 +100,12 @@ function Help({ kind, l }: { kind: MoneyKind; l: RuleLine }) {
   const delta = (x: number | undefined, y: number | undefined, good: boolean) => (x == null || y == null || !e.currency ? undefined : { value: `was ${euro(Math.round(y), e.currency)}`, ...(good ? { positive: x >= y } : { tone: 'neutral' as const }) })
   return (
     <div className="ads-col ads-gap">
-      <div className="ads-row"><Tag>{many(e.keywords, 'campaign')} it changed</Tag><Tag>The same days before and after</Tag><Tag>Up to {daySaid(e.window.settledThrough)}</Tag>{e.tooEarly > 0 && <Tag tone="warning">{e.tooEarly} too early to say</Tag>}</div>
+      <div className="ads-row"><Tag>{many(e.keywords, 'campaign')} it changed</Tag><Tag>The same days before and after</Tag><Tag>Up to {dateSaid(e.window.settledThrough)}</Tag>{e.tooEarly > 0 && <Tag tone="warning">{e.tooEarly} too early to say</Tag>}</div>
       <MetricStrip size="sm" metrics={[
         h?.what === 'acos' ? { label: 'ACoS', value: `${h.to}%`, hint: `was ${h.from}%`, delta: h.good == null ? undefined : { value: `${h.to > h.from ? '+' : '−'}${Math.abs(h.to - h.from)} pts`, positive: h.good } } : { label: 'ACoS', value: '–', hint: 'No sale on one side' },
         { label: 'Spend a day', value: euro(per(a.spendCents) == null ? null : Math.round(per(a.spendCents)!), e.currency), delta: delta(per(a.spendCents), per(b.spendCents), false) }, { label: 'Sales a day', value: euro(per(a.salesCents) == null ? null : Math.round(per(a.salesCents)!), e.currency), delta: delta(per(a.salesCents), per(b.salesCents), true) }, { label: 'Orders', value: a.orders, hint: `was ${b.orders}` },
       ]} />
-      {read.error && !days ? <NotRead what="The days" onRetry={() => void read.again()} /> : !days ? <ReadingLines rows={3} label="the days" /> : <PerformanceGraph data={days.map((d) => ({ day: d.day.slice(5).split('-').reverse().join('/'), sales: sales ? d.salesCents ?? 0 : d.orders, n: d.changes })) as never} xKey="day" height={220} left={{ key: 'sales', label: `${sales ? 'Sales' : 'Orders'} of its campaigns`, color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => (sales ? money(v) : String(Math.round(v))) }} right={{ key: 'n', label: word, color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'bar', format: (v) => String(Math.round(v)) }} />}
+      {read.error && !days ? <NotRead what="The days" onRetry={() => void read.again()} /> : !days ? <ReadingLines rows={3} label="the days" /> : <PerformanceGraph data={days.map((d) => ({ day: d.day.slice(5).split('-').reverse().join('/'), sales: sales ? (d.salesCents ?? 0) / 100 : d.orders, n: d.changes })) as never} xKey="day" height={220} left={{ key: 'sales', label: `${sales ? 'Sales' : 'Orders'} of its campaigns`, color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => (sales ? money(v * 100) : String(Math.round(v))) }} right={{ key: 'n', label: word, color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'bar', format: (v) => String(Math.round(v)) }} />}
       <p className="ads-sub">Only the campaigns this rule changed. Season and price also move sales, so read it as a sign, not as a proof.</p>
     </div>
   )

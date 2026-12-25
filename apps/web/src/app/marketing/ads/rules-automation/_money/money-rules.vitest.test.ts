@@ -1,6 +1,7 @@
 /** The rules of the money pages: what a line says, which mode a rule may have, what a question means, and what a yes sends. */
 import { describe, expect, it } from 'vitest'
 import { askLines, countAsks, faultOf, fromTo, meansOf, opsOf, valueText, type AskCampaign, type Suggestion } from './asks'
+import { saveMode } from './saveMode'
 import { autoOf, changesCell, heldMode, helped, holdOf, limitsSay, linesOf, modesForMany, pickMode, raises, type MoneyRule } from './rules'
 
 const mode = (set: MoneyRule['mode']['set'], more: Partial<MoneyRule['mode']> = {}): MoneyRule['mode'] => ({ set, acts: set, heldBy: null, also: [], autoLocked: null, ...more })
@@ -89,4 +90,22 @@ describe('the questions', () => {
     expect(opsOf([p], true, { s4: '10' })).toEqual([{ id: 's4', kind: 'apply', resultPlacementPct: 10 }])
   })
   it('reads the words of the server when the numbers are not sent', () => expect([fromTo('€4.20 → €5.00'), fromTo('30% → 21%'), fromTo(undefined)]).toEqual([[4.2, 5], [30, 21], null]))
+})
+
+describe('a new mode at the server', () => {
+  const server = (control: string, refuse?: string) => {
+    const sent: string[] = [], actions = [{ type: 'budget', control, campaigns: [{ id: 'c1' }] }, { type: 'notify' }]
+    const send = async (method: string, path: string, body?: unknown) => { const b = body as { level?: string; actions?: Array<{ control?: string }> } | undefined; if (method === 'PATCH') sent.push(b?.level ? `level ${b.level}` : `switch ${b?.actions?.[0]?.control}`); return refuse && path.includes(refuse) ? { ok: false, status: 409, body: null, error: 'Not yet.' } : { ok: true, status: 200, body: method === 'GET' ? { rule: { actions } } : {}, error: '' } }
+    return { sent, send }
+  }
+  it('the switch goes first for Watch and Auto, last for “Ask me”, and only when it changes', async () => {
+    const a = server('manual'), b = server('automate'), c = server('manual')
+    expect([await saveMode('r', 'WATCH', a.send), a.sent]).toEqual([{ ok: true }, ['switch automate', 'level OBSERVE']])
+    expect([await saveMode('r', 'ASK', b.send), b.sent]).toEqual([{ ok: true }, ['level PROPOSE', 'switch manual']])
+    expect([await saveMode('r', 'OFF', c.send), c.sent]).toEqual([{ ok: true }, ['level OFF']])
+  })
+  it('a refused level puts the switch back, and says why', async () => {
+    const a = server('manual', 'autonomy')
+    expect([await saveMode('r', 'AUTO', a.send), a.sent]).toEqual([{ ok: false, words: 'Not yet.' }, ['switch automate', 'level AUTO', 'switch manual']])
+  })
 })

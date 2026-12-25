@@ -20,7 +20,8 @@ import './money-rules.css'
 
 const STEPS = MODES.map((m) => ({ value: m, label: MODE_WORD[m] }))
 type Cell = { data: RuleLine }
-interface Doing { open: (id: string, tab?: string) => void }
+interface Doing { kind: MoneyKind }
+const LIST: Record<MoneyKind, string> = { budget: '/marketing/ads/rules-automation/budget', placement: '/marketing/ads/rules-automation/placement' }
 
 function Mode(p: ICellRendererParams<RuleLine> & ModeCellParams<RuleLine>) {
   const l = p.data
@@ -32,11 +33,11 @@ function Mode(p: ICellRendererParams<RuleLine> & ModeCellParams<RuleLine>) {
 const columns = (x: { current: Doing }): ColDef<RuleLine>[] => ([
   { colId: 'name', headerName: 'Rule', flex: 1, minWidth: 260, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l }: Cell) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b title={l.name}>{l.name}</b><em title={l.says}>{l.says}</em></span></span> },
   { width: 156, ...modeColumn<RuleLine>('mode', { header: 'Mode', steps: STEPS, value: (l) => l.mode, heldOption: (l, step) => heldMode(l.rule, step), lockReason: (l) => (l.rule.archived ? 'Archived: bring it back first' : null), pending: (l) => l.pending }), cellRenderer: Mode },
-  { colId: 'waiting', headerName: 'For you', width: 104, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.waiting ?? 0, cellRenderer: ({ data: l }: Cell) => (l.rule.waiting ? <Button size="sm" variant="tonal" aria-label={`${l.rule.waiting} wait for you, ${l.name}`} onClick={() => x.current.open(l.id, 'waiting')}>{l.rule.waiting} waiting</Button> : <span className="ads-muted">0</span>) },
+  { colId: 'waiting', headerName: 'For you', width: 104, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.waiting ?? 0, cellRenderer: ({ data: l }: Cell) => (l.rule.waiting ? <Tag tone="warning">{l.rule.waiting} waiting</Tag> : <span className="ads-muted">0</span>) },
   { colId: 'changes', headerName: 'Changes 7 d', width: 132, type: 'rightAligned', cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.last7d.changed, cellRenderer: ({ data: l }: Cell) => { const c = changesCell(l.rule); return <Num2 right v={c.n} s={c.under} /> } },
-  { colId: 'effect', headerName: 'ACoS before → now', width: 172, cellClass: 'nds-ag-cell', valueGetter: (p) => { const h = helped(p.data?.rule.effect ?? null); return h ? h.to - h.from : null }, cellRenderer: ({ data: l }: Cell) => { const h = helped(l.rule.effect), u = h?.what === 'acos' ? '%' : ''; return !h ? <span className="ads-muted" title={notHelpedYet(l.rule)}>–</span> : <span className="ads-mr-chg" title={h.what === 'acos' ? 'ACoS of the campaigns it changed' : 'No sale on one side: these are orders'}>{h.from}{u} → <b>{h.to}{u}</b>{h.what === 'orders' && ' orders'}{h.to !== h.from && <em data-good={h.good ?? undefined}>{h.to > h.from ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}{h.to > h.from ? '+' : '−'}{Math.abs(h.to - h.from)}</em>}</span> } },
-  { colId: 'camps', headerName: 'Works on', width: 124, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.campaignIds.length, cellRenderer: ({ data: l }: Cell) => <Button size="sm" variant="link" onClick={() => x.current.open(l.id, 'what')}>{l.rule.campaignIds.length} {l.rule.campaignIds.length === 1 ? 'campaign' : 'campaigns'}</Button> },
-  { colId: 'market', headerName: 'Market', width: 104, valueGetter: (p) => (p.data?.rule.market ? marketName(p.data.rule.market) : 'All') },
+  { colId: 'effect', headerName: 'ACoS before → now', width: 172, cellClass: 'nds-ag-cell', valueGetter: (p) => { const h = helped(p.data?.rule.effect ?? null); return h ? h.to - h.from : null }, cellRenderer: ({ data: l }: Cell) => { const h = helped(l.rule.effect), u = h?.what === 'acos' ? '%' : ''; return !h ? <span className="ads-muted" title={notHelpedYet(l.rule)}>Not known yet</span> : <span className="ads-mr-chg" title={h.what === 'acos' ? 'ACoS of the campaigns it changed' : 'No sale on one side: these are orders'}>{h.from}{u} → <b>{h.to}{u}</b>{h.what === 'orders' && ' orders'}{h.to !== h.from && <em data-good={h.good ?? undefined}>{h.to > h.from ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}{h.to > h.from ? '+' : '−'}{Math.abs(h.to - h.from)}{u && ' pts'}</em>}</span> } },
+  { colId: 'camps', headerName: 'Works on', width: 124, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.campaignIds.length, cellRenderer: ({ data: l }: Cell) => <AdsLink className="ads-link" href={`${LIST[x.current.kind]}?rule=${l.id}&tab=what`}>{l.rule.campaignIds.length} {l.rule.campaignIds.length === 1 ? 'campaign' : 'campaigns'}</AdsLink> },
+  { colId: 'market', headerName: 'Market', width: 104, hide: true, valueGetter: (p) => (p.data?.rule.market ? marketName(p.data.rule.market) : 'All') },
   { colId: 'last', headerName: 'Last check', width: 124, hide: true, valueGetter: (p) => p.data?.rule.lastRunAt ?? null, valueFormatter: (p) => (p.value ? relativeWords(p.value as string) : 'Never yet') },
   { colId: 'next', headerName: 'Next check', width: 150, hide: true, valueGetter: (p) => (p.data ? nextCheck(p.data.rule) : '') },
   { colId: 'looks', headerName: 'Looks at', width: 196, hide: true, valueGetter: (p) => p.data && lineFacts.looks(p.data) },
@@ -58,7 +59,7 @@ export interface RulesViewProps {
   tasks: RuleTasks; open: (id: string, tab?: string) => void; held: string | null; newHref: string; onArchived: (on: boolean) => void
 }
 export function RulesView(p: RulesViewProps) {
-  const router = useRouter(), phone = useNarrow(), doing = useRef<Doing>({ open: p.open }); doing.current = { open: p.open }
+  const router = useRouter(), phone = useNarrow(), doing = useRef<Doing>({ kind: p.kind })
   const cols = useMemo(() => columns(doing), [])
   const menu = (l: RuleLine): MenuItemDef[] => {
     const open = (id: string, label: string, tab?: string): MenuItemDef => ({ id, label, onSelect: () => p.open(l.id, tab) })

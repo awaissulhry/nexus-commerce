@@ -13,7 +13,7 @@ import { many } from '../../_parts/money/format'
 import { Review, type Results } from '../../_parts/money/Review'
 import { emitAdsChange } from '../_shared/adsBus'
 import { MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
-import { saveMode } from '../bid/rules/ruleApi'
+import { saveMode } from './saveMode'
 import { call } from '../dayparting/_data/api'
 import { archivedSay, nextCheck, raises, type ModeDraft, type MoneyKind, type RuleLine } from './rules'
 

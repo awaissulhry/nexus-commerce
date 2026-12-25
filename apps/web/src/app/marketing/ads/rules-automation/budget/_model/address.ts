@@ -14,3 +14,9 @@ export function modernQuery(query: string, from: 'budget' | 'budget-schedules'):
   const next = q.toString()
   return from === 'budget' && next === was ? null : next
 }
+
+/** Where the old address of the schedule builder leads (`/builder/budget-schedule?scheduleId=…`). */
+export function scheduleAddress(q: Record<string, string | string[] | undefined>): string {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v), id = one(q.scheduleId) ?? one(q.schedule)
+  return `/marketing/ads/rules-automation/budget/new-schedule${id ? `?schedule=${encodeURIComponent(id)}` : ''}`
+}

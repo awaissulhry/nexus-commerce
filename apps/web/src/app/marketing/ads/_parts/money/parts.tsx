@@ -44,7 +44,7 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").
   useEffect(() => { setT((now) => { const own = readOf(now, unit); return own === value || (Number.isNaN(own) && value !== null && Number.isNaN(value)) ? now : textOf(value, unit) }) }, [value, unit])
   const show = (v: number | null) => (v == null ? none : unit === '€' ? euro(v, currency) : `+${v}%`), changed = was !== undefined && was !== value
-  if (held) return <span className="ads-m-held" role="note" title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
+  if (held) return <span className="ads-m-held" role="note" style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined} title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
   return (
     <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined}>
       <span className="box"><Input size="xs" inputMode="decimal" aria-label={bad ? `${label}. ${bad}` : label} aria-invalid={!!bad || undefined} value={t} placeholder={none} prefix={unit === '€' ? '€' : undefined} suffix={unit === '%' ? '%' : undefined}

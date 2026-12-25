@@ -16,7 +16,7 @@ export interface MoneyChange {
   place: string | null
   from: string; to: string; why: string; state: ChangeState | null; error: string | null
   /** The handle to take it back; null: `blocked` says why not. */
-  back: string | null; blocked: string | null; by: string
+  back: string | null; blocked: string | null; by: string; /** "Hourly plan", "Rule", "You". */ who: string
 }
 export const PLACE_NAMES: Record<string, string> = { PLACEMENT_TOP: 'Top of search', PLACEMENT_REST_OF_SEARCH: 'Rest of search', PLACEMENT_PRODUCT_PAGE: 'Product pages' }
 export const STATE_SAID: Record<ChangeState, { word: string; tone: 'positive' | 'info' | 'neutral' | 'danger' | 'warning' }> = {
@@ -26,6 +26,9 @@ export const STATE_SAID: Record<ChangeState, { word: string; tone: 'positive' | 
 const BLOCKED: ReadonlyArray<[RegExp, string]> = [[/already undone/i, 'Taken back'], [/never reached amazon/i, 'Nothing was sent'], [/older than/i, 'Too old to take back'], [/no prior value/i, 'The old value is not known'], [/changed since|no longer stands/i, 'Changed again later'], [/gave back|give.?back/i, 'It gave a budget back']]
 const blockedSaid = (why: string | undefined): string => (why ? BLOCKED.find(([r]) => r.test(why))?.[1] ?? 'Cannot be taken back' : 'Cannot be taken back')
 
+const WHO: Record<string, string> = { rule: 'Rule', plan: 'Hourly plan', manual: 'You' }
+/** Who a change came from. A rank schedule is an hourly plan for a person, a budget schedule is a schedule. */
+export const whoSaid = (o: ChangeRow['origin'], actor: string | null): string => WHO[o.kind] ?? (o.kind === 'schedule' ? (/budget-schedule/.test(actor ?? '') ? 'Schedule' : 'Hourly plan') : /claude|mcp/i.test(actor ?? '') ? 'Claude' : /budget-manager/.test(actor ?? '') ? 'Budget Manager' : 'Nexus')
 /** Only budgets and places: a line of anything else (a note of the engine) is not a change of money. */
 export function moneyChanges(items: readonly ChangeRow[], currencyOf: (campaignId: string) => string | null | undefined): MoneyChange[] {
   return items.flatMap((r): MoneyChange[] => {
@@ -33,7 +36,7 @@ export function moneyChanges(items: readonly ChangeRow[], currencyOf: (campaignI
     if (!place && r.field !== 'dailyBudget') return []
     const said = (v: string | null) => { const n = v == null ? NaN : Number(v); return place ? `${Number.isFinite(n) ? Math.round(n) : 0}%` : Number.isFinite(n) ? euro(Math.round(n * 100), (id && currencyOf(id)) || 'EUR') : '–' }
     const state = changeStateOf({ delivery: r.delivery?.state, undoBlocked: r.undoBlockedReason, reason: r.reason })
-    return [{ id: r.id, at: r.at, campaignId: id, name: r.campaign?.name ?? r.entity.name ?? 'A campaign', place, from: said(r.oldValue), to: said(r.newValue), why: whySaid(r.reason), state, error: r.delivery?.lastError ?? null, back: r.undoActionLogId, blocked: r.undoActionLogId ? null : state === 'undone' ? 'Taken back' : blockedSaid(r.undoBlockedReason), by: r.origin.name }]
+    return [{ id: r.id, at: r.at, campaignId: id, name: r.campaign?.name ?? r.entity.name ?? 'A campaign', place, from: said(r.oldValue), to: said(r.newValue), why: r.reason?.trim() === r.origin.name.trim() ? '' : whySaid(r.reason), state, error: r.delivery?.lastError ?? null, back: r.undoActionLogId, blocked: r.undoActionLogId ? null : state === 'undone' ? 'Taken back' : blockedSaid(r.undoBlockedReason), by: r.origin.name, who: whoSaid(r.origin, r.actor) }]
   })
 }
 /** The writer's own note, without its signs and codes. */

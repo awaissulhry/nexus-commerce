@@ -11,7 +11,7 @@ import { Changes } from '../../../_parts/money/ChangeTable'
 import { acosOf, euro, euro0, many, pct } from '../../../_parts/money/format'
 import { NotRead, ReadingLines } from '../../../_parts/states'
 import { useRead } from '../../dayparting/_data/api'
-import { daySaid, whenSaid } from '../../dayparting/_model/clock'
+import { dateSaid, whenSaid } from '../../dayparting/_model/clock'
 import { hh, HOURS } from '../../dayparting/_model/week'
 import { dayMost, levelIn, ownOf, sumAt, sumNow, total, weekMore, type Camp, type EmptyHours, type Plan } from '../_data/board'
 import { budgetAt } from '../_model/levels'
@@ -61,8 +61,8 @@ function Troubles({ p, edit, held, onAgain }: { p: Plan; edit: string; held: str
       {no.length > 0 && <Banner tone="danger" title={`${no.length} of ${p.size} did not get this budget`} action={<Button size="sm" asChild><AdsLink href={edit}>{held ? 'Look at the level' : 'Change the level…'}</AdsLink></Button>}>
         {why.map((k) => { const [word, words] = k.split('|') as [string, string], cs = no.filter((a) => a.x.word === word && whyWords(a.x.why) === words); return <span className="ads-m-line" key={k}><b>{cs.length} {word === 'missed' ? 'not at Amazon' : 'refused'}</b>, {cs.map((a) => a.c.name).join(', ')}: {words}.</span> })}
         {day ? 'Make the level smaller, or change the own budget in steps over some days.' : 'Nexus tries again at its next check.'}</Banner>}
-      {back.length > 0 && <Banner tone="warning" title={back.length === 1 ? `It stepped back on 1 campaign, for ${takerWords(back[0]!.x)}` : `It stepped back on ${back.length} campaigns`} action={<Button size="sm" heldReason={held ?? (can.length ? null : 'Nexus may not write there now')} onClick={() => onAgain(can.map((a) => a.c.id))}>Set {can.length > 1 ? 'them' : 'it'} again…</Button>}>
-        {back.map(({ c, x }) => <span className="ads-m-line" key={c.id}>“{c.name}” has {euro(c.budgetCents, c.currency)}{x.by ? `: ${takerWords(x)} changed it${x.by.at ? `, ${whenSaid(x.by.at)}` : ''}` : ''}{x.setCents != null ? `. The schedule wanted ${euro(x.setCents, c.currency)}` : ''}.</span>)}It leaves {back.length === 1 ? 'this campaign' : 'these campaigns'} alone until the next painted hours.</Banner>}
+      {back.length > 0 && <Banner tone="warning" title={back.every((a) => a.x.word === 'you') ? `You hold ${many(back.length, 'campaign')}` : back.length === 1 ? `It stepped back on 1 campaign, for ${takerWords(back[0]!.x)}` : `It stepped back on ${back.length} campaigns`} action={<Button size="sm" heldReason={held ?? (can.length ? null : 'Nexus may not write there now')} onClick={() => onAgain(can.map((a) => a.c.id))}>Set {can.length > 1 ? 'them' : 'it'} again…</Button>}>
+        {back.map(({ c, x }) => <span className="ads-m-line" key={c.id}>“{c.name}” has {euro(c.budgetCents, c.currency)}{x.by ? `: ${takerWords(x)} changed it${x.by.at ? `, ${whenSaid(x.by.at).replace(/^(Today|Yesterday)/, (t) => t.toLowerCase())}` : ''}` : ''}{x.setCents != null ? `. The schedule wanted ${euro(x.setCents, c.currency)}` : ''}.</span>)}It leaves {back.length === 1 ? 'this campaign' : 'these campaigns'} alone until the next painted hours, and gives nothing back there.</Banner>}
       {way.length > 0 && <Banner tone="info" title={`${way.length === 1 ? '1 budget is' : `${way.length} budgets are`} on ${way.length === 1 ? 'its' : 'their'} way`}>{way.map((a) => a.c.name).join(', ')}. Amazon answers in about 1 minute.</Banner>}
     </div>
   )
@@ -99,7 +99,7 @@ function Camps({ p }: { p: Plan }) {
 function Help({ id, size }: { id: string; size: number }) {
   const read = useRead<Effect>(`money-pages/schedules/${encodeURIComponent(id)}/effect`), e = read.data
   if (!e) return read.error ? <NotRead what="Before and after" onRetry={() => void read.again()} /> : <ReadingLines rows={4} label="before and after" />
-  if (!e.days || !e.before || !e.after) return <EmptyState title="Not known yet" description={e.first ? `Nexus compares the same number of days before and after its first change, ${daySaid(e.first)}.${e.ready ? ` Come back on ${daySaid(e.ready)}.` : ''}` : 'It has changed no budget yet. Nexus compares the days before and after its first change.'} />
+  if (!e.days || !e.before || !e.after) return <EmptyState title="Not known yet" description={e.first ? `Nexus compares the same number of days before and after its first change, ${dateSaid(e.first)}.${e.ready ? ` Come back on ${dateSaid(e.ready)}.` : ''}` : 'It has changed no budget yet. Nexus compares the days before and after its first change.'} />
   const b = e.before, a = e.after, hours = (s: Side) => s.emptyByHour.reduce((x, y) => x + y, 0) / Math.max(1, size), h1 = (v: number) => `${v.toFixed(1)} h`, watched = b.watched > 0 && a.watched > 0
   const delta = (x: number | undefined, y: number | undefined, good: boolean) => (x == null || y == null ? undefined : { value: `${x >= y ? '+' : '−'}${euro(Math.abs(Math.round(x - y)), a.currency)}`, ...(good ? { positive: x >= y } : { tone: 'neutral' as const }) })
   return (

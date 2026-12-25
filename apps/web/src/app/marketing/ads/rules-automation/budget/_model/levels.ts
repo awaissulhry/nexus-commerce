@@ -25,7 +25,7 @@ export const shortName = (l: Pick<MoneyLevel, 'act' | 'val'>, sign = '€'): str
 export const autoName = (l: Pick<MoneyLevel, 'act' | 'val' | 'whole'>, sign = '€'): string => `${l.act === 'set' ? 'Set to ' : ''}${shortName(l, sign)}${l.whole ? ', whole day' : ''}`
 export const levelKey = (l: Pick<MoneyLevel, 'act' | 'val' | 'whole'>): string => `${l.act}:${num(l.val)}${l.whole ? ':day' : ''}`
 const make = (act: Act, val: number, color: string, whole = false): MoneyLevel => ({ key: levelKey({ act, val, whole }), name: autoName({ act, val, whole }), color, act, val, whole })
-export const COLOURS = ['var(--nds-viz-cat-3)', 'var(--nds-viz-cat-1)', 'var(--nds-viz-cat-6)', 'var(--nds-viz-cat-4)', 'var(--nds-viz-cat-2)', 'var(--nds-viz-cat-5)', 'var(--nds-viz-cat-7)', 'var(--nds-viz-cat-8)'] as const
+export const COLOURS = ['var(--nds-viz-cat-3)', 'var(--nds-viz-cat-1)', 'var(--nds-viz-cat-6)', 'var(--nds-viz-cat-4)', 'var(--nds-viz-cat-2)', 'var(--nds-viz-cat-5)'] as const
 export const READY: readonly MoneyLevel[] = [make('incPct', 50, COLOURS[0]), make('incPct', 30, COLOURS[1]), make('mult', 1.5, COLOURS[2], true), make('set', 10, COLOURS[3]), make('decPct', 30, COLOURS[4])]
 
 /** The budget of a campaign in the hours of this level. */

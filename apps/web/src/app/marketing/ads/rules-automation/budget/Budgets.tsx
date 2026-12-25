@@ -5,7 +5,7 @@
  * that prove it. One read for the board, one for the rules; nothing is asked per row. A new mode is a draft until "Look and
  * save"; nothing here writes on the first press.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { History, Plus } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, useNarrow, type MenuItemDef, type Metric } from '@/design-system/components'
 import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
@@ -60,13 +60,13 @@ export function Budgets() {
   return <AdsPage {...page}><AmazonBudgets held={may ? null : LOOK_ONLY} /></AdsPage>
 }
 
-type Win = null | { kind: 'start'; first: StartView } | { kind: 'anchor' }
+const START_VIEWS: readonly StartView[] = ['moved', 'none', 'all']
 interface PlanLine { id: string; name: string; says: string; plan: Plan; mode: string; pending: boolean }
 
 function AmazonBudgets({ held }: { held: string | null }) {
   const where = useWhere(), params = useSearchParams(), router = useRouter(), phone = useNarrow()
   const { board, options, plans, byId, asked, productOf } = useBudgets(), rules = useMoneyRules('budget', asked), b = board.data
-  const [win, setWin] = useState<Win>(null), [said, setSaid] = useState<Said | null>(null), [ruleDraft, setRuleDraft] = useState<ModeDraft>({}), [planDraft, setPlanDraft] = useState<Record<string, boolean>>({})
+  const [said, setSaid] = useState<Said | null>(null), [ruleDraft, setRuleDraft] = useState<ModeDraft>({}), [planDraft, setPlanDraft] = useState<Record<string, boolean>>({})
 
   // ── the address ──
   const q = useMemo(() => new URLSearchParams(params?.toString() ?? ''), [params])
@@ -77,7 +77,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
     const text = p.toString()
     router.replace(`${PATH}${text ? `?${text}` : ''}`, { scroll: false })
   }, [router])
-  const view = isView(q.get('view')), tab = q.get('tab'), openRule = q.get('rule'), openPlan = q.get('schedule'), archived = q.get('archived') === '1', by = (['hour', 'day', 'week'].includes(q.get('by') ?? '') ? q.get('by') : 'hour') as HourView
+  const view = isView(q.get('view')), tab = q.get('tab'), openRule = q.get('rule'), openPlan = q.get('schedule'), archived = q.get('archived') === '1', start = q.get('start'), by = (['hour', 'day', 'week'].includes(q.get('by') ?? '') ? q.get('by') : 'hour') as HourView
   const chosen = (k: FilterKey) => filterOf(q, k), filter = (k: FilterKey) => (v: string[]) => put({ [`f.${k}`]: v.join(',') || null }), on = (k: string) => q.get(k) === '1', flip = (k: string) => (v: boolean) => put({ [k]: v ? '1' : null })
   const clear = () => put({ ...Object.fromEntries(['mode', 'portfolio', 'product', 'campaign', 'status'].map((k) => [`f.${k}`, null])), waits: null, back: null, ended: null, archived: null })
   const open = useCallback((id: string, t?: string) => put({ rule: id, schedule: null, tab: t ?? null }), [put]), show = useCallback((id: string, t?: string) => put({ schedule: id, rule: null, tab: t ?? null }), [put])
@@ -124,13 +124,12 @@ function AmazonBudgets({ held }: { held: string | null }) {
     const p = l.plan, shut = held ? { disabled: true, description: held } : {}
     return [{ id: 'o', label: 'Open', onSelect: () => show(p.id) }, { id: 'e', label: held ? 'Look at the schedule' : 'Change the schedule…', onSelect: () => router.push(`${NEW_SCHEDULE}?schedule=${p.id}`) }, ...(phone && !held ? [{ id: 'm', label: p.on ? 'Switch off…' : 'Switch to Auto…', onSelect: () => planTasks.askModes({ [p.id]: !p.on }) }] : []), { id: 'c', label: 'Copy…', ...shut, onSelect: () => router.push(`${NEW_SCHEDULE}?copy=${p.id}`) }, { id: 'n', label: 'Rename…', ...shut, onSelect: () => planTasks.askRename(p.id) }, { id: 't', label: 'Save as template…', disabled: true, description: 'Planned' }, { id: 'h', label: 'What it did', onSelect: () => show(p.id, 'did') }, { id: 's', separator: true }, { id: 'x', label: 'Delete, give budgets back…', tone: 'danger', ...shut, onSelect: () => planTasks.askDelete([p.id]) }]
   }
-  const doing = useRef(show); doing.current = show
   const planCols = useMemo((): ColDef<PlanLine>[] => ([
     { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l }: { data: PlanLine }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b title={l.name}>{l.name}</b><em title={l.says}>{l.says}</em></span></span> },
     { width: 124, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (l) => l.pending }) },
     { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.says, cellRenderer: ({ data: { plan: p } }: { data: PlanLine }) => <MoneyWeek week={p.week} levels={p.levels} owns={p.owns} currency={p.currency} now={p.phase === 'on' ? p.now : null} /> },
     { colId: 'now', headerName: 'Money a day, now', width: 196, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan.owns.reduce((a, x) => a + x, 0), cellRenderer: ({ data: l }: { data: PlanLine }) => { const n = nowWords(l.plan); return <Num2 v={n.v} s={n.s} /> } },
-    { colId: 'camps', headerName: 'Works on', width: 124, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan.size, cellRenderer: ({ data: l }: { data: PlanLine }) => <Button size="sm" variant="link" onClick={() => doing.current(l.id, 'camps')}>{many(l.plan.size, 'campaign')}</Button> },
+    { colId: 'camps', headerName: 'Works on', width: 124, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan.size, cellRenderer: ({ data: l }: { data: PlanLine }) => <AdsLink className="ads-link" href={`${PATH}?view=schedules&schedule=${l.id}&tab=camps`}>{many(l.plan.size, 'campaign')}</AdsLink> },
     { colId: 'shop', headerName: 'At Amazon', width: 172, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data ? stateOf(p.data.plan).word : ''), cellRenderer: ({ data: l }: { data: PlanLine }) => { const w = stateOf(l.plan); return w.word === 'Nothing set' ? <span className="ads-muted">Nothing set</span> : <span className="ads-m-low"><Tag tone={w.tone}>{w.word}</Tag>{w.more && <em className="ads-small ads-sub">{w.more}</em>}</span> } },
     { colId: 'market', headerName: 'Market', width: 104, valueGetter: (p) => p.data?.plan.markets.map((m) => marketName(m)).join(', ') || 'Not known' },
     { colId: 'type', headerName: 'Kind', width: 120, hide: true, valueGetter: (p) => (p.data?.plan.week.every((r) => r.every((k) => k === r[0])) ? 'Whole days' : 'Hours') }, { colId: 'days', headerName: 'Days', width: 140, hide: true, valueGetter: (p) => p.data && daysWords(p.data.plan.week) },
@@ -164,7 +163,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
     <MetricStrip metrics={tiles} linkAs={AdsLink} />
     {b && d && <Facts items={[
       { v: live.length, w: `${live.length === 1 ? 'campaign' : 'campaigns'} on${markets ? ` in ${whereWords}` : ''}` }, { v: live.filter((c) => c.spent7d).length, w: 'spent in 7 days' }, { v: live.length - only - closed, w: `Nexus may change${only ? `. ${only} ${only === 1 ? 'is' : 'are'} only read` : ''}${closed ? `${only ? ',' : '.'} ${closed} closed` : ''}` },
-      !noMoney && { v: low, w: 'at €1, the lowest: less is not possible there', tip: 'Amazon does not take a budget under €1' }, !noMoney && { v: campaigns.length - none, w: <>have a start value{none > 0 && <>, <Button size="sm" variant="link" onClick={() => setWin({ kind: 'start', first: 'none' })}>{none} have none</Button></>}</> },
+      !noMoney && { v: low, w: 'at €1, the lowest: less is not possible there', tip: 'Amazon does not take a budget under €1' }, !noMoney && { v: campaigns.length - none, w: <>have a start value{none > 0 && <>, <AdsLink className="ads-link" href={`${PATH}?${new URLSearchParams([...q.entries(), ['start', 'none']])}`}>{none} {none === 1 ? 'has' : 'have'} none</AdsLink></>}</> },
       today > 0 && { v: today, w: `${today === 1 ? 'change' : 'changes'} today${lost ? `, ${lost} did not reach Amazon` : ', all sent to Amazon'}` }, { v: `−${d.dropPct}% to +${d.risePct}%`, w: `(or €${d.riseAbsCents / 100}): the most a budget may move in one day, all together. A bigger change is not sent at all. Giving back does not count` },
     ]} />}
     {readOnly ? <Banner tone="info" title={`Nexus may only read ${whereWords}`} action={<Button size="sm" onClick={all}>Show all markets</Button>}>Rules can watch there, and nothing changes a budget. <AdsLink className="ads-link" href="/settings/advertising">Let Nexus write</AdsLink></Banner>
@@ -181,7 +180,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
           bulk={(ls) => { const ids = ls.map((l) => l.id); return <>{held ? <Button size="sm" heldReason={held}>Set mode…</Button> : <Menu label="Set mode…" triggerProps={{ className: 'nds-btn sm' }} items={STEPS.map((s) => ({ id: s.value, label: s.label, onSelect: () => { for (const l of ls) setPlan(l.plan, s.value === 'AUTO') } }))} />}<Button size="sm" heldReason={held ?? (ls.length > 1 ? 'Copy one at a time' : null)} onClick={() => router.push(`${NEW_SCHEDULE}?copy=${ids[0]}`)}>Copy…</Button><Button size="sm" heldReason={held} onClick={() => planTasks.askDelete(ids)}>Delete, give budgets back…</Button></> }}
           card={{ camps: { role: 'hidden' }, mode: { draw: (l) => (l.mode === 'AUTO' ? 'Auto' : 'Off') } }} cardSub={(l) => l.says} actions={held ? <Button size="sm" variant="primary" heldReason={held}><Plus size={14} aria-hidden /> New schedule</Button> : <Button size="sm" variant="primary" asChild><AdsLink href={NEW_SCHEDULE}><Plus size={14} aria-hidden /> New schedule</AdsLink></Button>} />}
 
-    {b && <RunsOut key={marketsAsk} read={runs} dries={dries} board={b} hourly={hourly} where={whereWords} held={held} onStart={() => setWin({ kind: 'start', first: 'moved' })} onChanged={again} />}
+    {b && <RunsOut key={marketsAsk} read={runs} dries={dries} board={b} hourly={hourly} where={whereWords} held={held} onStart={() => put({ start: 'moved' })} onChanged={again} />}
     <HourCard key={`hours ${marketsAsk}`} hours={hours} empty={empty} where={whereWords} mixed={mixed} noMoney={noMoney} by={by} onBy={(v) => put({ by: v === 'hour' ? null : v })} onAllMarkets={markets ? all : null} />
 
     {changes > 0 && <EditModeBar message={<><b>{many(changes, view === 'rules' ? 'rule' : 'schedule')}</b> with a new mode, not saved</>} count={changes} applyLabel="Look and save…" onApply={() => (Object.keys(ruleDraft).length ? ruleTasks.askModes(ruleDraft) : planTasks.askModes(planDraft))} onDiscard={() => { setRuleDraft({}); setPlanDraft({}) }} />}
@@ -189,8 +188,8 @@ function AmazonBudgets({ held }: { held: string | null }) {
     {plan && <ScheduleWindow key={plan.id} plan={plan} held={held} tasks={planTasks} tab={tab} onTab={(t) => put({ tab: t === 'week' ? null : t })} nav={{ ids: (shownPlans ?? []).some((p) => p.id === plan.id) ? shownPlans!.map((p) => p.id) : [plan.id], onGo: (id) => show(id) }} currencyOf={(id) => byId.get(id)?.currency} onChanged={again} onClose={() => put({ schedule: null, tab: null })} />}
     {((openRule && rules.lines && !rule) || (openPlan && plans && !plan)) && <Banner tone="warning" title={openRule ? 'This rule is not there any more' : 'This schedule is not there any more'} onDismiss={() => put({ rule: null, schedule: null, tab: null })}>Somebody deleted it. The budgets stay as they are.</Banner>}
     {q.get('asks') && <AskWindow kind="budget" rules={mineRules ?? []} lines={rules.waiting?.filter((a) => (mineRules ?? []).some((l) => l.id === a.rule)) ?? null} error={rules.asksError} onRetry={again} cut={rules.cut} tab={q.get('asks')!} onTab={(t) => put({ asks: t })} held={held} onAuto={(l) => ruleTasks.askModes({ [l.id]: 'AUTO' })} onChanged={again} onClose={() => put({ asks: null })} />}
-    {win?.kind === 'start' && b && <StartWindow board={b} inside={inside.camp} first={win.first} held={held} onAnchor={() => setWin({ kind: 'anchor' })} onSaid={(s) => { setSaid(s); again() }} onClose={() => { setWin(null); again() }} />}
-    {win?.kind === 'anchor' && b && <AnchorWindow board={b} inside={inside.camp} onSaid={(s) => { setSaid(s); again() }} onClose={() => setWin(null)} />}
+    {b && START_VIEWS.includes(start as StartView) && <StartWindow board={b} inside={inside.camp} first={start as StartView} held={held} onAnchor={() => put({ start: 'today' })} onSaid={(s) => { setSaid(s); again() }} onClose={() => { put({ start: null }); again() }} />}
+    {b && start === 'today' && !held && <AnchorWindow board={b} inside={inside.camp} onSaid={(s) => { setSaid(s); again() }} onClose={() => put({ start: null })} />}
     {ruleTasks.window}{planTasks.window}{leave.window}
   </>)
 }

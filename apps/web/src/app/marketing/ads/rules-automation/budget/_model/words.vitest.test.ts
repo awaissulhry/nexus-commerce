@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { paint, emptyWeek } from '../../dayparting/_model/week'
 import { inMarkets, phaseOf, plansOf, weekMore, type Board, type BoardSchedule, type Camp, type CampState } from '../_data/board'
-import { modernQuery } from './address'
+import { modernQuery, scheduleAddress } from './address'
 import { READY } from './levels'
 import { windowsFrom } from './schedule'
 import { backWords, heldBy, moneyWords, nowWords, saysOf, stateOf, switchSay, whyWords } from './words'
@@ -65,4 +65,5 @@ describe('small things', () => {
   it('a code of the server becomes words', () => expect([whyWords('budget_day_move: too much'), whyWords(null), whyWords('refused: Amazon did not answer.')]).toEqual(['more than a budget may move in one day', 'the server gave no reason', 'Amazon did not answer']))
   it('the chosen markets', () => { const m = inMarkets(['DE']); expect([m.camp({ marketplace: 'DE' }), m.camp({ marketplace: 'IT' }), m.plan({ markets: [] }), m.plan({ markets: ['IT'] })]).toEqual([true, false, true, false]) })
   it('an old address opens the same thing', () => expect([modernQuery('view=schedules', 'budget'), modernQuery('market=IT&view=rules', 'budget'), modernQuery('market=all', 'budget-schedules'), modernQuery('schedule=s1&market=DE', 'budget-schedules')]).toEqual([null, 'view=rules&mks=IT', 'view=schedules', 'schedule=s1&mks=DE&view=schedules']))
+  it('the address of the old builder opens the same schedule', () => expect([scheduleAddress({ scheduleId: 'a b' }), scheduleAddress({})]).toEqual(['/marketing/ads/rules-automation/budget/new-schedule?schedule=a%20b', '/marketing/ads/rules-automation/budget/new-schedule']))
 })
