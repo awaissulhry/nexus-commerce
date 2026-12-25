@@ -29,6 +29,7 @@ import { createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { requestLocale } from '../lib/i18n/server'
 import { PdfProvider } from '../lib/pdf/PdfProvider'
+import { WholeText } from '../lib/whole-text/WholeText'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
 export const metadata: Metadata = {
@@ -69,6 +70,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </LocaleSwitchHost>
           </WordLists>
         </I18nProvider>
+        {/* A text that ends in dots is read whole when the mouse rests on it, on every page. */}
+        <WholeText />
         <WordsLine />
         <NewVersion version={floorAppVersion()} />
       </body>
