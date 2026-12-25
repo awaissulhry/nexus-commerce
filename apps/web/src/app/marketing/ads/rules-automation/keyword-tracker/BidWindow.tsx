@@ -17,12 +17,11 @@ import { Go, Later, ReadingRows } from '../_searches/parts'
 import { useDetail } from '../_searches/useDetail'
 import type { RowSaid } from '../_searches/useActs'
 import { cash, plural } from '../_searches/words'
-import { changeStateOf } from '../bid/_shared/delivery'
 import { currencyOf, currencySymbol } from '../bid/_shared/format'
-import { centsOf, highest, linesFor, matchWord, perDay, usual } from './bidLines'
+import { centsOf, heardOf, highest, linesFor, matchWord, perDay, sendingOf, usual } from './bidLines'
 import type { Row } from './rank'
 import { keepBid, readChanges, readLook, readTerm, takeBack, type Asked, type BidsSent } from './rankApi'
-import type { BidLook, ChangesAnswer, RankLine } from './rankTypes'
+import type { BidLook, RankLine } from './rankTypes'
 import type { RankTasks } from './useRankTasks'
 
 const CAMPAIGN = (id: string) => `/marketing/ads/campaigns/${encodeURIComponent(id)}`
@@ -95,34 +94,39 @@ export function BidWindow({ r, asked, t, held, limitsHref, onClose }: { r: Row; 
   )
 }
 
-const AT_AMAZON = { has: (s: string) => changeStateOf({ delivery: s }) === 'live' }, BAD = { has: (s: string) => ['failed', 'cancelled', 'replaced'].includes(changeStateOf({ delivery: s }) ?? '') }
+/** Nothing more comes for a line that stands there. */
+const ENDED: ReadonlySet<string> = new Set(['live', 'failed', 'cancelled', 'replaced', 'undone'])
 /** After the press: each line, and what became of it when its time is over. */
 function Sent({ r, asked, after, t, onClose }: { r: Row; asked: Asked; after: After; t: RankTasks; onClose: () => void }) {
-  const { sent, cents, lines } = after, waitsNow = t.can.some((q) => q.rows.includes(r.id)), stoppedHere = !t.acts[r.id] && !waitsNow, [round, setRound] = useState(0), [back, setBack] = useState<RowSaid | 'busy' | null>(null)
+  const { sent, cents, lines } = after, [round, setRound] = useState(0), [back, setBack] = useState<RowSaid | 'busy' | null>(null)
+  const is = sendingOf({ waits: t.can.some((q) => q.rows.includes(r.id)), marked: !!t.acts[r.id], back }), waitsNow = is === 'waits', stoppedHere = is === 'stopped'
   // When the time to stop is over the server says what Amazon answered: asked again a few times, then the button asks.
   const heard = useDetail(waitsNow || stoppedHere ? null : `${r.id}|${after.at}`, () => readChanges(asked.market, r.q, 1), round), tries = useRef(0)
-  const news = useMemo(() => new Map((heard.a?.items ?? []).filter((c) => c.field === 'bid' && Date.parse(c.at) >= after.at - 60_000).map((c) => [c.entity.id, c])), [heard.a, after.at]) as Map<string, ChangesAnswer['items'][number]>
-  const open = lines.some((l) => sent.lines[l.id]?.ok !== false && !AT_AMAZON.has(news.get(l.id)?.delivery?.state ?? '') && !BAD.has(news.get(l.id)?.delivery?.state ?? ''))
+  const news = useMemo(() => heardOf(heard.a?.items ?? [], cents, after.at), [heard.a, cents, after.at])
+  const open = lines.some((l) => sent.lines[l.id]?.ok !== false && !ENDED.has(news.get(l.id)?.state ?? 'waiting'))
   useEffect(() => { if (!heard.a || !open || tries.current >= 6) return; const w = window.setTimeout(() => { tries.current++; setRound((n) => n + 1) }, 5000); return () => window.clearTimeout(w) }, [heard.a, open])
-  const undoId = sent.undo ?? [...news.values()].find((c) => c.undo.eligible)?.undoActionLogId ?? null, n = lines.filter((l) => sent.lines[l.id]?.ok !== false).length
+  const undoId = sent.undo ?? [...news.values()].find((c) => c.undo)?.undo ?? null, n = lines.filter((l) => sent.lines[l.id]?.ok !== false).length
+  const stands = lines.filter((l) => sent.lines[l.id]?.ok !== false && !['failed', 'cancelled', 'replaced', 'undone'].includes(news.get(l.id)?.state ?? '')).length
   const putBack = async () => { setBack('busy'); const out = await takeBack(undoId!); setBack(out); t.clear(); setRound((x) => x + 1) }
   const say = (l: RankLine) => {
-    const now = sent.lines[l.id], c = news.get(l.id), state = c?.delivery?.state ?? ''
+    const now = sent.lines[l.id], c = news.get(l.id), state = c?.state
     if (now && !now.ok) return <Refused words={now.words} />
     if (stoppedHere) return <Tag tone="neutral">Stopped</Tag>
-    if (BAD.has(state)) return <Refused words={c!.delivery!.lastError ?? 'It did not go'} />
-    return AT_AMAZON.has(state) ? <Tag tone="positive">Set, Amazon said yes</Tag> : <Tag tone="info">On its way</Tag>
+    if (state === 'undone') return <Tag tone="neutral">Taken back</Tag>
+    if (state === 'replaced') return <span className="ads-sub">A newer change took its place</span>
+    if (state === 'failed' || state === 'cancelled') return <Refused words={c!.why ?? 'It did not go'} />
+    return state === 'live' ? <Tag tone="positive">Set, Amazon said yes</Tag> : <Tag tone="info">On its way</Tag>
   }
-  const title = back && back !== 'busy' && back.ok ? 'Taken back' : stoppedHere ? 'Stopped' : waitsNow ? `${plural(n, 'bid')} on ${n === 1 ? 'its' : 'their'} way` : open ? `${plural(n, 'bid')} sent` : `${plural(n, 'bid')} set`
+  const title = is === 'back' ? 'Taken back' : stoppedHere ? 'Stopped' : waitsNow ? `${plural(n, 'bid')} on ${n === 1 ? 'its' : 'their'} way` : open ? `${plural(n, 'bid')} sent` : stands ? `${plural(stands, 'bid')} set` : 'No bid was set'
   const stops = t.can.filter((q) => q.rows.includes(r.id))
   return (
     <Modal key="sent" open size="xl" initialFocus="dialog" onClose={onClose} title={title} subtitle={stoppedHere ? 'Nothing was sent.' : waitsNow && stops[0] ? <Countdown to={stops[0].stopAt} label={(x) => `Goes to Amazon in ${x}. Until then you can stop it without a trace.`} doneLabel="Sent" /> : back && back !== 'busy' ? back.words : 'You can take them back together for 24 hours.'}
-      footer={<>{waitsNow ? <Button heldReason={t.stopping ? 'One moment…' : null} onClick={() => void t.stop(stops)}><Swap icon={<Undo2 size={14} aria-hidden />} now={t.stopping ? 'Stopping…' : 'Stop it'} all={['Stopping…']} /></Button> : !stoppedHere && !(back && back !== 'busy' && back.ok) ? <Button heldReason={back === 'busy' ? 'One moment…' : undoId ? null : 'It has no way back: look under “History” of the word'} onClick={() => void putBack()}><Swap icon={<Undo2 size={14} aria-hidden />} now={back === 'busy' ? 'Taking back…' : n === 1 ? 'Take it back' : `Take back all ${n}`} all={['Taking back…']} /></Button> : null}<span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
+      footer={<>{waitsNow ? <Button heldReason={t.stopping ? 'One moment…' : null} onClick={() => void t.stop(stops)}><Swap icon={<Undo2 size={14} aria-hidden />} now={t.stopping ? 'Stopping…' : 'Stop it'} all={['Stopping…']} /></Button> : !stoppedHere && is !== 'back' ? <Button heldReason={back === 'busy' ? 'One moment…' : undoId ? null : 'It has no way back: look under “History” of the word'} onClick={() => void putBack()}><Swap icon={<Undo2 size={14} aria-hidden />} now={back === 'busy' ? 'Taking back…' : n === 1 ? 'Take it back' : `Take back all ${n}`} all={['Taking back…']} /></Button> : null}<span className="ads-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>}>
       <div className="ads-col ads-gap">
         {back && back !== 'busy' && !back.ok && <Banner tone="warning" title="Not taken back">{back.words}</Banner>}
-        {!stoppedHere && !back && <Banner tone="success" title={`${plural(n, 'bid')} ${waitsNow ? 'will be' : n === 1 ? 'is' : 'are'} ${cash(r, cents)}`}>The next Amazon report shows if more buyers see you.</Banner>}
+        {!stoppedHere && !back && stands > 0 && <Banner tone={stands < n ? 'warning' : 'success'} title={`${stands < n ? `${stands} of ${plural(n, 'bid')}` : plural(n, 'bid')} ${waitsNow || open ? 'will be' : stands === 1 ? 'is' : 'are'} ${cash(r, cents)}`}>The next Amazon report shows if more buyers see you.</Banner>}
         {heard.error && <NotRead what="The answer of Amazon" onRetry={heard.again}>The bids are sent all the same. {heard.error}</NotRead>}
-        <SummaryTable label="Bids" density="roomy" stackOnPhone columns={['Campaign', 'Match', 'Before', 'New', 'Result']} widths={[undefined, '78px', '108px', '108px', '32%']} align={[undefined, undefined, 'right', 'right', 'left']} rows={lines.map((l) => ({ id: l.id, cells: [<span key="c" className="ads-two-line ads-h-long"><b>{l.campaign}</b><em>{l.adGroup}</em></span>, <Tag key="m">{matchWord(l.match)}</Tag>, cash(r, l.bidCents), stoppedHere ? <span key="n" className="ads-muted">–</span> : <b key="n">{cash(r, cents)}</b>, <span key="r">{say(l)}</span>] }))} />
+        <SummaryTable label="Bids" density="roomy" stackOnPhone columns={['Campaign', 'Match', 'Before', 'New', 'Result']} widths={[undefined, '78px', '108px', '108px', '32%']} align={[undefined, undefined, 'right', 'right', 'left']} rows={lines.map((l) => ({ id: l.id, cells: [<span key="c" className="ads-two-line ads-h-long"><b>{l.campaign}</b><em>{l.adGroup}</em></span>, <Tag key="m">{matchWord(l.match)}</Tag>, cash(r, l.bidCents), stoppedHere || news.get(l.id)?.state === 'undone' ? <span key="n" className="ads-muted">–</span> : <b key="n">{cash(r, cents)}</b>, <span key="r">{say(l)}</span>] }))} />
       </div>
     </Modal>
   )

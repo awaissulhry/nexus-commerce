@@ -47,5 +47,5 @@
 .ads-n-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .ads-n-add > * { flex: 1 1 168px; min-width: 0; }
 .ads-n-add > :first-child { flex: 2 1 240px; }
-.ads-n-add > button { flex: 0 0 auto; }
-@media (max-width: 760px) { .ads-n-add > *, .ads-n-add > :first-child, .ads-n-add > button { flex: 1 1 100%; } }
+.ads-n-add > .ads-n-go { display: grid; flex: 0 0 auto; }
+@media (max-width: 760px) { .ads-n-add > *, .ads-n-add > :first-child, .ads-n-add > .ads-n-go { flex: 1 1 100%; } }

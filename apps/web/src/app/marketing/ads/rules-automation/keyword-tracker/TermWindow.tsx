@@ -61,7 +61,7 @@ function AskLine({ r, t, held }: { r: Row; t: RankTasks; held: string | null }) 
 function Says({ r }: { r: Row }) {
   if (r.share === null) { const n = noShare(r); return <Banner tone="info" title="Amazon has no share number for this search this week">{n.why}.{r.seen ? ` The last one was ${pct(r.seen.share)}, on ${lastDay(r.seen.week)}.` : ''}</Banner> }
   const grew = change(r.searches, r.before), was = r.r?.priorShare ?? null, people = grew === null ? null : grew >= 0, since = r.gapWeeks ? ` in ${r.gapWeeks} weeks` : ''
-  if (signOf(r)?.word === 'No bid yet') return <Banner tone="info" title={`${int(r.searches)} searches in the week, and you do not bid on it`}>You are seen a little anyway ({pct(r.share)}), without ads. A bid can show you to more of them.</Banner>
+  if (signOf(r)?.word === 'No bid yet') return <Banner tone="info" title={`${int(r.searches)} searches in the week, and you do not bid on it`}>Buyers see you anyway ({pct(r.share)} of all views), without ads. A bid can show you to more of them.</Banner>
   if (r.move !== null && was !== null && r.move <= -0.2) return <Banner tone="warning" title={`You are seen less: ${pct(was)} → ${pct(r.share)} of all views${since}`}>{people === false ? 'Fewer people search it too. If it is the season, this is normal.' : 'More people search it, but others got the views.'}</Banner>
   if (r.move !== null && was !== null && r.move >= 0.2) return <Banner tone="success" title={`You are seen more: ${pct(was)} → ${pct(r.share)} of all views${since}`}>{people === false ? 'But fewer people search it now. You hold your place in a smaller market.' : `And more people search it${grew ? ` (${changeWords(grew)})` : ''}.`}</Banner>
   return <Banner tone="info" title={r.move === null ? `${pct(r.share)} of all views are yours` : `About the same as before: ${pct(r.share)} of all views`}>{int(r.searches)} searches in the week.</Banner>
@@ -73,6 +73,7 @@ function Overview({ r, a }: { r: Row; a: TermAnswer }) {
   const [bars, setBars] = useState('volume'), grew = changeWords(change(r.searches, r.before)), last = a.weeks.at(-1), hidden = a.weeks.some((w) => w.spendCents === undefined), cost = bars === 'cost' && !hidden
   const seen = a.weeks.filter((w) => w.share !== null).length, gaps = a.weeks.length - seen, topShare = nice(Math.max(1, ...a.weeks.map((w) => (w.share ?? 0) * 115))), topBar = nice(Math.max(1, ...a.weeks.map((w) => (cost ? (w.spendCents ?? 0) / 100 : w.volume ?? 0) * 1.3))), n = r.bids?.campaigns ?? 0
   const data = a.weeks.map((w) => ({ week: lastDay(w.week), ...(w.share !== null ? { share: w.share * 100 } : {}), ...(cost ? { bar: (w.spendCents ?? 0) / 100 } : w.volume !== null ? { bar: w.volume } : {}) }))
+  const drawn = data.some((x) => 'share' in x || 'bar' in x)
   return (
     <div className="ads-col ads-gap">
       <Says r={r} />
@@ -83,10 +84,10 @@ function Overview({ r, a }: { r: Row; a: TermAnswer }) {
         { label: 'Spent that week', value: cash(r, r.spentCents), hint: n ? `in ${plural(n, 'campaign')}` : 'no bid' },
       ]} />
       <Card header="12 weeks" headingLevel={3} description={`The line is our share. The bars are ${cost ? 'what our ads cost that week' : 'all searches in the market'}.`} headerAction={<SegmentedControl size="sm" ariaLabel="The bars" value={cost ? 'cost' : 'volume'} onChange={setBars} options={[{ value: 'volume', label: 'Searches' }, { value: 'cost', label: 'What we spent', ...(hidden ? { disabled: true } : {}) }]} />}>
-        {data.some((x) => 'share' in x || 'bar' in x) ? <PerformanceGraph height={216} xKey="week" data={data as Array<Record<string, number | string>>}
+        {drawn ? <PerformanceGraph height={216} xKey="week" data={data as Array<Record<string, number | string>>}
           left={{ key: 'share', label: 'Our share of views', color: 'var(--nds-viz-cat-1)', axis: 'left', axisLabel: 'Our share, %', format: (v) => `${v.toFixed(1)}%`, domain: [0, topShare], ticks: quarters(topShare) }}
-          right={{ key: 'bar', label: cost ? 'What we spent' : 'Searches a week', axisLabel: cost ? 'Spent that week' : 'Searches a week', color: 'var(--nds-viz-seq-2)', axis: 'right', shape: 'bar', format: (v) => (cost ? cash(r, Math.round(v * 100)) : int(v)), domain: [0, topBar], ticks: quarters(topBar) }} /> : <p className="ads-sub">No number in these 12 weeks.</p>}
-        <p className="ads-sub ads-r-under">{!seen ? 'No share number in these 12 weeks.' : seen < 3 ? `Only ${plural(seen, 'number')}: too few to draw a line.` : gaps ? `The line has ${plural(gaps, 'gap')}: Amazon sent too little or nothing for ${gaps === 1 ? 'that week' : 'those weeks'}. A gap is not a zero.` : 'Every week has a number.'}{cost && last ? ` Our ads ran on after ${lastDay(last.week)}. The share of these days comes about ${nextAbout(last.week)}.` : ''}</p>
+          right={{ key: 'bar', label: cost ? 'What we spent' : 'Searches a week', axisLabel: cost ? 'Spent that week' : 'Searches a week', color: 'var(--nds-viz-seq-2)', axis: 'right', shape: 'bar', format: (v) => (cost ? cash(r, Math.round(v * 100)) : int(v)), domain: [0, topBar], ticks: quarters(topBar) }} /> : <p className="ads-sub">Amazon sent no number for this search in these 12 weeks. That is not a zero.</p>}
+        {drawn && <p className="ads-sub ads-r-under">{!seen ? 'No share number in these 12 weeks.' : seen < 3 ? `Only ${plural(seen, 'number')}: too few to draw a line.` : gaps ? `The line has ${plural(gaps, 'gap')}: Amazon sent too little or nothing for ${gaps === 1 ? 'that week' : 'those weeks'}. A gap is not a zero.` : 'Every week has a number.'}{cost && last ? ` Our ads ran on after ${lastDay(last.week)}. The share of these days comes about ${nextAbout(last.week)}.` : ''}</p>}
       </Card>
     </div>
   )

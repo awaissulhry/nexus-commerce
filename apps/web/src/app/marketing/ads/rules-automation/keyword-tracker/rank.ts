@@ -109,7 +109,7 @@ export const STRONG = 0.1
 export function signOf(r: Row): Sign | null {
   if (r.ask) return { word: 'Waits for you', tone: 'warning', says: `${plural(r.ask.bids, 'bid')} ${r.ask.bids === 1 ? 'waits' : 'wait'} for your yes or no` }
   if (r.share == null) return { word: 'No number', tone: 'neutral', says: 'Amazon sent no share of ours for this search this week. That is not a zero' }
-  if (fits(r, 'nobid')) return { word: 'No bid yet', tone: 'info', says: 'Buyers see us there, but we never bid on it' }
+  if (fits(r, 'nobid')) return { word: 'No bid yet', tone: 'info', says: 'Buyers see us there, but we do not bid on it' }
   if (fits(r, 'wrong')) return { word: 'Other product seen', tone: 'warning', says: 'The product that buyers see most is not one of those in our ads for this search', next: 'Look under “Your products”, and put the best one in the ad group that bids here.' }
   if (fits(r, 'outbid')) return { word: 'Others pay more', tone: 'warning', says: 'A click costs us more than usual, and our ads are seen less than usual', next: 'Raise the bid, or leave this search to others.' }
   if (fits(r, 'noclick')) return { word: 'Not clicked', tone: 'warning', says: 'Buyers see our ad, but click somebody else', next: 'Look at the main picture, the price and the stars of your product.' }
@@ -139,7 +139,8 @@ export interface Totals {
   /** In points, over the searches that have a number in both weeks. */
   move: number | null
   views: number; middle: number | null
-  searches: number; searchesMove: number | null
+  /** Null when Amazon sent no number of searches for any of them: that is not a zero. */
+  searches: number | null; searchesMove: number | null
   shareTrend: Array<number | null>; searchTrend: Array<number | null>
 }
 /** Of all views in these searches, how many were ours; week by week over the searches that have a number that week. */
@@ -151,7 +152,7 @@ export function totalsOf(rows: readonly Row[], weeks: readonly WeekFact[], prior
   const known = rows.filter((r) => r.share != null), sorted = known.map((r) => r.share!).sort((a, b) => a - b)
   return {
     share: at(last, known), move: now == null || was == null ? null : points((now - was) * 100), views: known.reduce((n, r) => n + (r.views ?? 0), 0), middle: sorted.length ? sorted[(sorted.length - 1) >> 1]! : null,
-    searches: rows.reduce((n, r) => n + (r.searches ?? 0), 0), searchesMove: pair.length ? change(sum(last, pair), sum(before, pair)) : null,
+    searches: rows.some((r) => r.searches != null) ? rows.reduce((n, r) => n + (r.searches ?? 0), 0) : null, searchesMove: pair.length ? change(sum(last, pair), sum(before, pair)) : null,
     shareTrend: weeks.map((w, i) => (w.state === 'full' || i === last ? at(i, rows) : null)), searchTrend: weeks.map((w, i) => (w.state === 'full' || i === last ? sum(i, rows) || null : null)),
   }
 }

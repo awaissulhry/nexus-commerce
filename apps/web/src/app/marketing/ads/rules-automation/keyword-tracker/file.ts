@@ -4,6 +4,7 @@
  * which of three things it is. Pure; `saveFile.ts` writes it.
  */
 import { marketName } from '../../_where/whereModel'
+import { plural } from '../_searches/words'
 import { dayWords } from '../bid/_shared/format'
 import { lastDay, pct, signOf, weekAge, weekWords, type Row } from './rank'
 import type { ShareAnswer } from './rankTypes'
@@ -18,7 +19,7 @@ export function firstLines(f: FileOf): string[] {
   return [
     `Rank & share, ${f.market ? 'all searches of the Amazon report' : f.list ? `the list “${f.list}”` : 'the words of all lists'}`,
     `Market: ${marketName(s.market)}. Our products in the report: ${s.resolved.asinsWithSqpRows} of ${s.resolved.asins}`,
-    week ? `Week: ${weekWords(week)}, ${whole(f) ? 'complete' : `NOT COMPLETE: ${p.rows} lines, a full week needs ${p.threshold}. Every share is too low`}, ${weekAge(week)} days old` : 'Week: none',
+    week ? `Week: ${weekWords(week)}, ${whole(f) ? 'complete' : `NOT COMPLETE: ${p.rows} lines, a full week needs ${p.threshold}. Every share is too low`}, ${plural(weekAge(week), 'day')} old` : 'Week: none',
     p.prior.asOf ? `Compared with: ${weekWords(p.prior.asOf)}. A change is in points: from 4% to 5% is +1.0` : 'Compared with: no week that fits',
     `Our ads: the last ${f.adDays} days${freshness.ads.latest ? `, until ${dayWords(freshness.ads.latest)}` : ''}. Not the same days as the share`,
     `My brand words: ${f.brand ? 'in the file' : 'left out'}. What you see: ${f.show}${f.words ? `, with “${f.words}”` : ''}`,

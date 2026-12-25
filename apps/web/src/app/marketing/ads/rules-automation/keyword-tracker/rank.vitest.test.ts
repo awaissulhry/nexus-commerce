@@ -76,5 +76,6 @@ describe('the tiles', () => {
     expect(t.shareTrend.map((v) => (v === null ? null : Math.round(v * 1000) / 1000))).toEqual([0.02, null, 0.03, 0.062])
     expect(t.searchTrend).toEqual([900, null, 1000, 1300])
   })
+  it('no search at all is no number, never a zero', () => { expect(totalsOf([], weeks({}).weeks, null)).toMatchObject({ searches: null, share: null }) })
   it('nothing to compare is no change', () => { expect(totalsOf(rows(), weeks({}).weeks, null)).toMatchObject({ move: null, searchesMove: null }) })
 })
