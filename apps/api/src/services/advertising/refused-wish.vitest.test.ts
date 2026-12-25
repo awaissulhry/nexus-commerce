@@ -1,7 +1,7 @@
 /**
  * A person sets a bid while a stop at 2 cents holds the row, or while its way back still waits, and that bid is refused. Then it
  * is never sent, not later either as the way back of the stop, and the row does not stay at 2 cents: the bid from before the stop
- * comes back. When Amazon is only busy, the wish waits and is sent.  The real routes, the
+ * comes back. When Amazon is only busy, the wish waits and is sent. The same for the places of a campaign. The real routes, the
  * hourly plan, the queue rows and the worker on PGlite; Amazon is a map (test-support/low-bid-world.ts). Every name is made up.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
@@ -23,9 +23,10 @@ const { runRankDefendOnce } = await import('../../jobs/ad-rank-defend.job.js')
 const { notifyAutomation } = await import('./ads-automation-notify.service.js')
 const { listChanges } = await import('./ads-changes.service.js')
 const { finishGiveBacks } = await import('./ads-low-bid-watch.service.js')
+const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
 
 type Json = Record<string, any>
-const WINDOW = { stopWindow: 'person' } as const, TOP = 'PLACEMENT_TOP'
+const WINDOW = { stopWindow: 'person' } as const, TOP = 'PLACEMENT_TOP', REST = 'PLACEMENT_REST_OF_SEARCH'
 const start = Date.now()
 let now = 0
 const at = (seconds: number) => { now = seconds; vi.setSystemTime(start + seconds * 1000) }
@@ -157,5 +158,38 @@ describe('the stop is still on, and the wish is kept for after it', () => {
     const refused = () => vi.mocked(notifyAutomation).mock.calls.filter(([n]) => n.type === 'ads_low_bids_refused').length
     await looks('hold', 2); expect(refused()).toBe(0); expect(await memories(r)).toEqual([2, 35, null]); expect(await nexus()).toMatchObject({ stop: 'lifting' })
     later(7 * 3_600); await looks('hold', 2); expect(refused()).toBe(1)
+  })
+})
+
+describe('places, while a stop holds them at 0 % or their way back waits', () => {
+  const live = () => Object.fromEntries(((world.lanes.get('X-c') ?? []) as Array<{ placement: string; percentage: number }>).map((l) => [l.placement, l.percentage]))
+  const campaign = () => inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c' } })) as Promise<Json>
+  const set = async (top: number, rest: number, saved: object | null) => { const p = [{ placement: TOP, percentage: top }, { placement: REST, percentage: rest }]; world.lanes.set('X-c', p); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { dynamicBidding: { placementBidding: p }, ...(saved ? { suppressedFromPlacements: saved } : {}) } as never })) }
+  const held = () => set(0, 0, [{ placement: TOP, percentage: 50 }, { placement: REST, percentage: 30 }])
+  const back = () => inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))
+  const top80 = (more: object = WINDOW) => send('PATCH', '/campaigns/c/placements', { partial: true, adjustments: [{ placement: TOP, percentage: 80 }], ...more })
+  const NO = { Amazon: () => { world.fail = 'HTTP 400 INVALID_ARGUMENT placement' }, 'a closed campaign': () => { world.gate = () => denied('campaign_allowlist') } }
+  const open = () => { world.fail = null; world.gate = () => OPEN }
+
+  it.each([['Amazon', WINDOW], ['Amazon', {}], ['a closed campaign', WINDOW], ['a closed campaign', {}]] as const)('%s refuses the wish itself (%o): the places from before the stop come back', async (who, more) => {
+    await held(); if (more !== WINDOW) NO[who](); await top80(more); NO[who](); later(25); await drain(); open()
+    expect((await campaign()).dynamicBidding.placementBidding.find((l: Json) => l.placement === TOP).percentage).toBe(0)
+    later(900); await back(); expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 }); expect((await campaign()).suppressedFromPlacements).toBeNull()
+    expect(world.sentLanes.some((s) => s.lanes.some((l) => l.percentage === 80))).toBe(false)
+  })
+  it.each(['Amazon', 'a closed campaign'] as const)('%s refuses the way back to a wish: the place from before the stop comes back, asked again without anybody', async (who) => {
+    await held(); await top80({}); expect(live()).toMatchObject({ [TOP]: 80 }); await set(0, 0, null)
+    later(900); NO[who](); await back(); open(); expect(told()).toHaveLength(1)
+    for (let k = 0; k < 3; k++) { later(900); await inside(() => finishGiveBacks()) }
+    expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 }); expect((await campaign()).suppressedFromPlacements).toBeNull()
+  })
+  it('the 80 % came while the way back waited for it, and the way back is refused: the 50 % comes back', async () => {
+    await held(); await top80(); later(3); await back(); later(22); await drain(); expect(live()).toMatchObject({ [TOP]: 80, [REST]: 0 })
+    later(900); NO.Amazon(); await back(); open(); for (let k = 0; k < 3; k++) { later(900); await inside(() => finishGiveBacks()) }
+    expect(live()).toMatchObject({ [TOP]: 50, [REST]: 30 })
+  })
+  it('Amazon is only busy: the 80 % stays the wish, and is what comes back', async () => {
+    await held(); await top80({}); await set(0, 0, null); later(900); world.gate = (ask) => (ask.manual ? OPEN : denied('automation_halted')); await back(); world.gate = () => OPEN
+    later(900); await back(); expect(live()).toMatchObject({ [TOP]: 80, [REST]: 30 }); expect(told()).toEqual([])
   })
 })
