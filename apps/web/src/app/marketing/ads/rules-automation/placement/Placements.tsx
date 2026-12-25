@@ -6,7 +6,7 @@
  * holds is no box, and says who holds it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Clock, LockKeyhole } from 'lucide-react'
+import { Clock, Inbox, LockKeyhole } from 'lucide-react'
 import { Banner, EmptyState, Listbox, MetricStrip, type MenuItemDef, type Metric } from '@/design-system/components'
 import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
 import type { ColDef } from '@/design-system/grid'
@@ -78,10 +78,10 @@ function Amazon({ held }: { held: string | null }) {
   useEffect(() => { if (openRule && view !== 'rules') put({ view: 'rules' }) }, [openRule, view, put])
 
   /** After a window that sent something: when a part was refused, one line above the list says which and why. */
-  const after = (r: Results | null) => {
+  const after = (r: Results | null, retry = false) => {
     setWin(null)
     const all = Object.entries(r ?? {}), bad = all.filter(([, x]) => !x.ok), name = (key: string) => { const i = key.lastIndexOf(':'), c = byId.get(key.slice(0, i)); return c ? `“${c.name}”, ${placeName(key.slice(i + 1) as PlaceKey).toLowerCase()}` : 'One place' }
-    if (bad.length) setSaid({ tone: 'warning', title: `${all.length - bad.length} of ${many(all.length, 'place')} ${all.length - bad.length === 1 ? 'is' : 'are'} changed, ${bad.length} ${bad.length === 1 ? 'is' : 'are'} refused`, words: `${bad.slice(0, 3).map(([k, x]) => `${name(k)}: ${x.words}`).join(' ')}${bad.length > 3 ? ` And ${bad.length - 3} more.` : ''} ${bad.length === 1 ? 'It has' : 'They have'} the old % still.` })
+    if (bad.length) setSaid({ tone: 'warning', title: `${all.length - bad.length} of ${many(all.length, 'place')} ${all.length - bad.length === 1 ? 'is' : 'are'} changed, ${bad.length} ${bad.length === 1 ? 'is' : 'are'} refused`, words: `${bad.slice(0, 3).map(([k, x]) => `${name(k)}: ${x.words}`).join(' ')}${bad.length > 3 ? ` And ${bad.length - 3} more.` : ''} ${bad.length === 1 ? 'It has' : 'They have'} the old % still.`, ...(retry ? { action: { label: 'Try again', run: () => setWin({ kind: 'review' }) } } : {}) })
   }
 
   // ── the filters ──
@@ -109,8 +109,10 @@ function Amazon({ held }: { held: string | null }) {
   ]
 
   // ── the tiles, the facts, the split ──
+  /** What waits in the chosen markets: a rule for all markets asks in each of them. */
+  const waiting = useMemo(() => rules.waiting?.filter((a) => (mineRules ?? []).some((l) => l.id === a.rule && !l.rule.archived) && (!markets || inside.camp(byId.get(a.campaign) ?? { marketplace: null }))) ?? null, [rules.waiting, mineRules, markets, inside, byId])
   const split = useMemo(() => splitOf(live), [live]), dead = useMemo(() => deadOf(live), [live]), weak = useMemo(() => weakOf(live), [live]), noMoney = !!b && b.campaigns.every((c) => Object.values(c.places).every((p) => p?.spendCents === undefined)), mine = new Set(camps.map((c) => c.id)), changes = (b?.changes ?? []).filter((x) => mine.has(x.campaignId)), week = changes.filter((x) => x.kind !== 'you').reduce((a, x) => a + x.week, 0), yours = changes.filter((x) => x.kind === 'you'), byDay = [...new Set((b?.changes ?? []).map((x) => x.day))].sort().slice(-7)
-  const planned = live.filter((c) => ownerOf(c) === 'Hourly plan'), pagesToo = planned.filter((c) => c.plan?.range.page).length, only = live.filter((c) => c.noWrite?.kind === 'read').length, closed = live.filter((c) => c.noWrite?.kind === 'closed').length, locks = live.filter((c) => c.lock?.places).length, waits = mineRules?.reduce((a, l) => a + (l.rule.archived ? 0 : l.rule.waiting), 0)
+  const planned = live.filter((c) => ownerOf(c) === 'Hourly plan'), pagesToo = planned.filter((c) => c.plan?.range.page).length, only = live.filter((c) => c.noWrite?.kind === 'read').length, closed = live.filter((c) => c.noWrite?.kind === 'closed').length, locks = live.filter((c) => c.lock?.places).length, waits = markets ? waiting?.length : mineRules?.reduce((a, l) => a + (l.rule.archived ? 0 : l.rule.waiting), 0)
   const tiles: Metric[] = !b ? ['Waiting for you', 'An hourly plan decides', 'Clicks, no sale', 'Places changed, 7 days'].map((label) => ({ label, value: board.error ? '–' : '…', hint: board.error ? 'Not read' : 'Reading' })) : [
     { label: 'Waiting for you', value: waits ?? (rules.error ? '–' : '…'), accent: 'var(--nds-warning)', hint: waits == null ? 'Reading' : waits ? 'Look and say yes or no' : 'No rule asks now', onClick: waits ? () => put({ asks: 'all' }) : undefined },
     { label: 'An hourly plan decides', value: `${planned.length} of ${live.length}`, accent: 'var(--nds-primary)', hint: planned.length ? `Always top and rest${pagesToo ? `, in ${pagesToo} product pages too` : ''}` : 'No plan sets a place', onClick: () => put({ view: null, 'f.who': 'Hourly plan' }) },
@@ -122,7 +124,6 @@ function Amazon({ held }: { held: string | null }) {
 
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={{ only: ['amazon'] }} actions={<Listbox size="sm" width={132} ariaLabel="Days" value={String(days)} onChange={(v) => put({ days: v === '30' ? null : v })} options={DAYS.map((x) => ({ value: String(x), label: `Last ${x} days` }))} />}>
-      {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.action ? <Button size="sm" onClick={() => { const a = said.action!; setSaid(null); a.run() }}>{said.action.label}</Button> : undefined}>{said.words}</Banner>}
       {b?.test && <Banner tone="info" title="Amazon is in test mode">Changes are saved and counted here, and nothing goes to Amazon.</Banner>}
       {board.error && b && <Banner tone="warning" title={`These numbers are from ${whenSaid(new Date(board.at ?? Date.now()))}`} action={<Button size="sm" onClick={again}>Try again</Button>}>Newer ones could not be read. Your rules and plans go on as before.</Banner>}
       <MetricStrip metrics={tiles} linkAs={AdsLink} />
@@ -135,9 +136,11 @@ function Amazon({ held }: { held: string | null }) {
       {readOnly ? <Banner tone="info" title={`Nexus may only read ${whereWords}`} action={<Button size="sm" onClick={allMarkets}>Show all markets</Button>}>You see all numbers. A change is made at Amazon. <AdsLink className="ads-link" href="/settings/advertising">Let Nexus write</AdsLink></Banner>
         : markets && elsewhere > 0 && <Banner tone="info" title={`${elsewhere} ${view === 'rules' ? (elsewhere === 1 ? 'rule' : 'rules') : elsewhere === 1 ? 'campaign' : 'campaigns'} in other markets ${elsewhere === 1 ? 'is' : 'are'} hidden`} action={<Button size="sm" onClick={allMarkets}>Show all markets</Button>}>The list, the facts and the bars are only from {whereWords}.</Banner>}
 
+      {/* Right above the list, where the person who pressed is. */}
+      {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.action ? <Button size="sm" onClick={() => { const a = said.action!; setSaid(null); a.run() }}>{said.action.label}</Button> : undefined}>{said.words}</Banner>}
       {failed ? <NotRead what={view === 'rules' ? 'Your placement rules' : 'The places'} onRetry={again}>Your ads go on as before. Nexus tries again every minute.</NotRead>
-        : view === 'rules' && rules.lines?.length === 0 ? <div className="ads-card">{switcher}<EmptyState title="No placement rule yet" description="A rule pays more for the places that sell, and less for the places that do not. It asks you first." action={make} /></div>
-        : view === 'campaigns' && b && !camps.length ? <div className="ads-card">{switcher}<EmptyState title={markets ? `No campaign with places in ${whereWords}` : 'No campaign with places yet'} description="Here stand your Sponsored Products campaigns." action={markets ? <Button onClick={allMarkets}>Show all markets</Button> : <Button asChild><AdsLink href="/marketing/ads/campaign-builder">Make a campaign</AdsLink></Button>} /></div>
+        : view === 'rules' && rules.lines?.length === 0 ? <div className="ads-card">{switcher}<EmptyState icon={<Inbox size={22} />} title="No placement rule yet" description="A rule pays more for the places that sell, and less for the places that do not. It asks you first." action={make} /></div>
+        : view === 'campaigns' && b && !camps.length ? <div className="ads-card">{switcher}<EmptyState icon={<Inbox size={22} />} title={markets ? `No campaign with places in ${whereWords}` : 'No campaign with places yet'} description="Here stand your Sponsored Products campaigns." action={markets ? <Button onClick={allMarkets}>Show all markets</Button> : <Button asChild><AdsLink href="/marketing/ads/campaign-builder">Make a campaign</AdsLink></Button>} /></div>
         : view === 'campaigns' ? <ListCard<PlaceCamp> key="campaigns" noun="campaigns" remember="placements" views={VIEWS} view={view} onView={onView} rows={b ? shown : null} total={camps.length} cols={cols} kind="two-line" searchIn={(c) => `${c.name} ${folderOf(c.portfolioId)} ${c.plan?.name ?? ''}`} onOpen={(c) => open(c.id)} hrefOf={(c) => `${PATH}?row=${c.id}`} rowMenu={menu} rowMenuName={(c) => `More for ${c.name}`} onClear={clear}
             nothing={<EmptyState title="Nothing fits these filters" description="Take one away, or clear them all." action={<Button size="sm" onClick={clear}>Clear the filters</Button>} />}
             filters={[multi('who', 'Who sets it', OWNERS.map((o) => ({ value: o, label: o, count: camps.filter((c) => ownerOf(c) === o).length })).filter((o) => o.count || who.includes(o.value))), multi('bad', 'Loses money at', PLACES.map((p) => ({ value: p.key, label: p.name }))), multi('product', 'Product', products)]}
@@ -148,14 +151,15 @@ function Amazon({ held }: { held: string | null }) {
               filters={[multi('mode', 'Mode', MODES.map((m) => ({ value: m, label: MODE_WORD[m] }))), multi('portfolio', 'Portfolio', portfolios), multi('product', 'Product', products)]} more={[multi('campaign', 'Campaign', names), { key: 'waits', label: 'Waits for me', kind: 'toggle', value: on('waits'), onChange: flip('waits') }, { key: 'archived', label: `Show archived (${archive})`, kind: 'toggle', value: archived, onChange: flip('archived') }]} />
             {planned.length > 0 && <p className="ads-help"><Clock size={14} aria-hidden /><span>In {many(planned.length, 'campaign')} an hourly plan sets top of search <b>and</b> rest of search, every 15 minutes.{pagesToo > 0 && ` In ${pagesToo} of them product pages too, because the plan has a level with several places.`} There a rule leaves these places alone, and Auto stays closed for a rule that wants them.</span></p>}</>}
 
+      {!b && board.error && !failed && <NotRead what="The campaigns and their places" onRetry={again}>So the tiles are empty. Everything goes on as before. Nexus tries again every minute.</NotRead>}
       {edits.length > 0 && <EditModeBar message={<><b>{many(edits.length, 'place')}</b> changed, not sent{wrong && <span className="ads-m-bad"> {wrong}</span>}</>} count={edits.length} applyLabel="Look and save…" onApply={() => { if (!wrong) setWin({ kind: 'review' }) }} onDiscard={() => setDraft({})} />}
       {!edits.length && moded > 0 && <EditModeBar message={<><b>{many(moded, 'rule')}</b> with a new mode, not saved</>} count={moded} applyLabel="Look and save…" onApply={() => tasks.askModes(modes)} onDiscard={() => setModes({})} />}
 
-      {win?.kind === 'review' && <SendReview edits={edits} onSent={(went) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !went.includes(k)))); again() }} onClose={after} />}
+      {win?.kind === 'review' && <SendReview edits={edits} onSent={(went) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !went.includes(k)))); again() }} onClose={(r) => after(r, true)} />}
       {win?.kind === 'set' && <SetWindow rows={win.ids.flatMap((id) => byId.get(id) ?? [])} onSent={again} onClose={after} />}
       {win?.kind === 'less' && <LessWindow campaigns={live} asked={win.ids} onSent={again} onClose={() => setWin(null)} />}
       {win?.kind === 'lock' && win.ids.length > 0 && <LockWindow rows={win.ids.flatMap((id) => byId.get(id) ?? [])} onDone={again} onClose={() => setWin(null)} />}
-      {q.get('asks') && <AskWindow kind="placement" rules={mineRules ?? []} lines={rules.waiting?.filter((a) => (mineRules ?? []).some((l) => l.id === a.rule)) ?? null} error={rules.asksError} onRetry={again} cut={rules.cut} tab={q.get('asks')!} onTab={(t) => put({ asks: t })} held={held} onAuto={(l) => tasks.askModes({ [l.id]: 'AUTO' })} onChanged={again} onClose={() => put({ asks: null })} />}
+      {q.get('asks') && <AskWindow kind="placement" rules={mineRules ?? []} lines={waiting} error={rules.asksError} onRetry={again} cut={rules.cut} tab={q.get('asks')!} onTab={(t) => put({ asks: t })} held={held} onAuto={(l) => tasks.askModes({ [l.id]: 'AUTO' })} onChanged={again} onClose={() => put({ asks: null })} />}
       {rule && asked && <RuleWindow key={rule.id} kind="placement" line={rule} asks={rules.waiting} asksError={rules.asksError} campaigns={asked} held={held} tasks={tasks} tab={tab} onTab={(t) => put({ tab: t })} nav={{ ids: (shownRules ?? []).some((l) => l.id === rule.id) ? shownRules!.map((l) => l.id) : [rule.id], onGo: (id) => show(id) }} after={again} onClose={() => put({ rule: null, tab: null })} />}
       {camp && b && <PlaceWindow key={camp.id} c={camp} b={b} portfolio={folderOf(camp.portfolioId)} tab={tab} onTab={(t) => put({ tab: t === 'now' ? null : t })} nav={{ ids: rows.some((c) => c.id === camp.id) ? rows.map((c) => c.id) : [camp.id], onGo: (id) => open(id) }} held={held} onLock={() => setWin({ kind: 'lock', ids: [camp.id] })} onSent={again} onClose={() => put({ row: null, tab: null })} />}
       {((row && b && !camp) || (openRule && rules.lines && !rule)) && <Banner tone="warning" title={row ? 'This campaign has no places here' : 'This rule is not there any more'} onDismiss={() => put({ row: null, rule: null, tab: null })}>{row ? 'Only Sponsored Products campaigns that are not archived have places.' : 'Somebody deleted it. The places stay as they are.'}</Banner>}

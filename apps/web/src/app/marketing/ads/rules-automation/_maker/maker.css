@@ -4,6 +4,9 @@
 /* ── ready rules ── */
 .ads-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); gap: var(--nds-space-8); }
 .ads-starters > * { gap: 2px; padding: var(--nds-space-10) var(--nds-space-12); }
+/* A closed one stands in a wrapper that shows the reason: the wrapper is the cell, the card fills it. */
+.ads-starters > :not(button) { display: flex; padding: 0; }
+.ads-starters > :not(button) > .nds-selcard { flex: 1; gap: 2px; padding: var(--nds-space-10) var(--nds-space-12); }
 .ads-starters .nds-selcard-title { font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-starters .nds-selcard-body { font-size: var(--nds-font-size-xs-plus); line-height: 1.35; }
 .ads-starters .nds-selcard-aside { color: var(--nds-text-3); }
