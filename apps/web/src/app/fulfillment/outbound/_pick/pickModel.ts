@@ -372,8 +372,8 @@ export const waitingWords = (answer: Pick<PickListAnswer, 'waiting'> | null | un
   (answer?.waiting ? `${plural(answer.waiting, 'parcel waits', 'parcels wait')} and ${answer.waiting === 1 ? 'is' : 'are'} not in this list` : null)
 
 /** The toolbar count with rows ticked: "Ticked 2 of 8 rows · 1 shipment complete". */
-export function tickedWords(ticked: number, rows: number, complete: number): string {
-  return `Ticked ${ticked} of ${plural(rows, 'row', 'rows')} · ${shipmentWord(complete)} complete`
+export function tickedWords(ticked: number, rows: number, complete: number, elsewhere = 0): string {
+  return `Ticked ${ticked} of ${plural(rows, 'row', 'rows')}${elsewhere > 0 ? `, ${elsewhere} of them on other pages` : ''} · ${shipmentWord(complete)} complete`
 }
 
 // ── Mark picked ──────────────────────────────────────────────────────────────────────────────────────────────────

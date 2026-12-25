@@ -21,7 +21,7 @@ import { Redo2, Search, Undo2 } from 'lucide-react'
 import { Modal, Combobox, Listbox, MultiSelect } from '@/design-system/components'
 import { GridToolbar } from '@/design-system/patterns'
 import { Input, Button, Pill } from '@/design-system/primitives'
-import { GridFooterSpacer, GridFooterStrip, GridPanel, type GridApi } from '@/design-system/grid'
+import { GridFooterSpacer, GridFooterStrip, GridPanel, undoShortcut, type GridApi } from '@/design-system/grid'
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { refusedCells } from '@/lib/refused-cells'
@@ -33,6 +33,7 @@ import {
   casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, undoOf, withCasesEdit, withEdit,
   type CellChange, type MatrixRow, type PendingEdit,
 } from './inventoryEditor.logic'
+import { StockSteps, type Typed } from './stockSteps'
 import styles from './styles.module.css'
 
 /** Which optional columns the operator has hidden; remembered per browser. */
@@ -85,11 +86,46 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(hidden)) } catch { /* the choice just won't survive a reload */ }
   }, [model, hiddenKinds])
 
+  /** What is typed right now, ahead of React's next draw: many cells of one paste change it one after the other. */
+  const typed = useRef<{ pending: Map<string, PendingEdit>; cases: Map<string, number> }>({ pending, cases: pendingCases })
+  typed.current = { pending, cases: pendingCases }
+  const [steps] = useState(() => new StockSteps())
+  const put = useCallback((next: Typed) => {
+    const now = { pending: new Map(next.pending), cases: new Map(next.cases) }
+    typed.current = now
+    setPending(now.pending); setPendingCases(now.cases)
+  }, [])
+  /** One press is one step. The grid hands over all cells of a paste or a fill in one go, so the step ends right after it. */
+  const change = useCallback((next: (now: Typed) => Typed) => {
+    steps.begin(typed.current)
+    put(next(typed.current))
+    setTimeout(() => { steps.end(typed.current); setHistory(steps.size) }, 0)
+  }, [steps, put])
+  const step = useCallback((way: 'undo' | 'redo') => {
+    const to = way === 'undo' ? steps.undo(typed.current) : steps.redo(typed.current)
+    if (!to) return
+    put(to)
+    setHistory(steps.size); setFailed(new Map()); setMessage(null)
+  }, [steps, put])
+  const forgetSteps = useCallback(() => { steps.forget(); setHistory({ undo: 0, redo: 0 }) }, [steps])
+  // ⌘Z anywhere in the window. A field that is being typed in keeps its own.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      const way = undoShortcut(event)
+      if (!way || event.defaultPrevented || (event.target instanceof HTMLElement && event.target.closest('input:not([type="checkbox"]), textarea, [contenteditable="true"]'))) return
+      event.preventDefault()
+      step(way)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, step])
+
   // A fresh product is a fresh session: nothing pending carries over.
   useEffect(() => {
     setPending(new Map()); setPendingCases(new Map()); setFailed(new Map()); setSelected([]); setReason(DEFAULT_REASON); setNotes('')
-    setSearch(''); setConfirmDiscard(false); setMessage(null); setHistory({ undo: 0, redo: 0 }); setSetValue('')
-  }, [row?.id])
+    setSearch(''); setConfirmDiscard(false); setMessage(null); forgetSteps(); setSetValue('')
+  }, [row?.id, forgetSteps])
 
   const editableLocations = useMemo(() => (model?.columns ?? []).filter((c) => c.editable), [model])
 
@@ -120,11 +156,9 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
   }, [editableLocations, setLocation])
 
   /** Every edit path — keystroke, fill, paste, undo, "Set selected" — lands here, On hand or Cases. */
-  const pendingRef = useRef(pending); pendingRef.current = pending
   const onEdit = useCallback((r: MatrixRow, locationId: string, value: unknown, kind: 'onhand' | 'cases' = 'onhand', unitsPerCase?: number) => {
-    if (kind === 'cases') {
-      if (unitsPerCase !== undefined) setPendingCases((prev) => withCasesEdit(prev, r, locationId, unitsPerCase, value, pendingRef.current))
-    } else setPending((prev) => withEdit(prev, r, locationId, value))
+    if (kind === 'onhand') change((now) => ({ ...now, pending: withEdit(now.pending, r, locationId, value) }))
+    else if (unitsPerCase !== undefined) change((now) => ({ ...now, cases: withCasesEdit(now.cases, r, locationId, unitsPerCase, value, now.pending) }))
     // The cell's change is a new one: the last Apply's refusal of it no longer stands (a count that still
     // does not fit the units stays red from the live check).
     setFailed((prev) => {
@@ -133,7 +167,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
       const next = new Map(prev); for (const k of keys) next.delete(k); return next
     })
     setMessage(null)
-  }, [])
+  }, [change])
 
   /** Cells that were given no count (typed, pasted, cleared) keep their number; one line says it, for a whole paste too. */
   const [onRefused] = useState(() => refusedCells((text) => setMessage({ text, tone: 'danger' })))
@@ -142,16 +176,15 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     if (!model || !setLocation) return
     const n = countOf(setValue)
     if (n === null) { setMessage({ text: countProblem(setValue) ?? NOT_A_COUNT, tone: 'danger' }); return }
-    setPending((prev) => {
-      let next: Map<string, PendingEdit> = new Map(prev)
-      for (const id of selected) {
+    change((now) => ({
+      ...now,
+      pending: selected.reduce((next, id) => {
         const r = model.rows.find((x) => x.productId === id)
-        if (r) next = withEdit(next, r, setLocation, n)
-      }
-      return next
-    })
+        return r ? withEdit(next, r, setLocation, n) : next
+      }, now.pending),
+    }))
     setMessage(null)
-  }, [model, selected, setLocation, setValue])
+  }, [model, selected, setLocation, setValue, change])
 
   const pendingCount = pendingCellCount(pending, pendingCases)
   const apply = useCallback(async () => {
@@ -178,7 +211,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     setPending((prev) => keepRefusedEdits(prev, res.results))
     setPendingCases((prev) => keepCasesOf(prev, refusedCells))
     setFailed(refused)
-    setHistory({ undo: 0, redo: 0 })
+    forgetSteps()
     const back = undoOf(changes, res.results, (c, size) => rows.find((r) => r.productId === c.productId)?.cells[c.locationId]?.cases?.find((x) => x.unitsPerCase === size)?.cases ?? 0)
     const undo = back.length ? { undo: back } : {}
     setMessage(
@@ -186,7 +219,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
         ? { text: `${applied} applied · ${refusedCells.size} refused — hover a red cell for why`, tone: 'danger', ...undo }
         : { text: `${applied} ${applied === 1 ? 'change' : 'changes'} applied`, tone: 'success', ...undo },
     )
-  }, [pending, pendingCases, pendingCount, applying, applyBatch, reason, notes, model])
+  }, [pending, pendingCases, pendingCount, applying, applyBatch, reason, notes, model, forgetSteps])
   /** Takes the last Apply back, once. The numbers go to the channels as after any count. */
   const undoApplied = useCallback(async (changes: CellChange[]) => {
     if (applying) return
@@ -272,8 +305,8 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                 }
                 right={
                   <>
-                    <Button size="sm" variant="ghost" disabled={!history.undo} onClick={() => gridApi?.undoCellEditing()} title="Undo (⌘Z)"><Undo2 size={13} /> Undo</Button>
-                    <Button size="sm" variant="ghost" disabled={!history.redo} onClick={() => gridApi?.redoCellEditing()} title="Redo (⌘⇧Z)"><Redo2 size={13} /> Redo</Button>
+                    <Button size="sm" variant="ghost" disabled={!history.undo} onClick={() => step('undo')} title="Undo (⌘Z)"><Undo2 size={13} /> Undo</Button>
+                    <Button size="sm" variant="ghost" disabled={!history.redo} onClick={() => step('redo')} title="Redo (⌘⇧Z)"><Redo2 size={13} /> Redo</Button>
                     {selected.length > 0 && editableLocations.length > 0 && (
                       <span className={styles.ieSetSel}>
                         <span className={styles.ieSetLabel}>Set {selected.length} selected at</span>
@@ -312,7 +345,6 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                 onRefused={onRefused}
                 onSelectionChanged={setSelected}
                 onReady={(api) => setGridApi(api as unknown as GridApi<never>)}
-                onHistoryChanged={setHistory}
                 quickFilterText={search}
                 single={single}
               />
