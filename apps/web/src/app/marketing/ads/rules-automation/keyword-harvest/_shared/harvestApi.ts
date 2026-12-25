@@ -11,11 +11,12 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
+import { newPress, pressIn, sendPress, wasStopped } from '../../../_parts/press'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
-  HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, PreviewAnswer, PreviewBody,
-  RuleArchiveAnswer, RuleHistoryAnswer, RulePreviewAnswer, RulePreviewBody, SkipAnswer, SkipDays,
+  HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, NumbersAnswer, PreviewAnswer, PreviewBody,
+  RuleArchiveAnswer, SkipAnswer, SkipDays,
   SourcesAssignAnswer, SourcesDetachAnswer, SourcesPauseAnswer, SourcesResumeAnswer, UndoAnswer, UndoBody, WaitingDecision,
 } from './types'
 
@@ -91,6 +92,13 @@ export function readDestinations(by: { candidateId: string; match?: HarvestMatch
   return getJson(`/destinations?${qs}`)
 }
 
+/** POST /numbers — the weeks and the places of at most 100 terms (writes nothing). */
+export async function readNumbers(items: ReadonlyArray<{ id: string; term: string; adGroupIds: readonly string[] }>): Promise<NumbersAnswer> {
+  const out = await send<NumbersAnswer>('/numbers', { items })
+  if (!out.ok) throw new Error(out.words)
+  return out.data
+}
+
 /** GET /history — harvest records (every actor), judged, with undo availability. */
 export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
   const qs = new URLSearchParams({ market: q.market && q.market.trim() ? q.market.trim() : 'all' })
@@ -98,6 +106,7 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
   if (q.days) qs.set('days', String(q.days))
   if (q.actor) qs.set('actor', q.actor)
   if (q.verdict) qs.set('verdict', q.verdict)
+  if (q.ids?.length) qs.set('ids', q.ids.join(','))
   return getJson(`/history?${qs}`)
 }
 
@@ -117,8 +126,17 @@ export const skipTerms = (ids: readonly string[], days: SkipDays): Promise<Sent<
 export const unskipTerms = (ids: readonly string[]): Promise<Sent<SkipAnswer>> => send('/unskip', { ids })
 
 /** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path). */
-export const decideWaiting = (decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> =>
-  send('/waiting/decide', { decisions, ...(reason ? { reason } : {}) })
+export async function decideWaiting(decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> {
+  const body = { decisions, ...(reason ? { reason } : {}) }
+  if (!decisions.some((d) => d.decide === 'approve')) return send('/waiting/decide', body)
+  try {
+    const a = await sendPress(`${BASE}/waiting/decide`, body, newPress())
+    if (a.known) { const { ok, words, queue } = a.known; return { ok: true, data: { results: decisions.map((d) => ({ approvalId: d.approvalId, ok, ...(ok ? { queued: [], known: words } : { error: words }), ...(queue ? { queue } : {}) })) } } }
+    if (a.status >= 400) return { ok: false, status: a.status, words: refusalOf(a.status, a.body) }
+    const press = pressIn(a.body)
+    return { ok: true, data: { results: ((a.body as DecideAnswer | null)?.results ?? []).map((r) => (wasStopped(press, { ...r, queued: !!r.queued?.length }) ? { approvalId: r.approvalId, ok: false, error: press!.why } : { ...r, press })) } }
+  } catch (e) { return { ok: false, status: 0, words: `No answer: ${e instanceof Error ? e.message : String(e)}` } }
+}
 
 // ── rules ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -126,16 +144,6 @@ const marketParam = (market: string | null | undefined) => (market && market !==
 
 export const readHarvestRules = (market: string | null): Promise<HarvestRulesAnswer> => getJson(`/rules${marketParam(market)}`)
 
-export function readRuleHistory(id: string, opts: { market?: string | null; days?: number; limit?: number } = {}): Promise<RuleHistoryAnswer> {
-  const qs = new URLSearchParams()
-  if (opts.market && opts.market !== 'all') qs.set('market', opts.market)
-  if (opts.days) qs.set('days', String(opts.days))
-  if (opts.limit) qs.set('limit', String(opts.limit))
-  const s = qs.toString()
-  return getJson(`/rules/${encodeURIComponent(id)}/history${s ? `?${s}` : ''}`)
-}
-
-export const previewHarvestRule = (body: RulePreviewBody): Promise<Sent<RulePreviewAnswer>> => send('/rules/preview', body)
 export const archiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/archive`, {})
 export const unarchiveHarvestRule = (id: string): Promise<Sent<RuleArchiveAnswer>> => send(`/rules/${encodeURIComponent(id)}/unarchive`, {})
 

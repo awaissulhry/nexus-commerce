@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAdsSync } from '../../_shared/adsBus'
 import type { BidRuleRow } from './bidRulesModel'
-import { ebayMarket, ebayRow, setsABid, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
-import { fetchEbayRules } from './ruleApi'
+import { ebayMarket, ebayRow, setsABid, type EbayProposal, type EbayRule, type EbayState } from '../../_rules/ebayRules'
+import { fetchEbayRules } from '../../_rules/ruleApi'
 
 export interface EbayRules { rows: BidRuleRow[]; asks: EbayProposal[]; error: string | null; reading: boolean; load: () => Promise<unknown> }
 const NONE: EbayProposal[] = []

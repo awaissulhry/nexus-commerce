@@ -16,11 +16,11 @@ import type { BrainTab } from '../address'
 import { dayWords } from '../_shared/format'
 import { whenSaid } from '../_shared/plain'
 import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, reasonSaid, holdsOf, MODE_WORD, plural, worksOn, type BidRuleRow, type BrainStep, type RuleHistory as HistoryAnswer } from './bidRulesModel'
-import { checksOf } from './checks'
-import type { BrainDiffDay } from './ruleApi'
-import { RuleHistory } from './RuleParts'
+import { checksOf } from '../../_rules/checks'
+import type { BrainDiffDay } from '../../_rules/ruleApi'
+import { RuleHistory } from '../../_rules/RuleParts'
 import { Help } from './RuleWindow'
-import type { RuleTasks } from './useRuleTasks'
+import type { BidRuleTasks as RuleTasks } from './useBidRuleTasks'
 
 export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, news, onClose, returnFocusTo }: {
   row: BidRuleRow; tab: BrainTab; onTab: (t: BrainTab) => void; nav: DetailNav; market: string
@@ -32,7 +32,7 @@ export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, 
   const q = ['days=7', market !== 'all' ? `market=${market}` : '', lists].filter(Boolean).join('&'), diff = useRead<{ owned?: string[]; days?: BrainDiffDay[] }>(`automation/brain/bid-brain/diff?${q}`), owned = useMemo(() => new Set(diff.data?.owned ?? []), [diff.data])
   const autoShut = row.mode.autoLocked ? reasonSaid(row.mode.autoLocked) : null, wait = <div className="ads-col" role="status" aria-label="Reading"><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></div>
   return (
-    <DetailModal open onClose={onClose} returnFocusTo={returnFocusTo} title="Nexus Brain" subtitle="It sets the bid that fits your goal, keyword by keyword. No rule needed." nav={nav} activeTab={tab} onTabChange={(t) => onTab(t as BrainTab)}
+    <DetailModal open fixedHeight onClose={onClose} returnFocusTo={returnFocusTo} title="Nexus Brain" subtitle="It sets the bid that fits your goal, keyword by keyword. No rule needed." nav={nav} activeTab={tab} onTabChange={(t) => onTab(t as BrainTab)}
       meta={<><Tag tone={stopped ? 'danger' : auto && !acts ? 'positive' : 'info'}>{stopped ? 'Stopped' : auto ? (acts ? 'Set to Auto, held now' : 'Sets bids alone') : 'Only watches'}</Tag><Tag>{market === 'all' ? 'All markets' : marketName(market)}</Tag><Tag>{plural(total, 'campaign')}</Tag>{row.lastRunAt && <Tag>Last look {whenSaid(row.lastRunAt, { inside: true })}</Tag>}</>}
       actions={<><Button size="sm" asChild><AdsLink href="/marketing/ads/ai-advertising?tab=brain"><ExternalLink size={13} aria-hidden /> Its parts and limits</AdsLink></Button>{stop && <Tooltip label={stop.hint ?? ''} portal><Button size="sm" variant={stop.action === 'stop' ? 'danger-outline' : undefined} heldReason={stop.held} onClick={() => tasks.askStop(stop.action, row.stop ?? null)}>{stop.action === 'stop' ? <><CircleStop size={13} aria-hidden /> Stop the Brain…</> : <><Play size={13} aria-hidden /> Start again…</>}</Button></Tooltip>}</>}
       tabs={[{ id: 'camps', label: 'Campaigns', count: total }, { id: 'did', label: 'What it did' }, { id: 'clash', label: 'Clashes' }, { id: 'help', label: 'Did it help?' }]}

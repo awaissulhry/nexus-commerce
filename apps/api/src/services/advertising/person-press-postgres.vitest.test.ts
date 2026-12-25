@@ -4,6 +4,7 @@
  * queued, and a press of ten thousand lines. Amazon is a map (test-support/low-bid-world.ts). Runs with
  * NEXUS_TEST_CONCURRENT_PG_URL (scripts/run-real-postgres-tests.mjs). Every name is made up.
  */
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
 import { amazonMock, atAmazon, closeWorld, db, dbMock, gateMock, inside, nexus, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
@@ -91,7 +92,7 @@ describe.skipIf(!concurrentDatabaseUrl())('a press, many hands at once', () => {
 
   it('one id, sent twice at once, is one press; a press that closes while it is taken for left behind is one or the other', async () => {
     const press = (id: string) => ({ id, by: PERSON, openUntil: new Date(Date.now() + 3_600_000), waiting: [], stopUntil: null })
-    expect((await Promise.all(Array.from({ length: 6 }, () => inside(() => recordPress(press('press_same')))))).filter(Boolean)).toHaveLength(1)
+    expect((await Promise.all(Array.from({ length: 6 }, () => inside(() => recordPress(press('press_same')))))).sort()).toEqual(['new', 'used', 'used', 'used', 'used', 'used'])
     for (let round = 0; round < 12; round++) {
       await resetWorld()
       let left = Promise.resolve({ stopped: 0 })
@@ -105,6 +106,35 @@ describe.skipIf(!concurrentDatabaseUrl())('a press, many hands at once', () => {
     }
   })
 
+  it('a stop and its press at the same moment: the press is refused as stopped, or it is there and stopped; never one that goes on', async () => {
+    const who = { id: 'u-1', may: () => true }, wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+    let first = 0
+    for (let round = 0; round < 40; round++) {
+      const press = { id: randomUUID(), by: PERSON, openUntil: new Date(Date.now() + 3_600_000), waiting: [], stopUntil: null }
+      const [answer, record] = await Promise.all([wait(round % 5).then(() => inside(() => stopPress(press.id, who))), wait((round * 7) % 30).then(() => inside(() => recordPress(press)))])
+      expect(answer).toMatchObject({ ok: true, count: 0 }); expect(['new', 'stopped']).toContain(record); if (record === 'stopped') first++
+      expect(await inside(() => db().adPress.count({ where: { id: press.id, stoppedAt: { not: null } } }))).toBe(1)
+    }
+    console.log(`[person-press] the stop was first ${first} of 40`)
+  })
+  it('a yes that is marked while it is stopped: a question that reads as answered has something behind it', async () => {
+    const { applySuggestion } = await import('./ads-suggestion-decide.service.js'), ruleId = RULE.split(':')[1]!
+    let taken = 0
+    for (let round = 0; round < 25; round++) {
+      await resetWorld()
+      await inside(async () => {
+        await db().adsRuleSuggestion.deleteMany({}); await db().automationRule.create({ data: { id: ruleId, name: 'Test rule', domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: false, autonomyLevel: 'PROPOSE', conditions: [], actions: [] } as never })
+        for (const [t, value] of [['t1', 0.5], ['t2', 0.7]] as const) await db().adsRuleSuggestion.create({ data: { id: `q-${t}`, ruleId, ruleName: 'Test rule', marketplace: 'IT', entityType: 'AD_TARGET', entityId: t, proposedAction: { type: 'bid_apply', op: 'set', value, adTargetId: t }, proposedKey: t } as never })
+      })
+      let opened = (_id: string) => undefined as void; const open = new Promise<string>((done) => { opened = done })
+      const pressed = inside(() => inPress({ stopWindow: 'person' }, PERSON, async () => { opened(personsWindow()!.press.id); await Promise.all(['q-t1', 'q-t2'].map((id) => applySuggestion(id, {}, PERSON, { stopWindow: 'person' }))) }))
+      const id = await open; await new Promise((done) => setTimeout(done, round * 12)); const answer = await inside(() => stopPress(id)); await pressed
+      expect(answer).toMatchObject({ ok: true }); taken += answer.count
+      const { PENDING = 0 } = await statuses(), now = await nexus()
+      expect([PENDING, now.t1, now.t2, await inside(() => db().adsRuleSuggestion.count({ where: { status: 'applied' } }))]).toEqual([0, [35, null], [60, null], 0])
+    }
+    console.log(`[person-press] lines taken back ${taken}`); expect(taken).toBeGreaterThan(0)
+  })
   it('while a press is still being queued, a worker takes none of its lines; two stops of one press at once take it back once', async () => {
     const id = await inside(() => inPress({ stopWindow: 'person' }, PERSON, async () => {
       const mine = personsWindow()!.press

@@ -14,6 +14,7 @@ import { Go, GoesTo, KeepFocus } from '../../_manager/parts'
 import { noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { lowestBid } from './words'
+import { plainWords, serverWords } from '../../../_shared/serverWords'
 
 export function GroupWindow({ line, onClose, onChanged }: { line: AdsManagerCampaignLine; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
   const ebay = isEbay(line), shop = ebay ? 'eBay' : 'Amazon', test = isTest(line), [name, setName] = useState(''), [bid, setBid] = useState('0.50'), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null)
@@ -22,13 +23,13 @@ export function GroupWindow({ line, onClose, onChanged }: { line: AdsManagerCamp
     setBusy(true)
     let ok = false, words = ''
     if (ebay) {
-      try { const { status, body } = await post({ method: 'POST', path: `/api/ebay-ads/campaigns/${encodeURIComponent(line.id)}/ad-groups`, body: { name: name.trim(), defaultBidCents: Math.round(n! * 100) } }); ok = status < 300 && body.ok !== false; words = ok ? '' : String(body.error ?? body.message ?? `Nexus answered ${status}.`) } catch { words = 'No answer from Nexus. Look at the list before you press again.' }
-    } else { const r = await adsAdd('/api/advertising/adgroups/create', { campaignId: line.id, name: name.trim(), defaultBidEur: n! }); ok = r.added || r.savedOnly; words = r.savedOnly ? `Saved in Nexus only: ${r.reason}` : r.reason ?? '' }
+      try { const { status, body } = await post({ method: 'POST', path: `/api/ebay-ads/campaigns/${encodeURIComponent(line.id)}/ad-groups`, body: { name: name.trim(), defaultBidCents: Math.round(n! * 100) } }); ok = status < 300 && body.ok !== false; words = ok ? '' : serverWords(body.error ?? body.message, { currency: line.currency, shop: 'eBay', status }) } catch { words = 'No answer from Nexus. Look at the list before you press again.' }
+    } else { const r = await adsAdd('/api/advertising/adgroups/create', { campaignId: line.id, name: name.trim(), defaultBidEur: n! }); ok = r.added || r.savedOnly; words = r.savedOnly ? `Saved in Nexus only. ${plainWords(r.reason, { currency: line.currency })}` : r.added ? '' : serverWords(r.reason, { currency: line.currency }) }
     noteChange(); setBusy(false); setSaid({ ok, words })
     if (ok) onChanged([{ step: { id: 'group', kind: 'name', line, now: '', next: '', to: 'shop', req: { method: 'POST', path: '', body: {} } }, state: 'saved' }])
   }
   return (
-    <Modal open onClose={onClose} size="md" title="New ad group" subtitle={auto ? 'A group of products in this campaign. Amazon finds the searches.' : 'A group of keywords and products in this campaign.'}
+    <Modal className="am-win" open onClose={onClose} size="md" title="New ad group" subtitle={auto ? 'A group of products in this campaign. Amazon finds the searches.' : 'A group of keywords and products in this campaign.'}
       footer={said?.ok ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>“{name.trim()}” is there.</b> {said.words || (test ? 'Test mode: nothing went to the shop.' : `Now give it ${auto ? 'products' : 'products and keywords'}.`)}</span></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
         : <><GoesTo to={test ? 'Nexus' : shop} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Give it a name first' : low ? `The lowest bid is ${money(lowestBid(ebay), line.currency)}` : null} onClick={() => void go()}>Make the ad group</Go></>}>
       <div className="am-col am-gap">{said && !said.ok && <Banner tone="danger" title="It was not made">{said.words}</Banner>}

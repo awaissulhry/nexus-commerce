@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { actsOf, lockOf, rowOf, sendHeld } from '../rules-automation/keyword-harvest/searches/searchModel'
+import type { HarvestCandidateRow } from '../rules-automation/keyword-harvest/_shared/types'
 
 const ads = join(dirname(fileURLToPath(import.meta.url)), '..')
 const src = (rel: string) => readFileSync(join(ads, rel), 'utf8')
@@ -21,7 +23,7 @@ const CONTROLS: Array<{ file: string; button: RegExp }> = [
 ]
 
 /** The Bid page: each write control and the pattern that holds it with the market's reason. */
-const BID = 'rules-automation/bid'
+const BID = 'rules-automation/bid', RULES = 'rules-automation/_rules'
 const BID_CONTROLS: Array<{ file: string; what: string; held: RegExp[] }> = [
   { file: `${BID}/Bids.tsx`, what: 'every rule carries its market\'s reason; the windows, the questions, the order and a new rule are held with it', held: [/blockOf = useWriteBlockOf\(\)/, /pageBlock = useWriteBlock\(\[market\]\)/, /blockOf\(\[market, r\.market\]\)/, /held = mayRules \?\? pageBlock/, /newHeld=\{held\}/, /heldFor = \(r: BidRuleRow\) => mayRules \?\? blockOfRule\(r\)/, /held=\{heldFor\(rule\)\} decideHeld=\{decideHeldFor\(rule\)\}/, /heldOf: decideHeldFor/, /<OrderWindow[^\n]*held=\{held\}/, /<BrainWindow[^\n]*held=\{held\}/] },
   { file: `${BID}/bids/KeywordsList.tsx`, what: 'every row carries its market\'s reason; Change bid, Amazon\'s idea and Nexus may, for one and for many', held: [/blockOf = useWriteBlockOf\(\)/, /blockOf\(\[market, r\.market\]\)/, /autoLock: b\.writeBlock \?\? autoHeld/, /const shut = r\.writeBlock \?\?/, /if \(r\.auto === 'NONE' \|\| !r\.auto \|\| r\.writeBlock\) continue/, /open = rs\.filter\(\(r\) => !r\.writeBlock/, /heldReason=\{shut\}/, /heldReason=\{shut \?\? idea\}/, /heldReason=\{none\}/] },
@@ -30,12 +32,13 @@ const BID_CONTROLS: Array<{ file: string; what: string; held: RegExp[] }> = [
   { file: `${BID}/bids/keywordCells.tsx`, what: 'Use in a row; the switch Nexus may', held: [/heldReason=\{r\.writeBlock \?\? doing\.mayIdea\}/, /disabledReason: \(r\) => r\.autoLock/] },
   { file: `${BID}/bids/KeywordWindow.tsx`, what: 'Change bid, Use, Nexus may, Lock, Goal, Take back', held: [/heldReason=\{changeHeld\(\[r\], canBids\)\}/, /autoHeld\(r, canBids\) \?\? r\.writeBlock/, /canEdit \? r\.writeBlock \?\? \(known/, /heldReason=\{shut\}/, /r\.writeBlock \?\? plainWhy\(goalHeld/, /canEdit \? r\.writeBlock \?\? null/, /heldReason=\{held\}/] },
   { file: `${BID}/bids/useBidTasks.tsx`, what: 'a look that opens anyway saves nothing', held: [/first\.writeBlock \?\? \(t\.kind === 'goal'/, /problems = shut \? \[shut\]/, /items = t\.items\.filter\(\(i\) => !i\.row\.writeBlock\)/] },
-  { file: `${BID}/rules/RulesList.tsx`, what: 'mode, archive, bring back, change, New rule, for one and for many', held: [/held = p\.held \?\? l\.block/, /shut = p\.held \?\? ls\.find\(\(l\) => l\.block\)/, /lockReason: \(l\) =>[^\n]*l\.block/, /if \(!l\.block\) p\.setDraft/, /heldReason=\{p\.newHeld\}/, /heldReason=\{shut\}/] },
-  { file: `${BID}/rules/RuleWindow.tsx`, what: 'Archive, Bring back, Change the rule, mode and place, the questions, Take back', held: [/heldReason=\{p\.held\} onClick=\{\(\) => p\.tasks\.askArchive/, /heldReason=\{p\.held\} onClick=\{\(\) => p\.tasks\.askRestore/, /<Button size="sm" heldReason=\{p\.held\}>/, /held=\{p\.decideHeld\}/, /held=\{p\.held \?\? \(r\.archived/] },
-  { file: `${BID}/rules/RuleParts.tsx`, what: 'the four modes, the place, Take back in the history', held: [/off = held \?\?/, /if \(!held\) onDraft/, /heldReason=\{held\} onClick=\{\(\) => onBack\(\[x\]/, /heldReason=\{held\} onClick=\{\(\) => onBack\(free/] },
-  { file: `${BID}/rules/AskWindow.tsx`, what: 'Yes and No', held: [/why = held \?\? a\.busy/, /heldReason=\{why \?\? \(c\.picked\.length/, /heldReason=\{why \?\? \(c\.bad/] },
-  { file: `${BID}/rules/useWaiting.ts`, what: 'a question of a held rule cannot get a yes, with the reason on its line', held: [/ruleApproveHeld\(rule, heldOf\(rule\)\)/] },
-  { file: `${BID}/rules/OrderWindow.tsx`, what: 'the order of the rules', held: [/heldReason=\{held \?\?/, /disabled=\{!!held/] },
+  { file: `${RULES}/RulesList.tsx`, what: 'mode, archive, bring back, change, New rule, for one and for many', held: [/held = p\.held \?\? l\.block/, /shut = p\.held \?\? ls\.find\(\(l\) => l\.block\)/, /lockReason: \(l\) =>[^\n]*l\.block/, /if \(!l\.block\) p\.setDraft/, /heldReason=\{p\.newHeld\}/, /heldReason=\{shut\}/] },
+  { file: `${RULES}/RuleFrame.tsx`, what: 'Archive, Bring back, Change the rule, mode and place', held: [/heldReason=\{p\.held\} onClick=\{\(\) => p\.tasks\.askArchive/, /heldReason=\{p\.held\} onClick=\{\(\) => p\.tasks\.askRestore/, /<Button size="sm" heldReason=\{p\.held\}>/, /held=\{p\.held\} onMode/, /held=\{p\.held \?\? \(r\.archived/] },
+  { file: `${BID}/rules/RuleWindow.tsx`, what: 'the questions, Take back, Change… of the settings', held: [/<AskFoot[^>]*held=\{p\.decideHeld\}/, /<Past[^>]*held=\{p\.decideHeld\}/, /headerAction=\{r\.archived \|\| held \?/] },
+  { file: `${RULES}/RuleParts.tsx`, what: 'the four modes, the place, Take back in the history', held: [/off = held \?\?/, /if \(!held\) onDraft/, /heldReason=\{held\} onClick=\{\(\) => onBack\(\[x\]/, /heldReason=\{held\} onClick=\{\(\) => onBack\(free/] },
+  { file: `${RULES}/AskWindow.tsx`, what: 'Yes and No', held: [/why = held \?\? a\.busy/, /heldReason=\{why \?\? \(c\.picked\.length/, /heldReason=\{why \?\? \(c\.bad/] },
+  { file: `${RULES}/useWaiting.ts`, what: 'a question of a held rule cannot get a yes, with the reason on its line', held: [/ruleApproveHeld\(rule, heldOf\(rule\)\)/] },
+  { file: `${RULES}/OrderWindow.tsx`, what: 'the order of the rules', held: [/heldReason=\{held \?\?/, /disabled=\{!!held/] },
 ]
 
 describe('🔴 the Bid page — every write control is held with the market\'s reason on a reading-only market (A1)', () => {
@@ -74,10 +77,25 @@ describe('🔴 4c — write controls on a reading-only market are off, with a fo
     })
   }
 
-  // The Keyword Harvest page (2026-10-11) replaced the parked HvPromote / KeywordHarvestClient: what reaches Amazon (Harvest,
-  // Approve, Undo) is HELD with the market's reason (DS Button `heldReason`, focusable), per row and in the bulk bar.
-  it('the harvest page holds what reaches Amazon on a market Nexus only reads', () => {
-    expect(src('rules-automation/keyword-harvest/terms/TermsView.tsx')).toMatch(/const a = writeAccess\(row\.market\); return a\.canWrite \? null : a\.reason/)
-    expect(src('rules-automation/keyword-harvest/terms/termsColumns.tsx')).toMatch(/ctx\.current\.manageHeld \?\? ctx\.current\.writeHeld\(row\)/)
+  // The Keyword Harvest page: what reaches Amazon (Harvest, Yes, Take back, Finish it, Bring back, a rule for an ad group) is
+  // HELD with the market's reason (DS Button `heldReason`, focusable), in the list, in the window and for many at once.
+  it('the harvest page asks the market of each search, and hands the reason to its rows', () => {
+    const page = src('rules-automation/keyword-harvest/Harvest.tsx'), list = src('rules-automation/keyword-harvest/searches/SearchesList.tsx')
+    expect(page).toMatch(/blocks = useWriteBlockOf\(\)/)
+    expect(page).toMatch(/useSearches\(\{[^}]*\bblockOf\b/)
+    expect(page).toMatch(/useSources\(\{[^}]*\bblockOf\b/)
+    expect(list).toMatch(/actsOf\(r, held, mine\)\.map\(\(a\) => v\(a\.label, .*, a\.held, a\.long\)\)/)
+    expect(list).toMatch(/rows\.filter\(\(r\) => !r\.block && !backHeld\(r\.c\)\)/)
+    expect(src('rules-automation/keyword-harvest/searches/SearchWindow.tsx')).toMatch(/lock = lockOf\(r, held\)/)
+    expect(src('rules-automation/keyword-harvest/sources/windows.tsx')).toMatch(/no = held \?\? r\.block/)
+  })
+  it('the harvest page: no button of a search on a market that is only read can send, and it says why', () => {
+    const only = 'Nexus may only read Amazon Spain', search = (over: Partial<HarvestCandidateRow>) => rowOf({ id: 'ES|p|a', market: 'ES', term: 'a', state: 'READY', ...over } as HarvestCandidateRow, 'only read')
+    for (const state of ['READY', 'NEEDS_CAMPAIGN', 'NEEDS_DESTINATION', 'WAITING', 'HELD', 'HARVESTED', 'SKIPPED'] as const) {
+      const r = search({ state })
+      expect(lockOf(r, null)).toBe(only)
+      expect(sendHeld(r)).toBe(only)
+      for (const a of actsOf(r, null)) expect([state, a.kind, a.held]).toEqual([state, a.kind, a.kind === 'accounts' ? null : only])
+    }
   })
 })

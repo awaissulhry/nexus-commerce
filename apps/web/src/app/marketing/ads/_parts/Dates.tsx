@@ -15,7 +15,9 @@ export function Dates(props: ComponentProps<typeof DateRangePicker>) {
     const put = () => {
       const pop = box.current?.querySelector<HTMLElement>('.nds-dp-pop'); if (!pop) return
       pop.style.marginLeft = ''
-      const at = pop.getBoundingClientRect(), out = at.right - (document.documentElement.clientWidth - 8)
+      // The page scrolls in its own box: the edge is where the scroll bar of that box begins, not the edge of the window.
+      const page = pop.closest<HTMLElement>('.h10-main'), edge = page ? page.getBoundingClientRect().left + page.clientWidth : document.documentElement.clientWidth
+      const at = pop.getBoundingClientRect(), out = at.right - (edge - 8)
       if (out > 0) pop.style.marginLeft = `${-Math.min(out, Math.max(0, at.left - 8))}px`
     }
     const opens = new MutationObserver(put)

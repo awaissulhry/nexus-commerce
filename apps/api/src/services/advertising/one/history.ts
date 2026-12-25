@@ -4,7 +4,7 @@
  * line there never disagree. eBay: its own log, and the changes of its rules, which can go back.
  */
 import type { AdsManagerRef } from '@nexus/shared/ads-manager'
-import type { AdsOneBackState, AdsOneChange, AdsOneHistory } from '@nexus/shared/ads-one'
+import type { AdsOneBackState, AdsOneChange, AdsOneHistory, AdsOneKind } from '@nexus/shared/ads-one'
 import prisma from '../../../db.js'
 import { listChanges, type ChangeRow } from '../ads-changes.service.js'
 import type { ManagerRights } from '../manager/query.js'
@@ -14,12 +14,16 @@ import { campaignAt, groupAt, portfolioAt, type OneAt } from './where.js'
 
 export interface HistoryQuery { campaign?: string; group?: string; portfolio?: string; from: Date; to: Date; limit: number }
 
-const FIELD: Record<string, string> = {
+/** Every field and every action the ads log writes, as one plain kind (`history-kinds.vitest.test.ts` reads them from the code). */
+export const FIELD: Record<string, AdsOneKind> = {
   dailyBudget: 'budget', AD_BUDGET_UPDATE: 'budget', bid: 'bid', AD_BID_UPDATE: 'bid', defaultBid: 'start_bid', status: 'status', AD_ENTITY_STATE_UPDATE: 'status', name: 'name', portfolioId: 'portfolio', AD_CAMPAIGN_PORTFOLIO_UPDATE: 'portfolio',
-  PLACEMENT_TOP: 'place_top', PLACEMENT_REST_OF_SEARCH: 'place_rest', PLACEMENT_PRODUCT_PAGE: 'place_page', update_placement_bidding: 'places', biddingStrategy: 'bidding_type', endDate: 'last_day', targetAcos: 'target_acos',
-  set_campaign_bid_bounds: 'limits', create_keyword: 'keyword_new', create_target: 'product_new', create_negative_keyword: 'block', create_negative_product_target: 'block', create_product_ad: 'ad_new', create_ad_group: 'group_new',
+  PLACEMENT_TOP: 'place_top', PLACEMENT_REST_OF_SEARCH: 'place_rest', PLACEMENT_PRODUCT_PAGE: 'place_page', update_placement_bidding: 'places', biddingStrategy: 'bidding_type', AD_BIDDING_STRATEGY_UPDATE: 'bidding_type', startDate: 'first_day', endDate: 'last_day', targetAcos: 'target_acos', set_campaign_goal: 'target_acos',
+  dailyBudgetCurrency: 'currency', existence: 'found', AD_CAMPAIGN_NAME_UPDATE: 'name', bid_set_by_engine: 'bid', set_campaign_authority_pins: 'locks', set_campaign_bid_bounds: 'limits_bid', set_campaign_budget_bounds: 'limits_budget',
+  AD_PORTFOLIO_UPDATE: 'cap', AD_PORTFOLIO_CREATE: 'portfolio_new', create_campaign: 'campaign_new', retire_negative: 'block_gone', keep_paused: 'kept_off', release_kept_paused: 'kept_off_over', kept_paused_ended: 'kept_off_over', kept_paused_refused: 'kept_off_no',
+  coverage_engine_observe: 'page_one_saw', launch_verification: 'checked', reconcile_verification: 'checked', set_harvest_destination: 'harvest_place', create_sd_creative: 'picture', update_sd_creative: 'picture', create_ad_asset: 'picture', custom_event: 'note',
+  bulksheet_create_campaign: 'campaign_new', bulksheet_create_ad_group: 'group_new', bulksheet_create_ad_target: 'keyword_new', bulksheet_create_product_ad: 'ad_new', create_keyword: 'keyword_new', create_target: 'product_new', create_negative_keyword: 'block', create_negative_product_target: 'block', create_product_ad: 'ad_new', create_ad_group: 'group_new',
 }
-const MONEY = new Set(['budget', 'bid', 'start_bid']), PERCENT = new Set(['place_top', 'place_rest', 'place_page', 'target_acos'])
+const MONEY = new Set<string>(['budget', 'bid', 'start_bid', 'cap']), PERCENT = new Set<string>(['place_top', 'place_rest', 'place_page', 'target_acos'])
 const KIND_OF: Record<string, string> = { schedule: 'plan', plan: 'plan', rule: 'rule' }
 
 function whoOf(r: Pick<ChangeRow, 'source' | 'origin' | 'actor'>): AdsOneChange['who'] {
@@ -40,7 +44,10 @@ function valueOf(what: string, v: string | null, hidden: boolean): string | null
   return what === 'budget' ? String(Math.round(n * 100)) : what === 'target_acos' && n <= 5 ? String(Math.round(n * 10_000) / 100) : v
 }
 const SHOP: Record<string, AdsOneChange['shop']> = { APPLIED: 'arrived', CONFIRMED: 'arrived', SUCCESS: 'arrived', LIVE: 'arrived', DONE: 'arrived', FAILED: 'refused', SKIPPED: 'refused', CANCELLED: 'refused', SUPERSEDED: 'refused' }
-const shopOf = (r: ChangeRow): AdsOneChange['shop'] => (r.source === 'external' ? 'not_by_us' : !r.delivery ? 'nexus' : SHOP[r.delivery.state] ?? 'on_its_way')
+/** These end in Nexus: the log says SUCCESS for them, but no shop ever hears of a lock or a limit. */
+const STAYS = new Set<AdsOneKind>(['locks', 'limits_bid', 'limits_budget', 'target_acos', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'note'])
+const shopOf = (r: ChangeRow): AdsOneChange['shop'] => (STAYS.has(FIELD[r.field] ?? 'other') ? 'nexus' : shopSaid(r))
+const shopSaid = (r: ChangeRow): AdsOneChange['shop'] => (r.source === 'external' ? 'not_by_us' : !r.delivery ? 'nexus' : SHOP[r.delivery.state] ?? 'on_its_way')
 
 /** Names of what lies under the campaigns: a bid is "of a keyword". */
 async function namesOf(rows: ChangeRow[]): Promise<Map<string, string>> {
@@ -81,31 +88,56 @@ async function foldersOf(rows: ChangeRow[]): Promise<Map<string, string>> {
   return ids.length ? new Map((await prisma.amazonAdsPortfolio.findMany({ where: { externalPortfolioId: { in: ids } }, select: { externalPortfolioId: true, name: true } })).map((p) => [p.externalPortfolioId, p.name])) : new Map()
 }
 
+/** What a line of the log keeps in its own two snapshots: the locks, the limits, the target, a portfolio. The change feed gives only the kind. */
+type Snap = Record<string, unknown>
+export function fromSnapshots(action: string, before: Snap, after: Snap, hidden: boolean): Pick<AdsOneChange, 'what' | 'unit' | 'before' | 'after'> | null {
+  const next = { ...before, ...after }, cents = (v: unknown) => (typeof v === 'number' ? String(v) : ''), pair = (o: Snap, a: string, b: string) => (o[a] == null && o[b] == null ? null : `${cents(o[a])}|${cents(o[b])}`)
+  if (action === 'set_campaign_authority_pins') {
+    const locked = (o: Snap) => [o.pinBids === true && 'bids', o.pinPlacement === true && 'places', o.pinBudget === true && 'budget'].filter(Boolean).join(',') || null
+    return { what: 'locks', unit: 'word', before: locked(before), after: locked(next) }
+  }
+  if (action === 'set_campaign_bid_bounds') return { what: 'limits_bid', unit: 'range', before: hidden ? null : pair(before, 'minBidCents', 'maxBidCents'), after: hidden ? null : pair(next, 'minBidCents', 'maxBidCents') }
+  if (action === 'set_campaign_budget_bounds') return { what: 'limits_budget', unit: 'range', before: hidden ? null : pair(before, 'minBudgetCents', 'maxBudgetCents'), after: hidden ? null : pair(next, 'minBudgetCents', 'maxBudgetCents') }
+  if (action === 'set_campaign_goal') { const pct = (v: unknown) => (typeof v === 'number' ? valueOf('target_acos', String(v), false) : null); return { what: 'target_acos', unit: 'percent', before: pct(before.targetAcos), after: pct(next.targetAcos) } }
+  if (action !== 'AD_PORTFOLIO_UPDATE') return null
+  if (next.name !== before.name) return { what: 'name', unit: 'word', before: String(before.name ?? ''), after: String(next.name ?? '') }
+  const cap = (o: Snap) => (o.budgetAmount == null || hidden ? null : String(Math.round(Number(o.budgetAmount) * 100)))
+  return { what: 'cap', unit: 'money', before: cap(before), after: cap(next) }
+}
+const SNAPPED = new Set(['set_campaign_authority_pins', 'set_campaign_bid_bounds', 'set_campaign_budget_bounds', 'set_campaign_goal', 'AD_PORTFOLIO_UPDATE'])
+async function snapshotsOf(rows: ChangeRow[], hidden: boolean) {
+  const ids = rows.filter((r) => r.id.startsWith('a:') && SNAPPED.has(r.field)).map((r) => r.id.slice(2))
+  const logs = ids.length ? await prisma.advertisingActionLog.findMany({ where: { id: { in: ids } }, select: { id: true, actionType: true, payloadBefore: true, payloadAfter: true } }) : []
+  return new Map<string, NonNullable<ReturnType<typeof fromSnapshots>>>(logs.flatMap((l) => { const x = fromSnapshots(l.actionType, (l.payloadBefore ?? {}) as Snap, (l.payloadAfter ?? {}) as Snap, hidden); return x ? [[`a:${l.id}`, x] as const] : [] }))
+}
+
 async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean): Promise<AdsOneHistory> {
   const ids = await amazonIds(q, at)
   const { items } = await listChanges({ entityIds: ids.length ? ids : ['-'], from: q.from, to: q.to, limit: q.limit })
-  const [names, folders] = await Promise.all([namesOf(items), foldersOf(items)])
+  const [names, folders, snaps] = await Promise.all([namesOf(items), foldersOf(items), snapshotsOf(items, hidden)])
   const campaigns = new Map(items.flatMap((r) => (r.campaign?.name ? [[r.campaign.id, r.campaign.name] as const] : [])))
   const currency = (await prisma.campaign.findFirst({ where: q.portfolio ? { portfolioId: q.portfolio } : { id: at!.campaignId }, select: { dailyBudgetCurrency: true } }))?.dailyBudgetCurrency ?? null
   const changes = items.map((r): AdsOneChange => {
-    const what = FIELD[r.field] ?? r.field.toLowerCase()
+    const snap = snaps.get(r.id), what = snap?.what ?? FIELD[r.field] ?? 'other'
     const window = r.field === 'dailyBudget' ? 'AD_BUDGET_UPDATE' : /^PLACEMENT/.test(r.field) ? 'update_placement_bidding' : 'AD_BID_UPDATE'
     const back: AdsOneBackState = r.undoable && r.undoActionLogId ? { can: 'back', id: r.undoActionLogId, until: new Date(r.at.getTime() + rollbackWindowMsFor(window)).toISOString() } : { can: 'no', why: r.undoBlockedReason ?? 'This kind of change has no way back yet. Change it by hand.' }
     const once = valueOf(what, r.newValue, hidden), resend = shopOf(r) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
     const about = r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null
     return {
-      ...resend, id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, unit: MONEY.has(what) ? 'money' : PERCENT.has(what) ? 'percent' : 'word',
-      before: folders.get(r.oldValue ?? '') ?? valueOf(what, r.oldValue, hidden), after: folders.get(r.newValue ?? '') ?? valueOf(what, r.newValue, hidden), currency, why: hidden ? null : r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
+      ...resend, id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, ...(snap ? { unit: snap.unit, before: snap.before, after: snap.after } : {
+        unit: MONEY.has(what) ? 'money' as const : PERCENT.has(what) ? 'percent' as const : 'word' as const, before: folders.get(r.oldValue ?? '') ?? valueOf(what, r.oldValue, hidden), after: folders.get(r.newValue ?? '') ?? valueOf(what, r.newValue, hidden),
+      }), currency, why: hidden ? null : r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
     }
   })
   return { changes: together(changes), from: q.from.toISOString(), to: q.to.toISOString(), older: items.length >= q.limit ? items.at(-1)!.at.toISOString() : null }
 }
 
-const EBAY_WHAT: Record<string, string> = {
+export const EBAY_WHAT: Record<string, AdsOneKind> = {
   set_campaign_budget: 'budget', bulk_update_ad_rates: 'rate', bulk_update_keywords: 'keywords', bulk_create_ads: 'listings_in', bulk_delete_ads: 'listings_out', pause_campaign: 'status', resume_campaign: 'status', end_campaign: 'status', clone_campaign: 'copied',
   bulk_create_keywords: 'keyword_new', bulk_create_negative_keywords: 'block', create_ad_group: 'group_new', update_campaign_identification: 'name', accept_drift: 'accepted', update_ad_rate_strategy: 'rate_cap',
+  create_campaign: 'campaign_new', match_listing: 'matched', set_automation_policy: 'rule_switch', set_product_cost: 'cost',
 }
-const PROPOSAL_WHAT: Record<string, string> = { adjust_ad_rate: 'rate', bid_down_keyword: 'bid', bid_up_keyword: 'bid', adjust_bid: 'bid', pause_ad: 'listings_out', pause_keyword: 'status', add_negative: 'block', adjust_budget: 'budget' }
+export const PROPOSAL_WHAT: Record<string, AdsOneKind> = { adjust_ad_rate: 'rate', bid_down_keyword: 'bid', bid_up_keyword: 'bid', adjust_bid: 'bid', pause_ad: 'listings_out', pause_keyword: 'status', add_negative: 'block', adjust_budget: 'budget', rate_discovery_step: 'rate', reactivate_ad: 'listings_in' }
 
 async function ebayHistory(q: HistoryQuery, at: OneAt, hidden: boolean): Promise<AdsOneHistory> {
   const [actions, proposals, campaign] = await Promise.all([
@@ -120,7 +152,7 @@ async function ebayHistory(q: HistoryQuery, at: OneAt, hidden: boolean): Promise
   const own: AdsManagerRef = { id: at.campaignId, name: campaign?.name ?? '' }, currency = campaign?.budgetCurrency ?? 'EUR'
   const base = { campaign: own, currency, count: 1, error: null }
   const fromRules = proposals.map((p): AdsOneChange => {
-    const ref = p.entityRef as { listingId?: string; keywordText?: string }, act = p.proposedAction as { from?: string; to?: string }, what = PROPOSAL_WHAT[p.kind] ?? p.kind, hide = hidden && (what === 'bid' || what === 'budget' || what === 'rate')
+    const ref = p.entityRef as { listingId?: string; keywordText?: string }, act = p.proposedAction as { from?: string; to?: string }, what = PROPOSAL_WHAT[p.kind] ?? 'other', hide = hidden && (what === 'bid' || what === 'budget' || what === 'rate')
     const why = (p.reasoning as { rule?: string; why?: string; facts?: Record<string, unknown> } | null)
     return { ...base, id: `p:${p.id}`, at: (p.decidedAt ?? p.updatedAt).toISOString(), who: { kind: 'rule', name: (p.ruleId && rules.get(p.ruleId)) ?? why?.rule ?? null }, what, about: ref.keywordText ?? (ref.listingId ? name(ref.listingId) : null), unit: 'word', before: hide ? null : act.from ?? null, after: hide ? null : act.to ?? null, why: why?.why ?? null, shop: 'arrived', back: p.status === 'APPLIED' ? { can: 'rule', id: p.id } : { can: 'no', why: 'It was taken back.' } }
   })
@@ -128,7 +160,7 @@ async function ebayHistory(q: HistoryQuery, at: OneAt, hidden: boolean): Promise
   const near = (a: Date) => fromRules.some((p) => Math.abs(Date.parse(p.at) - a.getTime()) < 120_000)
   const byHand = actions.filter((a) => !(a.userId?.startsWith('automation') && near(a.createdAt))).map((a): AdsOneChange => {
     const [before, after] = [(a.payloadBefore ?? {}) as Record<string, unknown>, (a.payloadAfter ?? {}) as Record<string, unknown>]
-    const what = EBAY_WHAT[a.actionType] ?? a.actionType, rates = (after.rates ?? {}) as Record<string, unknown>, keys = Object.keys(rates), was = (before.rates ?? {}) as Record<string, unknown>
+    const what = EBAY_WHAT[a.actionType] ?? 'other', rates = (after.rates ?? {}) as Record<string, unknown>, keys = Object.keys(rates), was = (before.rates ?? {}) as Record<string, unknown>
     const span = (r: Record<string, unknown>) => { const xs = keys.map((k) => Number(r[k])).filter(Number.isFinite); return xs.length ? (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}%` : `${Math.min(...xs)}% to ${Math.max(...xs)}%`) : null }
     const mode = String(after._mode ?? ''), results = (after.results ?? []) as Array<{ ok?: boolean; error?: string | null; blocked?: string }>, bad = results.filter((x) => x.ok === false)
     const values: { unit: AdsOneChange['unit']; before: string | null; after: string | null } = what === 'budget' ? { unit: 'money', before: before.dailyBudget != null ? String(Math.round(Number(before.dailyBudget) * 100)) : null, after: after.dailyBudgetCents != null ? String(after.dailyBudgetCents) : null }

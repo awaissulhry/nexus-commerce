@@ -9,7 +9,7 @@ import { NO_PICKS, buildIndex, reachOf } from '../../_shared/scopeFilter/scopeFi
 import {
   archiveReviewChanges, beltFor, bulkModeOptions, canChangeBids, modeConflicts, modeReviewChanges, modeSteps, pickMode, pickModeFor, raiseAck, refusalWords,
   restoreReviewChanges, retidyModes, shownMode, withBelt,
-} from './ruleChanges'
+} from '../../_rules/ruleChanges'
 
 const ref = (id: string, name = id) => ({ id, name, href: `/marketing/ads/campaigns/${id}` })
 
