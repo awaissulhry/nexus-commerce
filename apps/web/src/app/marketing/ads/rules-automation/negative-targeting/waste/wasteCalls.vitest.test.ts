@@ -136,6 +136,6 @@ describe('the history', () => {
   it('the newest first, who did what, and why a line cannot go back', () => {
     const lines = linesOf([it_({}), it_({ at: '2026-12-22T10:00:00Z', action: 'removed', by: { id: 'r1', name: 'Clear waste' }, undo: { available: false, why: 'A removed negative is archived at Amazon.' } }), it_({ at: '2026-12-21T10:00:00Z', action: 'skipped', why: 'Skipped until 3 Jan; by You.', undo: { available: false, why: '' } })])
     expect(lines.map((l) => l.label)).toEqual(['“Clear waste” took its block away', 'You skipped it until 3 Jan', 'You blocked it'])
-    expect(lines.map((l) => l.held)).toEqual(['A removed block is archived at Amazon', '', null])
+    expect(lines.map((l) => l.held)).toEqual(['It is archived at Amazon, so it cannot be changed any more', '', null])
   })
 })

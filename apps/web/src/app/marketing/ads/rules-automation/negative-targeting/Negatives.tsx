@@ -43,7 +43,7 @@ import { HARVEST_PAGE, NegativeRuleWindow, PRODUCT_SETTINGS, TopWindow } from '.
 import type { WasteRulesAnswer } from './rules/ruleTypes'
 import { SafeWindow } from './SafeWindow'
 import { News } from './tabs'
-import { useDetail } from './useDetail'
+import { useDetail } from '../_searches/useDetail'
 import { useNegatives } from './useNegatives'
 import { EndWindow } from './waste/EndWindow'
 import { FreeWindow } from './waste/FreeWindow'

@@ -4,9 +4,9 @@
 import { useMemo } from 'react'
 import { Undo2 } from 'lucide-react'
 import { Card, SummaryTable, Timeline, type TimelineStep } from '@/design-system/components'
-import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, Tag } from '@/design-system/primitives'
 import { NotRead } from '../../_parts/states'
-import { NewsLine } from '../_searches/parts'
+import { NewsLine, ReadingRows } from '../_searches/parts'
 import { linesOf } from './waste/history'
 import { Place } from './parts'
 import { cash, holdFrom, holdOf, ownerWord, type Row } from './waste/rows'
@@ -15,7 +15,7 @@ import type { Any, Kind, WasteTasks } from './waste/useWasteTasks'
 import type { HistoryItem, Place as At, RowDetail, WasteItem, WasteRow } from './waste/wasteTypes'
 
 export const News = ({ t }: { t: WasteTasks }) => <NewsLine<Any, Kind> t={t} />
-export const ReadingRows = ({ label, n = 3 }: { label: string; n?: number }) => <div className="ads-col" role="status" aria-label={`Reading ${label}`}>{Array.from({ length: n }, (_, i) => <Skeleton key={i} height={40} />)}</div>
+export { ReadingRows }
 
 const STATE: Readonly<Record<At['state'], { word: string; tone: 'neutral' | 'info' | 'danger' | 'positive' | 'warning' }>> = { RUNNING: { word: 'Runs', tone: 'neutral' }, PAUSED: { word: 'Paused', tone: 'neutral' }, KEPT_PAUSED: { word: 'Kept paused', tone: 'info' }, PROTECTED: { word: 'Protected', tone: 'info' }, NEGATED: { word: 'Blocked', tone: 'positive' }, NOT_AT_AMAZON: { word: 'Not at Amazon', tone: 'warning' } }
 /** The same search in another place, as a row of its own: a press there blocks it there. */

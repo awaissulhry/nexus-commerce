@@ -5,7 +5,8 @@
  * rows. The stopped ones (for "saved about") and the number of all rows come when the page stands; all rows and the words when
  * their list is opened. The server reads one market, or every market: with several picked, the rest is left out here.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useOne, type One } from '../_searches/useOne'
 import { useAdsSync } from '../_shared/adsBus'
 import type { ScopeFilter } from '../_shared/scopeFilter/useScopeFilter'
 import type { WordItem } from './waste/useWasteTasks'
@@ -20,21 +21,6 @@ const NEED: Readonly<Record<WordItem['v']['state'], number>> = { WASTING: 0, PAR
 const byNeed = (a: WordItem, b: WordItem): number => NEED[a.v.state] - NEED[b.v.state] || (b.v.d.spendCents ?? 0) - (a.v.d.spendCents ?? 0) || b.v.d.clicks - a.v.d.clicks || a.v.word.localeCompare(b.v.word)
 
 type Whole<A> = A & { cut: boolean }
-interface One<A> { a: A | null; error: string | null; reading: boolean; at: number | null; load: () => Promise<void> }
-/** One list, read when `on`; a read that a newer one passed is dropped. What was read for another choice never stands here. */
-function useOne<A>(on: boolean, key: string, read: () => Promise<A>): One<A> {
-  const [got, setGot] = useState<{ key: string; a: A; at: number } | null>(null), [error, setError] = useState<{ key: string; words: string } | null>(null), [reading, setReading] = useState(false), ticket = useRef(0), how = useRef(read); how.current = read
-  const load = useCallback(async () => {
-    if (!on) return
-    const mine = ++ticket.current
-    setReading(true)
-    try { const a = await how.current(); if (mine === ticket.current) { setGot({ key, a, at: Date.now() }); setError(null) } } catch (e) { if (mine === ticket.current) setError({ key, words: (e as Error).message }) } finally { if (mine === ticket.current) setReading(false) }
-  }, [on, key])
-  useEffect(() => { void load() }, [load])
-  const now = got?.key === key ? got : null
-  return { a: now?.a ?? null, error: error?.key === key ? error.words : null, reading, at: now?.at ?? null, load }
-}
-
 export interface Negatives {
   work: One<Whole<RowsAnswer>>; all: One<Whole<RowsAnswer>>; stopped: One<Whole<StoppedAnswer>>; words: One<Whole<WordsAnswer>>
   /** The rows a person can do something about, and every other one that was read. Null while they are read the first time. */

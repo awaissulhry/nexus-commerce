@@ -186,7 +186,7 @@ describe('GET /advertising/rank-share/markets and /words', () => {
     expect(of('IT')).toMatchObject({ week: key(sunday(0)), newest: key(sunday(0)), state: 'good', searches: 3, products: 1, advertised: 1 })
     expect(of('UK')).toMatchObject({ week: null, state: 'none', searches: 0 })
     expect(d.mostDays).toBeGreaterThan(0)
-    expect(d.report).toMatchObject({ silentNights: 0, lastLineAt: expect.any(String) })
+    expect(d.report).toMatchObject({ silentNights: 0, lastLineAt: expect.any(String), places: { count: 0, newest: null } })
   })
   it('a newest week with far fewer lines: the market shows the one before, and says so', async () => {
     const thin = await inA(() => db().searchQueryPerformance.create({ data: { marketplace: 'IT', reportPeriod: 'WEEK', startDate: new Date(+sunday(0) + WEEK), searchQuery: 'race jacket', asin: 'B0RANKAA01', searchQueryVolume: 900, impressionsTotal: 100, impressionsBrand: 1 } }))

@@ -270,7 +270,7 @@ describe('the API’s command receipts', () => {
       '/api/advertising/sb-creatives/create',
       '/api/advertising/targets/create',
       // Negative Targeting page — apply, skip, unskip and the waiting decisions (negative-targeting/waste/wasteApi.ts, sent by
-      // _searches/requests.ts `send` with a slot).
+      // _searches/requests.ts `send` with a name).
       '/api/advertising/waste/apply',
       '/api/advertising/waste/skip',
       '/api/advertising/waste/unskip',
@@ -583,9 +583,25 @@ describe('the API’s command receipts', () => {
       expect(senders.length, table).toBeGreaterThanOrEqual(2)
       for (const sender of senders) expect(withoutComments(readFileSync(path.join(src, sender), 'utf8')), sender).toMatch(/\bsendCommand(<[^>]*>)?\(/)
     }
+    // The pages about searches send through `_searches/requests.ts`: `send(path, body, once)` keys a call by the name it is given.
+    // Each call of a keyed route there gives one; a path that begins with a const of its file is read whole.
+    const SEARCHES = path.join('app', 'marketing', 'ads', 'rules-automation', '_searches', 'requests.ts')
+    expect(withoutComments(readFileSync(path.join(src, SEARCHES), 'utf8'))).toMatch(/once \? await sendCommand\(commandKeyFor\(once\), url, init\)/)
+    const BY_SEND = /import\s*\{[^}]*\bsend\b[^}]*\}\s*from\s*'[^']*\/_searches\/requests'/
+    const named = files.flatMap((file) => {
+      const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      if (!BY_SEND.test(code)) return []
+      const bases = new Map([...code.matchAll(/const (\w+) = '(\/api[^']*)'/g)].map((m) => [m[1]!, m[2]!]))
+      const calls = code.replace(/\$\{(\w+)\}/g, (all, name: string) => bases.get(name) ?? all).split('\n').filter((l) => /\bsend(<.*>)?\(/.test(l) && patterns.some((p) => p.test(l)))
+      for (const call of calls) expect(call, file).toMatch(/\}, `[^`]+`(, '(POST|PATCH|DELETE)')?\)/)
+      return calls
+    })
+    // Negative targeting: apply, skip, unskip, the way back of a skip and of a whole set.
+    expect(named.length).toBeGreaterThanOrEqual(5)
     for (const file of callers) {
       if (file in ROUTE_TABLES) continue
       const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      if (BY_SEND.test(code)) continue
       expect(code, file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost|sendKeyed)\b/)
       // A caller keyed only by `sendKeyed` uses one of the two held below: its own, or one imported from them.
       if (!/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/.test(code)) {

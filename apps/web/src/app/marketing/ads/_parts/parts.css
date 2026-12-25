@@ -235,3 +235,5 @@
 .ads-swap[data-start] { justify-items: start; }
 /* Words that go to the next line at any letter when they must: never cut, never over what stands beside them. */
 .ads-wraps, .ads-wraps b, .ads-wraps em { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+/* A choice that Nexus cannot make yet: it stands there, says why, and cannot be pressed. */
+.ads-chip-held.nds-fchip { cursor: default; color: var(--nds-text-2); }

@@ -7,7 +7,7 @@ describe('an Undo or a rollback some rows of which changed since says so (the an
   const ads = join(__dirname, '..')
   const src = (file: string) => readFileSync(join(ads, file), 'utf8')
   it('the keyword tracker\'s Undo, the Suggestions Undo, the bulk-sheet rollback, the rule run rollback', () => {
-    expect(src('rules-automation/keyword-tracker/ChangeLog.tsx')).toContain("${b.changedSince && b.reason ? ` ${b.reason}` : ''}")
+    expect(src('rules-automation/keyword-tracker/rankApi.ts')).toContain("${b.changedSince && b.reason ? ` ${b.reason}` : ''}")
     const suggestions = src('suggestions/SuggestionsClient.tsx')
     expect(suggestions).toContain('} else if (r.ok && (j?.reversed ?? 0) > 0 && j?.changedSince) {')
     expect(src('bulk/BulkClient.tsx')).toContain('toast(body.changedSince || body.failed')

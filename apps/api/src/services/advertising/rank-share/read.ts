@@ -290,6 +290,8 @@ export interface RankReport {
   lastLineAt: string | null; lastAskedAt: string | null; silentNights: number
   /** The day from which the week of the first market is too old to show, when no new one comes. */
   fallsOut: string | null
+  /** Places in the normal results that a person loaded, not older than the rules read, and their newest day. */
+  places: { count: number; newest: string | null }
 }
 export async function readRankMarkets(now: Date = new Date()): Promise<{ markets: RankMarket[]; mostDays: number; report: RankReport }> {
   const read = await adsReadMarkets()
@@ -312,13 +314,14 @@ export async function readRankMarkets(now: Date = new Date()): Promise<{ markets
 }
 
 /** How the report comes in. Read from the lines themselves: a run can be called good and have brought nothing. */
-async function reportRuns(now: Date): Promise<Pick<RankReport, 'lastLineAt' | 'lastAskedAt' | 'silentNights'>> {
-  const [last, run] = await Promise.all([
+async function reportRuns(now: Date): Promise<Omit<RankReport, 'fallsOut'>> {
+  const [last, run, places] = await Promise.all([
     prisma.searchQueryPerformance.aggregate({ _max: { ingestedAt: true } }),
     prisma.cronRun.findFirst({ where: { jobName: 'sqp-ingest' }, orderBy: { startedAt: 'desc' }, select: { startedAt: true } }),
+    prisma.keywordRank.aggregate({ where: { organicRank: { not: null }, capturedAt: { gte: new Date(+now - SOV_SHARE_MAX_AGE_DAYS * DAY) } }, _count: { _all: true }, _max: { capturedAt: true } }),
   ])
   const line = last._max.ingestedAt, midnight = (d: Date) => Math.floor(+d / DAY)
-  return { lastLineAt: line?.toISOString() ?? null, lastAskedAt: run?.startedAt.toISOString() ?? null, silentNights: line ? Math.max(0, midnight(now) - midnight(line)) : 0 }
+  return { lastLineAt: line?.toISOString() ?? null, lastAskedAt: run?.startedAt.toISOString() ?? null, silentNights: line ? Math.max(0, midnight(now) - midnight(line)) : 0, places: { count: places._count._all, newest: places._max.capturedAt?.toISOString() ?? null } }
 }
 
 // ── words for a list ─────────────────────────────────────────────────────────

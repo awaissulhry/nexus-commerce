@@ -25,7 +25,7 @@ import { dayWords, relWords, whenWords } from '../bid/_shared/format'
 import { scopeDims } from '../bid/_shared/scopeDims'
 import { BRAIN_ID, MODES, MODE_WORD, isBrain, plural, worksOn, type BidMode, type BidRuleMode, type BidRuleRow } from '../bid/rules/bidRulesModel'
 import { EBAY_RULES, isEbay, NO_WATCH } from './ebayRules'
-import type { BrainMenu, RulePage } from './page'
+import { makerOf, type BrainMenu, type RulePage } from './page'
 import { archivable, type ModeDraft } from './ruleChanges'
 import { RefLinks } from './RefLinks'
 import { makerHref } from '../_maker/kinds'
@@ -95,8 +95,8 @@ export interface RulesListProps {
   tasks: RuleTasks
   /** Why no rule may change (the permissions); a line has its own reason too (`block`). And why no new one may be made. */
   held: string | null; newHeld: string | null
-  /** Where a new rule is made. */
-  newHref: string
+  /** Where a new rule is made; a page with rules of two kinds asks which one. */
+  newHref: string | ReadonlyArray<{ label: string; note: string; href: string }>
   open: (id: string, tab?: string) => void; openOrder?: (id: string | null) => void
   order: { current: () => string[] }
   /** The longest things the count of any list of this page says. */
@@ -109,7 +109,7 @@ export interface RulesListProps {
 
 export function RulesList(p: RulesListProps) {
   const { page } = p, router = useRouter(), phone = useNarrow(), picks = useMemo(() => columnsBefore(page.list.views, page.list.before.hidden, page.list.before.all), [page])
-  const edit = (l: RuleLine) => (isEbay(l.row) ? router.push(`${EBAY_RULES}/rules/${encodeURIComponent(l.id.slice(5))}`) : router.push(makerHref(page.maker, { ruleId: l.id })))
+  const edit = (l: RuleLine) => (isEbay(l.row) ? router.push(`${EBAY_RULES}/rules/${encodeURIComponent(l.id.slice(5))}`) : router.push(makerHref(makerOf(page, l.row), { ruleId: l.id })))
   const menu = (l: RuleLine): MenuItemDef[] => {
     const r = l.row, held = p.held ?? l.block, shut = held ? { disabled: true, description: held } : {}
     const open = (id: string, label: string, tab?: string): MenuItemDef => ({ id, label, onSelect: () => p.open(l.id, tab) })
@@ -144,7 +144,7 @@ export function RulesList(p: RulesListProps) {
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} filters={p.chips?.filters ?? [modeFilter, dims.portfolio, dims.product]} more={p.chips?.more ?? [dims.campaign, dims.adGroup, showFilter, archivedFilter]} onClear={p.clearAll}
       handlers={{ onMode: p.held ? undefined : (l: RuleLine, next: string) => { if (!l.block) p.setDraft((d) => (isEbay(l.row) && next === 'WATCH' ? d : page.pick(d, l.row, next as BidMode))) } }}
       onOpen={(l) => p.open(l.id)} rowMenu={menu} rowMenuName={(l) => `More for ${l.row.name}`} nothing={p.nothing ?? <EmptyState title="No rule here" description="Nothing fits your search and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}
-      actions={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />{p.archived ? <Button size="sm" onClick={() => p.put({ archived: null })}>Back to the rules</Button> : p.newHeld ? <Button size="sm" variant="primary" heldReason={p.newHeld}><Plus size={14} aria-hidden /> New rule</Button> : <Button size="sm" variant="primary" asChild><AdsLink href={p.newHref}><Plus size={14} aria-hidden /> New rule</AdsLink></Button>}</>}
+      actions={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />{p.archived ? <Button size="sm" onClick={() => p.put({ archived: null })}>Back to the rules</Button> : p.newHeld ? <Button size="sm" variant="primary" heldReason={p.newHeld}><Plus size={14} aria-hidden /> New rule</Button> : typeof p.newHref !== 'string' ? <Menu align="right" label={<><Plus size={14} aria-hidden /> New rule</>} triggerProps={{ className: 'nds-btn sm primary' }} items={p.newHref.map((x) => ({ id: x.href, label: x.label, description: x.note, onSelect: () => router.push(x.href) }))} /> : <Button size="sm" variant="primary" asChild><AdsLink href={p.newHref}><Plus size={14} aria-hidden /> New rule</AdsLink></Button>}</>}
       bulk={(ls, clear) => {
         const rows = ls.map((l) => l.row), shut = p.held ?? ls.find((l) => l.block)?.block ?? null, amazon = archivable(rows).filter((r) => !isEbay(r))
         if (p.archived) return <Button size="sm" heldReason={shut} onClick={() => p.tasks.askRestore(rows)}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button>

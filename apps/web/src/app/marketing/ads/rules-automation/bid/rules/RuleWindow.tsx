@@ -12,6 +12,7 @@ import { Button, InfoTip, Skeleton, Tag, Tooltip } from '@/design-system/primiti
 import { AdsLink } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import { makerHref } from '../../_maker/kinds'
+import { makerOf } from '../../_rules/page'
 import type { SavedKind } from '../../_maker/OpenMaker'
 import { AskBody, AskFoot } from '../../_rules/AskWindow'
 import { useAsks } from '../../_rules/AskTable'
@@ -44,6 +45,8 @@ export interface RuleWindowProps {
   news?: ReactNode
   onChanged: () => void; onClose: () => void; returnFocusTo?: () => HTMLElement | null
   saved: SavedKind | null; onSavedSeen: () => void
+  /** What a page says besides: under the rule in plain words, among its settings (in place of its order), above "Did it help?". */
+  more?: { plain?: ReactNode; settings?: Array<{ label: string; value: ReactNode; hint?: string }>; help?: ReactNode }
 }
 
 export function RuleWindow(p: RuleWindowProps) {
@@ -59,29 +62,30 @@ export function RuleWindow(p: RuleWindowProps) {
         {tab === 'waiting' && <AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !acts ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenSaid(r.nextRunAt, { inside: true })}.` : 'New questions come with its next check.'}`} />}
         {tab === 'try' && (ebay ? <p className="ads-sub">You can test an eBay rule where you change it: <AdsLink className="ads-link" href={edit}>open the rule</AdsLink>.</p> : r.archived ? <p className="ads-sub">Bring the rule back first.</p> : <Try rule={r} own={at} />)}
         {tab === 'history' && (ebay ? <p className="ads-sub">{r.lastRunAt ? `Its last check was ${relWords(r.lastRunAt)}. ` : ''}What the eBay rules changed stands in <AdsLink className="ads-link" href={`${EBAY_RULES}?tab=applied`}>their own list</AdsLink>, with a way back.</p> : <Past rule={r} market={p.market} own={at} held={p.decideHeld} tasks={p.own} />)}
-        {tab === 'help' && (ebay ? <p className="ads-sub">Not known: nobody measures an eBay rule yet.</p> : <Help rule={r} market={p.market} own={at} />)}
+        {tab === 'help' && (ebay ? <p className="ads-sub">Not known: nobody measures an eBay rule yet.</p> : <div className="ads-col ads-gap">{p.more?.help}<Help rule={r} market={p.market} own={at} /></div>)}
       </>} />
   )
 }
 
 /** "What it does": the words, the numbers of now and all settings of a bid rule. */
-function whatOf({ rule: r, place, places, held }: RuleWindowProps, own: string | null, ebay: boolean, { stored, storedError, again, mode }: { stored: StoredRule | null; storedError: string | null; again: () => void; mode: BidMode }): { plain: ReactNode; now: ReactNode; settings: ReactNode } {
+function whatOf({ rule: r, page, place, places, held, more }: RuleWindowProps, own: string | null, ebay: boolean, { stored, storedError, again, mode }: { stored: StoredRule | null; storedError: string | null; again: () => void; mode: BidMode }): { plain: ReactNode; now: ReactNode; settings: ReactNode } {
   const run = nextRunView(r), l = r.last7d, items = stored ? settingGroups(stored, { sentence: r.sentence, currency: currencyOf(own), schedule: r.schedule ?? null }).filter((g) => g.id !== 'when').flatMap((g) => g.items) : null
   const low = items?.find((i) => i.label === 'Lowest')?.value, high = items?.find((i) => i.label === 'Highest')?.value
   return {
     plain: <>
         {r.words ? r.words.blocks.map((b, i) => <p key={i}>{i > 0 && 'Else: '}{b.when.length ? <>{i ? 'when' : 'When'} a keyword has {b.when.map((w, j) => <span key={j}>{j > 0 && ' and '}<b>{w.name}</b> {w.how} <b>{w.value}</b></span>)}{r.words!.days ? ` in ${plural(r.words!.days, 'day')}` : ''}, </> : i ? 'every keyword: ' : 'For every keyword: '}{mode === 'ASK' && 'ask me to '}<b>{b.then.replace('the bid', 'its bid').replace('the keyword', 'it')}</b>.</p>) : <p>{r.sentence}.</p>}
         {!ebay && low && low !== '—' && <p className="ads-muted">Never under {low}{high && high !== 'No max' && high !== '—' ? ` and never over ${high}` : ', and no highest bid of its own'}. Only keywords that are on.</p>}
+        {more?.plain}
     </>,
     now: <Card header="Now" headingLevel={3}><KeyValue columns={3} dense labelCase="sentence" items={[
         { label: 'Next check', value: r.nextRunAt ? run.value : '–', hint: r.nextRunAt ? (run.hint ? plainText(run.hint) : undefined) : ebay ? 'Nexus looks at the eBay rules on its own clock' : r.archived || r.mode.set === 'OFF' ? 'It is off' : 'It is held' },
         { label: 'Last check', value: r.lastRunAt ? relWords(r.lastRunAt) : 'Never', hint: r.lastRunAt ? whenSaid(r.lastRunAt) : undefined },
         ebay ? { label: 'Last 7 days', value: 'Not known', hint: 'eBay rules keep no weekly numbers' } : { label: 'Last 7 days', value: l.runs ? `${plural(l.runs, 'check')}, ${Math.max(r.changed7d.bids, l.written)} changed` : 'No check', hint: [l.asks ? `${l.asks} asked` : '', l.applied ? `${l.applied} with your yes` : '', l.brainInputs ? `${l.brainInputs} given to the Brain` : '', l.refused ? `${l.refused} refused` : ''].filter(Boolean).join(', ') || undefined },
       ]} />{r.changed7d.bids > 0 && <p className="ads-sub ads-b-now">Changed in 7 days: <Refs row={r} set="changed" />, {plural(r.changed7d.keywords, 'keyword')}</p>}</Card>,
-    settings: !ebay && <Card header="All settings" headingLevel={3} headerAction={r.archived || held ? undefined : <Button size="sm" asChild><AdsLink href={makerHref('bid', { ruleId: r.id })}>Change…</AdsLink></Button>}>
+    settings: !ebay && <Card header="All settings" headingLevel={3} headerAction={r.archived || held ? undefined : <Button size="sm" asChild><AdsLink href={makerHref(makerOf(page, r), { ruleId: r.id })}>Change…</AdsLink></Button>}>
         {storedError ? <NotRead what="The settings" onRetry={again}>The rule works with them as before.</NotRead> : !items ? <Skeleton height={80} /> : <KeyValue columns={3} dense labelCase="sentence" items={[
-          ...items.map((i) => ({ label: SETTING_WORD[i.label] ?? i.label, value: i.note ? <span className="ads-row tight">{typeof i.value === 'string' ? plainText(i.value) : i.value}<InfoTip tip={i.note} /></span> : typeof i.value === 'string' ? plainText(i.value) : i.value })),
-          { label: 'Order', value: place ? `${place} of ${places}` : '–', hint: place ? 'The upper rule goes first' : undefined },
+          ...items.filter((i) => !more?.settings || i.label !== 'Over').map((i) => ({ label: SETTING_WORD[i.label] ?? i.label, value: i.note ? <span className="ads-row tight">{typeof i.value === 'string' ? plainText(i.value) : i.value}<InfoTip tip={i.note} /></span> : typeof i.value === 'string' ? plainText(i.value) : i.value })),
+          ...(more?.settings ?? [{ label: 'Order', value: place ? `${place} of ${places}` : '–', hint: place ? 'The upper rule goes first' : undefined }]),
         ]} />}</Card>,
   }
 }

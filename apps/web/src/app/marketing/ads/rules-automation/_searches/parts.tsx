@@ -1,10 +1,11 @@
 'use client'
 
-/** Small pieces of the lists and windows about searches (Keyword harvest, Negative targeting): cells with two lines, how an ad found a buyer, a product with its picture, the line that says what just happened. */
+/** Small pieces of the lists and windows about searches (Keyword harvest, Negative targeting): cells with two lines, how an ad found a buyer, a product with its picture, the line that says what just happened, a file of the ticked rows. */
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Undo2 } from 'lucide-react'
-import { Banner, Thumbnail } from '@/design-system/components'
-import { Button } from '@/design-system/primitives'
+import { ChevronDown, Copy, Download, Undo2 } from 'lucide-react'
+import { Banner, Countdown, Menu, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { csvFileName, downloadCsv, toCsv } from '@/design-system/grid'
+import { Button, Skeleton } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { Swap } from '../../_parts/Swap'
 import { Wraps } from '../../_parts/Wraps'
@@ -31,4 +32,17 @@ export function NewsLine<R extends { id: string }, K extends string>({ t }: { t:
       {n.back && <Button size="sm" heldReason={t.busy ? 'One moment…' : null} onClick={() => void t.undoSaid(Object.values<ActOf<R, K>>(t.acts).filter((a) => a.back).map((a) => a.row), n.back!)}><Swap icon={<Undo2 size={13} aria-hidden />} now={t.busy ? 'Taking back…' : n.back.label} all={['Taking back…']} /></Button>}
     </span>}>{t.time}{n.no.map((x) => <span key={x} className="no">{x}</span>)}</Banner></div>
   )
+}
+
+/** What was just done to a row, in place of its state: how long it can still be stopped, and then that it went. */
+export const ActCell = ({ act, sent = 'now' }: { act: Pick<ActOf<unknown, string>, 'words' | 'busy' | 'stopAt'>; sent?: string }) => <Two a={act.words} b={act.busy ? undefined : act.stopAt ? <Countdown to={act.stopAt} label={(t) => `goes in ${t}`} doneLabel="sent" announce={false} /> : sent} />
+export const ReadingRows = ({ label, n = 3 }: { label: string; n?: number }) => <div className="ads-col" role="status" aria-label={`Reading ${label}`}>{Array.from({ length: n }, (_, i) => <Skeleton key={i} height={40} />)}</div>
+export const Later = ({ children }: { children: ReactNode }) => <span className="ads-sub ads-h-foot">{children}</span>
+/** One button with a list under it. */
+export const Drop = ({ label, name, items, held }: { label: string; name?: string; items: MenuItemDef[]; held?: string | null }) => (held ? <Button size="sm" heldReason={held}>{label} <ChevronDown size={13} aria-hidden /></Button> : <Menu label={<>{label} <ChevronDown size={13} aria-hidden /></>} triggerProps={{ className: 'nds-btn sm', 'aria-label': name ?? label }} items={items} />)
+
+/** The ticked rows as a file, and their words to paste somewhere. */
+export function TakeAway<T>({ rows, file, columns, words, copy }: { rows: readonly T[]; file: string; columns: ReadonlyArray<readonly [string, (r: T) => string | number | null | undefined]>; words: (r: T) => string; copy: (words: string[]) => void }) {
+  const save = () => downloadCsv(csvFileName(file, { suffix: 'picked' }), toCsv(rows, columns.map(([header, of]) => ({ header, value: (r: T) => { const v = of(r); return v == null ? '' : String(v) } }))))
+  return <><Button size="sm" onClick={save}><Download size={13} aria-hidden /> Download</Button><Button size="sm" onClick={() => copy(rows.map(words))}><Copy size={13} aria-hidden /> Copy words</Button></>
 }

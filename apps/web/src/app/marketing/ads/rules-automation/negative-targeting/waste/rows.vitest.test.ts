@@ -107,7 +107,7 @@ describe('words', () => {
   it('says how far one yes goes, and how a stop that waited for its protection ended', () => {
     expect(reachesSaid(waste({ waiting: ask({ changes: 3 }) }))).toBe('One yes: 3 changes')
     expect(reachesSaid(waste({ waiting: ask({ level: 'CAMPAIGN', rows: 2 }) }))).toBe('In the whole campaign')
-    expect(underState(rowOf(waste({ state: 'PROTECTED', followUp: { status: 'WAITING', why: null, at: '' } }), null))).toEqual({ words: 'Blocks it when the protection is gone' })
+    expect(underState(rowOf(waste({ state: 'PROTECTED', followUp: { status: 'WAITING', why: null, at: '' } }), null))).toEqual({ words: 'Its protection goes', whole: 'Nexus stops it when the protection is gone' })
     expect(underState(rowOf(waste({ followUp: { status: 'REFUSED', why: 'the campaign is archived', at: '' } }), null))).toMatchObject({ bad: true })
   })
   it('who looks after it, and nobody', () => {

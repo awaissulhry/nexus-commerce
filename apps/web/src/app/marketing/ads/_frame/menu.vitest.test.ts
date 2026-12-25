@@ -47,7 +47,13 @@ describe('nothing of the old menus is lost', () => {
     })
   })
   it('every tab of the rules pages has a place', () => {
-    expect(RULES_TABS.map(rulesTabHref).filter((h) => !hrefs.has(h))).toEqual([])
+    expect(RULES_TABS.map(rulesTabHref).filter((h) => !hrefs.has(h) && !takenOver.has(h))).toEqual([])
+  })
+  it('Share of voice is a part of Rank & share now: its address sends on to it, and its rules stay there', () => {
+    expect(rowAt(`${ADS_ROOT}/rules-automation/keyword-tracker`)!.row.also).toEqual([`${ADS_ROOT}/rules-automation/share-of-voice`])
+    const page = readFileSync(pageOf(`${ADS_ROOT}/rules-automation/share-of-voice`)!, 'utf8')
+    expect(page).toMatch(/rules-automation\/keyword-tracker\?\$\{fromShareOfVoice\(/)
+    expect(page).toMatch(/redirect\(workspaceHref\(/)
   })
   it('the help of Amazon and the way back to Commerce stand at the end, in a new tab', () => {
     const last = railItems({}, '/w/business_a/').slice(-2)
