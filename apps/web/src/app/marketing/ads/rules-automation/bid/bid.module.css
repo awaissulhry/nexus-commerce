@@ -1,32 +1,12 @@
 /*
- * Bid page (2026-10-10) — layout only, design-system tokens only. Every control is the design system's own; light
- * only, like the rest of the ads console (_shared/shared-shell.css).
+ * Layout shared by the rules pages that came after the first Bids page (Keyword Harvest reads it). Design-system tokens
+ * only; light only, like the rest of the ads console (_shared/shared-shell.css).
  */
-
-/* The tab bar's 16px from its hairline to the content (rulesFrame `.tabs`) is the whole gap above the tiles; 12px from
-   the tiles to the card (design audit S6: it was 28 / 12). */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-12);
-  min-width: 0;
-}
 
 .stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
-  min-width: 0;
-}
-
-/* ── the toolbar, ONE set of rules for both views (Rules and Bids) ─────────────────────────────────────────────────
-   The lead is the [Rules | Bids] switch, then the count in one width ("4 rules", "3 of 4", "70 bids", "Reading…", "Not
-   read"), so the search box after it starts at the same x on Rules, on Bids and while either reads (design audit M3: it
-   jumped 22 px, 16 px while reading). */
-.lead {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-8);
   min-width: 0;
 }
 
@@ -38,21 +18,6 @@
   /* The words end where the slot ends, so the search keeps the bar's 8px after them ("70 bids", "4 rules") instead of
      the slot's slack (design audit NEW1: 26.5 / 30.6 px), and the search still never moves. */
   text-align: right;
-}
-
-/* The search fills its slot up to the slot's least width (the DS `.nds-grid-search`, 220 px). The slot grows into free
-   room; a field of its own fixed width left a 53 px dead gap after it on Bids (M2), and one that followed the slot changed
-   width between the views and when the chips arrived. Capped at the least width, it is one size on Rules, on Bids and
-   while either reads, and the chips start 8 px after it. On a phone's card it fills its line. */
-.searchField {
-  width: 100%;
-  max-width: 220px;
-}
-
-@container (max-width: 400px) {
-  .searchField {
-    max-width: none;
-  }
 }
 
 /* The right-hand group: one line beside the search, never stacked (M4: Views over Customise at 1024); when the card is so
@@ -181,40 +146,8 @@
   min-width: 0;
 }
 
-/* Last 7 d: the chips on one line, never wrapped (M7); what does not fit is the "+n" chip. */
-.chipLine {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--nds-space-4);
-  min-width: 0;
-}
-
-.more {
-  display: inline-flex;
-  flex: none;
-  border-radius: var(--nds-radius-pill);
-}
-
-.more:focus-visible {
-  outline: 2px solid var(--nds-primary);
-  outline-offset: 1px;
-}
-
 .muted {
   color: var(--nds-text-2);
-}
-
-.waiting {
-  font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-link);
-  white-space: nowrap;
-}
-
-.wrap {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* ── the side panel ─────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -223,13 +156,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-12);
-  min-width: 0;
 }
 
 .panelBody {
@@ -243,12 +169,6 @@
 /* A tab's own stack fills the body too, so an empty state at its end can centre in the room left (M12). */
 .panelBody > .stack:last-child {
   flex: 1 0 auto;
-}
-
-/* A tab with nothing to show: the DS EmptyState, centred in what is left of the tab. */
-.tabEmpty {
-  flex: 1 0 auto;
-  justify-content: center;
 }
 
 .section {
@@ -273,39 +193,6 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
-/* ── the tiles (design audit M10): one line for the four numbers at every width ───────────────────────────────────
-   A size container, so the strip follows its own width: four across while every label fits one line, 2 × 2 below
-   (on a phone too, so the table starts on the first screen, audit M8), and in a phone's narrow tiles every label box
-   holds two lines (a one-line label centred in it), so the numbers still share one line. The number's box is its glyphs
-   (line-height 1.1): the 1.5 line put 4.8 px more under the number than above the label. */
-.tilesBox {
-  container-type: inline-size;
-  min-width: 0;
-}
-
-.tileLabel {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.tileValue {
-  display: block;
-  line-height: 1.1;
-}
-
-@container (max-width: 719px) {
-  .tilesBox .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 339px) {
-  .tileLabel {
-    min-height: 2lh;
-  }
-}
-
 @media (max-width: 639px) {
   .line {
     flex-wrap: wrap;
@@ -314,62 +201,4 @@
   .count {
     min-width: 0;
   }
-}
-
-/* ── the detail's small tables (PanelGrid: the DS NexusGrid plain) ───────────────────────────────────────────────── */
-
-.panelGrid {
-  min-width: 0;
-}
-
-/* A cell's content, given the row's breathing room: the rows grow with two-line cells (AG's auto height). */
-.panelCell {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: var(--ag-row-height);
-  padding-block: var(--nds-space-6);
-  line-height: 1.3;
-}
-
-.panelNum {
-  justify-content: flex-end;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A "who" chip that opens a page (History): the chip's own look, a link's focus ring. */
-.chipLink {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  border-radius: var(--nds-radius-pill);
-  text-decoration: none;
-}
-
-.chipLink:focus-visible {
-  outline: 2px solid var(--nds-primary);
-  outline-offset: 1px;
-}
-
-/* The rule's one line in the table: one line, then "…" (its whole line on hover and focus, FullName). Two lines did not
-   fit the row under the name and lost a word with no "…". */
-.sentence {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
-
-.sentence:focus-visible {
-  outline: 2px solid var(--nds-primary);
-  outline-offset: 1px;
-  border-radius: var(--nds-radius-xs);
-}
-
-/* The Brain's Stop / Start again confirm: its one line. */
-.confirmLine {
-  margin: 0;
 }

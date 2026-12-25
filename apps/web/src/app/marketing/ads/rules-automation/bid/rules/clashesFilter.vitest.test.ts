@@ -1,25 +1,42 @@
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BidTiles } from './BidTiles'
-import type { BidRulesTotals } from './bidRulesModel'
+import { bidTiles, type ClashAnswer } from '../tiles'
+import type { BidRuleRow, BidRulesTotals } from './bidRulesModel'
 import { fetchBrainDiff, fetchRules } from './ruleApi'
 
-/** 2026-10-12 — the Bid page's "Clashes · 7 d" tile and the Brain's Clashes tab follow the filter bar (made-up numbers). */
+/** The numbers above the lists, and that the Brain's clashes follow the filters (made-up numbers). */
 
 const TOTALS: BidRulesTotals = { rules: 3, on: 2, waiting: 0, bidsChanged7d: 4, clashes: 2, archived: 0, otherMarkets: 0 }
-const tiles = (clashesReading: boolean) => renderToStaticMarkup(createElement(BidTiles, {
-  view: 'rules', totals: TOTALS, clashesReading, bids: null, tile: null, bidsShow: null, onQuery: () => {}, onWaiting: () => {},
-}))
-/** The value under the Clashes label, as drawn. */
-const clashValue = (html: string) => /Clashes[\s\S]*?class="[^"]*tileValue[^"]*">([^<]*)</.exec(html)?.[1]
+const rule = (id: string, set: string, waiting = 0) => ({ id, waiting, mode: { set } }) as unknown as BidRuleRow
+const CLASH = { rows: [], days: 7, total: 2, week: { up: 3, down: 4, byDay: [0, 1, 0, 2, 0, 0, 4] } } as unknown as ClashAnswer
+const acts = { waiting: () => {}, alone: () => {}, changed: () => {}, order: () => {} }
+const tiles = (p: Partial<Parameters<typeof bidTiles>[0]>) => Object.fromEntries(bidTiles({ rules: [], clash: CLASH, clashError: null, onlyEbay: false, aloneOn: false, changedOn: false, acts, ...p }).map((t) => [t.label, t]))
 
-describe('the Clashes tile', () => {
-  it('shows the count read for the filter on screen', () => {
-    expect(clashValue(tiles(false))).toBe('2')
+describe('the four numbers above the lists', () => {
+  it('two want the same bid: the count read for the choice on screen', () => {
+    expect(tiles({})['Two want the same bid']!.value).toBe(2)
   })
-  it('shows a dash while the new filter\'s count is read, never the count of the filter before', () => {
-    expect(clashValue(tiles(true))).toBe('—')
+  it('a dash while the count of a new choice is read, never the one of the choice before and never 0', () => {
+    const t = tiles({ clash: null })
+    expect([t['Two want the same bid']!.value, t['Bid changes, 7 days']!.value]).toEqual(['–', '–'])
+    expect(t['Two want the same bid']!.hint).toBe('Not read yet')
+    expect(tiles({ clash: null, clashError: 'HTTP 500' })['Two want the same bid']!.hint).toBe('Could not be read')
+  })
+  it('the page forgets the answer of the choice before as soon as it asks for another', () => {
+    expect(readFileSync(join(__dirname, '../Bids.tsx'), 'utf8')).toMatch(/useRead<ClashAnswer>\([^\n]*\{ keep: false \}\)/)
+  })
+  it('what waits and what works alone: counted over the rules on the page; not read is a dash', () => {
+    const t = tiles({ rules: [rule('a', 'AUTO'), rule('b', 'ASK', 4), rule('c', 'OFF')] })
+    expect([t['Waiting for you']!.value, t['Rules that work alone']!.value]).toEqual([4, '1 of 3'])
+    expect(tiles({ rules: null })['Waiting for you']).toMatchObject({ value: '–', hint: 'Not read yet' })
+    expect(tiles({ rules: [] })['Waiting for you']!.onClick).toBeUndefined()
+  })
+  it('the changes of the week: up and down, and a line by day', () => {
+    expect(tiles({})['Bid changes, 7 days']).toMatchObject({ value: 7, hint: '4 down, 3 up', trend: { values: [0, 1, 0, 2, 0, 0, 4] } })
+  })
+  it('eBay alone: the two that nobody counts there are not drawn', () => {
+    expect(Object.keys(tiles({ onlyEbay: true, clash: null }))).toEqual(['Waiting for you', 'Rules that work alone'])
   })
 })
 

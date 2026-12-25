@@ -1,0 +1,91 @@
+/**
+ * Everything that waits for a yes on the Bids page, as lines of one table: the questions of the Amazon rules
+ * (`waitingModel.ts` reads them) and of the eBay rules. Pure.
+ *
+ * A number of your own replaces the one Nexus asks for (the server then sends yours, and does not count that yes on the way
+ * to Auto). A question on a campaign of the Brain is an idea for the Brain. A line that cannot get a yes says why; a no
+ * always can.
+ */
+import { currencyOf, money, relWords } from '../_shared/format'
+import { plainText } from '../_shared/plain'
+import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bids/bidsModel'
+import { GATE_MEANS, type WaitingAsk } from './waitingModel'
+import type { EbayProposal } from './ebayRules'
+
+export interface AskLine {
+  id: string
+  /** The keyword it is about, by the id the list of keywords knows; null when it is something else. */
+  target: string | null
+  /** The rule that asks. */
+  group: string
+  ebay: boolean
+  name: string
+  match: string | null
+  campaign: { name: string; href: string | null } | null
+  adGroup: { name: string; href: string | null } | null
+  why: string
+  /** "Asked 2 h ago, ends in 2 d". */
+  age: string
+  now: string
+  next: string
+  nowCents: number | null
+  nextCents: number | null
+  currency: string
+  /** May the person write a number of their own? eBay's route takes a yes or a no, not a number. */
+  own: boolean
+  brain: boolean
+  held: string | null
+}
+
+export function amazonLine(a: WaitingAsk, group: string, target: string | null = null): AskLine {
+  return {
+    id: a.id, target, group, ebay: false, name: keywordSaid(a.keyword), match: a.match ? bidMatch(a.match) : null,
+    campaign: a.campaign ? { name: a.campaign.name, href: a.campaign.href ?? null } : null, adGroup: a.adGroup ? { name: a.adGroup.name, href: a.adGroup.href ?? null } : null,
+    why: plainText(a.reason), age: plainText(`Asked ${a.age}${a.expires ? `, ends ${a.expires}` : ''}`), now: a.now, next: a.next, nowCents: a.nowCents, nextCents: a.nextCents,
+    currency: currencyOf(a.market), own: a.nextCents != null && !a.held, brain: a.gate === 'brain', held: a.held,
+  }
+}
+export const BRAIN_MEANS = GATE_MEANS.brain
+
+const EBAY_KIND: Record<string, string> = { adjust_ad_rate: 'rate', bid_down_keyword: 'bid' }
+export const ebayAsksBid = (p: EbayProposal): boolean => p.kind in EBAY_KIND
+export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskLine {
+  const bid = EBAY_KIND[p.kind] === 'bid', f = p.reasoning?.facts, market = p.entityRef.marketplace?.replace(/^EBAY_/, '') ?? null, currency = currencyOf(market)
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+  const from = n(p.proposedAction.from), to = n(p.proposedAction.to), say = (v: number | null) => (v == null ? '–' : bid ? money(v, currency) : `${v}%`)
+  const why = [f?.clicks != null ? `${f.clicks} clicks` : '', f?.soldQty != null ? `${f.soldQty} sold` : ''].filter(Boolean).join(', ')
+  return {
+    id: p.id, target: p.entityRef.keywordId ? `ebay:${p.entityRef.keywordId}` : null, group, ebay: true, name: p.entityRef.keywordText ?? (p.entityRef.listingId ? `Listing ${p.entityRef.listingId}` : 'eBay'), match: null,
+    campaign: p.entityRef.campaignName ? { name: p.entityRef.campaignName, href: p.entityRef.campaignId ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(p.entityRef.campaignId)}` : null } : null, adGroup: null,
+    why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}`),
+    now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: null,
+  }
+}
+
+/** What stands in the box: the person's text, or the number Nexus asks for. */
+export const boxText = (l: AskLine, text: Readonly<Record<string, string>>): string => text[l.id] ?? (l.nextCents == null ? '' : (l.nextCents / 100).toFixed(2))
+/** The bid a yes sends, in cents; null while the typed number is not a bid. */
+export function bidOf(l: AskLine, text: Readonly<Record<string, string>>): number | null {
+  if (text[l.id] == null) return l.nextCents
+  const v = parseBid(text[l.id]!)
+  return v == null || !Number.isFinite(v) || v < MIN_BID_CENTS || v > MAX_BID_CENTS ? null : v
+}
+export const boxProblem = (l: AskLine, text: Readonly<Record<string, string>>): string | null =>
+  l.own && text[l.id] != null && bidOf(l, text) == null ? `From ${money(MIN_BID_CENTS, l.currency)} to ${money(MAX_BID_CENTS, l.currency)}` : null
+export const isOwn = (l: AskLine, text: Readonly<Record<string, string>>): boolean => l.own && text[l.id] != null && bidOf(l, text) !== l.nextCents
+
+/** "€0.06 less a click": what the yes changes, for the number in the box. */
+export function means(l: AskLine, text: Readonly<Record<string, string>>): string {
+  if (l.held) return 'Nothing happens'
+  if (l.brain) return 'An idea for the Brain'
+  const to = bidOf(l, text)
+  if (l.nowCents == null || to == null) return l.nextCents == null && !l.ebay ? 'Changes its state' : '–'
+  if (to === l.nowCents) return 'No change'
+  return `${money(Math.abs(to - l.nowCents), l.currency)} ${to > l.nowCents ? 'more' : 'less'} a click`
+}
+
+export interface AskCount { picked: AskLine[]; can: AskLine[]; shut: number; own: number; brain: number; bad: number }
+export function countAsks(shown: readonly AskLine[], yes: ReadonlySet<string>, text: Readonly<Record<string, string>>): AskCount {
+  const picked = shown.filter((l) => yes.has(l.id)), can = picked.filter((l) => !l.held)
+  return { picked, can, shut: shown.filter((l) => l.held).length, own: can.filter((l) => isOwn(l, text)).length, brain: can.filter((l) => l.brain).length, bad: can.filter((l) => boxProblem(l, text)).length }
+}

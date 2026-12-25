@@ -1,0 +1,52 @@
+'use client'
+
+/** Everything that waits on this page in one window: a tab for each rule, every line ticked, one yes. */
+import { useMemo, useRef } from 'react'
+import { Check, Undo2, Zap } from 'lucide-react'
+import { Banner } from '@/design-system/components'
+import { DetailModal } from '@/design-system/patterns'
+import { Button, Skeleton } from '@/design-system/primitives'
+import { AskSaid, AskTable, DecidedSaid, useAsks, type Asks } from './AskTable'
+import type { AskLine } from './asks'
+import { heldStep, type BidRuleRow } from './bidRulesModel'
+import type { Waiting } from './useWaiting'
+
+export function AskFoot({ shown, a, held, onClose, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; onClose: () => void; more?: React.ReactNode }) {
+  const c = a.count(shown), why = held ?? a.busy ?? null
+  if (a.decided) return <><DecidedSaid d={a.decided} /><span className="ads-grow" />{a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Undo2 size={14} aria-hidden /> {a.busy ?? 'Take back'}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>
+  return <><AskSaid shown={shown} a={a} />{more}<span className="ads-grow" />
+    <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>
+    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number is not a bid' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> {a.busy ?? `Yes to ${c.can.length}`}</Button></>
+}
+export function AskBody({ label, w, lines, a, nothing }: { label: string; w: Waiting; lines: readonly AskLine[]; a: Asks; nothing: string }) {
+  return (
+    <div className="ads-col ads-gap">
+      {w.error && <Banner tone="danger" title="The questions could not be read" action={<Button size="sm" onClick={w.again}>Try again</Button>}>This does not mean that nothing waits.</Banner>}
+      {w.cut && <Banner tone="warning" title={w.cut} />}
+      {!w.lines && !w.error ? <div className="ads-col" role="status" aria-label="Reading the questions"><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></div>
+        : lines.length || a.decided ? <AskTable label={label} lines={a.decided?.lines ?? lines} a={a} /> : !w.error && <p className="ads-sub">{nothing}</p>}
+    </div>
+  )
+}
+
+export function AskWindow({ rules, w, tab, onTab, held, onAuto, news, onChanged, onClose }: {
+  rules: readonly BidRuleRow[]; w: Waiting; tab: string; onTab: (t: string) => void; held: string | null
+  /** "Always do this alone": the rule goes to Auto, with a look before it is saved. */
+  onAuto: (r: BidRuleRow) => void
+  news?: React.ReactNode; onChanged: () => void; onClose: () => void
+}) {
+  const lines = useMemo(() => w.lines ?? [], [w.lines]), a = useAsks(w.lines, onChanged)
+  // A rule keeps its tab after its last question is answered. Opened from a link, the window is there before the rules are read.
+  const asked = useRef(new Set<string>())
+  for (const r of rules) if (r.waiting > 0) asked.current.add(r.id)
+  const groups = rules.filter((r) => asked.current.has(r.id)), at = groups.some((g) => g.id === tab) ? tab : 'all', shown = at === 'all' ? lines : lines.filter((l) => l.group === at), rule = groups.find((g) => g.id === at)
+  const n = w.lines ? lines.length : groups.reduce((s, g) => s + g.waiting, 0), auto = rule ? (rule.mode.set === 'AUTO' ? 'It is on Auto already' : heldStep(rule, 'AUTO')) : null
+  return (
+    <DetailModal open onClose={onClose} title={n === 1 ? '1 bid change waits for you' : `${n} bid changes wait for you`} subtitle="Take a tick away where you do not agree, or write your own number. A no changes nothing at the shop." activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
+      tabs={[{ id: 'all', label: 'All', count: w.lines ? lines.length : undefined }, ...groups.map((g) => ({ id: g.id, label: g.name, count: w.lines ? lines.filter((l) => l.group === g.id).length : g.waiting }))]}
+      footer={lines.length || a.decided ? <AskFoot shown={shown} a={a} held={held} onClose={onClose} more={rule && <Button heldReason={auto} onClick={() => onAuto(rule)}><Zap size={13} aria-hidden /> Always do this alone…</Button>} /> : undefined}>
+      {news && <div className="ads-b-news">{news}</div>}
+      <AskBody label="Bid changes that wait" w={w} lines={shown} a={a} nothing="Nothing waits here. New questions come with the next check of a rule." />
+    </DetailModal>
+  )
+}

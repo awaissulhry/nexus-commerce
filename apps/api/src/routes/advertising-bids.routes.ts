@@ -4,7 +4,7 @@
  *   GET /api/advertising/bids?market=&productId=&campaignId=&adGroupId=&owner=&status=
  *       → { rows: BidRow[], totals }
  *
- *   scope    market, portfolioId (the campaign's; Amazon's id), productId (its line), campaignId, adGroupId, and (scope
+ *   scope    market, markets (a list: IT,DE), portfolioId (the campaign's; Amazon's id), productId (its line), campaignId, adGroupId, and (scope
  *            filter, 2026-10-12) portfolioIds, productIds, campaignIds, adGroupIds: comma-separated, at most 500 each; a
  *            singular is a list of one merged with its plural; OR inside a list, AND across lists. The rows and the
  *            totals follow it (bid-delivery.ts bidScopeWhere).
@@ -24,7 +24,16 @@
  *       bids have their newest change Waiting or Sent. The page polls it (5 s while something is Waiting / Sent, 60 s
  *       otherwise) and reads the rows again only when it moved. `owner` is taken and does not narrow it.
  *
- * All three are reads that need ads.view only: permissions-manifest.ts maps every GET under /api/advertising to ads.view
+ *   GET /api/advertising/bids/clashes?<the scope of /bids>
+ *       → { rows: [{ targetId, text, match, campaign, adGroup, market, currency, first, then }], days, total, week }
+ *       The keywords two different automatic writers changed within 24 hours in the last 7 days, the newest pair of each
+ *       (services/advertising/bid-clashes.service.ts): first and then = { by, from, to, at };
+ *       week = what the bid rules and the brain changed in these days: { up, down, byDay }.
+ *
+ *   GET /api/advertising/bids/:targetId/days?days=14
+ *       → { days: [{ day, bidCents, clicks }] }: one keyword's bid and clicks by day (services/advertising/bid-days.service.ts)
+ *
+ * All five are reads that need ads.view only: permissions-manifest.ts maps every GET under /api/advertising to ads.view
  * before its /bid rule (which asks ads.bids.edit of the writes under these paths). The money keys (bids, the ceiling, the brain's aim, a change's from → to, spend, ACoS, the 7-day line:
  * BID_ROWS_MONEY; the suggested low / mid / high: SUGGESTED_MONEY) are stripped for a person without
  * financials.adspend.view, under the same switch as the response filter (field-filter.ts), and the rows are then ordered
@@ -39,6 +48,8 @@ import { FIELDS } from '@nexus/shared/permissions'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
+import { bidDays } from '../services/advertising/bid-days.service.js'
+import { readBidClashes } from '../services/advertising/bid-clashes.service.js'
 import { BID_ROWS_MONEY, readBidRows } from '../services/advertising/bid-rows.service.js'
 import { readBidCursor } from '../services/advertising/bid-delivery.js'
 import { SUGGESTED_MONEY, readSuggestedBids } from '../services/advertising/bid-suggested.service.js'
@@ -46,6 +57,7 @@ import { SUGGESTED_MONEY, readSuggestedBids } from '../services/advertising/bid-
 const id = z.string().trim().min(1).max(64)
 const BIDS_QUERY = z.object({
   market: z.string().trim().toUpperCase().min(2).max(20).optional(),
+  markets: ID_LIST.optional(),
   portfolioId: id.optional(),
   productId: id.optional(),
   campaignId: id.optional(),
@@ -106,6 +118,25 @@ const advertisingBidsRoutes: FastifyPluginAsync = async (fastify) => {
     const out = await readSuggestedBids(parsed.data)
     if ('error' in out) return reply.code(out.status).send({ error: out.error })
     return withoutHiddenMoney(request, out.answer, SUGGESTED_MONEY)
+  })
+
+  fastify.get('/advertising/bids/clashes', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const parsed = BIDS_QUERY.safeParse(request.query ?? {})
+    if (!parsed.success) return reply.code(400).send(badQuery(parsed.error))
+    const out = await readBidClashes(parsed.data)
+    if ('error' in out) return reply.code(out.status).send({ error: out.error })
+    return withoutHiddenMoney(request, { rows: out.rows, days: out.days, total: out.total, week: out.week })
+  })
+
+  fastify.get('/advertising/bids/:targetId/days', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const target = id.safeParse((request.params as { targetId?: string }).targetId)
+    const parsed = z.object({ days: z.coerce.number().int().min(7).max(30).default(14) }).safeParse(request.query ?? {})
+    if (!target.success || !parsed.success) return reply.code(400).send({ error: 'one keyword, and 7 to 30 days' })
+    const out = await bidDays(target.data, parsed.data.days)
+    if ('error' in out) return reply.code(out.status).send({ error: out.error })
+    return withoutHiddenMoney(request, { days: out.days }, { bidCents: FIELDS.financialsAdspendView })
   })
 
   fastify.get('/advertising/bids/cursor', async (request, reply) => {

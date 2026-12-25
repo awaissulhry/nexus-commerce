@@ -44,7 +44,7 @@
  * not own the campaign; `autoWhy` names who sets the bid instead, in one line).
  */
 import { Prisma } from '@prisma/client'
-import { isHeldLow, normalBidCents } from './normal-bid.js'
+import { isHeldLow, isLifting, isStopped, normalBidCents } from './normal-bid.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -93,8 +93,17 @@ export interface BidRow {
   owner: BidOwner
   /** The bid now, in cents (at the night floor while it is on). */
   bidNow: number
-  /** While a stop holds the bid low: the bid it is normally, and comes back to. Null when the bid now is the normal one. */
+  /**
+   * The bid it is normally (normal-bid.ts), when the bid now is another one: a stop holds it low, or an hour's plan has it
+   * higher or lower for now. Null when the bid now is the normal one.
+   */
   bidNormal: number | null
+  /** A stop holds it low now: a bid that a person sets waits for the end of the stop. */
+  heldLow: boolean
+  /** The stop is over and the old bid is on its way back: still low, and no new stop holds it (normal-bid.ts isLifting). */
+  goingBack: boolean
+  /** A bid a person sets now is saved and goes when the stop ends, as the writer decides it (ads-mutation.service.ts goesToMemory). */
+  bidWaits: boolean
   /** The bid sits at the night floor now (an hourly plan's Min-bid hour, the brain's included). */
   nightFloor: boolean
   /**
@@ -198,11 +207,11 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       id: true, expressionValue: true, expressionType: true, kind: true, bidCents: true, status: true, suppressedFromBidCents: true, baseBidFromCents: true,
       adGroup: {
         select: {
-          id: true, name: true, status: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
+          id: true, name: true, status: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true,
           campaign: {
             select: {
               id: true, name: true, status: true, marketplace: true, portfolioId: true, adProduct: true, pinBids: true, dailyBudgetCurrency: true,
-              liveBidWritesEnabled: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
+              liveBidWritesEnabled: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true,
             },
           },
         },
@@ -266,8 +275,11 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       currency: (c.marketplace ? currencies.get(c.marketplace) : null) ?? campaignCurrency(c),
       owner,
       bidNow: t.bidCents,
-      // The bid a change is worked out from ("raise by 20 %") and that comes back when the stop ends; null: the bid now is it.
-      bidNormal: isHeldLow(t) ? normalBidCents(t) : null,
+      // The bid a change is worked out from ("raise by 20 %") and that comes back; null: the bid now is it.
+      bidNormal: normalBidCents(t) !== t.bidCents ? normalBidCents(t) : null,
+      heldLow: isHeldLow(t),
+      goingBack: isHeldLow(t) && !isStopped(c) && !isStopped(g) && (isLifting(c) || isLifting(g)),
+      bidWaits: isHeldLow(t) && (isStopped(c) || isStopped(g)) && !facts.of(t).brain,
       nightFloor,
       maxCpc: effectiveMaxCpc(t.bidCents, c.dynamicBidding).cents ?? t.bidCents,
       brainAim: decision?.goalBidCents ?? null,
@@ -478,10 +490,9 @@ async function ownerTargetGroups(targets: readonly TargetRow[]): Promise<Set<str
 // ── Changes, decisions, names ──────────────────────────────────────────────────────────────────────────────────────
 
 /** Each bid's changes of 30 days from the action log (oldest first), and the names its writers go by. */
-async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarget: Map<string, BidChange[]>; names: AuthorNames }> {
+export async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarget: Map<string, BidChange[]>; names: AuthorNames }> {
   const byTarget = new Map<string, BidChange[]>()
-  const names = { rules: new Map<string, string>(), plans: new Map<string, { id: string; name: string }>(), autopilots: new Map<string, string>() }
-  if (!ids.length) return { byTarget, names }
+  if (!ids.length) return { byTarget, names: { rules: new Map(), plans: new Map() } }
   const since = new Date(now.getTime() - CHANGES_DAYS * DAY)
   // A write that never reached Amazon (refused, failed, cancelled, or superseded by a newer one before it was sent)
   // changed nothing there: left out (agents/tools/approval.tools.ts reads the same statuses as not sent).
@@ -498,9 +509,6 @@ async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarge
        AND COALESCE(l."amazonResponseStatus", '') NOT IN ('FAILED', 'SKIPPED', 'CANCELLED', 'SUPERSEDED')
      ORDER BY l."entityId", l."createdAt", l.id`)
   const rows = withoutUndonePairs(read)
-  const ruleIds = new Set<string>()
-  const planIds = new Set<string>()
-  const autopilotIds = new Set<string>()
   for (const r of rows) {
     const from = Number(r.fromCents)
     const to = Number(r.toCents)
@@ -508,9 +516,20 @@ async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarge
     const list = byTarget.get(r.targetId) ?? []
     list.push({ at: r.at.toISOString(), from: Math.round(from), to: Math.round(to), actor: r.actor, layer: r.layer })
     byTarget.set(r.targetId, list)
-    const plan = /^automation:(?:automation:)*(?:rank-defend|rank-plan|dayparting)-(.+)$/.exec(r.actor ?? '')
-    const autopilot = /^automation:(?:automation:)*autopilot-(.+)$/.exec(r.actor ?? '')
-    const writer = classifyActor(r.actor)
+  }
+  return { byTarget, names: await authorNames([...byTarget.values()].flatMap((l) => l.map((c) => c.actor))) }
+}
+
+/** The names these actors go by (bid-owner.ts authorOf): rules, hourly plans, autopilot plans. */
+export async function authorNames(actors: ReadonlyArray<string | null>): Promise<AuthorNames> {
+  const names = { rules: new Map<string, string>(), plans: new Map<string, { id: string; name: string }>(), autopilots: new Map<string, string>() }
+  const ruleIds = new Set<string>()
+  const planIds = new Set<string>()
+  const autopilotIds = new Set<string>()
+  for (const actor of new Set(actors)) {
+    const plan = /^automation:(?:automation:)*(?:rank-defend|rank-plan|dayparting)-(.+)$/.exec(actor ?? '')
+    const autopilot = /^automation:(?:automation:)*autopilot-(.+)$/.exec(actor ?? '')
+    const writer = classifyActor(actor)
     if (plan) planIds.add(plan[1])
     else if (autopilot) autopilotIds.add(autopilot[1])
     else if (writer.kind === 'rule-candidate') ruleIds.add(writer.ruleId)
@@ -526,7 +545,7 @@ async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarge
   for (const s of schedules) names.plans.set(s.id, { id: s.group?.id ?? s.id, name: s.group?.name ?? s.name })
   for (const p of plans) names.plans.set(p.id, { id: p.id, name: 'Hourly plan' })
   for (const a of autopilots) names.autopilots.set(a.id, a.name)
-  return { byTarget, names }
+  return names
 }
 
 /** Each bid's newest bid-brain decision of the last 48 hours. */
