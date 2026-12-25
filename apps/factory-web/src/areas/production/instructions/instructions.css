@@ -542,6 +542,11 @@
   }
 }
 
+/* A long file name breaks inside its own column. */
+.fw-wi-media-item {
+  overflow-wrap: anywhere;
+}
+
 /* A file that did not load stands in a narrow column: what happened takes the whole width, the button comes below it. */
 .fw-wi-media-item .nds-banner-action {
   order: 1;
