@@ -17,3 +17,18 @@
 .nds-ag-nexus .ag-body-horizontal-scroll.ag-scrollbar-invisible:not(.ag-scrollbar-scrolling, .ag-scrollbar-active) > * {
   pointer-events: none;
 }
+
+/*
+ * Where a list goes on beyond its edge, a soft shadow says so (the design system fades the columns out there, and the words at the edge with
+ * them: "NEV"). The words stay readable up to the edge.
+ */
+.nds-ag-wrap.nds-ag-nexus .ag-root::before,
+.nds-ag-wrap.nds-ag-nexus .ag-root::after {
+  width: var(--nds-space-8);
+}
+.nds-ag-wrap.nds-ag-nexus .ag-root::before {
+  background: linear-gradient(to right, rgb(var(--nds-shadow-rgb) / 0.1), transparent);
+}
+.nds-ag-wrap.nds-ag-nexus .ag-root::after {
+  background: linear-gradient(to left, rgb(var(--nds-shadow-rgb) / 0.1), transparent);
+}
