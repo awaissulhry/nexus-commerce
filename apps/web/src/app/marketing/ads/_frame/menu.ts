@@ -99,7 +99,6 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
     ] },
     old([
-      { id: 'ebay-digest', label: 'eBay weekly digest', href: `${ADS_ROOT}/ebay/digest`, icon: Mail },
       { id: 'amc', label: 'AMC insights', href: `${ADS_ROOT}/amc`, icon: Atom },
       { id: 'audiences', label: 'Audience insights', href: `${ADS_ROOT}/amc/audiences`, icon: Users },
     ]),
@@ -108,12 +107,8 @@ export const PARTS: readonly AdsPart[] = [
     { id: 'reports', label: 'Reporting', hideLabel: true, rows: [{ id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText }] },
     old([{ id: 'brand', label: 'Brand metrics', href: `${ADS_ROOT}/reporting/brand-metrics`, icon: PieChart }]),
   ] },
-  { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, groups: [
-    { id: 'log', label: 'Change log', hideLabel: true, rows: [
-      { id: 'amazon-log', label: 'Amazon changes', href: `${ADS_ROOT}/changelog`, icon: History },
-      { id: 'ebay-log', label: 'eBay changes', href: `${ADS_ROOT}/ebay/change-log`, icon: History },
-    ] },
-  ] },
+  // Amazon and eBay in one list, and the weeks of both: the old change log and weekly digest of eBay lead here.
+  { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, where: true, also: [`${ADS_ROOT}/ebay/change-log`, `${ADS_ROOT}/ebay/digest`] },
   { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, planned: true, also: [`${ADS_ROOT}/account-settings`], groups: [
     { id: 'settings', label: 'Ads settings', hideLabel: true, rows: [
       { id: 'settings', label: 'Start here', href: SETTINGS, icon: Settings, planned: true },

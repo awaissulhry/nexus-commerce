@@ -80,6 +80,8 @@ export interface ListCardProps<T extends { id: string }> {
   nothing?: ReactNode
   kind?: GridRowKind
   pager?: boolean
+  /** Under the rows, when the server turns the pages (`pager` is then false). */
+  foot?: ReactNode
   /** On a phone: the place of a column on the card, the line under its title, what stands at its right. */
   card?: Record<string, CardFieldOverride<T>>
   cardSub?: (row: T) => ReactNode
@@ -253,6 +255,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
           fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
           state={p.rows && !first.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
           selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
+        {p.foot}
       </div>
     )
   }
@@ -290,7 +293,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
               : <>{views}<span className="ads-search">{search}</span>{bar}</>}
           </GridToolbar>
         }
-        footer={p.pager !== false && !busy && shown.length > 25 ? <GridPager page={page} pageCount={pages} pageSize={per} pageSizes={[25, 50, 100]} onPage={(n) => api.current?.paginationGoToPage(n - 1)} onPageSize={(n) => { setPer(n); setPage(1) }} /> : undefined}
+        footer={p.foot ? p.foot : p.pager !== false && !busy && shown.length > 25 ? <GridPager page={page} pageCount={pages} pageSize={per} pageSizes={[25, 50, 100]} onPage={(n) => api.current?.paginationGoToPage(n - 1)} onPageSize={(n) => { setPer(n); setPage(1) }} /> : undefined}
       >
         {busy ? <div className="ads-skeleton" role="status" aria-label={`Reading ${p.noun}`}>{Array.from({ length: 6 }, (_, i) => <div key={i}><Skeleton width="34%" /><Skeleton width="14%" /><Skeleton width="10%" /><Skeleton width="12%" /><Skeleton width="8%" /></div>)}</div>
           : !shown.length && !top?.length ? <div className="ads-pick-fill">{p.nothing}</div>

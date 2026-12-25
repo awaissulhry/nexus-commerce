@@ -43,7 +43,7 @@ const onWords = (e: Evidence): string | null => (e.sampleSize == null ? null : `
 export function factsOf(c: AdsTodayChange): Array<{ label: string; value: string }> {
   const e = (c.evidence ?? {}) as Evidence, day = e.dataDay ?? e.brain?.dataDay ?? e.week
   const say = (v: number | string | null | undefined) => (v == null ? null : /cents$/i.test(e.metric ?? '') && typeof v === 'number' ? money(v, c.currency) : evidenceValue(e.metric, v))
-  const name = e.metric ? (/acos/i.test(e.metric) ? 'ACoS' : e.metric.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/^./, (x) => x.toUpperCase())) : null
+  const name = e.metric ? (/acos/i.test(e.metric) ? 'ACoS' : e.metric.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/ cents$/, '').replace(/^./, (x) => x.toUpperCase())) : null
   return ([['What it looked at', name], ['Measured', say(e.observed)], ['Its limit', say(e.threshold)], ['On', onWords(e)], ['Days it looked at', e.windowDays != null ? String(e.windowDays) : null], ['Numbers until', day && /^\d{4}-\d{2}-\d{2}/.test(day) ? dayWords(day.slice(0, 10)) : null]] as const).flatMap(([label, value]) => (value ? [{ label, value }] : []))
 }
 /** What a taken back change says instead of a button; empty when there is a button. */

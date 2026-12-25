@@ -47,6 +47,7 @@ describe('the eBay screens use it', () => {
   const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
   it('the KPI strip and the digest never format a total with the euro-only formatter', () => {
     expect(read('../_dash/KpiStrip.tsx')).not.toContain('eurC(')
-    expect(read('../digest/EbayDigestClient.tsx')).not.toContain('eurC(')
+    // The weekly digest of eBay stands in the weeks of the Change log now.
+    expect(read('../../changelog/Weeks.tsx')).not.toContain('eurC(')
   })
 })
