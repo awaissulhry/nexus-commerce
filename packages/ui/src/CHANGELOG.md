@@ -1,3 +1,16 @@
+## A window and an open list stay where they are — 2026-12-25
+
+What a person pressed stays under their hand. At rest nothing looks different: until the first press, key or pasted word
+inside of the window or the list, nothing is written on it.
+- **Modal** (`components/keepTop.ts`): it opens in the middle; after the first press or key in it, it keeps its upper edge
+  when its content gets longer or shorter. Before, it moved by half of the difference. It goes up only when its foot would
+  leave the screen, comes back after that, and stands in the middle again when the width of the screen changes. The keyboard
+  of a phone changes only the height, so it does not move the window while a person types. Sheets and dialogs at a cell are
+  as before.
+- **Listbox, MultiSelect** (`usePopoverPosition` `hold`): while a person types in the search field of an open
+  list, the panel keeps its width, the room of its scroll bar and, above its button, its height. It still grows for options
+  that come later and for bigger letters.
+
 ## The slow `:has()` rules are gone from the grid and the page root — 2026-12-24
 
 A table of 100 rows by 51 columns froze its page for half a minute, most of it "which style does each box get": about twenty

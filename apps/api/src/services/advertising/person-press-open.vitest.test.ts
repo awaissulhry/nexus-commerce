@@ -235,17 +235,56 @@ describe('the process ends in the middle of a press', () => {
     expect(pressed).toMatchObject({ ok: true, stopUntil: expect.any(String) })
     late(); await new Promise((done) => { setTimeout(done, 400) }); expect(press.press.stopped).toBeUndefined()
   })
+  const budget = (campaignId: string, dailyBudget: number, transfer?: string) => updateCampaignWithSync({ campaignId, patch: { dailyBudget }, actor: 'user:u-1', manual: true, transfer, ...WINDOW } as never)
+  const budgets = () => inside(async () => (await db().campaign.findMany({ where: { id: { in: ['c', 'c2', 'c3'] } }, orderBy: { id: 'asc' } })).map((c) => Number(c.dailyBudget)))
+  const three = async () => { vi.mocked(notifyAutomation).mockClear(); for (const id of ['c2', 'c3']) await inside(() => db().campaign.create({ data: { id, name: `Campaign ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: `X-${id}`, dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never })) }
+  const notices = () => vi.mocked(notifyAutomation).mock.calls.map(([n]) => n).filter((n) => n.type === 'ads_press_left')
+  const transfer = (fromId: string, toId: string) => send('POST', '/budget-transfer', { fromId, toId, cents: 500, ...WINDOW })
+  it('budgets that were not moved from one to another, one lower and one higher: all of them go back, but for the newer one', async () => {
+    await three(); await endsAfter(async () => { await budget('c', 10); await budget('c2', 60) })
+    at(60); await send('PATCH', '/campaigns/c', { dailyBudget: 18, ...WINDOW }); at(90); await drain(); at(300); await drain(); at(340); await drain()
+    expect(await budgets()).toEqual([18, 20, 20]); expect(notices()).toEqual([])
+    expect(await inside(() => db().adMutation.count({ where: { entityId: 'c2', state: { not: 'CANCELLED' } } }))).toBe(0)
+  })
+  it('the same, and what the one lost the other got: that alone is no move of money', async () => {
+    await three(); await endsAfter(async () => { await budget('c', 15); await budget('c2', 25) })
+    at(60); await send('PATCH', '/campaigns/c', { dailyBudget: 18, ...WINDOW }); at(90); await drain(); at(300); await drain(); at(340); await drain()
+    expect(await budgets()).toEqual([18, 20, 20])
+  })
+  it('a real move, its process ended before the answer, and moved on by a second one: the sum stays', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.now() })
+    await three(); const both = new Promise<void>((there) => { meanwhile('advertisingActionLog.create', 2, () => { there(); return new Promise(() => undefined) }) })
+    void transfer('c', 'c2'); await both
+    at(60); expect((await transfer('c2', 'c3')).status).toBe(200); at(90); await drain(); at(300); await drain(); at(340); await drain()
+    expect(await budgets()).toEqual([15, 20, 25]); expect(notices()).toHaveLength(1)
+  })
+  it('a move that lives, was silent for minutes, and a newer change stands on it: the answer says that it is sent, and never to send it again', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.now() }); await three()
+    let go = () => undefined as void; const gate = new Promise<void>((done) => { go = done })
+    const both = new Promise<void>((there) => { meanwhile('advertisingActionLog.create', 2, () => { there(); return gate }) }), moving = transfer('c', 'c2'); await both
+    at(200); expect((await send('PATCH', '/campaigns/c2', { dailyBudget: 26, ...WINDOW })).status).toBe(200); at(240); await drain(); expect(notices()).toHaveLength(1); at(241); go()
+    const { status, body } = await moving
+    expect(status).toBe(200); expect(body).toMatchObject({ ok: true, stopped: false, stopUntil: null, note: 'It is sent. Look at both budgets.', from: { stopUntil: null }, to: { stopUntil: null } })
+    expect(JSON.stringify(body)).not.toMatch(/again|Nexus stopped/i); expect(body.stoppedWhy).toBeUndefined()
+    at(300); await drain(); at(340); await drain(); expect(await budgets()).toEqual([15, 26, 20])
+    expect(await inside(() => db().adMutation.count({ where: { entityId: 'c', field: 'dailyBudget', state: 'APPLIED' } }))).toBe(1)
+  })
+  it('one more line of such a press is not sent, and its words do not say to send it again', async () => {
+    await three(); let last: Json = {}
+    await inside(() => inPress(WINDOW, 'user:u-1', async () => {
+      await budget('c', 15, 'move'); await budget('c2', 25, 'move'); at(200); await send('PATCH', '/campaigns/c2', { dailyBudget: 26, ...WINDOW }); at(240); await drain()
+      last = await budget('c3', 21) as never
+    }))
+    expect(last).toMatchObject({ ok: false, error: expect.stringMatching(/^not sent: .*Look at both budgets/) }); expect(last.error).not.toMatch(/again/i); expect(await budgets()).toEqual([15, 26, 20])
+  })
   it('money that was moved on by a newer change is not taken back: the sum stays, the change log and a notice say it', async () => {
-    const budget = (campaignId: string, dailyBudget: number) => updateCampaignWithSync({ campaignId, patch: { dailyBudget }, actor: 'user:u-1', manual: true, ...WINDOW } as never)
-    const budgets = () => inside(async () => (await db().campaign.findMany({ where: { id: { in: ['c', 'c2', 'c3'] } }, orderBy: { id: 'asc' } })).map((c) => Number(c.dailyBudget)))
-    vi.mocked(notifyAutomation).mockClear(); for (const id of ['c2', 'c3']) await inside(() => db().campaign.create({ data: { id, name: `Campaign ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: `X-${id}`, dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never }))
-    await endsAfter(async () => { await budget('c', 15); await budget('c2', 25); await bid('t1', 90) })
+    await three(); await endsAfter(async () => { await budget('c', 15, 'move'); await budget('c2', 25, 'move'); await bid('t1', 90) })
     at(60); expect((await send('POST', '/budget-transfer', { fromId: 'c2', toId: 'c3', cents: 500, ...WINDOW })).status).toBe(200)
     at(90); await drain(); at(300); await drain(); at(340); await drain(); at(700); await drain()
     expect(await budgets()).toEqual([15, 20, 25]); expect((await nexus()).t1).toEqual([35, null]) // its bid went back
     const sent = await inside(() => db().adMutation.findMany({ where: { field: 'dailyBudget', state: 'APPLIED' }, orderBy: { createdAt: 'asc' }, select: { entityId: true, intendedValue: true } }))
     expect(sent).toEqual([{ entityId: 'c', intendedValue: '15' }, { entityId: 'c2', intendedValue: '20' }, { entityId: 'c3', intendedValue: '25' }])
-    expect(vi.mocked(notifyAutomation).mock.calls.map(([n]) => n).filter((n) => n.type === 'ads_press_left')).toEqual([expect.objectContaining({ severity: 'warn', body: expect.stringMatching(/Test campaign: €20\.00 → €15\.00\nCampaign c2: €20\.00 → €25\.00\n/) })])
+    expect(notices()).toEqual([expect.objectContaining({ severity: 'warn', body: expect.stringMatching(/Test campaign: €20\.00 → €15\.00\nCampaign c2: €20\.00 → €25\.00\n/) })])
     const { items } = await inside(() => listChanges({ campaignId: 'c' } as never)) as { items: Json[] }
     expect(items.find((i) => i.field === 'dailyBudget')?.reason).toMatch(/Nexus was restarted while you sent it, and a newer change of these budgets stands on it/)
   })
