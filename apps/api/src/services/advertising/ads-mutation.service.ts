@@ -1179,12 +1179,17 @@ export async function putBackRefusedWrite(payload: {
     // String(): a pre-ZD.1 JSON payload is untyped, as in isSuppressionWrite.
     let oldValue = c.oldValue == null ? null : String(c.oldValue)
     const newValue = c.newValue == null ? null : String(c.newValue)
-    if (oldValue === newValue) continue // a forced re-push changed nothing locally
     const isBid = c.field === 'bid' || c.field === 'defaultBid', line = own.find((l) => l.field === c.field)
+    // Nothing to put back but the normal bid: sent again as it was (a forced re-push), or back to the bid from before a wish that never left.
+    const same = oldValue === newValue
+    if (same && !(isBid && line)) continue
     let memory = isBid ? row?.remembered ?? null : null
     if (line) {
       ({ oldValue, memory } = await beforeTheUnsent(prisma, { entityType: payload.entityType, entityId: payload.entityId, field: c.field, queueId: opts.queueId!, createdAt: line.createdAt }, oldValue, memory))
-      if (oldValue === newValue) { out.restored.push(c.field); continue }
+      const stays = oldValue === newValue
+      if (stays && isBid) await baselineBack(payload, c.field, memory, row?.manual === true, Number(newValue))
+      if (stays && !same) out.restored.push(c.field)
+      if (stays || same) continue
     }
     const col = columns?.[c.field]
     const from = col?.value(oldValue)
@@ -1213,14 +1218,14 @@ export async function putBackRefusedWrite(payload: {
 /**
  * A bid that was never taken is no normal bid either: the baseline of an hour that had followed it is again what it was before
  * (a person's bid set inside a +20 % hour and refused came back after the hour). Not a baseline an engine saved with its own
- * bid (`was` null, no person): its hour is still on, and asks again from it.
+ * bid (`was` null, no person): its hour is still on, and asks again from it. `at`: only while this is still the bid.
  */
-async function baselineBack(payload: { entityType: string; entityId: string }, field: string, memory: MemoryMoves | null, person: boolean): Promise<void> {
+async function baselineBack(payload: { entityType: string; entityId: string }, field: string, memory: MemoryMoves | null, person: boolean, at?: number): Promise<void> {
   const base = memory?.baseBidFromCents
   if (!base || (base.was == null && !person)) return
-  const change = { where: { id: payload.entityId, baseBidFromCents: base.set }, data: { baseBidFromCents: base.was } }
-  if (field === 'bid') await prisma.adTarget.updateMany(change)
-  else await prisma.adGroup.updateMany(change)
+  const where = { id: payload.entityId, baseBidFromCents: base.set }, data = { baseBidFromCents: base.was }
+  if (field === 'bid') await prisma.adTarget.updateMany({ where: { ...where, ...(at == null ? {} : { bidCents: at }) }, data })
+  else await prisma.adGroup.updateMany({ where: { ...where, ...(at == null ? {} : { defaultBidCents: at }) }, data })
 }
 
 /**

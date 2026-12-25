@@ -309,15 +309,23 @@ async function putBack(tx: Tx, row: Row, lines: readonly Line[] | null, around: 
   return out
 }
 
+/** Two processes wrote the two times. */
+const CLOCKS_MS = 1_000
+/** The same value, also when one of the two is written with other digits (20 and 20.00). */
+const sameValue = (a: string | null, b: string | null): boolean => a === b || (!!a?.trim() && !!b?.trim() && Number(a) === Number(b))
+
 /**
  * The value from before this line, as Amazon has it: a line that was replaced before it was sent never reached Amazon, so the one
- * before it counts. With what these lines together moved of a bid's memories.
+ * before it counts. With what these lines together moved of a bid's memories. Only while the older line is the one that this one
+ * replaced: it still waited when this one was made, and its value is the one replaced here, or (the worker had looked at it
+ * already, supersedeOlderWrites) the one before it. One of long ago says nothing: Amazon may have another bid by now.
  */
 export async function beforeTheUnsent(tx: Pick<Tx, 'adMutation' | 'outboundSyncQueue'>, line: { entityType: string; entityId: string; field: string; queueId: string; createdAt: Date }, oldValue: string | null, memory: MemoryMoves | null): Promise<{ oldValue: string | null; memory: MemoryMoves | null }> {
   const same = { entityType: line.entityType, entityId: line.entityId, field: line.field, NOT: { outboundQueueId: line.queueId } }, isBid = line.field === BID_FIELD[line.entityType]
   for (let before = line.createdAt; ;) {
-    const prior = await tx.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, createdAt: true, outboundQueueId: true } })
-    if (prior?.state !== 'SUPERSEDED') return { oldValue, memory }
+    const prior = await tx.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, intendedValue: true, createdAt: true, settledAt: true, outboundQueueId: true } })
+    if (prior?.state !== 'SUPERSEDED' || (prior.settledAt && prior.settledAt.getTime() + CLOCKS_MS < before.getTime())) return { oldValue, memory }
+    if (!sameValue(oldValue, prior.intendedValue) && !sameValue(oldValue, prior.previousValue)) return { oldValue, memory }
     oldValue = prior.previousValue
     before = prior.createdAt
     if (isBid) memory = joined(memory, (await payloadOf(tx, prior.outboundQueueId))?.remembered ?? null)
@@ -371,7 +379,8 @@ async function readBids(tx: Tx, rows: readonly Row[], lines: ReadonlyMap<string,
  *   · a baseline that came after it and is the stopped bid itself → none, or, under the hour's bid, the bid from before.
  */
 function backTo(at: BidState, oldCents: number, stoppedCents: number, moved: MemoryMoves | null): boolean {
-  if (!Number.isFinite(oldCents) || !Number.isFinite(stoppedCents) || oldCents === stoppedCents) return false
+  // Both the same: they went back to the bid from before a wish that never left. The bid stays, the memories it moved do not.
+  if (!Number.isFinite(oldCents) || !Number.isFinite(stoppedCents)) return false
   const back = at.bidCents === stoppedCents
   const { suppressedFromBidCents: low, baseBidFromCents: base } = moved ?? {}
   const next = {
