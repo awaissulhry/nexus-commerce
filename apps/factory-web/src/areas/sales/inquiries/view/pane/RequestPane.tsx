@@ -332,7 +332,7 @@ function PaneHead({ model, view, nav, index, picture, onClose, rights, onErase, 
         <span className="fw-rp-sep" aria-hidden>
           —
         </span>
-        <span className="fw-rp-subject">{view.summary || view.number}</span>
+        <span className="fw-rp-subject" title={view.summary || view.number}>{view.summary || view.number}</span>
       </h2>
       <span className="fw-rp-state">
         <StatusPill status={view.status} />

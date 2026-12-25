@@ -87,3 +87,11 @@
     max-width: 100%;
   }
 }
+
+/* On a phone there is no hover: a card says the whole of it. */
+.nds-cardlist-card .fw-aih-cell > span,
+.nds-cardlist-card .fw-aih-cell > span > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

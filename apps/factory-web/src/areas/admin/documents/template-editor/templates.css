@@ -154,3 +154,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-tpl-cell > span {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

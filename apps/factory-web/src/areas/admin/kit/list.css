@@ -70,3 +70,15 @@
 .nds-cardlist-card .fw-adm-inline .nds-tag {
   white-space: normal;
 }
+
+.nds-cardlist-card .fw-adm-two > * {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nds-cardlist-card .fw-adm-inline {
+  flex-wrap: wrap;
+}
+.nds-cardlist-card .fw-adm-inline > span:first-child {
+  flex: none;
+}
