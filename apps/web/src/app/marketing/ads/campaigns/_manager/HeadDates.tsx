@@ -10,7 +10,8 @@ import { DATE_PRESETS, lastCompleteDays, presetRange } from '../../_shell/DateRa
 import { ymd } from './format'
 
 export type Days = { from: string; to: string }
-const PRESETS = DATE_PRESETS.map((p) => ({ label: p.label, get: () => presetRange(p.key) }))
+// The complete days first: the pages of ads begin with them.
+const PRESETS = [...DATE_PRESETS].sort((a, b) => Number(b.key.startsWith('latest')) - Number(a.key.startsWith('latest'))).map((p) => ({ label: p.label, get: () => presetRange(p.key) }))
 /** The chosen days as dates; without a choice the 30 complete days. */
 export const rangeOf = (days: Days | null | undefined) => (days ? { start: new Date(`${days.from}T00:00:00`), end: new Date(`${days.to}T00:00:00`) } : lastCompleteDays(30))
 
