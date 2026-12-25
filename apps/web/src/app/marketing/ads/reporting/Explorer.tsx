@@ -8,6 +8,7 @@ import { EmptyState, Thumbnail, type MenuItemDef } from '@/design-system/compone
 import type { ColDef } from '@/design-system/grid'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button, ExpandToggle, SegmentedControl, Tag } from '@/design-system/primitives'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, ChannelMark, type Where } from '../_frame'
 import { ShareBar } from '../_insight/parts'
 import { ListCard } from '../_parts/ListCard'
@@ -62,7 +63,7 @@ const colsOf = (h: { current: { flip: (r: Node) => void } }): ColDef<Node>[] => 
 ]
 
 export function Explorer({ q, put, where, query, days, campaigns }: { q: URLSearchParams; put: (change: AddressChange) => void; where: Where; query: Record<string, string>; days: Days; campaigns: ReturnType<typeof useCampaigns> }) {
-  const by = keyOf(q.get('by')), what = insideOf(q.get('in')), [openBy, setOpen] = useState<Record<string, ReadonlySet<string>>>({}), [kinds, setKinds] = useState<string[]>([]), [text, setText] = useState(''), open = openBy[by] ?? new Set<string>()
+  const router = useRouter(), by = keyOf(q.get('by')), what = insideOf(q.get('in')), [openBy, setOpen] = useState<Record<string, ReadonlySet<string>>>({}), [kinds, setKinds] = useState<string[]>([]), [text, setText] = useState(''), open = openBy[by] ?? new Set<string>()
   const own = useRead<AdsManagerAnswer<AdsManagerProductLine>>(campaigns.data ? `/advertising/manager/lines?${new URLSearchParams({ ...query, level: 'products', from: days.from, to: days.to, sort: 'spend', dir: 'desc', size: String(SIZE) })}` : null), products = useMemo(() => (own.data ? productsOf(own.data.lines) : NO_PRODUCTS), [own.data])
   const all = campaigns.data?.lines ?? null, word = text.trim().toLowerCase(), some = useMemo(() => all?.filter((l) => (!kinds.length || kinds.includes(kindOf(l.kind))) && ((l.numbers.spendCents ?? 0) > 0 || (l.numbers.salesCents ?? 0) > 0 || (l.numbers.clicks ?? 0) > 0)) ?? null, [all, kinds])
   const currency = useMemo(() => sumOf(some ?? []).money[0]?.currency ?? 'EUR', [some]), found = useMemo(() => (some && word ? foundOf(some, word) : null), [some, word])
@@ -75,8 +76,8 @@ export function Explorer({ q, put, where, query, days, campaigns }: { q: URLSear
   const seen = (f: Record<string, string>) => `${ADS}/campaigns?${new URLSearchParams({ level: 'campaigns', from: days.from, to: days.to, ...f })}`
   const menu = (r: Node): MenuItemDef[] => {
     const href = hrefOf(r)
-    if (href) return [{ id: 'o', label: 'Open the campaign', href }, { id: 'h', label: 'What was changed in it', href: `${ADS}/changelog?q=${encodeURIComponent(r.name)}` }]
-    return r.filter ? [{ id: 'm', label: 'Open in the Ad Manager', href: seen(r.filter) }, ...(r.product ? [{ id: 'g', label: 'Give it a goal…', href: `${ADS}/ai-advertising/new?product=${encodeURIComponent(r.product)}` }] : [])] : []
+    if (href) return [{ id: 'o', label: 'Open the campaign', onSelect: () => router.push(href) }, { id: 'h', label: 'What was changed in it', onSelect: () => router.push(`${ADS}/changelog?campaign=${encodeURIComponent(r.campaign!.id)}`) }]
+    return r.filter ? [{ id: 'm', label: 'Open in the Ad Manager', onSelect: () => router.push(seen(r.filter!)) }, ...(r.product ? [{ id: 'g', label: 'Give it a goal…', onSelect: () => router.push(`${ADS}/ai-advertising/new-goal?product=${encodeURIComponent(r.product!)}`) }] : [])] : []
   }
   if (campaigns.error && !all) return <NotRead what="Your campaigns" onRetry={campaigns.again}>{campaigns.error}</NotRead>
   return (

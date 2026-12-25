@@ -7,7 +7,7 @@ import { Banner, Field, Menu, Modal, type MenuItemDef } from '@/design-system/co
 import { onPrefsChanged } from '@/design-system/patterns/prefs-bus'
 import { Button, Checkbox, Input, Tag } from '@/design-system/primitives'
 import { TAB_NAME, tabOf, type Tab } from './address'
-import { keysDiffer, viewNow } from './views'
+import { isOldView, keysDiffer, viewNow } from './views'
 import { createView, deleteView, listViews, updateView, type ReportingView } from './views-api'
 
 export function ViewMenu({ tab, q, activeId, bare, onOpen, onActive }: {
@@ -18,7 +18,7 @@ export function ViewMenu({ tab, q, activeId, bare, onOpen, onActive }: {
   useEffect(() => { void reload() }, [reload])
   useEffect(() => onPrefsChanged(() => setStored((n) => n + 1)), [])
   const active = views?.find((v) => v.id === activeId) ?? null, now = useMemo(() => viewNow(tab, q), [tab, q, stored]) // eslint-disable-line react-hooks/exhaustive-deps
-  const changed = !!active && tabOf(active.payload.tab) === tab && keysDiffer(active.payload.keys, now)
+  const old = !!active && isOldView(active), changed = !!active && !old && tabOf(active.payload.tab) === tab && keysDiffer(active.payload.keys, now)
   // A view opens by itself at most once: the one in the link, or the one that opens first when nothing was asked.
   const opened = useRef(false)
   useEffect(() => {
@@ -34,7 +34,7 @@ export function ViewMenu({ tab, q, activeId, bare, onOpen, onActive }: {
     { id: 'h', heading: true, label: 'Your views' } as MenuItemDef,
     ...(views?.length ? views.map((v): MenuItemDef => ({ id: v.id, label: v.name, description: `${v.payload.tab === 'market-share' ? 'Market, in Analytics' : TAB_NAME[tabOf(v.payload.tab)]}${v.isDefault ? '. Opens first' : ''}`, checked: v.id === activeId, onSelect: () => { setSaid(null); onOpen(v) } })) : [{ id: 'none', label: views ? 'None yet' : 'Reading…', disabled: true }]),
     { id: 's1', separator: true } as MenuItemDef,
-    ...(active ? [{ id: 'u', label: 'Save changes to this view', disabled: !changed || busy, onSelect: () => void store() }] : []),
+    ...(active ? [{ id: 'u', label: 'Save changes to this view', disabled: !(changed || old) || busy, onSelect: () => void store() }] : []),
     { id: 'n', label: 'Save as a new view…', disabled: !can, onSelect: () => setSave(true) },
     ...(active ? [{ id: 'c', label: 'Copy the link', icon: <Copy size={13} />, onSelect: link }, { id: 'f', label: active.isDefault ? 'Do not open this one first' : 'Open this one first', icon: <Star size={13} />, onSelect: () => void run(() => updateView(active.id, { isDefault: !active.isDefault }), active.isDefault ? 'No view opens first now.' : `“${active.name}” opens first now.`) }, { id: 'd', label: 'Delete…', icon: <Trash2 size={13} />, tone: 'danger' as const, onSelect: () => setGone(active) }] : []),
   ]

@@ -121,7 +121,7 @@ describe('where am I', () => {
     ['/marketing/ads/autopilot', 'rules', 'map'],
     ['/marketing/ads/amc/audiences', 'analytics', 'numbers'],
     ['/marketing/ads/reporting/search-term', 'reports', 'reports'],
-    ['/marketing/ads/reporting/brand-metrics', 'reports', 'brand'],
+    ['/marketing/ads/reporting/brand-metrics', 'reports', 'reports'],
     ['/marketing/ads/ebay/change-log', 'log', 'log'],
     ['/marketing/ads/ebay/digest', 'log', 'log'],
     ['/marketing/ads/trust', 'settings', 'trust'],

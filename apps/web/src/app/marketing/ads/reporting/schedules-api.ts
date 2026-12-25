@@ -73,6 +73,8 @@ export const listDeliveries = (id: string) =>
   call<{ items: Delivery[] }>(`${base()}/${id}/deliveries`).then((r) => r.items)
 export const createSchedule = (input: Record<string, unknown>) =>
   call<Schedule>(base(), { method: 'POST', body: JSON.stringify(input) })
+export const updateSchedule = (id: string, input: Record<string, unknown>) =>
+  call<Schedule>(`${base()}/${id}`, { method: 'PATCH', body: JSON.stringify(input) })
 export const deleteSchedule = (id: string) =>
   call<{ ok: boolean }>(`${base()}/${id}`, { method: 'DELETE' })
 export const runScheduleNow = (id: string) =>

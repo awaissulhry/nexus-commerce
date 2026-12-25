@@ -10,9 +10,8 @@
  *
  * So a tab owns a PREFIX, every key it stores begins with it, and a view is whatever is under
  * that prefix at the moment you save. A panel added tomorrow is carried with no change here.
- * The one obligation this puts on the page is that the prefixes stay disjoint and every
- * `storageKey` on a tab starts with its own — `assertPrefixed` below is that obligation, checked
- * in development rather than trusted.
+ * The one obligation this puts on the page is that the prefixes stay disjoint and everything a
+ * tab stores starts with its own (`views.vitest.test.ts`).
  *
  * ── Applying REPLACES, never merges ──────────────────────────────────────────
  *
@@ -36,31 +35,6 @@ export const TAB_PREFIX: Record<string, string> = {
   hourly: 'rpx-hourly-',
   hours: 'rpx-hours-',
   explorer: 'rpx-explorer-',
-}
-
-export function saveableTab(tab: string): boolean {
-  return Object.prototype.hasOwnProperty.call(TAB_PREFIX, tab)
-}
-
-/**
- * Any `rpx-` key in storage that belongs to no tab.
- *
- * This is the obligation above, checked generically rather than by a registry that would have to
- * be maintained: a panel whose `storageKey` does not start with its tab's prefix shows up here
- * the first time it writes anything, and the alternative — noticing that a restored view is
- * quietly missing a panel — is a failure nobody reports because nothing looks broken.
- */
-export function orphanKeys(): string[] {
-  const prefixes = Object.values(TAB_PREFIX)
-  const out: string[] = []
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)
-      if (!k || !k.startsWith('rpx-')) continue
-      if (!prefixes.some((p) => k.startsWith(p))) out.push(k)
-    }
-  } catch { /* unreadable — nothing to report */ }
-  return out
 }
 
 /** Everything this tab has stored, right now, exactly as the browser holds it. */
@@ -134,6 +108,10 @@ export function keptAddress(p: URLSearchParams): string {
 }
 /** What a part is now: what it keeps in the browser, and its address. */
 export const viewNow = (tab: string, p: URLSearchParams): Record<string, string> => ({ ...captureKeys(tab), [addressKey(tab)]: keptAddress(p) })
+/** What of a view goes back into the browser: all but its address. */
+export const storedKeys = (keys: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(keys).filter(([k]) => !k.endsWith('-address')))
+/** A view of the page before this one: it keeps no address, so nobody can say if it changed. */
+export const isOldView = (v: { payload: { tab: string; keys: Record<string, string> } }): boolean => v.payload.keys[addressKey(v.payload.tab)] === undefined
 /** Where a view opens: its own address, and for one saved before there was any its one market. */
 export function viewAddress(v: { id: string; payload: { tab: string; market: string; keys: Record<string, string> } }, tab: string): string {
   const out = new URLSearchParams(v.payload.keys[addressKey(v.payload.tab)] ?? (v.payload.market !== 'all' ? `chs=amazon&mks=${v.payload.market}` : ''))

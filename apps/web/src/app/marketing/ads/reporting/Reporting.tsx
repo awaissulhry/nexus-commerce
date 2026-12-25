@@ -1,11 +1,12 @@
 'use client'
 
 /** Reporting: results in five parts, with one window of days, one choice of places, saved views, and blocks a person arranges. */
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Clock, LayoutDashboard, RefreshCw } from 'lucide-react'
 import type { AdsHoursAnswer } from '@nexus/shared/ads-insight'
 import { EmptyState, Listbox, Tabs } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, marketName, useWhere } from '../_frame'
 import { Card } from '../_parts/Card'
 import { Dates } from '../_parts/Dates'
@@ -14,7 +15,7 @@ import { whereAsked } from '../_parts/whereAsked'
 import { useAddress } from '../_today/useAddress'
 import { count, money, percent } from '../campaigns/_manager/format'
 import { usePlacesIn, useRead, useSteadyQuery, useSummary } from '../campaigns/_manager/read'
-import { COMPARES, compareOf, daysOf, daysWords, fromOld, lengthOf, TAB_NAME, TAB_SAYS, TABS, tabOf, yearBefore, type Days, type Tab } from './address'
+import { COMPARES, compareOf, daysOf, daysWords, fromOld, lengthOf, TAB_NAME, TAB_SAYS, TABS, tabOf, yearBefore, type Days } from './address'
 import { Brand } from './Brand'
 import { Business } from './Business'
 import { Explorer } from './Explorer'
@@ -23,13 +24,14 @@ import { todayOf } from './hourWords'
 import { Reports } from './Reports'
 import { useCampaigns } from './useCampaigns'
 import { ViewMenu } from './ViewMenu'
-import { viewAddress } from './views'
+import { applyKeys, storedKeys, viewAddress } from './views'
 import type { ReportingView } from './views-api'
 import '../_insight/insight.css'
 
 const before = (d: Days): Days => { const n = lengthOf(d) * 86_400_000, to = (s: string) => new Date(Date.parse(`${s}T00:00:00Z`) - n).toISOString().slice(0, 10); return { from: to(d.from), to: to(d.to) } }
 
 export function Reporting({ reports }: { /** How many reports there are. */ reports: number }) {
+  const router = useRouter()
   const [q, put] = useAddress(fromOld), where = useWhere(), tab = tabOf(q.get('tab')), ready = where.ready && where.list.state !== 'reading', amazon = whereAsked('amazon', where), query = useSteadyQuery(where)
   const days = daysOf(q), how = compareOf(q.get('cmp')), n = lengthOf(days), [arrange, setArrange] = useState(false), [round, setRound] = useState(0), [stamp, setStamp] = useState(0), bare = useRef(q.toString() === '')
   const money_ = tab === 'business' && ready, summary = useSummary(query, days, where.split, money_), other = useSummary(query, how === 'year' ? yearBefore(days) : before(days), 'none', money_ && how !== 'none'), places = usePlacesIn(days, money_), campaigns = useCampaigns(query, days, ready && tab === 'explorer')
@@ -38,11 +40,12 @@ export function Reporting({ reports }: { /** How many reports there are. */ repo
   const hours = useRead<AdsHoursAnswer>(ready && amazon.on && market && tab !== 'reports' ? `/advertising/insight/hours?market=${market}&days=${HEAT_DAYS}` : null, { strict: true }), today = hours.data ? todayOf(hours.data) : null, cur = hours.data?.currency ?? 'EUR'
   const again = useCallback(() => { summary.again(); other.again(); places.again(); campaigns.again(); hours.again(); setRound((x) => x + 1) }, [summary, other, places, campaigns, hours])
   const open = useCallback((v: ReportingView) => {
+    if (v.payload.tab === 'market-share') { router.push(`/marketing/ads/analytics${v.payload.market === 'all' ? '' : `?chs=amazon&mks=${v.payload.market}`}`); return }
     // What the part keeps in the browser is written first; then the part is drawn anew and reads it.
-    for (const [k, value] of Object.entries(v.payload.keys)) if (!k.endsWith('-address')) { try { window.localStorage.setItem(k, value) } catch { /* only for this visit */ } }
+    applyKeys(v.payload.tab, storedKeys(v.payload.keys))
     const next = new URLSearchParams(viewAddress(v, tabOf(v.payload.tab))), was = new URLSearchParams(window.location.search)
     put({ ...Object.fromEntries([...was.keys()].map((k) => [k, null])), ...Object.fromEntries(next) }, true); setStamp((x) => x + 1)
-  }, [put])
+  }, [put, router])
   const go = (id: string) => put({ tab: id === 'business' ? null : id, view: null, line: null, line2: null }, true)
   const moves = tab === 'business' || tab === 'brand' || tab === 'hours'
   return (
@@ -66,6 +69,5 @@ export function Reporting({ reports }: { /** How many reports there are. */ repo
     </AdsPage>
   )
 }
-const Part = ({ children }: { children: React.ReactNode }) => <div className="ads-col ads-gap">{children}</div>
+const Part = ({ children }: { children: ReactNode }) => <div className="ads-col ads-gap">{children}</div>
 const OnlyAmazon = ({ title, says }: { title: string; says: string }) => <Card title={title}><EmptyState title={title} description={says} /></Card>
-export type { Tab }

@@ -8,7 +8,7 @@ describe('the address', () => {
   it('old names of the parts open the same part; Market share is in Analytics now', () => {
     expect([tabOf('hourly'), tabOf('library'), tabOf('brand'), tabOf(null), tabOf('xyz')]).toEqual(['hours', 'reports', 'brand', 'business', 'business'])
     expect([fromOld(q('tab=hourly&market=DE')).toString(), fromOld(q('tab=business')).toString(), fromOld(q('tab=brand&market=all')).toString()]).toEqual(['tab=hours&mks=DE', '', 'tab=brand'])
-    expect([movedOn({ tab: 'market-share', market: 'IT' }), movedOn({ tab: 'brand' }), movedOn({})]).toEqual(['/marketing/ads/analytics', null, null])
+    expect([movedOn({ tab: 'market-share', market: 'IT' }), movedOn({ tab: 'brand' }), movedOn({})]).toEqual(['/marketing/ads/analytics?tab=market', null, null])
   })
   it('without days it is the last 30 finished ones, and a saved view goes on with the days', () => {
     expect(daysOf(q(''), NOW)).toEqual({ from: '2026-11-25', to: '2026-12-24' })

@@ -48,7 +48,7 @@ export function fromOld(p: URLSearchParams): URLSearchParams {
 }
 /** An address of Reporting that another page answers now; null: this one. */
 export function movedOn(asked: Readonly<Record<string, string | string[] | undefined>>): string | null {
-  return asked.tab === 'market-share' ? '/marketing/ads/analytics' : null
+  return asked.tab === 'market-share' ? '/marketing/ads/analytics?tab=market' : null
 }
 
 // ── change ─────────────────────────────────────────────────────────────────────

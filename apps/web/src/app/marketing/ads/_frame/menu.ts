@@ -13,7 +13,7 @@
  */
 import {
   Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
-  LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
+  LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
   Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
 } from 'lucide-react'
 import type { WorkspaceNavGroup } from '@/design-system/patterns/WorkspaceSubheader'
@@ -93,10 +93,8 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
     ] },
   ] },
-  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, groups: [
-    { id: 'reports', label: 'Reporting', hideLabel: true, rows: [{ id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText }] },
-    old([{ id: 'brand', label: 'Brand metrics', href: `${ADS_ROOT}/reporting/brand-metrics`, icon: PieChart }]),
-  ] },
+  // Every report opens under this address; "Brand metrics" is one of them, and the part Brand.
+  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, where: true },
   // Amazon and eBay in one list, and the weeks of both: the old change log and weekly digest of eBay lead here.
   { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, where: true, also: [`${ADS_ROOT}/ebay/change-log`, `${ADS_ROOT}/ebay/digest`] },
   { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, planned: true, also: [`${ADS_ROOT}/account-settings`], groups: [

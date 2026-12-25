@@ -24,7 +24,7 @@ import { fetchPipelineHealth, type FeedHealth, type FeedStatus, type PipelineHea
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/primitives.css'
 import '@/design-system/styles/components.css'
-import './reporting.css'
+import './pipeline/pipeline.css'
 
 // The `Icon` on each of these was never rendered — the table always drew a Pill. Dropped
 // rather than carried, along with the two lucide imports that existed only to feed it.
