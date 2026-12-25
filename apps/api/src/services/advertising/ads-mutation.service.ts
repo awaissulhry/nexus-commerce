@@ -93,8 +93,12 @@ function leaves(args: Pick<EnqueueArgs, 'applyImmediately' | 'manual' | 'actor' 
   const press = personsWindow()?.press
   const act = personsWindow()?.act === true
   const own = waitsForPerson(args) && !args.reversal && !args.force && !args.lowBid
-  if (!own) return { holdUntil: holdUntilFor({ applyImmediately: args.applyImmediately, personApproved: isPersonApprovedWrite(args.manual, args.actor) }, now), jobDelayMs: GRACE_PERIOD_MS }
   const stops = args.fieldChanges.some((c) => c.field === 'status' && c.newValue != null && c.newValue in LET_GO_STATUSES)
+  if (!own) {
+    // A person's pause or archive "at once" is one: its job comes now, not with the sweep of the next minute.
+    const goesNow = stops && args.applyImmediately && !args.reversal && isPersonEdit(args.manual, args.actor)
+    return { holdUntil: holdUntilFor({ applyImmediately: args.applyImmediately, personApproved: isPersonApprovedWrite(args.manual, args.actor) }, now), jobDelayMs: goesNow ? JOB_AFTER_HOLD_MS : GRACE_PERIOD_MS }
+  }
   const waitMs = (args.applyImmediately && !act) || stops ? 0 : PERSON_STOP_WINDOW_MS
   if (waitMs && press) return { holdUntil: press.openUntil, jobDelayMs: 0, press }
   return { holdUntil: new Date(now.getTime() + waitMs), jobDelayMs: waitMs + JOB_AFTER_HOLD_MS }
