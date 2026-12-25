@@ -425,6 +425,11 @@ ul.fw-q-chips {
   white-space: normal;
 }
 
+/* A list's row has one height: there a mark stays in one line. */
+.ag-cell :is(.fw-q-cell, .fw-q-cell-row, .fw-q-tags) > .nds-tag:not(.is-truncated) {
+  white-space: nowrap;
+}
+
 :is(.fw-qd-answer, .fw-ncr-form, .fw-q-stack) .nds-seg {
   flex-wrap: wrap;
   max-width: 100%;
@@ -435,7 +440,7 @@ ul.fw-q-chips {
   max-width: 100%;
 }
 
-.ag-cell .fw-q-cell > :is(.fw-q-hint, .fw-q-name, .fw-q-num, span:not([class])) {
+.ag-cell .fw-q-cell > :is(.fw-q-hint, .fw-q-name, .fw-q-num, span:not([class])):not(:has(button, input, select)) {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -494,6 +494,11 @@ fieldset.fw-pr-list > legend {
   overflow-wrap: break-word;
 }
 
+/* A list's row has one height: there a mark stays in one line. */
+.fw-pr-card .ag-cell :is(.nds-tag, .nds-pill) {
+  white-space: nowrap;
+}
+
 .fw-pr-card .nds-summary-table .nds-btn.sm {
   height: auto;
   min-height: var(--nds-control-h-sm);
