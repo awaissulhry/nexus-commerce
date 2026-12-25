@@ -9,8 +9,9 @@
 .ads-b-who[data-inline='true'] em { font-size: var(--nds-font-size-sm-plus); }
 .ads-b-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-b-pop { display: flex; flex-direction: column; gap: var(--nds-space-8); max-width: 300px; font-size: var(--nds-font-size-sm-plus); }
+.ads-b-pop, .ads-b-pop a { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ads-b-pop ul { margin: 0; padding: 0; list-style: none; }
-.ads-b-pop li { display: flex; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-2) 0; }
+.ads-b-pop li { display: flex; align-items: baseline; gap: var(--nds-space-6); padding: var(--nds-space-2) 0; }
 .ads-b-pop p { margin: 0; color: var(--nds-text-2); }
 .ads-b-val { display: inline-flex; width: 96px; }
 .ads-b-val > *, .ads-b-val .ads-b-own { width: 100%; min-width: 0; }

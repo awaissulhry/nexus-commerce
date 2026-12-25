@@ -7,13 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EmptyState, type MenuItemDef } from '@/design-system/components'
-import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
+import type { FilterDimension } from '@/design-system/patterns'
 import { GridViewsMenu, useGridState, type GridStateKey } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import { useNarrow } from '@/design-system/components/useNarrow'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { ListCard } from '../../../_parts/ListCard'
+import { SaveBar } from '../../../_parts/SaveBar'
 import { NotRead } from '../../../_parts/states'
 import { latestRead } from '../../../_shared/latestRead'
 import { useWriteBlockOf } from '../../../_shell/WriteBlocked'
@@ -117,6 +118,8 @@ export interface KeywordsListProps {
   nothing?: ReactNode
 }
 
+/** The lists of the page keep the same room for their count, so the switch of the views stays where it is. */
+export const ROOM = ['88,888 keywords', '8,888 of 88,888']
 export function KeywordsList(p: KeywordsListProps) {
   const { k } = p, canBids = usePermission('ads.bids.edit'), phone = useNarrow(), rows = k.rows, f = useMemo(() => ({ who: p.who, shows: p.shows, match: p.match }), [p.who, p.shows, p.match])
   const shown = useMemo(() => (rows ? rows.filter((r) => keeps(r, f, p.clashes)) : null), [rows, f, p.clashes])
@@ -154,7 +157,7 @@ export function KeywordsList(p: KeywordsListProps) {
     {k.ebayError && <NotRead what="The keywords of eBay" onRetry={() => void k.load()}>The list shows Amazon only. {k.ebayError}</NotRead>}
     {cut && <div className="ads-b-line"><span>You see the <b>5,000 highest bids</b>. Pick a market, a campaign or a product to see the rest.</span></div>}
     {k.ebayMore > 0 && <div className="ads-b-line"><span>You see 2,000 keywords of eBay, those that cost most. {k.ebayMore.toLocaleString('en-GB')} more stand in the <b>Ad Manager</b>.</span></div>}
-    <ListCard<KeywordRow> noun="keywords" unread={!!k.error && !k.rows} rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
+    <ListCard<KeywordRow> noun="keywords" room={ROOM} unread={!!k.error && !k.rows} rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} onClear={p.clearAll}
       filters={[list('who', 'Who sets it', p.who, OWNER_KINDS.filter((o) => owners.get(o) || p.who.includes(o)).map((o) => ({ value: o, label: SETTER[o], count: owners.get(o) ?? 0 }))), list('show', 'Show', p.shows, KEYWORD_SHOWS.map((s) => ({ value: s, label: SHOW_WORDS[s], count: showCounts.get(s) ?? 0 }))), dims.portfolio]}
       more={[dims.product, dims.campaign, dims.adGroup, list('match', 'Match', p.match, matches.map((m) => ({ value: m, label: m })))]}
@@ -166,6 +169,6 @@ export function KeywordsList(p: KeywordsListProps) {
         return <><Button size="sm" variant="primary" heldReason={shut} onClick={() => p.tasks.ask({ kind: 'change', rows: rs })}>Change bid of {rs.length}…</Button><Button size="sm" heldReason={shut ?? idea} onClick={() => p.tasks.ask({ kind: 'change', rows: rs, how: 'idea' })}>Use Amazon’s idea…</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'AUTO'); clear() }}>Nexus may set them</Button><Button size="sm" heldReason={none} onClick={() => { flip(able, 'MANUAL'); clear() }}>Only I set them</Button></>
       }}
       card={{ campaign: { role: 'hidden' } }} cardSub={(r) => `${matchWord(r.match)}, ${r.campaign.name}`} />
-    {draft.length > 0 && <EditModeBar message={<><b>{draft.length} {draft.length === 1 ? 'keyword' : 'keywords'}</b> changed, not saved</>} count={draft.length} applyLabel="Look and save…" onApply={() => p.tasks.ask({ kind: 'may', fromList: true, items: draft.map((id) => ({ row: k.byId.get(id)!, next: p.may[id]! })) })} onDiscard={() => p.setMay(() => ({}))} />}
+    {draft.length > 0 && <SaveBar column="auto" rows={draft} message={<><b>{draft.length} {draft.length === 1 ? 'keyword' : 'keywords'}</b> changed, not saved</>} count={draft.length} applyLabel="Look and save…" onApply={() => p.tasks.ask({ kind: 'may', fromList: true, items: draft.map((id) => ({ row: k.byId.get(id)!, next: p.may[id]! })) })} onDiscard={() => p.setMay(() => ({}))} />}
   </>)
 }

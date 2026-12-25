@@ -68,6 +68,7 @@ export interface RecordRow {
   skippedBy: string | null
   skippedAt: Date | null
   judgement: unknown
+  evidence: unknown
 }
 
 export interface EngineProduct {
@@ -110,7 +111,7 @@ export const recordKey = (productId: string, term: string) => `${productId}|${te
 const RECORD_SELECT = {
   id: true, productId: true, term: true, isAsin: true, status: true, actorKind: true, actorId: true, match: true, approvalId: true, undoApprovalId: true,
   changeSetId: true, destCampaignId: true, destAdGroupId: true, keywordTargetId: true, landedAt: true, verdict: true, judgeAfter: true, decidedAt: true,
-  changedAt: true, skippedUntil: true, skippedForGood: true, skippedBy: true, skippedAt: true, judgement: true,
+  changedAt: true, skippedUntil: true, skippedForGood: true, skippedBy: true, skippedAt: true, judgement: true, evidence: true,
 } as const
 
 /** The product family roots that own a Sponsored Products campaign in the market. */
