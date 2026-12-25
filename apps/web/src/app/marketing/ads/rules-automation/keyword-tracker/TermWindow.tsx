@@ -71,7 +71,7 @@ const quarters = (top: number) => [0, top / 4, top / 2, (top / 4) * 3, top]
 
 function Overview({ r, a }: { r: Row; a: TermAnswer }) {
   const [bars, setBars] = useState('volume'), grew = changeWords(change(r.searches, r.before)), last = a.weeks.at(-1), hidden = a.weeks.some((w) => w.spendCents === undefined), cost = bars === 'cost' && !hidden
-  const seen = a.weeks.filter((w) => w.share !== null).length, gaps = a.weeks.length - seen, topShare = nice(Math.max(0.01, ...a.weeks.map((w) => (w.share ?? 0) * 115))), topBar = nice(Math.max(1, ...a.weeks.map((w) => (cost ? (w.spendCents ?? 0) / 100 : w.volume ?? 0) * 1.3))), n = r.bids?.campaigns ?? 0
+  const seen = a.weeks.filter((w) => w.share !== null).length, gaps = a.weeks.length - seen, topShare = nice(Math.max(1, ...a.weeks.map((w) => (w.share ?? 0) * 115))), topBar = nice(Math.max(1, ...a.weeks.map((w) => (cost ? (w.spendCents ?? 0) / 100 : w.volume ?? 0) * 1.3))), n = r.bids?.campaigns ?? 0
   const data = a.weeks.map((w) => ({ week: lastDay(w.week), ...(w.share !== null ? { share: w.share * 100 } : {}), ...(cost ? { bar: (w.spendCents ?? 0) / 100 } : w.volume !== null ? { bar: w.volume } : {}) }))
   return (
     <div className="ads-col ads-gap">
@@ -97,7 +97,7 @@ function Aside({ r }: { r: Row }) {
     <div className="ads-col ads-gap">
       {s && <Card header={s.word} headingLevel={3}><p className="ads-sub">{s.says}.{s.next ? ` ${s.next}` : ''}{s.word === 'We bid twice' && <> <AdsLink className="ads-link" href="/marketing/ads/analytics">Open Analytics</AdsLink></>}</p></Card>}
       <Card header="The way to a sale" description="Our part at each step" headingLevel={3}><KeyValue dense labelCase="sentence" items={[{ label: 'They see us', value: pct(r.share) }, { label: 'They click us', value: pct(r.click) }, { label: 'They put us in the basket', value: pct(r.share === null ? null : r.w?.cartShare) }, { label: 'They buy us', value: pct(r.share === null ? null : r.w?.orderShare) }]} /></Card>
-      <Card header="Best product" headingLevel={3}>{r.best ? <span className="ads-r-best"><ProductCell name={r.best.name} src={r.best.image} /><span className="ads-sub">{pct(r.best.share)} of views{r.products > 1 ? ' alone' : ''}</span></span> : <p className="ads-sub">None of your products shows for it.</p>}</Card>
+      <Card header="Best product" headingLevel={3}>{r.best ? <ProductCell name={r.best.name} src={r.best.image} under={`${pct(r.best.share)} of views${r.products > 1 ? ' alone' : ''}`} /> : <p className="ads-sub">None of your products shows for it.</p>}</Card>
     </div>
   )
 }
@@ -106,8 +106,8 @@ function Products({ a }: { a: TermAnswer }) {
   const all = a.products.reduce((n, p) => n + (p.share ?? 0), 0)
   return (
     <div className="ads-col ads-gap">
-      <SummaryTable label="Your products" density="roomy" stackOnPhone columns={['Product', 'Share of views', 'Share of clicks', 'Amazon’s score', 'You bid with it here']} widths={['36%', '16%', '16%', '14%', '18%']} align={[undefined, 'right', 'right', 'right', undefined]} rows={a.products.map((p) => ({ id: p.asin, cells: [
-        <span key="p" className="ads-r-best"><ProductCell name={p.sku ?? p.asin} src={p.image} /><span className="ads-sub">{p.name ?? p.asin}</span></span>, <b key="s">{pct(p.share)}</b>, pct(p.clickShare), <span key="k" title="1 is the search that brings this product most">{p.score ?? '–'}</span>, p.bidOn ? <Tag key="y" tone="positive">Yes</Tag> : <Tag key="n">No</Tag>,
+      <SummaryTable label="Your products" density="roomy" stackOnPhone columns={['Product', 'Share of views', 'Share of clicks', 'Amazon’s score', 'You bid with it here']} widths={['36%', '16%', '16%', '14%', '18%']} align={[undefined, 'right', 'right', 'right', 'left']} rows={a.products.map((p) => ({ id: p.asin, cells: [
+        <ProductCell key="p" name={p.sku ?? p.asin} src={p.image} under={p.name ?? p.asin} />, <b key="s">{pct(p.share)}</b>, pct(p.clickShare), <span key="k" title="1 is the search that brings this product most">{p.score ?? '–'}</span>, p.bidOn ? <Tag key="y" tone="positive">Yes</Tag> : <Tag key="n">No</Tag>,
       ] }))} />
       <p className="ads-sub"><b>Together {pct(all)}.</b> {a.products.length > 1 ? 'When two of them show to the same buyer, both count. ' : ''}Amazon counts only some of your advertised products, so your real part can only be higher. To bid with a product, put its ad in the ad group that holds this keyword.</p>
     </div>

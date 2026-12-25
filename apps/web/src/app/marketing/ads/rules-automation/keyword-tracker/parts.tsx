@@ -17,7 +17,7 @@ export function Moved({ v, weeks }: { v: number | null; weeks?: number | null })
   if (v === null) return null
   const gap = weeks ? <span className="ads-small ads-muted">in {weeks} weeks</span> : null
   if (!v) return <><span className="ads-r-move">same</span>{gap}</>
-  return <><span className="ads-r-move" data-good={v > 0}>{v > 0 ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}{v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}<span className="nds-sr-only"> points</span></span>{gap}</>
+  return <><span className="ads-r-move" data-good={v > 0}>{v > 0 ? <ArrowUpRight size={12} aria-hidden /> : <ArrowDownRight size={12} aria-hidden />}{v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}<span className="ads-sr"> points</span></span>{gap}</>
 }
 const NONE = {
   outside: { a: 'Outside the report', b: () => 'not counted for us', why: 'Buyers searched it. Amazon counts only some of your products here, and none of these is in this search. So it is a gap in the report, not a zero' },

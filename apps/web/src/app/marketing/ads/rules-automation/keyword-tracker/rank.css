@@ -10,12 +10,11 @@
 .ads-r-none { display: flex; justify-content: flex-end; min-width: 0; }
 .ads-phone-list .ads-r-share > span, .ads-phone-list .ads-r-none { justify-content: flex-start; }
 .ads-r-eye { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
-.ads-r-best { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
-.ads-r-best .ads-h-prod { height: auto; }
-.ads-r-best .ads-sub { overflow-wrap: anywhere; }
 .ads-r-under { margin-top: var(--nds-space-10); }
 .ads-r-ic { display: inline; vertical-align: -2px; }
 .ads-r-week { min-width: 0; max-width: 100%; }
+/* A long line of facts keeps its sign beside it, and the way to more below it. */
+.ads-r-say > .say { flex: 1 1 60%; }
 
 .ads-r-set { gap: var(--nds-space-10) var(--nds-space-12); }
 .ads-r-price { flex: 0 1 132px; min-width: 108px; }

@@ -208,7 +208,7 @@ describe('the rules about our share and about searches', () => {
     expect(mine.totals).toMatchObject({ rules: 2, on: 1 })
     expect(bids.rules.map((r: any) => r.id)).toEqual(['brain', ids.bid])
     expect(mine.rules[0].words.line).toBe('Our share of views under 5%: raise the bid by 15%')
-    expect(mine.rules[1].words.line).toBe('Searches a week at least 10000 and ACoS under 25%: raise the bid by 10%')
+    expect(mine.rules[1].words.line).toBe('10,000 searches a week and ACoS under 25%: raise the bid by 10%')
     expect(mine.rules[0].sentence).toBe('If our share of views < 5 % → bid +15 %')
   })
   it('our share before and after the first change, over the same searches', async () => {

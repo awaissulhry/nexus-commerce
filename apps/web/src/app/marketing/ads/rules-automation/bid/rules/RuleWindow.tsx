@@ -73,7 +73,7 @@ function whatOf({ rule: r, page, place, places, held, more }: RuleWindowProps, o
   const low = items?.find((i) => i.label === 'Lowest')?.value, high = items?.find((i) => i.label === 'Highest')?.value
   return {
     plain: <>
-        {r.words ? r.words.blocks.map((b, i) => <p key={i}>{i > 0 && 'Else: '}{b.when.length ? <>{i ? 'when' : 'When'} a keyword has {b.when.map((w, j) => <span key={j}>{j > 0 && ' and '}<b>{w.name}</b> {w.how} <b>{w.value}</b></span>)}{r.words!.days ? ` in ${plural(r.words!.days, 'day')}` : ''}, </> : i ? 'every keyword: ' : 'For every keyword: '}{mode === 'ASK' && 'ask me to '}<b>{b.then.replace('the bid', 'its bid').replace('the keyword', 'it')}</b>.</p>) : <p>{r.sentence}.</p>}
+        {r.words ? r.words.blocks.map((b, i) => <p key={i}>{i > 0 && 'Else: '}{b.when.length ? <>{i ? 'when' : 'When'} {b.when.map((w, j) => <span key={j}>{j > 0 && ' and '}{OF_ALL.test(w.name) ? <><b>{w.name}</b> is {w.how} <b>{w.value}</b></> : <>{b.when.findIndex((x) => !OF_ALL.test(x.name)) === j && 'a keyword has '}{/searches a week/.test(w.name) ? <><b>{w.how} {w.value}</b> {w.name}</> : <><b>{w.name}</b> {w.how} <b>{w.value}</b></>}</>}</span>)}{r.words!.days ? ` in ${plural(r.words!.days, 'day')}` : ''}, </> : i ? 'every keyword: ' : 'For every keyword: '}{mode === 'ASK' && 'ask me to '}<b>{b.then.replace('the bid', 'its bid').replace('the keyword', 'it')}</b>.</p>) : <p>{r.sentence}.</p>}
         {!ebay && low && low !== '—' && <p className="ads-muted">Never under {low}{high && high !== 'No max' && high !== '—' ? ` and never over ${high}` : ', and no highest bid of its own'}. Only keywords that are on.</p>}
         {more?.plain}
     </>,
@@ -89,6 +89,8 @@ function whatOf({ rule: r, page, place, places, held, more }: RuleWindowProps, o
         ]} />}</Card>,
   }
 }
+/** What is true of a search, not of one keyword: "our share of views is under 5%". */
+const OF_ALL = /share of views|part of our views|place |change of place/
 const SETTING_WORD: Record<string, string> = { Lowest: 'Lowest bid', Highest: 'Highest bid', Over: 'It looks at', When: 'It checks', 'Keywords a day': 'Keywords a day, at most', 'Changes a day': 'Changes a day, at most', 'Most per run': 'At most in one check', 'Ad spend a day': 'Stops when the ads cost', Created: 'Made', 'Brands left out': 'Brands left out', 'Search-term filters': 'Search filters' }
 
 /** What a check does with a change it finds: by what the rule may do now, not by what is set. */

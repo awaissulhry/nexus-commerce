@@ -8,7 +8,7 @@ export interface ShowChoice { value: string; word: string; /** null: not read ye
 export function ShowChips({ label = 'Show', options, value, onChange, right, unread }: { /** The numbers could not be read: a line, never a 0 and never "it still reads". */ unread?: boolean; label?: string; options: readonly ShowChoice[]; value: string; onChange: (v: string) => void; right?: ReactNode }) {
   return (
     <div className="ads-show">
-      <div className="chips" role="group" aria-label={label}>{options.map((o) => o.held ? <Tooltip key={o.value} label={o.held} portal><FilterChip size="md" pressed={false} badge="Planned" aria-disabled className="ads-chip-held">{o.word}<span className="nds-sr-only">. {o.held}</span></FilterChip></Tooltip> : <FilterChip key={o.value} size="md" pressed={value === o.value} count={o.n ?? (unread ? '–' : '…')} onClick={() => onChange(o.value)}>{o.word}</FilterChip>)}</div>
+      <div className="chips" role="group" aria-label={label}>{options.map((o) => o.held ? <Tooltip key={o.value} label={o.held} portal><FilterChip size="md" pressed={false} count="Planned" aria-disabled className="ads-chip-held">{o.word}</FilterChip></Tooltip> : <FilterChip key={o.value} size="md" pressed={value === o.value} count={o.n ?? (unread ? '–' : '…')} onClick={() => onChange(o.value)}>{o.word}</FilterChip>)}</div>
       {right && <div className="ads-row right">{right}</div>}
     </div>
   )

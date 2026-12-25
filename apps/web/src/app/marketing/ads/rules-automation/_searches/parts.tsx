@@ -18,7 +18,7 @@ export const Two = ({ a, b, right, title }: { a: ReactNode; b?: ReactNode; right
 /** Auto, Broad, Phrase: how the ad found the buyer. */
 export const HowTag = ({ role }: { role: string | null | undefined }) => { const w = howWord(role); return w ? <span className="ads-how">{w}</span> : null }
 export const Go = ({ href, children }: { href: string | null | undefined; children: string }) => (href ? <AdsLink className="ads-link" href={href}>{children}</AdsLink> : <span>{children}</span>)
-export const ProductCell = ({ name, market, src }: { name: string; market?: string; src?: string | null }) => <span className="ads-h-prod"><span className="pic"><Thumbnail src={src ?? null} alt="" hoverPreview={false} /></span><Two a={name} b={market ? marketName(market) : undefined} /></span>
+export const ProductCell = ({ name, market, src, under }: { name: string; market?: string; src?: string | null; under?: ReactNode }) => <span className="ads-h-prod"><span className="pic"><Thumbnail src={src ?? null} alt="" hoverPreview={false} /></span><Two a={name} b={under ?? (market ? marketName(market) : undefined)} /></span>
 
 /** What just happened, above the list or in the open window: how long it can be stopped, what did not go and why. */
 export function NewsLine<R extends { id: string }, K extends string>({ t }: { t: Pick<Acts<R, K>, 'news' | 'can' | 'busy' | 'stopping' | 'stop' | 'undoSaid' | 'dropNews' | 'time' | 'acts'> }) {

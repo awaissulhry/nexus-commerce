@@ -470,7 +470,7 @@ const HOW_WORD: Readonly<Record<string, string>> = { gt: 'over', gte: 'at least'
 /** What is counted in whole things: a list says "10 clicks", not "clicks at least 10". */
 const COUNTED: Readonly<Record<string, { one: string; many: string }>> = {
   clicks: { one: 'click', many: 'clicks' }, orders: { one: 'order', many: 'orders' }, impressions: { one: 'view', many: 'views' },
-  'days of stock': { one: 'day of stock', many: 'days of stock' },
+  'days of stock': { one: 'day of stock', many: 'days of stock' }, 'searches a week': { one: 'search a week', many: 'searches a week' },
 }
 /** The last part of a field the engine reads, as a person says it: "campaign.dailyBudgetCents" is "daily budget". */
 const LEAF_WORD: Readonly<Record<string, string>> = { acos: 'ACoS', roas: 'ROAS', ctr: 'CTR', cvr: 'CVR', daysOfSupply: 'days of stock', marginPct: 'margin', trueProfitMarginPct: 'margin' }
@@ -484,7 +484,7 @@ function checkWords(name: string, op: string, value: string): CheckWords {
   const things = COUNTED[name]
   let short = `${name} ${how} ${value}`
   if (things) {
-    const n = Number(value)
+    const n = Number(value.replace(/,/g, ''))
     if ((op === 'eq' && n === 0) || (op === 'lt' && n === 1) || (op === 'lte' && n === 0)) short = `no ${things.one}`
     else short = `${op === 'gte' ? '' : `${how} `}${value} ${n === 1 ? things.one : things.many}`
   } else if (name === 'spend' && (op === 'gte' || op === 'gt')) short = `${op === 'gt' ? 'over ' : ''}${value} spent`
@@ -493,7 +493,7 @@ function checkWords(name: string, op: string, value: string): CheckWords {
 
 function builderCheck(c: { metric?: unknown; op?: unknown; value?: unknown }, sign: string): CheckWords {
   const metric = String(c.metric ?? '')
-  const value = plainNumber(c.value)
+  const value = metric === 'Search Volume' && Number.isFinite(Number(plainNumber(c.value))) ? Number(plainNumber(c.value)).toLocaleString('en-GB') : plainNumber(c.value)
   return checkWords(METRIC_WORD[metric] ?? metric.toLowerCase(), String(c.op ?? ''), PCT_METRICS.has(metric) ? `${value}%` : MONEY_METRICS.has(metric) ? `${sign}${value}` : value)
 }
 

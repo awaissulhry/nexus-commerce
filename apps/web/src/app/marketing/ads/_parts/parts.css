@@ -237,3 +237,8 @@
 .ads-wraps, .ads-wraps b, .ads-wraps em { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 /* A choice that Nexus cannot make yet: it stands there, says why, and cannot be pressed. */
 .ads-chip-held.nds-fchip { cursor: default; color: var(--nds-text-2); }
+/* Said for a screen reader only: the picture beside it says it for everybody else. */
+.ads-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* What stands at the right end of the quiet line. */
+.ads-dataline > .end { margin-left: auto; }
+@media (max-width: 760px) { .ads-dataline > .end { margin-left: 0; } }
