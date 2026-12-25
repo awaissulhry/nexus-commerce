@@ -382,7 +382,7 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
   type P = AdsManagerPortfolioLine
   const sumOf = (r: Row, f: (t: { budgetsCents?: number }) => number | undefined) => (r.kind === 'total' ? f(r.total) ?? null : null)
   return build([
-    firstCol('Portfolio', 256, of<P>('portfolios', (l) => {
+    firstCol('Portfolio', 246, of<P>('portfolios', (l) => {
       const sub = h('em', '', `${l.market ? `${adsMarketName(l.market)} · ` : ''}${l.campaigns.on} of ${l.campaigns.all} campaigns on`)
       if (l.portfolio && !l.portfolio.atShop) sub.append(' · ', attrs(h('span', 'am-warnword', 'only in Nexus'), { title: 'Amazon does not know it yet' }))
       return h('span', 'am-rn', mark(l.channel), h('span', '', l.portfolio ? link(w.current.portfolioHref(l.id), l.name) : h('b', '', 'No portfolio'), sub))
@@ -393,7 +393,7 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
       id: 'cap', head: 'Cap a month', width: 124, right: true, value: val<P>('portfolios', (l) => `${l.cap?.amountCents ?? ''}|${l.cap?.usedPct ?? ''}`),
       draw: of<P>('portfolios', (l) => (!l.portfolio ? muted(DASH) : editable(l.cap ? money(l.cap.amountCents, l.cap.currency, true) : 'No cap', l.cap ? `${l.cap.reached ? 'used up' : l.cap.usedPct == null ? 'use not known' : `${percent(l.cap.usedPct, 0)} used`}${l.cap.policy === 'dates' && l.cap.to ? `, until ${dayWords(l.cap.to)}` : ''}` : null, { act: 'cap', label: `Cap of ${l.name}`, held: heldWhy(l) }))),
     },
-    { id: 'budget', head: 'Budgets a day', width: 122, right: true, sort: 'budget', value: (r) => sumOf(r, (t) => t.budgetsCents) ?? val<P>('portfolios', (l) => l.budgetsCents)(r), draw: (r) => (r.kind === 'total' ? h('b', 'am-num', money(r.total.budgetsCents ?? null, r.currency, true)) : of<P>('portfolios', (l) => h('span', 'am-num', money(l.budgetsCents, l.currency, true)))(r)) },
+    { id: 'budget', head: 'Budgets a day', width: 134, right: true, sort: 'budget', value: (r) => sumOf(r, (t) => t.budgetsCents) ?? val<P>('portfolios', (l) => l.budgetsCents)(r), draw: (r) => (r.kind === 'total' ? h('b', 'am-num', money(r.total.budgetsCents ?? null, r.currency, true)) : of<P>('portfolios', (l) => h('span', 'am-num', money(l.budgetsCents, l.currency, true)))(r)) },
     MONEY.spend({}, true), MONEY.sales({}, true), acosCol(() => null, undefined, 84), MONEY.orders(),
     { id: 'may', head: 'Nexus may write', width: 132, value: val<P>('portfolios', (l) => `${l.campaigns.mayWrite}/${l.campaigns.all}${l.access.mayWrite}`), draw: of<P>('portfolios', (l) => (l.access.mayWrite === 'read' ? muted(isTest(l) ? 'Test mode' : 'No, only read', l.access.why ?? undefined) : `${l.campaigns.mayWrite} of ${l.campaigns.all}`)) },
     { id: 'rules', head: 'Rules', width: 74, hide: o.dock, value: val<P>('portfolios', (l) => l.rules.length), draw: of<P>('portfolios', (l) => attrs(h('span', l.rules.length ? 'am-num' : 'am-muted', l.rules.length ? String(l.rules.length) : 'None'), { title: l.rules.map((r) => r.name).join('\n') || null })) },

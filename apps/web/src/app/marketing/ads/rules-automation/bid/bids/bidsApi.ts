@@ -28,7 +28,7 @@ import { newPress, sendPress, type PressAnswer } from '../../../_parts/press'
 import type { HELD } from '../../../_parts/stopTime'
 import { adsWrite, SEND_NOW, type WriteResult } from '../../../_shared/adsWrite'
 import { askSendAnyway, notSentPastLimits } from '../../../_shared/sendAnyway'
-import { bidsQuery, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
+import { bidsQuery, keywordSaid, type BidGridRow, type BidRow, type BidsAnswer } from './bidsModel'
 import { ebayKeywordId } from './ebayKeywords'
 import { goalResult, type GoalBody } from './goalModel'
 import { cursorOf, type BidsCursor } from './liveModel'
@@ -53,13 +53,16 @@ async function getJson<T>(path: string): Promise<T> {
 /** The read's scope; `lists` = the page's filter bar (server params). */
 export interface BidsScope { market?: string | null; /** Several markets at once. */ markets?: readonly string[] | null; productId?: string | null; campaignId?: string | null; adGroupId?: string | null; lists?: ScopeApi | null }
 
-export const readBids = (scope: BidsScope): Promise<BidsAnswer> =>
-  getJson<BidsAnswer>(`/api/advertising/bids${bidsQuery(scope)}`)
+/** Amazon's codes for the groups of an automatic campaign come as words, once for the list, its windows and its search. */
+const said = (a: BidsAnswer): BidsAnswer => ({ ...a, rows: a.rows.map((r) => ({ ...r, text: keywordSaid(r.text) })) })
+
+export const readBids = async (scope: BidsScope): Promise<BidsAnswer> =>
+  said(await getJson<BidsAnswer>(`/api/advertising/bids${bidsQuery(scope)}`))
 
 /** One bid again, as it is now (the review's "Now"): read in its own ad group, archived or paused too. */
 export async function readOneBid(row: Pick<BidRow, 'targetId' | 'campaign' | 'adGroup'>): Promise<BidRow | null> {
   const qs = new URLSearchParams({ campaignId: row.campaign.id, adGroupId: row.adGroup.id, status: 'all' })
-  const a = await getJson<BidsAnswer>(`/api/advertising/bids?${qs}`)
+  const a = said(await getJson<BidsAnswer>(`/api/advertising/bids?${qs}`))
   return a.rows.find((r) => r.targetId === row.targetId) ?? null
 }
 
