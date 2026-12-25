@@ -60,7 +60,7 @@ export function CurveDialog({ model, actions }: { model: CurveDialogModel; actio
         </>
       }
     >
-      <div className="fw-q-stack">
+      <div className="fw-quo-stack">
         {readOnly && <Banner tone="info" title={t(model.archived ? 'curve.held.archived' : 'curve.held.right')} />}
         <div className="fw-quo-fields">
           <Field label={t('curve.name')}>

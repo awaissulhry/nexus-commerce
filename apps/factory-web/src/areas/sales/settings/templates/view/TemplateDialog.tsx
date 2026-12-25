@@ -129,13 +129,13 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
       }
     >
       {model.reading ? (
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           <Spinner size={14} /> {t('common.loading')}
         </p>
       ) : model.readProblem ? (
         <Banner tone="danger" title={sales(model.readProblem)} />
       ) : (
-        <div className="fw-q-stack">
+        <div className="fw-quo-stack">
           {readOnly && <Banner tone="info" title={t(model.archived ? 'tpl.held.archived' : 'tpl.readOnly')} />}
           {model.mode === 'new' && (
             <fieldset className="fw-quo-radios">
@@ -146,11 +146,11 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
             </fieldset>
           )}
           {fromQuote ? (
-            <div className="fw-q-stack">
+            <div className="fw-quo-stack">
               <Field label={t('tpl.fromQuote.search')} hint={t('tpl.fromQuote.hint')}>
                 <Input type="search" autoComplete="off" value={model.fromQuote.query} onChange={(event) => actions?.onFromQuoteSearch?.(event.target.value)} />
               </Field>
-              <fieldset className="fw-q-choices">
+              <fieldset className="fw-quo-choices">
                 <legend className="fw-quo-legend" aria-live="polite">
                   {model.fromQuote.results === null ? t('tpl.fromQuote.type') : model.fromQuote.results.length === 0 ? t('tpl.fromQuote.none') : t('tpl.fromQuote.found', { count: model.fromQuote.results.length })}
                 </legend>
@@ -238,7 +238,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
 
               <h3 className="fw-quo-h3">{t('tpl.lines')}</h3>
               {draft.lines.length === 0 ? (
-                <p className="fw-q-hint">{t('tpl.noLines')}</p>
+                <p className="fw-quo-hint">{t('tpl.noLines')}</p>
               ) : (
                 <SummaryTable
                   label={t('tpl.lines')}
@@ -327,7 +327,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                       ))}
                     </div>
                   )}
-                  {composer.style && <p className="fw-q-hint">{t('tpl.piecesHint')}</p>}
+                  {composer.style && <p className="fw-quo-hint">{t('tpl.piecesHint')}</p>}
                   <div className="fw-qd-actions">
                     <Button size="sm" heldReason={addHeld} onClick={addLine}>
                       <Plus size={14} aria-hidden /> {t('tpl.add')}
