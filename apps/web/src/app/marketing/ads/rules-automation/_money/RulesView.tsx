@@ -10,6 +10,7 @@ import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, ChannelMark, marketName } from '../../_frame'
 import { ListCard } from '../../_parts/ListCard'
+import { Name } from '../../_parts/money/Fit'
 import { Num2 } from '../../_parts/money/parts'
 import { MODES, MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
 import { relativeWords, whenSaid } from '../dayparting/_model/clock'
@@ -28,10 +29,10 @@ function Mode(p: ICellRendererParams<RuleLine> & ModeCellParams<RuleLine>) {
   if (!l) return null
   const hold = l.pending ? null : holdOf(l.rule)
   if (l.rule.archived) return <span className="ads-muted">Archived</span>
-  return !hold ? <ModeCell {...p} /> : <span className="ads-mr-mode"><ModeCell {...p} /><Tooltip label={hold.why} portal><em tabIndex={-1} data-low={hold.less || undefined}><ShieldAlert size={11} aria-hidden /> {hold.less ? `Now ${l.rule.mode.acts === 'OFF' ? 'nothing' : MODE_WORD[l.rule.mode.acts]}` : hold.title}</em></Tooltip></span>
+  return !hold ? <ModeCell {...p} /> : <span className="ads-mr-mode"><ModeCell {...p} /><Tooltip label={<><b>{hold.title}</b> {hold.why}</>} portal><em tabIndex={-1} data-low={hold.less || undefined}><ShieldAlert size={11} aria-hidden /> {hold.less ? `Now ${l.rule.mode.acts === 'OFF' ? 'nothing' : MODE_WORD[l.rule.mode.acts]}` : hold.title}</em></Tooltip></span>
 }
 const columns = (x: { current: Doing }): ColDef<RuleLine>[] => ([
-  { colId: 'name', headerName: 'Rule', flex: 1, minWidth: 260, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l }: Cell) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b title={l.name}>{l.name}</b><em title={l.says}>{l.says}</em></span></span> },
+  { colId: 'name', headerName: 'Rule', flex: 1, minWidth: 260, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l, eGridCell }: Cell & { eGridCell?: HTMLElement }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b><Name full={l.name} cell={eGridCell} /></b><em title={l.says}>{l.says}</em></span></span> },
   { width: 156, ...modeColumn<RuleLine>('mode', { header: 'Mode', steps: STEPS, value: (l) => l.mode, heldOption: (l, step) => heldMode(l.rule, step), lockReason: (l) => (l.rule.archived ? 'Archived: bring it back first' : null), pending: (l) => l.pending }), cellRenderer: Mode },
   { colId: 'waiting', headerName: 'For you', width: 104, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.waiting ?? 0, cellRenderer: ({ data: l }: Cell) => (l.rule.waiting ? <Tag tone="warning">{l.rule.waiting} waiting</Tag> : <span className="ads-muted">0</span>) },
   { colId: 'changes', headerName: 'Changes 7 d', width: 132, type: 'rightAligned', cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.rule.last7d.changed, cellRenderer: ({ data: l }: Cell) => { const c = changesCell(l.rule); return <Num2 right v={c.n} s={c.under} /> } },

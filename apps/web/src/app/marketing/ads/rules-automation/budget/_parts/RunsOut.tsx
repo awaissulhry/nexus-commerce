@@ -6,9 +6,9 @@ import { ArrowRight, RotateCcw } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { Button, Checkbox } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AdsLink } from '../../../_frame'
 import { Card } from '../../../_parts/Card'
 import { WAITS, waitSaid, wayBack } from '../../../_parts/money/back'
+import { Name } from '../../../_parts/money/Fit'
 import { acosOf, budgetFault, clock, euro, many, oneCurrency, pct } from '../../../_parts/money/format'
 import { DayTrack, EditNum, resultsOf, type Line } from '../../../_parts/money/parts'
 import { allFailed, Review, type Results } from '../../../_parts/money/Review'
@@ -45,12 +45,12 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
     <Card id={RUNS_OUT} title={title} right={start} sub={`When the money of the day is gone, the ads stop until midnight. Last ${read.data.days} days${read.data.usable < read.data.days ? `, ${read.data.usable} of them with numbers` : ''}.`}>
       {read.error && <Banner tone="warning" title="These days are older" action={<Button size="sm" onClick={() => void read.again()}>Try again</Button>}>Newer ones could not be read.</Banner>}
       <ul className="ads-m-empty">
-        <li className="head" aria-hidden><span /><span>Campaign</span><span className="hours">{hourly && <><span className="sales">{hourly.at.map((v, h) => <i key={h} style={{ height: `${Math.round((v / top) * 34)}px` }} />)}</span><em>Your {hourly.of} by hour</em></>}<span className="ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></span></span><span>Empty at</span><span className="ads-m-num2 r">Budget a day</span></li>
+        <li className="head" aria-hidden><span /><span>Campaign</span><span className="hours">{hourly && <><em>Your {hourly.of} by hour</em><span className="sales">{hourly.at.map((v, h) => <i key={h} style={{ height: `${Math.round((v / top) * 34)}px` }} />)}</span></>}<span className="ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></span></span><span>Empty at</span><span className="ads-m-num2 r">Budget a day</span></li>
         {shown.map((d) => {
           const { c } = d, held1 = c.noWrite?.why ?? (c.locked ? 'You locked its budget' : null), yes = on.includes(d), limit = c.limitAcosPct != null ? `, limit ${pct(c.limitAcosPct)}` : ''
           return (
             <li key={c.id}><Checkbox checked={yes} disabled={!!held1 || d.next == null} aria-label={`Raise ${c.name}${held1 ? `: ${held1}` : ''}`} title={held1 ?? undefined} onChange={(e) => setFlip({ ...flip, [c.id]: e.target.checked })} />
-              <span className="ads-two-line nm"><b title={c.name}><AdsLink className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.name}</AdsLink></b><em>{d.earns === true ? `Earns: ACoS ${pct(d.acos)}${limit}` : d.earns === false ? <span className="ads-warn">{d.acos == null ? 'No sale in 30 days' : `Loses money: ACoS ${pct(d.acos)}${limit}`}</span> : d.acos != null ? `ACoS ${pct(d.acos)}. Its limit is not known` : `${many(c.orders, 'order')} in 30 days`}</em></span>
+              <span className="ads-two-line nm"><b><Name full={c.name} href={`/marketing/ads/campaigns/${c.id}`} /></b><em>{d.earns === true ? `Earns: ACoS ${pct(d.acos)}${limit}` : d.earns === false ? <span className="ads-warn">{d.acos == null ? 'No sale in 30 days' : `Loses money: ACoS ${pct(d.acos)}${limit}`}</span> : d.acos != null ? `ACoS ${pct(d.acos)}. Its limit is not known` : `${many(c.orders, 'order')} in 30 days`}</em></span>
               <span className="trk"><DayTrack at={lasts(d) ? null : d.minute} now={now} /></span>
               <span className="when"><b>{d.minute == null ? 'Not known' : lasts(d) ? 'Midnight' : clock(d.minute)}</b><em title={`The highest day used ${d.topPct}% of the budget. More than 100% is normal: Amazon lets a day go over, and evens it out over the month.${d.guessed ? ' ≈ = Nexus does not know the old budget of this campaign, so it counts with the budget of today.' : ''}`}>{d.guessed ? '≈ ' : ''}{d.days} of {d.of} days, top {d.topPct}%</em></span>
               <span className="money">{euro(c.budgetCents, c.currency)}{d.next != null && <><ArrowRight size={12} aria-label="to" /><EditNum value={value(d)} unit="€" w={72} currency={c.currency} held={held1} bad={yes ? budgetFault(value(d)) : null} label={`New budget of ${c.name}`} onChange={(v) => setNext({ ...next, [c.id]: v })} /></>}</span></li>

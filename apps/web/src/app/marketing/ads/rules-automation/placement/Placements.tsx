@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Clock, Inbox, LockKeyhole } from 'lucide-react'
-import { Banner, EmptyState, Listbox, MetricStrip, type MenuItemDef, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Listbox, type MenuItemDef, type Metric } from '@/design-system/components'
 import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
 import type { ColDef } from '@/design-system/grid'
 import { Button, SegmentedControl } from '@/design-system/primitives'
@@ -18,6 +18,7 @@ import { Card } from '../../_parts/Card'
 import { fieldKeys } from '../../_parts/fieldKeys'
 import { ListCard } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
+import { Name, Tiles } from '../../_parts/money/Fit'
 import { acosOf, euro, euro0, many, pct } from '../../_parts/money/format'
 import { Facts, useLeave, WhoTag } from '../../_parts/money/parts'
 import type { Results } from '../../_parts/money/Review'
@@ -37,7 +38,7 @@ import { usePlaces } from './_data/usePlaces'
 import { filterOf, modernQuery, type FilterKey, FILTERS } from './_model/address'
 import { editsOf, put as putDraft, typed, type Draft } from './_model/draft'
 import { LockWindow } from './_parts/LockWindow'
-import { PlaceCell } from './_parts/PlaceCell'
+import { PlaceCell, placeRoom } from './_parts/PlaceCell'
 import { PlaceWindow } from './_parts/PlaceWindow'
 import { LessWindow, SendReview, SetWindow } from './_parts/Send'
 import { SplitCard } from './_parts/SplitCard'
@@ -94,13 +95,14 @@ function Amazon({ held }: { held: string | null }) {
 
   // ── the columns ──
   const see = useRef({ draft, folderOf, edit: (_c: PlaceCamp, _k: PlaceKey, _v: number | null) => {}, held, lock: (_ids: string[]) => {} }); see.current = { draft, folderOf, held, edit: (c, k, v) => setDraft((d) => putDraft(d, c, k, v)), lock: (ids) => setWin({ kind: 'lock', ids }) }
+  const wide = useMemo(() => Object.fromEntries(PLACES.map((p) => [p.key, placeRoom(camps, p.key)])) as Record<PlaceKey, number>, [camps])
   const cols = useMemo((): ColDef<PlaceCamp>[] => ([
-    { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 230, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: c }: { data: PlaceCamp }) => { const t = totalsOf(c); return <span className="ads-two-line"><b title={c.name}>{c.name}</b><em>{t.spend == null ? `${many(t.orders, 'order')}` : `${euro0(t.spend, c.currency)} spent · ACoS ${pct(acosOf(t.spend, t.sales))}`}{c.limitAcosPct != null && `, limit ${pct(c.limitAcosPct)}`}</em></span> } },
-    ...PLACES.map((pl): ColDef<PlaceCamp> => ({ colId: pl.key, headerName: pl.name, width: pl.key === 'top' ? 284 : 226, cellClass: 'nds-ag-cell', suppressKeyboardEvent: fieldKeys, valueGetter: (p) => p.data && at(p.data, pl.key).pct, cellRenderer: ({ data: c }: { data: PlaceCamp }) => <PlaceCell c={see.current.held ? { ...c, noWrite: c.noWrite ?? { kind: 'closed', why: see.current.held } } : c} place={pl.key} value={typed(see.current.draft, c, pl.key)} onChange={(v) => see.current.edit(c, pl.key, v)} /> })),
+    { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 230, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: c, eGridCell }: { data: PlaceCamp; eGridCell?: HTMLElement }) => { const t = totalsOf(c); return <span className="ads-two-line"><b><Name full={c.name} cell={eGridCell} /></b><em>{t.spend == null ? `${many(t.orders, 'order')}` : `${euro0(t.spend, c.currency)} spent · ACoS ${pct(acosOf(t.spend, t.sales))}`}{c.limitAcosPct != null && `, limit ${pct(c.limitAcosPct)}`}</em></span> } },
+    ...PLACES.map((pl): ColDef<PlaceCamp> => ({ colId: pl.key, headerName: pl.name, width: wide[pl.key], cellClass: 'nds-ag-cell', suppressKeyboardEvent: fieldKeys, valueGetter: (p) => p.data && at(p.data, pl.key).pct, cellRenderer: ({ data: c }: { data: PlaceCamp }) => <PlaceCell c={see.current.held ? { ...c, noWrite: c.noWrite ?? { kind: 'closed', why: see.current.held } } : c} place={pl.key} value={typed(see.current.draft, c, pl.key)} onChange={(v) => see.current.edit(c, pl.key, v)} /> })),
     { colId: 'who', headerName: 'Who sets it', width: 186, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data && ownerOf(p.data), cellRenderer: ({ data: c }: { data: PlaceCamp }) => { const o = ownerOf(c), under = o === 'Hourly plan' && c.plan ? <AdsLink className="ads-link" href={`${HOURLY}${c.plan.id ? `?plan=${c.plan.id}` : ''}`}>{c.plan.name}</AdsLink> : o === 'Locked' ? <>{c.plan ? 'The plan waits' : `by ${c.lock!.by ?? 'a person'}`}{!see.current.held && <> <Button size="xs" variant="link" onClick={() => see.current.lock([c.id])}>Open…</Button></>}</> : (o === 'Closed' || o === 'Only read') && c.plan ? 'The plan cannot write' : c.last && ['Rule', 'You'].includes(o) ? `${c.last.name && o === 'Rule' ? c.last.name : ''}${c.last.name && o === 'Rule' ? ', ' : ''}${relativeWords(c.last.at)}` : null; return <span className="ads-two-line"><span>{o === 'Locked' ? <span className="ads-m-lockt"><LockKeyhole size={11} aria-hidden /><WhoTag who="Locked" title={[c.lock?.at ? `Since ${whenSaid(c.lock.at)}` : '', c.lock?.note ?? ''].filter(Boolean).join('. ') || undefined} /></span> : <WhoTag who={o} title={c.noWrite?.why ?? c.brain ?? undefined} />}</span>{under && <em>{under}</em>}</span> } },
     { colId: 'bid', headerName: 'Middle bid', width: 112, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.middleBidCents, valueFormatter: (p) => euro(p.value as number | null, p.data?.currency) }, { colId: 'best', headerName: 'Best place', width: 136, hide: true, valueGetter: (p) => { const k = p.data && bestOf(p.data); return k ? placeName(k) : 'Not known' } }, { colId: 'market', headerName: 'Market', width: 104, hide: true, valueGetter: (p) => (p.data?.marketplace ? marketName(p.data.marketplace) : '') }, { colId: 'port', headerName: 'Portfolio', width: 150, hide: true, valueGetter: (p) => see.current.folderOf(p.data?.portfolioId ?? null) },
     { colId: 'spend', headerName: `Spend`, width: 110, hide: true, type: 'rightAligned', valueGetter: (p) => p.data && totalsOf(p.data).spend, valueFormatter: (p) => euro0(p.value as number | null, p.data?.currency) }, { colId: 'last', headerName: 'Last change', width: 140, hide: true, valueGetter: (p) => p.data?.last?.at ?? '', valueFormatter: (p) => (p.value ? relativeWords(p.value as string) : 'Never') }, { colId: 'status', headerName: 'Status', width: 100, hide: true, valueGetter: (p) => (p.data?.status === 'ENABLED' ? 'On' : 'Paused') },
-  ] satisfies ColDef<PlaceCamp>[]).map((c): ColDef<PlaceCamp> => ({ ...c, equals: () => false })), [])
+  ] satisfies ColDef<PlaceCamp>[]).map((c): ColDef<PlaceCamp> => ({ ...c, equals: () => false })), [wide.top, wide.rest, wide.page])
   // A cell reads its new number from the draft: only the campaigns that have one, or had one, are drawn again.
   const shown = useMemo(() => { const ids = new Set(edits.map((e) => e.c.id)); return rows.map((c) => (ids.has(c.id) ? { ...c } : c)) }, [rows, edits])
   const menu = (c: PlaceCamp): MenuItemDef[] => [
@@ -127,7 +129,7 @@ function Amazon({ held }: { held: string | null }) {
     <AdsPage title={TITLE} subtitle={SUB} where={{ only: ['amazon'] }} actions={<Listbox size="sm" width={132} ariaLabel="Days" value={String(days)} onChange={(v) => put({ days: v === '30' ? null : v })} options={DAYS.map((x) => ({ value: String(x), label: `Last ${x} days` }))} />}>
       {b?.test && <Banner tone="info" title="Amazon is in test mode">Changes are saved and counted here, and nothing goes to Amazon.</Banner>}
       {board.error && b && <Banner tone="warning" title={`These numbers are from ${whenSaid(new Date(board.at ?? Date.now()))}`} action={<Button size="sm" onClick={again}>Try again</Button>}>Newer ones could not be read. Your rules and plans go on as before.</Banner>}
-      <MetricStrip metrics={tiles} linkAs={AdsLink} />
+      <Tiles metrics={tiles} linkAs={AdsLink} />
       {b && <Facts items={[
         { v: live.length, w: `${live.length === 1 ? 'campaign' : 'campaigns'} on, with places${markets ? ` in ${whereWords}` : ''}` }, { v: live.filter((c) => PLACES.some((p) => at(c, p.key).clicks)).length, w: `had a click in ${b.days} days` }, { v: live.length - only - closed, w: `Nexus may write to${only ? `. ${only} ${only === 1 ? 'is' : 'are'} only read` : ''}${closed ? `${only ? ',' : '.'} ${closed} closed` : ''}` },
         { v: planned.length, w: `set by hourly plans${b.plans.changes7d ? `: ${b.plans.changes7d.toLocaleString('en-GB')} changes in 7 days${b.plans.lastAt ? `, last ${whenSaid(b.plans.lastAt).replace(/^(Today|Yesterday)/, (t) => t.toLowerCase())}` : ''}` : ''}` }, { v: live.length - planned.length, w: 'where a rule or you have the last word' },

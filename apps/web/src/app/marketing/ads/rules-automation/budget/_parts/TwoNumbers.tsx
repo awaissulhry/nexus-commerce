@@ -2,8 +2,9 @@
 
 /** Two numbers of the picked campaigns by hour, by day of the week, or as a map: beside the week a person paints. What is chosen here is saved with the schedule. */
 import { useMemo } from 'react'
-import { Listbox, PerformanceGraph, type ChartSeries } from '@/design-system/components'
+import { Listbox, type ChartSeries } from '@/design-system/components'
 import { Button, SegmentedControl } from '@/design-system/primitives'
+import { Graph } from '../../../_parts/money/Fit'
 import { addUp, hourCell, HOUR_NUMBERS, needsMoney, type HourGrid, type HourNumber, type HourSums } from '../../dayparting/_model/hourNumbers'
 import { DAYS, HOURS } from '../../dayparting/_model/week'
 import { HourMap } from '../../dayparting/_parts/HourMap'
@@ -30,7 +31,7 @@ export function TwoNumbers({ grid, said, campaigns, symbol, noMoney, prefs, onPr
     <div className="ads-m-chart">
       <div className="ads-row">{head}<span className="ads-sub">{said}</span><span className="ads-grow" /><SegmentedControl size="sm" ariaLabel="Group by" value={by} onChange={set} options={[{ value: 'hour', label: 'Hours' }, { value: 'day', label: 'Days' }, { value: 'map', label: 'Map' }]} /></div>
       <div className="ads-row">{pick('First number', a, 'metric1', b)}{by !== 'map' && <><span className="ads-sub">and</span>{pick('Second number', b, 'metric2', a)}</>}{by === 'hour' && <SegmentedControl size="sm" ariaLabel="Days" value={days} onChange={(v) => onPrefs({ ...prefs, daysFilter: v })} options={[{ value: 'all', label: 'All days' }, { value: 'weekdays', label: 'Mon to Fri' }, { value: 'weekends', label: 'Weekend' }]} />}</div>
-      {by === 'map' ? <HourMap number={a} grid={grid} symbol={symbol} picked={new Set()} /> : <PerformanceGraph data={(by === 'hour' ? hours.map((s, h) => point(s, String(h))) : week.map((s, i) => point(s, DAYS[i]!))) as never} xKey="h" height={170} left={side(a, 'left')} right={side(b, 'right')} />}
+      {by === 'map' ? <HourMap number={a} grid={grid} symbol={symbol} picked={new Set()} /> : <Graph data={(by === 'hour' ? hours.map((s, h) => point(s, String(h))) : week.map((s, i) => point(s, DAYS[i]!))) as never} xKey="h" height={170} left={side(a, 'left')} right={side(b, 'right')} />}
       {by === 'hour' && (RATE.includes(a) || RATE.includes(b)) && gaps > 0 && <span className="ads-small ads-sub">In {gaps} {gaps === 1 ? 'hour' : 'hours'} nothing was sold: the line has a gap there. It is not zero.</span>}
     </div>
   )

@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { History, Inbox, Plus } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip, useNarrow, type MenuItemDef, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Menu, useNarrow, type MenuItemDef, type Metric } from '@/design-system/components'
 import { EditModeBar, type FilterDimension } from '@/design-system/patterns'
 import { modeColumn, type ColDef } from '@/design-system/grid'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
@@ -16,6 +16,8 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, ChannelMark, marketName, useWhere } from '../../_frame'
 import { ListCard } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
+import { Name, Tiles } from '../../_parts/money/Fit'
+import { roomFor } from '../../_parts/money/room'
 import { many, oneCurrency } from '../../_parts/money/format'
 import { Facts, Num2, useLeave } from '../../_parts/money/parts'
 import { AskWindow } from '../_money/AskWindow'
@@ -124,11 +126,12 @@ function AmazonBudgets({ held }: { held: string | null }) {
     const p = l.plan, shut = held ? { disabled: true, description: held } : {}
     return [{ id: 'o', label: 'Open', onSelect: () => show(p.id) }, { id: 'e', label: held ? 'Look at the schedule' : 'Change the schedule…', onSelect: () => router.push(`${NEW_SCHEDULE}?schedule=${p.id}`) }, ...(phone && !held ? [{ id: 'm', label: p.on ? 'Switch off…' : 'Switch to Auto…', onSelect: () => planTasks.askModes({ [p.id]: !p.on }) }] : []), { id: 'c', label: 'Copy…', ...shut, onSelect: () => router.push(`${NEW_SCHEDULE}?copy=${p.id}`) }, { id: 'n', label: 'Rename…', ...shut, onSelect: () => planTasks.askRename(p.id) }, { id: 't', label: 'Save as template…', disabled: true, description: 'Planned' }, { id: 'h', label: 'What it did', onSelect: () => show(p.id, 'did') }, { id: 's', separator: true }, { id: 'x', label: 'Delete, give budgets back…', tone: 'danger', ...shut, onSelect: () => planTasks.askDelete([p.id]) }]
   }
+  const nowRoom = useMemo(() => Math.max(roomFor(196, (minePlans ?? []).map((p) => nowWords(p).v)), roomFor(0, (minePlans ?? []).map((p) => nowWords(p).s), 11.5)), [minePlans])
   const planCols = useMemo((): ColDef<PlanLine>[] => ([
-    { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l }: { data: PlanLine }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b title={l.name}>{l.name}</b><em title={l.says}>{l.says}</em></span></span> },
+    { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l, eGridCell }: { data: PlanLine; eGridCell?: HTMLElement }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b><Name full={l.name} cell={eGridCell} /></b><em title={l.says}>{l.says}</em></span></span> },
     { width: 124, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (l) => l.pending }) },
     { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.says, cellRenderer: ({ data: { plan: p } }: { data: PlanLine }) => <MoneyWeek week={p.week} levels={p.levels} owns={p.owns} currency={p.currency} now={p.phase === 'on' ? p.now : null} /> },
-    { colId: 'now', headerName: 'Money a day, now', width: 196, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan.owns.reduce((a, x) => a + x, 0), cellRenderer: ({ data: l }: { data: PlanLine }) => { const n = nowWords(l.plan); return <Num2 v={n.v} s={n.s} /> } },
+    { colId: 'now', headerName: 'Money a day, now', width: nowRoom, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan.owns.reduce((a, x) => a + x, 0), cellRenderer: ({ data: l }: { data: PlanLine }) => { const n = nowWords(l.plan); return <Num2 v={n.v} s={n.s} /> } },
     { colId: 'camps', headerName: 'Works on', width: 124, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan.size, cellRenderer: ({ data: l }: { data: PlanLine }) => <AdsLink className="ads-link" href={`${PATH}?view=schedules&schedule=${l.id}&tab=camps`}>{many(l.plan.size, 'campaign')}</AdsLink> },
     { colId: 'shop', headerName: 'At Amazon', width: 172, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data ? stateOf(p.data.plan).word : ''), cellRenderer: ({ data: l }: { data: PlanLine }) => { const w = stateOf(l.plan); return w.word === 'Nothing set' ? <span className="ads-muted">Nothing set</span> : <span className="ads-m-low"><Tag tone={w.tone}>{w.word}</Tag>{w.more && <em className="ads-small ads-sub">{w.more}</em>}</span> } },
     { colId: 'market', headerName: 'Market', width: 104, valueGetter: (p) => p.data?.plan.markets.map((m) => marketName(m)).join(', ') || 'Not known' },
@@ -136,7 +139,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
     { colId: 'check', headerName: 'Last check', width: 128, hide: true, valueGetter: (p) => p.data?.plan.stored.lastLook ?? '', valueFormatter: (p) => (!p.data?.plan.on ? 'Off' : p.value ? relativeWords(p.value as string) : 'Not yet') },
     { colId: 'from', headerName: 'Starts', width: 116, hide: true, valueGetter: (p) => p.data?.plan.stored.startDate ?? '', valueFormatter: (p) => (p.value ? dateWords(p.value as string) : 'No first day') }, { colId: 'to', headerName: 'Ends', width: 116, hide: true, valueGetter: (p) => (p.data?.plan.stored.neverExpire ? '' : p.data?.plan.stored.endDate ?? ''), valueFormatter: (p) => (p.value ? dateWords(p.value as string) : 'Never') },
     { colId: 'out', headerName: 'Dates left out', width: 160, hide: true, valueGetter: (p) => p.data?.plan.draft.out.map((o) => `${dateWords(o.from)}${o.to !== o.from ? ` to ${dateWords(o.to)}` : ''}`).join(', ') || 'None' }, { colId: 'changes', headerName: 'Changes 7 d', width: 128, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.plan.changes7d }, { colId: 'edited', headerName: 'Changed', width: 150, hide: true, valueGetter: (p) => p.data?.plan.stored.changedAt, valueFormatter: (p) => (p.value ? whenSaid(p.value as string) : '') },
-  ] satisfies ColDef<PlanLine>[]).map((c): ColDef<PlanLine> => ({ ...c, equals: () => false })), [])
+  ] satisfies ColDef<PlanLine>[]).map((c): ColDef<PlanLine> => ({ ...c, equals: () => false })), [nowRoom])
   const planLines = shownPlans?.map((p): PlanLine => ({ id: p.id, name: p.name, says: saysOf(p), plan: p, mode: (planDraft[p.id] ?? p.on) ? 'AUTO' : 'OFF', pending: p.id in planDraft })) ?? null
   const setPlan = (p: Plan, next: boolean) => setPlanDraft((d) => { const { [p.id]: _was, ...rest } = d; return p.on === next ? rest : { ...rest, [p.id]: next } })
 
@@ -161,7 +164,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
   return (<>
     {b && !b.engine.sets ? <Banner tone="warning" title="No schedule sets anything now">{ENGINE[b.engine.state] || 'Something holds the schedules.'}</Banner> : b?.test && <Banner tone="info" title="Amazon is in test mode">Rules and schedules run and are counted here, and nothing goes to Amazon.</Banner>}
     {board.error && b && <Banner tone="warning" title={`These numbers are from ${whenSaid(new Date(board.at ?? Date.now()))}`} action={<Button size="sm" onClick={again}>Try again</Button>}>Newer ones could not be read. Your rules and schedules go on as before.</Banner>}
-    <MetricStrip metrics={tiles} linkAs={AdsLink} />
+    <Tiles metrics={tiles} linkAs={AdsLink} />
     {b && d && <Facts items={[
       { v: live.length, w: `${live.length === 1 ? 'campaign' : 'campaigns'} on${markets ? ` in ${whereWords}` : ''}` }, { v: live.filter((c) => c.spent7d).length, w: 'spent in 7 days' }, { v: live.length - only - closed, w: `Nexus may change${only ? `. ${only} ${only === 1 ? 'is' : 'are'} only read` : ''}${closed ? `${only ? ',' : '.'} ${closed} closed` : ''}` },
       !noMoney && { v: low, w: 'at €1, the lowest: less is not possible there', tip: 'Amazon does not take a budget under €1' }, !noMoney && { v: campaigns.length - none, w: <>have a start value{none > 0 && <>, <AdsLink className="ads-link" href={`${PATH}?${new URLSearchParams([...q.entries(), ['start', 'none']])}`}>{none} {none === 1 ? 'has' : 'have'} none</AdsLink></>}</> },

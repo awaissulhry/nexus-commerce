@@ -1,0 +1,26 @@
+'use client'
+
+/**
+ * What keeps long names and big numbers in their place on the money pages: a name ends in "…" and is read whole under the
+ * pointer and on keyboard focus, a number in a tile takes a smaller letter, a graph counts in thousands when its numbers
+ * would not fit beside it, and a column is as wide as its longest number.
+ */
+import type { ComponentProps, CSSProperties } from 'react'
+import { MetricStrip, PerformanceGraph, type ChartSeries } from '@/design-system/components'
+import { AdsLink } from '../../_frame'
+import { FullName } from '../../rules-automation/bid/_shared/FullName'
+import { thousands, widthIn } from './room'
+import './money.css'
+
+export function Name({ full, href, cell, className }: { full: string; href?: string; /** The grid cell it stands in: it takes the focus of the cell when it is cut. */ cell?: HTMLElement | null; className?: string }) {
+  return <FullName full={full} cell={cell} className={`ads-m-name${className ? ` ${className}` : ''}`}>{href ? <AdsLink className="ads-link" href={href}>{full}</AdsLink> : full}</FullName>
+}
+export const Fig = ({ children }: { children: string }) => <span className="ads-m-fig" style={{ '--n': widthIn(children).toFixed(1) } as CSSProperties}>{children}</span>
+export function Tiles({ metrics, ...rest }: ComponentProps<typeof MetricStrip>) {
+  return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'string' || typeof m.value === 'number' ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>
+}
+export function Graph({ data, left, right, ...rest }: ComponentProps<typeof PerformanceGraph>) {
+  const { rows, per } = thousands(data as never, [left, right])
+  const side = (s: ChartSeries): ChartSeries => { const k = per[s.axis ?? 'left']; return k === 1 ? s : { ...s, label: `${s.label}, in thousands`, axisLabel: `${s.axisLabel ?? s.label}, in thousands`, ...(s.format ? { format: (v: number) => s.format!(v * k) } : {}) } }
+  return <PerformanceGraph {...rest} data={rows as never} left={side(left)} right={side(right)} />
+}

@@ -81,7 +81,9 @@
 .ads-pick-r .rh { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .ads-picked-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
 .ads-picked-line > svg { color: var(--nds-success); }
-.ads-picked-line .nds-tag { max-width: 100%; white-space: normal; background: var(--nds-surface); border: 1px solid var(--nds-border); }
+.ads-picked-line .nds-tag .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-picked-line .nds-tag .v { flex: none; white-space: pre; }
+.ads-picked-line .nds-tag { display: inline-flex; max-width: 100%; white-space: normal; background: var(--nds-surface); border: 1px solid var(--nds-border); }
 @media (max-width: 760px) {
   .ads-pick { grid-template-columns: 1fr; }
   .ads-pick-l { border-right: 0; border-bottom: 1px solid var(--nds-border); }

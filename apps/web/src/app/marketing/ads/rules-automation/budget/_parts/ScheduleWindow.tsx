@@ -3,10 +3,11 @@
 /** One budget schedule with everything about it: its week, the next 24 hours, what it did, its campaigns and what each has now, and whether it helped. */
 import { useMemo, type ReactNode } from 'react'
 import { Copy, Pencil } from 'lucide-react'
-import { Banner, EmptyState, MetricStrip, PerformanceGraph, Sparkline, SummaryTable } from '@/design-system/components'
+import { Banner, EmptyState, PerformanceGraph, Sparkline, SummaryTable } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
+import { Tiles } from '../../../_parts/money/Fit'
 import { Changes } from '../../../_parts/money/ChangeTable'
 import { acosOf, euro, euro0, many, pct } from '../../../_parts/money/format'
 import { NotRead, ReadingLines } from '../../../_parts/states'
@@ -39,7 +40,7 @@ export function ScheduleWindow({ plan: p, tab: asked, onTab, nav, held, tasks, c
       {(tab === 'week' || tab === 'camps') && p.on && <Troubles p={p} edit={edit} held={held} onAgain={(ids) => tasks.askAgain(p.id, ids)} />}
       {tab === 'week' && <div className="ads-col ads-gap">
         {p.odd.length > 0 && <Banner tone="info" title="It has times that are no full hours">{p.odd.join(', ')}: Nexus works with the exact times. The week below shows full hours.</Banner>}
-        {p.owns.length > 0 && c && <MetricStrip size="sm" metrics={[{ label: p.size === 1 ? 'A normal day' : 'All campaigns, a normal day', value: euro(total(p.owns), c) }, { label: 'Highest day', value: euro(Math.max(...p.week.map((r) => dayMost(r, p.levels, p.owns))), c) }, { label: 'More in a week, at most', value: euro(weekMore(p.week, p.levels, p.owns), c) }, { label: 'Changes in 7 days', value: p.changes7d }]} />}
+        {p.owns.length > 0 && c && <Tiles size="sm" metrics={[{ label: p.size === 1 ? 'A normal day' : 'All campaigns, a normal day', value: euro(total(p.owns), c) }, { label: 'Highest day', value: euro(Math.max(...p.week.map((r) => dayMost(r, p.levels, p.owns))), c) }, { label: 'More in a week, at most', value: euro(weekMore(p.week, p.levels, p.owns), c) }, { label: 'Changes in 7 days', value: p.changes7d }]} />}
         <MoneyPainter week={p.week} levels={p.levels} owns={p.owns} currency={c} brush="" now={p.phase === 'on' ? p.now : null} bars={bars} />
         <div className="ads-live"><section><h4>In plain words</h4>{moneyWords(p.week, p.levels, p.owns, c).map((g) => <p className="say" key={g.days}><b>{g.days}:</b> {g.text}</p>)}<p className="say ads-muted">All other hours: each campaign’s own budget.{p.draft.out.length > 0 && ` Left out: ${p.draft.out.map((o) => `${o.name ? `${o.name}, ` : ''}${dateWords(o.from)}${o.to !== o.from ? ` to ${dateWords(o.to)}` : ''}`).join('; ')}.`}{p.stored.type === 'budget-multiplier' && ' Its days are the days of Amazon: they begin at 01:00 in winter and at 02:00 in summer, Rome time.'}</p></section></div>
       </div>}
@@ -104,7 +105,7 @@ function Help({ id, size }: { id: string; size: number }) {
   const delta = (x: number | undefined, y: number | undefined, good: boolean) => (x == null || y == null ? undefined : { value: `${x >= y ? '+' : '−'}${euro(Math.abs(Math.round(x - y)), a.currency)}`, ...(good ? { positive: x >= y } : { tone: 'neutral' as const }) })
   return (
     <div className="ads-col ads-gap">
-      <MetricStrip size="sm" metrics={[watched ? { label: 'Hours without money, a campaign', value: `${h1(hours(a))} a day`, hint: `was ${h1(hours(b))}` } : { label: 'Hours without money', value: '–', hint: 'Nexus did not watch before it began' }, { label: 'Spend a day', value: euro(a.spendCents, a.currency), delta: delta(a.spendCents, b.spendCents, false) }, { label: 'Sales a day', value: euro(a.salesCents, a.currency), delta: delta(a.salesCents, b.salesCents, true) }, { label: 'ACoS', value: pct(a.acosPct), hint: `was ${pct(b.acosPct)}` }]} />
+      <Tiles size="sm" metrics={[watched ? { label: 'Hours without money, a campaign', value: `${h1(hours(a))} a day`, hint: `was ${h1(hours(b))}` } : { label: 'Hours without money', value: '–', hint: 'Nexus did not watch before it began' }, { label: 'Spend a day', value: euro(a.spendCents, a.currency), delta: delta(a.spendCents, b.spendCents, false) }, { label: 'Sales a day', value: euro(a.salesCents, a.currency), delta: delta(a.salesCents, b.salesCents, true) }, { label: 'ACoS', value: pct(a.acosPct), hint: `was ${pct(b.acosPct)}` }]} />
       {watched && <PerformanceGraph data={HOURS.map((h) => ({ h: String(h), before: b.emptyByHour[h] ?? 0, after: a.emptyByHour[h] ?? 0 })) as never} xKey="h" height={220} left={{ key: 'before', label: 'Campaigns without money, before', color: 'var(--nds-viz-neutral)', axis: 'left', shape: 'bar', format: (v) => v.toFixed(1) }} right={{ key: 'after', label: 'Campaigns without money, now', color: 'var(--nds-viz-cat-3)', axis: 'left', shape: 'line', format: (v) => v.toFixed(1) }} />}
       <p className="ads-sub">Only its {many(size, 'campaign')}, {e.days} days before its first change and the last {e.days} full days. Season also moves sales, so read it as a sign, not as a proof.</p>
     </div>

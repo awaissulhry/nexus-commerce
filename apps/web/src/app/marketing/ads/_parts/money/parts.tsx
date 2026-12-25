@@ -43,10 +43,12 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   const [t, setT] = useState(textOf(value, unit)), said = useRef(value); said.current = value
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").
   useEffect(() => { setT((now) => { const own = readOf(now, unit); return own === value || (Number.isNaN(own) && value !== null && Number.isNaN(value)) ? now : textOf(value, unit) }) }, [value, unit])
+  // The box is as wide as its number: 1234567.89 is read whole.
+  const wide = w ? { '--w': `max(${w}px, ${t.length + 1}ch + 44px)` } as CSSProperties : undefined
   const show = (v: number | null) => (v == null ? none : unit === '€' ? euro(v, currency) : `+${v}%`), changed = was !== undefined && was !== value
   if (held) return <span className="ads-m-held" role="note" style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined} title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
   return (
-    <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined}>
+    <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={wide}>
       <span className="box"><Input size="xs" inputMode="decimal" aria-label={bad ? `${label}. ${bad}` : label} aria-invalid={!!bad || undefined} value={t} placeholder={none} prefix={unit === '€' ? '€' : undefined} suffix={unit === '%' ? '%' : undefined}
         onChange={(e) => { setT(e.target.value); onChange(readOf(e.target.value, unit)) }} /></span>
       {changed && !quiet && <span className="was">was {show(was ?? null)}</span>}

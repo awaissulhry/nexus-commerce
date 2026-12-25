@@ -3,12 +3,13 @@
 /** When the money is needed: two numbers by hour, by day or as a week, and how many campaigns have no money left in that hour. Hours a person picks go into a schedule. */
 import { useMemo, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { Banner, EmptyState, Heatmap, Listbox, PerformanceGraph, type ChartSeries } from '@/design-system/components'
+import { Banner, EmptyState, Heatmap, Listbox, type ChartSeries } from '@/design-system/components'
 import { Button, SegmentedControl } from '@/design-system/primitives'
 import type { CSSProperties } from 'react'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { Card } from '../../../_parts/Card'
+import { Graph } from '../../../_parts/money/Fit'
 import { many } from '../../../_parts/money/format'
 import { NotRead, ReadingLines } from '../../../_parts/states'
 import type { Read } from '../../dayparting/_data/api'
@@ -48,7 +49,7 @@ export function HourCard({ hours, empty, where, mixed, noMoney, by, onBy, onAllM
           </div>
         ) : <>
           <div className="ads-m-cardtop"><span className="ads-sub">Bars</span><Listbox size="sm" width={186} ariaLabel="Bars" value={a} onChange={(v) => setBars(v as HourNumber)} options={options(b)} /><span className="ads-sub">and line</span><Listbox size="sm" width={186} ariaLabel="Line" value={b} onChange={(v) => setLine(v as HourNumber)} options={options(a)} />{mixed && <span className="ads-sub">These markets pay in different money, so amounts are left out. Pick one market to see them.</span>}</div>
-          <PerformanceGraph data={(by === 'hour' ? byHour.map((s, h) => point(s, String(h))) : byDay.map((s, i) => point(s, DAYS[i]!))) as never} xKey="h" height={196} left={side(a, 'left')} right={side(b, 'right')} />
+          <Graph data={(by === 'hour' ? byHour.map((s, h) => point(s, String(h))) : byDay.map((s, i) => point(s, DAYS[i]!))) as never} xKey="h" height={196} left={side(a, 'left')} right={side(b, 'right')} />
           {by === 'hour' && (none ? <div className="ads-m-state"><span className="ads-m-strip-t">Campaigns with no money left, by hour, on a usual day{none.days < 14 && ` (Nexus has seen ${many(none.days, 'day')} so far)`}</span><div className="ads-m-hour-strip" role="img" aria-label={dry.some(Boolean) ? `Campaigns with no money left: ${dry.map((v, h) => (v ? `${hh(h)} ${other(v)}` : '')).filter(Boolean).join(', ')}` : 'No campaign is out of money in any hour'}>{dry.map((v, h) => <i key={h} title={`${hh(h)}: ${other(v)} ${v === 1 ? 'campaign' : 'campaigns'}`} style={{ '--p': Math.round((v / worst) * 62) } as CSSProperties}>{v ? other(v) : ''}</i>)}</div></div>
             : empty.error ? <Banner tone="warning" title="When the money was gone could not be read" action={<Button size="sm" onClick={() => void empty.again()}>Try again</Button>} /> : null)}
           <p className="ads-sub">{by === 'hour' ? <>You sell the most at <b>{hh(best)}</b>.{none && <> {dry[best] ? <>In that hour <b>{other(dry[best]!)} {dry[best] === 1 ? 'campaign has' : 'campaigns have'}</b> no money left on a usual day.</> : 'No campaign is out of money then.'}</>}{(RATIO.slice(0, 3).includes(a) || RATIO.slice(0, 3).includes(b)) && gaps > 0 && ` In ${many(gaps, 'hour')} nothing was sold: there the line has a gap, it is not zero.`}</> : days[0]!.v > 0 && <><b>{DAYS_LONG[days[0]!.i]}</b> sells the most, {DAYS_LONG[days[6]!.i]} the least.</>}</p>

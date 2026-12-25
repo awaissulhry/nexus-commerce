@@ -3,10 +3,11 @@
 /** One campaign with its three places: what each costs and brings, its % to change, paying less where it loses money, and who changed what. */
 import { useMemo, useState } from 'react'
 import { Clock, LockKeyhole } from 'lucide-react'
-import { Banner, MetricStrip, PerformanceGraph, SummaryTable } from '@/design-system/components'
+import { Banner, SummaryTable } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, NumberStepper, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
+import { Graph, Tiles } from '../../../_parts/money/Fit'
 import { Changes } from '../../../_parts/money/ChangeTable'
 import { euro, euro0, int, pct } from '../../../_parts/money/format'
 import { WhoTag } from '../../../_parts/money/parts'
@@ -54,7 +55,7 @@ export function PlaceWindow({ c, b, portfolio, tab: asked, onTab, nav, held, onL
         })}</div>
         <Days id={c.id} currency={c.currency} />
       </div>}
-      {tab === 'move' && (shutAll && shutAll !== held ? <Banner tone="info" title="Not possible for this campaign">{shutAll}.</Banner> : best ? <LessBody s={less} /> : <MetricStrip size="sm" metrics={[{ label: 'Best place', value: 'Not known', hint: 'No place has 10 clicks and a sale in these days' }]} />)}
+      {tab === 'move' && (shutAll && shutAll !== held ? <Banner tone="info" title="Not possible for this campaign">{shutAll}.</Banner> : best ? <LessBody s={less} /> : <Tiles size="sm" metrics={[{ label: 'Best place', value: 'Not known', hint: 'No place has 10 clicks and a sale in these days' }]} />)}
       {tab === 'history' && <Changes one ask={`entityType=CAMPAIGN&entityId=${encodeURIComponent(c.id)}`} days={[30, 7, 90]} currencyOf={() => c.currency} held={held} places empty="Nobody changed its places in these days." onChanged={onSent} />}
     </DetailModal>
     {look === 'places' && <SendReview edits={edits} onSent={(went) => { setV((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !went.includes(k)))); onSent() }} onClose={() => setLook(null)} />}
@@ -66,5 +67,5 @@ function Days({ id, currency }: { id: string; currency: string | null }) {
   const read = useRead<{ items: Day[] }>(`money-pages/places/${encodeURIComponent(id)}/days?days=30`), items = read.data?.items
   if (!items) return read.error ? <NotRead what="The days" onRetry={() => void read.again()} /> : <ReadingLines rows={3} label="the days" />
   if (!items.some((d) => d.salesCents !== undefined)) return null
-  return <PerformanceGraph data={items.map((d) => ({ day: dateSaid(d.day), sales: (d.salesCents ?? 0) / 100, ...Object.fromEntries(PLACES.map((p) => [p.key, (d.spend[p.key]?.spendCents ?? 0) / 100])) })) as never} xKey="day" height={210} left={{ key: 'spend', label: 'Spend', axisLabel: 'Spend', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (x) => euro(Math.round(x * 100), currency), stack: PLACES.map((p) => ({ key: p.key, label: p.name, color: p.color })) }} right={{ key: 'sales', label: 'Sales', axisLabel: 'Sales', color: 'var(--nds-viz-cat-2)', axis: 'right', format: (x) => euro0(x * 100, currency) }} />
+  return <Graph data={items.map((d) => ({ day: dateSaid(d.day), sales: (d.salesCents ?? 0) / 100, ...Object.fromEntries(PLACES.map((p) => [p.key, (d.spend[p.key]?.spendCents ?? 0) / 100])) })) as never} xKey="day" height={210} left={{ key: 'spend', label: 'Spend', axisLabel: 'Spend', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (x) => euro(Math.round(x * 100), currency), stack: PLACES.map((p) => ({ key: p.key, label: p.name, color: p.color })) }} right={{ key: 'sales', label: 'Sales', axisLabel: 'Sales', color: 'var(--nds-viz-cat-2)', axis: 'right', format: (x) => euro0(x * 100, currency) }} />
 }

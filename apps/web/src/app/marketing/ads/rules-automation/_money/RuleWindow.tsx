@@ -3,11 +3,12 @@
 /** One budget or placement rule with everything about it: what it does and how it runs, what waits for a yes, a test on the numbers of today, what it changed, and whether it helped. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, Pencil, RotateCw, ShieldAlert, ShieldCheck } from 'lucide-react'
-import { Banner, Card, KeyValue, MetricStrip, PerformanceGraph, SummaryTable, type Metric } from '@/design-system/components'
+import { Banner, Card, KeyValue, SummaryTable, type Metric } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
+import { Graph, Tiles } from '../../_parts/money/Fit'
 import { Changes } from '../../_parts/money/ChangeTable'
 import { euro, euro0, many } from '../../_parts/money/format'
 import { MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
@@ -86,7 +87,7 @@ function Try({ kind, l, edit }: { kind: MoneyKind; l: RuleLine; edit: string }) 
   const what = (r: (typeof go)[number]): ReactNode => <span className="ads-two-line"><b>{r.name}</b>{place(r.place) && <em>{place(r.place)}</em>}</span>, planned = go.filter((r) => r.tag === 'plan').length
   const tiles: Metric[] = [{ label: 'Campaigns it looks at', value: t.total }, { label: 'Would change today', value: t.changes }, { label: 'Not enough numbers', value: Math.max(0, t.total - t.seen), hint: k.floor.out }, kind === 'budget' ? { label: 'With a schedule that is on', value: t.schedules, hint: 'In its hours the schedule decides' } : { label: 'An hourly plan decides', value: planned }]
   return (
-    <div className="ads-col ads-gap"><MetricStrip size="sm" metrics={tiles} />
+    <div className="ads-col ads-gap"><Tiles size="sm" metrics={tiles} />
       <div className="ads-row"><span className="ads-sub ads-grow">A test with the real numbers of today. Nothing is changed.{t.more > 0 && ` ${t.more} more fit than stand here.`}</span><Button size="sm" onClick={again}><RotateCw size={13} aria-hidden /> Test again</Button></div>
       {go.length ? <SummaryTable label="Would change" density="roomy" stackOnPhone columns={['Campaign', 'Now', 'New', 'Why']} widths={['36%', '12%', '12%', '40%']} align={[undefined, 'right', 'right', undefined]} rows={go.map((r) => { const tag = tagSaid(r); return { id: `${r.id} ${r.place ?? ''}`, cells: [what(r), value(r, false), <b key="t">{value(r, true)}</b>, <span key="w" className="ads-row tight ads-m-wrapall">{lineWhy(k, r, checks(r.part), l.sign)}{tag && <Tag tone={tag.tone}>{tag.words}</Tag>}</span>] } })} /> : <p className="ads-sub">It would change nothing today.</p>}
       {stay.length > 0 && <Card header="Found, but it stays as it is" headingLevel={3}><SummaryTable label="Stays as it is" density="roomy" stackOnPhone columns={['Campaign', 'Why not']} widths={['46%', '54%']} rows={stay.map((r) => ({ id: `${r.id} ${r.place ?? ''}`, cells: [what(r), staySaid(k, r)] }))} /></Card>}
@@ -102,11 +103,11 @@ function Help({ kind, l }: { kind: MoneyKind; l: RuleLine }) {
   return (
     <div className="ads-col ads-gap">
       <div className="ads-row"><Tag>{many(e.keywords, 'campaign')} it changed</Tag><Tag>The same days before and after</Tag><Tag>Up to {dateSaid(e.window.settledThrough)}</Tag>{e.tooEarly > 0 && <Tag tone="warning">{e.tooEarly} too early to say</Tag>}</div>
-      <MetricStrip size="sm" metrics={[
+      <Tiles size="sm" metrics={[
         h?.what === 'acos' ? { label: 'ACoS', value: `${h.to}%`, hint: `was ${h.from}%`, delta: h.good == null ? undefined : { value: `${h.to > h.from ? '+' : '−'}${Math.abs(h.to - h.from)} pts`, positive: h.good } } : { label: 'ACoS', value: '–', hint: 'No sale on one side' },
         { label: 'Spend a day', value: euro(per(a.spendCents) == null ? null : Math.round(per(a.spendCents)!), e.currency), delta: delta(per(a.spendCents), per(b.spendCents), false) }, { label: 'Sales a day', value: euro(per(a.salesCents) == null ? null : Math.round(per(a.salesCents)!), e.currency), delta: delta(per(a.salesCents), per(b.salesCents), true) }, { label: 'Orders', value: a.orders, hint: `was ${b.orders}` },
       ]} />
-      {read.error && !days ? <NotRead what="The days" onRetry={() => void read.again()} /> : !days ? <ReadingLines rows={3} label="the days" /> : <PerformanceGraph data={days.map((d) => ({ day: d.day.slice(5).split('-').reverse().join('/'), sales: sales ? (d.salesCents ?? 0) / 100 : d.orders, n: d.changes })) as never} xKey="day" height={220} left={{ key: 'sales', label: `${sales ? 'Sales' : 'Orders'} of its campaigns`, color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => (sales ? money(v * 100) : String(Math.round(v))) }} right={{ key: 'n', label: word, color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'bar', format: (v) => String(Math.round(v)) }} />}
+      {read.error && !days ? <NotRead what="The days" onRetry={() => void read.again()} /> : !days ? <ReadingLines rows={3} label="the days" /> : <Graph data={days.map((d) => ({ day: d.day.slice(5).split('-').reverse().join('/'), sales: sales ? (d.salesCents ?? 0) / 100 : d.orders, n: d.changes })) as never} xKey="day" height={220} left={{ key: 'sales', label: `${sales ? 'Sales' : 'Orders'} of its campaigns`, color: 'var(--nds-viz-cat-1)', axis: 'left', format: (v) => (sales ? money(v * 100) : String(Math.round(v))) }} right={{ key: 'n', label: word, color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'bar', format: (v) => String(Math.round(v)) }} />}
       <p className="ads-sub">Only the campaigns this rule changed. Season and price also move sales, so read it as a sign, not as a proof.</p>
     </div>
   )

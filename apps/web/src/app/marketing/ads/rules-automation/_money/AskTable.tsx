@@ -1,11 +1,11 @@
 'use client'
 
 /** The questions that wait, one line each: a tick, the campaign, why, the number now, the new one in a small box, and what it means. After a yes or a no the last column says what became of each line. */
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, LockKeyhole, Undo2 } from 'lucide-react'
 import { SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
-import { AdsLink } from '../../_frame'
+import { Name } from '../../_parts/money/Fit'
 import { signOf } from '../../_parts/money/format'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
@@ -54,10 +54,10 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
         const r = done?.results[l.id], bad = faultOf(l, a.typed), own = isOwn(l, a.typed), pick = <Checkbox key="c" checked={!a.no.has(l.id)} disabled={!!done} aria-label={l.held ? `Pick ${l.name} for a no: ${l.held}` : `Pick ${l.name}`} onChange={(e) => a.flip([l.id], e.target.checked)} />
         return { id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [
           l.held && !done ? <Tooltip key="c" label={`${l.held}. A no is possible.`} portal><span className="ads-mr-shut">{pick}<LockKeyhole size={12} aria-hidden /></span></Tooltip> : pick,
-          <span key="n" className="ads-two-line"><b><AdsLink className="ads-link" href={`/marketing/ads/campaigns/${l.campaign}`}>{l.name}</AdsLink></b><em>{l.sub}</em></span>,
+          <span key="n" className="ads-two-line"><b><Name full={l.name} href={`/marketing/ads/campaigns/${l.campaign}`} /></b><em>{l.sub}</em></span>,
           <span key="w" className="ads-mr-why">{l.held ? <b>{l.held}</b> : l.why}{l.brain && <Tag tone="info">Brain decides</Tag>}<em>{l.held ? l.why : l.age}</em></span>,
           shownValue(l, l.now),
-          l.next != null && !l.held && !done ? <span key="x" className="ads-mr-new"><Input size="sm" inputMode="decimal" prefix={l.unit === '€' ? signOf(l.currency) : undefined} suffix={l.unit === '%' ? '%' : undefined} value={valueText(l, a.typed)} aria-invalid={!!bad || undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New for ${l.name}, you may change it${bad ? `. ${bad}` : ''}`} />{bad ? <em data-bad>{bad}</em> : own && <em>Nexus: {shownValue(l, l.next)}</em>}</span>
+          l.next != null && !l.held && !done ? <span key="x" className="ads-mr-new" style={{ '--w': `${valueText(l, a.typed).length + 1}ch` } as CSSProperties}><Input size="sm" inputMode="decimal" prefix={l.unit === '€' ? signOf(l.currency) : undefined} suffix={l.unit === '%' ? '%' : undefined} value={valueText(l, a.typed)} aria-invalid={!!bad || undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New for ${l.name}, you may change it${bad ? `. ${bad}` : ''}`} />{bad ? <em data-bad>{bad}</em> : own && <em>Nexus: {shownValue(l, l.next)}</em>}</span>
             : <b key="x">{shownValue(l, done?.yes ? valueOf(l, a.typed) : l.next)}</b>,
           done ? r ? <Tag key="r" tone={r.ok ? (done.yes ? 'positive' : 'neutral') : 'danger'}>{r.words}</Tag> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{meansOf(l, a.typed)}</span>,
         ] }
