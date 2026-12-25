@@ -12,6 +12,7 @@ import { DESIGNER_ORDERS_MAX, giveToDesigner, listDesigners, type DesignerPerson
 import { NS } from '../map'
 import { refusalWordsOf } from '../use-office-sheet'
 import { designerReceiptOf } from '../give-designer' // owr-s2-38 step 2: the ONE receipt line (the at-once give says the same)
+import '../office-sheet.css'
 
 /**
  * owb-of4 extra step — "Give to the designer" over the selected orders: pick ONE office person (today's people a task may be given

@@ -1,8 +1,4 @@
-/* SCR-081-xml — the readable XML (B-W2a-80): layout only, semantic tokens. A section with tables takes the whole row. */
-.fw-fin-card--wide {
-  grid-column: 1 / -1;
-}
-
+/* SCR-081-xml — the readable XML (B-W2a-80): layout only, semantic tokens. */
 .fw-fin-xml {
   margin: 0;
   padding: var(--nds-space-12);

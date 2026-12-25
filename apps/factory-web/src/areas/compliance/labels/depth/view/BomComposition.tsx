@@ -8,6 +8,7 @@ import type { TextileChecks } from '../api'
 import { compositionDraft, fibreName, sameComposition, uncomputed } from '../model'
 import type { RecordDepth } from '../../view-model'
 import { PanelRead } from './parts'
+import '../../labels.css'
 
 /**
  * The fibre composition per part computed from the BOM, with official names (design lb-builder "fibre composition per part

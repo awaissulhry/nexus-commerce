@@ -5,6 +5,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { AgeingBucket } from '../api'
 import { ageSegments, moneyText, RECEIVABLES_NAMESPACE } from '../model'
+import '../receivables.css'
 
 /**
  * AgeBar — the design's "NEW BarList" of finance.receivables (one area needs it, so it lives here, plan §7): a

@@ -6,6 +6,7 @@ import { EmptyState } from '@nexus/ui/components'
 import { Select } from '@nexus/ui/primitives'
 import { useProductionWords } from '../../../../../lib/production/words'
 import { customerText, filterChoices, type CustomerFilterState, type RowCustomer } from '../model'
+import '../../production.css'
 
 /**
  * F-PR-02 — the Production pages' ONE customer filter (06-tree A.0; L27 "Customer filter"): a DS Select in the page's toolbar —

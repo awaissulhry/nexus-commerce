@@ -344,3 +344,38 @@ a.fw-pty-name:focus-visible {
   box-shadow: inset 3px 0 0 var(--nds-border-strong);
 }
 /* ---- end F-CL-301 ---- */
+
+/* ---- F-CL-202: the band takes the row's room beside the page's words ---- */
+.fw-pty-head-band {
+  flex: 1 1 auto;
+  max-width: none;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* ---- F-CL-204: the head row with the band — Import · New customer stay at the right end; on a phone they come first (10-design §0) ---- */
+.fw-pty-head:has(.fw-pty-head-band) {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.fw-pty-head:has(.fw-pty-head-band) .fw-pty-actions {
+  flex: none;
+}
+
+@media (max-width: 719px) {
+  .fw-pty-head:has(.fw-pty-head-band) {
+    flex-wrap: wrap;
+  }
+  .fw-pty-head:has(.fw-pty-head-band) .fw-pty-actions {
+    order: -1;
+    margin-left: auto;
+  }
+}
+
+/* What came of each row of a review can be a sentence: its label takes the lines it needs, inside the window. */
+.fw-pty-results .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

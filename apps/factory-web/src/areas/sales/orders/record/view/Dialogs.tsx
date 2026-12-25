@@ -28,6 +28,7 @@ import { customerNameOf } from '../../../../../lib/order-cells/customer-name' //
 import { isPromiseReasonCode, promiseReasonChoices, promiseReasonPreview } from '../../model'
 import { PROMISE_DAY_PAST, promiseOddOf } from '../../model' // owr-s4-f7 (row 33): warn, don't stop
 import { languageName } from '../../../../_shared/reasons/model'
+import '../../orders.css'
 
 // ---- F-CP-108 (customer page plan C2b; lane agreement (a), the order lead's yes): TYPE ONLY — Mark ready, Close order (and the Cancel
 // in DailyDialogs) are exported with the narrow part of the record's model and actions they read, so the Orders sheet's row mounts

@@ -12,6 +12,7 @@ import { SHIFT_NAMESPACE } from '../../model'
 import '../../every-shift.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../../lib/i18n/rights'
+import '../../../../_shared/production.css'
 
 /** SCR-070-traveller — the traveller tab's view model. */
 export interface TravellerModel {

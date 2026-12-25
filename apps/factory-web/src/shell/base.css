@@ -553,17 +553,10 @@ canvas.nds-pdf-canvas {
 .nds-cardlist-cards :is([class*='-ellipsis'], [class$='-sub'], [class*='-sub '], .fw-cs-muted, .fw-q-hint, .fw-quo-hint) {
   white-space: normal;
 }
-/* …and so does a long tag or state: on a second line, inside the card. What a review says about a line can be a sentence too. */
-.nds-cardlist-cards :is(.nds-tag, .nds-pill),
-.nds-review-card :is(.nds-tag, .nds-pill),
-.nds-modal .nds-review .nds-tag {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 
 /* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the card. */
-:is(.nds-cardlist-card, .nds-review-card) :is(.nds-pill, .nds-tag) {
+:is(.nds-cardlist-card, .nds-review-card) :is(.nds-pill, .nds-tag),
+.nds-modal .nds-review .nds-tag {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -638,4 +631,11 @@ body {
   .nds-toasts.nds-toasts {
     bottom: calc(var(--fw-foot-bar) + var(--fw-foot-act) + var(--nds-space-12) + env(safe-area-inset-bottom));
   }
+}
+
+/* The buttons of a page that could not open (shell/problem/PageProblem.tsx). */
+.fw-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
 }
