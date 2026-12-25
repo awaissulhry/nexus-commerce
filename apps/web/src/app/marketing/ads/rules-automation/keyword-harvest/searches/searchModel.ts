@@ -59,7 +59,9 @@ const HOW: Readonly<Record<string, string>> = { AUTO: 'Auto', BROAD: 'Broad', PH
 export const howWord = (role: string | null | undefined): string | null => (role ? HOW[role] ?? null : null)
 export const matchWord = (c: Pick<HarvestCandidateRow, 'kind' | 'destination'>): string => (c.kind === 'asin' ? 'Product target' : c.destination?.match === 'PHRASE' ? 'Phrase' : 'Exact')
 export const isPage = (c: Pick<HarvestCandidateRow, 'kind'>): boolean => c.kind === 'asin'
-export const nameOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) ? `Page ${c.term.toUpperCase()}` : c.term)
+/** The words of a search as they are; the number of a product page in capitals, as Amazon writes it. */
+export const termOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) && /^[a-z0-9]{10}$/i.test(c.term) ? c.term.toUpperCase() : c.term)
+export const nameOf = (c: Pick<HarvestCandidateRow, 'kind' | 'term'>): string => (isPage(c) ? `Page ${termOf(c)}` : c.term)
 
 export interface Goes { group: string; campaign: string; groupHref: string | null; campaignHref: string | null; portfolio: Ref | null; isNew: boolean; budgetCents?: number }
 /** Where its keyword goes, or stands now. */

@@ -20,7 +20,7 @@ import { scopeDims } from '../../bid/_shared/scopeDims'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { SkipDays } from '../_shared/types'
 import { Two, HowTag, ProductCell, Go } from './parts'
-import { actsOf, barOf, asker, backHeld, cash, goesTo, harvestedAt, isPage, judgedIn, lockOf, makerOf, mayskip, nameOf, pct, placeWhy, plural, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, together, type ActKind, type Row, type Show } from './searchModel'
+import { actsOf, barOf, asker, backHeld, cash, goesTo, harvestedAt, isPage, judgedIn, lockOf, makerOf, mayskip, nameOf, pct, placeWhy, plural, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, termOf, together, type ActKind, type Row, type Show } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { Act, SearchTasks } from './useSearchTasks'
 
@@ -50,7 +50,7 @@ export function StateCell({ l }: { l: Line }) {
 const helpSaid = (r: Row): string => { const n = r.c.sinceHarvest, b = n?.acosPct; return typeof b === 'number' ? `${pct(r.c.lastHarvest?.before?.acosPct)} → ${pct(b)}` : n && n.days > 0 && b === null && r.c.lastHarvest?.verdict ? 'no sale yet' : judgedIn(r.c.lastHarvest?.judge?.after) ? `known ${judgedIn(r.c.lastHarvest?.judge?.after)}` : 'no numbers yet' }
 export function GoesCell({ r }: { r: Row }) {
   const to = goesTo(r.c)
-  if (!to) return <Two a={<span className="ads-muted">No place yet</span>} b={placeWhy(r.c)} title={r.c.heldBy?.reason} />
+  if (!to) return <Two a={<span className="ads-muted">No place yet</span>} b={placeWhy(r.c)} />
   const bid = r.c.startBidCents !== null && <span>{cash(r.c, r.c.startBidCents)}</span>
   // A campaign that is not there yet says so first: its name is long, and nobody knows it.
   return <span className="ads-h-goes"><b>{to.isNew ? <Tag tone="info">New campaign</Tag> : <Go href={to.groupHref}>{to.group}</Go>}{bid}</b><em><Go href={to.campaignHref}>{to.campaign}</Go></em></span>
@@ -126,7 +126,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
     const all = lines ?? [], num = (o: Partial<ColDef<Line>>): ColDef<Line> => ({ type: 'rightAligned', cellClass: 'nds-ag-cell', ...o }), m = (l?: Line) => l?.r.c.metrics
     const wide = (min: number, of: (l: Line) => Array<string | null>, more?: number) => fitWidth(all.flatMap(of), { min, more })
     return ([
-      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 280, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l, api }: Cell) => { const c = l.r.c, first = c.sources[0]; if (!api) return <span className="ads-h-card"><ChannelMark channel="amazon" size={16} /><span>{nameOf(c)} {!past && <HowTag role={first?.role} />}</span></span>; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t" title={`${nameOf(c)}\nFound in ${c.sources.map((s) => s.campaign.name).join(', ') || 'no campaign that runs now'}`}><span className="n">{isPage(c) && <span className="pre">Page</span>}<b>{isPage(c) ? c.term.toUpperCase() : c.term}</b>{!past && <HowTag role={first?.role} />}</span>{first ? <em><i>{first.campaign.name}</i>{c.sources.length > 1 && <span>+{c.sources.length - 1}</span>}</em> : <em>Not found in the last days</em>}</span></span> } },
+      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 280, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l, api }: Cell) => { const c = l.r.c, first = c.sources[0]; if (!api) return <span className="ads-h-card"><ChannelMark channel="amazon" size={16} /><span>{nameOf(c)} {!past && <HowTag role={first?.role} />}</span></span>; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t" title={`${nameOf(c)}\nFound in ${c.sources.map((s) => s.campaign.name).join(', ') || 'no campaign that runs now'}`}><span className="n">{isPage(c) && <span className="pre">Page</span>}<b>{termOf(c)}</b>{!past && <HowTag role={first?.role} />}</span>{first ? <em><i>{first.campaign.name}</i>{c.sources.length > 1 && <span>+{c.sources.length - 1}</span>}</em> : <em>Not found in the last days</em>}</span></span> } },
       { colId: 'product', headerName: 'Product', width: 132, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.product.name, cellRenderer: ({ data: l }: Cell) => <ProductCell name={l.r.c.product.name} market={l.r.c.market} src={l.src} /> },
       ...(past ? [
         { colId: 'at', headerName: 'Harvested', width: 146, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.lastHarvest?.at, cellRenderer: ({ data: l }: Cell) => <Two a={harvestedAt(l.r.c)} b={`by ${makerOf(l.r.c, p.ruleName)}`} title={`by ${makerOf(l.r.c, p.ruleName)}`} /> },
