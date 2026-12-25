@@ -11,25 +11,25 @@ import type { ScopeOptionsAnswer } from '../_shared/scopeFilter/scopeFilterModel
 import { changeStateView } from '../bid/_shared/delivery'
 import { relWords } from '../bid/_shared/format'
 import { whenSaid } from '../bid/_shared/plain'
-import { changeFromTo, fieldWord, heldStep, worksOn, type BidMode, type BidRuleRow, type RuleChange } from '../bid/rules/bidRulesModel'
+import { changeFromTo, fieldWord, worksOn, type BidMode, type BidRuleRow, type RuleChange } from '../bid/rules/bidRulesModel'
 import { backOf, checkSaid, refusedOf, wayBack, type Check } from './checks'
 import { isEbay, NO_WATCH } from './ebayRules'
+import type { RulePage } from './page'
 import { wayToAuto } from './ruleLines'
 import { RefLinks } from './RefLinks'
 import { campaignsIn, coverOf, whereOpen, type WhereDraft } from './where'
 
-export const MODE_SAYS: Record<BidMode, string> = { OFF: 'Does nothing.', WATCH: 'Notes what it would do. Changes nothing.', ASK: 'Shows you each change. You say yes or no.', AUTO: 'Changes bids by itself, inside your limits.' }
 
 /** Off · Watch · Ask me · Auto. A step that is closed keeps its place and says why. */
-export function RuleModes({ rule, mode, held, onMode }: { rule: BidRuleRow; mode: BidMode; held: string | null; onMode: (m: BidMode) => void }) {
-  const shut = heldStep(rule, 'AUTO'), way = shut ? wayToAuto(rule) : null, off = held ?? (rule.archived ? 'Bring the rule back first' : null)
+export function RuleModes({ page, rule, mode, held, onMode }: { page: RulePage; rule: BidRuleRow; mode: BidMode; held: string | null; onMode: (m: BidMode) => void }) {
+  const says = page.modes, shut = page.closed(rule, 'AUTO'), way = shut ? wayToAuto(rule) : null, off = held ?? (rule.archived ? 'Bring the rule back first' : null)
   const card = (m: BidMode, title: ReactNode, says: ReactNode, closed?: boolean) => <RadioCard name={`mode-${rule.id}`} checked={mode === m} selected={mode === m} disabled={!!off || closed} onChange={() => { if (!off && !closed) onMode(m) }} title={title} description={says} />
   return (
     <div className="ads-b-modes" role="radiogroup" aria-label="How it runs" title={off ?? undefined}>
-      {card('OFF', 'Off', MODE_SAYS.OFF)}
-      {isEbay(rule) ? card('WATCH', <span className="ads-b-shutname">Watch <Lock size={12} aria-label="Closed" /></span>, `${NO_WATCH}.`, true) : card('WATCH', 'Watch', MODE_SAYS.WATCH)}
-      {card('ASK', 'Ask me', MODE_SAYS.ASK)}
-      {card('AUTO', shut ? <span className="ads-b-shutname">Auto <Lock size={12} aria-label="Closed" /></span> : 'Auto', shut ? <>{shut}{/[.!]$/.test(shut) ? '' : '.'}{way && <span className="ads-b-way"><ProgressBar value={way.pct} ariaLabel="How far this rule is on its way to Auto" /><em>{way.words}</em></span>}</> : MODE_SAYS.AUTO, !!shut)}
+      {card('OFF', 'Off', says.OFF)}
+      {isEbay(rule) ? card('WATCH', <span className="ads-b-shutname">Watch <Lock size={12} aria-label="Closed" /></span>, `${NO_WATCH}.`, true) : card('WATCH', 'Watch', says.WATCH)}
+      {card('ASK', 'Ask me', says.ASK)}
+      {card('AUTO', shut ? <span className="ads-b-shutname">Auto <Lock size={12} aria-label="Closed" /></span> : 'Auto', shut ? <>{shut}{/[.!]$/.test(shut) ? '' : '.'}{way && <span className="ads-b-way"><ProgressBar value={way.pct} ariaLabel="How far this rule is on its way to Auto" /><em>{way.words}</em></span>}</> : says.AUTO, !!shut)}
     </div>
   )
 }

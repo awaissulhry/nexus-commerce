@@ -35,6 +35,12 @@ export interface AskLine {
   own: boolean
   brain: boolean
   held: string | null
+  /** Before the place: "To". */
+  to?: string
+  /** What a yes does, when it is not a new bid. */
+  effect?: string
+  /** One yes sends more than this line shows. */
+  also?: { tag: string; lines: readonly string[] }
 }
 
 export function amazonLine(a: WaitingAsk, group: string, target: string | null = null): AskLine {

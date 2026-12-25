@@ -19,6 +19,8 @@ export interface EbayRule {
 export interface EbayState { globalMode?: string; halted?: boolean; haltReason?: string | null }
 
 export const EBAY_ID = 'ebay:'
+/** The page of the eBay rules: there they are changed, tested and deleted. */
+export const EBAY_RULES = '/marketing/ads/ebay/automation'
 export const isEbay = (row: Pick<BidRuleRow, 'id'>): boolean => row.id.startsWith(EBAY_ID)
 export const ebayIdOf = (id: string): string => id.slice(EBAY_ID.length)
 /** Rules that remove an ad, pause a keyword or only tell are not about a rate or a bid: they stay on the page of the eBay rules. */

@@ -15,8 +15,8 @@
  *
  * The page's words only: Brain, Stop, Start again, bids, campaigns. No sentences on the page beyond the confirm's one line.
  */
-import { whenWords } from '../bid/_shared/format'
-import { brainAskWords, isBrain, plural, worksOn, type BidRuleRow, type BrainStop } from '../bid/rules/bidRulesModel'
+import { whenWords } from '../_shared/format'
+import { brainAskWords, isBrain, plural, worksOn, type BidRuleRow, type BrainStop } from './bidRulesModel'
 
 export type { BrainStop }
 

@@ -7,9 +7,10 @@ import { Banner } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { useStopClock } from '../../_parts/stopChange'
-import { AskSaid, AskTable, DecidedSaid, queueOf, useAsks, type Asks } from './AskTable'
+import { AskSaid, AskTable, DecidedSaid, queueOf, useAsks, type AskCalls, type Asks } from './AskTable'
 import type { AskLine } from './asks'
-import { heldStep, type BidRuleRow } from '../bid/rules/bidRulesModel'
+import type { BidRuleRow } from '../bid/rules/bidRulesModel'
+import type { RulePage } from './page'
 import type { Waiting } from './useWaiting'
 
 export function AskFoot({ shown, a, held, onClose, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; onClose: () => void; more?: React.ReactNode }) {
@@ -30,24 +31,29 @@ export function AskBody({ label, w, lines, a, nothing }: { label: string; w: Wai
   )
 }
 
-export function AskWindow({ rules, w, tab, onTab, held, onAuto, news, onChanged, onClose }: {
+export function AskWindow({ page, calls, title, subtitle, note, rules, w, tab, onTab, held, onAuto, news, onChanged, onClose }: {
+  page: RulePage; calls: AskCalls
+  title: (n: number) => string; subtitle?: string
+  /** One line above the questions. */
+  note?: React.ReactNode
   rules: readonly BidRuleRow[]; w: Waiting; tab: string; onTab: (t: string) => void; held: string | null
   /** "Always do this alone": the rule goes to Auto, with a look before it is saved. */
   onAuto: (r: BidRuleRow) => void
   news?: React.ReactNode; onChanged: () => void; onClose: () => void
 }) {
-  const lines = useMemo(() => w.lines ?? [], [w.lines]), a = useAsks(w.lines, onChanged)
+  const lines = useMemo(() => w.lines ?? [], [w.lines]), a = useAsks(w.lines, onChanged, calls)
   // A rule keeps its tab after its last question is answered. Opened from a link, the window is there before the rules are read.
   const asked = useRef(new Set<string>())
   for (const r of rules) if (r.waiting > 0) asked.current.add(r.id)
   const groups = rules.filter((r) => asked.current.has(r.id)), at = groups.some((g) => g.id === tab) ? tab : 'all', shown = at === 'all' ? lines : lines.filter((l) => l.group === at), rule = groups.find((g) => g.id === at)
-  const n = w.lines ? lines.length : groups.reduce((s, g) => s + g.waiting, 0), auto = rule ? (rule.mode.set === 'AUTO' ? 'It is on Auto already' : heldStep(rule, 'AUTO')) : null
+  const n = w.lines ? lines.length : groups.reduce((s, g) => s + g.waiting, 0), auto = rule ? (rule.mode.set === 'AUTO' ? 'It is on Auto already' : page.closed(rule, 'AUTO')) : null
   return (
-    <DetailModal open onClose={onClose} title={n === 1 ? '1 bid change waits for you' : `${n} bid changes wait for you`} subtitle="Take a tick away where you do not agree, or write your own number. A no changes nothing at the shop." activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
+    <DetailModal open onClose={onClose} title={title(n)} subtitle={subtitle ?? 'Take a tick away where you do not agree. A no changes nothing at the shop.'} activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
       tabs={[{ id: 'all', label: 'All', count: w.lines ? lines.length : undefined }, ...groups.map((g) => ({ id: g.id, label: g.name, count: w.lines ? lines.filter((l) => l.group === g.id).length : g.waiting }))]}
       footer={lines.length || a.decided ? <AskFoot shown={shown} a={a} held={held} onClose={onClose} more={rule && <Button heldReason={auto} onClick={() => onAuto(rule)}><Zap size={13} aria-hidden /> Always do this alone…</Button>} /> : undefined}>
       {news && <div className="ads-b-news">{news}</div>}
-      <AskBody label="Bid changes that wait" w={w} lines={shown} a={a} nothing="Nothing waits here. New questions come with the next check of a rule." />
+      {note && <p className="ads-sub ads-b-news">{note}</p>}
+      <AskBody label={title(n)} w={w} lines={shown} a={a} nothing="Nothing waits here. New questions come with the next check of a rule." />
     </DetailModal>
   )
 }

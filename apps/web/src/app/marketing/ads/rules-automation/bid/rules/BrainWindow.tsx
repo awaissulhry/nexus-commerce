@@ -19,8 +19,8 @@ import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, reasonSaid, holdsOf, MODE_WORD
 import { checksOf } from '../../_rules/checks'
 import type { BrainDiffDay } from '../../_rules/ruleApi'
 import { RuleHistory } from '../../_rules/RuleParts'
-import { Help } from '../../_rules/RuleWindow'
-import type { RuleTasks } from '../../_rules/useRuleTasks'
+import { Help } from './RuleWindow'
+import type { BidRuleTasks as RuleTasks } from './useBidRuleTasks'
 
 export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, news, onClose, returnFocusTo }: {
   row: BidRuleRow; tab: BrainTab; onTab: (t: BrainTab) => void; nav: DetailNav; market: string

@@ -74,3 +74,6 @@
   .ads-b-new .ads-b-own { text-align: left; }
   .ads-b-run > header .w { flex-basis: 60%; }
 }
+/* — one yes sends more than one change — */
+.ads-b-also { display: block; font-size: var(--nds-font-size-xs-plus); }
+.ads-b-also ul { display: flex; flex-direction: column; gap: 2px; margin: var(--nds-space-4) 0 0; padding-left: var(--nds-space-14); list-style: disc; color: var(--nds-text-2); line-height: 1.4; }

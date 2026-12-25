@@ -8,20 +8,32 @@
 import { useCallback, useMemo, useState } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import { SummaryTable } from '@/design-system/components'
-import { Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
-import { stopChange } from '../../_parts/stopChange'
+import { stopChange, type Stopped } from '../../_parts/stopChange'
 import { wayBackSays, type Queued } from '../../_parts/stopTime'
 import { emitAdsChange } from '../_shared/adsBus'
 import { currencySymbol } from '../bid/_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, means, type AskCount, type AskLine } from './asks'
-import { askUndoSupported, decideAsks, decideEbay, takeBackEbay, undoAsks } from './ruleApi'
-import { queueOfYes } from './waitingModel'
 
+/** How a page says yes or no to its questions, and takes that back. */
+export interface AskCalls {
+  /** `own`: the number the person wrote in place of the one that was asked, in cents. */
+  decide: (lines: readonly AskLine[], yes: boolean, own: (l: AskLine) => number | null) => Promise<Record<string, Answered>>
+  /** Is there a way back for what just went? */
+  canGoBack: (lines: readonly AskLine[], yes: boolean) => Promise<boolean>
+  back: (lines: readonly AskLine[], yes: boolean, results: Readonly<Record<string, Answered>>) => Promise<Record<string, Answered>>
+  /** Stops what still waits its seconds, when it is not a change in the queue. */
+  stop?: (queueId: string) => Promise<Stopped>
+  /** What a question is about: "Keyword", "Search". */
+  noun: string
+  /** What a no does. */
+  no: string
+}
 const STOPPED = 'Stopped: it waits again'
 export interface Decided { yes: boolean; /** What went was taken back. */ back?: boolean; results: Record<string, Answered>; lines: AskLine[] }
 /** `queue`: what of this yes still waits and can be stopped. */
-interface Answered { ok: boolean; words: string; queue?: Queued[] }
+export interface Answered { ok: boolean; words: string; queue?: Queued[]; /** What asks for it back when it did not go through a queue. */ handle?: string }
 export interface Asks {
   yes: ReadonlySet<string>; flip: (ids: readonly string[], on: boolean) => void
   text: Readonly<Record<string, string>>; write: (id: string, t: string) => void
@@ -32,11 +44,12 @@ export interface Asks {
   back: (() => Promise<void>) | null
   /** Stops what of the last yes still waits its seconds; its question waits again. */
   stop: () => Promise<void>
+  noun: string; no: string
   clear: () => void
 }
 
 /** The ticks, the numbers of the person, and the yes or no itself. Every line starts ticked; a later read keeps the choice. */
-export function useAsks(lines: readonly AskLine[] | null, after: () => void): Asks {
+export function useAsks(lines: readonly AskLine[] | null, after: () => void, calls: AskCalls): Asks {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false)
   const yes = useMemo(() => new Set((lines ?? []).filter((l) => !off.has(l.id)).map((l) => l.id)), [lines, off])
   const flip = useCallback((ids: readonly string[], on: boolean) => setOff((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
@@ -45,31 +58,16 @@ export function useAsks(lines: readonly AskLine[] | null, after: () => void): As
 
   const decide = async (asked: readonly AskLine[], say: boolean) => {
     setBusy(say ? 'Sending…' : 'Saving…')
-    const results: Decided['results'] = {}, amazon = asked.filter((l) => !l.ebay), ebay = asked.filter((l) => l.ebay)
-    if (amazon.length) {
-      const out = await decideAsks(amazon.map((l) => ({ id: l.id, kind: say ? 'apply' as const : 'dismiss' as const, ...(say && isOwn(l, text) ? { resultBidCents: bidOf(l, text)! } : {}) })))
-      for (const l of amazon) {
-        const r = out.ok ? out.results.find((x) => x.id === l.id) : null
-        results[l.id] = !out.ok ? { ok: false, words: out.words } : !r ? { ok: false, words: 'No answer for this one' } : r.ok ? { ok: true, words: !say ? 'No, saved' : l.brain ? 'Given to the Brain' : 'On its way', ...(say && queueOfYes(r).length ? { queue: queueOfYes(r) } : {}) } : { ok: false, words: `Refused: ${(r.error ?? 'no reason given').replace(/_/g, ' ')}` }
-      }
-    }
-    if (ebay.length) for (const r of await decideEbay(ebay.map((l) => l.id), say)) results[r.id] = { ok: r.ok, words: r.ok ? (say ? 'Sent to eBay' : 'No, saved') : `Refused: ${r.detail}` }
-    const rule = amazon.find((l) => results[l.id]?.ok)?.group
-    setUndoable(say ? (!rule || await askUndoSupported(rule)) && Object.values(results).some((r) => r.ok) : amazon.some((l) => results[l.id]?.ok))
+    const results = await calls.decide(asked, say, (l) => (isOwn(l, text) ? bidOf(l, text) : null))
+    const went = asked.filter((l) => results[l.id]?.ok)
+    setUndoable(went.length > 0 && await calls.canGoBack(went, say))
     setDecided({ yes: say, results, lines: [...asked] }); setBusy(null); tell(say)
   }
   const back = async () => {
     if (!decided) return
     setBusy('Taking back…')
-    const good = decided.lines.filter((l) => decided.results[l.id]?.ok && decided.results[l.id]!.words !== STOPPED), next = { ...decided.results }
-    if (decided.yes) {
-      for (const group of new Set(good.filter((l) => !l.ebay).map((l) => l.group))) for (const [id, r] of Object.entries(await undoAsks(group, good.filter((l) => l.group === group).map((l) => l.id)))) next[id] = { ok: r.ok, words: r.ok ? 'Taken back: it waits again' : r.words }
-      for (const l of good.filter((x) => x.ebay)) { const r = await takeBackEbay(l.id); next[l.id] = { ok: r.ok, words: r.ok ? 'Taken back' : r.detail } }
-    } else {
-      const ids = good.filter((l) => !l.ebay).map((l) => l.id), out = await decideAsks(ids.map((id) => ({ id, kind: 'restore' as const })))
-      for (const id of ids) { const r = out.ok ? out.results.find((x) => x.id === id) : null; next[id] = r?.ok ? { ok: true, words: 'It waits again' } : { ok: false, words: out.ok ? r?.error ?? 'Not taken back' : out.words } }
-    }
-    setDecided({ ...decided, back: true, results: next }); setUndoable(false); setBusy(null); tell(decided.yes)
+    const good = decided.lines.filter((l) => decided.results[l.id]?.ok && decided.results[l.id]!.words !== STOPPED)
+    setDecided({ ...decided, back: true, results: { ...decided.results, ...await calls.back(good, decided.yes, decided.results) } }); setUndoable(false); setBusy(null); tell(decided.yes)
   }
   const stop = async () => {
     if (!decided) return
@@ -78,34 +76,40 @@ export function useAsks(lines: readonly AskLine[] | null, after: () => void): As
     for (const l of decided.lines) {
       const queue = next[l.id]?.queue
       if (!queue?.length) continue
-      const said = await Promise.all(queue.map((q) => stopChange(q.queueId))), late = said.find((x) => !x.ok)
+      const said = await Promise.all(queue.map((q) => (calls.stop ?? stopChange)(q.queueId))), late = said.find((x) => !x.ok)
       next[l.id] = late ? { ok: true, words: `On its way. ${late.words}` } : { ok: true, words: STOPPED }
     }
     setDecided({ ...decided, results: next }); setUndoable(undoable && Object.values(next).some((r) => r.ok && r.words !== STOPPED)); setBusy(null); tell(true)
   }
-  return { yes, flip, text, write, stop, count: (shown) => countAsks(shown, yes, text), decided, busy, decide, back: undoable ? back : null, clear: () => { setDecided(null); setUndoable(false) } }
+  return { yes, flip, text, write, stop, count: (shown) => countAsks(shown, yes, text), decided, busy, decide, back: undoable ? back : null, clear: () => { setDecided(null); setUndoable(false) }, noun: calls.noun, no: calls.no }
 }
 
 const Place = ({ p }: { p: { name: string; href: string | null } }) => (p.href ? <AdsLink className="ads-link" href={p.href}>{p.name}</AdsLink> : <>{p.name}</>)
+
+/** Every change that one yes sends, opened on a press. */
+function Also({ tag, lines }: { tag: string; lines: readonly string[] }) {
+  const [open, setOpen] = useState(false)
+  return <span className="ads-b-also"><Button size="xs" variant="link" inline aria-expanded={open} onClick={() => setOpen(!open)}>{tag}</Button>{open && <ul>{lines.map((x, i) => <li key={i}>{x}</li>)}</ul>}</span>
+}
 
 export function AskTable({ label, lines, a }: { label: string; lines: readonly AskLine[]; a: Asks }) {
   const box = lines.some((l) => l.own), done = a.decided
   const open = lines.filter((l) => !l.held), all = open.length > 0 && open.every((l) => a.yes.has(l.id)), some = open.some((l) => a.yes.has(l.id))
   return (<>
     {!done && lines.length > 1 && <div className="ads-row"><Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = some && !all }} onChange={(e) => a.flip(lines.map((l) => l.id), e.target.checked)} label={all ? `All ${lines.length} picked` : `Pick all ${lines.length}`} /></div>}
-    <SummaryTable label={label} density="roomy" stackOnPhone columns={['Pick', 'Keyword', 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']}
+    <SummaryTable label={label} density="roomy" stackOnPhone columns={['Pick', a.noun, 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']}
       widths={box ? ['52px', '29%', '27%', '9%', '14%', '17%'] : ['52px', '31%', '24%', '10%', '10%', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
       rows={lines.map((l) => {
         const r = done?.results[l.id], bad = boxProblem(l, a.text)
         return { id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [
           l.held && !done ? <Tooltip key="c" label={`${l.held}. A no is possible.`} portal><span className="ads-b-shut"><Checkbox checked={a.yes.has(l.id)} aria-label={`Pick ${l.name} for a no: ${l.held}`} onChange={(e) => a.flip([l.id], e.target.checked)} /><LockKeyhole size={12} aria-hidden /></span></Tooltip>
             : <Checkbox key="c" checked={a.yes.has(l.id)} disabled={!!done} aria-label={`Pick ${l.name}`} onChange={(e) => a.flip([l.id], e.target.checked)} />,
-          <span key="n" className="ads-two-line"><b title={l.name}>{l.name}{l.match && <i className="ads-b-match">{l.match}</i>}</b><em>{l.campaign ? <Place p={l.campaign} /> : 'No campaign'}{l.adGroup && <>, <Place p={l.adGroup} /></>}</em></span>,
+          <span key="n" className="ads-two-line"><b title={l.name}>{l.name}{l.match && <i className="ads-b-match">{l.match}</i>}</b><em>{l.to && `${l.to} `}{l.campaign ? <Place p={l.campaign} /> : 'No campaign'}{l.adGroup && <>, <Place p={l.adGroup} /></>}</em>{l.also && <Also {...l.also} />}</span>,
           <span key="w" className="ads-b-why">{l.held ? <b>{l.held}</b> : l.why}{l.brain && <Tooltip label={BRAIN_MEANS} portal><span tabIndex={0}><Tag tone="info">Brain decides</Tag></span></Tooltip>}<em>{l.held ? l.why : l.age}</em></span>,
           l.now,
           l.own && !done ? <span key="x" className="ads-b-new"><Input size="sm" className="ads-b-own" inputMode="decimal" prefix={currencySymbol(l.currency)} value={boxText(l, a.text)} aria-invalid={!!bad || undefined} title={bad ?? undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New bid of ${l.name}, you may change it`} />{bad ? <em data-bad>{bad}</em> : isOwn(l, a.text) && <em>Nexus: {l.next}</em>}</span>
             : <b key="x">{isOwn(l, a.text) && done?.yes ? `${currencySymbol(l.currency)}${(bidOf(l, a.text)! / 100).toFixed(2)}` : l.next}</b>,
-          done ? r ? r.ok ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className="ads-b-bad ads-small">{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{means(l, a.text)}</span>,
+          done ? r ? r.ok ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className="ads-b-bad ads-small">{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{l.effect && !l.held ? l.effect : means(l, a.text)}</span>,
         ] }
       })} />
   </>)
@@ -114,7 +118,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
 /** "9 of 10 picked. 1 cannot get a yes." and what a number of your own means. */
 export function AskSaid({ shown, a }: { shown: readonly AskLine[]; a: Asks }) {
   const c = a.count(shown)
-  return <span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} A no keeps the bid as it is.</span>
+  return <span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} {a.no}</span>
 }
 /** What of the last yes can still be stopped. */
 export const queueOf = (d: Decided | null): Queued[] => Object.values(d?.results ?? {}).flatMap((r) => r.queue ?? [])

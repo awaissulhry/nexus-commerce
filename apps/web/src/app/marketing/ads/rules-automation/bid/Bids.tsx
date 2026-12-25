@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { History } from 'lucide-react'
-import { EmptyState, MetricStrip, ToastProvider } from '@/design-system/components'
+import { EmptyState, MetricStrip, ToastProvider, type MenuItemDef } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
@@ -36,7 +36,10 @@ import { retidyModes, type ModeDraft } from '../_rules/ruleChanges'
 import { inMarkets, placesOf } from '../_rules/ruleLines'
 import { RuleDetailPending } from './rules/RulePanel'
 import { lineOf, RulesList } from '../_rules/RulesList'
-import { RuleWindow } from '../_rules/RuleWindow'
+import { RuleWindow } from './rules/RuleWindow'
+import { bidAsks } from './rules/bidAsks'
+import { bidPage } from './rules/bidPage'
+import { useBidRuleTasks } from './rules/useBidRuleTasks'
 import { useBidRules } from './rules/useBidRules'
 import { useEbayRules } from './rules/useEbayRules'
 import { useRuleTasks, type Said } from '../_rules/useRuleTasks'
@@ -110,12 +113,19 @@ function Page() {
   const loadRules = read.load, loadEbay = eb.load
   const after = useCallback(async () => { const [fresh] = await Promise.all([amazon ? loadRules() : null, ebay ? loadEbay() : null]); if (fresh) setDraft((d) => ({ ...retidyModes(Object.fromEntries(Object.entries(d).filter(([id]) => !isEbay({ id }))), new Map(fresh.rules.map((r) => [r.id, r]))), ...Object.fromEntries(Object.entries(d).filter(([id]) => isEbay({ id }))) })) }, [amazon, ebay, loadRules, loadEbay])
   const freshRules = useCallback(async () => { try { const a = await fetchRules(market, filter.api, several); read.put(a); return a } catch { return null } }, [market, several, filter.api, read])
-  const ruleTasks = useRuleTasks({ market, byId, freshRules, after, onSaid: setSaid, clearDraft: useCallback((ids: string[]) => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))), []) })
+  const ruleTasks = useRuleTasks({ page: bidPage, byId, freshRules, keeps: (id) => isEbay({ id }), after, onSaid: setSaid, clearDraft: useCallback((ids: string[]) => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))), []) })
+  const brainTasks = useBidRuleTasks(ruleTasks, { market, byId, after })
   const k = useKeywords({ on: view === 'keywords', amazon, ebay, market, markets, ebayMarkets, filter, may, openId: bidId })
   const bidTasks = useBidTasks({ market, canGoal: canCampaigns && canAutomation, ideaOf: k.ideaOf, after: k.load, onSaid: setSaid, clearMay: useCallback((ids: string[]) => setMay((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !ids.includes(id)))), []) })
   const setPaused = read.setPaused
-  useEffect(() => { setPaused(ruleTasks.busy || making) }, [setPaused, ruleTasks.busy, making])
+  useEffect(() => { setPaused(ruleTasks.busy || brainTasks.busy || making) }, [setPaused, ruleTasks.busy, brainTasks.busy, making])
   const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, ebayAsks: eb.asks, market, markets: several, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
+
+  const brainMenu = (row: BidRuleRow, no: string | null): MenuItemDef[] => {
+    const at = (id: string, label: string, t: string): MenuItemDef => ({ id, label, onSelect: () => openRule(row.id, t) }), stop = brainTasks.stopView(row, no)
+    return [at('c', 'Choose its campaigns…', 'camps'), at('h', 'What it did', 'did'), at('k', 'Clashes', 'clash'), at('e', 'Did it help?', 'help'),
+      ...(stop ? [{ id: 's', separator: true as const }, { id: 'x', label: stop.action === 'stop' ? 'Stop the Brain…' : 'Start the Brain again…', disabled: !!stop.held, description: stop.held ?? undefined, onSelect: () => brainTasks.askStop(stop.action, row.stop ?? null) }] : [])]
+  }
 
   // A window adds one step to the history, so Back closes it; its tabs and arrows take the place of that step.
   const pushed = useRef(false), opened = ruleId ?? bidId ?? asksAt ?? (win === 'order' ? win : null)
@@ -152,8 +162,8 @@ function Page() {
 
   // ── the list of rules ──
   const lines = useMemo(() => (rules ? all.filter((r) => !isBrain(r) && !!r.archived === archived && (!modes.length || modes.includes(r.mode.set)) && (!rShows.includes('waiting') || r.waiting > 0) && (!rShows.includes('changed') || r.changed7d.bids > 0))
-    .sort((a, b) => Number(isEbay(a)) - Number(isEbay(b)) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0)).map((r) => lineOf(r, draft, places.get(r.id) ?? null, blockOfRule(r))) : null), [rules, all, archived, modes, rShows, places, draft, blockOfRule])
-  const brainLine = useMemo(() => (brain && !archived ? lineOf(brain, {}, null, pageBlock) : null), [brain, archived, pageBlock]), rule = ruleId ? byId.get(ruleId) ?? null : null, ruleTab = tab ?? (rule?.waiting && saved?.id !== rule.id ? 'waiting' : 'what'), brainTab = brainTabOf(q.get('tab'))
+    .sort((a, b) => Number(isEbay(a)) - Number(isEbay(b)) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0)).map((r) => lineOf(bidPage, r, draft, places.get(r.id) ?? null, blockOfRule(r))) : null), [rules, all, archived, modes, rShows, places, draft, blockOfRule])
+  const brainLine = useMemo(() => (brain && !archived ? lineOf(bidPage, brain, {}, null, pageBlock) : null), [brain, archived, pageBlock]), rule = ruleId ? byId.get(ruleId) ?? null : null, ruleTab = tab ?? (rule?.waiting && saved?.id !== rule.id ? 'waiting' : 'what'), brainTab = brainTabOf(q.get('tab'))
   const nav = (order: () => string[], current: string, onGo: (id: string) => void, noun: string) => { const ids = order(); return { ids: ids.includes(current) ? ids : [current], current, onGo, noun } }
   const cell = (id: string | null) => () => (id ? document.querySelector<HTMLElement>(`.ag-row[row-id="${CSS.escape(id)}"] :is([col-id="rule"], [col-id="keyword"])`) : null)
   const bid = bidId ? k.byId.get(bidId) ?? null : null, viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }
@@ -170,19 +180,19 @@ function Page() {
       {eb.error && <NotRead what="The eBay rules" onRetry={() => void eb.load()}>The list shows Amazon only. {eb.error}</NotRead>}
       {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>The rate of each listing and the rules that remove an ad stand on their own pages.</span><AdsLink className="ads-link" href="/marketing/ads/ebay/campaigns">Rates</AdsLink><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
       {view === 'rules' ? (
-        <RulesList unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
+        <RulesList page={bidPage} brainMenu={brainMenu} unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
           draft={draft} setDraft={setDraft} tasks={ruleTasks} held={mayRules} newHeld={held} newHref={makerHref('bid', { market })} open={openRule} openOrder={(id) => show({ win: 'order', start: id })} order={rulesOrder}
           nothing={amazon && read.err && !read.answer ? <NotRead what="The rules" onRetry={() => void read.load()}>{read.err}</NotRead> : !all.some((r) => !isBrain(r)) && !filter.active ? <EmptyState title="No bid rule yet" description="A rule changes bids for you: for example, lower the bid of a keyword that costs too much." action={held ? undefined : <Button size="sm" variant="primary" asChild><AdsLink href={makerHref('bid', { market })}>Make a rule</AdsLink></Button>} /> : undefined} />
       ) : <KeywordsList k={k} clashes={clashIds} viewSwitch={viewSwitch} filter={filter} who={who} shows={kShows} match={match} q={words} put={putList} clearAll={clearAll} tasks={bidTasks} may={may} setMay={setMay} open={openBid} order={bidsOrder} />}
 
       {ruleId && !making && (rule && isBrain(rule)
-        ? <BrainWindow news={news} row={rule} tab={brainTab} onTab={(t) => put({ tab: t })} nav={nav(rulesOrder.current, ruleId, (id) => put({ rule: id, tab: null }), 'rule')} market={market} lists={lists} held={held} tasks={ruleTasks} onClose={close} returnFocusTo={cell(ruleId)} />
-        : rule ? <RuleWindow news={news} key={rule.id} rule={rule} tab={ruleTab} onTab={(t) => put({ tab: t })} nav={nav(rulesOrder.current, ruleId, (id) => put({ rule: id }), 'rule')} market={market} place={places.get(rule.id) ?? null} places={places.size} w={wait} tasks={ruleTasks} held={heldFor(rule)} decideHeld={decideHeldFor(rule)} onChanged={() => void after()} onClose={close} returnFocusTo={cell(ruleId)} saved={saved?.id === rule.id ? saved.kind : null} onSavedSeen={() => setSaved(null)} />
+        ? <BrainWindow news={news} row={rule} tab={brainTab} onTab={(t) => put({ tab: t })} nav={nav(rulesOrder.current, ruleId, (id) => put({ rule: id, tab: null }), 'rule')} market={market} lists={lists} held={held} tasks={brainTasks} onClose={close} returnFocusTo={cell(ruleId)} />
+        : rule ? <RuleWindow news={news} key={rule.id} rule={rule} tab={ruleTab} onTab={(t) => put({ tab: t })} nav={nav(rulesOrder.current, ruleId, (id) => put({ rule: id }), 'rule')} market={market} place={places.get(rule.id) ?? null} places={places.size} w={wait} tasks={ruleTasks} own={brainTasks} page={bidPage} held={heldFor(rule)} decideHeld={decideHeldFor(rule)} onChanged={() => void after()} onClose={close} returnFocusTo={cell(ruleId)} saved={saved?.id === rule.id ? saved.kind : null} onSavedSeen={() => setSaved(null)} />
           : <RuleDetailPending loading={!rules && !read.err} error={rules ? (filter.active ? 'Your filters leave this rule out.' : 'This rule is not in the list: it may work in another market, or be gone.') : read.err ? 'The rules could not be read.' : null} onRetry={() => { if (rules && filter.active) filter.clear(); else if (rules && markets) where.set({ markets: null, places: null }); else void read.load() }} onClose={close} returnFocusTo={cell(ruleId)} />)}
-      {asksAt !== null && <AskWindow news={news} rules={plain} w={wait} tab={asksAt} onTab={(t) => put({ asks: t === 'all' ? '1' : t })} held={mayDecide} onAuto={(r) => void ruleTasks.askModes({ [r.id]: 'AUTO' })} onChanged={() => void after()} onClose={close} />}
+      {asksAt !== null && <AskWindow page={bidPage} calls={bidAsks} title={(n) => (n === 1 ? '1 bid change waits for you' : `${n} bid changes wait for you`)} subtitle="Take a tick away where you do not agree, or write your own number. A no changes nothing at the shop." news={news} rules={plain} w={wait} tab={asksAt} onTab={(t) => put({ asks: t === 'all' ? '1' : t })} held={mayDecide} onAuto={(r) => void ruleTasks.askModes({ [r.id]: 'AUTO' })} onChanged={() => void after()} onClose={close} />}
       {win === 'order' && <OrderWindow rules={read.answer?.rules ?? []} clashes={clash.data} error={clash.error} again={() => void clash.again()} start={q.get('start')} held={held} onKeywords={() => goView('keywords', { show: 'two' })} onSaved={(s) => { setSaid(s); void after() }} onClose={close} />}
       {bidId && view === 'keywords' && <KeywordWindow news={news} row={bid} loading={!k.rows && !k.error} onRetry={() => void k.load()} tab={keywordTabOf(q.get('tab'))} onTab={(t) => put({ tab: t })} nav={bid ? nav(bidsOrder.current, bidId, (id) => put({ bid: id }), 'keyword') : undefined} market={market} tasks={bidTasks} canGoal={canCampaigns && canAutomation} ask={wait.lines?.find((l) => l.target === bidId) ?? null} ruleOf={(id) => byId.get(id) ?? null} onAsks={(r) => show({ asks: r })} version={k.version} onClose={close} returnFocusTo={cell(bidId)} />}
-      {ruleTasks.node}{bidTasks.node}
+      {ruleTasks.node}{brainTasks.node}{bidTasks.node}
       {making && <OpenMaker slug="bid" ruleId={q.get('ruleId')} initialMarket={market} />}
     </AdsPage>
   )
