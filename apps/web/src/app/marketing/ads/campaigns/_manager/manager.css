@@ -383,3 +383,4 @@
   .am-minis { grid-template-columns: minmax(0, 1fr); }
   .nds-modal.xxl .nds-modal-hl > .sub { min-height: 4.4em; }
 }
+@media (max-width: 760px) { .am-col .nds-summary-table .nds-tag { max-width: 100%; height: auto; white-space: normal; } }

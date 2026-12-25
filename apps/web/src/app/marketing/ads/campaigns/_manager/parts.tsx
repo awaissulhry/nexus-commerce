@@ -30,7 +30,10 @@ export function GoesTo({ to }: { to: string }) {
 }
 /** A button that works on something: it keeps its size, says so, and cannot be pressed twice. The turning sign stands over its words, so nothing beside it moves. */
 export function Go({ busy, heldReason, children, className, ...rest }: ButtonProps & { busy?: boolean }) {
-  return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-in">{children}</span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
+  const words = useRef<HTMLSpanElement>(null)
+  // What happened stands in the same window as the question: it does not get smaller, so its buttons stay under the hand.
+  useEffect(() => { const box = busy ? words.current?.closest<HTMLElement>('[role=dialog]') : null; if (box) box.style.minHeight = `${box.offsetHeight}px` }, [busy])
+  return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-in" ref={words}>{children}</span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
 }
 /** In the foot that comes after sending: the button that was pressed is gone, so the keyboard goes on at the last one, never out of the window. */
 export function KeepFocus() {

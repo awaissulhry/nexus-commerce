@@ -14,6 +14,7 @@ import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import type { AdsOneAbout, AdsOnePortfolio, AdsOneProducts } from '@nexus/shared/ads-one'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { Banner, EmptyState, Listbox, Menu, MetricStrip, ProgressBar, Tabs, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -162,7 +163,7 @@ function Products({ id, days, product, onEarn }: { id: string; days: ManagerView
   return (
     <Card title="Products in these ads" sub={`${count(d.products.length)} variations. A variation without stock stays in: Amazon does not show it, and it starts again by itself.`} right={product && <Button size="sm" onClick={() => onEarn(product)}>Do I earn with it?</Button>}>
       {!d.products.length ? <EmptyState title="No product has an ad here" description="Put campaigns in, or add products to its campaigns." /> : <Table min={820} label="Products" density="roomy" stackOnPhone columns={['Product', 'In campaigns', 'Spend', 'Sales', 'ACoS', 'Stock']} widths={[undefined, '110px', '126px', '126px', '96px', '90px']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={d.products.slice(0, most).map((p) => ({ id: p.id, cells: [
-        <span key="p" className="am-prod4"><Thumbnail src={p.imageUrl} alt="" /><span className="am-two"><b title={p.name}>{p.name}</b><em><Codes>{[p.sku, p.shopItem].filter(Boolean).join(' · ')}</Codes></em></span></span>, `${p.campaigns} of ${d.campaigns}`, money(p.spendCents, d.currency), money(p.salesCents, d.currency),
+        <span key="p" className="am-prod4"><GridDensityProvider value="compact"><Thumbnail src={p.imageUrl} alt="" /></GridDensityProvider><span className="am-two"><b title={p.name}>{p.name}</b><em><Codes>{[p.sku, p.shopItem].filter(Boolean).join(' · ')}</Codes></em></span></span>, `${p.campaigns} of ${d.campaigns}`, money(p.spendCents, d.currency), money(p.salesCents, d.currency),
         p.acos == null ? <span key="a" className="am-muted">{p.spendCents ? 'No sale' : '–'}</span> : <span key="a" className={p.losesOverPct != null && p.acos > p.losesOverPct ? 'am-over' : undefined} title={p.losesOverPct != null ? `Loses money over ${percent(p.losesOverPct, 0)}` : undefined}>{percent(p.acos)}</span>, p.stock == null ? <span key="s" className="am-muted">–</span> : p.stock > 0 ? count(p.stock) : <Tag key="s" tone="warning">None</Tag>,
       ] }))} />}
       {d.products.length > most && <div className="am-row"><Button size="sm" onClick={() => setMost(d.products.length)}>See all {count(d.products.length)}</Button></div>}
