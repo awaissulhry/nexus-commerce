@@ -149,6 +149,64 @@ describe('a stop that is quicker than its press', () => {
   })
 })
 
+describe('a yes that is stopped before it is marked as answered stays a question', () => {
+  const YES = { type: 'bid_apply', op: 'set', value: 0.5, adTargetId: 't1' }
+  it('stopped right after its bid was queued; and one that is marked first is asked again by the stop', async () => {
+    await question('q1', YES)
+    meanwhile('advertisingActionLog.create', 1, () => stop({ pressId: uuid(7) }))
+    const { body } = await send('POST', '/suggestions/q1/apply', { ...WINDOW, pressId: uuid(7) })
+    expect(body).toMatchObject({ ok: false, stopped: true, stopUntil: null, error: expect.stringMatching(/^not sent: this was stopped/) })
+    expect((await asked('q1')).status).toBe('pending'); expect((await nexus()).t1).toEqual([35, null]); expect(await rows('PENDING')).toBe(0)
+    expect((await send('POST', '/suggestions/q1/apply', { ...WINDOW, pressId: uuid(8) })).body.ok).toBe(true); expect((await asked('q1')).status).toBe('applied')
+    await stop({ pressId: uuid(8) }); expect((await asked('q1')).status).toBe('pending')
+  })
+  it('several yes of one press, stopped at any moment: never one that reads as answered with nothing behind it', async () => {
+    vi.useRealTimers(); const { applySuggestion } = await import('./ads-suggestion-decide.service.js'), { stopPress } = await import('./stop-writes.js')
+    await lines(5); for (let k = 0; k < 5; k++) await question(`m${k}`, { ...YES, adTargetId: `b${k}`, value: 0.6 }, { entityId: `b${k}` })
+    let some = 0
+    for (let round = 0; round < 12; round++) {
+      await inside(async () => { await db().adsRuleSuggestion.updateMany({ data: { status: 'pending', decidedAt: null } }); await db().adTarget.updateMany({ where: { id: { startsWith: 'b' } }, data: { bidCents: 50 } }); await db().adMutation.deleteMany({}); await db().outboundSyncQueue.deleteMany({}) })
+      let id = ''; const pressed = inside(() => inPress(WINDOW, 'user:u-1', async () => { id = personsWindow()!.press.id; for (let k = 0; k < 5; k++) await applySuggestion(`m${k}`, {}, 'user:u-1', { stopWindow: 'person' }) }))
+      await new Promise((done) => { setTimeout(done, 20 + round * 25) }); const stopped = await inside(() => stopPress(id)); await pressed
+      expect(stopped.ok).toBe(true); some += stopped.count
+      expect([await rows('PENDING'), await inside(() => db().adsRuleSuggestion.count({ where: { status: 'applied' } }))]).toEqual([0, 0])
+    }
+    expect(some).toBeGreaterThan(0)
+  })
+  it('a yes that makes something new, stopped before it was queued: it says so, and the question waits', async () => {
+    const { ACTION_HANDLERS } = await import('../automation-rule.service.js'), real = ACTION_HANDLERS.promote_to_exact!, made: boolean[] = []
+    ACTION_HANDLERS.promote_to_exact = async (_a, _c, meta) => { made.push(!(meta as { dryRun: boolean }).dryRun); return { type: 'promote_to_exact', ok: true, output: { confirmed: 1 } } }
+    try {
+      await question('q2', { type: 'promote_to_exact', query: 'new words' }, { entityType: 'SEARCH_TERM', entityId: 'X-c:new words' }); meanwhile('adsRuleSuggestion.findUnique', 1, () => stop({ pressId: uuid(12) }))
+      expect((await send('POST', '/suggestions/q2/apply', { ...WINDOW, pressId: uuid(12) })).body).toMatchObject({ ok: false, stopped: true, stopUntil: null, error: expect.stringMatching(/^not sent: this was stopped/) })
+      at(60); await drain(); expect([(await asked('q2')).status, await rows(), made]).toEqual(['pending', 0, [false]])
+    } finally { ACTION_HANDLERS.promote_to_exact = real }
+  })
+  it('a yes to a price of the Tracker, or to a plan of the AI: the same', async () => {
+    const { applyProposal } = await import('./kt7-apply.service.js'), { approveDecision } = await import('./autopilot/decisions.js'), { inPersonsWindow } = await import('./person-window.js'), { stopPress } = await import('./stop-writes.js')
+    await inside(async () => {
+      await db().keywordBidProposal.deleteMany({}); await db().autopilotPlan.deleteMany({})
+      await db().keywordBidProposal.create({ data: { id: 'p1', marketplace: 'IT', term: 'kw t1', requestedBidCents: 50, matchedTargets: 1, matchedCampaigns: 1, actionableTargets: 1, actionableCampaigns: 1, excludedByReason: {}, targetIds: ['t1'], commitmentCents: 0, ceilingVerdict: 'OK', ceilingMessage: '', confirmationText: '', status: 'PROPOSED' } as never })
+      await db().autopilotPlan.create({ data: { id: 'plan', name: 'Test plan', marketplace: 'IT', enabled: true, autonomy: 'PROPOSE', goal: 'PROFIT', decisions: { create: { id: 'd1', cycle: 'fast', module: 'budget', campaignId: 'c', action: 'BUDGET_UP', before: { cents: 2000 }, after: { cents: 2500 }, reason: 'test', status: 'PROPOSED' } } } as never })
+    })
+    const stoppedAfterItsWrite = (about: object, yes: () => Promise<unknown>) => inside(() => inPress(WINDOW, 'user:u-1', async () => {
+      const id = personsWindow()!.press.id; meanwhile('advertisingActionLog.create', 1, () => inside(() => stopPress(id)))
+      return (await inPersonsWindow(WINDOW, yes, about)).result
+    }))
+    expect(await stoppedAfterItsWrite({ proposalId: 'p1' }, () => applyProposal({ proposalId: 'p1' }))).toMatchObject({ ok: false, refusalCode: 'stopped' })
+    expect((await inside(() => db().keywordBidProposal.findUniqueOrThrow({ where: { id: 'p1' } }))).status).toBe('PROPOSED')
+    expect(await stoppedAfterItsWrite({ decisionId: 'd1' }, () => approveDecision('d1'))).toMatchObject({ ok: false, refused: true })
+    expect((await inside(() => db().autopilotDecision.findUniqueOrThrow({ where: { id: 'd1' } }))).status).toBe('PROPOSED')
+    expect(await rows('PENDING')).toBe(0); expect((await nexus()).t1).toEqual([35, null])
+  })
+})
+
+it('places of a press that was stopped before they were queued: the same words as everywhere, not an error', async () => {
+  world.lanes.set('X-c', [{ placement: 'PLACEMENT_TOP', percentage: 50 }]); meanwhile('campaign.findUnique', 1, () => stop({ pressId: uuid(9) }))
+  const { status, body } = await send('PATCH', '/campaigns/c/placements', { ...WINDOW, pressId: uuid(9), partial: true, adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 80 }] })
+  expect(status).toBeLessThan(500); expect(body).toMatchObject({ ok: false, mode: 'blocked', stopped: true, stopUntil: null, reason: expect.stringMatching(/^not sent: this was stopped/) }); expect(await rows()).toBe(0)
+})
+
 describe('the process ends in the middle of a press', () => {
   it('one that closed well, or spoke again, between the look of the sweeper and its stop is left alone', async () => {
     const { stopLeft } = await import('./stop-writes.js'), asLeft = () => ({ why: 'not sent: test', silentSince: new Date(Date.now() - 180_000) })

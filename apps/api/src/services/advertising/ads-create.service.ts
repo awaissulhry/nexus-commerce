@@ -42,6 +42,7 @@ import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
 import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
 import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
+import { stopWords } from './press-record.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -1817,7 +1818,9 @@ async function waitWithPlaces(input: PlacementBiddingInput, at: { externalCampai
       campaignId: input.campaignId, externalCampaignId: at.externalCampaignId, marketplace: at.marketplace, asked, now: prior, actor, manual: input.manual === true, stopWindow: input.stopWindow,
       reason: input.reason, changeSetId: input.changeSetId, targetKey: input.targetKey, evidence: input.evidence,
     })
-    return { ok: true, adjustments: prior, mode: 'waiting', outboundQueueId: row!.id, stopUntil: row!.stopUntil }
+    // Nothing is queued any more: the press was stopped while it was open.
+    if (!row) return { ok: false, adjustments: prior, mode: 'blocked', reason: stopWords(personsWindow()?.press ?? {}), deniedAt: 'press_stopped' }
+    return { ok: true, adjustments: prior, mode: 'waiting', outboundQueueId: row.id, stopUntil: row.stopUntil }
   })
   if (!result.ok) {
     if (queued.length) await cancelTogether(queued.map((q) => q.outboundQueueId))
