@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useMemo, useState } from 'react'
 import type { ProductTransferOptions } from '@nexus/shared/catalog-transfer'
 import { Button, CheckboxCard, SegmentedControl, Skeleton } from '@/design-system/primitives'
@@ -74,8 +75,8 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
         <span className="grow" />
         <Button size="sm" variant="secondary" onClick={onClose}>{notes ? 'Close' : 'Cancel'}</Button>
         {kind === 'amazon'
-          ? <Button size="sm" variant="primary" heldReason={amazon.busy ? 'The file is being written.' : amazon.blocker} onClick={() => void amazon.run()}>{amazon.busy ? 'Preparing file…' : 'Download .xlsm'}</Button>
-          : <Button size="sm" variant="primary" disabled={!derived || !!derived.blocker || busy} onClick={download}>{busy ? 'Preparing file…' : 'Download'}</Button>}
+          ? <Button size="sm" variant="primary" heldReason={amazon.busy ? 'The file is being written.' : amazon.blocker} onClick={() => void amazon.run()}><SteadyWords now={amazon.busy ? 'Preparing file…' : 'Download .xlsm'} all={['Preparing file…', 'Download .xlsm']} /></Button>
+          : <Button size="sm" variant="primary" disabled={!derived || !!derived.blocker || busy} onClick={download}><SteadyWords now={busy ? 'Preparing file…' : 'Download'} all={['Preparing file…', 'Download']} /></Button>}
       </>}>
       <div className={styles.body}>
         {error && <Banner tone="danger" title="The file could not be made">{error}</Banner>}

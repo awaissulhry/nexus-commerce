@@ -245,9 +245,9 @@ describe('2026-12-14 (ISR v2, board R16): a slot before the header, a meta on th
   it('the meta keeps one line at the right end; the title shrinks beside it (no wrap of the head line at 390)', () => {
     const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8')
     const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
-    expect(rule('.nds-cardlist-cardmeta')).toMatch(/flex: 0 0 auto;[\s\S]*max-width: 60%;[\s\S]*margin-inline-start: auto;[\s\S]*white-space: nowrap;/)
+    expect(rule('.nds-cardlist-cardmeta')).toMatch(/flex: 0 1 auto;[\s\S]*max-width: 60%;[\s\S]*margin-inline-start: auto;[\s\S]*white-space: nowrap;/)
     expect(rule('.nds-cardlist-top')).not.toContain('flex-wrap')
-    expect(rule('.nds-cardlist-title')).toMatch(/min-width: 0;/)
+    expect(rule('.nds-cardlist-title')).toMatch(/min-width: 40%;/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 })

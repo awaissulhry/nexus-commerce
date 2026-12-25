@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerWords, countOrDash, readAnswerWords, readErrorForm, readFailedTitle, refreshFailedTitle, refreshFailedWords, thrownWords } from './readErrorWords'
+import { answerWords, countOrDash, readAnswerWords, readErrorForm, readFailedTitle, refreshFailedTitle, refreshFailedWords, thrownWords, isNoRight, noRightTitle } from './readErrorWords'
 
 describe('readErrorWords (R-V1)', () => {
   it('one title grammar', () => {
@@ -34,5 +34,11 @@ describe('readErrorWords (R-V1)', () => {
     expect(readErrorForm('x', false)).toBe('empty')
     expect(readErrorForm('x', true)).toBe('banner')
     expect(readErrorForm(null, true)).toBeNull()
+  })
+
+  it('🔴 a missing right is no broken read: it says so, and offers no "Try again" (15-12, 25 December 2026)', () => {
+    expect(['Access denied', 'HTTP 403', ' HTTP 403: Access denied'].map(isNoRight)).toEqual([true, true, true])
+    expect(['HTTP 500', 'Nexus answered 503.', 'HTTP 4030', 'The marketplace said: Access denied', '', null, undefined].map(isNoRight)).toEqual([false, false, false, false, false, false, false])
+    expect(noRightTitle('the ship queue')).toBe('You cannot see the ship queue')
   })
 })

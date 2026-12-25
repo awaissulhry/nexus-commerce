@@ -10,6 +10,7 @@ import { Pencil, Plus, Send, Trash2, Webhook } from 'lucide-react'
 import { Banner, EmptyState, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, Pill, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { send, useRead } from '../../channels/_lib/api'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { SettingsPage } from '../_shell/SettingsShell'
@@ -64,7 +65,7 @@ export default function WebhooksClient() {
                 <span>Secret <span className={p.mono}>{row.secretPrefix}…</span></span>
                 {mine && <span role="status" className={mine.bad ? p.bad : undefined}>{mine.words}</span>}
               </>}>
-              <Button size="sm" heldReason={testing ? 'One test at a time.' : null} onClick={() => void test(row)}><Send size={13} aria-hidden /> {testing === row.id ? 'Sending…' : 'Send a test'}</Button>
+              <Button size="sm" heldReason={testing ? 'One test at a time.' : null} onClick={() => void test(row)}><Send size={13} aria-hidden /> <SteadyWords now={testing === row.id ? 'Sending…' : 'Send a test'} all={['Sending…', 'Send a test']} /></Button>
               <Button size="sm" onClick={() => setEdit({ row })}><Pencil size={13} aria-hidden /> Change…</Button>
               <Toggle size="sm" checked={row.isActive} onChange={() => void flip(row)} aria-label={`Send to ${row.label}`} />
               <Button size="sm" variant="quiet" className="icon" aria-label={`Delete ${row.label}`} title="Delete" onClick={() => remove(row)}><Trash2 size={13} aria-hidden /></Button>

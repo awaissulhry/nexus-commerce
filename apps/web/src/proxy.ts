@@ -13,7 +13,7 @@ export function proxy(request: NextRequest) {
   // as they stand it opens a page, or one that says that the link does not work.
   try { decodeURIComponent(request.nextUrl.pathname) } catch {
     const plain = new URL(visibleUrl)
-    plain.pathname = request.nextUrl.pathname.replaceAll('%', '%25')
+    plain.pathname = request.nextUrl.pathname.replace(/%/g, '%25')
     return NextResponse.redirect(plain, 307)
   }
   const moved = outboundLegacyRedirect(request, visibleUrl)

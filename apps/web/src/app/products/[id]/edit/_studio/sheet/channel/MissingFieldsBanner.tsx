@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Banner } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -61,7 +62,7 @@ export function useMissingFieldsBanner({ channel, market, missing, ready, canLoa
   return <Banner tone={failed ? 'warning' : 'info'} title={notLoadedTitle(channel, market)}
     action={<>
       {failed && failure?.signIn && <Button asChild size="sm" variant="link"><Link href={CHANNELS_SETTINGS.href}>{CHANNELS_SETTINGS.label}</Link></Button>}
-      {canLoad && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void load()}>{busy ? 'Loading…' : loadButtonLabel(channel)}</Button>}
+      {canLoad && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void load()}><SteadyWords now={busy ? 'Loading…' : loadButtonLabel(channel)} all={['Loading…', loadButtonLabel(channel)]} /></Button>}
     </>}>
     {unloadable ? `${state} ${unloadable}` : state}
   </Banner>

@@ -146,8 +146,8 @@ describe('words', () => {
     expect(tiersOf(['5', '']).problem).toBe('Type a percent for 3 pieces')
   })
   it('🔴 one minus, never two', () => {
-    expect([pct(-4), minus(pct(-4)), minus('20 %'), minus(money(-300, 'EUR'))]).toEqual(['−4 %', '−4 %', '−20 %', '−€3.00'])
-    expect([lessWords(18), lessWords(0.4), lessWords(0), lessWords(-4)]).toEqual(['−18 %', 'less than 1 %', 'less than 1 %', 'less than 1 %'])
+    expect([pct(-4), minus(pct(-4)), minus('20 %'), minus(money(-300, 'EUR'))]).toEqual(['−4\u00a0%', '−4\u00a0%', '−20 %', '−€3.00'])
+    expect([lessWords(18), lessWords(0.4), lessWords(0), lessWords(-4)]).toEqual(['−18\u00a0%', 'less than 1 %', 'less than 1 %', 'less than 1 %'])
   })
   it('🔴 a comma and a point are the same thing: no price ten or a hundred times too high', () => {
     expect(['159,90', '159.90', '1.159,90', '1,159.90', '159', '€ 159,9', '0', '', 'abc'].map(typedCents)).toEqual([15990, 15990, 115990, 115990, 15900, 15990, null, null, null])

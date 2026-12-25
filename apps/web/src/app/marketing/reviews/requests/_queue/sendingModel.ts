@@ -60,18 +60,20 @@ export function sendingBannerView(s: SendingState, timeZone?: string): SendingBa
       state: 'paused',
       tone: 'warning',
       title: 'Sending is paused — nothing goes out until you resume',
-      detail: `${who}${why}. Requests keep their place; ${waits}. Amazon’s day-30 limit still counts while paused.`,
+      detail: `${who}${why}. Requests keep their place; ${waits}. Day 30 for Amazon and day 60 for our own emails still count while paused.`,
       runHeld: s.runHeld ?? 'Sending is paused. Resume first, then run.',
     }
   }
   const off = s.switchedOff
+  const missed = s.missedWhileOff ?? 0
+  const missedWords = missed > 0 ? ` ${plural(missed, 'buyer was', 'buyers were')} not asked in the last 30 days because sending was off; ${missed === 1 ? 'this request does' : 'these requests do'} not go out later.` : ''
   if (off && (off.amazon || off.email)) {
     const both = off.amazon && off.email
     return {
       state: 'on',
       tone: 'warning',
       title: both ? 'Sending is switched off on this server — nobody is asked' : off.amazon ? 'Amazon’s request is switched off on this server — only our own emails go out' : 'Our emails are switched off on this server — only Amazon’s requests go out',
-      detail: `${due > 0 ? `${plural(due, 'request is', 'requests are')} due now. ` : ''}A due request that cannot go out is marked “not asked” by the hourly sender. Pause sending to keep them.`,
+      detail: `${due > 0 ? `${plural(due, 'request is', 'requests are')} due now. ` : ''}A due request that cannot go out is marked “not asked” by the hourly sender. Pause sending to keep them.${missedWords}`,
       runHeld: s.runHeld,
     }
   }
@@ -84,7 +86,7 @@ export function sendingBannerView(s: SendingState, timeZone?: string): SendingBa
     state: 'on',
     tone: healthy ? 'info' : 'warning',
     title,
-    detail: `${s.hourly}. ${last}`,
+    detail: `${s.hourly}. ${last}${missedWords}`,
     runHeld: s.runHeld,
   }
 }

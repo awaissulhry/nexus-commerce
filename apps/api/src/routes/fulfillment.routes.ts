@@ -793,13 +793,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post<{
     Params: { id: string; itemId: string }
-    Body: { userId?: string }
+    Body: { userId?: string; counted?: number }
   }>('/fulfillment/cycle-counts/:id/items/:itemId/reconcile', async (request, reply) => {
     try {
       const { itemId } = request.params
       const updated = await reconcileItem({
         itemId,
         reconciledByUserId: sessionActor(request) ?? request.body?.userId,
+        // The counted number the person saw (an older page sends none).
+        ...(typeof request.body?.counted === 'number' ? { seenCounted: request.body.counted } : {}),
       })
       return reply.send({ success: true, item: updated })
     } catch (err) {

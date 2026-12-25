@@ -111,7 +111,7 @@ function EtsyReplyCell({ data, context }: EtsyCell) {
           ? <Button asChild size="sm"><Link href={cell.write.href}><MessageSquareReply size={13} aria-hidden /> {cell.note === 'Responded' ? 'See the reply' : 'Write a reply'}</Link></Button>
           : <Button size="sm" heldReason={cell.write.held}><MessageSquareReply size={13} aria-hidden /> Write a reply</Button>}
         <Button asChild size="sm" variant="ghost">
-          <a href={ETSY_REVIEWS_HREF} target="_blank" rel="noopener noreferrer" aria-label="Open on Etsy (opens a new tab)">Open on Etsy <ExternalLink size={11} aria-hidden /></a>
+          <a href={ETSY_REVIEWS_HREF} target="_blank" rel="noopener noreferrer" aria-label="Open on Etsy (opens a new tab)" title="Open on Etsy (opens a new tab)"><ExternalLink size={13} aria-hidden /></a>
         </Button>
       </span>
       <span className={s.sub}>{cell.sub}</span>
@@ -120,12 +120,13 @@ function EtsyReplyCell({ data, context }: EtsyCell) {
 }
 
 const ETSY_COLUMNS: ColDef<EtsyRow>[] = [
-  { colId: 'photo', headerName: 'Photo', width: 86, cellRenderer: EtsyPhotoCell },
-  { colId: 'stars', headerName: 'Stars', width: 110, cellRenderer: StarsCell },
-  { colId: 'review', headerName: 'Review', minWidth: 240, flex: 1, cellRenderer: EtsyReviewCell },
-  { colId: 'item', headerName: 'Item · order', width: 190, cellRenderer: ItemCell },
-  { colId: 'window', headerName: 'Reply window', width: 140, cellRenderer: EtsyWindowCell },
-  { colId: 'reply', headerName: 'Reply', width: 310, minWidth: 300, cellRenderer: EtsyReplyCell },
+  // Together 900 px: at 1280 beside the side menu every column stands whole in the card.
+  { colId: 'photo', headerName: 'Photo', width: 76, cellRenderer: EtsyPhotoCell },
+  { colId: 'stars', headerName: 'Stars', width: 100, cellRenderer: StarsCell },
+  { colId: 'review', headerName: 'Review', minWidth: 200, flex: 1, cellRenderer: EtsyReviewCell },
+  { colId: 'item', headerName: 'Item · order', width: 164, cellRenderer: ItemCell },
+  { colId: 'window', headerName: 'Reply window', width: 132, cellRenderer: EtsyWindowCell },
+  { colId: 'reply', headerName: 'Reply', width: 184, minWidth: 176, cellRenderer: EtsyReplyCell },
 ]
 
 const etsyPhotos = (row: EtsyRow) => (row.photoUrl ? [{ url: row.photoUrl }] : [])
@@ -230,12 +231,12 @@ function ShopifyReplyCell({ data, context }: ShopifyCell) {
 }
 
 const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [
-  { colId: 'media', headerName: 'Media', width: 130, cellRenderer: ShopifyMediaCell },
-  { colId: 'stars', headerName: 'Stars', width: 110, cellRenderer: StarsCell },
-  { colId: 'review', headerName: 'Review', minWidth: 240, flex: 1, cellRenderer: ShopifyReviewCell },
-  { colId: 'item', headerName: 'Product · order', width: 190, cellRenderer: ItemCell },
-  { colId: 'status', headerName: 'Status', width: 120, cellRenderer: ShopifyStatusCell },
-  { colId: 'reply', headerName: 'Reply', width: 170, cellRenderer: ShopifyReplyCell },
+  { colId: 'media', headerName: 'Media', width: 110, cellRenderer: ShopifyMediaCell },
+  { colId: 'stars', headerName: 'Stars', width: 100, cellRenderer: StarsCell },
+  { colId: 'review', headerName: 'Review', minWidth: 200, flex: 1, cellRenderer: ShopifyReviewCell },
+  { colId: 'item', headerName: 'Product · order', width: 164, cellRenderer: ItemCell },
+  { colId: 'status', headerName: 'Status', width: 112, cellRenderer: ShopifyStatusCell },
+  { colId: 'reply', headerName: 'Reply', width: 180, cellRenderer: ShopifyReplyCell },
 ]
 
 const shopifyPhotos = (row: ShopifyRow) => row.photoItems.map((p) => ({ url: p.url }))

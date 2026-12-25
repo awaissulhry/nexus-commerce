@@ -252,7 +252,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     const missed = answer.failed.length ? ` ${answer.failed.length} could not be read.` : '', brought = `${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library.` : 'Your library had all of them.'}${missed}`
     if (!use) { actions.say(brought); return }
     // A row without the missing photo would take it off the channel with the next publish: the row stays as it is.
-    if (answer.failed.length) { toast(`${answer.failed.length} photo${answer.failed.length === 1 ? '' : 's'} on sale could not be read, so no row was changed. ${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library. ` : ''}Press "Bring in live photos" again in a minute.`, 'error'); return }
+    if (answer.failed.length) { toast(`${answer.failed.length} photo${answer.failed.length === 1 ? '' : 's'} on sale could not be read, so no row was changed. ${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library. ` : ''}Press "Bring in live photos" again in a minute.`, 'danger'); return }
     const now = placeLayouts(fresh, languagesOf).get(line.id)
     if (now && place) await run(view, liveOps(now, place, url => answer.photos[url] ?? null, viewAxis(fresh, viewStack(fresh, view)).axis), `Bring in the photos of ${line.title}`, `${line.title} has the photos that are on sale. ${brought}`)
   }

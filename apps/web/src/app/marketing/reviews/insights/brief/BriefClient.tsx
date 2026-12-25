@@ -16,6 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, FileText, Sparkles } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, Card, EmptyState, KeyValue, ProgressBar, SummaryTable, ToastProvider, useToast } from '@/design-system/components'
 import { Button, Pill } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -163,7 +164,7 @@ function Brief() {
                   <span className={shared.actions}>
                     {brief && <Button size="sm" onClick={() => void copy()}><Copy size={13} aria-hidden /> Copy as text</Button>}
                     <Button size="sm" variant="primary" heldReason={held} onClick={() => void generate()} aria-describedby="insights-brief-cost">
-                      <Sparkles size={13} aria-hidden /> {writing ? 'Writing…' : generateLabel(brief)}
+                      <Sparkles size={13} aria-hidden /> <SteadyWords now={writing ? 'Writing…' : generateLabel(brief)} all={[generateLabel(brief), 'Writing…']} />
                     </Button>
                   </span>
                   <span id="insights-brief-cost" className={shared.sub}>{costWords(scopes)}</span>

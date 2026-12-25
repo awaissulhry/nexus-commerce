@@ -76,11 +76,11 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 })
 
 const COLUMNS: ColDef<BuyerFeedbackRow>[] = [
-  { colId: 'sale', headerName: 'Sale', minWidth: 200, flex: 1, cellRenderer: SaleCell },
-  { colId: 'buyer', headerName: 'Buyer', width: 180, cellRenderer: BuyerCell },
-  { colId: 'when', headerName: 'Sold', width: 190, cellRenderer: WhenCell },
-  { colId: 'status', headerName: 'Status', width: 200, cellRenderer: StatusCell },
-  { colId: 'action', headerName: '', width: 150, cellRenderer: ActionCell },
+  { colId: 'sale', headerName: 'Sale', minWidth: 180, flex: 1, cellRenderer: SaleCell },
+  { colId: 'buyer', headerName: 'Buyer', width: 150, cellRenderer: BuyerCell },
+  { colId: 'when', headerName: 'Sold', width: 160, cellRenderer: WhenCell },
+  { colId: 'status', headerName: 'Status', width: 184, cellRenderer: StatusCell },
+  { colId: 'action', headerName: '', width: 146, cellRenderer: ActionCell },
 ]
 const rowId = (p: { data: BuyerFeedbackRow }) => p.data.id
 

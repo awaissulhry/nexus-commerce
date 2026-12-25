@@ -86,7 +86,7 @@ describe('PR.1 contentAddress belongs only to localizable changes', () => {
   })
 
   it('🔴 POST restore puts a text back when the page says which one it is: the shared text (25 December 2026)', async () => {
-    const result = await app.inject({ method: 'POST', url: '/api/products/pr1-product/restore', payload: { at: '2026-09-12T00:00:00Z', fields: { name: 'Restored', manufacturer: 'Restored' }, expectedVersion: 26, contentAddress: { tier: 'source' } } })
+    const result = await app.inject({ method: 'POST', url: '/api/products/pr1-product/restore', payload: { at: '2026-09-12T00:00:00Z', fields: { name: 'Restored', manufacturer: 'Restored' }, expectedVersion: 26, contentAddress: { tier: 'source' }, market: 'IT', locale: 'it' } })
     expect(result.statusCode, result.body).toBe(200)
     expect(state.product).toMatchObject({ name: 'Restored', manufacturer: 'Restored' })
   })
@@ -95,7 +95,7 @@ describe('PR.1 contentAddress belongs only to localizable changes', () => {
     vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
     try {
       for (const field of ['basePrice', 'costPrice']) {
-        const result = await app.inject({ method: 'POST', url: '/api/products/pr1-product/restore', payload: { at: '2026-09-12T00:00:00Z', fields: { [field]: 1 }, expectedVersion: 26 } })
+        const result = await app.inject({ method: 'POST', url: '/api/products/pr1-product/restore', payload: { at: '2026-09-12T00:00:00Z', fields: { [field]: 1 }, expectedVersion: 26, market: 'IT', locale: 'it' } })
         expect([field, result.statusCode], result.body).toEqual([field, 403])
       }
     } finally { vi.unstubAllEnvs() }

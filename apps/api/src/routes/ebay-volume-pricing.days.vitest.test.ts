@@ -19,10 +19,14 @@ import prisma from '../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import routes from './ebay-volume-pricing.routes.js'
 
-const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+const scoped = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 let app: FastifyInstance
 beforeAll(async () => {
-  app = Fastify(); await app.register(routes, { prefix: '/api' }); await app.ready()
+  app = Fastify()
+  // The business of a request, as the real server sets it: a request does not take it from the test around it.
+  app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+  await app.register(routes, { prefix: '/api' }); await app.ready()
   await scoped(async () => {
     const account = await prisma.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'a', isActive: true, isPrimary: true } })
     await prisma.product.create({ data: { id: 'vp', sku: 'VP', name: 'vp', basePrice: 100 } as never })

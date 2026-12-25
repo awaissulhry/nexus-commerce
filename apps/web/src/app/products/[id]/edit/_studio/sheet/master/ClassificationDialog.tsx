@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useState } from 'react'
 import { Button, Select } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
@@ -51,7 +52,7 @@ export function ClassificationDialog({ productId, open, onClose, onChanged }: { 
   return <>
     <Modal open={open} onClose={() => { if (!saving) onClose() }} title="Product classification" size="md" footer={<>
       <Button variant="secondary" disabled={saving} onClick={() => onClose()}>Cancel</Button>
-      <Button variant="primary" disabled={!data || saving || categoryIds.length > 0 && !primaryId} onClick={() => void save()}>{saving ? 'Saving…' : 'Save classification'}</Button>
+      <Button variant="primary" disabled={!data || saving || categoryIds.length > 0 && !primaryId} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save classification'} all={['Saving…', 'Save classification']} /></Button>
     </>}>
       {error && <p role="alert">{error} <Button variant="ghost" size="sm" disabled={saving} onClick={() => setRevision(v => v + 1)}>Reload</Button></p>}
       {!data && !error && <p role="status">Loading classification…</p>}

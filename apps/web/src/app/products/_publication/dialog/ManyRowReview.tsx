@@ -99,11 +99,11 @@ function ReviewedRow({ child, sending, saver, ticks }: ManyRowReviewProps) {
       locked={!editable || ticks?.state === 'saving'} onSelectionChange={choose} onLocationChange={() => {}} onConfirmChange={() => {}} />
     <p className={styles.muted} role="status" aria-live="polite">
       {ticks?.state === 'saving' ? 'Saving the ticks…'
+        : ticks?.state === 'failed' ? 'Not saved yet. See the foot of this window.'
         : ticks?.state === 'saved' ? 'Ticks saved. The counts above are updated.'
         : !editable && stored.status === 'PREVIEW' && !sending ? 'This review expired. Check again to change its ticks.'
         : ''}
     </p>
-    {ticks?.state === 'failed' && <Banner tone="danger" title="The ticks were not saved" action={<Button size="sm" onClick={() => saver.write(id)}>Try again</Button>}>{ticks.error}</Banner>}
     {studioLink && <div className={styles.actions}>{studioLink}</div>}
   </div>
 }

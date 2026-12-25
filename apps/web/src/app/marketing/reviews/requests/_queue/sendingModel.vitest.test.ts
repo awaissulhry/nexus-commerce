@@ -34,6 +34,9 @@ describe('sending banner', () => {
     expect(sendingBannerView({ ...ON, switchedOff: { amazon: true, email: false } }, TZ).title).toBe('Amazon’s request is switched off on this server — only our own emails go out')
     expect(sendingBannerView({ ...ON, switchedOff: { amazon: false, email: true } }, TZ).title).toBe('Our emails are switched off on this server — only Amazon’s requests go out')
     expect(sendingBannerView({ ...ON, switchedOff: { amazon: false, email: false } }, TZ).title).toBe('Sending is on — next run 14:00')
+    // How many were not asked, also after sending is open again.
+    expect(sendingBannerView({ ...ON, switchedOff: { amazon: true, email: true }, missedWhileOff: 7 }, TZ).detail).toContain('Pause sending to keep them. 7 buyers were not asked in the last 30 days because sending was off; these requests do not go out later.')
+    expect(sendingBannerView({ ...ON, switchedOff: { amazon: false, email: false }, missedWhileOff: 1 }, TZ).detail).toContain(' 1 buyer was not asked in the last 30 days because sending was off; this request does not go out later.')
     // Paused stands above it.
     expect(sendingBannerView({ ...ON, switchedOff: { amazon: true, email: true }, paused: { by: 'A person', at: null, reason: null } }, TZ).state).toBe('paused')
   })
@@ -42,7 +45,7 @@ describe('sending banner', () => {
     const v = sendingBannerView({ ...ON, paused: { by: 'A person', at: '2026-10-25T16:40:00Z', reason: 'Checking the new rule' }, runHeld: 'Sending is paused. Resume first, then run.' }, TZ)
     expect(v.state).toBe('paused')
     expect(v.title).toBe('Sending is paused — nothing goes out until you resume')
-    expect(v.detail).toBe('Paused by A person on 25 Oct at 17:40 · reason: “Checking the new rule”. Requests keep their place; 18 requests are due and wait. Amazon’s day-30 limit still counts while paused.')
+    expect(v.detail).toBe('Paused by A person on 25 Oct at 17:40 · reason: “Checking the new rule”. Requests keep their place; 18 requests are due and wait. Day 30 for Amazon and day 60 for our own emails still count while paused.')
     expect(v.runHeld).toBe('Sending is paused. Resume first, then run.')
   })
 })

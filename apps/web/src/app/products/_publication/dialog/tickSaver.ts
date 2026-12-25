@@ -55,7 +55,7 @@ export function createTickSaver<S extends { selectedIds: string[] }>(options: {
   const listeners = new Set<() => void>()
   let shown: TickView<S> = new Map()
   const tell = () => {
-    shown = new Map([...lines].map(([id, l]) => [id, { state: l.state, ids: l.ids, error: l.error, answer: l.answer }]))
+    shown = new Map([...lines].map(([id, l]): [string, TickEntry<S>] => [id, { state: l.state, ids: l.ids, error: l.error, answer: l.answer }]))
     for (const hear of listeners) hear()
   }
 
@@ -99,8 +99,8 @@ export function createTickSaver<S extends { selectedIds: string[] }>(options: {
 
   return {
     change(id, path, ids, known) {
-      const line = lines.get(id) ?? { path, ids, state: 'waits', error: null, answer: null, known: tickKey(known), timer: null, running: false }
-      Object.assign(line, { path, ids, state: 'waits', error: null, answer: null })
+      const line: Line<S> = lines.get(id) ?? { path, ids, state: 'waits', error: null, answer: null, known: tickKey(known), timer: null, running: false }
+      line.path = path; line.ids = ids; line.state = 'waits'; line.error = null; line.answer = null
       if (line.timer) clearTimeout(line.timer)
       line.timer = setTimeout(() => write(id), pause)
       lines.set(id, line)

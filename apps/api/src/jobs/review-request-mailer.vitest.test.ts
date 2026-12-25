@@ -219,6 +219,36 @@ describe('runReviewMailerOnce', () => {
     }
   })
 
+  it('sending opens after a long time: what is too old is not asked, so nothing old goes out in a wave', async () => {
+    const check = { sentimentCheck: { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } }
+    db.reviewRequest.findMany.mockResolvedValue([
+      due('old', 'SHOPIFY', null, 61), due('old-check', 'SHOPIFY', null, 61, check), due('right', 'SHOPIFY', null, 59),
+      due('late-rule', 'SHOPIFY', null, 61, { rule: { fallbackOnNoResponse: true, sendDelayDays: 55 } }), due('a-old', 'AMAZON', 'IT', 40, check),
+    ])
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    await runReviewMailerOnce({ onlyIds: ['old', 'old-check', 'right', 'late-rule', 'a-old'] })
+    expect(spies.sendReviewRequestEmail.mock.calls.map(([m]) => m.channelOrderId)).toEqual(['ORDER-right', 'ORDER-late-rule'])
+    expect(spies.sendSentimentCheckEmail).not.toHaveBeenCalled()
+    expect(spies.sendAmazonSolicitation).not.toHaveBeenCalled()
+    const end = (id: string) => db.reviewRequest.update.mock.calls.filter(([arg]) => arg.where.id === id).at(-1)![0].data
+    for (const id of ['old', 'old-check']) expect(end(id)).toMatchObject({ status: 'SUPPRESSED', providerResponseCode: 'TOO_LATE' })
+    expect(end('a-old')).toMatchObject({ status: 'SKIPPED' })
+  })
+
+  it('one old request a person opened and sent goes out: they looked at it', async () => {
+    db.reviewRequest.findMany.mockResolvedValue([due('old', 'SHOPIFY', null, 90)])
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    expect(await runReviewMailerOnce({ onlyIds: ['old'], afterALook: true })).toMatchObject({ sent: 1 })
+  })
+
+  it('email sending switched off: "How was it?" does not wait and pile up; Amazon\'s request waits', async () => {
+    const check = (id: string) => ({ sentimentCheck: { id, token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } })
+    db.reviewRequest.findMany.mockResolvedValue([due('s1', 'SHOPIFY', null, 12, check('c1')), due('a1', 'AMAZON', 'IT', 12, check('c2'))])
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: true })
+    expect(await runReviewMailerOnce({ onlyIds: ['s1', 'a1'] })).toMatchObject({ sent: 0, skipped: 2, sentimentEmails: 0 })
+    expect(db.reviewRequest.update.mock.calls.map(([arg]) => [arg.where.id, arg.data.providerResponseCode])).toEqual([['s1', 'EMAIL_OFF']])
+  })
+
   it('answered "How was it?", happy or not: our own review mail ends the same way; Amazon asks every buyer the same', async () => {
     const answered = (response: string) => ({ sentimentCheck: { id: `c-${response}`, token: 'TOKEN', response, sentimentEmailSentAt: new Date(Date.now() - DAY) } })
     db.reviewRequest.findMany.mockResolvedValue([

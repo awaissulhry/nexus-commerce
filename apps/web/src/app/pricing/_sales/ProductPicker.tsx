@@ -98,7 +98,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
           {!data ? (error ? <EmptyState title="The products could not be read" description={error} /> : [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={44} />))
             : rows.length === 0 ? <EmptyState title="Nothing fits" description="Try another word." />
               : rows.slice(0, FIRST).map((r) => (
-                <PressableRow key={r.key} active={picked.has(r.key)} onClick={() => press(r.key)} leading={<Thumbnail src={r.photo} alt="" />} label={`${shortTitle(r.name)}${r.colour ? `, ${r.colour}` : ''}`}>
+                <PressableRow key={r.key} stacked={touch} active={picked.has(r.key)} onClick={() => press(r.key)} leading={<Thumbnail src={r.photo} alt="" />} label={`${shortTitle(r.name)}${r.colour ? `, ${r.colour}` : ''}`}>
                   <span className={s.pickerSub}>{about(r)} · {r.sold} sold in 30 d{picked.has(r.key) && <Check size={16} aria-hidden />}</span>
                 </PressableRow>
               ))}

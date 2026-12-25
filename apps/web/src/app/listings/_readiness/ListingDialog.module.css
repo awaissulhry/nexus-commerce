@@ -1,11 +1,11 @@
 /* The Listing window's layout and domain content. Every control is a DS part; tokens only. */
 
 /* The row's destinations, under the title (the DetailModal's `meta` row): a store's markets under its short name. */
-.switcher { flex: 1 1 100%; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: var(--nds-space-6) var(--nds-space-10); padding-block: var(--nds-space-2); }
+.switcher { flex: 1 1 100%; display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); align-items: start; gap: var(--nds-space-6) var(--nds-space-10); padding-block: var(--nds-space-2); }
 /* Each store's line, as in the grid: its short name, then its markets. Shared and the market-less stores share the first line. */
 .switchLine, .switchMarkets { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); min-width: 0; }
 .switchLine { grid-column: 1 / -1; }
-.switchStore { padding-block: var(--nds-space-4); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); white-space: nowrap; }
+.switchStore { padding-block: var(--nds-space-4); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The subtitle: readiness, the channel's state, listings by state, when each was last known. */
 .summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); }

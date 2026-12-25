@@ -9,8 +9,10 @@ import { useState } from 'react'
 import { channelName, type OrderView } from '@nexus/shared/messages'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, RadioCard } from '@/design-system/primitives'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { cancelReasons } from '../../fulfillment/outbound/_order/orderModalModel'
 import { useCancelInfo } from '../../fulfillment/outbound/_order/useCancelInfo'
+import { Foot } from '../../orders/_window/Foot'
 import { send } from '../_lib/api'
 import { cancelCost, paidLabelWords, type PaidLabel } from '../_lib/orderPanelModel'
 import s from './cancelWindow.module.css'
@@ -26,8 +28,8 @@ export function CancelWindow({ order, buyerAsked, onClose, onDone }: { order: Pi
   const reasons = cancelReasons(order.channel)
   const told = useCancelInfo(order.id, channel)
   const cancel = async () => {
+    // What went wrong stays in sight until there is a new answer: "nobody knows" must not go away with the next press.
     setBusy(true)
-    setProblem(null)
     const answer = await send('POST', `/orders/${encodeURIComponent(order.id)}/cancel`, { reason: reasons.find((reason) => reason.id === why)?.words })
     setBusy(false)
     if (answer.error) setProblem(answer.status === 0 ? 'Nexus did not get an answer. Close this window and look at the order before you press again.' : answer.error)
@@ -36,16 +38,16 @@ export function CancelWindow({ order, buyerAsked, onClose, onDone }: { order: Pi
   }
   return (
     <Modal
-      open onClose={() => { if (!busy) onClose() }} size="md" title={`Cancel order ${order.number}?`} subtitle="The stock goes back when the order is cancelled. This cannot be undone."
-      footer={<>
+      open onClose={() => { if (!busy) onClose() }} size="md" sheet title={`Cancel order ${order.number}?`} subtitle="The stock goes back when the order is cancelled. This cannot be undone."
+      footer={<Foot problem={problem && <><b>The order is not cancelled.</b> {problem}</>}>
         <Button data-autofocus heldReason={busy ? 'Working…' : null} onClick={onClose}>Keep the order</Button>
-        <Button variant="danger" heldReason={busy ? 'Working…' : why ? null : 'Pick a reason first'} onClick={() => void cancel()}>{busy ? 'Cancelling…' : 'Cancel the order'}</Button>
-      </>}
+        <Button variant="danger" heldReason={busy ? 'Working…' : why ? null : 'Pick a reason first'} onClick={() => void cancel()}><SteadyWords now={busy ? 'Cancelling…' : 'Cancel the order'} all={['Cancel the order', 'Cancelling…']} /></Button>
+      </Foot>}
     >
       <div className={s.body}>
-        <Banner tone={!told || told.told ? 'info' : 'warning'} title={told?.title ?? `Reading whether ${channel} is told…`}>{told?.words ?? ''}</Banner>
+        {/* Room for the answer from the first moment, so the reasons do not move while somebody reaches for one. */}
+        <Banner className={s.told} tone={!told || told.told ? 'info' : 'warning'} title={told?.title ?? `Reading whether ${channel} is told…`}>{told?.words ?? ''}</Banner>
         <Banner tone={cost.tone} title={cost.title}>{cost.words}</Banner>
-        {problem && <Banner tone="danger" title="The order is not cancelled.">{problem}</Banner>}
         <div role="radiogroup" aria-label="Why do you cancel it?" className={s.reasons}>
           {reasons.map((reason) => <RadioCard key={reason.id} name="cancel-why" checked={why === reason.id} selected={why === reason.id} onChange={() => setWhy(reason.id)} title={reason.title} description={reason.note ?? undefined} />)}
         </div>

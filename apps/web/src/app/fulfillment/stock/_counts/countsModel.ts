@@ -522,18 +522,33 @@ export function booksNote(r: LineRow, at: string): string | null {
 }
 
 export interface ApplyLine { id: string; sku: string; now: number; counted: number; movedSince: number; after: number; books: number }
-export interface ApplyPreview { lines: ApplyLine[]; net: number; differ: number; match: number; notReady: number }
+/** `notReady`: ticked, but not counted. `unsaved`: left out because the number typed last is not saved (`unsavedWords`). */
+export interface ApplyPreview { lines: ApplyLine[]; net: number; differ: number; match: number; notReady: number; unsaved: number }
+
+/** "1 line is left out: its new number is not saved." Empty when none is. */
+export const leftOutWords = (n: number): string => (n === 0 ? '' : n === 1 ? '1 line is left out: its new number is not saved.' : `${n} lines are left out: their new numbers are not saved.`)
 
 /** What Apply of these rows books, from live stock (the server books the same against its own locked read). */
-export function applyPreview(rows: readonly LineRow[]): ApplyPreview {
+/**
+ * Why a line may not be applied yet: the number typed last is not on the server (it failed, waits for the signal, or is on its
+ * way), so Apply would book the one before it. Null when the line shows what the server holds.
+ */
+export function unsavedWords(r: { draft: string | null; saving: boolean; failed: string | null }): string | null {
+  if (r.failed) return 'Its new number is not saved. Save it again or type it again first.'
+  return r.saving || r.draft != null ? 'Its new number is not saved yet.' : null
+}
+
+export function applyPreview(rows: ReadonlyArray<LineRow & { unsaved?: string | null }>): ApplyPreview {
   const lines: ApplyLine[] = []
   let notReady = 0
+  let unsaved = 0
   for (const r of rows) {
+    if (r.unsaved) { unsaved++; continue }
     if (!r.canApply || r.counted == null || r.now == null || r.books == null || r.after == null) { notReady++; continue }
     lines.push({ id: r.id, sku: r.sku, now: r.now, counted: r.counted, movedSince: r.movedSince, after: r.after, books: r.books })
   }
   const differ = lines.filter((l) => l.books !== 0).length
-  return { lines, net: lines.reduce((t, l) => t + l.books, 0), differ, match: lines.length - differ, notReady }
+  return { lines, net: lines.reduce((t, l) => t + l.books, 0), differ, match: lines.length - differ, notReady, unsaved }
 }
 
 /** The movement note the server writes (its words, for the confirm). */

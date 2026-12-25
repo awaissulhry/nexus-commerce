@@ -230,7 +230,6 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const [transferIntent, setTransferIntent] = useState<'import' | 'export'>('import');
     const [transferOpen, setTransferOpen] = useState(false);
     const surfaceKey = channelSurfaceKey(channel, marketplace);
-    const [exportNote, setExportNote] = useState<string | null>(null);
     /* P2 (I4-4) — a server row keeps its grid row object: reference names landing, or a read that returns the row
        unchanged, never make AG re-render it, and an edit settled in place (`savedCellPatch.ts`) survives them. */
     const rowObjects = useRef(new WeakMap<object, ChannelSheetRow>());
@@ -1084,12 +1083,12 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ],
                 narrowed: searchTerm.length > 0 || !!activeId,
             });
-            setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · reference table`);
+            toast(`Exported ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success');
         }
         catch (e: unknown) {
-            setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.');
+            toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger');
         }
-    }, [data, channel, marketplace, accountId, searchTerm, activeId, sheetColumns, aliasLabelOf]);
+    }, [data, channel, marketplace, accountId, searchTerm, activeId, sheetColumns, aliasLabelOf, toast]);
     const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'channel', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell });
     const getDataPath = useCallback((d: ChannelSheetRow) => dataPathFor(d), []);
     const getRowId = useCallback((p: {
@@ -1299,7 +1298,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         languagesView: (languageScope.locales?.length ?? 0) > 1,
         findReplace: titles ? { ...titles, rowLabel: (row: ChannelSheetRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
-        footerExtra: exportNote ? <span className="nds-cell-sub">{exportNote}</span> : null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: crossChannelCols.length > 0 && <span className="nds-cell-muted cs-cross-channel-note" style={{ flexShrink: 100, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`An edit here changes the Shared product, so every channel that follows it changes too: ${crossChannelCols.join(', ')}`}>
+        footerExtra: null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: crossChannelCols.length > 0 && <span className="nds-cell-muted cs-cross-channel-note" title={`An edit here changes the Shared product, so every channel that follows it changes too: ${crossChannelCols.join(', ')}`}>
               {crossChannelCols.length} {crossChannelCols.length === 1 ? 'column changes' : 'columns change'} every channel
             </span>,
         notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{startsDraftHere && <Banner tone={noAccount ? 'warning' : 'info'} title={noAccount ? noAccountTitle(channel) : notListedTitle(channel, marketplace)}>{noAccount ? connectAccountSentence(channel, marketplace) : draftStartSentence(channel, 'edit')}</Banner>}

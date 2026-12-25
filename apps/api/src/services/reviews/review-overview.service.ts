@@ -16,7 +16,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { automaticFeedbackWhere, needsReplyWhere, reviewKindOf, visibleReviewWhere } from './review-visibility.js'
 import { countsAsStars, ratingInMeasure, ratingOf } from './review-rating.js'
-import { amazonTopicShare } from './review-insights-math.js'
+import { amazonTopicShare, marketTail } from './review-insights-math.js'
 import { readRateFacts, readRateRequests, rateKey, rateOf, ratePercent } from './review-rate.service.js'
 import { openAlertIds } from './review-needs-you.service.js'
 import { statusWhere } from './review-queue.service.js'
@@ -199,7 +199,7 @@ const FALLBACK_WHAT: Record<string, string> = {
 }
 
 function quoteSource(row: ReviewRow): string {
-  const where = row.marketplace ? ` · ${row.marketplace.toUpperCase()}` : ''
+  const where = marketTail(row.marketplace)
   if (row.ingestSource === 'IMPORT_CSV') return `Imported review · ${channelMarketLabel(row.channel, null)}${where}`
   return `${channelWords(row.channel)} ${reviewKindOf(row.channel, row.kind) === 'seller' ? 'feedback' : 'review'}${where}`
 }

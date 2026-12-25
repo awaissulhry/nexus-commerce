@@ -148,7 +148,7 @@ export function goodsFact(f: StepFacts, now: Date, timeZone: string): ReturnFact
     case 'graded': {
       const place = placeOf(f.pieces.find((p) => p.place)?.place)
       const grade = f.pieces[0]?.grade ?? null
-      if (place?.id === 'SELLABLE') return is('to_stock', 'Checked, not in stock yet', gradeName(grade)?.toLowerCase() ?? null, 'warning')
+      if (place?.id === 'SELLABLE') return is('to_stock', 'Not in stock yet', `checked: ${gradeName(grade)?.toLowerCase() ?? 'no grade'}`, 'warning')
       if (!place) return is('checked', 'Checked', gradeName(grade)?.toLowerCase() ?? null, 'info')
       const bad = grade === 'DAMAGED' || grade === 'UNUSABLE'
       return is(place.id.toLowerCase(), bad ? 'Here, damaged' : place.done, join(note && note.length <= 40 ? note.replace(/\.$/, '') : gradeName(grade)?.toLowerCase(), photos ? many(photos, 'photo') : null), bad ? 'warning' : place.tone)

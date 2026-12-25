@@ -8,7 +8,7 @@
  *   Tiles    products with reviews · Below 4 stars (filter) · Rating dropped (filter) · top return reason
  *   Filters  family, top complaint, rating range, has an open alert (+ the search); each adds a removable chip
  *   Grid     families with their sizes and colours (`GET /api/reviews/insights/products`, one API page = one grid page):
- *            the chevron or → / ← opens a family, Expand all / Collapse all; a header click sorts on the server; density,
+ *            the chevron or → / ← opens a family, Open all / Close all; a header click sorts on the server; density,
  *            Customise, saved Views; the live status
  *   Pop-up   a product's name opens ProductReviewsModal over the page (`?product=<id>`; K / J walk the page's products)
  * Everything is in the address; the list re-reads every 60 s and when this or another tab changes a review or an alert.
@@ -302,11 +302,11 @@ function Products() {
         <GridCard
           toolbar={(
             <GridToolbar
-              count={data ? <><b>{data.total.families.toLocaleString('en-IE')}</b> {data.total.families === 1 ? 'family' : 'families'} · {data.total.products.toLocaleString('en-IE')} products</> : 'Reading…'}
+              count={data ? <><b>{data.total.families.toLocaleString('en-IE')}</b> {data.total.families === 1 ? 'family' : 'families'}</> : 'Reading…'}
               right={(
                 <>
                   <Button size="sm" onClick={toggleAll} aria-pressed={allOpen}>
-                    {allOpen ? <ChevronsDownUp size={13} aria-hidden /> : <ChevronsUpDown size={13} aria-hidden />} {allOpen ? 'Collapse all' : 'Expand all'}
+                    {allOpen ? <ChevronsDownUp size={13} aria-hidden /> : <ChevronsUpDown size={13} aria-hidden />} <SteadyWords now={allOpen ? 'Close all' : 'Open all'} all={['Open all', 'Close all']} />
                   </Button>
                   <GridDensityToggle value={density} onChange={setDensity} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>

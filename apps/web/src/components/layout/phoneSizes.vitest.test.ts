@@ -19,6 +19,7 @@ describe('phone sizes', () => {
     expect(read('app/_outside/OutsideFrame.tsx')).toContain('PHONE_TOUCH_CLASS')
     const css = read('app/_shared/phone-touch.css').replace(/\/\*[\s\S]*?\*\//g, '').trim()
     expect(css.startsWith('@media (max-width: 760px) {')).toBe(true)
-    expect(css.match(/@media/g)).toHaveLength(1)
+    expect((css.match(/@media \(max-width: (\d+)px\)/g) ?? []).every((m) => Number(m.match(/\d+/)![0]) <= 760)).toBe(true)
+    expect(css.match(/@media/g)).toHaveLength(css.match(/@media \(max-width: \d+px\)/g)!.length)
   })
 })

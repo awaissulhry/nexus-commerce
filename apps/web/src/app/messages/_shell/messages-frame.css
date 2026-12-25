@@ -19,7 +19,7 @@
 
 /* "Done. Undo" stands for ten seconds: over the end of the list, never over the write box and its buttons. */
 @media (min-width: 761px) {
-  body:has([data-messages-fill]) .nds-toasts { bottom: calc(36px + var(--nds-space-10)); left: calc(var(--rail-reserve, var(--nds-rail-collapsed)) + var(--nds-space-12)); width: 320px; align-items: flex-start; transform: none; }
+  body:has([data-messages-fill]) .nds-toasts { bottom: calc(36px + var(--nds-space-10)); left: calc(var(--rail-reserve, var(--nds-rail-collapsed)) + var(--nds-space-12)); width: 320px; margin-inline: 0; align-items: flex-start; transform: none; }
 }
 
 @media (max-width: 760px) {

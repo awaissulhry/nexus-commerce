@@ -220,6 +220,7 @@ export interface ShipRow {
   /** Trash: who moved it there (the API's soft-delete audit row); null when unknown. */
   deletedByName?: string | null
   lastTrackingAt?: string | null
+  lastTrackingCode?: string | null
   trackingPushedAt?: string | null
   trackingPushError?: string | null
   splitFromShipmentId?: string | null

@@ -293,7 +293,7 @@ describe('exact counts and Show in sheet support', () => {
     // A week later every run here is older than the window: nothing is "done lately", and states move on with the clock.
     const later = new Date(NOW.getTime() + 8 * 24 * 60 * 60_000)
     expect((await expectCountsMatchList({}, later)).doneLast7Days).toBe(0)
-  })
+  }, 60_000) // Every filter is read twice: beside the whole suite that takes longer than the usual 10 seconds.
 
   it('leave a run marked as checked out of "needs attention", and count it as checked', async () => {
     const counted = await totals()

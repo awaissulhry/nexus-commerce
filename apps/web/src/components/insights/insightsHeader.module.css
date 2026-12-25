@@ -1,5 +1,5 @@
 /* The head of the two older Insights pages: words left, choices and buttons right; under each other when there is no room. */
-.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--nds-space-10) var(--nds-space-16); margin-block-end: var(--nds-space-14); }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--nds-space-10) var(--nds-space-16); }
 .words { min-inline-size: 0; }
 .words h2 { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); }
 .words p { margin: var(--nds-space-2) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-base); }

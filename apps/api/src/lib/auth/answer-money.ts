@@ -39,6 +39,7 @@ export function moneyAt(address: string): Names | undefined {
   return names
 }
 
+const own = (list: object, name: string) => Object.prototype.hasOwnProperty.call(list, name)
 /** Where a value stands beside the name of its field. */
 const NAMED_BY = ['field', 'fieldName', 'column'] as const
 const VALUES = new Set(['value', 'oldValue', 'newValue', 'previousValue', 'previous', 'current', 'from', 'to', 'old', 'new', 'before', 'after'])
@@ -47,7 +48,7 @@ export function valueIsMoney(object: Record<string, unknown>, names: Names | und
   for (const key of NAMED_BY) {
     const named = object[key]
     if (typeof named !== 'string') continue
-    const right = Object.hasOwn(RESTRICTED_FIELDS, named) ? RESTRICTED_FIELDS[named] : names && Object.hasOwn(names, named) ? names[named] : null
+    const right = own(RESTRICTED_FIELDS, named) ? RESTRICTED_FIELDS[named] : names && own(names, named) ? names[named] : null
     if (right) return { right, holds: (one) => VALUES.has(one) }
   }
   // A problem of a delivery: what was wanted and what came are pieces, but here they are costs.

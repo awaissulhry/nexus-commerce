@@ -12,7 +12,7 @@
 import { useState } from 'react'
 import { Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
-import { type ApplyPreview, movementNote, signed, sinceCountWords, unitsWords } from './countsModel'
+import { movementNote, signed, sinceCountWords, unitsWords, leftOutWords, type ApplyPreview } from './countsModel'
 import s from './counts.module.css'
 
 export interface Warehouse { id: string; code: string; name?: string | null; skuCount?: number | null }
@@ -123,6 +123,7 @@ export function ApplyDialog({ preview, locationCode, atStartOf, onConfirm, onClo
         Net <b>{signed(preview.net)} {Math.abs(preview.net) === 1 ? 'unit' : 'units'}</b> at {locationCode} · reason Count (Inventory count)
         {first ? <> · note “{movementNote(first, atStartOf(first.id))}”</> : null}. The server books against the number on the shelf at that moment.
         {preview.notReady > 0 ? ` ${preview.notReady} ticked ${preview.notReady === 1 ? 'line is' : 'lines are'} not counted and stay as they are.` : ''}
+        {preview.unsaved > 0 ? ` ${leftOutWords(preview.unsaved)}` : ''}
       </p>
       {preview.net !== 0 && <p className={s.dialogHint}>{unitsWords(Math.abs(preview.net))} {preview.net < 0 ? 'leave' : 'join'} stock; the channels are told.</p>}
     </Modal>

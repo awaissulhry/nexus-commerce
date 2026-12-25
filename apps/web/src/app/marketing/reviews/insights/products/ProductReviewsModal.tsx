@@ -16,6 +16,7 @@
  */
 import { useCallback, useState } from 'react'
 import { ExternalLink, Sparkles } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { AsOf, Banner, Card, KeyValue, ProgressBar, RatingBars, StarRating, SummaryTable, useToast } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Pill, Tag } from '@/design-system/primitives'
@@ -98,7 +99,7 @@ export function ProductReviewsModal({ productId, ids, offset, total, scope, canM
         <Link href={studioHref(productId)}><ExternalLink size={13} aria-hidden /> Open in product studio</Link>
       </Button>
       <Button size="sm" variant="primary" heldReason={held} onClick={() => void suggest()}>
-        <Sparkles size={13} aria-hidden /> {asking ? 'Asking…' : 'Suggest a fix'}
+        <Sparkles size={13} aria-hidden /> <SteadyWords now={asking ? 'Asking…' : 'Suggest a fix'} all={['Suggest a fix', 'Asking…']} />
       </Button>
     </div>
   )

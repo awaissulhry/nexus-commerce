@@ -951,7 +951,6 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         onCollectVariation: setNewVariation,
     });
     const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'master', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell });
-    const [exportNote, setExportNote] = useState<string | null>(null);
     const onExport = useCallback((mode: SheetExportMode) => {
         const api = getGridApi();
         if (!api || api.isDestroyed() || !sheet)
@@ -962,12 +961,13 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
                 leading: [{ colId: '__sku', header: 'SKU', value: row => row.sku }],
                 narrowed: search.trim().length > 0,
             });
-            setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · reference table`);
+            // A message, as on the Matrix: in the foot of the sheet the file's name stayed for ever and pushed it out of the page.
+            toast(`Exported ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success');
         }
         catch (e) {
-            setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.');
+            toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger');
         }
-    }, [sheet, market, search, sheetColumns]);
+    }, [sheet, market, search, sheetColumns, toast]);
     const resolveRow = useCallback((rowId: string) => {
         const row = rowsRef.current.find((r) => r.id === rowId);
         return row ? ({ ...row, listings: {} } as unknown as DrawerSheetRow) : null;
@@ -1090,8 +1090,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         {rowPress.confirmElement}
         {familyVerbs.dialogs}
         {reloadConfirm.element}
-        {deleteConfirm.element}</>, footerExtra: <>{exportNote && <span className="nds-cell-muted">{exportNote}</span>}
-    {/* Under the sheet, not in the toolbar (2026-12-24): there it came with every save, pushed the buttons 96px aside and
+        {deleteConfirm.element}</>, footerExtra: <>{/* Under the sheet, not in the toolbar (2026-12-24): there it came with every save, pushed the buttons 96px aside and
         folded the row-height switch away for good. */}
     {readinessQuery.status === 'ready' && readinessPending(readinessQuery) && <span className="nds-cell-muted" role="status" title={PROGRESS_CHECKING_STATUS.detail}>{PROGRESS_CHECKING_STATUS.label}</span>}
     {sheet?.meta.source === 'legacy' && (<InfoTip tip="The studio sheet route is not deployed yet, so this is the catalogue read adapted to the same shape. Cell values and versions are real; the layer each value came from is INFERRED here rather than stated by the server.">

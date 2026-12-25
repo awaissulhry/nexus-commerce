@@ -811,7 +811,7 @@ const reconcileStockCount: AgentTool = {
     const failed: string[] = []
     for (const line of plan.lines) {
       try {
-        await reconcileItem({ itemId: line.itemId, reconciledByUserId: ctx.userId ?? undefined })
+        await reconcileItem({ itemId: line.itemId, reconciledByUserId: ctx.userId ?? undefined, seenCounted: line.counted })
         done.push({ ...line, stockAfter: (await levelOf(line.productId, plan.location.id)).quantity })
       } catch (error) {
         failed.push(`${line.sku}: ${error instanceof Error ? error.message : String(error)}`)

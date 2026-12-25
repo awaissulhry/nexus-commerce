@@ -6,6 +6,7 @@ import { Play } from 'lucide-react'
 import { EmptyState } from '@/design-system/components'
 import { Button, Pill, Skeleton, Toggle } from '@/design-system/primitives'
 import { ApprovalsWaiting } from '@/app/fleet/_shared/ApprovalsWaiting'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { PlainList, type PlainColumn } from '../../_shared/plain-list/PlainList'
 import { seg, send, useRead } from '../../channels/_lib/api'
 import { agoWords, plural } from '../../channels/_lib/words'
@@ -51,7 +52,7 @@ export function Agents() {
             {one.lastRun && state ? <><Pill size="sm" dot tone={state.tone}>{state.label}</Pill><span>{agoWords(new Date(one.lastRun.at), now)}{one.lastRun.summary ? `: ${one.lastRun.summary}` : ''}</span></> : <span>Never worked yet</span>}
             {one.pendingCount > 0 && <a className={c.link} href="#agent-approvals">{plural(one.pendingCount, 'proposal')} for you</a>}
           </>}>
-            <Button size="sm" heldReason={busy ? (busy === one.key ? 'It works now.' : 'One at a time.') : null} onClick={() => void run(one)}><Play size={13} aria-hidden /> {busy === one.key ? 'Works…' : 'Start now'}</Button>
+            <Button size="sm" heldReason={busy ? (busy === one.key ? 'It works now.' : 'One at a time.') : null} onClick={() => void run(one)}><Play size={13} aria-hidden /> <SteadyWords now={busy === one.key ? 'Works…' : 'Start now'} all={['Works…', 'Start now']} /></Button>
             <Toggle size="sm" checked={one.enabled} aria-label={`${one.name} works by its plan`} onChange={() => void flip(one)} />
           </Line>
         ) })}</Lines>}

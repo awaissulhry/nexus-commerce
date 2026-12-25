@@ -46,7 +46,7 @@ import { buyerLanguageOf } from '../services/outside/buyer-language.js'
 import { readNumberForBuyer } from '../services/orders/number-for-buyer.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
 import {
-  ANSWERED_CODE, ANSWERED_WORDS, CHAT_OPEN_CODE, chatIsOpen, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS, RULE_EXCLUSION_PREFIX, stopBeforeSend,
+  ANSWERED_CODE, ANSWERED_WORDS, CHAT_OPEN_CODE, chatIsOpen, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, ownMailTooLate, RETRY_BACKOFF_HOURS, RULE_EXCLUSION_PREFIX, stopBeforeSend, TOO_LATE_CODE, TOO_LATE_WORDS,
 } from '../services/reviews/review-queue-words.js'
 import { nextDaySendSlot, nextSendSlot, type SendHourContext, type SendWindowRow } from '../services/reviews/review-timing.service.js'
 
@@ -252,7 +252,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       // its response before firing Solicitations / writing emails.
       sentimentCheck: true,
       // RX.6 — the rule's no-response fallback preference. N3 — its own e-mail text per language (null = standard).
-      rule: { select: { fallbackOnNoResponse: true, sendHourLocal: true, emailText: true } },
+      rule: { select: { fallbackOnNoResponse: true, sendHourLocal: true, sendDelayDays: true, emailText: true } },
     },
     take: 200,
   })
@@ -299,6 +299,12 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
     const stop = stopBeforeSend(order)
     if (stop) {
       await drop({ suppressedReason: `${RULE_EXCLUSION_PREFIX}${stop}`, providerResponseCode: null })
+      continue
+    }
+    // Sending was off, paused or broken for long: what waited too long is not asked any more, so nothing old goes out in a
+    // wave. A person who opens ONE request and sends it decides themselves. Amazon has its own day 30, below.
+    if (!opts.afterALook && order.channel !== 'AMAZON' && ownMailTooLate(order.deliveredAt, req.rule?.sendDelayDays, new Date())) {
+      await drop({ suppressedReason: TOO_LATE_WORDS, providerResponseCode: TOO_LATE_CODE })
       continue
     }
     // Messages: while the buyer's chat about a problem, a return or the size is open, the request waits. When it is done
@@ -350,7 +356,8 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       }
 
       if (sentimentCheck.response === 'NONE') {
-        if (!sentimentCheck.sentimentEmailSentAt) {
+        // Past Amazon's last day no "How was it?" goes out either: the window check below ends the request.
+        if (!sentimentCheck.sentimentEmailSentAt && !(latest && latest < new Date())) {
           // First processing — send the "How was it?" email.
           if (!order.customerEmail) {
             // Can't divert without an email. Fall back to direct Solicitations
@@ -366,8 +373,15 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
               // The same rule as the page behind its links (services/outside/buyer-language.ts).
               locale: buyerLanguageOf(order),
             })
-            // Email sending switched off answers ok + dryRun: nothing went out, so it never counts as sent.
+            // Email sending switched off answers ok + dryRun: nothing went out, so it never counts as sent. Our own request
+            // ends here like every other mail then (it does not wait and pile up); Amazon's waits until its day 30.
             if (result.dryRun) {
+              if (order.channel !== 'AMAZON') {
+                await prisma.reviewRequest.update({
+                  where: { id: req.id },
+                  data: { status: 'SKIPPED', suppressedReason: 'Email sending is off', providerResponseCode: 'EMAIL_OFF', lastAttemptAt: new Date(), nextRetryAt: null },
+                })
+              }
               skipped += 1
               tally(order, 'skipped')
               continue

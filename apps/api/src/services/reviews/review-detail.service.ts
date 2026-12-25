@@ -4,6 +4,7 @@
  * Every Review read goes through `visibleReviewWhere`. The buyer's e-mail and address are never read here: contact
  * goes through the order's channel.
  */
+import { variationBag } from '../pim/shared-variation-values.js'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { REVIEW_APP_NAME, REVIEW_APP_REPLIES, channelSiteDomain, reviewAppOf, revisionWords, reviewReplyRules, type ReplyRules, type ReviewApp } from '@nexus/shared/review-reply-rules'
 import prisma from '../../db.js'
@@ -160,7 +161,7 @@ export async function getInboxReview(id: string, now: Date = new Date()): Promis
       sentiment: { select: { label: true, categories: true, extractedAt: true, model: true, editedAt: true } },
       product: {
         select: {
-          id: true, name: true, sku: true, parentId: true, variantAttributes: true,
+          id: true, name: true, sku: true, parentId: true, variantAttributes: true, categoryAttributes: true,
           parent: { select: { id: true, name: true, sku: true } },
         },
       },
@@ -210,7 +211,7 @@ export async function getInboxReview(id: string, now: Date = new Date()): Promis
   const variant = variantChild
     ? {
         id: variantChild.id, name: variantChild.name, sku: variantChild.sku,
-        words: variantWords(variantChild.variantAttributes),
+        words: variantWords(variationBag(variantChild)),
       }
     : null
 

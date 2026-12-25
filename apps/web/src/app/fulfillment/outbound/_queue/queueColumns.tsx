@@ -309,7 +309,7 @@ export function rateWidthToSet(tab: ShipQueueTab, current: number): number | nul
  * hold Pill, 120 px; Snoozed adds "Snoozed until Sat 12 Dec 00:37" under the mark, 184 px. A width a person or a saved view
  * set is kept.
  */
-export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 200, snoozed: 184 } as const
+export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 200, snoozed: 184, unpaid: 64 } as const
 /** Defaults an earlier page set (Waiting 220 cut the SKU to "MOSS-BO…"): still a default. */
 const OLD_STOCK_DEFAULTS = [120, 220]
 export function stockWidthToSet(tab: ShipQueueTab, current: number): number | null {

@@ -65,7 +65,7 @@ const COST_RULES: Readonly<Record<string, { words: string; reason: string }>> = 
   keep_margin: { words: 'Leave at least a share of the price', reason: 'Less is left than the rule wants' },
   cost_plus: { words: 'The cost and a share on top', reason: 'The cost and the share of the rule' },
 }
-export const isCostRule = (kind: unknown): boolean => typeof kind === 'string' && Object.hasOwn(COST_RULES, kind)
+export const isCostRule = (kind: unknown): boolean => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(COST_RULES, kind)
 export const COST_RULE_WHY = 'This rule works with what the goods cost us. Only a person who may see money can use it.'
 
 const DAY = 86_400_000

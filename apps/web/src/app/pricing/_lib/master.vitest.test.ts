@@ -18,13 +18,13 @@ describe('🔴 a new master price asks what the price of one market asks', () =>
   })
   it('under the costs: what you lose; under 15 %: what is left', () => {
     expect(look(3500).asks).toEqual([expect.stringMatching(/^You lose €\d+\.\d\d for each piece on Amazon IT\.$/)])
-    expect(look(4500).asks).toEqual([expect.stringMatching(/^It leaves \d+ % on Amazon IT\. Under 15 %\.$/)])
+    expect(look(4500).asks).toEqual([expect.stringMatching(/^It leaves \d+\u00a0% on Amazon IT\. Under 15 %\.$/)])
   })
   it('the floor, the ceiling and the smallest margin of the product are walls: that size is not changed', () => {
     expect([...look(4000, size('M', {}, { floorCents: 4500 })).no.values()]).toEqual(['Under the floor, €45.00.'])
     expect([...look(9000, size('M', {}, { ceilingCents: 8000 })).no.values()]).toEqual(['Over the ceiling, €80.00.'])
     const strict = size('M', { 'AMAZON:IT': cell({ floorHow: 'MARGIN', floorCents: 8000 }) }, { minMargin: 40, marginTyped: true })
-    expect([...look(6000, strict).no.values()]).toEqual(['This product must leave 40 %: the lowest price on Amazon IT is €80.00.'])
+    expect([...look(6000, strict).no.values()]).toEqual(['This product must leave 40\u00a0%: the lowest price on Amazon IT is €80.00.'])
   })
   it('a sale that would stand over the new price is named, not when it is over by then', () => {
     const sale = size('M', { 'EBAY:IT': cell({ sale: { priceCents: 5000, from: null, until: '2027-01-10', name: 'x', saleId: 's' }, floorCents: null, parts: null }) })

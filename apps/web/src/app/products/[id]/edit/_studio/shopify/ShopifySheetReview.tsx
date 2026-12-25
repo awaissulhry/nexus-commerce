@@ -1,4 +1,5 @@
 'use client'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useRef, useState } from 'react'
 import { shopifyFieldsOnlyPlan, SHOPIFY_FIELDS_ONLY_WHILE_PAUSED, type ShopifyLinkedPlan, type ShopifyLinkedWorkspace, type ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
 import { informationRegistry } from '@nexus/shared/shopify-information'
@@ -84,7 +85,7 @@ export function ShopifySheetReview({ path, schema, onChanged, onBusyChange }: { 
     <ShopifyGalleryReview galleries={plan?.sheetGalleries} />
     {plan && !count && <p>No saved cell or gallery changes are pending in this review. Inherited product content uses the content publication review.</p>}
     <div className={styles.toolbar}><Button size="sm" disabled={busy || !!running} onClick={() => void review()}>Refresh review</Button>
-      <Button size="sm" variant="primary" disabled={busy || !canPublish || !running && !count} onClick={() => void synchronize(!!running)}>{busy ? 'Checking…' : running ? 'Resume synchronization' : `Synchronize ${count} ${count === 1 ? 'change' : 'changes'}`}</Button>
+      <Button size="sm" variant="primary" disabled={busy || !canPublish || !running && !count} onClick={() => void synchronize(!!running)}><SteadyWords now={busy ? 'Checking…' : running ? 'Resume synchronization' : `Synchronize ${count} ${count === 1 ? 'change' : 'changes'}`} all={['Checking…', running ? 'Resume synchronization' : `Synchronize ${count} ${count === 1 ? 'change' : 'changes'}`]} /></Button>
     </div>
   </div>
 }

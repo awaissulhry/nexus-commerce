@@ -96,7 +96,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
     )}>
       {narrow && kinds}
       {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
-      <div className={s.panes}>
+      <div className={s.panes} data-kinds={kinds ? '' : undefined}>
         <div className={s.form}>
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={name} placeholder="Two pairs of gloves" onChange={(e) => setName(e.target.value)} /></label>
           <div className={s.field}>

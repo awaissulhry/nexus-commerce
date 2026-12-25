@@ -8,14 +8,14 @@ import { shipToCountryOf } from '../orders/ship-to.js'
 
 export type BuyerLanguage = MessageLanguage
 
-/** The markets the "How was it?" mail has always known; Belgium is written to in French there. */
-const OF_MARKET: Record<string, BuyerLanguage> = { IT: 'it', DE: 'de', AT: 'de', FR: 'fr', BE: 'fr', ES: 'es', UK: 'en', GB: 'en', IE: 'en' }
+/** Belgium speaks several languages; a buyer of its market has always been written to in French. */
+const BELGIUM: BuyerLanguage = 'fr'
 
 export interface LanguageOrder { marketplace?: string | null; shippingAddress?: unknown; shippingAddressOverride?: unknown }
 
 export function buyerLanguageOf(order: LanguageOrder): BuyerLanguage {
-  const market = OF_MARKET[(order.marketplace ?? '').trim().toUpperCase()]
-  return market ?? languageOfPlace(order.marketplace, shipToCountryOf(order))
+  if ((order.marketplace ?? '').trim().toUpperCase() === 'BE') return BELGIUM
+  return languageOfPlace(order.marketplace, shipToCountryOf(order))
 }
 
 /** A language asked for by a link or a page; anything else is none. */

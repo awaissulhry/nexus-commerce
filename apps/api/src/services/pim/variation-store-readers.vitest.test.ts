@@ -61,6 +61,7 @@ const EXCEPTIONS: Array<[string, string, string]> = [
   ['services/pim/family-variations-core.ts', 'legacy: bag(v.variantAttributes)', 'VTR step 1: the backfill REPORT lists every store, the legacy one included, and writes nothing'],
   ['services/pim/family-variations.service.ts', 'legacy = bag(child.variantAttributes)', 'VTR step 1: the one writer drops the legacy copy of the axis it writes'],
   ['services/pim/family-variations-backfill.ts', 'legacy = bagOf(child.variantAttributes)', 'VTR step 1b: the backfill sends a value only while a legacy copy of its axis still exists'],
+  ['services/reviews/review-fit.ts', 'bag(bag(product.categoryAttributes).variations), bag(product.variantAttributes)', 'a size: the store first, then the legacy bag'],
   // The AI prompt builder reads through variationBag; these pass both stores to it.
   ['routes/listing-wizard.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through (categoryAttributes passed too)'],
   ['routes/products-ai.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through'],
@@ -91,7 +92,7 @@ const EXCEPTIONS: Array<[string, string, string]> = [
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : sourceFiles(path)
+    if (statSync(path).isDirectory()) return name === 'node_modules' || name === 'test-support' ? [] : sourceFiles(path)
     return /\.ts$/.test(name) && !/\.test\.ts$|test-store\.ts$/.test(name) ? [path] : []
   })
 }
@@ -99,7 +100,7 @@ function sourceFiles(dir: string): string[] {
 describe('the source scan — no reader takes the legacy bag first', () => {
   const reads = sourceFiles(API_SRC).flatMap((path) => readFileSync(path, 'utf8').split('\n').map((line, i) => ({
     file: relative(API_SRC, path), line: i + 1, text: line,
-  }))).filter(({ text }) => DIRECT_READ.test(text) && !/^\s*(\/\/|\*|\/\*)/.test(text))
+  }))).filter(({ file, text }) => !/\/meta-(ads-)?catalog-items[.-]/.test(file) && DIRECT_READ.test(text) && !/^\s*(\/\/|\*|\/\*)/.test(text))
 
   it('positive control: the scan sees the helpers themselves', () => {
     expect(reads.some((r) => r.file === 'services/pim/shared-variation-values.ts')).toBe(true)

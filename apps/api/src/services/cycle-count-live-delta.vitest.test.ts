@@ -236,4 +236,18 @@ describe('Stock breach #13 — a count applies counted − live, once', () => {
     expect(second.json()).toMatchObject({ code: 'CYCLE_COUNT_CONFLICT' })
     expect(await state(p.productId)).toEqual({ onHand: 4, totalStock: 4, counts: [-2] })
   })
+
+  it('Apply names the number the person saw: when the line was counted again meanwhile, nothing is booked', async () => {
+    const p = await seed(9)
+    await record(p.itemId, 10)
+    await record(p.itemId, 8) // somebody else looked again
+    const url = `/api/fulfillment/cycle-counts/${p.countId}/items/${p.itemId}/reconcile`
+    const late = await app.inject({ method: 'POST', url, payload: { counted: 10 } })
+    expect(late.statusCode, late.body).toBe(409)
+    expect(late.json().error).toBe('This line was counted again: it says 8 now, you saw 10. Look at it, then apply it.')
+    expect(await state(p.productId)).toEqual({ onHand: 9, totalStock: 9, counts: [] })
+    const now = await app.inject({ method: 'POST', url, payload: { counted: 8 } })
+    expect(now.statusCode, now.body).toBe(200)
+    expect(await state(p.productId)).toEqual({ onHand: 8, totalStock: 8, counts: [-1] })
+  })
 })

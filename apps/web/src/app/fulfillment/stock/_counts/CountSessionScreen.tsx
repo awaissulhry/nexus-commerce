@@ -52,8 +52,8 @@ import { CountPhone } from './CountPhone'
 import { applyLine, cancelCount, completeCount, ignoreLine, readCount, readCountMovements, readLiveLevels, recordCount, startCount } from './countsApi'
 import { ApplyDialog, ReasonDialog } from './CountsDialogs'
 import {
-  LINE_FILTERS, LINE_STATUS, applyPreview, autoMix, bookedByLine, clock, countCarriesLive, countName, countStatus, filterLines, findLine, lineRow, mixOfLines,
-  parseCounted, refusalWords, signed, when,
+  LINE_FILTERS, LINE_STATUS, applyPreview, autoMix, bookedByLine, clock, countCarriesLive, countName, countStatus,
+  filterLines, findLine, lineRow, mixOfLines, parseCounted, refusalWords, signed, when, leftOutWords, unsavedWords,
   type ApiCount, type LineBooking, type LineFilter, type LiveLevel, type WriteResult,
 } from './countsModel'
 import { SESSION_DEFAULT_COLDEF, sessionColumns, type SessionGridContext, type SessionRow } from './sessionColumns'
@@ -155,7 +155,8 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const snapshotAt = data?.createdAt ?? new Date().toISOString()
   const allRows: SessionRow[] = useMemo(() => (data?.items ?? []).map((l) => {
     const r = lineRow(l, status, live, booked)
-    return { ...r, draft: drafts[l.id] ?? null, saving: busyIds.has(l.id), failed: failed[l.id]?.words ?? null }
+    const typed = { draft: drafts[l.id] ?? null, saving: busyIds.has(l.id), failed: failed[l.id]?.words ?? null }
+    return { ...r, ...typed, unsaved: unsavedWords(typed) }
   }), [data, status, live, booked, drafts, busyIds, failed])
   const mix = useMemo(() => mixOfLines(allRows), [allRows])
   const [filter, setFilter] = useState<LineFilter | null>(null)
@@ -221,7 +222,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     for (const row of list) {
       try {
         await save.write(async () => {
-          const a = await applyLine(countId, row.id)
+          const a = await applyLine(countId, row.id, row.counted)
           if (!a.ok) throw new Refused(a)
         }, { itemId: row.id })
         net += row.books ?? 0
@@ -328,7 +329,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     { key: 'k', label: 'Previous line', run: () => move(-1), repeat: true },
     { key: 'x', label: 'Tick', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; if (node?.selectable) node.setSelected(!node.isSelected()) } },
     { key: 'Enter', label: 'Type the count', run: () => { const r = focusedRow(); if (r) document.querySelector<HTMLInputElement>(`input[data-count-input="${r.id}"]`)?.focus() } },
-    { key: 'a', label: 'Apply the line', run: () => { const r = focusedRow(); if (r?.canApply && !writeHeld) setPending({ kind: 'apply', rows: [r] }) } },
+    { key: 'a', label: 'Apply the line', run: () => { const r = focusedRow(); if (r?.canApply && !writeHeld) { if (r.unsaved) toast(`${r.sku}: ${r.unsaved}`, 'warning'); else setPending({ kind: 'apply', rows: [r] }) } } },
     { key: 'i', label: 'Ignore', run: () => { const r = focusedRow(); if (r?.canIgnore && !writeHeld) setPending({ kind: 'ignore', rows: [r] }) } },
     { key: 'r', label: 'Refresh', run: () => refresh() },
     { key: 'Escape', label: 'Clear', run: () => { liveApi()?.deselectAll(); setTicked([]) } },
@@ -375,7 +376,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   // ── Dialogs ──
   const dialogs = pending && (
     pending.kind === 'apply'
-      ? <ApplyDialog preview={applyPreview(pending.rows)} locationCode={code_} atStartOf={(id) => allRows.find((r) => r.id === id)?.atStart ?? 0} onConfirm={() => runApply(pending.rows.filter((r) => r.canApply && r.now != null))} onClose={() => setPending(null)} />
+      ? <ApplyDialog preview={applyPreview(pending.rows)} locationCode={code_} atStartOf={(id) => allRows.find((r) => r.id === id)?.atStart ?? 0} onConfirm={() => runApply(pending.rows.filter((r) => r.canApply && r.now != null && !r.unsaved))} onClose={() => setPending(null)} />
       : pending.kind === 'ignore'
         ? <ReasonDialog
             title={pending.rows.length === 1 ? `Ignore ${pending.rows[0].sku}?` : `Ignore ${pending.rows.length} lines?`}
@@ -467,12 +468,12 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const preview = applyPreview(tickedRows)
   const toolbar = ticked.length > 0 ? (
     <GridToolbar
-      count={<><b>{ticked.length}</b> ticked <span className={s.muted}>counted lines: {preview.lines.map((l) => signed(l.books)).join(' · ') || 'none'} against on hand now</span></>}
+      count={<><b>{ticked.length}</b> ticked <span className={s.muted}>counted lines: {preview.lines.map((l) => signed(l.books)).join(' · ') || 'none'} against on hand now{preview.unsaved ? ` · ${leftOutWords(preview.unsaved)}` : ''}</span></>}
       right={<Button size="sm" onClick={() => { liveApi()?.deselectAll(); setTicked([]) }}>Clear</Button>}
     >
       <GridSelectionActions>
         <Button size="sm" heldReason={writeHeld ?? (tickedRows.some((r) => r.canIgnore) ? null : 'No ticked line can be ignored.')} onClick={() => setPending({ kind: 'ignore', rows: tickedRows.filter((r) => r.canIgnore) })}>Ignore ticked…</Button>
-        <Button size="sm" variant="primary" heldReason={writeHeld ?? (preview.lines.length ? null : 'Tick counted lines to apply them.')} onClick={() => setPending({ kind: 'apply', rows: tickedRows.filter((r) => r.canApply) })}><CheckCircle2 size={14} aria-hidden /> {`Apply ${preview.lines.length} counted`}</Button>
+        <Button size="sm" variant="primary" heldReason={writeHeld ?? (preview.lines.length ? null : preview.unsaved ? leftOutWords(preview.unsaved) : 'Tick counted lines to apply them.')} onClick={() => setPending({ kind: 'apply', rows: tickedRows.filter((r) => r.canApply) })}><CheckCircle2 size={14} aria-hidden /> {`Apply ${preview.lines.length} counted`}</Button>
       </GridSelectionActions>
     </GridToolbar>
   ) : (

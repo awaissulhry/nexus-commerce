@@ -175,7 +175,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
     )}>
       {narrow && kinds}
       {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
-      <div className={s.panes} data-one={start.running || undefined}>
+      <div className={s.panes} data-kinds={kinds ? '' : undefined} data-one={start.running || undefined}>
         <div className={s.form}>
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={form.name} placeholder={`Sale from ${shortDay(form.firstDay)}`} onChange={(e) => set({ name: e.target.value })} /></label>
           {!start.running && (

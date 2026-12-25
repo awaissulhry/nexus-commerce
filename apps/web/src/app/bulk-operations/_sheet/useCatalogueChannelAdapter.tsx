@@ -483,7 +483,6 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     reload()
   }, [writer, refused, reload, reloadConfirm])
 
-  const [exportNote, setExportNote] = useState<string | null>(null)
   const onExport = useCallback(() => {
     const api = getGridApi()
     if (!api || api.isDestroyed() || !data) return
@@ -493,11 +492,11 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
         leading: [{ colId: '__sku', header: 'SKU', value: (row) => row.sku }],
         narrowed: !!props.search,
       })
-      setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · this page, for review`)
+      toast(`Exported this page: ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success')
     } catch (e) {
-      setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.')
+      toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger')
     }
-  }, [getGridApi, data, channel, market, page, sheetColumns.orderedKeys, props.search])
+  }, [getGridApi, data, channel, market, page, sheetColumns.orderedKeys, props.search, toast])
 
   /* Find and replace in the titles (DS-5): ONE operation, one save, one ⌘Z; each title becomes this listing's own. */
   const [findOpen, setFindOpen] = useState(false)
@@ -595,9 +594,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
     </> : null,
     footerNote: <SheetFooterNote showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed() }} source={saveStatus} layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} />,
     footerBefore: <>{reloadConfirm.element}{discardConfirm.element}</>,
-    footerExtra: <>
-      {exportNote && <span className="nds-cell-muted">{exportNote}</span>}
-    </>,
+    footerExtra: null,
     notice: <>
       {notes.map((note) => <Banner key={note} tone="info" title={note} />)}
       {fieldsBanner}

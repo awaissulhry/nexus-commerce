@@ -36,6 +36,7 @@
 .phoneHead { margin: var(--nds-space-4) 0 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
 .phoneHead span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); }
 .card { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.card .shotWords > * { white-space: normal; overflow-wrap: anywhere; }
 .card p { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .cardTop .stack > * { white-space: normal; overflow-wrap: anywhere; }
 .cardTop > :last-child { flex: none; }

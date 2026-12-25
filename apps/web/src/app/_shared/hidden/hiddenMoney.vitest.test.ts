@@ -7,6 +7,7 @@ import { tilesOf as stockTiles, type StockKpis } from '../../fulfillment/stock/_
 import { slowRows, slowTiles, tiedUpWords, type SlowAnswer } from '../../fulfillment/stock/_insights/insightsModel'
 import { euros, flowSegments, replFlowFrom } from '../../fulfillment/replenishment/_shell/replFlow'
 import { costHidden, familyOf, tiles, type SuggestionRow } from '../../fulfillment/replenishment/_suggestions/suggestionsModel'
+import { eoqCsv, eoqRows, unitEuros, type EoqAnswer } from '../../fulfillment/replenishment/_insights/insightsModel'
 import { slowRowWords, slowSummaryWords, type SlowMoversAnswer } from '../../fulfillment/replenishment/_insights/slowMoversModel'
 import { cashHidden, type CashProjection } from '../../fulfillment/replenishment/_plan/cashFlowModel'
 import { euroCentsOf, euros as problemEuros, stakeOf, stakeSaid, tilesOf as problemTiles, type ProblemItem } from '../../fulfillment/inbound/_problems/problemsModel'
@@ -64,6 +65,15 @@ describe('Replenishment', () => {
     const plain = without<SlowMoversAnswer>(slow, 'totalCapitalTiedUpCents', 'capitalTiedUpCents')
     expect(slowSummaryWords(plain)).toBe('1 SKU · capital tied up: hidden · 9 units')
     expect(slowRowWords(plain.rows[0]).capital).toBe(HIDDEN_WORD)
+  })
+  it('how many to order: the cost of an order and of a piece, on the page and in the file', () => {
+    const answer = { recommendations: [{ stockLevelId: 's', productId: 'a', sku: 'A', name: 'A', thumbnailUrl: null, location: null, currentReorderQuantity: 5, inputs: { annualDemand: 100, orderCostCents: 1500, costCents: 7137 }, recommendation: { eoq: 20 } }] } as unknown as EoqAnswer
+    const said = (a: EoqAnswer) => { const rows = eoqRows(a)!; return [unitEuros(rows[0].orderCostCents), unitEuros(rows[0].unitCostCents), eoqCsv(rows).split('\n')[1]] }
+    expect(said(answer).slice(0, 2)).toEqual(['€15.00', '€71.37'])
+    const hidden = said(without(answer, 'orderCostCents', 'costCents'))
+    expect(hidden.slice(0, 2)).toEqual([HIDDEN_WORD, HIDDEN_WORD])
+    expect(hidden[2]).toContain(`${HIDDEN_WORD},${HIDDEN_WORD},20`)
+    expect(hidden[2]).not.toMatch(BROKEN)
   })
   it('the cash flow tab knows that its sums were kept back', () => {
     const week = { weekStart: '2026-12-21', outflowCents: 1, inflowCents: 0, netCents: -1, overdueCents: 0, startingBalanceCents: 0, endingBalanceCents: 0, health: 'OK', items: [] }

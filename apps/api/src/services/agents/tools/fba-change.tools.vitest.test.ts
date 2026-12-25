@@ -104,7 +104,7 @@ beforeAll(async () => {
     }
     ids.boots = await product('TEST-BOOTS')
     ids.cap = await product('TEST-CAP')
-    ids.rule = (await d.fbaAutomationRule.create({ data: { name: 'Italy nightly', level: 'SUGGEST', market: 'IT', fromLocationIds: [ids.main], trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, limits: { sendUnits: 200 }, maxUnitsPerSku: 50, createdBy: 'auto' } as never })).id
+    ids.rule = (await d.fbaAutomationRule.create({ data: { name: 'Italy nightly', level: 'PROPOSE', market: 'IT', fromLocationIds: [ids.main], trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, limits: { sendUnits: 200 }, maxUnitsPerSku: 50, createdBy: 'auto' } as never })).id
     ids.plan = (await d.fbaInboundPlanV2.create({ data: { name: 'Test send', planId: 'wf-test', status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', source: 'matrix', marketplaceId: 'TEST-MKT-IT', sourceLocationId: ids.main, createdBy: MAIL, lines: { create: [{ productId: ids.boots, quantity: 20, msku: 'TEST-BOOTS' }] } } as never })).id
     const shipment = async (shipmentId: string, received: number) => (await d.fBAShipment.create({ data: { shipmentId, status: 'CLOSED', destinationFC: 'MXP5', planRowId: ids.plan, amazonShipmentId: `sh-${shipmentId}`, sourceLocationId: ids.main, shippedAt: new Date(Date.now() - 10 * DAY), amazonStatus: 'CLOSED', receivedSyncedAt: new Date(), items: { create: [{ productId: ids.boots, quantitySent: 20, quantityReceived: received, quantityShippedAmazon: 20, msku: 'TEST-BOOTS', receivedAt: new Date(Date.now() - 3 * DAY) }] } } as never })).id
     ids.shipment = await shipment('FBA15SHORT', 17)
@@ -167,8 +167,8 @@ describe('set-fba-rule — Claude only lowers', () => {
       expect(await refused('set-fba-rule', { action: 'change', ruleId: ids.rule, rule: raise })).toContain('Claude only lowers a limit')
     }
     const { preview } = await run('set-fba-rule', { action: 'change', ruleId: ids.rule, rule: { limits: { sendBoxes: 2 }, maxUnitsPerSku: 40 } })
-    expect(preview.summary).toContain('Its level stays SUGGEST')
-    expect(await ruleOf(ids.rule)).toMatchObject({ limits: { sendUnits: 200, sendBoxes: 2 }, maxUnitsPerSku: 40, level: 'SUGGEST' })
+    expect(preview.summary).toContain('Its level stays PROPOSE')
+    expect(await ruleOf(ids.rule)).toMatchObject({ limits: { sendUnits: 200, sendBoxes: 2 }, maxUnitsPerSku: 40, level: 'PROPOSE' })
     expect(await refused('set-fba-rule', { action: 'change', ruleId: ids.rule, rule: { limits: { sendBoxes: 3 } } })).toContain('would raise')
   })
 

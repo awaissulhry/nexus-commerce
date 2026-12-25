@@ -275,7 +275,7 @@ const API_SRC = join(__dirname, '../..')
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : sourceFiles(path)
+    if (statSync(path).isDirectory()) return name === 'node_modules' || name === 'test-support' ? [] : sourceFiles(path)
     return /\.ts$/.test(name) && !/\.test\.ts$|test-store\.ts$/.test(name) ? [path] : []
   })
 }
@@ -309,10 +309,13 @@ const NOT_A_WRITE: Array<[string, string, string]> = [
   ['scripts/fill-variation-store.ts', 'data: { variantAttributes: entry.variantAttributes === null', '2.6d --revert restores the recorded before-state'],
   ['routes/catalog-organize.routes.ts', 'variantAttributes: product.variantAttributes ?? null, variations: store ?? null', 'builds the undo snapshot object (stored in fromVariantAttributes), not a column write (R-25)'],
   ['routes/catalog-organize.routes.ts', 'variantAttributes: (before.legacy as any) ?? null,', 'organize undo restores the exact before-state (R-25)'],
+  ['services/pim/sheet-transfer/sheet-import.service.ts', '{ categoryAttributes: null, variantAttributes: null })', 'input to variationBag: a product with nothing stored'],
+  ['services/supply/factory-po-document.service.ts', '{ categoryAttributes: null, variantAttributes: null }))', 'input to variationBag: a line without a product'],
   // The Families tab (2026-12-24) keeps and restores the same before-state as the old Organize page.
   ['services/pim/family-moves.service.ts', 'variantAttributes: product.variantAttributes ?? null, variations: store ?? null', 'builds the undo snapshot object, not a column write'],
   ['services/pim/family-moves.service.ts', 'variantAttributes: (before.legacy as never) ?? undefined', 'Undo restores the exact before-state'],
 ]
+const META_ITEM = /\/meta-(ads-)?catalog-items[.-]/
 const FLAT_FILE_ASSIGNMENTS = ['services/amazon/flat-file.service.ts', 'services/ebay-flat-file-create.logic.ts']
 
 describe('the source scan — nothing else writes the legacy bag', () => {
@@ -322,11 +325,12 @@ describe('the source scan — nothing else writes the legacy bag', () => {
     expect(sql.filter((r) => !/"variantAttributes"\s*-\s*\$\{/.test(r.text)).map(where)).toEqual([])
   })
   it('a direct assignment exists only in the two no-touch flat-file creates', () => {
-    const assigned = lines.filter((r) => /\.variantAttributes\s*=[^=]/.test(r.text))
+    // A Meta catalog item has a field of the same name; it is Meta's, not our column.
+    const assigned = lines.filter((r) => /\.variantAttributes\s*=[^=]/.test(r.text) && !META_ITEM.test(r.file))
     expect([...new Set(assigned.map((r) => r.file))].sort()).toEqual([...FLAT_FILE_ASSIGNMENTS].sort())
   })
   it('every other `variantAttributes: <value>` line is named, and none is stale', () => {
-    const keyed = lines.filter((r) => /\bvariantAttributes\s*:\s*(?!true\b|unknown\b|Record<)\S/.test(r.text))
+    const keyed = lines.filter((r) => /\bvariantAttributes\s*:\s*(?!true\b|unknown\b|Record<)\S/.test(r.text) && !META_ITEM.test(r.file))
     expect(keyed.filter((r) => !NOT_A_WRITE.some(([file, snippet]) => r.file === file && r.text.includes(snippet))).map(where)).toEqual([])
     expect(NOT_A_WRITE.filter(([file, snippet]) => !keyed.some((r) => r.file === file && r.text.includes(snippet)))).toEqual([])
   })

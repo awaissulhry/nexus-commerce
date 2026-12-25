@@ -261,7 +261,7 @@ const ReplyCell = memo(function ReplyCell({ data, context }: Cell) {
   if (!data) return null
   const held = replyHeld(data, context?.readState ?? null)
   return (
-    <span className={s.inline}>
+    <span className={s.stack}>
       {held
         ? <Button size="sm" heldReason={held}><MessageSquareReply size={13} aria-hidden /> Reply</Button>
         : <Button asChild size="sm"><Link href={inboxHref({ channel: 'EBAY', market: data.market, review: data.id })}><MessageSquareReply size={13} aria-hidden /> Reply</Link></Button>}
@@ -276,13 +276,14 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
 })
 
 const FEEDBACK_COLUMNS: ColDef<InboxRow>[] = [
-  { colId: 'received', headerName: 'Received', width: 132, minWidth: 120, cellRenderer: ReceivedCell },
-  { colId: 'type', headerName: 'Type', width: 108, cellRenderer: TypeCell },
-  { colId: 'comment', headerName: 'Comment', minWidth: 220, flex: 1, cellRenderer: CommentCell },
-  { colId: 'topics', headerName: 'AI topics', width: 170, cellRenderer: TopicsCell },
-  { colId: 'item', headerName: 'Item · order', width: 190, cellRenderer: ItemCell },
-  { colId: 'reply', headerName: 'Reply', width: 190, cellRenderer: ReplyCell },
-  { colId: 'status', headerName: 'Status · owner', width: 130, cellRenderer: StatusCell },
+  // At 1280 beside the side menu the columns up to the status fill the card; the AI topics stand whole beyond its edge.
+  { colId: 'received', headerName: 'Received', width: 126, minWidth: 120, cellRenderer: ReceivedCell },
+  { colId: 'type', headerName: 'Type', width: 100, cellRenderer: TypeCell },
+  { colId: 'comment', headerName: 'Comment', minWidth: 230, flex: 1, cellRenderer: CommentCell },
+  { colId: 'item', headerName: 'Item · order', width: 164, cellRenderer: ItemCell },
+  { colId: 'reply', headerName: 'Reply', width: 146, cellRenderer: ReplyCell },
+  { colId: 'status', headerName: 'Status · owner', width: 118, cellRenderer: StatusCell },
+  { colId: 'topics', headerName: 'AI topics', width: 160, cellRenderer: TopicsCell },
 ]
 
 const feedbackRowId = (p: { data: InboxRow }) => p.data.id

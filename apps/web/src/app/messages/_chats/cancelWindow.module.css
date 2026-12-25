@@ -1,2 +1,4 @@
 .body, .reasons { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .reasons { gap: var(--nds-space-8); }
+.told { min-block-size: 82px; }
+@media (max-width: 760px) { .told { min-block-size: 100px; } }

@@ -6,7 +6,7 @@ import { DetailPopover, Sparkline } from '@/design-system/components'
 import { IdentityCell, numericColumn, SkuTag, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import Link from '@/lib/workspaces/Link'
 import type { SalesGroup, SalesRow } from '../_lib/answers'
-import { count, dayWithName, dayWords, euros, euros0, NO_RATE, NOT_KNOWN, pct, plural, roomFor, shortTitle } from '../_lib/words'
+import { count, dayWithName, dayWords, euros, euros0, NO_RATE, NOT_KNOWN, pct, plural, roomFor, shortTitle, signed } from '../_lib/words'
 import { Change, ChannelName, Euros, productHref } from '../_parts/parts'
 import f from '../_parts/insights.module.css'
 import s from './sales.module.css'
@@ -40,7 +40,7 @@ function Together({ row }: { row: TableRow }) {
  * `rows`: all rows and their sum. Each column of numbers is as wide as its longest one. `laptop`: beside the map of sizes there is
  * less room; the two small pictures (the bar of the sales, the line per day) go, so that every number is in sight.
  */
-export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick<TableRow, 'sales' | 'orders' | 'pieces' | 'perPiece' | 'noRate'>[], laptop = false): ColDef<TableRow>[] {
+export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick<TableRow, 'sales' | 'orders' | 'pieces' | 'perPiece' | 'noRate' | 'change'>[], laptop = false): ColDef<TableRow>[] {
   const salesOf = (r: (typeof rows)[number]) => (r.noRate ? NO_RATE : euros(r.sales))
   const room = (least: number, write: (r: (typeof rows)[number]) => string) => roomFor(rows.map(write), least, 26)
   const photo = by === 'product' || by === 'size'
@@ -48,7 +48,7 @@ export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick
   const head = { product: 'Product', size: 'Size', channel: 'Channel', market: 'Market', brand: 'Brand', type: 'Type', day: 'Day', hour: 'Hour', sentby: 'Sent by' }[by]
   return [
     {
-      colId: 'name', headerName: head, flex: 1, minWidth: photo && !laptop ? 200 : 140, valueGetter: (p) => p.data && (inTime ? p.data.key : rowName(p.data, by)),
+      colId: 'name', headerName: head, flex: 1, minWidth: photo && !laptop ? 176 : 140, valueGetter: (p) => p.data && (inTime ? p.data.key : rowName(p.data, by)),
       cellRenderer: (p: P) => {
         const r = p.data!
         const name = rowName(r, by)
@@ -63,7 +63,7 @@ export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick
       colId: 'sales', headerName: 'Sales', width: laptop ? room(84, salesOf) : Math.max(142, room(0, salesOf) + 30), valueGetter: (p) => p.data?.sales, ...right, cellRenderer: (p: P) => (
         <span className={s.barCell}>{!laptop && !p.data!.total && <span className={s.barTrack} aria-hidden><span className={s.bar} style={{ width: p.data!.sales > 0 ? `${Math.max(2, (p.data!.sales / p.data!.most) * 100)}%` : 0 }} /></span>}<b><Euros cents={p.data!.sales} noRate={p.data!.noRate} /></b></span>),
     },
-    ...(versus ? [{ colId: 'change', headerName: versus, width: laptop ? 86 : 96, valueGetter: (p: { data?: TableRow }) => p.data?.change ?? null, ...right, cellRenderer: (p: P) => (p.data!.noRate || (p.data!.sales === 0 && p.data!.change === null) ? <span className={f.quiet}>—</span> : p.data!.total && p.data!.change === null ? '' : <Change value={p.data!.change} />) }] : []),
+    ...(versus ? [{ colId: 'change', headerName: versus, width: room(78, (r) => signed(r.change ?? 0)), valueGetter: (p: { data?: TableRow }) => p.data?.change ?? null, ...right, cellRenderer: (p: P) => (p.data!.noRate || (p.data!.sales === 0 && p.data!.change === null) ? <span className={f.quiet}>—</span> : p.data!.total && p.data!.change === null ? '' : <Change value={p.data!.change} />) }] : []),
     ...(photo ? [] : [{ colId: 'orders', headerName: 'Orders', width: room(70, (r) => count(r.orders)), valueGetter: (p: { data?: TableRow }) => p.data?.orders, valueFormatter: (p: { value?: unknown }) => count(Number(p.value ?? 0)), ...right }]),
     { colId: 'pieces', headerName: 'Pieces', width: room(64, (r) => count(r.pieces)), valueGetter: (p) => p.data?.pieces, valueFormatter: (p) => count(Number(p.value ?? 0)), ...right },
     { colId: 'avg', headerName: 'Per piece', width: room(82, (r) => (r.perPiece === null ? '' : euros(r.perPiece))), valueGetter: (p) => p.data?.perPiece, valueFormatter: (p) => (p.value == null ? '—' : euros(p.value as number)), ...right },

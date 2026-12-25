@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useMemo, useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input, Tag, TokenChip } from '@/design-system/primitives'
@@ -88,7 +89,7 @@ export function GenerateCombinationsDialog({ open, productId, version, parentSku
       <Button size="sm" heldReason={busy ? 'Creating the variants. Wait a moment.' : null} onClick={onClose}>Cancel</Button>
       <Button size="sm" variant="primary" aria-busy={busy || undefined} heldReason={busy ? 'Creating the variants. Wait a moment.' : previewing || (reviewedKey !== key && !error) ? 'Nexus is counting the combinations.' : error ? 'Solve the message first.'
         : preview?.skipped.some(row => row.reason === 'sku_collision') ? 'Some of these SKUs are used already. Change the pattern.' : !count ? 'Every combination exists already. Add a value above.' : null}
-        onClick={() => void create()}>{busy ? 'Creating…' : `Create ${count} ${count === 1 ? 'variant' : 'variants'}`}</Button>
+        onClick={() => void create()}><SteadyWords now={busy ? 'Creating…' : `Create ${count} ${count === 1 ? 'variant' : 'variants'}`} all={['Creating…', `Create ${count} ${count === 1 ? 'variant' : 'variants'}`]} /></Button>
     </>}>
     <div className={styles.dialog}>
       {axes.map(axis => <div key={axis.key} className={styles.axisSection}>

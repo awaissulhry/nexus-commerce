@@ -62,7 +62,7 @@
    a row stays as low as its chips allow; a group longer than the column wraps inside itself. ── */
 .markets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); min-width: 0; padding-block: var(--nds-space-5); }
 .marketGroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-4); min-width: 0; }
-.marketStore { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.marketStore { min-width: 0; max-width: 100%; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 
 /* An empty value in a cell: muted words, not a dash, because it is an answer. */
 .none {

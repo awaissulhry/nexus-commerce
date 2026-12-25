@@ -15,6 +15,7 @@
  * so a product Amazon knows only by its topics has no rating, and says so. Return rate = returns with a reason over
  * orders, last 30 days. Every Review read is visible rows only (review-visibility.ts).
  */
+import { variationBag } from '../pim/shared-variation-values.js'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { visibleReviewWhere } from './review-visibility.js'
@@ -53,7 +54,7 @@ type ReviewFact = {
   sentiment: { label: string; categories: string[] } | null
 }
 
-type ProductRow = { id: string; sku: string; name: string; parentId: string | null; isParent: boolean; variantAttributes: unknown }
+type ProductRow = { id: string; sku: string; name: string; parentId: string | null; isParent: boolean; variantAttributes: unknown; categoryAttributes: unknown }
 
 export interface ReturnRateCell {
   /** Percent, one decimal. */
@@ -344,11 +345,11 @@ async function gather(input: { channel?: unknown; market?: unknown; marketplace?
   const topics = parseTopicRows(insightRows)
   const ids = new Set<string>([...rows.map((r) => r.productId!).filter(Boolean), ...topics.map((t) => t.productId!).filter(Boolean)])
   const found = ids.size
-    ? await prisma.product.findMany({ where: { id: { in: [...ids] }, deletedAt: null }, select: { id: true, sku: true, name: true, parentId: true, isParent: true, variantAttributes: true } })
+    ? await prisma.product.findMany({ where: { id: { in: [...ids] }, deletedAt: null }, select: { id: true, sku: true, name: true, parentId: true, isParent: true, variantAttributes: true, categoryAttributes: true } })
     : []
   const parentIds = [...new Set(found.map((p) => p.parentId).filter((id): id is string => !!id && !ids.has(id)))]
   const parents = parentIds.length
-    ? await prisma.product.findMany({ where: { id: { in: parentIds } }, select: { id: true, sku: true, name: true, parentId: true, isParent: true, variantAttributes: true } })
+    ? await prisma.product.findMany({ where: { id: { in: parentIds } }, select: { id: true, sku: true, name: true, parentId: true, isParent: true, variantAttributes: true, categoryAttributes: true } })
     : []
   const products = new Map<string, ProductRow>([...found, ...parents].map((p) => [p.id, p]))
   const [returns, alerts] = await Promise.all([
@@ -446,7 +447,7 @@ export async function insightsProducts(input: ProductsInput = {}): Promise<Produ
       .filter((id) => id !== familyId)
       .map((id) => {
         const p = g.products.get(id)!
-        return measure(g, { id: p.id, name: p.name, sku: p.sku, variant: variantWords(p.variantAttributes) }, [id])
+        return measure(g, { id: p.id, name: p.name, sku: p.sku, variant: variantWords(variationBag(p)) }, [id])
       })
       .sort((a, b) => a.name.localeCompare(b.name))
     return { familyId, ...measure(g, { id: head.id, name: head.name, sku: head.sku, variant: null }, ids), variants }
@@ -617,7 +618,7 @@ export class ProductNotFoundError extends Error {
 export async function insightsProductDetail(productId: string, input: { channel?: unknown; market?: unknown; marketplace?: unknown; period?: unknown; now?: Date } = {}): Promise<ProductDetail> {
   const product = await prisma.product.findFirst({
     where: { id: productId, deletedAt: null },
-    select: { id: true, sku: true, name: true, parentId: true, isParent: true, variantAttributes: true, children: { where: { deletedAt: null }, select: { id: true } } },
+    select: { id: true, sku: true, name: true, parentId: true, isParent: true, variantAttributes: true, categoryAttributes: true, children: { where: { deletedAt: null }, select: { id: true } } },
   })
   if (!product) throw new ProductNotFoundError('No product with this id in this business.')
   const childIds = product.children.map((c) => c.id)
@@ -733,7 +734,7 @@ export async function insightsProductDetail(productId: string, input: { channel?
     : 0
   const totalReturns = reasons.reduce((n, r) => n + r.count, 0)
   const head = metricsOf({
-    product: { id: product.id, name: product.name, sku: product.sku, variant: variantWords(product.variantAttributes) },
+    product: { id: product.id, name: product.name, sku: product.sku, variant: variantWords(variationBag(product)) },
     now: s.now,
     before: s.before,
     spark: s.spark,
@@ -750,7 +751,7 @@ export async function insightsProductDetail(productId: string, input: { channel?
       id: product.id,
       name: product.name,
       sku: product.sku,
-      variant: variantWords(product.variantAttributes),
+      variant: variantWords(variationBag(product)),
       family: parent ? { id: parent.id, name: parent.name } : null,
       isFamily: childIds.length > 0,
       variants: childIds.length,

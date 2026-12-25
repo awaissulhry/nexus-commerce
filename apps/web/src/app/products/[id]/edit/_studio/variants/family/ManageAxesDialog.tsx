@@ -20,6 +20,7 @@
  * The open field is `focus: 'add'` — `+ Add axis` opens the same modal with the add control focused
  * (§3.1), rather than a second dialog that does one thing.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Banner, Modal, OrderedList } from '@/design-system/components'
@@ -148,7 +149,7 @@ export function ManageAxesDialog({ open, productId, market, focus, onClose, onCh
         <>
           <Button size="sm" heldReason={busy ? 'Saving. Wait a moment.' : null} onClick={() => { if (canClose()) onClose() }}>Cancel</Button>
           <Button size="sm" variant="primary" heldReason={busy ? 'Saving. Wait a moment.' : !setup ? 'The axes are not read yet.' : !setup.product.isParent ? 'This product has no variants yet.' : !dirty ? 'There is nothing to save.' : null} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save axes'}
+            <SteadyWords now={busy ? 'Saving…' : 'Save axes'} all={['Saving…', 'Save axes']} />
           </Button>
         </>
       }

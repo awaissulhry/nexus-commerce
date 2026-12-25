@@ -202,10 +202,14 @@ export class CycleCountConflictError extends Error {
  * movement. A second apply of the same item (at once or later) finds it no longer COUNTED and is refused with
  * CycleCountConflictError (409), so two reconciles can never both book. A refusal from the writer (an FBA or Shopify
  * location) rolls the claim back: the item stays COUNTED.
+ *
+ * `seenCounted`: the counted number the person saw when they pressed Apply. When the line holds another one by now
+ * (counted again, by them or by somebody else), nothing is booked (409): nobody applies a number they did not see.
  */
 export async function reconcileItem(args: {
   itemId: string
   reconciledByUserId?: string
+  seenCounted?: number
 }) {
   const item = await prisma.cycleCountItem.findUnique({
     where: { id: args.itemId },
@@ -226,6 +230,9 @@ export async function reconcileItem(args: {
     throw new Error('Cycle count is not IN_PROGRESS.')
   }
   const counted = item.countedQuantity
+  if (args.seenCounted !== undefined && args.seenCounted !== counted) {
+    throw new CycleCountConflictError(`This line was counted again: it says ${counted} now, you saw ${args.seenCounted}. Look at it, then apply it.`)
+  }
   const locationId = item.cycleCount.locationId
 
   const done = await prisma.$transaction(async (tx) => {

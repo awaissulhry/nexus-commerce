@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { NativeEdit } from '@nexus/shared/shopify-information'
@@ -283,7 +284,7 @@ export function useShopifyDraftCell(schema: ShopifyStoreSchema | null | undefine
       {warning && <Banner tone="warning" title="Can save as a Nexus draft">Fix this before publishing: {warning}</Banner>}
       <ShopifyDivergenceBanner type={field.type} kept={selected.baseline} divergence={divergence} follows={shopifyKeepsOwnValue(selected.row.values[selected.column.key])} names={selected.column.optionLabels} />
       {template ? <Banner tone={switchOn === 'done' ? 'success' : 'info'} title={switchOn === 'done' ? `${field.label} is switched on in Shopify` : `${field.label} is not switched on in this Shopify store`}
-          action={switchOn === 'done' ? undefined : <Button size="sm" variant="primary" disabled={!canPublish || switchOn === 'busy'} onClick={() => void switchOnField()}>{switchOn === 'busy' ? 'Switching on…' : 'Switch on in Shopify'}</Button>}>
+          action={switchOn === 'done' ? undefined : <Button size="sm" variant="primary" disabled={!canPublish || switchOn === 'busy'} onClick={() => void switchOnField()}><SteadyWords now={switchOn === 'busy' ? 'Switching on…' : 'Switch on in Shopify'} all={['Switching on…', 'Switch on in Shopify']} /></Button>}>
           {switchOn === 'done' ? 'The sheet reloads this field. Open the cell again to choose its values.'
             : `Shopify offers it for this product’s category. Switch it on to add it to the store; you choose values after that.${canPublish ? '' : ' Your Nexus role needs publish permission to switch it on.'}`}
         </Banner>

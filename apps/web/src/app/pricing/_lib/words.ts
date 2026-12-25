@@ -12,7 +12,8 @@ function writer(currency: string): Intl.NumberFormat {
 /** 16990 EUR → €169.90, with a true minus. */
 export const money = (cents: number, currency: string) => writer(currency).format(cents / 100).replace('-', '−')
 export const signOf = (currency: string) => writer(currency).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency
-export const pct = (value: number) => `${Math.round(value)} %`.replace('-', '−')
+/** The number and its sign stay on one line. */
+export const pct = (value: number) => `${Math.round(value)}\u00a0%`.replace('-', '−')
 /** One minus in front, whatever the number brings along: never "−−4 %". */
 export const minus = (words: string) => `−${words.replace(/^[-−]+/, '')}`
 /** What a buyer reads as "less": "−18 %", "less than 1 %". */

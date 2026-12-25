@@ -228,6 +228,15 @@
   color: var(--nds-text-2);
 }
 
+/* The supplier has a line of its own: a long one never pushes the end of the PO number away. */
+.tileFrom {
+  overflow: hidden;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tileSub {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);

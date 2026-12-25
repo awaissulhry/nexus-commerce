@@ -22,6 +22,7 @@ import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import {
   CODE_REASON,
   ANSWERED_CODE,
+  TOO_LATE_CODE,
   CHAT_OPEN_CODE,
   EBAY_ASKS_CODE,
   EBAY_RULE_WORDS,
@@ -206,6 +207,7 @@ const REASON_WHERE: Record<Exclude<ReasonKey, 'not_asked_other'>, (now: Date) =>
   ebay_asks: () => ({ ...NOT_ASKED, providerResponseCode: EBAY_ASKS_CODE }),
   unknown_market: () => ({ ...NOT_ASKED, providerResponseCode: 'UNKNOWN_MARKETPLACE' }),
   window_closed: () => ({ OR: [{ ...NOT_ASKED, providerResponseCode: 'OUTSIDE_WINDOW' }, notAskedBy({ NOT: { suppressedReason: { startsWith: RULE_EXCLUSION_PREFIX } } }, sr('outside'), { OR: [sr('window'), sr('4-30'), sr('4–30')] })] }),
+  too_late: () => ({ ...NOT_ASKED, providerResponseCode: TOO_LATE_CODE }),
   do_not_email: () => ({ ...NOT_ASKED, providerResponseCode: 'SUPPRESSED' }),
   unhappy_check: () => ({ ...NOT_ASKED, providerResponseCode: 'DIVERTED_NEGATIVE' }),
   answered_check: () => ({ ...NOT_ASKED, providerResponseCode: ANSWERED_CODE }),
@@ -642,6 +644,10 @@ export async function reviewSendingState(now = new Date()) {
     if (g.channel === 'AMAZON') checkFirst.amazon += g._count._all
     else if (g.channel !== 'EBAY') checkFirst.email += g._count._all
   }
+  // The buyers nobody asked because sending was switched off when their day came. None of them is asked later by itself.
+  const missed = await prisma.reviewRequest.count({
+    where: { ...NOT_ASKED, providerResponseCode: { in: ['NOT_IMPLEMENTED', 'EMAIL_OFF'] }, scheduledFor: { gte: new Date(now.getTime() - 30 * DAY_MS), lte: now } } as Prisma.ReviewRequestWhereInput,
+  })
   const paused = state?.isPaused
     ? { by: await personName(state.pausedBy), at: iso(state.pausedAt), reason: state.pausedReason ?? null }
     : null
@@ -685,6 +691,7 @@ export async function reviewSendingState(now = new Date()) {
       ebay: ebayDue,
     },
     switchedOff: off,
+    missedWhileOff: missed,
     // "Run now" would only mark every due request as not asked.
     runHeld: paused ? PAUSED_HELD : running ? RUNNING_HELD : off.amazon && off.email ? 'Sending is switched off on this server.' : null,
   }

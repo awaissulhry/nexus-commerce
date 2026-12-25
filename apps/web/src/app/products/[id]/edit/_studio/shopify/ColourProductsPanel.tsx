@@ -1,4 +1,5 @@
 'use client'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link2, RefreshCw, Search } from 'lucide-react'
 import { AsyncListboxPanel, Banner, Card, Disclosure, Field, KeyValue, Modal, Thumbnail, type ListboxPanelOption } from '@/design-system/components'
@@ -111,7 +112,7 @@ function FullSyncFooter({ busy, onCancel, onStart }: { busy: boolean; onCancel()
     <Checkbox className={styles.ack} checked={understood} disabled={busy} onChange={e => setUnderstood(e.target.checked)} label="I understand that Nexus then writes the colour swatch names and lists, one list per swatch group." />
     <span className="grow" />
     <Button disabled={busy} onClick={onCancel}>Cancel</Button>
-    <Button variant="primary" disabled={busy || !understood} onClick={onStart}>{busy ? 'Starting…' : 'Start full sync'}</Button>
+    <Button variant="primary" disabled={busy || !understood} onClick={onStart}><SteadyWords now={busy ? 'Starting…' : 'Start full sync'} all={['Starting…', 'Start full sync']} /></Button>
   </>
 }
 
@@ -128,7 +129,7 @@ function ColourRow({ model, group, busy, canEdit, canPublish, replace, onReplace
     <div className={styles.rowHead}>
       <div className={styles.colour}><strong>{model.name}</strong><Pill tone={tone}>{label}</Pill></div>
       <span className={styles.actions}>
-        {model.status !== 'linked' && <Button size="sm" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canEdit ? 'You may look at products, not change them.' : null} onClick={onPick}><Search size={14} aria-hidden />{model.product ? 'Choose another product…' : 'Choose product…'}</Button>}
+        {model.status !== 'linked' && <Button size="sm" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canEdit ? 'You may look at products, not change them.' : null} onClick={onPick}><Search size={14} aria-hidden /><SteadyWords now={model.product ? 'Choose another product…' : 'Choose product…'} all={['Choose another product…', 'Choose product…']} /></Button>}
         {model.chosenByOperator && <Button size="sm" variant="ghost" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canEdit ? 'You may look at products, not change them.' : null} onClick={onClear}>Clear choice</Button>}
         {model.canPairSizes && <Button size="sm" variant="secondary" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !canPublish ? 'Switch colour products on for this store first, or ask for the right to publish.' : null} onClick={onPairSizes}>Pair sizes…</Button>}
         {model.status !== 'linked' && <Button size="sm" variant="primary" heldReason={busy ? 'Nexus is working with Shopify. Wait a moment.' : !model.product ? 'Choose the Shopify product first.' : !canPublish ? 'Switch colour products on for this store first, or ask for the right to publish.' : blockers.length ? 'Solve what stands below first.' : null} onClick={onConfirm}><Link2 size={14} aria-hidden />Confirm…</Button>}
@@ -199,7 +200,7 @@ function ConfirmReview({ model, view, locations, replace, busy, onClose, onConfi
   const clash = colourNameClash(view, model, colourName), shows = model.proposal?.shopifyColourName ?? null
   const fullSync = !!view.sync?.linked && !view.sync.adoptOnly
   return <Modal open onClose={onClose} title={`Link "${model.name}" to "${writes.product}"?`} size="lg" readable
-    footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || (choose && !locationId) || !colourName.trim() || !!clash} onClick={() => onConfirm(locationId || null, colourName.trim())}>{busy ? 'Linking…' : 'Confirm and link'}</Button></>}>
+    footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || (choose && !locationId) || !colourName.trim() || !!clash} onClick={() => onConfirm(locationId || null, colourName.trim())}><SteadyWords now={busy ? 'Linking…' : 'Confirm and link'} all={['Linking…', 'Confirm and link']} /></Button></>}>
     <p><strong>Written to Shopify, on “{writes.product}”, then read back:</strong></p>
     <ul className={styles.list}>
       <li>{writes.identity}</li>
@@ -223,7 +224,7 @@ function SizeMapReview({ model, axes, busy, onClose, onSave }: { model: ColourRo
   const [edited, setEdited] = useState(axes)
   const pick = (axis: string, nexus: string, choice: string) => setEdited(list => pickSize(list, axis, nexus, choice))
   return <Modal open onClose={onClose} title={`Pair the sizes of "${model.name}" with "${model.product?.title ?? 'its Shopify product'}"`} size="lg" readable
-    footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => onSave(sizeMapOf(edited))}>{busy ? 'Saving…' : 'Save and find again'}</Button></>}>
+    footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={() => onSave(sizeMapOf(edited))}><SteadyWords now={busy ? 'Saving…' : 'Save and find again'} all={['Saving…', 'Save and find again']} /></Button></>}>
     <p>Where Nexus and Shopify name a size differently (EU 44 is XS on the store), choose the Shopify size of each. An option with one value in the whole family that the store's products do not have (a fit only Amazon needs) can be set to “Not on Shopify”. The pairing is the family's on this store: Find, Confirm and the colour sync then pair, add and order the sizes by it. Saving writes nothing to Shopify.</p>
     {edited.map(axis => <section key={axis.axis} aria-label={axis.name}>
       <p><strong>{axis.name}</strong></p>

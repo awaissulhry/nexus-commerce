@@ -107,7 +107,6 @@ export function SoundSwitch({ on, onChange, phone = false }: { on: boolean; onCh
 // ── A shipment on the desk (I20) ──
 
 export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href: string; picked?: boolean; onOpen?: () => void }) {
-  const title = row.supplier ? `${row.name} · ${row.supplier}` : row.name
   return (
     <Link
       href={href}
@@ -118,7 +117,8 @@ export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href
     >
       <span className={s.tileIcon} aria-hidden>{row.here ? <Box size={18} /> : <Truck size={18} />}</span>
       <span className={s.tileMain}>
-        <span className={s.tileTitle} title={title}>{title}</span>
+        <span className={s.tileTitle} title={row.name}>{row.name}</span>
+        {row.supplier && <span className={s.tileFrom} title={row.supplier}>{row.supplier}</span>}
         {row.urgent && row.urgent.out + row.urgent.critical > 0 && <span className={s.tileTags}><UrgentTag urgent={row.urgent} /></span>}
         <span className={s.tileSub}>{row.sub}</span>
       </span>

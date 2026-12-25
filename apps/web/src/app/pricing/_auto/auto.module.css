@@ -32,6 +32,7 @@
 .rules li { grid-template-columns: auto minmax(0, 1fr) minmax(0, 124px) auto; min-height: 46px; }
 .rules li[data-off] .rule { color: var(--nds-text-2); }
 .rule > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page .where small, .page .rule small { white-space: normal; }
 .result { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .done li { grid-template-columns: minmax(0, 1fr) minmax(0, 170px) 58px; min-height: 46px; }
 .donePrice { font-variant-numeric: tabular-nums; }
@@ -53,7 +54,7 @@
 @media (max-width: 760px) {
   .page { padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-24); }
   .state { flex-direction: column; align-items: stretch; }
-  .facts { justify-content: space-between; margin-left: 0; gap: var(--nds-space-8); }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; gap: var(--nds-space-10) var(--nds-space-12); }
   .facts dt { white-space: normal; }
   .block > header { flex-wrap: wrap; padding-block: var(--nds-space-8); }
   .two { grid-template-columns: minmax(0, 1fr); }
@@ -63,7 +64,8 @@
   .buttons > * { flex: 1; }
   .rules li { grid-template-columns: auto minmax(0, 1fr) auto; padding-block: var(--nds-space-8); }
   .rule > * { white-space: normal; }
-  .result { display: none; }
+  .result { grid-row: 2; grid-column: 2 / -1; }
+  .rules li > :last-child { grid-row: 1; grid-column: 3; }
   .done li { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--nds-space-8); }
   .donePrice { grid-row: 2; }
   .done li > :last-child { grid-row: 1 / span 2; grid-column: 2; }
@@ -84,7 +86,7 @@
 .preview p { margin: 0; line-height: 1.5; }
 .wishes { display: flex; flex-direction: column; overflow-y: auto; max-height: 330px; margin: 0; padding: 0; list-style: none; }
 .wishes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--nds-space-12); padding: var(--nds-space-6) 0; border-bottom: 1px solid var(--nds-border-subtle); font-variant-numeric: tabular-nums; }
-.wishes small { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
+.wishes small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 @media (max-width: 760px) {
   .ruleForm { grid-template-columns: minmax(0, 1fr); }
 }

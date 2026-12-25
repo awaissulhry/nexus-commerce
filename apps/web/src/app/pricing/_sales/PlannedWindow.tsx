@@ -112,7 +112,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
     )}>
       {narrow && kinds}
       {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
-      <div className={s.panes}>
+      <div className={s.panes} data-kinds={kinds ? '' : undefined}>
         <div className={s.form}>
           <div className={s.field}>
             <span className={s.fieldHead}>Products{sizes ? ` · ${many(sizes, 'size')}` : ''} {!change && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="ghost" ref={addButton} onClick={() => setPicking(true)}><Plus size={12} aria-hidden /> Add products</Button>}</span>

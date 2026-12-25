@@ -1,5 +1,6 @@
 'use client'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState } from 'react'
 import { Button } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
@@ -64,8 +65,8 @@ export function SchemaStatus({ channel, market, accountId, categories, categoryS
   return <>
     <Modal open={open} onClose={() => { if (!busy) onClose() }} title={`${channelLabel(channel)} · ${market} requirements`} size="md" footer={<>
       <Button variant="secondary" disabled={busy} onClick={() => onClose()}>Close</Button>
-      {canDownload && <Button variant="primary" disabled={busy} onClick={() => void download()}>{busy ? 'Downloading…' : 'Download rules'}</Button>}
-      {!store && !canDownload && <Button variant="primary" disabled={busy || !categories.length} onClick={() => void refresh()}>{busy ? 'Refreshing…' : 'Refresh requirements'}</Button>}
+      {canDownload && <Button variant="primary" disabled={busy} onClick={() => void download()}><SteadyWords now={busy ? 'Downloading…' : 'Download rules'} all={['Downloading…', 'Download rules']} /></Button>}
+      {!store && !canDownload && <Button variant="primary" disabled={busy || !categories.length} onClick={() => void refresh()}><SteadyWords now={busy ? 'Refreshing…' : 'Refresh requirements'} all={['Refreshing…', 'Refresh requirements']} /></Button>}
     </>}>
       {store ? <>
         <p>The information sheet checks the product fields shown for this {channel === 'SHOPIFY' ? 'store' : 'shop'}. Changes save to Nexus for the selected account.</p>

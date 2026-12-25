@@ -30,6 +30,7 @@
  * the operator sees what cannot be recovered rather than wondering why the list is short.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useMemo, useState } from 'react'
 import { AlertTriangle, History, Info, RotateCcw } from 'lucide-react'
 import { Button } from '@/design-system/primitives/Button'
@@ -336,7 +337,7 @@ export function RestoreMode({ recordState, restorePoints, confirm, onRestore, on
                   title={picked.size === 0 ? 'Tick the fields to restore' : undefined}
                   onClick={() => void run()}
                 >
-                  <RotateCcw size={12} aria-hidden /> {busy ? 'Restoring…' : `Restore ${picked.size || ''}`.trim()}
+                  <RotateCcw size={12} aria-hidden /> <SteadyWords now={busy ? 'Restoring…' : `Restore ${picked.size || ''}`.trim()} all={['Restoring…', `Restore ${picked.size || ''}`.trim()]} />
                 </Button>
               </div>
             </>

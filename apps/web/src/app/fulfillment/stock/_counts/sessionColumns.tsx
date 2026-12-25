@@ -18,6 +18,8 @@ export interface SessionRow extends LineRow {
   draft: string | null
   saving: boolean
   failed: string | null
+  /** Why the line may not be applied or ignored yet (`unsavedWords`): its last number is not on the server. */
+  unsaved: string | null
 }
 
 export interface SessionGridContext {
@@ -127,11 +129,12 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (!data.canApply && !data.canIgnore) return <span className={s.muted}>—</span>
-  const busy = data.saving ? 'Saving this line…' : null
+  // The number typed last is not saved: Apply would book the one before it.
+  const wait = data.unsaved
   return (
     <span className={s.actions} onClick={(e) => e.stopPropagation()}>
-      {data.canApply && <Button size="sm" variant={data.books ? 'primary' : 'secondary'} heldReason={ctx.held ?? busy ?? (data.now == null ? 'On hand now was not read: refresh first.' : null)} onClick={() => ctx.onApply(data)} aria-label={`Apply ${data.sku}`}>Apply</Button>}
-      {data.canIgnore && <Button size="sm" variant="quiet" heldReason={ctx.held ?? busy} onClick={() => ctx.onIgnore(data)} aria-label={`Ignore ${data.sku}`}>Ignore…</Button>}
+      {data.canApply && <Button size="sm" variant={data.books ? 'primary' : 'secondary'} heldReason={ctx.held ?? wait ?? (data.now == null ? 'On hand now was not read: refresh first.' : null)} onClick={() => ctx.onApply(data)} aria-label={`Apply ${data.sku}`}>Apply</Button>}
+      {data.canIgnore && <Button size="sm" variant="quiet" heldReason={ctx.held ?? wait} onClick={() => ctx.onIgnore(data)} aria-label={`Ignore ${data.sku}`}>Ignore…</Button>}
     </span>
   )
 })

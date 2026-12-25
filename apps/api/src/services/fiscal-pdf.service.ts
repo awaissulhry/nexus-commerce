@@ -74,7 +74,7 @@ function escapeHtml(s: unknown): string {
 
 /** "1.249,50 €": with the point also in a sum of four digits, where Italian leaves it out by itself. */
 function moneyIn(currency: string): (n: number) => string {
-  const format = new Intl.NumberFormat('it-IT', { style: 'currency', currency, useGrouping: 'always' })
+  const format = new Intl.NumberFormat('it-IT', { style: 'currency', currency, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions)
   return (n) => format.format(n)
 }
 

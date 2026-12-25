@@ -141,7 +141,7 @@ export function InsightsHeader({
         <MultiSelect size="sm" width="auto" ariaLabel="Markets" placeholder="All markets" options={availableMarkets.map((value) => ({ value, label: MARKET_WORDS[value] ?? value }))} value={filterState.markets} onChange={(markets) => update({ markets })} />
         {availableBrands.length > 0 && <MultiSelect size="sm" width="auto" ariaLabel="Brands" placeholder="All brands" options={availableBrands.map((value) => ({ value, label: value }))} value={filterState.brands} onChange={(brands) => update({ brands })} />}
         {rightExtra}
-        {onRefresh && <Button size="sm" heldReason={refreshing ? 'Reading…' : null} onClick={onRefresh}><RefreshCw size={13} aria-hidden /> Read again</Button>}
+        {onRefresh && <Button size="sm" heldReason={refreshing ? 'Reading…' : null} onClick={onRefresh}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
         {onExport && <Button size="sm" onClick={onExport}><Download size={13} aria-hidden /> {exportLabel}</Button>}
       </div>
     </header>

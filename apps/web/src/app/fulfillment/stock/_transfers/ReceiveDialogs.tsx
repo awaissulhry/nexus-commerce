@@ -98,13 +98,12 @@ export function ReceiveDialog({ transfer, start, heldReason, onClose, onDone, on
             onChange={(e) => setCode(e.target.value)}
           />
         </Field>
-        {last && <p className={last.ok ? s.note : s.problem} role="status">{last.ok ? `Last: ${last.words}` : last.words}</p>}
-        {counting && (
-          <span className={s.cardUnits}>
-            <ProgressBar value={row.inTransit ? (100 * got) / row.inTransit : 0} ariaLabel="Counted of in transit" />
-            <span className={s.note}><b>{n(got)}</b> of {n(row.inTransit)} in transit counted</span>
-          </span>
-        )}
+        {/* Both stand here from the start: the first scan must not push the list down under the person's hand. */}
+        <p className={last && !last.ok ? `${s.note} ${s.noteBad}` : s.note} role="status">{last ? (last.ok ? `Last: ${last.words}` : last.words) : 'Nothing scanned yet.'}</p>
+        <span className={s.cardUnits}>
+          <ProgressBar value={row.inTransit ? (100 * got) / row.inTransit : 0} ariaLabel="Counted of in transit" />
+          <span className={s.note}><b>{n(got)}</b> of {n(row.inTransit)} in transit {counting ? 'counted' : 'filled in'}</span>
+        </span>
         {narrow ? (
           <div className={s.phoneLines}>
             {open.map((l) => (

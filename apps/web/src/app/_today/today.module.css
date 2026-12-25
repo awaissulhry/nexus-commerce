@@ -33,7 +33,7 @@
 /* Colour and size stand beside the name, never in the part that is cut: a person packs by them. */
 .sized { display: flex; align-items: baseline; gap: var(--nds-space-6); min-width: 0; }
 .sized > .rowTitle { flex: 0 1 auto; min-width: 0; }
-.size { flex: none; max-inline-size: 45%; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.35; overflow-wrap: anywhere; }
+.size { flex: none; max-inline-size: 45%; white-space: normal; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.35; overflow-wrap: anywhere; }
 .open { display: block; max-inline-size: 100%; min-inline-size: 0; text-align: start; }
 /* The state stands first ("9 h late", "The channel refused it, or nobody knows"): it is never cut, a long buyer's name may be. */
 .rowSub { display: -webkit-box; overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }

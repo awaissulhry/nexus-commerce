@@ -15,7 +15,7 @@ import { CameraScan, OfflineBanner, QuantityPad, SizeButtons } from '@/design-sy
 import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { clock, familyOf, findLine, parseCounted, signed, sinceCountWords, sizeLabel } from './countsModel'
+import { clock, familyOf, findLine, parseCounted, signed, sinceCountWords, sizeLabel, leftOutWords } from './countsModel'
 import type { SessionRow } from './sessionColumns'
 import s from './counts.module.css'
 
@@ -73,7 +73,9 @@ export function CountPhone(p: CountPhoneProps) {
     )
   }
 
-  const counted = p.rows.filter((r) => r.canApply)
+  const counted = p.rows.filter((r) => r.canApply && !r.unsaved)
+  // Typed and not on the server, counted before or not: Apply leaves them out, and says so.
+  const unsaved = p.rows.filter((r) => r.editable && r.unsaved).length
   if (p.finishing || p.status !== 'IN_PROGRESS') {
     const differ = counted.filter((r) => r.books != null && r.books !== 0)
     const net = counted.reduce((t, r) => t + (r.books ?? 0), 0)
@@ -86,6 +88,7 @@ export function CountPhone(p: CountPhoneProps) {
             words={<><b>{differ.length}</b> differ · {counted.length - differ.length} match · net <b>{signed(net)}</b> {Math.abs(net) === 1 ? 'unit' : 'units'}</>}
             wordsText={`${differ.length} differ, ${counted.length - differ.length} match, net ${net} units`} />
         )}
+        {p.status === 'IN_PROGRESS' && unsaved > 0 && <Banner tone="warning" title={leftOutWords(unsaved)}>Press Keep counting to see them.</Banner>}
         {list.length === 0 && <p className={s.phoneMeta}>Nothing counted and not applied yet.</p>}
         <ul className={s.phoneList}>
           {list.map((r) => (

@@ -10,6 +10,7 @@
  *
  * It reads the rows (and makes the empty brand row when there is none); `renderFactoryPoPdf` (factory-po-pdf.service.ts) draws. Moved from routes/fulfillment.routes.ts.
  */
+import { variationBag } from '../pim/shared-variation-values.js'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { placeOf, taxOf } from '../buying/order-place.js'
@@ -77,6 +78,7 @@ export async function buildFactoryPoPdf(
     parentId: true,
     isParent: true,
     variantAttributes: true,
+    categoryAttributes: true,
     images: {
       where: { type: 'MAIN' as const },
       select: { url: true },
@@ -197,7 +199,7 @@ export async function buildFactoryPoPdf(
       quantity: item.quantityOrdered,
       // The size and the colour stand on the variation (old) or on the product itself (new): until 2026-12-25 only the old
       // place was read, and a factory got "Qty 5" without a size.
-      variationAttributes: axesOf(variant?.variationAttributes) ?? axesOf(productById.get(item.productId ?? '')?.variantAttributes),
+      variationAttributes: axesOf(variant?.variationAttributes) ?? axesOf(variationBag(productById.get(item.productId ?? '') ?? { categoryAttributes: null, variantAttributes: null })),
       theirNumber: item.supplierSku,
       notes: item.note,
       freeOfCharge: item.freeOfCharge,

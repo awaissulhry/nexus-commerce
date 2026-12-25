@@ -102,6 +102,11 @@
   line-height: 1.35;
 }
 
+/* A button in a cell keeps its own width. */
+.stack > :is(a, button) {
+  align-self: flex-start;
+}
+
 .stackEnd {
   display: flex;
   flex-direction: column;

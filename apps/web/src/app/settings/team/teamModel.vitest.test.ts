@@ -54,6 +54,6 @@ describe('words', () => {
   it('a built-in role in simple words; the Admin promises nothing about people; your own role says what you wrote', () => {
     const role = { id: 'r', key: 'ADMIN', name: 'Admin', description: 'of the server', permissions: [], system: true, owner: false, people: 0 }
     expect(roleWords(role)).toBe('All settings. Sees the team, but invites nobody and changes no role.')
-    expect([roleWords({ ...role, key: 'SHOP', system: false, description: 'Lists and prices' }), roleWords({ ...role, key: 'SHOP', system: false, description: null })]).toEqual(['Lists and prices', ''])
+    expect([roleWords({ ...role, key: 'SHOP', system: false, description: 'Lists and prices' }), roleWords({ ...role, key: 'SHOP', system: false, description: null as never })]).toEqual(['Lists and prices', ''])
   })
 })

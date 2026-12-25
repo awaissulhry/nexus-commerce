@@ -91,7 +91,7 @@ beforeAll(async () => {
 
     ids.rule = (await db.fbaAutomationRule.create({ data: { name: 'Italy nightly', level: 'PROPOSE', market: 'IT', fromLocationIds: [ids.main], trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, limits: { sendEurCents: 12_345 }, createdBy: MAIL, updatedBy: NAMED } })).id
     ids.run = (await db.fbaAutomationRun.create({ data: { ruleId: ids.rule, kind: 'SCHEDULED', level: 'PROPOSE', runDay: dateOnly(0), dedupeKey: 'test-run', status: 'DONE', settings: {}, counts: { looked: 3 }, startedBy: MAIL, finishedAt: new Date() } })).id
-    const snapshot = await db.fbaAutomationSkuSnapshot.create({ data: { runId: ids.run, ruleId: ids.rule, productId: ids.jacket, sku: 'TEST-JACKET', market: 'IT', fromLocationId: ids.main, runDay: dateOnly(0), inputs: { thumbnailUrl: 'https://photos.example.test/jacket.jpg' }, result: {}, steps: ['2 a day × 51 days'], band: 'CRITICAL', cover: 2, need: 97, ours: 97, decision: 'PROPOSED' } })
+    const snapshot = await db.fbaAutomationSkuSnapshot.create({ data: { runId: ids.run, ruleId: ids.rule, productId: ids.jacket, sku: 'TEST-JACKET', market: 'IT', fromLocationId: ids.main, runDay: dateOnly(0), inputs: { thumbnailUrl: 'https://photos.example.test/jacket.jpg' }, result: {}, steps: ['2 a day × 51 days'], band: 'CRITICAL', cover: 2, need: 97, ours: 97, decision: 'PROPOSE' } })
     const line = { productId: ids.jacket, sku: 'TEST-JACKET', cases: [], looseUnits: 97, units: 97, snapshotId: snapshot.id, skipped: false, proposedUnits: 97 }
     const checks = [
       { code: 'EUR_PER_SEND', limit: 12_345, value: 138_640, pass: false, override: 'OWNER', words: 'This send costs €1,386.40, over the €123.45 limit' },
@@ -116,7 +116,7 @@ beforeAll(async () => {
           transport: [{ transportationOptionId: 'to-1', shipmentId: 'sh-1', carrierName: 'BRT', carrierCode: 'BRT', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount: 86.42, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] }] }] }],
     }
     ids.plan = (await db.fbaInboundPlanV2.create({ data: { name: 'Test send', planId: 'wf-test', status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', source: 'matrix', marketplaceId: 'TEST-MKT-IT', sourceLocationId: ids.main, createdBy: MAIL, options, lines: { create: [{ productId: ids.boots, quantity: 20, msku: 'TEST-BOOTS' }] } } as never })).id
-    await db.fbaPackedBox.create({ data: { planId: ids.plan, boxNumber: 1, contents: [{ productId: ids.boots, sku: 'TEST-BOOTS', units: 20 }], weightKg: '20', packedBy: MAIL, state: 'CLOSED' } as never })
+    await db.fbaPackedBox.create({ data: { planId: ids.plan, boxNumber: 1, contents: [{ productId: ids.boots, sku: 'TEST-BOOTS', units: 20 }], weightKg: '20', packedBy: MAIL, state: 'WEIGHED', weightSource: 'TYPED' } as never })
     ids.shipment = (await db.fBAShipment.create({ data: { shipmentId: 'FBA15TEST', status: 'CLOSED', destinationFC: 'MXP5', planRowId: ids.plan, amazonShipmentId: 'sh-1', sourceLocationId: ids.main, shippedAt: daysAgo(10), shippedBy: MAIL, amazonStatus: 'CLOSED', receivedSyncedAt: new Date(), items: { create: [{ productId: ids.boots, quantitySent: 20, quantityReceived: 17, quantityShippedAmazon: 20, msku: 'TEST-BOOTS', receivedAt: daysAgo(3) }] } } as never })).id
     const { draftClaim } = await import('../../fba-inbound/claims.service.js')
     ids.claim = ((await draftClaim(ids.shipment, {}, { actor: MAIL, userId: null, isOwner: false })) as Any).claim?.id ?? (await db.fbaInboundClaim.findFirstOrThrow()).id
@@ -234,7 +234,7 @@ describe('the other pages', () => {
     expect(list).toMatchObject({ proposals: [{ id: ids.proposal, lines: [{ sku: 'TEST-JACKET', units: 97, band: 'CRITICAL', coverDays: 2 }] }], counts: { PENDING: 1 }, nextCursor: null })
     expect(list.proposals[0].lines[0]).not.toHaveProperty('snapshot')
     expect(await ask('fba-proposals', { proposalId: ids.proposal })).toMatchObject({ proposal: { lines: [{ snapshot: { steps: ['2 a day × 51 days'] } }] }, checks: [{ verdict: 'STOP' }] })
-    expect(await ask('fba-proposals', { runId: ids.run })).toMatchObject({ run: { id: ids.run }, skus: [{ sku: 'TEST-JACKET', decision: 'PROPOSED' }], nextCursor: null })
+    expect(await ask('fba-proposals', { runId: ids.run })).toMatchObject({ run: { id: ids.run }, skus: [{ sku: 'TEST-JACKET', decision: 'PROPOSE' }], nextCursor: null })
     expect((await ask('fba-proposals', { productId: ids.jacket })).history).toMatchObject([{ need: 97, ours: 97 }])
     expect((await ask('fba-proposals', { view: 'runs' })).runs).toMatchObject([{ id: ids.run }])
     expect((await ask('fba-proposals', { view: 'checks' })).checks).toMatchObject([{ proposalId: ids.proposal }])

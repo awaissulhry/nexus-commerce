@@ -38,7 +38,7 @@ export function whyHeld(f: FamilyForm): string | null {
   return codeOf(f) ? codeProblem(codeOf(f)) ?? null : 'Give it a code first.'
 }
 /** What a deletion does, one line each. There is no way back: the products forget to which family they belonged. */
-export function deletionWords(one: Pick<FamilyRow, 'label'>, count: { products: number; attributes: number; under: number }): string[] {
+export function deletionWords(_one: Pick<FamilyRow, 'label'>, count: { products: number; attributes: number; under: number }): string[] {
   return [
     count.products ? `${plural(count.products, 'product')} ${count.products === 1 ? 'has' : 'have'} no family any more. Their values stay.` : 'No product is in it.',
     ...(count.under ? [`${plural(count.under, 'family', 'families')} under it ${count.under === 1 ? 'stands' : 'stand'} at the top then.`] : []),

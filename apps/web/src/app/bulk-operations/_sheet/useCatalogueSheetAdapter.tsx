@@ -362,7 +362,6 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     reload()
   }, [writer, refused, reload, reloadConfirm])
 
-  const [exportNote, setExportNote] = useState<string | null>(null)
   const onExport = useCallback(() => {
     const api = getGridApi()
     if (!api || api.isDestroyed() || !sheet) return
@@ -372,11 +371,11 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
         leading: [{ colId: '__sku', header: 'SKU', value: (row) => row.sku }],
         narrowed: !!props.search,
       })
-      setExportNote(`${r.rows} rows · ${r.columns} columns → ${r.fileName} · this page, for review`)
+      toast(`Exported this page: ${r.rows} ${r.rows === 1 ? 'row' : 'rows'} · ${r.columns} columns to ${r.fileName}`, 'success')
     } catch (e) {
-      setExportNote(e instanceof GridExportRefused ? e.message : 'Could not build the file.')
+      toast(e instanceof GridExportRefused ? e.message : 'Could not build the file.', 'danger')
     }
-  }, [getGridApi, sheet, market, page, sheetColumns.orderedKeys, props.search])
+  }, [getGridApi, sheet, market, page, sheetColumns.orderedKeys, props.search, toast])
 
   /* Find and replace in the titles (DS-5): ONE operation, one save, one ⌘Z. The selection bar's button opens it too. */
   const [findOpen, setFindOpen] = useState(false)
@@ -455,7 +454,6 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
     footerNote: <SheetFooterNote showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed() }} source={saveStatus} layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} />,
     footerBefore: reloadConfirm.element,
     footerExtra: <>
-      {exportNote && <span className="nds-cell-muted">{exportNote}</span>}
       {conflicts.length > 0 && <Button size="sm" variant="link" onClick={reload}>{conflicts.length} {conflicts.length === 1 ? 'row' : 'rows'} changed elsewhere — refresh</Button>}
     </>,
     notice: <>

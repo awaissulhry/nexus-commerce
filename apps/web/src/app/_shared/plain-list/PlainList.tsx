@@ -72,7 +72,7 @@ export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, o
   const keyed = useCallback<NonNullable<NexusGridProps<T>['onCellKeyDown']>>((event) => { const key = event.event as KeyboardEvent | null | undefined; if (key?.key === 'Enter' && event.data && !(key.target as HTMLElement | null)?.closest?.(INSIDE)) open.current?.(event.data as T) }, [])
   const { shown, offset } = pageOf(rows ?? [], at, size), long = (rows?.length ?? 0) > firstSize
   const defs = useMemo<ColDef<T>[]>(() => columns.map((c) => ({
-    colId: c.id, headerName: c.head, headerTooltip: c.help, suppressHeaderMenuButton: true, sortable: !!c.by, comparator: compareForAgGrid, sort: c.first ?? null,
+    colId: c.id, headerName: c.head, headerTooltip: c.help, suppressHeaderMenuButton: true, sortable: !!c.by, comparator: (a: unknown, b: unknown, _x, _y, down) => compareForAgGrid(a, b, down), sort: c.first ?? null,
     valueGetter: ({ data }) => (data && c.by ? c.by(data) : null), cellRenderer: ({ data }: ICellRendererParams<T>) => (data ? <span className={c.number ? s.number : s.cell}>{c.draw(data)}</span> : null),
     ...(c.grow ? { flex: c.grow, minWidth: c.min ?? 140 } : { width: c.width ?? 140 }), ...(c.number ? { headerClass: 'ag-right-aligned-header' } : {}),
   })), [columns])

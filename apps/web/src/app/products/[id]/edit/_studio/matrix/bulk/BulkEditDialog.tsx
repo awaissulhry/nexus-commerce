@@ -18,6 +18,7 @@
  * Pure UI and its own state. It never writes and never computes a number it shows: the page's runner (`types.ts`,
  * `BulkEditSource`) previews and applies; the words and the rules are `dialogModel.ts`.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 
 import {
@@ -678,7 +679,7 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
         <Button size="sm" variant="primary" onClick={openElsewhere} title={handoffHeld ?? handoffLabel} {...heldProps(handoffHeld)}>{handoffLabel}</Button>
       ) : (
         <Button size="sm" variant="primary" type="submit" form={formId} title={held ?? applyLabel(current)} {...heldProps(held)}>
-          {phase === 'applying' ? 'Applying…' : applyLabel(current)}
+          <SteadyWords now={phase === 'applying' ? 'Applying…' : applyLabel(current)} all={['Applying…', applyLabel(current)]} />
         </Button>
       )}
     </>
@@ -686,7 +687,7 @@ export function BulkEditDialog(p: BulkEditDialogProps) {
     <>
       {result?.undo && receipt === null && (
         <Button size="sm" variant="secondary" onClick={() => { void undo() }} title="Put the change back" {...heldProps(undoing ? 'Undoing…' : null)}>
-          {undoing ? 'Undoing…' : 'Undo'}
+          <SteadyWords now={undoing ? 'Undoing…' : 'Undo'} all={['Undoing…', 'Undo']} />
         </Button>
       )}
       <span className="grow" />

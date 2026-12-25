@@ -11,6 +11,7 @@ import { Banner, Field, SummaryTable } from '@/design-system/components'
 import { Button, Input, Pill, Skeleton } from '@/design-system/primitives'
 import { fileUrl } from '@/lib/file-url'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { send, useRead } from '../../channels/_lib/api'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { partStyles as p } from '../_parts/Lines'
@@ -42,7 +43,7 @@ function Copies() {
     if (error) failed(error); else done('The copy is ready. It stands in the list.')
   }
   return (
-    <SetCard id="export" title="A copy of your data" action={<Button size="sm" variant="primary" heldReason={busy ? 'It is being made…' : null} onClick={() => void make()}><FileDown size={13} aria-hidden /> {busy ? 'Making it…' : 'Make a copy'}</Button>}>
+    <SetCard id="export" title="A copy of your data" action={<Button size="sm" variant="primary" heldReason={busy ? 'It is being made…' : null} onClick={() => void make()}><FileDown size={13} aria-hidden /> <SteadyWords now={busy ? 'Making it…' : 'Make a copy'} all={['Making it…', 'Make a copy']} /></Button>}>
       <p className={s.note}>One file (JSON) with {IN_THE_COPY}. {LIMITS} Passwords and secrets are never in it.</p>
       <p className={s.note}><b>Not in it:</b> {NOT_IN_THE_COPY}.</p>
       {list.error && <NotRead what="The copies" error={list.error} again={() => void list.reload()} />}

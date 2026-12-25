@@ -20,6 +20,7 @@
  * page then says it in a toast with Undo — the save's own ⌘Z step (2026-10-13), so ⌘Z and the toast are one way back. The
  * rules are `businessPricing.ts` (the server's own, from @nexus/shared).
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState, type KeyboardEvent } from 'react'
 
 import { Banner, Field, Modal } from '@/design-system/components'
@@ -152,7 +153,7 @@ export function BusinessPricingDialog(p: BusinessPricingDialogProps) {
       <span className="grow" />
       <Button size="sm" variant="secondary" onClick={p.onClose}>Cancel</Button>
       <Button size="sm" variant={parsed.setting === null ? 'danger' : 'primary'} onClick={() => { void save() }} aria-disabled={held !== null || undefined}>
-        {busy ? 'Saving…' : businessSaveLabel(parsed)}
+        <SteadyWords now={busy ? 'Saving…' : businessSaveLabel(parsed)} all={['Saving…', businessSaveLabel(parsed)]} />
       </Button>
     </>
   )

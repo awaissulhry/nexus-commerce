@@ -110,8 +110,9 @@ describe('Outbound T10 — Tracking to channels API', () => {
       // Missing: left with tracking, no row for its channel.
       await order('miss-ebay'); await shipment('miss-ebay', { status: 'IN_TRANSIT' })
       await order('miss-shop', { channel: 'SHOPIFY', fulfillmentMethod: null }); await shipment('miss-shop', { status: 'DELIVERED' })
-      // Not missing: no tracking, not left, binned, Amazon ships, a channel the job cannot serve, older than the window.
+      // Missing too: it left and nobody typed its number, so the channel knows nothing of it.
       await order('no-track'); await shipment('no-track', { trackingNumber: null })
+      // Not missing: not left, binned, Amazon ships, a channel the job cannot serve, older than the window.
       await order('not-left'); await shipment('not-left', { status: 'LABEL_PRINTED' })
       await order('binned'); await shipment('binned', { deletedAt: new Date() })
       await order('fba', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }); await shipment('fba')
@@ -141,7 +142,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
   it('lists the upload rows with order, tracking and status; counts per status plus missing; newest first', async () => {
     const r = await get('')
     expect(r.total).toBe(6)
-    expect(r.counts).toEqual({ pending: 1, inFlight: 1, failed: 1, dead: 1, sent: 2, missing: 2, sentToday: 1 })
+    expect(r.counts).toEqual({ pending: 1, inFlight: 1, failed: 1, dead: 1, sent: 2, missing: 3, sentToday: 1 })
     expect(r.items.at(-1).id).toBe('test-log-old')
     expect(r.items.find((i: { id: string }) => i.id === 'test-log-failed')).toMatchObject({
       shipmentId: 'test-ship-failed', orderId: 'test-order-failed', channelOrderId: 'TEST-T10-failed', channel: 'AMAZON', marketplace: 'IT',
@@ -179,7 +180,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
 
     const ebay = await get('?channel=EBAY')
     expect(ebay.items.map((i: { id: string }) => i.id).sort()).toEqual(['test-log-flight', 'test-log-old', 'test-log-pending'])
-    expect(ebay.counts).toEqual({ pending: 1, inFlight: 1, failed: 0, dead: 0, sent: 1, missing: 1, sentToday: 0 })
+    expect(ebay.counts).toEqual({ pending: 1, inFlight: 1, failed: 0, dead: 0, sent: 1, missing: 2, sentToday: 0 })
 
     const recent = await get(`?from=${new Date(Date.now() - 7 * DAY).toISOString()}`)
     expect(recent.items.map((i: { id: string }) => i.id)).not.toContain('test-log-old')
@@ -284,19 +285,19 @@ describe('Outbound T10 — Tracking to channels API', () => {
     expect(new Set([...first.items, ...second.items].map((i: { id: string }) => i.id)).size).toBe(6)
   })
 
-  it('missing = left with a tracking number, served channel, not Amazon-ships, not binned, no row for its channel', async () => {
+  it('missing = left (with or without a tracking number), served channel, not Amazon-ships, not binned, no row for its channel', async () => {
     const r = await get('/missing')
-    expect(r.items.map((i: { shipmentId: string }) => i.shipmentId).sort()).toEqual(['test-ship-miss-ebay', 'test-ship-miss-shop'])
+    expect(r.items.map((i: { shipmentId: string }) => i.shipmentId).sort()).toEqual(['test-ship-miss-ebay', 'test-ship-miss-shop', 'test-ship-no-track'])
     expect(r.items.find((i: { shipmentId: string }) => i.shipmentId === 'test-ship-miss-shop')).toMatchObject({
       channel: 'SHOPIFY', channelOrderId: 'TEST-T10-miss-shop', shipmentStatus: 'DELIVERED', trackingNumber: 'TEST-TRACK-miss-shop',
     })
-    expect(r.total).toBe(2)
+    expect(r.total).toBe(3)
     // The window is bounded (30 days by default); an older one shows with an earlier `from`.
     const wide = await get(`/missing?from=${new Date(Date.now() - 120 * DAY).toISOString()}`)
     expect(wide.items.map((i: { shipmentId: string }) => i.shipmentId)).toContain('test-ship-ancient')
     const paged = await get('/missing?pageSize=1&page=2')
     expect(paged.items).toHaveLength(1)
-    expect(paged.total).toBe(2)
+    expect(paged.total).toBe(3)
     expect((await get('/missing?channel=SHOPIFY')).items.map((i: { shipmentId: string }) => i.shipmentId)).toEqual(['test-ship-miss-shop'])
   })
 
@@ -345,7 +346,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
   })
 
   it('send-missing queues one PENDING row per missing shipment through the writer; a second press adds none; refusals say why', async () => {
-    const r = await post('send-missing', { shipmentIds: ['test-ship-miss-ebay', 'test-ship-miss-shop', 'test-ship-not-left', 'test-ship-fba', 'test-ship-woo', 'test-ship-binned', 'test-ship-nope'] })
+    const r = await post('send-missing', { shipmentIds: ['test-ship-miss-ebay', 'test-ship-miss-shop', 'test-ship-not-left', 'test-ship-fba', 'test-ship-woo', 'test-ship-binned', 'test-ship-nope', 'test-ship-no-track'] })
     expect(r.status).toBe(200)
     expect(r.body.queued).toBe(2)
     const by = Object.fromEntries(r.body.results.map((x: { shipmentId: string }) => [x.shipmentId, x]))
@@ -355,6 +356,7 @@ describe('Outbound T10 — Tracking to channels API', () => {
     expect(by['test-ship-woo']).toMatchObject({ queued: false, reason: 'no tracking upload for WOOCOMMERCE yet' })
     expect(by['test-ship-binned']).toMatchObject({ queued: false, reason: 'no such shipment' })
     expect(by['test-ship-nope']).toMatchObject({ queued: false, reason: 'no such shipment' })
+    expect(by['test-ship-no-track']).toMatchObject({ queued: false, reason: 'it has no tracking number' })
 
     expect(await logsOf('test-ship-miss-ebay')).toEqual([
       expect.objectContaining({ channel: 'EBAY', marketplace: 'IT', status: 'PENDING', requestPayload: expect.objectContaining({ trackingNumber: 'TEST-TRACK-miss-ebay', shipmentId: 'test-ship-miss-ebay', orderId: 'test-order-miss-ebay' }) }),
@@ -364,7 +366,8 @@ describe('Outbound T10 — Tracking to channels API', () => {
     const again = await post('send-missing', { shipmentIds: ['test-ship-miss-ebay'] })
     expect(again.body).toEqual({ queued: 0, results: [{ shipmentId: 'test-ship-miss-ebay', queued: false, reason: 'its tracking upload is already queued or sent' }] })
     expect(await logsOf('test-ship-miss-ebay')).toHaveLength(1)
-    expect((await get('/missing')).total).toBe(0)
+    // Only the parcel without a number stays: a person types it in the order.
+    expect((await get('/missing')).items.map((i: { shipmentId: string }) => i.shipmentId)).toEqual(['test-ship-no-track'])
     for (const [name, spy] of Object.entries(channel)) expect(spy, name).not.toHaveBeenCalled()
   })
 

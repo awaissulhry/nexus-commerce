@@ -51,6 +51,8 @@
   font-size: var(--nds-font-size-sm);
 }
 
+.noteBad { color: var(--nds-danger-strong); }
+
 .foot {
   margin: 0;
   padding: 0 var(--nds-space-16) var(--nds-space-12);

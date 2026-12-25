@@ -5,7 +5,7 @@
  * every channel, Amazon's own ones too (with a lock, never in our work). Views are chips with their counts; a row opens the one
  * return window, J and K walk the list. What is on the screen stands in the address, and Export writes exactly these rows.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Download, Plus, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
 import { canOf, gradeName, RETURN_SORTS, RETURN_VIEWS, type AllReturns as Answer, type ReturnRow, type ReturnSort, type ReturnView } from '@nexus/shared/returns'
 import { Banner, EmptyState, useNarrow } from '@/design-system/components'
@@ -44,6 +44,11 @@ const quiet = (words: string) => <span className="nds-cell-muted">{words}</span>
 /** A short button in the list: the page of the channel by its name. */
 const verbLabel = (row: ReturnRow) => (row.verb!.id === 'pay_there' || row.verb!.id === 'answer_there' ? canOf(row.channel).page : row.verb!.id === 'compare' ? 'Compare' : row.verb!.label)
 
+// On a small laptop the money would lie under the buttons of the row: there the column "Costs us" waits in Customise, until a person picks it.
+const SHOWN_SMALL = SHOWN.filter((id) => id !== 'cost')
+const SMALL = '(max-width: 1339px)'
+const useSmallScreen = () => useSyncExternalStore((tell) => { const at = window.matchMedia(SMALL); at.addEventListener('change', tell); return () => at.removeEventListener('change', tell) }, () => window.matchMedia(SMALL).matches, () => false)
+
 export function AllReturns() {
   const { authed, live, tick, refresh, has, now, acts } = useReturns()
   const narrow = useNarrow()
@@ -61,9 +66,10 @@ export function AllReturns() {
   }, [])
 
   const own = useOwnViews('/returns/views', authed, RETURN_VIEW_READER)
+  const small = useSmallScreen()
   const [picked, setPicked] = useState<string[] | null>(null)
   const seesMoney = has('financials.view')
-  const columnsNow = useMemo(() => (picked ?? own.columns ?? SHOWN).filter((id) => seesMoney || !COLUMNS.find((one) => one.id === id)?.money), [picked, own.columns, seesMoney])
+  const columnsNow = useMemo(() => (picked ?? own.columns ?? (small ? SHOWN_SMALL : SHOWN)).filter((id) => seesMoney || !COLUMNS.find((one) => one.id === id)?.money), [picked, own.columns, seesMoney, small])
   const [phoneSize, setPhoneSize] = useState(50)
   const ask = askOf(narrow ? { ...at, page: 1, pageSize: 50 } : at)
   const read = useAnswer<Answer>(authed ? `${DESK}/all?${ask}${narrow && phoneSize > 50 ? `&pageSize=${phoneSize}` : ''}` : null, tick)
@@ -93,11 +99,11 @@ export function AllReturns() {
   const defs = useMemo<ColDef<ReturnRow>[]>(() => {
     const cell = (draw: (row: ReturnRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     const all: Record<string, ColDef<ReturnRow>> = {
-      return: { ...still, colId: 'return', headerName: 'Return', width: 148, cellRenderer: cell((row) => <NumberCell row={row} now={nowRef.current} />) },
+      return: { ...still, colId: 'return', headerName: 'Return', width: 138, cellRenderer: cell((row) => <NumberCell row={row} now={nowRef.current} />) },
       item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 176, cellRenderer: cell((row) => <ProductCell row={row} />) },
-      buyer: { ...still, colId: 'buyer', headerName: 'Buyer and order', width: 156, cellRenderer: cell((row) => <BuyerCell row={row} />) },
+      buyer: { ...still, colId: 'buyer', headerName: 'Buyer and order', flex: 0.5, minWidth: 136, maxWidth: 190, cellRenderer: cell((row) => <BuyerCell row={row} />) },
       why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 116, cellRenderer: cell((row) => <WhyCell row={row} />) },
-      step: { ...still, colId: 'step', headerName: 'Step', width: 142, cellRenderer: cell((row) => <StepPill row={row} />) },
+      step: { ...still, colId: 'step', headerName: 'Step', width: 138, cellRenderer: cell((row) => <StepPill row={row} />) },
       goods: { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell((row) => <GoodsCell row={row} />) },
       money: { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell((row) => <MoneyCell row={row} />) },
       cost: { ...still, ...numericColumn, colId: 'cost', headerName: 'Costs us', width: 88, cellRenderer: cell((row) => (row.costEur == null ? quiet(row.step === 'done' || row.step === 'pay' ? 'Not known' : 'not yet') : eur(row.costEur))) },

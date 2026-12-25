@@ -165,7 +165,7 @@
 }
 
 /* The words wrap; the link beside them stays on one line. */
-.foot > :last-child {
+.foot > :last-child:not(:first-child) {
   flex: none;
 }
 

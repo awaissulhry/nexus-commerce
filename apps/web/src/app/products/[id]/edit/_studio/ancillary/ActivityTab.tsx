@@ -4,6 +4,7 @@
  * Activity, in two views: this product's publishes, and everything else that was changed here. The audit log keeps its
  * own permission: this page shows the product's event log only.
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FileUp, History, Image as ImageIcon, Pencil } from 'lucide-react'
 
@@ -106,7 +107,7 @@ function AllActivity({ viewSwitch }: { viewSwitch: ReactNode }) {
         </Card>
       ))}
       {read.error && last && <Banner tone="danger" title="Earlier activity could not be read" action={retry}>{read.error}</Banner>}
-      {last?.nextCursor && !read.error && <div><Button aria-busy={read.loading || undefined} heldReason={read.loading ? 'Reading the earlier activity.' : null} onClick={() => setCursor(last.nextCursor!)}>{read.loading ? 'Reading…' : 'Show earlier activity'}</Button></div>}
+      {last?.nextCursor && !read.error && <div><Button aria-busy={read.loading || undefined} heldReason={read.loading ? 'Reading the earlier activity.' : null} onClick={() => setCursor(last.nextCursor!)}><SteadyWords now={read.loading ? 'Reading…' : 'Show earlier activity'} all={['Reading…', 'Show earlier activity']} /></Button></div>}
       {last && events.length > 0 && <p className={styles.note}>{last.coverageNote}</p>}
     </ActivityPageFrame>
   )

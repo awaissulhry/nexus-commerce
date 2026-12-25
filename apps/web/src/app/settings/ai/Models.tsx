@@ -20,12 +20,12 @@ interface Choice { provider: string; model: string }
 interface Use { key: string; label: string; description: string; lockedProvider?: string | null; override: Choice | null; effective: Choice | null }
 export interface Prefs { killSwitch: boolean; global: Choice | null; features: Use[] }
 
-const ALL = '__global__', DEFAULT = '__default__', valueOf = (one: Choice | null) => (one ? `${one.provider}:${one.model}` : DEFAULT)
+const ALL = '__global__', DEFAULT = '__default__', valueOf = (one: Choice | null): string => (one ? `${one.provider}:${one.model}` : DEFAULT)
 const price = (m: Model) => `$${m.inputPer1M} read, $${m.outputPer1M} written${m.costEstimated ? ' (a guess)' : ''}`
 
 export function Models({ catalog, prefs }: { catalog: Read<Catalog>; prefs: Read<Prefs> }) {
   const { done, failed } = useUndo(false), [saving, setSaving] = useState<string | null>(null), [asking, setAsking] = useState(false), [search, setSearch] = useState('')
-  const ready = useMemo(() => (catalog.data?.providers ?? []).filter((one) => one.configured && one.models.length), [catalog.data]), byId = useMemo(() => new Map(ready.flatMap((one) => one.models.map((m) => [`${m.provider}:${m.id}`, m] as const))), [ready])
+  const ready = useMemo(() => (catalog.data?.providers ?? []).filter((one) => one.configured && one.models.length), [catalog.data]), byId = useMemo(() => new Map(ready.flatMap((one) => one.models.map((m): [string, typeof m] => [`${m.provider}:${m.id}`, m]))), [ready])
   const all = prefs.data?.features ?? null, missing = (catalog.data?.providers ?? []).filter((one) => !one.configured)
   const put = (key: string, value: string) => (value === DEFAULT ? send<Prefs>('DELETE', `/ai/feature-prefs/${seg(key)}`) : send<Prefs>('PUT', `/ai/feature-prefs/${seg(key)}`, { provider: value.slice(0, value.indexOf(':')), model: value.slice(value.indexOf(':') + 1) }))
   const choose = async (key: string, label: string, value: string, before: string) => {

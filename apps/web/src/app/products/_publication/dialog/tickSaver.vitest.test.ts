@@ -114,13 +114,13 @@ describe('ticks of the many-product Publish window', () => {
   })
 
   it('waits for the new counts too, and a failed read of them does not undo the save', async () => {
-    let read: (() => void) | null = null
-    const saver = createTickSaver<Answer>({ post: async (_p, ids) => ({ selectedIds: ids }), onSaved: () => new Promise<void>((_ok, no) => { read = () => no(new Error('offline')) }) })
+    const counts: { fail?: () => void } = {}
+    const saver = createTickSaver<Answer>({ post: async (_path, ids) => ({ selectedIds: ids }), onSaved: () => new Promise<void>((_done, fail) => { counts.fail = () => fail(new Error('offline')) }) })
     saver.change('a', PATH, [], ['price'])
     saver.write('a')
     await vi.advanceTimersByTimeAsync(0)
     expect(saver.open()).toBe(true)
-    read!()
+    counts.fail?.()
     await vi.advanceTimersByTimeAsync(0)
     expect(saver.open()).toBe(false)
   })

@@ -87,13 +87,14 @@
 .card { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .cardHead { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
 .cardName { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.cardName b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cardSub { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
+/* A phone has no pointer to tell a cut name: names go on in the next line. */
+.cardName b { overflow-wrap: anywhere; line-height: 1.3; }
+.cardSub { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .cardMarkets { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-border-subtle); }
 /* The whole cell is one button: its words are too small to be two. */
 .card .cardMarkets .cardMarket.cardMarket { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-width: 0; height: auto; min-height: 66px; padding: 0; border: 0; border-radius: 0; background: var(--nds-surface); text-align: left; }
 .cardMarket:focus-visible { outline-offset: -3px; }
-.cardMarketName { overflow: hidden; padding: var(--nds-space-5) var(--nds-space-8) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.cardMarketName { padding: var(--nds-space-5) var(--nds-space-8) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; white-space: normal; }
 .cardMarket .cell { flex: 1; height: auto; padding-bottom: var(--nds-space-5); }
 .cardPrice { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; }
 .cardWhy { overflow: hidden; min-width: 0; text-overflow: ellipsis; }

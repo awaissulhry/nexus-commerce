@@ -12,6 +12,7 @@
  * (feedback_keep_placeholder_controls); a blank panel is indistinguishable from a page that broke.
  */
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import dynamic from 'next/dynamic'
 import type { ComponentType } from 'react'
 
@@ -47,7 +48,7 @@ export function StudioTabHost() {
   // The address names a place that does not exist here: what is wrong, and the one step that shows something.
   if (scopeError) return <Banner tone="neutral" title={scopeProblem?.title}
     action={scopeProblem?.fix && scopeProblem.solve ? <Button size="sm" variant="primary" onClick={scopeProblem.solve}>{scopeProblem.fix.label}</Button>
-      : discovery?.failed && discovery.retry ? <Button size="sm" variant="secondary" disabled={discovery.retrying} onClick={() => void discovery.retry?.()}>{discovery.retrying ? 'Trying again…' : 'Try again'}</Button> : undefined}>
+      : discovery?.failed && discovery.retry ? <Button size="sm" variant="secondary" disabled={discovery.retrying} onClick={() => void discovery.retry?.()}><SteadyWords now={discovery.retrying ? 'Trying again…' : 'Try again'} all={['Trying again…', 'Try again']} /></Button> : undefined}>
     {scopeProblem?.message ?? scopeError}</Banner>
   // The Images page keeps its photos, its Undo and what is ticked when the place changes: it stays open and shows the gate in
   // its board. Every other tab starts again for each place.

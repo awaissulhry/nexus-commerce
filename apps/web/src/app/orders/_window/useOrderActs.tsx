@@ -5,7 +5,7 @@
  * that can be taken back is done at once and offers Undo; one that cannot (cancel, a paid parcel, a refund) asks once, and says
  * first what it does. `windows` are the small windows a press opens; the page draws them.
  */
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Verb, VerbId } from '@nexus/shared/order-needs'
 import type { OrderRow, OrderWindowData } from '@nexus/shared/orders'
 import { orderOnChannel } from '@nexus/shared/channel-links'
