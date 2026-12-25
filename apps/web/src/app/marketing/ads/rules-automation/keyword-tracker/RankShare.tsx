@@ -14,6 +14,7 @@ import { Button, Pill, SegmentedControl, Skeleton, Toggle } from '@/design-syste
 import { useAuth, usePermission } from '@/lib/auth/AuthProvider'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { AdsLink, AdsPage, marketName, useWhere } from '../../_frame'
+import { tileWidth } from '../../_parts/fitWidth'
 import { ShowChips } from '../../_parts/ShowChips'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { whereAsked } from '../../_parts/whereAsked'
@@ -190,7 +191,7 @@ function Page() {
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<>{amazon && codes.length > 1 && view !== 'rules' && <SegmentedControl size="sm" ariaLabel="Every market has its own words: which one?" value={market} onChange={(m) => { clearActs(); setWords(''); put({ at: m === codes[0] ? null : m, list: null, week: null, q: null, ...SHUT }) }} options={codes.map((m) => ({ value: m, label: marketName(m) }))} />}<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?kind=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button></>}>
       {onlyEbay ? <EmptyState icon={<Radar size={26} aria-hidden />} title="eBay tells nobody how often you are seen" description="eBay has no report about searches in the market and no number for your share or your place. So Nexus shows nothing here, and guesses nothing. These pages work for eBay:" action={<div className="ads-row"><Button asChild><AdsLink href="/marketing/ads/rules-automation/keyword-harvest?chs=ebay">Searches that sold on eBay</AdsLink></Button><Button asChild><AdsLink href="/marketing/ads/rules-automation/bid?chs=ebay&view=keywords">Your eBay keywords</AdsLink></Button><Button onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button></div>} /> : <>
-        <MetricStrip metrics={tiles} />
+        <MetricStrip minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To set a bid, to watch a word or to answer a rule, you need the permission “Manage campaigns”. The owner of the business gives it.</Banner>}
         {!noAccount && block && view !== 'rules' && <Banner tone="info" title={`Nexus may only read Amazon ${land}`} action={<Button size="sm" asChild><AdsLink href={ACCOUNTS}>Open {land}…</AdsLink></Button>}>You see everything here. Nexus cannot set a bid there until you open it.</Banner>}
         {banners}

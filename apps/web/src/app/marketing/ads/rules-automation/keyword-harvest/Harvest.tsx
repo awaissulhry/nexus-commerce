@@ -14,6 +14,7 @@ import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { AdsLink, AdsPage, marketName, useWhere } from '../../_frame'
+import { tileWidth } from '../../_parts/fitWidth'
 import { ShowChips } from '../../_parts/ShowChips'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { Wraps } from '../../_parts/Wraps'
@@ -179,7 +180,7 @@ function Page() {
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?kind=harvest"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
       {onlyEbay ? <EmptyState icon={<Store size={26} aria-hidden />} title="eBay is planned here" description="Nexus cannot list the searches of eBay on this page yet, and no rule harvests there. The keywords of your eBay campaigns stand in their own list." action={<div className="ads-row"><Button variant="primary" onClick={() => where.set({ channels: ['amazon'], places: null })}>Show Amazon</Button><Button asChild><AdsLink href="/marketing/ads/ebay/campaigns">Open the eBay campaigns</AdsLink></Button></div>} /> : <>
-        <MetricStrip metrics={tiles} />
+        <MetricStrip minTileWidth={tileWidth(tiles)} metrics={tiles} />
         {mayAds && !noAccount && <Banner tone="info" icon={<Eye size={18} aria-hidden />} title="You can see ads here, not change them">To say yes, harvest, block or set a bid, you need the permission “Manage campaigns”.{!seesMoney && ' Money is hidden: that is the permission “See ad spend”.'} The owner of the business gives them.</Banner>}
         {!noAccount && view !== 'rules' && <div className="ads-dataline"><Info size={14} aria-hidden /><span className="say">Searches of {days} days{s.answer?.freshness.dataDay ? <>, <b>until {dayWords(s.answer.freshness.dataDay)}</b></> : ''}. Amazon sends late sales some days later.{where.has('ebay') && ' eBay is not in this list yet.'}</span>{freshPill}</div>}
         {others_ && <div className="ads-b-line"><span><b>{plural(others, 'rule')}</b> {others === 1 ? 'works' : 'work'} only in other markets</span><Button size="sm" variant="link" onClick={() => where.set({ markets: null, places: null })}>Show all markets</Button></div>}

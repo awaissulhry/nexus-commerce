@@ -398,7 +398,9 @@ export const marketMoney = (cents: number | null | undefined, market: string | n
  */
 export function nextRunView(row: Pick<BidRuleRow, 'nextRunAt' | 'firstRunAt' | 'thenRunAt' | 'schedule'>, now = Date.now()): { value: string; hint: string | null } {
   if (!row.nextRunAt) return { value: '—', hint: row.schedule ?? null }
-  if (!row.firstRunAt) return { value: relWords(row.nextRunAt, now), hint: [whenWords(row.nextRunAt), row.schedule ?? null].filter(Boolean).join(' · ') }
+  // A page that stays open sees the time pass: a check that is due is never "12 min ago".
+  const value = Date.parse(row.nextRunAt) <= now ? 'now' : relWords(row.nextRunAt, now)
+  if (!row.firstRunAt) return { value, hint: [whenWords(row.nextRunAt), row.schedule ?? null].filter(Boolean).join(' · ') }
   // A rule that has not run yet: its first runs, then its schedule, in one sentence (audit R14: "First 01:30 and 13:30,
   // then daily 06:00" — the evaluator's first runs beside "Daily 06:00" read as a contradiction when listed apart). The
   // run after the first that is simply its schedule's is not said twice (use audit C-UI 8: "… and 12 Oct, 06:00, then
@@ -410,7 +412,7 @@ export function nextRunView(row: Pick<BidRuleRow, 'nextRunAt' | 'firstRunAt' | '
   const sameDay = !!b && a.split(', ')[0] === b.split(', ')[0]
   const firsts = b ? `First ${a} and ${sameDay ? b.split(', ')[1] : b}` : `First ${a}`
   const then = row.schedule ? `, then ${row.schedule.replace(/^\S/, (c) => c.toLowerCase()).replace(/^(\w+) · (\d{2}:\d{2})/, '$1 $2')}` : ''
-  return { value: relWords(row.nextRunAt, now), hint: `${firsts}${then}` }
+  return { value, hint: `${firsts}${then}` }
 }
 
 /** The page's one week, for headers and chips: "Last 7 d". */

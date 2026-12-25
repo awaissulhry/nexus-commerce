@@ -1,7 +1,7 @@
 'use client'
 
 /** The view Words: a word that wastes money in many searches, blocked once. The saved views of the page before go on working (`ads-neg-words`). */
-import { useMemo, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { Ban, ShieldCheck } from 'lucide-react'
 import { EmptyState, type MenuItemDef } from '@/design-system/components'
 import { useNarrow } from '@/design-system/components/useNarrow'
@@ -20,11 +20,16 @@ import { cash, plural, searches } from '../waste/rows'
 import type { Where } from '../waste/wasteTypes'
 import { actWords, type Act, type WasteTasks, type WordItem } from '../waste/useWasteTasks'
 import { ROOM } from '../waste/WasteList'
-import { blockHeld, examplesSaid, WORD_SHOW, WORD_SHOWS, wordState, wordText, type WordShow } from './words'
+import { blockHeld, examplesOf, examplesSaid, WORD_SHOW, WORD_SHOWS, wordState, wordText, type WordShow } from './words'
 
 export interface WordLine { id: string; r: WordItem; act: Act | null; way: 'stop' | null }
 export interface WordOpens { row: (id: string, tab?: string) => void; block: (rows: WordItem[], where?: Where) => void; protect: (words: string[]) => void }
 type Cell = { data: WordLine; api?: unknown }
+/** Only the names of the searches may end in "…"; how many more there are is always read. */
+function Examples({ v }: { v: WordItem['v'] }) {
+  const { show, rest } = examplesOf(v)
+  return <span className="ads-n-ex ads-sub" title={examplesSaid(v)}>{show.length ? show.map((x, i) => <Fragment key={x}>{i > 0 && <span>·</span>}<i>{x}</i></Fragment>) : <span>{examplesSaid(v)}</span>}{show.length > 0 && rest > 0 && <span>· {rest.toLocaleString('en-GB')} more</span>}</span>
+}
 const ACT_WORDS = [actWords('word'), 'goes in 20 s']
 export function WordsList(p: {
   rows: WordItem[] | null; counts: Record<WordShow, number> | null; show: WordShow; onShow: (s: WordShow) => void
@@ -42,8 +47,8 @@ export function WordsList(p: {
   const cols = useMemo<ColDef<WordLine>[]>(() => {
     const rows = lines ?? [], num = (o: Partial<ColDef<WordLine>>): ColDef<WordLine> => ({ type: 'rightAligned', ...(o.cellRenderer ? { cellClass: 'nds-ag-cell' } : {}), ...o }), wide = (min: number, of: (l: WordLine) => Array<string | null>, more?: number) => fitWidth(rows.flatMap(of), { min, more })
     return ([
-      { colId: 'word', headerName: 'Word', width: 200, valueGetter: (x) => x.data?.r.v.word, cellRenderer: ({ data: l, api }: Cell) => (api ? <Two a={l.r.v.word} b={`in ${searches(l.r.v.terms)}`} /> : <span className="ads-h-wrap">{l.r.v.word}</span>) },
-      { colId: 'terms', headerName: 'Searches with this word', flex: 1, minWidth: 220, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.v.terms, valueFormatter: (x) => (x.data ? examplesSaid(x.data.r.v) : ''), cellRenderer: ({ data: l }: Cell) => <span className="ads-n-clip ads-sub">{examplesSaid(l.r.v)}</span> },
+      { colId: 'word', headerName: 'Word', width: fitWidth(rows.map((l) => l.r.v.word), { min: 200, max: 280 }), valueGetter: (x) => x.data?.r.v.word, cellRenderer: ({ data: l, api }: Cell) => (api ? <Two a={l.r.v.word} b={`in ${searches(l.r.v.terms)}`} /> : <span className="ads-h-wrap">{l.r.v.word}</span>) },
+      { colId: 'terms', headerName: 'Searches with this word', flex: 1, minWidth: 220, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.v.terms, valueFormatter: (x) => (x.data ? examplesSaid(x.data.r.v) : ''), cellRenderer: ({ data: l }: Cell) => <Examples v={l.r.v} /> },
       { colId: 'products', headerName: 'Products', width: 132, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (x.data.r.v.product?.name ?? plural(x.data.r.v.products, 'product')), cellRenderer: ({ data: l }: Cell) => { const v = l.r.v; return v.product ? <ProductCell name={v.product.name} market={v.market} /> : <Two a={plural(v.products, 'product')} b={marketName(v.market)} /> } },
       num({ colId: 'spend', headerName: 'Spent', width: wide(112, (l) => [cash(l.r.v, l.r.v.d.spendCents), plural(l.r.v.d.clicks, 'click')]), valueGetter: (x) => x.data?.r.v.d.spendCents ?? x.data?.r.v.d.clicks, valueFormatter: (x) => (x.data ? cash(x.data.r.v, x.data.r.v.d.spendCents) : ''), cellRenderer: ({ data: l }: Cell) => <Two right a={cash(l.r.v, l.r.v.d.spendCents)} b={plural(l.r.v.d.clicks, 'click')} /> }),
       num({ colId: 'orders', headerName: 'Sold', width: 88, valueGetter: (x) => x.data?.r.v.d.orders }), num({ colId: 'places', headerName: 'Ad groups', width: 118, valueGetter: (x) => x.data?.r.v.places.adGroups }),

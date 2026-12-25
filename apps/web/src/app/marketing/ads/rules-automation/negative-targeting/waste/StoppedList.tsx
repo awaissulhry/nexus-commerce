@@ -65,7 +65,7 @@ export function StoppedList(p: {
     const by = (l: StopLine) => stopperOf(l.r.s, p.ruleName), since = (l: StopLine) => { const d = daysSince(l.r.s.since); return d === null ? DAY_UNKNOWN : `${dayWords(l.r.s.since)}, ${d === 0 ? 'today' : `${plural(d, 'day')} ago`}` }
     return ([
       { colId: 'term', headerName: 'Stopped', flex: 1, minWidth: 226, valueGetter: (x) => x.data && stopName(x.data.r.s), cellRenderer: ({ data: l, api }: Cell) => <NameCell card={!api} r={l.r.s} campaign={l.r.s.campaign.name} /> },
-      { colId: 'how', headerName: 'How', width: wide(122, (l) => [howSaid(l.r.s).a, howSaid(l.r.s).b], 22), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && `${howSaid(x.data.r.s).a}, ${howSaid(x.data.r.s).b}`, cellRenderer: ({ data: l }: Cell) => { const h = howSaid(l.r.s); return <Two a={h.a} b={h.b} /> } },
+      { colId: 'how', headerName: 'How', width: wide(122, (l) => [howSaid(l.r.s).a, howSaid(l.r.s).b]), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && `${howSaid(x.data.r.s).a}, ${howSaid(x.data.r.s).b}`, cellRenderer: ({ data: l }: Cell) => { const h = howSaid(l.r.s); return <Two a={h.a} b={h.b} /> } },
       { colId: 'product', headerName: 'Product', width: 120, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && productWord(x.data.r.s), cellRenderer: ({ data: l }: Cell) => <ProductCell name={productWord(l.r.s)} market={l.r.s.market} /> },
       { colId: 'since', headerName: 'Stopped by', width: wide(150, (l) => [since(l)], 8), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.s.since ?? null, valueFormatter: (x) => (x.data ? `${by(x.data)}, ${since(x.data)}` : ''),
         // A day that nobody knows stands at the end, whichever way the list is turned.
@@ -97,7 +97,7 @@ export function StoppedList(p: {
   return (<>
     <ShowChips unread={p.unread} options={STOP_SHOWS.map((s) => ({ value: s, word: STOP_WORD[s], n: p.counts ? p.counts[s] : null }))} value={show} onChange={(v) => p.onShow(v as StopShow)} right={<GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />} />
     {p.news}
-    <ListCard<StopLine> unread={p.unread} noun="stopped" one="stopped" searchWords="Search a word or campaign" rows={lines} total={Math.max(p.counts?.[show] ?? 0, lines?.length ?? 0)} room={ROOM} cols={cols} searchIn={(l) => stopText(l.r)} remember={`stopped-${show}`} saved={saved} kind="two-line"
+    <ListCard<StopLine> unread={p.unread} noun="stopped" one="stopped" searchWords="Search word or campaign" rows={lines} total={Math.max(p.counts?.[show] ?? 0, lines?.length ?? 0)} room={ROOM} cols={cols} searchIn={(l) => stopText(l.r)} remember={`stopped-${show}`} saved={saved} kind="two-line"
       {...p.viewSwitch} q={p.q} onQ={p.onQ} filters={[...p.more, dims.product]} more={[dims.portfolio, dims.campaign, dims.adGroup]} onClear={p.clearAll} order={p.order}
       onOpen={(l) => opens.row(l.id)} verbs={verbs} rowMenu={menu} rowMenuName={(l) => `More for ${stopName(l.r.s)}`} bulk={bulk}
       nothing={p.nothing ?? <EmptyState title="Nothing here" description="Nothing fits this list, your words and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}

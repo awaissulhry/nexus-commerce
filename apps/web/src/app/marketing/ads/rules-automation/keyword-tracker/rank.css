@@ -17,7 +17,7 @@
 .ads-r-say > .say { flex: 1 1 60%; }
 
 .ads-r-set { gap: var(--nds-space-10) var(--nds-space-12); }
-.ads-r-price { flex: 0 1 132px; min-width: 108px; }
+.ads-r-set .ads-r-price { flex: 0 1 132px; width: 132px; min-width: 108px; }
 
 /* The first lines of a file, as they stand in it: each may be long, and goes on in the next line. */
 .ads-r-lines { display: flex; flex-direction: column; gap: 2px; padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
@@ -29,6 +29,10 @@
 .ads-r-lists > * { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .ads-r-pick { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
 .ads-r-name { align-items: flex-end; }
+/* What a press did, and what can be done with the picked words, stay in sight while a long list is read. */
+.ads-r-news, .ads-r-picked { position: sticky; z-index: 1; background: var(--nds-surface); }
+.ads-r-news { top: 0; }
+.ads-r-picked { bottom: 0; padding-block: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); }
 .ads-r-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--nds-space-6) var(--nds-space-14); }
 @media (max-width: 760px) {
   .ads-r-two, .ads-r-lists { grid-template-columns: minmax(0, 1fr); }

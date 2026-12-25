@@ -189,6 +189,7 @@ describe('rules table words', () => {
     // Two first runs on one day: the day once (audit R14).
     expect(nextRunView({ nextRunAt: '2026-10-10T23:30:00Z', firstRunAt: '2026-10-10T23:30:00Z', thenRunAt: '2026-10-11T11:30:00Z', schedule: 'Daily · 06:00 · Rome' }, now).hint)
       .toBe('First 11 Oct, 01:30 and 13:30, then daily 06:00 · Rome')
+    expect(nextRunView({ nextRunAt: '2026-10-10T11:48:00Z', firstRunAt: null, thenRunAt: null, schedule: 'Every 15 min' }, now).value).toBe('now')
     expect(nextRunView({ nextRunAt: null, schedule: 'Every 15 min' }, now)).toEqual({ value: '—', hint: 'Every 15 min' })
   })
 

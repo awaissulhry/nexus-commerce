@@ -42,8 +42,13 @@ export const blockWord = (v: Pick<WordRow, 'id'>, where: Where, scope?: ScopeApi
 
 /** The searches with this word, by name: two of them, or one when it is long, and how many more. */
 export function examplesSaid(v: Pick<WordRow, 'examples' | 'terms'>): string {
-  const two = v.examples ?? [], show = two.slice(0, two.join().length > 42 ? 1 : 2), rest = v.terms - show.length
+  const { show, rest } = examplesOf(v)
   return show.length ? `${show.join(' · ')}${rest > 0 ? ` · ${rest} more` : ''}` : searches(v.terms)
+}
+/** One or two searches by their name, and how many more there are. */
+export function examplesOf(v: Pick<WordRow, 'examples' | 'terms'>): { show: string[]; rest: number } {
+  const two = v.examples ?? [], show = two.slice(0, two.join().length > 42 ? 1 : 2)
+  return { show, rest: v.terms - show.length }
 }
 export interface Term { text: string; clicks: number; orders: number; spend: number | undefined; places: number; rowId: string }
 /** The searches with this word, each once: a search that ran in several ad groups is one line. */

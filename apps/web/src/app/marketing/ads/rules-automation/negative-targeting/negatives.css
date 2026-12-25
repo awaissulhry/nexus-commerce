@@ -6,6 +6,9 @@
 .ads-n-state > em[data-bad='true'], .ads-n-follow { color: var(--nds-danger-strong); }
 .ads-n-follow { display: block; font-style: normal; }
 .ads-n-clip { display: block; overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.ads-n-ex { display: flex; gap: var(--nds-space-4); min-width: 0; white-space: nowrap; }
+.ads-n-ex > i { flex: 0 1 auto; overflow: hidden; min-width: 0; font-style: normal; text-overflow: ellipsis; }
+.ads-n-ex > span { flex: none; }
 .ads-n-rule.nds-btn { max-width: 100%; padding-inline: 0; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-n-saved { font-variant-numeric: tabular-nums; }
 .ads-n-saved[data-tone='good'], .ads-n-sum > div > b[data-tone='good'] { color: var(--nds-success-strong); }

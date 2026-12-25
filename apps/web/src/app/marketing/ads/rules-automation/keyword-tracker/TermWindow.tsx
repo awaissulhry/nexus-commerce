@@ -44,7 +44,7 @@ export function TermWindow(p: TermWindowProps) {
       tabs={[{ id: 'overview', label: 'Overview' }, { id: 'products', label: 'Your products', count: r.products || undefined }, { id: 'ads', label: 'Your ads', count: camps || undefined }, { id: 'weeks', label: 'Each week' }, { id: 'history', label: 'History' }]}
       footer={<><Button size="sm" heldReason={p.held} onClick={watch}><Swap icon={on ? <EyeOff size={13} aria-hidden /> : <Eye size={13} aria-hidden />} now={on ? 'Stop watching' : 'Watch it'} all={['Stop watching']} /></Button><span className="ads-grow" />
         {r.block ? <Button variant="primary" onClick={p.opens.accounts}>Open {marketName(r.market)}…</Button> : camps ? <Button variant="primary" heldReason={p.bidHeld} onClick={() => p.opens.bids(r)}><Gauge size={14} aria-hidden /> Set all bids to…</Button> : <Button variant="primary" heldReason={NO_START}><Sprout size={14} aria-hidden /> Start to bid…</Button>}</>}>
-      {tab === 'overview' ? <div className="ads-col ads-gap"><NewsLine<Row, Kind> t={t} /><AskLine r={r} t={t} held={p.bidHeld} />{body ?? <RecordLayout asideLabel="About it" main={<Overview r={r} a={a!} />} aside={<Aside r={r} />} />}</div>
+      {tab === 'overview' ? <div className="ads-col ads-gap"><NewsLine<Row, Kind> t={t} /><AskLine r={r} t={t} held={p.bidHeld} />{body ?? <RecordLayout asideLabel="About it" main={<Overview r={r} a={a!} />} aside={<Aside r={r} done={!!act && act.kind !== 'later'} />} />}</div>
         : tab === 'history' ? <History r={r} me={p.me} held={p.bidHeld} stamp={t.news} onBack={() => t.clear()} />
           : <div className="ads-col ads-gap"><NewsLine<Row, Kind> t={t} />{body ?? (tab === 'products' ? <Products a={a!} /> : tab === 'ads' ? <Ads r={r} a={a!} /> : <Weeks r={r} a={a!} />)}</div>}
     </DetailModal>
@@ -91,8 +91,8 @@ function Overview({ r, a }: { r: Row; a: TermAnswer }) {
     </div>
   )
 }
-function Aside({ r }: { r: Row }) {
-  const s = signOf(r)
+function Aside({ r, done }: { r: Row; /** A yes was given a moment ago: "it waits for you" is no longer true. */ done: boolean }) {
+  const s = done && r.ask ? signOf({ ...r, ask: null }) : signOf(r)
   return (
     <div className="ads-col ads-gap">
       {s && <Card header={s.word} headingLevel={3}><p className="ads-sub">{s.says}.{s.next ? ` ${s.next}` : ''}{s.word === 'We bid twice' && <> <AdsLink className="ads-link" href="/marketing/ads/analytics">Open Analytics</AdsLink></>}</p></Card>}
@@ -119,7 +119,7 @@ function Ads({ r, a }: { r: Row; a: TermAnswer }) {
   const has = (s: LineState) => a.lines.some((l) => l.state === s)
   return (
     <div className="ads-col ads-gap">
-      <SummaryTable label="Your ads" density="roomy" stackOnPhone columns={['Campaign', 'Match', 'Bid now', 'Highest you allow', 'Spent, 30 days', 'Sold', 'State']} widths={['32%', '10%', '11%', '14%', '13%', '8%', '12%']} align={[undefined, undefined, 'right', 'right', 'right', 'right', 'left']} rows={a.lines.map((l) => ({ id: l.id, tone: l.state === 'archived' ? 'muted' as const : undefined, cells: [
+      <SummaryTable label="Your ads" density="roomy" stackOnPhone columns={['Campaign', 'Match', 'Bid now', 'Highest you allow', 'Spent, 30 days', 'Sold', 'State']} widths={[undefined, '78px', '108px', '114px', '114px', '60px', '122px']} align={[undefined, undefined, 'right', 'right', 'right', 'right', 'left']} rows={a.lines.map((l) => ({ id: l.id, tone: l.state === 'archived' ? 'muted' as const : undefined, cells: [
         <span key="c" className="ads-two-line ads-h-long"><b><Go href={`/marketing/ads/campaigns/${encodeURIComponent(l.campaignId)}`}>{l.campaign}</Go></b><em>{l.adGroup}</em></span>, <Tag key="m">{matchWord(l.match)}</Tag>, <b key="b">{cash(r, l.bidCents)}</b>, l.maxCents == null && l.maxCents !== undefined ? 'No limit' : cash(r, l.maxCents), cash(r, l.spendCents), l.orders, <Tag key="s" tone={STATE[l.state].tone}>{STATE[l.state].word}</Tag>,
       ] }))} />
       <p className="ads-sub">{plural(a.lines.length, 'keyword')} in {plural(new Set(a.lines.map((l) => l.campaignId)).size, 'campaign')}.</p>
@@ -132,7 +132,7 @@ function Weeks({ r, a }: { r: Row; a: TermAnswer }) {
   const why = { none: 'No report', broken: 'Read in a wrong way', thin: '', full: '' } as const
   return (
     <div className="ads-col ads-gap">
-      <SummaryTable label="Each week" stackOnPhone columns={['Week that ends', 'Searches', 'Our views', 'All views', 'Our share', 'Share of clicks', 'Spent']} widths={['22%', '12%', '12%', '14%', '13%', '14%', '13%']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']} rows={[...a.weeks].reverse().map((w) => ({ id: w.week, tone: w.share === null ? 'muted' as const : undefined, cells: [
+      <SummaryTable label="Each week" stackOnPhone columns={['Week that ends', 'Searches', 'Our views', 'All views', 'Our share', 'Share of clicks', 'Spent']} widths={[undefined, '14%', '12%', '14%', '12%', '14%', '114px']} align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']} rows={[...a.weeks].reverse().map((w) => ({ id: w.week, tone: w.share === null ? 'muted' as const : undefined, cells: [
         <span key="w"><b>{lastDay(w.week)}</b>{w.state === 'thin' && <> <Tag tone="warning">Not complete</Tag></>}</span>, w.volume === null ? why[w.state] || 'No number' : int(w.volume), int(w.ourViews), int(w.views), <b key="s">{pct(w.share)}</b>, pct(w.clickShare), cash(r, w.spendCents),
       ] }))} />
       <p className="ads-sub">A week without a number is not zero: Amazon sent nothing or too little, so the chart has a gap there. One search shows many products, so there are more views than searches.{a.first ? ` Amazon sent this search the first time for the week ${weekWords(a.first)}.` : ''}</p>
