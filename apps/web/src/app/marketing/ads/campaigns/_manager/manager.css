@@ -403,3 +403,5 @@
 /* The filters on a phone: a long name takes the lines it needs, and the count beside "Filters" has its room. */
 .nds-modal.detail .nds-btn.touch { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .am-phone .nds-cardlist-bar > .nds-btn { min-width: 112px; font-variant-numeric: tabular-nums; }
+/* A list that gets short takes the scroll bar of the page away: its room stays, so nothing moves to the side. */
+.h10-main { scrollbar-gutter: stable; }

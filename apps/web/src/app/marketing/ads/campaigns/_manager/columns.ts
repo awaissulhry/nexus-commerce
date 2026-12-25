@@ -133,12 +133,16 @@ const camp = (f: (l: AdsManagerCampaignLine, r: Row) => Drawn): Draw<Row> => (r)
 const campValue = (f: (l: AdsManagerCampaignLine) => Value) => (r: Row): Value => (isLine(r) && r.line.level === 'campaigns' ? f(r.line) : null)
 const SHOWS = new Set(['shows', 'paused', 'ended', 'unknown'])
 
+/** So many small letters stand beside each other under a name. */
+const LETTERS = 36
 /** The name, what it is, and only what needs a look beside it. */
 export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { inside?: string } = {}): HTMLElement {
   const warn = l.delivery && !SHOWS.has(l.delivery.shop) ? SHOP_WORDS[l.delivery.shop] : null
   const kind = `${kindWords(l)}${l.status === 'archived' || l.status === 'ended' || l.status === 'draft' ? ` · ${STATUS_WORDS[l.status]}` : ''}`
-  // What needs a look keeps its place; what kind it is gives way.
-  const sub = h('em', 'am-subwords', attrs(h('span', 'am-dots', kind), { title: kind }))
+  // What needs a look keeps its place; what kind it is gives way, in whole words (they are ours: they never end in dots).
+  const beside = (warn ? warn.length + 4 : 0) + (l.low ? lowShort(l.low).length + 4 : 0), parts = kind.split(' · ')
+  while (parts.length > 1 && parts.join(' · ').length + beside > LETTERS) parts.shift()
+  const sub = h('em', 'am-subwords', attrs(h('span', 'am-dots', parts.join(' · ')), { title: kind }))
   if (warn) sub.append(h('span', 'am-warnword', '· ', icon('warn'), ` ${warn}`))
   if (l.low) sub.append('· ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
