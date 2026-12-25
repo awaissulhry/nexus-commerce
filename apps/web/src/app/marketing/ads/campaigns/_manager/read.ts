@@ -76,6 +76,12 @@ export function useRead<T>(path: string | null, o: { /** Show nothing instead of
   }), [path, mine, failed, again])
 }
 
+/** Something was written somewhere else on the page (`stamp` moved): this read is asked again. */
+export function useAgain(read: Pick<Read<unknown>, 'again'>, stamp: number | undefined): void {
+  const first = useRef(stamp), { again } = read
+  useEffect(() => { if (stamp !== first.current) { first.current = stamp; again() } }, [stamp, again])
+}
+
 /**
  * The choice of places as the question to the API. When the list of places comes in, "Amazon and eBay" may turn out to be
  * everything the business has: the same places in other words. Then nothing is asked a second time.

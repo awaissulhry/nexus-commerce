@@ -69,7 +69,7 @@ export function OnePortfolio({ id }: { id: string }) {
   // ── its campaigns ──
   const query = useMemo(() => ({ portfolio: own }), [own]), held = line ? heldWhy(line) : 'Reading the portfolio', test = line ? isTest(line) : false
   const scope = useMemo((): Scope => ({ in: 'portfolio', id: own, name: line?.name ?? '', channel: 'AMAZON', market: line?.market ?? null }), [own, line?.name, line?.market])
-  const headAgain = read.again, cockpitAgain = cockpit.again, changedHere = useCallback((_o?: readonly Outcome[]) => { headAgain(); cockpitAgain() }, [headAgain, cockpitAgain])
+  const headAgain = read.again, cockpitAgain = cockpit.again, [stamp, setStamp] = useState(0), answered = useCallback(() => { headAgain(); cockpitAgain() }, [headAgain, cockpitAgain]), changedHere = useCallback((_o?: readonly Outcome[]) => { answered(); setStamp((n) => n + 1) }, [answered])
   const list = useLevelList({
     view, set, replace: () => {}, query, ready: tab === 'campaigns', phone, onlyEbay: false, testMode: test, scope, channels: ['AMAZON'], dock, without: dock ? ['who', 'bids'] : undefined, onChanged: changedHere, all: line ? line.campaigns.all - line.campaigns.archived : null,
     actions: <><Button size="sm" heldReason={held ?? undefined} onClick={() => show('may')}><ShieldCheck size={13} aria-hidden /> Nexus may write…</Button><Button size="sm" heldReason={held ?? undefined} onClick={() => show('put')}><Plus size={13} aria-hidden /> Put campaigns in…</Button></>,
@@ -123,12 +123,12 @@ export function OnePortfolio({ id }: { id: string }) {
       case 'automation': return held && !test ? <section className="am-card"><EmptyState title="Nothing works on it" description={`No rule and no plan can change a campaign ${line.market ? `in ${adsMarketName(line.market)}` : 'here'} now, so nothing waits for you here.`} /></section> : (
         <div className="am-col am-gap">
           <MetricStrip size="sm" metrics={[{ label: 'Nexus may write', value: `${line.campaigns.mayWrite} of ${alive}`, hint: 'campaigns', onClick: () => show('may'), title: 'Press to change it' }, { label: 'Follow an hourly plan', value: cockpit.data ? cockpit.data.automation.schedulesEnabled : '…', hint: 'campaigns' }, { label: 'Waiting for you', value: cockpit.data ? count(cockpit.data.proposals?.pending ?? 0) : '…', accent: 'var(--nds-warning)', hint: 'questions of your rules' }, { label: 'Wasted money to stop', value: cockpit.data?.proposals ? money(cockpit.data.proposals.recoverableCents, cur) : '–', hint: '30 days, no sale' }]} />
-          <Workers of="portfolio" id={own} modes onOpen={open} title={`What works on these ${alive} campaigns`} sub="From strong to weak. New campaigns of this portfolio join by themselves." right={<Button size="sm" variant="primary" onClick={() => show('rules')}><Workflow size={13} aria-hidden /> Add a rule…</Button>} />
-          <RuleQuestions of="portfolio" id={own} currency={cur} test={test} held={held} onChanged={changedHere} more={<Button size="sm" onClick={() => router.push(`${ADS}/suggestions`)}>All suggestions</Button>} />
+          <Workers stamp={stamp} of="portfolio" id={own} modes onOpen={open} title={`What works on these ${alive} campaigns`} sub="From strong to weak. New campaigns of this portfolio join by themselves." right={<Button size="sm" variant="primary" onClick={() => show('rules')}><Workflow size={13} aria-hidden /> Add a rule…</Button>} />
+          <RuleQuestions of="portfolio" id={own} currency={cur} test={test} held={held} onChanged={answered} more={<Button size="sm" onClick={() => router.push(`${ADS}/suggestions`)}>All suggestions</Button>} />
         </div>
       )
       case 'products': return <Products id={own} days={days} product={about?.product?.id ?? null} onEarn={(p) => router.push(`${ADS}/campaigns?open=${encodeURIComponent(p)}`)} />
-      default: return <History of="portfolio" id={own} ebay={false} line={{ channel: 'AMAZON', access: line.access }} held={held} onSteps={(steps) => open({ kind: 'review', steps })} onChanged={changedHere} allHref={`${ADS}/changelog`} />
+      default: return <History stamp={stamp} of="portfolio" id={own} ebay={false} line={{ channel: 'AMAZON', access: line.access }} held={held} onSteps={(steps) => open({ kind: 'review', steps })} onChanged={answered} allHref={`${ADS}/changelog`} />
     }
   }
   return page(<>

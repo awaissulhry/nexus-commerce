@@ -15,7 +15,7 @@ import { DASH, count, dayWords, money } from '../_manager/format'
 import { MATCH_WORDS, SETTER_WORDS } from '../_manager/levels'
 import { ManagerList } from '../_manager/ManagerList'
 import { NotRead, Reading } from '../_manager/parts'
-import { useRead } from '../_manager/read'
+import { useAgain, useRead } from '../_manager/read'
 import { RowMenu, type MenuAt } from '../_manager/RowMenu'
 import type { BlockedRow, Row } from '../_manager/rows'
 import { stamp } from '../_manager/stamps'
@@ -43,8 +43,9 @@ function columns(phone: boolean, inGroup: boolean, ebay: boolean): Col[] {
   ], phone, { sort: 'name', dir: 'asc' })
 }
 
-export function Blocked({ line, group, view, set, phone, groups, onAdd, onChanged }: { line: AdsManagerCampaignLine; group: string | null; view: ManagerView; set: (v: Partial<ManagerView>) => void; phone: boolean; groups: ReadonlyArray<{ id: string; name: string }>; onAdd: () => void; onChanged: (o: readonly Outcome[]) => void }) {
+export function Blocked({ stamp, line, group, view, set, phone, groups, onAdd, onChanged }: { stamp?: number; line: AdsManagerCampaignLine; group: string | null; view: ManagerView; set: (v: Partial<ManagerView>) => void; phone: boolean; groups: ReadonlyArray<{ id: string; name: string }>; onAdd: () => void; onChanged: (o: readonly Outcome[]) => void }) {
   const ebay = isEbay(line), held = shopHeldWhy(line), read = useRead<AdsOneBlockedAnswer>(`/advertising/one/blocked?${new URLSearchParams(group ? { group } : { campaign: line.id })}`)
+  useAgain(read, stamp)
   const [pick, setPick] = useState<Record<string, string[]>>({}), [ticked, setTicked] = useState<Row[]>([]), [menu, setMenu] = useState<MenuAt<Row> | null>(null), [open, setOpen] = useState<{ to: BlockDo; words: AdsOneBlocked[] } | null>(null), [page, setPage] = useState(1), [widths, setWidths] = useState<Record<string, number>>({})
   const cols = useMemo(() => columns(phone, !!group, ebay), [phone, group, ebay])
   const all = useMemo(() => (read.data?.lines ?? []).map((b): BlockedRow => ({ kind: 'blocked', key: `blocked:${b.id}`, name: b.word, blocked: b, currency: read.data!.currency })), [read.data])

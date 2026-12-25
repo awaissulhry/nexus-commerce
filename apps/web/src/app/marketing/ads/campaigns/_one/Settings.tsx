@@ -1,7 +1,7 @@
 'use client'
 
 /** All settings of one campaign or one ad group as a sheet: what · its value · who sets it · where a change goes. Nothing is sent before "Look and save". */
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Copy, Info } from 'lucide-react'
 import type { AdsManagerAdLine, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { adsMarketName } from '@nexus/shared/ads-places'
@@ -38,12 +38,18 @@ export function Bar({ steps, bad, shop, onSave, onDrop }: { steps: Step[]; bad: 
   return <EditModeBar count={steps.length} message={<><b>{steps.length} {steps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to {shop}.</>} applyLabel="Look and save…" onApply={onSave} onDiscard={onDrop} applyHeldReason={bad ? `Repair this first: ${bad}` : null} />
 }
 
+/** Runs when `now` becomes another one, not at the start. */
+function useAfterFirst(run: () => void, now: string): void {
+  const was = useRef(now), latest = useRef(run); latest.current = run
+  useEffect(() => { if (was.current !== now) { was.current = now; latest.current() } }, [now])
+}
+
 export function GroupSettings({ head, onSave, onFlip, onMore }: { head: AdsOneGroup; onSave: (s: Step[]) => void; onFlip: () => void; onMore: () => void }) {
   const g = head.line, [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), shop = g.channel === 'EBAY' ? 'eBay' : 'Amazon', why = shopHeldWhy(g), bad = wrongIn(form), steps = groupSteps(g, form), on = g.status === 'on' || g.status === 'sleeping'
   const put = (x: Form) => setForm((f) => ({ ...f, ...x })), drop = () => { setForm({}); setRound((n) => n + 1) }
   // eBay keeps no other name or start bid from Nexus: what cannot be sent is closed, not lost.
   const ebay = g.channel === 'EBAY' ? 'Nexus cannot change this of an ad group of eBay yet. Do it in Seller Hub' : null
-  useEffect(() => { drop() }, [g.name, g.startBid?.bidCents]) // eslint-disable-line react-hooks/exhaustive-deps
+  useAfterFirst(drop, `${g.name}|${g.startBid?.bidCents}`)
   return (
     <Held.Provider value={{ shop: why ?? ebay, nexus: heldWhy(g) }}><div className="am-col am-gap" key={round}>
       <Card title="Ad group" sub={`${shop} gets every change here.`}><div>
@@ -62,7 +68,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
   const l = head.line, s = l.settings!, e = head.ebay, router = useRouter(), ebay = isEbay(l), shop = ebay ? 'eBay' : 'Amazon', cur = l.currency, sign = currencySymbol(cur)
   const [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
   // After a save the page has the new values: the form starts again from them.
-  const now = JSON.stringify([l.name, l.portfolio, s]); useEffect(() => { drop() }, [now]) // eslint-disable-line react-hooks/exhaustive-deps
+  const now = JSON.stringify([l.name, l.portfolio, s]); useAfterFirst(drop, now)
   const loses = about?.losesOver?.min ?? null, bad = wrongIn(form), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
   const ends = form.ends === undefined ? s.ends : form.ends, limits: Pair = form.limits ?? [euro(s.minBudgetCents), euro(s.maxBudgetCents)], bids: Pair = form.bids ?? [euro(s.minBidCents), euro(s.maxBidCents)], acos = form.acos === undefined ? (s.targetAcosPct == null ? null : String(s.targetAcosPct)) : form.acos
   const code = CODE[s.biddingType ?? ''], type = form.type ?? code, algo = form.algo ?? (s.bidGoal as BidGoal | null) ?? '', used = head.line.delivery?.budgetUsed, off = l.kind === 'ebay_offsite', smart = l.kind === 'ebay_smart', general = l.kind === 'ebay_general', rule = s.rateBy === 'by_rule'

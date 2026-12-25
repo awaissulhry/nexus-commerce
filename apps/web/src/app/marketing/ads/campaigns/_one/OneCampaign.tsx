@@ -105,7 +105,9 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const ideas = useMemo(() => ebayIdeas.ideas ?? (amazonIdeas ? new Map(amazonIdeas.rows.flatMap((r) => (r.mid != null ? [[r.targetId, r.mid] as const] : []))) : undefined), [amazonIdeas, ebayIdeas.ideas])
   const rate = useMemo(() => (general ? { by: line!.settings!.rateBy, pct: line!.settings!.rateBy === 'shop' ? (head as AdsOneCampaign).ebay?.rateCapPct ?? line!.settings!.ratePct : line!.settings!.ratePct } : undefined), [general, line, head])
 
-  const headAgain = read.again, changedHere = useCallback((_o?: readonly Outcome[]) => { headAgain() }, [headAgain])
+  const headAgain = read.again, [stamp, setStamp] = useState(0)
+  // A window wrote: the head, and what the open tab reads by itself, are asked again. A yes or a no in a list of questions asks only the head.
+  const changedHere = useCallback((_o?: readonly Outcome[]) => { headAgain(); setStamp((n) => n + 1) }, [headAgain]), answered = useCallback(() => headAgain(), [headAgain])
   const off = line ? shopHeldWhy(line) ?? (over ? 'It is over: nothing of it can change any more' : null) : 'Reading the campaign', listingsHeld = off ?? (rule ? 'eBay picks the listings of this campaign by its rule' : null)
   const adsOf = (rows: Row[]) => rows.filter(isLine).map((r) => r.line).filter((l): l is AdsManagerAdLine => l.level === 'ads'), searchesOf = (rows: Row[]) => rows.filter(isLine).map((r) => r.line).filter((l): l is AdsManagerSearchLine => l.level === 'searches')
   const wordsFrom = (what: WordsKind, ls: AdsManagerSearchLine[]) => show({ kind: 'words', what, start: { group: ls[0]?.group?.id ?? null, words: ls.map((l) => ({ word: l.name, bidCents: l.numbers.cpcCents })) } })
@@ -211,12 +213,12 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
     </>
     if (!head || !line) return <Reading rows={8} label="this campaign" />
     switch (tab) {
-      case 'blocked': return <Blocked line={line} group={group?.id ?? null} groups={names ?? []} view={view} set={set} phone={phone} onAdd={() => show({ kind: 'words', what: 'block' })} onChanged={changedHere} />
+      case 'blocked': return <Blocked stamp={stamp} line={line} group={group?.id ?? null} groups={names ?? []} view={view} set={set} phone={phone} onAdd={() => show({ kind: 'words', what: 'block' })} onChanged={changedHere} />
       case 'settings': return head.of === 'group' ? <GroupSettings head={head} onSave={onSteps} onFlip={() => open({ kind: 'run', to: head.line.status === 'on' || head.line.status === 'sleeping' ? 'pause' : 'on', lines: [head.line] })} onMore={() => open({ kind: 'run', to: 'archive', lines: [head.line] })} />
         : <Settings head={head} about={about} onSave={onSteps} onRates={askRates} onArchive={() => open({ kind: 'change', ids: [line.id], what: 'onoff', start: 'archive' })} onNewPortfolio={() => open({ kind: 'cap', line: null })} onProducts={() => go('products')} onCopy={() => open({ kind: 'copy', line })} />
-      case 'automation': return ebay ? <EbayAutomation line={line} onSteps={onSteps} onChanged={changedHere} /> : <AmazonAutomation line={line} onOpen={open} onSteps={onSteps} onChanged={changedHere} />
+      case 'automation': return ebay ? <EbayAutomation stamp={stamp} line={line} onSteps={onSteps} onChanged={answered} /> : <AmazonAutomation stamp={stamp} line={line} onOpen={open} onSteps={onSteps} onChanged={answered} />
       case 'audience': return <section className="am-card"><EmptyState icon={<Users size={22} />} title={<>Who buys <Tag>Planned</Tag></>} description="Here you will see new and old buyers of this campaign, and bid more for some of them. Amazon’s numbers for it are not connected yet." /></section>
-      default: return <History of={inGroup ? 'group' : 'campaign'} id={group?.id ?? line.id} ebay={ebay} line={line} held={off} onSteps={onSteps} onChanged={changedHere} allHref={allHref} />
+      default: return <History stamp={stamp} of={inGroup ? 'group' : 'campaign'} id={group?.id ?? line.id} ebay={ebay} line={line} held={off} onSteps={onSteps} onChanged={answered} allHref={allHref} />
     }
   }
   const held = line ? heldWhy(line) : null

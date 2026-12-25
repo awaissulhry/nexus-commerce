@@ -14,7 +14,7 @@ import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import type { Opening } from '../_manager/windows/Windows'
 import { Card, Go, NotRead, Planned, Reading } from '../_manager/parts'
-import { noteChange, useRead } from '../_manager/read'
+import { noteChange, useAgain, useRead } from '../_manager/read'
 import { MODES, modeWords, setMode } from '../_manager/rules'
 import { post } from '../_manager/send'
 import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type Posture } from './plans'
@@ -42,8 +42,9 @@ const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automatio
 
 const questions = (of: 'campaign' | 'portfolio', id: string) => `/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`
 /** What works here, from strong to weak. `modes`: the mode can be changed here, and each rule says how many questions wait (the page of a portfolio). */
-export function Workers({ of, id, modes, right, onOpen, sub, title = 'What works on it' }: { of: 'campaign' | 'portfolio'; id: string; modes?: boolean; right?: ReactNode; onOpen: (o: Opening) => void; sub?: string; title?: string }) {
+export function Workers({ stamp, of, id, modes, right, onOpen, sub, title = 'What works on it' }: { stamp?: number; of: 'campaign' | 'portfolio'; id: string; modes?: boolean; right?: ReactNode; onOpen: (o: Opening) => void; sub?: string; title?: string }) {
   const router = useRouter(), read = useRead<AdsOneAutomation>(`/advertising/one/automation?${new URLSearchParams({ [of]: id })}`), asked = useRead<{ items: Suggestion[] }>(modes ? questions(of, id) : null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
+  useAgain(read, stamp)
   if (read.error && !read.data) return <NotRead what="What works on it" why={read.error} again={() => read.again()} />
   if (!read.data) return <Reading label="the rules" rows={4} />
   const list = read.data.workers, waits = (rule: string) => (asked.data?.items ?? []).filter((s) => s.ruleId === rule).length
@@ -77,8 +78,8 @@ export function RuleQuestions({ of, id, currency, test, held, more, onChanged }:
 }
 
 const PARTS: Array<[Part, string, string]> = [['bids', 'Bids', 'No rule, plan or Claude changes them'], ['places', 'Places', 'Top of search, rest of search, product pages'], ['budget', 'Budget', 'The budget a day']]
-export interface AutomationProps { line: AdsManagerCampaignLine; onOpen: (o: Opening) => void; /** One small change, saved with "Look and save". */ onSteps: (s: Step[]) => void; onChanged: () => void }
-export function AmazonAutomation({ line: l, onOpen, onSteps, onChanged }: AutomationProps) {
+export interface AutomationProps { stamp?: number; line: AdsManagerCampaignLine; onOpen: (o: Opening) => void; /** One small change, saved with "Look and save". */ onSteps: (s: Step[]) => void; onChanged: () => void }
+export function AmazonAutomation({ stamp, line: l, onOpen, onSteps, onChanged }: AutomationProps) {
   const router = useRouter(), s = l.settings!, held = heldWhy(l), test = isTest(l), yes = l.access.mayWrite === 'yes', m = (c: number | null) => (c == null ? null : money(c, l.currency)), range = (word: string, a: number | null, b: number | null) => (m(a) && m(b) ? `${word} ${m(a)} to ${m(b)}` : m(b) ? `${word} up to ${m(b)}` : m(a) ? `${word} from ${m(a)}` : `no limit for the ${word.toLowerCase()}`)
   const locks = l.auto?.locks ?? [], may = () => onOpen({ kind: 'change', ids: [l.id], what: 'may' })
   return (
@@ -91,7 +92,7 @@ export function AmazonAutomation({ line: l, onOpen, onSteps, onChanged }: Automa
         {!held && <div className="am-locks"><b>Or lock only a part</b>{PARTS.map(([k, t, d]) => { const on = locks.includes(k); return <span key={k} className="am-lv" title={d}><Toggle checked={on} onChange={(v) => { const p = lockPlan(l, k, v); if (p.state === 'change') onSteps([p.step]) }} aria-label={`Lock ${t.toLowerCase()}`} /><span>{t} {on ? <b>locked</b> : <span className="am-muted">open</span>}</span></span> })}<span className="am-small am-sub">A locked part is yours alone. “Min bid” hours still lower a locked bid, and give it back.</span></div>}
       </Card>
       {held && !test ? <section className="am-card"><EmptyState title="Nothing works on it" description={`No rule, no plan and no worker can change a campaign ${l.market ? `in ${adsMarketName(l.market)}` : 'here'} now, so nothing waits for you here.`} /></section> : <>
-        <Workers of="campaign" id={l.id} onOpen={onOpen} right={<span className="am-row am-tight"><Button size="sm" onClick={() => onOpen({ kind: 'change', ids: [l.id], what: 'rule' })}><Workflow size={13} aria-hidden /> Budget rules on or off…</Button><Button size="sm" onClick={() => onOpen({ kind: 'where', campaign: { id: l.id, name: l.name } })}>Put a rule here…</Button><Button size="sm" heldReason={l.shopId ? undefined : 'Amazon does not know this campaign yet'} onClick={() => router.push(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId!)}&targetLabel=${encodeURIComponent(l.name)}`)}><Bot size={13} aria-hidden /> Give to a Claude worker…</Button></span>} />
+        <Workers stamp={stamp} of="campaign" id={l.id} onOpen={onOpen} right={<span className="am-row am-tight"><Button size="sm" onClick={() => onOpen({ kind: 'change', ids: [l.id], what: 'rule' })}><Workflow size={13} aria-hidden /> Budget rules on or off…</Button><Button size="sm" onClick={() => onOpen({ kind: 'where', campaign: { id: l.id, name: l.name } })}>Put a rule here…</Button><Button size="sm" heldReason={l.shopId ? undefined : 'Amazon does not know this campaign yet'} onClick={() => router.push(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId!)}&targetLabel=${encodeURIComponent(l.name)}`)}><Bot size={13} aria-hidden /> Give to a Claude worker…</Button></span>} />
         <RuleQuestions of="campaign" id={l.id} currency={l.currency} test={test} held={shopHeldWhy(l)} onChanged={onChanged} more={<Button size="sm" onClick={() => router.push(`${ADS}/suggestions`)}>All suggestions</Button>} />
       </>}
     </div>
@@ -105,8 +106,9 @@ const DOES: Record<string, string> = { adjust_ad_rate: 'Rate', bid_down_keyword:
 const RULE_MODE: Record<string, string> = { AUTOPILOT: 'Auto', APPLY: 'Auto', AUTO: 'Auto', SUGGEST: 'Ask me', PROPOSE: 'Ask me', OFF: 'Off' }
 const POSTURES: Array<[Posture, (all: string) => string]> = [['INHERIT', (all) => `Follows the one switch for eBay: ${all}.`], ['AUTO', () => 'Rules change it by themselves.'], ['SUGGEST', () => 'Rules show you each change.'], ['OFF', () => 'Only you change it.']]
 
-export function EbayAutomation({ line: l, onSteps, onChanged }: Omit<AutomationProps, 'onOpen'>) {
+export function EbayAutomation({ stamp, line: l, onSteps, onChanged }: Omit<AutomationProps, 'onOpen'>) {
   const router = useRouter(), read = useRead<EbayAuto>(`/ebay-ads/campaigns/${encodeURIComponent(l.id)}/automation`), ads = useRead<{ lines: AdsManagerAdLine[] }>(l.kind === 'ebay_offsite' ? null : `/advertising/manager/lines?${new URLSearchParams({ level: 'ads', campaign: l.id, size: '200' })}`)
+  useAgain(read, stamp)
   const names = useMemo(() => new Map((ads.data?.lines ?? []).flatMap((a) => (a.shopItem ? [[a.shopItem, a.product?.name ?? a.name] as const] : []))), [ads.data]), test = isTest(l), held = heldWhy(l), general = l.kind === 'ebay_general'
   const [limits, setLimits] = useState<{ min?: string; max?: string }>({}), [fixed, setFixed] = useState<Record<string, string>>({}), [busy, setBusy] = useState<string | null>(null)
   if (read.error && !read.data) return <NotRead what="The automation" why={read.error} again={() => read.again()} />

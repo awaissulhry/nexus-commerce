@@ -10,13 +10,14 @@ import { AdsLink } from '../../_frame'
 import type { Step } from '../_manager/changes'
 import { dayWords, whenCap } from '../_manager/format'
 import { Card, Go, NotRead, Reading } from '../_manager/parts'
-import { getJson, noteChange, useRead } from '../_manager/read'
+import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
 
-export function History({ of, id, ebay, line, held, onSteps, onChanged, allHref }: { /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
+export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, allHref }: { stamp?: number; /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
   const read = useRead<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id })}`, { strict: true })
+  useAgain(read, stamp)
   const [older, setOlder] = useState<AdsOneChange[]>([]), [next, setNext] = useState<string | null>(null), [since, setSince] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<Record<string, string>>({})
   const [who, setWho] = useState('all'), [kind, setKind] = useState<HistoryKind>('all'), [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   if (read.error && !read.data) return <NotRead what="The history" why={read.error} again={() => read.again()} />
