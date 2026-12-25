@@ -21,7 +21,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { getAmazonRegion } from '../../lib/amazon-sp-client.js'
-import { listActiveConnections } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { fetchSpApiReport } from '../sp-api-reports.service.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
 import { lineBySku } from '../orders/change-size/changes.js'
@@ -251,10 +251,15 @@ export interface PollResult {
   markets: string[]
 }
 
-/** Every market of every active account: the market must be on, and Amazon must say that the account sells there. */
+/**
+ * Every market of every active account this business owns: the market must be on, and Amazon must say that the account sells
+ * there. A lent account is read by its owner only, or its buyers' returns would stand here too.
+ */
 async function targets(marketplaceId?: string): Promise<Array<{ accountId?: string; marketplaceId: string }>> {
   if (marketplaceId) return [{ marketplaceId }]
-  const accounts = await listActiveConnections('AMAZON')
+  const accounts = (await listActiveConnections('AMAZON')).filter(isOwnConnection)
+  // No Amazon account of its own: nothing to read, and no failed read every hour.
+  if (!accounts.length) return []
   const markets = (await prisma.marketplace.findMany({
     where: { channel: 'AMAZON', isActive: true, isParticipating: true, marketplaceId: { not: null } },
     select: { marketplaceId: true, region: true }, orderBy: { code: 'asc' },

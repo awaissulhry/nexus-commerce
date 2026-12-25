@@ -42,7 +42,7 @@
 
 import type { ChannelConnection, Prisma } from "@prisma/client";
 import prisma from "../db.js";
-import { workspaceIdForQuery } from "../lib/workspace-context.js";
+import { workspaceIdForQuery, WorkspaceError } from "../lib/workspace-context.js";
 
 /**
  * CX.1 — the resolver never returns credentials. Every column EXCEPT the token
@@ -77,6 +77,16 @@ export function isOwnConnection(row: { workspaceId?: string | null }): boolean {
     // No business context: the rows could not have been read under one either.
     return true;
   }
+}
+
+/**
+ * The lock for a reader of orders, buyers, returns, messages, reviews or money: those belong to the business that OWNS the
+ * account. A business that borrows it ("may publish") sees the account and gets its key, for its own offers only. Call it before
+ * anything is read, so a new caller that takes "every active account" cannot bring the owner's data into the borrower.
+ */
+export function requireOwnAccount(row: { workspaceId?: string | null }, what: string): void {
+  if (isOwnConnection(row)) return;
+  throw new WorkspaceError("account_not_owned", `This account belongs to another business, and only that business reads its ${what}. Nothing was read.`, 403);
 }
 
 /** A connection row without credentials — what every caller outside the token service sees. */

@@ -19,6 +19,7 @@
  */
 
 import { ebaySend, ebayTransport } from './gateway/ebay.js'
+import { requireOwnAccount } from './connection-resolver.service.js'
 import { GatewayRefusal } from './gateway/gateway.js'
 import { retryAfterMs } from './cx/ebay-grant-introspection.js'
 import prisma from '../db.js'
@@ -301,6 +302,7 @@ export class EbayOrdersService {
       if (!connection.isActive) {
         throw new Error('eBay connection is not active')
       }
+      requireOwnAccount(connection, 'orders')
 
       const authService = new EbayAuthService()
       // AS.3 — getValidToken takes the CONNECTION ID, not the row. Passing the
@@ -390,6 +392,7 @@ export class EbayOrdersService {
       if (!connection.isActive) {
         throw new Error('eBay connection is not active')
       }
+      requireOwnAccount(connection, 'orders')
 
       const authService = new EbayAuthService()
       // AS.3 — connection ID, not the row (same defect as syncEbayOrders).

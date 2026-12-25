@@ -12,6 +12,7 @@
  */
 
 import prisma from '../db.js'
+import { WorkspaceCache } from '../lib/workspace-cache.js'
 import { valueOfLine } from './orders/line-money.js'
 
 const DAY = 86_400_000
@@ -447,15 +448,16 @@ export async function getRealReferralRateResolver(
   }
 }
 
-// Cached ~1h so the daily rollup builds it once per run, not per product.
-let _refResolver: { at: number; r: ReferralResolver } | null = null
+// Cached ~1h so the daily rollup builds it once per run, not per product. One for each business: the rollup runs for all of them
+// in one process, and until 24 December 2026 the second one counted its profit with the fee shares of the first.
+const refResolvers = new WorkspaceCache<'referral', { at: number; r: ReferralResolver }>(1)
 export async function getCachedReferralResolver(
   days = 90,
 ): Promise<ReferralResolver> {
-  if (_refResolver && Date.now() - _refResolver.at < 3_600_000)
-    return _refResolver.r
+  const kept = refResolvers.get('referral')
+  if (kept && Date.now() - kept.at < 3_600_000) return kept.r
   const r = await getRealReferralRateResolver(days)
-  _refResolver = { at: Date.now(), r }
+  refResolvers.set('referral', { at: Date.now(), r })
   return r
 }
 

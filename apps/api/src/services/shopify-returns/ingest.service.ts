@@ -15,7 +15,7 @@
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { listActiveConnections } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { lineBySku } from '../orders/change-size/changes.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
 import { MONEY_JOB, moneyWhere } from '../returns/return-facts.js'
@@ -77,11 +77,11 @@ export async function ingestShopifyReturn(raw: ShopifyReturn, shopifyOrderId: st
   return 'created'
 }
 
-/** Every connected shop, the orders with an open return, page by page. One shop that fails does not stop the others. */
+/** Every shop this business owns (a lent one is read by its owner), the orders with an open return, page by page. One shop that fails does not stop the others. */
 export async function readShopifyReturns(options: { read?: (accountId: string) => Promise<ShopifyReadGraphql>; pages?: number } = {}): Promise<{ shops: number; read: number; created: number; updated: number; noOrder: number; failed: number }> {
   const sum = { shops: 0, read: 0, created: 0, updated: 0, noOrder: 0, failed: 0 }
   const reader = options.read ?? (async (accountId: string) => (await shopifyAdminReader(accountId)).read)
-  for (const shop of await listActiveConnections('SHOPIFY')) {
+  for (const shop of (await listActiveConnections('SHOPIFY')).filter(isOwnConnection)) {
     sum.shops++
     try {
       const read = await reader(shop.id)
