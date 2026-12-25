@@ -8,6 +8,7 @@
  *   GET /advertising/overview/profit           the profit after ads of each day
  *   GET /advertising/overview/days             profit by product, market and day: q, cost, product, sort, dir, page, size
  *   GET /advertising/overview/places           where the ads of Amazon stood: cost, sales and clicks by place
+ *   GET /advertising/overview/flags            the days on which somebody changed something
  *   GET /advertising/overview/product?id=      the money of one product
  *   GET /advertising/overview/gaps             what is not set up yet; /gaps/:id its lines
  *   GET /advertising/overview/export           the page as Excel (what=page), or one table as CSV (what=table, by=)
@@ -20,6 +21,7 @@ import { isAdsMarketCode, parseAdsPlaceId } from '@nexus/shared/ads-places'
 import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { ManagerForbidden } from '../services/advertising/manager/query.js'
 import { OVERVIEW_TABLES, overviewFile } from '../services/advertising/overview/export.js'
+import { overviewFlags } from '../services/advertising/overview/flags.js'
 import { overviewGapLines, overviewGaps } from '../services/advertising/overview/gaps.js'
 import { overviewMovers } from '../services/advertising/overview/movers.js'
 import { overviewProduct } from '../services/advertising/overview/product.js'
@@ -60,6 +62,7 @@ const advertisingOverviewRoutes: FastifyPluginAsync = async (app) => {
     return overviewDays(may ? q : { ...q, sort: 'date', dir: 'desc' })
   }))
   app.get('/advertising/overview/places', (request, reply) => answer(reply, WINDOW, request.query, (q) => overviewStands(q)))
+  app.get('/advertising/overview/flags', (request, reply) => answer(reply, WINDOW, request.query, (q) => overviewFlags(q, !rightsOf(request).adSpend)))
   app.get('/advertising/overview/product', (request, reply) => answer(reply, WINDOW.extend({ id: ID }), request.query, async (q) => (await overviewProduct(q, rightsOf(request))) ?? reply.code(404).send({ error: 'This product is not in Nexus any more.' })))
   app.get('/advertising/overview/gaps', (request, reply) => answer(reply, CHOICE, request.query, (q) => overviewGaps(q, rightsOf(request))))
   app.get<{ Params: { id: string } }>('/advertising/overview/gaps/:id', (request, reply) => answer(reply, CHOICE.extend({ id: z.enum(ADS_OVERVIEW_GAPS) }), { ...(request.query as object), id: request.params.id }, (q) => overviewGapLines(q, rightsOf(request))))

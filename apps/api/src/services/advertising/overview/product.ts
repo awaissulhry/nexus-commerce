@@ -49,6 +49,7 @@ export async function overviewProduct(q: WindowQuery & ChoiceQuery & { id: strin
         profitAfterAdsCents: profit?.profitAfterAdsCents ?? null, knownPct: profit?.knownPct ?? 0, losesOverPct: profit?.losesOverPct ?? null, tacos: shop?.tacos ?? null,
       }
     }),
+    adsThrough: places.flatMap((p) => [...p.readDays]).sort().at(-1) ?? null,
     days: list.map((d) => ({
       date: d.day, currency: d.currency, units: d.units, grossRevenueCents: minor(d.sales, d.currency), productCostCents: minor(d.cost, d.currency), feesCents: minor(d.fees, d.currency), spendCents: minor(d.ads, d.currency),
       profitAfterAdsCents: d.profit == null ? null : minor(d.profit, d.currency), marginPct: d.profit == null || !d.known ? null : (d.profit / d.known) * 100,

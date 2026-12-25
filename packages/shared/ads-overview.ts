@@ -136,6 +136,8 @@ export interface AdsOverviewGap {
 }
 export interface AdsOverviewGaps {
   gaps: AdsOverviewGap[]
+  /** The campaigns of the chosen places that are on, and those that are paused, by channel. Ended and archived ones are not counted. */
+  campaigns: Array<{ channel: string; on: number; paused: number }>
   /** Listings of eBay with an ad, of those for sale; null: no eBay here. */
   covered: { withAd: number; live: number } | null
   /** Ads of eBay whose rate is higher than what the sale earns, and the highest rate that still earns. */
@@ -146,6 +148,13 @@ export interface AdsOverviewGapLines { id: AdsOverviewGapId; lines: AdsOverviewG
 /** Where the ads of Amazon stood. `page`: on the page of a product. One line for each place and currency. */
 export interface AdsOverviewStand { place: 'top' | 'rest' | 'page'; currency: string; spendCents: number; salesCents: number; orders: number; clicks: number; views: number; acos: number | null }
 export interface AdsOverviewStands { places: AdsOverviewStand[]; /** Clicks at a place that Nexus does not know by its name. */ unknown: number }
+
+/**
+ * A day on which somebody changed something: a budget, on or off, a rate, a new campaign. What moves many times a day (bids, places,
+ * the plans by the hour) makes no flag: a flag on every day would say nothing. `n`: how many; `first`: the last few of them.
+ */
+export interface AdsOverviewFlag { date: string; n: number; byPerson: number; first: Array<{ channel: string; field: string; before: string | null; after: string | null; name: string | null; /** Of a budget. */ currency: string | null }> }
+export interface AdsOverviewFlags { days: AdsOverviewFlag[] }
 
 /** The money of one product over all chosen places. */
 export interface AdsOverviewProduct {
@@ -171,5 +180,7 @@ export interface AdsOverviewProduct {
     tacos: number | null
   }>
   days: Array<AdsOverviewDaySums & { date: string; currency: string }>
+  /** The newest day whose ads were read: later days have only their sales yet. */
+  adsThrough: string | null
   stock: { units: number; days: number | null } | null
 }

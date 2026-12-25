@@ -14,6 +14,7 @@ import { managerLines } from '../manager/lines.service.js'
 import { FAMILIES } from '../manager/products.js'
 import type { ManagerRights } from '../manager/query.js'
 import { read } from '../manager/run.js'
+import { rawMarkets } from '../manager/scope.js'
 import { ebayMarketCode } from '../places/ebay.js'
 import { chosenPlaces, windowOf, type ChoiceQuery } from '../places/places.service.js'
 import { hundredthsToMinor, type PlaceRow } from '../places/sums.js'
@@ -93,12 +94,23 @@ async function amazonAlone(places: readonly PlaceRow[], rights: ManagerRights): 
   return { n: a.page.lines, lines: a.lines.map((l) => ({ key: `amazon|${l.id}`, channel: 'AMAZON', market: l.market, id: l.id, name: l.name, sku: null, imageUrl: null, currency: l.currency, priceCents: null, earnsPct: null, sold: l.numbers.orders, spendCents: l.numbers.spendCents, acos: l.numbers.acos, nearCents: null })) }
 }
 
+const STATES: ReadonlyArray<{ channel: string; table: string; on: string; paused: string }> = [{ channel: 'AMAZON', table: 'Campaign', on: 'ENABLED', paused: 'PAUSED' }, { channel: 'EBAY', table: 'EbayCampaign', on: 'RUNNING', paused: 'PAUSED' }]
+/** How many campaigns are on and how many are paused. */
+async function campaignStates(places: readonly PlaceRow[]): Promise<AdsOverviewGaps['campaigns']> {
+  const rows = await Promise.all(STATES.map(async ({ channel, table, on, paused }) => {
+    const raws = places.filter((p) => p.channel === channel).flatMap((p) => rawMarkets(channel, p.market)); if (!raws.length) return []
+    const [n] = await read<{ on: number; paused: number }>(`SELECT COUNT(*) FILTER (WHERE status::text = '${on}')::int AS on, COUNT(*) FILTER (WHERE status::text = '${paused}')::int AS paused FROM "${table}" WHERE marketplace = ANY($1::text[])`, [raws])
+    return [{ channel, on: n?.on ?? 0, paused: n?.paused ?? 0 }]
+  }))
+  return rows.flat()
+}
+
 export async function overviewGaps(q: ChoiceQuery, rights: ManagerRights): Promise<AdsOverviewGaps> {
-  const { places } = await chosenPlaces(q), [ebay, costs, alone] = await Promise.all([ebayFacts(places), amazonCosts(places), amazonAlone(places, rights)])
+  const { places } = await chosenPlaces(q), [ebay, costs, alone, campaigns] = await Promise.all([ebayFacts(places), amazonCosts(places), amazonAlone(places, rights), campaignStates(places)])
   const gap = (id: AdsOverviewGapId, amazon: number, lines: readonly AdsOverviewGapLine[]): AdsOverviewGap => ({ id, amazon, ebay: ebay?.lines[id].length ?? 0, names: lines.slice(0, 3).map((l) => l.name) })
   return {
     gaps: [gap('no_ad', 0, ebay?.lines.no_ad ?? []), gap('cost', costs.length, [...(ebay?.lines.cost ?? []), ...costs]), gap('match', 0, ebay?.lines.match ?? []), gap('rules', alone.n, [...alone.lines, ...(ebay?.lines.rules ?? [])])],
-    covered: ebay?.covered ?? null, rates: ebay?.rates ?? null,
+    campaigns, covered: ebay?.covered ?? null, rates: ebay?.rates ?? null,
   }
 }
 export async function overviewGapLines(q: ChoiceQuery & { id: AdsOverviewGapId }, rights: ManagerRights): Promise<AdsOverviewGapLines> {

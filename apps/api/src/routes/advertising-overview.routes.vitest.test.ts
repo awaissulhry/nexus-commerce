@@ -5,6 +5,7 @@
  *   today      the day of Rome, not of UTC; the same weekday a week ago; an hour not told yet is no zero
  *   movers     against an average day, where a day nobody read is not a day without a sale
  *   profit     by day and by line: the sums are over all lines, an unknown cost is no profit
+ *   flags      a day somebody changed something, by the day of Rome
  *   gaps       who has no ad, no cost, no product, nobody who watches it; and a rate over what the sale earns
  *   file       all lines, only the columns a person may see
  *
@@ -12,7 +13,7 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { AdsOverviewDays, AdsOverviewGapLines, AdsOverviewGaps, AdsOverviewMovers, AdsOverviewProduct, AdsOverviewProfit, AdsOverviewStands, AdsOverviewToday } from '@nexus/shared/ads-overview'
+import type { AdsOverviewDays, AdsOverviewFlags, AdsOverviewGapLines, AdsOverviewGaps, AdsOverviewMovers, AdsOverviewProduct, AdsOverviewProfit, AdsOverviewStands, AdsOverviewToday } from '@nexus/shared/ads-overview'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
@@ -54,6 +55,10 @@ beforeAll(async () => {
 
     for (const [placement, spend, sales] of [['Top of Search on-Amazon', 300, 3_000], ['Detail Page on-Amazon', 100, 0], ['Somewhere new', 50, 0]] as const) await c.amazonAdsPlacementReport.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day('2026-03-19'), campaignId: 'X-words', placement, impressions: 100, clicks: 10, costMicros: BigInt(spend) * 10_000n, currencyCode: 'EUR', sales7dCents: sales, orders7d: sales ? 1 : 0 } })
 
+    const change = (at: string, field: string, by: string, before = '10', after = '12') => c.campaignBidHistory.create({ data: { entityType: 'CAMPAIGN', entityId: 'words', campaignId: 'words', field, oldValue: before, newValue: after, changedBy: by, changedAt: new Date(at) } })
+    // Half past eleven at night in London is the next day in Rome. Bids and the plans of the day are no flag.
+    await change('2026-03-17T10:00:00Z', 'dailyBudget', 'automation:rule-1'); await change('2026-03-18T23:30:00Z', 'status', 'user:somebody', 'ENABLED', 'PAUSED'); await change('2026-03-19T09:00:00Z', 'bid', 'user:somebody'); await change('2026-03-20T09:00:00Z', 'dailyBudget', 'automation:budget-schedule-1')
+
     // Hours are kept in UTC: 23:00 of the 19th is already the first hour of the 20th in Rome, 22:00 is not.
     const hour = (date: string, h: number, spend: number, sales: number, views = 100) => c.amazonAdsHourlyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day(date), hour: h, entityType: 'CAMPAIGN', entityId: 'X-words', impressions: views, clicks: 5, costMicros: BigInt(spend) * 10_000n, sales7dCents: sales, orders7d: sales ? 1 : 0, currencyCode: 'EUR', reportedAt: NOW } })
     await hour('2026-03-19', 22, 9_999, 0); await hour('2026-03-19', 23, 100, 0); await hour('2026-03-20', 11, 300, 2_000)
@@ -70,6 +75,7 @@ beforeAll(async () => {
     await c.ebayCampaign.create({ data: { id: 'rates', channelConnectionId: connection, marketplace: 'EBAY_IT', externalCampaignId: 'E-1', name: 'Rates', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', bidPercentage: '12.00', status: 'RUNNING', startDate: day('2026-01-01') } })
     const listing = (itemId: string, title: string, productIds: string[], data = {}) => c.ebayListingIndex.create({ data: { marketplace: 'IT', itemId, title, price: '40.00', currency: 'EUR', productIds, ...data } })
     await listing('1001', 'Lamp with a high rate', ['lamp-s']); await listing('1002', 'Lamp without an ad', ['lamp-s']); await listing('1003', 'Lamp without a cost', ['lamp-l']); await listing('1004', 'Belongs to nothing', []); await listing('1005', 'Is over', [], { endedAt: day('2026-03-01') })
+    for (const [actionType, at] of [['bulk_update_ad_rates', '2026-03-17T11:00:00Z'], ['bulk_update_keywords', '2026-03-18T11:00:00Z']]) await c.campaignAction.create({ data: { channel: 'EBAY', actionType, entityType: 'CAMPAIGN', entityId: 'E-1', userId: 'automation:ebay', payloadBefore: {}, payloadAfter: {}, createdAt: new Date(at!) } })
     for (const id of ['1001', '1003', '1004', '1005']) await c.ebayAd.create({ data: { campaignId: 'rates', marketplace: 'EBAY_IT', listingId: id, status: 'ACTIVE', ...(id === '1001' ? {} : { bidPercentage: '5.00' }) } })
     for (const [itemId, dataStatus, earns] of [['1001', 'COMPLETE', '8.00'], ['1002', 'COMPLETE', '8.00'], ['1003', 'MISSING_COGS', null]] as const) await c.ebayListingEconomics.create({ data: { marketplace: 'IT', itemId, dataStatus, breakEvenAdRatePct: earns } })
   })
@@ -131,10 +137,21 @@ describe('where the ads stood', () => {
   })
 })
 
+describe('the flags of the chart', () => {
+  it('one for each day of Rome on which somebody changed something, and none for what moves all day', async () => {
+    const f = await ask<AdsOverviewFlags>('flags?from=2026-03-17&to=2026-03-20')
+    expect(f.days).toEqual([
+      { date: '2026-03-17', n: 2, byPerson: 0, first: [{ channel: 'EBAY', field: 'rate', before: null, after: null, name: 'Rates', currency: 'EUR' }, { channel: 'AMAZON', field: 'dailyBudget', before: '10', after: '12', name: '=Words', currency: 'EUR' }] },
+      { date: '2026-03-19', n: 1, byPerson: 1, first: [{ channel: 'AMAZON', field: 'status', before: 'ENABLED', after: 'PAUSED', name: '=Words', currency: 'EUR' }] },
+    ])
+    expect((await ask<AdsOverviewFlags>('flags?from=2026-03-17&to=2026-03-20&channels=ebay')).days.map((d) => d.n)).toEqual([1]); expect((await ask<AdsOverviewFlags>('flags?from=2026-03-17&to=2026-03-20&markets=DE')).days).toEqual([])
+  })
+})
+
 describe('not set up yet', () => {
   it('counts each thing by shop; a listing that is over is not for sale', async () => {
     const g = await ask<AdsOverviewGaps>('gaps')
-    expect(g.gaps.map((x) => [x.id, x.amazon, x.ebay])).toEqual([['no_ad', 0, 1], ['cost', 1, 1], ['match', 0, 1], ['rules', 2, 1]]); expect(g.covered).toEqual({ withAd: 3, live: 4 })
+    expect(g.gaps.map((x) => [x.id, x.amazon, x.ebay])).toEqual([['no_ad', 0, 1], ['cost', 1, 1], ['match', 0, 1], ['rules', 2, 1]]); expect(g.covered).toEqual({ withAd: 3, live: 4 }); expect(g.campaigns).toEqual([{ channel: 'AMAZON', on: 2, paused: 0 }, { channel: 'EBAY', on: 1, paused: 0 }])
     expect(g.rates).toMatchObject({ over: 1, worst: { name: 'Lamp with a high rate', ratePct: 12, earnsPct: 8 }, highest: { ratePct: 12 } }); expect(g.gaps[0]!.names).toEqual(['Lamp without an ad'])
     expect(await ask<AdsOverviewGaps>('gaps?channels=amazon')).toMatchObject({ covered: null, rates: null })
   })
@@ -165,7 +182,7 @@ describe('the file, and what a person may see', () => {
     } finally { permissions = OWNER }
   })
   it('reads ask for the right to see ads, the file for the right to export', () => {
-    for (const p of ['today', 'movers', 'profit', 'days', 'places', 'product', 'gaps', 'gaps/no_ad']) expect([p, permissionForRoute('GET', `/api/advertising/overview/${p}`)]).toEqual([p, FEATURES.adsView])
+    for (const p of ['today', 'movers', 'profit', 'days', 'places', 'flags', 'product', 'gaps', 'gaps/no_ad']) expect([p, permissionForRoute('GET', `/api/advertising/overview/${p}`)]).toEqual([p, FEATURES.adsView])
     expect(permissionForRoute('GET', '/api/advertising/overview/export')).toBe(FEATURES.adsExport)
   })
 })
