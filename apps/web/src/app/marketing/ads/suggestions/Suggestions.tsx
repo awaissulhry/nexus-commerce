@@ -40,6 +40,7 @@ import { AloneWindow } from './AloneWindow'
 import { ALL, byName, chosen, fromOld, grouped, isChosen, KIND_LABEL, nameWords, noYesWords, ownOf, partOf, searchIn, STRONG, whereWords, type Choice, type Group } from './ask'
 import { AskOne } from './AskOne'
 import { doneCols, waitingCols, type Hands } from './cols'
+import { columnsBefore } from './columnsBefore'
 import { DoneOne } from './DoneOne'
 import { LimitsWindow } from './LimitsWindow'
 import { APPROVALS, RULES } from './links'
@@ -169,7 +170,7 @@ export function Suggestions() {
   const count = (k: AdsTodayKind | 'all') => (view === 'waiting' ? ofRule : all).filter((a) => (k === 'all' || a.kind === k) && open_(a)).length
   const kinds = ADS_TODAY_KINDS.filter((k) => !onlyEbay || !['place', 'ai'].includes(k) || k === tab), known = view !== 'alone' && !nothingYet
   const tabs = [{ id: 'all', label: 'All', count: known ? count('all') : undefined }, ...kinds.map((k) => ({ id: k, label: onlyEbay && k === 'bid' ? 'Rates and bids' : KIND_LABEL[k], count: known ? count(k) : undefined }))]
-  const cols = useMemo(() => waitingCols(tab === 'all', group), [tab, group]), changeCols = useMemo(() => aloneCols((c) => goRef.current(c.id)), []), goRef = useRef(go); goRef.current = go
+  const [had] = useState(columnsBefore), cols = useMemo(() => waitingCols(tab === 'all', group, had), [tab, group, had]), changeCols = useMemo(() => aloneCols((c) => goRef.current(c.id)), []), goRef = useRef(go); goRef.current = go
   const actRef = useRef<(a: AdsTodayAsk) => void>(() => {}); actRef.current = (a) => { if (view === 'you' && a.done?.shop !== 'held' && a.done?.shop !== 'refused') go(a.id); else void wake([a]) }
   const dcols = useMemo(() => doneCols(view, (a) => actRef.current(a), () => Date.now()), [view])
   const wake = async (asks: readonly AdsTodayAsk[]) => { const t = await s.say(view === 'quiet' ? 'wake' : 'again', asks), bad = [...t.values()].filter((x) => !x.ok), n = t.size - bad.length; settle(); go(null); s.again(); setSaid(bad.length ? { tone: 'danger', title: `${plural(bad.length, 'question')} did not come back`, more: bad[0]!.words } : { tone: 'success', title: view === 'quiet' ? `${plural(n, 'thing')} awake again. When a rule still wants it, it asks at its next look.` : `${plural(n, 'question')} waits again under “Waiting”.` }) }

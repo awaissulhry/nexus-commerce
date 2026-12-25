@@ -55,7 +55,9 @@ type Col = ColDef<AdsTodayAsk>
 const num = (colId: string, headerName: string, width: number, of: (a: AdsTodayAsk) => number | null | undefined, say: (v: number, a: AdsTodayAsk) => string): Col => ({ colId, headerName, width, hide: true, type: right, valueGetter: (p) => (p.data ? of(p.data) ?? null : null), valueFormatter: (p) => (p.value == null || !p.data ? '–' : say(p.value as number, p.data)) })
 const per = (a: number | null | undefined, b: number | null | undefined, x = 1) => (a == null || !b ? null : (a / b) * x)
 
-export function waitingCols(all: boolean, group: Group): Col[] {
+/** `on`: columns a person had switched on in the table before (`columnsBefore.ts`). */
+export const waitingCols = (all: boolean, group: Group, on: ReadonlySet<string> = new Set()): Col[] => colsOf(all, group).map((c) => (c.hide && on.has(c.colId!) ? { ...c, hide: false } : c))
+function colsOf(all: boolean, group: Group): Col[] {
   const by = (a: AdsTodayAsk) => groupOf(a, group)
   return [
     ...(group === 'none' ? [] : [{ colId: 'groupby', headerName: group === 'rule' ? 'Rule' : group === 'campaign' ? 'Campaign' : 'Kind', width: 178, sortable: false, cellClass: cell, valueGetter: (p) => (p.data ? by(p.data) : ''), cellRenderer: (p: { data: AdsTodayAsk; node: { rowIndex: number | null }; api: { getDisplayedRowAtIndex: (i: number) => { data?: AdsTodayAsk } | undefined } }) => {

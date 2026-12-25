@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { switchedOn } from './columnsBefore'
 import { readPress, requestsOf } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
@@ -71,6 +72,13 @@ describe('the list', () => {
   })
 })
 
+describe('the columns of the table before', () => {
+  it('only what a person switched on themselves is taken over', () => {
+    const kept: Record<string, string> = { bids: JSON.stringify({ visible: ['adGroup', 'spend', 'clicks', 'tacos'] }), budget: JSON.stringify({ visible: ['spend'] }), other: 'broken' }
+    expect([...switchedOn((l) => kept[l] ?? null)]).toEqual(['clicks', 'goal'])
+    expect(switchedOn(() => null).size).toBe(0)
+  })
+})
 describe('quiet', () => {
   it('holds the whole keyword or campaign: the other questions about it go with it', () => {
     const a = ask({ target: 't1' }), all = [a, ask({ ref: 'r2', target: 't1', does: 'pause' }), ask({ ref: 'r3', target: 't2' }), ask({ ref: 'b1', does: 'budget', kind: 'budget' }), ask({ ref: 'p1', does: 'place', kind: 'place' }), ask({ from: 'goal', ref: 'g1' }), ask({ from: 'goal', ref: 'g2' }), ask({ from: 'ebay', ref: 'e1', channel: 'ebay' })]
