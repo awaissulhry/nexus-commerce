@@ -552,7 +552,7 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
                 cells: [
                   <span key="k" className="fw-priv-cell">
                     <strong>{t(`pv.kind.${kind}.name`)}</strong>
-                    <span className="fw-priv-sub">{t(`pv.kind.${kind}.who`)}</span>
+                    <span className="fw-priv-sub fw-priv-whole">{t(`pv.kind.${kind}.who`)}</span>
                   </span>,
                   now ? (
                     <span key="n" className="fw-priv-cell">
