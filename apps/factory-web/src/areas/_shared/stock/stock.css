@@ -46,6 +46,14 @@
   white-space: nowrap;
 }
 
+/* Nothing hovers on a phone: there a reason or a problem ("Refused: that stock is not there any more …") is read whole. */
+@media (max-width: 760px) {
+  .fw-stock-sub:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* In a window's foot it is a sentence: it goes over two lines. As one long line it pushed the buttons of a phone's window out of it. */
 .nds-modal-f > .fw-stock-sub {
   white-space: normal;

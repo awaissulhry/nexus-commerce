@@ -96,11 +96,27 @@ p.fw-sh-hint[role='status'] {
   max-width: 100%;
 }
 
+/* Nothing hovers on a phone: there a second line is read whole, over two lines. */
+@media (max-width: 760px) {
+  .fw-sh-cell-sub:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .fw-sh-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
+}
+
+/* An address of a mail or a long name too. */
+@media (max-width: 760px) {
+  .fw-sh-ellipsis:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .fw-sh-link {
@@ -651,4 +667,13 @@ p.fw-sh-hint[role='status'] {
   .fw-sh-pack-document:not(:last-child) {
     break-after: page;
   }
+}
+
+/* In a table of a card a button ("Plan a shipment") keeps to its column: its words go onto a second line, never over the card's edge. */
+.fw-sh .nds-summary-table td .nds-btn:not(.icon) {
+  height: auto;
+  min-height: 28px;
+  max-width: 100%;
+  padding-block: var(--nds-space-4);
+  white-space: normal;
 }
