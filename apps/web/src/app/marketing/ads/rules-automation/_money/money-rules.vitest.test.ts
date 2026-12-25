@@ -95,7 +95,11 @@ describe('the questions', () => {
   })
   it('a place without a known new % gets no yes', () => {
     const p = askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', proposedAction: { type: 'placement_apply', placement: 'PLACEMENT_TOP' }, current: { placementPct: 30 }, suggested: {} }], linesOf('placement', [place], {}), camps, now)
-    expect([p[0]!.held, countAsks(p, new Set(), {}).can]).toEqual(['The new % is not known. The next check of the rule asks again', []])
+    expect([p[0]!.held, countAsks(p, new Set(), {}).can]).toEqual(['New % not known. The next check of the rule asks again', []])
+  })
+  it('a budget whose new number is not known gets no yes either, and a no is possible', () => {
+    const [b] = askLines('budget', [ask('s9', 'c1', { proposedAction: { type: 'budget_apply' }, suggested: { budgetEur: null } })], lines([base({ id: 'b1' })]), camps, now), c = countAsks([b!], new Set(), {})
+    expect([b!.held, c.can, c.picked.length]).toEqual(['New budget not known. The next check of the rule asks again', [], 1])
   })
   it('reads the words of the server when the numbers are not sent', () => expect([fromTo('€4.20 → €5.00'), fromTo('30% → 21%'), fromTo(undefined)]).toEqual([[4.2, 5], [30, 21], null]))
 })
