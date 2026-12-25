@@ -3,6 +3,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { classificationOf } from '../../product/compliance/rules'
+import { barsNeed, careHeight, graphicWidth } from './geometry'
 import { designationOf, MADE_TO_MEASURE_WORDS, personOnLabel, type PersonMeasures, type PersonOnLabel } from './person'
 import {
   animalOriginText,
@@ -309,6 +310,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
   const { style } = values
   const classification = classificationOf(style)
   const preset = LAYOUT_PRESETS[template.layout.preset]
+  const inner = innerWidth(template)
   const width = charsPerLine(hundredthsOf(template.widthMm), template.layout.preset)
   const wrap = (text: string, language: string | null = null): LabelLine[] => wrapText(text, width).map((line) => ({ text: line, language }))
   const problems: Issue[] = []
@@ -644,7 +646,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
           graphic: { kind: 'CARE', symbols },
           placeholder: false,
           source: { kind: 'TEMPLATE', words: 'Typed in the label: the ISO 3758 care symbols (drawn as stand-ins until the licensed artwork, W2b).', recordType: 'LabelTemplate', recordId: template.id },
-          height: preset.care,
+          height: careHeight(symbols.length, inner, preset),
         })
         break
       }
@@ -654,8 +656,16 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
   return { blocks: sized, problems, warnings }
 }
 
-/** How the blocks fit the label: their height (with the gaps) against the height inside the margins, and the line width. */
-export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'layout'>, blocks: readonly Pick<RenderedBlock, 'height'>[]): { readonly fit: LabelFit | null; readonly problems: Issue[] } {
+/** The width between the margins; that of a 50 mm label where the width is not readable. */
+const innerWidth = (template: Pick<LabelContent, 'widthMm' | 'layout'>): number => (hundredthsOf(template.widthMm) ?? 5000) - 2 * LAYOUT_PRESETS[template.layout.preset].margin
+
+const WIDE_WORDS: Readonly<Partial<Record<LabelField, string>>> = { ceMark: 'The CE mark with its number', pictogram: 'The pictogram', qr: 'The QR code', care: 'A care symbol' }
+
+/**
+ * How the blocks fit the label: their height (with the gaps) against the height inside the margins, the width of each drawn thing against the width
+ * inside them, and the width of a line.
+ */
+export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'layout'>, blocks: readonly Pick<RenderedBlock, 'height' | 'field' | 'graphic'>[]): { readonly fit: LabelFit | null; readonly problems: Issue[] } {
   const width = hundredthsOf(template.widthMm)
   const height = hundredthsOf(template.heightMm)
   if (width === null || height === null) return { fit: null, problems: [] }
@@ -667,6 +677,13 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   if (chars < MIN_CHARS_PER_LINE) {
     problems.push({ path: 'widthMm', message: `At ${mmText(width)} mm wide a line holds ${chars} characters in the ${template.layout.preset.toLowerCase()} layout: make the label at least wide enough for ${MIN_CHARS_PER_LINE}.` })
   }
+  const inner = innerWidth(template)
+  const widest = blocks.map((block) => ({ block, wide: graphicWidth(block, preset, inner) })).filter(({ wide }) => wide > inner).sort((a, b) => b.wide - a.wide)[0]
+  if (widest) {
+    const { block, wide } = widest
+    const what = block.graphic?.kind === 'BARCODE' ? `The bars of ${block.graphic.value}, as narrow as a scanner reads them` : (WIDE_WORDS[block.field] ?? 'The widest part')
+    problems.push({ path: 'widthMm', message: `${what}: ${mmText(wide)} mm wide, and the label has ${mmText(inner)} mm inside its margins. Make the label wider${template.layout.preset === 'COMPACT' ? '' : ', or choose the compact layout'}.` })
+  }
   if (needed > available) {
     problems.push({
       path: 'heightMm',
@@ -674,6 +691,16 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
     })
   }
   return { fit: { widthMm: mmText(width), heightMm: mmText(height), neededMm: mmText(needed), availableMm: mmText(available), charsPerLine: chars, fits: problems.length === 0 }, problems }
+}
+
+/** A serial number as the garments get it (`SN-<company>-<number>-<check>`). */
+const USUAL_SERIAL = 'SN-00-000000-0'
+/** Said on a preview, that has no number yet: on a label this narrow the bars of a serial number have no room, and a garment that gets one has no label. */
+function serialRoom(template: LabelTemplateFacts, blocks: readonly RenderedBlock[]): Issue[] {
+  const { margin } = LAYOUT_PRESETS[template.layout.preset]
+  const [inner, need] = [innerWidth(template), barsNeed(USUAL_SERIAL, margin, null)]
+  if (inner >= need || !blocks.some((block) => block.graphic?.kind === 'BARCODE')) return []
+  return [{ path: 'widthMm', message: `The bars of a serial number need ${mmText(need)} mm of width, and the label has ${mmText(inner)} mm inside its margins: garments with a serial number get no label of this width.` }]
 }
 
 /** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
@@ -709,6 +736,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     problems.push({ path: 'fibres', message: `The label names no fibres for: ${bare.parts.map((part) => COMPONENT_WORDS[part].en).join(', ')}. The law asks for them on textile parts (Reg. (EU) 1007/2011).` })
   }
   problems.push(...built.problems, ...fit.problems)
+  if (values.sample && values.identification.value === null) warnings.push(...serialRoom(template, built.blocks))
   return {
     template: { id: template.id, code: template.code, revision: template.revision, status: template.status, name: template.name },
     sample: values.sample,

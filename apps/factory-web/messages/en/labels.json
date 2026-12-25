@@ -460,7 +460,7 @@
     "test": "TEST – not for garments",
     "barcode": "Barcode {value}",
     "end": "What stands below the dashed line has no room on the paper. The app prints no label for garments like this.",
-    "side": "Something goes over the side of the paper: the printer cuts it at the dashed line. Make the label wider, or take fewer care symbols."
+    "side": "Something is wider than the room on the label. The app prints no label for garments like this: make the label wider."
   },
   "checks": {
     "title": "Rule checks",

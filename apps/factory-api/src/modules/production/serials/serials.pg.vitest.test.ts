@@ -602,6 +602,38 @@ describe('a serial-tracked style (Q31 (b)): a serial per finished garment, each 
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = '${A.style}'; COMMIT;`)
   })
 
+  it('a label too narrow for its number, or for this printer, is refused in words before a number is given; the garments still wait for theirs', async () => {
+    const [template] = await admin<{ id: string; w: string; h: string }>(`SELECT l.id::text AS id, l."widthMm"::text AS w, l."heightMm"::text AS h FROM "LabelTemplate" l JOIN "WorkOrder" o ON o."labelTemplateId" = l.id WHERE o.id = $1`, [WO.serial.id])
+    const [printer] = await admin<{ dpi: number; h: number }>(`SELECT dpi, "labelHeightMm" AS h FROM "Printer" WHERE id = $1`, [A.printer])
+    // Active from before: a label is not changed any more in the app.
+    const set = async (widthMm: string, heightMm: string, dpi: number, stock: number) => {
+      await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "LabelTemplate" SET "widthMm" = ${widthMm}, "heightMm" = ${heightMm} WHERE id = '${template!.id}'; UPDATE "Printer" SET dpi = ${dpi}, "labelHeightMm" = ${stock} WHERE id = '${A.printer}'; COMMIT;`)
+    }
+    const view = async () => ok('pack', 'GET', `${viewUrl(WO.serial.id)}?cellId=${cellOf(WO.serial)}`)
+    const press = () => refused('pack', 'POST', printUrl(WO.serial.id), { cells: [{ workOrderSizeId: cellOf(WO.serial) }] }, 409)
+    try {
+      // Fits nowhere.
+      await set('26', '250', 203, 250)
+      expect((await view()).cells).toEqual([expect.objectContaining({ printable: false, toLabel: 5, refusal: expect.objectContaining({ code: 'LABEL_NOT_PRINTABLE' }) })])
+      const narrow = await press()
+      expect(refusalOf(narrow)).toBe('refusal/LABEL_NOT_PRINTABLE')
+      expect(JSON.stringify(narrow)).toMatch(/The bars of SN-.*Make the label wider/)
+      // Fits, but this printer's dots are too coarse for it; on the finer steps of the other one it prints.
+      await set('32', '250', 300, 250)
+      const coarse = await view()
+      expect(coarse.cells).toEqual([expect.objectContaining({ printable: true })])
+      expect(coarse.printers).toEqual([expect.objectContaining({ id: A.printer, holdsLabel: false })])
+      expect(JSON.stringify(await press())).toMatch(/300 dpi printer.*use another printer/)
+      await set('32', '250', 203, 250)
+      expect((await view()).printers).toEqual([expect.objectContaining({ id: A.printer, holdsLabel: true })])
+    } finally {
+      await set(template!.w, template!.h, printer!.dpi, printer!.h)
+    }
+    expect(await serialsOf(WO.serial.id)).toEqual([])
+    expect(await logRows([cellOf(WO.serial)])).toEqual([])
+    expect((await view()).cells).toEqual([expect.objectContaining({ toLabel: 5, printable: true })])
+  })
+
   it('gives 5 finished garments 5 serials (MADE) from the tenant\'s GARMENT_SERIAL counter, each its own GARMENT job, with its bundle', async () => {
     const view = await ok('pack', 'GET', `${viewUrl(WO.serial.id)}?cellId=${cellOf(WO.serial)}`)
     expect(view).toMatchObject({ tracking: 'SERIAL' })

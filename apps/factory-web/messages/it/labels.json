@@ -460,7 +460,7 @@
     "test": "PROVA – non per i capi",
     "barcode": "Codice a barre {value}",
     "end": "Quello che sta sotto la linea tratteggiata non ci sta sulla carta. Così il programma non stampa etichette per i capi.",
-    "side": "Qualcosa esce dal lato della carta: la stampante lo taglia alla linea tratteggiata. Allarga l’etichetta, o metti meno simboli di manutenzione."
+    "side": "Qualcosa è più largo dello spazio sull’etichetta. Così il programma non stampa etichette per i capi: allarga l’etichetta."
   },
   "checks": {
     "title": "Controlli delle regole",

@@ -9,7 +9,6 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { CheckList, type CheckLine } from '../../../../quality/_shared/parts'
 import type { LabelDetail, LabelIssue, PreviewAsk, Rendered } from '../../api'
 import { checkRows, familyOf, languagesTyped, PASSED_FAMILIES, sheetSize, type CheckFamily } from '../../model'
-import { overTheSide } from '../../paper'
 import { LabelSheet } from '../../view/parts'
 import type { LabelRecordActions, LabelRecordModel } from '../../view-model'
 
@@ -111,7 +110,7 @@ export function PreviewPanel({ detail, model, actions, label, activation, warnin
           ) : (
             <>
               <LabelSheet label={label} widthMm={width} heightMm={height} />
-              <FitLine label={label} side={overTheSide(label, width)} />
+              <FitLine label={label} />
               <Sources label={label} />
             </>
           )}
@@ -193,10 +192,10 @@ export function ChecksList({ problems, warnings }: { problems: readonly LabelIss
   )
 }
 
-function FitLine({ label, side }: { label: Rendered; side: boolean }) {
+function FitLine({ label }: { label: Rendered }) {
   const t = useT('labels')
   if (!label.fit) return <p className="fw-q-hint">{t('preview.fitUnknown')}</p>
-  const fits = label.fit.fits && !side
+  const { fits } = label.fit
   return (
     <p className="fw-lb-fit">
       <Tag tone={fits ? 'success' : 'danger'}>{fits ? t('preview.fits') : t('preview.notFits')}</Tag>

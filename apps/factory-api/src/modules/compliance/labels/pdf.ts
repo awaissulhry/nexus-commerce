@@ -2,7 +2,8 @@ import PDFDocument from 'pdfkit'
 import { create as createQr } from 'qrcode'
 import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { hundredthsOf, LAYOUT_PRESETS } from '@nexus/factory-domain/compliance/labels/rules'
-import { barHeight, blockPositions, graphicHeight } from '@nexus/factory-domain/compliance/labels/zpl'
+import { barsInPdf, careSpots, CE_NUMBER, graphicHeight } from '@nexus/factory-domain/compliance/labels/geometry'
+import { barHeight, blockPositions } from '@nexus/factory-domain/compliance/labels/zpl'
 import { code128Bars } from '@nexus/factory-domain/labels/code128'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
@@ -88,7 +89,7 @@ function drawLabel(pdf: PDFKit.PDFDocument, label: RenderedLabel): void {
     const graphic = block.graphic
     if (graphic?.kind === 'CE') {
       write('CE', x, y, preset.ce, { bold: true })
-      if (graphic.notifiedBodyNumber) write(graphic.notifiedBodyNumber, x + Math.round(preset.ce * 1.5), y + Math.round(preset.ce * 0.4), Math.round(preset.ce * 0.55), { bold: true })
+      if (graphic.notifiedBodyNumber) write(graphic.notifiedBodyNumber, x + Math.round(preset.ce * CE_NUMBER.after), y + Math.round(preset.ce * 0.4), Math.round(preset.ce * CE_NUMBER.size), { bold: true })
     } else if (graphic?.kind === 'PICTOGRAM') {
       const side = preset.pictogram
       pdf.lineWidth(pt(20)).rect(pt(x), pt(y), pt(side), pt(side)).stroke('#000000')
@@ -96,26 +97,25 @@ function drawLabel(pdf: PDFKit.PDFDocument, label: RenderedLabel): void {
       if (graphic.ppeClass) write(graphic.ppeClass, x + 80, y + Math.round(side * 0.42), Math.round(side * 0.45), { bold: true, width: pt(side - 160) })
     } else if (graphic?.kind === 'CARE') {
       const side = preset.care
+      const spots = careSpots(graphic.symbols.length, width - 2 * preset.margin, preset)
       graphic.symbols.forEach((symbol, at) => {
-        const left = x + at * (side + 80)
-        pdf.lineWidth(pt(20)).rect(pt(left), pt(y), pt(side), pt(side)).stroke('#000000')
-        write(symbol.mark, left + 40, y + Math.round(side * 0.3), Math.round(side * 0.4), { width: pt(side - 60) })
+        const [left, top] = [x + spots[at]!.x, y + spots[at]!.y]
+        pdf.lineWidth(pt(20)).rect(pt(left), pt(top), pt(side), pt(side)).stroke('#000000')
+        write(symbol.mark, left + 40, top + Math.round(side * 0.3), Math.round(side * 0.4), { width: pt(side - 60) })
       })
     } else if (graphic?.kind === 'BARCODE') {
       const span = width - 2 * preset.margin
       if (graphic.value === null) pdf.lineWidth(pt(20)).rect(pt(x), pt(y), pt(span), pt(barHeight(preset))).stroke('#000000')
       else {
-        // 0.25 mm modules, narrower when the symbol would not fit between the margins (as the scan labels' PDF).
-        const symbol = code128Bars(graphic.value)
-        const module = Math.min(pt(25), pt(span) / symbol.modules)
-        for (const bar of symbol.bars) pdf.rect(pt(x) + bar.x * module, pt(y), bar.width * module, pt(barHeight(preset))).fill('#000000')
+        const { x: left, bar: module } = barsInPdf(graphic.value, width, preset.margin) ?? { x: preset.margin, bar: span / code128Bars(graphic.value).modules }
+        for (const bar of code128Bars(graphic.value).bars) pdf.rect(pt(left + bar.x * module), pt(y), pt(bar.width * module), pt(barHeight(preset))).fill('#000000')
       }
     } else if (block.field === 'qr') {
       // B-W2b-253 (PRD-349): the QR to the public DoC page; a preview's box without an address.
       if (block.value === null) pdf.lineWidth(pt(20)).rect(pt(x), pt(y), pt(preset.qr), pt(preset.qr)).stroke('#000000')
       else qrCode(pdf, block.value, pt(x), pt(y), pt(preset.qr))
     }
-    let lineY = y + graphicHeight(block, preset)
+    let lineY = y + graphicHeight(block, preset, width - 2 * preset.margin)
     for (const line of block.lines) {
       write(line.text, x, lineY, preset.text)
       lineY += preset.line
