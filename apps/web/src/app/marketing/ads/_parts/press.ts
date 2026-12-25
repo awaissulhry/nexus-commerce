@@ -96,7 +96,7 @@ export function stopFor(out: PressStop, queueId: string | null): Stopped {
   const { lines, ...all } = out
   if (all.ok || queueId === null || !Object.keys(lines).length) return all
   const mine = lines[queueId]
-  return mine ? { ok: false, ...mine } : { ok: false, sent: all.sent, words: 'Not stopped: another change of the same press cannot be stopped any more, and it is all or nothing.' }
+  return mine ? { ok: false, ...mine } : { ok: false, sent: all.sent, words: 'Not stopped: another one left first' }
 }
 /**
  * Stops all of these: one request for a press, however many of its lines stand here, and one for each change that no press

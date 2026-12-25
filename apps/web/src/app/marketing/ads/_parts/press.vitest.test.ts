@@ -70,7 +70,7 @@ describe('Stop', () => {
     server([409, { ok: false, error: 'one_has_left', tooLate: [{ outboundQueueId: 'b', alreadySent: true, reason: 'Already sent: Amazon has it. Take it back instead.' }] }])
     const out = await stopAll([q('queue:a', ID), q('queue:b', ID)])
     expect(out.get('queue:b')).toEqual({ ok: false, sent: true, words: 'Already sent: Amazon has it. Take it back instead.' })
-    expect(out.get('queue:a')).toMatchObject({ ok: false, words: expect.stringMatching(/another change of the same press/) })
+    expect(out.get('queue:a')).toMatchObject({ ok: false, words: expect.stringMatching(/another one left first/) })
   })
   it('each refusal in words: the server\'s own first', async () => {
     const say = async (status: number, body: object) => { server([status, { ok: false, ...body }]); const { words, again } = await stopPress(ID); return [words, !!again] }
