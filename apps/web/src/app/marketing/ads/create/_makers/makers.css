@@ -145,3 +145,27 @@
 @container (max-width: 560px) { .mk-banner { grid-template-columns: auto minmax(0, 1fr); } .mk-banner .pic { display: none; } }
 .mk-logo { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--nds-radius-md); background: var(--nds-primary); color: var(--nds-on-primary, var(--nds-surface)); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-sm); }
 .mk-code { max-height: 360px; margin: 0; padding: var(--nds-space-12); overflow: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--font-mono, monospace); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The campaigns to copy: portfolio, campaign, ad group. */
+.mk-tree { max-height: 460px; overflow: auto; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.mk-tree .r { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: 0 var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+.mk-tree > div:first-child > .r:first-child { border-top: 0; }
+.mk-tree .r[data-d='0'] { background: var(--nds-surface-sunken); }
+.mk-tree .r[data-d='1'] { padding-left: 34px; }
+.mk-tree .r[data-d='2'] { padding-left: 92px; }
+.mk-tree .r > label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mk-tree .n { flex: 0 0 96px; text-align: right; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-tree .n.wide { flex: 0 1 auto; white-space: normal; }
+@container (max-width: 620px) {
+  .mk-tree .r { flex-wrap: wrap; padding-block: var(--nds-space-6); }
+  .mk-tree .r > label { flex: 1 1 70%; }
+  .mk-tree .n { flex: 0 1 auto; }
+  .mk-tree .r[data-d='1'] { padding-left: 14px; }
+  .mk-tree .r[data-d='2'] { padding-left: 48px; }
+}
+.mk-swap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-12); align-items: end; }
+@container (max-width: 620px) { .mk-swap { grid-template-columns: 1fr 1fr; } }
+.mk-copygroup { display: flex; flex-direction: column; gap: var(--nds-space-10); padding-top: var(--nds-space-10); }
+.mk-copygroup + .mk-copygroup { border-top: 1px solid var(--nds-border-subtle); }
+.mk-start-left { text-align: left; }
+.mk-end { justify-content: flex-end; }

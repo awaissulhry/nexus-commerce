@@ -34,7 +34,7 @@ export interface StartPress {
   key?: string | null
   parts?: AdsStartPart[]
 }
-interface Kept { source: string; maker?: unknown; channel?: unknown; key?: unknown; startAt?: unknown; parts?: AdsStartPart[]; sourceSelector?: unknown }
+interface Kept { source: string; maker?: unknown; channel?: unknown; key?: unknown; startAt?: unknown; parts?: AdsStartPart[]; sourceSelector?: unknown; setId?: unknown }
 const keptOf = (options: unknown): Partial<Kept> => (options && typeof options === 'object' ? (options as Partial<Kept>) : {})
 /** Whether a run row is a maker's record: the history of the copies leaves it out. */
 export const isMakerStart = (row: { options: unknown }): boolean => keptOf(row.options).source === MAKER_SOURCE
@@ -162,7 +162,7 @@ export function startOf(r: Row, camps: ReadonlyMap<string, Camp>, names: Readonl
     asked, arrived, live: live.length,
     bids: !live.length ? 'gone' : paused === live.length ? 'paused' : low === live.length ? 'low' : low + paused === 0 ? 'full' : 'mixed',
     startAt: AT_OF[r.launchMode ?? ''] ?? null, dailyBudgetCents: budgets.length ? budgets.reduce((a, b) => a + b, 0) : null,
-    currency: live.find((c) => c.currency)?.currency ?? 'EUR', campaignIds: r.createdCampaignIds, setId: r.blueprintId,
+    currency: live.find((c) => c.currency)?.currency ?? 'EUR', campaignIds: r.createdCampaignIds, setId: r.blueprintId ?? (typeof k.setId === 'string' ? k.setId : null),
     mine: maker !== 'playbook' && maker !== 'claude' && !runs,
   }
 }

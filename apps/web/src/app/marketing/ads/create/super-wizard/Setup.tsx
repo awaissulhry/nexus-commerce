@@ -9,7 +9,7 @@ import { currencySymbol } from '../../_shell/adsMarkets'
 import { money, unitsOf } from '../../campaigns/_manager/format'
 import type { StartNumber } from '../_makers/launch'
 import { Card, MoneyCell, Numbers } from '../_makers/parts'
-import { AUTO_WORDS, autoBid, bidWhy, dayWhy, emptyPlans, matchWords, typedWords, type AutoGroup, type Block, type Plan, type Product, type Word } from '../_makers/plans'
+import { AUTO_WORDS, autoBid, bidWhy, dayWhy, emptyPlans, matchWords, signed, typedWords, type AutoGroup, type Block, type Plan, type Product, type Word } from '../_makers/plans'
 import { ProductPicker } from '../_makers/ProductPicker'
 import { TriTick } from '../_makers/TriTick'
 import type { MakerForm } from '../_makers/useMaker'
@@ -77,8 +77,8 @@ function OneWindow({ plan: p, what, f, plans, currency, market, ideas, reading, 
 const TITLE: Readonly<Record<Many, string>> = { 'add-words': 'Add words', 'add-blocks': 'Add blocked words', 'add-products': 'Add products to aim at', bid: 'Bid', budget: 'Budget a day', pct: 'Bid, by %', rename: 'New names' }
 function ManyWindow({ what, plans, f, currency, market, onClose, onSave }: { what: Many; plans: readonly Plan[]; f: WizardForm; currency: string; market: string; onClose: () => void; onSave: (change: (p: Plan) => Partial<Plan>) => void }) {
   const [text, setText] = useState(''), [match, setMatch] = useState<Block['match']>('EXACT'), [products, setProducts] = useState<Product[]>([]), [names, setNames] = useState<NewNames>({ front: '', behind: '', from: '', to: '' })
-  const words = typedWords(text), pct = Number(text.replace(',', '.').replace('−', '-')), reach = what === 'add-words' ? plans.filter((p) => p.kind === 'keyword') : what === 'add-products' ? plans.filter((p) => p.kind === 'pat') : plans, n = reach.length
-  const why = what === 'add-words' || what === 'add-blocks' ? (words.length ? null : 'Type a word first') : what === 'add-products' ? (products.length ? null : 'Add a product first') : what === 'bid' ? bidWhy(text, currency) : what === 'budget' ? dayWhy(text, currency) : what === 'pct' ? (text.trim() && Number.isFinite(pct) && pct !== 0 && pct > -100 ? null : 'Type a number, for example 10 or -10') : names.front || names.behind || names.from ? null : 'Type something first'
+  const words = typedWords(text), pct = signed(text) ?? 0, reach = what === 'add-words' ? plans.filter((p) => p.kind === 'keyword') : what === 'add-products' ? plans.filter((p) => p.kind === 'pat') : plans, n = reach.length
+  const why = what === 'add-words' || what === 'add-blocks' ? (words.length ? null : 'Type a word first') : what === 'add-products' ? (products.length ? null : 'Add a product first') : what === 'bid' ? bidWhy(text, currency) : what === 'budget' ? dayWhy(text, currency) : what === 'pct' ? (pct !== 0 && pct > -100 ? null : 'Type a number, for example 10 or -10') : names.front || names.behind || names.from ? null : 'Type something first'
   const go = () => onSave((p) => what === 'add-words' ? { words: moreWords(p, words) } : what === 'add-blocks' ? { blocks: moreBlocks(p, words, match) } : what === 'add-products' ? (p.kind === 'pat' ? { products: moreProducts(p.products, products) } : {}) : what === 'bid' ? { bid: text.trim() } : what === 'budget' ? { budget: text.trim() } : what === 'pct' ? { bid: bidBy(p.bid, pct) } : { name: newName(p.name, names), ownName: true })
   return (
     <Modal open onClose={onClose} size={what === 'add-products' ? 'xl' : what === 'add-words' || what === 'add-blocks' ? 'md' : 'sm'} title={`${TITLE[what]}: ${lines(n)}`} subtitle={n < plans.length ? `${plans.length - n} of the ticked ones cannot have ${what === 'add-words' ? 'words' : 'products'} and are left out.` : undefined} footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={why} onClick={go}>Change {n}</Button></>}>

@@ -1,6 +1,6 @@
 /** The campaigns of a maker and the request that builds them. Every name is made up. */
 import { describe, expect, it } from 'vitest'
-import { addWords, amount, autoBid, bidWhy, dayCents, emptyPlans, fourName, fourPlans, goalStops, keptApart, launchBody, noRules, plan, planStops, renamed, startGoal, typedWords, withStart, type Product } from './plans'
+import { addWords, amount, autoBid, bidWhy, dayCents, emptyPlans, fourName, fourPlans, goalStops, keptApart, launchBody, noRules, plan, planStops, renamed, startGoal, signed, typedWords, withStart, type Product } from './plans'
 
 const product: Product = { id: 'p1', name: 'Alfa gloves', sku: 'ALF-1', asin: 'B000000001', imageUrl: null, parentId: null, stock: 4 }
 const four = () => fourPlans('Alfa', '0.40', '5')
@@ -88,3 +88,5 @@ describe('names and words', () => {
     expect(on.map((x) => x.blocks.length)).toEqual([1, 3]); expect(keptApart(on, false).map((x) => x.blocks)).toEqual([[], [{ text: 'kids', match: 'EXACT' }]])
   })
 })
+
+it('up or down by so much', () => expect(['-20', '+10', '−5,5', '7', 'x', ''].map(signed)).toEqual([-20, 10, -5.5, 7, null, null]))

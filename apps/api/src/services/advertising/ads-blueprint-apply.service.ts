@@ -113,6 +113,8 @@ export interface ApplyRequest {
    * suppressed campaign and `restoreCampaignBids` un-does it.
    */
   launchMode?: 'live' | 'floor'
+  /** The saved set a person picked its campaigns by: kept with the run, so the set can say how often it was used. Changes nothing of the run. */
+  setId?: string
   /** A copy made on a screen: every new campaign bids "down only", whatever its source does (SCREEN_BIDDING). */
   downOnly?: boolean
   /**
@@ -146,6 +148,7 @@ function rowOptions(req: ApplyRequest): object | undefined {
     bidPolicy: req.options.bidPolicy, budgetPolicy: req.options.budgetPolicy,
     dailyBudgetCapEur: req.options.dailyBudgetCapEur,
     ...(req.options.translations ? { translations: req.options.translations } : {}),
+    ...(req.setId ? { setId: req.setId } : {}),
   } : undefined
   if (!req.bornSafe) return own
   const safe: BornSafeOptions = { source: 'claude', changeSetId: req.bornSafe.changeSetId, requester: req.bornSafe.by }

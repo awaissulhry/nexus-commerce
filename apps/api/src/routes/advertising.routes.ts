@@ -1259,6 +1259,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       edits?: Record<string, unknown>
       launchMode?: 'live' | 'floor'
       dryRun?: boolean
+      /** The saved set its campaigns were picked by. */
+      setId?: string
     }
     if (!b?.source) { reply.code(400); return { error: 'source is required' } }
     if (!b?.sourceProductToken) { reply.code(400); return { error: 'sourceProductToken is required' } }
@@ -1288,6 +1290,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       launchMode: b.launchMode === 'live' ? 'live' as const : 'floor' as const,
       // A copy takes everything of its source but the way of bidding: a new campaign of a screen bids down only.
       downOnly: true,
+      ...(typeof b.setId === 'string' ? { setId: b.setId.slice(0, 60) } : {}),
       dryRun: b.dryRun !== false,
       actor: personActor(request),
     }

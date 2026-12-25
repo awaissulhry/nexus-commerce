@@ -157,12 +157,12 @@ describe('a new campaign bids down only, whatever its request says', () => {
     expect(plan).toMatchObject({ otherBidding: ['Alfa | IT | Exact'], plan: { campaigns: [{ biddingStrategy: 'LEGACY_FOR_SALES' }] } })
     const edits = { campaignBidding: [{ id: plan.plan.campaigns[0].id, biddingStrategy: 'AUTO_FOR_SALES' }] }
     expect((await call('POST', '/advertising/blueprints/plan-preview', { ...body, edits })).body.edited.campaigns).toMatchObject([{ biddingStrategy: 'LEGACY_FOR_SALES' }])
-    const run = await call('POST', '/advertising/blueprints/replicate', { ...body, edits, dryRun: false })
+    const run = await call('POST', '/advertising/blueprints/replicate', { ...body, edits, setId: 'set-1', dryRun: false })
     expect(run.body).toMatchObject({ status: 'RUNNING', plan: { allowed: true } })
     await vi.waitFor(async () => expect((await call('GET', `/advertising/blueprint-applications/${run.body.applicationId}`)).body.done).toBe(true), { timeout: 20_000, interval: 200 })
     expect(amz.campaigns).toMatchObject([{ name: 'Beta | IT | Exact', biddingStrategy: DOWN }])
     expect(amz.strategies.filter((s) => s !== DOWN)).toEqual([])
-    expect(await start('Beta')).toMatchObject({ maker: 'replicate', asked: 1, arrived: 1, by: { you: true }, bids: 'full' })
+    expect(await start('Beta')).toMatchObject({ maker: 'replicate', asked: 1, arrived: 1, by: { you: true }, bids: 'full', setId: 'set-1' })
   }, 40_000)
   it('a file of changes cannot make a campaign', async () => {
     const { buildPreview } = await import('../services/advertising/bulksheet/preview.js')

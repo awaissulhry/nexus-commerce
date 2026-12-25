@@ -83,6 +83,8 @@ export interface Stop { id: string; words: string; step?: string }
 /** The least that Amazon takes in this currency: two cents a click, one a day. */
 export const LEAST_BID = 0.02, LEAST_DAY = 1
 export const amount = (text: string): number | null => { const n = readNumber(text); return n != null && n > 0 ? n : null }
+/** "-20", "+10", "−5,5": up or down by so much; null when it is no number. */
+export const signed = (text: string): number | null => { const t = text.trim(), down = /^[-−–]/.test(t), n = readNumber(t.replace(/^[-−–+]\s*/, '')); return n == null ? null : down ? -n : n }
 const names = (list: readonly string[]): string => (list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.join(', '))
 
 /** Why a bid or a budget cannot go; null when it can. */
