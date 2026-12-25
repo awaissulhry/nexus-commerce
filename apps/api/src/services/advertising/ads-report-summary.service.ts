@@ -11,6 +11,7 @@
  * month is `spend(last month) / sales(last month)`, not `acos(now) - acos(then)`.
  */
 import prisma from '../../db.js'
+import { reportMoney } from './ads-report-currency.js'
 import { getSpec, buildFiltersFor } from './ads-report-runner.service.js'
 import { METRIC_DIRECTION, type BetterWhen, type ColumnFormat } from './ads-report-specs.js'
 import type { ReportQuery } from './ads-report-runner.service.js'
@@ -32,7 +33,9 @@ export interface KpiMetric {
 
 export interface SummaryResult {
   reportId: string
+  /** All numbers here are of the markets that pay in this currency; the others are in `currencies`. */
   currency: string
+  currencies: string[]
   compare: CompareMode
   window: { from: string | null; to: string | null }
   comparisonWindow: { from: string | null; to: string | null } | null
@@ -112,10 +115,13 @@ export function comparisonWindow(
 const TRUNC: Record<Bucket, string> = { day: 'day', week: 'week', month: 'month' }
 
 export async function reportSummary(
-  q: ReportQuery & { compare?: CompareMode; metrics?: string[] },
+  asked: ReportQuery & { compare?: CompareMode; metrics?: string[]; /** Markets of two currencies: the one to tell. */ currency?: string | null },
 ): Promise<SummaryResult> {
   const started = Date.now()
-  const spec = getSpec(q.reportId)
+  const spec = getSpec(asked.reportId)
+  // Money of two currencies is never added: the tiles and the picture tell one currency, with its markets alone.
+  const money = await reportMoney(spec, buildFiltersFor(spec, asked)), currency = asked.currency && money.currencies.includes(asked.currency) ? asked.currency : money.currencies[0]!
+  const q = money.currencies.length > 1 ? { ...asked, marketplaces: money.marketsOf(currency) } : asked
   const compare: CompareMode = q.compare ?? 'previous'
 
   // Which metrics get a tile: the caller's choice, else the spec's default
@@ -204,7 +210,8 @@ export async function reportSummary(
 
   return {
     reportId: spec.id,
-    currency: spec.currency,
+    currency,
+    currencies: money.currencies,
     compare,
     window: { from: q.from ?? null, to: q.to ?? null },
     comparisonWindow: cmpWin,

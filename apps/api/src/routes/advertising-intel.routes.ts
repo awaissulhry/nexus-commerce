@@ -1372,7 +1372,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         search: q.search ?? null, groupBy: list(q.groupBy), columns: list(q.columns),
         sort: null, page: 1,
         compare: (q.compare === 'none' || q.compare === 'yoy' ? q.compare : 'previous'),
-        metrics: list(q.metrics),
+        metrics: list(q.metrics), currency: q.currency ?? null,
       })
       reply.header('Cache-Control', 'private, max-age=60')
       return out

@@ -19,6 +19,7 @@
  * remembering to keep two paths in step.
  */
 import prisma from '../../db.js'
+import { reportMoney, TWO_CURRENCIES } from './ads-report-currency.js'
 import {
   REPORT_SPECS,
   specColumns,
@@ -53,11 +54,15 @@ export interface ReportResult {
   totals: Record<string, unknown> | null
   /** Set when the spec refuses a totals row, so the grid can say why instead of showing a blank. */
   noTotalsReason?: string
+  /** The markets pay in more than one currency: one total for each, and every line names its own (`currency`). */
+  totalsPer?: Array<Record<string, unknown>>
   /** Distinct groups matching the filter — the pagination denominator. */
   total: number
   page: number
   pageSize: number
+  /** Of the money in it. With more than one (`currencies`) each line has its own, and this is the one of most lines. */
   currency: string
+  currencies: string[]
   /** Everything the query actually applied, echoed back for the export manifest. */
   applied: {
     from: string | null
@@ -161,7 +166,14 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     params.push(v)
     return `$${params.length}`
   }
-  const groupSql = groupBy.map((id) => dimById.get(id)!.sql).join(', ')
+  // Money of two currencies is never one sum: a line then belongs to one currency, and says which.
+  const money = await reportMoney(spec, { whereSql, params: [...params] }), mixed = money.sql !== null && outCols.some((c) => c.kind === 'metric' && c.format === 'money')
+  if (mixed) {
+    selects.splice(groupBy.length, 0, `${money.sql} AS "currency"`)
+    outCols.splice(groupBy.length, 0, { id: 'currency', label: 'Currency', kind: 'dimension', format: 'text', align: 'left', help: 'The currency of the money in this line' })
+    seen.add('currency')
+  }
+  const groupSql = [...groupBy.map((id) => dimById.get(id)!.sql), ...(mixed ? [money.sql!] : [])].join(', ')
 
   // ── sort ────────────────────────────────────────────────────────────────
   const sortCol = q.sort?.col && seen.has(q.sort.col) ? q.sort.col : spec.defaultSort.col
@@ -206,7 +218,7 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
       .filter((c) => c.kind === 'metric')
       .map((c) => `${metricById.get(c.id)!.sql} AS ${alias(c.id)}`)
   const totalsSql = totalSelects.length
-    ? `SELECT ${totalSelects.join(', ')} FROM ${spec.from} ${whereSql}`
+    ? `SELECT ${mixed ? `${money.sql} AS "currency", ` : ''}${totalSelects.join(', ')} FROM ${spec.from} ${whereSql}${mixed ? ` GROUP BY ${money.sql}` : ''}`
     : null
 
   const [rows, countRows, totalsRows] = await Promise.all([
@@ -227,12 +239,14 @@ export async function runReport(q: ReportQuery): Promise<ReportResult> {
     title: spec.title,
     columns: outCols,
     rows: rows.map(normalizeRow),
-    totals: totalsRows[0] ? normalizeRow(totalsRows[0]) : null,
-    noTotalsReason: spec.noTotals ? spec.noTotalsReason : undefined,
+    totals: totalsRows[0] && !mixed ? normalizeRow(totalsRows[0]) : null,
+    noTotalsReason: spec.noTotals ? spec.noTotalsReason : mixed ? TWO_CURRENCIES(money.currencies) : undefined,
+    ...(mixed && totalsRows.length ? { totalsPer: money.currencies.flatMap((c) => { const t = totalsRows.find((r) => r.currency === c); return t ? [normalizeRow(t)] : [] }) } : {}),
     total: Number(countRows[0]?.n ?? 0),
     page,
     pageSize,
-    currency: spec.currency,
+    currency: money.currencies[0]!,
+    currencies: money.currencies,
     applied: {
       from: q.from ?? null,
       to: q.to ?? null,
