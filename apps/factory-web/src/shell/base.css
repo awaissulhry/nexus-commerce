@@ -618,18 +618,15 @@ body {
   overflow-wrap: anywhere;
 }
 @media (max-width: 719px) {
-  body {
-    --fw-foot-bar: 0px;
-    --fw-foot-act: 0px;
-  }
-  body:has(.nds-bottombar:not(.inline)) {
+  /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
+  :where([data-fw-door='office'], [data-fw-door='portal']) {
     --fw-foot-bar: calc(var(--nds-space-48) + var(--nds-space-8) + 1px);
   }
-  body:has(.nds-pab-host > .nds-pab):not(:has(.fw-portal[data-thread='open'])) {
-    --fw-foot-act: calc(var(--nds-density-control-h-primary) + var(--nds-space-24));
+  :where([data-fw-door='portal']) {
+    --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
   }
   .nds-toasts.nds-toasts {
-    bottom: calc(var(--fw-foot-bar) + var(--fw-foot-act) + var(--nds-space-12) + env(safe-area-inset-bottom));
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
   }
 }
 
