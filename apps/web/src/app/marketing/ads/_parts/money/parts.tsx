@@ -86,6 +86,6 @@ export function useLeave(changes: number): { guard: (go: () => void) => void; wi
 }
 
 /** One line of the answer to a request for many campaigns. */
-export interface Line { id: string; ok: boolean; same?: true; error?: string; asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits, and until when. */ queueId?: string | null; stopUntil?: string }
+export interface Line { id: string; ok: boolean; same?: true; error?: string; asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits, and until when. */ queueId?: string | null; stopUntil?: string; /** The press it belongs to: all its lines stop together. */ pressId?: string }
 /** The answer as the review window says it; `sent`: the words of a line that went. */
 export const resultsOf = (lines: readonly Line[], sent: string): Record<string, ReviewResult> => Object.fromEntries(lines.map((l) => [l.id, l.ok ? { ok: true, words: l.same ? 'It has this value already' : sent } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }]))

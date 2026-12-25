@@ -6,7 +6,8 @@ import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, NumberStepper, RadioCard, SegmentedControl } from '@/design-system/primitives'
-import { wayBack } from '../../../_parts/money/back'
+import { waitSaid, wayBack } from '../../../_parts/money/back'
+import { knownPress, linesOfPress, newPress, type PressSaid } from '../../../_parts/money/press'
 import { euro, many, pct } from '../../../_parts/money/format'
 import type { Line } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
@@ -19,13 +20,13 @@ import { Table } from '../../../_parts/money/Fit'
 /** New percents to Amazon, in parts of 25 campaigns; the answer for each line of the window. */
 export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | 'place' | 'to'>>, reason?: string): Promise<{ results: Results; ways: Record<string, Line | undefined> }> {
   const ask = requestOf(edits), said = new Map<string, Line>(); let failed = ''
-  for (let i = 0; i < ask.length; i += 25) { const part = ask.slice(i, i + 25), r = await call<{ lines: Line[] }>('POST', 'money-pages/set-places', { changes: part, ...(reason ? { reason } : {}) }); for (const l of r.body?.lines ?? []) said.set(l.id, l); if (!r.body?.lines) failed = r.error }
+  for (let i = 0; i < ask.length; i += 25) { const part = ask.slice(i, i + 25), r = await call<PressSaid & { lines: Line[] }>('POST', 'money-pages/set-places', { ...newPress(), changes: part, ...(reason ? { reason } : {}) }), got = linesOfPress(r.body); for (const l of got ?? []) said.set(l.id, l); if (!got) failed = knownPress(r.body)?.words ?? r.error }
   emitAdsChange('ads.placement.changed')
-  return { ways: Object.fromEntries(edits.map((e) => [e.key, said.get(e.c.id)?.actionLogId ? said.get(e.c.id) : undefined])), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : 'Sent to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
+  return { ways: Object.fromEntries(edits.map((e) => [e.key, said.get(e.c.id)?.actionLogId ? said.get(e.c.id) : undefined])), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : l.stopUntil ? `Goes in ${waitSaid([l])}` : 'Sent to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
 }
 export function SendReview({ edits, title, atOnce, onSent, onClose }: { edits: readonly Edit[]; title?: string; /** Every line was seen in the window before. */ atOnce?: boolean; /** Which lines went. */ onSent: (went: string[]) => void; /** What the server said; null: nothing was sent. */ onClose: (r: Results | null) => void }) {
   const [fixed] = useState(edits), [ways, setWays] = useState<Record<string, Line | undefined>>({}), n = fixed.length
-  return <Review atOnce={atOnce} title={title ?? `Look at ${many(n, 'place')}`} saveLabel={`Send ${n} to Amazon`} doneVerb="sent" summary="Goes to Amazon at once. You can take it back for 7 days."
+  return <Review atOnce={atOnce} title={title ?? `Look at ${many(n, 'place')}`} saveLabel={`Send ${n} to Amazon`} doneVerb="sent" summary="It goes to Amazon when you press Send. You can take it back for 7 days."
     changes={fixed.map((e) => ({ id: e.key, where: e.c.name, what: placeName(e.place), now: `+${e.from}%`, next: `+${e.to}%`, note: costSay(e.c, e.from, e.to!, (c) => euro(c, e.c.currency)) || undefined }))}
     send={async () => { const r = await sendPlaces(fixed); setWays(r.ways); onSent(Object.entries(r.results).filter(([, x]) => x.ok).map(([k]) => k)); return r.results }} backLabel="Take back" back={Object.values(ways).some(Boolean) ? (went) => wayBack(Object.fromEntries(went.map((k) => [k, ways[k]])), 'the %', 'ads.placement.changed') : null} onClose={onClose} />
 }
@@ -65,7 +66,7 @@ export function LessReview({ list, less, onSent, onClose }: { list: readonly Les
   const [fixed] = useState(list), [ways, setWays] = useState<Record<string, Line>>({})
   return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary="All bids of these campaigns and one % each go to Amazon now. You can take back all of it together for 24 hours."
     changes={fixed.map((o) => ({ id: o.c.id, where: o.c.name, what: <>All bids, and {placeName(o.best).toLowerCase()}</>, now: `${euro(o.c.middleBidCents, o.c.currency)}, +${o.now}%`, next: `${euro(o.bid, o.c.currency)}, +${o.next}%`, note: `A click at the best place still costs ${euro(clickAt(o.c, o.now), o.c.currency)}` }))}
-    send={async () => { const r = await call<{ lines: LessLine[] }>('POST', 'money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best })), lessPct: less }), by = new Map((r.body?.lines ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(Object.fromEntries([...by].filter(([, l]) => l.ok && l.actionLogId))); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: `${many(l.bids ?? 0, 'bid')} and the % are on their way` } : { ok: false, words: l?.error ?? r.error ?? 'No answer for this one' }] })) }} backLabel="Take back" back={Object.keys(ways).length ? () => wayBack(ways, 'the bids and the %', 'ads.placement.changed') : null} onClose={onClose} />
+    send={async () => { const r = await call<PressSaid & { lines: LessLine[] }>('POST', 'money-pages/pay-less', { ...newPress(), campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best })), lessPct: less }), by = new Map((linesOfPress(r.body) ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(Object.fromEntries([...by].filter(([, l]) => l.ok && l.actionLogId))); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: `${many(l.bids ?? 0, 'bid')} and the % are on their way` } : { ok: false, words: l?.error ?? r.error ?? 'No answer for this one' }] })) }} backLabel="Take back" back={Object.keys(ways).length ? () => wayBack(ways, 'the bids and the %', 'ads.placement.changed') : null} onClose={onClose} />
 }
 /** At most this many in one request: every campaign is all its keywords. */
 const AT_ONCE = 20

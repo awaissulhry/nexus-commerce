@@ -8,6 +8,7 @@ import { Button, Checkbox } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { Card } from '../../../_parts/Card'
 import { WAITS_SHORT, waitSaid, wayBack } from '../../../_parts/money/back'
+import { knownPress, linesOfPress, newPress, type PressSaid } from '../../../_parts/money/press'
 import { Name } from '../../../_parts/money/Fit'
 import { acosOf, budgetFault, clock, euro, many, oneCurrency, pct } from '../../../_parts/money/format'
 import { DayTrack, EditNum, resultsOf, type Line } from '../../../_parts/money/parts'
@@ -34,7 +35,7 @@ const lasts = (d: Dry) => d.minute != null && d.minute >= 1439
 export function RunsOut({ read, dries, board, hourly, where, held, onStart, onChanged }: {
   read: Read<Runs>; dries: readonly Dry[]; board: Board; /** Sales (or orders) by hour, 24 numbers; null: not read. */ hourly: { of: string; at: number[] } | null; where: string; held: string | null; onStart: () => void; onChanged: () => void
 }) {
-  const router = useRouter(), [flip, setFlip] = useState<Record<string, boolean>>({}), [next, setNext] = useState<Record<string, number | null>>({}), [all, setAll] = useState(false), [look, setLook] = useState(false)
+  const router = useRouter(), [flip, setFlip] = useState<Record<string, boolean>>({}), [next, setNext] = useState<Record<string, number | null>>({}), [all, setAll] = useState(false), [look, setLook] = useState(false), [refused, setRefused] = useState<Record<string, { v: number | null; words: string }>>({})
   const now = useMemo(() => { const m = new Date(board.now), h = momentIn('Europe/Rome', m).hour; return h * 60 + m.getUTCMinutes() }, [board.now]), top = Math.max(1, ...(hourly?.at ?? [0]))
   const value = (d: Dry) => (d.c.id in next ? next[d.c.id]! : d.next), first = new Set(dries.slice(0, FIRST).map((d) => d.c.id)), on = dries.filter((d) => isFree(d) && (flip[d.c.id] ?? (d.earns === true && first.has(d.c.id)))), changes = on.filter((d) => value(d) !== d.c.budgetCents)
   const wrong = on.map((d) => budgetFault(value(d))).find(Boolean) ?? null, currency = oneCurrency(on.map((d) => d.c)), more = wrong ? 0 : on.reduce((a, d) => a + (value(d) ?? 0) - (d.c.budgetCents ?? 0), 0), shown = all ? dries : dries.slice(0, FIRST), money = board.campaigns.some((c) => c.budgetCents !== undefined)
@@ -53,7 +54,7 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
               <span className="ads-two-line nm"><b><Name full={c.name} href={`/marketing/ads/campaigns/${c.id}`} /></b><em>{d.earns === true ? `Earns: ACoS ${pct(d.acos)}${limit}` : d.earns === false ? <span className="ads-warn">{d.acos == null ? 'No sale in 30 days' : `Loses money: ACoS ${pct(d.acos)}${limit}`}</span> : d.acos != null ? `ACoS ${pct(d.acos)}. Its limit is not known` : `${many(c.orders, 'order')} in 30 days`}</em></span>
               <span className="trk"><DayTrack at={lasts(d) ? null : d.minute} now={now} /></span>
               <span className="when"><b>{d.minute == null ? 'Not known' : lasts(d) ? 'Midnight' : clock(d.minute)}</b><em title={`The highest day used ${d.topPct}% of the budget. More than 100% is normal: Amazon lets a day go over, and evens it out over the month.${d.guessed ? ' ≈ = Nexus does not know the old budget of this campaign, so it counts with the budget of today.' : ''}`}>{d.guessed ? '≈ ' : ''}{d.days} of {d.of} days, top {d.topPct}%</em></span>
-              <span className="money">{euro(c.budgetCents, c.currency)}{d.next != null && <><ArrowRight size={12} aria-label="to" /><EditNum value={value(d)} unit="€" w={74} currency={c.currency} held={held1} bad={yes ? budgetFault(value(d)) : null} label={`New budget of ${c.name}`} onChange={(v) => setNext({ ...next, [c.id]: v })} /></>}</span></li>
+              <span className="money">{euro(c.budgetCents, c.currency)}{d.next != null && <><ArrowRight size={12} aria-label="to" /><EditNum value={value(d)} unit="€" w={74} currency={c.currency} held={held1} bad={(yes ? budgetFault(value(d)) : null) ?? (refused[c.id] && refused[c.id]!.v === value(d) ? refused[c.id]!.words : null)} label={`New budget of ${c.name}`} onChange={(v) => setNext({ ...next, [c.id]: v })} /></>}</span></li>
           )
         })}
       </ul>
@@ -61,26 +62,31 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
       {money && <div className="ads-m-foot"><span className="ads-sub">{on.length ? `${many(on.length, 'campaign')} picked${Object.keys(flip).length ? '' : ', because they earn'}. ` : 'Pick the campaigns that earn. '}{wrong ? <span className="ads-m-bad">{wrong}.</span> : on.length > 0 && currency && <>At most <b>{euro(more, currency)} more a day</b>.</>}</span><span className="ads-grow" />
         <Button size="sm" onClick={() => router.push(`/marketing/ads/rules-automation/budget/new-schedule${on.length ? `?campaigns=${on.map((d) => d.c.id).join(',')}` : ''}`)}>Give more only in good hours…</Button>
         <Button size="sm" variant="tonal" heldReason={held ?? wrong ?? (changes.length ? null : on.length ? 'These are the budgets they have' : 'Pick a campaign first')} onClick={() => setLook(true)}>Raise {on.length === 1 ? '1 budget' : `${on.length} budgets`}…</Button></div>}
-      {look && <SetBudgets title={(n) => `Raise ${many(n, 'budget')}`} save={(n) => `Raise ${many(n, 'budget')}`} rows={changes.map((d) => ({ c: d.c, next: value(d)!, note: d.minute == null ? undefined : `Empty at ${lasts(d) ? 'midnight' : clock(d.minute)} on ${d.days} of ${d.of} days` }))} onClose={() => setLook(false)} onChanged={() => { setNext({}); setFlip({}); onChanged() }} />}
+      {look && <SetBudgets title={(n) => `Raise ${many(n, 'budget')}`} save={(n) => `Raise ${many(n, 'budget')}`} rows={changes.map((d) => ({ c: d.c, next: value(d)!, note: d.minute == null ? undefined : `Empty at ${lasts(d) ? 'midnight' : clock(d.minute)} on ${d.days} of ${d.of} days` }))} onClose={() => setLook(false)} onChanged={(r) => {
+        // What was refused stays in its field, with the reason; the rest starts again.
+        const no = changes.filter((d) => r[d.c.id] && !r[d.c.id]!.ok)
+        setRefused(Object.fromEntries(no.map((d) => [d.c.id, { v: value(d), words: r[d.c.id]!.words }]))); setNext(Object.fromEntries(no.map((d) => [d.c.id, value(d)]))); setFlip(Object.fromEntries(no.map((d) => [d.c.id, true]))); onChanged()
+      }} />}
     </Card>
   )
 }
 
 /** New day budgets for some campaigns, looked at first: every line passes the same checks as one typed on the campaign's own page. */
-export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { title: (n: number) => string; save: (n: number) => string; rows: ReadonlyArray<{ c: Camp; next: number; note?: string }>; reason?: string; onClose: () => void; onChanged: () => void }) {
+export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { title: (n: number) => string; save: (n: number) => string; rows: ReadonlyArray<{ c: Camp; next: number; note?: string }>; reason?: string; onClose: () => void; onChanged: (r: Results) => void }) {
   const [over, setOver] = useState<Line[] | null>(null), [last, setLast] = useState<Line[]>([]), [ways, setWays] = useState<Record<string, Line>>({}), [fixed] = useState(rows)
   const now = over ? fixed.filter((r) => over.some((l) => l.id === r.c.id)) : fixed, currency = oneCurrency(now.map((r) => r.c)), sum = (f: (r: (typeof rows)[number]) => number) => now.reduce((a, r) => a + f(r), 0), asking = last.filter((l) => l.asks?.length)
   const send = async (): Promise<Results> => {
-    const r = await call<{ lines: Line[] }>('POST', 'money-pages/set-budgets', { changes: now.map((x) => ({ id: x.c.id, budget: x.next / 100, saw: (x.c.budgetCents ?? 0) / 100 })), ...(reason ? { reason } : {}), ...(over ? { confirmOwnLimits: true } : {}) })
+    const r = await call<PressSaid & { lines: Line[] }>('POST', 'money-pages/set-budgets', { ...newPress(), changes: now.map((x) => ({ id: x.c.id, budget: x.next / 100, saw: (x.c.budgetCents ?? 0) / 100 })), ...(reason ? { reason } : {}), ...(over ? { confirmOwnLimits: true } : {}) })
     emitAdsChange('ads.schedule.changed')
-    setLast(over ? [] : r.body?.lines ?? []); setWays(Object.fromEntries((r.body?.lines ?? []).filter((l) => l.ok && !l.same).map((l) => [l.id, l])))
-    return r.body?.lines ? resultsOf(r.body.lines, `Goes in ${waitSaid(r.body.lines)}`) : allFailed(now.map((x) => x.c.id), r.error)
+    const got = linesOfPress(r.body), known = knownPress(r.body), ids = now.map((x) => x.c.id)
+    setLast(over ? [] : got ?? []); setWays(Object.fromEntries((got ?? []).filter((l) => l.ok && !l.same).map((l) => [l.id, l])))
+    return got ? resultsOf(got, `Goes in ${waitSaid(got)}`) : known ? Object.fromEntries(ids.map((id) => [id, known])) : allFailed(ids, r.error)
   }
   return (
     <Review key={over ? 'over' : 'first'} title={over ? `${many(now.length, 'budget')} over your own limits` : title(now.length)} saveLabel={over ? `Send ${now.length === 1 ? 'it' : 'them'} all the same` : save(now.length)}
       summary={`${WAITS_SHORT}, so you can stop it. Then you can take it back for 7 days, in the change log.`} backLabel="Stop" metrics={currency ? [{ label: 'Together a day, now', value: euro(sum((r) => r.c.budgetCents ?? 0), currency) }, { label: 'After', value: euro(sum((r) => r.next), currency) }] : undefined}
       changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? over.find((l) => l.id === r.c.id)?.asks?.join('; ') : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
-      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'the budget', 'ads.schedule.changed') : null} onSent={() => onChanged()} onClose={onClose} />
+      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'the budget', 'ads.schedule.changed') : null} onSent={onChanged} onClose={onClose} />
   )
 }

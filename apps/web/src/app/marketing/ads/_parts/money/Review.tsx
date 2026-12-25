@@ -27,7 +27,7 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
   /** Right after the answer, also when a part was refused: read again. */
   onSent?: (results: Results) => void
 }) {
-  const [results, setResults] = useState<Results | null>(null), [busy, setBusy] = useState(false), [taken, setTaken] = useState(false), once = useRef(false)
+  const [results, setResults] = useState<Results | null>(null), [busy, setBusy] = useState(false), [taken, setTaken] = useState<'no' | 'late' | 'yes'>('no'), wentFirst = useRef<string[]>([]), once = useRef(false)
   // After the answer the page reads again, and what was a change is none any more: the window keeps the lines that were sent.
   const [sent, setSent] = useState<Pick<Pass, 'changes' | 'title' | 'metrics'> | null>(null)
   const save = async () => {
@@ -38,15 +38,16 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
   }
   const first = useRef(save)
   useEffect(() => { if (atOnce) void first.current() }, [atOnce]) // `once`: never sent a second time
-  const went = Object.entries(results ?? {}).filter(([, r]) => r.ok).map(([id]) => id)
+  // A "Stop" that came too late takes nothing back: the same lines can still be taken back after it.
+  const went = taken === 'late' ? wentFirst.current : Object.entries(results ?? {}).filter(([, r]) => r.ok).map(([id]) => id)
   const undo = async () => {
-    setBusy(true)
+    setBusy(true); wentFirst.current = went
     const r = await back!(went), all = { ...results, ...r }
-    setResults(all); setTaken(true); setBusy(false); onSent?.(all)
+    setResults(all); setTaken(taken === 'no' && backLabel === 'Stop' && Object.values(r).every((x) => !x.ok) ? 'late' : 'yes'); setBusy(false); onSent?.(all)
   }
   // A sum of seven figures takes a smaller letter where its box is narrow (a phone).
   const sums = (sent ?? pass).metrics?.map((m) => (typeof m.value === 'string' ? { ...m, value: <Fig>{m.value}</Fig> } : m))
-  return <ReviewChangesModal size={STILL} {...pass} {...sent} metrics={sums} labels={{ ...(backLabel ? { undo: backLabel, undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
+  return <ReviewChangesModal size={STILL} {...pass} {...sent} metrics={sums} labels={{ ...(backLabel ? { undo: taken === 'late' ? 'Take back' : backLabel, undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && taken !== 'yes' ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
 }
 /** Every line of a request that failed as a whole gets the same sentence. */
 export const allFailed = (ids: readonly string[], words: string): Results => Object.fromEntries(ids.map((id) => [id, { ok: false, words }]))
