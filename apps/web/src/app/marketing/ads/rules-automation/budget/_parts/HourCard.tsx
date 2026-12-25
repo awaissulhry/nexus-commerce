@@ -25,7 +25,7 @@ export function HourCard({ hours, empty, where, mixed, noMoney, by, onBy, onAllM
   /** The chosen markets pay in two kinds of money: amounts are not added up. */
   mixed: boolean; noMoney: boolean; by: HourView; onBy: (v: HourView) => void; onAllMarkets: (() => void) | null
 }) {
-  const router = useRouter(), money = !mixed && !noMoney, all = HOUR_NUMBERS.filter((m) => money || !needsMoney(m)), [bars, setBars] = useState<HourNumber | null>(null), [line, setLine] = useState<HourNumber | null>(null), [map, setMap] = useState<string>(EMPTY), [hide, setHide] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set())
+  const router = useRouter(), money = !mixed && !noMoney, all = HOUR_NUMBERS.filter((m) => money || !needsMoney(m)), [bars, setBars] = useState<HourNumber | null>(null), [line, setLine] = useState<HourNumber | null>(null), [map, setMap] = useState<string>(money ? 'Spend' : 'Clicks'), [hide, setHide] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set())
   const a = bars && all.includes(bars) ? bars : money ? 'Spend' : 'Clicks', b = line && all.includes(line) ? line : money ? 'Sales' : 'Orders', d = hours.data, grid = useMemo(() => hourGrid(d?.cells), [d]), sign = currencySymbol('EUR')
   const byHour = useMemo(() => HOURS.map((h) => addUp(grid.map((r) => r[h]!))), [grid]), byDay = useMemo(() => grid.map(addUp), [grid]), sell = money ? 'Sales' as const : 'Orders' as const
   const point = (s: HourSums, x: string) => { const v = (m: HourNumber) => { const c = hourCell(m, s, sign); return c.thin ? undefined : c.v }; return { h: x, ...Object.fromEntries([a, b].flatMap((m) => { const n = v(m); return n === undefined ? [] : [[m, n]] })) } }

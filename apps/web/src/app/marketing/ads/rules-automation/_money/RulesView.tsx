@@ -13,7 +13,7 @@ import { ListCard } from '../../_parts/ListCard'
 import { Num2 } from '../../_parts/money/parts'
 import { MODES, MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
 import { relativeWords, whenSaid } from '../dayparting/_model/clock'
-import { makerHref } from '../_maker/kinds'
+import { listHref, makerHref } from '../_maker/kinds'
 import { changesCell, heldMode, helped, holdOf, lineFacts, modesForMany, notHelpedYet, nextCheck, type MoneyKind, type RuleLine } from './rules'
 import type { RuleTasks } from './RuleTasks'
 import './money-rules.css'
@@ -69,7 +69,7 @@ export function RulesView(p: RulesViewProps) {
   }
   return (
     <ListCard<RuleLine> key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived rules' : 'rules'} remember={`money-rules-${p.kind}`} rows={p.lines} total={p.total} cols={cols} kind="two-line" pager={false} {...p.views}
-      searchIn={(l) => `${l.name} ${l.says} ${l.rule.market ?? ''}`} onOpen={(l) => p.open(l.id)} rowMenu={menu} rowMenuName={(l) => `More for ${l.name}`} filters={p.filters} more={p.more} onClear={p.onClear}
+      searchIn={(l) => `${l.name} ${l.says} ${l.rule.market ?? ''}`} onOpen={(l) => p.open(l.id)} hrefOf={(l) => listHref(p.kind, { rule: l.id })} rowMenu={menu} rowMenuName={(l) => `More for ${l.name}`} filters={p.filters} more={p.more} onClear={p.onClear}
       handlers={{ onMode: p.held ? undefined : (l: RuleLine, next: string) => p.onMode(l, next as BidMode) }}
       nothing={<EmptyState title={p.archived ? 'The archive is empty' : 'Nothing fits these filters'} description={p.archived ? 'A rule you archive waits here.' : 'Take one away, or clear them all.'} action={p.archived ? <Button size="sm" onClick={() => p.onArchived(false)}>Back to the rules</Button> : <Button size="sm" onClick={p.onClear}>Clear the filters</Button>} />}
       actions={p.archived ? <Button size="sm" onClick={() => p.onArchived(false)}>Back to the rules</Button> : p.held ? <Button size="sm" variant="primary" heldReason={p.held}><Plus size={14} aria-hidden /> New rule</Button> : <Button size="sm" variant="primary" asChild><AdsLink href={p.newHref}><Plus size={14} aria-hidden /> New rule</AdsLink></Button>}

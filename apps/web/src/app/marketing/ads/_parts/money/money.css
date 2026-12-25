@@ -134,8 +134,10 @@
 .ads-m-lset .t { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 .ads-m-lset em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-m-lset em[data-warn] { color: var(--nds-warning-strong, var(--nds-warning)); }
-.ads-m-eur > span { min-width: 0; }
-.ads-m-eur > span em { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-m-eur > span { min-width: 0; max-width: 100%; white-space: nowrap; }
+/* Two buttons of an empty state stand in its middle. */
+.nds-empty .ads-row { justify-content: center; }
+.ads-m-eur > span em { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-m-ready { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-10); }
 .ads-m-ready .nds-selcard.is-held { background: var(--nds-surface); }
 .ads-m-ready b.d { display: block; margin-top: var(--nds-space-2); color: var(--nds-text); }
