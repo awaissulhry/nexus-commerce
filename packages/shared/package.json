@@ -170,6 +170,10 @@
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
     },
+    "./ads-today": {
+      "types": "./dist/ads-today.d.ts",
+      "default": "./dist/ads-today.js"
+    },
     "./ads-rule-maker": {
       "types": "./dist/ads-rule-maker.d.ts",
       "default": "./dist/ads-rule-maker.js"
