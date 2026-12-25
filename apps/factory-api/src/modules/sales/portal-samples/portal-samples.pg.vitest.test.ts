@@ -289,7 +289,7 @@ describe('a style draft made on a draft order (od-ts)', () => {
     expect(office.request.styles).toEqual([])
     // The Production manager (orders.view + product.styles.manage) makes it on P1's draft: a DRAFT style of P1's own label, named
     // as the draft's subject, appended to the draft's style drafts (the office's column).
-    const made = await as(manager, 'POST', `/sales/order-requests/${draftId}/style-draft`, { version: started.request.version, code, productType: 'OTHER', sizeScaleId, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE' })
+    const made = await as(manager, 'POST', `/sales/order-requests/${draftId}/style-draft`, { version: started.request.version, code, productType: 'OTHER', sizeScaleId, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'CATEGORY_II' })
     expect(made).toMatchObject({ styleId: expect.any(String), code, name: subject, status: 'DRAFT', version: started.request.version + 1, files: { carried: [], notCarried: [] } })
     expect(await one('SELECT "brandPartyId", "companyId" FROM "Style" WHERE id = $1', [made.styleId])).toEqual({ brandPartyId: P1, companyId: companyA })
     expect(await one('SELECT "styleIds"::text[] AS "styleIds" FROM "PortalOrderRequest" WHERE id = $1', [draftId])).toEqual({ styleIds: [made.styleId] })

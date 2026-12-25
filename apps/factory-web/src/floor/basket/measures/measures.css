@@ -1,34 +1,34 @@
 /* The measures of the person the garment is for, on the page of the basket somebody lays out or cuts. */
-.fw-ms {
+.fw-bmeas {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
 }
-.fw-ms > p {
+.fw-bmeas > p {
   margin: 0;
   color: var(--nds-text-2);
 }
-.fw-ms > .fw-ms-open {
+.fw-bmeas > .fw-bmeas-open {
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-bold);
 }
-.fw-ms-table {
+.fw-bmeas-table {
   inline-size: 100%;
   border-collapse: collapse;
   font-size: var(--nds-density-font-body);
 }
-.fw-ms-table :is(th, td) {
+.fw-bmeas-table :is(th, td) {
   padding: var(--nds-space-8) var(--nds-space-4);
   border-block-end: 1px solid var(--nds-border-subtle);
   font-weight: normal;
   text-align: start;
 }
-.fw-ms-table td {
+.fw-bmeas-table td {
   font-weight: var(--nds-font-weight-bold);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
 /* The card is as tall as the table: its ruler stands at the first line. */
-.fw-bk-page .fw-ms-card {
+.fw-bk-page .fw-bmeas-card {
   align-items: flex-start;
 }

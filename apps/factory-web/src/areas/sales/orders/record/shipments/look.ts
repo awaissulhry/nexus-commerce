@@ -258,7 +258,8 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
  * (owr-s3-5: the row ships at once, ship.js shRow `shShip`), else Warehouse's own next legal step there ("Next: issue the DDT ›" — law:
  * the DDT is ONE path, in Warehouse); on its way to our warehouse → **It arrived at the warehouse** (at once, owr-s3-5); on its way to
  * the customer → **Mark delivered…** (Warehouse's window, held with why); never while it lies in our warehouse, nor of the whole once pieces of it
- * left there on their own (the row's menu still has it, and the server asks). A held shipment, or none to do: nothing.
+ * left there on their own (the row's menu still has it, and the server asks). A held shipment, or none to do: nothing (packed goods held for the
+ * credit limit alone: ./rows.ts nextOf says that the press asks for the yes).
  *
  * owr-s3-5 step 2 (plan.md § 1 "a second door"): Pack it… / Open the plan… and the row's expand button open the shipment WINDOW
  * (warehouse/shipments/window) on the same Warehouse commands; its page stays one click away from the window.
@@ -272,7 +273,7 @@ export type NextAct =
   | null
 
 export function nextActOf(line: Pick<ShipLine, 'status' | 'held'> & Partial<Pick<ShipLine, 'to' | 'sentOn' | 'apart'>>, input: { readonly plan: boolean; readonly send: boolean; readonly legActs: readonly LegAct[]; readonly rowActs: readonly RowAct[]; readonly step: { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' } | null }): NextAct {
-  if (line.held) return null
+  if (line.held && line.status !== 'PACKED') return null
   if (line.status === 'DRAFT') return input.send ? { kind: 'open', word: 'pack' } : input.plan ? { kind: 'open', word: 'plan' } : null
   if (line.status === 'PACKED') {
     if (!input.send || !input.step || input.step.kind !== 'step') return null

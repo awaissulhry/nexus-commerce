@@ -5,7 +5,7 @@ import { cleanCodes, metOnProblems, RECALL_LAW, requestDue, requestProblems, typ
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -16,6 +16,7 @@ import { reachesRegisterAt, registerCompanies } from '../register/register' // F
 import type { RequestView } from './contract'
 import { assertMay, dateOfDay, dayOf, guarded, mayOn, namesFor, officeOf, recallClock, settings, textOrNull, todayOf, uuidOr404, type Reader } from './common'
 import { marketNames } from './notices'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The authority request log (B-W2b-260; PRD-390; Reg. (EU) 2019/1020 art. 4(3); PPE Reg. (EU) 2016/425 art. 8(9) "further
@@ -265,7 +266,7 @@ export async function logRequest(caller: CommandCaller, body: LogRequestBody, ke
       async (tools) => {
         const { tx, now, audit } = tools
         const id = newId()
-        const issued = await allocateNumber(tools, { companyId: body.companyId, kind: 'AUTHORITY_REQUEST' }, { type: 'AuthorityRequest', id, date: businessDate(receivedAt) })
+        const issued = await allocateNumber(tools, { companyId: body.companyId, kind: 'AUTHORITY_REQUEST' }, { type: 'AuthorityRequest', id, date: await companyDay(tools.tx, body.companyId, receivedAt) })
         const row = await tx.authorityRequest.create({
           data: {
             id,

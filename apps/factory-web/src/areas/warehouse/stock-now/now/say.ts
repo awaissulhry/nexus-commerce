@@ -8,7 +8,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { formatDate } from '../../../../lib/i18n/format'
 import { quantity, todayIn } from '../../../_shared/buying/model'
 import { useStockWords } from '../words'
-import { pageDayOf, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../../lib/i18n/clock'
 
 /** How Stock says amounts and times: "40", "58,2 m²", "today 08:10", "14 Dec". Pieces need no unit beside a number. */
 export interface Say {
@@ -22,7 +22,7 @@ export interface Say {
   readonly dayOf: (at: string) => string
   readonly today: string
 }
-const dayOf = (at: string): string => todayIn(SERVER_DAY_ZONE, new Date(at))
+const dayOf = (at: string): string => todayIn(pageTimeZone(), new Date(at))
 
 /** `today`: the server's day, for what may still be taken back; `shown`: the page's, for the word "today" beside a time. */
 export function sayWith(t: Translate, locale: Locale, today: string, shown: string = today): Say {
@@ -41,7 +41,7 @@ export function sayWith(t: Translate, locale: Locale, today: string, shown: stri
 export function useSay(): Say {
   const t = useStockWords()
   const locale = useLocale()
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
   const shown = pageDayOf(new Date())
   return useMemo(() => sayWith(t, locale, today, shown), [t, locale, today, shown])
 }

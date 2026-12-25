@@ -3,13 +3,8 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-12);
-}
-
-/* On a phone the message may take the width of the screen, not half of it: it holds a sentence and a button. */
-.nds-toasts:has(.fw-undo) {
-  width: max-content;
-  max-width: calc(100vw - 2 * var(--nds-space-12));
+  gap: var(--nds-space-8) var(--nds-space-12);
+  max-width: 100%;
 }
 
 /* The bar is over: the message round it goes too (the design system takes it out of the page later). */
@@ -30,9 +25,6 @@
   align-items: center;
   gap: var(--nds-space-8);
   padding: var(--nds-space-8) var(--nds-space-16);
-}
-.fw-undo-window .nds-toast {
-  max-width: 100%;
 }
 @media print {
   .fw-undo-window {

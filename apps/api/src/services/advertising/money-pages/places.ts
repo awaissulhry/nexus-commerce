@@ -19,6 +19,7 @@ import { contestedLanesByCampaign } from '../ads-placement-autonomy.js'
 import { readLeverHolds } from '../brain/engine-skips.js'
 import { normalBidSql } from '../normal-bid.js'
 import { getPlacementGrid } from '../placement-grid.service.js'
+import type { StopWindow } from '../stop-window.js'
 import { lines, type Line } from './budgets.js'
 import { keepBest, LANE_OF, lowerBid, moverOf, planRange, PLACE_KEYS, type MoverKind, type PlaceKey, type PlaceRange } from './pure.js'
 import { currencyOf, limitAcosOf, moverNames, writeRule } from './shared.js'
@@ -106,20 +107,20 @@ export async function placeDays(campaignId: string, days: number, now: Date = ne
 
 export type PlaceChange = { id: string; reason?: string } & Partial<Record<PlaceKey, number>>
 type SetPlacement = typeof import('../ads-create.service.js')['updatePlacementBidding']
-async function setOne(updatePlacementBidding: SetPlacement, c: PlaceChange, actor: AdsActor, reason: string, changeSetId?: string): Promise<Line> {
+async function setOne(updatePlacementBidding: SetPlacement, c: PlaceChange, o: { actor: AdsActor; reason: string; stopWindow?: StopWindow }, changeSetId?: string): Promise<Line> {
   const adjustments = PLACE_KEYS.flatMap((k) => (typeof c[k] === 'number' ? [{ placement: LANE_OF[k], percentage: c[k]! }] : []))
   if (!adjustments.length) return { id: c.id, ok: false, error: 'No place was given.' }
-  const from = new Date(Date.now() - 2_000), r = await updatePlacementBidding({ campaignId: c.id, adjustments, partial: true, actor, reason, manual: true, ...(changeSetId ? { changeSetId } : {}) })
-  // The line of this write in the log, so that the page can take it back at once. Not found, or not read: the write went all the same.
-  const log = r.ok ? await prisma.advertisingActionLog.findFirst({ where: { entityId: c.id, actionType: 'update_placement_bidding', userId: actor, createdAt: { gte: from } }, orderBy: { createdAt: 'desc' }, select: { id: true } }).catch(() => null) : null
-  return r.ok ? { id: c.id, ok: true, actionLogId: log?.id ?? null } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
+  const from = new Date(Date.now() - 2_000), r = await updatePlacementBidding({ campaignId: c.id, adjustments, partial: true, actor: o.actor, reason: o.reason, manual: true, stopWindow: o.stopWindow, ...(changeSetId ? { changeSetId } : {}) })
+  // The line of this write in the log, so that the page can take it back. Not found, or not read: the write went all the same.
+  const log = r.ok ? await prisma.advertisingActionLog.findFirst({ where: { entityId: c.id, actionType: 'update_placement_bidding', userId: o.actor, createdAt: { gte: from } }, orderBy: { createdAt: 'desc' }, select: { id: true } }).catch(() => null) : null
+  return r.ok ? { id: c.id, ok: true, actionLogId: log?.id ?? null, ...(r.outboundQueueId ? { queueId: r.outboundQueueId } : {}), ...(r.stopUntil ? { stopUntil: r.stopUntil } : {}) } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
 }
-export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsActor; reason: string }): Promise<Line[]> {
+export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsActor; reason: string; stopWindow?: StopWindow }): Promise<Line[]> {
   const { updatePlacementBidding } = await import('../ads-create.service.js')
-  return lines(items, (c) => setOne(updatePlacementBidding, c, o.actor, o.reason))
+  return lines(items, (c) => setOne(updatePlacementBidding, c, o))
 }
 
-export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey }>, o: { lessPct: number; actor: AdsActor }): Promise<Array<Line & { bids: number; bidsRefused: number }>> {
+export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey }>, o: { lessPct: number; actor: AdsActor; stopWindow?: StopWindow }): Promise<Array<Line & { bids: number; bidsRefused: number }>> {
   const { bulkUpdateAdTargetBids } = await import('../ads-mutation.service.js')
   const { updatePlacementBidding } = await import('../ads-create.service.js')
   const words = `pay ${o.lessPct}% less in the weak places`
@@ -133,12 +134,13 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey 
       SELECT t.id, (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
        WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`
     if (!bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
-    // One set: "Take back" puts the bids and the % back together. At once, as the % goes: bids that wait behind a % that is up already would make the best place dearer.
+    // One set: "Take back" puts the bids and the % back together. They leave together too, at once or after the wait of the
+    // press: bids that wait behind a % that is up already would make the best place dearer.
     const changeSetId = `pay-less:${randomUUID()}`
-    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: lowerBid(b.cents, o.lessPct) })), actor: o.actor, reason: words, applyImmediately: true, changeSetId, manual: true, askGate: true, confirmOwnLimits: false })
+    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: lowerBid(b.cents, o.lessPct) })), actor: o.actor, reason: words, applyImmediately: !o.stopWindow, stopWindow: o.stopWindow, changeSetId, manual: true, askGate: true, confirmOwnLimits: false })
     const bad = r.outcomes.filter((x) => !x.ok), done = bids.length - bad.length, actionLogId = r.outcomes.find((x) => x.ok && x.actionLogId)?.actionLogId ?? null
     if (bad.length) return { id: item.id, ok: false, actionLogId, bids: done, bidsRefused: bad.length, error: `${bad.length} of ${bids.length} bids were refused (${bad[0]!.error ?? bad[0]!.needsConfirmation?.limits[0]?.reason ?? 'no reason'}), so the % of the best place stays as it was.${done ? ` ${done === 1 ? '1 bid is' : `${done} bids are`} lower now: the change log takes ${done === 1 ? 'it' : 'them'} back.` : ''}` }
-    const placed = await setOne(updatePlacementBidding, { id: item.id, [item.best]: next }, o.actor, `${words}: the best place keeps its price`, changeSetId)
+    const placed = await setOne(updatePlacementBidding, { id: item.id, [item.best]: next }, { actor: o.actor, reason: `${words}: the best place keeps its price`, stopWindow: o.stopWindow }, changeSetId)
     return placed.ok ? { ...placed, actionLogId: actionLogId ?? placed.actionLogId, bids: done, bidsRefused: 0 } : { ...placed, actionLogId, bids: done, bidsRefused: 0, error: `The ${done} bids are lower now, but the % of the best place was refused: ${placed.error}` }
   })
   return out.map((l) => ({ bids: 0, bidsRefused: 0, ...l }))

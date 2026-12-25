@@ -152,6 +152,18 @@ export function heldWords(label: string, findings: readonly CreditFinding[], ask
   return asked === 'ASKED' ? `${label} is held for credit (${found}): it waits for the yes that was asked.` : `${label} is held for credit (${found}): ask for a yes, or check again after a payment.`
 }
 
+/**
+ * Goods held for credit after somebody said no to the yes that was asked: who, and their reason. `why` null: the reader may not see it (it may
+ * name an amount), so the words send them to that person.
+ */
+export function refusedWords(no: { readonly by: string | null; readonly why: string | null }): Words {
+  const why = no.why?.trim() || null
+  return {
+    en: `Held for credit. ${no.by ?? 'Finance'} said no${why ? `: “${why}”` : '. Ask them why.'}`,
+    it: `Fermo per il fido. ${no.by ?? "L'amministrazione"} ha detto di no${why ? `: «${why}»` : '. Chiedi il perché.'}`,
+  }
+}
+
 // ---- the approval kind's facts (CREDIT_OVERRIDE; platform/approvals/kinds/credit-override.ts) --------------------------
 
 const major = (amount: MinorUnits, currency: string): string | null => (isCurrencyCode(currency) ? fromMinorUnits(amount, currency).toFixed() : null)

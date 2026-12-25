@@ -15,9 +15,9 @@
 .ads-link { color: var(--nds-text-link); text-align: left; }
 .ads-link:hover { text-decoration: underline; }
 /* The head of a window: a long name without a space goes on in the next line, never under the buttons beside it. */
-.nds-modal-hl .t, .nds-banner-body { min-width: 0; overflow-wrap: anywhere; }
-.nds-detail-meta .nds-tag { max-width: 100%; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .nds-pagehdr.phone-compact h1 { white-space: normal; overflow-wrap: anywhere; } }
+.ads-long-words .nds-modal-hl .t, .ads-long-words .nds-banner-body { min-width: 0; overflow-wrap: anywhere; }
+.ads-long-words .nds-detail-meta .nds-tag { max-width: 100%; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .ads-long-words .nds-pagehdr.phone-compact h1 { white-space: normal; overflow-wrap: anywhere; } }
 .ads-count { display: inline-grid; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ads-count > * { grid-area: 1 / 1; }
 .ads-count > [aria-hidden] { visibility: hidden; }

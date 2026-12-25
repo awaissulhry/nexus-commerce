@@ -22,10 +22,11 @@
  * Values are made up (public repo).
  */
 import { randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../../test-support/concurrent-database.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof concurrentDatabase>>
@@ -126,6 +127,8 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     })
   }, 180_000)
   afterAll(async () => { await database?.close(); vi.unstubAllEnvs() }, 60_000)
+  // Hours or days lie between two tests: what a person changed in the one before has arrived (while it waits, the brain yields).
+  beforeEach(async () => { await inside(() => landAdWrites(database.client)) })
 
   it('a serving hour: the plan\'s placements written once, as the brain, inside the 120¢ ceiling; rank-defend leaves it', async () => {
     // A full run (the goal moves happen there); the ticks after it are the light between-slots ones.
@@ -496,7 +499,8 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(r.markets.find((m) => m.market === 'IT')!.strategies?.byCampaign.get('c-it')).toMatchObject({ sent: 'held', why: expect.stringMatching(/a person's own \(held by user:u-owner until \d{4}-\d{2}-\d{2}\): kept up and down/) })
     // His hold holds the strategy, never the bids: the stop keeps them at 3¢.
     expect(await bidOf('t-it')).toBe(3)
-    // The hold ends with the stop still running: down only again.
+    // The hold ends with the stop still running: down only again. The person's change arrived long before (while it waits, the brain yields).
+    await inside(() => landAdWrites(database.client))
     await database.pool.query('UPDATE "BidHold" SET "endedAt" = now(), "endedBy" = \'test\' WHERE "campaignId" = \'c-it\' AND kind = \'STRATEGY\'')
     await inside(() => runShadowOnce({ now: at(NOW, 62), mode: 'live', onlyOwned: true, clockNow: clock(30) }))
     expect((await strategyNow()).b).toBe('LEGACY_FOR_SALES')

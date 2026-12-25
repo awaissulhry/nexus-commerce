@@ -300,16 +300,16 @@ describe('S2-7 — "For your customer": its own row under the facts; linked = th
     expect(fact).toContain('<div class="fw-plk-fact-k">For your customer</div>')
     expect(textOf(fact)).toContain('Marco Milano')
     expect(fact).toContain(`href="/p/BRAND-ALPHA/customers/${MARCO.id}"`)
-    expect(fact).toMatch(/class="fw-bk-tk is-wa" href="https:\/\/wa\.me\/390005550101\?text=/)
-    expect(fact).toMatch(/class="fw-bk-tk is-mail" href="mailto:marco%40example\.com/)
-    expect(fact).toContain('class="fw-bk-tk is-tel" href="tel:+390005550101"')
+    expect(fact).toMatch(/class="fw-book-tk is-wa" href="https:\/\/wa\.me\/390005550101\?text=/)
+    expect(fact).toMatch(/class="fw-book-tk is-mail" href="mailto:marco%40example\.com/)
+    expect(fact).toContain('class="fw-book-tk is-tel" href="tel:+390005550101"')
     // The order of the design: name, then WhatsApp, e-mail, phone.
     expect(fact.indexOf('Marco Milano')).toBeLessThan(fact.indexOf('is-wa'))
     expect(fact.indexOf('is-wa')).toBeLessThan(fact.indexOf('is-mail'))
     expect(fact.indexOf('is-mail')).toBeLessThan(fact.indexOf('is-tel'))
     expect(factOf(draw(LINKED, 'it'))).toContain('<div class="fw-plk-fact-k">Per il vostro cliente</div>')
     // An older model without the book's customer: the name alone (no dead link).
-    expect(factOf(draw({ ...LINKED, full: null }))).not.toContain('fw-bk-tk')
+    expect(factOf(draw({ ...LINKED, full: null }))).not.toContain('fw-book-tk')
   })
 
   it('not linked: the select "Not linked yet…" takes the row (who keeps the book); a reader only: the words', () => {

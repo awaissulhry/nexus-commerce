@@ -10,7 +10,7 @@ import '../pay-desk.css'
 export function PayFacts({ bank, reference, onCopy }: { readonly bank: PayAccount; readonly reference: string; readonly onCopy?: ((text: string) => void) | undefined }) {
   const { t } = useDocumentWords()
   const fact = (label: string, value: string, copy: string | null) => (
-    <div key={label} className="fw-pay-fact">
+    <div key={label} className="fw-pdesk-fact">
       <dt>{label}</dt>
       <dd>{value}</dd>
       {copy === null ? null : (
@@ -21,7 +21,7 @@ export function PayFacts({ bank, reference, onCopy }: { readonly bank: PayAccoun
     </div>
   )
   return (
-    <dl className="fw-pay-facts">
+    <dl className="fw-pdesk-facts">
       {fact(t('desk.to'), bank.accountHolder, bank.accountHolder)}
       {bank.iban ? fact('IBAN', ibanWords(bank.iban), bank.iban.replace(/\s+/g, '')) : bank.accountNumber ? fact(t('desk.account'), bank.accountNumber, bank.accountNumber) : null}
       {bank.bic ? fact('BIC', bank.bic, bank.bic) : null}

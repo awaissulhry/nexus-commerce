@@ -93,7 +93,7 @@ export function PickListDialog({
               <Printer size={14} aria-hidden /> {t('sheet.print')}
             </Button>
             {can.workOrders && (
-              <Link className="fw-st-link" href={`${prefix}/production/work-orders/${encodeURIComponent(sheet.workOrder.id)}?tab=materials`}>
+              <Link className="fw-stock-link" href={`${prefix}/production/work-orders/${encodeURIComponent(sheet.workOrder.id)}?tab=materials`}>
                 {t('list.openWorkOrder')}
               </Link>
             )}
@@ -138,8 +138,8 @@ function KitPlace({ sheet, model, can, actions }: { sheet: PickSheet; model: She
     return (
       <p className="fw-pk-sheet-place">
         <b>{t('kit.place')}</b> {say(t, kitPlaceWords(sheet.kit))}
-        {stageHeld && can.kits && <span className="fw-st-sub"> · {stageHeld}</span>}
-        {!stageHeld && can.kits && !can.places && <span className="fw-st-sub"> · {t('kit.heldNoPlaces')}</span>}
+        {stageHeld && can.kits && <span className="fw-stock-sub"> · {stageHeld}</span>}
+        {!stageHeld && can.kits && !can.places && <span className="fw-stock-sub"> · {t('kit.heldNoPlaces')}</span>}
       </p>
     )
   }
@@ -169,7 +169,7 @@ function KitChecked({ sheet, model, can, actions, timeZone }: { sheet: PickSheet
   return (
     <div className="fw-pk-checked">
       <p>
-        <Tag tone="success">{t('kit.checked')}</Tag> <span className="fw-st-sub">{t('kit.checkedAt', { at: formatDateTime(sheet.kit.checkedAt, { locale, timeZone }) })}</span>
+        <Tag tone="success">{t('kit.checked')}</Tag> <span className="fw-stock-sub">{t('kit.checkedAt', { at: formatDateTime(sheet.kit.checkedAt, { locale, timeZone }) })}</span>
       </p>
       {model.reopen ? (
         <div className="fw-pk-reopen">
@@ -209,24 +209,24 @@ function SheetBody({ sheet, model, can, subCan, actions, qty, held, timeZone }: 
   const check = kitCheck(sheet)
   const where = (line: SheetLine) => {
     const stops = stopsOf(line)
-    if (line.covered) return <span className="fw-st-sub">{t('sheet.allPicked')}</span>
-    if (stops.length === 0) return <span className="fw-st-sub fw-pk-held">{t('sheet.nothingUsable')}</span>
+    if (line.covered) return <span className="fw-stock-sub">{t('sheet.allPicked')}</span>
+    if (stops.length === 0) return <span className="fw-stock-sub fw-pk-held">{t('sheet.nothingUsable')}</span>
     return (
       <span className="fw-pk-stops">
         {stops.map((stop, index) => (
           <span key={`${stop.locationCode}-${stop.hideCode ?? stop.lotCode ?? index}`}>
             <b>{stop.locationCode || '—'}</b> {stop.hideCode ? t('sheet.hide', { hide: stop.hideCode }) : stop.lotCode ? t('sheet.lot', { lot: stop.lotCode }) : t('sheet.anyLot')} ·{' '}
-            {qty(stop.quantity, line.baseUom)} <span className="fw-st-sub">{stop.reserved ? t('sheet.reserved') : t('sheet.proposed')}</span>
+            {qty(stop.quantity, line.baseUom)} <span className="fw-stock-sub">{stop.reserved ? t('sheet.reserved') : t('sheet.proposed')}</span>
           </span>
         ))}
       </span>
     )
   }
   const picked = (line: SheetLine) => (
-    <span className="fw-st-cell">
-      <span className="fw-st-num">{qty(line.issued, line.baseUom)}</span>
+    <span className="fw-stock-cell">
+      <span className="fw-stock-num">{qty(line.issued, line.baseUom)}</span>
       {line.atWorkOrder.length > 0 && (
-        <span className="fw-st-sub">
+        <span className="fw-stock-sub">
           {line.atWorkOrder
             .map((row) => row.hideCode ?? row.lotCode ?? '')
             .filter(Boolean)
@@ -241,7 +241,7 @@ function SheetBody({ sheet, model, can, subCan, actions, qty, held, timeZone }: 
       {model.kitProblem && <Banner tone="danger" title={say(t, model.kitProblem) ?? ''} />}
       <KitPlace sheet={sheet} model={model} can={can} actions={actions} />
       {lines.length === 0 ? (
-        <p className="fw-st-sub">{t('sheet.noLines')}</p>
+        <p className="fw-stock-sub">{t('sheet.noLines')}</p>
       ) : (
         <SummaryTable
           label={t('sheet.tableLabel', { number: sheet.workOrder.number })}
@@ -253,16 +253,16 @@ function SheetBody({ sheet, model, can, subCan, actions, qty, held, timeZone }: 
             id: `${line.itemId}|${line.itemColourId ?? '-'}`,
             cells: [
               where(line),
-              <span key="m" className="fw-st-cell">
+              <span key="m" className="fw-stock-cell">
                 <span>{[line.itemCode, line.colourCode].filter(Boolean).join(' ')}</span>
-                <span className="fw-st-sub">{line.itemName}</span>
+                <span className="fw-stock-sub">{line.itemName}</span>
               </span>,
-              <span key="n" className="fw-st-num">
+              <span key="n" className="fw-stock-num">
                 {qty(line.planned, line.baseUom)}
               </span>,
               picked(line),
-              <span key="s" className="fw-st-cell">
-                <span className={line.covered ? 'fw-st-num' : 'fw-st-num strong'}>{line.covered ? '—' : qty(line.toIssue, line.baseUom)}</span>
+              <span key="s" className="fw-stock-cell">
+                <span className={line.covered ? 'fw-stock-num' : 'fw-stock-num strong'}>{line.covered ? '—' : qty(line.toIssue, line.baseUom)}</span>
                 {substitute(line)}
               </span>,
             ],
@@ -312,7 +312,7 @@ function SheetBody({ sheet, model, can, subCan, actions, qty, held, timeZone }: 
         />
         <KitChecked sheet={sheet} model={model} can={can} actions={actions} timeZone={timeZone} />
         {(sheet.startedAt || sheet.finishedAt) && (
-          <p className="fw-st-sub">
+          <p className="fw-stock-sub">
             {[
               sheet.startedAt
                 ? t('sheet.started', {

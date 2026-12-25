@@ -4,7 +4,7 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
@@ -18,6 +18,7 @@ import { RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
 import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, keptStep, type Kept } from './kept-state'
 import { saidOf } from './tie-state'
+import { companyDay, companyZones, readableZone } from '../../../core/zones'
 
 /**
  * Broken goods and the invoice that asks for all of them. The invoice of an order names the claims of the same order for a credit that the
@@ -66,12 +67,23 @@ const CLAIM_COLUMNS = {
 } as const
 
 type ClaimFacts = Awaited<ReturnType<typeof readClaims>>[number]
-const readClaims = (db: Reader, where: { readonly partyIds: readonly string[]; readonly companyIds: readonly string[]; readonly closedToo?: boolean }) =>
-  db.supplierClaim.findMany({
-    where: { partyId: { in: [...where.partyIds] }, companyId: { in: [...where.companyIds] }, remedy: 'CREDIT', status: { in: where.closedToo ? ['SENT', 'ACCEPTED', 'CLOSED'] : ['SENT', 'ACCEPTED'] }, creditNotes: { none: { status: { not: 'VOIDED' } } } },
-    select: CLAIM_COLUMNS,
-    orderBy: [{ sentAt: 'asc' }, { number: 'asc' }],
-  })
+/** With the day we asked for it, on its company's clock: a credit note of a day before is not for it. */
+async function withSentDay<Row extends { readonly sentAt: Date | null; readonly companyId: string }>(db: Reader, rows: readonly Row[]): Promise<(Row & SentClaim)[]> {
+  const zoneOf = await companyZones(db)
+  return rows.map((row) => ({ ...row, sentDay: row.sentAt === null ? null : businessDate(row.sentAt, zoneOf(row.companyId)) }))
+}
+interface SentClaim {
+  readonly sentDay: BusinessDate | null
+}
+const readClaims = async (db: Reader, where: { readonly partyIds: readonly string[]; readonly companyIds: readonly string[]; readonly closedToo?: boolean }) =>
+  withSentDay(
+    db,
+    await db.supplierClaim.findMany({
+      where: { partyId: { in: [...where.partyIds] }, companyId: { in: [...where.companyIds] }, remedy: 'CREDIT', status: { in: where.closedToo ? ['SENT', 'ACCEPTED', 'CLOSED'] : ['SENT', 'ACCEPTED'] }, creditNotes: { none: { status: { not: 'VOIDED' } } } },
+      select: CLAIM_COLUMNS,
+      orderBy: [{ sentAt: 'asc' }, { number: 'asc' }],
+    }),
+  )
 
 /** The purchase orders a claim is about: its own, its receipt's, its lines'. */
 const ordersOf = (claim: ClaimFacts): Set<string> =>
@@ -114,7 +126,7 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
         beside.map((claim) => {
           const gross = claim.expectedCreditAmount === null ? null : claimWithVat(claim.expectedCreditAmount, rates(claim))
           // An open one may be for anything of theirs, until somebody says that it is not for this claim; one that is settled counts when it came after the claim and its sum is the claim's.
-          const here = credits.find((credit) => credit.companyId === claim.companyId && credit.partyId === claim.partyId && !said(credit.id).notFor.has(claim.id) && (credit.status !== 'PAID' || (claim.sentAt !== null && credit.issueDate.getTime() >= Date.parse(businessDate(claim.sentAt)) && fitsClaim(credit, claim.expectedCreditAmount))))
+          const here = credits.find((credit) => credit.companyId === claim.companyId && credit.partyId === claim.partyId && !said(credit.id).notFor.has(claim.id) && (credit.status !== 'PAID' || (claim.sentDay !== null && credit.issueDate.getTime() >= Date.parse(claim.sentDay) && fitsClaim(credit, claim.expectedCreditAmount))))
           return { id: claim.id, number: claim.number, status: claim.status as 'SENT' | 'ACCEPTED', net: claim.expectedCreditAmount, gross, currency: claim.currency, keep: claim.status === 'ACCEPTED' && gross !== null && gross > 0 && !here, creditHere: here ? { id: here.id, number: here.number } : null }
         }),
       )
@@ -204,7 +216,7 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
     if (credit.creditOfId) await refreshDraftLines(tools, { id: credit.creditOfId, companyId: credit.companyId })
   }
   if (credit.status !== 'APPROVED') return
-  const [paidOn, issued, today] = [invoice.paidOn.toISOString().slice(0, 10), credit.issueDate.toISOString().slice(0, 10), businessDate(tools.now)]
+  const [paidOn, issued, today] = [invoice.paidOn.toISOString().slice(0, 10), credit.issueDate.toISOString().slice(0, 10), await companyDay(tools.tx, credit.companyId, tools.now)]
   const later = paidOn < issued ? issued : paidOn
   const day = (await periodLockPreview(tools.tx, { companyId: credit.companyId, day: later, refused: '' })) ? today : later
   await honourPeriodLocks(tools, [{ companyId: credit.companyId, day, refused: `credit note ${credit.number} is not settled on ${dayWords(day)}`, path: 'body', record: { type: 'SupplierInvoice', id: credit.id } }])
@@ -239,7 +251,7 @@ export async function keptRows(db: Reader, where: Prisma.SupplierInvoiceWhereInp
   const actions = await db.auditLog.findMany({ where: { recordType: CLAIM_RECORD, action: KEPT_ACTIONS.TAKEN }, distinct: ['recordId'], select: { recordId: true } })
   const open = [...(await keptOf(db, actions.map((row) => row.recordId))).values()].filter((kept) => !kept.done)
   if (open.length === 0) return []
-  const invoices = new Map((await db.supplierInvoice.findMany({ where: { AND: [where, { id: { in: open.map((kept) => kept.invoiceId) } }] }, select: { id: true, number: true, version: true, companyId: true, currency: true, party: { select: { id: true, legalName: true } } } })).map((row) => [row.id, row]))
+  const invoices = new Map((await db.supplierInvoice.findMany({ where: { AND: [where, { id: { in: open.map((kept) => kept.invoiceId) } }] }, select: { id: true, number: true, version: true, companyId: true, company: { select: { timezone: true } }, currency: true, party: { select: { id: true, legalName: true } } } })).map((row) => [row.id, row]))
   const claims = new Map((await db.supplierClaim.findMany({ where: { id: { in: open.map((kept) => kept.claimId) } }, select: { id: true, number: true, status: true, remedy: true, creditNotes: { where: { status: { not: 'VOIDED' } }, select: { id: true, number: true, status: true } } } })).map((row) => [row.id, row]))
   return open
     .flatMap((kept): KeptRow[] => {
@@ -247,7 +259,7 @@ export async function keptRows(db: Reader, where: Prisma.SupplierInvoiceWhereInp
       if (!invoice || !claim) return []
       const credit = claim.creditNotes[0] ?? null
       const state = keptStateOf(kept, { status: claim.status, remedy: claim.remedy, creditWaits: credit !== null && credit.status !== 'PAID' })
-      return state ? [{ claim: { id: claim.id, number: claim.number }, invoice: { id: invoice.id, number: invoice.number, version: invoice.version }, supplier: { id: invoice.party.id, name: invoice.party.legalName }, companyId: invoice.companyId, state, amount: kept.amount, open: Math.abs(keptOpen(kept)), currency: invoice.currency, since: businessDate(new Date(kept.since)), credit: credit ? { id: credit.id, number: credit.number } : null }] : []
+      return state ? [{ claim: { id: claim.id, number: claim.number }, invoice: { id: invoice.id, number: invoice.number, version: invoice.version }, supplier: { id: invoice.party.id, name: invoice.party.legalName }, companyId: invoice.companyId, state, amount: kept.amount, open: Math.abs(keptOpen(kept)), currency: invoice.currency, since: businessDate(new Date(kept.since), readableZone(invoice.company.timezone)), credit: credit ? { id: credit.id, number: credit.number } : null }] : []
     })
     .sort((a, b) => a.since.localeCompare(b.since) || a.claim.number.localeCompare(b.claim.number))
 }
@@ -259,9 +271,10 @@ export async function keptRows(db: Reader, where: Prisma.SupplierInvoiceWhereInp
 export async function keptBackDone(caller: CommandCaller, claimId: string, input: { readonly invoiceVersion: number; readonly done: boolean; readonly paidOn?: string | null | undefined; readonly paymentRef?: string | null | undefined; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ readonly done: boolean; readonly invoiceVersion: number }> {
   const seen = isUuid(claimId) ? (await caller.withClient((db) => keptOf(db, [claimId]))).get(claimId) : undefined
   if (!seen) throw new NotFoundError('Nothing was kept back for this claim.')
-  await officeInvoice(caller, seen.invoiceId, PAYABLES_PAY)
-  const day = input.paidOn ?? businessDate(serverClock.now())
-  if (day > businessDate(serverClock.now())) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record it once the money moved.' }])
+  const { invoice: paid } = await officeInvoice(caller, seen.invoiceId, PAYABLES_PAY)
+  const today = await caller.withClient((db) => companyDay(db, paid.companyId, serverClock.now()))
+  const day = input.paidOn ?? today
+  if (day > today) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record it once the money moved.' }])
   const { result } = await command(caller, { name: 'payables.keptBackDone', idempotencyKey, input: { claimId, ...input }, record: { type: 'SupplierInvoice', id: seen.invoiceId, expectedVersion: input.invoiceVersion } }, async (tools) => {
     await lockClaims(tools, [claimId])
     const invoice = await invoiceInCommand(tools.tx, seen.invoiceId)
@@ -305,7 +318,7 @@ const sameGoods = (claim: ClaimFacts, given: GivenBack): boolean => {
   const about = orderLinesOf(claim)
   return given.lines === null ? given.orders.size === 1 : [...given.lines].every((id) => about.has(id))
 }
-const notBefore = (credit: { readonly issueDate: Date }, claim: { readonly sentAt: Date | null }): boolean => claim.sentAt !== null && credit.issueDate.getTime() >= Date.parse(businessDate(claim.sentAt))
+const notBefore = (credit: { readonly issueDate: Date }, claim: SentClaim): boolean => claim.sentDay !== null && credit.issueDate.getTime() >= Date.parse(claim.sentDay)
 type Credit = Pick<InvoiceRow, 'id' | 'kind' | 'status' | 'claimId' | 'companyId' | 'partyId' | 'currency' | 'creditOfId' | 'issueDate' | 'netTotal' | 'grossTotal'>
 
 /** The claims a credit note may be for, whoever looks: of its supplier, company and currency, for a credit, that no credit note settles yet. */
@@ -355,7 +368,7 @@ export async function likelyClaims(db: Reader, credit: Credit): Promise<{ readon
 
 /** The credit notes that may be for a claim, the one that fits first: of its supplier, company and currency, not older than it, that name no claim. */
 export async function creditsForClaim(db: Reader, claimId: string) {
-  const claim = await db.supplierClaim.findUnique({ where: { id: claimId }, select: CLAIM_COLUMNS })
+  const [claim] = await withSentDay(db, await db.supplierClaim.findMany({ where: { id: claimId }, select: CLAIM_COLUMNS }))
   if (!claim || claim.remedy !== 'CREDIT' || (claim.status !== 'ACCEPTED' && claim.status !== 'CLOSED')) return []
   if ((await db.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) return []
   const credits = (await creditsWithoutClaim(db, [claim])).filter((credit) => credit.currency === claim.currency && notBefore(credit, claim))

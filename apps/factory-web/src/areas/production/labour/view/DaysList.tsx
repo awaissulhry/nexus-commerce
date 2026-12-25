@@ -32,22 +32,22 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
   const columns = useMemo<ColDef<LineDay>[]>(() => {
     const Line = ({ data }: ICellRendererParams<LineDay>) =>
       data ? (
-        <span className="fw-lb-cell">
-          <span className="fw-lb-ellipsis">{data.line.code}</span>
-          <span className="fw-lb-sub fw-lb-ellipsis">{data.line.name}</span>
+        <span className="fw-labour-cell">
+          <span className="fw-labour-ellipsis">{data.line.code}</span>
+          <span className="fw-labour-sub fw-labour-ellipsis">{data.line.name}</span>
         </span>
       ) : null
-    const Day = ({ data }: ICellRendererParams<LineDay>) => (data ? <span className="fw-lb-num">{dayText(data.workDate, locale, model.timeZone)}</span> : null)
-    const Coded = ({ data }: ICellRendererParams<LineDay>) => (data ? <span className="fw-lb-ellipsis">{say(t, codedPhrase(data))}</span> : null)
+    const Day = ({ data }: ICellRendererParams<LineDay>) => (data ? <span className="fw-labour-num">{dayText(data.workDate, locale, model.timeZone)}</span> : null)
+    const Coded = ({ data }: ICellRendererParams<LineDay>) => (data ? <span className="fw-labour-ellipsis">{say(t, codedPhrase(data))}</span> : null)
     const Anomalies = ({ data }: ICellRendererParams<LineDay>) =>
       data ? (
-        <span className="fw-lb-cell">
-          <span className="fw-lb-num">{data.anomalies}</span>
+        <span className="fw-labour-cell">
+          <span className="fw-labour-num">{data.anomalies}</span>
           {data.blockers
             .filter((blocker) => blocker.kind !== 'OFF_STANDARD_RUNNING' && blocker.kind !== 'OFF_STANDARD_WAITING')
             .slice(0, 1)
             .map((blocker) => (
-              <span key={blocker.kind} className="fw-lb-sub fw-lb-ellipsis">
+              <span key={blocker.kind} className="fw-labour-sub fw-labour-ellipsis">
                 {say(t, blockerPhrase(blocker))}
               </span>
             ))}
@@ -55,11 +55,11 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
       ) : null
     const Status = ({ data }: ICellRendererParams<LineDay>) =>
       data ? (
-        <span className="fw-lb-cell">
+        <span className="fw-labour-cell">
           <span>
             <DayPill state={data.state} />
           </span>
-          {data.closedBy && <span className="fw-lb-sub fw-lb-ellipsis">{t('days.closedBy', { name: data.closedBy.name })}</span>}
+          {data.closedBy && <span className="fw-labour-sub fw-labour-ellipsis">{t('days.closedBy', { name: data.closedBy.name })}</span>}
         </span>
       ) : null
     const site = siteColumn<LineDay>(model.scope, (row) => row.siteId, t('col.site'))
@@ -116,9 +116,9 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
   ) : undefined
 
   return (
-    <section className="fw-lb-section" aria-label={t('days.title')}>
-      <h2 className="fw-lb-h2">{t('days.title')}</h2>
-      <p className="fw-lb-hint">{t('days.hint')}</p>
+    <section className="fw-labour-section" aria-label={t('days.title')}>
+      <h2 className="fw-labour-h2">{t('days.title')}</h2>
+      <p className="fw-labour-hint">{t('days.hint')}</p>
       <ListFrame<LineDay>
         label={t('days.title')}
         title={t('days.title')}
@@ -127,7 +127,7 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
         columns={columns}
         count={rows ? t('days.count', { count: rows.length }) : '—'}
         filter={bar /* N33 */}
-        tools={model.days.from && model.days.to ? <span className="fw-lb-sub">{t('common.window', { from: dayText(model.days.from, locale, model.timeZone), to: dayText(model.days.to, locale, model.timeZone) })}</span> : undefined}
+        tools={model.days.from && model.days.to ? <span className="fw-labour-sub">{t('common.window', { from: dayText(model.days.from, locale, model.timeZone), to: dayText(model.days.to, locale, model.timeZone) })}</span> : undefined}
         selection={
           model.can.close
             ? {

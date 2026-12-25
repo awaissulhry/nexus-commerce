@@ -12,7 +12,7 @@ export function NoteAndWish({ line }: { line: Pick<ReturnLine, 'reasonNote' | 'w
           {line.reasonNote}
         </span>
       ) : null}
-      {line.wanted ? <span className="fw-q-hint fw-rr-ellipsis">{t('said.wants', { wish: t(`said.wish.${line.wanted}`) })}</span> : null}
+      {line.wanted ? <span className="fw-q-hint fw-rr-ellipsis" title={t('said.wants', { wish: t(`said.wish.${line.wanted}`) })}>{t('said.wants', { wish: t(`said.wish.${line.wanted}`) })}</span> : null}
     </>
   )
 }

@@ -178,7 +178,7 @@ export function PaymentsPage() {
             {t('pay.nobodyOwes')}
           </Button>
         )}
-        {late.length > 0 ? <span className="fw-bk-small is-strong">{t('pay.openInSelection', { amount: money(openInSelection) })}</span> : null}
+        {late.length > 0 ? <span className="fw-book-small is-strong">{t('pay.openInSelection', { amount: money(openInSelection) })}</span> : null}
         <Button size="sm" onClick={() => void onExport()}>
           <Download size={14} aria-hidden />
           {t('grid.export')}
@@ -203,7 +203,7 @@ export function PaymentsPage() {
 
   if (book.state.kind === 'agreement')
     return (
-      <div className="fw-bk-page">
+      <div className="fw-book-page">
         <AcceptView agreement={book.state.agreement} company={frame.me.party.name} admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} busy={busy} refused={acceptRefused} onAccept={() => void onAccept()} />
       </div>
     )
@@ -216,7 +216,7 @@ export function PaymentsPage() {
   ] as const
 
   return (
-    <div className="fw-bk-page">
+    <div className="fw-book-page">
       <ListFilterBar filter={bar} />
       {book.state.kind === 'failed' ? (
         <BookFailed onRetry={book.reload} />
@@ -226,15 +226,15 @@ export function PaymentsPage() {
         noRows.instead
       ) : (
         <>
-          <section className="fw-bk-kpis" aria-label={t('pay.tiles')}>
+          <section className="fw-book-kpis" aria-label={t('pay.tiles')}>
             {kpis.map(({ id, value, label, tone, Icon }) => (
-              <div key={id} className={`fw-bk-kpi fw-bk-tone-${tone}`} data-tile={id}>
-                <span className="fw-bk-kic" aria-hidden>
+              <div key={id} className={`fw-book-kpi fw-book-tone-${tone}`} data-tile={id}>
+                <span className="fw-book-kic" aria-hidden>
                   <Icon size={18} />
                 </span>
-                <span className="fw-bk-kbody">
-                  <span className="fw-bk-kn">{value}</span>
-                  <span className="fw-bk-kl">{label}</span>
+                <span className="fw-book-kbody">
+                  <span className="fw-book-kn">{value}</span>
+                  <span className="fw-book-kl">{label}</span>
                 </span>
               </div>
             ))}

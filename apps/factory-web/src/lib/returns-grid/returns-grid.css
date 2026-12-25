@@ -50,6 +50,8 @@
 /* a number longer than its column ends in …, its tip says it whole */
 .fw-rgr-id > .fw-prs-door {
   display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

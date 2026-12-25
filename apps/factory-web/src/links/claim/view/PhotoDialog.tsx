@@ -29,8 +29,8 @@ export function PhotoDialog({ page, model, actions }: { page: ClaimPage; model: 
       title={t('photos.dialogTitle', { title })}
       footer={<Button onClick={() => actions?.onPhotoClose?.()}>{t('photos.cancel')}</Button>}
     >
-      <div className="fw-cl-stack">
-        <p className="fw-cl-hint">{t('photos.dialogIntro')}</p>
+      <div className="fw-claimlink-stack">
+        <p className="fw-claimlink-hint">{t('photos.dialogIntro')}</p>
         <PhotoCapture
           label={t('photos.surface', { title })}
           markup

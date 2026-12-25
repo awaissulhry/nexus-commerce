@@ -48,6 +48,16 @@ export function isHeldLow(b: Pick<BidWithMemory, 'bidCents' | 'suppressedFromBid
   return b.suppressedFromBidCents != null && b.bidCents < b.suppressedFromBidCents && (b.baseBidFromCents == null || b.bidCents < b.baseBidFromCents)
 }
 
+/**
+ * The bid after a price moved by `factor`. A price moves once: a bid a stop holds low is scaled from the bid it comes back to,
+ * and in an hour with its own bids the baseline moves too, or the change was gone with the hour.
+ */
+export function bidAfterPrice(b: BidWithMemory, factor: number): { bidCents: number; remember?: { baseBidFromCents: number } } {
+  const scaled = (cents: number) => Math.max(5, Math.round(cents * factor))
+  const low = isHeldLow({ bidCents: b.bidCents, suppressedFromBidCents: b.suppressedFromBidCents ?? null, baseBidFromCents: b.baseBidFromCents ?? null })
+  return { bidCents: scaled(low ? normalBidCents(b) : b.bidCents), ...(b.baseBidFromCents != null ? { remember: { baseBidFromCents: scaled(b.baseBidFromCents) } } : {}) }
+}
+
 /** `isHeldLow` of the target row aliased `alias`, for raw SQL. True or false, never null. */
 export const heldLowSql = (alias: string) =>
   `(${alias}."suppressedFromBidCents" IS NOT NULL AND ${alias}."bidCents" < ${alias}."suppressedFromBidCents" AND (${alias}."baseBidFromCents" IS NULL OR ${alias}."bidCents" < ${alias}."baseBidFromCents"))`

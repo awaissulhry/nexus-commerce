@@ -80,3 +80,15 @@
 .fw-lab-pick:last-child {
   border-bottom: 0;
 }
+
+/* A small table on a phone: a state and a tag go on a second line in their own column, never over the next one. */
+@media (max-width: 719px) {
+  .fw-lab-table td :is(.nds-pill, .nds-tag) {
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .fw-lab-table td {
+    overflow-wrap: anywhere;
+  }
+}

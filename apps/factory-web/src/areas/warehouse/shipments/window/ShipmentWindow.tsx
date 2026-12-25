@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { waitsForCreditOnly } from '@nexus/factory-domain/shipping/holds/holds'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -414,7 +415,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     collection: collectionOf(reads?.collection ?? null, { manage: rights.send, upload: session.permissions.includes('files.upload') }),
     collectionFailed: reads?.collectionFailed ?? null,
     may,
-    foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
+    // Held for the credit limit alone, packed goods with their paper answer the press: the yes is asked, or somebody said no.
+    foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && waitsForCreditOnly((reads?.holds?.holds ?? []).filter((entry) => entry.inForce))), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,

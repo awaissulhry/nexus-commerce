@@ -16,7 +16,7 @@ export function MoneyTopView({ prefix, tab, numbers, tabs, onTab }: { readonly p
   const shown = (['in', 'bank', 'pay'] as const).filter((id) => tabs[id])
   const waiting = { in: numbers?.waiting.cameIn ?? null, bank: numbers?.waiting.bank ?? null, pay: numbers?.waiting.toPay ?? null }
   return (
-    <div className="fw-mt">
+    <div className="fw-mtop">
       <NumbersView numbers={numbers} prefix={prefix} />
       {shown.length > 1 && <Tabs ariaLabel={t('tab.label')} active={tab} onChange={(id) => id !== tab && onTab?.(`${prefix}${MONEY_PAGES[id as MoneyTab]}`)} tabs={shown.map((id) => ({ id, label: t(`tab.${id}`), count: waiting[id] }))} />}
     </div>

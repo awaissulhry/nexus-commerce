@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { PURCHASING_SUBCONTRACT_TERMS } from '@nexus/factory-domain/purchasing/subcontract-depth/permissions'
 import {
@@ -26,6 +26,8 @@ import { tenantOf } from '../../shipping/cells'
 import { dayOf, dayValue, officeContextOf, type Reader } from '../store'
 import { nameOf, officeOrder } from '../subcontracting/store'
 import { inWords } from './guarded'
+import { companyDay } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
 
 /**
  * The written terms with a workshop (B-W2b-331; SCM-049; L. 192/1998 art. 2; design purchasing.subcontracting "Written
@@ -85,7 +87,6 @@ export const factsOf = (row: AgreementRow): AgreementFacts => ({
 export const agreementsOf = (db: Reader, companyId: string, partyId: string): Promise<AgreementRow[]> =>
   db.subcontractAgreement.findMany({ where: { companyId, partyId }, select: AGREEMENT_COLUMNS, orderBy: [{ revision: 'desc' }, { id: 'asc' }] })
 
-const today = (): BusinessDate => businessDate(new Date())
 const iso = (value: Date | null): string | null => (value ? toUtcIso(value) : null)
 const scopeOf = (row: { companyId: string; partyId: string }) => ({ companyId: row.companyId, partyId: row.partyId })
 const may = (context: OfficeContext, permission: typeof PURCHASING_VIEW | typeof PURCHASING_SUBCONTRACT_TERMS, row: { companyId: string; partyId: string }) => can(actorOf(context), permission, scopeOf(row))
@@ -101,12 +102,12 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
   const files = new Map(
     (await db.storedFile.findMany({ where: { id: { in: rows.flatMap((row) => (row.termsFileId ? [row.termsFileId] : [])) } }, select: { id: true, originalName: true, contentType: true, status: true, availableAt: true } })).map((row) => [row.id, row]),
   )
-  const day = today()
+  const days = await groupToday(db, new Date())
   const byPair = new Map<string, AgreementFacts[]>()
   for (const row of rows) byPair.set(`${row.companyId}|${row.partyId}`, [...(byPair.get(`${row.companyId}|${row.partyId}`) ?? []), factsOf(row)])
   return rows.map((row) => {
     const facts = factsOf(row)
-    const inForce = inForceOn(byPair.get(`${row.companyId}|${row.partyId}`) ?? [], day)
+    const inForce = inForceOn(byPair.get(`${row.companyId}|${row.partyId}`) ?? [], days.of(row.companyId))
     const writer = may(context, PURCHASING_SUBCONTRACT_TERMS, row)
     const noWriter = writer ? null : 'You may read these terms; writing them needs the right to write subcontract terms.'
     const company = companies.get(row.companyId)
@@ -126,7 +127,7 @@ async function agreementViews(db: Reader, context: OfficeContext, rows: readonly
       endReason: row.endReason,
       file: file ? { id: file.id, originalName: file.originalName, contentType: file.contentType, status: file.status, availableAt: iso(file.availableAt) } : null,
       inForceToday: inForce?.id === row.id,
-      expiresInDays: inForce?.id === row.id ? expiresInDays(facts, day) : null,
+      expiresInDays: inForce?.id === row.id ? expiresInDays(facts, days.of(row.companyId)) : null,
       version: row.version,
       createdAt: toUtcIso(row.createdAt),
       updatedAt: toUtcIso(row.updatedAt),
@@ -324,7 +325,7 @@ export async function signAgreement(caller: CommandCaller, agreementId: string, 
       if (problems[0]?.path === 'body/version') throw new ConflictError(problems[0].message)
       const current = (await agreementsOf(tx, row.companyId, row.partyId)).find((other) => other.status === 'SIGNED' && other.id !== agreementId)
       if (current?.signedAt && signedAt.getTime() < current.signedAt.getTime()) {
-        problems.push({ path: 'body/signedAt', message: `Revision ${current.revision} in force was signed on ${businessDate(current.signedAt)}: this one is signed after it.` })
+        problems.push({ path: 'body/signedAt', message: `Revision ${current.revision} in force was signed on ${await companyDay(tx, row.companyId, current.signedAt)}: this one is signed after it.` })
       }
       if (problems.length > 0) throw refuse(problems)
       if (current) {

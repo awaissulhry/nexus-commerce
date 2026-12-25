@@ -111,7 +111,7 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
             <p className="fw-osp-muted">{t('office.reading')}</p>
           ) : (
             <>
-            {found.length === 0 ? <p className="fw-osp-muted" role="status">{t(newcomer.open ? 'office.pick.none' : 'office.pick.noneAsk')}</p> : null}
+            {found.length === 0 ? <p className="fw-osp-muted" role="status">{t(newcomer.open ? (q.trim() === '' ? 'office.pick.noneYet' : 'office.pick.none') : 'office.pick.noneAsk')}</p> : null}
             <ul className="fw-osp-pick">
               {found.map((row) => (
                 <li key={row.id}>
@@ -121,11 +121,11 @@ export function PickCustomerWindow({ seed, party = null, product, onStarted, com
                   </button>
                 </li>
               ))}
-              {newcomer.open && q.trim() !== '' ? (
+              {newcomer.open && (q.trim() !== '' || found.length === 0) ? (
                 <li>
                   <button type="button" className="fw-osp-pick-row" disabled={busy} onClick={() => newcomer.open?.(q.trim())}>
                     <span className="fw-osp-strong">
-                      <UserPlus size={14} aria-hidden /> {t('office.pick.new', { name: q.trim() })}
+                      <UserPlus size={14} aria-hidden /> {q.trim() === '' ? t('office.pick.newFirst') : t('office.pick.new', { name: q.trim() })}
                     </span>
                   </button>
                 </li>

@@ -366,4 +366,32 @@ describe('owr-s3-25: the page\'s work order number before the print; the garment
     expect(cards.every((card) => card.pictureFileId === mine && card.pictureContentType === 'image/png')).toBe(true)
     expect((await pageOfLine()).picture).toEqual({ fileId: mine, contentType: 'image/png' })
   })
+
+  it('which page of the approved drawing is which product: the designer on the order reads it and opens the file; one who is not on it finds nothing', async () => {
+    const ask = newId()
+    const file = newId()
+    const [so] = await admin<{ partyId: string }>(`SELECT "partyId"::text AS "partyId" FROM "SalesOrder" WHERE id = $1`, [ids.order])
+    const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [A.tenant]))[0]!.id
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, "answeredAt") VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'APPROVED', now())`, [ask, A.tenant, A.companyA, ids.order, so!.partyId])
+      await admin(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, 'ApprovalRequest', $4, 'DOCUMENT', 'drawing.pdf', 'application/pdf', 4000, repeat('f', 64), $5, $6, 'AVAILABLE', '{OFFICE,PARTNER}'::"FileAudience"[], $7, now(), now(), now())`,
+        [file, A.tenant, A.companyA, ask, store, `t/${A.tenant}/c/${A.companyA}/2026/${file}`, so!.partyId],
+      )
+      const url = `/production/orders/${ids.order}/drawing-pages`
+      const read = await ok('designerOn', 'GET', url)
+      // This made-up row has no file in the store: no page can be taken out of it.
+      expect(read.files).toMatchObject([{ fileId: file, name: 'drawing.pdf', contentType: 'application/pdf', locked: true, for: expect.arrayContaining([(read.lines as Json[])[0]!.salesOrderLineId]) }])
+      expect((read.lines as Json[]).map((line) => line.salesOrderLineId)).toContain(ids.line)
+      expect((await ok('designerOn', 'GET', `/files/${file}`)).file).toMatchObject({ id: file })
+      expect((await call('designerOff', 'GET', url)).statusCode).toBe(404)
+      expect((await call('designerOff', 'PUT', url, { seen: read.seen, pages: [{ salesOrderLineId: ids.line, fileId: file, page: 1 }] })).statusCode).toBe(404)
+    } finally {
+      await admin(`DELETE FROM "StoredFile" WHERE id = $1`, [file])
+      await admin(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [ask])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
 })

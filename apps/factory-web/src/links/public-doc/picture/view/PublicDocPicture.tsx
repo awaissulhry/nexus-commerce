@@ -13,9 +13,9 @@ export function PublicDocPicture({ src, alt, caption }: { src: string; alt: stri
   const [failed, setFailed] = useState(false)
   if (failed) return null
   return (
-    <figure className="fw-pdp">
-      <img className="fw-pdp-img" src={src} alt={caption ?? alt} decoding="async" onError={() => setFailed(true)} />
-      {caption && <figcaption className="fw-pdp-caption">{caption}</figcaption>}
+    <figure className="fw-pdpic">
+      <img className="fw-pdpic-img" src={src} alt={caption ?? alt} decoding="async" onError={() => setFailed(true)} />
+      {caption && <figcaption className="fw-pdpic-caption">{caption}</figcaption>}
     </figure>
   )
 }

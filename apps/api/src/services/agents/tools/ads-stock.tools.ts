@@ -375,7 +375,13 @@ async function runLower(args: Record<string, unknown>, ctx: ToolContext): Promis
     after: await stockStateOf({ after: { adGroups: floorGroups.map((x) => ({ adGroupId: x.group.id, floored: false, by: null })), stepAdGroupIds, steps: steps.map((s) => ({ kind: s.kind, id: s.id, cents: null })) } }),
   }
   const data = { lowered: plans.length, floored: floorGroups.length, stepped: stepAdGroupIds.length, bidsMoved: moved, failed: failed.length, reach: p.reach, changeSetId: run.changeSetId, note: 'Each lowered bid is queued for Amazon; approval-status follows them.' }
-  if (failed.length && !moved) return { ok: false, data, change, error: `Not run: no bid was lowered; ${named(failed)}.` }
+  // No bid went down. An ad group that is stopped all the same (its floor is set) is a change, and is recorded.
+  const stopped = change.after.adGroups.filter((g) => g.floored).length
+  if (failed.length && !moved) {
+    return stopped
+      ? { ok: false, data, change, error: `Partly run: ${plural(stopped, 'ad group')} stopped, but no bid is down yet; ${named(failed)}. undo-change puts it back.` }
+      : { ok: false, data, error: `Not run: no bid was lowered; ${named(failed)}.` }
+  }
   // Partly run is run (as bulk-ad-bid-change): only an executed change is recorded, and the undo needs that record to know what
   // was lowered. What was not is named.
   if (failed.length) return { ok: true, data: { ...data, notLowered: failed, note: `Partly run: ${plural(moved, 'bid')} lowered; ${named(failed)}. undo-change puts back what ran; ask again for the rest.` }, change }
@@ -565,7 +571,8 @@ async function runRestore(args: Record<string, unknown>, ctx: ToolContext): Prom
   const still = change.after.adGroups.filter((g) => g.floored)
   const data = { gaveBack: plans.length - still.length, bidsRestored: restored, reach: p.reach, changeSetId: run.changeSetId, note: 'Each bid is queued for Amazon; approval-status follows them.' }
   if (still.length || refused) {
-    return { ok: false, data, change, error: `Partly run: ${restored} bids given back${still.length ? `; ${plural(still.length, 'ad group')} stay floored until every bid is accepted` : ''}${refused ? `; ${plural(refused, 'bid')} refused by the write: ${named(refusedBids)}` : ''}. Approve again to retry.` }
+    const back = restored > 0 || still.length < floorGroups.length
+    return { ok: false, data, ...(back ? { change } : {}), error: `Partly run: ${restored} bids given back${still.length ? `; ${plural(still.length, 'ad group')} stay floored until every bid is accepted` : ''}${refused ? `; ${plural(refused, 'bid')} refused by the write: ${named(refusedBids)}` : ''}. ${back ? 'Ask again for the rest.' : 'Approve again to retry.'}` }
   }
   return { ok: true, data, change }
 }

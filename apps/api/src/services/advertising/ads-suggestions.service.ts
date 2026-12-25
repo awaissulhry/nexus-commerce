@@ -9,6 +9,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import type { QueuedWrite } from './person-window.js'
 import { EXCLUDE_AMS_DAILY } from '../ads-core/ams-daily.js'
 import { BID_MEMORY_SELECT, isHeldLow, normalBidCents } from './normal-bid.js'
 
@@ -1049,6 +1050,7 @@ export async function attachDeliveryData<T extends AppliedRow>(
     let delivery: SuggestionDelivery = { state: 'unknown', detail: null }
 
     const qid = typeof out.outboundQueueId === 'string' ? out.outboundQueueId : null
+    const waits = (ar as { waits?: unknown } | null)?.waits != null // the yes itself waits its 20 seconds (waiting-acts.ts)
     const q = qid ? queueById.get(qid) : undefined
     if (q) {
       if (q.syncStatus === 'SUCCESS') delivery = { state: 'delivered', detail: q.syncedAt ? `synced ${q.syncedAt.toISOString()}` : null }
@@ -1056,6 +1058,8 @@ export async function attachDeliveryData<T extends AppliedRow>(
       else if (q.syncStatus === 'SKIPPED' && q.errorCode === 'WRITE_GATE_DENIED') delivery = { state: 'refused', detail: q.errorMessage ?? 'the write gate declined this change after it was approved' }
       else if (q.syncStatus === 'FAILED' || q.isDead) delivery = { state: 'failed', detail: q.errorMessage ?? (q.isDead ? 'dead-lettered after retries' : 'delivery failed') }
       else delivery = { state: 'unknown', detail: `queue: ${q.syncStatus}` }
+    } else if (waits) {
+      delivery = { state: 'pending', detail: 'the yes waits its 20 seconds, so it can be stopped; then it is done' }
     } else if (out.reachedAmazon === true || typeof out.externalTargetId === 'string') {
       delivery = { state: 'delivered', detail: out.alreadyExisted === true ? 'already existed at Amazon' : null }
     } else if (typeof out.confirmed === 'number' || typeof out.failedWrites === 'number') {
@@ -1217,7 +1221,17 @@ export async function sweepSuggestionLifecycle(now = new Date()): Promise<{ expi
 // ── SG.9 — "stop suggesting for this one" ────────────────────────────────────
 /** Mirrors the routes file's DecideOutcome so the bulk endpoint can treat every verb alike. */
 /** `skipped` (AA-W2-10): the rule's handler passed it over and wrote nothing — a refusal that says why, never "applied". */
-export type DecideResult = { ok: boolean; httpStatus?: number; error?: string; refused?: boolean; skipped?: boolean; result?: unknown }
+export type DecideResult = {
+  ok: boolean; httpStatus?: number; error?: string; refused?: boolean; skipped?: boolean; result?: unknown
+  /** A person's yes that can be stopped: every change it queued, and until when all of them can (person-window.ts). */
+  queued?: QueuedWrite[]; stopUntil?: string | null
+  /** Their own number is past a limit of their own: nothing was written; sent again with `confirmOwnLimits: true` it goes. */
+  needsConfirmation?: { limits: Array<{ limit: string; reason: string }> }
+  /** What to know about a number that was written as it was typed. */
+  warnings?: string[]
+  /** The rule's own number was held to the largest step: what it wanted, and what was written. */
+  stepped?: { wantedCents: number; bidCents: number }
+}
 
 /**
  * H10's third verb, at its real meaning. Their KB: *"Pausing a Suggestion means you no longer

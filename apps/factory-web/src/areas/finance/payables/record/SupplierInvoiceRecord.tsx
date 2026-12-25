@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
-import { romeToday } from '../../costing/model'
+import { companyToday } from '../../_shared/model'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 // B-W2b-425: the leather area check, dual approval and the payment batch.
@@ -243,7 +243,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
     }
   }
 
-  const model: SupplierInvoiceModel = { prefix, can, today: romeToday(), tab, invoice, candidates, bills, savingLine, lineProblem, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
+  const model: SupplierInvoiceModel = { prefix, can, today: companyToday(), tab, invoice, candidates, bills, savingLine, lineProblem, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem }
   const value = invoice.status === 'ready' ? invoice.value : null
   // B-TH-268: the docked thread (Head with Activity's doors, files line, Files view, feed, box) — "Reply to" reaches this invoice's own
   // supplier only (the API's thread party), its files are this invoice's; only with threads.read.

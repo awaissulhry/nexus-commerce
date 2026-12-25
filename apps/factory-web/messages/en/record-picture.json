@@ -59,7 +59,8 @@
       "gone": "This order is not in your reach any more. Nothing was changed.",
       "notAllowed": "This file cannot be the picture. Only an image or a PDF that the customer can open: never a priced file or a size sheet.",
       "upload": "The file did not upload. Try again, or choose another file.",
-      "failed": "The picture was not saved. Try again."
+      "failed": "The picture was not saved. Try again.",
+      "password": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
     },
     "pick": "Choose an image or a PDF…",
     "use": "Use as the picture",

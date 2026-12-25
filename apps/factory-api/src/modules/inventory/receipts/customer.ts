@@ -5,7 +5,7 @@ import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, parseInstant, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { parseInstant, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_RECEIVE } from '@nexus/factory-domain/inventory/permissions'
 import { CUSTOMER_MATERIAL_LIMITS, quantityProblem } from '@nexus/factory-domain/sales/customer-materials/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -15,6 +15,7 @@ import { lockGoodsOf, planNewLinesInCommand, recountInCommand } from '../../sale
 import { officeContextOf } from '../ledger/access'
 import { postMoves, type MoveDraft } from '../ledger/post-moves'
 import { lotNumber, receiptNumber } from './numbers'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Goods a customer sends for its own orders (B-W2b-309; SAL-306; follow-up SO2:01 "received from the customer into stock the
@@ -173,7 +174,7 @@ export async function receiveFromCustomerInCommand(
   })
   if (lineIssues.length > 0) throw invalid(lineIssues)
   const receiptId = newId()
-  const number = await receiptNumber(tools, { companyId: site.companyId, receiptId, date: businessDate(at) })
+  const number = await receiptNumber(tools, { companyId: site.companyId, receiptId, date: await companyDay(tx, site.companyId, at) })
   const actorId = by.id
   await tx.goodsReceipt.create({
     data: { id: receiptId, companyId: site.companyId, siteId: site.id, number, supplierId: party.id, purchaseOrderId: null, kind: 'CUSTOMER_SUPPLIED', supplierDdtNumber: blank(body.supplierDdtNumber), supplierDdtDate: body.supplierDdtDate ? new Date(`${body.supplierDdtDate}T00:00:00.000Z`) : null, receivedAt: at, note: blank(body.note), createdAt: now, updatedAt: now, createdById: actorId },
@@ -187,7 +188,7 @@ export async function receiveFromCustomerInCommand(
     const uom = line.uom ?? item.baseUom
     await tx.goodsReceiptLine.create({ data: { id: lineId, siteId: site.id, receiptId, seq: (index + 1) * 10, purchaseOrderLineId: null, itemId: item.id, itemColourId: line.itemColourId ?? null, quantity: line.quantity, uom, baseQuantity: line.quantity, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
     const lotId = newId()
-    const code = await lotNumber(tools, { companyId: site.companyId, lotId, date: businessDate(at) })
+    const code = await lotNumber(tools, { companyId: site.companyId, lotId, date: await companyDay(tx, site.companyId, at) })
     await tx.lot.create({
       data: { id: lotId, companyId: site.companyId, siteId: site.id, itemId: item.id, itemColourId: line.itemColourId ?? null, code, ownerPartyId: party.id, supplierLotRef: blank(line.supplierLotRef), receiptLineId: lineId, receivedAt: at, qualityStatus: 'RELEASED', qualityNote: "The customer's own material, received as sent.", qualityDecidedAt: now, qualityDecidedById: actorId, createdAt: now, updatedAt: now, createdById: actorId },
       select: { id: true },

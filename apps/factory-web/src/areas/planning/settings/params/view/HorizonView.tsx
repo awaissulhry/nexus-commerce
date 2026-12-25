@@ -86,16 +86,16 @@ function HorizonForm({ model, read, actions, t, ts }: { model: HorizonModel; rea
   const nightly = draft.scheduledRunTime.trim() !== ''
 
   return (
-    <section className="fw-pp" aria-label={t('pp.horizon.title')}>
+    <section className="fw-pparam" aria-label={t('pp.horizon.title')}>
       {model.changedElsewhere && <ElsewhereBanner onReload={actions?.onReload} />}
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {!can && <Banner tone="neutral" title={t('pp.readOnly.title')}>{ts(held!)}</Banner>}
-      <div className="fw-pp-cards">
+      <div className="fw-pparam-cards">
         <Card padded>
-          <div className="fw-pp-form">
-            <h2 className="fw-pp-h">{t('pp.horizon.bucketsTitle')}</h2>
+          <div className="fw-pparam-form">
+            <h2 className="fw-pparam-h">{t('pp.horizon.bucketsTitle')}</h2>
             <p className="fw-ps-hint">{read.settings.isDefault ? t('pp.horizon.isDefault') : t('pp.horizon.hint')}</p>
-            <div className="fw-pp-fields">
+            <div className="fw-pparam-fields">
               <Field label={t('pp.field.horizonWeeks')} hint={t('pp.horizon.horizonHint')} error={errorOf('horizonWeeks')} required>
                 <NumberStepper value={draft.horizonWeeks} min={1} max={104} suffix={t('pp.weeks')} readOnly={!can} onChange={(next) => set({ horizonWeeks: next })} decrementLabel={t('pp.less')} incrementLabel={t('pp.more_')} />
               </Field>
@@ -106,10 +106,10 @@ function HorizonForm({ model, read, actions, t, ts }: { model: HorizonModel; rea
                 <NumberStepper value={draft.weekBucketWeeks} min={0} max={104} suffix={t('pp.weeks')} readOnly={!can} onChange={(next) => set({ weekBucketWeeks: next })} decrementLabel={t('pp.less')} incrementLabel={t('pp.more_')} />
               </Field>
             </div>
-            <div className="fw-pp-preview" role="status" aria-live="polite">
+            <div className="fw-pparam-preview" role="status" aria-live="polite">
               {preview ? (
                 <>
-                  <span className="fw-pp-preview-title">{t('pp.horizon.preview')}</span>
+                  <span className="fw-pparam-preview-title">{t('pp.horizon.preview')}</span>
                   <span>
                     {[
                       preview.days ? t('pp.horizon.days', { count: preview.days.count, to: dayText(preview.days.to, locale) }) : null,
@@ -127,14 +127,14 @@ function HorizonForm({ model, read, actions, t, ts }: { model: HorizonModel; rea
           </div>
         </Card>
         <Card padded>
-          <div className="fw-pp-form">
-            <h2 className="fw-pp-h">{t('pp.horizon.runTitle')}</h2>
-            <div className="fw-pp-fields">
+          <div className="fw-pparam-form">
+            <h2 className="fw-pparam-h">{t('pp.horizon.runTitle')}</h2>
+            <div className="fw-pparam-fields">
               <Field label={t('pp.field.defaultEfficiencyPct')} hint={t('pp.horizon.efficiencyHint')} error={errorOf('defaultEfficiencyPct')} required>
                 <Input inputMode="decimal" suffix="%" value={draft.defaultEfficiencyPct} readOnly={!can} onChange={(event) => set({ defaultEfficiencyPct: event.target.value })} />
               </Field>
               <Field label={t('pp.field.scheduledRunTime')} hint={nightly ? t('pp.horizon.runHint', { zone: read.site.timeZone }) : t('pp.horizon.onDemandHint')} error={errorOf('scheduledRunTime')}>
-                <span className="fw-pp-row">
+                <span className="fw-pparam-row">
                   <SegmentedControl
                     size="sm"
                     ariaLabel={t('pp.field.scheduledRunTime')}

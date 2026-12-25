@@ -1,5 +1,4 @@
 import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { planAnswer, type AnswerMode, type LineAnswerInput } from '@nexus/factory-domain/purchasing/confirm/answer'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -11,6 +10,7 @@ import { closeConfirmTasks } from '../portal-orders/tasks'
 import { dayValue, officeContextOf, officeOrder } from '../store'
 import type { OrderDetail } from '../views'
 import { answerFacts } from './read'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owr-ov-f1 — the office records the supplier's confirmation (design/finish-audit-2026-12-03 BLOCKS F15, a BUG: only the
@@ -76,7 +76,7 @@ export async function recordConfirmation(caller: CommandCaller, orderId: string,
     const { tx, now } = tools
     const facts = await answerFacts(tx, current.id)
     const lines = (body.lines ?? []).map((line) => (line.answer === 'OTHER' && !line.reason?.trim() ? { ...line, reason: OFFICE_REASON } : line))
-    const plan = planAnswer(facts.asked, { mode: body.mode, lines, supplierRef: body.supplierRef, note: body.note }, businessDate(now))
+    const plan = planAnswer(facts.asked, { mode: body.mode, lines, supplierRef: body.supplierRef, note: body.note }, await companyDay(tx, current.companyId, now))
     for (const line of plan.lines) {
       await tx.purchaseOrderLine.updateMany({
         where: { id: line.lineId, purchaseOrderId: current.id, confirmedQuantity: null },

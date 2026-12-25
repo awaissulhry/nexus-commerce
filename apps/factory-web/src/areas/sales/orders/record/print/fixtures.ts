@@ -39,10 +39,12 @@ const PREVIEW: PrintPreview = {
     { fileId: 'file-2', name: 'gloves with prices.png', of: 'LINE', lineIds: ['line-2'], stays: 'PRICES' },
   ],
   drawing: null,
+  drawingPages: false,
+  cameWith: { files: [], more: 0 },
   designWaits: false,
   designBefore: false,
   printedAgain: [],
-  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
+  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15', floorLanguages: ['it', 'en', 'ur'] },
 }
 const PIECES: StartPieceView[] = startPiecesOf(PREVIEW.pages).map((piece) => ({
   ...piece,
@@ -105,6 +107,17 @@ const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: 
 const DRAWING = { files: [{ fileId: '00000000-0000-4000-8000-0000000000d1', name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf' }], printedAt: null }
 const NOT_PRINTED = { code: 'DRAWING_NOT_PRINTED', class: 'WARN' as const, workOrderNumber: null, words: 'The approved drawing is of the whole order: it does not print by itself.' }
 
+/** Each product against the approved drawing, with what the print asks about it. */
+const withPages = (at: readonly ['NOW' | 'BEFORE', 'NOW' | null]): PrintStartViewModel => {
+  const ask = (code: string, en: string, it: string) => ({ code, class: 'WARN' as const, workOrderNumber: null, words: en, said: { en, it } })
+  const problems = [
+    ...(at[0] === 'BEFORE' ? [ask('PAGE_BEFORE', 'What prints is from before the customer’s last yes: line 1 · Race suit.', 'Quello che si stampa è di prima dell’ultimo sì del cliente: riga 1 · Race suit.')] : []),
+    ...(at[1] === null ? [ask('NO_PAGE', 'No page of the approved drawing prints for line 2 · Gloves.', 'Nessuna pagina del disegno approvato si stampa per riga 2 · Gloves.')] : []),
+  ]
+  const preview: PrintPreview = { ...PREVIEW, drawingPages: true, problems, overrideCodes: problems.map((problem) => problem.code) }
+  return model(preview, NO_ANSWERS, { pieces: PIECES.map((piece, index) => ({ ...piece, at: at[index]!, pages: at[index] === null ? piece.pages.filter((page) => page.kind !== 'DESIGN') : piece.pages })) })
+}
+
 export const designScreen = defineDesignScreen<PrintStartViewModel>({
   screen: 'SCR-owb-print-start',
   title: 'Print and start the work — the pages of each piece with their code, the sample basket card, the problems in words (owb-ss4, owb-ss-lm2a)',
@@ -115,6 +128,8 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
     { id: 'drawing', label: 'The approved drawing is of the whole order: it prints with one press', model: model({ ...PREVIEW, drawing: DRAWING, problems: [NOT_PRINTED], overrideCodes: ['DRAWING_NOT_PRINTED'] }), note: 'The press prints the approved file itself, or the tick starts without it.' },
     { id: 'drawing-printed', label: 'The approved drawing was printed', model: model({ ...PREVIEW, drawing: { ...DRAWING, printedAt: '2026-12-22T09:40:00.000Z' } }), note: 'Nothing asks any more; it can print again.' },
+    { id: 'pages', label: 'Each product has its page of the approved drawing: seen once, nothing is asked', model: withPages(['NOW', 'NOW']), note: 'The pictures stand open; "Choose the pages…" stays until the print.' },
+    { id: 'pages-asked', label: 'One product has an older page, one has none: asked by name', model: withPages(['BEFORE', null]), note: 'The door to choose, or the tick.' },
     { id: 'only-team', label: 'No team yet: it goes to the site\'s only team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }), note: 'Said before the press; one press leaves the order without a team.' },
     { id: 'divided', label: 'A prepared work order makes another order too', model: model({ ...PREVIEW, dividedFrom: ['WO-2026-00012'] }) },
     { id: 'only-team-left', label: 'The person left it without a team', model: model({ ...PREVIEW, onlyTeam: { id: 'team-1', name: 'Team Noor' } }, NO_ANSWERS, { leaveNoTeam: true }) },
@@ -122,6 +137,7 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'waits', label: 'A material is here and waits for its check: Quality solves it', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: WAITS, doors: { lots: true, inspections: true } }), note: 'The act waits for the tick.' },
     { id: 'left-out', label: 'A piece does not start; the product is not finished', model: model({ ...PREVIEW, problems: [LATER, DRAFT, GATE], refused: true }), note: 'In red, before the press; each with who solves it.' },
     { id: 'not-said', label: 'Nobody said yet if a product protects its rider', model: model({ ...PREVIEW, problems: [NOT_SAID], refused: true }), note: 'Two answers in the line (the page draws them); after one press the check is read again.' },
+    { id: 'two-not-said', label: 'Two products nobody spoke about: one line for each, each with its own answer', model: model({ ...PREVIEW, problems: [{ ...NOT_SAID, product: { ...NOT_SAID.product, name: 'T-shirt Demo' } }, { ...NOT_SAID, product: { id: 'st-2', code: 'DEMO-HOOD-01', name: 'Hoodie Demo' }, said: { en: 'Nobody said yet if Hoodie Demo protects the rider.', it: 'Nessuno ha ancora detto se Hoodie Demo protegge chi lo indossa.' } }], refused: true }) },
     { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },
     // owr-s3-23 (look S2 round 7, P-7): work released before and never printed — no page, no basket to make.

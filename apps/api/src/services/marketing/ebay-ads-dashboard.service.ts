@@ -5,7 +5,7 @@
  * every CTA lands on an existing surface where writes are already gated.
  */
 import prisma from '../../db.js'
-import { checkSpendCeilings } from './ebay-ads-automation.service.js'
+import { readSpendCeilings } from './ebay-ads-automation.service.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 
 export interface RecommendationRow {
@@ -50,7 +50,7 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
     prisma.ebayCampaign.findMany({ where: { status: { in: [...EBAY_MANAGED_STATUSES] } }, select: { id: true, externalCampaignId: true, name: true, marketplace: true, fundingModel: true, dailyBudget: true } }),
     prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { marketplace: true, scope: true } }),
     prisma.ebayAdsProposal.findFirst({ where: { proposedKey: 'coverage:enroll-catch-all', status: 'PENDING' }, select: { id: true } }),
-    checkSpendCeilings(),
+    readSpendCeilings(),
   ])
 
   const promotedListingIds = [...new Set(promotedAds.map((a) => a.listingId!))]

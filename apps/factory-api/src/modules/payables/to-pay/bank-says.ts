@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { asksTogether, bankFits } from '@nexus/factory-domain/payables/to-pay/rules'
 import { serverClock } from '../../../core/time'
 import { openCreditsOf, transferOf } from '../pay-with'
 import type { Reader } from '../store'
 import { wentOutFor } from './claims'
+import { groupToday } from '../../../core/today'
 
 /**
  * What the bank says of supplier invoices that are still open here: a movement out that a person accepted for one, or that the matching found
@@ -44,11 +44,11 @@ export async function bankSaysOf(db: Reader, invoices: readonly { readonly id: s
   if (ids.length === 0) return said
   const matches = await db.bankMatch.findMany({
     where: { AND: [namesSupplierInvoice(ids)], reversedAt: null, OR: [{ acceptedAt: { not: null } }, { confidence: { in: ['HIGH', 'MEDIUM'] } }] },
-    select: { id: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true, acceptedAt: true, confidence: true, bankLine: { select: { id: true, amount: true, bookedOn: true, valueOn: true, bankReference: true } } },
+    select: { id: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true, acceptedAt: true, confidence: true, bankLine: { select: { id: true, companyId: true, amount: true, bookedOn: true, valueOn: true, bankReference: true } } },
     orderBy: { id: 'asc' },
   })
   if (matches.length === 0) return said
-  const today = businessDate(serverClock.now())
+  const days = await groupToday(db, serverClock.now())
   const all = [...new Set(matches.flatMap(invoicesOfMatch))]
   const strangers = all.filter((id) => !invoices.some((invoice) => invoice.id === id))
   const own = await openCreditsOf(db, all.filter((id) => credits === undefined || !credits.has(id)))
@@ -72,7 +72,7 @@ export async function bankSaysOf(db: Reader, invoices: readonly { readonly id: s
       said.set(invoice.id, {
         matchId: match.id,
         lineId: match.bankLine.id,
-        day: value !== null && value <= today ? value : dayOf(match.bankLine.bookedOn),
+        day: value !== null && value <= days.of(match.bankLine.companyId) ? value : dayOf(match.bankLine.bookedOn),
         amount,
         accepted: match.acceptedAt !== null,
         together: named.filter((id) => id !== invoice.id).map((id) => ({ id, number: numbers.get(id) ?? '—' })),

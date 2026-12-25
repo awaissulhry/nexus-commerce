@@ -132,7 +132,7 @@ function Page({ model, actions }: { model: CuttingModel; actions?: CuttingAction
 
   if (!model.can.view) {
     return (
-      <div className="fw-ct">
+      <div className="fw-cutting">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('page.noAccess.title')} description={t('page.noAccess.body', { right: rightRef('production.cutting.view') })} />
         </Card>
@@ -149,14 +149,14 @@ function Page({ model, actions }: { model: CuttingModel; actions?: CuttingAction
   const fabric = fabricTiles(model.fabric)
 
   return (
-    <div className="fw-ct">
-      <div className="fw-ct-head">
-        <span className="fw-ct-status" role="status">
+    <div className="fw-cutting">
+      <div className="fw-cutting-head">
+        <span className="fw-cutting-status" role="status">
           {model.asOf ? t('common.updated', { time: formatTime(model.asOf, place) }) : t('common.notYet')}
           {' · '}
           {t(`live.${model.live}`)}
         </span>
-        <span className="fw-ct-actions">
+        <span className="fw-cutting-actions">
           <Button size="sm" heldReason={ticketsWhy} onClick={() => picked[0] && actions?.onTickets?.(picked[0])}>
             <Printer size={14} aria-hidden /> {t('page.tickets')}
           </Button>
@@ -202,7 +202,7 @@ function Page({ model, actions }: { model: CuttingModel; actions?: CuttingAction
       {model.alloc && <AllocateHidesDialog model={model.alloc} can={model.can} actions={actions} />}
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('common.shortcuts')} size="sm">
-          <ul className="fw-ct-list">
+          <ul className="fw-cutting-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <span>
@@ -268,11 +268,11 @@ function CutsList({
       if (data.order) {
         const order = data.order
         return (
-          <span className="fw-ct-cell fw-ct-grow">
-            <Link className="fw-ct-link" href={orderHref(model.prefix, order.id)}>
+          <span className="fw-cutting-cell fw-cutting-grow">
+            <Link className="fw-cutting-link" href={orderHref(model.prefix, order.id)}>
               {order.number}
             </Link>
-            <span className="fw-ct-sub" title={order.workOrders.map((workOrder) => workOrder.number).join(', ')}>
+            <span className="fw-cutting-sub" title={order.workOrders.map((workOrder) => workOrder.number).join(', ')}>
               {order.workOrders.map((workOrder) => workOrder.number).join(', ')}
             </span>
           </span>
@@ -280,15 +280,15 @@ function CutsList({
       }
       const cut = data.cut
       return (
-        <span className="fw-ct-cell fw-ct-grow">
+        <span className="fw-cutting-cell fw-cutting-grow">
           {model.can.workOrders ? (
-            <Link className="fw-ct-link" href={cutHref(cut.workOrder.id)}>
+            <Link className="fw-cutting-link" href={cutHref(cut.workOrder.id)}>
               {cut.workOrder.number}
             </Link>
           ) : (
             <span>{cut.workOrder.number}</span>
           )}
-          <span className="fw-ct-sub" title={cut.style.name}>
+          <span className="fw-cutting-sub" title={cut.style.name}>
             {cut.style.code}
             {cut.workOrder.dueDate ? ` · ${t('list.due', { date: formatDate(`${cut.workOrder.dueDate}T12:00:00Z`, place) })}` : ''}
           </span>
@@ -299,9 +299,9 @@ function CutsList({
       if (!data) return null
       const [line, sub] = data.order ? [orderMaterial(data.order), data.order.material.item.name] : [materialLine(data.cut), data.cut.materials.map((material) => material.name).join(', ')]
       return (
-        <span className="fw-ct-cell fw-ct-grow" title={sub}>
-          <span className="fw-ct-wrap">{line}</span>
-          <span className="fw-ct-sub">{sub}</span>
+        <span className="fw-cutting-cell fw-cutting-grow" title={sub}>
+          <span className="fw-cutting-wrap">{line}</span>
+          <span className="fw-cutting-sub">{sub}</span>
         </span>
       )
     }
@@ -310,39 +310,39 @@ function CutsList({
       if (data.order) {
         const order = data.order
         return (
-          <span className="fw-ct-cell fw-ct-grow">
+          <span className="fw-cutting-cell fw-cutting-grow">
             <span>
               <Pill tone={ORDER_TONE[order.status]}>{o(`status.${order.status}`)}</Pill>
             </span>
-            <span className="fw-ct-sub">{order.kind === 'FABRIC' && order.lays.count > 0 ? o('list.laysCut', { cut: order.lays.cut, count: order.lays.count }) : o('list.tickets', { done: order.tickets.done, count: order.tickets.open + order.tickets.started + order.tickets.done })}</span>
+            <span className="fw-cutting-sub">{order.kind === 'FABRIC' && order.lays.count > 0 ? o('list.laysCut', { cut: order.lays.cut, count: order.lays.count }) : o('list.tickets', { done: order.tickets.done, count: order.tickets.open + order.tickets.started + order.tickets.done })}</span>
           </span>
         )
       }
       const cut = data.cut
       return (
-        <span className="fw-ct-cell fw-ct-grow">
+        <span className="fw-cutting-cell fw-cutting-grow">
           <span>
             <Pill tone={STATE_TONE[cut.state]}>{t(`state.${cut.state}`)}</Pill>
           </span>
           {cut.state === 'HELD' && cut.workOrder.holdReason ? (
-            <span className="fw-ct-sub" title={cut.workOrder.holdReason}>
+            <span className="fw-cutting-sub" title={cut.workOrder.holdReason}>
               {cut.workOrder.holdReason}
             </span>
           ) : cut.allocated > 0 ? (
-            <span className="fw-ct-sub">{t('list.allocated', { count: cut.allocated })}</span>
+            <span className="fw-cutting-sub">{t('list.allocated', { count: cut.allocated })}</span>
           ) : cut.recutsOpen > 0 ? (
-            <span className="fw-ct-sub">{t('list.recuts', { count: cut.recutsOpen })}</span>
+            <span className="fw-cutting-sub">{t('list.recuts', { count: cut.recutsOpen })}</span>
           ) : null}
         </span>
       )
     }
     const PiecesCell = ({ data }: ICellRendererParams<ListRow>) => {
       if (!data) return null
-      if (data.order) return <span className="fw-ct-num">{o('list.garments', { count: data.order.garments })}</span>
+      if (data.order) return <span className="fw-cutting-num">{o('list.garments', { count: data.order.garments })}</span>
       return (
-        <span className="fw-ct-cell fw-ct-grow">
-          <span className="fw-ct-num">{t('list.piecesOf', { cut: data.cut.pieces.cut, planned: data.cut.pieces.planned })}</span>
-          <span className="fw-ct-sub">{t('list.garments', { cut: data.cut.garments.cut, planned: data.cut.garments.planned })}</span>
+        <span className="fw-cutting-cell fw-cutting-grow">
+          <span className="fw-cutting-num">{t('list.piecesOf', { cut: data.cut.pieces.cut, planned: data.cut.pieces.planned })}</span>
+          <span className="fw-cutting-sub">{t('list.garments', { cut: data.cut.garments.cut, planned: data.cut.garments.planned })}</span>
         </span>
       )
     }
@@ -350,27 +350,27 @@ function CutsList({
       if (!data) return null
       if (data.order) {
         const plan = planPhrase(data.order)
-        return data.order.kind === 'FABRIC' ? <span className="fw-ct-num fw-ct-wrap">{o(plan.key, plan.params)}</span> : <span className="fw-ct-hint fw-ct-wrap">{o('list.byHide')}</span>
+        return data.order.kind === 'FABRIC' ? <span className="fw-cutting-num fw-cutting-wrap">{o(plan.key, plan.params)}</span> : <span className="fw-cutting-hint fw-cutting-wrap">{o('list.byHide')}</span>
       }
       return (
-        <span className="fw-ct-cell fw-ct-grow">
-          <span className="fw-ct-num">{data.cut.hides.count === 0 ? '—' : t('list.hides', { count: data.cut.hides.count })}</span>
-          <span className="fw-ct-sub">{usedText(data.cut.hides.used, locale)}</span>
+        <span className="fw-cutting-cell fw-cutting-grow">
+          <span className="fw-cutting-num">{data.cut.hides.count === 0 ? '—' : t('list.hides', { count: data.cut.hides.count })}</span>
+          <span className="fw-cutting-sub">{usedText(data.cut.hides.used, locale)}</span>
         </span>
       )
     }
     const YieldCell = ({ data }: ICellRendererParams<ListRow>) => {
       if (!data) return null
-      if (data.order) return <span className="fw-ct-hint fw-ct-wrap">{o('list.yieldOnRecord')}</span>
+      if (data.order) return <span className="fw-cutting-hint fw-cutting-wrap">{o('list.yieldOnRecord')}</span>
       const cut = data.cut
       return cut.yield.yieldPct === null ? (
-        <span className="fw-ct-hint fw-ct-wrap">{cut.hides.count === 0 ? '—' : t('list.yieldUnknown')}</span>
+        <span className="fw-cutting-hint fw-cutting-wrap">{cut.hides.count === 0 ? '—' : t('list.yieldUnknown')}</span>
       ) : (
-        <span className="fw-ct-cell fw-ct-grow">
+        <span className="fw-cutting-cell fw-cutting-grow">
           <span>
             <Tag tone={varianceTone(cut.yield.variancePct)}>{percent(cut.yield.yieldPct, locale)}</Tag>
           </span>
-          <span className="fw-ct-sub">{cut.yield.plannedPct === null ? t('list.noPlan') : t('list.plan', { pct: percent(cut.yield.plannedPct, locale) })}</span>
+          <span className="fw-cutting-sub">{cut.yield.plannedPct === null ? t('list.noPlan') : t('list.plan', { pct: percent(cut.yield.plannedPct, locale) })}</span>
         </span>
       )
     }
@@ -378,12 +378,12 @@ function CutsList({
       if (!data) return null
       const when = data.order ? orderDate(data.order) : data.cut.lastCutAt
       return when ? (
-        <span className="fw-ct-cell">
-          <span className="fw-ct-num">{formatDate(when, place)}</span>
-          <span className="fw-ct-sub">{formatTime(when, place)}</span>
+        <span className="fw-cutting-cell">
+          <span className="fw-cutting-num">{formatDate(when, place)}</span>
+          <span className="fw-cutting-sub">{formatTime(when, place)}</span>
         </span>
       ) : (
-        <span className="fw-ct-hint">—</span>
+        <span className="fw-cutting-hint">—</span>
       )
     }
     const menu = (data: ListRow): MenuItemDef[] => {
@@ -526,11 +526,11 @@ function CutsList({
         focusRow={model.focusRow}
       />
       {model.slow && items === null && !model.rows.problem && (
-        <p className="fw-ct-hint" role="status">
+        <p className="fw-cutting-hint" role="status">
           {t('list.loadingSlow')}
         </p>
       )}
-      <p className="fw-ct-hint">{t('list.hint')}</p>
+      <p className="fw-cutting-hint">{t('list.hint')}</p>
     </>
   )
 }

@@ -4,7 +4,7 @@ import { businessDate, currency, defineContract, id, input, instant, output, uni
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 // B-W2b-380 (XF6:01): the kept PDF's language.
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
-import { ENTRY_CHANGES, LIST_HELD, PRICE_LIST_KINDS, PRICE_LIST_LIMITS, PRICE_LIST_STATES, PRICE_VERSION_STATUSES } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { ENTRY_CHANGES, FIRST_PRICE_NO, LIST_HELD, PRICE_LIST_KINDS, PRICE_LIST_LIMITS, PRICE_LIST_STATES, PRICE_VERSION_STATUSES } from '@nexus/factory-domain/sales/pricelists/pricelists'
 
 /**
  * The price lists' contracts (B-W2a-19; SAL-165; design sales.pricelists and the record "Price list"). Prices are the
@@ -204,3 +204,39 @@ export const sendPriceListPdfContract = defineContract({
   /** `fileId`: the kept PDF; `copyId`: its copy on the customer, the mail's attachment (sourceFileId = fileId). */
   response: { 201: output({ version: z.number().int(), made: z.boolean(), fileId: id(), copyId: id(), outboundId: id(), threadId: id(), pdf: keptPdfState }) },
 })
+
+/** "What does it cost?" (./first-price.ts): where the price of a product stands today; `no`: why it is not written from the small window. */
+const firstPlace = {
+  no: z.enum(FIRST_PRICE_NO).nullable(),
+  price: money.price(z.string().nullable()),
+  list: output({ id: id(), name: z.string() }).nullable(),
+  /** The last day the price holds, when no version of the list comes after it; null: it goes on. */
+  until: businessDate().nullable(),
+}
+export const firstPriceContract = defineContract({
+  querystring: input({ companyId: id(), styleId: id().optional(), partyId: id().optional() }),
+  response: {
+    200: output({
+      company: output({ id: id(), name: z.string() }),
+      currency: z.string(),
+      product: output({ id: id(), code: z.string(), name: z.string(), open: z.boolean(), /** Made for one brand: only that brand finds it. */ oneBrand: z.boolean(), /** Whether a customer who has its price finds it today: a draft, or one without a colour with sizes, not yet. */ found: z.enum(['YES', 'DRAFT', 'NO_SIZES']) }).nullable(),
+      /** Without a product: the ones that have no price for every customer (with `partyId`: none of this customer's own), the newest first. */
+      products: z.array(output({ id: id(), code: z.string(), name: z.string() })),
+      /** The first price of the company: how many other products customers find today only because there is no list; null: there was one. */
+      closes: z.number().int().nullable(),
+      everyone: output(firstPlace).nullable(),
+      /** Customers whose own price list never reaches the one for every customer: they do not get its price. */
+      notReached: z.number().int(),
+      /** The customers with a price of their own for the product, in their own list; null: for some colours or some days. The first ones, and how many more. */
+      own: z.array(output({ id: id(), name: z.string(), price: money.price(z.string().nullable()) })),
+      ownMore: z.number().int(),
+      customer: output({ id: id(), name: z.string(), ...firstPlace, may: z.boolean() }).nullable(),
+      may: output({ everyone: z.boolean(), customer: z.boolean() }),
+    }),
+  },
+})
+export const setFirstPriceContract = defineContract({
+  body: input({ companyId: id(), styleId: id(), unitPrice: money.price(unitPrice()), partyId: id().nullish(), listName: z.string().trim().min(1).max(PRICE_LIST_LIMITS.name).optional() }),
+  response: { 201: output({ entryId: id(), list: output({ id: id(), name: z.string() }), until: businessDate().nullable() }) },
+})
+export const firstPriceBackContract = defineContract({ params: input({ entryId: id() }), response: { 200: output({ undone: z.literal(true) }) } })

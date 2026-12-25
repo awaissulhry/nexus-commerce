@@ -274,9 +274,7 @@
 }
 
 .fw-psh-excerpt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-psh-empty {

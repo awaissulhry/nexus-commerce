@@ -16,8 +16,9 @@
 #      API and the web are healthy. The first time it also gives the programs their keys for alarms on phones.
 #
 # No step deletes live data. `back` does not drop the live database: it puts it aside under another name, and puts it back
-# when the copy does not go in. Stopped in the middle (Ctrl-C, a closed window), it starts the old build again as long as
-# nothing was changed; after that it says the way back.
+# when the copy does not go in. Stopped in the middle (Ctrl-C), it starts the old build again as long as nothing was
+# changed; after that it says the way back. A closed window or a cut connection stops it only before YES (or BACK): after
+# that it goes on to its end alone, and says all in the file update.log (or back.log) of its folder.
 #
 # It prints counts, names and times: never a row, never a secret. It works with the bash of a Mac and of Linux.
 # Settings from the environment, all optional: FACTORY_SETTINGS (the settings file, when Docker does not know it),
@@ -42,8 +43,10 @@ stopped=''   # the programs this script stopped, while nothing else has changed:
 undo_hint='' # the way back, once the live factory has changed
 
 exec 3>&1 4>&2 # the person's screen: also when the script is stopped inside a silent command
-say() { echo "update: $*"; }
-die() { echo "update: STOP: $*" >&2; exit 2; }
+log=''       # once something live changes: the file that gets every word too
+tell() { echo "$1" 2>/dev/null || true; [ -z "$log" ] || echo "$1" >>"$log"; } # a window that is gone stops nothing
+say() { tell "update: $*"; }
+die() { tell "update: STOP: $*" >&2; exit 2; }
 
 # The live database has its own name again. `factory` is dropped only when the live one stands beside it, whole.
 put_back() {
@@ -77,7 +80,7 @@ leave() {
     # shellcheck disable=SC2086 # container ids, one word each
     docker start $stopped >/dev/null || say "they did NOT start: docker start $(echo "$stopped" | tr '\n' ' ')"
   elif [ "$code" != 0 ] && [ -n "$undo_hint" ]; then
-    echo "update: the live factory is between two builds. $undo_hint" >&2
+    tell "update: the live factory is between two builds. $undo_hint" >&2
   elif [ "$code" -gt 128 ]; then
     say "stopped. Nothing live was changed"
   fi
@@ -93,6 +96,12 @@ trap leave EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+
+# From here on a closed window or a cut connection stops nothing: it goes on to its end, and FILE says what happened.
+go_on_alone() { # go_on_alone FILE
+  log=$1; : >"$log"
+  trap '' HUP
+}
 
 # One KEY=value line of a settings file (the last one wins; outer quotes removed). The file is read, never run.
 setting() { sed -n "s/^$1=//p" "$2" | tail -1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"; }
@@ -179,10 +188,11 @@ start_build() { # start_build FOLDER (for its log). A slow machine can need long
   docker compose --env-file "$settings" -f "$running_compose" up -d >>"$1/start.log" 2>&1 </dev/null || { tail -5 "$1/start.log" >&2; return 1; }
 }
 why_not() { # the last lines of the two services that say why a build does not start
-  local name id
+  local name id line
   for name in migrate factory-api; do
     id=$(service "$name"); [ -n "$id" ] || continue
-    echo "--- $name ($(state "$name")):" >&2; docker logs --tail 12 "$id" 2>&1 | no_rows >&2
+    tell "--- $name ($(state "$name")):" >&2
+    docker logs --tail 12 "$id" 2>&1 | no_rows | while IFS= read -r line; do tell "$line" >&2; done
   done
 }
 
@@ -200,7 +210,9 @@ if [ "${1:-}" = back ]; then
   say "What people did after that moment is not in it."
   say "What the factory sent after that moment, it does not remember: mails, invoices to the tax office."
   say "It can send some of it AGAIN. Look at these lists first when it runs."
+  tell "       If the connection is cut after this, it goes on alone. Then look here: cat $(printf '%q' "$from/back.log")"
   answer BACK || die "nothing was changed"
+  go_on_alone "$from/back.log"
 
   say "stopping the programs (the worker may take two minutes to finish what it does)"
   stop_programs
@@ -292,7 +304,8 @@ before=$(copy_sql "$DONE_MIGRATIONS"); copy_sql "$ROWS" >"$folder/rows.before"
 [ -s "$folder/rows.before" ] || die "the copy holds no table. NOTHING LIVE WAS CHANGED"
 say "rehearsal: the copy opens ($(wc -l <"$folder/rows.before" | tr -d ' ') tables, $(awk -F'|' '{ n += $2 } END { print n + 0 }' "$folder/rows.before") rows, $before database steps)"
 # An older build does not know the newest steps of this database: it would run on data it cannot read.
-docker run --rm --network none --name "$throwaway-steps" --entrypoint ls "$steps_image" prisma/migrations >"$folder/steps.of-the-build"
+docker run --rm --network none --name "$throwaway-steps" --entrypoint ls "$steps_image" prisma/migrations >"$folder/steps.of-the-build" 2>/dev/null ||
+  die "the new build does not start on this machine (processor: $(uname -m)). NOTHING LIVE WAS CHANGED"
 copy_sql 'select distinct migration_name from _prisma_migrations' >"$folder/steps.of-the-data"
 unknown=$(awk 'NR == FNR { known[$1] = 1; next } !($1 in known)' "$folder/steps.of-the-build" "$folder/steps.of-the-data" | wc -l | tr -d ' ')
 [ "$unknown" = 0 ] || die "the build $tag is OLDER than this database: it does not know $unknown of its steps. NOTHING LIVE WAS CHANGED"
@@ -344,7 +357,9 @@ echo
 echo "       Now the live factory: from the build $old to $tag."
 echo "       It stands still for about $(( took / 60 + 3 )) minutes. Nobody should be working in it now."
 [ "$phone_keys" = no ] || echo "       It also adds three lines to the programs' secrets file: the keys for alarms on phones."
+tell "       If the connection is cut after this, it goes on alone. Then look here: cat $(printf '%q' "$folder/update.log")"
 answer YES || die "nothing live was changed"
+go_on_alone "$folder/update.log"
 
 # --- 6. the update ------------------------------------------------------------------------------------------------------
 say "stopping the programs (the worker may take two minutes to finish what it does)"
@@ -365,7 +380,7 @@ now=$(live_sql factory "$DONE_MIGRATIONS")
 [ "$now" = "$after" ] || die "the live database has $now steps, the rehearsal had $after"
 for name in factory-worker factory-scheduler; do [ "$(state $name)" = running ] || die "$name does not run: '$(state $name)'"; done
 hint=$undo_hint; undo_hint=''
-echo
+tell ''
 say "DONE: the factory runs the build $tag. Everybody who has a page open presses reload once."
 say "It runs with the compose file $running_compose (for 'docker compose --env-file … -f …')."
 say "The copy from before stays in $folder: it holds real data, so delete the folder when all is well for a week."

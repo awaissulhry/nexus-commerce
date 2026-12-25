@@ -20,7 +20,7 @@ import { WhatsAppMark } from './WhatsAppMark'
 /** The letters picture of a customer: 30 in the grid, 28 in Payments, 34 in the band, 40 in a window (design avatar sizes). */
 export function CustomerPicture({ customer, px }: { customer: Pick<BookCustomer, 'name' | 'kind'>; px: 28 | 30 | 34 | 40 }) {
   return (
-    <span className={`fw-bk-pic is-${px}`}>
+    <span className={`fw-book-pic is-${px}`}>
       {/* owr-s3-8c (look C-11): the band's 34 keeps the small letters (design avatar 34); only the window's 40 draws them large */}
       <PeoplePicture source={{ name: customer.name, letters: customerLetters(customer.name), colour: KIND_TONE[customer.kind] }} size={px >= 40 ? 'lg' : 'md'} nameBeside />
     </span>
@@ -33,12 +33,12 @@ function Talk({ href, kind, label, offLabel, on }: { href: string; kind: 'wa' | 
   const icon = kind === 'wa' ? <WhatsAppMark size={15} /> : kind === 'mail' ? <Mail size={15} aria-hidden /> : <Smartphone size={15} aria-hidden />
   if (!on)
     return (
-      <span className={`fw-bk-tk is-${kind} is-off`} title={offLabel} aria-hidden="true">
+      <span className={`fw-book-tk is-${kind} is-off`} title={offLabel} aria-hidden="true">
         {icon}
       </span>
     )
   return (
-    <a className={`fw-bk-tk is-${kind}`} href={href} target={kind === 'tel' ? undefined : '_blank'} rel="noopener noreferrer" title={label} aria-label={label}>
+    <a className={`fw-book-tk is-${kind}`} href={href} target={kind === 'tel' ? undefined : '_blank'} rel="noopener noreferrer" title={label} aria-label={label}>
       {icon}
     </a>
   )
@@ -72,7 +72,7 @@ export function TalkLinks({ person, text, subject, only, labels }: { person: Tal
   const phone = person?.phone ?? null
   const email = person?.email ?? null
   return (
-    <span className="fw-bk-tks">
+    <span className="fw-book-tks">
       <Talk kind="wa" href={waLink(phone, text)} on={hasText(phone)} label={labels.wa} offLabel={labels.waOff} />
       <Talk kind="mail" href={mailLink(email, subject, text)} on={hasText(email)} label={labels.mail} offLabel={labels.mailOff} />
       {only === 'remind' ? null : <Talk kind="tel" href={telLink(phone)} on={hasText(phone)} label={labels.tel} offLabel={labels.telOff} />}
@@ -107,7 +107,7 @@ export function PayFlag({ money, tail, plain }: { money: Money | undefined; tail
 export function PayFlagView({ state, words, tail, plain }: { state: PayState; words: string; tail?: string | null; plain?: boolean }) {
   const Icon = STATE_ICON[state]
   return (
-    <span className={`fw-bk-flag fw-bk-tone-${PAY_TONE[state]}`}>
+    <span className={`fw-book-flag fw-book-tone-${PAY_TONE[state]}`}>
       {plain ? null : <Icon size={12} aria-hidden />}
       {words}
       {tail ? ` · ${tail}` : ''}
@@ -120,7 +120,7 @@ export function PayBar({ money }: { money: Money | undefined }) {
   const t = useT(BOOK_NS)
   const percent = paidPercent(money)
   return (
-    <span className={`fw-bk-bar fw-bk-tone-${PAY_TONE[payStateOf(money)]}`} title={t('pay.percent', { percent })} role="img" aria-label={t('pay.percent', { percent })}>
+    <span className={`fw-book-bar fw-book-tone-${PAY_TONE[payStateOf(money)]}`} title={t('pay.percent', { percent })} role="img" aria-label={t('pay.percent', { percent })}>
       <i style={{ width: `${percent}%` }} />
     </span>
   )
@@ -130,7 +130,7 @@ export function PayBar({ money }: { money: Money | undefined }) {
 export function OwnNote() {
   const t = useT(BOOK_NS)
   return (
-    <div className="fw-bk-note">
+    <div className="fw-book-note">
       <Lock size={18} aria-hidden />
       <p>
         <b>{t('own.lead')}</b> {t('own.body')}
@@ -142,7 +142,7 @@ export function OwnNote() {
 /** A quiet line with the lock (a grid's bar and foot, a page's foot). */
 export function LockLine({ children }: { children: ReactNode }) {
   return (
-    <span className="fw-bk-lockline">
+    <span className="fw-book-lockline">
       <Lock size={12} aria-hidden />
       {children}
     </span>
@@ -155,7 +155,7 @@ export function SaveWords({ save }: { save: SaveState }) {
   const icon = save.kind === 'saving' ? <Hourglass size={12} aria-hidden /> : save.kind === 'refused' ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
   const words = save.kind === 'refused' ? save.words : save.kind === 'saving' ? t('grid.saving') : save.kind === 'saved' ? t('grid.saved') : t('grid.autosave')
   return (
-    <span className={`fw-bk-save is-${save.kind}`} role="status" aria-live="polite">
+    <span className={`fw-book-save is-${save.kind}`} role="status" aria-live="polite">
       {icon}
       {words}
     </span>

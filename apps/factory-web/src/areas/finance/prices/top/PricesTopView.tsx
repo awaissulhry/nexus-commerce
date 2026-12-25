@@ -16,7 +16,7 @@ export function PricesTopView({ prefix, tab, notEqual, tabs, onTab }: { readonly
   return (
     <div className="fw-prt">
       {shown.length > 1 ? (
-        <Tabs ariaLabel={t('tab.label')} active={tab} onChange={(id) => id !== tab && onTab?.(`${prefix}${PRICES_PAGES[id as PricesTab]}`)} tabs={shown.map((id) => ({ id, label: t(`tab.${id}`), ...(id === 'agree' && notEqual ? { count: notEqual } : {}) }))} />
+        <Tabs overflow="scroll" ariaLabel={t('tab.label')} active={tab} onChange={(id) => id !== tab && onTab?.(`${prefix}${PRICES_PAGES[id as PricesTab]}`)} tabs={shown.map((id) => ({ id, label: t(`tab.${id}`), ...(id === 'agree' && notEqual ? { count: notEqual } : {}) }))} />
       ) : (
         <span />
       )}

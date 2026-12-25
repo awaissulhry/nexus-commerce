@@ -170,6 +170,7 @@
 .fw-flow-next-said { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .fw-flow-next-h { font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
 .fw-flow-next-w { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-flow-next-door { flex: none; margin-left: auto; align-self: center; }
 .fw-flow-next-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); margin: 0; padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
 .fw-flow-next-kv dt { font-size: 11.5px; font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
 .fw-flow-next-kv dd { margin: var(--nds-space-2) 0 0; font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); font-variant-numeric: tabular-nums; }

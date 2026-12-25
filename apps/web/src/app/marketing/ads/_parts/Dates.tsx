@@ -2,16 +2,29 @@
 
 /**
  * The design system's calendar, on a page of advertising: Esc shuts it, and where the window has no room for two months
- * beside each other it opens over the page, from edge to edge (`parts.css`), never out of it.
+ * beside each other it opens over the page, from edge to edge (`parts.css`), never out of it. Beside the right edge (in the
+ * head of a page) it moves to the left by what it would stand out.
  */
-import type { ComponentProps, KeyboardEvent } from 'react'
+import { useEffect, useRef, type ComponentProps, type KeyboardEvent } from 'react'
 import { DateRangePicker } from '@/design-system/components'
 import './parts.css'
 
 export function Dates(props: ComponentProps<typeof DateRangePicker>) {
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const put = () => {
+      const pop = box.current?.querySelector<HTMLElement>('.nds-dp-pop'); if (!pop) return
+      pop.style.marginLeft = ''
+      const at = pop.getBoundingClientRect(), out = at.right - (document.documentElement.clientWidth - 8)
+      if (out > 0) pop.style.marginLeft = `${-Math.min(out, Math.max(0, at.left - 8))}px`
+    }
+    const opens = new MutationObserver(put)
+    opens.observe(box.current!, { childList: true, subtree: true }); window.addEventListener('resize', put)
+    return () => { opens.disconnect(); window.removeEventListener('resize', put) }
+  }, [])
   const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
     const open = e.key === 'Escape' ? e.currentTarget.querySelector<HTMLButtonElement>('[aria-expanded="true"]') : null
     if (open) { e.stopPropagation(); open.click(); open.focus() }
   }
-  return <span className="ads-dates" onKeyDown={onKeyDown}><DateRangePicker {...props} /></span>
+  return <span ref={box} className="ads-dates" onKeyDown={onKeyDown}><DateRangePicker {...props} /></span>
 }

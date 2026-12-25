@@ -46,3 +46,43 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm-plus);
 }
+
+/* owr-s2-31 (look round 5 M-40; P/app.js askchg `.choice` is a button: no underline): a door that is a link ("Change a line" → the sheet)
+   draws as the other two cards — no underline at rest, on hover or on focus. */
+a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }
+
+/* An ask that waits: its card is no door, the way back stands in it. */
+.fw-pord-choice.is-waiting {
+  cursor: default;
+}
+.fw-pord-choice.is-waiting:hover {
+  border-color: var(--nds-border);
+}
+@media (max-width: 480px) {
+  .fw-pord-choice.is-waiting {
+    flex-wrap: wrap;
+  }
+  .fw-pord-choice.is-waiting > .fw-pord-choice-t {
+    flex: 1 1 0;
+  }
+  .fw-pord-choice.is-waiting > .nds-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+.fw-pord-choice-i[data-tone='blue'] {
+  background: var(--nds-grid-tone-blue-bg);
+  color: var(--nds-grid-tone-blue-fg);
+}
+.fw-pord-choice-i[data-tone='orange'] {
+  background: var(--nds-grid-tone-orange-bg);
+  color: var(--nds-grid-tone-orange-fg);
+}
+.fw-pord-choice-i[data-tone='emerald'] {
+  background: var(--nds-grid-tone-emerald-bg);
+  color: var(--nds-grid-tone-emerald-fg);
+}
+.fw-pord-choice-i[data-tone='red'] {
+  background: var(--nds-grid-tone-red-bg);
+  color: var(--nds-grid-tone-red-fg);
+}

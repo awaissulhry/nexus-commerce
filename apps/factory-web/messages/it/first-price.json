@@ -1,0 +1,71 @@
+{
+  "title": "Quanto costa {product}?",
+  "titleNone": "Quanto costa?",
+  "product": "Prodotto",
+  "productPick": "Scegli un prodotto",
+  "price": "Prezzo per un pezzo, senza IVA ({currency})",
+  "example": "Per esempio 480",
+  "whose": "Per chi",
+  "everyone": {
+    "title": "Per ogni cliente",
+    "words": "Ogni cliente trova il prodotto con questo prezzo.",
+    "any": "Ogni cliente ha questo prezzo.",
+    "draft": "Ogni cliente ha questo prezzo. Trova il prodotto quando è messo in uso.",
+    "noSizes": "Ogni cliente ha questo prezzo. Trova il prodotto quando ha un colore con le taglie.",
+    "brand": "Il prodotto è fatto per un marchio: solo quel marchio ha questo prezzo.",
+    "but_one": "Ogni cliente ha questo prezzo, tranne {count}: ha un listino suo.",
+    "but_other": "Ogni cliente ha questo prezzo, tranne {count}: hanno listini propri.",
+    "brandOwn": "Il prodotto è fatto per un marchio. Quel marchio ha un listino suo: non ha questo prezzo.",
+    "notYours": "Lo scrive chi tiene i prezzi di tutti i clienti."
+  },
+  "one": {
+    "title": "Per un cliente",
+    "words": "Solo questo cliente paga questo prezzo.",
+    "pick": "Cliente",
+    "find": "Scrivi un nome"
+  },
+  "save": "Salva",
+  "atOnce": "Vale da subito.",
+  "until": "Vale da subito, fino al {date}: poi questo listino finisce.",
+  "closes_one": "Questo è il tuo primo prezzo. Da adesso i clienti trovano solo i prodotti con un prezzo. {count} altro prodotto che trovano oggi non ne ha ancora uno.",
+  "closes_other": "Questo è il tuo primo prezzo. Da adesso i clienti trovano solo i prodotti con un prezzo. {count} altri prodotti che trovano oggi non ne hanno ancora uno.",
+  "whole": "Fai un listino intero",
+  "openList": "Apri il listino",
+  "openAgreed": "Apri i prezzi concordati",
+  "no": {
+    "PRICED": "Costa già {price}. Quel prezzo si cambia nel suo listino.",
+    "PRICED_SOME": "Ha già un prezzo per alcuni colori o per alcuni giorni. Si cambia nel suo listino.",
+    "AGREED": "{customer} ha già un prezzo concordato per questo prodotto. Si cambia lì.",
+    "OTHER_LIST": "{customer} divide un listino con altri, o ne ha uno che non è in uso. Il prezzo si scrive lì.",
+    "WRITTEN": "Un listino è scritto, ma non vale ancora. Prima mettilo in vigore.",
+    "CURRENCY": "I documenti di {customer} sono in un'altra valuta. Fai un listino in quella valuta.",
+    "MEANWHILE": "Qualcuno ha cambiato questi prezzi proprio adesso. Guarda di nuovo, poi salva.",
+    "TOO_LATE": "Il tempo per annullare è finito. Il prezzo si cambia nel suo listino.",
+    "MOVED_ON": "Qualcuno ha fatto una nuova versione del listino. Il prezzo si cambia lì."
+  },
+  "held": {
+    "busy": "Salvo…",
+    "reading": "Un momento.",
+    "product": "Prima scegli un prodotto.",
+    "price": "Prima scrivi il prezzo.",
+    "unclear": "Scrivi il prezzo come numero sopra 0, come 480 o 58,50.",
+    "customer": "Prima scegli il cliente.",
+    "notYours": "Non tieni tu i prezzi di questo cliente.",
+    "list": "Questo prezzo si scrive in un'altra pagina: vedi sopra."
+  },
+  "done": {
+    "everyone": "{product} costa {price} per ogni cliente.",
+    "but": "{product} costa {price} per ogni cliente senza un listino suo.",
+    "one": "{product} costa {price} per {customer}.",
+    "undone": "Annullato. Il prezzo non c'è più."
+  },
+  "problem": {
+    "read": "I prezzi non si leggono. Riprova.",
+    "failed": "Non salvato. Riprova.",
+    "forbidden": "I prezzi non fanno parte del tuo ruolo."
+  },
+  "none": "Ogni prodotto ha già un prezzo.",
+  "noneOne": "{customer} ha già un prezzo suo per ogni prodotto.",
+  "listName": "Prezzi standard",
+  "again": "Riprova"
+}

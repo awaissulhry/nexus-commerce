@@ -10,6 +10,7 @@ import type { PoStatus } from '../../api'
 import { MAX_CHASE_MESSAGE } from '../api'
 import { chaseHeld, DEPTH, laterPhrase, type ChaseActions, type ChaseModel, type DepthCan } from '../model'
 import { useDay, useDepthSay } from './words'
+import '../depth.css'
 
 /**
  * Chase <supplier> (design purchasing.orders pop:chase, row verb W2b; the PO studio's ⋯): the lines late or unconfirmed —

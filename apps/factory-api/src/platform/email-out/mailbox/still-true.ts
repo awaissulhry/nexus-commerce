@@ -3,11 +3,11 @@ import { recipientRule } from '@nexus/factory-domain/email/recipient-party'
 import { askedAlready, claimNow } from '@nexus/factory-domain/receivables/reminders'
 import { ASK_AGAIN_AFTER_MS, knownAddressesOf, writtenForOf, type NotTrueAnyMore, type WrittenFor } from '@nexus/factory-domain/email/mailbox'
 import { normalizeAddress } from '@nexus/factory-domain/email/rules'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { knownReminderOf, openInvoices, readReminder, reminderMailsOf, remindersOf, settingsFor } from '../../../modules/receivables/store'
 import { addressOwnership } from '../mis-send/check'
 import { placesOf } from './came-back'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Is what this mail says still true? With the factory's own mailbox a mail can wait up to three days, and one that did not go can be
@@ -152,7 +152,7 @@ async function reminderOver(db: Db, reminderId: string, now: Date): Promise<NotT
   const row = await readReminder(db as CommandTx, reminderId)
   if (!row || row.status === 'CANCELLED' || row.status === 'SKIPPED') return 'NOT_DUE'
   const settings = await settingsFor(db as CommandTx, row.companyId)
-  const open = new Map((await openInvoices(db as CommandTx, { invoiceIds: row.invoiceIds, asOf: businessDate(now) })).map((invoice) => [invoice.id, invoice]))
+  const open = new Map((await openInvoices(db as CommandTx, { invoiceIds: row.invoiceIds, asOf: await companyDay(db as CommandTx, row.companyId, now) })).map((invoice) => [invoice.id, invoice]))
   if (claimNow(knownReminderOf(row), open, settings.ladder) !== row.amountDue) return 'NOT_DUE'
   const others = (await remindersOf(db as CommandTx, row, row.invoiceIds)).filter((other) => other.id !== row.id)
   const mails = await reminderMailsOf(db as CommandTx, others)

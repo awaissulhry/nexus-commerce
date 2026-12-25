@@ -208,7 +208,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
           <span>
             {data.subjects.length} {t(nounKey(data.subjectType), { count: data.subjects.length })}
           </span>
-          <span className="fw-q-hint fw-q-code">
+          <span className="fw-q-hint fw-q-code fw-hd-clip" title={subjectCodes(data, data.subjects.length).codes.join(' · ')}>
             {codes.codes.join(' · ')}
             {codes.more > 0 ? ` ${t('subject.more', { count: codes.more })}` : ''}
           </span>
@@ -221,7 +221,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       data ? (
         <span className="fw-q-cell">
           <span>{reasonText(data, latest.current.model.reasons, locale)}</span>
-          {data.reasonNote && <span className="fw-q-hint fw-hd-clip">{data.reasonNote}</span>}
+          {data.reasonNote && <span className="fw-q-hint fw-hd-clip" title={data.reasonNote}>{data.reasonNote}</span>}
         </span>
       ) : null
     const SourceCell = ({ data }: ICellRendererParams<Hold>) => {
@@ -236,7 +236,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
         <span>{t(sourceKey(data))}</span>
       )
     }
-    const BlocksCell = ({ data }: ICellRendererParams<Hold>) => (data ? <span className="fw-q-hint fw-hd-clip">{t(blocksKey(data.subjectType))}</span> : null)
+    const BlocksCell = ({ data }: ICellRendererParams<Hold>) => (data ? <span className="fw-q-hint fw-hd-clip" title={t(blocksKey(data.subjectType))}>{t(blocksKey(data.subjectType))}</span> : null)
     const PlacedCell = ({ data }: ICellRendererParams<Hold>) =>
       data ? (
         <span className="fw-q-cell">

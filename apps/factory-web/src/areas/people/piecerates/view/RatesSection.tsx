@@ -95,7 +95,7 @@ export function RatesSection({ model, actions }: { model: PieceModel; actions?: 
       {
         colId: 'status',
         headerName: t('rates.status'),
-        width: 210,
+        width: 235,
         valueGetter: (params) => params.data?.version.state ?? '',
         cellRenderer: (params: ICellRendererParams<Row>) => (params.data ? <StatePill row={params.data.version} t={t} locale={locale} /> : null),
       },

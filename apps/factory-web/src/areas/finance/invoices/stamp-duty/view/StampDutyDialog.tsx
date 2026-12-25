@@ -71,7 +71,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
       open
       onClose={() => actions?.onClose?.()}
       title={w('stamp.title')}
-      size="lg"
+      size="xl"
       footer={
         <>
           <span className="grow" />
@@ -113,7 +113,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
             {!answer.stampDutyOn && <Banner tone="info" title={w('stamp.waits')} />}
             {current && (
               <MetricStrip
-                minTileWidth={130}
+                minTileWidth={150}
                 metrics={[
                   { label: name(current), value: model.price && current.liveTotal !== undefined ? money(current.liveTotal, 'EUR', locale) : String(current.liveCount), hint: w(`stamp.state.${current.state}`) },
                   { label: w('stamp.col.invoices'), value: String(current.liveCount) },
@@ -124,6 +124,8 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
             )}
             <SummaryTable
               label={w('stamp.tableLabel', { year: answer.year })}
+              // The two buttons of a quarter have their room: "Registra il pagamento" ran out of the window.
+              widths={model.price ? ['18%', '15%', '11%', '17%', '14%', '25%'] : ['20%', '18%', '19%', '16%', '27%']}
               columns={[w('stamp.col.quarter'), w('stamp.col.invoices'), ...(model.price ? [w('stamp.col.total')] : []), w('stamp.col.due'), w('stamp.col.state'), w('stamp.col.actions')]}
               rows={answer.quarters.map((quarter) => {
                 const recount = recountHeld(quarter, model.can, answer.stampDutyOn, model.busy)
@@ -139,7 +141,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
                     </span>,
                     <span key="n" className="fw-fin-cell">
                       <span>{quarter.liveCount}</span>
-                      {quarter.stale && <Tag tone="warning">{w('stamp.stale', { count: quarter.invoiceCount })}</Tag>}
+                      {quarter.stale && <Tag tone="warning" className="fw-fin-wraps">{w('stamp.stale', { count: quarter.invoiceCount })}</Tag>}
                     </span>,
                     ...(model.price ? [money(quarter.liveTotal, 'EUR', locale)] : []),
                     <span key="d" className="fw-fin-cell">

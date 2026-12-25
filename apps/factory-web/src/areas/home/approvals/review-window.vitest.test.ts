@@ -126,3 +126,23 @@ describe('F-SA-240: Home › Approvals behaves as before — its windows walk ON
     expect(textOf(html)).toContain('Urgent – asked · SO-DEMO-0101')
   })
 })
+
+describe('a quote with a line that nobody priced', () => {
+  const found = () => DEPTH_CASES.find((entry) => entry.id === 'w2b-307-quote')!
+  const withZero = () => {
+    const model = found().model as InboxViewModel
+    const open = model.quoteReview!
+    const value = (open.quote as { value: { issues: object[]; lines: { id: string; seq: number }[] } }).value
+    const line = value.lines[0]!
+    return { seq: line.seq, model: { ...model, quoteReview: { ...open, quote: { status: 'ready', value: { ...value, issues: [...value.issues, { code: 'NOT_PRICED', severity: 'WARNING', path: '', message: '', lineId: line.id, size: null }] } } } } }
+  }
+  it('its review says it before the yes, as the window on the quote does; a priced one says nothing of it', () => {
+    const { seq, model } = withZero()
+    for (const [locale, title, words] of [['en', `Line ${seq} has no price`, 'The customer pays nothing for it. Approve it only if it is free.'], ['it', `La riga ${seq} non ha un prezzo`, 'Il cliente non paga nulla. Approva solo se è gratis.']] as const) {
+      const html = render(createElement(InboxView as never, { model }), locale)
+      expect(textOf(html), locale).toContain(title)
+      expect(textOf(html), locale).toContain(words)
+      expect(textOf(render(createElement(InboxView as never, { model: found().model }), locale)), locale).not.toContain(words)
+    }
+  })
+})

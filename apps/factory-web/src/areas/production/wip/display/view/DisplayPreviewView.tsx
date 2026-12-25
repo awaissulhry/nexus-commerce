@@ -7,6 +7,7 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { LineBoardView, type LineBoardModel } from '../../../../../lib/line-board/view/LineBoardView'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import '../../wip.css'
+import '../../../_shared/production.css'
 
 export interface PreviewLine {
   readonly id: string

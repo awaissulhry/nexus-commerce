@@ -56,6 +56,16 @@
   flex-wrap: nowrap;
 }
 
+/* The words end before the link beside them, in "…"; the whole of them on hover. */
+.fw-ppe-nowrap > .fw-ppe-cell > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fw-ppe-nowrap > .fw-ppe-link {
+  flex: none;
+}
+
 .fw-ppe-h {
   margin: 0;
   font-size: var(--nds-font-size-md);
@@ -128,6 +138,7 @@
 
 .fw-ppe-code {
   font-family: var(--nds-font-mono);
+  overflow-wrap: anywhere;
 }
 
 .fw-ppe-struck {

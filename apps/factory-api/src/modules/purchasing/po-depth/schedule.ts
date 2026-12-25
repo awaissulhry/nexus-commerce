@@ -1,6 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { planSchedule, scheduleProblems, type DeliveryInput } from '@nexus/factory-domain/purchasing/po-depth/schedule'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
@@ -9,6 +8,7 @@ import { assertDraft, onOrder } from '../orders'
 import { actorIdOf, dayOf, dayValue, LINE_COLUMNS, officeOrder, quantityText, type LineRow, type OrderRow } from '../store'
 import { depthOf, type DepthView } from './read'
 import { readDeliveries } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A delivery schedule per line (B-W2b-296; SCM-052; design purchasing.orders record tab "Delivery schedule"): a DRAFT
@@ -45,7 +45,7 @@ export async function putSchedule(caller: CommandCaller, orderId: string, lineId
     const { tx } = tools
     const line = await liveLineOf(tools, current, lineId)
     const scheduled = { seq: line.seq, quantity: quantityText(line.quantity), baseQuantity: quantityText(line.baseQuantity) }
-    const problems = scheduleProblems(scheduled, body.deliveries, businessDate(tools.now))
+    const problems = scheduleProblems(scheduled, body.deliveries, await companyDay(tx, current.companyId, tools.now))
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     const planned = planSchedule(scheduled, body.deliveries)
     const before = (await readDeliveries(tx, [line.id])).get(line.id) ?? []

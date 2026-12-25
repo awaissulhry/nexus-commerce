@@ -11,7 +11,7 @@ import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { allocateInCommand, insertPayment, recordingCommand } from '../../payments/payments'
-import { officeContextOf, receivablesCommand, tenantIdOf, today } from '../store'
+import { officeContextOf, receivablesCommand, tenantIdOf, todayAt, todays } from '../store'
 import { batchAnswerIn } from './batches'
 import { dateValue, day, itemsOf, lockBatch, lockRiba, openNowOf, readBatch, refusedRiba } from './store'
 
@@ -49,7 +49,7 @@ export async function settleItems(caller: CommandCaller, batchId: string, body: 
       const batch = await lockBatch(tx, batchId, body.version)
       if (batch.status !== 'ISSUED') throw refusedRiba('NOT_ISSUED')
       const items = new Map((await itemsOf(tx, batch.id)).map((item) => [item.id, item]))
-      const onDay = today()
+      const onDay = await todayAt(tx, peek.companyId)
       const problems: Issue[] = []
       for (const [index, asked] of body.items.entries()) {
         const item = items.get(asked.itemId)
@@ -94,12 +94,12 @@ export async function listUnpaid(caller: CommandCaller, query: { readonly compan
     // Presented again since (a live item of the same instalment in a later batch): no longer waiting.
     const again = rows.length === 0 ? [] : await db.ribaItem.findMany({ where: { invoiceId: { in: [...new Set(rows.map((row) => row.invoiceId))] }, OR: [{ batch: { status: 'DRAFT' } }, { batch: { status: 'ISSUED' }, status: { in: ['ISSUED', 'PAID'] } }] }, select: { invoiceId: true, instalment: true } })
     const presented = new Set(again.map((item) => `${item.invoiceId}|${item.instalment}`))
-    const open = await openNowOf(db, rows.map((row) => row.invoiceId), today())
+    const days = await todays(db)
+    const open = await openNowOf(db, rows.map((row) => row.invoiceId), days)
     const waiting = rows.filter((row) => !presented.has(`${row.invoiceId}|${row.instalment}`) && (open.get(row.invoiceId) ?? 0) > 0)
     const companies = new Map((await db.company.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.companyId))] } }, select: { id: true, code: true, legalName: true, currency: true } })).map((row) => [row.id, row]))
     const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row]))
     const invoices = new Map((await db.invoice.findMany({ where: { id: { in: [...new Set(waiting.map((row) => row.invoiceId))] } }, select: { id: true, number: true, currency: true } })).map((row) => [row.id, row]))
-    const onDay = today()
     const items = waiting.map((row) => ({
       itemId: row.id,
       batchId: row.batchId,
@@ -113,7 +113,7 @@ export async function listUnpaid(caller: CommandCaller, query: { readonly compan
       unpaidFee: asMoney('price', row.unpaidFee ?? 0),
       invoiceOpen: asMoney('price', open.get(row.invoiceId) ?? 0),
       currency: invoices.get(row.invoiceId)?.currency ?? 'EUR',
-      daysSince: daysBetween(day(row.settledOn!), onDay),
+      daysSince: daysBetween(day(row.settledOn!), days.of(row.companyId)),
     }))
     const tiles = new Map<string, { currency: string; count: number; open: number; fees: number }>()
     for (const item of items) {

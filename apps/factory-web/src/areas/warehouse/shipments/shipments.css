@@ -96,11 +96,27 @@ p.fw-sh-hint[role='status'] {
   max-width: 100%;
 }
 
+/* Nothing hovers on a phone: there a second line is read whole, over two lines. */
+@media (max-width: 760px) {
+  .fw-sh-cell-sub:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .fw-sh-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
+}
+
+/* An address of a mail or a long name too. */
+@media (max-width: 760px) {
+  .fw-sh-ellipsis:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .fw-sh-link {
@@ -142,6 +158,21 @@ p.fw-sh-hint[role='status'] {
 .fw-sh-cutoff-time {
   font-size: var(--nds-font-size-md);
   color: var(--nds-text-strong);
+}
+
+.fw-sh-cutoff-left {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "The cut-off at 17:00 has passed: it leaves the next working day" goes onto a second line inside its card,
+   and in a row's card on a phone. */
+.fw-sh-cutoff-time .nds-countdown,
+.nds-cardlist-card .fw-sh-cutoff-left .nds-countdown {
+  white-space: normal;
 }
 
 .fw-sh-cutoff-counts {
@@ -613,11 +644,7 @@ p.fw-sh-hint[role='status'] {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-sh-pack-screen) > .fw-office-subheader,
   .fw-sh-pack-screen {
     display: none !important;
   }
@@ -640,4 +667,13 @@ p.fw-sh-hint[role='status'] {
   .fw-sh-pack-document:not(:last-child) {
     break-after: page;
   }
+}
+
+/* In a table of a card a button ("Plan a shipment") keeps to its column: its words go onto a second line, never over the card's edge. */
+.fw-sh .nds-summary-table td .nds-btn:not(.icon) {
+  height: auto;
+  min-height: 28px;
+  max-width: 100%;
+  padding-block: var(--nds-space-4);
+  white-space: normal;
 }

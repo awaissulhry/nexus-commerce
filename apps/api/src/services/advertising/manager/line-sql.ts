@@ -450,7 +450,7 @@ export class LineSql {
       this.cte('sm', `
         SELECT p.query, p."campaignId" AS ext, p."adGroupId" AS gext, COALESCE(p."matchType", '') AS mt, (SELECT pl.place FROM pl_amazon pl WHERE pl.raw = MIN(p.marketplace)) AS place, MIN(p."currencyCode") AS c1, MAX(p."currencyCode") AS c2,
                ${this.pick((m) => (BASE as readonly string[]).includes(m) ? AMAZON[m] : 'NULL::float8')}
-          FROM "AmazonAdsSearchTerm" p WHERE ${this.searchDays('AMAZON')}${this.words(['p.query']).map((x) => ` AND ${x}`).join('')} GROUP BY 1, 2, 3, 4`)
+          FROM "AmazonAdsSearchTerm" p WHERE ${this.searchDays('AMAZON')}${this.searchesOf()}${this.words(['p.query']).map((x) => ` AND ${x}`).join('')} GROUP BY 1, 2, 3, 4`)
       // The ad group is looked up for the lines of the page (lines.service.ts); here only when a filter asks for it.
       const groups = inGroups('g.id'), tied = needsState || groups.length > 0
       let state = `NULL::text`
@@ -478,6 +478,12 @@ export class LineSql {
     both(parts)
   }
 
+  /** Inside one campaign or portfolio only its own searches are added up: the report has an index by campaign, and no other row is touched. */
+  private searchesOf(): string {
+    const { campaign, portfolio } = this.q.filters, named = portfolio?.filter((x) => x !== 'none') ?? []
+    const of = campaign?.length ? `c.id = ANY(${this.p.add(campaign)}::text[])` : named.length && named.length === portfolio!.length ? `c."portfolioId" = ANY(${this.p.add(named)}::text[])` : null
+    return of ? ` AND p."campaignId" = ANY(ARRAY(SELECT c."externalCampaignId" FROM "Campaign" c WHERE ${of} AND c."externalCampaignId" IS NOT NULL))` : ''
+  }
   private searchDays(channel: string): string {
     const { places, onlyDays, allAmazon, from, to } = this.q
     const own = places.filter((x) => x.channel === channel)

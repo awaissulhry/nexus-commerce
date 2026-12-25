@@ -1,10 +1,10 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { DEFAULT_SERIES_CODE, isFiscalKind, NO_RESET_SCOPE } from '@nexus/factory-domain/numbering/kinds'
 import { missingStartKinds, usualPattern, usualReset } from '@nexus/factory-domain/numbering/start'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import type { SeriesView } from './contract'
 import { insertSeries, mayManage } from './series'
+import { companyDay } from '../../core/zones'
 
 /**
  * The missing number series of a company in one command (POST /numbering/series/missing; also inside "Fill in the usual things",
@@ -25,7 +25,7 @@ export async function missingSeriesInCommand(tools: CommandTools, companyId: str
   // One press at a time for a company: two at once would both see the same kinds missing.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.number-start', ${companyId}::text), 0))`
   const missing = missingStartKinds(await tx.numberSeries.findMany({ where: { companyId }, select: { kind: true } }))
-  const year = businessDate(now, BUSINESS_TIME_ZONE).slice(0, 4)
+  const year = (await companyDay(tx, companyId, now)).slice(0, 4)
   const made: SeriesView[] = []
   for (const kind of missing) {
     const start = starts.find((entry) => entry.kind === kind)?.startValue

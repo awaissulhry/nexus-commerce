@@ -85,7 +85,8 @@
       "type": "Artwork is a PDF or a picture (JPEG, PNG, WebP).",
       "size": "A file is at most 25 MB.",
       "failed": "The file could not be sent: try again.",
-      "share": "The portal sharing did not change: try again."
+      "share": "The portal sharing did not change: try again.",
+      "password": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
     },
     "done": "{name} is on the line.",
     "portal": {

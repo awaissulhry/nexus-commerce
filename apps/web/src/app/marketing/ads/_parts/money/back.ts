@@ -3,21 +3,22 @@
  * is sent again. How long a change waits is said in one place for all ads pages; an answer that names the time itself
  * (`stopUntil`) is believed first.
  */
-import { WAIT_MINUTES } from '../../campaigns/_manager/changes'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
 import type { Line } from './parts'
 import { stopRefused, type StopSaid } from './press'
 import type { Results } from './Review'
 
-/** "20 seconds", "5 minutes": how long there is to stop these. Pure. */
-export function waitSaid(lines: ReadonlyArray<Pick<Line, 'stopUntil'>> = [], now = Date.now()): string {
-  const until = lines.flatMap((l) => (l.stopUntil ? [Date.parse(l.stopUntil)] : [])).filter(Number.isFinite), s = until.length ? Math.max(0, Math.round((Math.min(...until) - now) / 1000)) : WAIT_MINUTES * 60
-  return s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`
-}
-/** Before the click: how a budget typed here goes (the server's short wait of a person's change), and how one that Nexus gives back goes. */
+/** How long a change of a person waits (the server's `stop-window.ts`). */
 export const PERSON_SECONDS = 20
-export const WAITS_SHORT = `It waits ${PERSON_SECONDS} seconds before it goes to Amazon`, WAITS = `It waits ${waitSaid()} before it goes to Amazon`
+/** "20 seconds": how long there is to stop these; the server's own time counts first. Pure. */
+export function waitSaid(lines: ReadonlyArray<Pick<Line, 'stopUntil'>> = [], now = Date.now()): string {
+  const until = lines.flatMap((l) => (l.stopUntil ? [Date.parse(l.stopUntil)] : [])).filter(Number.isFinite), s = until.length ? Math.max(0, Math.round((Math.min(...until) - now) / 1000)) : PERSON_SECONDS
+  // The two clocks may differ: longer than the wait is never true.
+  return `${Math.min(s, PERSON_SECONDS)} seconds`
+}
+/** Before the click. */
+export const WAITS_SHORT = `It waits ${PERSON_SECONDS} seconds before it goes to Amazon`
 
 type Way = Pick<Line, 'queueId' | 'actionLogId' | 'pressId'>
 /** These presses could not be stopped any more: pressed once more, their old values are sent. */
@@ -33,7 +34,8 @@ export async function wayBack(ways: Readonly<Record<string, Way | undefined>>, e
       const r = await stops.get(id)!
       if (r.ok) return { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }
       if (r.body?.error === 'one_has_left' || r.body?.error === 'nothing_to_stop') late.add(id)
-      return { ok: false, words: stopRefused(r.body, w.queueId, r.error) }
+      // Not too late, only no yes (not saved, not found yet): "Stop" can be pressed again.
+      return { ok: false, words: stopRefused(r.body, w.queueId, r.error), ...(late.has(id) ? {} : { verb: 'again' }) }
     }
     if (!w.pressId && w.queueId && (await send<{ ok?: boolean }>('DELETE', `mutations/${encodeURIComponent(w.queueId)}`)).ok) return { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }
     if (!w.actionLogId) return { ok: false, words: 'It has gone already. Take it back in the change log' }

@@ -116,7 +116,7 @@ describe('N33 F3 — the supplier’s purchase orders', () => {
     // A past day that is not late (nothing of it waits any more): Late is the row's own.
     row('past', { nextExpected: '2026-12-01', sentAt: new Date('2026-11-30T09:00:00.000Z') }),
   ]
-  const keeps = (term: string) => rows.filter(portalOrderKeeps(portalOrdersAsks(partner, term), today)).map((entry) => entry.id)
+  const keeps = (term: string) => rows.filter(portalOrderKeeps(portalOrdersAsks(partner, term), today, 'Europe/Rome')).map((entry) => entry.id)
 
   it('a state is the statuses the supplier reads as it, every one of them', () => {
     expect(statusesOfStates(['TO_CONFIRM'])).toEqual(['SENT'])
@@ -138,7 +138,7 @@ describe('N33 F3 — the supplier’s purchase orders', () => {
 
   it('every where is a question the database knows, and the articles narrow the read before its cut', async () => {
     const { client, own } = portalRequest()
-    for (const term of everyAsk(PORTAL_PURCHASE_ORDERS_FILTERS)) await expect(client.purchaseOrder.findMany({ where: portalOrdersWhere(portalOrdersAsks(partner, term), today), select: { id: true } }), term).resolves.toEqual([])
+    for (const term of everyAsk(PORTAL_PURCHASE_ORDERS_FILTERS)) await expect(client.purchaseOrder.findMany({ where: portalOrdersWhere(portalOrdersAsks(partner, term), today, 'Europe/Rome'), select: { id: true } }), term).resolves.toEqual([])
     const asked = own.length
     const { request, own: listed } = portalRequest()
     await listPortalOrders(request, { f: `material:${M1};sent:this-month` }, now)

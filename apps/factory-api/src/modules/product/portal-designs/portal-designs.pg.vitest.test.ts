@@ -186,6 +186,14 @@ describe('D1 = A: a plain customer (no BRAND role) makes its own design too', ()
     expect(list.styles.find((entry: Json) => entry.id === mine.styleId)).toMatchObject({ ownLabel: true, worksOnIt: true })
   })
 
+  it('a design whose name says it can protect is made, and nobody said "not protective" about it: the factory answers', async () => {
+    for (const [name, kind, expected] of [['Protettore spalla (made up)', 'molded', { ppe: 'CATEGORY_II', said: false }], ['Portachiavi (made up)', 'molded', { ppe: 'NOT_PPE', said: true }]] as const) {
+      const answer = await send(other, 'POST', '/portal/catalogue/designs', { name, kind })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+      expect(await admin<Json>('SELECT "ppeCategory"::text AS ppe, "protectionSaid" AS said FROM "Style" WHERE id = $1', [(answer.body as Json).styleId])).toEqual([expected])
+    }
+  })
+
   it("WALL: another customer (P1's buyer) never sees it — not in its list; its page, sizes and change asks answer 404", async () => {
     expect((await ok(buyer, 'GET', '/portal/catalogue')).styles.map((entry: Json) => entry.id)).not.toContain(mine.styleId)
     for (const url of [`/portal/catalogue/${mine.styleId}`, `/portal/catalogue/${mine.styleId}/sizes`, `/portal/catalogue/${mine.styleId}/change-asks`]) {

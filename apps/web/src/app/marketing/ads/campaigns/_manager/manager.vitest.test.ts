@@ -127,3 +127,10 @@ describe('what the old list kept', () => {
   it('nonsense is no view', () => { for (const x of [null, 3, {}, { name: '' }]) expect(presetView(x)).toBeNull() })
   it('says what a view shows', () => expect(viewWords('level=campaigns&status=on&acos=40..&set=delivery')).toBe('Campaigns · 2 filters · delivery'))
 })
+
+it('the columns of keywords about what was sold are asked only when one of them is on', () => {
+  const view = viewFromAddress(new URLSearchParams('level=keywords'))
+  expect(linesQuery(view, {}).get('sets')).toBeNull()
+  expect(linesQuery({ ...view, cols: ['match', 'units'] }, {}).get('sets')).toBe('orders')
+  expect(linesQuery({ ...view, level: 'groups', cols: ['units'] }, {}).get('sets')).toBeNull()
+})

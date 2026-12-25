@@ -50,6 +50,7 @@ export function NewLabelDialog({ model, can, actions }: { model: NewLabelModel; 
       >
         <p className="fw-q-hint">{t('new.intro')}</p>
         <SegmentedControl
+          wrap
           ariaLabel={t('new.kind')}
           size="sm"
           value={draft.kind}

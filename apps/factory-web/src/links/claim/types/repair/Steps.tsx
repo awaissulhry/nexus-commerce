@@ -31,7 +31,7 @@ interface StepProps {
 function GroupError({ id, text }: { id: string; text: string | undefined }) {
   if (!text) return null
   return (
-    <p id={`${id}-error`} className="fw-cl-error" role="alert">
+    <p id={`${id}-error`} className="fw-claimlink-error" role="alert">
       {text}
     </p>
   )
@@ -49,9 +49,9 @@ export function RepairItemStep({ page, model, actions }: StepProps) {
   const serialId = fieldId('repair.serial')
   return (
     <>
-      <fieldset className="fw-cl-fieldset" id={id} aria-describedby={problem ? `${id}-error` : undefined}>
-        <legend className="fw-cl-vh">{r('link.item.legend')}</legend>
-        <div className="fw-cl-items">
+      <fieldset className="fw-claimlink-fieldset" id={id} aria-describedby={problem ? `${id}-error` : undefined}>
+        <legend className="fw-claimlink-vh">{r('link.item.legend')}</legend>
+        <div className="fw-claimlink-items">
           {repairItems(page).map((item) => (
             <RadioCard
               key={item.key}
@@ -77,7 +77,7 @@ export function RepairItemStep({ page, model, actions }: StepProps) {
         <GroupError id={id} text={problem} />
       </fieldset>
       <Field label={t('item.serial')} hint={repair.itemKey === OTHER_GARMENT ? r('link.item.serialNeeded') : t('item.serialHint')} error={error('repair.serial')} htmlFor={serialId} required={repair.itemKey === OTHER_GARMENT}>
-        <div className="fw-cl-serial">
+        <div className="fw-claimlink-serial">
           <Input id={serialId} value={repair.serial} autoComplete="off" spellCheck={false} maxLength={REPAIR_LIMITS.serial + 20} onChange={(event) => actions?.onRepair?.({ serial: event.target.value })} />
           <Button onClick={() => actions?.onScan?.('repair.serial')}>
             <ScanLine size={16} aria-hidden /> {t('item.scan')}
@@ -95,9 +95,9 @@ export function RepairDetailsStep({ page, model, actions }: StepProps) {
   const repair = model.form.repair
   return (
     <>
-      <fieldset className="fw-cl-fieldset">
-        <legend className="fw-cl-legend">{r('common.kind.question')}</legend>
-        <div className="fw-cl-rows">
+      <fieldset className="fw-claimlink-fieldset">
+        <legend className="fw-claimlink-legend">{r('common.kind.question')}</legend>
+        <div className="fw-claimlink-rows">
           {REPAIR_KINDS.map((kind) => (
             <RadioCard
               key={kind}
@@ -119,7 +119,7 @@ export function RepairDetailsStep({ page, model, actions }: StepProps) {
       <Field label={r('common.workWanted')} required={repair.kind === 'ALTERATION'} hint={r('common.workWantedHint')} error={error('repair.workWanted')} htmlFor={fieldId('repair.workWanted')}>
         <Textarea id={fieldId('repair.workWanted')} rows={3} limit={REPAIR_LIMITS.workWanted} value={repair.workWanted} onChange={(event) => actions?.onRepair?.({ workWanted: event.target.value })} />
       </Field>
-      <p className="fw-cl-hint">{r('common.noPayment')}</p>
+      <p className="fw-claimlink-hint">{r('common.noPayment')}</p>
     </>
   )
 }
@@ -127,9 +127,9 @@ export function RepairDetailsStep({ page, model, actions }: StepProps) {
 function Summary({ title, step, actions, children }: { title: string; step: Step; actions?: ClaimActions; children: ReactNode }) {
   const t = useT('link-claim')
   return (
-    <section className="fw-cl-summary" aria-label={title}>
-      <div className="fw-cl-summary-head">
-        <h3 className="fw-cl-h3">{title}</h3>
+    <section className="fw-claimlink-summary" aria-label={title}>
+      <div className="fw-claimlink-summary-head">
+        <h3 className="fw-claimlink-h3">{title}</h3>
         <Button size="sm" variant="quiet" aria-label={t('review.changeOf', { what: title })} onClick={() => actions?.onStep?.(step)}>
           {t('review.change')}
         </Button>
@@ -162,8 +162,8 @@ export function RepairReview({ page, actions, model }: StepProps) {
           labelCase="sentence"
           items={[
             { label: r('common.kind.question'), value: r(`common.kind.${repair.kind}`) },
-            { label: r('common.problem'), value: <span className="fw-cl-pre">{repair.problem.trim() || none}</span> },
-            { label: r('common.workWanted'), value: <span className="fw-cl-pre">{repair.workWanted.trim() || none}</span> },
+            { label: r('common.problem'), value: <span className="fw-claimlink-pre">{repair.problem.trim() || none}</span> },
+            { label: r('common.workWanted'), value: <span className="fw-claimlink-pre">{repair.workWanted.trim() || none}</span> },
           ]}
         />
       </Summary>
@@ -179,22 +179,22 @@ export function RepairsCard({ offer, timeZone, compact = false }: { offer: Repai
   const locale = useLocale()
   if (!offer || offer.repairs.length === 0) return null
   return (
-    <Card padded className="fw-cl-card">
-      <h2 className="fw-cl-h2 fw-cl-small">{r('link.repairs.title', { count: offer.repairs.length })}</h2>
-      {compact && <p className="fw-cl-hint">{r('link.repairs.hint')}</p>}
-      <ul className="fw-cl-cases">
+    <Card padded className="fw-claimlink-card">
+      <h2 className="fw-claimlink-h2 fw-claimlink-small">{r('link.repairs.title', { count: offer.repairs.length })}</h2>
+      {compact && <p className="fw-claimlink-hint">{r('link.repairs.hint')}</p>}
+      <ul className="fw-claimlink-cases">
         {offer.repairs.map((entry) => (
-          <li key={entry.id} className="fw-cl-case">
-            <div className="fw-cl-case-head">
-              <strong className="fw-cl-number">{entry.number}</strong>
+          <li key={entry.id} className="fw-claimlink-case">
+            <div className="fw-claimlink-case-head">
+              <strong className="fw-claimlink-number">{entry.number}</strong>
               <span>{r(`common.kind.${entry.kind}`)}</span>
               <Pill tone={tone(entry)}>{r(repairStageKey(entry.stage))}</Pill>
             </div>
-            <p className="fw-cl-sub">
+            <p className="fw-claimlink-sub">
               {entry.next.forYou ? <strong>{r('common.yourMove')} </strong> : null}
               {r(repairNextKey(entry.next.code))}
             </p>
-            <p className="fw-cl-sub">{[r('common.opened', { day: formatDate(entry.opened, { locale, timeZone }) }), entry.garment.style?.name ?? null, entry.garment.serial ? r('common.serial', { serial: entry.garment.serial }) : null].filter(Boolean).join(' · ')}</p>
+            <p className="fw-claimlink-sub">{[r('common.opened', { day: formatDate(entry.opened, { locale, timeZone }) }), entry.garment.style?.name ?? null, entry.garment.serial ? r('common.serial', { serial: entry.garment.serial }) : null].filter(Boolean).join(' · ')}</p>
           </li>
         ))}
       </ul>

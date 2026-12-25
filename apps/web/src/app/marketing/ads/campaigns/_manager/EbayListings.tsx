@@ -14,7 +14,7 @@ import { Button } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { thumb, type Col } from './columns'
-import { attrs, button, domCell, h, icon, link, muted, reactCell, tag, twoLines, type Draw } from './dom'
+import { attrs, button, domCell, h, icon, link, muted, nameWords, reactCell, tag, twoLines, type Draw } from './dom'
 import { LISTING_FILTERS, askListings, generalRate, listingGroups, ratesOf, type EbayListing, type ListingGroup, type WireListings } from './ebayListings'
 import { DASH, count, money, percent } from './format'
 import { ManagerList } from './ManagerList'
@@ -119,7 +119,7 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
     const sumOf = (r: Row, f: (l: EbayListing) => number) => (r.kind === 'listing' ? f(r.listing) : r.kind === 'listing-group' ? r.group.listings.reduce((a, l) => a + f(l), 0) : null), cur = (r: Row) => (r.kind === 'listing' ? r.listing.currency : r.kind === 'listing-group' ? r.group.listings[0]!.currency : r.kind === 'total' ? r.currency : 'EUR')
     const col = (id: string, head: string, width: number, value: (r: Row) => string | number | null, draw: D, o: { right?: boolean; sort?: string; hide?: boolean; flex?: boolean; hint?: string; pin?: 'right' } = {}): Col => ({
       colId: id, headerName: head, headerTooltip: o.hint, hide: o.hide, ...(o.flex ? { flex: 1, minWidth: width } : { width }), ...(o.pin ? { pinned: o.pin } : {}), valueGetter: (p) => (!p.data ? null : phone && id === 'name' ? p.data.name : value(p.data)), cellRenderer: phone ? reactCell(draw) : domCell(draw), ...(o.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
-      suppressHeaderMenuButton: true, sortable: !!o.sort, comparator: () => 0, sortingOrder: ['desc', 'asc'], sort: o.sort && o.sort === sort.sort ? sort.dir : null, context: { sort: o.sort },
+      suppressHeaderMenuButton: true, sortable: !!o.sort, comparator: () => 0, sortingOrder: ['desc', 'asc'], sort: o.sort && o.sort === sort.sort ? sort.dir : null, context: { sort: o.sort, value, draw, right: o.right },
     })
     const n = (id: string, head: string, width: number, f: (l: EbayListing) => number, show: (v: number, c: string | null) => string, key: 'spendCents' | 'salesCents' | 'orders' | 'clicks' | 'views', o: { hide?: boolean } = {}) => col(id, head, width, (r) => (r.kind === 'total' ? r.numbers[key] : sumOf(r, f)), (r) => { const v = r.kind === 'total' ? r.numbers[key] : sumOf(r, f); return v == null ? null : h(r.kind === 'listing' ? 'span' : 'b', 'am-num', show(v, cur(r))) }, { right: true, sort: id, ...o })
     const name: D = (r) => {
@@ -128,8 +128,8 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
       if (r.kind === 'listing-more') return attrs(h('span', 'am-tree', button('am-link am-small', 'wide', undefined, r.name)), { 'data-depth': '1' })
       if (r.kind !== 'listing') return null
       const l = r.listing, many = r.group.listings.length > 1
-      if (phone) return h('span', 'am-prod', thumb(l.imageUrl), h('span', '', h('b', '', l.label === 'Listing' || !many ? r.group.name : l.label), h('em', '', `${adsMarketName(l.market)} · ${l.itemId}`)))
-      const words = h('span', 'am-two', h('span', 'am-lv', h('b', '', many ? l.label : r.group.name), many && r.group.best?.key === l.key ? tag('positive', 'Sells best') : many && l.main ? tag('neutral', 'Main') : null), attrs(h('em', '', `${many ? '' : `${adsMarketName(l.market)} · `}${l.itemId}${many && l.label === l.title ? '' : ` · ${l.title}`}`), { title: l.title }))
+      if (phone) return h('span', 'am-prod', thumb(l.imageUrl), h('span', '', nameWords(l.label === 'Listing' || !many ? r.group.name : l.label), h('em', '', `${adsMarketName(l.market)} · ${l.itemId}`)))
+      const words = h('span', 'am-two', h('span', 'am-lv', nameWords(many ? l.label : r.group.name), many && r.group.best?.key === l.key ? tag('positive', 'Sells best') : many && l.main ? tag('neutral', 'Main') : null), attrs(h('em', '', `${many ? '' : `${adsMarketName(l.market)} · `}${l.itemId}${many && l.label === l.title ? '' : ` · ${l.title}`}`), { title: l.title }))
       return attrs(h('span', 'am-tree', many ? null : thumb(l.imageUrl), words), { 'data-depth': many ? '1' : '0' })
     }
     return [
@@ -154,7 +154,7 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
       col('stock', 'Stock', 78, (r) => (r.kind === 'listing' ? r.listing.stock : null), (r) => (r.kind !== 'listing' ? null : r.listing.stock == null ? muted(DASH) : r.listing.stock === 0 ? tag('warning', 'None') : h('span', 'am-num', count(r.listing.stock))), { right: true, hide: true }),
       n('views', 'Views', 82, (l) => l.views, (v) => count(v), 'views'), n('clicks', 'Clicks', 72, (l) => l.clicks, (v) => count(v), 'clicks'), n('orders', 'Orders', 74, (l) => l.orders, (v) => count(v), 'orders'), n('spend', 'Ad fees', 100, (l) => l.feesCents, (v, c) => money(v, c), 'spendCents'), n('sales', 'Sales', 88, (l) => l.salesCents, (v, c) => money(v, c, true), 'salesCents'),
       col('acos', 'ACoS', 78, (r) => (r.kind === 'listing' ? r.listing.acos : r.kind === 'total' ? r.numbers.acos : null), (r) => { const v = r.kind === 'listing' ? (r.listing.salesCents ? (r.listing.feesCents / r.listing.salesCents) * 100 : null) : r.kind === 'total' ? r.numbers.acos : undefined; return v === undefined ? null : v == null ? muted('No sale') : h('span', 'am-num', percent(v)) }, { right: true, hide: true }),
-      col('actions', '', 56, (r) => (r.kind === 'total' ? null : r.key), (r) => { if (r.kind === 'total' || r.kind === 'listing-more') return null; const el = stamp('more'); return attrs(el, { 'data-act': 'menu', 'aria-label': `More for ${r.name}`, 'aria-haspopup': 'menu' }) }, { pin: 'right' }),
+      col('actions', '', 60, (r) => (r.kind === 'total' ? null : r.key), (r) => { if (r.kind === 'total' || r.kind === 'listing-more') return null; const el = stamp('more'); return attrs(el, { 'data-act': 'menu', 'aria-label': `More for ${r.name}`, 'aria-haspopup': 'menu' }) }, { pin: 'right' }),
     ]
   }, [phone, sort.sort, sort.dir, unmatched])
 }

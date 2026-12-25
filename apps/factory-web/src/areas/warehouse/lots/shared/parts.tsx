@@ -93,51 +93,51 @@ export function MovesTable({ moves, prefix, label, keyHref, onMore }: { moves: M
     const unit = (row: LedgerRow) => t(`stock:uom.${row.item.baseUom}`)
     const WhenCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className={data.reversedById ? 'fw-st-cell fw-st-struck' : 'fw-st-cell'}>
-          <span className="fw-st-num">{formatDateTime(data.occurredAt, place)}</span>
-          {data.reversalOfId && <span className="fw-st-sub">{t('mv.reverses')}</span>}
-          {data.reversedById && <span className="fw-st-sub">{t('mv.reversed')}</span>}
+        <span className={data.reversedById ? 'fw-stock-cell fw-stock-struck' : 'fw-stock-cell'}>
+          <span className="fw-stock-num">{formatDateTime(data.occurredAt, place)}</span>
+          {data.reversalOfId && <span className="fw-stock-sub">{t('mv.reverses')}</span>}
+          {data.reversedById && <span className="fw-stock-sub">{t('mv.reversed')}</span>}
         </span>
       ) : null
     const ReasonCell = ({ data }: ICellRendererParams<LedgerRow>) => (data ? <ReasonTag reason={data.reason} /> : null)
     const WayCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{t('mv.from', { from: sideWords(data.from, t) })}</span>
-          <span className="fw-st-sub">{t('mv.to', { to: sideWords(data.to, t) })}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{t('mv.from', { from: sideWords(data.from, t) })}</span>
+          <span className="fw-stock-sub">{t('mv.to', { to: sideWords(data.to, t) })}</span>
         </span>
       ) : null
     const QuantityCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num strong">{`${signed(data.delta, locale)} ${unit(data)}`}</span>
-          <span className="fw-st-sub">{data.uom !== data.item.baseUom ? `${quantity(data.quantity, locale)} ${t(`stock:uom.${data.uom}`)}` : data.delta === '0.0000' ? t('mv.inside') : ''}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num strong">{`${signed(data.delta, locale)} ${unit(data)}`}</span>
+          <span className="fw-stock-sub">{data.uom !== data.item.baseUom ? `${quantity(data.quantity, locale)} ${t(`stock:uom.${data.uom}`)}` : data.delta === '0.0000' ? t('mv.inside') : ''}</span>
         </span>
       ) : null
     const BalanceCell = ({ data }: ICellRendererParams<LedgerRow>) => {
       if (!data) return null
       const balance = balances.get(data.id)
-      return <span className="fw-st-num">{balance === undefined ? '—' : `${quantity(balance, locale)} ${unit(data)}`}</span>
+      return <span className="fw-stock-num">{balance === undefined ? '—' : `${quantity(balance, locale)} ${unit(data)}`}</span>
     }
     const DocumentCell = ({ data }: ICellRendererParams<LedgerRow>) => {
       if (!data) return null
       if (data.document?.type === 'GoodsReceipt')
         return (
-          <Link className="fw-st-link" href={`${prefix}/warehouse/receipts/${encodeURIComponent(data.document.id)}`}>
+          <Link className="fw-stock-link" href={`${prefix}/warehouse/receipts/${encodeURIComponent(data.document.id)}`}>
             {data.document.number}
           </Link>
         )
       if (data.document?.type === 'WorkOrder')
         return (
-          <Link className="fw-st-link" href={`${prefix}/production/work-orders/${encodeURIComponent(data.document.id)}`}>
+          <Link className="fw-stock-link" href={`${prefix}/production/work-orders/${encodeURIComponent(data.document.id)}`}>
             {data.document.number}
           </Link>
         )
-      return <span className="fw-st-ellipsis">{data.reference ?? '—'}</span>
+      return <span className="fw-stock-ellipsis">{data.reference ?? '—'}</span>
     }
     const ByCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-ellipsis">
+        <span className="fw-stock-ellipsis">
           {data.postedBy.audience === 'FLOOR'
             ? data.postedBy.device
               ? t('stock:postedBy.FLOOR', { device: data.postedBy.device.name })
@@ -218,7 +218,7 @@ export function AreaBar({ area, cuts }: { area: { measured: string; cut: string;
         ))}
       </ul>
       {parts.remnant > 0 && <p className="fw-wl-hint">{t('hd.area.remnant', { area: words(parts.remnant) })}</p>}
-      {!parts.addsUp && <p className="fw-wl-hint fw-st-warning">{t('hd.area.gap')}</p>}
+      {!parts.addsUp && <p className="fw-wl-hint fw-stock-warning">{t('hd.area.gap')}</p>}
     </div>
   )
 }

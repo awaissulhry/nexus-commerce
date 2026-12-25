@@ -10,5 +10,5 @@ const CODE = /([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)/g
 export function noBreak(text: string): ReactNode {
   const parts = text.split(CODE)
   if (parts.length === 1) return text
-  return parts.map((part, index) => (index % 2 === 1 ? <span key={index} className="fw-nb">{part}</span> : part))
+  return parts.map((part, index) => (index % 2 === 1 ? <span key={index} className="fw-nobreak">{part}</span> : part))
 }

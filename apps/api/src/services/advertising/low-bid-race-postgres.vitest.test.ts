@@ -6,11 +6,10 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
-import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, later, nexus, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, gateMock, inside, later, nexus, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
-vi.mock('../outbound-destination.js', (original) => destinationMock(original as never))
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))

@@ -456,10 +456,11 @@
     "standIn": "segnaposto",
     "standInsTitle": "Il marchio CE, il pittogramma e i simboli di manutenzione sono segnaposto",
     "standInsBody": "Qui sono parole in un riquadro tratteggiato: prima di stampare sui capi servono le grafiche vere (le proporzioni ufficiali del marchio CE, il pittogramma EN 17092, i simboli ISO 3758 su licenza).",
-    "textSize": "In scala, con il testo disegnato a 2,2 mm (il minimo dell’anteprima) dove la stampante lo stampa a 1,8 o 1,4 mm: ciò che qui è tagliato può comunque starci. La riga sullo spazio è quella della stampante.",
+    "textSize": "In scala, con i testi e le posizioni della stampa.",
     "test": "PROVA – non per i capi",
     "barcode": "Codice a barre {value}",
-    "barcodeInvalid": "Codice non stampabile: {value}"
+    "end": "Quello che sta sotto la linea tratteggiata non ci sta sulla carta. Così il programma non stampa etichette per i capi.",
+    "side": "Qualcosa esce dal lato della carta: la stampante lo taglia alla linea tratteggiata. Allarga l’etichetta, o metti meno simboli di manutenzione."
   },
   "checks": {
     "title": "Controlli delle regole",

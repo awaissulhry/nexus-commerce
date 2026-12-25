@@ -190,6 +190,17 @@
   gap: var(--nds-space-10);
 }
 
+/* A profile's code and name are words, not a number: two columns, on a phone the whole row. */
+.fw-qp-profile-fields > :has(input[maxlength]) {
+  grid-column: span 2;
+}
+
+@media (max-width: 760px) {
+  .fw-qp-profile-fields > :has(input[maxlength]) {
+    grid-column: 1 / -1;
+  }
+}
+
 .fw-qp-profile-foot {
   display: flex;
   flex-wrap: wrap;
@@ -457,7 +468,7 @@
 }
 
 .fw-qp-sheet + .fw-qp-sheet,
-.nds-printview-section + .nds-printview-section {
+.nds-printview:has(.fw-qp-sheet) .nds-printview-section + .nds-printview-section {
   break-before: page;
 }
 
@@ -494,4 +505,27 @@
 
 .fw-qp-sheet-sign p {
   margin: 0;
+}
+
+/* On a phone the rule's words take the whole width; its switch and its buttons come below them. */
+@media (max-width: 760px) {
+  .fw-qp-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-qp-rule-side {
+    justify-content: flex-start;
+    padding-inline-start: calc(1.5em + var(--nds-space-10));
+  }
+}
+
+/* A long customer in "applies to": the chip is never wider than its card, its name goes on a second line. */
+.fw-qp-chips {
+  max-width: 100%;
+}
+
+.fw-qp-chips .nds-token > .t {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
 }

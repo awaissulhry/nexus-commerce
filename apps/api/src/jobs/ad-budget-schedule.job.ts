@@ -53,7 +53,7 @@ import { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { updateCampaignWithSync } from '../services/advertising/ads-mutation.service.js'
+import { givesWayFor, updateCampaignWithSync } from '../services/advertising/ads-mutation.service.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, type EngineGuardReport } from '../services/advertising/ads-engine-guard.js'
 import { leverHeldNote, readLeverHolds, type LeverHeld } from '../services/advertising/brain/engine-skips.js'
 import { budgetDayKey, budgetDayStart } from '@nexus/shared/ads-budget-day'
@@ -474,7 +474,15 @@ export async function runBudgetScheduleOnce(now: Date = new Date()): Promise<BST
       : []
     const giveBackById = new Map(giveBackRows.map((q) => [q.id, { status: String(q.syncStatus), error: q.errorMessage ?? null }]))
 
+    // A budget a person has just changed and may still stop says nothing: read as theirs, the schedule stood down for good,
+    // and when they stopped it the window's budget stayed. Looked at again on the next run, as if this one had not been.
+    const theirs = await givesWayFor({ actor: `automation:budget-schedule-${s.id}` }, 'CAMPAIGN', camps.map((c) => c.id), 'dailyBudget')
+
     for (const c of camps) {
+      if (theirs.has(c.id)) {
+        if (last[c.id]) nextLast[c.id] = last[c.id]!
+        continue
+      }
       // 3b — `budgetBaselineCents` is no longer read here: it is the rules' anchor (group 4), not the
       // budget a schedule found before its window (review 6.3).
       const campaign = await prisma.campaign.findUnique({ where: { id: c.id }, select: { dailyBudget: true, status: true } })

@@ -407,7 +407,7 @@ describe('two customers with one name', () => {
   it('each is said with its number behind the name, where it is packed and in the lists; and only while they share it', async () => {
     const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
     const [mine] = (await w.admin<Json>(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [w.alpha])) as [Json]
-    const [beta] = (await w.admin<Json>(`SELECT id, "tradeName" FROM "Party" WHERE code = 'BRAND-BETA'`)) as [Json]
+    const [beta] = (await w.admin<Json>(`SELECT id, "tradeName", status::text FROM "Party" WHERE code = 'BRAND-BETA'`)) as [Json]
     const short = mine.tradeName ?? mine.legalName
     const said = async () => {
       const window = (await get('warehouse', path(shipment.id, 'finish'))).body.customer.name
@@ -420,8 +420,11 @@ describe('two customers with one name', () => {
     await w.force(`UPDATE "Party" SET "tradeName" = $2 WHERE id = $1`, [beta.id, short.toUpperCase()])
     try {
       expect(new Set(await said())).toEqual(new Set([`${short} (${mine.code})`]))
+      // One in the archive gets no goods any more: nobody mixes it up.
+      await w.force(`UPDATE "Party" SET status = 'ARCHIVED' WHERE id = $1`, [beta.id])
+      expect(new Set(await said())).toEqual(new Set([short]))
     } finally {
-      await w.force(`UPDATE "Party" SET "tradeName" = $2 WHERE id = $1`, [beta.id, beta.tradeName])
+      await w.force(`UPDATE "Party" SET "tradeName" = $2, status = $3::"PartyStatus" WHERE id = $1`, [beta.id, beta.tradeName, beta.status])
     }
   })
 })

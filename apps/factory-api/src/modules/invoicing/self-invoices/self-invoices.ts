@@ -3,7 +3,7 @@ import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/err
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import {
   deadlineStateOf,
@@ -34,6 +34,7 @@ import { partyFacts } from '../facts'
 import { assertMay, officeContextOf, type Reader } from '../store'
 import { readSettings } from '../test-mode/store'
 import { refusedDepth, refusingDepth } from '../test-mode/refusals'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Self-invoices for foreign purchases (B-W2b-401; FIN-095; design finance.payables section "Self-invoices" and "Create from
@@ -131,7 +132,7 @@ const barWhere = (actor: Actor, term: string | undefined, today: BusinessDate): 
 /** invoices.view: a company's self-invoices (of the suppliers the caller sees), soonest deadline first. */
 export async function listSelfInvoices(caller: CommandCaller, query: { companyId: string; status?: SelfInvoiceStatus | undefined; f?: string | undefined }) {
   const context = officeContextOf(caller)
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, query.companyId, serverClock.now()))
   const bar = barWhere(actorOf(context), query.f, today)
   return caller.withClient(async (client) => {
     const where: Prisma.SelfInvoiceWhereInput = { AND: [{ companyId: query.companyId }, query.status ? { status: query.status } : {}, selfInvoiceWall(actorOf(context)), bar] }
@@ -148,7 +149,7 @@ export async function getSelfInvoice(caller: CommandCaller, selfInvoiceId: strin
   const context = officeContextOf(caller)
   const row = isUuid(selfInvoiceId) ? await caller.withClient((client) => client.selfInvoice.findUnique({ where: { id: selfInvoiceId }, select: SELF_COLUMNS })) : null
   assertMay(context, INVOICES_VIEW, INVOICES_VIEW, row ? { companyId: row.companyId, partyId: row.partyId } : null, 'Self-invoice')
-  return { selfInvoice: await caller.withClient((client) => viewOf(client, row!, context, businessDate(serverClock.now()))) }
+  return { selfInvoice: await caller.withClient(async (client) => viewOf(client, row!, context, await companyDay(client, row!.companyId, serverClock.now()))) }
 }
 
 /**
@@ -159,7 +160,7 @@ export async function selfInvoiceCandidates(caller: CommandCaller, query: { comp
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   if (!can(actor, INVOICES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, query.companyId, serverClock.now()))
   return caller.withClient(async (client) => {
     const where: Prisma.SupplierInvoiceWhereInput = {
       AND: [
@@ -243,7 +244,7 @@ export async function createSelfInvoice(caller: CommandCaller, body: CreateSelfI
     unitPrice: fromMinorUnits(line.netEur, EURO).toFixed(2),
     vatRatePct: body.vatRatePct ?? DEFAULT_INTEGRATION_RATE,
   }))
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, supplier.partyId, businessDate(serverClock.now()), serverClock.now(), supplier.companyId))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, supplier.partyId, await companyDay(client, supplier.companyId, serverClock.now()), serverClock.now(), supplier.companyId))?.profile ?? null)
   const prepared = prepareLines(lines, profile)
   const deadline = selfInvoiceDeadline(day(supplier.receivedOn))
   const { result } = await refusingDepth(() =>
@@ -283,7 +284,7 @@ export async function createSelfInvoice(caller: CommandCaller, body: CreateSelfI
       const action = waiting ? ('DRAFTED' as const) : ('CREATED' as const)
       tools.audit({ action: 'invoices.createSelfInvoice', recordType: 'SelfInvoice', recordId: selfInvoiceId, companyId: supplier.companyId, after: { supplierInvoiceId: supplier.id, kind: body.kind, ...(waiting ? { drafted: true } : { deadline }), invoiceId, lines: prepared.length, vatRatePct: body.vatRatePct ?? DEFAULT_INTEGRATION_RATE, currency: supplier.currency } })
       tools.emit({ type: 'self_invoice.changed', subject: selfInvoiceId, companyId: supplier.companyId, payload: { selfInvoiceId, companyId: supplier.companyId, supplierInvoiceId: supplier.id, kind: body.kind, action, invoiceId } })
-      return { selfInvoice: await viewOf(tools.tx, (await tools.tx.selfInvoice.findUniqueOrThrow({ where: { id: selfInvoiceId }, select: SELF_COLUMNS })), context, businessDate(tools.now)) }
+      return { selfInvoice: await viewOf(tools.tx, (await tools.tx.selfInvoice.findUniqueOrThrow({ where: { id: selfInvoiceId }, select: SELF_COLUMNS })), context, await companyDay(tools.tx, supplier.companyId, tools.now)) }
     }),
   )
   return result
@@ -314,7 +315,7 @@ export async function cancelSelfInvoice(caller: CommandCaller, selfInvoiceId: st
       }
       tools.audit({ action: 'invoices.cancelSelfInvoice', recordType: 'SelfInvoice', recordId: selfInvoiceId, companyId: current.companyId, before: { status: 'PENDING', invoiceId: current.invoiceId }, after: { status: 'CANCELLED', reason: body.reason.trim() } })
       tools.emit({ type: 'self_invoice.changed', subject: selfInvoiceId, companyId: current.companyId, payload: { selfInvoiceId, companyId: current.companyId, supplierInvoiceId: current.supplierInvoiceId, kind: current.kind, action: 'CANCELLED', invoiceId: null } })
-      return { selfInvoice: await viewOf(tools.tx, (await tools.tx.selfInvoice.findUniqueOrThrow({ where: { id: selfInvoiceId }, select: SELF_COLUMNS })), context, businessDate(tools.now)) }
+      return { selfInvoice: await viewOf(tools.tx, (await tools.tx.selfInvoice.findUniqueOrThrow({ where: { id: selfInvoiceId }, select: SELF_COLUMNS })), context, await companyDay(tools.tx, current.companyId, tools.now)) }
     }),
   )
   return result

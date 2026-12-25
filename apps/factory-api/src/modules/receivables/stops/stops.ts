@@ -13,7 +13,8 @@ import { STOP_REASON_WORDS, STOP_REFUSALS, stopProblems, stopState, type StopRea
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
-import { assertMay, lockCustomer, mayOn, officeContextOf, peopleOf, receivablesCommand, tenantIdOf, today, type Reader } from '../store'
+import { assertMay, lockCustomer, mayOn, officeContextOf, peopleOf, receivablesCommand, tenantIdOf, todayAt, todays, type Reader } from '../store'
+import { onItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * Reminder stops (B-W2b-402; FIN-112; design finance.receivables "Held (W2b stop rules)"; factory-db bank.prisma
@@ -36,7 +37,7 @@ const refusedStop = (code: StopRefusal, path = `stop/${code}`): DomainError => n
 
 async function stopViews(db: Reader, context: RequestContext, rows: readonly StopRow[]) {
   if (rows.length === 0) return []
-  const onDay = today()
+  const days = await todays(db)
   const companies = new Map((await db.company.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.companyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
   const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((row) => [row.id, row]))
   const invoices = new Map((await db.invoice.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.invoiceId))] } }, select: { id: true, number: true } })).map((row) => [row.id, row]))
@@ -45,7 +46,7 @@ async function stopViews(db: Reader, context: RequestContext, rows: readonly Sto
   const person = (id: string | null) => (id ? { id, name: people.get(id) ?? null } : null)
   return rows.map((row) => {
     const until = day(row.until)
-    const state = stopState({ liftedAt: row.liftedAt, until }, onDay)
+    const state = stopState({ liftedAt: row.liftedAt, until }, days.of(row.companyId))
     const manage = context.audience === 'office' && mayOn(context, RECEIVABLES_REMINDERS_MANAGE, row)
     return {
       id: row.id,
@@ -80,22 +81,23 @@ const STATE_WHERE = (state: StopState, onDay: BusinessDate): Prisma.ReminderStop
 /** N33: exported for the filter bar's choices: the stops this person may see. */
 export const stopWall = (actor: Actor): Prisma.ReminderStopWhereInput => scopeWhere(actor, RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.ReminderStopWhereInput
 /** N33: the filter bar, beside the wall. A stop whose last day passed is `over`, never "late". */
-const barWhere = (actor: Actor, term: string | undefined): Prisma.ReminderStopWhereInput =>
+const barWhere = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.ReminderStopWhereInput =>
   filterWhere<typeof STOP_FILTERS, Prisma.ReminderStopWhereInput>(STOP_FILTERS, asksOf(actor, STOP_FILTERS, term), {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     reason: ({ values }) => ({ reason: { in: [...values] as StopReason[] } }),
-    state: ({ values }) => ({ OR: values.map((state) => STATE_WHERE(state as StopState, today())) }),
-    until: (ask) => dayWhere<Prisma.ReminderStopWhereInput>(ask, { today: today(), column: (range) => ({ until: range }) }),
+    state: ({ values }) => ({ OR: values.map((state) => onItsDay(today, (day) => STATE_WHERE(state as StopState, day))) }),
+    until: (ask) => onItsDay(today, (day) => dayWhere<Prisma.ReminderStopWhereInput>(ask, { today: day, column: (range) => ({ until: range }) })),
   })
 
 /** GET /receivables/stops (receivables.view). */
 export async function listStops(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly partyId?: string | undefined; readonly invoiceId?: string | undefined; readonly state: StopState; readonly f?: string | undefined; readonly limit: number }) {
   const context = officeContextOf(caller)
   const scope = stopWall(actorOf(context))
-  const bar = barWhere(actorOf(context), query.f) // N33
   return caller.withClient(async (db) => {
+    const today = await todays(db)
+    const bar = barWhere(actorOf(context), query.f, today) // N33
     const rows = await db.reminderStop.findMany({
-      where: { AND: [scope, bar, STATE_WHERE(query.state, today()), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, query.invoiceId ? { invoiceId: query.invoiceId } : {}] },
+      where: { AND: [scope, bar, onItsDay(today, (day) => STATE_WHERE(query.state, day)), query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, query.invoiceId ? { invoiceId: query.invoiceId } : {}] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit,
       select: STOP_COLUMNS,
@@ -117,7 +119,7 @@ export async function addStop(caller: CommandCaller, body: AddStopBody, idempote
   assertMay(context, RECEIVABLES_VIEW, RECEIVABLES_REMINDERS_MANAGE, scope, 'Invoice')
   // B-W2b-GB02 (G150): a debit note (TD05) asks money too.
   if (invoice!.status === 'DRAFT' || (invoice!.docType !== 'TD01' && invoice!.docType !== 'TD24' && invoice!.docType !== 'TD05')) throw refusedStop('NOT_AN_INVOICE', 'body/invoiceId')
-  const onDay = today()
+  const onDay = await caller.withClient((db) => todayAt(db, scope!.companyId))
   const problems = stopProblems({ reason: body.reason, until: body.until ?? null, note: body.note ?? null }, onDay)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const { result } = await receivablesCommand(caller, { name: 'receivables.stopAdd', idempotencyKey, input: body }, async (tools) => {
@@ -148,7 +150,7 @@ async function onStop<Result>(caller: CommandCaller, stopId: string, spec: { rea
   const { result } = await receivablesCommand(caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: { stopId, ...spec.input } }, async (tools) => {
     await lockCustomer(tools.tx, tenantIdOf(tools.context), peek!)
     const row = await lockStop(tools.tx, stopId, spec.version)
-    const state = stopState({ liftedAt: row.liftedAt, until: day(row.until) }, today())
+    const state = stopState({ liftedAt: row.liftedAt, until: day(row.until) }, await todayAt(tools.tx, row.companyId))
     if (state === 'lifted') throw refusedStop('LIFTED')
     if (state === 'over') throw refusedStop('OVER')
     return work(tools, row)
@@ -161,7 +163,7 @@ export async function changeStop(caller: CommandCaller, stopId: string, body: Ch
   return onStop(caller, stopId, { name: 'receivables.stopChange', idempotencyKey, input: body, version: body.version }, async (tools, row) => {
     const until = body.until === undefined ? day(row.until) : body.until
     const note = body.note === undefined ? row.note : body.note
-    const problems = stopProblems({ reason: row.reason as StopReason, until, note }, today())
+    const problems = stopProblems({ reason: row.reason as StopReason, until, note }, await todayAt(tools.tx, row.companyId))
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     await tools.tx.reminderStop.update({ where: { id: row.id }, data: { until: until ? new Date(`${until}T00:00:00.000Z`) : null, note, version: row.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'receivables.stopChange', recordType: 'ReminderStop', recordId: row.id, companyId: row.companyId, before: { until: day(row.until), note: row.note }, after: { until, note } })

@@ -75,10 +75,10 @@ function QuoteRecord({ model, actions, ...slots }: { model: QuoteRecordViewModel
       >
         {loaded.status === 'loading' ? (
           <Card padded aria-busy="true">
-            <p className="fw-q-hint" role="status">
+            <p className="fw-quo-hint" role="status">
               <Spinner size={14} /> {t('record.loading')}
             </p>
-            <div className="fw-q-skeleton">
+            <div className="fw-quo-skeleton">
               {Array.from({ length: 6 }, (_, index) => (
                 <Skeleton key={index} height={22} />
               ))}
@@ -147,9 +147,9 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
     id: tab,
     href: tabHref(tab),
     label: tab === 'lines' && issueCount > 0 ? (
-      <span className="fw-q-tablabel">
+      <span className="fw-quo-tablabel">
         {t(`tab.${tab}`)}
-        <span className="fw-q-dot" aria-label={t('tab.problems', { count: issueCount })} role="img" />
+        <span className="fw-quo-dot" aria-label={t('tab.problems', { count: issueCount })} role="img" />
       </span>
     ) : (
       t(`tab.${tab}`)
@@ -240,22 +240,22 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
 
   const saveWords =
     model.save.state === 'saving' ? (
-      <span className="fw-q-save" role="status">
+      <span className="fw-quo-save" role="status">
         <Spinner size={12} /> {t('save.saving')}
       </span>
     ) : model.save.state === 'failed' ? (
-      <span className="fw-q-save is-failed" role="status">
+      <span className="fw-quo-save is-failed" role="status">
         {t('save.failed')}{' '}
         <Button size="sm" variant="quiet" onClick={() => actions?.onRetrySave?.()}>
           {t('save.retry')}
         </Button>
       </span>
     ) : model.save.at ? (
-      <span className="fw-q-save" role="status">
+      <span className="fw-quo-save" role="status">
         {t('save.saved', { time: formatTime(model.save.at, { locale }) })}
       </span>
     ) : (
-      <span className="fw-q-save" role="status" />
+      <span className="fw-quo-save" role="status" />
     )
 
   // ---- B-TH-257 (B-TH-078's API): where the quote went (owr-b-22a: where it came from, what the customer sees and its order moved to
@@ -299,7 +299,7 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
           // owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 1; prototype ui.js bandHTML): the design band — ‹ Quotes · the number · its customer
           // in plain words · ONE pill · the chips (today's details in today's order, each the design's flag in its tone) · the save words ·
           // ONE main by the next step · ⋯ (the step's second button first, then today's lines, the shell's Print inside, the Keyboard line).
-          title: <span className="fw-q-title">{quote.number}</span>,
+          title: <span className="fw-quo-title">{quote.number}</span>,
           ref: quote.party.legalName,
           status: (
             <Pill tone={STATUS_TONE[status]} className={chipClassOf(STATUS_TONE[status])}>
@@ -360,15 +360,18 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
           {/* B-TH-257 (O-SAL-QUO-REC.band-F03): the customer accepted, no order exists yet — why, and the door when nothing else holds it. */}
           {orderWaits?.reason && (
             <Banner
-              tone="warning"
-              title={t(`record.orderWaits.${orderWaits.reason}`)}
+              tone={model.noOrder?.said ? 'info' : 'warning'}
+              title={model.noOrder?.said ?? t(`record.orderWaits.${orderWaits.reason}`)}
               action={
-                // owr-s2-ov3 (BLOCKS A16, A17): on hold or without its PO number the office makes it too — the press asks why ("Do it anyway…").
-                orderWaits.reason !== 'NO_SALES_ORDER_SERIES' ? (
-                  <Button size="sm" variant="primary" heldReason={makeHeld} onClick={() => actions?.onMakeOrder?.()}>
-                    {t('record.makeOrder')}
-                  </Button>
-                ) : undefined
+                <span className="fw-quo-waits">
+                  {model.noOrder?.button}
+                  {/* owr-s2-ov3 (BLOCKS A16, A17): on hold or without its PO number the office makes it too — the press asks why ("Do it anyway…"). */}
+                  {orderWaits.reason !== 'NO_SALES_ORDER_SERIES' ? (
+                    <Button size="sm" variant={model.noOrder?.said ? 'secondary' : 'primary'} heldReason={makeHeld} onClick={() => actions?.onMakeOrder?.()}>
+                      {t('record.makeOrder')}
+                    </Button>
+                  ) : null}
+                </span>
               }
             />
           )}
@@ -386,18 +389,18 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
             />
           )}
           {readOnly && (model.tab === 'lines' || model.tab === 'terms') && status !== 'PENDING_APPROVAL' && (
-            <Banner tone="info" title={<span className="fw-q-inline"><Lock size={14} aria-hidden /> {t(readOnly, { revision: quote.currentRevision, next: quote.currentRevision + 1, date: quote.current.validUntil ? formatDate(quote.current.validUntil, { locale }) : '—' })}</span>} />
+            <Banner tone="info" title={<span className="fw-quo-inline"><Lock size={14} aria-hidden /> {t(readOnly, { revision: quote.currentRevision, next: quote.currentRevision + 1, date: quote.current.validUntil ? formatDate(quote.current.validUntil, { locale }) : '—' })}</span>} />
           )}
         </RecordNotices>
 
-        <div className="fw-q-main">
+        <div className="fw-quo-main">
           {model.tab === 'lines' && <LinesTab quote={quote} model={model} actions={actions} step={step} depth={depth} />}
           {model.tab === 'price' && <PriceTab quote={quote} model={model} depth={depth?.price} /* B-W2b-343 */ pricing={depth?.pricing} />}
           {model.tab === 'terms' && <TermsTab quote={quote} model={model} actions={actions} depth={depth} />}
           {model.tab === 'versions' && <VersionsTab quote={quote} model={model} actions={actions} depth={depth?.versionsList} />}
           {/* B-TH-257: Approval & sending — the approval, then the quote's way to the customer (the PDF, the link, the evidence, the proofs, the deposit). */}
           {model.tab === 'approval' && (
-            <div className="fw-q-merged">
+            <div className="fw-quo-merged">
               <ApprovalTab quote={quote} model={model} actions={actions} />
               <DocumentsTab quote={quote} model={model} actions={actions} proofs={proofs} depositActions={depth?.depositActions} />
             </div>
@@ -405,7 +408,7 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
         </div>
       </RecordFrame>
 
-      <QuoteDialogs quote={quote} model={model} actions={actions} />
+      <QuoteDialogs quote={quote} model={model} actions={actions} linesHref={tabHref('lines')} />
       {depth?.overlay}
       {model.duplicate && <DuplicateDialog model={model.duplicate} canManage={model.can.manage} actions={actions} />}
       {model.send && <DocumentSendView open model={model.send} actions={sendActions} parts={sendParts} />}

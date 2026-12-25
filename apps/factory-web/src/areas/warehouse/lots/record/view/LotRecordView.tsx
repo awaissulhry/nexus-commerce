@@ -286,7 +286,7 @@ function Checklist({ checklist, lot, decideHref, t }: { checklist: ReleaseCheckl
                 <b>{t(`lt.checkName.${check.code}`)}</b> · {t(checkKey(check, lot.qualityStatus))}
               </span>
               {check.state === 'OPEN' && check.fix && (
-                <Link className="fw-st-link fw-wl-hint" href={decideHref}>
+                <Link className="fw-stock-link fw-wl-hint" href={decideHref}>
                   {t('lt.release.fixThere')}
                 </Link>
               )}
@@ -342,7 +342,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
                 {
                   label: t('lt.facts.receipt'),
                   value: lot.receipt ? (
-                    <Link className="fw-st-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(lot.receipt.id)}`}>
+                    <Link className="fw-stock-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(lot.receipt.id)}`}>
                       {lot.receipt.number}
                     </Link>
                   ) : (
@@ -360,7 +360,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
           <div className="fw-wl-stack tight">
             <div className="fw-wl-card-head">
               <h3 className="fw-wl-h3">{t('lt.where.title')}</h3>
-              <Link className="fw-st-link fw-wl-hint" href={keyHref}>
+              <Link className="fw-stock-link fw-wl-hint" href={keyHref}>
                 {t('lt.openMoves')}
               </Link>
             </div>
@@ -381,12 +381,12 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
                     id: row.location.id,
                     cells: [
                       `${row.location.code} · ${row.location.name}`,
-                      <Link key="on" className="fw-st-link fw-st-num" href={movesHref(model.prefix, { siteId: lot.siteId, itemId: lot.item.id, lotId: lot.id, locationId: row.location.id, why: true })}>{`${quantity(row.onHand, locale)} ${unit}`}</Link>,
+                      <Link key="on" className="fw-stock-link fw-stock-num" href={movesHref(model.prefix, { siteId: lot.siteId, itemId: lot.item.id, lotId: lot.id, locationId: row.location.id, why: true })}>{`${quantity(row.onHand, locale)} ${unit}`}</Link>,
                       ...(leather ? [String(row.hides)] : []),
-                      <span key="r" className="fw-st-sub" title={t('lt.where.perSite')}>
+                      <span key="r" className="fw-stock-sub" title={t('lt.where.perSite')}>
                         {t('lt.where.atSite')}
                       </span>,
-                      <span key="a" className="fw-st-sub" title={t('lt.where.perSite')}>
+                      <span key="a" className="fw-stock-sub" title={t('lt.where.perSite')}>
                         {t('lt.where.atSite')}
                       </span>,
                       row.held === '0.0000' ? '—' : `${quantity(row.held, locale)} ${unit}`,
@@ -398,11 +398,11 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
                           id: 'site',
                           cells: [
                             <b key="l">{t('lt.where.site', { site: lot.siteCode })}</b>,
-                            <b key="o" className="fw-st-num">{`${quantity(model.figures.value.lot.onHand, locale)} ${unit}`}</b>,
+                            <b key="o" className="fw-stock-num">{`${quantity(model.figures.value.lot.onHand, locale)} ${unit}`}</b>,
                             ...(leather ? [<b key="h">{String(lot.hides)}</b>] : []),
-                            <b key="r" className="fw-st-num">{model.figures.value.lot.reserved === '0.0000' ? '—' : `${quantity(model.figures.value.lot.reserved, locale)} ${unit}`}</b>,
-                            <b key="a" className={model.figures.value.lot.overReserved ? 'fw-st-num fw-st-warning' : 'fw-st-num'}>{`${quantity(model.figures.value.lot.available, locale)} ${unit}`}</b>,
-                            <b key="d" className="fw-st-num">{model.figures.value.lot.held === '0.0000' ? '—' : `${quantity(model.figures.value.lot.held, locale)} ${unit}`}</b>,
+                            <b key="r" className="fw-stock-num">{model.figures.value.lot.reserved === '0.0000' ? '—' : `${quantity(model.figures.value.lot.reserved, locale)} ${unit}`}</b>,
+                            <b key="a" className={model.figures.value.lot.overReserved ? 'fw-stock-num fw-stock-warning' : 'fw-stock-num'}>{`${quantity(model.figures.value.lot.available, locale)} ${unit}`}</b>,
+                            <b key="d" className="fw-stock-num">{model.figures.value.lot.held === '0.0000' ? '—' : `${quantity(model.figures.value.lot.held, locale)} ${unit}`}</b>,
                           ],
                         },
                       ]
@@ -411,7 +411,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
               />
             )}
             {model.figures && model.figures.value === null && <p className="fw-wl-hint">{model.figures.problem ? t('lt.where.figuresFailed') : t('lt.where.figuresLoading')}</p>}
-            {model.figures?.value?.lot?.overReserved && <p className="fw-wl-hint fw-st-warning">{t('lt.where.overReserved')}</p>}
+            {model.figures?.value?.lot?.overReserved && <p className="fw-wl-hint fw-stock-warning">{t('lt.where.overReserved')}</p>}
             {model.figures?.value && <Reservations figures={model.figures.value} model={model} unit={unit} />}
             {leather && <p className="fw-wl-hint">{t('lt.where.hidesLine', { inStock: value.hides.inStock, atWorkOrder: value.hides.atWorkOrder, consumed: value.hides.consumed, scrapped: value.hides.scrapped })}</p>}
             {value.trace.forward.workOrders.length > 0 && <p className="fw-wl-hint">{t('lt.where.issued', { count: value.trace.forward.workOrders.length })}</p>}
@@ -441,7 +441,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
             {/* B-TH-264: Quality status merged here (R-5): where the lot is decided, the separation of who received and who decided. */}
             <p className="fw-wl-hint">{t('lt.quality.where')}</p>
             {model.can.lotsView ? (
-              <Link className="fw-st-link" href={decideHref}>
+              <Link className="fw-stock-link" href={decideHref}>
                 {t('lt.decide')}
               </Link>
             ) : (
@@ -449,7 +449,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
             )}
             {/* B-TH-264: ONE conversation per lot — the thread is Compliance › Tests & substances' (the Lot record). owr-b-22b (B3): left the band. */}
             {model.can.lotsView ? (
-              <Link className="fw-st-link fw-wl-hint" href={`${model.prefix}/compliance/tests/${encodeURIComponent(lot.id)}`}>
+              <Link className="fw-stock-link fw-wl-hint" href={`${model.prefix}/compliance/tests/${encodeURIComponent(lot.id)}`}>
                 {t('lt.record.sameThread')}
               </Link>
             ) : (
@@ -489,7 +489,7 @@ function TraceTab({ value, model }: { value: LotRecord; model: LotRecordModel })
                 {
                   label: t('lt.trace.order'),
                   value: back.purchaseOrder ? (
-                    <Link className="fw-st-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(back.purchaseOrder.id)}`}>
+                    <Link className="fw-stock-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(back.purchaseOrder.id)}`}>
                       {back.purchaseOrder.lineSeq !== null ? t('lt.trace.orderLine', { number: back.purchaseOrder.number, seq: back.purchaseOrder.lineSeq }) : back.purchaseOrder.number}
                     </Link>
                   ) : (
@@ -499,7 +499,7 @@ function TraceTab({ value, model }: { value: LotRecord; model: LotRecordModel })
                 {
                   label: t('lt.trace.receipt'),
                   value: back.receipt ? (
-                    <Link className="fw-st-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(back.receipt.id)}`}>
+                    <Link className="fw-stock-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(back.receipt.id)}`}>
                       {back.receipt.number}
                     </Link>
                   ) : (
@@ -534,7 +534,7 @@ function TraceTab({ value, model }: { value: LotRecord; model: LotRecordModel })
                   id: order.id,
                   cells: [
                     order.number ? (
-                      <Link key="wo" className="fw-st-link" href={`${model.prefix}/production/work-orders/${encodeURIComponent(order.id)}`}>
+                      <Link key="wo" className="fw-stock-link" href={`${model.prefix}/production/work-orders/${encodeURIComponent(order.id)}`}>
                         {order.number}
                       </Link>
                     ) : (
@@ -559,7 +559,7 @@ function TraceTab({ value, model }: { value: LotRecord; model: LotRecordModel })
                   rows={forward.shipments.map((shipment) => ({
                     id: shipment.id,
                     cells: [
-                      <Link key="sh" className="fw-st-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(shipment.id)}`}>
+                      <Link key="sh" className="fw-stock-link" href={`${model.prefix}/warehouse/shipments/${encodeURIComponent(shipment.id)}`}>
                         {shipment.number}
                       </Link>,
                       shipment.customer?.name ?? '—',
@@ -589,14 +589,14 @@ function Reservations({ figures, model, unit }: { figures: NonNullable<NonNullab
       <h4 className="fw-wl-h3">{t('lt.where.reservedFor', { count: figures.reservations.length })}</h4>
       <ul className="fw-wl-checks">
         {figures.reservations.map((reservation) => (
-          <li key={reservation.id} className="fw-st-inline">
-            <Link className="fw-st-link fw-wl-code" href={`${model.prefix}${recordAddress(demandRecord(reservation.demand), OFFICE_PAGES)}`}>
+          <li key={reservation.id} className="fw-stock-inline">
+            <Link className="fw-stock-link fw-wl-code" href={`${model.prefix}${recordAddress(demandRecord(reservation.demand), OFFICE_PAGES)}`}>
               {demandLabel(reservation.demand)}
             </Link>
             {/* B-W2b-GB29 (G226): a split by garment says the size it holds for. */}
-            {reservationCell(reservation) && <span className="fw-st-sub">{t('lt.where.cell', reservationCell(reservation)!)}</span>}
-            <span className="fw-st-num">{reservation.hide ? t('lt.where.wholeHide', { code: reservation.hide.code }) : `${quantity(reservation.open, locale)} ${unit}`}</span>
-            {reservation.needDate && <span className="fw-st-sub">{t('lt.where.needed', { date: formatDate(`${reservation.needDate}T12:00:00Z`, place) })}</span>}
+            {reservationCell(reservation) && <span className="fw-stock-sub">{t('lt.where.cell', reservationCell(reservation)!)}</span>}
+            <span className="fw-stock-num">{reservation.hide ? t('lt.where.wholeHide', { code: reservation.hide.code }) : `${quantity(reservation.open, locale)} ${unit}`}</span>
+            {reservation.needDate && <span className="fw-stock-sub">{t('lt.where.needed', { date: formatDate(`${reservation.needDate}T12:00:00Z`, place) })}</span>}
             {reservation.stale && <Pill tone="warning">{t('lt.where.stale')}</Pill>}
           </li>
         ))}
@@ -626,7 +626,7 @@ function RejectedStock({ value, model, actions }: { value: LotRecord; model: Lot
     >
       <div className="fw-wl-stack tight">
         <p className="fw-wl-text">{t('lt.reject.body')}</p>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           {places.map((row) => (
             <Button key={row.location.id} size="sm" variant="danger-outline" heldReason={model.daily.scrap ? null : t('lt.reject.noScrap')} onClick={() => actions?.onWriteOff?.(row.location.id)}>
               <Trash2 size={13} aria-hidden /> {t('lt.reject.writeOff', { place: row.location.code, quantity: `${quantity(row.onHand, locale)} ${unit}` })}
@@ -671,20 +671,20 @@ function HoldLinks({ holds, model }: { holds: LotHolds; model: LotRecordModel })
   return (
     <div className="fw-wl-stack">
       {/* owr-s5-gh-lotholds (S5-26): the list stopped at the 200 newest — said, never hidden. */}
-      {holds.more && <span className="fw-st-sub">{t('lt.quality.holdsMore')}</span>}
+      {holds.more && <span className="fw-stock-sub">{t('lt.quality.holdsMore')}</span>}
       {groups.map((group) => (
         <div key={group.kind} className="fw-wl-stack tight">
           <h4 className="fw-wl-h3">{t(`lt.quality.group.${group.kind}`, { count: group.rows.length, active: group.active })}</h4>
           <ul className="fw-wl-checks">
             {group.rows.map((hold) => (
-              <li key={hold.id} className="fw-st-inline">
-                <Link className="fw-st-link" href={`${model.prefix}${recordAddress({ type: 'QualityHold', id: hold.id }, OFFICE_PAGES)}`}>
+              <li key={hold.id} className="fw-stock-inline">
+                <Link className="fw-stock-link" href={`${model.prefix}${recordAddress({ type: 'QualityHold', id: hold.id }, OFFICE_PAGES)}`}>
                   {reasonLabel(model.holdReasons, hold.reasonCode, locale)}
                 </Link>
                 <Pill tone={hold.status === 'ACTIVE' ? 'danger' : 'neutral'}>{t(`lt.quality.holdStatus.${hold.status}`)}</Pill>
-                <span className="fw-st-sub">{t('lt.quality.since', { date: formatDate(hold.placedAt, place) })}</span>
-                {group.kind === 'Hide' && <span className="fw-st-sub">{hold.subjects.map((subject) => subject.label ?? '—').join(', ')}</span>}
-                {hold.reasonNote && <span className="fw-st-sub fw-wl-note">{hold.reasonNote}</span>}
+                <span className="fw-stock-sub">{t('lt.quality.since', { date: formatDate(hold.placedAt, place) })}</span>
+                {group.kind === 'Hide' && <span className="fw-stock-sub">{hold.subjects.map((subject) => subject.label ?? '—').join(', ')}</span>}
+                {hold.reasonNote && <span className="fw-stock-sub fw-wl-note">{hold.reasonNote}</span>}
               </li>
             ))}
           </ul>

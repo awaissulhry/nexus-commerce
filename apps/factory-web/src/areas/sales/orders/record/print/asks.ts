@@ -1,6 +1,6 @@
 import { OVERRIDE_REASON, tickPasses } from '@nexus/factory-domain/core/overrides'
 import type { MaterialsRead, PrintPreview, PrintProblem, StartBody } from './api'
-import { problemGroupsOf, startStateOf, type Said } from './model'
+import { problemGroupsOf, startStateOf, type Said, sameThingOnce } from './model'
 
 /**
  * What "Print and start the work" asks before the press, pure. Everything open stands in the window at once, each thing once:
@@ -10,11 +10,12 @@ import { problemGroupsOf, startStateOf, type Said } from './model'
  *   a tick          the material, the sizes and measures, the product that is not finished, the floor: one tick for each, no words
  *   the design      the customer said no to it, or yes with a change, and nobody asked again: a tick
  *   the drawing     the customer said yes to one drawing of the whole order, and no page of it prints: one press prints it, or a tick starts without
+ *   the page        a product has no page of the approved drawing, or one of a drawing before: named, with the door to choose, or a tick
  *   words           what somebody kept back on purpose, or a protective product lacks: the person who goes on says why
  *   the customer    what they asked and nobody answered yet: first of all, with the way to the answer; going on all the same needs the words too
  *   good to know    a warning that asks nothing
  */
-export const ASK_KEYS = ['CUSTOMER', 'DESIGN', 'DRAWING', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
+export const ASK_KEYS = ['CUSTOMER', 'DESIGN', 'DRAWING', 'PAGE', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
 export type AskKey = (typeof ASK_KEYS)[number]
 
 export interface StartAsk {
@@ -29,10 +30,15 @@ export interface StartAnswers {
 }
 export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({}), words: '' })
 
+/** The questions that name products: when they name others after the window read again, the tick from before is not an answer to them. */
+const ABOUT_THE_DRAWING: readonly AskKey[] = ['DESIGN', 'DRAWING', 'PAGE']
+export const answersAfter = (answers: StartAnswers, before: Pick<PrintPreview, 'drawingSeen'> | null, now: Pick<PrintPreview, 'drawingSeen'>): StartAnswers =>
+  before === null || before.drawingSeen === now.drawingSeen ? answers : { ...answers, ticks: Object.fromEntries(Object.entries(answers.ticks).filter(([key]) => !ABOUT_THE_DRAWING.includes(key as AskKey))) }
+
 /** The sizes and the measures of a person. */
 const SIZE_CODES: ReadonlySet<string> = new Set(['SIZE_RANGE', 'MEASUREMENTS', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 const askOf = (code: string): AskKey =>
-  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
+  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : code === 'PAGE_BEFORE' || code === 'NO_PAGE' ? 'PAGE' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
 
 type Asked = Pick<PrintPreview, 'state' | 'refused' | 'problems' | 'needsMaterialReason'> & { readonly overrideCodes?: readonly string[] }
 
@@ -65,7 +71,7 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   const state = startStateOf(preview)
   if (state === 'printed') return { key: 'held.printed' }
   if (state === 'notConfirmed') return { key: 'held.notConfirmed' }
-  if (state === 'refused') return { key: 'held.refused', params: { count: problemGroupsOf(preview.problems).mustFix.length } }
+  if (state === 'refused') return { key: 'held.refused', params: { count: sameThingOnce(problemGroupsOf(preview.problems).mustFix).length } }
   const open = startAsksOf(preview).filter((ask) => !askAnswered(ask, input.answers))
   if (open.some((ask) => !asksWords(ask.key))) return { key: 'held.tick', params: { count: open.length } }
   if (open.length > 0) return { key: 'held.reason', params: { min: OVERRIDE_REASON.min } }
@@ -74,12 +80,13 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
 }
 
 /** The start's body: the version read, every code with its tick or the words; `leaveNoTeam`: the person said no to the one team the window names. */
-export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version' | 'onlyTeam'>, answers: StartAnswers, leaveNoTeam = false): StartBody {
+export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version' | 'onlyTeam' | 'drawingSeen'>, answers: StartAnswers, leaveNoTeam = false): StartBody {
   const codes = startAsksOf(preview).flatMap((ask) => ask.codes)
   const team = leaveNoTeam && preview.onlyTeam ? { noTeam: true as const } : {}
-  if (codes.length === 0) return { version: preview.version, ...team }
+  const seen = preview.drawingSeen === undefined ? {} : { drawingSeen: preview.drawingSeen }
+  if (codes.length === 0) return { version: preview.version, ...seen, ...team }
   const ticked = codes.filter((code) => tickPasses(code))
-  return { version: preview.version, ...team, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
+  return { version: preview.version, ...seen, ...team, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
 }
 
 /** A line this press leaves out, or a part of it. */

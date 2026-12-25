@@ -13,6 +13,7 @@ import { formatDate, formatNumber, formatTime } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { failureKey, isActiveJob, layoutOfPreferences, preferenceColumnsOf, preferencesOf, sizeText, termCount, type ToolColumn } from './model'
 import type { ExportJob, RoleRef, SavedView, ToolsProblem, ViewDraft, ViewsAnswer, WorkingLayout } from './transport'
+import './tools.css'
 
 /**
  * The list tools' pop-ups (B-W2a-23; design shell.lists pop:customise, pop:save-view, pop:export-job), each a DS

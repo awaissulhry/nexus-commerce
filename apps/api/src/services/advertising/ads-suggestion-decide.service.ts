@@ -18,6 +18,8 @@ import prisma from '../../db.js'
 import { ARCHIVED_ADS_DOMAIN } from './bid-rules/pure.js'
 import { isTargetAcosBidCard, muteSuggestion, parseWouldChange, unmuteSuggestion, type DecideResult } from './ads-suggestions.service.js'
 import { done, refused, type ServiceOutcome } from '../automation/service-outcome.js'
+import { inPersonsWindow, stopFields, type QueuedWrite, type Yes } from './person-window.js'
+import { stopWindowOf, type StopWindow } from './stop-window.js'
 
 export type { DecideResult }
 
@@ -33,7 +35,7 @@ export type { DecideResult }
  *                    and `appliedResult.override` records the edit, which graduation reads as
  *                    agreement-with-correction.
  */
-export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; resultPlacementPct?: number }
+export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; /** The percent of a place after the change, as the person typed it. */ resultPlacementPct?: number; /** "Send anyway": their own number past their own limits. */ confirmOwnLimits?: boolean }
 
 /**
  * The action an apply runs, with the operator's override (ApplyOverride) — the one translation every caller shares:
@@ -143,7 +145,19 @@ export function skipSentence(result: unknown): string | null {
 export interface ApplyAs {
   operatorApproved?: boolean
   approval?: { changeSetId: string; reason: string }
+  /** A person said yes on a page that asks for the 20 seconds to stop it (stop-window.ts). Never a rule's, an engine's or Claude's yes. */
+  stopWindow?: StopWindow
+  /** The yes waited its 20 seconds and is said now (waiting-acts.ts). */
+  waited?: Yes
+  /** The person who said it on a page: a bid or a budget they typed themselves is written as theirs (HandlerMeta.ownNumber). */
+  person?: `user:${string}`
 }
+
+/**
+ * The answers that make something new at Amazon: a harvested search, a block. There is no queued write to hold, so the yes
+ * itself waits (waiting-acts.ts). Every other answer writes through the queue at once and its writes wait.
+ */
+const MAKES_NEW: ReadonlySet<string> = new Set(['promote_to_exact', 'harvest_and_negate', 'add_negative_exact', 'add_negative_phrase', 'sync_negatives_across_campaigns', 'isolate_product_terms'])
 
 // Approve → re-run the proposed action LIVE against the frozen execution context (respects the
 // automation halt + the handlers' own spend caps). The operator already approved, so we apply
@@ -151,7 +165,8 @@ export interface ApplyAs {
 export async function applySuggestion(id: string, ov: ApplyOverride = {}, decidedBy = 'operator', as: ApplyAs = {}): Promise<DecideResult & { negatives?: string[] }> {
   const sug = await prisma.adsRuleSuggestion.findUnique({ where: { id } })
   if (!sug) return { ok: false, httpStatus: 404, error: 'not_found' }
-  if (sug.status !== 'pending') return { ok: false, httpStatus: 409, error: `already ${sug.status}` }
+  const itsTurn = as.waited != null && sug.status === 'applied' && (sug.appliedResult as { waits?: { id?: unknown } } | null)?.waits?.id === as.waited.id
+  if (sug.status !== 'pending' && !itsTurn) return { ok: false, httpStatus: 409, error: `already ${sug.status}` }
   const { isAutomationHalted } = await import('./ads-automation-state.service.js')
   if (await isAutomationHalted()) return { ok: false, httpStatus: 423, error: 'automation_halted' }
   // 4l (review 2.8) — a refusal like the gate's (SG.0 below): the row stays pending and the caller shows the sentence.
@@ -180,7 +195,7 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
   // BB-9 — on a campaign the bid brain owns, the approved change is stored as the brain's input (a BidDirective from this
   // rule), not written: the brain is the campaign's one bid writer. Every other campaign is applied as before.
   const { ruleBrainInput } = await import('./bid-brain/rule-directives.js')
-  const meta = { dryRun: false, ruleId: sug.ruleId, operatorApproved: as.operatorApproved ?? true, ...(approval ? { approval } : {}) }
+  const meta = { dryRun: false, ruleId: sug.ruleId, operatorApproved: as.operatorApproved ?? true, ...(approval ? { approval } : {}), ...(as.person && overrideRecord && ('resultBidCents' in overrideRecord || 'resultBudgetEur' in overrideRecord) ? { ownNumber: { actor: as.person, confirmOwnLimits: ov.confirmOwnLimits === true } } : {}) }
   const trigger = typeof (triggerData as { trigger?: unknown } | null)?.trigger === 'string' ? (triggerData as { trigger: string }).trigger : null
   const brain = await ruleBrainInput(action as never, triggerData, { ruleId: sug.ruleId, trigger, dryRun: false }, (a) => handler(a as never, triggerData, { ...meta, dryRun: true }))
   // ONE BRAIN AB-6 — a lever a product's brain owns (or the Owner locked) on the campaign this change writes is left, as the
@@ -197,7 +212,21 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
     const stale = staleBidCardSentence(sug.proposedAction, live)
     if (stale) return { ok: false, refused: true, error: stale, result: live }
   }
-  const result = brain ?? leverSkip ?? await handler(action as never, triggerData, meta)
+  if (as.stopWindow === 'person' && !brain && !leverSkip && MAKES_NEW.has(String(action.type))) {
+    // What the rule would refuse or pass over is said now, not in 20 seconds.
+    const would = await handler(action as never, triggerData, { ...meta, dryRun: true })
+    const passed = would.ok === false ? would.error ?? 'refused' : skipSentence(would)
+    if (passed) return { ok: false, refused: true, ...(would.ok ? { skipped: true as const } : {}), error: passed, result: would }
+    const { queueYes } = await import('./waiting-acts.js')
+    const { queued } = await inPersonsWindow({ stopWindow: 'person' }, () => queueYes({
+      suggestionId: id, override: ov as Record<string, unknown>, decidedBy, operatorApproved: as.operatorApproved, actor: `automation:${sug.ruleId}`, marketplace: sug.marketplace,
+      markWaiting: async (tx, yes) => (await tx.adsRuleSuggestion.updateMany({ where: { id, status: 'pending' }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { waits: yes, output: would.output ?? null } as object } })).count > 0,
+    }), { suggestionId: id })
+    if (!queued.length) return { ok: false, httpStatus: 409, error: 'already decided' }
+    return { ok: true, result: would, ...stopFields(queued) }
+  }
+  const { result, queued } = brain || leverSkip ? { result: (brain ?? leverSkip)!, queued: [] }
+    : await inPersonsWindow({ stopWindow: as.stopWindow }, () => handler(action as never, triggerData, meta), { suggestionId: id })
   /**
    * 🔴 SG.0 — a refused apply STAYS PENDING.
    *
@@ -208,16 +237,22 @@ export async function applySuggestion(id: string, ov: ApplyOverride = {}, decide
    * gets the server's own sentence to show.
    */
   if (result.ok === false) {
-    return { ok: false, refused: true, error: result.error ?? 'refused', result, ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
+    return { ok: false, refused: true, error: result.error ?? 'refused', result, ...writeSays(result), ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
   }
   // AA-W2-10 — a handler that passed it over wrote nothing: it is not applied. Said as a refusal, with the reason, and
   // the row keeps waiting (SG.0's rule for a refusal), never "applied" with nothing behind it.
   const skipped = skipSentence(result)
   if (skipped) return { ok: false, refused: true, skipped: true, error: skipped, result }
   await prisma.adsRuleSuggestion.update({
-    where: { id }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { ...(result as object), ...(overridden && overrideRecord ? { override: overrideRecord } : {}) } as object },
+    where: { id }, data: { status: 'applied', decidedAt: new Date(), decidedBy, appliedResult: { ...(result as object), ...(overridden && overrideRecord ? { override: overrideRecord } : {}), ...(queued.length ? { queued: queued.map((q) => ({ outboundQueueId: q.outboundQueueId })) } : {}) } as object },
   })
-  return { ok: true, result, ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
+  return { ok: true, result, ...stopFields(queued), ...writeSays(result), ...(approval?.negatives.length ? { negatives: approval.negatives } : {}) }
+}
+
+/** What the write of a yes says beside its number: a confirmation it needs, a big step, a step the rule's own number was held to. */
+const writeSays = (result: unknown): Pick<DecideResult, 'needsConfirmation' | 'warnings' | 'stepped'> => {
+  const { needsConfirmation, warnings, stepped } = ((result as { output?: unknown } | null)?.output ?? {}) as Pick<DecideResult, 'needsConfirmation' | 'warnings' | 'stepped'>
+  return { ...(needsConfirmation ? { needsConfirmation } : {}), ...(warnings ? { warnings } : {}), ...(stepped ? { stepped } : {}) }
 }
 
 /** A bid card may be off by this much from the rule's current ask (the auto-bid dead zone's shape: 2¢ or 10 %, the larger). */
@@ -286,14 +321,18 @@ export interface BulkDecideInput {
   kind?: string
   /** SG.2b — H10's staged batch: accepts and removals COMMIT TOGETHER on "Apply N Changes",
    *  each accept optionally carrying the operator's inline override. */
-  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; resultPlacementPct?: unknown }>
+  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; resultPlacementPct?: unknown; confirmOwnLimits?: unknown }>
+  /** Their "Send anyway" for every line of the batch. */
+  confirmOwnLimits?: unknown
+  /** 'person': every yes of the batch waits 20 seconds, so it can be stopped (stop-window.ts). */
+  stopWindow?: unknown
 }
 
 export interface BulkDecideResult {
   ok: boolean
   okCount: number
   failCount: number
-  results: Array<{ id: string; kind: SuggestionDecision; ok: boolean; refused?: true; error?: string; /** Applied, and nothing had to change: it held this value already. */ same?: true }>
+  results: Array<{ id: string; kind: SuggestionDecision; ok: boolean; refused?: true; error?: string; queued?: QueuedWrite[]; stopUntil?: string | null; /** Applied, and nothing had to change: it held this value already. */ same?: true } & Pick<DecideResult, 'needsConfirmation' | 'warnings' | 'stepped'>>
 }
 
 /**
@@ -302,7 +341,7 @@ export interface BulkDecideResult {
  * instead of dissolving into a count. Applies run with concurrency 3 (each is a live write path: local DB write +
  * queue enqueue), matching the old client loop's pacing.
  */
-export async function decideSuggestionsBulk(b: BulkDecideInput): Promise<ServiceOutcome<BulkDecideResult>> {
+export async function decideSuggestionsBulk(b: BulkDecideInput, person?: `user:${string}`): Promise<ServiceOutcome<BulkDecideResult>> {
   // SG.9 — `mute` / `unmute` join the staged batch: H10 commits all three row verbs through
   // the one "Apply N Changes", so the third one cannot be a side-channel POST.
   type Op = { id: string; kind: SuggestionDecision; ov: ApplyOverride }
@@ -316,7 +355,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput): Promise<Service
       const kind = String(o?.kind ?? '')
       if (!id || seen.has(id) || !KINDS.includes(kind)) continue
       seen.add(id)
-      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), resultPlacementPct: num(o.resultPlacementPct) } })
+      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), resultPlacementPct: num(o.resultPlacementPct), confirmOwnLimits: o.confirmOwnLimits === true || b.confirmOwnLimits === true } })
     }
   } else {
     const ids = Array.isArray(b.ids) ? [...new Set(b.ids.filter((x): x is string => typeof x === 'string'))] : []
@@ -336,7 +375,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput): Promise<Service
     while (i < ops.length) {
       const op = ops[i++]
       try {
-        byId.set(op.id, op.kind === 'apply' ? await applySuggestion(op.id, op.ov)
+        byId.set(op.id, op.kind === 'apply' ? await applySuggestion(op.id, op.ov, 'operator', { ...stopWindowOf(b.stopWindow), ...(person ? { person } : {}) })
           : op.kind === 'dismiss' ? await dismissSuggestion(op.id)
           : op.kind === 'mute' ? await muteSuggestion(op.id)
           : op.kind === 'unmute' ? await unmuteSuggestion(op.id)
@@ -349,7 +388,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput): Promise<Service
   await Promise.all([worker(), worker(), worker()])
   const results = ops.map(({ id, kind }) => {
     const out = byId.get(id) ?? { ok: false, error: 'not_processed' }
-    return { id, kind, ok: out.ok, ...(out.refused ? { refused: true as const } : {}), ...(out.error ? { error: out.error } : {}), ...(kind === 'apply' && out.ok && (out.result as { output?: { noChange?: unknown } } | undefined)?.output?.noChange === true ? { same: true as const } : {}) }
+    return { id, kind, ok: out.ok, ...(out.refused ? { refused: true as const } : {}), ...(out.error ? { error: out.error } : {}), ...writeSays({ output: out }), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(kind === 'apply' && out.ok && (out.result as { output?: { noChange?: unknown } } | undefined)?.output?.noChange === true ? { same: true as const } : {}) }
   })
   const okCount = results.filter((r) => r.ok).length
   return done({ ok: okCount === results.length, okCount, failCount: results.length - okCount, results })

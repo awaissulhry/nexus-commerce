@@ -402,6 +402,7 @@ function WorkTab({ model, held, run }: { model: RepairModel; held: (action: Repa
     <div className="fw-q-stack">
       <Card padded>
         <Stepper
+          className="fw-rr-steps"
           steps={repair.steps.map((step) => ({ key: step.stage, label: <span className="fw-q-cell"><span>{t(`step.${step.stage}`)}</span><span className="fw-q-hint">{step.at ? <DayText value={step.at} /> : t(`track.word.${step.state}`)}</span></span> }))}
           current={current >= 0 ? current : repair.stage === 'SHIPPED' ? repair.steps.length : doneCount}
         />

@@ -1,4 +1,6 @@
+import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../../../lib/design/design-screen'
+import { WithMessages } from '../../../../../../record-panels/i18n'
 import { DEMO_DESIGN_PAGE } from '../demo-pages'
 import { quickPlaceOf, usualPlaceOf, type Place } from './model'
 import { PlaceScanCodeView, type PlaceScanCodeViewModel } from './view/PlaceScanCodeView'
@@ -38,10 +40,15 @@ const model = (place: Place, over: Partial<PlaceScanCodeViewModel> = {}): PlaceS
   ...over,
 })
 
+/** With its own words, as the page gives them: without them the buttons drew their keys. */
+function PlaceScanCodeCase({ model: shown }: { model: PlaceScanCodeViewModel }) {
+  return createElement(WithMessages, { namespaces: ['print-start', 'shipments'] }, createElement(PlaceScanCodeView, { model: shown }))
+}
+
 export const designScreen = defineDesignScreen<PlaceScanCodeViewModel>({
   screen: 'SCR-owb-place-scan-code',
   title: 'Place the scan code — drag, pull the corner, the size, six quick places, never under 20 mm; it saves by itself (owb-ss4b, owb-ss-lm2c)',
-  view: PlaceScanCodeView,
+  view: PlaceScanCodeCase,
   cases: [
     { id: 'usual', label: 'Never placed: the usual place', model: model(usualPlaceOf(ACROSS)), note: 'Top right, 37 mm (12.5 % of the width), as the design. A move saves by itself.' },
     { id: 'moved', label: 'A saved place, moved', model: model(quickPlaceOf('BOTTOM_LEFT', 30, ACROSS), { saved: SAVED, savedNow: true }), note: 'Saved a moment after the move ended.' },

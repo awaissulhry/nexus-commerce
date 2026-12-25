@@ -59,13 +59,13 @@ const PAGES: Readonly<Record<string, () => Promise<ComponentType>>> = {
 }
 
 const ok = <T,>(value: T): Read<T> => ({ state: 'ok', value })
-const BARE: OverviewFacts = { companies: ok([company]), setup: ok(EMPTY_SETUP), identities: ok([]), devices: ok([]), printers: ok([]), printing: ok(true), privacy: ok([{ company: { id: company.id, name: company.legalName }, duties: ['portalTerms', 'workerNotice', 'dpia'].map((key) => ({ key, done: false })) }]), accounts: ok([]), workers: ok([]), phones: ok({ switchedOn: true, line: NO_PHONES }) }
+const BARE: OverviewFacts = { companies: ok([company]), setup: ok(EMPTY_SETUP), identities: ok([]), devices: ok([]), printers: ok([]), printing: ok(true), privacy: ok([{ company: { id: company.id, name: company.legalName }, duties: ['portalTerms', 'workerNotice', 'dpia'].map((key) => ({ key, done: false })) }]), accounts: ok([]), workers: ok([]), phones: ok({ switchedOn: true, line: NO_PHONES }), later: ok({ ids: [], may: true }) }
 /** Every window the list opens for a factory that has nothing, or no company yet, or a company without a site. */
 const doors = [
   ...new Set(
-    [BARE, { ...BARE, companies: ok([]) }, { ...BARE, companies: ok([{ ...company, sites: [] }]) }, { ...BARE, setup: ok({ ...EMPTY_SETUP, products: { count: 1, may: true } }) }]
-      .flatMap((facts) => { const lists = readyLists(facts as OverviewFacts, 0, PREFIX, OFFICE_PAGES); return [...lists.order, ...lists.floor] })
-      .flatMap((point) => (point.action && /[?&](?:new|enrol|write|site)=/.test(point.action.href) ? [point.action.href] : [])),
+    [BARE, { ...BARE, companies: ok([]) }, { ...BARE, companies: ok([{ ...company, sites: [] }]) }, { ...BARE, setup: ok({ ...EMPTY_SETUP, products: { count: 1, may: true, ready: true, stopped: null } }) }]
+      .flatMap((facts) => { const lists = readyLists(facts as OverviewFacts, 0, PREFIX, OFFICE_PAGES); return [...lists.road, ...lists.order, ...lists.floor] })
+      .flatMap((point) => (point.action && /[?&](?:new|enrol|write|site|price|card)=/.test(point.action.href) ? [point.action.href] : [])),
   ),
 ]
 
@@ -83,15 +83,15 @@ describe('the windows of "Get the factory ready"', () => {
         "/admin/companies?new=site&company=…",
         "/admin/devices?enrol=1",
         "/admin/devices?mode=printers&new=printer",
+        "/admin/privacy?company=…&view=dpia&card=paper",
         "/admin/privacy?company=…&write=PORTAL_TERMS",
         "/admin/privacy?company=…&write=WORKER_FLOOR",
         "/admin/users?audience=floor&new=worker",
         "/admin?new=company",
         "/people/structure?new=team",
-        "/production/settings?site=0190f0e2-2222-7000-8000-000000000001",
-        "/products/styles?new=1",
+        "/production/settings?site=0190f0e2-2222-7000-8000-000000000001&card=names",
         "/sales/customers?new=1",
-        "/sales/price-lists?new=1&kind=BASE",
+        "/sales/price-lists?price=1",
       ]
     `)
     for (const href of doors) expect(Object.keys(PAGES), href).toContain(href.slice(PREFIX.length).split(/[?#]/)[0])

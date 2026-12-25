@@ -73,7 +73,7 @@ describe('W3 — the views "Sheet | List" only; the List is the design’s plain
     expect(page).toContain('<OfficeListView rows={model.rows ?? []} orders={model.orders} filters={filters} filtersEnd={viewSwitch} bulk={actions.bulk}')
     const list = read('./OfficeListView.tsx')
     expect(list).toContain('<SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />')
-    expect(list).toContain('<NexusGrid<ListRow>')
+    expect(list).toContain('<FitGrid<ListRow>')
     expect(list).not.toMatch(/className="[^"]*\b(flex|grid|px-|py-|text-|bg-)/) // no Tailwind classes
   })
 

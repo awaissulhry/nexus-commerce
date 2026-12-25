@@ -1,10 +1,7 @@
-/** CBN.3.1 — Campaign Details route (drill-in from the Ad Manager grid). */
-import { CampaignDetail } from './CampaignDetail'
+/** The page of one campaign of Amazon (`_one/OneCampaign.tsx`). */
+import { OneCampaign } from '../_one/OneCampaign'
 
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
-
-export default async function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  return <CampaignDetail id={id} />
+  return <OneCampaign id={id} channel="AMAZON" />
 }

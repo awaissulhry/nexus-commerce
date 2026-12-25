@@ -1,29 +1,33 @@
 'use client'
 
 /** The questions that wait, one line each: a tick, the campaign, why, the number now, the new one in a small box, and what it means. After a yes or a no the last column says what became of each line. */
-import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, LockKeyhole, Undo2 } from 'lucide-react'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
+import { PERSON_SECONDS } from '../../_parts/money/back'
 import { MOST_LETTERS } from '../../_parts/money/parts'
+import { knownPress, newPress, stopRefused, type PressSaid, type StopSaid } from '../../_parts/money/press'
 import { Name, Said, Swap, Table } from '../../_parts/money/Fit'
 import { signOf } from '../../_parts/money/format'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
 import { countAsks, faultOf, isOwn, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
 
-export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string }>; lines: AskLine[]; back: boolean; /** Over the person's own limits: they go with a second yes. */ over: string[] }
+export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string }>; lines: AskLine[]; back: boolean; /** Over the person's own limits: they go with a second yes. */ over: string[]; /** The presses of this yes: while they wait, one "Stop" takes all of it back. */ presses: string[]; stopped?: boolean; /** Why a stop did not work. */ note?: string }
 interface OneAnswer { ok: boolean; error?: string; same?: boolean; needsConfirmation?: { limits: ReadonlyArray<{ reason: string }> } }
-interface BulkAnswer { results?: Array<OneAnswer & { id: string }>; error?: string }
+interface BulkAnswer extends PressSaid { results?: Array<OneAnswer & { id: string }> }
 const plain = (e: string | undefined) => (!e ? 'No reason was given' : /automation_halted/.test(e) ? 'Everything is stopped now' : /\s/.test(e) ? e : e.replace(/_/g, ' '))
 
 export function useAsks(after: () => void) {
   const [no, setNo] = useState<ReadonlySet<string>>(new Set()), [typed, setTyped] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null)
   const flip = useCallback((ids: readonly string[], on: boolean) => setNo((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
-  const send = async (ops: ReadonlyArray<Record<string, unknown>>): Promise<Record<string, OneAnswer>> => {
+  const presses = useRef<string[]>([])
+  const send = async (ops: ReadonlyArray<Record<string, unknown>>, yes = false): Promise<Record<string, OneAnswer>> => {
     const out: Record<string, OneAnswer> = {}
     for (let i = 0; i < ops.length; i += 100) {
-      const part = ops.slice(i, i + 100), r = await call<BulkAnswer>('POST', 'suggestions/bulk', { ops: part }), by = new Map((r.body?.results ?? []).map((x) => [x.id, x]))
-      for (const o of part) { const x = by.get(String(o.id)); out[String(o.id)] = x ?? { ok: false, error: r.ok ? 'No answer for this one' : r.error } }
+      const part = ops.slice(i, i + 100), r = await call<BulkAnswer>('POST', 'suggestions/bulk', { ...(yes ? newPress() : {}), ops: part }), by = new Map((r.body?.results ?? []).map((x) => [x.id, x]))
+      for (const o of part) { const x = by.get(String(o.id)); out[String(o.id)] = x ?? { ok: false, error: r.ok ? 'No answer for this one' : knownPress(r.body)?.words ?? r.error } }
+      if (r.body?.pressId && r.body.stopUntil) presses.current.push(r.body.pressId)
     }
     return out
   }
@@ -31,16 +35,24 @@ export function useAsks(after: () => void) {
   const said = (lines: readonly AskLine[], yes: boolean, r: Record<string, OneAnswer>): Decided['results'] => Object.fromEntries(lines.map((l) => { const x = r[l.id]!, own = x.needsConfirmation?.limits; return [l.id, x.ok ? { ok: true, words: !yes ? 'No, saved' : x.same ? 'It has this already' : l.brain ? 'Given to the Brain' : 'On its way' } : { ok: false, words: own?.length ? `Over your own limit: ${own.map((o) => o.reason).join('; ')}` : `Refused: ${plain(x.error)}` }] }))
   const decide = async (lines: readonly AskLine[], yes: boolean) => {
     setBusy(yes ? 'Sending…' : 'Saving…')
-    const r = await send(opsOf(lines, yes, typed))
-    setDecided({ yes, lines: [...lines], back: !yes, results: said(lines, yes, r), over: lines.filter((l) => r[l.id]!.needsConfirmation).map((l) => l.id) })
+    presses.current = []
+    const r = await send(opsOf(lines, yes, typed), yes)
+    setDecided({ yes, lines: [...lines], back: !yes, presses: presses.current, results: said(lines, yes, r), over: lines.filter((l) => r[l.id]!.needsConfirmation).map((l) => l.id) })
     setBusy(null); tell()
   }
   /** The second yes, for what goes over the limits the person set. */
   const allTheSame = async () => {
     const lines = decided!.lines.filter((l) => decided!.over.includes(l.id))
     setBusy('Sending…')
-    const r = await send(opsOf(lines, true, typed).map((o) => ({ ...o, confirmOwnLimits: true })))
-    setDecided({ ...decided!, over: [], results: { ...decided!.results, ...said(lines, true, r) } })
+    const r = await send(opsOf(lines, true, typed).map((o) => ({ ...o, confirmOwnLimits: true })), true)
+    setDecided({ ...decided!, over: [], presses: presses.current, results: { ...decided!.results, ...said(lines, true, r) } })
+    setBusy(null); tell()
+  }
+  /** Everything of this yes that still waits goes back: the questions wait again. */
+  const stop = async () => {
+    setBusy('Stopping…')
+    const good = decided!.lines.filter((l) => decided!.results[l.id]?.ok), r = await Promise.all(decided!.presses.map((pressId) => call<StopSaid>('POST', 'mutations/stop', { pressId }))), bad = r.find((x) => !x.ok)
+    setDecided({ ...decided!, presses: bad && !['one_has_left', 'nothing_to_stop'].includes(bad.body?.error ?? '') ? decided!.presses : [], note: bad ? stopRefused(bad.body, null, bad.error) : undefined, results: bad ? decided!.results : { ...decided!.results, ...Object.fromEntries(good.map((l) => [l.id, { ok: true, words: 'Stopped: it waits again' }])) }, stopped: !bad })
     setBusy(null); tell()
   }
   /** A no waits again. A yes is a change at the shop: it goes back from the History of the rule. */
@@ -51,7 +63,7 @@ export function useAsks(after: () => void) {
     setDecided({ ...decided!, back: false, results: { ...decided!.results, ...Object.fromEntries(good.map((l) => [l.id, r[l.id]!.ok ? { ok: true, words: 'It waits again' } : { ok: false, words: plain(r[l.id]!.error) }])) } })
     setBusy(null); tell()
   }
-  return { no, typed, decided, busy, flip, write: (id: string, t: string) => setTyped((s) => ({ ...s, [id]: t })), decide, allTheSame, back, clear: () => setDecided(null), count: (shown: readonly AskLine[]) => countAsks(shown, no, typed) }
+  return { no, typed, decided, busy, flip, write: (id: string, t: string) => setTyped((s) => ({ ...s, [id]: t })), decide, allTheSame, stop, back, clear: () => setDecided(null), count: (shown: readonly AskLine[]) => countAsks(shown, no, typed) }
 }
 export type Asks = ReturnType<typeof useAsks>
 
@@ -81,7 +93,7 @@ export function AskFoot({ shown, a, held, keeps, onDone, more }: { shown: readon
   const c = a.count(shown), d = a.decided, why = held ?? a.busy
   if (d) {
     const all = Object.values(d.results), ok = all.filter((r) => r.ok).length, bad = all.length - ok
-    return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> To take one back, open the History of its rule.</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${d.over.length === bad ? `${bad} ${bad === 1 ? 'goes' : 'go'} over a limit you set` : `${bad} refused`}: the line says why.`}</span><span className="ads-grow" />{d.over.length > 0 && <Button heldReason={held ?? a.busy} onClick={() => void a.allTheSame()}><Swap words={`Send ${d.over.length} all the same`} busy="Sending…" now={!!a.busy} /></Button>}{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> <Swap words="Take back" busy="Taking back…" now={!!a.busy} /></Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
+    return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.stopped ? <><b>Stopped.</b> Nothing changed, and the questions wait again.</> : d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> {d.note ?? (d.presses.length ? `You can stop ${ok === 1 ? 'it' : 'them'} for ${PERSON_SECONDS} seconds.` : 'To take one back, open the History of its rule.')}</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${d.over.length === bad ? `${bad} ${bad === 1 ? 'goes' : 'go'} over a limit you set` : `${bad} refused`}: the line says why.`}</span><span className="ads-grow" />{d.over.length > 0 && <Button heldReason={held ?? a.busy} onClick={() => void a.allTheSame()}><Swap words={`Send ${d.over.length} all the same`} busy="Sending…" now={!!a.busy} /></Button>}{d.yes && d.presses.length > 0 && !d.stopped && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.stop()}><Undo2 size={14} aria-hidden /> <Swap words="Stop" busy="Stopping…" now={a.busy === 'Stopping…'} /></Button>}{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> <Swap words="Take back" busy="Taking back…" now={!!a.busy} /></Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
   }
   return <><span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} {keeps}</span>{more}<span className="ads-grow" />
     <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>

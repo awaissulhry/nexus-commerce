@@ -4,7 +4,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_PAY, PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { DUAL_APPROVAL, dualThresholdMinor, FIRST_APPROVAL_LINE, needsSecondApproval, SECOND_APPROVAL_LINE, secondApprovalWords } from '@nexus/factory-domain/payables/proposal/approvals'
@@ -36,6 +36,7 @@ import { creditsOffOf, openCreditsOf, settleCountedCredits } from '../pay-with'
 import { bankSaysOf, type BankSays } from '../to-pay/bank-says'
 import { officeOf, peopleNames, type Reader } from '../store'
 import { remittanceOf, sendRemittances, type RemittanceOutcome } from './remittance'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The weekly payment proposal (B-W2b-403; FIN-140, FIN-142; PQ1:01; factory-domain payables/proposal; factory-db bank.prisma
@@ -309,7 +310,7 @@ interface CandidateQuery {
 }
 
 async function weekAndCurrency(db: Reader, query: CandidateQuery): Promise<{ weekStart: string; weekEnd: string; currency: string }> {
-  const week = weekOf(query.weekStart ?? businessDate(now()))
+  const week = weekOf(query.weekStart ?? (await companyDay(db, query.companyId, now())))
   if (query.weekStart && !isMonday(query.weekStart)) throw new ValidationError('A proposal is for a week, named by its Monday.', [{ path: 'weekStart', message: `${query.weekStart} is not a Monday (that week starts on ${week.weekStart}).` }])
   const company = await db.company.findUnique({ where: { id: query.companyId }, select: { currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
@@ -568,7 +569,7 @@ export interface PaidInput {
 export async function recordProposalPaid(caller: CommandCaller, proposalId: string, input: PaidInput, idempotencyKey?: string): Promise<{ proposal: ProposalView; remittances: RemittanceOutcome[] }> {
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_MANAGE)
   if (seen.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
-  if (input.paidOn > businessDate(now())) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }])
+  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }])
   const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version } }, async (tools) => {
     const proposal = (await readProposal(tools.tx, proposalId))!
     if (proposal.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])

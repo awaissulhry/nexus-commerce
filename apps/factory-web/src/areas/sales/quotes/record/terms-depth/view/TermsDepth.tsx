@@ -36,7 +36,7 @@ function Reading({ model, onRetry }: { model: TermsDepthModel; onRetry?: () => v
   const { t } = useDepthWords()
   if (model.terms.status === 'loading')
     return (
-      <p className="fw-q-hint" role="status">
+      <p className="fw-quo-hint" role="status">
         <Spinner size={14} /> {t('common.loading')}
       </p>
     )
@@ -83,8 +83,8 @@ export function ValidityPart({ model, actions }: { model: TermsDepthModel; actio
           ...(validity.expiredAt ? [{ label: t('terms.validity.expiredAt'), value: formatDateTime(validity.expiredAt, { locale }) }] : []),
         ]}
       />
-      <fieldset className="fw-q-radios">
-        <legend className="fw-q-legend">{t('terms.acceptance.label')}</legend>
+      <fieldset className="fw-quo-radios">
+        <legend className="fw-quo-legend">{t('terms.acceptance.label')}</legend>
         {model.readOnly ? (
           <p>{t(`terms.acceptance.${mode}`)}</p>
         ) : (
@@ -107,7 +107,7 @@ export function ValidityPart({ model, actions }: { model: TermsDepthModel; actio
         )}
       </fieldset>
       {model.saving === 'acceptance' && (
-        <p className="fw-q-hint" role="status">
+        <p className="fw-quo-hint" role="status">
           <Spinner size={12} /> {t('terms.saving')}
         </p>
       )}
@@ -155,7 +155,7 @@ export function DeliveryPart({ model, actions }: { model: TermsDepthModel; actio
     <div className="fw-qd-terms-part">
       <div className="fw-qd-actions">
         {capacity}
-        <span className="fw-q-hint">{t('terms.capacityHint')}</span>
+        <span className="fw-quo-hint">{t('terms.capacityHint')}</span>
       </div>
       {model.readOnly ? (
         <KeyValue
@@ -167,7 +167,7 @@ export function DeliveryPart({ model, actions }: { model: TermsDepthModel; actio
           ]}
         />
       ) : (
-        <div className="fw-q-fields">
+        <div className="fw-quo-fields">
           <Field label={t('terms.incoterm')} hint={terms.customerIncoterm && terms.customerIncoterm !== draft.incoterm ? t('terms.customerIncoterm', { code: terms.customerIncoterm }) : t('terms.incotermHint')}>
             <Select value={draft.incoterm} onChange={(event) => set({ incoterm: event.target.value, ...(event.target.value === '' ? { place: '' } : {}) })}>
               <option value="">{t('terms.noIncoterm')}</option>
@@ -217,12 +217,12 @@ export function DeliveryPart({ model, actions }: { model: TermsDepthModel; actio
           </Button>
         </div>
       )}
-      <h3 className="fw-q-h3">{t('terms.schedule')}</h3>
+      <h3 className="fw-quo-h3">{t('terms.schedule')}</h3>
       {terms.lines.length === 0 ? (
-        <p className="fw-q-hint">{t('terms.scheduleNoLines')}</p>
+        <p className="fw-quo-hint">{t('terms.scheduleNoLines')}</p>
       ) : (
         <>
-          <p className="fw-q-hint">{scheduled.length === 0 ? (terms.promiseDate ? t('terms.scheduleAllPromise', { date: day(terms.promiseDate) }) : t('terms.scheduleAllNoDate')) : t('terms.scheduleSome', { count: scheduled.length })}</p>
+          <p className="fw-quo-hint">{scheduled.length === 0 ? (terms.promiseDate ? t('terms.scheduleAllPromise', { date: day(terms.promiseDate) }) : t('terms.scheduleAllNoDate')) : t('terms.scheduleSome', { count: scheduled.length })}</p>
           <SummaryTable
             label={t('terms.schedule')}
             density="compact"
@@ -234,9 +234,9 @@ export function DeliveryPart({ model, actions }: { model: TermsDepthModel; actio
                 <span key="l">
                   <strong>{line.seq}</strong> · {line.label}
                 </span>,
-                line.deliveries.length === 0 ? <span key="d" className="fw-q-hint">{t('table.atPromise')}</span> : deliveriesInOrder(line).map((delivery) => `${day(delivery.deliveryDate)} · ${line.kind === 'SIZE_GRID' ? sizesText(delivery.sizes ?? {}) : delivery.quantity}`).join(' — '),
+                line.deliveries.length === 0 ? <span key="d" className="fw-quo-hint">{t('table.atPromise')}</span> : deliveriesInOrder(line).map((delivery) => `${day(delivery.deliveryDate)} · ${line.kind === 'SIZE_GRID' ? sizesText(delivery.sizes ?? {}) : delivery.quantity}`).join(' — '),
                 line.deliveries.length === 0 ? '—' : Object.keys(line.atPromiseDate).length === 0 ? t('terms.restNone') : sizesText(line.atPromiseDate),
-                <Link key="e" className="fw-q-hint" href={`${model.lineBase}${encodeURIComponent(line.lineId)}`}>
+                <Link key="e" className="fw-quo-hint" href={`${model.lineBase}${encodeURIComponent(line.lineId)}`}>
                   {t('terms.openLine')}
                 </Link>,
               ],

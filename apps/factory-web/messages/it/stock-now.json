@@ -554,7 +554,8 @@
       "HOLD_ONLY": "È bloccato: finché la Qualità non dice che va bene, va solo in un posto per la merce bloccata.",
       "IN_ROLLS": "È lì in rotoli con la loro etichetta: ogni rotolo si sposta con la sua etichetta.",
       "HOLD_PLACE": "Lì è bloccato. Solo la Qualità può dire che va bene.",
-      "GOOD_GARMENTS": "Qui stanno i capi buoni. Solo la Qualità può dire che un capo di protezione di un altro posto è come nuovo."
+      "GOOD_GARMENTS": "Qui stanno i capi buoni. Solo la Qualità può dire che un capo di protezione di un altro posto è come nuovo.",
+      "WHICH_ONE": "I capi lì non sono più gli stessi, o possono essere più di uno. Guarda l’elenco e di’ quale è."
     }
   },
   "count": {
@@ -706,5 +707,25 @@
       "counted": "Contati",
       "came": "Arrivati"
     }
+  },
+  "which": {
+    "title": "Quale?",
+    "noNumber": "senza numero",
+    "came": {
+      "RETURN": "reso da un cliente",
+      "PARCEL": "tornato in un pacco aperto",
+      "HAND": "messo lì a mano"
+    },
+    "cameWith": {
+      "RETURN": "reso {paper}",
+      "PARCEL": "pacco aperto {paper}",
+      "HAND": "messo lì a mano"
+    },
+    "of": "di {count}",
+    "howMany": "Quanti: {garment}",
+    "held": "Di’ quale è.",
+    "tooMany": "Lì non ce ne sono così tanti: al massimo {count}.",
+    "upTo": "fino a {count} capi",
+    "all": "Tutti e {count}"
   }
 }

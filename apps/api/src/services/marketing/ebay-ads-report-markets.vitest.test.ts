@@ -192,6 +192,20 @@ describe('eBay ads numbers — every market the account runs campaigns in', { ti
     expect(scheduled.created).toBeGreaterThan(0)
   }))
 
+  it('new spend over the month limit of a market stops eBay when the report comes in: no page and no hour needed', () => inside(async () => {
+    await db().marketingSpendCeiling.deleteMany({}); await db().marketingAutomationState.deleteMany({})
+    await campaign('c-limit', 'EBAY_IT')
+    await db().marketingSpendCeiling.create({ data: { channel: 'EBAY', marketplace: 'EBAY_IT', monthlyCapCents: 1 } as never })
+    const { readSpendCeilings } = await import('./ebay-ads-automation.service.js')
+    expect(await readSpendCeilings()).toMatchObject([{ marketplace: 'EBAY_IT', halted: false }])
+    await readAll()
+    const month = await db().ebayAdsDailyPerformance.aggregate({ where: { entityType: 'CAMPAIGN', marketplace: 'EBAY_IT', date: { gte: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)) } }, _sum: { adFeesCents: true } })
+    // On the first of a month the report holds only days of the month before: then nothing is spent yet, and nothing stops.
+    const over = (month._sum.adFeesCents ?? 0) >= 1
+    expect((await db().marketingAutomationState.findFirst({ where: { channel: 'EBAY' } }))?.halted ?? false).toBe(over)
+    await db().marketingSpendCeiling.deleteMany({}); await db().marketingAutomationState.deleteMany({})
+  }))
+
   it('a second run on the same day asks for nothing again', () => inside(async () => {
     await campaign('IT-1', 'EBAY_IT')
     await campaign('DE-1', 'EBAY_DE')

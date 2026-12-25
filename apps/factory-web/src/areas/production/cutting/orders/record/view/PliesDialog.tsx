@@ -46,7 +46,7 @@ export function PliesDialog({ record, model, layId, actions }: { record: CutOrde
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         <p>{t('plies.body', { plies: lay?.plies ?? 0, onRolls: lay ? pliesOnRolls(lay) : 0 })}</p>
         <Field label={t('plies.field')}>

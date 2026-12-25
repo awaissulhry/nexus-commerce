@@ -7,6 +7,7 @@ import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { MARGIN_TARGET_ACTION } from '@nexus/factory-domain/costing/margins/hand-lines'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { DRAWING_PAGES_ACTION } from '@nexus/factory-domain/production/print-start/pages'
 import { buildOrderLog, decodeLogCursor, encodeLogCursor, type LogAuditRow, type LogContext, type OrderLogRow } from '@nexus/factory-domain/sales/order-log/build'
 import type { OrderLogAnswerView } from '@nexus/factory-domain/sales/order-log/contract'
 import { ORDER_OF_QUOTE_ACTION, type FaceGate, type LogAudience, type LogDoor } from '@nexus/factory-domain/sales/order-log/faces'
@@ -167,6 +168,8 @@ export async function readLogPage(db: Reader, records: LogRecords, query: { read
       ...(priced.length > 0 ? [{ id: { notIn: priced } }] : []),
       // The order of a quote named on the sent order it answered: the order's own first row says it already.
       filter.actions ? { action: { in: [...filter.actions] } } : { action: { not: ORDER_OF_QUOTE_ACTION } },
+      // The window of the pages writes one row on the order, and one on each file for the print itself: a person reads the first.
+      { NOT: { action: DRAWING_PAGES_ACTION, recordType: 'StoredFile' } },
       ...(filter.noPayments ? [{ NOT: { OR: PAYMENT_ACT_STARTS.map((start) => ({ action: { startsWith: start } })) } }] : []),
       ...(after ? [{ OR: [{ at: { lt: after.at } }, { at: after.at, id: { lt: after.id } }] }] : []),
     ],

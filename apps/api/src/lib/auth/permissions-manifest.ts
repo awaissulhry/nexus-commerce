@@ -493,9 +493,17 @@ export const ENTRIES: Entry[] = [
   // The places of the advertising pages and the numbers of a choice of them (routes/advertising-places.routes.ts): reads,
   // ads.view; money keys stripped without the financials permissions. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/places(\/summary)?$/.test(p)),
+  // A person's own quick picks of the bar "Where" (routes/advertising-place-picks.routes.ts): their own rows and nobody else's, so
+  // seeing the ads is enough to keep one and to take it away, as for the saved views of Reporting.
+  P(F.adsView, (m, p) => /^\/api\/advertising\/places\/picks(\/[^/]+)?$/.test(p)),
+  // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
+  // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
+  P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),
   // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
   // financials permissions, and nothing sorted or filtered by them. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
+  // The page of one campaign, ad group or portfolio (routes/advertising-one.routes.ts): reads, ads.view; its money keys the same way.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/one\//.test(p)),
   // The page "New rule" (routes/advertising-rule-maker.routes.ts): what a rule can be given, and the test of a rule that is
   // not saved (a POST that writes nothing). Reads, ads.view; money keys stripped. Named on their own.
   P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),

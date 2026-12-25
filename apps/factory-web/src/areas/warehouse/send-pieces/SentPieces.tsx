@@ -151,7 +151,7 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
           subtitle={[back.to.name, back.to.city].filter(Boolean).join(', ')}
           act={{ words: t('back.act'), onAct: () => void takeBack(), busy, held: why.trim().length < WHY_MIN ? t('back.whyFirst') : null, icon: <RotateCcw size={14} aria-hidden /> }}
         >
-          <div className="fw-spc-back">
+          <div className="fw-sendpc-back">
             <Banner tone="info" title={t('back.what')}>
               {t(back.note?.live ? 'back.note' : 'back.told', { number: back.note?.number ?? '' })}
             </Banner>

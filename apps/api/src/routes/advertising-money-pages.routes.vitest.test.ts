@@ -13,7 +13,8 @@ const updateCampaign = vi.fn(async (a: { campaignId: string }) => (a.campaignId 
 const place = vi.fn(async (a: { campaignId: string }) => (a.campaignId === 'no' ? { ok: false, mode: 'blocked', adjustments: [], reason: 'You locked the places of this campaign.' } : { ok: true, mode: 'live', adjustments: [] }))
 const guardrails = vi.fn(async (id: string, b: { budgetBaselineCents: number | null }) => (id === 'bad' ? { ok: false, status: 400, body: { error: 'over the highest budget' } } : { ok: true, value: b }))
 vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: (a: never) => updateCampaign(a), bulkUpdateAdTargetBids: (a: never) => bids(a) }))
-const { log, bids } = vi.hoisted(() => ({ log: vi.fn(), bids: vi.fn() }))
+const { log, bids, hooks } = vi.hoisted(() => ({ log: vi.fn(), bids: vi.fn(), hooks: vi.fn() }))
+vi.mock('../services/advertising/person-window.js', () => ({ pressHooks: hooks }))
 vi.mock('../db.js', () => ({ default: { advertisingActionLog: { findFirst: log }, campaign: { findUnique: async () => ({ dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } }) }, $queryRaw: async () => [{ id: 't1', cents: 50 }, { id: 't2', cents: 100 }] } }))
 vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
 vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
@@ -27,7 +28,10 @@ beforeAll(async () => {
   app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => { request.__rbacResolved = permissions; (request as { authUser?: object }).authUser = { id: 'u1' }; done() })
   await app.register((await import('./advertising-money-pages.routes.js')).default, { prefix: '/api' })
+  hookedAtStart = hooked()
 })
+const hooked = () => hooks.mock.calls.length
+let hookedAtStart = 0
 afterAll(async () => { await app.close(); vi.unstubAllEnvs() })
 beforeEach(() => { vi.clearAllMocks(); permissions = { isOwner: true, permissions: new Set() } })
 const P = '/api/advertising/money-pages'
@@ -88,6 +92,29 @@ describe('pay less in the weak places', () => {
     bids.mockResolvedValueOnce({ outcomes: [{ ok: true, actionLogId: 'b1' }, { ok: false, error: 'You locked the bids.' }] })
     expect((await ask()).json().lines).toEqual([{ id: 'a', ok: false, actionLogId: 'b1', bids: 1, bidsRefused: 1, error: '1 of 2 bids were refused (You locked the bids.), so the % of the best place stays as it was. 1 bid is lower now: the change log takes it back.' }])
     expect(place.mock.calls.length).toBe(before)
+  })
+})
+
+describe('a press of a person that asks for the 20 seconds', () => {
+  const person = { stopWindow: 'person', pressId: '11111111-1111-4111-8111-111111111111' }
+  it('is one press for the whole request, and every write in it waits', async () => {
+    expect(hookedAtStart).toBe(1)
+    log.mockResolvedValue(null)
+    place.mockResolvedValueOnce({ ok: true, mode: 'waiting', adjustments: [], outboundQueueId: 'q1', stopUntil: '2026-01-01T00:00:20.000Z' } as never)
+    expect((await post('set-places', { ...person, changes: [{ id: 'a', top: 60 }] })).json().lines).toEqual([{ id: 'a', ok: true, actionLogId: null, queueId: 'q1', stopUntil: '2026-01-01T00:00:20.000Z' }])
+    expect(place).toHaveBeenLastCalledWith(expect.objectContaining({ stopWindow: 'person' }))
+    await post('set-budgets', { ...person, changes: [{ id: 'a', budget: 12, saw: 8 }] })
+    expect(updateCampaign).toHaveBeenLastCalledWith(expect.objectContaining({ stopWindow: 'person' }))
+  })
+  it('the bids and the % of "pay less" wait together, so the best place is never dearer', async () => {
+    bids.mockResolvedValueOnce({ outcomes: [{ ok: true, actionLogId: 'b1' }] })
+    await post('pay-less', { ...person, campaigns: [{ id: 'a', best: 'top' }], lessPct: 20 })
+    expect(bids.mock.calls.at(-1)![0]).toMatchObject({ stopWindow: 'person', applyImmediately: false })
+    expect(place).toHaveBeenLastCalledWith(expect.objectContaining({ stopWindow: 'person' }))
+  })
+  it('another word asks for nothing', async () => {
+    await post('set-budgets', { stopWindow: 'short', changes: [{ id: 'a', budget: 12, saw: 8 }] })
+    expect(updateCampaign).toHaveBeenLastCalledWith(expect.objectContaining({ stopWindow: undefined }))
   })
 })
 

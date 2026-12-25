@@ -2,7 +2,7 @@ import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type Clock } from '@nexus/factory-domain/core/time'
+import { type Clock } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { REMINDERS } from '@nexus/factory-domain/purchasing/orders/delivery'
 import { PURCHASING_REMINDERS_SWITCH } from '@nexus/factory-domain/purchasing/reminders/permissions'
@@ -18,6 +18,7 @@ import { chaseFacts, chaseInCommand } from '../expediting/chase'
 import { officeContextOf, readOrder, type OrderRow, type Reader } from '../store'
 import { SYSTEM_SENDER } from './remind'
 import { getReminderSettings } from './settings'
+import { groupToday, lastDayOf } from '../../../core/today'
 
 /**
  * Chase reminders and the reminders' timing (B-W2b-377; follow-up XF5:05; SCM-068, SCM-087; B-W2b-305's chase, B-W2b-354's
@@ -138,8 +139,8 @@ const RUN_LIMIT = 500
 
 /** The orders that wait for goods with a line late today, and where their chases stand (the system's scope). */
 async function lateOrders(client: Prisma.TransactionClient, now: Date, timing: (companyId: string) => Timing) {
-  const today = businessDate(now)
-  const before = new Date(`${today}T00:00:00.000Z`)
+  // Up to the last day there is: whether a line is late is asked again below, of its own company's day.
+  const before = new Date(`${lastDayOf(await groupToday(client, now))}T00:00:00.000Z`)
   // Only orders with a day already passed (a line's, or one of its deliveries'): the worklist then says which lines are LATE.
   const passed = { OR: [{ needDate: { lt: before } }, { confirmedDate: { lt: before } }] }
   const orders = await client.purchaseOrder.findMany({
@@ -152,7 +153,7 @@ async function lateOrders(client: Prisma.TransactionClient, now: Date, timing: (
   for (const { id } of orders) {
     const order = await readOrder(client, id)
     if (!order) continue
-    const facts = await chaseFacts(client, order, today, now)
+    const facts = await chaseFacts(client, order, now)
     const late = facts.chased.filter((line) => line.reasons.includes('LATE'))
     if (late.length === 0) continue
     const chases = await client.purchaseOrderReminder.findMany({ where: { purchaseOrderId: order.id, revision: order.revision, kind: 'CHASE' }, select: { sentAt: true } })

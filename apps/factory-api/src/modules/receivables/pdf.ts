@@ -12,7 +12,7 @@ import { renderDocumentPdf } from '../../platform/documents/pdf'
 import { putGeneratedFile, type PreparedGeneratedFile } from '../../platform/files/files'
 import { processFiles } from '../../platform/files/service'
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
-import { holdsPrice, knownReminderOf, officeContextOf, officeReminder, openInvoices, refused, settingsFor, today, type ReminderRow } from './store'
+import { holdsPrice, knownReminderOf, officeContextOf, officeReminder, openInvoices, refused, settingsFor, todayAt, type ReminderRow } from './store'
 
 /**
  * The reminder letter (a LETTER step of the ladder; B-W2a-55): the approved text with its invoices, on the company's
@@ -81,6 +81,6 @@ export async function letterPreview(caller: CommandCaller, reminderId: string) {
   if (!holdsPrice(context)) throw new ForbiddenError('A reminder letter shows invoice amounts: it needs the price grain.')
   if (row.action !== 'LETTER') throw new InvalidStateError('Only a reminder sent as a letter has a PDF; an e-mail shows its text, a call its notes.')
   if (row.status !== 'PREPARED' && row.status !== 'APPROVED') throw new InvalidStateError('This letter is no longer waiting: a sent letter is the PDF stored on the reminder (letterFileId).')
-  const settings = await caller.withClient((db) => settingsFor(db, row.companyId))
-  return letterBytes(caller, row, row, settings, today())
+  const { settings, today } = await caller.withClient(async (db) => ({ settings: await settingsFor(db, row.companyId), today: await todayAt(db, row.companyId) }))
+  return letterBytes(caller, row, row, settings, today)
 }

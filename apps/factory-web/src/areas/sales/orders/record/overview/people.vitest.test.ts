@@ -183,8 +183,8 @@ describe('F-OO-132: People › Supervisor — the row face; Change… held in it
   })
 
   it('the css: the supervisor’s doors wrap under the words below a 480 px card, as every row’s doors', () => {
-    const css = readFileSync(new URL('../view/overview/people.css', import.meta.url), 'utf8')
-    // F-CO-K2: the list is the kit's ONE list (.fw-so-ov-list); this rule stays the card's own (people.css).
+    const css = readFileSync(new URL('../../../../../lib/record-overview/record-overview.css', import.meta.url), 'utf8')
+    // F-CO-K2: the list is the kit's ONE list (.fw-so-ov-list), and this rule of its rows stands with it.
     expect(css).toMatch(/@container fw-so-ov-card \(max-width: 479px\) \{[^@]*\.fw-so-ov-list > \.fw-so-ov-row > \.fw-psv-doors \{\s*grid-column: 1 \/ -1;\s*justify-self: end;/)
   })
 })

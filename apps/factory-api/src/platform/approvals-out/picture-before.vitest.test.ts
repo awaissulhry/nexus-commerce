@@ -7,13 +7,14 @@ const asked = { id: 'ask', kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 
 
 interface File { id: string; sha256: string; at: number; seriesId?: string; old?: boolean; line?: string; source?: string }
 /** Made-up rows: one order with its picture and the drawings of its lines; `asked`: the content of the question's copies. */
-function rows(over: { picture?: { id: string; setAt: number } | null; files?: File[]; asked?: string[]; lines?: string[] }): FactoryClient {
+function rows(over: { picture?: { id: string; setAt: number } | null; files?: File[]; asked?: string[]; lines?: string[]; /** Lines' files that are pages cut out of a drawing: which content that drawing has. */ cut?: Record<string, string> }): FactoryClient {
   const files = (over.files ?? []).map((file) => ({ id: file.id, seriesId: file.seriesId ?? null, sha256: file.sha256, status: 'AVAILABLE', createdAt: at(file.at), sourceFileId: file.source ?? null, supersededAt: file.old ? at(file.at + 1) : null, recordType: 'SalesOrderLine', recordId: file.line ?? null, originalName: 'Made-up.png', contentType: 'image/png', sizeBytes: 1, visibility: ['OFFICE'], category: 'ARTWORK' }))
   const picture = { pictureFileId: over.picture?.id ?? null, pictureSetAt: over.picture ? at(over.picture.setAt) : null }
   return {
     salesOrder: { findMany: async () => [{ id: 'order', ...picture }] },
     portalOrderRequest: { findMany: async () => [{ id: 'draft', pictureFileId: 'first', pictureSetAt: at(8), salesOrderId: 'order' }] },
     salesOrderLine: { findMany: async () => (over.lines ?? []).map((id) => ({ id, orderId: 'order', quoteLineId: null, takenOut: id.startsWith('out') })) },
+    auditLog: { findMany: async ({ where }: { where: { recordId: { in: string[] } } }) => where.recordId.in.flatMap((id) => (over.cut?.[id] ? [{ recordId: id, after: { cutFrom: 'a drawing before', page: 1, of: 2, sha256: over.cut[id] } }] : [])) },
     storedFile: {
       findMany: async ({ where }: { where: { recordType?: string; category?: string; id?: { in: string[] }; OR?: { id?: { in: string[] }; seriesId?: { in: string[] } }[] } }) => {
         if (where.recordType === 'ApprovalRequest') return (over.asked ?? []).map((sha256, index) => ({ id: `copy-${index}`, recordId: 'ask', sha256, sourceFileId: null }))
@@ -62,6 +63,12 @@ describe('what a design’s question was about', () => {
     const first: File = { id: 'one', sha256: 'bear', at: 8, line: 'l1' }
     expect(await moved({ lines: ['l1', 'l2'], files: [first, { id: 'two', sha256: 'bear', at: 12, line: 'l2', source: 'one' }], asked: ['lion'] })).toBe(false)
     expect(await moved({ lines: ['l1'], files: [{ ...first, line: 'elsewhere' }, { id: 'two', sha256: 'bear', at: 12, line: 'l1', source: 'one' }], asked: ['lion'] })).toBe(true)
+  })
+  it('a page that was cut out of the drawing they said yes to is that drawing; a page of another drawing is new', async () => {
+    const page: File = { id: 'page', sha256: 'page one', at: 12, line: 'l1' }
+    expect(await moved({ lines: ['l1'], files: [page], asked: ['lion'], cut: { page: 'lion' } })).toBe(false)
+    expect(await moved({ lines: ['l1'], files: [page], asked: ['lion'], cut: { page: 'bear' } })).toBe(true)
+    expect(await moved({ lines: ['l1'], files: [page], asked: ['lion'] })).toBe(true)
   })
   it('a line that was taken out of the order shows no drawing', async () => {
     expect(await moved({ lines: ['out'], files: [{ id: 'one', sha256: 'bear', at: 12, line: 'out' }], asked: ['lion'] })).toBe(false)

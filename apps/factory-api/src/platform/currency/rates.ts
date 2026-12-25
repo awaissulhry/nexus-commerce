@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { CURRENCIES_MANAGE, CURRENCIES_VIEW } from '@nexus/factory-domain/money/currency/permissions'
 import { addDays, farFromEcb, manualRateProblem, normalRate, rateKey, rateWords } from '@nexus/factory-domain/money/currency/rates'
 import { command, type CommandCaller } from '../../core/command'
@@ -10,6 +10,7 @@ import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { dayRateView, type DayRateView } from './currencies'
 import { assertOnEveryCompany, dayRate, dayText, dayValue, mayOnEveryCompany, noRateWords, officeOf, RATE_COLUMNS, refused, refusingInWords, type Reader, type StoredRate } from './store'
+import { groupToday, lastDayOf } from '../../core/today'
 
 /**
  * The rates table (B-W2b-389; PLT-133; design finance.settings "Currencies & rates": daily ECB rates, manual override per
@@ -87,6 +88,9 @@ function daysOf(rows: readonly StoredRate[], names: ReadonlyMap<string, string>)
     .sort((a, b) => (a.day === b.day ? (a.quote === b.quote ? a.base.localeCompare(b.base) : a.quote.localeCompare(b.quote)) : b.day.localeCompare(a.day)))
 }
 
+/** A rate is everybody's: its last day is the last day there is at any of our companies. */
+const lastDay = async (caller: CommandCaller): Promise<BusinessDate> => lastDayOf(await caller.withClient((client) => groupToday(client, serverClock.now())))
+
 export interface RatesQuery {
   readonly quote?: string | undefined
   readonly source?: 'ECB' | 'MANUAL' | undefined
@@ -97,7 +101,7 @@ export interface RatesQuery {
 /** GET /exchange-rates: the days from `from` (default 30 days ago) to `to` (default today), newest first. */
 export async function listRates(caller: CommandCaller, query: RatesQuery): Promise<{ days: RateDayView[]; from: BusinessDate; to: BusinessDate; today: BusinessDate; truncated: boolean; canManage: boolean }> {
   const context = mayView(caller)
-  const today = businessDate(serverClock.now())
+  const today = await lastDay(caller)
   const to = query.to ?? today
   const from = query.from ?? addDays(to, -30)
   if (from > to) throw new ValidationError('The first day comes before the last.', [{ path: 'querystring/from', message: 'On or before the last day.' }])
@@ -115,7 +119,7 @@ export async function listRates(caller: CommandCaller, query: RatesQuery): Promi
 /** GET /exchange-rates/day: the rate a document of the day takes (base default EUR, day default today). */
 export async function rateOfDay(caller: CommandCaller, query: { readonly base?: string | undefined; readonly quote: string; readonly day?: string | undefined }): Promise<{ rate: DayRateView | null; waits: string | null; day: BusinessDate }> {
   mayView(caller)
-  const day = query.day ?? businessDate(serverClock.now())
+  const day = query.day ?? (await lastDay(caller))
   const base = query.base ?? 'EUR'
   const rate = await caller.withClient((db) => dayRate(db, base, query.quote, day))
   return { rate: rate ? dayRateView(rate) : null, waits: rate ? null : noRateWords(base, query.quote, day), day }
@@ -132,7 +136,7 @@ export async function setManualRate(caller: CommandCaller, body: { readonly base
   assertOnEveryCompany(context, CURRENCIES_MANAGE)
   const base = (body.base ?? 'EUR').trim().toUpperCase()
   const quote = body.quote.trim().toUpperCase()
-  const today = businessDate(serverClock.now())
+  const today = await lastDay(caller)
   const problem = manualRateProblem({ base, quote, day: body.day, rate: body.rate }, today)
   if (problem) throw new ValidationError(problem.message, [{ path: `body/${problem.path}`, message: problem.message }])
   const rate = normalRate(body.rate)!

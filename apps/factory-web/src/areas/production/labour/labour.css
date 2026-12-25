@@ -3,37 +3,37 @@
  * list's cells, the changes, the item's detail and the dialogs. The controls are the design system's; semantic tokens
  * only. No page max-width (Owner rule 2026-10-29): the page fills the main area.
  */
-.fw-lb,
-.fw-lb-legal,
-.fw-lb-refused,
-.fw-lb-section,
-.fw-lb-form,
-.fw-lb-detail {
+.fw-labour,
+.fw-labour-legal,
+.fw-labour-refused,
+.fw-labour-section,
+.fw-labour-form,
+.fw-labour-detail {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.fw-lb {
+.fw-labour {
   gap: var(--nds-space-14);
 }
 
-.fw-lb-refused {
+.fw-labour-refused {
   gap: var(--nds-space-12);
 }
 
-.fw-lb-legal,
-.fw-lb-section {
+.fw-labour-legal,
+.fw-labour-section {
   gap: var(--nds-space-8);
 }
 
-.fw-lb-form,
-.fw-lb-detail {
+.fw-labour-form,
+.fw-labour-detail {
   gap: var(--nds-space-12);
 }
 
-.fw-lb-head,
-.fw-lb-card-head {
+.fw-labour-head,
+.fw-labour-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -42,12 +42,12 @@
   min-width: 0;
 }
 
-.fw-lb-card-head {
+.fw-labour-card-head {
   align-items: flex-start;
 }
 
-.fw-lb-actions,
-.fw-lb-inline {
+.fw-labour-actions,
+.fw-labour-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -55,55 +55,55 @@
   min-width: 0;
 }
 
-.fw-lb-inline {
+.fw-labour-inline {
   gap: var(--nds-space-4);
 }
 
-.fw-lb-status,
-.fw-lb-hint,
-.fw-lb-sub {
+.fw-labour-status,
+.fw-labour-hint,
+.fw-labour-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-lb-hint,
-.fw-lb-text,
-.fw-lb-h2,
-.fw-lb-h3,
-.fw-lb-list {
+.fw-labour-hint,
+.fw-labour-text,
+.fw-labour-h2,
+.fw-labour-h3,
+.fw-labour-list {
   margin: 0;
 }
 
-.fw-lb-text {
+.fw-labour-text {
   overflow-wrap: anywhere;
 }
 
-.fw-lb-h2 {
+.fw-labour-h2 {
   font-size: var(--nds-font-size-md);
   font-weight: 600;
 }
 
-.fw-lb-h3 {
+.fw-labour-h3 {
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
 }
 
-.fw-lb-list {
+.fw-labour-list {
   padding-inline-start: var(--nds-space-16);
 }
 
-.fw-lb-link {
+.fw-labour-link {
   color: var(--nds-text-link);
   font-weight: 600;
   text-decoration: none;
 }
 
-.fw-lb-link:hover,
-.fw-lb-link:focus-visible {
+.fw-labour-link:hover,
+.fw-labour-link:focus-visible {
   text-decoration: underline;
 }
 
-.fw-lb-cell {
+.fw-labour-cell {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -112,31 +112,31 @@
   line-height: 1.25;
 }
 
-.fw-lb-ellipsis {
+.fw-labour-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-lb-num {
+.fw-labour-num {
   font-variant-numeric: tabular-nums;
 }
 
-.fw-lb-edit {
+.fw-labour-edit {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
 }
 
-.fw-lb-detail-grid {
+.fw-labour-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-16);
   min-width: 0;
 }
 
-.fw-lb-hits {
+.fw-labour-hits {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -145,30 +145,30 @@
   list-style: none;
 }
 
-.fw-lb-keys {
+.fw-labour-keys {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   margin: 0;
 }
 
-.fw-lb-keys > div {
+.fw-labour-keys > div {
   display: flex;
   align-items: center;
   gap: var(--nds-space-12);
 }
 
-.fw-lb-keys dt {
+.fw-labour-keys dt {
   display: inline-flex;
   gap: var(--nds-space-4);
   min-width: 72px;
 }
 
-.fw-lb-keys dd {
+.fw-labour-keys dd {
   margin: 0;
 }
 
-.fw-lb-visually-hidden {
+.fw-labour-visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -181,11 +181,24 @@
 }
 
 @media (max-width: 720px) {
-  .fw-lb-detail-grid {
+  .fw-labour-detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .fw-lb-actions {
+  .fw-labour-actions {
     width: 100%;
   }
+}
+
+/* The record's window: its title keeps its room, and the buttons beside it go on two rows. */
+@media (min-width: 761px) {
+  .nds-modal.detail:has(.fw-labour-detail) .nds-modal-hl {
+    min-width: min(18rem, 40%);
+  }
+}
+
+/* On a phone's card a long mark says its words on two lines, inside the card. */
+.fw-labour .nds-cardlist-card .nds-tag:not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
 }

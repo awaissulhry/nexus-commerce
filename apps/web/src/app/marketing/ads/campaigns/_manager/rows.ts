@@ -3,9 +3,10 @@
  */
 import type { AdsManagerAnswer, AdsManagerCampaignLine, AdsManagerLine, AdsManagerNumbers, AdsManagerProductLine, AdsManagerTotal } from '@nexus/shared/ads-manager'
 import { channelLabel } from '@nexus/shared/channel-label'
+import type { AdsOneBlocked } from '@nexus/shared/ads-one'
 import type { EbayListing, ListingGroup } from './ebayListings'
 
-export interface TotalRow { kind: 'total'; key: string; name: string; channel: string; currency: string | null; lines: number; numbers: AdsManagerNumbers; total: AdsManagerTotal }
+export interface TotalRow { kind: 'total'; /** One channel, inside one campaign: only the words. */ plain?: boolean; key: string; name: string; channel: string; currency: string | null; lines: number; numbers: AdsManagerNumbers; total: AdsManagerTotal }
 /** One product opened: its channels, their largest campaigns, and the way to all of them. */
 export interface ChannelRow { kind: 'channel'; key: string; name: string; channel: string; product: AdsManagerProductLine; campaigns: number }
 export interface MoreRow { kind: 'more'; key: string; name: string; channel: string; product: AdsManagerProductLine; campaigns: number }
@@ -17,22 +18,27 @@ export interface LineRow<L extends AdsManagerLine = AdsManagerLine> { kind: 'lin
 export interface ListingRow { kind: 'listing'; key: string; name: string; listing: EbayListing; group: ListingGroup }
 export interface ListingGroupRow { kind: 'listing-group'; key: string; name: string; group: ListingGroup }
 export interface ListingMoreRow { kind: 'listing-more'; key: string; name: string; group: ListingGroup }
-export type Row = ListingMoreRow | LineRow | TotalRow | ChannelRow | MoreRow | ReadingRow | ProductTotalRow | ListingRow | ListingGroupRow
+/** A word or a product a campaign does not show for (the page of one campaign). */
+export interface BlockedRow { kind: 'blocked'; key: string; name: string; blocked: AdsOneBlocked; currency: string | null }
+export type Row = BlockedRow | ListingMoreRow | LineRow | TotalRow | ChannelRow | MoreRow | ReadingRow | ProductTotalRow | ListingRow | ListingGroupRow
 
 export const lineRow = <L extends AdsManagerLine>(line: L): LineRow<L> => ({ kind: 'line', key: line.key, name: line.name, line })
 /** Lines a person can tick. */
-export const isPickable = (r: Row | undefined | null): boolean => r?.kind === 'line' || r?.kind === 'listing'
+export const isPickable = (r: Row | undefined | null): boolean => r?.kind === 'line' || r?.kind === 'listing' || r?.kind === 'blocked'
 export const isLine = (r: Row | undefined | null): r is LineRow => r?.kind === 'line'
 
 /** One line per channel and currency: money of two currencies is never one number, and no ACoS stands over two channels. */
-export function totalRows(totals: readonly AdsManagerTotal[], narrowed: boolean): TotalRow[] {
+/** `inside`: the one total of a page about one thing: "All 14 keywords". */
+export function totalRows(totals: readonly AdsManagerTotal[], narrowed: boolean, inside?: { one: string; many: string }): TotalRow[] {
   const two = new Set(totals.map((t) => t.channel)).size < totals.length
   return totals.filter((t) => t.lines > 0).map((t) => ({
     kind: 'total', key: `total:${t.channel}:${t.currency ?? ''}`, channel: t.channel, currency: t.currency, lines: t.lines, numbers: t.numbers, total: t,
-    name: `${narrowed ? 'These' : 'All'} on ${channelLabel(t.channel)}${two && t.currency ? `, ${t.currency}` : ''}`,
+    ...(inside ? { plain: true } : {}),
+    name: inside ? (t.lines === 1 ? `1 ${inside.one}` : `${narrowed ? 'These' : 'All'} ${INT.format(t.lines)} ${inside.many}`) : `${narrowed ? 'These' : 'All'} on ${channelLabel(t.channel)}${two && t.currency ? `, ${t.currency}` : ''}`,
   }))
 }
 
+const INT = new Intl.NumberFormat('en-GB')
 /** How many campaigns of a channel stand under an opened product before "See all". */
 export const NEAR = 4
 export interface Opened { lines: AdsManagerCampaignLine[] | null; error?: string }

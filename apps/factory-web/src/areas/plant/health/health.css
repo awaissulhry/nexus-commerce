@@ -207,6 +207,13 @@
 }
 
 .fw-hv-proposal[data-refused],
+.fw-hv-byhand .nds-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}
+
 .fw-hv-byhand[data-refused] {
   border-color: var(--nds-danger);
 }

@@ -34,6 +34,7 @@
  */
 
 import prisma from '../../db.js'
+import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 
 /** Rome, because the operator's day is Rome. `AmazonAdsHourlyPerformance.hour` is UTC (schema). */
 const ROME = `AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'`
@@ -268,7 +269,7 @@ export async function computeBudgetBinding(opts: {
   // `entityId` on an AD_BUDGET_UPDATE row is the LOCAL campaign id, not the Amazon one — verified
   // against `Campaign.id` in the reference script.
   const writes = await prisma.advertisingActionLog.findMany({
-    where: { actionType: 'AD_BUDGET_UPDATE' },
+    where: { actionType: 'AD_BUDGET_UPDATE', ...NOT_STOPPED },
     select: { entityId: true, createdAt: true, userId: true, payloadBefore: true, payloadAfter: true },
     orderBy: { createdAt: 'desc' },
   })

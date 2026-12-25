@@ -62,6 +62,7 @@ import {
   type SheetGroup,
   type SheetRow,
 } from '../rows'
+import { widthsForRoom, type RoomColumnId } from '../room'
 import { IdentityCell, ValueCell, actColumnOf, type SheetContext } from './SheetCells'
 import { DayCellEditor } from './DayCellEditor' // owr-s5-f1011 (row 38): "Wanted for" picks a day
 import { SheetCards } from './SheetCards'
@@ -255,6 +256,8 @@ function Sheet(props: OrdersSheetProps) {
       headerName: t(`part.col.${id}`),
       width: COLUMN_WIDTH[id],
       minWidth: 64,
+      // The chips take the lines they need and the row grows to them: none is cut, none runs under the pinned buttons.
+      ...(id === 'news' ? { autoHeight: true } : {}),
       valueGetter: (params) => (params.data ? cellValueOf(params.data, id) : ''),
       editable: (params) => !!params.data && mayType(params.data, id, kind, withNew),
       cellEditor: 'agTextCellEditor',
@@ -354,6 +357,41 @@ function Sheet(props: OrdersSheetProps) {
   const onGridReady = useCallback((event: GridReadyEvent<SheetRow>) => {
     apiRef.current = event.api
   }, [])
+  // The columns take their widths from the room there is (room.ts): "Waits · news" stands whole before the pinned buttons. The room is the grid's own
+  // (its middle and the pinned Order), so the ticks, the buttons and a scroll bar are never counted in. A width that a person pulled stays theirs.
+  const pulled = useRef<Partial<Record<RoomColumnId, number>>>({})
+  const resizing = useRef(false)
+  const fit = useCallback(() => {
+    const api = apiRef.current
+    // Never under a hand that still holds a column's edge.
+    if (!api || api.isDestroyed() || resizing.current) return
+    const middle = api.getHorizontalPixelRange()
+    const identity = api.getColumn('identity')
+    // A column that was taken away and comes back starts anew: its pulled width went with it.
+    const shown = api.getAllDisplayedColumns()
+    pulled.current = Object.fromEntries(shown.filter((column) => column.getColId() in pulled.current).map((column) => [column.getColId(), column.getActualWidth()]))
+    const news = shown.findIndex((column) => column.getColId() === 'news')
+    const others = shown.slice(0, Math.max(0, news)).filter((column) => column.getColId().startsWith('extra:')).reduce((sum, column) => sum + column.getActualWidth(), 0)
+    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others)
+    const state = Object.entries(widths).flatMap(([colId, width]) => (api.getColumn(colId) && api.getColumn(colId)!.getActualWidth() !== width ? [{ colId, width }] : []))
+    if (state.length > 0) api.applyColumnState({ state })
+  }, [columns, kind])
+  // More rows can bring a scroll bar, and the middle is then narrower by it: one look more, once it is drawn.
+  const soon = useRef(0)
+  const fitSoon = useCallback(() => {
+    cancelAnimationFrame(soon.current)
+    soon.current = requestAnimationFrame(fit)
+  }, [fit])
+  useEffect(() => () => cancelAnimationFrame(soon.current), [])
+  const onColumnResized = useCallback(
+    (event: { readonly finished?: boolean; readonly source?: string; readonly columns?: readonly { getColId(): string; getActualWidth(): number }[] | null }) => {
+      if (event.source === 'uiColumnResized') resizing.current = !event.finished
+      if (!event.finished) return
+      if (event.source === 'uiColumnResized') for (const column of event.columns ?? []) pulled.current = { ...pulled.current, [column.getColId()]: column.getActualWidth() }
+      fit()
+    },
+    [fit],
+  )
   const onSelectionChanged = useCallback(() => {
     const api = apiRef.current
     if (!api) return
@@ -440,11 +478,11 @@ function Sheet(props: OrdersSheetProps) {
               <GridToolbar
                 count={`${t('part.countOrders', { count: orders.length })} · ${t('part.countLines', { count: lineCount })}`}
                 right={
-                  <>
+                  <span className="fw-osh-barend">
                     {props.toolbarAside /* owb-of-wf2: the office's Withdrawn chip */}
                     <SaveWords save={save} t={t} />
                     {props.toolbarEnd}
-                  </>
+                  </span>
                 }
               >
                 {props.toolbar}
@@ -494,6 +532,10 @@ function Sheet(props: OrdersSheetProps) {
             reloading={props.loading && orders.length > 0}
             emptyState={said ?? <EmptyState title={t('part.empty')} />}
             onGridReady={onGridReady}
+            onGridSizeChanged={fit}
+            onColumnResized={onColumnResized}
+            onDisplayedColumnsChanged={fit}
+            onModelUpdated={fitSoon}
             onCellEditRequest={onCellEditRequest}
             onCellKeyDown={onCellKeyDown}
             onSelectionChanged={onSelectionChanged}

@@ -71,11 +71,11 @@ export function PersonWindow({ model, actions }: { readonly model: PersonWindowM
       onClose={actions.onClose}
       icon={null}
       title={
-        <span className="fw-hd-title">
+        <span className="fw-handw-title">
           <PeoplePicture source={{ name: model.name, who: 'person' }} size="lg" nameBeside />
-          <span className="fw-hd-title-t">
+          <span className="fw-handw-title-t">
             <bdi>{person?.label ?? model.name}</bdi>
-            <span className="fw-hd-sub">{person ? personLine(person, t, timeOf) : model.team}</span>
+            <span className="fw-handw-sub">{person ? personLine(person, t, timeOf) : model.team}</span>
           </span>
         </span>
       }
@@ -100,7 +100,7 @@ export function PersonWindow({ model, actions }: { readonly model: PersonWindowM
     >
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
       {model.state === 'loading' && !person ? (
-        <p className="fw-hd-note" role="status">
+        <p className="fw-handw-note" role="status">
           <Hourglass size={14} aria-hidden /> {to('person.loading')}
         </p>
       ) : null}
@@ -114,13 +114,13 @@ export function PersonWindow({ model, actions }: { readonly model: PersonWindowM
           }
         />
       ) : null}
-      {model.none ? <p className="fw-hd-note">{to(`person.${model.none}`)}</p> : null}
+      {model.none ? <p className="fw-handw-note">{to(`person.${model.none}`)}</p> : null}
       {person ? (
         <>
           {person.baskets.length > 0 ? (
-            <section className="fw-hd-field">
-              <h3 className="fw-hd-h">{t('person.hasNow')}</h3>
-              <div className="fw-hd-holds">
+            <section className="fw-handw-field">
+              <h3 className="fw-handw-h">{t('person.hasNow')}</h3>
+              <div className="fw-handw-holds">
                 {person.baskets.map((basket) => (
                   <BasketPart key={basket.bundleId} basket={basket} person={person} model={model} wait={wait} giveHeld={giveHeld} timeOf={timeOf} actions={actions} />
                 ))}
@@ -129,16 +129,16 @@ export function PersonWindow({ model, actions }: { readonly model: PersonWindowM
           ) : (
             <EmptyState title={person.elsewhere ? t('person.elsewhere') : t('person.nothing')} />
           )}
-          {person.baskets.length > 0 && person.elsewhere ? <p className="fw-hd-note">{t('person.elsewhere')}</p> : null}
+          {person.baskets.length > 0 && person.elsewhere ? <p className="fw-handw-note">{t('person.elsewhere')}</p> : null}
           {back > 1 ? (
-            <Button size="sm" variant="quiet" className="fw-hd-back fw-hd-all" heldReason={giveHeld} onClick={actions.onTakeBackAll}>
+            <Button size="sm" variant="quiet" className="fw-handw-back fw-handw-all" heldReason={giveHeld} onClick={actions.onTakeBackAll}>
               <Undo2 size={14} aria-hidden /> {t('act.takeBackAll', { count: back })}
             </Button>
           ) : null}
-          {back > 0 ? <p className="fw-hd-note">{t('back.workGoesOn')}</p> : null}
-          <section className="fw-hd-field">
-            <h3 className="fw-hd-h">{t('person.giveMore')}</h3>
-            <div className="fw-hd-four">
+          {back > 0 ? <p className="fw-handw-note">{t('back.workGoesOn')}</p> : null}
+          <section className="fw-handw-field">
+            <h3 className="fw-handw-h">{t('person.giveMore')}</h3>
+            <div className="fw-handw-four">
               <Button heldReason={giveHeld} onClick={actions.onGiveBasket}>
                 <Package size={16} aria-hidden /> {t('person.aBasket')}
               </Button>
@@ -160,28 +160,28 @@ export function BasketPart({ basket, person, model, wait, giveHeld, timeOf, acti
   const open = model.basket === basket.bundleId
   const code = basketNameOf(basket.code)
   const acts = handActsOf(person, basket, true)
-  const actsId = `fw-hd-${basket.bundleId}`
+  const actsId = `fw-handw-${basket.bundleId}`
   const rightHeld = (act: HandAct): string | null => (act === 'give' || act === 'takeBack' ? giveHeld : (wait ?? (model.can.behalf ? null : to('right.behalf', { right: rightRef(BEHALF_RIGHT) }))))
   return (
-    <div className={`fw-hd-hold${open ? ' is-open' : ''}`}>
-      <button type="button" className="fw-hd-row" aria-expanded={open} aria-controls={open ? actsId : undefined} onClick={() => actions.onBasket(basket.bundleId)}>
-        <span className="fw-hd-pic" aria-hidden>
+    <div className={`fw-handw-hold${open ? ' is-open' : ''}`}>
+      <button type="button" className="fw-handw-row" aria-expanded={open} aria-controls={open ? actsId : undefined} onClick={() => actions.onBasket(basket.bundleId)}>
+        <span className="fw-handw-pic" aria-hidden>
           {basket.picture ? <StoreImage src={basket.picture.src} alt="" /> : <ImageIcon size={16} />}
         </span>
-        <span className="fw-hd-row-t">
-          <bdi className="fw-hd-code">{code}</bdi>
-          <span className="fw-hd-sub">{basketLine(basket, t, timeOf)}</span>
+        <span className="fw-handw-row-t">
+          <bdi className="fw-handw-code">{code}</bdi>
+          <span className="fw-handw-sub">{basketLine(basket, t, timeOf)}</span>
         </span>
         {basket.department ? <DeptChip dept={departmentOfAnswer(basket.department, locale)} /> : null}
       </button>
       {open ? (
-        <div id={actsId} className="fw-hd-acts">
-          <div className="fw-hd-four" role="group" aria-label={t('act.group', { code })}>
+        <div id={actsId} className="fw-handw-acts">
+          <div className="fw-handw-four" role="group" aria-label={t('act.group', { code })}>
             {HAND_ACTS.map((act) => {
               const why = acts[act]
               return (
-                <Button key={act} className={act === 'takeBack' ? 'fw-hd-back' : undefined} heldReason={why ? t(`held.${why}`) : rightHeld(act)} onClick={() => actions.onAct(act, basket)}>
-                  <span className="fw-hd-i" aria-hidden>
+                <Button key={act} className={act === 'takeBack' ? 'fw-handw-back' : undefined} heldReason={why ? t(`held.${why}`) : rightHeld(act)} onClick={() => actions.onAct(act, basket)}>
+                  <span className="fw-handw-i" aria-hidden>
                     {HAND_ACT_ICON[act]}
                   </span>
                   {t(`act.${act}`, { name: person.label })}
@@ -190,7 +190,7 @@ export function BasketPart({ basket, person, model, wait, giveHeld, timeOf, acti
             })}
           </div>
           {heldLines(acts, t).map((words) => (
-            <p key={words} className="fw-hd-note">
+            <p key={words} className="fw-handw-note">
               {words}
             </p>
           ))}

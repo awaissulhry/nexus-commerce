@@ -180,7 +180,8 @@ jobs:
           test -s "$RUNNER_TEMP/on.json" || { echo "✗ no profiles-ON report — could not measure"; exit 1; }
           node scripts/ci/api-test-plan.mjs --check-skips "$RUNNER_TEMP/on.json"
 
-      - uses: actions/upload-artifact@v4
+      - if: ${{ !cancelled() }} # a red OFF pass must not hide what the ON pass measured
+        uses: actions/upload-artifact@v4
         with:
           # profiles-on-<n>-of-<m>: db-security derives the shard count from these names.
           name: profiles-on-${{ matrix.shard }}-of-${{ strategy.job-total }}

@@ -103,7 +103,7 @@
 .ads-m-eur > span { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
 .ads-m-eur b { color: var(--nds-text-strong); }
 .ads-m-act { flex-wrap: nowrap; }
-.ads-m-act > :first-child { flex: 1 1 130px; min-width: 0; }
+.ads-m-act > :first-child { flex: none; width: auto; min-width: 132px; }
 .ads-m-act .ads-val { flex: none; width: max(96px, var(--w, 0px)); }
 @media (max-width: 640px) {
   .ads-m-act { flex-wrap: wrap; }
@@ -144,7 +144,7 @@
 .ads-m-lset em[data-warn] { color: var(--nds-warning-strong, var(--nds-warning)); }
 .ads-m-eur > span { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 /* Two buttons of an empty state stand in its middle. */
-.nds-empty .ads-row { justify-content: center; }
+.ads-long-words .nds-empty .ads-row { justify-content: center; }
 .ads-m-eur .ads-keep { display: inline-flex; flex-direction: row; align-items: center; gap: var(--nds-space-4); }
 .ads-m-eur > span em { min-width: 0; overflow-wrap: anywhere; }
 .ads-m-ready { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--nds-space-10); }
@@ -155,7 +155,7 @@
 .ads-m-copy li + li { border-top: 1px solid var(--nds-border-subtle); }
 .ads-m-copy .ads-two-line { flex: 1; }
 @media (max-width: 760px) {
-  .ads-m-ready > * { flex-basis: 220px; }
+  .ads-m-ready > * { flex-basis: 256px; }
   .ads-m-copy li { flex-wrap: wrap; }
 }
 .ads-m-legend { gap: var(--nds-space-20); }
@@ -194,12 +194,12 @@
   .ads-m-top .nds-review-table .nds-summary-table :is(th, td):last-child { min-width: 200px; }
 }
 /* A tag that says a whole sentence (what the shop answered) is read to its end. */
-.nds-review .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.ads-long-words .nds-review .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
 @media (max-width: 760px) { .nds-modal.ads-m-top { align-self: flex-start; } }
 .nds-modal.ads-m-top > .nds-modal-f > .nds-btn.primary { min-width: 92px; }
 .ads-m-levels .ads-level .top b { -webkit-line-clamp: 4; }
-.nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
+.ads-long-words .nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
 .ads-m-foot b, .nds-cardlist-field .ads-wmini { max-width: 100%; }
 .ads-m-foot b { white-space: nowrap; }
 .ads-maker .ads-missing, .ads-m-saidline { line-height: 15px; }

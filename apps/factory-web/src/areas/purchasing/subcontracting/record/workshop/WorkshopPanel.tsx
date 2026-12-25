@@ -11,7 +11,7 @@ import type { Loaded, ReceiveDraft } from '../record-model'
 import { actForWorkshop, cancelReturn, decideDate, getWorkshop, sendJobLink, type ForWorkshop, type WorkshopAnswer } from './api'
 import { answerAct, dialogHeld, kitAct, linkBody, progressAct, readProblem, receiveDraftFrom, returnsAct, writeProblem, type WorkshopDialog, type WorkshopPanelModel } from './model'
 import { WorkshopSection } from './view/WorkshopPanelView'
-import { SERVER_DAY_ZONE } from '../../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * What the workshop said, under the subcontract order's Kit tab (B-W2b-176): reads GET …/workshop when the tab shows and
@@ -98,7 +98,7 @@ export function WorkshopPanel({ order, timeZone, onReceiveWith, onChanged }: { o
     [busy, load, onChanged],
   )
 
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
   const confirm = (kind: WorkshopDialog['kind'], run: (open: WorkshopDialog, value: WorkshopAnswer, idempotencyKey: string) => Promise<WorkshopAnswer & { url?: string | null }>, done: WorkshopPanelModel['notice']) => {
     const open = dialogRef.current
     const value = current.current

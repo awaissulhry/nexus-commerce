@@ -10,7 +10,7 @@ import { Button, Input, RadioCard, SegmentedControl } from '@/design-system/prim
 import { useWhere } from '../../../_frame'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { count, readNumber } from '../format'
-import { Go, GoesTo, Planned } from '../parts'
+import { Go, GoesTo, Planned, KeepFocus } from '../parts'
 import { getJson, noteChange } from '../read'
 import { EVERYWHERE, kindOf, placeOf, placeWords, readRules, setPlace, type Place, type RuleOnBoard } from '../rules'
 import { post } from '../send'
@@ -27,7 +27,7 @@ async function write(method: 'POST' | 'PATCH', path: string, body: Record<string
   } catch { return { ok: false, words: 'No answer from Nexus. Look at the list before you do it again.' } }
 }
 const Said = ({ done }: { done: Done | null }) => (done && !done.ok ? <Banner tone="danger" title="It was not changed">{done.words}</Banner> : null)
-const Good = ({ done, onClose }: { done: Done; onClose: () => void }) => <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.words}</b></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
+const Good = ({ done, onClose }: { done: Done; onClose: () => void }) => <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.words}</b></span><span className="am-grow" /><Button variant="primary" onClick={onClose}>Done</Button></>
 
 export function CapWindow({ line: p, testMode, answer, onClose, onChanged }: WindowProps & { line: AdsManagerPortfolioLine | null }) {
   const where = useWhere()
@@ -78,7 +78,7 @@ export function RenameWindow({ line: p, testMode, onClose, onChanged }: WindowPr
   const save = async (to: string) => { setBusy(true); const out = await write('PATCH', `/${encodeURIComponent(p.id)}`, { name: to }, testMode); setBusy(false); setDone(out); if (out.ok) onChanged([pretend(to)]) }
   return (
     <Modal open onClose={onClose} size="sm" title={`A new name for ${p.name}`} subtitle="Amazon gets the new name. Its campaigns stay in it."
-      footer={done?.ok ? <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.words}</b></span><span className="am-grow" />{name.trim() !== p.name && <Go busy={busy} onClick={() => { setName(p.name); void save(p.name) }}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></> : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Type a name first' : name.trim() === p.name ? 'The name is the same as now' : null} onClick={() => void save(name.trim())}>Save the name</Go></>}>
+      footer={done?.ok ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>{done.words}</b></span><span className="am-grow" />{name.trim() !== p.name && <Go busy={busy} onClick={() => { setName(p.name); void save(p.name) }}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></> : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!name.trim() ? 'Type a name first' : name.trim() === p.name ? 'The name is the same as now' : null} onClick={() => void save(name.trim())}>Save the name</Go></>}>
       <div className="am-col am-gap"><Said done={done} /><Field label="Name"><Input data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></Field></div>
     </Modal>
   )
@@ -123,12 +123,13 @@ export function SyncWindow({ onClose, onChanged }: WindowProps) {
 type Where = 'all' | 'market' | 'portfolio' | 'product' | 'campaign'
 interface Names { portfolios: Array<{ id: string; name: string; market: string | null }>; products: Array<{ id: string; name: string }>; campaigns: Array<{ id: string; name: string; channel: string }> }
 /** A rule works in ONE place. Giving it a new one takes it away from the old one, and the window says so. */
-export function WhereWindow({ ruleId, portfolio, onClose }: { ruleId?: string; portfolio?: AdsManagerPortfolioLine; onClose: () => void }) {
+export function WhereWindow({ ruleId, portfolio, campaign, onClose }: { ruleId?: string; /** Put it on this one. */ portfolio?: { id: string; name: string }; campaign?: { id: string; name: string }; onClose: () => void }) {
+  const here = portfolio ?? campaign
   const [rules, setRules] = useState<RuleOnBoard[] | null>(null), [names, setNames] = useState<Names | null>(null), [error, setError] = useState<string | null>(null)
-  const [id, setId] = useState(ruleId ?? ''), [kind, setKind] = useState<Where>(portfolio ? 'portfolio' : 'all'), [pick, setPick] = useState<Record<string, string>>(portfolio ? { portfolio: portfolio.id } : {}), [busy, setBusy] = useState(false), [done, setDone] = useState<{ was: Place | null } | null>(null)
+  const [id, setId] = useState(ruleId ?? ''), [kind, setKind] = useState<Where>(portfolio ? 'portfolio' : campaign ? 'campaign' : 'all'), [pick, setPick] = useState<Record<string, string>>(portfolio ? { portfolio: portfolio.id } : campaign ? { campaign: campaign.id } : {}), [busy, setBusy] = useState(false), [done, setDone] = useState<{ was: Place | null } | null>(null)
   useEffect(() => { Promise.all([readRules(), getJson<Names>('/advertising/manager/choices?channels=amazon')]).then(([r, n]) => { setRules(r); setNames(n) }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) }, [])
   const rule = rules?.find((r) => r.id === id) ?? null, picked = rule?.scope.kind === 'picked'
-  useEffect(() => { if (!rule || portfolio) return; const at = placeOf(rule), k: Where = at?.scopeCampaignId ? 'campaign' : at?.scopePortfolioId ? 'portfolio' : at?.scopeProductId ? 'product' : at?.scopeMarketplace ? 'market' : 'all'; setKind(k); const id0 = at && (at.scopeCampaignId ?? at.scopePortfolioId ?? at.scopeProductId ?? at.scopeMarketplace); if (id0) setPick((x) => ({ ...x, [k]: id0 })) }, [rule, portfolio])
+  useEffect(() => { if (!rule || here) return; const at = placeOf(rule), k: Where = at?.scopeCampaignId ? 'campaign' : at?.scopePortfolioId ? 'portfolio' : at?.scopeProductId ? 'product' : at?.scopeMarketplace ? 'market' : 'all'; setKind(k); const id0 = at && (at.scopeCampaignId ?? at.scopePortfolioId ?? at.scopeProductId ?? at.scopeMarketplace); if (id0) setPick((x) => ({ ...x, [k]: id0 })) }, [rule, here])
   const markets = [...new Set((names?.portfolios ?? []).flatMap((p) => (p.market ? [p.market] : [])))]
   const options: Record<string, Array<{ value: string; label: string }>> = { market: markets.map((m) => ({ value: m, label: adsMarketName(m) })), portfolio: (names?.portfolios ?? []).map((p) => ({ value: p.id, label: p.name })), product: (names?.products ?? []).map((p) => ({ value: p.id, label: p.name })), campaign: (names?.campaigns ?? []).filter((c) => c.channel === 'AMAZON').slice(0, 1500).map((c) => ({ value: c.id, label: c.name })) }
   const value = pick[kind] ?? '', label = options[kind]?.find((o) => o.value === value)?.label
@@ -136,12 +137,12 @@ export function WhereWindow({ ruleId, portfolio, onClose }: { ruleId?: string; p
   const old = rule ? placeOf(rule) : null, same = !!old && JSON.stringify(old) === JSON.stringify(place), words = kind === 'all' ? 'the whole account' : label ?? '…'
   const go = async (to: Place, back: boolean) => { setBusy(true); const why = await setPlace(id, to); setBusy(false); if (why) { setError(why); return } setError(null); if (back) onClose(); else setDone({ was: old }) }
   return (
-    <Modal open onClose={onClose} size="md" title={portfolio ? `Put a rule on ${portfolio.name}` : `Where does “${rule?.name ?? 'the rule'}” work?`} subtitle={done ? undefined : rule ? `Now: ${placeWords(rule)}. A rule works in one place.` : 'A rule works in one place.'}
-      footer={done ? <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>It works on {words} now.</b></span><span className="am-grow" />{done.was && <Go busy={busy} onClick={() => void go(done.was!, true)}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></>
+    <Modal open onClose={onClose} size="md" title={here ? `Put a rule on ${here.name}` : `Where does “${rule?.name ?? 'the rule'}” work?`} subtitle={done ? undefined : rule ? `Now: ${placeWords(rule)}. A rule works in one place.` : 'A rule works in one place.'}
+      footer={done ? <><KeepFocus /><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><b>It works on {words} now.</b></span><span className="am-grow" />{done.was && <Go busy={busy} onClick={() => void go(done.was!, true)}><Undo2 size={14} aria-hidden /> Take back</Go>}<Button variant="primary" onClick={onClose}>Done</Button></>
         : <><GoesTo to="Nexus" /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!rule ? 'Pick a rule first' : picked ? 'This rule names its campaigns itself: change them in the rule' : kind !== 'all' && !value ? 'Pick where first' : same ? 'This is its place already' : null} onClick={() => void go(place, false)}>Change its place</Go></>}>
       <div className="am-col am-gap">
         {error && <Banner tone="danger" title="It was not changed">{error}</Banner>}
-        {(portfolio || !ruleId) && <Field label="Rule"><Listbox width="100%" searchable value={id} emptyIsPlaceholder placeholder={rules ? 'Pick a rule' : 'Reading the rules…'} onChange={setId} options={(rules ?? []).map((r) => ({ value: r.id, label: r.name, description: `${kindOf(r)} · works on ${placeWords(r)}` }))} /></Field>}
+        {(here || !ruleId) && <Field label="Rule"><Listbox width="100%" searchable value={id} emptyIsPlaceholder placeholder={rules ? 'Pick a rule' : 'Reading the rules…'} onChange={setId} options={(rules ?? []).map((r) => ({ value: r.id, label: r.name, description: `${kindOf(r)} · works on ${placeWords(r)}` }))} /></Field>}
         {picked ? <Banner tone="info" title="This rule names its campaigns itself">Open the rule to change which campaigns it works on.</Banner> : <>
           <div className="am-two-cards">{([['all', 'The whole account', 'Every campaign the rule can change.'], ['market', 'One market', 'New campaigns there join by themselves.'], ['portfolio', 'One portfolio', 'All campaigns in it, also new ones.'], ['product', 'One product', 'All campaigns that sell it.'], ['campaign', 'One campaign', 'Only this one.']] as Array<[Where, string, string]>).map(([k, t, d]) => <RadioCard key={k} name="where" checked={kind === k} selected={kind === k} onChange={() => { setKind(k); setDone(null) }} title={t} description={d} />)}</div>
           {kind !== 'all' && <Field label={{ market: 'Market', portfolio: 'Portfolio', product: 'Product', campaign: 'Campaign' }[kind]}><Listbox width="100%" searchable={kind !== 'market'} value={value} emptyIsPlaceholder placeholder={names ? 'Pick one' : 'Reading…'} onChange={(v) => { setPick((x) => ({ ...x, [kind]: v })); setDone(null) }} options={options[kind]!} /></Field>}

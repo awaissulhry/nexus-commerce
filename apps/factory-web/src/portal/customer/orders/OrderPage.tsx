@@ -61,6 +61,7 @@ import { askDoorsOf, type DoorId } from './ask-doors'
 import { asksOf, changedAsksOf, colleagueAsksOf, isLook, nounOf, NS as ANSWERS_NS } from '../answers/model'
 import { NS as HOME_NS } from '../home/model'
 import { useAnswers } from '../answers/use-answers'
+import { yesDoor } from '../answers/yes-door'
 import { ChangedAsks } from '../answers/ChangedAsks'
 import { ColleagueAsks } from '../answers/ColleagueAsks'
 import { useAnswerWords } from '../answers/words'
@@ -186,7 +187,7 @@ import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
 import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /**
@@ -236,6 +237,8 @@ type DialogState = CancelState | ReconfirmState | PayState | PreviewState | Repo
 
 type Part<T> = { state: 'loading' | 'error' | 'ready'; read: T | null }
 const loading = <T,>(): Part<T> => ({ state: 'loading', read: null })
+/** What a press says that could not read its question: it goes when a press works again. */
+const NOT_READ: ReadonlySet<string> = new Set(['designWindow.failed', 'reconfirm.failed'])
 
 function OrderContainer({ id }: { id: string }) {
   const frame = usePortalFrame()
@@ -638,6 +641,8 @@ function OrderContainer({ id }: { id: string }) {
 
   // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send ----
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  // The day they paid is said on the company's clock, as the factory counts its money.
+  const payDay = pageDayOf(Date.now())
   const choices = useMemo(() => (rules.read ? askChoicesOf(rules.read, requests.items) : []), [rules.read, requests.items])
   // ---- F-SA-246: a design change's files — from the device through the order's conversation's upload route (who may write there:
   // portal.comment), and the order's own shared files (read when its details open, again before what it means and after a refusal).
@@ -1105,7 +1110,7 @@ function OrderContainer({ id }: { id: string }) {
     const step = money.read?.plan.find((entry) => entry.id === stepId)
     if (!step || telling.current) return
     telling.current = true
-    const body = noticeBodyOf({ amount: (stepOpen(step) / 100).toFixed(2), paidOn: today, method: pageT('money.how.BANK'), note: '' }, step.id)
+    const body = noticeBodyOf({ amount: (stepOpen(step) / 100).toFixed(2), paidOn: payDay, method: pageT('money.how.BANK'), note: '' }, step.id)
     sendPaymentNotice(api, id, body, keyFor(body))
       .then((notice) => paidSaid(notice.id))
       .catch(() => {
@@ -1135,12 +1140,12 @@ function OrderContainer({ id }: { id: string }) {
   /** Another amount, another day or another way: the window. */
   const openNotice = (stepId: string) => {
     const step = money.read?.plan.find((entry) => entry.id === stepId) ?? null
-    setNoticeWindow({ step, mode: 'part', draft: { amount: '', paidOn: today, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null })
+    setNoticeWindow({ step, mode: 'part', draft: { amount: '', paidOn: payDay, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null })
   }
   const sendNotice = () => {
     const open = noticeWindow
     if (!open || open.busy) return
-    const problem = noticeProblem(open.draft, open.step, today)
+    const problem = noticeProblem(open.draft, open.step, payDay)
     if (problem) return setNoticeWindow({ ...open, problem, tried: true })
     setNoticeWindow({ ...open, busy: true, failed: null })
     // owr-s2-17 (look M-53): the design's window sends the notice alone (no proof file).
@@ -1338,6 +1343,15 @@ function OrderContainer({ id }: { id: string }) {
     const ask = yesAsks.find((one) => one.id === approvalId)
     return ask ? () => answers.open([ask]) : null
   }
+  // A press before the list of what waits is there opens the same window a moment later, never the older one without a way back.
+  const readYesAsks = async () => {
+    const items = await work.waiting()
+    return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
+  }
+  const readingAsks = useRef<object | null>(null)
+  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open, worked: () => setNotice((now) => (now && NOT_READ.has(now.key) ? null : now)) }
+  const openDesign = yesDoor(door, record?.order.designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
+  const openAccept = yesDoor(door, acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))
   // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they
   // ask is read before the yes.
   const looks = yesAsks.filter((ask) => isLook(ask.kind))
@@ -1362,8 +1376,8 @@ function OrderContainer({ id }: { id: string }) {
       waitingHref: `${frame.prefix}/waiting`,
       readsApprovals,
       yes: yesTo,
-      design: { id: record?.order.designApproval?.requestId ?? null, open: yesTo(record?.order.designApproval?.requestId) ?? design.open },
-      accept: acceptId ? { id: acceptId, open: () => void openReconfirm() } : null,
+      design: { id: record?.order.designApproval?.requestId ?? null, open: openDesign },
+      accept: acceptId && openAccept ? { id: acceptId, open: openAccept } : null,
       tasks: orderTasks,
       pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),
       chat: can('threads.read') ? openChat : null,
@@ -1699,9 +1713,9 @@ function OrderContainer({ id }: { id: string }) {
           setShipments(loading())
           void loadShipments()
         },
-        onReconfirm: () => (yesTo(acceptId) ?? (() => void openReconfirm()))(),
+        onReconfirm: () => openAccept?.(),
         // owr-s1-p1 (FINISH PORTAL H4): from the notice or the "Asks & changes" row (that window closes first: one window at a time).
-        ...(design.open ? { onDesign: () => { setChangesOpen(false); (yesTo(record?.order.designApproval?.requestId) ?? design.open)?.() } } : {}),
+        ...(design.open ? { onDesign: () => { setChangesOpen(false); openDesign?.() } } : {}),
         onPay: openPay,
         onWithdraw: withdraw,
         onLine: (lineId) => setOpenLine(lineId),
@@ -1741,14 +1755,14 @@ function OrderContainer({ id }: { id: string }) {
         onNotifyPart: openNotice,
         onNoticeBack: takeNoticeBack,
         onCopyText: (text) => void copyText(text),
-        onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, today), failed: null } : current)),
+        onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, payDay), failed: null } : current)),
         onNoticeSend: sendNotice,
         // owr-s2-6 (walk 53): this step = its open amount; another amount = typed.
         onNoticeMode: (mode) =>
           setNoticeWindow((current) => {
             if (!current || current.busy) return current
             const draft = mode === 'step' && current.step ? { ...current.draft, amount: (stepOpen(current.step) / 100).toFixed(2) } : current.draft
-            return { ...current, mode, draft, problem: noticeProblem(draft, current.step, today) }
+            return { ...current, mode, draft, problem: noticeProblem(draft, current.step, payDay) }
           }),
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3

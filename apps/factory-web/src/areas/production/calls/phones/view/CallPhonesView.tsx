@@ -34,10 +34,10 @@ export function CallPhonesView({ model, actions }: { model: CallPhonesModel; act
   const { phones, mine } = model
   const said = mine === 'rang' || mine === 'silent' || mine === 'denied' || mine === 'browser' || mine === 'failed' ? mine : null
   return (
-    <Card padded className="fw-cl-card">
-      <div className="fw-cl-card-head">
-        <h2 className="fw-cl-h2">{t('title')}</h2>
-        <span className="fw-cl-inline">
+    <Card padded className="fw-prodcall-card">
+      <div className="fw-prodcall-card-head">
+        <h2 className="fw-prodcall-h2">{t('title')}</h2>
+        <span className="fw-prodcall-inline">
           {mine === 'hidden' ? null : (
             <Button size="sm" variant={mine === 'off' ? 'primary' : 'secondary'} heldReason={mine === 'busy' ? t('mine.busy') : null} onClick={actions.onMine}>
               <BellRing size={14} aria-hidden /> {t(mine === 'off' || mine === 'denied' || mine === 'browser' ? 'mine.press' : 'mine.again')}
@@ -62,9 +62,9 @@ export function CallPhonesView({ model, actions }: { model: CallPhonesModel; act
 }
 
 const cellsOf = (phone: CallPhone, t: ReturnType<typeof useT>) => [
-  <span key="who" className="fw-cl-cell">
+  <span key="who" className="fw-prodcall-cell">
     <span>{phone.person}</span>
-    <span className="fw-cl-sub">{phone.deviceName}</span>
+    <span className="fw-prodcall-sub">{phone.deviceName}</span>
   </span>,
   <Tag key="state" tone={!phone.called ? 'neutral' : phone.readiness === 'READY' ? 'positive' : 'warning'}>
     {t(`state.${phone.readiness}`)}
@@ -93,14 +93,14 @@ function Line({ model, actions }: { model: CallPhonesModel; actions: CallPhonesA
       ) : line.broken > 0 ? (
         <Banner tone="warning" title={line.more > 0 ? t('someMore', { broken: line.broken, count: line.count, names, more: line.more }) : t('some', { broken: line.broken, count: line.count, names })} />
       ) : (
-        <p className="fw-cl-text">{t('all', { count: line.count })}</p>
+        <p className="fw-prodcall-text">{t('all', { count: line.count })}</p>
       )}
-      <p className="fw-cl-hint">{t(line.ringNow === 0 ? 'now_zero' : 'now', { count: line.ringNow })}</p>
+      <p className="fw-prodcall-hint">{t(line.ringNow === 0 ? 'now_zero' : 'now', { count: line.ringNow })}</p>
       {line.withoutPhone > 0 ? (
-        <p className="fw-cl-hint fw-cl-phones-more">
+        <p className="fw-prodcall-hint fw-cl-phones-more">
           {t('without', { count: line.withoutPhone })}
           {model.devicesHref ? (
-            <Link className="fw-cl-link" href={model.devicesHref}>
+            <Link className="fw-prodcall-link" href={model.devicesHref}>
               <Smartphone size={13} aria-hidden /> {t('devices')}
             </Link>
           ) : null}

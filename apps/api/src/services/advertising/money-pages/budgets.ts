@@ -22,6 +22,7 @@ import { budgetEngineMode } from '../ads-budget-engine-mode.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 import { budgetDayMoveBounds } from '../ads-write-gate.js'
 import { isCampaignOutOfBudget, isOutOfBudget, outOfBudgetWords } from '../delivery-reasons.js'
+import type { StopWindow } from '../stop-window.js'
 import { beforeAfter, emptyGrid, moverOf, ownBudgetCents, scheduleStates, usualEmptyAt, type EmptyDay, type MoverKind } from './pure.js'
 import { currencyOf, limitAcosOf, moverNames, programOf, writeRule } from './shared.js'
 
@@ -205,10 +206,10 @@ export async function lines<T extends { id: string }>(items: readonly T[], one: 
 }
 
 /** Many daily budgets, each as a person's own edit: `updateCampaignWithSync` with the gate asked first, as PATCH /campaigns/:id. */
-export async function setBudgets(items: ReadonlyArray<{ id: string; budget: number; saw: number }>, o: { actor: AdsActor; reason: string; confirmOwnLimits: boolean }): Promise<Line[]> {
+export async function setBudgets(items: ReadonlyArray<{ id: string; budget: number; saw: number }>, o: { actor: AdsActor; reason: string; confirmOwnLimits: boolean; stopWindow?: StopWindow }): Promise<Line[]> {
   const { updateCampaignWithSync } = await import('../ads-mutation.service.js')
   return lines(items, async (c) => {
-    const r = await updateCampaignWithSync({ campaignId: c.id, patch: { dailyBudget: c.budget }, actor: o.actor, reason: o.reason, applyImmediately: false, manual: true, askGate: true, confirmOwnLimits: o.confirmOwnLimits, expected: { dailyBudget: c.saw }, stopWindow: 'person' })
+    const r = await updateCampaignWithSync({ campaignId: c.id, patch: { dailyBudget: c.budget }, actor: o.actor, reason: o.reason, applyImmediately: false, manual: true, askGate: true, confirmOwnLimits: o.confirmOwnLimits, expected: { dailyBudget: c.saw }, stopWindow: o.stopWindow })
     if (r.ok) return { id: c.id, ok: true, actionLogId: r.actionLogId, queueId: r.outboundQueueId, ...(r.stopUntil ? { stopUntil: r.stopUntil } : {}), ...(r.error === 'no_changes' ? { same: true as const } : {}) }
     return { id: c.id, ok: false, error: r.error ?? 'Nexus did not take it.', ...(r.needsConfirmation ? { asks: r.needsConfirmation.limits.map((l) => l.reason) } : {}), ...(r.changedSince ? { changedSince: true as const } : {}) }
   })

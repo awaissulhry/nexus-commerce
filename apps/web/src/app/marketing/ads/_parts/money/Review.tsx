@@ -43,7 +43,7 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
   const undo = async () => {
     setBusy(true); wentFirst.current = went
     const r = await back!(went), all = { ...results, ...r }
-    setResults(all); setTaken(taken === 'no' && backLabel === 'Stop' && Object.values(r).every((x) => !x.ok) ? 'late' : 'yes'); setBusy(false); onSent?.(all)
+    setResults(all); setTaken(Object.values(r).some((x) => x.ok) || taken === 'late' ? 'yes' : Object.values(r).every((x) => x.verb === 'again') ? 'no' : 'late'); if (Object.values(r).every((x) => x.verb === 'again')) setResults(results); setBusy(false); onSent?.(all)
   }
   // A sum of seven figures takes a smaller letter where its box is narrow (a phone).
   const sums = (sent ?? pass).metrics?.map((m) => (typeof m.value === 'string' ? { ...m, value: <Fig>{m.value}</Fig> } : m))

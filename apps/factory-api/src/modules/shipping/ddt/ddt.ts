@@ -233,6 +233,7 @@ async function assertMayLeave(
     ...(asked.printsLabels ? { boxLabels: 'PRINTS', labelsBefore: asked.printsLabels.labelsBefore } : { boxLabels: 'ASK' }),
     // The tag, the paper and the bag are passed by an answer about them alone.
     override: withPackAnswer(asked.override),
+    marketAsked: true,
     // What was seen and passed at the packing is not asked again.
     overrides: [...(asked.overrides ?? []), ...before],
   })

@@ -80,6 +80,7 @@ export function WhoView({ model, actions }: { model: WhoModel; actions?: WhoActi
           <Field label={t('report.who')}>
             <SegmentedControl
               size="sm"
+              wrap
               ariaLabel={t('report.who')}
               value={model.colleague ? 'COLLEAGUE' : 'OUTSIDE'}
               onChange={(value) => actions?.onColleague?.(value === 'COLLEAGUE')}

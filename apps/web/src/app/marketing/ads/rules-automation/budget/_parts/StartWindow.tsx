@@ -6,15 +6,14 @@ import { AlertTriangle, Undo2 } from 'lucide-react'
 import { Banner, EmptyState, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl } from '@/design-system/primitives'
 import { AdsLink } from '../../../_frame'
-import { WAITS, waitSaid } from '../../../_parts/money/back'
 import { budgetFault, euro, many } from '../../../_parts/money/format'
-import { EditNum, resultsOf, WhoTag, type Line } from '../../../_parts/money/parts'
-import { allFailed, Review, type Results } from '../../../_parts/money/Review'
+import { EditNum, WhoTag, type Line } from '../../../_parts/money/parts'
 import { emitAdsChange } from '../../_shared/adsBus'
 import type { Said } from '../../_money/RuleTasks'
 import { call } from '../../dayparting/_data/api'
 import { whenSaid } from '../../dayparting/_model/clock'
 import type { Board, Camp, Move, MoverKind } from '../_data/board'
+import { SetBudgets } from './RunsOut'
 import { Table } from '../../../_parts/money/Fit'
 
 export const WHO: Record<MoverKind, string> = { you: 'You', rule: 'Rule', schedule: 'Schedule', plan: 'Hourly plan', manager: 'Budget Manager', pool: 'Budget pool', brain: 'Brain', claude: 'Claude', other: 'Nexus' }
@@ -23,7 +22,7 @@ const MOST = 60
 export function StartWindow({ board, inside, first, held, onAnchor, onSaid, onClose }: {
   board: Board; inside: (c: Camp) => boolean; first: StartView; held: string | null; onAnchor: () => void; onSaid: (s: Said) => void; onClose: () => void
 }) {
-  const [show, setShow] = useState(first), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [v, setV] = useState<Record<string, number | null>>({}), [find, setFind] = useState(''), [busy, setBusy] = useState(false), [look, setLook] = useState(false), [bad, setBad] = useState<Record<string, string>>({}), [more, setMore] = useState(false)
+  const [show, setShow] = useState(first), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [v, setV] = useState<Record<string, number | null>>({}), [find, setFind] = useState(''), [busy, setBusy] = useState(false), [went, setWent] = useState(false), [look, setLook] = useState(false), [bad, setBad] = useState<Record<string, string>>({}), [more, setMore] = useState(false)
   const all = useMemo(() => board.campaigns.filter(inside).sort((a, b) => a.name.localeCompare(b.name)), [board, inside]), none = all.filter((c) => c.startCents == null), moved = all.filter((c) => c.startCents != null && c.budgetCents != null && c.startCents !== c.budgetCents)
   const by = useMemo(() => { const m = new Map<string, Move>(); for (const x of board.moves) if (!m.has(x.campaignId) || m.get(x.campaignId)!.last < x.last) m.set(x.campaignId, x); return m }, [board.moves])
   const value = (c: Camp) => (c.id in v ? v[c.id]! : c.startCents ?? null), n = Object.keys(v).length, wrong = Object.values(v).map((x) => (x == null ? null : budgetFault(x))).find(Boolean) ?? null, no = (c: Camp) => c.noWrite?.why ?? (c.locked ? 'You locked its budget' : null)
@@ -55,9 +54,8 @@ export function StartWindow({ board, inside, first, held, onAnchor, onSaid, onCl
         {show === 'moved' && moved.length > 0 && <p className="ads-sub">All others have their start value now. A schedule does not use it: it gives back the budget from just before its hours.</p>}
       </div>
     </Modal>
-    {look && <Review title={`Put back ${many(yes.length, 'budget')}`} saveLabel={`Put back ${yes.length}`} summary={`${WAITS}. You can take it back for 7 days, in the change log.`} doneVerb="put back" changes={yes.map((c) => ({ id: c.id, where: c.name, what: 'Budget a day', now: euro(c.budgetCents, c.currency), next: euro(c.startCents, c.currency) }))}
-      send={async () => { const ids = yes.map((c) => c.id), r = await call<{ results: Array<{ id: string; outcome: 'restored' | 'skipped' | 'failed'; why?: string }> }>('POST', 'budget-baselines/restore', { campaignIds: ids }); emitAdsChange('ads.schedule.changed'); return r.body?.results ? resultsOf(r.body.results.map((x) => ({ id: x.id, ok: x.outcome !== 'failed', ...(x.outcome === 'skipped' ? { same: true as const } : {}), error: x.why })), `Goes in ${waitSaid()}`) : allFailed(ids, r.error) as Results }}
-      onClose={(r) => { setLook(false); if (r) onClose() }} />}
+    {/* A press of the person like every other budget they type: it waits 20 seconds, and one "Stop" takes all of it back. */}
+    {look && <SetBudgets title={(k) => `Put back ${many(k, 'budget')}`} save={(k) => `Put back ${k}`} reason="Put back to its start value" rows={yes.map((c) => ({ c, next: c.startCents! }))} onChanged={() => setWent(true)} onClose={() => { setLook(false); if (went) onClose() }} />}
   </>)
 }
 

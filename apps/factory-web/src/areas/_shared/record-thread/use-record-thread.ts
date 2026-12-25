@@ -1,5 +1,6 @@
 'use client'
 
+import { isApiError } from '../../../lib/api/errors'
 import { useBegunText, withBegun } from '../../../lib/record-thread/partner/begun-text'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -105,6 +106,8 @@ export interface RecordThreadHost {
   /** The record's own address, for Copy link (default: this page). */
   recordHref?: string
   onMakeCustomer?: () => void
+  /** The conversation is not there for this reader. */
+  onNotFound?: () => void
 }
 
 type Notice = NonNullable<RecordThreadModel['notice']>
@@ -261,6 +264,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const partyId = party?.id ?? server.thread?.partyId ?? null
 
   // ── reads ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+  const notFound = useRef(host.onNotFound)
+  notFound.current = host.onNotFound
   const loadThread = useCallback(async () => {
     try {
       const page = await readThreadPage(api, key, null)
@@ -273,6 +278,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         return next
       })
     } catch (error) {
+      if (isApiError(error) && error.kind === 'not_found') notFound.current?.()
       setServer((current) => (current.status === 'ready' ? current : { ...current, status: readStatusOf(error), ...(stepUpOf(error) ? { stepUp: true } : {}) /* tw- W2.4 (B6) */ }))
     }
   }, [api, key])

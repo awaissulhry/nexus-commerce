@@ -116,7 +116,7 @@
   overflow: auto;
 }
 
-.fw-rt-file {
+.fw-rt-upfile {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;
   gap: 2px 10px;
@@ -127,16 +127,16 @@
   border: 1px solid var(--nds-border-subtle);
 }
 
-.fw-rt-file.is-refused {
+.fw-rt-upfile.is-refused {
   border-color: var(--nds-danger);
   background: var(--nds-danger-soft);
 }
 
-.fw-rt-file.is-office {
+.fw-rt-upfile.is-office {
   border-color: var(--nds-warning);
 }
 
-.fw-rt-file-icon {
+.fw-rt-upfile-icon {
   grid-row: span 2;
   width: 34px;
   height: 34px;
@@ -148,7 +148,7 @@
   color: var(--nds-text-2);
 }
 
-.fw-rt-file-name {
+.fw-rt-upfile-name {
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 600;
   overflow: hidden;
@@ -157,7 +157,7 @@
   color: var(--nds-text);
 }
 
-.fw-rt-file-meta {
+.fw-rt-upfile-meta {
   grid-column: 2;
   display: flex;
   align-items: center;
@@ -167,7 +167,7 @@
   color: var(--nds-text-muted);
 }
 
-.fw-rt-file-act {
+.fw-rt-upfile-act {
   grid-row: 1 / span 2;
   grid-column: 3;
   display: flex;
@@ -175,7 +175,7 @@
   gap: 2px;
 }
 
-.fw-rt-file-progress {
+.fw-rt-upfile-progress {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -185,28 +185,28 @@
   width: 70px;
 }
 
-.fw-rt-file-problem {
+.fw-rt-upfile-problem {
   color: var(--nds-danger-text);
   font-weight: 600;
 }
 
-.fw-rt-file-aud {
+.fw-rt-upfile-aud {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   font-weight: 600;
 }
 
-.fw-rt-file-aud.is-office {
+.fw-rt-upfile-aud.is-office {
   color: var(--nds-warning-text);
 }
 
-.fw-rt-file-aud.is-shared {
+.fw-rt-upfile-aud.is-shared {
   color: var(--nds-info-text);
 }
 
 /* B-TH-283: a file going up as a measurement sheet (body data) says so beside its audience. */
-.fw-rt-file-aud.is-sheet {
+.fw-rt-upfile-aud.is-sheet {
   color: var(--nds-warning-text);
 }
 

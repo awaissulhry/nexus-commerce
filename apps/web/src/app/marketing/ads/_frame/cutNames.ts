@@ -1,7 +1,8 @@
 /**
  * Which name ends in "…" where a person points or stands with the keyboard, and where its bubble goes. The rules are pure
  * (`cutNames.vitest.test.ts`); `CutNames.tsx` listens. The grid does the same for its own cells
- * (`@/design-system/grid`), so a cell that has the focus is left to it.
+ * (`@/design-system/grid`), so a cell that has the focus is left to it, unless the cell draws its name itself: that name has
+ * a `title`.
  */
 
 /** One box as the browser measured it. */
@@ -27,7 +28,7 @@ const told = (el: HTMLElement) => !!el.closest('.nds-tooltip') || [el, ...ancest
 function ancestors(el: HTMLElement, most: number): HTMLElement[] { const out: HTMLElement[] = []; for (let p = el.parentElement; p && out.length < most; p = p.parentElement) out.push(p); return out }
 
 /** What stands around a control and names it: a line of a list, or the save bar, whose button saves the thing it names. */
-const LINE = 'li, [role="row"], [role="radio"], [role="option"], .ads-picked-line, .nds-actionbar'
+const LINE = 'li, tr, [role="row"], [role="radio"], [role="option"], .ads-picked-line, .nds-actionbar'
 
 /** The pointer is on `at`: the box there that cuts its words, when nobody says them whole. */
 export function cutUnder(at: HTMLElement): HTMLElement | null {
@@ -36,7 +37,12 @@ export function cutUnder(at: HTMLElement): HTMLElement | null {
 }
 /** `at` has the keyboard: the first cut name in it, else around it, else in its line. */
 export function cutFor(at: HTMLElement): HTMLElement | null {
-  if (at.matches('.ag-cell, input, textarea, select')) return null
+  if (at.matches('.ag-cell')) {
+    const cuts = [...at.querySelectorAll<HTMLElement>('[title]')].filter((x) => endsInDots(boxOf(x)) || [...x.querySelectorAll<HTMLElement>('*')].some((y) => endsInDots(boxOf(y))))
+    // A name and the number under it, both too long: their box says them together.
+    return cuts.length > 1 ? (cuts[0]!.parentElement?.contains(cuts[1]!) ? cuts[0]!.parentElement : at) : cuts[0] ?? null
+  }
+  if (at.matches('input, textarea, select')) return null
   const line = at.closest<HTMLElement>(LINE)
   const inside = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('*')].find((x) => endsInDots(boxOf(x)) && !x.closest('.nds-tooltip'))
   const cut = [at, ...ancestors(at, 2)].find((x) => endsInDots(boxOf(x))) ?? inside(at) ?? (line ? inside(line) : undefined) ?? null

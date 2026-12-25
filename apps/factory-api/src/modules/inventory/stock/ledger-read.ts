@@ -19,11 +19,11 @@ import { mayAt, officeContextOf, seesCost, assertWholeWarehouse, assertWholeAnyw
 import { fixed, SCOPE } from './read-kit'
 import type { LedgerRow } from './reads-contract'
 // N33: the filter bar.
-import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 import { MOVE_FILTERS, MOVE_TILE_FIELDS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 
 /**
  * Warehouse › Movements (A2 SCR-064; design warehouse.moves, Owner answer W2 B: one long fast grid): the append-only
@@ -268,13 +268,13 @@ function keyWhere(query: Pick<LedgerQuery, 'siteId' | 'itemId' | 'itemColourId' 
 }
 
 /** N33: the bar as a where of the moves, for the rows, the tiles and the file alike. */
-const moveBar = (asks: ReadonlyMap<string, Ask>): Prisma.StockMoveWhereInput =>
+const moveBar = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.StockMoveWhereInput =>
   filterWhere<typeof MOVE_FILTERS, Prisma.StockMoveWhereInput>(MOVE_FILTERS, asks, {
     material: ({ values }) => ({ itemId: { in: [...values] } }),
     lot: ({ values }) => ({ lotId: { in: [...values] } }),
     place: ({ values }) => ({ OR: [{ fromLocationId: { in: [...values] } }, { toLocationId: { in: [...values] } }] }),
     reason: ({ values }) => ({ reason: { in: [...values] as StockMoveReason[] } }),
-    date: (ask) => dayWhere<Prisma.StockMoveWhereInput>(ask, { today: businessDate(serverClock.now()), column: (occurredAt) => (occurredAt ? { occurredAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    date: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.StockMoveWhereInput>(ask, { today: day, column: (occurredAt) => (occurredAt ? { occurredAt } : { id: { in: [] } }), zone })),
     note: ({ values }) => ({ OR: values.map((value) => (value === 'with' ? { note: { not: null } } : { note: null })) }),
     reversed: ({ values }) => ({ OR: values.map((value) => (value === 'yes' ? { OR: [{ reversalOfId: { not: null } }, { reversals: { some: {} } }] } : { reversalOfId: null, reversals: { none: {} } })) }),
     dated: ({ values }) => ({ OR: values.map((value) => (value === 'back' ? { postingDate: { not: null } } : { postingDate: null })) }),
@@ -307,7 +307,8 @@ export async function readLedger(caller: CommandCaller, asked: LedgerQuery) {
   const asks = asksOf(actorOf(context), MOVE_FILTERS, asked.f) // N33
   const query = withBarKey(asked, asks)
   await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
-  const bar = moveBar(asks)
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
+  const bar = moveBar(asks, today)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput
   const key = keyWhere(query)
   const where: Prisma.StockMoveWhereInput = {
@@ -357,7 +358,8 @@ export async function ledgerCounts(caller: CommandCaller, query: Pick<LedgerQuer
   const context = officeContextOf(caller)
   await assertWholeWarehouseList(caller, context, INVENTORY_STOCK_VIEW, query.siteId) // B-PR-10: the warehouse needs every customer (FR-1f: one site asked, there)
   const asks = new Map([...asksOf(actorOf(context), MOVE_FILTERS, query.f)].filter(([field]) => !(MOVE_TILE_FIELDS as readonly string[]).includes(field)))
-  const scope: Prisma.StockMoveWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput, ...keyWhere(query), moveBar(asks)] }
+  const today = await caller.withClient((client) => groupToday(client, now))
+  const scope: Prisma.StockMoveWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput, ...keyWhere(query), moveBar(asks, today)] }
   const since = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
