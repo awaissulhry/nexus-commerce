@@ -250,3 +250,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A box to pick a person from is as wide as its field, so a long name has the whole width of the window. */
+.fw-pa-pick {
+  width: 100%;
+}

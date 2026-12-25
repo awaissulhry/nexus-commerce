@@ -237,7 +237,7 @@ function LimitsForm({ model, partyName, portalOn, people, can, previewing, actio
                 {draft.approverMode === 'NAMED' && (
                   <Field label={t('limits.approver.person')} error={problems.approver ? t(problems.approver) : undefined}>
                     {held === null ? (
-                      <Combobox options={approvers.map((entry) => ({ value: entry.value, label: entry.active ? entry.label : `${entry.label} · ${t('limits.approver.inactive')}` }))} value={draft.approverId ?? ''} placeholder={t('limits.approver.search')} onChange={(value) => set({ approverId: value || null })} />
+                      <Combobox className="fw-pa-pick" options={approvers.map((entry) => ({ value: entry.value, label: entry.active ? entry.label : `${entry.label} · ${t('limits.approver.inactive')}` }))} value={draft.approverId ?? ''} placeholder={t('limits.approver.search')} onChange={(value) => set({ approverId: value || null })} />
                     ) : (
                       <span>{saved.approver?.name ?? t('limits.approver.ANYONE')}</span>
                     )}
