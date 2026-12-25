@@ -11,10 +11,11 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
+import { HELD } from '../../../_parts/stopTime'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
-  HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, PreviewAnswer, PreviewBody,
+  HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, NumbersAnswer, PreviewAnswer, PreviewBody,
   RuleArchiveAnswer, RuleHistoryAnswer, RulePreviewAnswer, RulePreviewBody, SkipAnswer, SkipDays,
   SourcesAssignAnswer, SourcesDetachAnswer, SourcesPauseAnswer, SourcesResumeAnswer, UndoAnswer, UndoBody, WaitingDecision,
 } from './types'
@@ -91,6 +92,13 @@ export function readDestinations(by: { candidateId: string; match?: HarvestMatch
   return getJson(`/destinations?${qs}`)
 }
 
+/** POST /numbers — the weeks and the places of at most 100 terms (writes nothing). */
+export async function readNumbers(items: ReadonlyArray<{ id: string; term: string; adGroupIds: readonly string[] }>): Promise<NumbersAnswer> {
+  const out = await send<NumbersAnswer>('/numbers', { items })
+  if (!out.ok) throw new Error(out.words)
+  return out.data
+}
+
 /** GET /history — harvest records (every actor), judged, with undo availability. */
 export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
   const qs = new URLSearchParams({ market: q.market && q.market.trim() ? q.market.trim() : 'all' })
@@ -98,6 +106,7 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
   if (q.days) qs.set('days', String(q.days))
   if (q.actor) qs.set('actor', q.actor)
   if (q.verdict) qs.set('verdict', q.verdict)
+  if (q.ids?.length) qs.set('ids', q.ids.join(','))
   return getJson(`/history?${qs}`)
 }
 
@@ -118,7 +127,7 @@ export const unskipTerms = (ids: readonly string[]): Promise<Sent<SkipAnswer>> =
 
 /** POST /waiting/decide — approve / reject harvest requests as the person on the page (the Approvals page's own path). */
 export const decideWaiting = (decisions: readonly WaitingDecision[], reason?: string): Promise<Sent<DecideAnswer>> =>
-  send('/waiting/decide', { decisions, ...(reason ? { reason } : {}) })
+  send('/waiting/decide', { decisions, ...(reason ? { reason } : {}), ...(decisions.some((d) => d.decide === 'approve') ? HELD : {}) })
 
 // ── rules ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

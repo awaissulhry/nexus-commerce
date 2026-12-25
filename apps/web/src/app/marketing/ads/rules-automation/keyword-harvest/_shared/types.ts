@@ -84,6 +84,8 @@ export type CandidateDestination =
 /** A harvest request waiting for a person: a change set, or a harvest rule's ask (`kind: 'rule-ask'`, its suggestion id). */
 export interface CandidateWaiting {
   approvalId: string
+  /** A keyword of its own, or a harvest that goes back. */
+  op?: 'harvest' | 'undo'
   kind?: 'request' | 'rule-ask'
   /** The request's tool, or `rule:<ruleId>` for a rule's ask. */
   tool?: string
@@ -105,7 +107,9 @@ export interface CandidateLastHarvest {
   /** M3: the undo's own answer, the same as /history's. */
   undo: { available: boolean; why: string | null }
   /** M3: the harvested keyword as it stands in Nexus now (state null: the harvest has no keyword). */
-  keyword: { id?: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null } | null
+  keyword: { id?: string | null; state: 'ENABLED' | 'PAUSED' | 'ARCHIVED' | null; bidCents?: number | null } | null
+  /** The search before it had a keyword of its own (null: not kept). */
+  before?: { days: number; clicks: number; orders: number; spendCents?: number; salesCents?: number; acosPct?: number | null } | null
   /** S7: why the check said Better / Worse (null: nothing to say). */
   judge: { why: string | null } | null
 }
@@ -190,6 +194,8 @@ export interface CandidatesAnswer {
   totals: CandidateTotals
   criteria: CandidateCriteria
   freshness: { dataDay: string | null; windowDays: number | null }
+  /** The first picture of each product, by its id. */
+  pictures?: Readonly<Record<string, string>>
   /** Products left out (no campaign of their own in the market). */
   skipped: Array<{ market: string; productId: string; why: string }>
 }
@@ -297,6 +303,8 @@ export interface PreviewAnswer {
   planHash: string
   raises: string[]
   effect: string
+  /** The person's own limits it goes past: it can be sent anyway. */
+  pastOwnLimits?: Array<{ limit: string; reason: string }>
 }
 
 /** POST /apply body: the previewed body + its planHash. `approve: true` = the same person approves it in this click. */
@@ -332,7 +340,8 @@ export interface SkipAnswer { changed: number; until: string | null; forGood: bo
 export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string }
 /** POST /waiting/decide. `code` back = this one needs the approver's authenticator code. */
 export interface DecideAnswer {
-  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string }>
+  /** `queued`: what the yes of a rule put in the queue, and until when it can be stopped (a server that knows it). */
+  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }> }>
 }
 
 // ── history ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -365,7 +374,18 @@ export interface HistoryQuery {
   days?: number
   actor?: 'BRAIN' | 'PERSON' | 'CLAUDE' | 'RULE' | null
   verdict?: Verdict | 'none' | null
+  /** Only these harvests, however old. */
+  ids?: readonly string[] | null
 }
+
+/** POST /numbers: what stands behind a few terms. */
+export interface TermNumbers {
+  weeks: Array<{ from: string; orders: number; salesCents?: number }>
+  places: Array<{ adGroupId: string; clicks: number; orders: number; spendCents?: number; salesCents?: number; acosPct?: number | null }>
+  firstSeen: string | null
+  firstOrder: string | null
+}
+export interface NumbersAnswer { windowDays: number; until: string; items: Record<string, TermNumbers> }
 
 // ── rules (the Bid page's BidRuleRow shape; the brain first as id 'brain') ──────────────────────────────────────────────
 

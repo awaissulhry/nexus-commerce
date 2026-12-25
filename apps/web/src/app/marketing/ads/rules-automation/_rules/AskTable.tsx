@@ -11,7 +11,7 @@ import { SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import { stopChange, type Stopped } from '../../_parts/stopChange'
-import { wayBackSays, type Queued } from '../../_parts/stopTime'
+import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/stopTime'
 import { emitAdsChange } from '../_shared/adsBus'
 import { currencySymbol } from '../bid/_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, means, type AskCount, type AskLine } from './asks'
@@ -120,6 +120,8 @@ export function AskSaid({ shown, a }: { shown: readonly AskLine[]; a: Asks }) {
   const c = a.count(shown)
   return <span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} {a.no}</span>
 }
+/** Where nothing takes it back here later: only how long it can still be stopped. */
+const stopping = (d: Decided, went: number, now: number): string => { const can = queueOf(d).filter((q) => q.stopAt > now); return can.length ? ` ${stopSays(can.length, secondsLeft(Math.max(...can.map((q) => q.stopAt)), now), went)}` : '' }
 /** What of the last yes can still be stopped. */
 export const queueOf = (d: Decided | null): Queued[] => Object.values(d?.results ?? {}).flatMap((r) => r.queue ?? [])
 /** After the yes or the no: what happened, in one sentence, and how long it can be stopped or go back. `now`: the clock. */
@@ -127,5 +129,5 @@ export function DecidedSaid({ d, now, back }: { d: Decided; now: number; back: b
   const all = Object.entries(d.results), ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length, went = ok.length - brain - stopped
   if (d.back) return <span className="ads-b-said" data-bad={bad > 0}>{ok.length > 0 && <b>{ok.length === 1 ? 'Taken back. The question waits again.' : `${ok.length} taken back. The questions wait again.`}</b>}{bad > 0 && ` ${bad} not: the line says why.`}</span>
   if (!d.yes) return <span className="ads-b-said" data-bad={bad > 0}><b>{ok.length} times no, saved.</b> Nothing goes to the shop.{bad > 0 && ` ${bad} refused: the line says why.`}</span>
-  return <span className="ads-b-said" data-bad={bad > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && back && ` ${wayBackSays(queueOf(d), went, now)}`}</span>
+  return <span className="ads-b-said" data-bad={bad > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && (back ? ` ${wayBackSays(queueOf(d), went, now)}` : stopping(d, went, now))}</span>
 }

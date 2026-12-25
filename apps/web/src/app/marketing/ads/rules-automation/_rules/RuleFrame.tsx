@@ -14,6 +14,7 @@ import { NotRead } from '../../_parts/states'
 import type { ScopeOptionsAnswer } from '../_shared/scopeFilter/scopeFilterModel'
 import { useRead } from '../dayparting/_data/api'
 import { makerHref } from '../_maker/kinds'
+import type { StoredAnswer } from '../_maker/draft'
 import type { SavedKind } from '../_maker/OpenMaker'
 import { relWords } from '../bid/_shared/format'
 import { whenSaid } from '../bid/_shared/plain'
@@ -38,7 +39,7 @@ export interface RuleFrameProps {
   /** A tab that is not "What it does": its body and its foot. */
   body?: ReactNode; foot?: ReactNode
   /** "What it does": in plain words, what is true now, all settings (`stored`: the rule as it is saved). */
-  what: (x: { stored: StoredRule | null; storedError: string | null; again: () => void; mode: BidMode }) => { plain: ReactNode; now: ReactNode; settings: ReactNode }
+  what: (x: { stored: StoredRule | null; /** The whole answer, with what the maker reads in it. */ answer: StoredAnswer | null; storedError: string | null; again: () => void; mode: BidMode }) => { plain: ReactNode; now: ReactNode; settings: ReactNode }
   /** A rule that is changed elsewhere (eBay): the button in place of "Change the rule", and in place of "Archive…". */
   elsewhere?: { change: ReactNode; list: ReactNode }
   /** Said once after the maker saved it. */
@@ -58,7 +59,7 @@ export function RuleFrame(p: RuleFrameProps) {
   const less = r.mode.acts !== r.mode.set, camps = r.scope.counts.campaigns, change = makerHref(page.maker, { ruleId: r.id })
   const why = p.held ?? (!n ? 'Nothing changed' : where && whereOpen(where) ? 'Pick where it may act first' : null)
   const note = page.note(r), holds = holdsOf(r.mode)
-  const x = what ? p.what({ stored: stored.data?.rule ?? null, storedError: stored.error, again: () => void stored.again(), mode: mode ?? set }) : null
+  const x = what ? p.what({ stored: stored.data?.rule ?? null, answer: stored.data as unknown as StoredAnswer | null, storedError: stored.error, again: () => void stored.again(), mode: mode ?? set }) : null
   const covers = where && options.data && stored.data ? coverOf(where, pickedIn(stored.data.rule), options.data).hit : null
   return (
     <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={r.name} subtitle={page.says(r)} nav={p.nav} activeTab={tab} onTabChange={p.onTab} tabs={p.tabs}

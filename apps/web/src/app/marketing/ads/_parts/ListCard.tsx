@@ -14,7 +14,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Columns3, Download, MoreHorizontal, Search } from 'lucide-react'
 import { Menu, ToolbarButton, type MenuItemDef } from '@/design-system/components'
-import { actionsColumn, GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type ColDef, type GridApi, type GridRowKind, type GridStateApi } from '@/design-system/grid'
+import { actionsColumn, GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, rowVerbHeld, type ColDef, type GridApi, type GridRowKind, type GridStateApi, type RowVerb, type RowVerbs } from '@/design-system/grid'
 import { GridCardList, useCardList, type CardFieldOverride } from '@/design-system/grid/card-list'
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
@@ -27,6 +27,8 @@ export const TOTALS_ID = '__all'
 export interface ListCardProps<T extends { id: string }> {
   /** "plans". */
   noun: string
+  /** Its one, when that is not the word without its "s": "search". */
+  one?: string
   /** Its rows after the page's filters; null while they are read the first time. */
   rows: readonly T[] | null
   /** How many there are without a filter. */
@@ -42,6 +44,8 @@ export interface ListCardProps<T extends { id: string }> {
   actions?: ReactNode
   bulk?: (rows: T[], clear: () => void) => ReactNode
   onOpen?: (row: T) => void
+  /** The buttons of a row (at most two): at the right end of the table, at the foot of a card on a phone. */
+  verbs?: (row: T) => RowVerb<T>[]
   /** The ⋯ of a row, on a phone at the end of its card. Its name for a screen reader: `rowMenuName`. */
   rowMenu?: (row: T) => MenuItemDef[]
   rowMenuName?: (row: T) => string
@@ -100,8 +104,10 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const shown = useMemo(() => (p.rows ?? []).filter((r) => !words || p.searchIn(r).toLowerCase().includes(words)), [p.rows, words, p.searchIn])
   const menu = useRef(p.rowMenu); menu.current = p.rowMenu
   const menuName = useRef(p.rowMenuName); menuName.current = p.rowMenuName
-  const hasMenu = !!p.rowMenu
-  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, actionsColumn<T>({ menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })] : p.cols), [p.cols, hasMenu])
+  const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
+  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] }),
+    // The buttons follow the state of the row: a row that changed draws them again.
+    ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
   const cols = useMemo(() => {
     // With saved views a column only STARTS hidden: what a view or a person says later must not be put back by these.
     if (saves) return all.map((c): ColDef<T> => (c.hide === undefined ? c : { ...c, hide: undefined, initialHide: c.hide ?? undefined }))
@@ -133,7 +139,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
-  const count = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : <><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')}` : p.total.toLocaleString('en-GB')}</b> {!narrowed && p.total === 1 ? p.noun.replace(/s$/, '') : p.noun}</>
+  const count = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : <><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')}` : p.total.toLocaleString('en-GB')}</b> {!narrowed && p.total === 1 ? (p.one ?? p.noun.replace(/s$/, '')) : p.noun}</>
 
   const sums = useMemo(() => (p.totals && shown.length > 1 ? [p.totals(shown)] : undefined), [p.totals, shown])
   const selection = useMemo(() => gridSelection<T>(), [])
@@ -181,14 +187,14 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   }, [readColumns, tellSeen])
   if (phone) {
     const under: ColDef<T>[] = p.cardSub ? [{ colId: '__sub', headerName: 'More', cellRenderer: (x: { data: T }) => <span className="ads-small ads-sub">{p.cardSub!(x.data)}</span> }] : []
-    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data); return items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null } }] : []
+    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data), verbs = p.verbs?.(x.data) ?? [], more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return verbs.length ? <span className="ads-cardverbs">{verbs.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
     const many = page * 25, first = [...(top ?? []), ...shown]
     return (
       <div className="ads-phone-list">
         {views && <div className="ads-phone-bar">{views}</div>}
         {p.actions && <div className="ads-phone-bar">{p.actions}</div>}
         <GridCardList<T> label={p.noun} rows={p.rows ? first.slice(0, many + (top?.length ?? 0)) : null} rowId={(r) => r.id} columns={[...p.cols.filter((c) => !c.hide), ...under, ...more]}
-          fields={{ ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
+          fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
           state={p.rows && !first.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
           selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
       </div>
