@@ -170,6 +170,8 @@ const getChannelApp = vi.fn(async (key: string) => ({
   signingKey: null,
 }))
 vi.mock('./apps.service.js', () => ({ getChannelApp }))
+const signUpForMessages = vi.fn(async (accountId: string) => ({ accountId, live: true, perTopic: [] }))
+vi.mock('../shopify/webhook-registration.service.js', () => ({ ensureShopifyWebhookSubscriptions: signUpForMessages }))
 
 // ── modules under test ───────────────────────────────────────────────────────
 
@@ -354,6 +356,7 @@ describe('real Shopify and Etsy connection contracts', () => {
   let previousShopify: typeof shopifySpec
   let previousEtsy: typeof etsySpec
   beforeEach(() => {
+    signUpForMessages.mockClear()
     previousShopify = getChannelSpec('SHOPIFY')
     previousEtsy = getChannelSpec('ETSY')
     registerChannel(shopifySpec)
@@ -391,6 +394,8 @@ describe('real Shopify and Etsy connection contracts', () => {
     expect(row).toMatchObject({ authStatus: 'connected', isActive: true, accessToken: null, refreshToken: null })
     const creds = await decryptCredentials(row.credentialsEnc as string)
     expect(creds.accessToken).toBe(channelKey === 'SHOPIFY' ? 'shopify-access' : '101.etsy-access')
+    // Shopify takes the subscriptions of a shop away that was switched off here: connecting it signs up again.
+    expect(signUpForMessages.mock.calls).toEqual(channelKey === 'SHOPIFY' ? [[result.connectionId]] : [])
     if (channelKey === 'SHOPIFY') expect(row.accessTokenExpiresAt).toBeNull()
     else {
       expect(creds.refreshToken).toBe('etsy-refresh')
@@ -418,6 +423,15 @@ describe('real Shopify and Etsy connection contracts', () => {
     await expect(complete({ channelKey: 'SHOPIFY', query: shopifyQuery(attempt.state), cookies: cookiesFor(attempt) }))
       .rejects.toMatchObject({ code: 'identity_refused' })
     expect(connections.size).toBe(0)
+  })
+
+  it('a Shopify sign-in stands when signing up for the messages fails', async () => {
+    signUpForMessages.mockRejectedValueOnce(new Error('Shopify is away'))
+    const attempt = await startShopify()
+    fetchMock.mockResolvedValueOnce(json({ access_token: 'shopify-access', scope: shopifySpec.auth.requiredScopes.join(',') }))
+    fetchMock.mockResolvedValueOnce(json({ data: { shop: { id: 'gid://shopify/Shop/42', myshopifyDomain: 'fixture.myshopify.com' }, currentAppInstallation: { accessScopes: shopifySpec.auth.requiredScopes.map(handle => ({ handle })) } } }))
+    const result = await complete({ channelKey: 'SHOPIFY', query: shopifyQuery(attempt.state), cookies: cookiesFor(attempt) })
+    expect(connections.get(result.connectionId)).toMatchObject({ authStatus: 'connected', isActive: true })
   })
 
   it.each(['SHOPIFY', 'ETSY'] as const)('refuses %s before consent if its callback URL is not an absolute HTTPS URL', async channelKey => {

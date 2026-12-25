@@ -19,9 +19,9 @@ import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsPage, ChannelMark } from '../../_frame'
-import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
 import { heldWhy, isTest } from '../_manager/changes'
-import { count, dayWords, money, percent, ymd } from '../_manager/format'
+import { count, dayWords, money, percent } from '../_manager/format'
+import { HeadDates } from '../_manager/HeadDates'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey, type Tile } from '../_manager/overview'
 import { Card, Codes, Name, NotRead, Reading, Steady, Table } from '../_manager/parts'
@@ -99,14 +99,14 @@ export function OnePortfolio({ id }: { id: string }) {
   const hideGraph = useCallback(() => set({ graph: false }), [set])
 
   // ── the head ──
-  const range = days ? { start: new Date(`${days.from}T00:00:00`), end: new Date(`${days.to}T00:00:00`) } : lastCompleteDays(30), name = line?.name ?? 'Portfolio', off = held ? { disabled: true, description: held } : {}
+  const name = line?.name ?? 'Portfolio', off = held ? { disabled: true, description: held } : {}
   const all = (choices.data?.portfolios ?? []).filter((p) => p.state !== 'archived' || p.id === own), menu: MenuItemDef[] = line ? [
     { id: 'n', label: 'Read the numbers again', icon: <RefreshCw size={14} />, onSelect: again }, { id: 'r', label: 'Rename…', onSelect: () => open({ kind: 'rename', line }), ...off }, { id: 's', label: 'Read from Amazon', icon: <RefreshCw size={14} />, onSelect: () => open({ kind: 'syncPortfolios' }) },
     { id: 'sep', separator: true } as MenuItemDef, { id: 'a', label: 'Archive…', onSelect: () => open({ kind: 'archive', lines: [line] }), ...(line.portfolio?.state === 'archived' ? { disabled: true, description: 'It is archived already' } : off) },
   ] : []
   const headButtons = <>
     <span className="am-w190" title={name}><Listbox size="sm" searchable width="100%" ariaLabel="Portfolio" value={own} onChange={(to) => { if (to !== own) router.push(`${ADS}/portfolios/${to}${tab === 'campaigns' ? '' : `?tab=${tab}`}`) }} options={all.length ? all.map((p) => ({ value: p.id, label: p.name })) : [{ value: own, label: name }]} /></span>
-    <DateRangePicker value={range} onChange={(a, b) => { const usual = lastCompleteDays(30); set({ days: ymd(a) === ymd(usual.start) && ymd(b) === ymd(usual.end) ? null : { from: ymd(a), to: ymd(b) } }) }} />
+    <HeadDates days={days} onDays={(next) => set({ days: next })} />
     <Menu align="right" label="More" triggerProps={{ className: 'nds-btn sm' }} items={menu} />
   </>
   const alive = line ? line.campaigns.all - line.campaigns.archived : 0, sub: ReactNode = !line ? <Skeleton width={260} /> : <>Portfolio{about?.product && ` of ${about.product.name}`}{line.market && ` · ${adsMarketName(line.market)}`} · {line.campaigns.on} of {alive} campaigns on{line.portfolio?.state === 'archived' && ' · archived'}{head && readWords(head.summary)}</>

@@ -39,6 +39,8 @@ export interface CampaignPickerProps {
   out?: readonly { id: string; why: string }[]
   /** The page around it says which ones, with its own button: no second line here, and the left does not offer them. */
   outSaid?: boolean
+  /** Added campaigns that cannot be taken out one by one, and why: the page would put them back at once. */
+  stays?: { ids: readonly string[]; why: string }
   height?: number
 }
 type Tab = 'all' | 'portfolios' | 'products'
@@ -58,7 +60,7 @@ function Row({ c, short, children }: { c: PickCampaign; short?: boolean; childre
 }
 const many = (n: number) => `${n} ${n === 1 ? 'campaign' : 'campaigns'}`
 
-export function CampaignPicker({ pool, portfolios, products, picked, onPicked, read, onRetry, note, out = [], outSaid, height = 320 }: CampaignPickerProps) {
+export function CampaignPicker({ pool, portfolios, products, picked, onPicked, read, onRetry, note, out = [], outSaid, stays, height = 320 }: CampaignPickerProps) {
   const [tab, setTab] = useState<Tab>('all')
   const [q, setQ] = useState(''), [status, setStatus] = useState('all'), [per, setPer] = useState(50), [page, setPage] = useState(1)
   const words = q.trim().toLowerCase(), on = useMemo(() => new Set(picked), [picked]), why = useMemo(() => new Map(out.map((o) => [o.id, o.why])), [out])
@@ -78,6 +80,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
 
   const fresh = (cs: readonly PickCampaign[]) => cs.filter((c) => !on.has(c.id)).map((c) => c.id)
   const add = (ids: readonly string[]) => onPicked([...new Set([...picked, ...ids])])
+  const fixed = new Set(stays?.ids), free = picked.filter((id) => !fixed.has(id))
   const drop = (id: string) => onPicked(picked.filter((x) => x !== id))
   const find = (v: string) => { setQ(v); setPage(1) }
   const shown = groups ? groups.flatMap((g) => g.items) : list
@@ -94,7 +97,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
   return (
     <>
       {out.length > 0 && !outSaid && <Banner tone="warning" title={`${out.length} of ${many(picked.length)} cannot be in this`} action={<Button size="sm" onClick={() => onPicked(picked.filter((id) => !why.has(id)))}>Take out {out.length}</Button>}>{[...new Set(out.map((o) => o.why))].join('. ')}.</Banner>}
-      <div className="ads-pick">
+      <div className="ads-pick-room"><div className="ads-pick">
         <div className="ads-pick-l">
           <Tabs ariaLabel="Pick from" size="md" overflow="scroll" tabs={[{ id: 'all', label: 'All campaigns', count: read ? undefined : pool.filter((c) => c.status !== 'archived' && !(outSaid && why.has(c.id))).length }, { id: 'portfolios', label: 'Portfolios' }, { id: 'products', label: 'Products' }]} active={tab} onChange={(t) => { setTab(t as Tab); setPage(1) }} />
           <div className="ads-pick-tools">
@@ -114,13 +117,13 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
           {!groups && !read && <div className="ads-pick-foot"><span>{note}</span><span className="per">Rows <Select size="xs" aria-label="Rows on one page" value={String(per)} onChange={(e) => { setPer(Number(e.target.value)); setPage(1) }}>{[25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}</Select></span><Pagination page={at} pageCount={pages} onPage={setPage} /></div>}
         </div>
         <div className="ads-pick-r">
-          <div className="rh"><b>{many(added.length)} added</b>{added.length > 0 && <Button size="xs" variant="quiet" onClick={() => onPicked([])}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
+          <div className="rh"><b>{many(added.length)} added</b>{added.length > 0 && <Button size="xs" variant="quiet" heldReason={free.length ? null : stays?.why} onClick={() => onPicked(picked.filter((id) => fixed.has(id)))}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
           <ul className="ads-pick-list" style={{ height: height + 88 }} aria-label="Added campaigns">
-            {added.length ? added.map((c) => <Row key={c.id} c={c} short>{why.has(c.id) && <Tag tone="warning">Not possible</Tag>}<ToolbarButton size="sm" icon={<X size={14} />} label={`Remove ${c.name}`} onClick={() => drop(c.id)} /></Row>)
+            {added.length ? added.map((c) => <Row key={c.id} c={c} short>{why.has(c.id) && <Tag tone="warning">Not possible</Tag>}{fixed.has(c.id) ? <Button size="xs" variant="quiet" heldReason={stays!.why} aria-label={`Remove ${c.name}`}><X size={14} aria-hidden /></Button> : <ToolbarButton size="sm" icon={<X size={14} />} label={`Remove ${c.name}`} onClick={() => drop(c.id)} />}</Row>)
               : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add on the left." /></li>}
           </ul>
         </div>
-      </div>
+      </div></div>
     </>
   )
 }

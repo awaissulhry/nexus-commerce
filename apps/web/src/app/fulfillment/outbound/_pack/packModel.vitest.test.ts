@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, logLine,
   labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
-  notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightGauge, NO_PRODUCT_WEIGHT, whoWords,
+  measure, measureError, notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightGauge, NO_PRODUCT_WEIGHT, whoWords,
   addExtra, lastScanWords, lineCellWords, lineCells, linesWords, ringView, scanFlash, soundOn, SOUND_KEY,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
 } from './packModel'
@@ -112,6 +112,19 @@ describe('why the buttons wait', () => {
   it('both free once every unit is scanned and a weight is typed', () => {
     expect(packOnlyHeld(base)).toBeNull()
     expect(printHeld(print)).toBeNull()
+  })
+
+  it('a size with a comma is that size, and one that is no number holds the pack', () => {
+    expect(measure('30,5')).toBe(30.5)
+    expect(measure('1.234,5')).toBe(1234.5)
+    // One gram or 1200? Asked again, never packed as 1 g.
+    expect(measure('1.200')).toBeUndefined()
+    expect(measureError('1.200')).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(measureError('0')).toMatch(/above 0/)
+    expect(measureError('')).toBeUndefined()
+    expect(packOnlyHeld({ ...base, sizes: ['30,5', '20', ''] })).toBeNull()
+    expect(packOnlyHeld({ ...base, sizes: ['30x20', '', ''] })).toBe('Look at the size of the box: it is not clear')
+    expect(packOnlyHeld({ ...base, weight: '1.200' })).toBe('Look at the weight: it is not clear')
   })
 
   it('units, then the weight (board words)', () => {

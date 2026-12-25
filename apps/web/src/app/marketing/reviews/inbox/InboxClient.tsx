@@ -20,6 +20,7 @@
  * in this or another tab (BroadcastChannel), read the list again in place — ticked rows, filters and the page stay.
  * Writes are never optimistic: the call, `emitInvalidation`, a re-read, then a toast with the server's count.
  */
+import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { AlertTriangle, ListChecks, Search, SlidersHorizontal, Sparkles, Tag as TagIcon, UserPlus } from 'lucide-react'
 import {
@@ -27,7 +28,7 @@ import {
 } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridDensityToggle, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSelectionActions, GridToolbar,
-  GridViewsMenu, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, columnStateToPrefs, gridGeometry, prefsToColumnState, useGridState,
+  GridViewsMenu, NexusGrid, SelectionLabel, columnStateToPrefs, gridGeometry, prefsToColumnState, useGridState,
   type GridApi, type GridReadyEvent, type GridState,
 } from '@/design-system/grid'
 import { BulkActionBar, FilterBar, PageHeader, PreferencesModal, type FilterDimension, type PreferencesValue } from '@/design-system/patterns'
@@ -255,7 +256,7 @@ function InboxInner() {
   const rowSelection = useMemo<NonNullable<ComponentProps<typeof NexusGrid<InboxRow>>['rowSelection']>>(() => ({
     mode: 'multiRow', checkboxes: true, headerCheckbox: false, enableClickSelection: false,
   }), [])
-  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader }), [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: PageRowsSelectionHeader }), [])
 
   // ── Customise ──
   const [prefsOpen, setPrefsOpen] = useState(false)

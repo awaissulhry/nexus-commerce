@@ -7,10 +7,11 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
-import type { BidMode, BidRulesAnswer, PreviewResult, RuleHistory } from './bidRulesModel'
+import type { BidMode, BidRulesAnswer } from './bidRulesModel'
 import { LEVEL_OF_MODE } from './bidRulesModel'
 import { modeSteps, refusalWords, withBelt } from './ruleChanges'
-import type { RunRow, StoredRule } from './ruleSettings'
+import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
+import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from './brainStop'
 import { askUndoResults, chunks, routeMissing, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { addApiParams, type ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
@@ -38,7 +39,9 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
       res = await fetch(api(path), init)
       j = await res.json().catch(() => null)
     }
-    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !('reversed' in (j as object)))) return { ok: false, words: refusalWords(res.status, j) }
+    // `ok: false` beside an answer per line means "not all of them": the lines say which, and why.
+    const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
+    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j) }
     return { ok: true, body: j }
   } catch (e) {
     return { ok: false, words: `No answer: ${(e as Error).message}` }
@@ -49,29 +52,23 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
 
 export const marketQuery = (market: string) => (market && market !== 'all' ? `market=${encodeURIComponent(market)}` : '')
 
-/** The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself). */
-export async function fetchRules(market: string, lists?: ScopeApi | null): Promise<BidRulesAnswer> {
-  const q = addApiParams(new URLSearchParams(marketQuery(market)), lists).toString()
+/**
+ * The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself).
+ * `markets`: several at once; the server then counts what waits inside them.
+ */
+export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
+  const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
+  if (markets?.length) p.set('markets', markets.join(','))
+  const q = p.toString()
   return readJson(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
 }
 
-export async function fetchHistory(id: string, days: number, market: string): Promise<RuleHistory> {
-  const q = [`days=${days}`, marketQuery(market)].filter(Boolean).join('&')
-  return readJson(await fetch(api(`/bid-rules/${encodeURIComponent(id)}/history?${q}`), { cache: 'no-store' }))
-}
-
-export async function fetchPreview(body: Record<string, unknown>): Promise<PreviewResult> {
-  return readJson(await fetch(api('/bid-rules/preview'), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body), cache: 'no-store' }))
-}
+/** One day of a rule: the bids it changed, and the ACoS of the keywords it changed. */
+export interface RuleDay { day: string; changes: number; acosPct?: number | null }
 
 export async function fetchStoredRule(id: string): Promise<StoredRule> {
   const j = await readJson<{ rule: StoredRule }>(await fetch(api(`/automation-rules/${encodeURIComponent(id)}`), { cache: 'no-store' }))
   return j.rule
-}
-
-export async function fetchRuns(id: string): Promise<RunRow[]> {
-  const j = await readJson<{ items?: RunRow[] }>(await fetch(api(`/automation-rule-executions?ruleId=${encodeURIComponent(id)}&limit=30`), { cache: 'no-store' }))
-  return Array.isArray(j.items) ? j.items : []
 }
 
 export interface BrainDiffDay { day: string; decided: number; agree: number; higher: number; lower: number; hold: number; conflicts: number; writes: number; brainWrites: number }
@@ -123,6 +120,19 @@ export async function decideBrainRequest(approvalId: string, decision: 'approve'
   return { ok: true, ...(body?.executeAfter ? { executeAfter: body.executeAfter } : {}) }
 }
 
+/**
+ * Take back what the Brain was told a moment ago: an approved request runs only after its 20 seconds. True: it was stopped
+ * and nothing is left waiting. False: it ran already, so the value of before has to be set again.
+ */
+export async function withdrawApproval(approvalId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${getBackendUrl()}/api/agent/fleet/approvals/${encodeURIComponent(approvalId)}/undo`, { method: 'POST', headers: JSON_HEADERS, body: '{}', cache: 'no-store' })
+    const j = await res.json().catch(() => null) as { ok?: boolean } | null
+    if (!res.ok || j?.ok === false) return false
+    return (await decideBrainRequest(approvalId, 'reject')).ok
+  } catch { return false }
+}
+
 export interface UndoPreview { found: boolean; eligible: boolean; reason?: string; groupedWith?: number }
 export async function fetchUndoPreview(changeId: string): Promise<UndoPreview> {
   return readJson(await fetch(api(`/changes/${encodeURIComponent(changeId)}/undo-preview`), { cache: 'no-store' }))
@@ -140,24 +150,24 @@ export async function fetchSuggestions(status: 'pending' | 'applied', market: st
   return { items, capped: typeof j.total === 'number' && j.total > SUGGESTIONS_LIMIT }
 }
 
-/** Who sets each bid of these campaigns now (GET /bids?campaignId=), by target id. A campaign that cannot be read is left out. */
+/** Who sets each bid of these campaigns now, by target id: one read for all of them (GET /bids?campaignIds=, 500 at most). */
 export async function fetchOwners(market: string, campaignIds: readonly string[]): Promise<Map<string, BidOwnerInfo>> {
   const out = new Map<string, BidOwnerInfo>()
-  await Promise.all([...new Set(campaignIds)].map(async (id) => {
-    try {
-      const q = [marketQuery(market), `campaignId=${encodeURIComponent(id)}`].filter(Boolean).join('&')
-      const j = await readJson<{ rows?: Array<{ targetId: string; owner?: BidOwnerInfo }> }>(await fetch(api(`/bids?${q}`), { cache: 'no-store' }))
-      for (const r of j.rows ?? []) if (r.owner) out.set(r.targetId, { kind: r.owner.kind, name: r.owner.name })
-    } catch { /* unknown owner: the ask shows no Brain mark, and the server still decides at approval */ }
-  }))
+  const ids = [...new Set(campaignIds)].slice(0, 500)
+  if (!ids.length) return out
+  try {
+    const q = [marketQuery(market), `campaignIds=${ids.map(encodeURIComponent).join(',')}`].filter(Boolean).join('&')
+    const j = await readJson<{ rows?: Array<{ targetId: string; owner?: BidOwnerInfo }> }>(await fetch(api(`/bids?${q}`), { cache: 'no-store' }))
+    for (const r of j.rows ?? []) if (r.owner) out.set(r.targetId, { kind: r.owner.kind, name: r.owner.name })
+  } catch { /* unknown owner: the ask shows no Brain mark, and the server still decides at approval */ }
   return out
 }
 
 /**
- * POST /suggestions/bulk — a result per ask (apply / dismiss / restore), in calls of at most 200 (the route's limit). A
+ * POST /suggestions/bulk — a result per ask (apply / dismiss / restore; `resultBidCents`: a bid of the person's own), in calls of at most 200 (the route's limit). A
  * call that fails names its own asks; the ones decided before it keep their results.
  */
-export async function decideAsks(ops: ReadonlyArray<{ id: string; kind: 'apply' | 'dismiss' | 'restore' }>): Promise<{ ok: true; results: BulkResult[] } | { ok: false; words: string }> {
+export async function decideAsks(ops: ReadonlyArray<{ id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }>): Promise<{ ok: true; results: BulkResult[] } | { ok: false; words: string }> {
   const results: BulkResult[] = []
   for (const part of chunks(ops)) {
     const out = await send('/suggestions/bulk', 'POST', { ops: part })
@@ -200,12 +210,24 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
 export const archiveRule = (id: string) => send(`/bid-rules/${encodeURIComponent(id)}/archive`, 'POST', {})
 export const unarchiveRule = (id: string) => send(`/bid-rules/${encodeURIComponent(id)}/unarchive`, 'POST', {})
 
+/**
+ * Back to the mode of before. The server opens Auto only to a rule that runs, so from Off the way leads over Ask me; when
+ * Auto stays closed, the rule asks you, and the answer says so.
+ */
+export async function backToMode(id: string, was: BidMode, now: BidMode): Promise<Outcome> {
+  if (was !== 'AUTO' || now !== 'OFF') return saveMode(id, was)
+  const on = await saveMode(id, 'ASK')
+  if (!on.ok) return on
+  const auto = await saveMode(id, 'AUTO')
+  return auto.ok ? auto : { ok: false, words: `It is on Ask me now, not on Auto: ${auto.words}` }
+}
+
 /** Restore = unarchive (back at Off) and, when it had another mode, that mode again. */
 export async function restoreRule(id: string, mode: BidMode): Promise<Outcome> {
   const out = await unarchiveRule(id)
   if (!out.ok || mode === 'OFF') return out
-  const level = await saveMode(id, mode)
-  return level.ok ? level : { ok: false, words: `Restored at Off: ${level.words}` }
+  const level = await backToMode(id, mode, 'OFF')
+  return level.ok || mode === 'AUTO' ? level : { ok: false, words: `It is back, on Off: ${level.words}` }
 }
 
 /** POST /changes/:id/undo — the server re-checks the window, whether it already went and whether it reached Amazon. */
@@ -224,6 +246,38 @@ export async function rollbackRun(execId: string): Promise<Outcome> {
   const b = (out.body ?? {}) as { reversed?: number; skipped?: number; failed?: number; changedSince?: number; reason?: string }
   // Group 3 — rows that changed since the run are not put back: the answer's reason says which.
   return { ok: true, body: `${b.reversed ?? 0} reversed${b.skipped ? ` · ${b.skipped} skipped` : ''}${b.failed ? ` · ${b.failed} failed` : ''}${b.changedSince && b.reason ? ` · ${b.reason}` : ''}` }
+}
+
+/** The place of one rule in the order (1 to 999, the lower number first): the rule's own route and gate. */
+export const savePriority = (id: string, priority: number) => send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { priority })
+
+/** Where a rule may act. The server refuses a choice that no campaign fits, and answers how many it covers. */
+export interface ScopeValue { scopeMarketplace: string | null; scopePortfolioId: string | null; scopeCampaignId: string | null; scopeProductId: string | null }
+export const saveScope = (id: string, scope: ScopeValue) => send(`/autonomy/rules/${encodeURIComponent(id)}/scope`, 'PATCH', scope)
+
+// ── eBay: its rules and their questions have routes of their own ────────────────────────────────────────────────────
+
+async function ebay<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${getBackendUrl()}/api/ebay-ads${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
+  return readJson<T>(res)
+}
+export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: EbayState | null; asks: EbayProposal[] }> {
+  const [r, s, p] = await Promise.all([
+    ebay<{ rules: EbayRule[] }>('/automation/rules'),
+    ebay<{ state: EbayState }>('/automation/state').then((x) => x.state, () => null),
+    ebay<{ proposals: EbayProposal[] }>('/automation/proposals?status=PENDING'),
+  ])
+  return { rules: r.rules ?? [], state: s, asks: p.proposals ?? [] }
+}
+export async function saveEbayMode(id: string, next: BidMode): Promise<Outcome> {
+  try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message } }
+}
+export async function decideEbay(ids: readonly string[], yes: boolean): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
+  try { return (await ebay<{ results: Array<{ id: string; ok: boolean; detail: string }> }>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject' })).results } catch (e) { return ids.map((id) => ({ id, ok: false, detail: (e as Error).message })) }
+}
+/** Puts one change of an approved eBay question back (the server's own way back). */
+export async function takeBackEbay(id: string): Promise<{ ok: boolean; detail: string }> {
+  try { return { ok: true, detail: (await ebay<{ detail: string }>(`/automation/proposals/${encodeURIComponent(id)}/rollback`, {})).detail } } catch (e) { return { ok: false, detail: (e as Error).message } }
 }
 
 // ── undo of approved asks (audit R4) ────────────────────────────────────────────────────────────────────────────────

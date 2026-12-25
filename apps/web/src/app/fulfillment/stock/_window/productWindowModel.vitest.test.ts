@@ -156,7 +156,7 @@ describe('reserved', () => {
   it('only a manual hold of this business can be released; an order and another business say why not', () => {
     const base = { expiresAt: '2026-12-14T11:29:00Z', createdAt: '', location: { id: 'loc-main', code: 'IT-MAIN' }, source: null }
     const rows = reservationRows(bundle({ reservations: [
-      { ...base, id: 'o', quantity: 1, orderId: '402-8812345', reason: 'PENDING_ORDER', usedBy: null },
+      { ...base, id: 'o', quantity: 1, orderId: '402-8812345', reason: 'OPEN_ORDER', usedBy: null },
       { ...base, id: 'm', quantity: 1, orderId: null, reason: 'MANUAL_HOLD', usedBy: null },
       { ...base, id: 'x', quantity: 2, orderId: null, reason: 'PENDING_ORDER', usedBy: { businessName: 'Riccione Moto srl', orderRef: 'R-1' } },
     ] }), NOW)
@@ -170,6 +170,7 @@ describe('reserved', () => {
     expect(endsWords('2026-12-16T10:42:00Z', NOW)).toBe('in 2 d')
     expect(endsWords('2026-12-14T07:42:00Z', NOW)).toBe('ended 3 h ago')
     expect(endsWords(null, NOW)).toBe('—')
+    expect(endsWords('2027-12-14T07:42:00Z', NOW)).toBe('no end')
   })
 })
 

@@ -21,11 +21,13 @@ import { Modal, Combobox, Listbox, MultiSelect } from '@/design-system/component
 import { GridToolbar } from '@/design-system/patterns'
 import { Input, Button, Pill } from '@/design-system/primitives'
 import { GridFooterSpacer, GridFooterStrip, GridPanel, type GridApi } from '@/design-system/grid'
+import { refusedCells } from '@/lib/refused-cells'
+import { NOT_A_COUNT, countProblem } from '@/lib/typed-count'
 import { useInventoryEditor, type InventoryEditorTarget } from './useInventoryEditor'
 import type { DensityMode } from './density'
 import { InventoryGrid, OPTIONAL_COLUMN_KINDS, OPTIONAL_COLUMN_LABELS, optionalKindsOf, type OptionalColumnKind } from './InventoryGrid'
 import {
-  casesFailKey, changesOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, withCasesEdit, withEdit,
+  casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, withCasesEdit, withEdit,
   type MatrixRow, type PendingEdit,
 } from './inventoryEditor.logic'
 import styles from './styles.module.css'
@@ -128,10 +130,13 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     setMessage(null)
   }, [])
 
+  /** Cells that were given no count (typed, pasted, cleared) keep their number; one line says it, for a whole paste too. */
+  const [onRefused] = useState(() => refusedCells((text) => setMessage({ text, tone: 'danger' })))
+
   const setSelectedTo = useCallback(() => {
     if (!model || !setLocation) return
-    const n = Number(setValue.trim())
-    if (!Number.isInteger(n) || n < 0) return
+    const n = countOf(setValue)
+    if (n === null) { setMessage({ text: countProblem(setValue) ?? NOT_A_COUNT, tone: 'danger' }); return }
     setPending((prev) => {
       let next: Map<string, PendingEdit> = new Map(prev)
       for (const id of selected) {
@@ -283,6 +288,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                 pendingCases={pendingCases}
                 failed={failed}
                 onEdit={onEdit}
+                onRefused={onRefused}
                 onSelectionChanged={setSelected}
                 onReady={(api) => setGridApi(api as unknown as GridApi<never>)}
                 onHistoryChanged={setHistory}

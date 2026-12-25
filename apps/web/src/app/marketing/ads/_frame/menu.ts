@@ -74,7 +74,7 @@ export const PARTS: readonly AdsPart[] = [
   { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, also: [RULES], listsItself: true, groups: [
     { id: 'rules', label: 'Rules & automation', hideLabel: true, rows: [
       { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal },
-      { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids' },
+      { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids', where: true },
       { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true },
       { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget' },
       { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement' },

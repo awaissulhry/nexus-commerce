@@ -1,8 +1,8 @@
 /**
  * Editing correctness (group 3) — every re-read after a save on the ads screens takes a read ticket (latestRead): a read
  * that started before the save (or a date / scope change) and answers after the newer one is dropped, so it never paints
- * the old values over the saved ones. The Bid page's Bids view. The Ad Manager and the pages of one campaign, ad group and
- * portfolio read through `useRead`, which stops the older read instead.
+ * the old values over the saved ones. The keywords of the page Bids. The Ad Manager and the pages of one campaign, ad group
+ * and portfolio read through `useRead`, which stops the older read instead.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,7 +30,7 @@ describe('the read ticket', () => {
   })
 
   it.each([
-    'rules-automation/bid/bids/BidsView.tsx',
+    'rules-automation/bid/bids/KeywordsList.tsx',
   ])('%s: its load takes a ticket and shows only the newest answer', (file) => {
     const s = src(file)
     expect(s).toContain('const [beginRead] = useState(latestRead)')

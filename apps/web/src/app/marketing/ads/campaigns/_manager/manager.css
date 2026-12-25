@@ -363,10 +363,9 @@
   .am-phone .am-lv b, .am-phone .am-two b, .am-phone .am-two em { white-space: normal; overflow-wrap: anywhere; }
 }
 .am-tilebox .nds-metric .hint, .am-tilebox .nds-metric .lbl { overflow-wrap: anywhere; min-width: 0; }
-@media (min-width: 761px) {
-  .am-tablebox { overflow-x: auto; }
-  .am-tablebox > table { min-width: var(--am-min); }
-}
+/* `_parts/Table` makes blocks where a table has no room at all. Between that and its own width it slides in itself. */
+.am-tablebox > .ads-table { overflow-x: auto; }
+@container (min-width: 781px) { .am-tablebox .ads-table > table { min-width: var(--am-min); } }
 /* In a table words go on in the next line; only the lists have dots. */
 .am-col .nds-summary-table td { overflow-wrap: anywhere; }
 .am-col .nds-summary-table .am-two b, .am-col .nds-summary-table .am-two em { white-space: normal; }
@@ -382,7 +381,6 @@
 .nds-summary-table .am-lv > b { min-width: 0; overflow-wrap: anywhere; }
 .nds-summary-table .am-lv > svg { flex: none; }
 .am-fact .am-low { white-space: normal; }
-.am-fullname { position: fixed; z-index: var(--nds-z-tooltip); max-width: 368px; padding: var(--nds-space-6) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text); box-shadow: var(--nds-shadow-pop); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
 .am-nowrap { white-space: nowrap; }
 .am-minis > * { min-width: 0; }
 @media (max-width: 760px) {

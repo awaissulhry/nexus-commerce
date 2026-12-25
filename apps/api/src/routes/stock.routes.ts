@@ -11,7 +11,7 @@ import { adjustOneLocation, adjustReasonOf, changeLevelChecked, isAllowedAdjustR
 import { BulkMoveDestinationError, bulkMoveStock } from '../services/stock/bulk-transfer.service.js'
 import { CaseCountError } from '../services/stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
-import { placeHold, PooledHoldRefusal, releaseHold } from '../services/stock/stock-hold.service.js'
+import { HoldRefusal, placeHold, PooledHoldRefusal, releaseHold } from '../services/stock/stock-hold.service.js'
 import { createStockLocation, deactivateStockLocation, LocationWriteError, updateStockLocation } from '../services/stock/location-write.service.js'
 import {
   resolveRows,
@@ -3185,6 +3185,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       return { ok: true, reservation }
     } catch (error: any) {
       if (error instanceof PooledHoldRefusal) return reply.code(409).send({ error: error.message, code: error.code })
+      if (error instanceof HoldRefusal) return reply.code(error.status).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/reserve] failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }

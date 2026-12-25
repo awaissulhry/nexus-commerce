@@ -36,6 +36,8 @@ import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
+import { amountError, typedAmount } from '@/lib/typed-money'
+import { promotionProblem } from '../typedNumbers'
 import { Listbox } from '@/design-system/components/Listbox'
 import { DateField } from '@/design-system/components/DateField'
 
@@ -599,8 +601,11 @@ function CreatePromotionModal({
   const update = (k: keyof typeof form, v: string | boolean) =>
     setForm((prev) => ({ ...prev, [k]: v as never }))
 
+  // Read before anything is sent: "49,90" is 49.90, and a text that is no number stops the form with the reason.
+  const wrong = amountError(form.expectedLift) ?? (form.includeAction ? promotionProblem(form.actionType, form.actionValue) : undefined)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (wrong) { toast.error(wrong); return }
     setSubmitting(true)
     try {
       const body: Record<string, unknown> = {
@@ -611,12 +616,12 @@ function CreatePromotionModal({
         marketplace: form.marketplace || null,
         productType: form.productType || null,
         description: form.description || null,
-        expectedLift: Number(form.expectedLift) || 1,
+        expectedLift: typedAmount(form.expectedLift) || 1,
       }
       if (form.includeAction && form.actionValue) {
         body.action = {
           type: form.actionType,
-          value: Number(form.actionValue),
+          value: typedAmount(form.actionValue),
         }
       }
       const res = await fetch(
@@ -733,9 +738,8 @@ function CreatePromotionModal({
                 {t('pricing.promotions.form.expectedLift')}
               </label>
               <input
-                type="number"
-                step="0.1"
-                min="1"
+                type="text"
+                inputMode="decimal"
                 value={form.expectedLift}
                 onChange={(e) => update('expectedLift', e.target.value)}
                 className="w-full h-9 px-3 border border-slate-300 dark:border-slate-700 rounded-md text-base tabular-nums"
@@ -786,10 +790,8 @@ function CreatePromotionModal({
                       : t('pricing.promotions.form.fixedPriceLabel')}
                   </label>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max={form.actionType === 'PERCENT_OFF' ? '99.99' : undefined}
+                    type="text"
+                    inputMode="decimal"
                     value={form.actionValue}
                     onChange={(e) => update('actionValue', e.target.value)}
                     placeholder={form.actionType === 'PERCENT_OFF' ? '20' : '49.99'}

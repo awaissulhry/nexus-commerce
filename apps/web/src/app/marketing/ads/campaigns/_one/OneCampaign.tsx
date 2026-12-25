@@ -20,9 +20,9 @@ import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, ChannelMark } from '../../_frame'
-import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
 import { heldWhy, isBrand, isTest, shopHeldWhy, type Step } from '../_manager/changes'
-import { dayWords, ymd } from '../_manager/format'
+import { dayWords } from '../_manager/format'
+import { HeadDates } from '../_manager/HeadDates'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey } from '../_manager/overview'
 import { Name, NotRead, Reading, Steady } from '../_manager/parts'
@@ -176,7 +176,6 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const hideGraph = useCallback(() => set({ graph: false }), [set]), graphOf = useMemo(() => (inGroup ? { entityId: group?.id ?? groupId! } : { campaignId }), [inGroup, group?.id, groupId, campaignId])
 
   // ── the head ──
-  const range = view.days ? { start: new Date(`${view.days.from}T00:00:00`), end: new Date(`${view.days.to}T00:00:00`) } : lastCompleteDays(30)
   const near = about?.campaigns ?? [], at = near.findIndex((c) => c.id === line?.id), base = `${ADS}/${ebay ? 'ebay/' : ''}campaigns`, step = (by: number) => { const to = near[(at + by + near.length) % near.length]; if (to) router.push(`${base}/${to.id}${tab === has?.[0] ? '' : `?tab=${tab}`}`) }
   const open = list.open, change = (what: string) => open({ kind: 'change', ids: [campaignId], what })
   const again = () => { read.again(); list.again() }
@@ -192,7 +191,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   ]
   const headButtons = <>
     {!inGroup && at >= 0 && near.length > 1 && <span className="am-walk"><ToolbarButton icon={<ChevronLeft size={15} />} label="The campaign before" onClick={() => step(-1)} /><span className="am-small am-sub am-near" title={about!.product!.name}>{at + 1} of {near.length} for {shortName(about!.product!.name)}</span><ToolbarButton icon={<ChevronRight size={15} />} label="The next campaign" onClick={() => step(1)} /></span>}
-    <DateRangePicker value={range} onChange={(a, b) => { const usual = lastCompleteDays(30); set({ days: ymd(a) === ymd(usual.start) && ymd(b) === ymd(usual.end) ? null : { from: ymd(a), to: ymd(b) } }) }} />
+    <HeadDates days={view.days} onDays={(days) => set({ days })} />
     <Menu align="right" label="More" triggerProps={{ className: 'nds-btn sm' }} items={menu} />
   </>
   const name = group?.name ?? line?.name ?? (inGroup ? 'Ad group' : 'Campaign'), since = line?.settings?.starts

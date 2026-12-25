@@ -19,8 +19,8 @@ import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsPage, useWhere } from '../../_frame'
-import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
 import { whenWords, ymd } from './format'
+import { HeadDates, rangeOf } from './HeadDates'
 import { LEVELS, levelWords } from './levels'
 import { useLevelList } from './LevelList'
 import { MoneyMap } from './MoneyMap'
@@ -81,8 +81,8 @@ export function AdManager() {
   })
   const again = useCallback(() => { listAgain(); summary.again(); tabs.again() }, [listAgain, summary.again, tabs.again])
 
-  const range = view.days ? { start: new Date(`${view.days.from}T00:00:00`), end: new Date(`${view.days.to}T00:00:00`) } : lastCompleteDays(30)
-  const dates = <DateRangePicker value={range} onChange={(start, end) => { const usual = lastCompleteDays(30); set({ days: ymd(start) === ymd(usual.start) && ymd(end) === ymd(usual.end) ? null : { from: ymd(start), to: ymd(end) } }) }} />
+  const range = rangeOf(view.days)
+  const dates = <HeadDates days={view.days} onDays={(days) => set({ days })} />
   const page = (children: ReactNode) => <AdsPage title="Ad Manager" subtitle="Everything you advertise, in one place." where actions={dates}>{children}</AdsPage>
   if (look) return page(<LookPage channel={look} days={range} />)
 

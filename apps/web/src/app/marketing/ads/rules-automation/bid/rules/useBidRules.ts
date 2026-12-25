@@ -28,7 +28,8 @@ export interface BidRulesData {
   setPaused(paused: boolean): void
 }
 
-export function useBidRules(market: string, lists?: { key: string; api: ScopeApi } | null): BidRulesData {
+export function useBidRules(market: string, lists?: { key: string; api: ScopeApi } | null, markets?: readonly string[] | null): BidRulesData {
+  const several = markets?.join(',') ?? ''
   const [answer, setAnswer] = useState<BidRulesAnswer | null>(null)
   const [listsKey, setListsKey] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -40,11 +41,11 @@ export function useBidRules(market: string, lists?: { key: string; api: ScopeApi
     const mine = ++reads.current
     const asked = filter.current
     try {
-      const a = await fetchRules(market, asked?.api)
+      const a = await fetchRules(market, asked?.api, several ? several.split(',') : null)
       if (mine === reads.current) { setAnswer(a); setListsKey(asked?.key ?? ''); setErr(null) }
       return a
     } catch (e) { if (mine === reads.current) setErr((e as Error).message); return null }
-  }, [market])
+  }, [market, several])
   useEffect(() => { setAnswer(null); setListsKey(null); void load() }, [load])
   // A new filter: read again; the rules stay on screen meanwhile (only the clash count is the filter's).
   const key = lists?.key ?? ''

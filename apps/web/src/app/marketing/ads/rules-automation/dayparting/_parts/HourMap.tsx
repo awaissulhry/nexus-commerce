@@ -57,9 +57,11 @@ export function HourMap({ number, grid, symbol, picked, onPicked, busy, unread }
     }
   }
   const all = cell(addUp(grid.flat()))
+  // An hour is as wide as the longest number in it ("1,234%"), so numbers never run into each other.
+  const letters = Math.max(3, ...[...cells.flat(), ...hours.map(cell)].flatMap((c) => c.words.split(' ').map((w) => w.length)))
   return (
     <div className="ads-hmap-wrap">
-      <div className="ads-hmap" ref={root} role="grid" aria-label={`${number} by day and hour`} aria-multiselectable={!!onPicked} aria-busy={busy}>
+      <div className="ads-hmap" ref={root} style={{ '--letters': letters } as CSSProperties} role="grid" aria-label={`${number} by day and hour`} aria-multiselectable={!!onPicked} aria-busy={busy}>
         <div className="r head" role="row">
           <span role="columnheader" aria-label="Day" />
           {HOURS.map((h) => <span role="columnheader" className="h" key={h} onClick={() => line((_, x) => x === h)} aria-label={hh(h)} title={`Pick ${hh(h)} on every day`}>{h}</span>)}

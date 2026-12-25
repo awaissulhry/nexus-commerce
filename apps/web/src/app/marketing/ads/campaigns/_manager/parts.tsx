@@ -3,8 +3,9 @@
 /** Small shared pieces of the Ad Manager: a card with a head, the four states of a read, where a change goes. */
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
-import { Banner, SummaryTable } from '@/design-system/components'
+import { Banner } from '@/design-system/components'
 import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
+import { Table as PartsTable } from '../../_parts/Table'
 
 export function Card({ title, sub, right, children }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return <section className="am-card"><div className="hd"><div className="t"><h3>{title}</h3>{sub && <p>{sub}</p>}</div>{right}</div>{children}</section>
@@ -66,11 +67,11 @@ const wide = (text: string): number => [...text].reduce((n, c) => n + (/[.,:' ]/
 /** A number in a tile: it takes a smaller letter before it leaves the tile. */
 export const Figure = ({ children }: { children: ReactNode }) => (typeof children === 'string' ? <span className="am-figure" style={{ '--am-w': wide(children).toFixed(1) } as CSSProperties}>{children}</span> : <>{children}</>)
 /** A table that keeps room for its words and buttons: under `min` px its card is slid sideways, nothing in it is cut. On the phone each line is a small card. */
-export const Table = ({ min, ...rest }: ComponentProps<typeof SummaryTable> & { min: number }) => <div className="am-tablebox" style={{ '--am-min': `${min}px` } as CSSProperties}><SummaryTable {...rest} /></div>
+export const Table = ({ min, ...rest }: ComponentProps<typeof PartsTable> & { min: number }) => <div className="am-tablebox" style={{ '--am-min': `${min}px` } as CSSProperties}><PartsTable {...rest} /></div>
 /** A name that may be longer than its place: dots at the end, the whole name on the pointer. */
 export function Name({ children }: { children: string }) {
   const at = useRef<HTMLSpanElement>(null)
-  // Alone (in no button and no cell) it can be reached by the keyboard when it is cut, to read it whole (`FullNames.tsx`).
+  // Alone (in no button and no cell) it can be reached by the keyboard when it is cut, to read it whole (`_frame/CutNames.tsx`).
   useEffect(() => {
     const look = () => { const el = at.current; if (!el) return; if (el.scrollWidth > el.clientWidth + 1 && !el.closest('button, a, [role=gridcell]')) el.tabIndex = 0; else el.removeAttribute('tabindex') }
     look(); window.addEventListener('resize', look)

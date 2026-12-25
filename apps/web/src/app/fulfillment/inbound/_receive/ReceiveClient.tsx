@@ -37,6 +37,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
+import { countProblem, typedCount } from '@/lib/typed-count'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { needsPermission } from '../../_lib/heldWords'
@@ -461,6 +462,8 @@ interface OpenLine {
   /** The line's received total when the person began this count: the save's `expectedReceived`. */
   base: number
   count: number
+  /** What stands in the count field while it is no whole number ("12,5"): it stays there, and nothing is saved from it. */
+  odd?: string | null
   split: Split
   lotBin: LotBin
   /** The bin the line card started with (the last receipt's), for its hint. */
@@ -519,7 +522,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   }, [lineId, lines, open?.lineId, openLine, pending, shipmentId])
 
   const setCount = useCallback((next: number) => {
-    setOpen((o) => (o ? { ...o, count: Math.max(0, Math.floor(next)), split: splitForCount(o.split, Math.max(0, Math.floor(next))) } : o))
+    setOpen((o) => (o ? { ...o, odd: null, count: Math.max(0, Math.floor(next)), split: splitForCount(o.split, Math.max(0, Math.floor(next))) } : o))
   }, [])
   const setLotBin = useCallback((patch: Partial<LotBin>) => setOpen((o) => (o ? { ...o, lotBin: { ...o.lotBin, ...patch } } : o)), [])
 
@@ -650,7 +653,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
 
   /** Save the open line: asks the over-receipt question (I22) and the scrap reason first. */
   const save = useCallback(async (choice: OverChoice | null = null, reason: string | null = null): Promise<boolean> => {
-    if (!open || !liveLine || busy || held) return false
+    if (!open || !liveLine || busy || held || open.odd != null) return false
     if (saveHeld(open.count, open.split)) return false
     const over = overReceipt(liveLine, open.base, open.count)
     if (over && !choice) { setOverAsk(over); return false }
@@ -962,7 +965,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const notReceivable = ship.deletedAt ? 'This shipment is in the trash: restore it first.' : ['CLOSED', 'CANCELLED'].includes(ship.status) ? `This shipment is ${ship.status === 'CLOSED' ? 'closed' : 'cancelled'}: it takes no more units.` : null
   const moved = open && liveLine ? liveLine.quantityReceived - open.base : 0
   const after = open && liveLine ? afterSaveWords(liveLine, conflict ? conflict.now : open.base, open.count) : null
-  const saveHeldWords = held ?? notReceivable ?? (busy ? 'Saving…' : conflict ? 'The line moved: load the new numbers first' : open ? saveHeld(open.count, open.split) : 'Open a line first')
+  const saveHeldWords = held ?? notReceivable ?? (busy ? 'Saving…' : conflict ? 'The line moved: load the new numbers first' : open?.odd != null ? countProblem(open.odd)! : open ? saveHeld(open.count, open.split) : 'Open a line first')
   const leftToCome = liveLine && open ? Math.max(0, liveLine.quantityExpected - open.base) : 0
   const scanNote = note?.words ?? (open && liveLine
     ? `${liveLine.sku} · +1 on the open line · ${open.count} counted. Scan another SKU to save this line and open that one.`
@@ -1079,8 +1082,14 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
                   <Input
                     aria-label="Count now"
                     inputMode="numeric"
-                    value={String(open.count)}
-                    onChange={(e) => setCount(Number(e.target.value.replace(/\D/g, '') || 0))}
+                    aria-invalid={open.odd != null || undefined}
+                    value={open.odd ?? String(open.count)}
+                    onChange={(e) => {
+                      const text = e.target.value
+                      const typed = typedCount(text)
+                      if (typed === undefined) setOpen((o) => (o ? { ...o, odd: text } : o))
+                      else setCount(typed ?? 0)
+                    }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save() } }}
                   />
                 </div>
@@ -1091,7 +1100,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
                 <Button touch onClick={() => setCount(open.count + 10)}>+10</Button>
                 <Button touch onClick={() => setCount(leftToCome)} heldReason={leftToCome === 0 ? 'Nothing left to come on this line' : null}><ListChecks size={16} aria-hidden /> Rest of expected</Button>
               </div>
-              {after && (
+              {open.odd != null ? <span className={s.muted} role="alert">{countProblem(open.odd)}</span> : after && (
                 <span className={s.muted}>
                   {conflict ? 'If you add yours on top: ' : 'After save: '}<b>{after.total}</b> of {liveLine.quantityExpected} received · {after.over > 0 ? <b>{after.words}</b> : after.words}{conflict && after.over > 0 ? ' (asks first)' : ''}
                 </span>

@@ -37,7 +37,7 @@ export function stateWords(s: AutomationState | null, now?: Date): StateWords | 
   if (s.degraded) return { tone: 'quiet', head: 'Not known', more: 'Nexus asks first', stopped: false }
   if (s.halted) return { tone: 'bad', head: 'Stopped', more: sinceWords(s.haltedAt, now), stopped: true }
   if (s.autonomy === 'OFF') return { tone: 'quiet', head: 'Off', more: 'nothing changes by itself', stopped: false }
-  if (s.effectivelyStopped) return { tone: 'bad', head: 'Stopped by the server', more: '', stopped: false }
+  if (s.effectivelyStopped) return { tone: 'bad', head: 'Stopped', more: 'by the server', stopped: false }
   if (s.autonomy === 'SUGGEST') return { tone: 'good', head: 'Nexus is on', more: 'asks you first', stopped: false }
   return { tone: 'good', head: 'Nexus is on', more: 'works inside your limits', stopped: false }
 }
