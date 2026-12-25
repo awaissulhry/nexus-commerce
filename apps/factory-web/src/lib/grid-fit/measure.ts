@@ -6,16 +6,18 @@ import { mayGive } from './fit'
  */
 export interface Measured {
   readonly need: number
-  /** `stiff`: as narrow as the page asks, no narrower. */
+  /** With `stiff`: as narrow as the page asks, no narrower. */
   readonly least: number
   readonly stiff: boolean
   /** The least width of its head: its words whole, on two lines where the head has room for two. */
   readonly head: number
 }
 
-/** The least width of words, of the first column (it says which row this is), and of a chip whose words end in dots. */
-const LEAST = { words: 96, first: 150, chip: 104 }
-const CHIP = '.nds-pill, .nds-tag, button, .nds-btn'
+/** The least width of words, and of the first column: it says which row this is. */
+const LEAST = { words: 96, first: 150 }
+/** A chip stands whole. Only one that is longer than this, and ends in dots by itself, gives down to it. */
+const CHIP_MAX = 260
+const CHIP = '.nds-pill, .nds-tag, .nds-btn'
 /** Enough rows to know what a column holds. */
 const LOOKED_AT = 16
 const COPIED = 40
@@ -30,28 +32,45 @@ function dots(from: Element, cell: Element): boolean {
   return box.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 1
 }
 
-/**
- * What a cell holds: `words` that end in dots when it gets narrower, a `chip` that does; `stiff` words that would be cut or go on in one more
- * line; `whole` a chip that cannot get narrower; null: numbers, dates, codes, short words.
- */
-type Holds = 'words' | 'chip' | 'stiff' | 'whole'
-function holds(cell: Element): Holds | null {
+/** What a cell holds: `words` that end in dots when it gets narrower; `stiff` words that would be cut or go on in one more line; null: neither. */
+function holds(cell: Element): 'words' | 'stiff' | null {
   const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-  let found: Holds | null = null
+  let found: 'words' | null = null
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const parent = node.parentElement
     const text = node.nodeValue?.trim() ?? ''
-    if (!parent || text === '' || parent.closest('.nds-vh')) continue
-    const chip = parent.closest(CHIP)
-    const inChip = chip !== null && cell.contains(chip)
-    if (!inChip && !/nowrap|pre$/.test(getComputedStyle(parent).whiteSpace)) return 'stiff'
+    if (!parent || text === '' || parent.closest(`.nds-vh, ${CHIP}`)) continue
+    if (!/nowrap|pre$/.test(getComputedStyle(parent).whiteSpace)) return 'stiff'
     if (!mayGive(text)) continue
-    // A chip ends in dots only by itself: the dots of the cell around it would take it away whole.
-    if (!dots(parent, inChip ? chip : cell)) return inChip ? 'whole' : 'stiff'
-    if (!inChip) found = 'words'
-    else found ??= 'chip'
+    if (!dots(parent, cell)) return 'stiff'
+    found = 'words'
   }
   return found
+}
+
+/** The parts of a cell that may stand on lines of their own ("24/10/2026" and "5 days late"). */
+const wrapping = (cell: Element): HTMLElement[] => [...cell.querySelectorAll<HTMLElement>('.ag-cell-value *')].filter((part) => part.childElementCount > 1 && getComputedStyle(part).flexWrap === 'wrap')
+/** In the copy each stands on its own line: then the column needs its widest line, not all of them side by side. Answers the way back. */
+function stack(twin: HTMLElement): () => void {
+  const boxes = wrapping(twin)
+  for (const box of boxes) {
+    box.style.flexFlow = 'column nowrap'
+    box.style.alignItems = 'flex-start'
+  }
+  return () => {
+    for (const box of boxes) {
+      box.style.flexFlow = ''
+      box.style.alignItems = ''
+    }
+  }
+}
+
+/** The chip, or the box around it that holds nothing but it and its sign (a funnel): they go together. */
+function chipBox(chip: Element, twin: Element): Element {
+  const words = chip.textContent
+  let box = chip
+  while (box.parentElement && box.parentElement !== twin && !box.parentElement.matches('.ag-cell-value, .ag-cell-wrapper') && box.parentElement.textContent === words) box = box.parentElement
+  return box
 }
 
 /** How wide the parts of a copied cell stand that never give: its chips, numbers, dates, codes and short words. */
@@ -62,13 +81,15 @@ function solid(twin: HTMLElement): number {
   const walk = document.createTreeWalker(twin, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    const chip = node.parentElement?.closest(CHIP)
-    if (node.nodeValue?.trim() === '' || node.parentElement?.closest('.nds-vh')) continue
+    const parent = node.parentElement
+    const words = node.nodeValue ?? ''
+    if (!parent || words.trim() === '' || parent.closest('.nds-vh')) continue
+    const chip = parent.closest(CHIP)
     if (chip && twin.contains(chip)) {
-      const box = chip.getBoundingClientRect()
-      edge = Math.max(edge, mayGive(node.nodeValue ?? '') && dots(node.parentElement!, chip) ? Math.min(box.right, box.left + LEAST.chip) : box.right)
-    }
-    else if (!mayGive(node.nodeValue ?? '')) {
+      const own = chip.getBoundingClientRect()
+      const longer = own.width > CHIP_MAX && dots(parent, chip) ? own.width - CHIP_MAX : 0
+      edge = Math.max(edge, chipBox(chip, twin).getBoundingClientRect().right - longer)
+    } else if (!mayGive(words)) {
       range.selectNodeContents(node)
       edge = Math.max(edge, range.getBoundingClientRect().right)
     }
@@ -94,7 +115,8 @@ function headWidth(twin: HTMLElement | null, one: boolean): number {
   return Math.ceil(whole - all + Math.min(all, ...halves)) + 1
 }
 
-/** `stiff`: the columns whose words were once seen to stand out of their cell. They are never narrower than their page asks from then on, or a list would never come to rest. */
+/** `stiff`: the columns whose words were once seen to stand out of their cell. They are never narrower than their
+ * page asks from then on, or a list would never come to rest. */
 export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff: Set<string>): Map<string, Measured> {
   const root = grid.querySelector<HTMLElement>('.ag-root') ?? grid
   const bench = document.createElement('div')
@@ -117,8 +139,13 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff:
     }
     return { id, head: head && copy(head), cells, twins: cells.slice(0, COPIED).map(copy) }
   })
+  const wraps = new Set(parts.filter(({ cells }) => cells.slice(0, LOOKED_AT).some((cell) => wrapping(cell).length > 0)).map(({ id }) => id))
   root.append(bench)
   try {
+    const back = new Map(parts.filter(({ id }) => wraps.has(id)).map(({ id, twins }) => [id, twins.map(stack)]))
+    // Too many lines for the row (three tags): they are measured side by side, and the column goes no narrower than its page asks.
+    const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > cells[at]!.clientHeight + 1)).map(({ id }) => id))
+    for (const id of high) for (const unstack of back.get(id) ?? []) unstack()
     const wide = (element: Element | null): number => (element ? Math.ceil(element.getBoundingClientRect().width) : 0)
     let first = true
     return new Map<string, Measured>(
@@ -129,10 +156,12 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff:
         const kinds = new Set(cells.slice(0, LOOKED_AT).map(holds))
         if (kinds.has('stiff')) stiff.add(id)
         const whole = Math.max(head, ...twins.map(solid))
-        const words = kinds.has('words') ? (first ? LEAST.first : LEAST.words) : 0
+        const words = kinds.has('words') && !stiff.has(id) ? (first ? LEAST.first : LEAST.words) : 0
         if (kinds.has('words') || stiff.has(id)) first = false
-        const least = stiff.has(id) ? 0 : kinds.has('whole') ? longest : words > 0 ? words : kinds.has('chip') ? 0 : longest
-        return [id, { need, least: Math.min(need, Math.max(least, whole)), stiff: stiff.has(id), head }] as const
+        // No words that give: the pictures, boxes and bars of the cell stand whole too.
+        const rest = words > 0 || stiff.has(id) || (longest > CHIP_MAX && twins.some((twin) => twin.querySelector(CHIP) !== null)) ? 0 : longest
+        const asAsked = stiff.has(id) || high.has(id)
+        return [id, { need, least: Math.min(need, Math.max(words, whole, rest)), stiff: asAsked, head }] as const
       }),
     )
   } finally {

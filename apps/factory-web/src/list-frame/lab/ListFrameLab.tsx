@@ -103,6 +103,25 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         minWidth: 120,
         valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—'),
       },
+      // Three tags in one cell: too many for lines of their own, so the column stays as wide as it asks and no tag is lost.
+      ...(wide
+        ? [
+            {
+              colId: 'tags',
+              headerName: t('lab.col.status'),
+              minWidth: 230,
+              cellRenderer: () => (
+                <span className="fw-list-lab-tags">
+                  {(['ACTIVE', 'PROSPECT', 'BLOCKED'] as const).map((status) => (
+                    <Pill key={status} tone={TONE[status]}>
+                      {t(`lab.status.${status}`)}
+                    </Pill>
+                  ))}
+                </span>
+              ),
+            },
+          ]
+        : []),
       ...(wide ? WIDE.map((colId) => ({ colId, headerName: t('lab.col.updated'), field: 'code' as const, width: 180 })) : []),
       ...(model.acts ? [actionsColumn<LabRow>({ primary: { label: t('lab.newRecord') }, items: () => [{ id: 'more', label: t('lab.clearFilters') }] })] : []),
     ],
@@ -153,7 +172,7 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         columns={columns}
         columnGroups={wide ? [
                 { id: 'who', label: t('lab.title'), tone: 'slate', columns: ['name', 'status', 'country', 'updated'] },
-                { id: 'what', label: t('lab.newRecord'), tone: 'pink', columns: WIDE },
+                { id: 'what', label: t('lab.newRecord'), tone: 'pink', columns: ['tags', ...WIDE] },
               ] : null}
         count={rows && model.total !== null ? t('lab.count', { shown: rows.length, total: model.total }) : '—'}
         search={

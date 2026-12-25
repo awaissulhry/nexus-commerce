@@ -78,6 +78,12 @@
   font-size: var(--nds-font-size-sm);
 }
 
+.fw-list-lab-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+}
+
 .fw-list-lab-help {
   display: flex;
   flex-direction: column;
