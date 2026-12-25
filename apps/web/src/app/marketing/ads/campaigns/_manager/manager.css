@@ -13,7 +13,7 @@
 .am-search > * { width: 100%; min-width: 0; }
 .am-picked { font-size: var(--nds-font-size-sm-plus); }
 .am-phone { display: flex; flex-direction: column; gap: var(--nds-space-10); }
-.am-phone-tools { display: flex; gap: var(--nds-space-8); overflow-x: auto; }
+.am-phone-tools { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
 .am-card { background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); padding: var(--nds-space-18) var(--nds-space-20); display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .am-card > .hd { display: flex; align-items: flex-start; gap: var(--nds-space-12); flex-wrap: wrap; }
 .am-card > .hd .t { display: flex; flex-direction: column; gap: var(--nds-space-2); flex: 1; min-width: 200px; }

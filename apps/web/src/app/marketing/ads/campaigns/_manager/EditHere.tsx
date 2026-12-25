@@ -32,7 +32,8 @@ export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: s
     document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', moved, true); window.addEventListener('resize', moved)
     return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', moved, true); window.removeEventListener('resize', moved) }
   }, [onClose, at])
-  const width = percent ? 188 : 148, left = Math.max(8, Math.min(window.innerWidth - width - 8, spot.right - width))
+  // In a table it stands at the right edge of the number, in a card of the phone at its left.
+  const width = percent ? 188 : 148, left = Math.max(8, Math.min(window.innerWidth - width - 8, window.innerWidth <= 760 ? spot.left : spot.right - width))
   const currency = isLine(at.row) && at.row.line.level !== 'products' ? at.row.line.currency : 'EUR'
   return createPortal(
     <div ref={box} className="am-edithere nds-theme-responsive" style={{ left, top: spot.top + spot.height / 2 - 19, width }} role="dialog" aria-label={`${LABEL[at.field]} of ${at.row.name}`}

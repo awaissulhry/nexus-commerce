@@ -390,7 +390,7 @@ function Notes({ answer: a, noun, onHidden }: { answer: NonNullable<ReturnType<t
 function PhoneTotals({ rows }: { rows: Row[] }) {
   return (
     <div className="am-phone-sum">
-      {rows.map((r) => (r.kind === 'total' ? <div key={r.key}><b>{r.name} ({count(r.lines)})</b><span>Spend {money(r.numbers.spendCents, r.currency)} · sales {money(r.numbers.salesCents, r.currency)} · ACoS {percent(r.numbers.acos)} · {count(r.numbers.orders)} orders</span></div>
+      {rows.map((r) => (r.kind === 'total' ? <div key={r.key}><b>{/\d/.test(r.name) ? r.name : `${r.name} (${count(r.lines)})`}</b><span>Spend {money(r.numbers.spendCents, r.currency)} · sales {money(r.numbers.salesCents, r.currency)} · ACoS {percent(r.numbers.acos)} · {count(r.numbers.orders)} orders · {count(r.numbers.clicks)} clicks</span></div>
         : r.kind === 'product-total' ? <div key={r.key}><b>{r.name}</b>{r.answer.totals.map((t) => <span key={`${t.channel}${t.currency}`}>{r.answer.channels.find((c) => c.channel === t.channel)?.label ?? t.channel}: spend {money(t.numbers.spendCents, t.currency)} · sales {money(t.numbers.salesCents, t.currency)} · ACoS {percent(t.numbers.acos)}</span>)}</div> : null))}
     </div>
   )

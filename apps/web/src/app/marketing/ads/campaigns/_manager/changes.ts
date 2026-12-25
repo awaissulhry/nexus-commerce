@@ -9,7 +9,7 @@
  *   · A budget goes with the budget it was worked out from: when that moved, the server refuses it.
  */
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
-import { isAdsTestMode } from '@nexus/shared/ads-places'
+import { adsMarketName, isAdsTestMode } from '@nexus/shared/ads-places'
 import { nextDailyBudget, type BudgetMode } from '../../_shared/budgetInput'
 import { AMAZON_PLACEMENT } from '../../_shared/placementLanes'
 import { DASH, money, percent, unitsOf } from './format'
@@ -82,10 +82,12 @@ const BRAND_WORDS: Record<string, string> = { sb: 'Brands', sd: 'Display', tv: '
 /** In test mode every change may be tried: it stays in Nexus. */
 export const isTest = (l: { access?: Line['access'] }): boolean => l.access?.mayWrite === 'read' && isAdsTestMode(l.access.why)
 
-/** Why nothing of this line can be changed from Nexus; null = it can. */
-export function heldWhy(l: Pick<Line, 'access' | 'channel'>): string | null {
+/** Why nothing of this line can be changed from Nexus; null = it can. A market that is not open for writing is said in short words. */
+export function heldWhy(l: Pick<Line, 'access' | 'channel'> & { market?: string | null }): string | null {
   if (l.channel !== 'AMAZON' && l.channel !== 'EBAY') return 'Nexus only reads this channel. Change it there.'
-  return l.access.mayWrite === 'read' && !isTest(l) ? l.access.why ?? 'Nexus only reads here.' : null
+  if (l.access.mayWrite !== 'read' || isTest(l)) return null
+  const why = l.access.why ?? ''
+  return why && !/writes are off for this market/i.test(why) ? why : l.market ? `Nexus only reads ${isEbay(l) ? 'eBay' : 'Amazon'} ${adsMarketName(l.market)}` : 'Nexus only reads here.'
 }
 /** Why a change that goes to the shop is held: also Brands, Display and TV, which the server refuses. */
 export const shopHeldWhy = (l: Pick<Line, 'access' | 'channel' | 'kind'>): string | null =>

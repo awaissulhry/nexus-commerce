@@ -21,6 +21,7 @@ describe('may it be changed at all', () => {
   it('a market Nexus only reads is held with its own reason, also for a setting that stays in Nexus', () => {
     const l = line({ access: { mayWrite: 'read', why: 'Nexus only reads this market.' } })
     expect(planOf(l, 'budget', { budget: { mode: 'set', value: 12 } })).toEqual({ state: 'out', now: '€10.00', why: 'Nexus only reads this market.' })
+    expect(heldWhy({ ...l, market: 'ES', access: { mayWrite: 'read', why: 'Reading only — writes are off for this market: writes are not enabled for the ES account (Settings → Advertising).' } })).toBe('Nexus only reads Amazon Spain')
     expect(planOf(l, 'acos', { acos: 20 }).state).toBe('out')
   })
   it('test mode is not "only read": a person may try everything', () => {

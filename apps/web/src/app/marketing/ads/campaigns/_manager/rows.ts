@@ -34,7 +34,7 @@ export function totalRows(totals: readonly AdsManagerTotal[], narrowed: boolean,
   return totals.filter((t) => t.lines > 0).map((t) => ({
     kind: 'total', key: `total:${t.channel}:${t.currency ?? ''}`, channel: t.channel, currency: t.currency, lines: t.lines, numbers: t.numbers, total: t,
     ...(inside ? { plain: true } : {}),
-    name: inside ? `${narrowed ? 'These' : 'All'} ${t.lines === 1 ? inside.one : `${INT.format(t.lines)} ${inside.many}`}` : `${narrowed ? 'These' : 'All'} on ${channelLabel(t.channel)}${two && t.currency ? `, ${t.currency}` : ''}`,
+    name: inside ? (t.lines === 1 ? `1 ${inside.one}` : `${narrowed ? 'These' : 'All'} ${INT.format(t.lines)} ${inside.many}`) : `${narrowed ? 'These' : 'All'} on ${channelLabel(t.channel)}${two && t.currency ? `, ${t.currency}` : ''}`,
   }))
 }
 

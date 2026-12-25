@@ -43,6 +43,7 @@
 .am-pick-row .am-two em { white-space: normal; }
 .am-pick-added { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .am-pick-type { padding: var(--nds-space-12); }
+.am-wrap.nds-btn { white-space: normal; text-align: left; }
 .am-w90 { display: inline-flex; width: 90px; }
 .am-w420 { display: inline-flex; width: 420px; max-width: 100%; }
 .am-w90 > *, .am-w420 > * { width: 100%; min-width: 0; }
@@ -64,9 +65,10 @@
   .am-setval { grid-column: 1 / -1; order: 3; }
   .am-setrow > .am-goes { order: 4; }
   .am-prods4 { grid-template-columns: 1fr; }
-  .am-pick { grid-template-columns: 1fr; }
+  .am-pick { grid-template-columns: minmax(0, 1fr); }
   .am-pick-l { border-right: 0; border-bottom: 1px solid var(--nds-border); }
   .am-pick-tools { flex-wrap: wrap; }
+  .am-pick-tools > .am-pick-find { flex: 1 1 100%; order: 3; }
   .am-pick-list { height: 220px; }
   .am-pick-row { flex-wrap: wrap; padding-block: var(--nds-space-6); }
   .am-pick-row > .am-pick-name { white-space: normal; flex: 1 1 60%; }
