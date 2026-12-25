@@ -803,7 +803,7 @@
 }
 /* a small phone: the head's picture gives its room to the names, and no name is cut */
 @media (max-width: 379.98px) {
-  .fw-fchat .fw-cp-head.is-chat > .fw-cp-pic {
+  .fw-fchat .fw-cp-head.is-chat .fw-cp-pic {
     display: none;
   }
   .fw-fchat .fw-rt-voicebar .fw-rt-bars {
