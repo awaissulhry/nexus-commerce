@@ -9,7 +9,8 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { designScreen as compositionScreen } from '../composition/fixtures'
 import { CAN, GLOVES_R1, JACKET_R1, JACKET_R2, ROWS, SHARED_R1, TSHIRT_R1, valuesFor, VEST_R1 } from '../demo'
 import { designScreen as listScreen } from '../fixtures'
-import { draftOf, factsOf, sheetOf, tileCounts, valuesOf, viewRows } from '../model'
+import { draftOf, factsOf, tileCounts, valuesOf, viewRows } from '../model'
+import { paperOf } from '../paper'
 import { designScreen as recordScreen } from '../record/fixtures'
 import { DEPTH_CAN, demoArtwork, demoChecks, demoPhrases, demoTextile, listDepth, MARKETS, ME, TEXTS } from './demo'
 import {
@@ -115,14 +116,14 @@ describe('the record: marking, composition, rules', () => {
     expect(marketShown(checks, 'XX')).toBe('IT')
     expect(marketShown({ ...checks, markets: checks.markets.map((entry) => ({ ...entry, blocks: entry.market?.code === 'FR' })) }, null)).toBe('FR')
   })
-  it('draws a QR from the block’s address and a box while the batch is not known (B-W2b-253: graphic null)', () => {
+  it('the QR is a box named by its address, and by “at print” while the batch is not known (B-W2b-253: graphic null)', () => {
     const values = valuesOf(valuesFor('jacket'))
     const label = renderLabel({ ...factsOf(JACKET_R1, draftOf(JACKET_R1)), qrTarget: 'BATCH_DOC' }, { ...values, qr: { kind: 'BATCH', address: 'https://doc.example.com/doc/0F711ES7', printed: '0F71-1ES7', recordType: 'WorkOrder', recordId: 'x', reference: 'WO-1' } })
-    const words = { name: 'L', ce: 'CE', pictogram: () => 'P', care: (text: string) => text, qr: 'QR at print' }
-    const sheet = sheetOf(JSON.parse(JSON.stringify(label)), 50, 80, words)
-    expect(JSON.stringify(sheet.layout.blocks)).toContain('"kind":"qr","value":"https://doc.example.com/doc/0F711ES7"')
-    const box = sheetOf(JSON.parse(JSON.stringify(renderLabel({ ...factsOf(JACKET_R1, draftOf(JACKET_R1)), qrTarget: 'BATCH_DOC' }, { ...values, qr: { kind: 'BATCH', address: null, printed: null, recordType: null, recordId: null, reference: null } }))), 50, 80, words)
-    expect(Object.values(box.marks).some((mark) => mark.kind === 'qr')).toBe(true)
+    const words = { ce: 'CE', pictogram: () => 'P', care: (text: string) => text, qr: (address: string | null) => address ?? 'QR at print' }
+    const drawn = paperOf(JSON.parse(JSON.stringify(label)), 50, 80, words)
+    expect(drawn.marks.filter((mark) => mark.kind === 'qr').map((mark) => mark.words)).toEqual(['https://doc.example.com/doc/0F711ES7'])
+    const box = paperOf(JSON.parse(JSON.stringify(renderLabel({ ...factsOf(JACKET_R1, draftOf(JACKET_R1)), qrTarget: 'BATCH_DOC' }, { ...values, qr: { kind: 'BATCH', address: null, printed: null, recordType: null, recordId: null, reference: null } }))), 50, 80, words)
+    expect(box.marks.filter((mark) => mark.kind === 'qr').map((mark) => mark.words)).toEqual(['QR at print'])
   })
 })
 
