@@ -105,12 +105,16 @@ async function goBack(entity: BidEntity, gone: ReadonlyArray<{ row: Found; next:
   }
   if (done.length) {
     logger.info('[low-bid] refused wishes go, the bids from before them come back', { entity, wishes: done.length, why: done[0]!.why.slice(0, 300) })
-    const { notifyAutomation } = await import('./ads-automation-notify.service.js')
-    await notifyAutomation({
-      type: 'ads_wish_refused', severity: 'warn', title: done.length === 1 ? 'A bid set during a stop was refused: the bid from before it comes back' : `${done.length} bids set during a stop were refused: the bids from before them come back`,
-      body: `${done.slice(0, 10).map((g) => `${g.row.campaign.name} · ${g.row.name}: ${euros(normalOf(g.row))} refused, ${euros(normalOf(g.next))} comes back`).join('\n')}${done.length > 10 ? `\nand ${done.length - 10} more` : ''}\nWhy: ${done[0]!.why.slice(0, 300)}`,
-      href: '/marketing/ads/campaigns', meta: { campaignIds: [...new Set(done.map((g) => g.row.campaign.id))].slice(0, 50) },
-    }).catch(() => 0)
+    const { growNotice } = await import('./ads-notice-grows.js')
+    for (const campaignId of new Set(done.map((g) => g.row.campaign.id))) {
+      const its = done.filter((g) => g.row.campaign.id === campaignId)
+      await growNotice({
+        type: 'ads_wish_refused', campaignId, href: '/marketing/ads/campaigns',
+        lines: its.map((g) => `${g.row.campaign.name} · ${g.row.name}: ${euros(normalOf(g.row))} refused, ${euros(normalOf(g.next))} comes back`),
+        title: (n) => (n === 1 ? 'A bid set during a stop was refused: the bid from before it comes back' : `${n} bids set during a stop were refused: the bids from before them come back`),
+        body: (lines) => `${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\nand ${lines.length - 10} more` : ''}\nWhy: ${its[0]!.why.slice(0, 300)}`,
+      })
+    }
   }
   return done.length
 }
