@@ -16,23 +16,32 @@ import { isLine, type Row } from './rows'
 export interface EditAt { row: Row; field: 'budget' | 'acos' | 'bid'; at: DOMRect; el: HTMLElement; /** Smallest unit for money, percent for a target. */ value: number | null }
 const LABEL = { budget: 'Budget a day', acos: 'Target ACoS', bid: 'Bid' }
 
+/** The number that was pressed. A list on the phone draws its cards again: then it is the new one with the same words. */
+const live = (el: HTMLElement): HTMLElement => (el.isConnected ? el : [...document.querySelectorAll<HTMLElement>(`[data-act="${el.dataset.act}"]`)].find((x) => x.getAttribute('aria-label') === el.getAttribute('aria-label')) ?? el)
+
 export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: string | null) => void; onClose: () => void }) {
   const percent = at.field === 'acos'
   const [text, setText] = useState(at.value == null ? '' : percent ? String(at.value) : (at.value / 100).toFixed(2))
   const box = useRef<HTMLDivElement>(null), [spot, setSpot] = useState(at.at)
   const n = readNumber(text), bad = !(n !== null && n > 0)
   // Closed by a key, the keyboard goes back to the cell it came from.
-  const back = () => { const cell = at.el.closest<HTMLElement>('[role=gridcell]') ?? at.el; window.setTimeout(() => cell.focus({ preventScroll: true }), 0) }
+  const back = () => { const el = live(at.el), cell = el.closest<HTMLElement>('[role=gridcell]') ?? el; window.setTimeout(() => cell.focus({ preventScroll: true }), 0) }
   const keep = () => { if (percent && !text.trim()) onKeep(null); else if (!bad) onKeep(text); else return; back() }
   useEffect(() => { box.current?.querySelector('input')?.select() }, [])
+  // A cell that lies under the bar of the unsaved changes comes to the middle first: the field never lies on the bar.
+  useEffect(() => {
+    const bar = document.querySelector('.nds-actionbar')?.getBoundingClientRect(), el = live(at.el), me = el.getBoundingClientRect(), middle = me.top + me.height / 2
+    if (bar && middle + 24 > bar.top && middle - 24 < bar.bottom) el.scrollIntoView({ block: 'center' })
+  }, [at])
   useEffect(() => {
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose() }
     // It stays on its cell when the page scrolls, and goes when the cell is out of sight.
-    const moved = () => { if (!at.el.isConnected) return; const now = at.el.getBoundingClientRect(); if (now.bottom < 0 || now.top > window.innerHeight) onClose(); else setSpot((was) => (Math.abs(was.top - now.top) + Math.abs(was.left - now.left) > 1 ? now : was)) }
+    const moved = () => { const el = live(at.el); if (!el.isConnected) return; const now = el.getBoundingClientRect(); if (now.bottom < 0 || now.top > window.innerHeight) onClose(); else setSpot((was) => (Math.abs(was.top - now.top) + Math.abs(was.left - now.left) > 1 ? now : was)) }
     document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', moved, true); window.addEventListener('resize', moved)
     return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', moved, true); window.removeEventListener('resize', moved) }
   }, [onClose, at])
-  const width = percent ? 188 : 148, left = Math.max(8, Math.min(window.innerWidth - width - 8, spot.right - width))
+  // In a table it stands at the right edge of the number, in a card of the phone at its left.
+  const width = percent ? 188 : 148, left = Math.max(8, Math.min(window.innerWidth - width - 8, window.innerWidth <= 760 ? spot.left : spot.right - width))
   const currency = isLine(at.row) && at.row.line.level !== 'products' ? at.row.line.currency : 'EUR'
   return createPortal(
     <div ref={box} className="am-edithere nds-theme-responsive" style={{ left, top: spot.top + spot.height / 2 - 19, width }} role="dialog" aria-label={`${LABEL[at.field]} of ${at.row.name}`}

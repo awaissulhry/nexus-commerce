@@ -138,8 +138,7 @@ async function postBulk(entries: ReadonlyArray<{ targetId: string; bidCents: num
 /**
  * Send many bids now (Change bid, Apply suggested) in one call, and read each row's answer with its change's Undo handle.
  * Past his own limits (3A) it asks "Send anyway" once for every row that waits, and sends those again with his yes.
- * Never throws. `reason`: what the change feed says sent them (BID_REASON here; the campaign manager's tabs send their own,
- * campaigns/_grid/bulkActions.tsx bulkBid).
+ * Never throws. `reason`: what the change feed says sent them (BID_REASON here).
  */
 export async function sendBids(entries: ReadonlyArray<{ targetId: string; bidCents: number }>, reason: string): Promise<SentBid[]> {
   const out = new Map<string, SentBid>()

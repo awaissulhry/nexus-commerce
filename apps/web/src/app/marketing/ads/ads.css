@@ -367,7 +367,7 @@
 .h10-tc-grp .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; }
 
 /* CBN.2f — date range picker (dual-month calendar + preset rail, H10 match) */
-.h10-dp { position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; display: flex; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); box-shadow: 0 16px 40px rgba(20, 28, 38, 0.2); overflow: hidden; }
+.h10-dp { position: fixed; z-index: 50; display: flex; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); box-shadow: 0 16px 40px rgba(20, 28, 38, 0.2); max-height: var(--nds-popover-room); overflow: auto; }
 .h10-dp-cal { padding: 14px 16px; }
 .h10-dp-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .h10-dp-nav button { border: none; background: none; color: var(--nds-text-2); cursor: pointer; padding: 4px; border-radius: var(--nds-radius-sm); display: inline-flex; }
@@ -388,6 +388,16 @@
 .h10-dp-presets button:hover { background: var(--nds-surface-hover); color: var(--nds-primary); }
 /* AM-16 — the window rule, said where the windows are picked. */
 .h10-dp-note { margin: 8px 0 0; padding: 8px 10px 0; border-top: 1px solid var(--nds-border); font-size: var(--nds-font-size-micro-plus); line-height: 1.4; color: var(--nds-text-muted); }
+
+/* On a phone, or with a big zoom: one month, the ready ranges under it in two columns, and it slides when it is higher than the screen. */
+@media (max-width: 760px) {
+  .h10-dp { flex-direction: column; width: calc(100vw - 16px); max-width: 420px; overflow-y: auto; }
+  .h10-dp-months > :nth-child(2), .h10-dp-nav .mh > :nth-child(2) { display: none; }
+  .h10-dp-month { flex: 1; }
+  .h10-dp-month .dow, .h10-dp-month .days { grid-template-columns: repeat(7, 1fr); }
+  .h10-dp-presets { display: grid; grid-template-columns: 1fr 1fr; width: auto; max-height: none; border-left: 0; border-top: 1px solid var(--nds-border); overflow: visible; }
+  .h10-dp-presets .ph, .h10-dp-presets .h10-dp-note { grid-column: 1 / -1; }
+}
 
 /* CBN.2f.1 — disable future dates + mark today with a ring (H10 parity) */
 .h10-dp-month .day.dis { color: var(--nds-text-3); cursor: default; opacity: .55; }

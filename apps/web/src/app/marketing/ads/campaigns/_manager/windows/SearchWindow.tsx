@@ -12,7 +12,7 @@ import { Button, Checkbox, Input, SegmentedControl, Tag } from '@/design-system/
 import { adsAdd, type AddResult } from '../../../_shared/adsWrite'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { count, money, readNumber } from '../format'
-import { Go, GoesTo } from '../parts'
+import { Go, GoesTo, KeepFocus } from '../parts'
 import { getJson, noteChange } from '../read'
 import { isProductNumber } from '../small'
 import type { WindowProps } from './Windows'
@@ -70,7 +70,7 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
   return (
     <Modal open onClose={onClose} size="xl" title={headTitle} subtitle={done ? undefined : kw ? 'Bid on exactly this search, and stop paying for it in the old place.' : 'Your ads do not show for this search any more.'}
       headerActions={done ? undefined : <SegmentedControl size="sm" ariaLabel="What to do" value={act} onChange={(v) => setAct(v as 'keyword')} options={[{ value: 'keyword', label: 'Make it a keyword' }, { value: 'block', label: 'Block it' }]} />}
-      footer={done ? <><span className={`am-check ${bad.length ? 'warn' : 'ok'}`}>{bad.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{testMode ? 'Test mode: nothing went to Amazon.' : bad.length ? 'What was refused is not at Amazon.' : 'Amazon has them. You take one back on the page of its campaign.'}</span></span><span className="am-grow" />{bad.length > 0 && <Go busy={busy} onClick={() => void send(bad)}>Send the refused again</Go>}<Button variant="primary" onClick={onClose}>Done</Button></>
+      footer={done ? <><KeepFocus /><span className={`am-check ${bad.length ? 'warn' : 'ok'}`}>{bad.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{testMode ? 'Test mode: nothing went to Amazon.' : bad.length ? 'What was refused is not at Amazon.' : 'Amazon has them. You take one back on the page of its campaign.'}</span></span><span className="am-grow" />{bad.length > 0 && <Go busy={busy} onClick={() => void send(bad)}>Send the refused again</Go>}<Button variant="primary" onClick={onClose}>Done</Button></>
         : <><GoesTo to={testMode ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={held} onClick={() => void send()}>{kw ? `Make ${lines.length} ${lines.length === 1 ? 'keyword' : 'keywords'}` : `Block ${blocks.length || lines.length}`}</Go></>}>
       {done ? <SummaryTable label="What happened" density="roomy" stackOnPhone columns={['Search', 'What', 'What happened', 'Why']} widths={['34%', '14%', '18%', '34%']} align={[undefined, undefined, undefined, 'left']} rows={done.map((d, i) => ({ id: `${i}`, cells: [<b key="n">{d.line.name}</b>, d.what, <Tag key="t" tone={d.r.added ? 'positive' : d.r.savedOnly ? 'warning' : 'danger'}>{d.r.added ? 'Added' : d.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="w" className="am-sub">{d.r.reason ?? '–'}</span>] }))} /> : (
         <div className="am-col am-gap">
