@@ -14,7 +14,7 @@ import { lineOf } from './campaigns.js'
 import type { SqlLine } from './line-sql.js'
 import { losesOver } from './profit.js'
 import type { ManagerScope } from './scope.js'
-import { lowOf, setByOfCampaigns, setByOfGroups, setByOfKeywords, type LowMark } from './setters.js'
+import { lowOf, setByOfCampaigns, setByOfGroups, setByOfKeywords, STOP, stopOf, type LowMark } from './setters.js'
 import { round2 } from './words.js'
 
 const by = <T, K>(rows: T[], key: (t: T) => K) => new Map(rows.map((r) => [key(r), r]))
@@ -23,12 +23,15 @@ const campaignsOf = (rows: SqlLine[], channel: string) => [...new Set(rows.filte
 const below = (r: SqlLine) => ({
   status: r.st as AdsManagerStatus, campaignStatus: r.cst as AdsManagerStatus, kind: r.kind as AdsManagerKind, campaign: { id: r.cid!, name: r.cname ?? r.cid! },
 })
-const STOP = { bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true } as const
-type Stop = { bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null }
-/** The stop that holds a line: the ad group's own, else the campaign's. */
-const stopOf = (id: string, ...stops: Array<Stop | null | undefined>): LowMark[] => {
-  const s = stops.find((x) => x?.bidsSuppressedAt)
-  return s ? [{ id, at: s.bidsSuppressedAt!, by: s.bidsSuppressedBy, floorCents: s.bidsSuppressedFloorCents }] : []
+/** Keywords held low with no stop above them, in force or over (one the brain stopped, one Amazon refuses for good): since the write that set the bid it has now. */
+async function lowAlone(targets: ReadonlyArray<{ id: string; bidCents: number; updatedAt: Date }>): Promise<LowMark[]> {
+  if (!targets.length) return []
+  const writes = await prisma.adMutation.findMany({
+    where: { entityType: 'AD_TARGET', field: 'bid', state: { notIn: ['SUPERSEDED', 'CANCELLED'] }, OR: targets.map((t) => ({ entityId: t.id, intendedValue: String(t.bidCents) })) },
+    orderBy: { createdAt: 'desc' }, distinct: ['entityId'], select: { entityId: true, createdAt: true, actor: true },
+  })
+  const write = by(writes, (w) => w.entityId)
+  return targets.map((t) => ({ id: t.id, at: write.get(t.id)?.createdAt ?? t.updatedAt, by: write.get(t.id)?.actor ?? null, floorCents: t.bidCents }))
 }
 
 export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<AdsManagerGroupLine[]> {
@@ -44,7 +47,8 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
   const group = by(groups, (g) => g.id)
   const count = (list: Array<{ adGroupId: string | null; _count: { _all: number } }>) => new Map(list.map((x) => [x.adGroupId, x._count._all]))
   const [words, products] = [count([...targets, ...ebayWords]), count([...ads, ...ebayAds])]
-  const low = await lowOf(groups.flatMap((g) => stopOf(g.id, g, g.campaign)))
+  const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
+  const low = await lowOf(groups.filter((g) => isLow.has(g.id)).flatMap((g) => stopOf(g.id, groupBid(g).lowNowCents ?? null, g, g.campaign)))
   return rows.map((r) => {
     const g = group.get(r.id)
     return {
@@ -60,14 +64,16 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope): Promis
     a.length ? prisma.adTarget.findMany({
       where: { id: { in: a } },
       select: {
-        id: true, kind: true, expressionType: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, keptPausedAt: true, keptPausedUntil: true, keptPausedReason: true,
+        id: true, kind: true, expressionType: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, updatedAt: true, keptPausedAt: true, keptPausedUntil: true, keptPausedReason: true,
         adGroup: { select: { ...STOP, campaign: { select: { ...STOP, dynamicBidding: true } } } },
       },
     }) : [],
     setByOfKeywords(a), setByOfCampaigns({ amazon: [], ebay: campaignsOf(rows, 'EBAY') }),
   ])
   const target = by(targets, (t) => t.id)
-  const low = await lowOf(targets.filter((t) => keywordBid(t).lowNowCents != null).flatMap((t) => stopOf(t.id, t.adGroup, t.adGroup.campaign)))
+  const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
+  const held = targets.filter((t) => isLow.has(t.id)).map((t) => ({ t, marks: stopOf(t.id, t.bidCents, t.adGroup, t.adGroup.campaign) }))
+  const low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(held.filter((h) => !h.marks.length).map((h) => h.t)))])
   const now = new Date()
   return rows.map((r) => {
     const t = target.get(r.id)
@@ -127,13 +133,14 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     e.length ? prisma.ebayAd.findMany({ where: { id: { in: e } }, select: { id: true, listingId: true, inventoryReference: true, productId: true, marketplace: true, bidPercentage: true, hiddenReason: true, status: true, campaign: { select: { bidPercentage: true } } } }) : [],
     setByOfCampaigns({ amazon: campaignsOf(rows, 'AMAZON'), ebay: campaignsOf(rows, 'EBAY') }),
   ])
+  const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const items = [...new Set(listings.flatMap((l) => (l.listingId ? [l.listingId] : [])))]
   const [linkOf, own, index, economics, low] = await Promise.all([
     ebayListingLinks(listings),
     prisma.product.findMany({ where: { id: { in: [...new Set(listings.flatMap((l) => (l.productId ? [l.productId] : [])))] } }, ...product }),
     items.length ? prisma.ebayListingIndex.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, price: true, quantity: true, endedAt: true } }) : [],
     items.length ? prisma.ebayListingEconomics.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true, breakEvenAdRatePct: true } }) : [],
-    lowOf(ads.flatMap((x) => stopOf(x.id, x.adGroup, x.adGroup.campaign))),
+    lowOf(ads.filter((x) => isLow.has(x.id)).flatMap((x) => stopOf(x.id, null, x.adGroup, x.adGroup.campaign))),
   ])
   const [ad, listing, ownProduct] = [by(ads, (x) => x.id), by(listings, (x) => x.id), by(own, (p) => p.id)]
   const at = (marketplace: string, item: string | null) => `${EBAY_MARKETPLACE_SHORT[marketplace] ?? marketplace.replace(/^EBAY_/, '')}|${item}`

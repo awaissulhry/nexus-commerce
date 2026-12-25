@@ -21,6 +21,7 @@
 import type { AdsManagerLevel, AdsManagerRange, AdsManagerSort } from '@nexus/shared/ads-manager'
 import { groupBidSql, keywordBidSql } from './bid-shown.js'
 import { AMAZON, BASE, FRESH, GOOGLE_ACCOUNT, META_ACCOUNT, NO_NUMBERS, ORDERS, daysSql, type Measure, type Numbers, type Report } from './numbers.js'
+import { heldLowSql } from '../normal-bid.js'
 import type { ManagerFilters, Range } from './query.js'
 import type { ManagerPlace } from './scope.js'
 
@@ -85,6 +86,14 @@ export interface SqlAnswer { totals: SqlTotal[] | null; hidden: Array<{ cur: str
 
 const name = (channel: string) => channel.toLowerCase()
 const list = (xs: readonly string[]) => xs.join(', ')
+/**
+ * Is there a `low` on this ad group's line (and on its ads')? A stop of its own or of its campaign in force; its own stop is
+ * over and not every bid is back; or its campaign's is, and one of ITS bids is still remembered. The lines' `low` is told
+ * from this same answer (below.ts), so the filter and the field cannot differ.
+ */
+const groupLowSql = (c: string, g: string) => `(${c}.stop OR ${g}."bidsSuppressedAt" IS NOT NULL OR ${g}."bidsGiveBackAt" IS NOT NULL OR (${c}.low AND (
+  (${g}."suppressedFromBidCents" IS NOT NULL AND ${g}.status <> 'ARCHIVED' AND ${g}."orphanedAt" IS NULL)
+  OR EXISTS (SELECT 1 FROM "AdTarget" h WHERE h."adGroupId" = ${g}.id AND h."suppressedFromBidCents" IS NOT NULL AND NOT h."isNegative" AND h.status <> 'ARCHIVED' AND h."orphanedAt" IS NULL))))`
 const sum = (column: string) => `SUM(${column})::float8`
 
 /** The channels that have lines on a level. A statement needs one at least. */
@@ -161,7 +170,7 @@ export class LineSql {
              CASE WHEN NOT pl.w THEN 'read' WHEN c."liveBidWritesEnabled" THEN 'yes' ELSE 'only_you' END AS may,
              c."dailyBudget"::float8 * 1e6 / pl.mu AS budget,
              CASE WHEN jsonb_typeof(c."dynamicBidding" -> 'targetAcos') = 'number' THEN (c."dynamicBidding" ->> 'targetAcos')::float8 * 100 END AS target,
-             c."portfolioId" AS pf, c."bidsSuppressedAt" IS NOT NULL AS low, c."pinPlacement" AS lp, c."pinBids" AS lb, c."pinBudget" AS lm,
+             c."portfolioId" AS pf, (c."bidsSuppressedAt" IS NOT NULL OR c."bidsGiveBackAt" IS NOT NULL) AS low, c."bidsSuppressedAt" IS NOT NULL AS stop, c."pinPlacement" AS lp, c."pinBids" AS lb, c."pinBudget" AS lm,
              COALESCE(c."dynamicBidding" ->> 'bidAutomation' = 'true', false) AS self
         FROM "Campaign" c JOIN pl_amazon pl ON pl.raw = c.marketplace, LATERAL (SELECT array_to_string(${reasons}, ',') AS codes) r`
   }
@@ -176,7 +185,7 @@ export class LineSql {
              CASE WHEN 'OFF_SITE' = ANY(c.channels) THEN 'ebay_offsite' WHEN COALESCE(c."fundingModel", CASE c."fundingStrategy" WHEN 'ADVANCED' THEN 'COST_PER_CLICK' END) = 'COST_PER_CLICK'
                   THEN CASE WHEN c."campaignTargetingType" = 'SMART' THEN 'ebay_smart' ELSE 'ebay_priority' END ELSE 'ebay_general' END,
              CASE WHEN NOT pl.w THEN 'read' WHEN EXISTS (SELECT 1 FROM "EbayCampaignAutomationPolicy" o WHERE o."campaignId" = c.id AND o.protected) THEN 'only_you' ELSE 'yes' END,
-             c."dailyBudget"::float8 * 1e6 / pl.mu, NULL::float8, NULL::text, false, false, false, false, false
+             c."dailyBudget"::float8 * 1e6 / pl.mu, NULL::float8, NULL::text, false, false, false, false, false, false
         FROM "EbayCampaign" c JOIN pl_ebay pl ON pl.raw = c.marketplace`
   }
 
@@ -186,7 +195,7 @@ export class LineSql {
              CASE WHEN c.status = 'REMOVED' OR c."removedAt" IS NOT NULL THEN 'archived' WHEN c.status = 'PAUSED' THEN 'paused' WHEN c."endDate" < CURRENT_DATE THEN 'ended' ELSE 'on' END,
              CASE WHEN c.status = 'REMOVED' OR c."removedAt" IS NOT NULL OR c."primaryStatus" = 'ENDED' THEN 'ended' WHEN c.status = 'PAUSED' THEN 'paused' WHEN c."primaryStatus" = 'PENDING' THEN 'not_started'
                   WHEN 'BUDGET_CONSTRAINED' = ANY(c."primaryStatusReasons") THEN 'budget_used_up' WHEN c."primaryStatus" IN ('ELIGIBLE', 'LIMITED', 'LEARNING') THEN 'shows' ELSE 'unknown' END,
-             'google', 'read', c."budgetAmountMicros"::float8 / pl.mu, NULL::float8, NULL::text, false, false, false, false, false
+             'google', 'read', c."budgetAmountMicros"::float8 / pl.mu, NULL::float8, NULL::text, false, false, false, false, false, false
         FROM "GoogleAdsCampaign" c CROSS JOIN pl_google pl
        WHERE c."customerId" = ${GOOGLE_ACCOUNT}`
   }
@@ -197,7 +206,7 @@ export class LineSql {
              CASE WHEN c.status IN ('DELETED', 'ARCHIVED') OR c."removedAt" IS NOT NULL THEN 'archived' WHEN c.status = 'PAUSED' THEN 'paused' WHEN c."stopTime" < CURRENT_TIMESTAMP THEN 'ended' ELSE 'on' END,
              CASE WHEN c.status IN ('DELETED', 'ARCHIVED') OR c."removedAt" IS NOT NULL OR c."stopTime" < CURRENT_TIMESTAMP THEN 'ended' WHEN c.status = 'PAUSED' THEN 'paused' WHEN c."startTime" > CURRENT_TIMESTAMP THEN 'not_started'
                   WHEN c."effectiveStatus" = 'ACTIVE' THEN 'shows' ELSE 'unknown' END,
-             'meta', 'read', c."dailyBudgetMicros"::float8 / pl.mu, NULL::float8, NULL::text, false, false, false, false, false
+             'meta', 'read', c."dailyBudgetMicros"::float8 / pl.mu, NULL::float8, NULL::text, false, false, false, false, false, false
         FROM "MetaAdsCampaign" c CROSS JOIN pl_meta pl
        WHERE c."adAccountId" = ${META_ACCOUNT}`
   }
@@ -252,7 +261,7 @@ export class LineSql {
   private campaigns() {
     const of: Record<string, () => string> = { AMAZON: () => this.amazonCampaigns(), EBAY: () => this.ebayCampaigns(), GOOGLE: () => this.googleCampaigns(), META: () => this.metaCampaigns() }
     for (const channel of this.channels) {
-      this.cte(`a_${name(channel)}`, of[channel]!(), 'IN PLACE', ['ch', 'raw', 'place', 'cur', 'mu', 'w', 'rd', 'id', 'ext', 'name', 'st', 'shop', 'kind', 'may', 'budget', 'target', 'pf', 'low', 'lp', 'lb', 'lm', 'self'])
+      this.cte(`a_${name(channel)}`, of[channel]!(), 'IN PLACE', ['ch', 'raw', 'place', 'cur', 'mu', 'w', 'rd', 'id', 'ext', 'name', 'st', 'shop', 'kind', 'may', 'budget', 'target', 'pf', 'low', 'stop', 'lp', 'lb', 'lm', 'self'])
       const where = this.campaignFilters()
       this.cte(`c_${name(channel)}`, `SELECT * FROM a_${name(channel)} c${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`, this.q.level === 'searches' ? 'KEPT' : 'IN PLACE')
     }
@@ -371,9 +380,9 @@ export class LineSql {
       const parts: string[] = []
       if (this.has('AMAZON')) {
         this.amazonGroups()
-        const low = '(c.low OR g."bidsSuppressedAt" IS NOT NULL)'
+        const low = groupLowSql('c', 'g')
         parts.push(`SELECT ${own}, COALESCE(m.c1, c.cur) AS cur, g.id, g.name, c.id AS cid, c.name AS cname, g.id AS gid, g.name AS gname,
-                           CASE WHEN g.status = 'ENABLED' AND ${low} THEN 'sleeping' ELSE ${LineSql.state('g.status', { ARCHIVED: 'archived', PAUSED: 'paused', DRAFT: 'draft' })} END AS st, c.st AS cst, c.kind, ${shop}, c.may, ${low} AS low,
+                           CASE WHEN g.status = 'ENABLED' AND (c.stop OR g."bidsSuppressedAt" IS NOT NULL) THEN 'sleeping' ELSE ${LineSql.state('g.status', { ARCHIVED: 'archived', PAUSED: 'paused', DRAFT: 'draft' })} END AS st, c.st AS cst, c.kind, ${shop}, c.may, ${low} AS low,
                            NULL::float8 AS budget, (${groupBidSql('g')})::float8 AS bid, ${target}, c.pf, ${empty.match}, m.made, ${this.numbers({ found: 'm.known', c1: 'm.c1', c2: 'm.c2' })}
                       FROM "AdGroup" g JOIN c_amazon c ON c.id = g."campaignId" LEFT JOIN gv m ON m.id = g.id
                      ${where([...this.words(['g.name', 'c.name']), ...inGroups('g.id'), ...(f.low ? [f.low === 'yes' ? low : `NOT ${low}`] : [])])}`)
@@ -397,7 +406,7 @@ export class LineSql {
               WHEN ${any('t.id', s!.heldTargets)} THEN ${any('t."adGroupId"', s!.held)} ELSE ${any('t."adGroupId"', s!.free)} END`)
       if (this.has('AMAZON')) {
         this.cte('tm', `SELECT n.k AS id, n.c1, n.c2, ${this.pick((m) => `n.${m}`)} FROM ${this.given('amazon_target')}`)
-        const low = '(t."suppressedFromBidCents" IS NOT NULL AND t."bidCents" < t."suppressedFromBidCents")'
+        const low = heldLowSql('t')
         parts.push(`SELECT ${own}, COALESCE(m.c1, c.cur) AS cur, t.id, COALESCE(NULLIF(TRIM(t."expressionValue"), ''), REPLACE(LOWER(t."expressionType"), '_', ' ')) AS name, c.id AS cid, c.name AS cname, g.id AS gid, g.name AS gname,
                            CASE WHEN t.status = 'ENABLED' AND ${low} THEN 'sleeping' ELSE ${LineSql.state('t.status', { ARCHIVED: 'archived', PAUSED: 'paused', DRAFT: 'draft' })} END AS st, c.st AS cst, c.kind, ${shop}, c.may, ${low} AS low,
                            NULL::float8 AS budget, (${keywordBidSql('t')})::float8 AS bid, ${target}, c.pf, ${MATCH} AS match, ${empty.made}, ${this.numbers({ found: 'm.id IS NOT NULL', read: `(c.kind <> 'sb')`, c1: 'm.c1', c2: 'm.c2' })}
@@ -419,10 +428,10 @@ export class LineSql {
       const parts: string[] = []
       const ads = narrowed.flatMap((n) => (n.ads ? [any('a.id', n.ads)] : []))
       if (this.has('AMAZON')) parts.push(`SELECT ${own}, COALESCE(m.c1, c.cur) AS cur, a.id, COALESCE(p.name, a.sku, a.asin, a."adName") AS name, c.id AS cid, c.name AS cname, g.id AS gid, g.name AS gname,
-                           ${LineSql.state('a.status', { ARCHIVED: 'archived', PAUSED: 'paused', DRAFT: 'draft' })} AS st, c.st AS cst, c.kind, ${shop}, c.may, c.low, NULL::float8 AS budget, ${empty.bid}, ${target}, c.pf, ${empty.match}, m.made,
+                           ${LineSql.state('a.status', { ARCHIVED: 'archived', PAUSED: 'paused', DRAFT: 'draft' })} AS st, c.st AS cst, c.kind, ${shop}, c.may, ${groupLowSql('c', 'g')} AS low, NULL::float8 AS budget, ${empty.bid}, ${target}, c.pf, ${empty.match}, m.made,
                            ${this.numbers({ found: 'm.known', c1: 'm.c1', c2: 'm.c2' })}
                       FROM "AdProductAd" a JOIN "AdGroup" g ON g.id = a."adGroupId" JOIN c_amazon c ON c.id = g."campaignId" LEFT JOIN "Product" p ON p.id = a."productId" LEFT JOIN av m ON m.id = a.id
-                     ${where([...this.words(['p.name', 'p.sku', 'a.sku', 'a.asin', 'c.name']), ...inGroups('g.id'), ...ads, ...(f.low ? [f.low === 'yes' ? 'c.low' : 'NOT c.low'] : [])])}`)
+                     ${where([...this.words(['p.name', 'p.sku', 'a.sku', 'a.asin', 'c.name']), ...inGroups('g.id'), ...ads, ...(f.low ? [f.low === 'yes' ? groupLowSql('c', 'g') : `NOT ${groupLowSql('c', 'g')}`] : [])])}`)
       if (this.has('EBAY')) parts.push(`SELECT ${own}, COALESCE(m.c1, c.cur), a.id, COALESCE(i.title, a."listingId", a."inventoryReference"), c.id, c.name, a."adGroupId", NULL::text,
                            CASE WHEN a.status = 'STALE' THEN 'ended' ELSE ${EBAY_STATE('a.status')} END, c.st, c.kind, ${shop}, c.may, false, NULL::float8, NULL::float8, NULL::float8, c.pf, NULL::text, m.made, ${this.numbers({ found: 'm.known', c1: 'm.c1', c2: 'm.c2' })}
                       FROM "EbayAd" a JOIN c_ebay c ON c.id = a."campaignId" LEFT JOIN "EbayListingIndex" i ON i."itemId" = a."listingId" AND i.marketplace = SPLIT_PART(UPPER(c.place), '-', 2) LEFT JOIN av m ON m.id = a.id

@@ -54,7 +54,7 @@
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
-import { isLifting, isStopped } from '../../advertising/normal-bid.js'
+import { BID_MEMORY_SELECT, isLifting, isStopped, normalBidCents } from '../../advertising/normal-bid.js'
 import { isPlainCreateLog, previewRollbackOfAction, rollbackByActionLogId, rollbackByChangeSetId, wasSbSdWrite } from '../../advertising/rollback.service.js'
 import { setLiveWrites } from '../../advertising/campaign-settings.service.js'
 import { adsProfileFor } from '../../advertising/ads-profile-resolver.js'
@@ -1132,19 +1132,20 @@ interface BulkTarget {
   kind: string | null
   bidCents: number
   suppressedFromBidCents: number | null
+  baseBidFromCents: number | null
   campaign: { id: string; name: string; type: string; adProduct: string | null; costType: string | null; marketplace: string | null; dailyBudgetCurrency: string; dynamicBidding: unknown; minBidCents: number | null; maxBidCents: number | null; pinPlacement: boolean; pinBids: boolean; pinBudget: boolean; pinNote: string | null }
   adGroupId: string
 }
 
 const TARGET_SELECT = {
-  id: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, isNegative: true, adGroupId: true, kind: true,
+  id: true, expressionValue: true, bidCents: true, ...BID_MEMORY_SELECT, isNegative: true, adGroupId: true, kind: true,
   adGroup: { select: { campaign: { select: { id: true, name: true, type: true, adProduct: true, costType: true, marketplace: true, dailyBudgetCurrency: true, dynamicBidding: true, minBidCents: true, maxBidCents: true, pinPlacement: true, pinBids: true, pinBudget: true, pinNote: true } } } },
 } as const
 
 async function loadTargets(ids: string[]): Promise<Map<string, BulkTarget>> {
   if (!ids.length) return new Map()
   const rows = await prisma.adTarget.findMany({ where: { id: { in: [...new Set(ids)] }, isNegative: false }, select: TARGET_SELECT })
-  return new Map(rows.map((t) => [t.id, { id: t.id, text: t.expressionValue, kind: t.kind == null ? null : String(t.kind), bidCents: t.bidCents, suppressedFromBidCents: t.suppressedFromBidCents, campaign: { ...t.adGroup.campaign, type: String(t.adGroup.campaign.type) }, adGroupId: t.adGroupId }]))
+  return new Map(rows.map((t) => [t.id, { id: t.id, text: t.expressionValue, kind: t.kind == null ? null : String(t.kind), bidCents: t.bidCents, suppressedFromBidCents: t.suppressedFromBidCents, baseBidFromCents: t.baseBidFromCents, campaign: { ...t.adGroup.campaign, type: String(t.adGroup.campaign.type) }, adGroupId: t.adGroupId }]))
 }
 
 interface BulkArgs {
@@ -1270,7 +1271,7 @@ async function bulkDecision(args: Record<string, unknown>, opts: { rule?: { appr
   const strategy = kept.length ? await strategyBidReader().forAdGroups(kept.map((k) => ({ adGroupId: k.t.adGroupId, marketplace: k.t.campaign.marketplace }))) : new Map()
   const changing: Array<{ t: BulkTarget; to: number; rule: number; past?: BidStep['past']; stop?: true }> = stopRows.map((r) => ({ ...r, rule: r.to, stop: true as const }))
   kept.forEach((k, i) => {
-    const step = bidStepOf({ currentCents: k.t.bidCents, wantedCents: entries[i].bidCents, dynamicBidding: k.t.campaign.dynamicBidding, strategy: strategy.get(k.t.adGroupId)?.limits, label: `"${k.t.text}"`, currency: campaignCurrency(k.t.campaign) })
+    const step = bidStepOf({ currentCents: k.t.bidCents, normalCents: normalBidCents(k.t), wantedCents: entries[i].bidCents, dynamicBidding: k.t.campaign.dynamicBidding, strategy: strategy.get(k.t.adGroupId)?.limits, label: `"${k.t.text}"`, currency: campaignCurrency(k.t.campaign) })
     const to = step.personCents
     const verdict = suppressionOf({ id: k.t.id, bidCents: k.t.bidCents, suppressedFromBidCents: k.t.suppressedFromBidCents }, to)
     if (verdict === 'suppressed') return void excluded.push({ targetId: k.t.id, why: 'suppressed' })

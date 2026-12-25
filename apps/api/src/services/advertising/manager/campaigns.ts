@@ -20,7 +20,7 @@ import { dateOf, dayOf } from '../places/source.js'
 import { addDays } from '../places/sums.js'
 import type { SqlLine } from './line-sql.js'
 import type { ManagerScope } from './scope.js'
-import { ebayFacts, lowOf, NOBODY, setByOfCampaigns } from './setters.js'
+import { ebayFacts, lowOf, NOBODY, setByOfCampaigns, stopOf } from './setters.js'
 import { newOf, notReadOf, numbersOf, ordersOf, round2 } from './words.js'
 
 const by = <T, K>(rows: T[], key: (t: T) => K) => new Map(rows.map((r) => [key(r), r]))
@@ -95,7 +95,7 @@ const amazonRows = (ids: string[]) => prisma.campaign.findMany({
   where: { id: { in: ids } },
   select: {
     id: true, externalCampaignId: true, marketplace: true, portfolioId: true, adProduct: true, dailyBudget: true, dynamicBidding: true, biddingStrategy: true, startDate: true, endDate: true,
-    minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
+    minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, bidsGiveBackBy: true,
     deliveryReasons: true, servingStatus: true, lastSyncedAt: true, lastSyncStatus: true, lastSyncError: true, liveBidWritesEnabled: true, pinPlacement: true, pinBids: true, pinBudget: true,
   },
 })
@@ -235,7 +235,7 @@ export async function campaignLines(rows: SqlLine[], scope: ManagerScope, sets: 
   const [amazon, ebay] = [by(amazonList, (c) => c.id), by(ebayList, (c) => c.id)]
   const [names, low, delivery, rules, ebayRules, budgets] = await Promise.all([
     portfolioNames(amazonList.map((c) => c.portfolioId)),
-    lowOf(amazonList.flatMap((c) => (c.bidsSuppressedAt ? [{ id: c.id, at: c.bidsSuppressedAt, by: c.bidsSuppressedBy, floorCents: c.bidsSuppressedFloorCents }] : []))),
+    lowOf(amazonList.flatMap((c) => stopOf(c.id, null, c))),
     has('delivery') ? deliveries(rows, amazon, ebay, scope) : null,
     has('auto') ? rulesOf(amazonList) : null, has('auto') ? ebayRulesOf(eIds) : null, has('auto') ? budgetSetters(amazonList) : null,
   ])

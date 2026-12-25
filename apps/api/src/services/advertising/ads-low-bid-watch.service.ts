@@ -3,7 +3,8 @@
  * parts, and they are not the same thing:
  *
  *   finishGiveBacks    A stop somebody lifted, whose bids are not all back at Amazon: they are asked again until Amazon holds
- *                      them. Nothing is decided here (the owner of the stop, or a person, did that), so it always runs.
+ *                      them. Nothing is decided here (the owner of the stop, or a person, did that), so it always runs, and
+ *                      it alone looks at them. A lift still open after an hour is told once: how many are back, how many not.
  *   runLowBidWatch     What nobody sees: a stop that was cut off, a keyword added since, a stop whose owner is gone. This is
  *                      a decision, so NEXUS_ADS_LOW_BID_WATCH says how far it may go: `tell` (default) writes nothing and
  *                      lists what it would do, campaign by campaign, with the number of bids and the reason; `act` does
@@ -25,7 +26,7 @@
  * person's stop; write to a paused campaign or an archived keyword; write while ads automation is stopped, except to lower;
  * write to a campaign the bid brain runs. Before it writes it asks the write gate, so a lock costs a question, not one
  * refused write per bid. What one run writes is limited (runLimit), so the anomaly breaker, which halts every ads engine, is
- * never near. Every step can run again: an interrupted run is finished by the next.
+ * never near; the finishing has a limit of its own, so it is quick and takes nothing from the engine that lowered. Every step can run again: an interrupted run is finished by the next.
  */
 import { SPONSORED_DISPLAY, SPONSORED_PRODUCTS, adProductOf } from '@nexus/shared/ads-ad-product'
 import prisma from '../../db.js'
@@ -46,6 +47,7 @@ import { floorOwnerWords, isRankOwnedFloor, rankHeldNow, releaseWaitWhy } from '
 import { ruleLetGo } from './rule-low-hours.js'
 
 export const LOW_BID_WATCH_ACTOR: AdsActor = 'automation:low-bid-watch'
+export const LOW_BID_FINISH_ACTOR: AdsActor = 'automation:low-bid-finish'
 export type LowBidWatchMode = 'act' | 'tell' | 'off'
 /** `tell` until the Owner says that it may act. */
 export function lowBidWatchMode(env: string | undefined = process.env.NEXUS_ADS_LOW_BID_WATCH): LowBidWatchMode {
@@ -63,14 +65,13 @@ const SETTLE_MS = 15 * MINUTE
 const STOCK_STOP_MIN_AGE_MS = 120 * MINUTE
 /** A bid alone at a low bid is looked at after this: its campaign's stop may have been lifted a moment ago. */
 const ALONE_MIN_AGE_MS = 120 * MINUTE
-/** A give-back that is still refused after this is told. */
-const TELL_REFUSED_AFTER_MS = 60 * MINUTE
+/** A lift still open after this is told. */
+const TELL_OPEN_AFTER_MS = 60 * MINUTE
 
 /**
  * How many bids one run may write under one author. The breaker halts ALL ads automation when an author's writes of the last
  * hour pass its limit (ads-anomaly-guard.service.ts). So a run writes at most a tenth of that limit, and none that would
- * bring the last hour above half of it, whoever wrote the others (a give-back of a safety owner counts as that engine's). A
- * campaign with more bids goes on in the next runs.
+ * bring the last hour above half of it, whoever wrote the others. A campaign with more bids goes on in the next runs.
  */
 export const runLimit = (bucket: BreakerBucket): number => Math.max(1, Math.floor(breakerLimits()[bucket] / 10))
 class Spread {
@@ -134,6 +135,7 @@ const serves = (c: { status: unknown }) => String(c.status) === 'ENABLED'
 /** What a give-back that wrote nothing waits for. */
 const refusedWords = (back: GiveBackOut) =>
   back.refused ?? (back.failed ? `${back.failed} bid(s) were not accepted (a bid limit in force today, say)` : undefined)
+const liftedWords = (at: Date, by: string | null) => `its stop was lifted ${sinceWords(at)}${by ? ` by ${floorOwnerWords(by)}` : ''}`
 const sinceWords = (at: Date) => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 const olderThan = (at: Date, ms: number, now: Date) => now.getTime() - at.getTime() >= ms
 
@@ -172,8 +174,14 @@ class Run {
   }
 }
 
-/** Whose name a give-back is asked again under: the watch's, or — a safety check passes a lever the brain owns — its own. */
-const askAgainAs = (by: string | null): AdsActor => (by && !by.startsWith('user:') && by !== 'automation:bid-brain' && brainYieldsTo({ actor: by, manual: false, isSuppression: false }) ? by as AdsActor : LOW_BID_WATCH_ACTOR)
+/**
+ * Whose name a give-back is finished under: the finishing's own, or — a safety check passes a lever the brain owns — that
+ * owner's with `-finish`. Never the engine's name itself: its breaker limit is for what it decides (ads-engine-actors.ts).
+ */
+export const finishActorOf = (by: string | null): AdsActor => {
+  const own = `${by}-finish`
+  return by && by !== 'automation:bid-brain' && engineForActor(own) === 'low-bid-finish' && brainYieldsTo({ actor: own, manual: false, isSuppression: false }) ? own as AdsActor : LOW_BID_FINISH_ACTOR
+}
 
 // ── Finishing what was lifted ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -183,13 +191,13 @@ async function giveBacksUnderWay(run: Run): Promise<void> {
   const campaigns = await prisma.campaign.findMany({ where: { ...lifted, status: { not: 'ARCHIVED' } }, select: CAMPAIGN, orderBy: { bidsGiveBackAt: 'asc' } })
   const groups = await prisma.adGroup.findMany({ where: { ...lifted, ...STILL_THERE, campaign: { status: { not: 'ARCHIVED' }, bidsSuppressedAt: null } }, select: { id: true, name: true, bidsGiveBackAt: true, bidsGiveBackBy: true, campaign: { select: CAMPAIGN } } })
   const owned = await brainOwnedCampaignIds([...new Set([...campaigns.map((c) => c.id), ...groups.map((g) => g.campaign.id)])])
-  const why = (at: Date, by: string | null) => `its stop was lifted ${sinceWords(at)}${by ? ` by ${floorOwnerWords(by)}` : ''}, and these bids are not back at Amazon yet`
+  const why = (at: Date, by: string | null) => `${liftedWords(at, by)}, and these bids are not back at Amazon yet`
   for (const c of campaigns) {
     await run.each(c.name, async () => {
       // The brain took the campaign over since: what is left of the stop goes, and the brain puts the bids back.
-      if (owned.has(c.id)) { if (run.guard) await restoreCampaignBids(c.id, { actor: LOW_BID_WATCH_ACTOR, reason: 'lifted before the bid brain took the campaign' }); return }
+      if (owned.has(c.id)) { if (run.guard) await restoreCampaignBids(c.id, { actor: LOW_BID_FINISH_ACTOR, reason: 'lifted before the bid brain took the campaign' }); return }
       if (!serves(c)) return
-      const actor = askAgainAs(c.bidsGiveBackBy)
+      const actor = finishActorOf(c.bidsGiveBackBy)
       const opts = { actor, reason: `asked again: ${why(c.bidsGiveBackAt!, c.bidsGiveBackBy)}`, allowSbSd: true, neverAbove: true }
       await run.step({
         campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why: why(c.bidsGiveBackAt!, c.bidsGiveBackBy), actor,
@@ -200,7 +208,7 @@ async function giveBacksUnderWay(run: Run): Promise<void> {
   for (const g of groups) {
     if (owned.has(g.campaign.id) || !serves(g.campaign)) continue
     await run.each(g.name, async () => {
-      const actor = askAgainAs(g.bidsGiveBackBy)
+      const actor = finishActorOf(g.bidsGiveBackBy)
       const opts = { actor, reason: `asked again: ${why(g.bidsGiveBackAt!, g.bidsGiveBackBy)}`, neverAbove: true }
       await run.step({
         campaignId: g.campaign.id, name: `${g.campaign.name} / ${g.name}`, market: g.campaign.marketplace, outcome: 'asked-again', kind: 'restore', why: `the ad group: ${why(g.bidsGiveBackAt!, g.bidsGiveBackBy)}`, actor,
@@ -225,10 +233,10 @@ async function refusedBaseBids(run: Run): Promise<void> {
   const owned = await brainOwnedCampaignIds(free.map((c) => c.id))
   for (const c of free) {
     if (owned.has(c.id)) continue
-    const opts = { actor: LOW_BID_WATCH_ACTOR, reason: 'asked again: an hour\'s base bid had not gone back' }
+    const opts = { actor: LOW_BID_FINISH_ACTOR, reason: 'asked again: an hour\'s base bid had not gone back' }
     await run.step({
-      campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why: 'an hour\'s base bid had not gone back', actor: LOW_BID_WATCH_ACTOR,
-      count: () => retryRefusedBaseBids(c.id, { ...opts, dryRun: true }), write: () => retryRefusedBaseBids(c.id, opts),
+      campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why: 'an hour\'s base bid had not gone back', actor: LOW_BID_FINISH_ACTOR,
+      count: () => retryRefusedBaseBids(c.id, { ...opts, dryRun: true }), write: (limit, out) => retryRefusedBaseBids(c.id, { ...opts, limit, out }),
     })
   }
 }
@@ -243,7 +251,7 @@ export interface FinishResult { findings: WatchFinding[]; /** Bids Amazon refuse
 export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<FinishResult> {
   const now = opts.now ?? new Date()
   const out: FinishResult = { findings: [], refused: [] }
-  await giveBacksUnderWay(new Run(await openEngineGuard('low-bid-watch', { now }), now, out.findings, await Spread.open(now)))
+  await giveBacksUnderWay(new Run(await openEngineGuard('low-bid-finish', { now }), now, out.findings, await Spread.open(now)))
   const open = { bidsSuppressedAt: null, bidsGiveBackAt: { not: null } }
   const campaigns = await prisma.campaign.findMany({ where: { ...open, status: { not: 'ARCHIVED' } }, select: { id: true, name: true } })
   const groups = await prisma.adGroup.findMany({ where: { ...open, ...STILL_THERE, campaign: { status: { not: 'ARCHIVED' } } }, select: { id: true, campaign: { select: { id: true, name: true } } } })
@@ -255,7 +263,8 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   }
   for (const g of groups) await close({ adGroupId: g.id }, g.campaign).catch(() => undefined)
   for (const c of campaigns) await close({ campaignId: c.id }, c).catch(() => undefined)
-  await tellPeople(out.findings, now)
+  const told = await tellOpenLifts(out.findings, now).catch((e) => { logger.warn('[low-bid-watch] open lifts could not be told', { error: (e as Error).message }); return new Set<string>() })
+  await tellPeople(out.findings.filter((f) => !told.has(f.campaignId)), now)
   if (out.refused.length) {
     await notice('ads_low_bids_refused', 'warn', `Amazon refuses the old bid of ${plural(out.refused.length, 'keyword')}: ${out.refused.length === 1 ? 'it stays' : 'they stay'} low`,
       out.refused.slice(0, 10).map((r) => `${r.campaign} · ${r.name}: ${euros(r.bidCents)} now, ${euros(r.wantCents)} before. Amazon says: ${amazonSays(r.why)}`).join('\n') + (out.refused.length > 10 ? `\nand ${out.refused.length - 10} more` : ''),
@@ -275,7 +284,6 @@ export async function runLowBidWatch(opts: { now?: Date; mode?: LowBidWatchMode 
   const guard = mode === 'act' ? await openEngineGuard('low-bid-watch', { now }) : null
   const run = new Run(guard, now, out.findings, guard ? await Spread.open(now) : null)
 
-  await run.each('give-backs under way', () => giveBacksUnderWay(run))
   const campaigns = await stoppedCampaigns()
   out.stops = campaigns.length
   const owned = await brainOwnedCampaignIds(campaigns.map((c) => c.id))
@@ -500,6 +508,11 @@ async function lowWithoutStop(run: Run): Promise<void> {
       const whole = await wholeCampaignStop(campaignId, rows, lowered)
       if (whole) {
         if (!olderThan(whole.at, SETTLE_MS, run.now)) return
+        const restored = await restoredByPerson(campaignId, whole.at)
+        if (restored) {
+          run.tell(c, `${floorOwnerWords(whole.actor)} lowered these bids together ${sinceWords(whole.at)}, and a person gave the campaign's bids back ${sinceWords(restored)}: stop the campaign again, or give these bids back too`, whole.bids)
+          return
+        }
         const done = !!run.guard && (await markStopAgain(campaignId, { by: whole.actor, floorCents: whole.cents, since: whole.at }))
         run.findings.push({ campaignId, name: c.name, outcome: 'mark-repaired', bids: whole.bids, writes: 0, why: `${floorOwnerWords(whole.actor)} lowered the campaign's bids together ${sinceWords(whole.at)}, and the campaign does not say that it is stopped`, ...(done ? {} : { waits: run.guard ? 'the campaign changed meanwhile' : ONLY_TELLS }) })
         return
@@ -507,6 +520,19 @@ async function lowWithoutStop(run: Run): Promise<void> {
       await aloneOrTold(run, c, rows, lowered)
     })
   }
+}
+
+/**
+ * When a person last gave bids of this campaign back: after the bids went low, or in the hour before (their Restore and a
+ * stop's last writes can cross). A mark put back would undo that, so then nobody but a person decides. Null: nobody did.
+ */
+async function restoredByPerson(campaignId: string, lowSince: Date): Promise<Date | null> {
+  const [groups, targets] = await Promise.all([prisma.adGroup.findMany({ where: { campaignId }, select: { id: true } }), prisma.adTarget.findMany({ where: { adGroup: { campaignId }, isNegative: false }, select: { id: true } })])
+  const last = await prisma.advertisingActionLog.findFirst({
+    where: { entityId: { in: [...groups, ...targets].map((x) => x.id) }, userId: { startsWith: 'user:' }, createdAt: { gte: new Date(lowSince.getTime() - 60 * MINUTE) }, payloadAfter: { path: ['gaveBack'], equals: true } },
+    orderBy: { createdAt: 'desc' }, select: { createdAt: true },
+  })
+  return last?.createdAt ?? null
 }
 
 /** For each bid: the write that set it as low as it is, and whether anything asked for the old bid since. None: nobody lowered it. */
@@ -595,17 +621,46 @@ const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`
 /** Amazon's reason out of its raw answer: the message it carries, else the answer itself, short. */
 const amazonSays = (error: string): string => (/"message"\s*:\s*"([^"]+)"/.exec(error)?.[1] ?? error.replace(/^amazon_rejected:\s*/, '')).slice(0, 160)
 const listed = (f: readonly WatchFinding[]) => f.slice(0, 10).map((x) => `${x.name}: ${x.bids ? `${plural(x.bids, 'bid')} — ` : ''}${x.why}${x.waits ? ` (waits: ${x.waits})` : ''}`).join('\n') + (f.length > 10 ? `\nand ${f.length - 10} more` : '')
-const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[]) => {
+const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[], more: Record<string, unknown> = {}) => {
   const { notifyAutomation } = await import('./ads-automation-notify.service.js')
-  await notifyAutomation({ type, severity, title, body, href: '/marketing/ads/rules-automation/control-room', meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50) } }).catch(() => 0)
+  await notifyAutomation({ type, severity, title, body, href: '/marketing/ads/rules-automation/control-room', meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50), ...more } }).catch(() => 0)
 }
+
+/**
+ * A lift still open after an hour is told once, whatever this run wrote: how many of its bids are back, how many are not, and
+ * why not when something refuses them. "Once" is a notice that names the lift (`meta.lifts`). Returns the campaigns told now.
+ */
+async function tellOpenLifts(findings: readonly WatchFinding[], now: Date): Promise<Set<string>> {
+  const open = { bidsSuppressedAt: null, bidsGiveBackAt: { lt: new Date(now.getTime() - TELL_OPEN_AFTER_MS) } }
+  const campaigns = await prisma.campaign.findMany({ where: { ...open, status: { not: 'ARCHIVED' } }, select: { id: true, name: true, bidsGiveBackAt: true, bidsGiveBackBy: true }, orderBy: { bidsGiveBackAt: 'asc' } })
+  const groups = await prisma.adGroup.findMany({ where: { ...open, ...STILL_THERE, campaign: { status: { not: 'ARCHIVED' }, bidsSuppressedAt: null, bidsGiveBackAt: null } }, select: { id: true, name: true, bidsGiveBackAt: true, bidsGiveBackBy: true, campaign: { select: { id: true, name: true } } }, orderBy: { bidsGiveBackAt: 'asc' } })
+  const lifts = [
+    ...campaigns.map((c) => ({ id: c.id, campaignId: c.id, name: c.name, at: c.bidsGiveBackAt!, by: c.bidsGiveBackBy, groups: { campaignId: c.id, bidsSuppressedAt: null } })),
+    ...groups.map((g) => ({ id: g.id, campaignId: g.campaign.id, name: `${g.campaign.name} / ${g.name}`, at: g.bidsGiveBackAt!, by: g.bidsGiveBackBy, groups: { id: g.id } })),
+  ]
+  const lines: string[] = [], keys: string[] = [], told = new Set<string>()
+  for (const l of lifts) {
+    const key = `${l.id}@${l.at.toISOString()}`
+    if (await prisma.notification.findFirst({ where: { type: OPEN_LIFT, createdAt: { gte: l.at }, meta: { path: ['lifts'], array_contains: [key] } }, select: { id: true } })) continue
+    const all = { ...l.groups, ...STILL_THERE }, held = { suppressedFromBidCents: { not: null } }
+    const count = async (where: object) => (await prisma.adGroup.count({ where: { ...all, ...where } })) + (await prisma.adTarget.count({ where: { adGroup: all, isNegative: false, ...STILL_THERE, ...where } }))
+    const left = await count(held)
+    if (!left) continue // the last one landed a moment ago
+    const waits = findings.find((f) => f.name === l.name && f.waits)?.waits
+    lines.push(`${l.name}: ${(await count({})) - left} bids are back, ${left} are not yet; ${liftedWords(l.at, l.by)}${waits ? ` (${waits})` : ''}`)
+    keys.push(key); told.add(l.campaignId)
+  }
+  if (lines.length) await notice(OPEN_LIFT, 'warn', `Old bids are not all back yet on ${plural(told.size, 'campaign')}`, `${lines.slice(0, 10).join('\n')}${lines.length > 10 ? `\nand ${lines.length - 10} more` : ''}\nThey are asked for again every quarter of an hour. You are told here if Amazon refuses one for good.`, [...told], { lifts: keys })
+  return told
+}
+const OPEN_LIFT = 'ads_low_bids_open'
 
 /** One notice for what a person decides or should know. The notice service drops a repeat of the same text for six hours. */
 async function tellPeople(findings: readonly WatchFinding[], now: Date): Promise<void> {
   const waitsLong = async (f: WatchFinding): Promise<boolean> => {
     if (f.outcome !== 'asked-again') return true
     const c = await prisma.campaign.findUnique({ where: { id: f.campaignId }, select: { bidsGiveBackAt: true } })
-    return !c?.bidsGiveBackAt || now.getTime() - c.bidsGiveBackAt.getTime() >= TELL_REFUSED_AFTER_MS
+    return !c?.bidsGiveBackAt || now.getTime() - c.bidsGiveBackAt.getTime() >= TELL_OPEN_AFTER_MS
   }
   const stuck: WatchFinding[] = []
   for (const f of findings) if ((f.outcome === 'told' || (f.waits && f.writes === 0)) && f.outcome !== 'lowered' && (await waitsLong(f))) stuck.push(f)
@@ -619,7 +674,8 @@ async function tellPeople(findings: readonly WatchFinding[], now: Date): Promise
 
 /** The run in one line, for the job log. */
 export function lowBidWatchLine(r: LowBidWatchResult, finish?: FinishResult): string {
-  const again = finish ? `asked-again=${finish.findings.reduce((s, f) => s + f.writes, 0)}${finish.refused.length ? ` refused-by-amazon=${finish.refused.length}` : ''} ` : ''
+  const stillLeft = finish?.findings.filter((f) => f.waits).length ?? 0
+  const again = finish ? `asked-again=${finish.findings.reduce((s, f) => s + f.writes, 0)}${stillLeft ? ` not-all-back=${stillLeft}` : ''}${finish.refused.length ? ` refused-by-amazon=${finish.refused.length}` : ''} ` : ''
   if (r.mode === 'off') return `${again}watch off (NEXUS_ADS_LOW_BID_WATCH)`
   const n = (...o: WatchOutcome[]) => r.findings.filter((f) => o.includes(f.outcome)).length
   const writes = r.findings.reduce((s, f) => s + f.writes, 0)

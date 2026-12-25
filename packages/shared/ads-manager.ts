@@ -76,12 +76,20 @@ export interface AdsManagerSetBy {
   also: Array<{ kind: AdsManagerSetter; name: string | null; id: string | null }>
 }
 
-/** The bids are held very low now, instead of a pause. */
+/**
+ * The bids are held very low now, instead of a pause; or (`goingBack`) that is over and they are not all back yet. The status
+ * word says which: `sleeping` for a stop in force and for a keyword whose own bid is held low now, else the line's own word.
+ * There is a `low` on exactly the lines that the filter low=yes finds.
+ */
 export interface AdsManagerLow {
+  /** Since when they are held low; with `goingBack`: since when the stop is over. */
   since: string
+  /** Who made the stop; with `goingBack`: who ended it. */
   by: { kind: AdsManagerSetter; name: string | null }
-  /** What a held bid is now. */
+  /** What a held bid is now; null when the line has none of its own that is low. */
   floorCents: number | null
+  /** The stop is over, the old bids are on their way back. */
+  goingBack?: true
 }
 
 /**
