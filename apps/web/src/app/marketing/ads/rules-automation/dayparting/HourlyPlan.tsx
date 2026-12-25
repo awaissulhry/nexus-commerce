@@ -350,7 +350,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
         <Table label="Special days" columns={['Special day', 'From', 'To', 'Does', 'Works', '']} widths={['24%', '18%', '18%', '20%', '10%', '10%']} rows={specials.map((s, i) => {
           const one = oneLevel(s), over_ = new Date(s.endsAt).getTime() <= Date.now()
           return { id: s.id ?? `new-${i}`, cells: [
-            may ? <Button key="n" variant="link" inline onClick={() => setWin({ special: s })}><b>{s.name}</b></Button> : <b key="n">{s.name}</b>, daySaid(s.startsAt, d.timezone), daySaid(s.endsAt, d.timezone, true),
+            may ? <Button key="n" variant="link" inline wrap onClick={() => setWin({ special: s })}><b>{s.name}</b></Button> : <b key="n">{s.name}</b>, daySaid(s.startsAt, d.timezone), daySaid(s.endsAt, d.timezone, true),
             one !== null ? <Lv key="l" level={levelIn(levels, one)} /> : <span key="l">Another week</span>,
             over_ ? <Tag key="t">Over</Tag> : <Toggle key="t" checked={s.enabled} disabled={!may} onChange={(on) => void switchSpecial(s, on)} aria-label={`${s.name} works`} />,
             may ? <ToolbarButton key="x" size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Remove ${s.name}`} onClick={() => void dropSpecial(s)} /> : ''] }
