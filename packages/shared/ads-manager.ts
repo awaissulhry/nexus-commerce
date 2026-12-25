@@ -274,6 +274,8 @@ export interface AdsManagerKeywordLine extends LineBelowCampaign {
   /** A person keeps it off: nobody else may switch it on. */
   keptOff: { since: string; until: string | null; why: string | null } | null
   targetAcosPct: number | null
+  /** Only when `sets` asks for `orders`. */
+  orders?: AdsManagerOrders
 }
 
 export interface AdsManagerSearchLine extends LineBase {

@@ -88,7 +88,12 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
   const router = useRouter(), inBusiness = useWorkspaceHref()
   const { level } = view
   const words = { ...levelWords(level, onlyEbay), ...(noun ? { ...noun, search: noun.search ?? levelWords(level, onlyEbay).search } : {}) }
-  const lines = useLines(view, query, ready)
+  // The columns a person chose for this level: in the address, else the last ones of this browser.
+  const [levelCols, setLevelCols] = useState<Partial<Record<AdsManagerLevel, string[]>>>({})
+  useEffect(() => { setLevelCols(stored(LEVEL_COLS_KEY, (x) => (x ?? {}) as typeof levelCols, {})) }, [])
+  const chosenCols = level === 'campaigns' ? null : view.cols ?? levelCols[level] ?? null
+  const asking = useMemo(() => (level === 'keywords' && chosenCols && !view.cols ? { ...view, cols: chosenCols } : view), [view, level, chosenCols])
+  const lines = useLines(asking, query, ready)
   const compare = useCompare(lines.data, view, query, !lines.waiting)
   const choices = useChoices(query, ready && !!lines.data && !scope)
 
@@ -144,10 +149,6 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
 
   const productChannels = useMemo(() => { const has = [...new Set([...(answer?.totals ?? []).map((t) => t.channel), ...channels.map((c) => c.toUpperCase())])].filter((c) => c === 'AMAZON' || c === 'EBAY' || (answer?.totals ?? []).some((t) => t.channel === c)); return has.length ? has.sort() : ['AMAZON'] }, [answer, channels])
   const channelKey = productChannels.join()
-  // The columns a person chose for this level: in the address, else the last ones of this browser.
-  const [levelCols, setLevelCols] = useState<Partial<Record<AdsManagerLevel, string[]>>>({})
-  useEffect(() => { setLevelCols(stored(LEVEL_COLS_KEY, (x) => (x ?? {}) as typeof levelCols, {})) }, [])
-  const chosenCols = level === 'campaigns' ? null : view.cols ?? levelCols[level] ?? null
   const cols = useMemo((): Col[] => {
     const all = drawn()
     return without?.length ? all.filter((c) => !without.includes(c.colId ?? '')) : all

@@ -11,7 +11,7 @@
  * The choice (from, to, at, channels, markets) is the one of /advertising/places. Then:
  *   level   products · portfolios · campaigns · groups · keywords · searches · ads
  *   page, size (25 · 50 · 100 · 200), sort, dir (asc · desc), q (words)
- *   sets    more columns of campaigns, comma separated: settings, delivery, auto, orders, new
+ *   sets    more columns of campaigns, comma separated: settings, delivery, auto, orders, new; keywords: orders
  *   fresh   1 = read the numbers now, not from the last five minutes
  *   filters, each a comma list: product, portfolio (`none` = in none), campaign, group, status, kind, shop, low, lock, may, rule, who,
  *           self, hide, target, match, state, job, show, goal, type, cap

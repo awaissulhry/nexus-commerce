@@ -1,6 +1,6 @@
 /** What a line under a campaign says beside its numbers: ad groups, keywords, searches and ads. One query a fact, for the page's lines. */
 import { createHash } from 'node:crypto'
-import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerKind, AdsManagerSearchLine, AdsManagerStatus } from '@nexus/shared/ads-manager'
+import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerKind, AdsManagerSearchLine, AdsManagerSet, AdsManagerStatus } from '@nexus/shared/ads-manager'
 import prisma from '../../../db.js'
 import { FACE_IMAGE_ORDER_BY, FACE_IMAGE_SELECT, pickFaceImage } from '../../product-read-cache.service.js'
 import { adsMarketCode } from '../ads-markets.service.js'
@@ -15,7 +15,7 @@ import type { SqlLine } from './line-sql.js'
 import { losesOver } from './profit.js'
 import type { ManagerScope } from './scope.js'
 import { lowOf, setByOfCampaigns, setByOfGroups, setByOfKeywords, STOP, stopOf, type LowMark } from './setters.js'
-import { round2 } from './words.js'
+import { ordersOf, round2 } from './words.js'
 
 const by = <T, K>(rows: T[], key: (t: T) => K) => new Map(rows.map((r) => [key(r), r]))
 const ids = (rows: SqlLine[], channel: string) => rows.filter((r) => r.ch === channel).map((r) => r.id)
@@ -58,7 +58,7 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
   })
 }
 
-export async function keywordLines(rows: SqlLine[], scope: ManagerScope): Promise<AdsManagerKeywordLine[]> {
+export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: readonly AdsManagerSet[] = []): Promise<AdsManagerKeywordLine[]> {
   const a = ids(rows, 'AMAZON')
   const [targets, setBy, ebaySetBy] = await Promise.all([
     a.length ? prisma.adTarget.findMany({
@@ -82,7 +82,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope): Promis
     return {
       level: 'keywords', ...lineOf(r, scope), ...below(r), name: t ? labelFor(t.expressionValue, t.kind, t.expressionType).label : r.name ?? r.id, group: { id: r.gid!, name: r.gname ?? r.gid! },
       setBy: setBy.get(r.id) ?? ebaySetBy.get(r.cid!) ?? null, low: low.get(r.id) ?? null, match: r.match ?? 'other', bid: t ? keywordBid(t) : r.bid == null ? null : { bidCents: r.bid },
-      keptOff: held, targetAcosPct: typeof goal === 'number' ? round2(goal * 100) : null,
+      keptOff: held, targetAcosPct: typeof goal === 'number' ? round2(goal * 100) : null, ...(sets.includes('orders') ? { orders: ordersOf(r) } : {}),
     }
   })
 }
@@ -154,7 +154,7 @@ export async function adLines(rows: SqlLine[], scope: ManagerScope): Promise<Ads
     variations.length ? prisma.channelListing.findMany({ where: { channel: 'AMAZON', productId: { in: [...new Set(variations)] } }, select: { productId: true, marketplace: true, price: true } }) : [],
   ])
   const imageOf = new Map(faces.map((p) => [p.id, pickFaceImage(p.images) ?? (p.parent && pickFaceImage(p.parent.images)) ?? null] as const))
-  const priceOf = new Map(prices.map((p) => [`${p.productId}|amazon-${adsMarketCode(p.marketplace)}`, cents(p.price)] as const))
+  const priceOf = new Map<string, number | null>(prices.map((p) => [`${p.productId}|amazon-${adsMarketCode(p.marketplace)}`, cents(p.price)] as const))
   const [stock, loses] = await Promise.all([readProductStock(variations), losesOver(variations, scope.places.filter((p) => p.channel === 'AMAZON'), dateOf(scope.window.from), dateOf(scope.window.to))])
   const productOf = (p: { id: string; name: string; sku: string; parent: { id: string; name: string } | null } | null | undefined) =>
     (p ? { id: p.id, name: p.name, sku: p.sku, familyId: p.parent?.id ?? p.id, familyName: p.parent?.name ?? p.name, imageUrl: imageOf.get(p.id) ?? null } : null)

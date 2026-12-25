@@ -67,7 +67,7 @@ export async function askLines(a: Asked, w: NumbersWindow, page: Pick<LineInput,
 export function totalsOf(totals: SqlTotal[] | null, q: Pick<ManagerQuery, 'level' | 'sets'>, rights: ManagerRights): AdsManagerTotal[] {
   return (totals ?? []).sort((a, b) => (rights.adSpend ? (b.spend ?? -1) - (a.spend ?? -1) : 0) || a.ch.localeCompare(b.ch) || (a.cur ?? '').localeCompare(b.cur ?? '')).map((t) => ({
     channel: t.ch, currency: t.cur, lines: Number(t.n), numbers: numbersOf(t), ...(q.level === 'campaigns' ? { budgetsCents: Math.round(t.budgets ?? 0) } : {}),
-    ...(q.sets.includes('orders') ? { orders: ordersOf(t) } : {}), ...(q.sets.includes('new') ? { new: newOf(t) } : {}),
+    ...(q.sets.includes('orders') ? { orders: ordersOf(t) } : {}), ...(q.sets.includes('new') && q.level === 'campaigns' ? { new: newOf(t) } : {}),
   }))
 }
 
@@ -84,11 +84,12 @@ export async function managerLines(q: ManagerQuery & { fresh?: boolean }, rights
   if (q.level === 'portfolios') return portfolioAnswer(q, sorted, rights)
   const level = q.level
   const [scope, narrowed] = await Promise.all([managerScope(q, level), narrowedBy(q.filters, level)])
-  const wide = level === 'campaigns' && (q.sets.includes('orders') || q.sets.includes('new'))
+  // Keywords have the same report columns of what was sold; new buyers are counted for campaigns only.
+  const wide = (level === 'campaigns' && (q.sets.includes('orders') || q.sets.includes('new'))) || (level === 'keywords' && q.sets.includes('orders'))
   const { rows, totals, hidden } = await askLines({ scope, level, filters: q.filters, narrowed, wide, fresh: q.fresh, within: withinOf(q.filters) }, scope.window, { sort: sorted.by, dir: sorted.dir, limit: q.size, offset: (q.page - 1) * q.size })
   const lines: AdsManagerLine[] = !rows ? []
     : level === 'campaigns' ? await campaignLines(rows, scope, q.sets) : level === 'groups' ? await groupLines(rows, scope)
-    : level === 'keywords' ? await keywordLines(rows, scope) : level === 'searches' ? await searchLines(rows, scope) : await adLines(rows, scope)
+    : level === 'keywords' ? await keywordLines(rows, scope, q.sets) : level === 'searches' ? await searchLines(rows, scope) : await adLines(rows, scope)
   const all = totalsOf(totals, q, rights)
   const count = all.reduce((n, t) => n + t.lines, 0)
   const newest = level === 'searches' && scope.places.some((p) => p.channel === 'EBAY') ? await newestEbaySearches(scope) : null

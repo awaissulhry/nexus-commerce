@@ -293,6 +293,15 @@ export function groupColumns(w: World, o: { phone: boolean; sort: { sort: AdsMan
 }
 
 /** Amazon's four words for an automatic campaign, as a person says them. */
+/** What was sold by a keyword; the server gives it when one of these columns is on (`view.ts` SOLD). */
+const sold = (id: string, head: string, width: number, key: keyof NonNullable<AdsManagerKeywordLine['orders']>, show: (v: number, cur: string | null) => string): ColumnIn => {
+  const get = (r: Row): number | null => (r.kind === 'total' ? r.total.orders?.[key] ?? null : isLine(r) && r.line.level === 'keywords' ? r.line.orders?.[key] ?? null : null)
+  return { id, head, width, right: true, hide: true, value: get, draw: (r) => { const v = get(r); return v == null ? muted(DASH, 'The shop gave no such number') : h(r.kind === 'total' ? 'b' : 'span', 'am-num', show(v, r.kind === 'total' ? r.currency : isLine(r) && r.line.level === 'keywords' ? r.line.currency : null)) } }
+}
+const SOLD_COLUMNS = (): ColumnIn[] => [
+  sold('units', 'Pieces sold', 110, 'units', (v) => count(v)), sold('asp', 'Price of a piece', 124, 'aspCents', (v, c) => money(v, c)), sold('sameSales', 'Same product, sales', 150, 'sameProductSalesCents', (v, c) => money(v, c)), sold('sameUnits', 'Same product, pieces', 154, 'sameProductUnits', (v) => count(v)),
+  sold('other', 'Other products, sales', 156, 'otherSalesCents', (v, c) => money(v, c)), sold('otherPct', 'Other products, %', 138, 'otherSalesPct', (v) => percent(v)),
+]
 const hours = (n: number): string => String(Math.round(n * 10) / 10)
 export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' } }): Col[] {
   type K = AdsManagerKeywordLine
@@ -303,7 +312,7 @@ export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsM
     runsCol<K>('keywords', (l) => (l.keptOff ? 'Kept off' : undefined)),
     { id: 'bid', head: 'Bid', width: 126, right: true, sort: 'bid', value: val<K>('keywords', (l) => `${l.bid?.bidCents ?? ''}|${l.bid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}|${w.current.ideas?.get(l.id) ?? ''}`), draw: of<K>('keywords', (l) => bidCell(l.bid, l, `Bid of ${keywordWords(l.name)}`, w)) },
     { id: 'who', head: 'Who sets it', width: own ? 118 : 124, value: val<K>('keywords', (l) => setterWords(l.setBy)), draw: of<K>('keywords', (l) => whoCell(l.setBy)) },
-    MONEY.spend(own ? { width: 94 } : {}), MONEY.sales(own ? { width: 96 } : {}), acosCol((r) => (isLine(r) && r.line.level === 'keywords' ? r.line.targetAcosPct : null), undefined, own ? 92 : 96), MONEY.orders(own ? { width: 74 } : {}), MONEY.clicks(own ? { width: 76 } : {}), ...MORE(), menuCol,
+    MONEY.spend(own ? { width: 94 } : {}), MONEY.sales(own ? { width: 96 } : {}), acosCol((r) => (isLine(r) && r.line.level === 'keywords' ? r.line.targetAcosPct : null), undefined, own ? 92 : 96), MONEY.orders(own ? { width: 74 } : {}), MONEY.clicks(own ? { width: 76 } : {}), ...MORE(), ...SOLD_COLUMNS(), menuCol,
   ], o.phone, o.sort)
 }
 

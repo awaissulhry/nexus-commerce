@@ -62,6 +62,8 @@ beforeAll(async () => {
     await row('CAMPAIGN', 'words', '2026-03-12', 600, 5000)
     await row('CAMPAIGN', 'words', '2026-03-13', 400, 0)
     await row('CAMPAIGN', 'broad', '2026-03-12', 200, 0)
+    await c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day('2026-03-12'), entityType: 'AD_TARGET', entityId: 'X-t1', localEntityId: 't1', impressions: 100, clicks: 10, costMicros: 3_000_000n, sales7dCents: 3000, orders7d: 2, units7d: 3, salesSameSku7dCents: 2000, unitsSameSku7d: 2, ordersSameSku7d: 1, currencyCode: 'EUR', reportedAt: day('2026-03-20') } })
+    await c.amazonAdsReportJob.create({ data: { profileId: 'P-IT', adProduct: 'SPONSORED_PRODUCTS', reportTypeId: 'spTargeting', externalReportId: 'r2', startDate: day('2026-03-01'), endDate: day('2026-03-20'), configuration: {}, status: 'COMPLETED', ingestedAt: new Date() } })
     await c.amazonAdsReportJob.create({ data: { profileId: 'P-IT', adProduct: 'SPONSORED_PRODUCTS', reportTypeId: 'spCampaigns', externalReportId: 'r1', startDate: day('2026-03-01'), endDate: day('2026-03-20'), configuration: {}, status: 'COMPLETED', ingestedAt: new Date() } })
     await c.amazonAdsSearchTerm.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day('2026-03-12'), campaignId: 'X-words', adGroupId: 'X-g1', matchType: 'BROAD', query: 'cheap glove', impressions: 100, clicks: 9, costMicros: 4_200_000n, orders7d: 0, sales7dCents: 0, currencyCode: 'EUR' } })
 
@@ -118,6 +120,17 @@ describe('what stands above the lists', () => {
   it('what is not here is a plain 404, and a wrong question says what is wrong', async () => {
     for (const p of ['one/campaign/nobody', 'one/group/nobody', 'one/portfolio/nobody', 'one/blocked?campaign=nobody', 'one/history?campaign=nobody']) expect((await ask<{ error: string }>(p, 404)).error).toMatch(/is not in Nexus/)
     for (const p of ['one/blocked', 'one/blocked?campaign=a&group=b', 'one/history', 'one/campaign/words?from=2026-02-31&to=2026-03-01']) await ask(p, 400)
+  })
+})
+
+describe('the keywords of a campaign', () => {
+  it('with `sets=orders` each one says what was sold: pieces, the same product, the others', async () => {
+    const plain = await ask<AdsManagerAnswer>(`manager/lines?${DAYS}&level=keywords&campaign=words`), wide = await ask<AdsManagerAnswer>(`manager/lines?${DAYS}&level=keywords&campaign=words&sets=orders`)
+    expect(plain.lines.every((l) => !('orders' in l))).toBe(true)
+    const t1 = wide.lines.find((l) => (l as { id: string }).id === 't1') as unknown as { orders: Record<string, number | null> }
+    expect(t1.orders).toMatchObject({ units: 3, aspCents: 1000, sameProductSalesCents: 2000, otherSalesCents: 1000 })
+    expect(wide.totals[0]!.orders).toMatchObject({ units: 3 })
+    expect(wide.lines.map((l) => (l as { numbers: unknown }).numbers)).toEqual(plain.lines.map((l) => (l as { numbers: unknown }).numbers))
   })
 })
 
