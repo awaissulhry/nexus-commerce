@@ -26,7 +26,7 @@ export function PlaceCell({ c, place, value, onChange }: { c: PlaceCamp; place: 
   const { n, v, best, range, changed, says, under, seen } = wordsOf(c, place, value), label = `${placeName(place)}, ${c.name}`
   return (
     <span className="ads-m-place">
-      {range ? <span className="set" title={`The hourly plan “${c.plan!.name}” sets this. A number typed here is gone in 15 minutes`}><Clock size={13} aria-hidden />+{n.pct}%</span> : <EditNum value={value} was={n.pct} quiet unit="%" w={70} label={label} held={shutOf(c, place)} bad={changed ? pctFault(value) : null} onChange={onChange} />}
+      {range ? <span className="set" title={`The hourly plan “${c.plan!.name}” sets this. A number typed here is gone in 15 minutes`}><Clock size={13} aria-hidden />+{n.pct}%</span> : <EditNum value={value} was={n.pct} quiet none="–" unit="%" w={70} label={label} held={shutOf(c, place)} bad={changed ? pctFault(value) : null} onChange={onChange} />}
       <span className="res"><b className={v === 'loses' || v === 'noSale' ? 'ads-m-bad' : v === 'few' || v === 'none' ? 'ads-muted' : best ? 'ads-m-good' : undefined}>{says}</b><em>{under}{seen && <span title="Amazon’s own number: in how many of 100 searches your ad stood at the top">{seen}</span>}</em></span>
     </span>
   )

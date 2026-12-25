@@ -188,6 +188,7 @@
 @media (min-width: 761px) {
   .nds-modal.ads-m-top { align-self: flex-start; margin-top: calc(9vh - 20px); }
   .nds-modal.ads-m-top.low { margin-top: 20vh; }
+  .nds-modal.ads-m-top > .nds-modal-f > .nds-btn.primary { min-width: 92px; }
   .nds-modal.ads-m-top > .nds-modal-b { scrollbar-gutter: stable; }
 }
 .ads-m-say { padding-block: var(--nds-space-5); }
