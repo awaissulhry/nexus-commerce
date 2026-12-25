@@ -116,6 +116,18 @@ it('door vs door: one applied, one conflict naming the version that won', () => 
   expect(loser).toMatchObject({ outcome: 'conflict', guarded: true, version: listing.version + 1, queueId: null })
 }), 60_000)
 
+// 24 December 2026 — an older price that failed and waits for its retry goes away with the winner, whoever that is.
+it('two people at once while an older price waits for its retry: only the price of the winner waits', () => scoped(async () => {
+  const { product, listing } = await seed('race-older-retry')
+  const older = await prisma.outboundSyncQueue.create({ data: { productId: product.id, channelListingId: listing.id, targetChannel: 'EBAY', targetRegion: 'EU', syncType: 'PRICE_UPDATE',
+    syncStatus: 'FAILED', isDead: false, retryCount: 1, nextRetryAt: new Date(Date.now() + 120_000), errorCode: 'AUTH_REQUIRED', payload: { price: 15 } } as never })
+  const results = await race(listing.id, [door(listing.id, listing.version, 30), door(listing.id, listing.version, 40)]) as Attempt[]
+  expect(results.filter((r) => r.won), JSON.stringify(results)).toHaveLength(1)
+  const rows = await prisma.outboundSyncQueue.findMany({ where: { channelListingId: listing.id }, orderBy: { createdAt: 'asc' } })
+  expect(rows.map((row) => [row.syncStatus, (row.payload as { price: number }).price])).toEqual([['CANCELLED', 15], ['PENDING', results.find((r) => r.won)!.price]])
+  expect(rows[0].id).toBe(older.id)
+}), 60_000)
+
 it('sheet vs door: the sheet gets a 409 on the listing version, or wins cleanly', () => scoped(async () => {
   const { product, listing } = await seed('race-mixed')
   const results = await race(listing.id, [sheet(product.id, listing.version, 30), door(listing.id, listing.version, 40)])

@@ -58,8 +58,8 @@ import { afterDatabaseCommit } from '../../lib/database-context.js'
 import { storedCompareAt, withCompareAt } from './compare-at-price.js'
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULE_REFUSAL, pricingRuleLabel, roundCents, type PricingRuleName } from '@nexus/shared/listing-price'
 import {
-  FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_CODES, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, heldPriceSentence,
-  heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, type MasterCurrencyRefusal,
+  FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, heldPriceSentence,
+  heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, priceRowsReplacedBy, type MasterCurrencyRefusal,
 } from './follower-price.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '../price-bounds.service.js'
@@ -638,7 +638,8 @@ export async function writeChannelPrices(input: {
       if (notSent) sentences.push(`not sent: ${notSent}`)
       const reason = [input.reason, sentences.join(' · ')].filter(Boolean).join(': ')
       // Round 5 — a change held while the listing is paused is an unsent change too: never silently overtaken.
-      if (input.recordOnly && await db.outboundSyncQueue.count({ where: { channelListingId: l.id, syncType: 'PRICE_UPDATE', OR: [{ syncStatus: 'PENDING' }, { syncStatus: 'SKIPPED', errorCode: { in: [...HELD_PRICE_CODES] } }] } })) {
+      // So is one that failed and waits for its retry: the retry would write Nexus's older price over the one just imported.
+      if (input.recordOnly && await db.outboundSyncQueue.count({ where: priceRowsReplacedBy([l.id]) })) {
         refuse(`A price change is waiting to be sent to ${l.channel}. Send or cancel it before importing the channel's price.`)
         continue targets
       }
@@ -714,8 +715,9 @@ export async function writeChannelPrices(input: {
           await tx.channelListingOverride.create({ data: { channelListingId: l.id, fieldName: 'salePrice', previousValue: currentSale.value == null ? null : `${currentSale.value} ${currentSale.start ?? ''}→${currentSale.end ?? ''}`.trim(), newValue: effectiveSale.value == null ? null : `${effectiveSale.value} ${effectiveSale.start}→${effectiveSale.end}`, reason, changedBy: input.actor } })
         }
         let queueId: string | null = null
-        // The rows a new price change of this listing replaces: the one waiting in its hold, and a held change (round 5).
-        const replaceable: Prisma.OutboundSyncQueueWhereInput = { channelListingId: l.id, syncType: 'PRICE_UPDATE', OR: [{ syncStatus: 'PENDING' }, { syncStatus: 'SKIPPED', errorCode: { in: [...HELD_PRICE_CODES] } }] }
+        // The rows a new price change of this listing replaces: the one waiting in its hold, a held change (round 5), and one
+        // that failed and waits for its retry — its retry came after the newer price, and buyers saw the older one.
+        const replaceable: Prisma.OutboundSyncQueueWhereInput = priceRowsReplacedBy([l.id])
         // Amazon — a price push leaves the sale Amazon holds alone (a merge, `amazon/purchasable-offer.ts`), so a person
         // REMOVING Nexus's own sale (a value with both dates: the only sale Nexus sends) must say so on the row, and keep
         // saying so when a later write in the grace window cancels that row for this one — or when the removal was held

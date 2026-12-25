@@ -69,7 +69,7 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
       if (!row) return reply.code(404).send({ error: 'Not found' })
       if (isHeldPriceRow(row)) return reply.code(409).send({ error: HELD_RETRY_REFUSAL, code: 'PRICE_HELD' })
       // A stock row reads its number again at the send; every other row sends what it holds, so an overtaken one is refused.
-      if (row.syncType !== 'QUANTITY_UPDATE' && (await overtakenRows([row])).has(row.id)) return reply.code(409).send({ error: NEWER_RETRY_REFUSAL, code: 'NEWER_VALUE' })
+      if (row.syncType !== 'QUANTITY_UPDATE' && (await overtakenRows([row], true)).has(row.id)) return reply.code(409).send({ error: NEWER_RETRY_REFUSAL, code: 'NEWER_VALUE' })
 
       const updated = await (prisma.outboundSyncQueue as any).update({
         where: { id },

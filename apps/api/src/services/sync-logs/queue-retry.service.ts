@@ -20,7 +20,7 @@ import prisma from '../../db.js'
 import { outboundSyncQueue, adsSyncQueue, addJobSafely } from '../../lib/queue.js'
 import { adsSyncJobId, safeJobId } from '../../lib/job-id.js'
 import { logger } from '../../utils/logger.js'
-import { isHeldPriceRow } from '../pim/follower-price.js'
+import { isHeldPriceRow, REPLACED_PRICE_MESSAGE } from '../pim/follower-price.js'
 import { withOutboundPriority } from '../sync-priority.js'
 import { outboundQueueWhere, type OutboundQueueQuery } from './sync-activity.service.js'
 
@@ -68,21 +68,24 @@ function whereOf(request: QueueRetryRequest): Prisma.OutboundSyncQueueWhereInput
 const kindOf = (syncType: string | null): keyof QueueRetryPlan['kinds'] =>
   syncType === 'PRICE_UPDATE' || syncType === 'BUSINESS_PRICE_UPDATE' ? 'price' : syncType === 'QUANTITY_UPDATE' ? 'stock' : 'other'
 
-const newerThan = Prisma.sql`(n."createdAt", n.id) > (o."createdAt", o.id) AND n."syncStatus" <> 'CANCELLED'`
+const later = Prisma.sql`(n."createdAt", n.id) > (o."createdAt", o.id)`
+const newerThan = Prisma.sql`${later} AND n."syncStatus" <> 'CANCELLED'`
+/** A newer price that a person cancelled: Nexus holds that price, so the one before it is old all the same (as at the sender, `pim/newest-price.ts`). */
+const newerPriceStopped = Prisma.sql`(n."syncStatus" = 'CANCELLED' AND n."syncType" = 'PRICE_UPDATE' AND o."syncType" = 'PRICE_UPDATE' AND jsonb_typeof(n.payload->'price') = 'number' AND n."errorMessage" IS DISTINCT FROM ${REPLACED_PRICE_MESSAGE})`
 const sameField = Prisma.sql`(n."syncType" = o."syncType"
   OR (n.payload->'price' IS NOT NULL AND o.payload->'price' IS NOT NULL)
   OR (n.payload->'quantity' IS NOT NULL AND o.payload->'quantity' IS NOT NULL))`
 /** What a row without a listing is for: an ad, a campaign, or a shared eBay item of one product. */
 const target = (row: Prisma.Sql) => Prisma.sql`COALESCE(${row}.payload->>'entityId', ${row}.payload->>'campaignId', ${row}."externalListingId" || ':' || COALESCE(${row}."productId", ''))`
 
-/** Of these rows, the ids that a newer row for the same place and field has overtaken. */
-export async function overtakenRows(rows: ReadonlyArray<Pick<Row, 'id' | 'channelListingId'>>): Promise<Set<string>> {
+/** Of these rows, the ids that a newer row for the same place and field has overtaken. `forSending`: a newer price that was cancelled counts too. */
+export async function overtakenRows(rows: ReadonlyArray<Pick<Row, 'id' | 'channelListingId'>>, forSending = false): Promise<Set<string>> {
   const named = rows.filter((r) => r.channelListingId).map((r) => r.id)
   const others = rows.filter((r) => !r.channelListingId).map((r) => r.id)
   const [byListing, byTarget] = await Promise.all([
     named.length === 0 ? [] : prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT o.id FROM "OutboundSyncQueue" o WHERE o.id = ANY(${named}::text[]) AND EXISTS (
-        SELECT 1 FROM "OutboundSyncQueue" n WHERE n."channelListingId" = o."channelListingId" AND ${newerThan} AND ${sameField})`),
+        SELECT 1 FROM "OutboundSyncQueue" n WHERE n."channelListingId" = o."channelListingId" AND ((${newerThan} AND ${sameField})${forSending ? Prisma.sql` OR (${later} AND ${newerPriceStopped})` : Prisma.empty}))`),
     // One equality on the target, so the database hashes the queue once instead of reading it per row.
     others.length === 0 ? [] : prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT o.id FROM "OutboundSyncQueue" o WHERE o.id = ANY(${others}::text[]) AND EXISTS (
@@ -105,7 +108,7 @@ async function sortRows(request: QueueRetryRequest): Promise<{ rows: Row[]; stay
     if (REMOVALS.has(row.syncType)) { leave('removal', row.id); return false }
     return true
   })
-  const overtaken = await overtakenRows(candidates)
+  const overtaken = await overtakenRows(candidates, true)
   const rows = candidates.filter((row) => {
     // The newer value is the better reason: an old row with a newer value beside it is not "too old", it is replaced.
     if (overtaken.has(row.id)) { leave('newer', row.id); return false }
