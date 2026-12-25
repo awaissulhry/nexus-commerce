@@ -372,5 +372,7 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px;
 }
 .esm-foot > :last-child { flex: none; }
+/* Room for the longest words this button can say: "Cancel" beside it stays in its place while the count is worked out. */
+.esm-go { min-width: min(300px, 100%); }
 /* On a phone the name of the file has a line of its own, so that it can be read whole. */
 @media (max-width: 560px) { .esm-foot { flex-wrap: wrap; } .esm-est { flex: 1 0 100%; } }
