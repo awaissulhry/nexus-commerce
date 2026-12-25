@@ -49,6 +49,7 @@
 }
 @media (max-width: 660px) {
   .ads-dates .nds-dp-pop, .ads-dates .nds-dp-months { flex-direction: column; }
+  .ads-dates .nds-dp-months { align-items: center; }
   .ads-dates .nds-dp-presets { flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--nds-border-subtle); }
 }
 /* A small table without room for its columns: one block for each row, as on a phone, wherever it stands. */
