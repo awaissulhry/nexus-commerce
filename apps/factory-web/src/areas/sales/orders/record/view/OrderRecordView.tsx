@@ -75,7 +75,7 @@ import { RequestDoorNoticeBanner, RequestDoorWindow } from '../../../../home/app
 import { RequestBandNotices } from './RequestsSection'
 import { WaitActsContext, type WaitActs } from './RequestsSection' // owr-s2-f3: the windows a waiting row opens, mounted once here
 import { ConfirmWaitingWindow } from '../../draft/ConfirmWaitingWindow'
-import { bandMenuOf, factsMenuOf } from '../band/menu'
+import { bandMenuOf, factsMenuOf, offersTakeBack } from '../band/menu'
 import { TakeBackWindow } from '../take-back/TakeBackWindow'
 import { PrintAgainWindow } from '../print/PrintAgainWindow' // owr-s2-f3 (row 16): "Print again…" from a lost page's row
 import { FloorDoneWindow } from './production/FloorAsks' // owr-s2-f3 (row 5): "Done — tell the worker…" from a floor ask's row
@@ -543,8 +543,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
         ...(people?.mayNote && order.status === 'IN_PRODUCTION'
           ? [{ id: 'stop', label: f('tb.stop'), disabled: !!askWait, description: askWait ? notes(askWait.key, askWait.params) : undefined, onSelect: () => actions?.people?.onAsk?.({ title: f('tb.stopTitle', { number: order.number }), body: f('tb.stopBody', { number: order.number }), needsAnswer: true, send: f('tb.stopSend') }) }]
           : []),
-        // On an ended order too: its cancel or its close is what can be taken back (the window says who may, and what stands on it).
-        ...(model.can.manage || model.can.printStart ? [{ id: 'takeBack', label: f('tb.menu'), description: f('tb.menuHint'), onSelect: () => setBackOpen(true) }] : []),
+        ...(offersTakeBack(order, model.can) ? [{ id: 'takeBack', label: f('tb.menu'), description: f('tb.menuHint'), onSelect: () => setBackOpen(true) }] : []),
       ]
   const more: MenuItemDef[] = model.flow ? bandMenuOf([...all, ...own], shownMenu.danger) : groupedMenu(shownMenu.groups, shownMenu.danger, (group) => t(`menu.group.${group}`))
   const factsMenu: MenuItemDef[] = model.flow ? factsMenuOf(all) : []

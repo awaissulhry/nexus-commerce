@@ -38,7 +38,7 @@ import type { ExtraPiecesView, WorkOrderPlan } from '../../api' // B-OP-013: the
 import { extraChoicesOf, followedNumbers, heldWordsOf, outcomeHeld, stripWorkOrderOf, workOrderWords } from '../../daily-model'
 import { ExtraPieces } from '../../../../home/approvals/requests/view/ExtraPieces'
 // owr-s2-a40a44 (BLOCKS A44; the override kit): only its draft work orders stop the cancel → it goes on; the server's warning opens the ONE window.
-import { cancelDraftsOnly, cancelGoesOn } from '../../daily-model'
+import { cancelDraftsOnly, cancelGoesOn, cancelIsForGood } from '../../daily-model'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import '../../orders.css'
 
@@ -331,7 +331,7 @@ export function CancelDialog({ order, model, actions, asked = null }: { order: O
         )}
         {/* F-OO-110 (B-OO-003): a waiting order's cancel takes back the yes asked on it (the API withdraws it in the same command). */}
         {goes /* owr-s2-a40a44 */ && cancelTakesBackYes(order) && <p className="fw-so-hint">{t('where.cancel.yesTakenBack')}</p>}
-        <p className="fw-so-hint">{t('cancel.reversal')}</p>
+        <p className="fw-so-hint">{t(cancelIsForGood(check) ? 'cancel.forGood' : 'cancel.reversal')}</p>
       </>
     )
   }
