@@ -372,6 +372,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
           drafts.push({
             siteId: rma.siteId,
             reason: 'TRANSFER',
+            ...(ours!.number ? { garmentSerial: ours!.number } : {}),
             itemId,
             itemColourId: null,
             lotId: null,
@@ -396,6 +397,7 @@ export async function decideReturn(caller: CommandCaller, returnId: string, body
         returnPartyId: entry.line.partyId,
         // Nobody reported this garment finished: it counts as one that its work order brought into stock.
         ...(entry.ours?.answer.forWorkOrder && ours?.workOrderId ? { workOrderId: ours.workOrderId } : {}),
+        ...(ours?.number ? { garmentSerial: ours.number } : {}),
         itemId,
         itemColourId: null,
         lotId: null,

@@ -179,3 +179,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* On a phone the gate a row waits for stands whole in its card, with "+1 more" below it. */
+.nds-cardlist-cards .fw-tna-one-line {
+  flex-wrap: wrap;
+  overflow: visible;
+  white-space: normal;
+}
+
+.nds-cardlist-cards .fw-tna-one-line .nds-pill {
+  max-width: 100%;
+  white-space: normal;
+}

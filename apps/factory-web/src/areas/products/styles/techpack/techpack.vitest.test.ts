@@ -446,7 +446,7 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
   // owr-s4-11 (look rows TP-1, TP-5, TP-16): the look of the parts as the design's (q-tech.css, v2.css `.kv`, office.js sbtnEnd).
   it('the facts of 1 Cover and 9 Labels and packing are the design\'s grid with UPPERCASE labels (no sentence-case list); "Edit on … ›" ends with the chevron; Front and Back show their count, 0 too', () => {
     const html = caseHtml('factory')
-    const facts = html.match(/<dl[^>]*class="[^"]*fw-tf-kv[^"]*"/g) ?? []
+    const facts = html.match(/<dl[^>]*class="[^"]*fw-tpface-kv[^"]*"/g) ?? []
     expect(facts.length).toBe(2)
     for (const dl of facts) expect(dl).not.toContain('sentence')
     const edits = html.match(/<a\s[^>]*>(?:(?!<\/a>).)*Edit on(?:(?!<\/a>).)*<\/a>/gs) ?? []
@@ -455,20 +455,20 @@ describe('the tab on the page (round 38 prodTechTab)', () => {
       expect(link).toContain('lucide-chevron-right')
       expect(link).not.toContain('lucide-arrow-right')
     }
-    const heads = html.match(/<div class="fw-tf-figh">(?:(?!<\/div>).)*<\/div>/gs) ?? []
+    const heads = html.match(/<div class="fw-tpface-figh">(?:(?!<\/div>).)*<\/div>/gs) ?? []
     expect(heads.length).toBe(2)
     for (const head of heads) expect(head).toMatch(/<span class="fw-sec-n">\d+<\/span>/)
     expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')).not.toContain('<SectionCount count={pins.length} />')
   })
   it('the pills as the design\'s: Reader 30 high in the tab, Reader and Language 34 in the Make window, 44 and round on a phone; a tick\'s part name bold; the facts 170 px columns, two in a narrow room', () => {
     const css = readFileSync(join(SRC, 'techpack-face.css'), 'utf8')
-    expect(css).toMatch(/\.fw-tf-reader \.fw-tf-pills \.nds-fchip \{ height: 30px; padding: 0 13px;/)
-    expect(css).toMatch(/\.fw-tf-win \.fw-tf-pills \.nds-fchip \{ height: 34px; padding: 0 13px; border-radius: 17px;/)
-    expect(css).toMatch(/\.fw-tf-win \.fw-tf-pills \.nds-fchip \{ height: 44px; border-radius: 22px; \}/)
-    expect(css).toMatch(/\.fw-tf-reader \.fw-tf-pills \.nds-fchip \{ min-height: 44px; border-radius: 22px; \}/)
-    expect(css).toMatch(/\.fw-tf-tick-t b \{ font-weight: var\(--nds-font-weight-bold\); \}/)
-    expect(css).toMatch(/\.fw-tf-kv\.nds-kv \{ grid-template-columns: repeat\(auto-fit, minmax\(170px, 1fr\)\);/)
-    expect(css).toMatch(/@container pt \(max-width: 653px\) \{\s*\.fw-tf-kv\.nds-kv \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
+    expect(css).toMatch(/\.fw-tpface-reader \.fw-tpface-pills \.nds-fchip \{ height: 30px; padding: 0 13px;/)
+    expect(css).toMatch(/\.fw-tpface-win \.fw-tpface-pills \.nds-fchip \{ height: 34px; padding: 0 13px; border-radius: 17px;/)
+    expect(css).toMatch(/\.fw-tpface-win \.fw-tpface-pills \.nds-fchip \{ height: 44px; border-radius: 22px; \}/)
+    expect(css).toMatch(/\.fw-tpface-reader \.fw-tpface-pills \.nds-fchip \{ min-height: 44px; border-radius: 22px; \}/)
+    expect(css).toMatch(/\.fw-tpface-tick-t b \{ font-weight: var\(--nds-font-weight-bold\); \}/)
+    expect(css).toMatch(/\.fw-tpface-kv\.nds-kv \{ grid-template-columns: repeat\(auto-fit, minmax\(170px, 1fr\)\);/)
+    expect(css).toMatch(/@container pt \(max-width: 653px\) \{\s*\.fw-tpface-kv\.nds-kv \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 })
@@ -499,7 +499,7 @@ describe('owr-s4-14c — the parts as the design draws them (look round 2)', () 
   it('TP-4: the customer\'s steps are the departments\' toned flags with an arrow between, never grey pills', () => {
     const customer = tabScreen.cases.find((item) => item.id === 'customer')!.model as typeof factory
     const steps = part(render(tabScreen as DesignScreen<unknown>, customer, 'en'), 7)
-    expect(steps).toContain('class="fw-tf-steps"')
+    expect(steps).toContain('class="fw-tpface-steps"')
     expect(steps).toContain('class="fw-dept-flag fw-dept-tone-cyan"')
     expect(steps).toContain('lucide-arrow-right')
     expect(steps).not.toContain('nds-tag')
@@ -539,14 +539,14 @@ describe('owr-s4-14c — the parts as the design draws them (look round 2)', () 
   it('TP-16 phone: a table row = its head line, then two fields a line with the label before the value; a long text the whole line; the flag hugs its word; doors 40 px', () => {
     const css = readFileSync(join(SRC, 'techpack-face.css'), 'utf8')
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'))
-    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));')
-    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone td:first-child { grid-column: 1 / -1; }')
-    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone td:has(> .fw-tf-w) { display: block; grid-column: 1 / -1; order: 2; }')
-    expect(phone).toContain('.fw-tf .nds-summary-table.stack-phone td:has(> .fw-dept-flag)::before { display: none; }')
-    expect(phone).toContain('.fw-tf .fw-tf-c3 .nds-summary-table.stack-phone tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }')
-    expect(css).toContain('.fw-tf .fw-pt-head-r .nds-btn, .fw-tf .fw-tf-miss .nds-btn { min-height: 40px; }')
+    expect(phone).toContain('.fw-tpface .nds-summary-table.stack-phone tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));')
+    expect(phone).toContain('.fw-tpface .nds-summary-table.stack-phone td:first-child { grid-column: 1 / -1; }')
+    expect(phone).toContain('.fw-tpface .nds-summary-table.stack-phone td:has(> .fw-tpface-w) { display: block; grid-column: 1 / -1; order: 2; }')
+    expect(phone).toContain('.fw-tpface .nds-summary-table.stack-phone td:has(> .fw-dept-flag)::before { display: none; }')
+    expect(phone).toContain('.fw-tpface .fw-tpface-c3 .nds-summary-table.stack-phone tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }')
+    expect(css).toContain('.fw-tpface .fw-pt-head-r .nds-btn, .fw-tpface .fw-tpface-miss .nds-btn { min-height: 40px; }')
     // the long texts carry the mark (What is done there, Who brings it, Colour reference, How to measure, Where, What it needs)
-    expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8').match(/className="fw-tf-w"/g)?.length).toBe(6)
+    expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8').match(/className="fw-tpface-w"/g)?.length).toBe(6)
   })
 })
 

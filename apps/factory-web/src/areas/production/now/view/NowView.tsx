@@ -10,6 +10,7 @@ import { NOW_FILTERS, type NowFilter } from '@nexus/factory-domain/production/no
 import { departmentIconOf } from '../../../../lib/department/icons'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../lib/empty/EmptyStart'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ProductionTabs } from '../../_shared/view/ProductionTabs'
 import { PageBand } from '../../baskets/parts/PageBand'
@@ -37,6 +38,8 @@ export interface HoldDraft {
 
 export interface NowModel {
   readonly prefix: string
+  /** The orders, for who may read them: a page without work leads there. */
+  readonly ordersHref?: string | null
   readonly now: Now | null
   readonly departments: Departments
   /** The words key of a failed read. */
@@ -220,7 +223,7 @@ function List({ model, now, say, actions }: { readonly model: NowModel; readonly
         </Select>
       </div>
       {now.more ? <Banner tone="warning" title={t('read.more')} /> : null}
-      {now.rows.length === 0 ? <EmptyState title={t('empty.title')} description={t('empty.body')} /> : null}
+      {now.rows.length === 0 ? <EmptyStart title={t('empty.title')} line={t('empty.body')} press={model.ordersHref ? { words: t('empty.orders'), href: model.ordersHref } : null} /> : null}
       {now.rows.length > 0 && model.rows.length === 0 ? (
         <EmptyState
           title={t('empty.filtered')}

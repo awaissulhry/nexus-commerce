@@ -14,8 +14,9 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
-import { APPROVAL_TONE, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
+import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
+import { useReadFirst } from '../read-first'
 import '../approvals.css'
 
 export type { ApprovalsViewModel, ApprovalsActions } from '../model'
@@ -254,7 +255,9 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
   const quote: QuoteDetail | null = loaded?.status === 'ready' ? loaded.value : null
   const held = row ? heldKey(row, model.busy) : 'held.busy'
   const state = row ? recheck(row, quote) : 'unknown'
-  const changedHeld = state === 'changed' ? 'held.changed' : null
+  // No answer to a quote that nobody has read: not while it is read, not when it could not be, not the moment it comes into the window.
+  const { waits, counts } = useReadFirst(state === 'unknown' ? null : openId)
+  const changedHeld = state === 'changed' ? 'held.changed' : waits ? 'held.reading' : null
   const approveHeld = held ?? changedHeld
   const approve = () => {
     if (approveHeld) return
@@ -271,6 +274,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
       const target = event.target as HTMLElement | null
       if (event.metaKey || event.ctrlKey || event.altKey || model.rejecting) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"]') || target.isContentEditable)) return
+      if ((event.key === 'a' || event.key === 'r') && !counts(event)) return event.preventDefault()
       if (event.key === 'a') {
         event.preventDefault()
         approve()
@@ -287,6 +291,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
   const reasonHeld = reason.trim().length < 3 ? t('held.reason') : reason.trim().length > 500 ? t('held.long') : model.busy ? t('held.busy') : null
   const brokenRules = quote?.approval.rules.filter((rule) => rule.broken) ?? []
   const lowLines = quote?.lines.filter((line) => line.belowFloor) ?? []
+  const zero = quote ? linesWithoutPrice(quote) : []
 
   return (
     <>
@@ -329,6 +334,12 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
             <Banner tone="info" title={t('review.asked', { who: row.askedBy ? (row.askedBy.you ? t('you') : (row.askedBy.name ?? t('colleague'))) : '—', at: formatDateTime(row.askedAt, { locale }) })}>
               {row.requestNote ? `“${row.requestNote}”` : t('review.noNote')}
             </Banner>
+            {/* A line that nobody priced: said here as in the window on the quote, so nobody gives a yes to a price of 0 without knowing it. */}
+            {zero.length > 0 && (
+              <Banner tone="warning" title={sales('dialog.zero.title', { count: zero.length, lines: zero.join(', ') })}>
+                {sales('dialog.zero.approve')}
+              </Banner>
+            )}
             {row.held && row.held !== 'NOT_WAITING' && <Banner tone="warning" title={t(`held.${row.held}`)} />}
             {row.status !== 'PENDING' && (
               <Banner tone={row.status === 'APPROVED' ? 'success' : 'neutral'} title={t('review.decided', { status: sales(`approvalStatus.${row.status}`), who: row.decidedBy ? (row.decidedBy.you ? t('you') : (row.decidedBy.name ?? t('colleague'))) : '—', at: row.decidedAt ? formatDateTime(row.decidedAt, { locale }) : '—' })}>

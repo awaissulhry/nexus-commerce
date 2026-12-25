@@ -343,6 +343,9 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       // Any list that was in force, here another customer's: the lists say what is sold, also on a day between two lists and when it is archived.
       await set(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind) VALUES ($1, $2, 'F16-THEIRS', 'Made-up list of the other customer', 'CUSTOMER')`, [listId, T])
       await set(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision, status, "validFrom") VALUES ($1, $2, $3, 1, 'ACTIVE', '2020-01-01')`, [versionId, T, listId])
+      expect(await jacket(), 'a list whose only price was taken back again says nothing of what is sold').toBe(true)
+      expect(await offerOf(P1)).toBe('OWN')
+      await set(`INSERT INTO "PriceListEntry" (id, "tenantId", "versionId", "styleId", "unitPrice") VALUES ($1, $2, $3, $4, 100)`, [newId(), T, versionId, brands.styleId])
       expect(await jacket()).toBe(false)
       expect(await offerOf(P1), 'the office reads: nothing is offered to them, now that another customer has a list').toBe('NOTHING')
       // Made ready for a later day: until that day nothing is closed.
@@ -354,6 +357,7 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       await set(`UPDATE "PriceList" SET status = 'ARCHIVED' WHERE id = $1`, [listId])
       expect(await jacket()).toBe(false)
     } finally {
+      await set('DELETE FROM "PriceListEntry" WHERE "versionId" = $1', [versionId])
       await set('DELETE FROM "PriceListVersion" WHERE id = $1', [versionId])
       await set('DELETE FROM "PriceList" WHERE id = $1', [listId])
       await set('UPDATE "AgreedPrice" SET "styleId" = $2 WHERE id = ANY($1::uuid[])', [agreed, S.jkt01])

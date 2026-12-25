@@ -7,6 +7,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../record-panels/store'
 import { demandSchema, QUALITY_STATUSES } from '../../../_shared/stock/api'
+import type { Which } from '../../stock-now/now/which'
 
 /**
  * The warehouse's every-day calls (B-W2a-64 over the merged API of B-W2a-11 reservations and write-offs, B-W2a-26 quality
@@ -126,7 +127,7 @@ export const openWorkOrders = (api: ApiClient, query: { siteId: string | null; q
 
 // ---- write-offs (modules/inventory/ledger write-off.ts) --------------------------------------------------------------------
 
-export type WriteOffLine = { hideId: string } | { itemId: string; itemColourId?: string | null; lotId?: string | null; fromLocationId: string; quantity: string }
+export type WriteOffLine = { hideId: string } | { itemId: string; itemColourId?: string | null; lotId?: string | null; fromLocationId: string; quantity: string; which?: readonly Which[] }
 export interface WriteOffInput {
   siteId: string
   reasonCode: string

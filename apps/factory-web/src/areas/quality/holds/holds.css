@@ -7,6 +7,7 @@
 .fw-hd-clip {
   display: block;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -142,11 +143,7 @@
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-hd-print-button) > .fw-office-subheader,
   .fw-hd-print-button {
     display: none !important;
   }

@@ -58,6 +58,7 @@ function testModeOf(role: Parameters<typeof rolePermissions>[0], on: { carrier: 
       bannerHidden: on.bannerHidden ?? false,
     },
     rights: testModeRights(permissionCheck(rolePermissions(role))),
+    mailIsReal: true,
   })
   return banner ? [banner] : []
 }

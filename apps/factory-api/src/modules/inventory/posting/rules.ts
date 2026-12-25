@@ -1,7 +1,7 @@
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { INVENTORY_RULES_MANAGE } from '@nexus/factory-domain/inventory/posting/permissions'
 import { adjustmentLimitLoosened, backDatingLoosened, BACK_DATING_LIMITS, looseningReasonProblem, postingWindow, rulesInForce, type RulesInForce, type SettingsRow } from '@nexus/factory-domain/inventory/posting/rules'
@@ -13,6 +13,7 @@ import { mayWrite } from '../../product/materials/store'
 import { seesCost } from '../ledger/access'
 import type { RulesView } from './contract'
 import { inForceOf, rowsOf, type Db, type Rows } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The warehouse rules' cards of B-W2b-314 (SCM-196, SCM-281; design warehouse.settings ws-posting, ws-adjust; the low-stock
@@ -76,7 +77,7 @@ async function viewOf(db: Db, context: OfficeContext, companyId: string | null, 
   const rows = await rowsOf(db, context.tenantId, companyId)
   const own = companyId === null ? rows.tenant : rows.company
   const inForce = inForceOf(companyId, rows)
-  const today = businessDate(now)
+  const today = await companyDay(db, companyId, now)
   const window = postingWindow(today, inForce.backDatingDays.value)
   const withCost = seesCost(context)
   const currency = companyId === null ? null : ((await db.company.findUnique({ where: { id: companyId }, select: { currency: true } }))?.currency ?? null)

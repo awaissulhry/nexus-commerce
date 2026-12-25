@@ -96,6 +96,14 @@ interface WizardParts {
 }
 
 /** The wizard in a centred dialog (full sheet on a phone); the cancel confirm in its own small one. */
+/** What an import settles by itself, in our words (ShapedSheet `notes`). */
+const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE', 'SIZE_LISTS', 'REFUSED', 'PARTLY']
+
+const namesOf = (note: { readonly count: number; readonly names?: readonly string[] | undefined }): string => `${(note.names ?? []).join(' · ')}${note.count > (note.names ?? []).length ? ' …' : ''}`
+
+/** The file is another program's: nothing is asked about it, and a ZIP of it is read too. */
+const asItComes = (importers: readonly Importer[], key: string): boolean => importers.find((importer) => importer.key === key)?.zip === true
+
 export function ImportWizard(props: WizardProps) {
   const parts = useWizardParts(props)
   if (!parts || !props.model) return null
@@ -156,7 +164,7 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
       event.preventDefault()
       if (!job) {
         setTried(true)
-        if (Object.keys(uploadProblems(model.draft)).length === 0 && !model.busy) actions?.onStart?.()
+        if (Object.keys(uploadProblems(model.draft, asItComes(importers, model.draft.importerKey))).length === 0 && !model.busy) actions?.onStart?.()
       } else if ((phase === 'planned' || phase === 'applyFailed') && !held) actions?.onApply?.()
     }
     window.addEventListener('keydown', onKey)
@@ -169,7 +177,7 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
   const importer = importers.find((item) => item.key === importerKey)
   const title = importerKey ? t('imp.wizard.titleOf', { name: words.name(importerKey, importer?.label ?? job?.importerLabel) }) : t('imp.wizard.title')
   const step = stepOf(job)
-  const problems = uploadProblems(draft)
+  const problems = uploadProblems(draft, asItComes(importers, draft.importerKey))
   const ready = Object.keys(problems).length === 0
   const start = () => {
     setTried(true)
@@ -327,6 +335,9 @@ function UploadStep({
   const words = useImporterWords()
   const template = draft.importerKey ? templateHref(draft.importerKey, 'xlsx', draft.numberFormat) : null
   const templateCsv = draft.importerKey ? templateHref(draft.importerKey, 'csv', draft.numberFormat) : null
+  const foreign = asItComes(importers, draft.importerKey)
+  // Opened from the page of its records: what the file holds is no question.
+  const alone = importers.length === 1 && draft.importerKey === importers[0]!.key
   const show = (field: keyof typeof problems) => (tried && problems[field] ? t(problems[field]!) : undefined)
   return (
     <form
@@ -337,31 +348,35 @@ function UploadStep({
       }}
     >
       {!can.run && <Banner tone="info" title={t('imp.held.noRunRight')} />}
-      <p className="fw-adm-intro">{t('imp.upload.intro')}</p>
+      {foreign ? null : <p className="fw-adm-intro">{t('imp.upload.intro')}</p>}
       <div className="fw-adm-form">
-        <Field label={t('imp.field.importer')} required error={show('importerKey')}>
-          <Select value={draft.importerKey} onChange={(event) => actions?.onDraft?.({ importerKey: event.target.value })}>
-            <option value="">{t('imp.field.importerPick')}</option>
-            {importers.map((importer) => (
-              <option key={importer.key} value={importer.key}>
-                {words.name(importer.key, importer.label)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t('imp.field.company')} required hint={t('imp.field.companyHint')} error={show('companyId')}>
-          <Select value={draft.companyId} onChange={(event) => actions?.onDraft?.({ companyId: event.target.value })}>
-            <option value="">{t('imp.field.companyPick')}</option>
-            {companies.map((company) => (
-              <option key={company.id} value={company.id}>
-                {company.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {alone ? null : (
+          <Field label={t('imp.field.importer')} required error={show('importerKey')}>
+            <Select value={draft.importerKey} onChange={(event) => actions?.onDraft?.({ importerKey: event.target.value })}>
+              <option value="">{t('imp.field.importerPick')}</option>
+              {importers.map((importer) => (
+                <option key={importer.key} value={importer.key}>
+                  {words.name(importer.key, importer.label)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {foreign && companies.length === 1 ? null : (
+          <Field label={t('imp.field.company')} required hint={t('imp.field.companyHint')} error={show('companyId')}>
+            <Select value={draft.companyId} onChange={(event) => actions?.onDraft?.({ companyId: event.target.value })}>
+              <option value="">{t('imp.field.companyPick')}</option>
+              {companies.map((company) => (
+                <option key={company.id} value={company.id}>
+                  {company.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
       </div>
       {draft.importerKey && <p className="fw-adm-hint">{words.fills(draft.importerKey, importers.find((item) => item.key === draft.importerKey)?.description)}</p>}
-      {template && templateCsv && (
+      {!foreign && template && templateCsv && (
         <p className="fw-adm-hint fw-adm-imp-links">
           <span>{t('imp.upload.template')}</span>
           <a className="fw-adm-link" href={template} download>
@@ -373,27 +388,29 @@ function UploadStep({
         </p>
       )}
       {draft.importerKey === 'inventory.opening' && <p className="fw-adm-hint">{t('imp.upload.openingReports')}</p>}
-      <fieldset className="fw-adm-imp-formats">
-        <legend className="fw-adm-imp-legend">{t('imp.field.numbers')}</legend>
-        {NUMBER_FORMATS.map((format) => (
-          <RadioCard
-            key={format}
-            name="imp-number-format"
-            value={format}
-            checked={draft.numberFormat === format}
-            selected={draft.numberFormat === format}
-            onChange={() => actions?.onDraft?.({ numberFormat: format })}
-            title={t(`imp.numbers.${format}`)}
-            description={t('imp.numbers.sample', { sample: NUMBER_SAMPLES[format] })}
-          />
-        ))}
-      </fieldset>
-      <Field label={t('imp.field.file')} required hint={t('imp.field.fileHint')} error={show('file')}>
-        <FileDropzone accept=".csv,.xlsx" maxBytes={IMPORT_MAX_BYTES} onFiles={(files) => actions?.onFile?.(files[0] ?? null)} disabled={!can.run} hint={t('imp.field.dropHint')} />
+      {foreign ? null : (
+        <fieldset className="fw-adm-imp-formats">
+          <legend className="fw-adm-imp-legend">{t('imp.field.numbers')}</legend>
+          {NUMBER_FORMATS.map((format) => (
+            <RadioCard
+              key={format}
+              name="imp-number-format"
+              value={format}
+              checked={draft.numberFormat === format}
+              selected={draft.numberFormat === format}
+              onChange={() => actions?.onDraft?.({ numberFormat: format })}
+              title={t(`imp.numbers.${format}`)}
+              description={t('imp.numbers.sample', { sample: NUMBER_SAMPLES[format] })}
+            />
+          ))}
+        </fieldset>
+      )}
+      <Field label={t('imp.field.file')} required hint={t(foreign ? 'imp.field.fileHintZip' : 'imp.field.fileHint')} error={show('file')}>
+        <FileDropzone accept={foreign ? '.xlsx,.zip,.csv' : '.csv,.xlsx'} maxBytes={IMPORT_MAX_BYTES} onFiles={(files) => actions?.onFile?.(files[0] ?? null)} disabled={!can.run} hint={t(foreign ? 'imp.field.dropHintZip' : 'imp.field.dropHint')} />
       </Field>
       {draft.file && (
         <p className="fw-adm-imp-file" role="status">
-          <Tag tone="info">{draft.file.name.toLowerCase().endsWith('.xlsx') ? 'XLSX' : 'CSV'}</Tag>
+          <Tag tone="info">{draft.file.name.split('.').pop()!.toUpperCase()}</Tag>
           <span className="fw-adm-code">{draft.file.name}</span>
           <span className="fw-adm-hint">{sizeText(draft.file.size, locale)}</span>
           <Button size="xs" variant="quiet" onClick={() => actions?.onFile?.(null)}>
@@ -401,7 +418,7 @@ function UploadStep({
           </Button>
         </p>
       )}
-      {draft.file?.name.toLowerCase().endsWith('.xlsx') && (
+      {!foreign && draft.file?.name.toLowerCase().endsWith('.xlsx') && (
         <Field label={t('imp.field.sheet')} hint={t('imp.field.sheetHint')}>
           <Input value={draft.sheetName} onChange={(event) => actions?.onDraft?.({ sheetName: event.target.value })} />
         </Field>
@@ -466,7 +483,18 @@ function Checked({
       <Counts job={job} />
       <p className="fw-adm-intro">{phaseOf(job) === 'planned' ? t('imp.checked.nothingYet') : t('imp.checked.again')}</p>
       {memory /* B-TH-293 */}
-      {layout && (
+      {layout?.notes && layout.notes.length > 0 && (
+        <Banner tone="info" title={t('imp.notes.title')}>
+          <ul className="fw-adm-list">
+            {layout.notes.filter((note) => NOTES.includes(note.code)).map((note) => (
+              <li key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: namesOf(note) })}</li>
+            ))}
+          </ul>
+          {phaseOf(job) === 'planned' && layout.notes.some((note) => note.code === 'SIZE_LISTS') && <p>{t('imp.notes.stay')}</p>}
+        </Banner>
+      )}
+      {/* Another program's file: which column is which was no question, and is none now. */}
+      {layout && !layout.notes?.some((note) => note.code === 'PRODUCTS') && (
         <section className="fw-adm-imp-section" aria-label={t('imp.checked.columns')}>
           <h3 className="fw-adm-imp-h3">{t('imp.checked.columns')}</h3>
           <p className="fw-adm-hint">{t('imp.checked.columnsRead', { count: layout.columns.length, sheet: layout.sheet ?? layout.format.toUpperCase() })}</p>
@@ -645,9 +673,14 @@ function PlanFailed({ job }: { job: ImportJob }) {
 function Result({ job, model, duplicates }: { job: ImportJob; model: WizardModel; duplicates?: ReactNode }) {
   const t = useT('admin-import')
   const skipped = model.skipped.items ?? []
+  // The shop's file counts products: rows say nothing to who brought them.
+  const noted = (code: string) => layoutOf(job)?.notes?.find((note) => note.code === code)
+  const [all, out, partly] = [noted('PRODUCTS'), noted('REFUSED'), noted('PARTLY')]
   return (
     <div className="fw-adm-modal-body">
-      <Banner tone={job.skippedCount > 0 ? 'warning' : 'success'} title={t('imp.result.title', { count: job.appliedCount })} />
+      <Banner tone={job.skippedCount > 0 || job.errorCount > 0 ? 'warning' : 'success'} title={all && job.skippedCount === 0 ? t('imp.result.products', { count: all.count - (out?.count ?? 0) }) : t('imp.result.title', { count: job.appliedCount })}>
+        {[out, partly].map((note) => note && <p key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: namesOf(note) })}</p>)}
+      </Banner>
       <KeyValue
         columns={3}
         phoneColumns={2}

@@ -3,7 +3,6 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
 import { differenceOf, planLine, type LineItem } from '@nexus/factory-domain/payments/matching/accept'
@@ -30,6 +29,7 @@ import { toleranceOf } from '../write-offs/sums'
 import { reverseWriteOffInCommand, writeOffInCommand } from '../write-offs/write-offs'
 import { openItemsOf, partiesOf } from './facts'
 import { linesNaming, lockMatching, refreshSuggestions } from './suggest'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Accepting what a bank line is (B-W2b-393; FIN-132, FIN-119; design finance.bank sec:match "Accept · choose another ·
@@ -113,7 +113,7 @@ async function freeReferenceOf(tools: CommandTools, line: Pick<LineRow, 'id' | '
   const again = found.filter((row) => row.externalRef !== own && /^\/\d+$/.test(row.externalRef.slice(own.length)))
   const ours = again.length === 0 ? [] : await tools.tx.bankMatch.findMany({ where: { paymentId: { in: again.map((row) => row.id) }, OR: [{ bankLineId: line.id }, ...(line.bankReference ? [{ bankLine: { companyId: line.companyId, bankReference: line.bankReference } }] : [])] }, select: { paymentId: true } })
   const counted = found.find((row) => row.status !== 'VOIDED' && (row.externalRef === own || ours.some((match) => match.paymentId === row.id)))
-  if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${businessDate(counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', message: 'Recorded already.' }])
+  if (counted) throw new DomainError('conflict', `This bank reference was recorded on ${await companyDay(tools.tx, line.companyId, counted.createdAt)} as payment ${counted.id}: choose that payment for the line instead of recording it again.`, [{ path: 'line/RECORDED_ALREADY', message: 'Recorded already.' }])
   const taken = new Set(found.map((row) => row.externalRef))
   let next = own
   for (let turn = 2; taken.has(next); turn++) next = `${own}/${turn}`
@@ -162,7 +162,7 @@ async function recordForLine(tools: CommandTools, line: LineRow, partyId: string
     if (writeOff.reason === 'OTHER' && noteOf(writeOff.note) === null) throw writeOffRefused('NOTE_NEEDED')
   }
   const externalRef = await freeReferenceOf(tools, line)
-  const receivedOn = receivedDay(line, tools.now)
+  const receivedOn = receivedDay(line, await companyDay(tools.tx, line.companyId, tools.now))
   const payment = await insertPayment(tools, { companyId: line.companyId, partyId, amount: line.amount, currency: line.currency, receivedOn, externalRef, method: 'BANK_TRANSFER', internalNote: null }, override)
   const written: Allocated[] = await allocateInCommand(tools, payment, plan.allocations.map((allocation) => (allocation.kind === 'INVOICE' ? { invoiceId: allocation.id, amount: allocation.amount } : { depositRequestId: allocation.id, amount: allocation.amount })), 'items')
   if (writeOff && difference.kind !== null) {
@@ -373,15 +373,15 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
 }
 
 /** The day a line's money is booked as received: the bank's value day, else (or while it lies ahead) the day it was booked. */
-const receivedDay = (line: Pick<LineRow, 'valueOn' | 'bookedOn'>, now: Date): string => {
+const receivedDay = (line: Pick<LineRow, 'valueOn' | 'bookedOn'>, today: string): string => {
   const value = line.valueOn ? day(line.valueOn) : null
-  return value !== null && value <= businessDate(now) ? value : day(line.bookedOn)
+  return value !== null && value <= today ? value : day(line.bookedOn)
 }
 
 /** A customer's payment that would go into a closed month: left out of a press of many, by the number it pays, and accepted alone with the reason. */
 async function customerLeftOut(tools: CommandTools, match: MatchRow, line: LineRow): Promise<{ readonly number: string; readonly why: LineLeft } | null> {
   if (line.amount <= 0 || match.invoiceIds.length + match.depositRequestIds.length === 0) return null
-  if (!(await periodLockPreview(tools.tx, { companyId: line.companyId, day: receivedDay(line, tools.now), refused: '' }))) return null
+  if (!(await periodLockPreview(tools.tx, { companyId: line.companyId, day: receivedDay(line, await companyDay(tools.tx, line.companyId, tools.now)), refused: '' }))) return null
   const invoices = await tools.tx.invoice.findMany({ where: { id: { in: match.invoiceIds } }, select: { number: true }, orderBy: { number: 'asc' } })
   return { number: invoices.map((invoice) => invoice.number).join(', ') || (line.bankReference ?? '—'), why: 'CLOSED_MONTH' }
 }

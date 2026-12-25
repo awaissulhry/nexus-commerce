@@ -296,13 +296,13 @@ export interface RequestTiles {
   readonly convertedToday: number
 }
 
-export function requestTiles(rows: readonly TileRow[], today: BusinessDate): RequestTiles {
-  const soon = addDays(today, DUE_SOON_DAYS)
+/** `today` says the day of a row: its company's. */
+export function requestTiles<Row extends TileRow>(rows: readonly Row[], today: (row: Row) => BusinessDate): RequestTiles {
   return {
     open: rows.filter((row) => row.status === 'OPEN').length,
-    needWithin14Days: rows.filter((row) => row.status === 'OPEN' && row.needDate <= soon).length,
+    needWithin14Days: rows.filter((row) => row.status === 'OPEN' && row.needDate <= addDays(today(row), DUE_SOON_DAYS)).length,
     waitingApproval: rows.filter((row) => row.status === 'WAITING_APPROVAL').length,
-    convertedToday: rows.filter((row) => row.status === 'CONVERTED' && row.convertedOn === today).length,
+    convertedToday: rows.filter((row) => row.status === 'CONVERTED' && row.convertedOn === today(row)).length,
   }
 }
 

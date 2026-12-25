@@ -35,10 +35,10 @@ const ANSWER: PrintSheetAnswer = {
     dueDate: '2026-12-15',
     printNo: 1,
     steps: [
-      { departmentNumber: 1, shortName: 'Pattern', name: 'Pattern making', nameUr: 'پیٹرن', tone: 'purple', icon: 'ruler' },
-      { departmentNumber: 2, shortName: 'Cutting', name: 'Cutting', nameUr: 'کٹنگ', tone: 'emerald', icon: 'scissors' },
-      { departmentNumber: 4, shortName: 'Stitching', name: 'Stitching', nameUr: 'سلائی', tone: 'orange', icon: 'shirt' },
-      { departmentNumber: 6, shortName: 'Packing', name: 'Packing', nameUr: 'پیکنگ', tone: 'cyan', icon: 'package' },
+      { departmentNumber: 1, shortName: 'Pattern', name: 'Pattern making', nameUr: 'پیٹرن', nameIt: null, tone: 'purple', icon: 'ruler' },
+      { departmentNumber: 2, shortName: 'Cutting', name: 'Cutting', nameUr: 'کٹنگ', nameIt: null, tone: 'emerald', icon: 'scissors' },
+      { departmentNumber: 4, shortName: 'Stitching', name: 'Stitching', nameUr: 'سلائی', nameIt: null, tone: 'orange', icon: 'shirt' },
+      { departmentNumber: 6, shortName: 'Packing', name: 'Packing', nameUr: 'پیکنگ', nameIt: null, tone: 'cyan', icon: 'package' },
     ],
   })),
 }
@@ -52,6 +52,23 @@ const viewOf = (answer: PrintSheetAnswer): PrintSheetViewModel => ({
   drawing: false,
 })
 const AGAIN: PrintSheetAnswer = { ...ANSWER, kind: 'AGAIN', printId: 'print-2', pages: ANSWER.pages.filter((page) => page.kind === 'DESIGN').map((page) => ({ ...page, printNo: 2 })), cards: ANSWER.cards.slice(0, 1).map((card) => ({ ...card, printNo: 2 })) }
+const STEP = (departmentNumber: number, shortName: string, name: string, nameIt: string, tone: string, icon: string) => ({ departmentNumber, shortName, name, nameUr: null, nameIt, tone, icon })
+const ITALIAN: PrintSheetAnswer = {
+  ...ANSWER,
+  pages: [],
+  cards: ANSWER.cards.slice(0, 2).map((card) => ({
+    ...card,
+    steps: [
+      STEP(1, 'Pattern', 'Pattern', 'Cartamodello', 'blue', 'ruler'),
+      STEP(2, 'Cutting', 'Cutting', 'Taglio', 'orange', 'scissors'),
+      STEP(8, 'Molding', 'Injection molding', 'Stampaggio a iniezione', 'brown', 'droplet'),
+      STEP(3, 'Patch & print', 'Patchwork & printing', 'Patchwork e stampa', 'pink', 'layers'),
+      STEP(4, 'Stitching', 'Stitching', 'Cucitura', 'cyan', 'shirt'),
+      STEP(5, 'Quality', 'Quality check', 'Controllo qualità', 'purple', 'shield-check'),
+      STEP(6, 'Packing', 'Packing', 'Imballaggio', 'yellow', 'package'),
+    ],
+  })),
+}
 
 export const designScreen = defineDesignScreen<PrintSheetViewModel>({
   screen: 'SCR-owb-print-sheet',
@@ -60,6 +77,7 @@ export const designScreen = defineDesignScreen<PrintSheetViewModel>({
   cases: [
     { id: 'first', label: 'The first print: the design page, its measurement page, 10 cards', model: viewOf(ANSWER), note: 'Cards 2 × 4 per A4; no customer name, no price.' },
     { id: 'again', label: 'Print again: "Print 2 · date"', model: viewOf(AGAIN) },
+    { id: 'italian', label: 'A floor that reads Italian and no Urdu, seven steps', model: viewOf(ITALIAN) },
     { id: 'reading', label: 'Reading', model: { ...viewOf(ANSWER), state: 'reading', title: null, pages: [], cardSheets: [] } },
   ],
 })

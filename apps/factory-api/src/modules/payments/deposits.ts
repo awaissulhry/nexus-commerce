@@ -1,7 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { depositInvoiceDecision, depositRuleNow, type DepositInvoiceDecision } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import type { PaymentMethod } from '@nexus/factory-domain/payments/payments'
@@ -21,6 +20,7 @@ import { assertMay, mayOn, officeContextOf, paymentDetail, readPayment, type Pay
 import { orderVatOf, type OrderVat } from '../invoicing/order-vat/facts'
 import { goodsInvoicedOf, goodsLeftAt } from './deposit-waiting'
 import { paidOnDeposit } from './paid-on-deposit'
+import { companyDay } from '../../core/zones'
 
 /**
  * "Deposit received" (B-W1-28; FIN-066, FIN-121; Q12: an acconto paid by bank transfer; A2 SCR-082 "Record a payment"
@@ -91,7 +91,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
     const allocated = await paidOnDeposit(client, current.id)
     const paidAmount = Math.min(checked.amount, Math.max(0, current.amount - allocated))
     const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId), goods: await goodsInvoicedOf(client, current) })
-    const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now(), current.companyId)
+    const facts = await partyFacts(client, current.partyId, await companyDay(client, current.companyId, serverClock.now()), serverClock.now(), current.companyId)
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
     const vat = current.orderId ? await orderVatOf(client, current.orderId, serverClock.now(), facts) : null
     return { paidAmount, decision: vatDecision(decision, vat), ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }

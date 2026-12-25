@@ -36,7 +36,7 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
   if (!model.can.view)
     return (
       <Card header={header}>
-        <p className="fw-src-hint">{t('prices.noAccess')}</p>
+        <p className="fw-sources-hint">{t('prices.noAccess')}</p>
       </Card>
     )
   if (model.read.status === 'error')
@@ -58,7 +58,7 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
   if (model.read.status === 'loading')
     return (
       <Card header={header}>
-        <div className="fw-src" role="status" aria-label={t('common.loading')}>
+        <div className="fw-sources" role="status" aria-label={t('common.loading')}>
           <Skeleton height={18} />
           <Skeleton height={18} />
           <Skeleton height={18} />
@@ -70,11 +70,11 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
   if (rows.length === 0)
     return (
       <Card header={header} description={t('prices.intro')}>
-        <p className="fw-src-hint">
+        <p className="fw-sources-hint">
           {model.defaultSupplier ? (
             <>
               {t('prices.onlyDefault', { supplier: model.defaultSupplier.name })}{' '}
-              <Link className="fw-src-link" href={supplierHref(model.defaultSupplier.id)}>
+              <Link className="fw-sources-link" href={supplierHref(model.defaultSupplier.id)}>
                 {t('prices.openSupplier')}
               </Link>
             </>
@@ -89,11 +89,11 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
       header: t('col.supplier'),
       align: 'left',
       cell: (row) => (
-        <span className="fw-src-cell">
-          <Link className="fw-src-link" href={supplierHref(row.partyId)}>
+        <span className="fw-sources-cell">
+          <Link className="fw-sources-link" href={supplierHref(row.partyId)}>
             {row.supplier.name}
           </Link>
-          <span className="fw-src-sub">{row.company ? row.company.code : t('everyCompany')}</span>
+          <span className="fw-sources-sub">{row.company ? row.company.code : t('everyCompany')}</span>
         </span>
       ),
     },
@@ -116,11 +116,11 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
       align: 'left',
       cell: (row) =>
         row.lastPurchase ? (
-          <span className="fw-src-cell">
-            <Link className="fw-src-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(row.lastPurchase.purchaseOrderId)}`}>
+          <span className="fw-sources-cell">
+            <Link className="fw-sources-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(row.lastPurchase.purchaseOrderId)}`}>
               {row.lastPurchase.number}
             </Link>
-            <span className="fw-src-sub">
+            <span className="fw-sources-sub">
               {formatDate(dayAt(row.lastPurchase.orderDate), { locale })}
               {model.can.cost && row.lastPurchase.unitPrice !== undefined ? ` · ${unitPrice(row.lastPurchase.unitPrice, row.lastPurchase.currency, locale)} / ${t(`uom.${row.lastPurchase.uom}`)}` : ''}
             </span>
@@ -134,7 +134,7 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
   return (
     <Card header={header} description={t('prices.intro')}>
       <SummaryTable label={header} columns={columns.map((column) => column.header)} align={columns.map((column) => column.align)} stackOnPhone rows={rows.map((row) => ({ id: row.id, cells: columns.map((column) => column.cell(row)) }))} />
-      {rows.some((row) => !row.unitUsable) && <p className="fw-src-hint">{t('unit.notUsableNote')}</p>}
+      {rows.some((row) => !row.unitUsable) && <p className="fw-sources-hint">{t('unit.notUsableNote')}</p>}
     </Card>
   )
 }

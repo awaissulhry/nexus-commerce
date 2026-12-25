@@ -47,7 +47,7 @@
       "CATEGORY_III": "Categoria III — rischi mortali o irreversibili"
     },
     "becomes": "Da allora ogni suo capo vale come protettivo, anche quelli già fatti. Servono il certificato, la dichiarazione e le istruzioni: quello che manca è in Conformità.",
-    "again": "Il “no” valeva per altri articoli. Per l’abbigliamento da moto si chiede di nuovo: rispondi qui sotto, oppure salva e lascia la domanda aperta.",
+    "again": "Il “no” valeva per altri articoli. Per quello che può proteggere chi guida si chiede di nuovo: rispondi qui sotto, oppure salva e lascia la domanda aperta.",
     "why": {
       "NOT_PPE": "Capo moda: nessun certificato, nessuna dichiarazione di conformità.",
       "CATEGORY_I": "Autocertificato; capi e guanti da moto non sono di categoria I.",
@@ -169,7 +169,7 @@
       "state": "Il suo stato non lo consente più: è stato riletto.",
       "blocked": "Il rilascio è stato rifiutato: il controllo qui sotto dice cosa sistemare.",
       "codeTaken": "Questo codice è già usato da un altro record: scegline un altro.",
-      "protection": "Abbigliamento da moto, e prodotti con capi già fatti, venduti o ordinati: solo chi tiene le dichiarazioni di conformità può togliere o abbassare la protezione.",
+      "protection": "Quello che può proteggere chi lo indossa, e i prodotti con capi fatti, venduti o ordinati: solo chi tiene le dichiarazioni di conformità può togliere o abbassare la protezione.",
       "invalid": "Il server ha rifiutato un valore: controlla i campi segnati.",
       "stepUp": "Conferma la tua identità (codice dell’app) e ripeti.",
       "signed_out": "La sessione è scaduta: accedi di nuovo. Nulla è stato salvato.",
@@ -657,7 +657,15 @@
     "fill": "Compilalo…",
     "fillAria": "Compila {name} da un prodotto simile",
     "noneOrders": "Nessun prodotto di un ordine aspetta.",
-    "noneOrdersLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato."
+    "noneOrdersLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato.",
+    "first": {
+      "title": "Ancora nessun prodotto",
+      "line": "Un prodotto è ciò che fai: le sue taglie, i suoi colori, il suo prezzo. A un ordine ne serve uno."
+    },
+    "shop": {
+      "press": "Porta qui i prodotti del tuo negozio…",
+      "more": "Altro"
+    }
   },
   "completeness": {
     "colourways": "Manca: varianti",
@@ -826,7 +834,8 @@
     "stops": {
       "title_one": "{count} cosa ferma ancora questo prodotto",
       "title_other": "{count} cose fermano ancora questo prodotto",
-      "addPaper": "Aggiungi il documento…"
+      "addPaper": "Aggiungi il documento…",
+      "addCertificate": "Aggiungi il certificato…"
     },
     "fibres": {
       "missing": "L’etichetta non dice le fibre di: {parts}. La legge le chiede per le parti tessili.",

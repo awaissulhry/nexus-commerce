@@ -24,7 +24,7 @@ export function CardStep({ card, methods, amount, held, actions }: { card: CardS
     scenario === 'succeed' ? (card.confirming ? t('card.scenario.confirm') : card.method === 'SEPA_DEBIT' ? t('card.scenario.sepaSucceed', { amount }) : t('card.scenario.succeed', { amount })) : t(`card.scenario.${scenario}`)
   const lead = card.confirming ? t('card.testConfirm') : sepaWaiting ? t('card.testProcessing') : t('card.testNote')
   return (
-    <div className="fw-lp-cardstep">
+    <div className="fw-lpay-cardstep">
       <PaymentPanel
         amount={amount}
         purpose={t('card.title')}
@@ -38,9 +38,9 @@ export function CardStep({ card, methods, amount, held, actions }: { card: CardS
         onStart={() => actions?.onStart?.()}
         fields={
           buttons.length > 0 ? (
-            <div className="fw-lp-fake">
-              <p className="fw-lp-hint">{lead}</p>
-              <div className="fw-lp-fake-buttons">
+            <div className="fw-lpay-fake">
+              <p className="fw-lpay-hint">{lead}</p>
+              <div className="fw-lpay-fake-buttons">
                 {buttons.map((scenario, index) => (
                   <Button key={scenario} variant={index === 0 ? 'primary' : 'secondary'} heldReason={card.sending ? ds.paymentPanel.busy : null} onClick={() => actions?.onScenario?.(scenario)}>
                     {scenarioWords(scenario)}
@@ -49,7 +49,7 @@ export function CardStep({ card, methods, amount, held, actions }: { card: CardS
               </div>
             </div>
           ) : state === 'waiting' && !card.fields ? (
-            <div className="fw-lp-fake">
+            <div className="fw-lpay-fake">
               <Button variant="quiet" size="sm" onClick={() => actions?.onResume?.()}>
                 {t('card.testAgain')}
               </Button>
@@ -61,7 +61,7 @@ export function CardStep({ card, methods, amount, held, actions }: { card: CardS
         succeeded={state === 'succeeded' ? { words: t('card.paid') } : null}
         labels={sepaWaiting ? { ...ds.paymentPanel, waiting: t('card.sepaWaiting') } : ds.paymentPanel}
       />
-      {card.resumed && state !== 'succeeded' && state !== 'failed' ? <p className="fw-lp-hint">{t('card.resumed')}</p> : null}
+      {card.resumed && state !== 'succeeded' && state !== 'failed' ? <p className="fw-lpay-hint">{t('card.resumed')}</p> : null}
       {card.problem ? <Banner tone="danger" title={t(card.problem)} /> : null}
     </div>
   )

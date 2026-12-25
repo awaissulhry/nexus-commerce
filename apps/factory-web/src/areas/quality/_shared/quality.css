@@ -378,13 +378,14 @@ ul.fw-q-chips {
 /* ---- the keys dialog ---- */
 .fw-q-keymap {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: var(--nds-space-8) var(--nds-space-16);
   margin: 0;
 }
 
 .fw-q-keymap dt {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-2);
 }
 
@@ -397,5 +398,73 @@ ul.fw-q-chips {
 @media print {
   .fw-q-noprint {
     display: none !important;
+  }
+}
+
+/*
+ * No word leaves its place: a mark, or a button in a table, that has no room for all its words says them on two lines, inside its own border; answers that do not fit
+ * in one row stand in two. (A long sentence on a window's button too: on a phone it is as wide as the window.)
+ */
+:is(.fw-q, .fw-qr, .fw-q-stack) .nds-summary-table .nds-btn:is(.sm, .xs) {
+  height: auto;
+  min-height: var(--nds-control-h-xs, 24px);
+  max-width: 100%;
+  padding-block: var(--nds-space-4);
+  white-space: normal;
+  text-align: start;
+}
+
+:is(.fw-q, .fw-qr, .fw-q-stack) :is(.nds-summary-table, .nds-kv, dl) :is(.nds-tag, .nds-pill):not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:is(.fw-q-stack, .fw-q-cell, .fw-q-cell-row, .fw-q-tags) > .nds-tag:not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* A list's row has one height: there a mark stays in one line. */
+.ag-cell :is(.fw-q-cell, .fw-q-cell-row, .fw-q-tags) > .nds-tag:not(.is-truncated) {
+  white-space: nowrap;
+}
+
+:is(.fw-qd-answer, .fw-ncr-form, .fw-q-stack, .fw-q-actions) .nds-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* In a list a line longer than its column ends in "…"; the list says it whole under the pointer and on focus. */
+.ag-cell .fw-q-cell {
+  max-width: 100%;
+}
+
+.ag-cell .fw-q-cell > :is(.fw-q-hint, .fw-q-name, .fw-q-num, span:not([class])):not(:has(button, input, select)) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nds-btn:has(> .fw-q-cell) {
+  height: auto;
+  padding-block: var(--nds-space-4);
+  text-align: start;
+}
+
+@media (max-width: 760px) {
+  .fw-q-actions .nds-seg-opt {
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .nds-modal-f > .fw-q-actions {
+    max-width: 100%;
+  }
+
+  .nds-modal-f > .fw-q-actions :is(.nds-btn, span:has(> .nds-btn)) {
+    height: auto;
+    max-width: 100%;
+    white-space: normal;
   }
 }

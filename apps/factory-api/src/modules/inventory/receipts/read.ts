@@ -48,6 +48,8 @@ import {
   type ReceiptRow,
   type Reader,
 } from './store'
+import { groupToday, type GroupToday } from '../../../core/today'
+import { serverClock } from '../../../core/time'
 
 /**
  * The goods receipts' reads (B-W1-32; A2 SCR-063 Receipts, SCR-061 Lots, SCR-062 Hides): the list, the record (its lines
@@ -365,11 +367,11 @@ export interface ListReceiptsQuery {
 const WAITING: Prisma.GoodsReceiptWhereInput = { status: 'POSTED', lines: { some: { lots: { some: { qualityStatus: 'QUARANTINE' } } } } }
 
 /** The list's walls and filters (the list and its counts read the same ones). */
-function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'limit' | 'cursor'>): Prisma.GoodsReceiptWhereInput[] {
+function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'limit' | 'cursor'>, today: GroupToday): Prisma.GoodsReceiptWhereInput[] {
   return [
     // owr-s5-gh-walls (S5-01, the brand wall): the supplier is the receipt's party (visibleReceipt reads the same).
     receiptsOf(actorOf(context)),
-    receiptBarWhere(actorOf(context), query.f), // N33
+    receiptBarWhere(actorOf(context), query.f, today), // N33
     query.siteId ? { siteId: query.siteId } : {},
     query.purchaseOrderId ? { purchaseOrderId: query.purchaseOrderId } : {},
     query.supplierId ? { supplierId: query.supplierId } : {},
@@ -389,7 +391,8 @@ function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'l
  */
 export async function countReceipts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly postedFrom?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
-  const walls = receiptsWhere(context, { siteId: query.siteId, q: query.q, f: query.f })
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
+  const walls = receiptsWhere(context, { siteId: query.siteId, q: query.q, f: query.f }, today)
   return caller.withClient(async (client) => {
     const count = (extra: Prisma.GoodsReceiptWhereInput) => client.goodsReceipt.count({ where: { AND: [...walls, extra] } })
     const [posted, reversed, waiting, postedSince] = await Promise.all([
@@ -407,7 +410,8 @@ export async function countReceipts(caller: CommandCaller, query: { readonly sit
 /** GET /inventory/receipts: the receipts the caller may see, newest first (by id: UUIDv7). */
 export async function listReceipts(caller: CommandCaller, query: ListReceiptsQuery) {
   const context = officeContextOf(caller)
-  const where: Prisma.GoodsReceiptWhereInput = { AND: [...receiptsWhere(context, query), query.cursor ? { id: { lt: query.cursor } } : {}] }
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
+  const where: Prisma.GoodsReceiptWhereInput = { AND: [...receiptsWhere(context, query, today), query.cursor ? { id: { lt: query.cursor } } : {}] }
   return caller.withClient(async (client) => {
     const rows = await client.goodsReceipt.findMany({ where, select: RECEIPT_COLUMNS, orderBy: { id: 'desc' }, take: query.limit + 1 })
     const page = rows.slice(0, query.limit)
@@ -553,7 +557,8 @@ export async function expectedLines(caller: CommandCaller, query: ExpectedQuery)
 
 async function expectedOfOrders(caller: CommandCaller, query: ExpectedQuery) {
   const context = officeContextOf(caller)
-  const asked = expectedLineWhere(actorOf(context), query)
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
+  const asked = expectedLineWhere(actorOf(context), query, today)
   return caller.withClient(async (client) => {
     const page = await client.purchaseOrder.findMany({
       where: {

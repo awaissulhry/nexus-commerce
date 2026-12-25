@@ -39,6 +39,7 @@ import { projectsStaleFindings } from '../../modules/product/projects/today'
 // B-W2b-377: the approval engine's requests overdue (their record in words, read by their kind).
 import { kindOf } from '../approvals/kinds'
 import { kindLabelOf } from '../approvals/views'
+import { groupToday } from '../../core/today'
 
 /**
  * What each kind of rule watches (B-W2a-33; factory-domain alerts/kinds), read in the tenant's system scope: the records a
@@ -322,13 +323,12 @@ const certificatesExpiring: Dated = async (tx, rule, now, only) => {
  * month after the DDT's, DPR 633/1972 art. 21 c.4 lett. a; per shipment → the DDT's 12 days, then that 15th).
  */
 const invoiceDeadlines: Dated = async (tx, rule, now, only) => {
-  const today = businessDate(now)
   const where: Prisma.DdtWhereInput = { ...idIn(only), AND: [placeWhere(rule), NOTES_TO_BILL], cancellations: { none: {} } }
   const ddts = await readDdts(tx, where, FIND_LIMIT)
   const rows = notInvoiced(await shippedOf(tx, ddts), await invoicedOf(tx, ddts.map((ddt) => ddt.id)))
   const open = new Set(rows.filter((row) => row.notInvoiced.gt(0)).map((row) => row.ddtId))
   const waiting = ddts.filter((ddt) => open.has(ddt.id) && !ddt.cancelled)
-  const deadlines = await ddtDeadlines(tx, waiting, today)
+  const deadlines = await ddtDeadlines(tx, waiting, await groupToday(tx, now))
   // A company outside Italy has no last day to invoice.
   return waiting.filter((ddt) => deadlines.has(ddt.id)).map((ddt) => ({ recordType: 'Ddt', recordId: ddt.id, label: ddt.number, scope: { companyId: ddt.companyId, siteId: null, partyId: ddt.partyId }, date: deadlines.get(ddt.id)!.dueBy }))
 }

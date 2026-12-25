@@ -37,6 +37,7 @@ const NONE: StyleAbilities = {
   costView: false,
   complianceView: false,
   complianceTab: false,
+  certificates: false,
   declarations: false,
   labels: false,
   materials: false,
@@ -53,8 +54,8 @@ const NONE: StyleAbilities = {
 /** The Owner (every right, every grain), a product / technical office person (makes the style, sees cost), the production
  * manager (makes BOM and routing, no money), sales (reads the style and the cost structure, no cost figures). */
 export const CAN: Record<'owner' | 'product' | 'production' | 'sales' | 'viewer' | 'designer', StyleAbilities> = {
-  owner: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: true, labels: true, materials: true, brands: true, thread: true, workshops: true, imports: true, importsApply: true, prices: true, tellCompliance: true, draftsEdit: true, materialsManage: true, materialsCost: true /* owr-s4-6 (C6) */, ceCheck: true /* owr-s5-f5 (row 8) */ },
-  product: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: false, labels: false, materials: true, brands: true, thread: true, workshops: true, imports: false, importsApply: false, prices: false, tellCompliance: true, draftsEdit: false },
+  owner: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, certificates: true, declarations: true, labels: true, materials: true, brands: true, thread: true, workshops: true, imports: true, importsApply: true, prices: true, tellCompliance: true, draftsEdit: true, materialsManage: true, materialsCost: true /* owr-s4-6 (C6) */, ceCheck: true /* owr-s5-f5 (row 8) */ },
+  product: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, certificates: false, declarations: false, labels: false, materials: true, brands: true, thread: true, workshops: true, imports: false, importsApply: false, prices: false, tellCompliance: true, draftsEdit: false },
   // The production manager's template (factory-domain roles): imports yes, the parties list no (no workshop picker).
   production: { ...NONE, view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, materials: true, thread: true, imports: true, importsApply: true, tellCompliance: true },
   // owb-b-f1d: Sales reads the product's Compliance tab (product.compliance.view), never the Compliance area.

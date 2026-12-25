@@ -13,6 +13,7 @@ import { releaseOverrides } from '@nexus/factory-domain/production/work-orders/r
 import { newPlanCache } from './release/blockers'
 import { workOrderWhere } from './scope'
 import { HEADER } from './store'
+import { lookAtDesignsOf } from '../print-start/page-counts'
 import { todayNow } from './work-orders'
 
 /**
@@ -57,6 +58,7 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
   const wanted = ids.filter(isUuid)
   if (wanted.length === 0) return []
   const today = todayNow()
+  await lookAtDesignsOf(caller, wanted)
   return caller.withClient(async (client) => {
     const rows = await client.workOrder.findMany({
       where: { AND: [workOrderWhere(actorOf(context), WORKORDERS_VIEW), { id: { in: wanted } }] },

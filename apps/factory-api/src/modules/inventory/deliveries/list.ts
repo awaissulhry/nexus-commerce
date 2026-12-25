@@ -18,6 +18,7 @@ import { receiptsOf } from '../receipts/filters'
 import { byId, ids, type Reader } from '../receipts/store'
 import { receivingOrderWhere } from '../../purchasing/receiving'
 import type { CAME_STATES } from './contract'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * The tab "Deliveries" (inventory.stock.view): what comes, what is late and who waits for it, and what came. Everything is read from what is
@@ -41,9 +42,9 @@ export async function listDeliveries(caller: CommandCaller, query: { readonly si
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const site = ownPlants(context, query.siteId)
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, now)
     // ---- what comes ----
     const words: Prisma.PurchaseOrderWhereInput = query.q
       ? { OR: [{ number: has(query.q) }, { party: { is: { OR: [{ legalName: has(query.q) }, { tradeName: has(query.q) }] } } }, { lines: { some: { item: { is: { OR: [{ name: has(query.q) }, { code: has(query.q) }] } } } } }] }
@@ -66,7 +67,7 @@ export async function listDeliveries(caller: CommandCaller, query: { readonly si
       },
     })
     const page = orders.slice(0, COMING)
-    const waiting = page.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: page.map((order) => order.id) } }], today, now)).lines
+    const waiting = page.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: page.map((order) => order.id) } }], days, now)).lines
     const every = new Set(page.filter((order) => reachesEveryParty(actor, INVENTORY_STOCK_VIEW, { companyId: order.companyId, siteId: order.siteId })).map((order) => order.id))
     const { blocks } = await blocksOf(client, waiting.filter((line) => every.has(line.purchaseOrderId)).map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
     const notices = page.length === 0 ? [] : await client.shipNotice.findMany({ where: { purchaseOrderId: { in: page.map((order) => order.id) }, status: 'SENT' }, orderBy: [{ expectedDate: 'asc' }, { id: 'asc' }], select: { purchaseOrderId: true, parcels: true, note: true, carrier: true, expectedDate: true } })
@@ -104,7 +105,7 @@ export async function listDeliveries(caller: CommandCaller, query: { readonly si
     coming.sort((a, b) => b.daysLate - a.daysLate || a.day.localeCompare(b.day) || a.number.localeCompare(b.number))
     return {
       asOf: toUtcIso(now),
-      today,
+      today: dayToSay(days, context.companyId),
       coming,
       moreComing: orders.length > COMING,
       fromCustomers: await fromCustomers(client, actor, { ...query, companyId: context.companyId }),
@@ -241,12 +242,12 @@ export async function stockTabCounts(caller: CommandCaller, query: { readonly si
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const site = ownPlants(context, query.siteId)
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, now)
     const orders = await client.purchaseOrder.findMany({ where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput, receivingOrderWhere(), site] }, orderBy: { id: 'desc' }, take: COMING, select: { id: true } })
-    const lines = orders.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: orders.map((order) => order.id) } }], today, now)).lines
-    const due = new Set(lines.filter((line) => line.expectedDate <= today).map((line) => line.purchaseOrderId)).size
+    const lines = orders.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: orders.map((order) => order.id) } }], days, now)).lines
+    const due = new Set(lines.filter((line) => line.expectedDate <= days.of(line.order.companyId)).map((line) => line.purchaseOrderId)).size
     const loose = await client.goodsReceipt.count({ where: { AND: [receiptsOf(actor), site, { kind: 'UNPLANNED', status: 'OPEN' }] } })
     // As the list of the counts itself: for who reaches every customer.
     const counts = !reachesEveryParty(actor, INVENTORY_COUNTS_VIEW) ? 0 : await client.stockCount.count({ where: { AND: [scopeWhere(actor, INVENTORY_COUNTS_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockCountWhereInput, site, { status: { in: [...OPEN_COUNT_STATUSES] } }] } })

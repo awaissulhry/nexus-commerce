@@ -48,7 +48,7 @@ describe('the start and the draft, drawn (it, en)', () => {
       expect(html, locale).toContain(td(locale)('window.message')) // the office's voice: "The customer's message"
       expect(html, locale).not.toContain(td(locale)('cf.title'))
     }
-    expect(draw('start-customer')).toContain('/w/DEMO/sales/orders?new=1&amp;party=')
+    expect(draw('start-customer')).not.toContain('/w/DEMO/sales/orders?new=1&amp;party=') // one way to a new order: this page itself
   })
 
   it('the first word makes the draft: the page stays on its lines, also before the address says so', () => {
@@ -144,13 +144,10 @@ describe('od-fx8 — the walk of the office draft (W-02, W-05, W-06, W-08, W-10,
     expect(draw('reader-styles')).toContain(td('en')('save.readonly')) // Confirm still held for the reader
   })
 
-  it('W-08 / W-28: a reader’s start says it reads only, reads no customer and offers no typed order; a writer’s, once a customer is picked', () => {
+  it('W-08 / W-28: a reader’s start says it reads only, and reads no customer', () => {
     const reader = draw('start-reader')
     expect(reader).toContain(td('en')('save.readonly'))
     expect(reader).not.toContain(td('en')('start.customerHeld'))
-    expect(reader).not.toContain(td('en')('start.typed'))
-    expect(draw('start')).not.toContain(td('en')('start.typed'))
-    expect(draw('start-customer')).toContain(td('en')('start.typed'))
     expect(src('./OfficeDraftPage.tsx')).toContain('if (draftId || !companyId || !manages) return')
   })
 })

@@ -44,10 +44,10 @@ export function LineBoardView({ model }: { model: LineBoardModel }) {
   if (!board) return <BoardState problem={model.problem} preview={model.preview} />
   const name = BOARD_VIEWS[model.view] ?? 'output'
   return (
-    <section className={model.preview ? 'fw-lb is-preview' : 'fw-lb'} aria-label={t('title', { line: board.line.name })} {...displayDensityAttrs()}>
+    <section className={model.preview ? 'fw-lboard is-preview' : 'fw-lboard'} aria-label={t('title', { line: board.line.name })} {...displayDensityAttrs()}>
       <BoardHead board={board} view={model.view} clockAt={model.clockAt} />
       {model.staleSince && <StaleBand since={model.staleSince} timeZone={board.site.timeZone} />}
-      <div className="fw-lb-stage" key={name}>
+      <div className="fw-lboard-stage" key={name}>
         {name === 'output' && <OutputView board={board} />}
         {name === 'stations' && <StationsView board={board} />}
         {name === 'wip' && <WipView board={board} />}
@@ -61,12 +61,12 @@ function BoardHead({ board, view, clockAt }: { board: LineBoard; view: number; c
   const locale = useLocale()
   const updated = new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { timeZone: board.site.timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(board.asOf))
   return (
-    <header className="fw-lb-head">
-      <div className="fw-lb-names">
-        <h1 className="fw-lb-line">
+    <header className="fw-lboard-head">
+      <div className="fw-lboard-names">
+        <h1 className="fw-lboard-line">
           {board.line.code} · {board.line.name}
         </h1>
-        <p className="fw-lb-meta">
+        <p className="fw-lboard-meta">
           {board.shift?.label ? <span>{t('shift', { shift: board.shift.label })}</span> : <span>{t('noShift')}</span>}
           <span>{t('updated', { time: updated })}</span>
           <span>{t('viewOf', { view: view + 1, count: BOARD_VIEWS.length })}</span>
@@ -88,14 +88,14 @@ function BigClock({ timeZone, at }: { timeZone: string; at?: string }) {
     return () => window.clearInterval(timer)
   }, [at])
   const shown = at ?? now
-  return <time className="fw-lb-clock">{shown === null ? '–' : formatTime(shown, { locale, timeZone })}</time>
+  return <time className="fw-lboard-clock">{shown === null ? '–' : formatTime(shown, { locale, timeZone })}</time>
 }
 
 function StaleBand({ since, timeZone }: { since: string; timeZone: string }) {
   const t = useT('line-board')
   const locale = useLocale()
   return (
-    <p className="fw-lb-stale" role="status">
+    <p className="fw-lboard-stale" role="status">
       <WifiOff aria-hidden="true" />
       {t('stale', { time: formatTime(since, { locale, timeZone }) })}
     </p>
@@ -111,33 +111,33 @@ function OutputView({ board }: { board: LineBoard }) {
   const bars = hourBars(output.hours)
   const shortWords = bars.filter((bar) => bar.short && bar.reason)
   return (
-    <div className="fw-lb-output">
-      <section className="fw-lb-figures" aria-label={t('output.title')}>
-        <h2 className="fw-lb-h2">{t('output.title')}</h2>
-        <p className="fw-lb-huge">
-          <span className="fw-lb-done">{formatNumber(output.done, locale)}</span>
-          <span className="fw-lb-of">/ {output.target === null ? '—' : formatNumber(output.target, locale)}</span>
+    <div className="fw-lboard-output">
+      <section className="fw-lboard-figures" aria-label={t('output.title')}>
+        <h2 className="fw-lboard-h2">{t('output.title')}</h2>
+        <p className="fw-lboard-huge">
+          <span className="fw-lboard-done">{formatNumber(output.done, locale)}</span>
+          <span className="fw-lboard-of">/ {output.target === null ? '—' : formatNumber(output.target, locale)}</span>
         </p>
-        <p className="fw-lb-label">{output.target === null ? t('output.doneNoTarget') : t('output.doneOfTarget')}</p>
-        <p className="fw-lb-pace" data-tone={output.paceLook.tone}>
+        <p className="fw-lboard-label">{output.target === null ? t('output.doneNoTarget') : t('output.doneOfTarget')}</p>
+        <p className="fw-lboard-pace" data-tone={output.paceLook.tone}>
           <Pace aria-hidden="true" />
           {t(`pace.${output.pace}`)}
         </p>
-        {output.targetSoFar !== null && <p className="fw-lb-label">{t('output.soFar', { count: output.targetSoFar })}</p>}
+        {output.targetSoFar !== null && <p className="fw-lboard-label">{t('output.soFar', { count: output.targetSoFar })}</p>}
       </section>
-      <section className="fw-lb-hours" aria-label={t('output.hours')}>
-        {bars.length === 0 ? <p className="fw-lb-label">{t('output.noHours')}</p> : <HourBars bars={bars} />}
+      <section className="fw-lboard-hours" aria-label={t('output.hours')}>
+        {bars.length === 0 ? <p className="fw-lboard-label">{t('output.noHours')}</p> : <HourBars bars={bars} />}
         {bars.some((bar) => bar.target !== null) && (
-          <p className="fw-lb-legend">
-            <span className="fw-lb-legend-line" aria-hidden="true" />
+          <p className="fw-lboard-legend">
+            <span className="fw-lboard-legend-line" aria-hidden="true" />
             {t('output.hourlyTarget')}
           </p>
         )}
         {shortWords.length > 0 && (
-          <ul className="fw-lb-reasons">
+          <ul className="fw-lboard-reasons">
             {shortWords.slice(-3).map((bar) => (
               <li key={bar.hour}>
-                <span className="fw-lb-reason-hour">{bar.label}</span> {reasonWords(bar.reason!, lang, 'DOWNTIME')}
+                <span className="fw-lboard-reason-hour">{bar.label}</span> {reasonWords(bar.reason!, lang, 'DOWNTIME')}
               </li>
             ))}
           </ul>
@@ -151,21 +151,21 @@ function HourBars({ bars }: { bars: readonly HourBar[] }) {
   const t = useT('line-board')
   const locale = useLocale()
   return (
-    <ol className="fw-lb-bars">
+    <ol className="fw-lboard-bars">
       {bars.map((bar) => {
         const words = bar.target === null ? t('output.hourNoTarget', { hour: bar.label, done: bar.done }) : t(bar.short ? 'output.hourShort' : 'output.hour', { hour: bar.label, done: bar.done, target: bar.target })
         return (
-          <li key={bar.hour} className="fw-lb-bar" data-state={bar.state} data-short={bar.short || undefined} aria-label={words}>
-            <span className="fw-lb-bar-plot" aria-hidden="true">
-              {bar.state !== 'LATER' && <span className="fw-lb-bar-fill" style={{ height: `${bar.donePct}%` }} />}
-              {bar.targetPct !== null && <span className="fw-lb-bar-target" style={{ bottom: `${bar.targetPct}%` }} />}
+          <li key={bar.hour} className="fw-lboard-bar" data-state={bar.state} data-short={bar.short || undefined} aria-label={words}>
+            <span className="fw-lboard-bar-plot" aria-hidden="true">
+              {bar.state !== 'LATER' && <span className="fw-lboard-bar-fill" style={{ height: `${bar.donePct}%` }} />}
+              {bar.targetPct !== null && <span className="fw-lboard-bar-target" style={{ bottom: `${bar.targetPct}%` }} />}
               {bar.state !== 'LATER' && (
-                <span className="fw-lb-bar-value" style={{ bottom: `${bar.donePct}%` }}>
+                <span className="fw-lboard-bar-value" style={{ bottom: `${bar.donePct}%` }}>
                   {formatNumber(bar.done, locale)}
                 </span>
               )}
             </span>
-            <span className="fw-lb-bar-tick" aria-hidden="true">
+            <span className="fw-lboard-bar-tick" aria-hidden="true">
               {bar.tick}
             </span>
           </li>
@@ -178,12 +178,12 @@ function HourBars({ bars }: { bars: readonly HourBar[] }) {
 function StationsView({ board }: { board: LineBoard }) {
   const t = useT('line-board')
   return (
-    <section className="fw-lb-section" aria-label={t('stations.title')}>
-      <h2 className="fw-lb-h2">{t('stations.title')}</h2>
+    <section className="fw-lboard-section" aria-label={t('stations.title')}>
+      <h2 className="fw-lboard-h2">{t('stations.title')}</h2>
       {board.stations.length === 0 ? (
-        <p className="fw-lb-label">{t('stations.none')}</p>
+        <p className="fw-lboard-label">{t('stations.none')}</p>
       ) : (
-        <ul className="fw-lb-stations" data-many={board.stations.length > 12 || undefined}>
+        <ul className="fw-lboard-stations" data-many={board.stations.length > 12 || undefined}>
           {board.stations.map((station) => (
             <StationTile key={station.id} station={station} />
           ))}
@@ -197,13 +197,13 @@ function StationTile({ station }: { station: BoardStation }) {
   const t = useT('line-board')
   const Icon = STATE_ICON[station.state]
   return (
-    <li className="fw-lb-station" data-tone={station.look.tone}>
-      <span className="fw-lb-shape" data-shape={station.look.shape}>
+    <li className="fw-lboard-station" data-tone={station.look.tone}>
+      <span className="fw-lboard-shape" data-shape={station.look.shape}>
         <Icon aria-hidden="true" />
       </span>
-      <span className="fw-lb-station-text">
-        <span className="fw-lb-station-code">{station.code}</span>
-        <span className="fw-lb-station-word">
+      <span className="fw-lboard-station-text">
+        <span className="fw-lboard-station-code">{station.code}</span>
+        <span className="fw-lboard-station-word">
           {t(`stations.state.${station.state}`)}
           {station.state === 'CALLING' && station.material ? ` · ${t('stations.material')}` : ''}
         </span>
@@ -218,41 +218,41 @@ function WipView({ board }: { board: LineBoard }) {
   const waiting = waitingOperations(board.wip.operations)
   const note = board.note ? boardNoteLines(board.note) : null
   return (
-    <div className="fw-lb-wip">
-      <section className="fw-lb-section" aria-label={t('wip.title')}>
-        <h2 className="fw-lb-h2">{t('wip.title')}</h2>
-        <p className="fw-lb-wip-totals">
-          <span className="fw-lb-wip-total">
-            <span className="fw-lb-numeral">{formatNumber(board.wip.bundles, locale)}</span> {t('wip.bundles', { count: board.wip.bundles })}
+    <div className="fw-lboard-wip">
+      <section className="fw-lboard-section" aria-label={t('wip.title')}>
+        <h2 className="fw-lboard-h2">{t('wip.title')}</h2>
+        <p className="fw-lboard-wip-totals">
+          <span className="fw-lboard-wip-total">
+            <span className="fw-lboard-numeral">{formatNumber(board.wip.bundles, locale)}</span> {t('wip.bundles', { count: board.wip.bundles })}
           </span>
-          <span className="fw-lb-wip-total" data-tone={board.wip.stuck > 0 ? 'warning' : undefined}>
+          <span className="fw-lboard-wip-total" data-tone={board.wip.stuck > 0 ? 'warning' : undefined}>
             {board.wip.stuck > 0 && <Hourglass aria-hidden="true" />}
-            <span className="fw-lb-numeral">{formatNumber(board.wip.stuck, locale)}</span> {t('wip.stuck', { count: board.wip.stuck })}
+            <span className="fw-lboard-numeral">{formatNumber(board.wip.stuck, locale)}</span> {t('wip.stuck', { count: board.wip.stuck })}
           </span>
         </p>
         {waiting.length === 0 ? (
-          <p className="fw-lb-label">{t('wip.none')}</p>
+          <p className="fw-lboard-label">{t('wip.none')}</p>
         ) : (
-          <ul className="fw-lb-ops">
+          <ul className="fw-lboard-ops">
             {waiting.slice(0, 6).map((operation) => (
               <OperationRow key={operation.code} operation={operation} />
             ))}
           </ul>
         )}
       </section>
-      <div className="fw-lb-side">
-        <section className="fw-lb-section" aria-label={t('quality.title')}>
-          <h2 className="fw-lb-h2">{t('quality.title')}</h2>
-          <p className="fw-lb-dhu">
-            <span className="fw-lb-numeral">{board.quality.dhu ?? '—'}</span> <span className="fw-lb-label">{t('quality.dhu')}</span>
+      <div className="fw-lboard-side">
+        <section className="fw-lboard-section" aria-label={t('quality.title')}>
+          <h2 className="fw-lboard-h2">{t('quality.title')}</h2>
+          <p className="fw-lboard-dhu">
+            <span className="fw-lboard-numeral">{board.quality.dhu ?? '—'}</span> <span className="fw-lboard-label">{t('quality.dhu')}</span>
           </p>
-          <p className="fw-lb-label">{board.quality.dhu === null ? t('quality.none') : t('quality.counts', { count: board.quality.defects, units: board.quality.units })}</p>
+          <p className="fw-lboard-label">{board.quality.dhu === null ? t('quality.none') : t('quality.counts', { count: board.quality.defects, units: board.quality.units })}</p>
         </section>
         {board.note && note && (
-          <section className="fw-lb-section" aria-label={t('note.title')}>
-            <h2 className="fw-lb-h2">{t('note.title')}</h2>
-            {note.topics.length > 0 && <p className="fw-lb-label">{note.topics.map((topic) => t(`note.topic.${topic}`)).join(' · ')}</p>}
-            {note.text && <p className="fw-lb-note">{note.text}</p>}
+          <section className="fw-lboard-section" aria-label={t('note.title')}>
+            <h2 className="fw-lboard-h2">{t('note.title')}</h2>
+            {note.topics.length > 0 && <p className="fw-lboard-label">{note.topics.map((topic) => t(`note.topic.${topic}`)).join(' · ')}</p>}
+            {note.text && <p className="fw-lboard-note">{note.text}</p>}
           </section>
         )}
       </div>
@@ -263,11 +263,11 @@ function WipView({ board }: { board: LineBoard }) {
 function OperationRow({ operation }: { operation: BoardOperation }) {
   const t = useT('line-board')
   return (
-    <li className="fw-lb-op" data-level={operation.level}>
-      <span className="fw-lb-op-name">{operation.name}</span>
-      <span className="fw-lb-op-count">{t('wip.opBundles', { count: operation.bundles })}</span>
-      {operation.pile && <span className="fw-lb-op-word">{t('wip.pile')}</span>}
-      {operation.stuck > 0 && <span className="fw-lb-op-word">{t('wip.opStuck', { count: operation.stuck })}</span>}
+    <li className="fw-lboard-op" data-level={operation.level}>
+      <span className="fw-lboard-op-name">{operation.name}</span>
+      <span className="fw-lboard-op-count">{t('wip.opBundles', { count: operation.bundles })}</span>
+      {operation.pile && <span className="fw-lboard-op-word">{t('wip.pile')}</span>}
+      {operation.stuck > 0 && <span className="fw-lboard-op-word">{t('wip.opStuck', { count: operation.stuck })}</span>}
     </li>
   )
 }
@@ -278,10 +278,10 @@ function BoardState({ problem, preview }: { problem: BoardProblem | null; previe
   const key = problem ?? 'loading'
   const Icon = problem ? PROBLEM_ICON[problem] : Monitor
   return (
-    <section className={preview ? 'fw-lb fw-lb-state is-preview' : 'fw-lb fw-lb-state'} aria-busy={problem ? undefined : true} role={problem ? 'alert' : undefined} {...displayDensityAttrs()}>
+    <section className={preview ? 'fw-lboard fw-lboard-state is-preview' : 'fw-lboard fw-lboard-state'} aria-busy={problem ? undefined : true} role={problem ? 'alert' : undefined} {...displayDensityAttrs()}>
       <Icon aria-hidden="true" />
-      <h1 className="fw-lb-state-title">{t(`state.${key}.title`)}</h1>
-      <p className="fw-lb-label">{t(`state.${key}.body`)}</p>
+      <h1 className="fw-lboard-state-title">{t(`state.${key}.title`)}</h1>
+      <p className="fw-lboard-label">{t(`state.${key}.body`)}</p>
     </section>
   )
 }

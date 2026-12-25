@@ -669,7 +669,7 @@ describe('F-CW-102: the row\'s chips', () => {
     // Nothing to say: nothing drawn (never a dash on the card).
     expect(await where({ ...late, production: undefined }, { half: 'chips' })).toBe('')
     expect(await where({ ...late, production: undefined }, { half: 'pieces' })).toBe('')
-    const css = readFileSync(new URL('./sheet/chips.css', import.meta.url), 'utf8')
+    const css = readFileSync(new URL('../../../../lib/order-cells/order-cells.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-sheet-wi\.is-card \{\s*max-height: none;/)
     expect(css).toMatch(/\.fw-sheet-wi-pcs\.is-wrap \{[^}]*white-space: normal;/)
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
@@ -681,8 +681,8 @@ describe('F-CW-102: the row\'s chips', () => {
     expect(view).not.toContain('!workCard && model.active.cardDoor')
   })
 
-  it('walk W-6: beside the dock the chips stand closer (the sheet\'s own css, tokens only) so two chips and the pieces line fit', () => {
-    const css = readFileSync(new URL('./sheet/chips.css', import.meta.url), 'utf8')
+  it('walk W-6: beside the dock the chips stand closer (the cells\' own css, tokens only) so two chips and the pieces line fit', () => {
+    const css = readFileSync(new URL('../../../../lib/order-cells/order-cells.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.fw-sheet-wi\.is-dense \{\s*column-gap: var\(--nds-space-3\);/)
     expect(css).toMatch(/\.fw-sheet-wi\.is-dense > \.nds-pill \{[^}]*padding-left: var\(--nds-space-6\);[^}]*padding-right: var\(--nds-space-6\);/)
     expect(css).toMatch(/\.fw-sheet-wi\.is-dense > \.nds-tag,\s*\.fw-sheet-wi\.is-dense > \.fw-sheet-chip-door > \.nds-tag \{[^}]*padding-left: var\(--nds-space-6\);/)

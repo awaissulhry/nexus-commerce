@@ -1,0 +1,7 @@
+/* The presses of an empty page, side by side; one under the other where the room is narrow. */
+.fw-empty-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nds-space-8);
+}

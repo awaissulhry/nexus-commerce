@@ -158,10 +158,10 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
     const words = model.can.correct ? 'page.correctOnly' : 'page.noAccess'
     const one = decidesOneCorrection(model.can, openOf(model.detail?.key))
     return (
-      <div className="fw-lb">
+      <div className="fw-labour">
         {model.notice && <Banner tone={model.notice.tone} title={say(t, model.notice.words)} />}
         <Card padded>
-          <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t(`${words}.title`)} description={t(`${words}.body`)} action={model.can.correct ? <Link className="fw-lb-link" href={`${model.prefix}/home/today`}>{t('page.correctOnly.today')}</Link> : undefined} />
+          <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t(`${words}.title`)} description={t(`${words}.body`)} action={model.can.correct ? <Link className="fw-labour-link" href={`${model.prefix}/home/today`}>{t('page.correctOnly.today')}</Link> : undefined} />
         </Card>
         {one && model.detail && <ItemDetail model={model} actions={actions} open={openOf(model.detail.key)} ids={[]} />}
         {one && <LabourDialogs model={model} actions={actions} />}
@@ -185,16 +185,16 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
   const open = openOf(model.detail?.key)
 
   return (
-    <div className="fw-lb" ref={frame}>
+    <div className="fw-labour" ref={frame}>
       <LegalBand rows={model.legal} canSettings={model.can.settings} prefix={model.prefix} />
 
-      <div className="fw-lb-head">
-        <span className="fw-lb-status" role="status">
+      <div className="fw-labour-head">
+        <span className="fw-labour-status" role="status">
           {model.asOf ? t('common.updated', { time: formatTime(model.asOf, place) }) : t('common.notYet')}
           {' · '}
           {t(`live.${model.live}`)}
         </span>
-        <span className="fw-lb-actions">
+        <span className="fw-labour-actions">
           <Select size="sm" aria-label={t('page.lineLabel')} value={model.address.line ?? ''} onChange={(event) => actions?.onAddress?.({ line: event.target.value || null, open: null })}>
             <option value="">{t('page.lineAll')}</option>
             {model.lines.map((line) => (
@@ -209,7 +209,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
           <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('page.more') }} items={more} />
         </span>
       </div>
-      <p className="fw-lb-visually-hidden" aria-live="polite">
+      <p className="fw-labour-visually-hidden" aria-live="polite">
         {model.announcement ?? ''}
       </p>
 
@@ -224,7 +224,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
           }
         >
           {model.notice.detail?.length ? (
-            <ul className="fw-lb-list">
+            <ul className="fw-labour-list">
               {model.notice.detail.map((line) => (
                 <li key={line.key + JSON.stringify(line.params ?? {})}>{say(t, line)}</li>
               ))}

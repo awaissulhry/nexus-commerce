@@ -96,6 +96,12 @@
   white-space: nowrap;
 }
 
+/* The small line under a name in a cell: it ends in "…" at the cell's edge, never over the next cell. */
+.nds-cell-sub > .fw-adm-ellipsis {
+  display: block;
+  max-width: 100%;
+}
+
 /* Tags in a cell stay on one line (the row keeps its height); the last ones are cut, their words in the row's text. */
 /* A sentence in a two-line row (gh-b-32, V01-P08: a service's "What it is for"): two lines, then "…"; its whole text on hover. */
 .fw-adm-clamp2 {
@@ -120,6 +126,11 @@
 /* The money chips of a row (GrainChips) on one line. */
 .fw-adm-celltags .fw-adm-grains {
   flex-wrap: nowrap;
+}
+
+/* On a phone's card there is room below: each tag stands whole, on the next line when it must. */
+.nds-cardlist-cards :is(.fw-adm-celltags, .fw-adm-grains) {
+  flex-wrap: wrap;
 }
 
 /* A row one step in a tree (a station under its line). */
@@ -496,4 +507,44 @@
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
+}
+
+/* a step of an import that is fine, or not */
+.fw-adm-step-meta.is-ok {
+  color: var(--nds-success);
+}
+
+.fw-adm-step-meta.is-off {
+  color: var(--nds-danger);
+}
+
+/* On a phone's card nothing is cut: a row's tags take the lines they need. */
+.nds-cardlist-card .fw-adm-celltags,
+.nds-cardlist-card .fw-adm-celltags .fw-adm-grains {
+  flex-wrap: wrap;
+}
+/* The small line under a name (its label and code) ends in "…" where its cell ends; the whole of it on hover. */
+.nds-cell-sub.nds-cell-sub > .fw-adm-ellipsis.fw-adm-ellipsis {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* On a phone there is no hover: a card says the whole of it. */
+.nds-cardlist-card .fw-adm-clamp2 {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nds-cardlist-card .fw-adm-cell2 > *,
+.nds-cardlist-card .fw-adm-ellipsis {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The steps of a window say their whole name, on two lines where they must. */
+.fw-adm-enrol-steps .nds-step-label {
+  white-space: normal;
 }

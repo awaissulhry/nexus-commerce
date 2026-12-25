@@ -201,7 +201,8 @@
       "reasonCode": "Quel motivo non è più nell'elenco delle perdite. Scegline un altro.",
       "note": "Questo motivo richiede una nota.",
       "notInStock": "Questa merce non c'è più. Chiudi e rileggi le cifre.",
-      "forbidden": "Il tuo ruolo non può scaricare merce a perdita qui."
+      "forbidden": "Il tuo ruolo non può scaricare merce a perdita qui.",
+      "which": "Lì aspettano più capi di questa taglia. Di’ quale è. Niente è stato scaricato."
     },
     "keys": "⌘↵ registra",
     "severity": "Gravità",

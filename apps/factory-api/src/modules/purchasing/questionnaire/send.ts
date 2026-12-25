@@ -96,7 +96,7 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
   const locale = body.language ?? localeOf(facts.contact?.language ?? facts.party.language)
   const note = body.note?.trim() || null
   const { company, user, version } = await request.withClient(async (client) => ({
-    company: await client.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }),
+    company: await client.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true, timezone: true } }),
     user: await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } }),
     version: await currentVersion(client, companyId),
   }))
@@ -149,7 +149,7 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
       if (body.send && to) {
         const identity = await identityFor(tools, companyId)
         const from = fromLine(identity, sender)
-        const mail = questionnaireMail(locale, { companyName, expiresOn: businessDate(terms.expiresAt), note }, '')
+        const mail = questionnaireMail(locale, { companyName, expiresOn: businessDate(terms.expiresAt, company?.timezone), note }, '')
         outboundId = newId()
         await tx.emailOutbound.create({
           data: {
@@ -187,7 +187,7 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
   }
   const url = auth.link('/l', token.value)
   if (!result.outboundId) return { link, url, delivery: null }
-  const text = questionnaireMail(locale, { companyName, expiresOn: businessDate(new Date(result.expiresAt)), note }, url).body
+  const text = questionnaireMail(locale, { companyName, expiresOn: businessDate(new Date(result.expiresAt), company?.timezone), note }, url).body
   const delivery = await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.outboundId, { body: text, link: url }, sender?.name ?? null, auth.clock)
   return { link, url: null, delivery }
 }

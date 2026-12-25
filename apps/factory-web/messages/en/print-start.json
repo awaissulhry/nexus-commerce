@@ -1,4 +1,48 @@
 {
+  "pages": {
+    "title": "Which page is which product?",
+    "save": "Save",
+    "notForYou": "Only who prints this order, or the designer on it, can say this.",
+    "none": "There is no page to choose in this order.",
+    "filled": "Filled in where there is only one page. Look, then save.",
+    "pick": "Press the page of each product. It prints with the product from then on.",
+    "own": "{name}: it has a design of its own.",
+    "page": "Page {number}",
+    "noPage": "No page here",
+    "without_one": "{names} has no page: it starts without one on paper.",
+    "without_other": "{count} products have no page: {names}. They start without one on paper.",
+    "open": "Choose the pages…",
+    "chosen": "{chosen} of {of} chosen: press a page for each product, or “No page here”.",
+    "says": "The page says “{name}”",
+    "also": "Also for: {names}",
+    "keep": "Keep this page",
+    "keepWhy": "It has it now, from before the last change.",
+    "locked": "No page can be taken out of {names}",
+    "lockedWhy": "Ask for one without a lock. Or print the whole drawing in the window before.",
+    "eachTitle": "The page of each product",
+    "at": {
+      "NOW": "From the approved drawing",
+      "BEFORE": "From before the last change",
+      "OWN": "A design of its own",
+      "NONE": "No page",
+      "OWN_BEFORE": "Its own design, from before the last change",
+      "KEPT": "Kept, from another drawing",
+      "WHICH": "Its own design: which page prints?"
+    },
+    "line": "Line {line} · {name}",
+    "keepOwn": "It has it now: its own file, from before the last change.",
+    "keepDesign": "Keep this design",
+    "shutWhy": "It does not print from here either: it asks for a password, is locked against printing, or is damaged. Ask for one without a lock and put it in again.",
+    "which": "It has a design of its own. Press the page of it that prints.",
+    "ownWhich": "{name}: nobody said which page of its own design prints, and none can be chosen here now.",
+    "nothing": "{name}: there is no page to choose for it here.",
+    "lockedOwn": "Ask for one without a lock, and put it on the product again.",
+    "yesAt": "Their yes: {when}",
+    "older": "Older: their yes of {when}",
+    "olderOwn": "From before their last yes",
+    "olderSay": "A newer drawing has the customer’s yes. For {names} the older page is right.",
+    "olderHeld": "Tick that the older page is right, or choose the newer one."
+  },
   "start": {
     "title": "Print and start the work",
     "act": "Print and start the work",
@@ -100,6 +144,7 @@
       "OLD_VERSION": "This order is made to an older version of the product.",
       "DESIGN_NO": "The customer said no to the design, or yes with a change. Nobody asked them again since.",
       "DRAWING_NOT_PRINTED": "The approved drawing is of the whole order: it does not print by itself.",
+      "PAGE_BEFORE": "What prints for a product is from before the last change of its design.",
       "DESIGN_WAITS": "The customer has not approved the design yet.",
       "DESIGN_BEFORE": "The customer was asked about the picture before this one.",
       "LEATHER_NOT_FOLLOWED": "The leather that was ordered is not the one that is cut.",
@@ -133,7 +178,8 @@
       "FIRST_YES_WAITS_one": "Line {line}: {count} piece waits for the customer’s yes to the first piece.",
       "FIRST_YES_WAITS_other": "Line {line}: {count} pieces wait for the customer’s yes to the first piece.",
       "MEASURES_NOT_COMPARED": "Line {line}: some measures of the person were not compared with the certificate.",
-      "NO_MEASURE_COMPARED": "Line {line}: no main measure of the person was compared with the certificate."
+      "NO_MEASURE_COMPARED": "Line {line}: no main measure of the person was compared with the certificate.",
+      "NO_PAGE": "No page of the approved drawing prints for a product."
     },
     "floor": {
       "none": "The floor sees the picture of the product: this piece has no design.",
@@ -175,6 +221,7 @@
       "none": "All is said. You can print.",
       "DESIGN": "The design has no yes of the customer",
       "DRAWING": "The approved drawing does not print by itself",
+      "PAGE": "A page is missing, or older than the last change",
       "MATERIAL": "Material is missing",
       "SIZES": "A size or a measure is not the usual one, or not there yet",
       "PRODUCT": "The product is not finished",
@@ -208,7 +255,15 @@
       "print": "Print the drawing",
       "busy": "Printing…",
       "printed": "The approved drawing was printed, {when}.",
-      "again": "Print it again"
+      "again": "Print it again",
+      "without": "Without a page: {names}.",
+      "open": "Open the file",
+      "shut": {
+        "PASSWORD": "Nothing was printed: {name} asks for a password. Save it without a password and put it in again. Or open it, print it there, and tick “Start anyway”.",
+        "NO_PRINT": "Nothing was printed: {name} is locked against printing. Ask for one without the lock and put it in. Or print it another way, and tick “Start anyway”.",
+        "DAMAGED": "Nothing was printed: {name} does not open. Ask for a new file.",
+        "UNREAD": "Nothing was printed: this page could not open {name}. Load the page again, then press once more."
+      }
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",
@@ -225,7 +280,11 @@
       "none": "No team has this order yet: each team can take it."
     },
     "actStart": "Start the work",
-    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared."
+    "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared.",
+    "cameWith": "Came with the order and does not print: {files}. “Options and artwork…” in the menu of a line makes a file its design.",
+    "cameFor": "{name} for line {line}",
+    "cameMore_one": "and {count} more",
+    "cameMore_other": "and {count} more"
   },
   "held": {
     "noRight": "Your role does not print and start the work",
@@ -397,5 +456,6 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
-  }
+  },
+  "refused": "That did not go through. The window was read again: look, then press again."
 }

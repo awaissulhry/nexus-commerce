@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { readProblem, romeToday } from '../../_shared/model'
+import { readProblem, companyToday } from '../../_shared/model'
 import { cancelRibaBatch, collectionsSettings, createRibaBatch, issueRibaBatch, pickRibaItems, ribaBatch, ribaBatches, ribaCandidates, setCollections, settleRibaBatch, type CollectionsSettings, type RibaBatch as Batch } from './api'
 import { scoped, type Phrase } from './depth'
 import { defaultWindow, freeKeys, pickKey, picksOf, rememberedSia, rememberSia, ribaProblem, settlementOf, siaOf, waitingItems, windowProblem, type RibaProblem } from './model'
@@ -29,7 +29,7 @@ export function RibaBatch({ prefix, start, onClose }: { prefix: string; start: s
   const companyId = session.company?.id ?? ''
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const can = { view: held.has('receivables.view'), manage: held.has('receivables.riba.manage'), record: held.has('payments.record'), price: held.has('money.price'), switchRiba: held.has('receivables.collections.switch') }
-  const today = romeToday()
+  const today = companyToday()
   const startWindow = defaultWindow(today)
   const emptyStart: RibaStage = { kind: 'start', batches: null, batchesProblem: null, candidates: null, candidatesProblem: null, reading: true, window: startWindow, picked: null, repick: null }
   const [stage, setStage] = useState<RibaStage>(start === 'new' ? emptyStart : { kind: 'batch', batch: null, problem: null })

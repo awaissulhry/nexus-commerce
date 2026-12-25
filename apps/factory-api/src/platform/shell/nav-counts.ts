@@ -183,7 +183,7 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
        AND (${scope.parties === null}::boolean OR c."partyId" = ANY(${scope.parties ?? []}::uuid[]))) cell
      WHERE free > 0`
   const held = await heldBackOf(client, found.flatMap((cell) => (cell.cameBack ? [cell.cellId] : [])))
-  const cells = found.filter((cell) => cell.free > (held.get(cell.cellId) ?? 0))
+  const cells = found.filter((cell) => cell.free > (held.get(cell.cellId)?.garments ?? 0))
   // The loose SQL scope unites the grants: each cell is checked again with can(), as the page checks it.
   const actor = actorOf(context)
   return new Set(cells.filter((cell) => can(actor, SHIPPING_VIEW, { companyId: cell.companyId, siteId: cell.siteId, partyId: cell.partyId })).map((cell) => cell.orderId)).size

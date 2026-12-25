@@ -3,14 +3,14 @@
  * fill their card; the operation flow wraps on a narrow screen (no sideways scroll).
  */
 
-.fw-wd-row {
+.fw-wodaily-row {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-wd-readiness {
+.fw-wodaily-readiness {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -19,7 +19,7 @@
   margin-top: var(--nds-space-8);
 }
 
-.fw-wd-holds {
+.fw-wodaily-holds {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -28,14 +28,14 @@
   gap: var(--nds-space-10);
 }
 
-.fw-wd-hold {
+.fw-wodaily-hold {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--nds-space-8);
 }
 
-.fw-wd-bars {
+.fw-wodaily-bars {
   list-style: none;
   margin: var(--nds-space-12) 0 0;
   padding: 0;
@@ -43,20 +43,20 @@
   gap: var(--nds-space-8);
 }
 
-.fw-wd-bar {
+.fw-wodaily-bar {
   display: grid;
   grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) minmax(6rem, auto);
   align-items: center;
   gap: var(--nds-space-12);
 }
 
-.fw-wd-num {
+.fw-wodaily-num {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
 
-.fw-wd-choices {
+.fw-wodaily-choices {
   border: 0;
   margin: 0;
   padding: 0;
@@ -66,24 +66,24 @@
 }
 
 @media (max-width: 640px) {
-  .fw-wd-bar {
+  .fw-wodaily-bar {
     grid-template-columns: minmax(0, 1fr) minmax(5rem, auto);
   }
-  .fw-wd-bar > :nth-child(2) {
+  .fw-wodaily-bar > :nth-child(2) {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  .fw-wd-hold {
+  .fw-wodaily-hold {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .fw-wd-hold > :last-child {
+  .fw-wodaily-hold > :last-child {
     grid-column: 2;
     justify-self: start;
   }
 }
 
 /* owr-s4-ns-s9 (no-stops S9): a report still in stock and its "Take back…" on one line (it wraps in a narrow cell). */
-.fw-wd-takeback {
+.fw-wodaily-takeback {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -94,14 +94,14 @@
 /* Only while this list is on the page: a stylesheet stays loaded when the reader goes on, and this rule once left every other paper empty
    (the order's design pages and basket cards). */
 @media print {
-  body:has(.fw-wd-print) * {
+  body:has(.fw-wodaily-print) * {
     visibility: hidden;
   }
-  body:has(.fw-wd-print) .fw-wd-print,
-  body:has(.fw-wd-print) .fw-wd-print * {
+  body:has(.fw-wodaily-print) .fw-wodaily-print,
+  body:has(.fw-wodaily-print) .fw-wodaily-print * {
     visibility: visible;
   }
-  .fw-wd-print {
+  .fw-wodaily-print {
     position: absolute;
     inset: 0;
     padding: 12mm;

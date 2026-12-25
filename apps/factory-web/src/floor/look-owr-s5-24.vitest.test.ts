@@ -106,21 +106,21 @@ describe('step 5 — the design window: a plain "Close" with no icon (whole widt
   const css = src('./basket/design/design.css')
 
   it('(3d) the foot is ONE plain Close: the floor\'s small (48) secondary button, its word only — no ×, no action bar', () => {
-    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>\n      {tb(\'steps.close\')}\n    </FloorButton>')
+    expect(view).toContain('<FloorButton size="sm" variant="secondary" className="fw-bdesign-close" onClick={() => onAction({ type: \'close\' })}>\n      {tb(\'steps.close\')}\n    </FloorButton>')
     expect(view).toContain('footer={close}>')
     expect(view).not.toMatch(/icon=\{<X \/>\}/)
     expect(view).not.toContain('FloorActionBar')
   })
 
   it('(3d) at the end on a tablet or a PC (the DS foot), the whole width on a phone; 16 px each side (P `.mfoot .btn`)', () => {
-    expect(css).toContain('.nds-modal-f > .nds-floor-btn.fw-fd-close {\n  padding-inline: var(--nds-space-16);\n}')
-    expect(css).toContain('@media (max-width: 719px) {\n  .nds-backdrop.sheet > .nds-modal > .nds-modal-f > .nds-floor-btn.fw-fd-close {\n    flex: 1 1 auto;\n    inline-size: 100%;\n  }\n}')
+    expect(css).toContain('.nds-modal-f > .nds-floor-btn.fw-bdesign-close {\n  padding-inline: var(--nds-space-16);\n}')
+    expect(css).toContain('@media (max-width: 719px) {\n  .nds-backdrop.sheet > .nds-modal > .nds-modal-f > .nds-floor-btn.fw-bdesign-close {\n    flex: 1 1 auto;\n    inline-size: 100%;\n  }\n}')
   })
 
   it('(3e) the tables: 0.94 of the floor\'s 18 px body (≈17 px) at a 1.45 line, 5 × 8 px a cell — a row ≈35 px high, the value bold', () => {
-    expect(css).toContain('.fw-fd-table {\n  inline-size: 100%;\n  border-collapse: collapse;\n  font-size: calc(var(--nds-density-font-body) * 0.94);\n  line-height: 1.45;\n}')
-    expect(css).toContain('.fw-fd-table td {\n  padding: 5px 8px;')
-    expect(css).toMatch(/\.fw-fd-table td:last-child \{[^}]*font-weight: 700;/)
+    expect(css).toContain('.fw-bdesign-table {\n  inline-size: 100%;\n  border-collapse: collapse;\n  font-size: calc(var(--nds-density-font-body) * 0.94);\n  line-height: 1.45;\n}')
+    expect(css).toContain('.fw-bdesign-table td {\n  padding: 5px 8px;')
+    expect(css).toMatch(/\.fw-bdesign-table td:last-child \{[^}]*font-weight: 700;/)
   })
 })
 

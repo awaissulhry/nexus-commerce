@@ -1,7 +1,7 @@
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { refuseWhatStands } from '@nexus/factory-domain/core/take-back'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { JUST_ORDERED_MINUTES, justOrderedCheck } from '@nexus/factory-domain/purchasing/order-now/just-ordered'
 import { orderChatText, orderGoesAt, orderLeftStands, whatsappDigits, type OrderBack, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
@@ -26,6 +26,8 @@ import { productionOrderWhere } from '../sample-orders/store'
 import { overridesOf, refusal } from '../send'
 import { assertMay, dayOf, officeContextOf, officeOrder, quantityText, readLines, readOrder, SITE_COLUMNS, type OrderRow } from '../store'
 import { checksOf, isCancelledLine, letterheadProblems, readFacts } from '../views'
+import { companyDay } from '../../../core/zones'
+import { oneDay } from '../../../core/today'
 
 /**
  * "SEND THE ORDER" in one press (factory-domain purchasing/order-now says the rules): one command makes a purchase order of the chosen
@@ -71,7 +73,7 @@ const headOf = (order: Pick<OrderRow, 'id' | 'number' | 'status' | 'version'>) =
 /** The send's checks now, so a press that cannot go is refused in words; returns the stops this person passed. */
 async function assertGoes(tools: CommandTools, context: OfficeContext, order: OrderRow, how: OrderHow, override: OverrideInput | undefined): Promise<string[]> {
   const { tx } = tools
-  const today = businessDate(tools.now)
+  const today = await companyDay(tx, order.companyId, tools.now)
   const outside = how !== 'MAIL'
   const facts = await readFacts(tx, order, today)
   const checks = overridesOf(context, order, facts, checksOf(facts, today, await letterheadProblems(tx, tools.context, order.companyId)).checks, outside)
@@ -177,7 +179,7 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
   if (body.how !== 'LATER') assertMay(context, PURCHASING_SEND, place, 'Supplier')
   const { result } = await command(caller, { name: 'purchasing.orderNow', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const today = businessDate(tools.now)
+    const today = await companyDay(tx, body.companyId, tools.now)
     if (body.needDate < today) throw new ValidationError('The day it is needed is past: pick today or later.', [{ path: 'body/needDate', message: 'Today or later.' }])
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
     if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
@@ -192,7 +194,7 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
     })
     const byHand = body.lines.flatMap((line) => (line.request ? [] : [{ siteId: body.siteId, itemId: line.itemId!, itemColourId: line.itemColourId ?? null }]))
     await lockRequests(tools, context.tenantId, listed, byHand)
-    const built = listed.length === 0 ? [] : await resolveRequests(tx, actorOf(context), { requests: listed }, today)
+    const built = listed.length === 0 ? [] : await resolveRequests(tx, actorOf(context), { requests: listed }, oneDay(today))
     if (built.some((entry) => entry.companyId !== body.companyId || entry.siteId !== body.siteId)) throw new ValidationError('One order goes to one site: order the things of the other site from there.', [{ path: 'body/siteId', message: 'Not the site of every thing.' }])
     assertMayBuy(context, listed, built)
     const passed = await passDraftHolds(tools, context, built.map((entry, at) => ({ built: entry, path: `body/lines/${listed[at]!.index}` })), body.override, [], await justOrdered(tools, context, byHand))

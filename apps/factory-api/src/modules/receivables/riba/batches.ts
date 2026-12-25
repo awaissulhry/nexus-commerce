@@ -15,7 +15,7 @@ import { companyLegalOf } from '../../../platform/documents/documents'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { collectionsOf } from '../notices/settings'
-import { officeContextOf, peopleOf, receivablesCommand, tenantIdOf, today, type Reader } from '../store'
+import { officeContextOf, peopleOf, receivablesCommand, tenantIdOf, todayAt, todays, type Reader } from '../store'
 import {
   BATCH_COLUMNS,
   bankFor,
@@ -95,7 +95,7 @@ async function batchViewIn(db: Reader, context: RequestContext, row: BatchRow) {
   const account = await db.bankAccount.findUnique({ where: { id: row.bankAccountId }, select: { id: true, iban: true, bankName: true, active: true } })
   const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(items.map((item) => item.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, party]))
   const invoices = new Map((await db.invoice.findMany({ where: { id: { in: [...new Set(items.map((item) => item.invoiceId))] } }, select: { id: true, number: true, issueDate: true } })).map((invoice) => [invoice.id, invoice]))
-  const open = await openNowOf(db, items.map((item) => item.invoiceId), today())
+  const open = await openNowOf(db, items.map((item) => item.invoiceId), await todays(db))
   const known = await knownBanksOf(db, items.map((item) => item.invoiceId), items.map((item) => item.partyId))
   const payments = new Map(
     (await db.payment.findMany({ where: { companyId: row.companyId, externalRef: { in: items.filter((item) => item.status === 'PAID').map((item) => `RIBA-${item.id.toUpperCase()}`) } }, select: { id: true, externalRef: true } })).map((payment) => [payment.externalRef, payment.id]),
@@ -197,7 +197,7 @@ export async function listCandidates(caller: CommandCaller, query: { readonly co
   const problems = windowProblems(query.dueFrom, query.dueTo, 'query')
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   return caller.withClient(async (db) => {
-    const found = (await candidatesOf(db, query.companyId, query, today())).filter((entry) => mayOnCustomer(context, RECEIVABLES_VIEW, { companyId: query.companyId, partyId: entry.invoice.partyId }))
+    const found = (await candidatesOf(db, query.companyId, query, await todayAt(db, query.companyId))).filter((entry) => mayOnCustomer(context, RECEIVABLES_VIEW, { companyId: query.companyId, partyId: entry.invoice.partyId }))
     const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(found.map((entry) => entry.invoice.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, party]))
     const known = await knownBanksOf(db, found.map((entry) => entry.invoice.id), found.map((entry) => entry.invoice.partyId))
     const candidates = found.map((entry) => ({
@@ -221,7 +221,7 @@ export async function listCandidates(caller: CommandCaller, query: { readonly co
 /** Writes the picked instalments of a DRAFT batch (each checked again inside the command); answers how many. */
 async function writeItems(tools: CommandTools, batch: Pick<BatchRow, 'id' | 'companyId'> & { dueFrom: BusinessDate; dueTo: BusinessDate }, picks: readonly { invoiceId: string; instalment: number }[] | null, context: Office): Promise<number> {
   const { tx } = tools
-  const asOf = today()
+  const asOf = await todayAt(tx, batch.companyId)
   const problems: Issue[] = []
   const rows: { invoiceId: string; partyId: string; instalment: number; dueDate: BusinessDate; amount: number }[] = []
   if (picks === null) {
@@ -389,7 +389,7 @@ async function buildFile(caller: CommandCaller, batch: BatchRow, body: IssueBody
   const items = await caller.withClient((db) => itemsOf(db, batch.id))
   if (items.length === 0) throw refusedRiba('NO_ITEMS')
   const given = new Map<string, DebtorBank>((body.banks ?? []).map((bank) => [bank.partyId, { abi: bank.abi, cab: bank.cab, name: bank.name ?? null, source: 'GIVEN' as const }]))
-  const createdOn = today()
+  const createdOn = await caller.withClient((db) => todayAt(db, batch.companyId))
   const { flow, problems } = await flowOf(caller, batch, items, given, body.siaCode, createdOn)
   if (!flow) throw new ValidationError(problems.length === 1 ? problems[0]!.message : RIBA_REFUSALS.FILE_DATA, problems)
   const file = cbiRibaFile(flow)

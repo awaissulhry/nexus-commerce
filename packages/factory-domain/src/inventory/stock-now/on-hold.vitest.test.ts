@@ -16,6 +16,18 @@ describe('which return a garment on a hold place may be of', () => {
     expect(now(1, move('1', 1, 'first'), move('2', 1, 'second'), move('3', -1))).toMatchObject({ returnLineIds: ['first', 'second'], sure: false })
   })
 
+  it('Quality said which one left: only the other one is named, and it is sure', () => {
+    const [first, second] = [move('1', 1, 'first'), move('2', 1, 'second')]
+    expect(now(1, first, second, { ...move('3', -1), ofMoveId: '1' })).toEqual({ since: new Date('2026-12-02T09:00:00.000Z'), returnLineIds: ['second'], sure: true, more: false })
+    expect(now(1, first, second, { ...move('3', -1), ofMoveId: '2' })).toEqual({ since: new Date('2026-12-01T09:00:00.000Z'), returnLineIds: ['first'], sure: true, more: false })
+    // Two of three pieces of one parcel; and one that was moved on from another hold place is known by what brought it there.
+    expect(now(2, move('1', 3, 'parcel'), first, { ...move('3', -2), ofMoveId: '1' })).toMatchObject({ sure: true })
+    expect(now(1, { ...move('4', 1, 'first'), ofMoveId: '1' }, move('5', 1, 'second'), { ...move('6', -1), ofMoveId: '1' })).toMatchObject({ returnLineIds: ['second'], sure: true })
+    // Another one left without a word, or the named one is not among the moves: as before.
+    expect(now(1, first, second, move('3', 1, 'third'), { ...move('4', -1), ofMoveId: '1' }, move('5', -1))).toMatchObject({ returnLineIds: ['second', 'third'], sure: false })
+    expect(now(1, first, second, { ...move('3', -1), ofMoveId: '9' })).toMatchObject({ returnLineIds: ['first', 'second'], sure: false })
+  })
+
   it('what lay there before the place was empty is over', () => {
     expect(now(1, move('1', 1, 'first'), move('2', -1), move('3', 1, 'second'))).toEqual({ since: new Date('2026-12-03T09:00:00.000Z'), returnLineIds: ['second'], sure: true, more: false })
   })

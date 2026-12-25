@@ -70,11 +70,11 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
     const href = (row: LotRow) => `${model.prefix}/warehouse/lots/${encodeURIComponent(row.id)}`
     const LotCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-wl-code" href={href(data)}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-wl-code" href={href(data)}>
             {data.code}
           </Link>
-          <span className="fw-st-sub">{data.siteCode}</span>
+          <span className="fw-stock-sub">{data.siteCode}</span>
         </span>
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<LotRow>) => {
@@ -82,30 +82,30 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       const main = `${data.item.code} · ${data.item.name}`
       const sub = [data.colour ? `${data.colour.code} ${data.colour.name}` : t('lt.noColour'), data.dyeBatch, data.shade ? t('lt.shade', { shade: data.shade }) : null].filter(Boolean).join(' · ')
       return (
-        <span className="fw-st-cell fw-st-grow" title={`${main}\n${sub}`}>
-          <span className="fw-st-wrap">{main}</span>
-          <span className="fw-st-sub">{sub}</span>
+        <span className="fw-stock-cell fw-stock-grow" title={`${main}\n${sub}`}>
+          <span className="fw-stock-wrap">{main}</span>
+          <span className="fw-stock-sub">{sub}</span>
         </span>
       )
     }
     const SupplierCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow">
-          <span className="fw-st-wrap" title={data.supplier?.name ?? undefined}>
+        <span className="fw-stock-cell fw-stock-grow">
+          <span className="fw-stock-wrap" title={data.supplier?.name ?? undefined}>
             {data.supplier?.name ?? t('lt.noSupplier')}
           </span>
-          <span className="fw-st-sub">{data.supplierLotRef ? t('lt.supplierLot', { ref: data.supplierLotRef }) : '—'}</span>
+          <span className="fw-stock-sub">{data.supplierLotRef ? t('lt.supplierLot', { ref: data.supplierLotRef }) : '—'}</span>
         </span>
       ) : null
     const ReceivedCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow">
-          <span className="fw-st-num" title={data.receivedAt ? t('lt.age', { count: daysSince(data.receivedAt) ?? 0 }) : undefined}>
+        <span className="fw-stock-cell fw-stock-grow">
+          <span className="fw-stock-num" title={data.receivedAt ? t('lt.age', { count: daysSince(data.receivedAt) ?? 0 }) : undefined}>
             {data.receivedAt ? formatDate(data.receivedAt, place) : '—'}
           </span>
-          <span className="fw-st-sub">
+          <span className="fw-stock-sub">
             {data.receipt ? (
-              <Link className="fw-st-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(data.receipt.id)}`}>
+              <Link className="fw-stock-link" href={`${model.prefix}/warehouse/receipts/${encodeURIComponent(data.receipt.id)}`}>
                 {data.receipt.number}
               </Link>
             ) : data.opening ? (
@@ -121,49 +121,49 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       if (!data) return null
       const wait = lotWaitKey(data)
       return (
-        <span className="fw-st-cell fw-st-grow">
+        <span className="fw-stock-cell fw-stock-grow">
           <span>
             <QualityPill status={data.qualityStatus} />
           </span>
-          {wait && <span className="fw-st-sub" title={t(`stock:${wait}`)}>{t(`stock:${wait}`)}</span>}
+          {wait && <span className="fw-stock-sub" title={t(`stock:${wait}`)}>{t(`stock:${wait}`)}</span>}
         </span>
       )
     }
     // In the Cr VI column the pill says only the verdict (the header names the test), the value against its limit below.
     const CrViCell = ({ data }: ICellRendererParams<LotRow>) => {
       if (!data) return null
-      if (!data.crVi.required && data.crVi.status === 'NOT_REQUIRED') return <span className="fw-st-sub">{t('stock:crVi.NOT_REQUIRED')}</span>
+      if (!data.crVi.required && data.crVi.status === 'NOT_REQUIRED') return <span className="fw-stock-sub">{t('stock:crVi.NOT_REQUIRED')}</span>
       const value = data.crVi.valueMgKg && data.crVi.limitMgKg ? t(data.crVi.status === 'FAIL' ? 'stock:crVi.valueFail' : 'stock:crVi.value', { value: quantity(data.crVi.valueMgKg, locale, 3), limit: quantity(data.crVi.limitMgKg, locale, 3) }) : null
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <Pill tone={CR_VI_TONE[data.crVi.status]}>{t(`lt.crViShort.${data.crVi.status}`)}</Pill>
           </span>
-          {value && <span className="fw-st-sub">{value}</span>}
+          {value && <span className="fw-stock-sub">{value}</span>}
         </span>
       )
     }
     const EvidenceCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className={data.crVi.required && !data.crVi.evidence ? 'fw-st-warning' : undefined}>{data.crVi.evidence ? t(`stock:evidence.${data.crVi.evidence}`) : data.crVi.required ? t('stock:evidence.missing') : '—'}</span>
-          <span className="fw-st-sub">{t('lt.documents', { count: data.documents })}</span>
+        <span className="fw-stock-cell">
+          <span className={data.crVi.required && !data.crVi.evidence ? 'fw-stock-warning' : undefined}>{data.crVi.evidence ? t(`stock:evidence.${data.crVi.evidence}`) : data.crVi.required ? t('stock:evidence.missing') : '—'}</span>
+          <span className="fw-stock-sub">{t('lt.documents', { count: data.documents })}</span>
         </span>
       ) : null
     const OnHandCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? data.item.tracking === 'HIDE' ? <Dual hides={data.hides} area={data.onHand} uom={data.item.baseUom} both /> : <Qty value={data.onHand} uom={data.item.baseUom} /> : null
-    const IssuedCell = ({ data }: ICellRendererParams<LotRow>) => (data ? <span className="fw-st-num" title={data.issuedTo === 0 ? undefined : t('lt.issuedTo', { count: data.issuedTo })}>{data.issuedTo === 0 ? '—' : String(data.issuedTo)}</span> : null)
+    const IssuedCell = ({ data }: ICellRendererParams<LotRow>) => (data ? <span className="fw-stock-num" title={data.issuedTo === 0 ? undefined : t('lt.issuedTo', { count: data.issuedTo })}>{data.issuedTo === 0 ? '—' : String(data.issuedTo)}</span> : null)
     // B-W2b-320 (lt-grid "Lifecycle (W2b)"): the lot's lifecycle, and its family (split from, or N child lots).
     const LifecycleCell = ({ data }: ICellRendererParams<LotRow>) => {
       const fact = data ? facts?.[data.id] : undefined
       if (!data) return null
-      if (!fact) return <span className="fw-st-sub">—</span>
+      if (!fact) return <span className="fw-stock-sub">—</span>
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <Pill tone={LIFECYCLE_TONE[fact.lifecycle]}>{td(`ld.life.state.${fact.lifecycle}`)}</Pill>
           </span>
-          {fact.parentLot ? <span className="fw-st-sub">{td('ld.list.childOf', { code: fact.parentLot.code })}</span> : fact.childLots > 0 ? <span className="fw-st-sub">{td('ld.list.children', { count: fact.childLots })}</span> : fact.documentsExpiring > 0 ? <span className="fw-st-sub fw-st-warning">{td('ld.list.expiring', { count: fact.documentsExpiring })}</span> : null}
+          {fact.parentLot ? <span className="fw-stock-sub">{td('ld.list.childOf', { code: fact.parentLot.code })}</span> : fact.childLots > 0 ? <span className="fw-stock-sub">{td('ld.list.children', { count: fact.childLots })}</span> : fact.documentsExpiring > 0 ? <span className="fw-stock-sub fw-stock-warning">{td('ld.list.expiring', { count: fact.documentsExpiring })}</span> : null}
         </span>
       )
     }
@@ -199,7 +199,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
 
   if (!model.can.stockView) {
     return (
-      <div className="fw-st">
+      <div className="fw-stock">
         <NoAccess permission="inventory.stock.view" />
       </div>
     )
@@ -269,14 +269,14 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
   )
 
   return (
-    <div className="fw-st">
-      <div className="fw-st-head">
+    <div className="fw-stock">
+      <div className="fw-stock-head">
         <span className="fw-wl-status" role="status">
           {model.asOf ? t('stock:live.updated', { time: formatTime(model.asOf, place) }) : t('rec.notYet')}
           {' · '}
           {t(`stock:live.${model.live}`)}
         </span>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           <Button size="sm" onClick={() => actions?.onTrace?.()}>
             <GitBranch size={14} aria-hidden /> {t('lt.find.open')}
           </Button>

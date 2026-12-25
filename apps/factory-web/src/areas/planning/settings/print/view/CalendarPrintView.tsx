@@ -18,6 +18,7 @@ import { PLANNING_SETTINGS_NAMESPACES } from '../../model'
 import { ReadFailed } from '../../view/parts'
 import { pageTimeZone } from '../../../../../lib/i18n/clock'
 import '../print.css'
+import '../../planning-settings.css'
 
 export interface LaneDays {
   code: string

@@ -107,6 +107,9 @@ export interface MoveDraft {
   /** W2b (B-W2b-326): a move of a transfer between sites names its line (the ship's TRANSFER, the receipt's TRANSFER_OUT and TRANSFER_IN, a difference written off). */
   readonly transferLineId?: string | null
   readonly workOrderId?: string | null
+  /** Which garment it is, when somebody said it: its own number (one piece), and the move that brought the piece onto its hold place. */
+  readonly garmentSerial?: string | null
+  readonly ofMoveId?: string | null
   readonly reference?: string | null
   /** Why: required for ADJUSTMENT, COUNT, SCRAP and a reversal. */
   readonly note?: string | null
@@ -452,6 +455,8 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
       ...(row.returnLineId ? { returnLineId: row.returnLineId, returnPartyId: row.returnPartyId } : {}),
       // B-W2b-326
       ...(row.transferLineId ? { transferLineId: row.transferLineId } : {}),
+      ...(row.garmentSerial ? { garmentSerial: row.garmentSerial } : {}),
+      ...(row.ofMoveId ? { ofMoveId: row.ofMoveId } : {}),
       workOrderId: row.workOrderId,
       reference: row.reference,
       note: row.note,
@@ -695,6 +700,8 @@ function rowOf(move: KeyedDraft, index: number, facts: Facts, context: StockCont
     ...(move.returnLineId ? { returnLineId: move.returnLineId, returnPartyId: move.returnPartyId ?? null } : {}),
     // B-W2b-326
     ...(move.transferLineId ? { transferLineId: move.transferLineId } : {}),
+    ...(move.garmentSerial ? { garmentSerial: move.garmentSerial } : {}),
+    ...(move.ofMoveId ? { ofMoveId: move.ofMoveId } : {}),
     workOrderId: move.workOrderId ?? null,
     reference: move.reference?.trim() || null,
     note: move.note?.trim() || null,

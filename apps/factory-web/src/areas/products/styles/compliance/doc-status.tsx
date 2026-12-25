@@ -71,7 +71,7 @@ function Body({ read, prefix, styleId, styleCode, canGenerate, onRetry }: { read
   if (read.status === 'loading')
     return (
       <Card header={header} aria-busy="true">
-        <div className="fw-dc-stack" role="status" aria-label={t('styleStatus.loading')}>
+        <div className="fw-decl-stack" role="status" aria-label={t('styleStatus.loading')}>
           <Skeleton height={18} width="70%" />
           <Skeleton height={18} width="50%" />
         </div>
@@ -92,9 +92,9 @@ function Body({ read, prefix, styleId, styleCode, canGenerate, onRetry }: { read
   const drafts = documents.filter((document) => document.origin === 'GENERATED' && document.status === 'DRAFT')
   return (
     <Card header={header} description={revision === null ? t('styleStatus.notPpe') : t('styleStatus.intro', { revision })}>
-      <div className="fw-dc-stack">
+      <div className="fw-decl-stack">
         {rows.length === 0 ? (
-          <p className="fw-dc-muted">{t('styleStatus.none')}</p>
+          <p className="fw-decl-muted">{t('styleStatus.none')}</p>
         ) : (
           <SummaryTable
             label={header}
@@ -108,7 +108,7 @@ function Body({ read, prefix, styleId, styleCode, canGenerate, onRetry }: { read
                   const cell = rows.find((row) => row.kind === kind)?.cells.find((entry) => entry.language === language)
                   if (!cell) return '—'
                   return cell.documentId ? (
-                    <Link key={kind} className="fw-dc-celllink" href={recordHref(prefix, cell.documentId)} aria-label={t('styleStatus.open', { kind: t(`kindShort.${kind}`), language: language.toUpperCase(), state: t(`cell.${cell.state}`) })}>
+                    <Link key={kind} className="fw-decl-celllink" href={recordHref(prefix, cell.documentId)} aria-label={t('styleStatus.open', { kind: t(`kindShort.${kind}`), language: language.toUpperCase(), state: t(`cell.${cell.state}`) })}>
                       <CellPill state={cell.state} revision={cell.revision} />
                     </Link>
                   ) : (
@@ -120,24 +120,24 @@ function Body({ read, prefix, styleId, styleCode, canGenerate, onRetry }: { read
           />
         )}
         {drafts.length > 0 && (
-          <ul className="fw-dc-list" aria-label={t('styleStatus.drafts')}>
+          <ul className="fw-decl-list" aria-label={t('styleStatus.drafts')}>
             {drafts.map((document) => (
-              <li key={document.id} className="fw-dc-row">
-                <Link className="fw-dc-link" href={recordHref(prefix, document.id)}>
+              <li key={document.id} className="fw-decl-row">
+                <Link className="fw-decl-link" href={recordHref(prefix, document.id)}>
                   {document.number ?? `${t(`kindShort.${document.kind}`)} ${document.language.toUpperCase()}`}
                 </Link>
                 <StatusPill status={document.status} />
-                <span className="fw-dc-muted">{t('styleStatus.draftNote')}</span>
+                <span className="fw-decl-muted">{t('styleStatus.draftNote')}</span>
               </li>
             ))}
           </ul>
         )}
-        <span className="fw-dc-row">
-          <Link className="fw-dc-link" href={`${prefix}/compliance/declarations?q=${encodeURIComponent(styleCode)}`}>
+        <span className="fw-decl-row">
+          <Link className="fw-decl-link" href={`${prefix}/compliance/declarations?q=${encodeURIComponent(styleCode)}`}>
             {t('styleStatus.openAll')}
           </Link>
           {canGenerate && (
-            <Link className="fw-dc-link" href={newDeclarationHref(prefix, { styleId })}>
+            <Link className="fw-decl-link" href={newDeclarationHref(prefix, { styleId })}>
               {t('styleStatus.new')}
             </Link>
           )}

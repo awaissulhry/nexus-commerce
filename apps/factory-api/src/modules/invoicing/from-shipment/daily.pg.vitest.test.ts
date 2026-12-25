@@ -27,6 +27,7 @@ import { ddtDeadlines } from './deadlines'
 // B-W2b-GB02 (G148): an order's settlement after a change outside the money module.
 import { settleAfterChangesHandler } from './settle-handler'
 import { readDdts } from './store'
+import { oneDay } from '../../../core/today'
 
 /**
  * Invoicing every day (B-W2a-54; FIN-058 partial invoicing, FIN-059 one invoice for many shipments, FIN-060 charge lines,
@@ -272,7 +273,7 @@ describe('two shipments of two orders leave today; the customer is invoiced mont
   it('the date timers count down to the preset deadline: monthly the 15th; per shipment the DDT 12 days', async () => {
     const at = new Date()
     const rows = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => readDdts(client, { id: { in: [S.ddtA.id, S.ddtB.id] } }))
-    const monthly = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => ddtDeadlines(client, rows, TODAY()))
+    const monthly = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => ddtDeadlines(client, rows, oneDay(TODAY())))
     expect(monthly.get(S.ddtA.id)).toMatchObject({ docType: 'TD24', dueBy: fifteenthOfNextMonth(TODAY()) })
     // The engine's DATE source for B-W2a-33's INVOICE_DEADLINE rule reads the same day.
     const dated = await callerFor(h.database, systemContext(A.tenant, `test-${newId()}`)).withClient(async (client) => DATED.INVOICE_DEADLINE!(client as never, { companyId: A.companyA, siteId: null, threshold: {} }, at))

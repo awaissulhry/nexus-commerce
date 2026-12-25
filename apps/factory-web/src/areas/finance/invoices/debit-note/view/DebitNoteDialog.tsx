@@ -14,7 +14,6 @@ import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../test-mode/dept
 import type { DebitNotes } from '../api'
 import { DEBIT_LINE_KINDS, debitableWords, debitHeld, debitProblems, emptyDebitLine, pickLabel, type DebitLineDraft, type NewKind } from '../model'
 import '../../../_shared/finance.css'
-import '../debit.css'
 
 export interface DebitNoteModel {
   can: FinanceAbilities

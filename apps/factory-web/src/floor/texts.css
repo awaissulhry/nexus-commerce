@@ -1,0 +1,145 @@
+/*
+ * No text of the floor leaves its box, lies on another, or is cut (the parts come from the design system, which stays as it is: here
+ * only what a phone, a glove and long Italian words ask of them). Measured on every design case at 390 and 1024 px, in Italian, English and Urdu.
+ */
+
+/* ── the number pad: a number is never cut and never lies on its unit ────────────────────────────────────────────────────
+   Beside − and + the box had room for two digits. A number with a unit (12,50 m² · 58,400 cm) has the whole first line, − and + share the
+   next, wide enough for a glove. Nine digits, the most the pad takes, stand whole in a phone; when it is tight the unit goes under them. */
+[data-density='floor'] .nds-floor-qty-value {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 0;
+}
+[data-density='floor'] .nds-floor-qty-number {
+  flex: none;
+  line-height: 1.15;
+}
+[data-density='floor'] .nds-floor-qty-row:has(.nds-floor-qty-unit) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+[data-density='floor'] .nds-floor-qty-row:has(.nds-floor-qty-unit) .nds-floor-qty-display {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+[data-density='floor'] .nds-floor-qty-row:has(.nds-floor-qty-unit) .nds-floor-qty-step.nds-floor-btn {
+  width: auto;
+}
+@container nds-floor-qty (max-width: 39.99rem) {
+  [data-density='floor'] .nds-floor-qty-display {
+    padding-inline: var(--nds-space-8);
+  }
+  [data-density='floor'] .nds-floor-qty-number {
+    font-size: calc(var(--nds-density-font-numeral) * 1.05);
+  }
+  [data-density='floor'] .nds-floor-qty-row:has(.nds-floor-qty-unit) .nds-floor-qty-number {
+    font-size: calc(var(--nds-density-font-numeral) * 1.2);
+  }
+}
+
+/* ── the bar at the foot: a button is never narrower than its longest word; what has no room takes the next line ───────── */
+[data-density='floor'] .nds-floor-actionbar-actions > .nds-floor-btn {
+  min-width: min-content;
+}
+
+/* ── a pill and a card's state may take two lines (a supplier's long name) ─────────────────────────────────────────────── */
+[data-density='floor'] :is(.fw-floor-pill, .nds-floor-card-status) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+[data-density='floor'] .fw-floor-pill {
+  border-radius: var(--nds-density-radius);
+}
+[data-density='floor'] .nds-floor-frame .nds-floor-operator-name {
+  overflow-wrap: break-word;
+}
+
+/* ── a row's status may take two lines ───────────────────────────────────────────────────────────────────────────────── */
+[data-density='floor'] .nds-floor-row-status {
+  min-width: 0;
+  border-radius: var(--nds-density-radius);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* ── the title of a sheet that is open ───────────────────────────────────────────────────────────────────────────────── */
+[data-density='floor'] .nds-pdf-title {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* ── a phone ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 479.98px) {
+  /* a clock over 99 hours (1312:02:31) stands inside its card */
+  [data-density='floor'] .nds-floor-elapsed:not([data-size='md']) .nds-floor-elapsed-time {
+    font-size: min(calc(var(--nds-density-font-numeral) * 1.6), 11.5vw);
+  }
+  [data-density='floor'] .nds-floor-elapsed[data-size='md'] .nds-floor-elapsed-time {
+    font-size: min(var(--nds-density-font-numeral), 8.5vw);
+  }
+  /* two and three digits on a reason */
+  [data-density='floor'] .nds-floor-reason-count {
+    width: max-content;
+    padding-inline: var(--nds-space-6);
+    font-size: calc(var(--nds-density-font-numeral) * 0.8);
+    line-height: 1.4;
+  }
+  /* a size that is done says it in words: they take two lines inside their button, the tick gives them its room */
+  [data-density='floor'] .nds-floor-size[data-state='done'] .nds-floor-size-done {
+    max-width: 100%;
+    padding: var(--nds-space-2) var(--nds-space-4);
+    border-radius: var(--nds-radius-lg);
+    font-size: var(--nds-font-size-sm);
+    line-height: 1.15;
+  }
+  [data-density='floor'] .nds-floor-size-done .nds-floor-icon {
+    display: none;
+  }
+}
+
+/* ── a small phone (360 px and less) ─────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 379.98px) {
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator {
+    gap: var(--nds-space-6);
+    padding-inline-end: var(--nds-space-8);
+  }
+  /* a picture and its count stand beside each other in half a phone */
+  [data-density='floor'] .nds-floor-reason {
+    column-gap: var(--nds-space-4);
+    padding-inline: var(--nds-space-10);
+  }
+  [data-density='floor'] .nds-floor-reason-count {
+    min-width: calc(var(--nds-density-font-numeral));
+  }
+  [data-density='floor'] .nds-floor-reason-hint {
+    overflow-wrap: anywhere;
+  }
+}
+/* 320 px: a window's title stands under its Help and its cross, not between them; a field's hint has the room of its gaps */
+@media (max-width: 339.98px) {
+  /* the letters of the person are smaller, so no name is broken in the middle of a word */
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  [data-density='floor'] .nds-floor-scan-field {
+    gap: var(--nds-space-6);
+    padding-inline-start: var(--nds-space-10);
+  }
+  [data-density='floor'] .nds-floor-scan-input::placeholder {
+    letter-spacing: 0;
+  }
+  .nds-modal.fw-floor-dialog > .nds-modal-h {
+    flex-wrap: wrap;
+  }
+  .nds-modal.fw-floor-dialog > .nds-modal-h > .nds-modal-hl {
+    flex: 1 1 100%;
+    order: 3;
+  }
+  .nds-modal.fw-floor-dialog > .nds-modal-h > .nds-modal-h-actions {
+    margin-inline-start: auto;
+  }
+}

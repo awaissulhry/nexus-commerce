@@ -122,12 +122,12 @@ export const designScreen = defineDesignScreen<HidesCase>({
       model: listCase('owner', {
         writeOff: writeOffDialog(scrapTarget(scrapRows, {}, { amount: 38_220, currency: 'EUR' }), {
           withCost: true,
-          draft: { reasonCode: 'DAMAGED', note: 'Macchie d’acqua sul fiore', reference: '', quantity: '', photo: DEMO_PHOTO, photoStep: false, openNcr: true, ncrSeverity: 'MAJOR' },
+          draft: { reasonCode: 'DAMAGED', note: 'Macchie d’acqua sul fiore', reference: '', quantity: '', photo: DEMO_PHOTO, photoStep: false, which: {}, openNcr: true, ncrSeverity: 'MAJOR' },
         }),
       }),
     },
-    { id: 'scrap-other', label: 'B-W2a-64 — Scrap: the reason “Other” asks for a note (held in words)', model: listCase('warehouse', { writeOff: writeOffDialog(scrapTarget(scrapRows, {}, null), { draft: { reasonCode: 'OTHER', note: '', reference: '', quantity: '', photo: null, photoStep: false, openNcr: false, ncrSeverity: '' } }) }) },
-    { id: 'scrap-refused', label: 'B-W2a-64 — Scrap refused: the hide went on hold meanwhile (QUALITY_HOLD, in our words)', model: listCase('warehouse', { writeOff: writeOffDialog(scrapTarget(scrapRows, {}, null), { draft: { reasonCode: 'DAMAGED', note: 'Strappo', reference: '', quantity: '', photo: null, photoStep: false, openNcr: false, ncrSeverity: '' }, problem: phrase('wo.problem.onHold') }) }) },
+    { id: 'scrap-other', label: 'B-W2a-64 — Scrap: the reason “Other” asks for a note (held in words)', model: listCase('warehouse', { writeOff: writeOffDialog(scrapTarget(scrapRows, {}, null), { draft: { reasonCode: 'OTHER', note: '', reference: '', quantity: '', photo: null, photoStep: false, which: {}, openNcr: false, ncrSeverity: '' } }) }) },
+    { id: 'scrap-refused', label: 'B-W2a-64 — Scrap refused: the hide went on hold meanwhile (QUALITY_HOLD, in our words)', model: listCase('warehouse', { writeOff: writeOffDialog(scrapTarget(scrapRows, {}, null), { draft: { reasonCode: 'DAMAGED', note: 'Strappo', reference: '', quantity: '', photo: null, photoStep: false, which: {}, openNcr: false, ncrSeverity: '' }, problem: phrase('wo.problem.onHold') }) }) },
     {
       id: 'scrap-done',
       label: 'B-W2a-64 — Scrapped: 2 moves, the value, the photo sent, the NCR opened',

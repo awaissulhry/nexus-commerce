@@ -73,5 +73,6 @@ export function useShellNotices(company: string, companyId: string | null, right
   }, [read])
   useLiveChanges({ onChange: (change) => (TEST_MODE_EVENTS.includes(change.type) || change.type === 'email.mailbox_changed') && soon(), onReconnect: soon })
 
-  return { testMode: testModeBanner({ notices: notices.testModes, rights }), localMailbox: notices.localMailbox, mail: notices.mail }
+  // A local test server keeps its mails; everywhere else a mail that can go does reach the customer.
+  return { testMode: testModeBanner({ notices: notices.testModes, rights, mailIsReal: notices.mail?.ready === true && !notices.localMailbox }), localMailbox: notices.localMailbox, mail: notices.mail }
 }

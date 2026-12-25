@@ -42,6 +42,13 @@
   min-width: 0;
 }
 
+/* A long reason goes on a second line, inside the page of a phone. */
+.fw-dup-reasons > .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .fw-dup-record {
   display: inline-flex;
   flex-wrap: wrap;
@@ -154,4 +161,11 @@
 
 .fw-dup-link:hover {
   text-decoration: underline;
+}
+
+.fw-dup-reasons > .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
 }

@@ -4,14 +4,14 @@
  * no colours of their own. No page max-width (Owner rule 2026-10-29): the pages fill the shell's main area; wide screens
  * put cards side by side.
  */
-.fw-pl {
+.fw-plist {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-pl-head {
+.fw-plist-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,21 +20,21 @@
   min-width: 0;
 }
 
-.fw-pl-head-text {
+.fw-plist-head-text {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-pl-title {
+.fw-plist-title {
   overflow-wrap: anywhere;
 }
 
-.fw-pl-chips,
-.fw-pl-actions,
-.fw-pl-row,
-.fw-pl-inline {
+.fw-plist-chips,
+.fw-plist-actions,
+.fw-plist-row,
+.fw-plist-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -42,38 +42,38 @@
   min-width: 0;
 }
 
-.fw-pl-hint {
+.fw-plist-hint {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pl-stack {
+.fw-plist-stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pl-stack.tight {
+.fw-plist-stack.tight {
   gap: var(--nds-space-6);
 }
 
-.fw-pl-cell {
+.fw-plist-cell {
   display: flex;
   flex-direction: column;
   min-width: 0;
   line-height: 1.25;
 }
 
-.fw-pl-link {
+.fw-plist-link {
   font-weight: var(--nds-font-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-pl-sub {
+.fw-plist-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
   overflow: hidden;
@@ -81,12 +81,12 @@
   white-space: nowrap;
 }
 
-.fw-pl-num {
+.fw-plist-num {
   font-variant-numeric: tabular-nums;
 }
 
 /* The Prices tab's head: version picker, its days and the read-only reason beside it. */
-.fw-pl-tabhead {
+.fw-plist-tabhead {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -95,7 +95,7 @@
   min-width: 0;
 }
 
-.fw-pl-tabhead-fields {
+.fw-plist-tabhead-fields {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -103,12 +103,12 @@
   min-width: 0;
 }
 
-.fw-pl-version-field {
+.fw-plist-version-field {
   min-width: min(100%, 260px);
 }
 
 /* The price cell: the input and its save mark in one row of the grid. */
-.fw-pl-price {
+.fw-plist-price {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
@@ -116,36 +116,36 @@
   justify-content: flex-end;
 }
 
-.fw-pl-price-input {
+.fw-plist-price-input {
   max-width: 128px;
   text-align: right;
 }
 
-.fw-pl-mark {
+.fw-plist-mark {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
 }
 
-.fw-pl-mark.failed {
+.fw-plist-mark.failed {
   color: var(--nds-danger);
 }
 
 /* Dialogs: one column of fields, two on wide dialogs. */
-.fw-pl-dialog {
+.fw-plist-dialog {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pl-fields {
+.fw-plist-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--nds-space-12) var(--nds-space-16);
   min-width: 0;
 }
 
-.fw-pl-choices {
+.fw-plist-choices {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -157,14 +157,14 @@
   min-width: 0;
 }
 
-.fw-pl-legend {
+.fw-plist-legend {
   padding: 0;
   margin-bottom: var(--nds-space-6);
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pl-list {
+.fw-plist-list {
   margin: 0;
   padding-left: var(--nds-space-16);
   display: flex;
@@ -172,13 +172,13 @@
   gap: var(--nds-space-4);
 }
 
-.fw-pl-table {
+.fw-plist-table {
   min-width: 0;
   overflow-x: auto;
 }
 
 /* Wide screens: the cards of a tab side by side. */
-.fw-pl-two {
+.fw-plist-two {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-14);
@@ -186,7 +186,7 @@
 }
 
 @media (min-width: 1600px) {
-  .fw-pl-two {
+  .fw-plist-two {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }

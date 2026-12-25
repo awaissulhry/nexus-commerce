@@ -205,6 +205,14 @@ describe('what is still open on a product', () => {
     expect(text).toContain('All the rest came from Race suit 2026')
   })
 
+  it('who types prices types the first one here; without that window the page of the agreed prices', () => {
+    const things = [{ ...OPEN.things.find((row) => row.code === 'PRICE')!, mine: true }]
+    const draw = (onPrice?: () => void) => render(createElement(StillOpenCard, { read: { status: 'ready', value: { ...OPEN, things } }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: () => '', actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing, onColour: nothing, onLabel: nothing, onPrice } }), 'en')
+    expect(draw(nothing)).toMatch(/<button[^>]*>(?:<[^>]*>)*Type it…/)
+    expect(draw(nothing)).not.toContain('/finance/agreed-prices')
+    expect(draw()).toContain('href="/w/demo/finance/agreed-prices"')
+  })
+
   it('an empty draft of an order is filled from here; nothing open is one sentence', () => {
     const waits = { status: 'ready' as const, value: { ...OPEN, waits: true, like: null } }
     expect(card({ read: waits })).toContain('Fill it…')

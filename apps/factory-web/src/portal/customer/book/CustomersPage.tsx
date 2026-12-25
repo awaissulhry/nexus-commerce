@@ -199,7 +199,7 @@ export function CustomersPage({ money }: { money: boolean }) {
           <Select
             size="sm"
             value=""
-            className="fw-bk-bulksel"
+            className="fw-book-bulksel"
             aria-label={t('grid.setKindLabel')}
             onChange={(event) => {
               const kind = event.target.value as BookKind
@@ -245,13 +245,13 @@ export function CustomersPage({ money }: { money: boolean }) {
 
   if (book.state.kind === 'agreement')
     return (
-      <div className="fw-bk-page">
+      <div className="fw-book-page">
         <AcceptView agreement={book.state.agreement} company={frame.me.party.name} admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} busy={busy} refused={acceptRefused} onAccept={() => void onAccept()} />
       </div>
     )
 
   return (
-    <div className="fw-bk-page">
+    <div className="fw-book-page">
       <OwnNote />
       <ListFilterBar filter={bar} />
       {book.state.kind === 'failed' ? (

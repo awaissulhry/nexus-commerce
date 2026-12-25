@@ -6,6 +6,7 @@
     "notYet": "Non ancora letto",
     "working": "In corso…",
     "cancel": "Annulla",
+    "close": "Chiudi",
     "retry": "Riprova",
     "clearFilters": "Togli i filtri"
   },
@@ -993,7 +994,6 @@
     "acceptQuote": "Accetta come offerta",
     "refuse": "Rifiuta",
     "offerMade": "Offerta fatta",
-    "notRefused": "{number} non è stato rifiutato. {why}.",
     "handled": "Qualcun altro ha cambiato quest'ordine dal portale alle {time}",
     "held": {
       "DRAFT": "Il cliente lo sta ancora scrivendo",
@@ -1048,7 +1048,22 @@
     "acceptOrderHint": "L'ordine si crea con le condizioni e gli indirizzi del cliente; il cliente legge «Confermato» con il suo numero.",
     "acceptQuoteHint": "Un'offerta in bozza con queste righe ai prezzi di listino di oggi (le taglie non più offerte restano fuori); il cliente la legge quando la invii.",
     "promise": "Data promessa",
-    "promiseHint": "Parte dalla data chiesta dal cliente."
+    "promiseHint": "Parte dalla data chiesta dal cliente.",
+    "answered": {
+      "CONFIRMED": "{who} ha confermato questo ordine nel frattempo ({at}).",
+      "OFFERED": "{who} ha risposto a questo ordine con un’offerta nel frattempo ({at}).",
+      "REFUSED": "{who} ha detto no a questo ordine nel frattempo ({at}).",
+      "nameless": {
+        "CONFIRMED": "Questo ordine è stato confermato nel frattempo.",
+        "OFFERED": "A questo ordine è stato risposto con un’offerta nel frattempo.",
+        "REFUSED": "Questo ordine è stato rifiutato nel frattempo.",
+        "WITHDRAWN": "{customer} ha ritirato questo ordine nel frattempo.",
+        "TAKEN_BACK": "{customer} ha ripreso questo ordine nel frattempo."
+      },
+      "reasonKept": "Il vostro motivo non è stato inviato. Resta qui: potete copiarlo.",
+      "nothingSent": "Non è stato inviato nulla.",
+      "yourReason": "Il vostro motivo (non inviato)"
+    }
   },
   "customer": {
     "title": "Crea o abbina il cliente di {number}",

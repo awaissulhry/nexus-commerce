@@ -60,7 +60,7 @@ export function VersionsCard({ model, actions }: { model: VersionsModel; actions
       <Card
         header={header}
         headerAction={
-          <span className="fw-st-actions fw-cs-wrap">
+          <span className="fw-st-actions fw-csheet-wrap">
             <Button size="sm" variant="quiet" heldReason={compareHeld} onClick={() => actions?.onCompareOpen?.()}>
               {t('ver.compare')}
             </Button>
@@ -182,7 +182,7 @@ function VersionInView({ row, model, actions }: { row: VersionRow; model: Versio
         </span>
       }
       headerAction={
-          <span className="fw-st-actions fw-cs-wrap">
+          <span className="fw-st-actions fw-csheet-wrap">
             {state === 'draft' && (
               <Button size="sm" variant="primary" heldReason={say(send)} onClick={() => actions?.onDialog?.({ kind: 'send' })}>
                 {t('verAct.send')}
@@ -265,9 +265,9 @@ function RecordParts({ record, money, refresh }: { record: VersionRecord; money:
   const base = record.split.find((cell) => cell.size === sheet.baseSize) ?? null
   const categories = base ? base.categories.filter((entry) => entry.amount === undefined || Number(entry.amount) !== 0) : []
   return (
-    <div className="fw-cs-parts">
+    <div className="fw-csheet-parts">
       <div className="fw-st-stack">
-        <h3 className="fw-cs-h3">{t('verView.mixTitle')}</h3>
+        <h3 className="fw-csheet-h3">{t('verView.mixTitle')}</h3>
         {record.weights.shares.length === 0 ? (
           <p className="fw-st-hint">{t('verView.noMix')}</p>
         ) : (
@@ -289,7 +289,7 @@ function RecordParts({ record, money, refresh }: { record: VersionRecord; money:
         )}
       </div>
       <div className="fw-st-stack">
-        <h3 className="fw-cs-h3">{t('verView.byCategory', { size: sheet.baseSize })}</h3>
+        <h3 className="fw-csheet-h3">{t('verView.byCategory', { size: sheet.baseSize })}</h3>
         {!base || categories.length === 0 ? (
           <p className="fw-st-hint">{t('verView.noLines')}</p>
         ) : (

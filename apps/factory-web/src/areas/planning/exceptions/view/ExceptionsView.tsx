@@ -97,7 +97,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
 
   if (!model.can.view) {
     return (
-      <div className="fw-px">
+      <div className="fw-exc">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('noAccess.title')} description={t('noAccess.body')} />
         </Card>
@@ -117,38 +117,38 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
 
   const KindCell = ({ data }: ICellRendererParams<PlanningException>) =>
     data ? (
-      <span className="fw-px-cell">
+      <span className="fw-exc-cell">
         <span>
           <Tag tone={kindTone(data.kind)}>{t(`kind.${data.kind}`)}</Tag>
         </span>
-        {data.occurrence > 1 && <span className="fw-px-cell-sub">{t('row.again', { count: data.occurrence })}</span>}
+        {data.occurrence > 1 && <span className="fw-exc-cell-sub">{t('row.again', { count: data.occurrence })}</span>}
       </span>
     ) : null
   const WhatCell = ({ data }: ICellRendererParams<PlanningException>) =>
     data ? (
-      <span className="fw-px-cell fw-px-what" title={sentenceOf(data, words)}>
-        <span className="fw-px-ellipsis">{whatOf(data, words)}</span>
-        <span className="fw-px-cell-sub fw-px-wrap">{sentenceOf(data, words)}</span>
+      <span className="fw-exc-cell fw-exc-what" title={sentenceOf(data, words)}>
+        <span className="fw-exc-ellipsis">{whatOf(data, words)}</span>
+        <span className="fw-exc-cell-sub fw-exc-wrap">{sentenceOf(data, words)}</span>
       </span>
     ) : null
   const ImpactCell = ({ data }: ICellRendererParams<PlanningException>) =>
     data ? (
-      <span className="fw-px-cell" title={impactOf(data, words)}>
-        <span className="fw-px-ellipsis">{data.ordersAffected > 0 ? t('impact.orders', { count: data.ordersAffected }) : '—'}</span>
-        {data.daysLate !== null && data.daysLate > 0 && <span className="fw-px-cell-sub fw-px-ellipsis">{t('impact.late', { count: data.daysLate })}</span>}
+      <span className="fw-exc-cell" title={impactOf(data, words)}>
+        <span className="fw-exc-ellipsis">{data.ordersAffected > 0 ? t('impact.orders', { count: data.ordersAffected }) : '—'}</span>
+        {data.daysLate !== null && data.daysLate > 0 && <span className="fw-exc-cell-sub fw-exc-ellipsis">{t('impact.late', { count: data.daysLate })}</span>}
       </span>
     ) : null
-  const OwnerCell = ({ data }: ICellRendererParams<PlanningException>) => (data ? <span className={data.owner ? 'fw-px-ellipsis' : 'fw-px-ellipsis fw-px-cell-sub'}>{ownerWords(data, words)}</span> : null)
+  const OwnerCell = ({ data }: ICellRendererParams<PlanningException>) => (data ? <span className={data.owner ? 'fw-exc-ellipsis' : 'fw-exc-ellipsis fw-exc-cell-sub'}>{ownerWords(data, words)}</span> : null)
   const AgeCell = ({ data }: ICellRendererParams<PlanningException>) =>
     data ? (
-      <span className="fw-px-cell">
+      <span className="fw-exc-cell">
         <span>{data.ageDays === 0 ? t('row.today') : t('row.age', { count: data.ageDays })}</span>
-        <span className="fw-px-cell-sub">{t('row.seen', { time: formatDateTime(data.lastSeenAt, place) })}</span>
+        <span className="fw-exc-cell-sub">{t('row.seen', { time: formatDateTime(data.lastSeenAt, place) })}</span>
       </span>
     ) : null
   const StatusCell = ({ data }: ICellRendererParams<PlanningException>) =>
     data ? (
-      <span className="fw-px-inline">
+      <span className="fw-exc-inline">
         {busy(data.id) ? <Spinner size={12} /> : null}
         <Pill tone={statusTone(data)}>{statusWords(data, words)}</Pill>
       </span>
@@ -207,9 +207,9 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
   }
 
   return (
-    <div className="fw-px">
-      <div className="fw-px-head">
-        <span className="fw-px-status" role="status">
+    <div className="fw-exc">
+      <div className="fw-exc-head">
+        <span className="fw-exc-status" role="status">
           {model.list.status === 'loading' ? (
             <Skeleton width={160} height={18} />
           ) : list?.latestRun?.finishedAt ? (
@@ -220,7 +220,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
           {' · '}
           {t(`live.${model.live}`)}
         </span>
-        <span className="fw-px-inline">
+        <span className="fw-exc-inline">
           {sites.length > 1 && (
             <Select size="sm" aria-label={t('page.site')} value={model.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value)}>
               {sites.map((entry) => (
@@ -230,7 +230,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
               ))}
             </Select>
           )}
-          {sites.length === 1 && site && <span className="fw-px-hint">{t('page.siteOne', { site: `${site.code} · ${site.name}` })}</span>}
+          {sites.length === 1 && site && <span className="fw-exc-hint">{t('page.siteOne', { site: `${site.code} · ${site.name}` })}</span>}
           <Button size="sm" heldReason={runHeld} onClick={() => actions?.onRun?.()}>
             {model.running ? <Spinner size={12} /> : <Play size={13} aria-hidden />} {model.running ? t('page.running') : t('page.run')}
           </Button>
@@ -307,7 +307,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
           />
         }
         tools={
-          <span className="fw-px-inline">
+          <span className="fw-exc-inline">
             <Select size="sm" aria-label={t('view.label')} value={model.controls.view} onChange={(event) => actions?.onView?.(event.target.value as ViewName)}>
               {(ROW_VIEWS.includes(model.controls.view) ? ROW_VIEWS : [...ROW_VIEWS, model.controls.view]).map((view) => (
                 <option key={view} value={view}>
@@ -351,7 +351,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
         focusRow={model.focusRow}
         keysOpen={model.keysOpen}
       />
-      {model.controls.view !== 'queue' && <p className="fw-px-hint">{t('list.viewing', { view: t(`view.${model.controls.view}`) })}</p>}
+      {model.controls.view !== 'queue' && <p className="fw-exc-hint">{t('list.viewing', { view: t(`view.${model.controls.view}`) })}</p>}
 
       {model.detail && <ExceptionDetail model={model} actions={actions} order={(rows ?? []).map((row) => row.id)} words={words} />}
       <ExceptionDialogs model={model} actions={actions} ownKeys={ownKeys} words={words} />

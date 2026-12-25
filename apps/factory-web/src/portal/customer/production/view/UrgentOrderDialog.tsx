@@ -54,7 +54,7 @@ export function UrgentOrderDialog({ model, rows, actions }: { model: UrgentOrder
   )
   return (
     <Modal open sheet size="md" onClose={() => actions?.onClose?.()} title={t('dialog.title')} subtitle={t('dialog.how')} footer={footer} closeHeld={model.busy ? t('held.busy') : null}>
-      <div className="fw-pprod-dialog">
+      <div className="fw-pproduction-dialog">
         {model.problem ? (
           <Banner
             tone="warning"
@@ -85,13 +85,13 @@ export function UrgentOrderDialog({ model, rows, actions }: { model: UrgentOrder
             const index = model.items.indexOf(id)
             const row = byId.get(id)
             return (
-              <span className="fw-pprod-item">
-                <span className="fw-pprod-item-rank" aria-hidden>
+              <span className="fw-pproduction-item">
+                <span className="fw-pproduction-item-rank" aria-hidden>
                   {index + 1}
                 </span>
-                <span className="fw-pprod-item-name">
-                  <strong className="fw-pprod-clip">{nameOf(id)}</strong>
-                  {row ? <span className="fw-pprod-sub fw-pprod-clip">{stylesText(row, t)}</span> : null}
+                <span className="fw-pproduction-item-name">
+                  <strong className="fw-pproduction-clip">{nameOf(id)}</strong>
+                  {row ? <span className="fw-pproduction-sub fw-pproduction-clip">{stylesText(row, t)}</span> : null}
                 </span>
                 {index > 0 ? (
                   <Button size="sm" variant="quiet" aria-label={t('dialog.topLabel', { name: nameOf(id) })} heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onTop?.(id)}>
@@ -102,7 +102,7 @@ export function UrgentOrderDialog({ model, rows, actions }: { model: UrgentOrder
             )
           }}
         />
-        <p className="fw-pprod-hint">{t('dialog.promise')}</p>
+        <p className="fw-pproduction-hint">{t('dialog.promise')}</p>
       </div>
     </Modal>
   )

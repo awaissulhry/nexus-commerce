@@ -34,6 +34,7 @@ import { closeOne, TASK_COLUMNS, type TaskRow } from '../../../platform/portal/t
 import { ACTIONS, iso, keyFor, lockSupplier, partyUploads, supplierUploader, type UploadRecord } from './store'
 import { refusedFileOf } from './task-source'
 import { companyZone } from '../../../core/zones'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * A supplier's documents in the portal (B-W2b-189; SCM-096 "Document upload"; design portal.supplier.documents; QHS-112,
@@ -392,7 +393,7 @@ async function documentRows(client: FactoryClient, session: PortalSession, uploa
 /** GET /portal/supplier-documents. */
 export async function supplierDocuments(request: FastifyRequest, now: Date) {
   const session = portalSessionOf(request)
-  const today = businessDate(now)
+  const today = await portalDay(request, now)
   const { uploads, documents, rules } = await system(request, session).withClient(async (client) => {
     const uploads = await partyUploads(client, session.partyId)
     const documents = await documentRows(client, session, uploads, today)
@@ -484,7 +485,7 @@ export async function announceDocument(app: FastifyInstance, request: FastifyReq
   assertMayUpload(request, session)
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
   assertOutsideUploadsOpen()
-  const checked = checkUploadDetails(body, businessDate(now))
+  const checked = checkUploadDetails(body, await portalDay(request, now))
   if (!checked.ok) throw new ValidationError('The document is not valid.', [...checked.issues])
   const target = await targetOf(request, session, body)
   const answer = await requestUpload(
@@ -584,7 +585,7 @@ export async function completeDocument(app: FastifyInstance, request: FastifyReq
   const upload = isUuid(fileId) ? (await system(request, session).withClient((client) => partyUploads(client, session.partyId))).find((entry) => entry.fileId === fileId && entry.companyId === session.company.id) : undefined
   if (!upload) throw new NotFoundError('File not found.')
   const view = await completeUpload(processFiles(), supplierUploader(request, session.tenantId, session.company.id, session.partyId), fileId, idempotencyKey)
-  const state = documentStateOf({ status: view.status, quarantineReason: view.quarantineReason, decision: upload.decision ? (upload.decision.kind === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED') : null, expiresOn: upload.expiresOn, today: businessDate(now) })
+  const state = documentStateOf({ status: view.status, quarantineReason: view.quarantineReason, decision: upload.decision ? (upload.decision.kind === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED') : null, expiresOn: upload.expiresOn, today: await portalDay(request, now) })
   if (state === 'WAITING' || state === 'CHECKING') {
     const { p, context } = asPerson(app, request, session)
     await p.auth.command(context, { name: 'supplierDocuments.received', idempotencyKey: keyFor(idempotencyKey, 'received'), input: { fileId } }, (tools) => received(tools, session, upload))

@@ -34,6 +34,8 @@ export function useQuoteDialog(host: QuoteDialogHost): { open: QuoteDialogOpen |
   const [quote, setQuote] = useState<QuoteDetail | null>(null)
   const [dialog, setDialog] = useState<QuoteDialog | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Why the last press was refused: said in the window (the list says it too, once the window is gone). */
+  const [notice, setNotice] = useState<QuoteNotice | null>(null)
   const quoteRef = useRef(quote)
   quoteRef.current = quote
   const told = useRef(host)
@@ -43,6 +45,7 @@ export function useQuoteDialog(host: QuoteDialogHost): { open: QuoteDialogOpen |
   const openOn = useCallback((quoteId: string, next: QuoteDialog) => {
     const id = ++reading.current
     setDialog(null)
+    setNotice(null)
     getQuote(told.current.api, quoteId)
       .then((value) => {
         if (id !== reading.current) return
@@ -64,7 +67,12 @@ export function useQuoteDialog(host: QuoteDialogHost): { open: QuoteDialogOpen |
       told.current.onDone(extra.notice ?? QUOTE_ACTS[kind].done(before))
       return true
     } catch (error) {
-      told.current.onDone({ key: writeProblem(error).key, tone: 'danger' })
+      const problem = writeProblem(error)
+      const refusal: QuoteNotice = { key: problem.key, tone: 'danger' }
+      setNotice(refusal)
+      // It changed meanwhile: read again, so the window shows what stands there now, and the next press goes with it.
+      if (problem.reload) await getQuote(told.current.api, before.id).then(setQuote, () => undefined)
+      told.current.onDone(refusal)
       return false
     } finally {
       setBusy(false)
@@ -85,5 +93,5 @@ export function useQuoteDialog(host: QuoteDialogHost): { open: QuoteDialogOpen |
     onNewLink: () => run('newLink')(''),
   }
 
-  return { open: quote && dialog ? { quote, model: { dialog, me: host.me, can: host.can, grains: host.grains, busy } } : null, openOn, actions }
+  return { open: quote && dialog ? { quote, model: { dialog, me: host.me, can: host.can, grains: host.grains, busy, notice } } : null, openOn, actions }
 }

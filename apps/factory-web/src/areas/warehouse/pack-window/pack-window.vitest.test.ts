@@ -6,7 +6,7 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
 import { papersOf } from './api'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, noSaid, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
 import { doorStopsOf, EMPTY_DRAFT } from '../leaving/door'
 import { packVersion } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
@@ -246,8 +246,14 @@ describe('what the message says after the press is what became of the papers', (
     const label = { due: true, printed: true }
     expect([waitsSaid([entry(label, note)]), waitsSaid([entry(label, note, { asked: true })]), waitsSaid([entry(label, note, { asked: true }), entry(label, note, { asked: false })])]).toEqual([null, 'done.waitsAsked', 'done.waitsToAsk'])
   })
+  it('goods somebody said no to say who and why, once, and never "the yes is asked"', () => {
+    const no = { en: 'Held for credit. Seed Finance said no.', it: 'Fermo per il fido. Seed Finance ha detto di no.' }
+    const refused = { ...entry({ due: true, printed: true }, { id: 'n1', printed: true }), waits: { for: 'CREDIT' as const, asked: false, no } }
+    expect([noSaid([refused, refused], 'en'), noSaid([refused], 'it'), waitsSaid([refused])]).toEqual([no.en, no.it, null])
+    expect(noSaid([entry({ due: true, printed: true }, { id: 'n2', printed: true }, { asked: true })], 'en')).toBeNull()
+  })
   it('every sentence is there, in both languages', () => {
-    const said = ['done.some', 'done.over', 'done.openedNote', 'done.openedNoteOn', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'done.waitsLabel', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
+    const said = ['done.waitsNo', 'done.some', 'done.over', 'done.openedNote', 'done.openedNoteOn', 'done.stays', 'done.notTried', 'done.printed', 'done.notePrinted', 'done.labelPrinted', 'done.packedOnly', 'done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.beforeTheDriver', 'done.waitsAsked', 'done.waitsToAsk', 'done.waitsLabel', 'leaves.invoice', 'problem.NOTE_NOT_READY', 'problem.INVOICED']
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][PACK_NS]!), `${locale} ${key}`).toContain(key)
   })
 })

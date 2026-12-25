@@ -43,13 +43,13 @@ export function DuplicateDialog({ model, canManage, actions }: { model: Duplicat
           </>
         }
       >
-        <div className="fw-q-dialog">
-          <p className="fw-q-hint" role="status">
+        <div className="fw-quo-dialog">
+          <p className="fw-quo-hint" role="status">
             {t('dup.doneBody', { number: done.number, source: model.source.number, count: done.lines })}
           </p>
           {done.dropped.length > 0 && (
             <Banner tone="warning" title={t('dup.droppedTitle', { count: done.dropped.length })}>
-              <ul className="fw-q-list">
+              <ul className="fw-quo-list">
                 {done.dropped.map((item) => {
                   const words = droppedWords(item)
                   return <li key={`${item.seq}-${item.size ?? ''}`}>{t(words.key, words.params)}</li>
@@ -80,8 +80,8 @@ export function DuplicateDialog({ model, canManage, actions }: { model: Duplicat
         </>
       }
     >
-      <div className="fw-q-dialog">
-        <p className="fw-q-hint">{t('dup.body')}</p>
+      <div className="fw-quo-dialog">
+        <p className="fw-quo-hint">{t('dup.body')}</p>
         {model.source.versions.length > 1 && (
           <Field label={t('dup.version')}>
             <Select value={model.versionId} onChange={(event) => actions?.onDuplicateField?.({ versionId: event.target.value })}>
@@ -96,14 +96,14 @@ export function DuplicateDialog({ model, canManage, actions }: { model: Duplicat
             </Select>
           </Field>
         )}
-        <fieldset className="fw-q-radios">
-          <legend className="fw-q-legend">{t('dup.for')}</legend>
+        <fieldset className="fw-quo-radios">
+          <legend className="fw-quo-legend">{t('dup.for')}</legend>
           <RadioCard name="fw-q-dup-target" value="same" checked={model.target === 'same'} selected={model.target === 'same'} onChange={() => actions?.onDuplicateField?.({ target: 'same' })} title={t('dup.same', { name: model.source.partyName })} description={t('dup.sameBody')} />
           <RadioCard name="fw-q-dup-target" value="other" checked={model.target === 'other'} selected={model.target === 'other'} onChange={() => actions?.onDuplicateField?.({ target: 'other' })} title={t('dup.other')} description={t('dup.otherBody')} />
         </fieldset>
         {model.target === 'other' &&
           (model.party ? (
-            <div className="fw-q-chosen-head">
+            <div className="fw-quo-chosen-head">
               <strong>{model.party.legalName}</strong>
               <Button size="sm" variant="quiet" onClick={() => actions?.onDuplicatePick?.(null)}>
                 {t('newQuote.change')}
@@ -126,8 +126,8 @@ export function DuplicateDialog({ model, canManage, actions }: { model: Duplicat
               {model.searchProblem ? (
                 <Banner tone="danger" title={t(model.searchProblem)} />
               ) : (
-                <fieldset className="fw-q-choices">
-                  <legend className="fw-q-legend" aria-live="polite">
+                <fieldset className="fw-quo-choices">
+                  <legend className="fw-quo-legend" aria-live="polite">
                     {model.results === null ? t('newQuote.searching') : model.results.length === 0 ? t('newQuote.none') : t('newQuote.found', { count: model.results.length })}
                   </legend>
                   {model.results === null && <Spinner size={14} />}
@@ -143,8 +143,8 @@ export function DuplicateDialog({ model, canManage, actions }: { model: Duplicat
                         onChange={() => actions?.onDuplicatePick?.(row)}
                         title={row.legalName}
                         description={
-                          <span className="fw-q-tags">
-                            <span className="fw-q-hint">{[row.tradeName, row.code, row.city].filter(Boolean).join(' · ')}</span>
+                          <span className="fw-quo-tags">
+                            <span className="fw-quo-hint">{[row.tradeName, row.code, row.city].filter(Boolean).join(' · ')}</span>
                             {row.status !== 'ACTIVE' && <Tag tone="danger">{t(`partyStatus.${row.status}`)}</Tag>}
                           </span>
                         }

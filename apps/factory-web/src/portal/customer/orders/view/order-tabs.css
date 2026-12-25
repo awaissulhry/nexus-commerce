@@ -74,10 +74,6 @@
    window and "I paid" import them too). Here only the door's chevron and the sentence above the cards. DS tokens only. */
 .fw-pord-choice-go { flex: none; color: var(--nds-text-muted); }
 .fw-pord-choice-lead { margin: 0; color: var(--nds-text-muted); line-height: 1.45; }
-/* owr-s2-31 (look round 5 M-40; P/app.js askchg `.choice` is a button: no underline): a door that is a link ("Change a line" → the sheet)
-   draws as the other two cards — no underline at rest, on hover or on focus. */
-a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }
-
 /* owr-s2-31 (look round 5 M-53; prototype rec.js moneyModal 'opaid' `figs` · v2.css:822 + :859 `.cc-money.three`): the "I paid" window's
    three figures in ONE grey box of three columns — Order total · Paid · Still to pay (red) — on a phone too (the design's `.three` keeps
    its three columns). DS tokens only. */
@@ -108,39 +104,3 @@ a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-
 .fw-pdw-view { margin: 0; display: grid; gap: var(--nds-space-8); padding: var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); text-align: center; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); min-width: 0; }
 .fw-pdw-page { display: block; max-height: 240px; min-width: 0; }
 .fw-pdw-problem { margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
-
-/* An ask that waits: its card is no door, the way back stands in it. */
-.fw-pord-choice.is-waiting {
-  cursor: default;
-}
-.fw-pord-choice.is-waiting:hover {
-  border-color: var(--nds-border);
-}
-@media (max-width: 480px) {
-  .fw-pord-choice.is-waiting {
-    flex-wrap: wrap;
-  }
-  .fw-pord-choice.is-waiting > .fw-pord-choice-t {
-    flex: 1 1 0;
-  }
-  .fw-pord-choice.is-waiting > .nds-btn {
-    width: 100%;
-    min-height: 44px;
-  }
-}
-.fw-pord-choice-i[data-tone='blue'] {
-  background: var(--nds-grid-tone-blue-bg);
-  color: var(--nds-grid-tone-blue-fg);
-}
-.fw-pord-choice-i[data-tone='orange'] {
-  background: var(--nds-grid-tone-orange-bg);
-  color: var(--nds-grid-tone-orange-fg);
-}
-.fw-pord-choice-i[data-tone='emerald'] {
-  background: var(--nds-grid-tone-emerald-bg);
-  color: var(--nds-grid-tone-emerald-fg);
-}
-.fw-pord-choice-i[data-tone='red'] {
-  background: var(--nds-grid-tone-red-bg);
-  color: var(--nds-grid-tone-red-fg);
-}

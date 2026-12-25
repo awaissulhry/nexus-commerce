@@ -150,7 +150,7 @@ export function BulkReview({ model, actions }: { model: BulkReviewModel; actions
           <div className="fw-qd-lead">
             <Field label={t('fill.curve')} hint={model.curves?.status === 'ready' && model.curves.items.length === 0 ? t('fill.noCurves') : t('fill.curveHint')}>
               {model.curves?.status === 'loading' ? (
-                <span className="fw-q-hint" role="status">
+                <span className="fw-quo-hint" role="status">
                   <Spinner size={14} /> {t('common.loading')}
                 </span>
               ) : (
@@ -171,7 +171,7 @@ export function BulkReview({ model, actions }: { model: BulkReviewModel; actions
                 </Field>
               ))}
             </div>
-            <p className="fw-q-hint">{t('fill.editable')}</p>
+            <p className="fw-quo-hint">{t('fill.editable')}</p>
           </div>
         )
       case 'delivery':

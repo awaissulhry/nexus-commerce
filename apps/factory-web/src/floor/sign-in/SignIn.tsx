@@ -13,6 +13,8 @@ import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
 import { afterFirstPin, goesBackAlone, scanTurns, whenLeftAlone } from './first-pin'
+import { mayPickName, namesMoved, useFreshNames } from './fresh-names'
+import { afterOwnPerson } from './own-person'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -98,6 +100,57 @@ function SignInScreen() {
     }
   }, [crewStep])
 
+  /** When the names on the screen changed last: a finger on its way may land on another one. */
+  const movedAt = useRef(0)
+  useFreshNames({
+    api: store.api,
+    device,
+    names: step.kind === 'names',
+    online: store.online,
+    take: (next) => {
+      if (namesMoved(device, next)) movedAt.current = Date.now()
+      store.setDevice(next)
+    },
+  })
+
+  const owner = ownPersonOf(device)
+  /** How often the page began again. An answer for a press of before that comes back afterwards is for nobody here any more: `isLate` of it says so. */
+  const begun = useRef(0)
+  const watchLate = () => {
+    const at = begun.current
+    return () => begun.current !== at
+  }
+  /** The page as nobody has touched it: a person's own phone greets them, every other one asks a badge. Nothing of anybody before is held. */
+  const startAgain = () => {
+    begun.current += 1
+    turns.current.begin()
+    setBusy(false)
+    held.current = owner ? { workerId: owner.id, name: owner.name } : {}
+    heldJoin.current = null
+    setAnyway(null)
+    setProblem(null)
+    setChangeProblem(null)
+    setForgot(false)
+    setStep(owner ? { kind: 'pin', forName: owner.name } : { kind: 'badge' })
+  }
+
+  // Somebody signed in here and the sign-in ended on this very page (a PIN of the office, and they left before they chose their own; a person who was
+  // being added): the page is not made anew, and it would stand there for the next person with the steps and the PIN of the last one.
+  const wasIn = useRef(me !== null)
+  useEffect(() => {
+    if (wasIn.current && !me) startAgain()
+    wasIn.current = me !== null
+  }, [me])
+
+  // The phone belongs to somebody else since a moment ago: the PIN of the new person goes out with their own name, never with the old one.
+  const ownerWas = useRef(owner?.id ?? null)
+  useEffect(() => {
+    if (me || crewStep) return
+    const does = afterOwnPerson(ownerWas.current, owner, { kind: step.kind, workerId: held.current.workerId, badgeCode: held.current.badgeCode })
+    ownerWas.current = owner?.id ?? null
+    if (does !== null) startAgain()
+  }, [owner?.id, me, crewStep])
+
   // B-W2b-67: whether the site clocks at all, so the kiosk's button says why it waits.
   const anyone = device?.rules?.signIn === 'ANYONE'
   useEffect(() => {
@@ -120,7 +173,10 @@ function SignInScreen() {
     setBusy(true)
     setProblem(null)
     const route: SignInRoute = switching ? 'switch' : adding ? 'crew-join' : member && me ? 'crew-switch' : 'sign-in'
+    const isLate = watchLate()
     const answer = await signIn(store.api, credentials, route)
+    // A refusal is told to who pressed. A yes is always taken: the server holds that sign-in on this tablet now.
+    if (isLate() && !answer.ok) return
     setBusy(false)
     if (!answer.ok) {
       // owr-s5-ov-c3b-web (C23): a team leader's join on a full crew — the window; the credentials wait in the ref for its Add a person.
@@ -169,8 +225,10 @@ function SignInScreen() {
       return setProblem('unavailable')
     }
     setAnyway({ ...anyway, busy: true })
+    const isLate = watchLate()
     const answer = await signIn(store.api, credentials, 'crew-join', override)
     heldJoin.current = null
+    if (isLate() && !answer.ok) return
     held.current = {}
     setAnyway(null)
     if (!answer.ok) {
@@ -232,6 +290,7 @@ function SignInScreen() {
       case 'letter':
         return setStep({ kind: 'names', letter: action.letter })
       case 'name': {
+        if (!mayPickName(movedAt.current, Date.now())) return
         const worker = device?.roster.find((entry) => entry.id === action.workerId)
         held.current = { workerId: action.workerId, name: worker?.displayName }
         setProblem(null)
@@ -297,7 +356,10 @@ function SignInScreen() {
     }
     if (step.first) return firstPin(pin)
     setBusy(true)
+    const isLate = watchLate()
     const answer = await changePin(store.api, held.current.pin ?? '', pin)
+    // Their sign-in has ended meanwhile: the new PIN stands, if it was taken, and nobody is signed in by it.
+    if (isLate()) return
     setBusy(false)
     if (!answer.ok) {
       feedback('error')
@@ -321,7 +383,9 @@ function SignInScreen() {
     const badgeCode = held.current.badgeCode
     if (!badgeCode) return setStep({ kind: 'badge' })
     setBusy(true)
+    const isLate = watchLate()
     const answer = await chooseFirstPin(store.api, badgeCode, pin)
+    if (isLate()) return
     setBusy(false)
     held.current.newPin = undefined
     if (answer.ok) {
@@ -351,6 +415,8 @@ function SignInScreen() {
         step,
         badgeOnly: Boolean(device?.signIn.badgeOnly),
         roster: (device?.roster ?? []).map((entry) => ({ id: entry.id, name: entry.displayName })),
+        site: device?.site.name ?? null,
+        online: store.online,
         phoneFirst: phone && device?.roster.length === 0,
         problem,
         changeProblem,

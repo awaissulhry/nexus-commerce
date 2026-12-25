@@ -884,6 +884,8 @@
       "internal": "Qualcosa non è andato da parte nostra."
     },
     "write": {
+      "credit": "Il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
+      "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto.",
       "ddtNotNeeded": "Questa spedizione viaggia senza DDT: prima rimetti il DDT (Altre azioni › Rimetti il DDT…).",
       "moved": "Qualcuno ha cambiato questa spedizione nel frattempo: è stata riletta, controlla e riprova.",
       "state": "Lo stato della spedizione ora non lo permette.",

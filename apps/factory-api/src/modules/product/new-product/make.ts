@@ -52,14 +52,14 @@ export async function makeLike(caller: CommandCaller, body: LikeBody, idempotenc
   if (body.certificate) assertMayCover(context, source.companyId)
   const wanted = partsToCopy(body.parts)
   const { result } = await command(caller, { name: 'product.makeLike', idempotencyKey, input: body }, async (tools) => {
-    const kind = body.kindId === undefined ? undefined : await tools.tx.productTypeProfile.findFirst({ where: { id: body.kindId, status: 'ACTIVE' }, select: { id: true, productType: true } })
+    const kind = body.kindId === undefined ? undefined : await tools.tx.productTypeProfile.findFirst({ where: { id: body.kindId, status: 'ACTIVE' }, select: { id: true, name: true, productType: true } })
     if (kind === null) throw new ValidationError('The kind is not valid.', [{ path: 'body/kindId', message: 'No such kind of product.' }])
     // A part the source does not have is no error: it stays empty.
     const from = await findStyleRow(tools.tx, source.id)
     const offers = from ? await partOffers(tools.tx, actorOf(context), from, chosenRevision(await revisionsOf(tools.tx, source.id), undefined), true) : []
     const parts = wanted.filter((part) => offers.find((offer) => offer.part === part)?.available === true)
     const code = await freeCode(() => productCode(body.name, randomInt(10 ** PRODUCT_CODE_DIGITS)), (drawn) => codeTaken(tools.tx, drawn))
-    const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, productType: kind.productType as ProductType } } : {}) })
+    const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, name: kind.name, productType: kind.productType as ProductType } } : {}) })
     // No part that needs one was ticked: it still gets its first draft, so it can go into use.
     const revisionId = made.revision?.id ?? (await createRevisionInCommand(tools, made.style.id, { changeNote: otherCustomers(source, body.brandPartyId) ? 'Made like another product.' : `Made like ${source.code}.` })).id
     const use = mayReleaseOpen(context, source.companyId) ? await releaseOpenInCommand(tools, made.style.id, revisionId) : { released: false, stops: [] }

@@ -111,6 +111,13 @@
   flex: 1 1 200px;
   min-width: 0;
 }
+/* A long name of a button ("Read the code of conduct (opens in a new tab)") goes on a second line inside it. */
+.fw-ob-inline.fw-ob-inline > .nds-btn {
+  max-width: 100%;
+  height: auto;
+  padding-block: var(--nds-space-6);
+  white-space: normal;
+}
 
 p.fw-ob-status {
   margin: 0;

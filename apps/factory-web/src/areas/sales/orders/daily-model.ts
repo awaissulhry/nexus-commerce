@@ -482,6 +482,12 @@ export const cancelDraftsOnly = (check: Pick<CancelCheck, 'impact'> | null): boo
 /** owr-s2-a40a44 (BLOCKS A44): the cancel may be sent — nothing stops it, or only its draft work orders (cancelled with it, with a reason). */
 export const cancelGoesOn = (check: Pick<CancelCheck, 'impact'> | null): boolean => !!check && (check.impact.cancellable || cancelDraftsOnly(check))
 
+/**
+ * This cancel can never be taken back: it takes the pieces off work orders that are out in the same press (the server then says "make the order
+ * again"). Draft work orders are only cancelled with it: they stay closed, and the order can still go on.
+ */
+export const cancelIsForGood = (check: Pick<CancelCheck, 'workOrders'> | null): boolean => check?.workOrders?.plan.some((row) => row.appliesNow && row.status !== 'DRAFT') === true
+
 export function cancelConfirmHeld(input: { check: CancelCheck | null; reason: string; typed: string; number: string }): Phrase | null {
   if (!input.check) return phrase('cancel.held.reading')
   if (!cancelGoesOn(input.check)) return phrase('cancel.held.blocked') // owr-s2-a40a44 (BLOCKS A44): only its drafts stop it → it goes on

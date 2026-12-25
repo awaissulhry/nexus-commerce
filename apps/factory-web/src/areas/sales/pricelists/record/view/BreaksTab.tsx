@@ -156,7 +156,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
             <h2 id={id} className="fw-pld-h2">
               {title}
             </h2>
-            <p className="fw-pl-hint">{sub}</p>
+            <p className="fw-plist-hint">{sub}</p>
           </div>
           {action}
         </div>
@@ -166,7 +166,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
   )
 
   return (
-    <div className="fw-pl-stack">
+    <div className="fw-plist-stack">
       {model.notice && (
         <Banner
           tone={model.notice.tone}
@@ -178,7 +178,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
           }
         />
       )}
-      {model.version && <p className="fw-pl-hint">{t('breaks.ofVersion', { revision: model.version.revision })}</p>}
+      {model.version && <p className="fw-plist-hint">{t('breaks.ofVersion', { revision: model.version.revision })}</p>}
       {heldWords && model.held?.key !== 'held.noPrice' && !(model.can.manageHeld && model.held?.key === manageHeldKey(model.can)) && <Banner tone="info" title={heldWords} />}
       {!model.can.price && <Banner tone="info" title={t('held.noPrice')} />}
 
@@ -251,10 +251,10 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
                   cards={null}
                   state={sizes.length === 0 ? <EmptyState title={t('surcharges.empty')} description={t(editable ? 'surcharges.emptyBody' : 'surcharges.emptyView')} /> : undefined}
                 />
-                <p className="fw-pl-hint">{t(editable ? 'surcharges.how' : 'surcharges.howView')}</p>
+                <p className="fw-plist-hint">{t(editable ? 'surcharges.how' : 'surcharges.howView')}</p>
               </>
             ) : (
-              <p className="fw-pl-hint">{t('held.noPrice')}</p>
+              <p className="fw-plist-hint">{t('held.noPrice')}</p>
             ),
           )}
         </>

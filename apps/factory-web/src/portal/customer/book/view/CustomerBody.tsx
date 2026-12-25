@@ -80,20 +80,20 @@ function MoneyStrip({ model }: { model: CustomerBodyModel }) {
   const m = record.money
   if (!m) return null
   return (
-    <div className="fw-bk-money">
+    <div className="fw-book-money">
       <div>
-        <div className="fw-bk-money-k">{t('win.sold')}</div>
-        <div className="fw-bk-money-v">{words.money(m.sold)}</div>
+        <div className="fw-book-money-k">{t('win.sold')}</div>
+        <div className="fw-book-money-v">{words.money(m.sold)}</div>
       </div>
       <div>
-        <div className="fw-bk-money-k">{t('win.receivedK')}</div>
-        <div className="fw-bk-money-v">{words.money(m.received)}</div>
+        <div className="fw-book-money-k">{t('win.receivedK')}</div>
+        <div className="fw-book-money-v">{words.money(m.received)}</div>
       </div>
       <div className={m.open > 0 || m.over > 0 ? 'is-owe' : undefined}>
-        <div className="fw-bk-money-k">{m.over > 0 ? t('win.over') : t('win.remaining')}</div>
-        <div className="fw-bk-money-v">{words.money(m.over > 0 ? m.over : Math.max(0, m.open))}</div>
+        <div className="fw-book-money-k">{m.over > 0 ? t('win.over') : t('win.remaining')}</div>
+        <div className="fw-book-money-v">{words.money(m.over > 0 ? m.over : Math.max(0, m.open))}</div>
       </div>
-      <div className="fw-bk-money-flag">
+      <div className="fw-book-money-flag">
         <PayFlag money={m} plain />
         <PayBar money={m} />
       </div>
@@ -115,11 +115,11 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
   const texts = (['status', 'shipped', 'pay'] as const).filter((kind) => kind !== 'pay' || (m !== undefined && m.open > 0))
   const changes = model.history.slice(0, 6)
   return (
-    <div className="fw-bk-tabbody">
+    <div className="fw-book-tabbody">
       <Section id="stands" title={t('ov.stands', { name: record.name })} icon={<Route size={16} />} tone={m ? PAY_TONE[state] : 'emerald'} answer={rich(`${t('ov.inWork', { count: inWork.length, delivered: orders.length - inWork.length })}${moneyWords}`)} info={t('ov.standsInfo')}>
         {m && m.sold > 0 ? <MoneyStrip model={model} /> : null}
       </Section>
-      <div className="fw-bk-flow">
+      <div className="fw-book-flow">
         <Section
           id="orders"
           title={t('ov.orders')}
@@ -142,7 +142,7 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
           ))}
         </Section>
         <Section id="facts" title={t('ov.facts')} icon={<FileText size={16} />} tone="slate" info={t('ov.factsInfo')}>
-          <dl className="fw-bk-kv">
+          <dl className="fw-book-kv">
             <div>
               <dt>{t('ov.kind')}</dt>
               <dd>{t(`kind.${record.kind}`)}</dd>
@@ -153,14 +153,14 @@ function OverviewTab({ model }: { model: CustomerBodyModel }) {
             </div>
             <div className="is-wide">
               <dt>{t('ov.delivery')}</dt>
-              <dd>{record.detailsHidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : addressLine(deliveryAddress(record)) || <span className="fw-bk-muted">{t('ov.notGiven')}</span>}</dd>
+              <dd>{record.detailsHidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : addressLine(deliveryAddress(record)) || <span className="fw-book-muted">{t('ov.notGiven')}</span>}</dd>
             </div>
           </dl>
         </Section>
         <Section id="texts" title={t('ov.texts')} icon={<WhatsAppMark size={16} />} tone="emerald" info={t('ov.textsInfo')}>
           {texts.map((kind) => (
-            <div key={kind} className="fw-bk-reqrow">
-              <span className="fw-bk-reqrow-t">
+            <div key={kind} className="fw-book-reqrow">
+              <span className="fw-book-reqrow-t">
                 <b>{t(`ov.text.${kind}`)}</b>
                 <small>{words.talk(kind)}</small>
               </span>
@@ -204,11 +204,11 @@ function ChangeLine({ change, model }: { change: BookChange; model: CustomerBody
   // N22 (session 6): a contact detail that changed — what changed is said, its values are hidden from this reader.
   const hidden = model.record.detailsHidden === true && change.before === null && change.after === null && isContactDetail(change.what)
   return (
-    <div className="fw-bk-log">
-      <span className="fw-bk-small is-muted">{words.at(change.at)}</span>
+    <div className="fw-book-log">
+      <span className="fw-book-small is-muted">{words.at(change.at)}</span>
       <b>{what}</b>
-      <span className="fw-bk-small">{hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : `${value(change.before)} → ${value(change.after)}`}</span>
-      <span className="fw-bk-small is-muted">{(change.byName ?? '').split(/\s+/)[0] ?? ''}</span>
+      <span className="fw-book-small">{hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : `${value(change.before)} → ${value(change.after)}`}</span>
+      <span className="fw-book-small is-muted">{(change.byName ?? '').split(/\s+/)[0] ?? ''}</span>
     </div>
   )
 }
@@ -238,9 +238,9 @@ function OrderRow({ link, model }: { link: CustomerOrder; model: CustomerBodyMod
   const chip = lifeChipOf({ life: order.life, note: order.lifeNote })
   const life = [cells.life(chip.word.key, chip.word.params), chip.tail ? cells.life(chip.tail.key, chip.tail.params) : ''].filter(Boolean).join(' · ')
   return (
-    <Link className="fw-bk-linkrow" href={orderHref(model.prefix, order)}>
+    <Link className="fw-book-linkrow" href={orderHref(model.prefix, order)}>
       <RecordPicture source={sourceOf(order)} recordId={order.recordId} number={number} size="cell" read={model.pictures} />
-      <span className="fw-bk-linkrow-t">
+      <span className="fw-book-linkrow-t">
         <b>{number}</b>
         <small>{[order.subject, life].filter(Boolean).join(' · ')}</small>
       </span>
@@ -258,7 +258,7 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
       <Select
         size="sm"
         value=""
-        className="fw-bk-link"
+        className="fw-book-link"
         aria-label={t('pay.linkLabel', { name: record.name })}
         onChange={(event) => {
           const order = model.free.find((each) => `${each.recordType}:${each.recordId}` === event.target.value)
@@ -275,7 +275,7 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
       </Select>
     ) : null
   return (
-    <div className="fw-bk-tabbody">
+    <div className="fw-book-tabbody">
       <AnswerLine icon={<ShoppingBag size={16} />} tone="orange" doors={linkSelect}>
         {rich(t('work.answer', { count: orders.length, name: record.name }))}
       </AnswerLine>
@@ -285,21 +285,21 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
           const number = orderWords(t, order)
           const on = link.deliverTo !== null
           return (
-            <div key={link.id} className="fw-bk-ord">
+            <div key={link.id} className="fw-book-ord">
               <RecordPicture source={sourceOf(order)} recordId={order.recordId} number={number} size="line" read={model.pictures} />
-              <div className="fw-bk-ord-t">
-                <Link className="fw-bk-door is-strong" href={orderHref(model.prefix, order)}>
+              <div className="fw-book-ord-t">
+                <Link className="fw-book-door is-strong" href={orderHref(model.prefix, order)}>
                   {order.subject ? `${number} · ${order.subject}` : number}
                 </Link>
-                <div className="fw-bk-ord-sub">
+                <div className="fw-book-ord-sub">
                   <StateChip life={order.life} note={order.lifeNote} />
-                  {order.promisedOn ? <span className="fw-bk-small is-muted">{t('ov.promised', { day: words.day(order.promisedOn) })}</span> : null}
+                  {order.promisedOn ? <span className="fw-book-small is-muted">{t('ov.promised', { day: words.day(order.promisedOn) })}</span> : null}
                 </div>
               </div>
               {money ? (
                 model.mayManage ? (
-                  <span className="fw-bk-sale">
-                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
+                  <span className="fw-book-sale">
+                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-book-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
                   </span>
                 ) : link.saleAmount != null ? (
                   <span>{words.money(link.saleAmount)}</span>
@@ -307,7 +307,7 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
               ) : null}
               {order.shipped ? (
                 on ? (
-                  <span className="fw-bk-flag fw-bk-tone-emerald">
+                  <span className="fw-book-flag fw-book-tone-emerald">
                     <Check size={12} aria-hidden />
                     {t('work.delivered')}
                   </span>
@@ -339,7 +339,7 @@ function MoneyTab({ model, actions }: { model: CustomerBodyModel; actions: Custo
   const main = mainContact(record)
   const answer = m && m.sold > 0 ? (m.over > 0 ? t('money.answerOver', { sold: words.money(m.sold), received: words.money(m.received), over: words.money(m.over) }) : t('money.answer', { sold: words.money(m.sold), received: words.money(m.received), open: words.money(Math.max(0, m.open)) })) : t('money.none')
   return (
-    <div className="fw-bk-tabbody">
+    <div className="fw-book-tabbody">
       <AnswerLine
         icon={<Banknote size={16} />}
         tone={tone}
@@ -359,7 +359,7 @@ function MoneyTab({ model, actions }: { model: CustomerBodyModel; actions: Custo
       </Section>
       <Section id="payments" title={t('money.payments')} icon={<Banknote size={16} />} tone="blue" count={payments.length || null} answer={payments.length ? undefined : t('money.noPayment')} info={t('money.paymentsInfo')}>
         {payments.length > 0 ? (
-          <table className="fw-bk-ledger">
+          <table className="fw-book-ledger">
             <thead>
               <tr>
                 <th>{t('money.when')}</th>
@@ -380,7 +380,7 @@ function MoneyTab({ model, actions }: { model: CustomerBodyModel; actions: Custo
                   <td data-l={t('money.how')}>{t(`method.${payment.method}`)}</td>
                   <td data-l={t('money.note')}>{payment.note ?? ''}</td>
                   <td data-l={t('money.who')}>{(payment.byName ?? '').split(/\s+/)[0] || t('money.you')}</td>
-                  <td className="fw-bk-lacts">
+                  <td className="fw-book-lacts">
                     {model.mayManage ? (
                       <>
                         <Button size="sm" variant="ghost" aria-label={t('money.change')} title={t('money.change')} onClick={() => actions.onChangePayment(payment)}>
@@ -427,7 +427,7 @@ function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: Cust
         onCommit={(typed) => actions.onPatchPart(part, partId, version, cellPatch(field, typed))}
       />
     ) : (
-      <span key={field} className={value ? 'fw-bk-text' : 'fw-bk-text is-muted'}>
+      <span key={field} className={value ? 'fw-book-text' : 'fw-book-text is-muted'}>
         {value || label}
       </span>
     )
@@ -441,10 +441,10 @@ function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: Cust
         ]
       : []
   return (
-    <div className="fw-bk-tabbody">
+    <div className="fw-book-tabbody">
       <Section id="people" title={t('people.people')} icon={<Users size={16} />} tone="blue" count={record.contacts.length} buttons={add('contacts', t('people.contact'))} info={t('people.peopleInfo')}>
         {record.contacts.map((contact) => (
-          <div key={contact.id} className="fw-bk-cc-row is-c4">
+          <div key={contact.id} className="fw-book-cc-row is-c4">
             {cell('contacts', contact.id, contact.version, 'name', contact.name, t('field.name'), 120)}
             {cell('contacts', contact.id, contact.version, 'role', contact.role, t('field.role'), 60)}
             {hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : cell('contacts', contact.id, contact.version, 'phone', contact.phone, t('field.phone'), 40, 'tel')}
@@ -455,7 +455,7 @@ function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: Cust
       </Section>
       <Section id="addresses" title={t('people.addresses')} icon={<MapPin size={16} />} tone="emerald" count={record.addresses.length || null} buttons={add('addresses', t('people.address'))} answer={hidden ? <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords> : record.addresses.length ? undefined : t('people.noAddress')} info={t('people.addressesInfo')}>
         {record.addresses.map((address) => (
-          <div key={address.id} className="fw-bk-cc-row is-a5">
+          <div key={address.id} className="fw-book-cc-row is-a5">
             {cell('addresses', address.id, address.version, 'label', address.label, t('field.label'), 60)}
             {cell('addresses', address.id, address.version, 'lines', address.lines, t('field.lines'), 300)}
             {cell('addresses', address.id, address.version, 'postcode', address.postcode, t('field.postcode'), 20)}
@@ -471,15 +471,15 @@ function PeopleTab({ model, actions }: { model: CustomerBodyModel; actions: Cust
         {record.links.map((link) => {
           const open = t('people.openLink', { label: link.label || t('people.theLink') })
           return (
-            <div key={link.id} className="fw-bk-cc-row is-l3">
+            <div key={link.id} className="fw-book-cc-row is-l3">
               {cell('links', link.id, link.version, 'label', link.label, t('field.linkLabel'), 60)}
               {cell('links', link.id, link.version, 'url', link.url, t('field.url'), 500, 'url')}
               {isWebLink(link.url) ? (
-                <a className="fw-bk-tk is-link" href={link.url} target="_blank" rel="noopener noreferrer" title={open} aria-label={open}>
+                <a className="fw-book-tk is-link" href={link.url} target="_blank" rel="noopener noreferrer" title={open} aria-label={open}>
                   <ExternalLink size={15} aria-hidden />
                 </a>
               ) : (
-                <span className="fw-bk-tk is-link is-off" title={open} aria-hidden="true">
+                <span className="fw-book-tk is-link is-off" title={open} aria-hidden="true">
                   <ExternalLink size={15} aria-hidden />
                 </span>
               )}

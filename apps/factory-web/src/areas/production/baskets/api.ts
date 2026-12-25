@@ -85,6 +85,8 @@ export const cardSchema = z.object({
   size: z.string().optional(),
   due: z.string().nullable().optional(),
   nobody: z.boolean().optional(),
+  /** When it came to the step it is at; null: nothing moved it since it was printed. Absent: an older answer. */
+  since: z.string().nullable().optional(),
   /** The order of the basket (asked of server B: "Open the order"). */
   salesOrderId: z.string().nullable().optional(),
   /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */

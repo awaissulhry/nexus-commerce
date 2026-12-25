@@ -93,16 +93,16 @@ function Reorder({ model, actions }: { model: ReorderModel; actions?: ReorderAct
     const mark = (id: string, field: string) => latest.current.model.marks[markKey(id, field)]
     const ItemCell = ({ data }: ICellRendererParams<ItemParameters>) =>
       data ? (
-        <span className="fw-pp-two">
-          <span className="fw-pp-code">{data.item.code}</span>
-          <span className="fw-pp-sub">{data.item.name}</span>
+        <span className="fw-pparam-two">
+          <span className="fw-pparam-code">{data.item.code}</span>
+          <span className="fw-pparam-sub">{data.item.name}</span>
         </span>
       ) : null
     const MethodCell = ({ data }: ICellRendererParams<ItemParameters>) => {
       if (!data) return null
       const text = t(`pp.method.${data.method}`)
       return (
-        <span className="fw-pp-cell">
+        <span className="fw-pparam-cell">
           <Button size="sm" variant="quiet" heldReason={can ? null : heldText} aria-label={t('pp.cell.change', { field: t('pp.field.method'), item: nameOf(data), value: text })} onClick={() => latest.current.setDialog({ kind: 'method', id: data.id })}>
             {text}
           </Button>
@@ -113,11 +113,11 @@ function Reorder({ model, actions }: { model: ReorderModel; actions?: ReorderAct
     const NumberCell = (field: QtyField) =>
       function NumberValue({ data }: ICellRendererParams<ItemParameters>) {
         if (!data) return null
-        if (!reorderCellOpen(data, field)) return <span className="fw-pp-sub" title={t('pp.reorder.notThisMethod')}>—</span>
+        if (!reorderCellOpen(data, field)) return <span className="fw-pparam-sub" title={t('pp.reorder.notThisMethod')}>—</span>
         const value = data[field]
         return (
-          <span className="fw-pp-cell num">
-            <span className={value === null ? 'fw-pp-sub' : undefined}>{value === null ? '—' : `${qtyText(value, locale)} ${t(`pp.uom.${data.item.baseUom}`)}`}</span>
+          <span className="fw-pparam-cell num">
+            <span className={value === null ? 'fw-pparam-sub' : undefined}>{value === null ? '—' : `${qtyText(value, locale)} ${t(`pp.uom.${data.item.baseUom}`)}`}</span>
             <SaveMark mark={mark(data.id, field)} />
           </span>
         )
@@ -194,7 +194,7 @@ function Reorder({ model, actions }: { model: ReorderModel; actions?: ReorderAct
   const close = () => setDialog(null)
 
   return (
-    <section className="fw-pp" aria-label={t('pp.reorder.title')}>
+    <section className="fw-pparam" aria-label={t('pp.reorder.title')}>
       <p className="fw-ps-hint">{t('pp.reorder.hint', { site: model.site.name })}</p>
       {model.changedElsewhere && <ElsewhereBanner onReload={actions?.onReload} />}
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
@@ -243,7 +243,7 @@ function PairFields({ method, first, second, unit, onFirst, onSecond, error }: {
   const t = useT('planning-params')
   const [a, b] = method === 'REORDER_POINT' ? (['reorderPoint', 'lotSize'] as const) : (['minStock', 'maxStock'] as const)
   return (
-    <div className="fw-pp-pair">
+    <div className="fw-pparam-pair">
       <Field label={t(`pp.field.${a}`)} hint={t('pp.inUnit', { unit })} required error={error?.field === a ? error.text : undefined}>
         <Input inputMode="decimal" value={first} onChange={(event) => onFirst(event.target.value)} />
       </Field>
@@ -289,7 +289,7 @@ function RuleMethodDialog({ rule, initial, actions, onClose }: { rule: ItemParam
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <SegmentedControl
           ariaLabel={t('pp.field.method')}
           value={method}
@@ -354,7 +354,7 @@ function NewRuleDialog({ draft, model, onDraft, actions, onClose }: { draft: Rul
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <Field label={t('pp.rule.item')} hint={model.search.status === 'error' ? t('pp.rule.searchFailed') : t('pp.rule.itemHint')}>
           <Input type="search" leadingIcon={<Search size={13} aria-hidden />} value={draft.query} onChange={(event) => set({ query: event.target.value })} />
         </Field>
@@ -394,7 +394,7 @@ function NewRuleDialog({ draft, model, onDraft, actions, onClose }: { draft: Rul
  */
 export function ItemPicks({ items, picked, label, onPick }: { items: readonly ItemEntry[]; picked: string | null; label: string; onPick: (itemId: string) => void }) {
   return (
-    <div className="fw-pp-picks" role="radiogroup" aria-label={label}>
+    <div className="fw-pparam-picks" role="radiogroup" aria-label={label}>
       {items.map((candidate) => (
         <RadioCard
           key={candidate.item.id}
@@ -406,7 +406,7 @@ export function ItemPicks({ items, picked, label, onPick }: { items: readonly It
           onChange={() => onPick(candidate.item.id)}
           title={
             <>
-              <span className="fw-pp-code">{candidate.item.code}</span> {candidate.item.name}
+              <span className="fw-pparam-code">{candidate.item.code}</span> {candidate.item.name}
             </>
           }
         />
@@ -443,9 +443,9 @@ function OrdersDialog({ rules, busy, actions, onClose, onDone }: { rules: readon
         </>
       }
     >
-      <div className="fw-pp-dialog">
+      <div className="fw-pparam-dialog">
         <p>{t('pp.reorder.toOrdersBody')}</p>
-        <ul className="fw-pp-names">
+        <ul className="fw-pparam-names">
           {rules.map((rule) => (
             <li key={rule.id}>{nameOf(rule)}</li>
           ))}

@@ -27,6 +27,7 @@ import {
   type ReservableLine,
   type WriteOffTarget,
 } from './model'
+import { writeOffWaits } from './dialog-model'
 import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /** The warehouse's every-day rules (B-W2a-64): pure, no React, made-up data only. */
@@ -146,6 +147,15 @@ describe('write off and reserve', () => {
     expect(writeOffHeld(lot, { ...draft, quantity: '1,5' }, reasons, false)?.key).toBe('wo.held.reason')
     expect(writeOffHeld(lot, { ...draft, quantity: '1,5', reasonCode: 'OTHER' }, reasons, false)?.key).toBe('wo.held.note')
     expect(writeOffHeld(lot, { ...draft, quantity: '1,5', reasonCode: 'DAMAGED' }, reasons, false)).toBeNull()
+    // A garment that waits by its number: which one it is stands before every other reason, and goes with the line.
+    const garment = { atMost: 1, number: 'SEED-SN-0002', since: '2026-12-21T09:05:00.000Z', came: 'RETURN' as const, paper: null }
+    const waits = { asks: true, pieces: 2, garments: [{ ...garment, moveId: 'mv-1' }, { ...garment, moveId: 'mv-2', number: 'SEED-SN-0003' }] }
+    expect(writeOffWaits({ waits: null, draft })?.key).toBe('reading')
+    expect(writeOffWaits({ waits, draft })?.key).toBe('which.held')
+    expect(writeOffWaits({ waits, draft: { ...draft, which: { 'mv-2': 1 } } })).toBeNull()
+    expect(writeOffWaits({ draft })).toBeNull()
+    expect(writeOffLines(lot, { ...draft, quantity: '1', which: { 'mv-2': 1 } })[0]).toMatchObject({ quantity: '1', which: [{ moveId: 'mv-2', quantity: 1 }] })
+    expect(writeOffLines(lot, { ...draft, quantity: '1' })[0]).not.toHaveProperty('which')
     // An NCR asked for needs how serious it is (the API refuses it without).
     expect(writeOffHeld(lot, { ...draft, quantity: '1,5', reasonCode: 'DAMAGED', openNcr: true }, reasons, false)?.key).toBe('wo.held.severity')
     expect(writeOffHeld(lot, { ...draft, quantity: '1,5', reasonCode: 'DAMAGED', openNcr: true, ncrSeverity: 'MINOR' }, reasons, false)).toBeNull()

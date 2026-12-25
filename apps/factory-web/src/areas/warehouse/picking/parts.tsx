@@ -106,7 +106,7 @@ export function ReadinessButton({ row, links, open, onOpenChange }: { row: PickR
       <div className="fw-pk-ready">
         <p className="fw-pk-ready-head">{t('ready.title', { word: text })}</p>
         {materials.length === 0 ? (
-          <p className="fw-st-sub">{t('ready.noMaterials')}</p>
+          <p className="fw-stock-sub">{t('ready.noMaterials')}</p>
         ) : (
           <ul className="fw-pk-ready-list">
             {materials.map((material) => (
@@ -130,7 +130,7 @@ export function ReadinessButton({ row, links, open, onOpenChange }: { row: PickR
             ))}
           </ul>
         )}
-        <p className="fw-st-sub">{t('ready.foot')}</p>
+        <p className="fw-stock-sub">{t('ready.foot')}</p>
       </div>
     </DetailPopover>
   )

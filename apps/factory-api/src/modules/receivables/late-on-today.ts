@@ -8,6 +8,7 @@ import { asDay, CHECK_LIMIT, partyNames, type Source } from '../insights/sources
 import { customerKey, unplacedOf } from './reminders'
 import { reminderHoldsOf } from './stops/holds'
 import { openInvoices, settingsFor } from './store'
+import { groupToday } from '../../core/today'
 
 /** So many days after its day an unpaid invoice is somebody's job: a bank needs a few. */
 const LATE_DAYS = 7
@@ -22,22 +23,24 @@ const AFTER_REMINDER = 14
 export const customersLate: Source = async ({ caller, viewer }) =>
   caller.withClient(async (db) => {
     const companies = await db.company.findMany({ select: { id: true } })
+    const days = await groupToday(db, viewer.now)
     const groups = new Map<string, { companyId: string; partyId: string; rows: { id: string; number: string; dueDate: string; late: number }[] }>()
     for (const { id: companyId } of companies) {
       if ((await settingsFor(db, companyId)).remindersEnabled) continue
-      const open = (await openInvoices(db, { companyId, asOf: viewer.today })).filter((row) => can(viewer.actor, RECEIVABLES_REMINDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId }))
+      const today = days.of(companyId)
+      const open = (await openInvoices(db, { companyId, asOf: today })).filter((row) => can(viewer.actor, RECEIVABLES_REMINDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId }))
       for (const row of open) {
         const dueDate = row.instalments.filter((instalment) => instalment.open > 0 && instalment.dueDate !== null).map((instalment) => instalment.dueDate!).sort()[0]
         // Money of its deposit is here and lies on no invoice yet: they are not late with that.
-        if (!dueDate || row.depositToCarry || daysBetween(dueDate, viewer.today) < LATE_DAYS) continue
+        if (!dueDate || row.depositToCarry || daysBetween(dueDate, today) < LATE_DAYS) continue
         const key = `${companyId}:${row.partyId}`
         const group = groups.get(key) ?? { companyId, partyId: row.partyId, rows: [] }
-        group.rows.push({ id: row.id, number: row.number, dueDate, late: row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < viewer.today ? sum + instalment.open : sum), 0) })
+        group.rows.push({ id: row.id, number: row.number, dueDate, late: row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < today ? sum + instalment.open : sum), 0) })
         groups.set(key, group)
       }
     }
     const ids = [...groups.values()].flatMap((group) => group.rows.map((row) => row.id))
-    const holds = await reminderHoldsOf(db, ids, viewer.today)
+    const holds = await reminderHoldsOf(db, ids, days)
     // One that is written and not sent is still this person's to send: only one that went is given its time.
     const went = ids.length === 0 ? [] : await db.paymentReminder.findMany({ where: { invoiceIds: { hasSome: ids }, status: 'SENT', sentAt: { gte: asDay(addDays(viewer.today, -AFTER_REMINDER)) } }, select: { invoiceIds: true } })
     const reminded = new Set(went.flatMap((row) => row.invoiceIds))
@@ -57,7 +60,7 @@ export const customersLate: Source = async ({ caller, viewer }) =>
         severity: 'MEDIUM',
         record: { type: 'Invoice', id: oldest.id, label: oldest.number },
         scope: { companyId: group.companyId, siteId: null, partyId: group.partyId },
-        ...customerLateWords({ customer: names.get(group.partyId) ?? '—', number: oldest.number, days: daysBetween(oldest.dueDate, viewer.today), count: group.rows.length }),
+        ...customerLateWords({ customer: names.get(group.partyId) ?? '—', number: oldest.number, days: daysBetween(oldest.dueDate, days.of(group.companyId)), count: group.rows.length }),
         due: oldest.dueDate,
         since: asDay(oldest.dueDate),
       }

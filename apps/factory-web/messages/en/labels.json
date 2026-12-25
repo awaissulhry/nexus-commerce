@@ -456,10 +456,11 @@
     "standIn": "stand-in",
     "standInsTitle": "The CE mark, the pictogram and the care symbols are stand-ins",
     "standInsBody": "Drawn here as words in a dashed box: the real artwork (the CE mark’s official proportions, the EN 17092 pictogram, the licensed ISO 3758 symbols) is needed before printing on garments.",
-    "textSize": "To scale, with the text drawn at 2.2 mm (the smallest the preview draws) where the printer prints it at 1.8 or 1.4 mm: what is cut off here may still fit. The fit line is the printer’s.",
+    "textSize": "To scale, with the text and the places of the print.",
     "test": "TEST – not for garments",
     "barcode": "Barcode {value}",
-    "barcodeInvalid": "Code that cannot be printed: {value}"
+    "end": "What stands below the dashed line has no room on the paper. The app prints no label for garments like this.",
+    "side": "Something goes over the side of the paper: the printer cuts it at the dashed line. Make the label wider, or take fewer care symbols."
   },
   "checks": {
     "title": "Rule checks",

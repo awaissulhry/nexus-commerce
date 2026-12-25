@@ -14,7 +14,7 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { readAgreed } from '../../../finance/agreed-prices/api'
 import { keepAgreedPrices } from '../keep-agreed'
 import { agreePrice, readPrice, setPrice, takeAgreedBack, takePriceBack, type PriceOf, type PriceView } from './api'
-import { askStartsOn, bodyOf, fieldOf, goesFree, heldOf, keepable, lineTotal, mayAgree, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
+import { askStartsOn, bodyOf, fieldOf, goesFree, heldOf, keepable, lineTotal, mayAgree, overMost, priceStays, problemOf, REASON_MIN, someFixed, sumOf, type Problem, type TypedPrices } from './model'
 import { usePriceWords } from './words'
 import './set-price.css'
 import { serverYear } from '../../../../lib/i18n/clock'
@@ -166,7 +166,14 @@ export function SetPriceWindow({ of, onClose, onDone }: { readonly of: PriceOf; 
                       <span className="nds-summary-sub">{[line.material, line.agreed ? p('agreed') : line.from === 'LIST' ? p('fromList') : null, line.listed ? p('listed', { price: money(Number(line.listed)) }) : null, line.bySize && typed[line.lineId] === undefined ? p('bySize', { sizes: line.bySize.map((size) => `${size.size} ${money(Number(size.price))}`).join(', ') }) : null].filter(Boolean).join(' · ')}</span>
                     </span>,
                     String(line.pieces),
-                    <Input key="each" className="fw-sp-field" inputMode="decimal" autoFocus={index === 0} disabled={!line.open} value={fieldOf(line, typed)} aria-label={p('field', { what: line.what })} onChange={(event) => setTyped((now) => ({ ...now, [line.lineId]: event.target.value }))} />,
+                    <span key="each" className="fw-sp-each">
+                      <Input className="fw-sp-field" aria-invalid={overMost(line, typed) || undefined} aria-describedby={overMost(line, typed) ? `fw-sp-most-${line.lineId}` : undefined} inputMode="decimal" autoFocus={index === 0} disabled={!line.open} value={fieldOf(line, typed)} aria-label={p('field', { what: line.what })} onChange={(event) => setTyped((now) => ({ ...now, [line.lineId]: event.target.value }))} />
+                      {overMost(line, typed) ? (
+                        <span id={`fw-sp-most-${line.lineId}`} className="fw-sp-most">
+                          {p('held.most')}
+                        </span>
+                      ) : null}
+                    </span>,
                     money(lineTotal(line, typed)),
                   ],
                 })),

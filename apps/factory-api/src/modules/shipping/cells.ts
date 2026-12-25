@@ -52,7 +52,7 @@ export async function cellCounts(tx: CommandTx, cellIds: readonly string[]): Pro
   const s = sumOf(shipped)
   // Came back, and on a hold place until Quality says that they are good.
   const held = await heldBackOf(tx, ids)
-  return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0, onShipments: s.get(id) ?? 0, onHold: held.get(id) ?? 0 }]))
+  return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0, onShipments: s.get(id) ?? 0, onHold: held.get(id)?.garments ?? 0, scrapped: held.get(id)?.scrapped ?? 0 }]))
 }
 
 /**

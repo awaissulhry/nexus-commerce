@@ -136,7 +136,7 @@ function Family({ depth, prefix }: { depth: LotDepth; prefix: string }) {
     return (
       <p className="fw-wl-text">
         {t('ld.family.childOf')}{' '}
-        <Link className="fw-st-link fw-wl-code" href={href(depth.family.parent.id)}>
+        <Link className="fw-stock-link fw-wl-code" href={href(depth.family.parent.id)}>
           {depth.family.parent.code}
         </Link>
       </p>
@@ -148,13 +148,13 @@ function Family({ depth, prefix }: { depth: LotDepth; prefix: string }) {
       <h4 className="fw-wl-h3">{t('ld.family.children', { count: depth.family.children.length })}</h4>
       <ul className="fw-wl-checks">
         {depth.family.children.map((child) => (
-          <li key={child.id} className="fw-st-inline">
-            <Link className="fw-st-link fw-wl-code" href={href(child.id)}>
+          <li key={child.id} className="fw-stock-inline">
+            <Link className="fw-stock-link fw-wl-code" href={href(child.id)}>
               {child.code}
             </Link>
             <LifecyclePill state={child.lifecycle} />
-            {child.shade && <span className="fw-st-sub">{t('ld.family.shade', { shade: child.shade })}</span>}
-            <span className="fw-st-num">{t('ld.family.stock', { hides: child.hidesInStock, quantity: quantity(child.onHand, locale), unit })}</span>
+            {child.shade && <span className="fw-stock-sub">{t('ld.family.shade', { shade: child.shade })}</span>}
+            <span className="fw-stock-num">{t('ld.family.stock', { hides: child.hidesInStock, quantity: quantity(child.onHand, locale), unit })}</span>
           </li>
         ))}
       </ul>
@@ -202,7 +202,7 @@ export function AttributesFacts({ model, actions }: { model: LotDepthModel; acti
       <KeyValue dense columns={3} labelCase="sentence" items={attributeItems(depth, t, locale)} />
       {Object.keys(depth.attributes.values).length === 0 && <p className="fw-wl-hint">{t('ld.attr.none')}</p>}
       {(depth.documents.expiring > 0 || depth.documents.expired > 0) && (
-        <p className="fw-wl-hint fw-st-warning">{t('ld.docs.ending', { expiring: depth.documents.expiring, expired: depth.documents.expired })}</p>
+        <p className="fw-wl-hint fw-stock-warning">{t('ld.docs.ending', { expiring: depth.documents.expiring, expired: depth.documents.expired })}</p>
       )}
     </div>
   )
@@ -221,11 +221,11 @@ export function IncomingCheck({ model, prefix }: { model: LotDepthModel; prefix:
     <p className="fw-wl-text">
       <b>{t('ld.incoming.name')}</b> · <Tag tone={INCOMING_TONE[incoming.state]}>{t(`ld.incoming.state.${incoming.state}`)}</Tag>{' '}
       {row && (
-        <Link className="fw-st-link fw-wl-code" href={`${prefix}${recordAddress({ type: 'IncomingInspection', id: row.id }, OFFICE_PAGES)}`}>
+        <Link className="fw-stock-link fw-wl-code" href={`${prefix}${recordAddress({ type: 'IncomingInspection', id: row.id }, OFFICE_PAGES)}`}>
           {row.number}
         </Link>
       )}
-      {row?.from === 'PARENT' && <span className="fw-st-sub"> · {t('ld.incoming.fromParent')}</span>}
+      {row?.from === 'PARENT' && <span className="fw-stock-sub"> · {t('ld.incoming.fromParent')}</span>}
       <span className="fw-wl-hint"> · {t('ld.incoming.labNote')}</span>
     </p>
   )
@@ -267,13 +267,13 @@ export function IncomingList({ model, prefix, timeZone }: { model: LotDepthModel
       ) : (
         <ul className="fw-wl-checks">
           {rows.map((row) => (
-            <li key={row.id} className="fw-st-inline">
-              <Link className="fw-st-link fw-wl-code" href={`${prefix}${recordAddress({ type: 'IncomingInspection', id: row.id }, OFFICE_PAGES)}`}>
+            <li key={row.id} className="fw-stock-inline">
+              <Link className="fw-stock-link fw-wl-code" href={`${prefix}${recordAddress({ type: 'IncomingInspection', id: row.id }, OFFICE_PAGES)}`}>
                 {row.number}
               </Link>
               <Pill tone={row.status === 'OPEN' ? 'warning' : row.result ? RESULT_TONE[row.result] : 'neutral'}>{row.status === 'DECIDED' && row.result ? t(`ld.incoming.result.${row.result}`) : t(`ld.incoming.status.${row.status}`)}</Pill>
-              {row.decidedAt && <span className="fw-st-sub">{t('ld.incoming.decided', { date: formatDateTime(row.decidedAt, { locale, timeZone }) })}</span>}
-              {row.from === 'PARENT' && <span className="fw-st-sub">{t('ld.incoming.fromParent')}</span>}
+              {row.decidedAt && <span className="fw-stock-sub">{t('ld.incoming.decided', { date: formatDateTime(row.decidedAt, { locale, timeZone }) })}</span>}
+              {row.from === 'PARENT' && <span className="fw-stock-sub">{t('ld.incoming.fromParent')}</span>}
             </li>
           ))}
         </ul>

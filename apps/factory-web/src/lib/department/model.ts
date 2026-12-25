@@ -35,6 +35,8 @@ export interface Department {
   readonly shortName: string
   /** The Urdu name for the floor (a draft until a reader of Urdu checked it); absent: none yet. */
   readonly nameUr?: string
+  /** Only on a paper for a floor that reads Italian and no Urdu: its Italian name, under the factory's own short one. */
+  readonly nameIt?: string
   /** The server's id (`RoutingOperation.departmentId` names it); null: the fixed table's (nothing read yet). */
   readonly id?: string | null
   /** A closed department: kept, drawn on old routes, offered for no new step. */

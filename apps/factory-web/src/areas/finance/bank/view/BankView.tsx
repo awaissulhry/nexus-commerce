@@ -147,14 +147,14 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
     const ReferenceCell = ({ data }: ICellRendererParams<BankLine>) =>
       data ? (
         <span className="fw-bank-cell">
-          <span className="fw-bank-ellipsis">{data.referenceText ?? '—'}</span>
-          <span className="fw-bank-sub fw-bank-code">{data.bankReference ?? ''}</span>
+          <span className="fw-bank-ellipsis" title={data.referenceText ?? undefined}>{data.referenceText ?? '—'}</span>
+          <span className="fw-bank-sub fw-bank-code" title={data.bankReference ?? undefined}>{data.bankReference ?? ''}</span>
         </span>
       ) : null
     const PayerCell = ({ data }: ICellRendererParams<BankLine>) =>
       data ? (
         <span className="fw-bank-cell">
-          <span className="fw-bank-ellipsis">{data.counterpartyName ?? '—'}</span>
+          <span className="fw-bank-ellipsis" title={data.counterpartyName ?? undefined}>{data.counterpartyName ?? '—'}</span>
           <span className="fw-bank-sub fw-bank-code">{maskIban(data.counterpartyIban)}</span>
         </span>
       ) : null
@@ -166,14 +166,14 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
           <span className="fw-bank-cell">
             <span className="fw-bank-inline">
               <Pill tone="success">{t('lines.matched')}</Pill>
-              <span className="fw-bank-ellipsis">{accepted.party.code}</span>
+              <span className="fw-bank-ellipsis" title={accepted.party.code}>{accepted.party.code}</span>
             </span>
             {accepted.paymentId ? (
               <Link className="fw-bank-link fw-bank-sub" href={paymentHref(model.prefix, accepted.paymentId)} tabIndex={-1}>
                 {t('lines.payment')}
               </Link>
             ) : (
-              <span className="fw-bank-sub">{accepted.supplierInvoices.length > 0 ? t('lines.supplierInvoice', { count: accepted.supplierInvoices.length, number: numbersOf(accepted) }) : '—'}</span>
+              <span className="fw-bank-sub" title={accepted.supplierInvoices.length > 0 ? t('lines.supplierInvoice', { count: accepted.supplierInvoices.length, number: numbersOf(accepted) }) : undefined}>{accepted.supplierInvoices.length > 0 ? t('lines.supplierInvoice', { count: accepted.supplierInvoices.length, number: numbersOf(accepted) }) : '—'}</span>
             )}
           </span>
         )
@@ -184,18 +184,25 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
             <span className="fw-bank-inline">
               <Pill tone="neutral">{t('aside.away')}</Pill>
             </span>
-            <span className="fw-bank-sub">{t(`aside.is.${data.aside.as}`)}</span>
+            <span className="fw-bank-sub" title={t(`aside.is.${data.aside.as}`)}>{t(`aside.is.${data.aside.as}`)}</span>
           </span>
         )
       const best = bestOf(data)
-      if (!best) return <span className="fw-bank-sub">{data.suggestions.length > 0 ? t('lines.staleOnly') : t('lines.noSuggestion')}</span>
+      const none = data.suggestions.length > 0 ? t('lines.staleOnly') : t('lines.noSuggestion')
+      if (!best)
+        return (
+          <span className="fw-bank-cell">
+            <span className="fw-bank-sub" title={none}>{none}</span>
+          </span>
+        )
+      const why = data.suggestions.length > 1 ? t('lines.more', { count: data.suggestions.length - 1 }) : t(`reason.${best.reasons[0]?.code ?? 'CHOSEN_BY_PERSON'}`)
       return (
         <span className="fw-bank-cell">
           <span className="fw-bank-inline">
             <Pill tone={CONFIDENCE_TONE[best.confidence]}>{t(`confidence.${best.confidence}`)}</Pill>
-            <span className="fw-bank-ellipsis">{best.party.code}</span>
+            <span className="fw-bank-ellipsis" title={best.party.code}>{best.party.code}</span>
           </span>
-          <span className="fw-bank-sub">{data.suggestions.length > 1 ? t('lines.more', { count: data.suggestions.length - 1 }) : t(`reason.${best.reasons[0]?.code ?? 'CHOSEN_BY_PERSON'}`)}</span>
+          <span className="fw-bank-sub" title={why}>{why}</span>
         </span>
       )
     }
@@ -206,12 +213,12 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
         </span>
       ) : null
     return [
-      { colId: 'booked', headerName: t('col.booked'), minWidth: 120, flex: 0.8, cellRenderer: BookedCell },
-      ...(can.price ? [{ colId: 'amount', headerName: t('col.amount'), minWidth: 130, flex: 0.8, type: 'rightAligned', cellRenderer: AmountCell } satisfies ColDef<BankLine>] : []),
-      { colId: 'reference', headerName: t('col.reference'), minWidth: 200, flex: 1.6, cellRenderer: ReferenceCell },
-      { colId: 'payer', headerName: t('col.payer'), minWidth: 170, flex: 1.1, cellRenderer: PayerCell },
-      { colId: 'match', headerName: t('col.match'), minWidth: 160, flex: 1, cellRenderer: MatchCell },
-      { colId: 'age', headerName: t('col.age'), minWidth: 90, flex: 0.5, cellRenderer: AgeCell },
+      { colId: 'booked', headerName: t('col.booked'), minWidth: 112, flex: 0.8, cellRenderer: BookedCell },
+      ...(can.price ? [{ colId: 'amount', headerName: t('col.amount'), minWidth: 124, flex: 0.8, type: 'rightAligned', cellRenderer: AmountCell } satisfies ColDef<BankLine>] : []),
+      { colId: 'reference', headerName: t('col.reference'), minWidth: 176, flex: 1.6, cellRenderer: ReferenceCell },
+      { colId: 'payer', headerName: t('col.payer'), minWidth: 156, flex: 1.1, cellRenderer: PayerCell },
+      { colId: 'match', headerName: t('col.match'), minWidth: 150, flex: 1, cellRenderer: MatchCell },
+      { colId: 'age', headerName: t('col.age'), minWidth: 84, flex: 0.5, cellRenderer: AgeCell },
     ]
     // The cells close over the words, the grain, the open line and the address.
   }, [t, locale, model.prefix, model.address, model.counts.value?.oldAfterDays, can.price, currentId])

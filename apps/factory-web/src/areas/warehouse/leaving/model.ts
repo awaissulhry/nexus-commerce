@@ -30,6 +30,20 @@ export const oldNotes = (rows: readonly LeavingRow[]): LeavingRow[] => rows.filt
 export type Stopped =
   | { readonly kind: 'ask'; readonly stops: readonly DoorStop[] }
   | { readonly kind: 'said'; readonly key: string; readonly words: string | null }
+  /** Somebody said no to the yes over the credit limit: who, and why for who may read it. "Ask again" is a press of its own (./ask-again.tsx). */
+  | { readonly kind: 'no'; readonly no: InBoth }
+type InBoth = { readonly en: string; readonly it: string }
+
+/** Who said no and why, when that is what a refusal says. */
+export const saidNoOf = (error: unknown): InBoth | null => (isApiError(error) ? (error.issues.find((issue) => issuePath(issue) === 'credit/NO')?.words ?? null) : null)
+/** A sentence the server has in both languages, in the reader's own. */
+export const inOwn = (words: InBoth, locale: string): string => (locale === 'it' ? words.it : words.en)
+
+/** Why it stays, as one sentence. */
+export function stoppedWords(stopped: Stopped, t: (key: string) => string, locale: string): string {
+  if (stopped.kind === 'no') return inOwn(stopped.no, locale)
+  return stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.stops.map((stop) => stop.words).join(' ')
+}
 
 export function stoppedOf(error: unknown): Stopped {
   if (!isApiError(error)) return { kind: 'said', key: 'problem.lost', words: null }
@@ -38,6 +52,9 @@ export function stoppedOf(error: unknown): Stopped {
   if (stops) return { kind: 'ask', stops }
   if (paths.some((path) => path.split(/[./]/).includes('version'))) return { kind: 'said', key: 'problem.moved', words: null }
   if (error.kind === 'forbidden') return { kind: 'said', key: 'problem.forbidden', words: null }
+  const no = saidNoOf(error)
+  if (no) return { kind: 'no', no }
+  if (paths.includes('credit/NOBODY')) return { kind: 'said', key: 'problem.creditNobody', words: null }
   if (paths.includes('credit/ASKED')) return { kind: 'said', key: 'problem.creditAsked', words: null }
   if (paths.includes('credit')) return { kind: 'said', key: 'problem.credit', words: null }
   const stop = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''

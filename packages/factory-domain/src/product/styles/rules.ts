@@ -339,16 +339,16 @@ export type StyleChange =
  * A change to a style: the patch over the current fields, then every rule against the scale's sizes (the new scale's
  * when the patch moves it). A new standard without a class takes its part's class again. What the database knows
  * (SKUs, the brand, the template) is the API's to check: `styleChangeRefusals`.
- * Other goods that become riding clothing without a word about protection are "not said yet" again (./protection `asksAgain`): kept as category II,
- * or as "not protective" when pieces are `out` there, so that running work goes on as it began.
+ * Other goods that become riding clothing, or get a name that may protect, without a word about protection are "not said yet" again (./protection `asksAgain`): kept as category II,
+ * or as "not protective" when pieces are `out` there, so that running work goes on as it began. `kind`: the name of the factory's own kind it is.
  */
-export function changeStyle(current: StyleFields, patch: StylePatch, scale: ScaleSizes, options: { readonly out?: boolean } = {}): StyleChange {
+export function changeStyle(current: StyleFields, patch: StylePatch, scale: ScaleSizes, options: { readonly out?: boolean; readonly kind?: string | null } = {}): StyleChange {
   const given = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as StylePatch
   const merged = { ...current, ...given } as StyleFields
   const standardMoved = given.ppeStandard !== undefined && given.ppeStandard !== current.ppeStandard
   // Whoever names its category (the one it is kept as, too) or a standard says it; nothing else does, and nobody unsays it.
   const says = Boolean(given.ppeCategory) || (given.ppeStandard ?? null) !== null
-  const again = !says && asksAgain(current, merged.productType)
+  const again = !says && asksAgain(current, merged, options.kind)
   const outcome = checked(
     {
       ...merged,

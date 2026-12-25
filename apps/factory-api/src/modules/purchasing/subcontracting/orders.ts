@@ -2,7 +2,7 @@ import type { Prisma, Uom } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -78,6 +78,8 @@ import { reachesWorkOrder, viaWorkOrder } from '../../production/work-orders/sco
 import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { companyDay } from '../../../core/zones'
+import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * Subcontract orders (B-W2a-25; SCM-138; design purchasing.subcontracting "New subcontract order", record tab
@@ -102,7 +104,7 @@ import { withUnit } from '@nexus/factory-domain/product/units/words'
  * Kit out and goods back are kit.ts and receive.ts.
  */
 
-const today = (): BusinessDate => businessDate(serverClock.now())
+const todayAt = (db: Reader, companyId: string): Promise<BusinessDate> => companyDay(db, companyId, serverClock.now())
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue
 const atBody = (issues: readonly Issue[], prefix = 'body'): Issue[] => issues.map((issue) => ({ path: `${prefix}/${issue.path}`, message: issue.message }))
@@ -112,7 +114,7 @@ const refuse = (problems: readonly Issue[]) => new ValidationError(problems.leng
 export async function detailInCommand(tools: Pick<CommandTools, 'tx'> & { readonly context?: CommandTools['context'] }, orderId: string): Promise<OrderDetailView> {
   const order = await readOrder(tools.tx, orderId)
   if (!order) throw new NotFoundError('Subcontract order not found.')
-  return orderDetailOf(tools.tx, order, today(), mayPassStanding(tools.context, order))
+  return orderDetailOf(tools.tx, order, await todayAt(tools.tx, order.companyId), mayPassStanding(tools.context, order))
 }
 
 /** Only while the order is DRAFT (409 in words otherwise). */
@@ -180,14 +182,14 @@ export const subcontractSearch = (q: string | undefined): Prisma.SubcontractOrde
     : {}
 
 /** N33: what the filter bar asks of an order. */
-const barWhere = (actor: Actor, term: string | undefined, day: BusinessDate): Prisma.SubcontractOrderWhereInput =>
+const barWhere = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.SubcontractOrderWhereInput =>
   filterWhere<typeof SUBCONTRACT_FILTERS, Prisma.SubcontractOrderWhereInput>(SUBCONTRACT_FILTERS, asksOf(actor, SUBCONTRACT_FILTERS, term), {
     workshop: ({ values }) => ({ partyId: { in: [...values] } }),
     service: ({ values }) => ({ operations: { some: { workOrderOperation: { is: { code: { in: [...values] } } } } } }),
     status: ({ values }) => ({ status: { in: [...values] as SubcontractOrderStatus[] } }),
     workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
     product: ({ values }) => ({ workOrder: { is: { styleId: { in: [...values] } } } }),
-    back: (ask) => dayWhere<Prisma.SubcontractOrderWhereInput>(ask, { today: day, column: (expectedBackDate) => ({ expectedBackDate }), open: { status: { in: [...DUE_STATUSES] } } }),
+    back: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SubcontractOrderWhereInput>(ask, { today: day, column: (expectedBackDate) => ({ expectedBackDate }), open: { status: { in: [...DUE_STATUSES] } } })),
     site: ({ values }) => ({ siteId: { in: [...values] } }),
   })
 
@@ -201,14 +203,14 @@ function sundayOf(day: BusinessDate): Date {
 const TILE_WHERE = {
   kitToSend: (): Prisma.SubcontractOrderWhereInput => ({ status: { in: ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED'] }, kitLines: { some: { status: 'PLANNED' } } }),
   atWorkshop: (): Prisma.SubcontractOrderWhereInput => ({ status: { in: ['AT_WORKSHOP', 'PARTLY_RECEIVED'] } }),
-  dueThisWeek: (now: BusinessDate): Prisma.SubcontractOrderWhereInput => ({ status: { in: [...DUE_STATUSES] }, expectedBackDate: { gte: dayValue(now), lte: sundayOf(now) } }),
-  late: (now: BusinessDate): Prisma.SubcontractOrderWhereInput => ({ status: { in: [...DUE_STATUSES] }, expectedBackDate: { lt: dayValue(now) } }),
+  dueThisWeek: (now: GroupToday): Prisma.SubcontractOrderWhereInput => onItsDay(now, (day) => ({ status: { in: [...DUE_STATUSES] }, expectedBackDate: { gte: dayValue(day), lte: sundayOf(day) } })),
+  late: (now: GroupToday): Prisma.SubcontractOrderWhereInput => onItsDay(now, (day) => ({ status: { in: [...DUE_STATUSES] }, expectedBackDate: { lt: dayValue(day) } })),
 }
 
 /** purchasing.view: the orders the caller reaches, newest first (a cursor of ids). */
 export async function listOrders(caller: CommandCaller, query: ListQuery): Promise<{ items: OrderSummaryView[]; nextCursor: string | null }> {
   const context = officeContextOf(caller)
-  const now = today()
+  const now = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const where: Prisma.SubcontractOrderWhereInput = {
     AND: [
       scopeOf(context),
@@ -235,7 +237,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery): Promi
 /** purchasing.view: the tiles (kit to send, at workshops, due back this week, late). N33: under the search and the filter bar, as the rows. */
 export async function orderCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
-  const now = today()
+  const now = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const base: Prisma.SubcontractOrderWhereInput[] = [scopeOf(context), query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}, subcontractSearch(query.q), barWhere(actorOf(context), query.f, now)]
   return caller.withClient(async (client) => {
     const kitToSend = await client.subcontractOrder.count({ where: { AND: [...base, TILE_WHERE.kitToSend()] } })
@@ -295,7 +297,7 @@ export async function workOrderChoices(caller: CommandCaller, query: { readonly 
 /** purchasing.view: one order with its operations, kit, receipts, DDTs and what may be done now. */
 export async function getOrder(caller: CommandCaller, orderId: string): Promise<{ order: OrderDetailView }> {
   const { context, order } = await officeOrder(caller, orderId)
-  return { order: await caller.withClient((client) => orderDetailOf(client, order, today(), mayPassStanding(context, order))) }
+  return { order: await caller.withClient(async (client) => orderDetailOf(client, order, await todayAt(client, order.companyId), mayPassStanding(context, order))) }
 }
 
 /**
@@ -555,7 +557,7 @@ export async function createOrder(caller: CommandCaller, input: CreateInput, ide
     const company = await client.company.findUnique({ where: { id: workOrder.companyId }, select: { currency: true } })
     const currency = input.currency ?? company?.currency ?? 'EUR'
     if (!isCurrencyCode(currency)) throw refuse([{ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' }])
-    const orderDate = input.orderDate ?? today()
+    const orderDate = input.orderDate ?? (await todayAt(client, workOrder.companyId))
     const operations = await operationDrafts(client, input.operations, workOrder, steps, { partyId, orderDate, currency, except: null }, (index) => `body/operations/${index}`, null)
     const latest = operations.map((operation) => operation.expectedBackDate).filter((date): date is string => date !== null).sort().pop() ?? null
     const expectedBackDate = input.expectedBackDate !== undefined ? input.expectedBackDate : latest

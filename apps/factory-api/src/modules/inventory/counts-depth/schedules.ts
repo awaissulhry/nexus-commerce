@@ -12,6 +12,8 @@ import { createCount } from '../counts/counts'
 import { siteLocations, type LocationNode } from '../counts/ledger-at'
 import { officeContextOf, siteFor, assertWholeWarehouse, assertWholeAnywhere, placeOf } from '../ledger/access'
 import { auditedSchedule, dayColumn, dayText, lockSchedule, SCHEDULE_COLUMNS, scheduleChanged, type Db, type ScheduleRow } from './store'
+import { siteZone } from '../../../core/zones'
+import { dayToSay, sitesToday, type GroupToday } from '../../../core/today'
 
 /**
  * Count schedules (B-W2b-299; SCM-227; design warehouse.counts cn-schedule "Due counts" and the tile "Due this week"):
@@ -37,7 +39,7 @@ function scheduleScope(row: Pick<ScheduleRow, 'companyId' | 'siteId'>) {
   return { companyId: row.companyId, siteId: row.siteId }
 }
 
-async function views(db: Db, rows: readonly ScheduleRow[], today: string) {
+async function views(db: Db, rows: readonly ScheduleRow[], days: GroupToday) {
   if (rows.length === 0) return []
   const sites = [...new Set(rows.map((row) => row.siteId))]
   const trees = new Map<string, Map<string, LocationNode>>()
@@ -49,7 +51,7 @@ async function views(db: Db, rows: readonly ScheduleRow[], today: string) {
   return rows.map((row) => {
     const node = row.locationId ? trees.get(row.siteId)?.get(row.locationId) : undefined
     const scope = { locationId: row.locationId, abcClass: row.abcClass as AbcClass | null, itemKind: row.itemKind as string | null, locationCode: node?.code ?? null }
-    const due = dueStateOf({ active: row.active, nextDueOn: dayText(row.nextDueOn) }, today)
+    const due = dueStateOf({ active: row.active, nextDueOn: dayText(row.nextDueOn) }, days.of(row.siteId))
     const last = row.lastCountId ? counts.get(row.lastCountId) : undefined
     return {
       id: row.id,
@@ -86,23 +88,23 @@ export async function listSchedules(caller: CommandCaller, query: { readonly sit
   const active = query.active ?? 'true'
   return caller.withClient(async (db) => {
     const rows = await db.countSchedule.findMany({ where: { AND: [where, active === 'all' ? {} : { active: active === 'true' }] }, select: SCHEDULE_COLUMNS, orderBy: [{ nextDueOn: 'asc' }, { name: 'asc' }, { id: 'asc' }], take: SCHEDULE_LIMITS.list })
-    return { schedules: await views(db, rows, businessDate(now)) }
+    return { schedules: await views(db, rows, await sitesToday(db, now)) }
   })
 }
 
 /** GET /inventory/count-schedules/due */
 export async function dueSchedules(caller: CommandCaller, query: { readonly siteId?: string | undefined }, now: Date = new Date()) {
   const where = listWhere(caller, query.siteId)
-  const today = businessDate(now)
   return caller.withClient(async (db) => {
+    const days = await sitesToday(db, now)
     const rows = await db.countSchedule.findMany({ where: { AND: [where, { active: true }] }, select: SCHEDULE_COLUMNS, orderBy: [{ nextDueOn: 'asc' }, { id: 'asc' }], take: SCHEDULE_LIMITS.list })
-    const due = rows.filter((row) => dueThisWeek({ active: row.active, nextDueOn: dayText(row.nextDueOn) }, today))
-    const states = due.map((row) => dueStateOf({ active: true, nextDueOn: dayText(row.nextDueOn) }, today).state)
+    const due = rows.filter((row) => dueThisWeek({ active: row.active, nextDueOn: dayText(row.nextDueOn) }, days.of(row.siteId)))
+    const states = due.map((row) => dueStateOf({ active: true, nextDueOn: dayText(row.nextDueOn) }, days.of(row.siteId)).state)
     const ordered = dueOrder(due.map((row) => ({ ...row, nextDueOn: dayText(row.nextDueOn), row }))).map((entry) => entry.row)
     return {
-      today,
+      today: query.siteId ? days.of(query.siteId) : dayToSay(days),
       tiles: { overdue: states.filter((state) => state === 'OVERDUE').length, dueToday: states.filter((state) => state === 'DUE_TODAY').length, dueThisWeek: due.length },
-      rows: await views(db, ordered, today),
+      rows: await views(db, ordered, days),
     }
   })
 }
@@ -127,7 +129,7 @@ export async function createSchedule(caller: CommandCaller, body: { readonly sit
   assertWholeAnywhere(context, INVENTORY_COUNTS_MANAGE) // B-PR-10: the warehouse needs every customer
   const site = await siteFor(caller, body.siteId, INVENTORY_COUNTS_MANAGE, 'body/siteId')
   assertWholeWarehouse(context, INVENTORY_COUNTS_MANAGE, placeOf(site)) // FR-1f: at the site
-  const today = businessDate(now)
+  const today = businessDate(now, await caller.withClient((db) => siteZone(db, site.id)))
   const draft = { name: body.name, locationId: body.locationId ?? null, abcClass: body.abcClass ?? null, itemKind: body.itemKind ?? null, everyDays: body.everyDays, nextDueOn: body.nextDueOn ?? today }
   refuse([...scheduleProblems(draft), ...(await caller.withClient((db) => scopeIssues(db, site.id, draft.locationId)))])
   const { result } = await command(caller, { name: 'inventory.countSchedules.create', idempotencyKey, input: body }, async (tools) => {
@@ -153,7 +155,7 @@ export async function createSchedule(caller: CommandCaller, body: { readonly sit
     scheduleChanged(tools, row, 'CREATED')
     return { scheduleId: row.id }
   })
-  return { schedule: (await caller.withClient(async (db) => views(db, [(await db.countSchedule.findUniqueOrThrow({ where: { id: result.scheduleId }, select: SCHEDULE_COLUMNS }))], today)))[0]! }
+  return { schedule: (await caller.withClient(async (db) => views(db, [(await db.countSchedule.findUniqueOrThrow({ where: { id: result.scheduleId }, select: SCHEDULE_COLUMNS }))], await sitesToday(db, now))))[0]! }
 }
 
 async function visibleSchedule(caller: CommandCaller, scheduleId: string, permission: Permission = INVENTORY_COUNTS_VIEW): Promise<ScheduleRow> {
@@ -179,7 +181,6 @@ export interface ScheduleChange {
 /** PATCH /inventory/count-schedules/:id */
 export async function changeSchedule(caller: CommandCaller, scheduleId: string, body: ScheduleChange, idempotencyKey?: string, now: Date = new Date()) {
   const seen = await visibleSchedule(caller, scheduleId, INVENTORY_COUNTS_MANAGE)
-  const today = businessDate(now)
   await command(caller, { name: 'inventory.countSchedules.change', idempotencyKey, input: { scheduleId, ...body } }, async (tools) => {
     const row = await lockSchedule(tools.tx, scheduleId, body.version)
     const next = {
@@ -206,7 +207,7 @@ export async function changeSchedule(caller: CommandCaller, scheduleId: string, 
     scheduleChanged(tools, after, body.active === false && row.active ? 'RETIRED' : body.active === true && !row.active ? 'REACTIVATED' : 'CHANGED')
     return { scheduleId }
   })
-  return { schedule: (await caller.withClient(async (db) => views(db, [(await db.countSchedule.findUniqueOrThrow({ where: { id: scheduleId }, select: SCHEDULE_COLUMNS }))], today)))[0]! }
+  return { schedule: (await caller.withClient(async (db) => views(db, [(await db.countSchedule.findUniqueOrThrow({ where: { id: scheduleId }, select: SCHEDULE_COLUMNS }))], await sitesToday(db, now))))[0]! }
 }
 
 /** POST /inventory/count-schedules/:id/start: "Start count" from the Due counts row (the counts' own create, started at once). */

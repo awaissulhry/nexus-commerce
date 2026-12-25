@@ -1,15 +1,15 @@
 /* B-W2b-430 — the Cost tab's cost sheets (layout only; semantic tokens). The cards fill the main area: a wide screen puts
    the target price beside the cost by size and the size mix beside the cost by category. */
 
-.fw-cs {
+.fw-csheet {
   min-width: 0;
 }
 
-.fw-cs-tools {
+.fw-csheet-tools {
   align-items: flex-end;
 }
 
-.fw-cs-carton {
+.fw-csheet-carton {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -17,25 +17,25 @@
   min-width: 0;
 }
 
-.fw-cs-carton > :first-child {
+.fw-csheet-carton > :first-child {
   flex: 0 1 260px;
   min-width: 0;
 }
 
-.fw-cs-wrap {
+.fw-csheet-wrap {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 
-.fw-cs-h3 {
+.fw-csheet-h3 {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: 600;
   color: var(--nds-text-strong);
 }
 
-.fw-cs-parts,
-.fw-cs-pair {
+.fw-csheet-parts,
+.fw-csheet-pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-14);
@@ -44,24 +44,24 @@
 }
 
 @media (min-width: 1100px) {
-  .fw-cs-parts {
+  .fw-csheet-parts {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
 
 @media (min-width: 1280px) {
-  .fw-cs-pair {
+  .fw-csheet-pair {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
-.fw-cs-formactions {
+.fw-csheet-formactions {
   align-self: end;
   flex-wrap: wrap;
 }
 
 /* B-W2b-437: the goal-seek's state Pill is a sentence ("Above the allowed cost: the lines below must come down by the gap."):
    it wraps at phone width instead of pushing the card 11 px sideways (SCR-503 at 390). */
-.fw-cs-goalstate .nds-pill {
+.fw-csheet-goalstate .nds-pill {
   white-space: normal;
 }

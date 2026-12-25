@@ -11,6 +11,7 @@ import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { plantPlaces } from '../../plant/_shared/api'
+import { listRules } from '../../production/settings/api'
 import { enrolBody, printerBody, type DevicesMode, type DeviceTile, type EnrolModel, type PersonChoice, type PrinterDialog, type SiteChoice } from './model'
 import { fetchFloorVersion } from './version'
 import { DevicesView } from './view/DevicesView'
@@ -23,8 +24,15 @@ export const ENROL_POLL_MS = 3000
  * and each site's stations (`GET /org/sites/:id`). Shared by the Devices page and a device's record.
  * B-W2b-73: a floor supervisor keeps the floor's devices but holds neither of those reads; `plant.view` serves them the same
  * places of the sites they reach (`GET /plant/places`), so no right is added. A person with neither has no site to pick.
+ * Who may read the floor rules sees too where the floor writes the station only (`GET /production/settings`); a read that fails says nothing.
  */
 export async function siteChoices(api: ReturnType<typeof useOfficeApi>, held: ReadonlySet<string>): Promise<SiteChoice[]> {
+  const [sites, rules] = await Promise.all([sitesWithStations(api, held), held.has('production.settings.view') ? listRules(api, null).catch(() => []) : []])
+  const stationOnly = new Set(rules.flatMap(({ site, rules: { scanSubject } }) => (scanSubject === 'STATION' ? [site.id] : [])))
+  return sites.map((site) => (stationOnly.has(site.id) ? { ...site, stationOnly: true } : site))
+}
+
+async function sitesWithStations(api: ReturnType<typeof useOfficeApi>, held: ReadonlySet<string>): Promise<SiteChoice[]> {
   if (!(held.has('companies.view') && held.has('sites.view'))) {
     if (!held.has('plant.view')) return []
     const places = await plantPlaces(api)

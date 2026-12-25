@@ -85,7 +85,7 @@ export { listPortalJobs, portalJob }
 export async function acceptInPortal(app: FastifyInstance, request: FastifyRequest, orderId: string, body: AcceptInput & { readonly version: number }) {
   const prepared = await prepare(request, orderId, 'approve')
   const plan = await act(app, request, prepared, { name: 'purchasing.portalJobAccept', version: body.version, input: body }, (tools, rows) => acceptInCommand(tools, rows, prepared.context, body, prepared.who))
-  const kitDay = prepared.context.bundles.length > 0 ? businessDate(prepared.context.bundles.at(-1)!.sentAt) : null
+  const kitDay = prepared.context.bundles.length > 0 ? businessDate(prepared.context.bundles.at(-1)!.sentAt, prepared.context.timeZone) : null
   return endState(request, prepared.order.id, acceptedWords(plan, kitDay, localeOf(prepared.session.person.locale)))
 }
 

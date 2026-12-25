@@ -603,3 +603,10 @@ a.fw-pch-kpi:focus-visible {
     display: inline;
   }
 }
+
+/* A picture opened in the window of a question: never wider than the window, so nothing moves sideways on a phone. */
+.fw-pch-askimg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

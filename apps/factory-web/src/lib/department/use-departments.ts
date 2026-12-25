@@ -81,6 +81,8 @@ export interface DepartmentsState {
   readonly departments: readonly Department[]
   /** `fixed`: the fixed table (not answered yet, no client, or the read failed); `ready`: the server's. */
   readonly state: 'fixed' | 'ready'
+  /** The server's rows as they are, once it answered: for a paper that prints the factory's own words, not those of this page. */
+  readonly rows?: readonly DepartmentAnswer[]
 }
 
 /**
@@ -110,5 +112,5 @@ export function useDepartments(api: ApiClient | null | undefined, opts?: { reado
       live = false
     }
   }, [api, key])
-  return useMemo<DepartmentsState>(() => (rows && rows.length > 0 ? { departments: rows.map((row) => departmentOfAnswer(row, locale)), state: 'ready' } : { departments: fixedDepartments(say), state: 'fixed' }), [rows, locale, say])
+  return useMemo<DepartmentsState>(() => (rows && rows.length > 0 ? { departments: rows.map((row) => departmentOfAnswer(row, locale)), state: 'ready', rows } : { departments: fixedDepartments(say), state: 'fixed' }), [rows, locale, say])
 }

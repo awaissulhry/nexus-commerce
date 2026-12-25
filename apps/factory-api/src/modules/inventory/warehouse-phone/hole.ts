@@ -26,12 +26,12 @@ const GONE = ['CONSUMED', 'SCRAPPED', 'RETURNED']
 export async function sayHole(request: FastifyRequest, hideId: string, idempotencyKey: string | undefined) {
   const context = floorOf(request)
   const found = await hideOfSite(request, hideId, INVENTORY_TRANSFER)
-  const company = await request.withClient((db) => db.company.findUnique({ where: { id: found.companyId }, select: { locale: true } }))
+  const company = await request.withClient((db) => db.company.findUnique({ where: { id: found.companyId }, select: { locale: true, timezone: true } }))
   const { result } = await command(request, { name: 'inventory.hideHole', idempotencyKey, input: { hideId: found.id } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "Hide" WHERE id = ${found.id}::uuid FOR UPDATE`
     const hide = await tools.tx.hide.findUniqueOrThrow({ where: { id: found.id }, select: COLUMNS })
     if (GONE.includes(hide.state)) throw new InvalidStateError('This hide is cut or gone: nothing is written on it any more.')
-    const words = `${company?.locale === 'en' ? 'Hole' : 'Buco'} (${formatDate(businessDate(tools.now), company?.locale === 'en' ? 'en' : 'it')})`
+    const words = `${company?.locale === 'en' ? 'Hole' : 'Buco'} (${formatDate(businessDate(tools.now, company?.timezone), company?.locale === 'en' ? 'en' : 'it')})`
     const before = hide.defects?.trim() || null
     const after = before?.includes(words) ? before : [before, words].filter(Boolean).join(' · ')
     // Said twice: one hole, and its Undo still knows what stood there before.

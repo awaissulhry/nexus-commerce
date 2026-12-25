@@ -20,6 +20,7 @@ import { MAIL_LIMITS, mailChanges, mailProblems, newVersionHeld, placeholderToke
 import { TEMPLATE_NAMESPACES, useKindWords, type EditorConfirm, type EditorNotice, type EditorRead } from './shared'
 import { TemplateEditor, TemplateText } from './TemplateEditor'
 import { useTplWords } from './words'
+import '../../documents.css'
 
 /**
  * SCR-633 — E-mail template (B-W2b-432; design admin.documents sec:mail-templates "Edit with placeholders and a preview on

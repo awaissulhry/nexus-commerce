@@ -41,6 +41,7 @@ import { certificateProblems } from '../../compliance/type-changes/waiting'
 import { holdFirstPieces, keepWithoutYes, piecesAskedFor, yesProblemsOf } from '../one-first/yes'
 import { customerAsksProblems, goodsLinesOf, priceYesProblems } from '../print-start/store'
 import { untoldOf } from '../print-start/untold'
+import { lookAtDesignsOf } from '../print-start/page-counts'
 import type { PieceRow } from '../one-first/store'
 
 /**
@@ -243,6 +244,7 @@ export async function releaseWorkOrder(caller: CommandCaller, workOrderId: strin
   const { tenantId } = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_RELEASE)
   if (!beforeRelease(workOrder)) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; it was released already.`)
+  await lookAtDesignsOf(caller, [workOrder.id])
   const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body, { byHand: true }))))
   dropMaterialMemo({ tenantId, companyId: workOrder.companyId, siteId: workOrder.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return answer

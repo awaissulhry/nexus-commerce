@@ -408,3 +408,5 @@
 .fw-ptab-dot.t-pink {
   background: var(--nds-grid-tone-pink-fg);
 }
+
+.fw-pord-tab.is-lm { container: fw-pord-lm / inline-size; gap: var(--nds-space-14); }

@@ -6,6 +6,7 @@ import { STANDARD_LABEL_SIZE, standardLanguages, type StandardLanguages } from '
 import { computeComposition, type Component, type LacksOnMaterial } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOCUMENT_KINDS, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
+import { personOf } from '@nexus/factory-domain/product/commerce-import/size-lists'
 import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
 import { usualMeasuresOf, waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import { printerTooSmall, type LabelWhy } from '@nexus/factory-domain/production/serials/rules'
@@ -152,11 +153,11 @@ async function othersOf(client: Reader, context: OfficeContext, question: LabelQ
 }
 
 async function measureAsks(client: Reader, style: StyleRow): Promise<LabelAsk[]> {
-  const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, usualMeasures: true } })
+  const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, name: true, usualMeasures: true } })
   const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true }, orderBy: { seq: 'asc' } })
   const bare = sizes.filter((size) => !hasWholeRange(labelMeasuresOf(size.bodyMeasures)))
   const waiting = sizes.filter((size) => waitsForALook({ usualMeasures: scale?.usualMeasures ?? false }, { code: size.code, bodyMeasures: labelMeasuresOf(size.bodyMeasures) as BodyMeasures | null }))
-  if (bare.length > 0) return [{ kind: 'MEASURES', scaleId: style.sizeScaleId, sizes: bare.map((size) => size.code), usual: bare.every((size) => size.bodyMeasures === null && usualMeasuresOf(size.code) !== null) }]
+  if (bare.length > 0) return [{ kind: 'MEASURES', scaleId: style.sizeScaleId, sizes: bare.map((size) => size.code), usual: ['', 'MAN'].includes(personOf(scale?.name ?? '')) && bare.every((size) => size.bodyMeasures === null && usualMeasuresOf(size.code) !== null) }]
   return waiting.length > 0 ? [{ kind: 'MEASURES_TO_CHECK', scaleId: style.sizeScaleId, sizes: waiting.map((size) => size.code) }] : []
 }
 

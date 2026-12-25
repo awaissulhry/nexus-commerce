@@ -3,6 +3,8 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 import { ChevronLeft, ChevronRight, Hand, Lock, Printer, ScanLine } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
+import type { PrintRefusal } from '../../refused'
+import { RefusalNote } from '../../view/RefusalNote'
 import { Button, InfoTip, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
@@ -58,7 +60,7 @@ export interface PlaceScanCodeViewModel {
   /** The place was just saved. */
   readonly savedNow: boolean
   /** A refused save, in the Warehouse's refusal words (`shipments`: problem.write.*), with the API's sentence. */
-  readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
+  readonly writeProblem: PrintRefusal | null
   /** The foot's ONE act: "Go to the print…", "Print this page again…", or none (Close). */
   readonly act: 'goPrint' | 'printAgain' | null
 }
@@ -108,11 +110,7 @@ export function PlaceScanCodeView({ model, actions = NO_ACTIONS }: { model: Plac
         {model.state === 'failed' ? <Banner tone="danger" title={t('place.readFailed')}>{model.readProblem ? (model.readProblem.startsWith('place.') ? t(model.readProblem) : s(model.readProblem)) : null}</Banner> : null}
         {model.state === 'none' ? <p className="fw-print-mu">{t('place.none')}</p> : null}
         {model.state === 'ready' && piece ? <Ready model={model} actions={actions} /> : null}
-        {model.writeProblem ? (
-          <Banner tone="danger" title={s(model.writeProblem.key)}>
-            {model.writeProblem.detail}
-          </Banner>
-        ) : null}
+        {model.writeProblem ? <RefusalNote refusal={model.writeProblem} /> : null}
       </div>
     </WindowShell>
   )

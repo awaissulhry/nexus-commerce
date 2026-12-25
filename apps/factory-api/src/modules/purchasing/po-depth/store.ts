@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import type { DepthCheck } from '@nexus/factory-domain/purchasing/po-depth/codes'
 import { currencyChecks, takesRate } from '@nexus/factory-domain/purchasing/po-depth/currency'
 // B-W2b-389 (CY1:01): the day's rate of the rates table.
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { DayRate } from '@nexus/factory-domain/money/currency/rates'
 import { serverClock } from '../../../core/time'
 import { dayRate } from '../../../platform/currency/service'
@@ -10,6 +9,7 @@ import { scheduleChecks } from '@nexus/factory-domain/purchasing/po-depth/schedu
 import { shipToChecks, workshopPlaceOf, type ShipToAddress, type ShipToParty, type ShipToPlace } from '@nexus/factory-domain/purchasing/po-depth/ship-to'
 import type { PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { dayOf, quantityText, type ItemRow, type LineRow, type OrderRow, type Reader } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Purchase orders in depth (B-W2b-296): the reads of an order's delivery schedule, its rate at order and value in the
@@ -87,7 +87,7 @@ export async function readDepthFacts(db: Reader, order: Pick<OrderRow, 'id' | 'c
   const row = await db.purchaseOrder.findUniqueOrThrow({ where: { id: order.id }, select: DEPTH_ORDER_COLUMNS })
   const company = await db.company.findUniqueOrThrow({ where: { id: order.companyId }, select: { currency: true } })
   // B-W2b-389 (CY1:01): no rate typed on an order in another currency → the day's rate of the table (the send keeps it).
-  const today = businessDate(serverClock.now())
+  const today = await companyDay(db, order.companyId, serverClock.now())
   const rate = row.rateAtOrder === null && takesRate(row.currency, company.currency) ? await dayRate(db, company.currency, row.currency, today) : null
   return { order: row, companyCurrency: company.currency, dayRate: rate, deliveries: await readDeliveries(db, lines.map((line) => line.id)), shipTo: await readShipTo(db, row) }
 }

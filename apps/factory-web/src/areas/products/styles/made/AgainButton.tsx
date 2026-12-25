@@ -11,12 +11,12 @@ export function AgainButton({ styleId, version, onChanged }: { styleId: string; 
   const t = useT(MADE_NS)
   const { busy, stops, again, window } = useVersionAgain({ styleId, onChanged })
   return (
-    <span className="fw-md-again">
+    <span className="fw-made-again">
       <Button size="sm" heldReason={busy ? t('busy') : null} aria-label={t('againOf', { version: version.revision })} onClick={() => again(version)}>
         <Undo2 size={13} aria-hidden /> {t('again')}
       </Button>
       {stops.length > 0 && (
-        <small role="alert" className="fw-md-stops">
+        <small role="alert" className="fw-made-stops">
           {stops.join(' ')}
         </small>
       )}

@@ -31,6 +31,7 @@ import { strangeAccountIn } from '../../platform/documents/accounts'
 import { designOf, wordsOfLooksInUse } from '../../platform/documents/looks/in-use'
 import { paperWordsOf } from './paper-facts'
 import { ownAccount, storedSourceOf, STRANGE_ACCOUNT } from './terms'
+import { companyDay, taxDay } from '../../core/zones'
 /**
  * What the invoice core reads besides the invoice (B-W1-28; B-W1-07's party rules): the seller from the company's row,
  * the buyer as it stands at the invoice date (the tax identity in force, its registered office, the VIES proof, the
@@ -63,7 +64,8 @@ export async function partyFacts(db: Reader, partyId: string, date: BusinessDate
   const identities = await db.partyTaxIdentity.findMany({ where: { partyId }, select: TAX_COLUMNS })
   const addresses = await db.partyAddress.findMany({ where: { partyId, status: 'ACTIVE' }, select: ADDRESS_COLUMNS, orderBy: { createdAt: 'asc' } })
   const contacts = await db.partyContact.findMany({ where: { partyId, status: 'ACTIVE' }, select: CONTACT_COLUMNS })
-  const current = identityAt(identities.map((row) => ({ row, validFrom: dateText(row.validFrom) })), date)?.row ?? null
+  const on = date === (await companyDay(db, companyId, instant)) ? taxDay(date, instant) : date
+  const current = identityAt(identities.map((row) => ({ row, validFrom: dateText(row.validFrom) })), on)?.row ?? null
   const identity = current ? taxFieldsOf(current) : null
   const checks = current ? await db.viesCheck.findMany({ where: { taxIdentityId: current.id }, select: VIES_COLUMNS }) : []
   const vies = viesStanding(identity, checks.map(viesFactsOf), instant)

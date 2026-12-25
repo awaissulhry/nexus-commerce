@@ -16,6 +16,7 @@ import { askDefaultOf, feeProblem, openAskWordsOf, reasonOf } from '../../lines-
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
 import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
 import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B45)
+import '../../../orders.css'
 
 /** One change of the table, in words: "Line 10 · Race suit No. 27" · Factory price · before → after. */
 export interface ReviewLine {

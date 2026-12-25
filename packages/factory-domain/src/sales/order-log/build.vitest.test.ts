@@ -234,3 +234,23 @@ describe('the office changes a confirmed order: the history says what, with the 
     expect(buildOrderLog([amend([change('CHANGED', 1, 3, 5)])], { ...base, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: ALPHA } })).toEqual([])
   })
 })
+
+describe('what a print went past', () => {
+  const said = { en: 'No page of the approved drawing prints for line 2 · Gloves.', it: 'Nessuna pagina del disegno approvato si stampa per riga 2 · Gloves.' }
+  const print = row({ id: '0195f5d0-0000-7000-8000-0000000000e1', at: '2026-12-24T09:00:00.000Z', action: 'production.printAndStart', after: { passed: [{ code: 'NO_PAGE', said }, { code: 'PAGE_BEFORE', said: { en: 'b', it: 'c' } }, { code: 'X' }, null] } })
+  it('the office reads which product, in both languages; a print with nothing to say says nothing', () => {
+    const office = { ...base, door: 'office' as const, gate: { workerNamesOpen: false } }
+    expect(buildOrderLog([print], office)[0]!.said).toEqual({ en: `${said.en} b`, it: `${said.it} c` })
+    expect(buildOrderLog([{ ...print, after: {} }], office)[0]).not.toHaveProperty('said')
+    expect(buildOrderLog([{ ...print, action: 'orders.changePromise' }], office)[0]).not.toHaveProperty('said')
+  })
+  it('the pages of the drawing: which page went to which product', () => {
+    const office = { ...base, door: 'office' as const, gate: { workerNamesOpen: false } }
+    const pages = { en: 'Line 20 · Gloves: page 2.', it: 'Riga 20 · Gloves: pagina 2.' }
+    expect(buildOrderLog([{ ...print, action: 'production.drawingPages', after: { said: pages } }], office)[0]).toMatchObject({ action: 'PAGES_CHOSEN', icon: 'image', said: pages })
+    expect(buildOrderLog([{ ...print, action: 'production.drawingPages', audience: 'PARTNER', after: { said: pages } }], { ...base, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: ALPHA } })).toEqual([])
+  })
+  it('the customer and the floor never do', () => {
+    for (const door of ['portal', 'floor'] as const) expect(JSON.stringify(buildOrderLog([{ ...print, audience: 'PARTNER' }], { ...base, door, gate: { workerNamesOpen: true, viewerPartyId: ALPHA, viewerWorkerId: 'worker-ola' } })), door).not.toContain('Gloves')
+  })
+})

@@ -1,16 +1,18 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate, businessDayStart } from '@nexus/factory-domain/core/time'
 import type { EffectiveSettings } from '@nexus/factory-domain/receivables/ladder'
 import { PAYMENT_REMINDER_TIMER, planLadder, type InterestRule, type LadderPlan, type PlannedReminder } from '@nexus/factory-domain/receivables/reminders'
 import { reminderLanguageOf, reminderText } from '@nexus/factory-domain/receivables/wording'
-import { dueAtOf, parseTimerKey, timerKeyOf, timerPlan, type TimerPlan, type WantedTimer } from '@nexus/factory-domain/timers/rules'
+import { parseTimerKey, timerKeyOf, timerPlan, type TimerPlan, type WantedTimer } from '@nexus/factory-domain/timers/rules'
 import { callerFor, type CommandCaller, type CommandTools } from '../../core/command'
 import { defineCron, type CronJob } from '../../core/cron'
 import type { Log } from '../../core/queue'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../platform/outbox/system'
 import { applyTimerPlan, TIMER_COLUMNS, type TimerRow } from '../../platform/timers/service'
+import { groupToday, type GroupToday } from '../../core/today'
+import { companyZone } from '../../core/zones'
 import {
   knownReminderOf,
   reminderMailsOf,
@@ -22,7 +24,7 @@ import {
   remindersOf,
   settingsFor,
   tenantIdOf,
-  today,
+  todayAt,
   type CustomerScope,
   type OpenInvoiceRow,
   type Reader,
@@ -61,6 +63,7 @@ interface CustomerFacts {
   readonly mails: Awaited<ReturnType<typeof reminderMailsOf>>
   readonly pending: readonly TimerRow[]
   readonly fired: readonly TimerRow[]
+  readonly timeZone: string
 }
 
 const TIMER_WHERE = (scope: CustomerScope) => ({ companyId: scope.companyId, partyId: scope.partyId, ruleId: null, recordType: 'Invoice', timerKey: { startsWith: PAYMENT_REMINDER_TIMER } })
@@ -74,17 +77,18 @@ async function customerFacts(db: Reader, scope: CustomerScope, day: BusinessDate
   const mails = await reminderMailsOf(db, reminders)
   const pending = await db.dueTimer.findMany({ where: { ...TIMER_WHERE(scope), status: 'PENDING' }, select: TIMER_COLUMNS })
   const fired = ids.length === 0 ? [] : await db.dueTimer.findMany({ where: { ...TIMER_WHERE(scope), status: 'FIRED', recordId: { in: ids } }, select: TIMER_COLUMNS })
-  return { settings, interest, invoices, reminders, mails, pending, fired }
+  return { settings, interest, invoices, reminders, mails, pending, fired, timeZone: await companyZone(db, scope.companyId) }
 }
 
 const asTimer = (row: TimerRow): WantedTimer => ({ recordType: row.recordType, recordId: row.recordId, timerKey: row.timerKey, dueAt: row.dueAt, fireAt: row.fireAt })
 
-const wantedOf = (timer: LadderPlan['timers'][number]): WantedTimer => ({
+/** A step starts with its day at the company, so that its pass finds that day begun there. */
+const wantedOf = (timer: LadderPlan['timers'][number], timeZone: string): WantedTimer => ({
   recordType: 'Invoice',
   recordId: timer.invoiceId,
   timerKey: timerKeyOf(PAYMENT_REMINDER_TIMER, { amount: timer.offsetDays, unit: 'd' }),
-  dueAt: dueAtOf(timer.dueDate),
-  fireAt: dueAtOf(timer.fireOn),
+  dueAt: businessDayStart(timer.dueDate, timeZone),
+  fireAt: businessDayStart(timer.fireOn, timeZone),
 })
 const sameTimer = (a: WantedTimer, b: WantedTimer): boolean => a.recordId === b.recordId && a.timerKey === b.timerKey && a.dueAt.getTime() === b.dueAt.getTime() && a.fireAt.getTime() === b.fireAt.getTime()
 
@@ -107,13 +111,13 @@ function customerPlan(facts: CustomerFacts, day: BusinessDate, prepare: boolean)
   let ladder = planOf(prepare)
   if (!prepare) {
     const fired = facts.fired.map(asTimer)
-    const firedToday = ladder.timers.some((timer) => timer.fireOn === day && fired.some((past) => sameTimer(past, wantedOf(timer))))
+    const firedToday = ladder.timers.some((timer) => timer.fireOn === day && fired.some((past) => sameTimer(past, wantedOf(timer, facts.timeZone))))
     if (ladder.cancel.length > 0 || firedToday) {
       ladder = planOf(true)
       prepare = true
     }
   }
-  const wanted = ladder.timers.map(wantedOf)
+  const wanted = ladder.timers.map((timer) => wantedOf(timer, facts.timeZone))
   const timers = timerPlan(
     wanted,
     facts.pending.map((row) => ({ id: row.id, ...asTimer(row) })),
@@ -246,15 +250,17 @@ export async function ladderPassInCommand(tools: CommandTools, scope: CustomerSc
 
 /** A customer's pass, read-only first: a command only when there is work. */
 export async function runLadderFor(caller: CommandCaller, scope: CustomerScope, options: { readonly prepare: boolean; readonly day?: BusinessDate; readonly idempotencyKey?: string }): Promise<PassOutcome | null> {
-  const day = options.day ?? today()
-  const facts = await caller.withClient((client) => customerFacts(client, scope, day))
+  const { day, facts } = await caller.withClient(async (client) => {
+    const day = options.day ?? (await todayAt(client, scope.companyId))
+    return { day, facts: await customerFacts(client, scope, day) }
+  })
   if (!hasWork(customerPlan(facts, day, options.prepare))) return null
   const { result } = await receivablesCommand(caller, { name: 'receivables.ladder', idempotencyKey: options.idempotencyKey, input: { ...scope, prepare: options.prepare, day } }, (tools) => ladderPassInCommand(tools, scope, { prepare: options.prepare, day }))
   return result
 }
 
 /** Every customer the ladder may have work for in a tenant: open invoices, open reminders, pending ladder timers. */
-async function customersOf(db: Reader, companyId: string | null, day: BusinessDate): Promise<CustomerScope[]> {
+async function customersOf(db: Reader, companyId: string | null, day: BusinessDate | GroupToday): Promise<CustomerScope[]> {
   const invoices = await openInvoices(db, { companyId, asOf: day })
   const reminders = await db.paymentReminder.findMany({ where: { status: { in: ['PREPARED', 'APPROVED'] }, ...(companyId ? { companyId } : {}) }, select: { companyId: true, partyId: true }, distinct: ['companyId', 'partyId'] })
   const timers = await db.dueTimer.findMany({ where: { status: 'PENDING', ruleId: null, recordType: 'Invoice', timerKey: { startsWith: PAYMENT_REMINDER_TIMER }, ...(companyId ? { companyId } : {}) }, select: { companyId: true, partyId: true }, distinct: ['companyId', 'partyId'] })
@@ -281,13 +287,16 @@ export interface LadderRun {
 }
 
 /** One pass over every customer of a tenant (or one company): the daily cron and a settings change. */
-export async function runLadderForTenant(caller: CommandCaller, companyId: string | null, log: Log | null, day: BusinessDate = today()): Promise<Omit<LadderRun, 'tenants'>> {
+export async function runLadderForTenant(caller: CommandCaller, companyId: string | null, log: Log | null, now: Date = receivablesClock().now()): Promise<Omit<LadderRun, 'tenants'>> {
   const totals = { customers: 0, passes: 0, prepared: 0, cancelled: 0, failed: 0 }
-  const customers = await caller.withClient((client) => customersOf(client, companyId, day))
+  const { today, customers } = await caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
+    return { today, customers: await customersOf(client, companyId, today) }
+  })
   for (const scope of customers) {
     totals.customers++
     try {
-      const outcome = await runLadderFor(caller, scope, { prepare: false, day })
+      const outcome = await runLadderFor(caller, scope, { prepare: false, day: today.of(scope.companyId) })
       if (!outcome) continue
       totals.passes++
       totals.prepared += outcome.prepared.length
@@ -304,10 +313,10 @@ export async function runLadderForTenant(caller: CommandCaller, companyId: strin
 export async function runLadder(options: LadderRunOptions): Promise<LadderRun> {
   const requestId = `receivables-ladder-${newId()}`
   const totals = { tenants: 0, customers: 0, passes: 0, prepared: 0, cancelled: 0, failed: 0 }
-  const day = businessDate(receivablesClock().now())
+  const now = receivablesClock().now()
   for (const tenantId of await activeTenants(options.database)) {
     totals.tenants++
-    const outcome = await runLadderForTenant(callerFor(options.database, systemContext(tenantId, requestId)), null, options.log, day)
+    const outcome = await runLadderForTenant(callerFor(options.database, systemContext(tenantId, requestId)), null, options.log, now)
     totals.customers += outcome.customers
     totals.passes += outcome.passes
     totals.prepared += outcome.prepared

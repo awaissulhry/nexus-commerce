@@ -25,31 +25,31 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
   const who = (person: { name: string | null; you: boolean } | null) => (person ? (person.you ? t('common.you') : (person.name ?? t('common.colleague'))) : '—')
 
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       <Card padded>
-        <h2 className="fw-q-h2">{t('approval.rules.title')}</h2>
+        <h2 className="fw-quo-h2">{t('approval.rules.title')}</h2>
         {rules.every((rule) => !rule.broken) ? (
           // gh-s1-walk (glitch hunt 12-07, end-to-end walk E1): "You can send it" only to a reader who may send it — a priced quote is sent
           // by someone who sees prices (the Send button's own hold, pricedSendHeld), so the tab says that, as the button does.
-          <p className="fw-q-hint">{t(pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')}</p>
+          <p className="fw-quo-hint">{t(pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')}</p>
         ) : null}
-        <ul className="fw-q-rules">
+        <ul className="fw-quo-rules">
           {rules.map((rule) => (
-            <li key={rule.reason} className="fw-q-rule">
-              {!rule.known ? <CircleDashed size={16} aria-hidden className="fw-q-ico" /> : rule.broken ? <XCircle size={16} aria-hidden className="fw-q-ico is-warning" /> : <CheckCircle2 size={16} aria-hidden className="fw-q-ico is-passes" />}
+            <li key={rule.reason} className="fw-quo-rule">
+              {!rule.known ? <CircleDashed size={16} aria-hidden className="fw-quo-ico" /> : rule.broken ? <XCircle size={16} aria-hidden className="fw-quo-ico is-warning" /> : <CheckCircle2 size={16} aria-hidden className="fw-quo-ico is-passes" />}
               <span>
                 <strong>{t(`ruleName.${rule.reason}`)}</strong> — {t(!rule.known ? 'approval.rules.unknown' : rule.broken ? 'approval.rules.broken' : 'approval.rules.passes')}
                 {rule.reason === 'MARGIN_FLOOR' && model.grains.margin && quote.current.marginPct !== undefined && (
-                  <span className="fw-q-hint"> {t('approval.rules.marginNumbers', { pct: percent(quote.current.marginPct, locale), floor: percent(quote.current.marginFloorPct ?? quote.approval.marginFloorPct, locale) })}</span>
+                  <span className="fw-quo-hint"> {t('approval.rules.marginNumbers', { pct: percent(quote.current.marginPct, locale), floor: percent(quote.current.marginFloorPct ?? quote.approval.marginFloorPct, locale) })}</span>
                 )}
-                {rule.reason === 'DISCOUNT_LIMIT' && <span className="fw-q-hint"> {t('approval.rules.discountLimit', { limit: percent(quote.approval.discountLimitPct, locale) })}</span>}
-                {rule.lines.length > 0 && <span className="fw-q-hint"> {t('approval.rules.lines', { lines: rule.lines.join(', ') })}</span>}
+                {rule.reason === 'DISCOUNT_LIMIT' && <span className="fw-quo-hint"> {t('approval.rules.discountLimit', { limit: percent(quote.approval.discountLimitPct, locale) })}</span>}
+                {rule.lines.length > 0 && <span className="fw-quo-hint"> {t('approval.rules.lines', { lines: rule.lines.join(', ') })}</span>}
               </span>
             </li>
           ))}
         </ul>
-        <p className="fw-q-hint">{t('approval.who')}</p>
-        <div className="fw-q-actions">
+        <p className="fw-quo-hint">{t('approval.who')}</p>
+        <div className="fw-quo-actions">
           {quote.current.status === 'DRAFT' && quote.approval.needed && (
             <Button size="sm" variant="primary" heldReason={!model.can.manage ? t('held.noManage') : !quote.canAskApproval ? t('held.cannotAsk') : null} onClick={() => actions?.onDialog?.('ask')}>
               {t('action.ask')}
@@ -78,23 +78,23 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
       </Card>
 
       <Card padded>
-        <h2 className="fw-q-h2">{t('approval.requests.title')}</h2>
+        <h2 className="fw-quo-h2">{t('approval.requests.title')}</h2>
         {model.approvals.problem ? (
           <Banner tone="danger" title={t(model.approvals.problem)} />
         ) : rounds === null ? (
-          <p className="fw-q-hint" role="status">
+          <p className="fw-quo-hint" role="status">
             <Spinner size={14} /> {t('approval.requests.loading')}
           </p>
         ) : rounds.length === 0 ? (
           <EmptyState title={t('approval.requests.none')} />
         ) : (
-          <ol className="fw-q-rounds">
+          <ol className="fw-quo-rounds">
             {rounds.map((round) => (
-              <li key={round.id} className="fw-q-round">
-                <div className="fw-q-round-head">
+              <li key={round.id} className="fw-quo-round">
+                <div className="fw-quo-round-head">
                   <Pill tone={APPROVAL_TONE[round.status]}>{t(`approvalStatus.${round.status}`)}</Pill>
                   <Tag>{t('record.versionChip', { revision: round.revision })}</Tag>
-                  <span className="fw-q-tags">
+                  <span className="fw-quo-tags">
                     {round.reasons.map((reason) => (
                       <Tag key={reason} tone="warning">
                         {t(`reason.${reason}`)}
@@ -102,14 +102,14 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
                     ))}
                   </span>
                 </div>
-                <p className="fw-q-round-line">{t('approval.requests.asked', { who: who(round.askedBy), at: formatDateTime(round.askedAt, { locale }) })}</p>
-                {round.requestNote && <p className="fw-q-quote">“{round.requestNote}”</p>}
+                <p className="fw-quo-round-line">{t('approval.requests.asked', { who: who(round.askedBy), at: formatDateTime(round.askedAt, { locale }) })}</p>
+                {round.requestNote && <p className="fw-quo-quote">“{round.requestNote}”</p>}
                 {round.decidedAt && (
-                  <p className="fw-q-round-line">
+                  <p className="fw-quo-round-line">
                     {t(round.status === 'WITHDRAWN' ? 'approval.requests.withdrawn' : 'approval.requests.decided', { who: who(round.decidedBy), at: formatDateTime(round.decidedAt, { locale }), status: t(`approvalStatus.${round.status}`) })}
                   </p>
                 )}
-                {round.decisionNote && <p className="fw-q-quote">“{round.decisionNote}”</p>}
+                {round.decisionNote && <p className="fw-quo-quote">“{round.decisionNote}”</p>}
               </li>
             ))}
           </ol>
