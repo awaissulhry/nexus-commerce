@@ -11,7 +11,7 @@ import type { Results } from './Review'
 
 /** Before the click. */
 export const WAITS_SHORT = `It waits ${waitWords()} before it goes to Amazon`
-/** After it: "Goes in 20 seconds", or what the server says itself; `now` when nothing waits. */
+/** After it: "Goes in 20 seconds", or what the server says itself; `gone` when nothing waits. */
 export const wentWords = (l: Pick<Line, 'queue' | 'note'>, gone: string, now = Date.now()): string => l.note ?? (l.queue ? `Goes in ${waitWords(secondsLeft(l.queue.stopAt, now))}` : gone)
 
 /** The lines of an answer. A press that was stopped while it was being sent sent nothing, and says who stopped it. Pure. */
