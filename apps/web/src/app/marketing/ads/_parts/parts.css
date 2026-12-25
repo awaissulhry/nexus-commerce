@@ -37,6 +37,8 @@
 /* A list that is sorted by a column says so with an arrow in its head: it stands where the button of the column's menu was, so
    the word of the head is not cut. The menu still opens with the other mouse button. */
 .nds-grid-card .ag-header-cell:is([aria-sort='ascending'], [aria-sort='descending']) .ag-header-cell-menu-button { display: none; }
+/* The name of the page and the way to it break inside of the head. */
+.ads-long-words :is(.nds-pagehdr-words, .nds-breadcrumbs) { min-width: 0; overflow-wrap: anywhere; }
 /* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
 .ads-long-words :is([role="option"], .nds-ms-opt, .nds-modal .nds-radiocard, .nds-modal .nds-check) { overflow-wrap: anywhere; }
 .ads-long-words :is([role="option"], .nds-ms-opt, .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; }
