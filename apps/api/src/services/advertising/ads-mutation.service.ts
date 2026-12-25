@@ -2345,6 +2345,8 @@ export async function updateAdTargetWithSync(args: {
   remember?: BidMemoryToSave | null
   /** Editing correctness (group 3) — the values this write is judged against (see updateCampaignWithSync `expected`). */
   expected?: ExpectedValues | null
+  /** Saved in the SAME transaction as the bid, and only with it: what must never be true without it (waiting-acts.ts). */
+  alongside?: ((tx: Tx) => Promise<void>) | null
 }): Promise<MutationOutcome> {
   const person = isPersonEdit(args.manual, args.actor)
   const existing = await prisma.adTarget.findUnique({
@@ -2579,12 +2581,13 @@ export async function updateAdTargetWithSync(args: {
   if (keeping) Object.assign(data, keeping)
   if (releasing) Object.assign(data, NO_HOLD)
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
-  const local: LocalWrite = async (tx) => {
+  const write: LocalWrite = async (tx) => {
     if (args.expected) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...casWhere(args.expected, existing) }, data })).count > 0
     if (args.lowBid === 'stop') return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, adGroup: STILL_STOPPED }, data })).count > 0
     await tx.adTarget.update({ where: { id: args.adTargetId }, data })
     return true
   }
+  const local: LocalWrite = async (tx) => { const saved = await write(tx); if (saved) await args.alongside?.(tx); return saved }
 
   const queued = await enqueueOutbound({
     entityType: 'AD_TARGET',
@@ -2670,7 +2673,7 @@ export async function updateAdTargetWithSync(args: {
  */
 async function keepForAfterStop(
   entity: 'AD_GROUP' | 'AD_TARGET',
-  args: { actor: AdsActor; changeSetId?: string | null; expected?: ExpectedValues | null },
+  args: { actor: AdsActor; changeSetId?: string | null; expected?: ExpectedValues | null; alongside?: ((tx: Tx) => Promise<void>) | null },
   row: { id: string; status: unknown; suppressedFromBidCents: number | null; baseBidFromCents: number | null },
   nowCents: number, bidCents: number, campaignId: string | null, evidence: AdWriteEvidence | null,
 ): Promise<MutationOutcome> {
@@ -2681,9 +2684,10 @@ async function keepForAfterStop(
   const data = { suppressedFromBidCents: bidCents, ...(row.baseBidFromCents != null ? { baseBidFromCents: bidCents } : {}) }
   // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way.
   const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }
-  const n = entity === 'AD_GROUP'
-    ? await prisma.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
-    : await prisma.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data })
+  const save = async (db: Pick<Tx, 'adGroup' | 'adTarget'>) => (entity === 'AD_GROUP'
+    ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
+    : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data }))
+  const n = args.alongside ? await prisma.$transaction(async (tx) => { const saved = await save(tx); if (saved.count) await args.alongside!(tx); return saved }) : await save(prisma)
   if (n.count === 0) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }
   const column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   const memory = (cents: number | null, base: number | null) => ({ [column]: nowCents, status: row.status, suppressedFromBidCents: cents, ...(row.baseBidFromCents != null ? { baseBidFromCents: base } : {}) })

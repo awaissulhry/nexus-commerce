@@ -173,6 +173,12 @@ export async function nexus() {
     } as { stop: string; by: string | null; g: [number, number | null]; [id: string]: unknown }
   })
 }
+/** The nth next call of this database operation ('adTarget.findMany') goes on only after `then` ran: something happens right there. */
+export function meanwhile(of: string, nth: number, then: () => Promise<unknown>): void {
+  let go = () => undefined as void
+  const gate = new Promise<void>((done) => { go = done })
+  world.slowRead = { of, nth, reached: () => { void then().finally(go) }, go: gate }
+}
 export const atAmazon = () => ({ g: world.amazon.get('X-g'), t1: world.amazon.get('X-t1'), t2: world.amazon.get('X-t2') })
 
 /** Every waiting time is over: retries are due, and what was refused or failed is old enough to ask again. */

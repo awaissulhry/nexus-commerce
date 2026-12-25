@@ -6,7 +6,7 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, meanwhile, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
@@ -334,6 +334,21 @@ describe('a price moves once, while a person\'s bid waits', () => {
     })
     await inside(() => reclaimCrashedAdWrites(new Date())); at(800); await drain(); at(1200); await drain()
     expect((await bid('t1')).bidCents).toBe(42); expect(atAmazon().t1).toBe(42); expect(await later()).toEqual([expect.objectContaining({ syncStatus: 'SUCCESS' })])
+  })
+})
+
+describe('a price that moves once, and the process ends', () => {
+  it('the bid and the word that it is done are saved together: found again after a crash, nobody does it twice', async () => {
+    const id = (await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })).body.outboundQueueId as string
+    at(4); await inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: 10, newPriceEur: 12 }, {}, { ruleId: RULE, dryRun: false })); at(8); await stop({ ids: [id] }); at(400); await inside(() => db().adTarget.delete({ where: { id: 't2' } }))
+    let there: unknown = null
+    meanwhile('advertisingActionLog.create', 1, () => inside(async () => {
+      there = [(await bid('t1')).bidCents, (await db().outboundSyncQueue.findFirstOrThrow({ where: { syncType: 'AD_PRICE_SCALE' } })).syncStatus]
+      // Here the process ends; two hours later the sweep looks for what was left in the middle.
+      await db().$executeRawUnsafe(`UPDATE "OutboundSyncQueue" SET "updatedAt" = "updatedAt" - interval '2 hours' WHERE "syncType" = 'AD_PRICE_SCALE'`); await reclaimCrashedAdWrites(new Date())
+    }))
+    await drain(); expect(there).toEqual([42, 'SUCCESS'])
+    at(800); await drain(); at(1200); await drain(); expect((await bid('t1')).bidCents).toBe(42); expect(atAmazon().t1).toBe(42)
   })
 })
 
