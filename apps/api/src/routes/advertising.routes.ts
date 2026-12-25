@@ -4644,8 +4644,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (job.status === 'FAILED' && !job.totalRows) { reply.status(422); return { error: 'file_rejected', message: job.errorSummary } }
 
     const { buildPreview } = await import('../services/advertising/bulksheet/preview.js')
-    const { fileLook } = await import('../services/advertising/bulksheet/look.js')
+    const { fileLook, jobsNow, sendDied } = await import('../services/advertising/bulksheet/look.js')
     const preview = await buildPreview(prisma, id)
+    // Its server ended while it was sent: from this look on it is a file that was sent in part, and can go on.
+    const now = sendDied(job) ? (await jobsNow([job]))[0]! : null
 
     await prisma.importJob.update({
       where: { id },
@@ -4653,6 +4655,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         planToken: preview.planToken,
         planComputedAt: new Date(),
         planSummary: { counts: preview.counts, blastRadius: preview.blastRadius, warnings: preview.warnings } as object,
+        ...(now ? { status: now.status, successRows: now.successRows, failedRows: now.failedRows, errorSummary: now.errorSummary, completedAt: now.completedAt } : {}),
       },
     })
 
@@ -4763,9 +4766,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // Re-applying a finished job stays allowed: it is the documented recovery
     // after a partial failure, and applyPlan skips rows already marked SUCCESS.
     // Only a run that is genuinely IN FLIGHT is refused.
+    //
+    // "In flight" is said again every 20 seconds (sendAlive). One that said nothing for minutes lost its server in the middle,
+    // and nobody would ever let go of it: it is taken over, and the rows it sent are not sent again.
+    const { releaseStopped, SEND_SILENT_MS, sendAlive, splitBidding } = await import('../services/advertising/bulksheet/look.js')
     const CLAIMABLE = ['PENDING_PREVIEW', 'FAILED_PARTIAL', 'COMPLETED']
     const claimed = await prisma.importJob.updateMany({
-      where: { id, status: { in: CLAIMABLE } },
+      where: { id, OR: [{ status: { in: CLAIMABLE } }, { status: 'APPLYING', updatedAt: { lt: new Date(Date.now() - SEND_SILENT_MS) } }] },
       data: { status: 'APPLYING', startedAt: new Date() },
     })
     if (claimed.count === 0) {
@@ -4783,13 +4790,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { applyPlan } = await import('../services/advertising/bulksheet/apply.js')
-    const { releaseStopped, splitBidding } = await import('../services/advertising/bulksheet/look.js')
     const bidding = splitBidding(plan.rows, b.confirmBiddingRows)
     const actor = personActor(request)
     const started = Date.now()
     let result: Awaited<ReturnType<typeof applyPlan>>
+    const sent = sendAlive(id)
     try {
-      if (job.successRows > 0) await releaseStopped(id) // stopped before they left: they may go now
+      if (job.successRows > 0 || job.status === 'APPLYING') await releaseStopped(id) // stopped before they left: they may go now
       result = await applyPlan(prisma, id, bidding.rows, {
         actor,
         manual: true, // 1e — a person's own upload (isPersonEdit)
@@ -4810,7 +4817,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         data: { status: 'FAILED_PARTIAL', errorSummary: `Apply threw: ${(e as Error).message}`.slice(0, 900) },
       })
       throw e
-    }
+    } finally { sent() }
 
     const failedRows = result.failed + (b.onlyRows ? job.failedRows : 0)
     await prisma.importJob.update({

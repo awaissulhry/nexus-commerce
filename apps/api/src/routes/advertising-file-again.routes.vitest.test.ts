@@ -3,6 +3,7 @@
  * still wait. The real routes, press and queue on PGlite; nothing leaves (the queue has no worker here). Every name is made up.
  *
  *   again    what a stop came before is "not sent", never "failed": the second send takes it, and no list says all when it is not
+ *   cut off  a file whose server ended does not say "being sent" for ever, and can go on
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -89,5 +90,18 @@ describe('stopped in the middle', () => {
     await inside(async () => { await db().importJobRow.updateMany({ where: { jobId: id, rowIndex: 3 }, data: { status: 'FAILED', errorMessage: 'not sent: this was stopped while it was still being sent' } }); await db().importJob.update({ where: { id }, data: { status: 'FAILED_PARTIAL', failedRows: 1 } }) })
     expect(await listed(id)).toMatchObject({ failedRows: 0, open: 2 })
     expect((await send(id)).body).toMatchObject({ applied: 2, failed: 0 }); expect(await standAt('Old', 12)).toBe(2)
+  })
+})
+
+describe('the server ended while the file was sent', () => {
+  const cut = (id: string, minutes: number) => inside(() => db().importJob.update({ where: { id }, data: { status: 'APPLYING', updatedAt: new Date(Date.now() - minutes * 60_000) } }))
+  it('after some minutes without a word it can go on, and sends what is missing only', async () => {
+    const id = await budgets('Cut', 3); await inside(() => db().importJobRow.updateMany({ where: { jobId: id, rowIndex: 2 }, data: { status: 'SUCCESS', completedAt: new Date() } })); await inside(() => db().campaign.updateMany({ where: { name: 'Cut 0' }, data: { dailyBudget: 12 } }))
+    await cut(id, 1)
+    expect(await send(id)).toMatchObject({ status: 409, body: { error: 'apply_in_progress' } }); expect(await listed(id)).toMatchObject({ status: 'APPLYING' })
+    await cut(id, 9)
+    expect((await call('GET', `${I}/${id}`)).body.job).toMatchObject({ status: 'FAILED_PARTIAL', successRows: 1, open: 2, errorSummary: expect.stringContaining('Nexus ended') })
+    expect(await listed(id)).toMatchObject({ status: 'FAILED_PARTIAL', open: 2 })
+    expect((await send(id)).body).toMatchObject({ applied: 2, failed: 0 }); expect(await standAt('Cut', 12)).toBe(3); expect(await listed(id)).toMatchObject({ status: 'COMPLETED', successRows: 3, open: 0 })
   })
 })
