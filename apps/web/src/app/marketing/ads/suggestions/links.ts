@@ -13,5 +13,5 @@ export function ruleOf(kind: AdsTodayKind, r: { id: string | null; ebay: boolean
   return r.id ? `${KIND_PAGE[kind]?.href ?? `${RULES}/automations`}?rule=${encodeURIComponent(r.id)}` : null
 }
 export const askerHref = (a: AdsTodayAsk): string | null => (a.by.kind === 'goal' || a.by.kind === 'ebay_rule' || a.by.kind === 'rule' ? ruleOf(a.kind, { id: a.by.id, ebay: a.by.kind === 'ebay_rule', goal: a.by.kind === 'goal' }) : null)
-export const placeHref = (a: AdsTodayAsk): string | null => (a.campaign ? `${ADS}/${a.channel === 'ebay' ? 'ebay/' : ''}campaigns/${encodeURIComponent(a.campaign.id)}` : null)
+export const placeHref = (a: AdsTodayAsk): string | null => (!a.campaign ? null : a.channel === 'ebay' ? `${ADS}/ebay/campaigns/${encodeURIComponent(a.campaign.id)}` : `${ADS}/campaigns/${encodeURIComponent(a.campaign.id)}`)
 export const APPROVALS = '/fleet/approvals'

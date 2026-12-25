@@ -41,7 +41,7 @@ export function StepCells({ kinds, error, only, onKind, head, onLimits }: { kind
         const k = kinds?.find((x) => x.kind === id), shut = k ? closedOf(k) : null
         return (
           <div className="ads-t-step-cell" key={id}>
-            <button type="button" className="n" onClick={() => onKind(id)}>{KIND_LABEL[id]}</button>
+            <Button variant="link" inline wrap onClick={() => onKind(id)}>{KIND_LABEL[id]}</Button>
             {k ? <span title={stepsWords(k)}><StepIs step={k.step} /></span> : error ? <span className="ads-t-stepis ads-muted">Not read</span> : <Skeleton width="70%" height={32} />}
             <em>{!k ? error ? 'The rules could not be read' : 'Reading…' : k.alone7d > 0 ? <><b>{k.alone7d.toLocaleString('en-GB')}</b> done alone, 7 days</> : shut ? <span title={shut.why}><Lock size={10} aria-hidden /> Auto is closed</span> : k.rules.length ? stepsWords(k) : id === 'other' ? 'These only ask' : 'No rule yet'}</em>
           </div>

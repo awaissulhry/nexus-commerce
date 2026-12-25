@@ -25,7 +25,7 @@ import { plainWords, serverWords } from '../_shared/serverWords'
 import { titleOf as alertTitle } from '../health/alert'
 import { listOf, plural } from '../_today/values'
 import { weekSays, weekWords } from './log'
-import { letterHref, MondayWindow, SendWindow, type Gates } from './windows'
+import { LetterWindow, MondayWindow, SendWindow, type Gates } from './windows'
 
 interface Move { id: string; name: string; sales: number; before: number; currency: string | null }
 interface RuleRow { ruleId: string; name: string; level: string; acted: number; proposed: number; denied: number; applied: number; declined: number; failed: number }
@@ -39,7 +39,7 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
   const list = useRead<{ weeks: AdsTodayWeek[] }>('/advertising/today/weeks'), weeks = list.data?.weeks ?? null, at = weeks?.find((w) => w.monday === asked) ?? weeks?.[0] ?? null
   const query = useSteadyQuery(where), days = at ? { from: at.monday, to: at.sunday } : null, markets = useSummary(query, days, 'market', !!at && where.ready), sum: AdsPlacesSummary | null = markets.data
   const read = useRead<Week>(at ? `/advertising/today/week?monday=${at.monday}` : null, { strict: true }), w = read.data, d = w?.digest ?? null, alerts = useRead<AdsTodayAlerts>('/advertising/today/alerts?days=7')
-  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState<string | null>(null), [win, setWin] = useState<'monday' | 'send' | null>(null), [said, setSaid] = useState<{ words: string; good: boolean } | null>(null)
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState<string | null>(null), [win, setWin] = useState<'monday' | 'send' | 'letter' | null>(null), [said, setSaid] = useState<{ words: string; good: boolean } | null>(null)
   const isRead = (x: AdsTodayWeek) => !!x.readAt || marked.has(x.monday)
   const readIt = async () => { if (!at) return; setBusy('read'); try { const { status, body } = await post({ method: 'POST', path: '/api/advertising/today/marks', body: { state: 'read', items: [{ key: `week:${at.monday}` }] } }); if (status < 300) setMarked((s) => new Set([...s, at.monday])); else setSaid({ words: serverWords((body as { error?: string }).error, { status }), good: false }) } catch { setSaid({ words: 'No answer from Nexus', good: false }) } finally { setBusy(null) } }
   const again = async () => {
@@ -59,11 +59,11 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
       {bar}
       {said && <Banner tone={said.good ? 'success' : 'warning'} title={said.good ? said.words : 'It did not work'} onDismiss={() => setSaid(null)}>{said.good ? undefined : said.words}</Banner>}
       <div className="ads-t-weeks">
-        <nav aria-label="Weeks">{weeks.map((x) => <button type="button" key={x.monday} aria-current={x.monday === at.monday} onClick={() => onWeek(x.monday)}><span>{weekWords(x.monday, x.sunday)}</span>{!isRead(x) && <Tag tone="info">New</Tag>}</button>)}</nav>
+        <nav aria-label="Weeks">{weeks.map((x) => <Button key={x.monday} size="sm" variant={x.monday === at.monday ? 'tonal' : 'quiet'} aria-current={x.monday === at.monday || undefined} onClick={() => onWeek(x.monday)}><span>{weekWords(x.monday, x.sunday)}</span>{!isRead(x) && <Tag tone="info">New</Tag>}</Button>)}</nav>
         <div className="ads-col">
           <Card title={`The week of ${words}`} sub={weekSays(main, sold) ?? 'The numbers of both shops, Monday to Sunday.'} right={<span className="ads-row">
             <Button size="sm" disabled={busy === 'count'} onClick={() => void again()}><Swap icon={<RotateCw size={13} aria-hidden />} now={busy === 'count' ? 'Counting…' : 'Count again'} all={['Counting…']} /></Button>
-            {at.monday === weeks[0]!.monday && <><Button size="sm" asChild><a href={letterHref()} target="_blank" rel="noopener noreferrer">Look at the letter</a></Button><Button size="sm" heldReason={held} onClick={() => setWin('send')}>Send it now…</Button></>}
+            {at.monday === weeks[0]!.monday && <><Button size="sm" onClick={() => setWin('letter')}>Look at the letter</Button><Button size="sm" heldReason={held} onClick={() => setWin('send')}>Send it now…</Button></>}
             <Button size="sm" variant={isRead(at) ? 'secondary' : 'primary'} heldReason={isRead(at) ? `Read${w?.readBy ? ` by ${w.readBy}` : ''}` : held} disabled={busy === 'read'} onClick={() => void readIt()}><Swap icon={<Check size={13} aria-hidden />} now={isRead(at) ? 'Read' : 'I have read it'} all={['I have read it']} /></Button></span>}>
             {notCounted.length > 0 && <Banner tone="info" title={`${listOf(notCounted)}: not counted`}>Nexus has no numbers of this week. This is not 0.</Banner>}
             {markets.error && !sum ? <NotRead what="The money of this week" onRetry={() => markets.again()}>{markets.error}</NotRead> : !sum || markets.waiting ? <Skeleton height={160} /> : !shops.length ? <EmptyState title="No numbers in this week" description="No ad cost money here, or Nexus did not read this week." /> : <>
@@ -71,7 +71,7 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
               {sum.parts.length > 1 && <Table label="By market" columns={['Market', 'Ads cost', 'Clicks', 'Orders', 'Cost, week before']} align={[undefined, 'right', 'right', 'right', 'right']} rows={sum.parts.map((p) => row(p.key, [<b key="m">{p.key && p.key !== 'none' ? marketName(p.key) : 'Without a market'}</b>, p.numbers.cost.map((c) => money(c.spendCents, c.currency, true)).join(' + ') || '–', count(p.numbers.clicks), count(p.numbers.orders), (() => { const v = p.compare?.cost[0]?.spendChangePct ?? null; return v == null ? <span key="v" className="ads-muted">–</span> : <span key="v">{v > 0 ? '+' : v < 0 ? '−' : ''}{Math.abs(v).toFixed(0)}%</span> })()]))} />}</>}
           </Card>
           {read.error ? <NotRead what="What Nexus did in this week" onRetry={() => read.again()}>{read.error}</NotRead> : !w || !d ? <ReadingLines rows={6} label="the week" /> : <>
-            <MetricStrip minTileWidth={150} metrics={[
+            <MetricStrip minTileWidth={150} linkAs={AdsLink} metrics={[
               { label: 'Done alone', value: count(d.totals.acted), hint: 'Looks of rules that changed something', accent: 'var(--nds-primary)' }, { label: 'You decided', value: count(d.totals.applied + d.totals.denied), hint: `${d.totals.applied} yes, ${d.totals.denied} no`, accent: 'var(--nds-viz-cat-4)' },
               { label: 'Day budgets moved', value: `${d.effect.budgetDeltaCents > 0 ? '+' : d.effect.budgetDeltaCents < 0 ? '−' : ''}${money(Math.abs(d.effect.budgetDeltaCents), 'EUR', true)}`, hint: `Over ${plural(d.effect.budgetMoves, 'change')}`, accent: 'var(--nds-viz-cat-3)' }, { label: 'Questions waiting', value: count(d.proposals.pending), hint: `${money(d.proposals.recoverableCents, 'EUR', true)} without a sale in them, now`, accent: 'var(--nds-warning)', href: '/marketing/ads/suggestions' },
               { label: 'Our share of searches', value: d.coverage?.measured && d.coverage.share != null ? percent(d.coverage.share <= 1 ? d.coverage.share * 100 : d.coverage.share, 1) : '–', hint: d.coverage?.measured ? `${marketName(d.coverage.marketplace)}${d.coverage.deltaPct != null ? `, ${d.coverage.deltaPct > 0 ? '+' : ''}${d.coverage.deltaPct.toFixed(1)}%` : ''}` : 'Not counted', accent: 'var(--nds-viz-cat-1)' }, { label: 'Failed', value: count(d.totals.failed + d.delivery.failedWrites), hint: 'Did not go through', accent: 'var(--nds-danger)' },
@@ -99,6 +99,7 @@ export function Weeks({ where, views, asked, onWeek, onView, held }: { where: Wh
         </div>
       </div>
       {win === 'monday' && <MondayWindow gates={d?.gates ?? null} onClose={() => setWin(null)} />}
+      {win === 'letter' && <LetterWindow onClose={() => setWin(null)} />}
       {win === 'send' && <SendWindow gates={d?.gates ?? null} week={words} onClose={() => setWin(null)} onSent={(x, good) => { setWin(null); setSaid({ words: x, good }) }} />}
     </>
   )

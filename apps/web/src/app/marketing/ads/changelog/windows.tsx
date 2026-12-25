@@ -1,7 +1,7 @@
 'use client'
 
 /** The windows of the Change log: one look of a rule or plan · a note · the letter of a week. */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Mail, Undo2 } from 'lucide-react'
 import type { AdsTodayChange, AdsTodayRun } from '@nexus/shared/ads-today'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -83,4 +83,13 @@ export function SendWindow({ gates, week, onClose, onSent }: { gates: Gates | nu
     </Modal>
   )
 }
-export const letterHref = (): string => `${getBackendUrl()}/api/advertising/digest/weekly/preview?mode=previous`
+/** The letter as it would arrive. It is drawn in a frame that may do nothing: no script, no form, no way out of it. */
+export function LetterWindow({ onClose }: { onClose: () => void }) {
+  const [html, setHtml] = useState<string | null>(null), [bad, setBad] = useState(false), [round, setRound] = useState(0)
+  useEffect(() => { let live = true; setBad(false); fetch(`${getBackendUrl()}/api/advertising/digest/weekly/preview?mode=previous`, { cache: 'no-store' }).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const t = await r.text(); if (live) setHtml(t) }).catch(() => { if (live) setBad(true) }); return () => { live = false } }, [round])
+  return (
+    <Modal open onClose={onClose} size="xl" title="The letter of the last week" subtitle="As it would arrive by e-mail. It is the letter of Amazon." footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
+      {bad ? <NotRead what="The letter" onRetry={() => setRound((n) => n + 1)}>The numbers of the week stand on the page.</NotRead> : html === null ? <Skeleton height={360} /> : <iframe title="The letter" className="ads-t-letter" sandbox="" srcDoc={html} />}
+    </Modal>
+  )
+}

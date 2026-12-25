@@ -10,6 +10,7 @@ import { Go } from '../campaigns/_manager/parts'
 import { canStop, canTakeBack } from '../campaigns/_manager/send'
 import { outcomeWords, PastLimits, stopLine, useFlow } from '../campaigns/_manager/windows/flow'
 import { useStopClock } from '../_parts/stopChange'
+import { inBusiness } from '../_shared/inBusiness'
 import { atOnce, blockHref, moneyOf, pageOf, repairWords, sinceOf, textOf, titleOf, TROUBLE, whereOf, whyHref, writes } from './alert'
 import { stepsOf } from './repair'
 import { chartFormat, chartWords, markOf, type Mark } from './windows'
@@ -28,7 +29,7 @@ export function AlertRow({ a, days, held, test, onOpen, onMark, onLimits }: { a:
       <span className="ads-t-tone" data-tone={good || told === 'fixed' ? 'success' : a.serious ? 'danger' : 'warning'}>{good || told === 'fixed' ? <Check size={17} aria-hidden /> : <I size={17} aria-hidden />}</span>
       <div className="b">
         <div className="top">
-          <h3><button type="button" onClick={() => onOpen(null)}>{title}</button></h3>
+          <h3><Button variant="link" inline wrap onClick={() => onOpen(null)}>{title}</Button></h3>
           <p>{done ? <><b>{outcomeWords(o)}.</b> {test ? 'Test mode: nothing went to the shop.' : stopLine(o, now)}{bad.length > 0 && ` ${bad[0]!.why ?? ''}`}</> : told === 'fixed' ? 'Repaired. It stays away for 3 days, until the numbers can show it.' : told ? 'On quiet now. You find it under “Quiet”.' : textOf(a)}</p>
           <div className="meta"><Tag tone={a.serious ? 'danger' : 'warning'}>{a.serious ? 'Serious' : 'To look at'}</Tag><span>{TROUBLE[a.trouble]}</span><span className="ads-row tight"><ChannelMark channel={a.channel} size={14} />{whereOf(a)}</span><span>{sinceOf(a, days)}</span>{seen && <span>Seen by {a.mark!.by ?? 'somebody'}</span>}</div>
         </div>
@@ -48,7 +49,7 @@ export function AlertRow({ a, days, held, test, onOpen, onMark, onLimits }: { a:
       <div className="ads-t-money"><b>{m.sum}</b><em>{m.under}</em>
         <Menu align="right" triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More for: ${title}` }} label={<Ellipsis size={14} aria-hidden />} items={[
           ...(held ? [] : [seen ? { id: 's', label: 'Not seen yet', icon: <Eye size={14} aria-hidden />, onSelect: () => void onMark('open', [a]) } : { id: 's', label: 'I have seen it', icon: <Eye size={14} aria-hidden />, onSelect: () => void onMark('seen', [a]) }, { id: '7', label: 'Quiet for 7 days', icon: <VolumeX size={14} aria-hidden />, onSelect: () => void onMark('quiet', [a], 7) }, { id: 'x', label: 'Quiet for good', icon: <VolumeX size={14} aria-hidden />, onSelect: () => void onMark('quiet', [a], null) }, { id: 'l', separator: true }]),
-          { id: 'c', label: 'Change this limit…', icon: <SlidersHorizontal size={14} aria-hidden />, onSelect: onLimits }, { id: 'o', label: 'Open the page', icon: <ArrowUpRight size={14} aria-hidden />, href: pageOf(a) },
+          { id: 'c', label: 'Change this limit…', icon: <SlidersHorizontal size={14} aria-hidden />, onSelect: onLimits }, { id: 'o', label: 'Open the page', icon: <ArrowUpRight size={14} aria-hidden />, href: inBusiness(pageOf(a)) },
         ]} />
       </div>
       <PastLimits flow={flow} />
