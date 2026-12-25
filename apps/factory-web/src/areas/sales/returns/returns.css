@@ -289,3 +289,24 @@ a.fw-rr-policy {
   gap: var(--nds-space-4);
   justify-items: start;
 }
+
+/* A repair's six steps on a phone: one under the other, each with its words beside its number. In one row they lay over each other. */
+@media (max-width: 719px) {
+  .fw-rr-steps {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--nds-space-10);
+  }
+  .fw-rr-steps > .nds-step {
+    flex: none;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--nds-space-10);
+  }
+  .fw-rr-steps .nds-step-label {
+    text-align: start;
+  }
+  .fw-rr-steps .nds-step-line {
+    display: none;
+  }
+}
