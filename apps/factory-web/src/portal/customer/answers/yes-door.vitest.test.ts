@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Ask } from './model'
-import { yesDoor, type YesDoor } from './yes-door'
+import { READ_WAITS_MS, yesDoor, type YesDoor } from './yes-door'
 
 const DESIGN = { id: 'ask-1', kind: 'ARTWORK' } as unknown as Ask
 const OTHER = { id: 'ask-2', kind: 'SAMPLE' } as unknown as Ask
@@ -67,6 +67,41 @@ describe('the press for one question opens the one window of every yes', () => {
       expect(failed).toHaveBeenCalledTimes(2)
       expect(older).not.toHaveBeenCalled()
       expect(open).not.toHaveBeenCalled()
+    }
+  })
+
+  it('what was said about a press that did not work goes when the next one does, also where the page knows the question by then', async () => {
+    const answers: (readonly Ask[] | null)[] = [null, [DESIGN]]
+    const worked = vi.fn<() => void>()
+    const { door, open, older, failed } = page({ read: async () => answers.shift() ?? null, worked })
+    const press = yesDoor(door, 'ask-1', older, failed)!
+    press()
+    await settled()
+    expect([failed.mock.calls.length, worked.mock.calls.length]).toEqual([1, 0])
+    press()
+    await settled()
+    expect([failed.mock.calls.length, worked.mock.calls.length, open.mock.calls.length]).toEqual([1, 1, 1])
+    yesDoor({ ...door, known: [DESIGN] }, 'ask-1', older, failed)!()
+    expect(worked).toHaveBeenCalledTimes(2)
+  })
+
+  it('a list that does not come in ten seconds cannot be read: it is said, the next press counts, and the late answer opens nothing', async () => {
+    vi.useFakeTimers()
+    try {
+      let come: (asks: readonly Ask[]) => void = () => undefined
+      const { door, open, older, failed } = page({ read: () => new Promise((resolve) => (come = resolve)) })
+      yesDoor(door, 'ask-1', older, failed)!()
+      await vi.advanceTimersByTimeAsync(READ_WAITS_MS - 1)
+      expect(failed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(failed).toHaveBeenCalledOnce()
+      expect(door.reading.current).toBe(false)
+      come([DESIGN])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(open).not.toHaveBeenCalled()
+      expect(older).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
     }
   })
 

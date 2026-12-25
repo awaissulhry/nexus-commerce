@@ -153,3 +153,13 @@ p.fw-pubdoc-hint[role='status'] {
   align-items: center;
   gap: var(--nds-space-6);
 }
+
+/* A long name of a product goes on below inside its button. */
+.fw-pubdoc-others > .nds-btn.nds-btn {
+  max-width: 100%;
+  height: auto;
+  padding-block: var(--nds-space-6);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

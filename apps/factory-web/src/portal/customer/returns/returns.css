@@ -185,6 +185,14 @@
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
+/* In a narrow card a long name of a button goes on a second line inside it. */
+.fw-pret-buttons.fw-pret-buttons > :is(button, a) {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--nds-control-h-sm);
+  padding-block: var(--nds-space-6);
+  white-space: normal;
+}
 
 /* ── pop-ups ── */
 .fw-pret-choices {
