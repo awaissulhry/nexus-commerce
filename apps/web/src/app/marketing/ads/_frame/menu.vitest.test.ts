@@ -51,6 +51,10 @@ describe('nothing of the old menus is lost', () => {
     const to = (a: string) => /movedTo\('([^']+)'/.exec(readFileSync(pageOf(`${ADS_ROOT}/${a}`)!, 'utf8'))?.[1]
     expect([to('ebay/change-log'), to('ebay/digest')]).toEqual(['/marketing/ads/changelog?chs=ebay', '/marketing/ads/changelog?view=weeks&chs=ebay'])
   })
+  it('the two old pages about groups of people are a part of Analytics', () => {
+    const to = (a: string) => /movedTo\('([^']+)'/.exec(readFileSync(pageOf(`${ADS_ROOT}/${a}`)!, 'utf8'))?.[1]
+    expect([to('amc'), to('amc/audiences')]).toEqual(['/marketing/ads/analytics?tab=audiences', '/marketing/ads/analytics?tab=audiences'])
+  })
   it('the builders of campaigns and the files of Excel send on to "New campaign & Excel", each to its own part of it', () => {
     const to = (a: string) => /movedTo\([`']([^`']+)[`']/.exec(readFileSync(pageOf(`${ADS_ROOT}/${a}`)!, 'utf8'))?.[1]?.slice(ADS_ROOT.length)
     expect(rowAt(`${ADS_ROOT}/create`)!.row.also).toEqual(['campaign-builder', 'blueprints', 'ebay/campaigns/new', 'bulk'].map((a) => `${ADS_ROOT}/${a}`))
@@ -115,7 +119,7 @@ describe('where am I', () => {
     ['/marketing/ads/rules-automation/budget/new-schedule', 'rules', 'budgets'],
     ['/marketing/ads/rules-automation/builder/bid', 'rules', 'automations'],
     ['/marketing/ads/autopilot', 'rules', 'map'],
-    ['/marketing/ads/amc/audiences', 'analytics', 'audiences'],
+    ['/marketing/ads/amc/audiences', 'analytics', 'numbers'],
     ['/marketing/ads/reporting/search-term', 'reports', 'reports'],
     ['/marketing/ads/reporting/brand-metrics', 'reports', 'brand'],
     ['/marketing/ads/ebay/change-log', 'log', 'log'],

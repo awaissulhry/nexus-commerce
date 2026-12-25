@@ -58,6 +58,8 @@ export interface AdsSearchRow {
   goalPct: number | null
   state: AdsSearchState
   act: AdsSearchAct
+  /** It stands on a list of Rank & share. */
+  followed: boolean
   /** A person put it away ("Not for me"). */
   away: { at: string; by: string | null; until: string | null } | null
 }

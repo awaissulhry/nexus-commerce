@@ -12,7 +12,7 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
+  Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
   LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
   Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
 } from 'lucide-react'
@@ -85,16 +85,13 @@ export const PARTS: readonly AdsPart[] = [
     ]),
   ] },
   { id: 'ai', label: 'AI Advertising', href: `${ADS_ROOT}/ai-advertising`, icon: Sparkles },
-  { id: 'analytics', label: 'Analytics', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, listsItself: true, groups: [
+  { id: 'analytics', label: 'Analytics', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, listsItself: true, groups: [
     { id: 'analytics', label: 'Analytics', hideLabel: true, rows: [
-      { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn },
+      // The two old pages about groups of people (AMC) are its part "Audiences".
+      { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, also: [`${ADS_ROOT}/amc`, `${ADS_ROOT}/amc/audiences`] },
       { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, planned: true },
       { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
     ] },
-    old([
-      { id: 'amc', label: 'AMC insights', href: `${ADS_ROOT}/amc`, icon: Atom },
-      { id: 'audiences', label: 'Audience insights', href: `${ADS_ROOT}/amc/audiences`, icon: Users },
-    ]),
   ] },
   { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, groups: [
     { id: 'reports', label: 'Reporting', hideLabel: true, rows: [{ id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText }] },
@@ -232,7 +229,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
  */
 export const TRAIL_ONLY: readonly RegExp[] = [
   /^\/marketing\/ads\/account-overview$/,
-  /^\/marketing\/ads\/amc(\/audiences)?$/,
   /^\/marketing\/ads\/autopilot$/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,

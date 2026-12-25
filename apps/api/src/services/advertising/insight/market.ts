@@ -61,7 +61,7 @@ async function goalsOf(market: string, campaigns: ReadonlyArray<{ id: string; dy
 }
 
 async function wordsOf(market: string, week: string, broken: boolean, lowPlace: number, away: Map<string, Away> | null, now: Date): Promise<AdsSearchRow[]> {
-  const [found, seen, targets, blocks, spent, places] = await Promise.all([
+  const [found, seen, targets, blocks, spent, places, lists] = await Promise.all([
     prisma.$queryRawUnsafe<Array<Counts & { term: string; volume: number; our_asins: bigint }>>(sqpBySearch('s."marketplace" = $1 AND s."startDate" = $2::date'), market, week),
     prisma.searchQueryPerformance.findMany({ where: { marketplace: market, reportPeriod: 'WEEK', startDate: day(week), asin: { not: null }, impressionsBrand: { gt: 0 } }, orderBy: [{ impressionsBrand: 'desc' }, { asin: 'asc' }], select: { searchQuery: true, asin: true } }),
     prisma.adTarget.findMany({
@@ -74,9 +74,9 @@ async function wordsOf(market: string, week: string, broken: boolean, lowPlace: 
       FROM "AmazonAdsSearchTerm" x WHERE x.marketplace = ${market} AND x.date >= ${new Date(+now - AD_DAYS * DAY)}
         AND LOWER(x.query) IN (SELECT DISTINCT LOWER(s."searchQuery") FROM "SearchQueryPerformance" s WHERE s.marketplace = ${market} AND s."reportPeriod" = 'WEEK' AND s."startDate" = ${day(week)})
       GROUP BY 1`),
-    placesByWord(market),
+    placesByWord(market), prisma.keywordWatchlistTerm.findMany({ where: { watchlist: { marketplace: market } }, select: { term: true } }),
   ])
-  const words = new Set(found.map((r) => termKey(r.term))), best = new Map<string, string>()
+  const words = new Set(found.map((r) => termKey(r.term))), onList = new Set(lists.map((l) => termKey(l.term))), best = new Map<string, string>()
   for (const s of seen) if (!best.has(termKey(s.searchQuery))) best.set(termKey(s.searchQuery), s.asin!)
   const mine = targets.map((t) => ({ ...t, word: termKey(t.expressionValue) })).filter((t) => words.has(t.word)), runs = (t: (typeof mine)[number]) => t.status === 'ENABLED' && t.adGroup.status === 'ENABLED' && t.adGroup.campaign.status === 'ENABLED'
   const bids = bidSums(mine.filter(runs).map((t) => ({ term: t.word, campaignId: t.adGroup.campaignId, bidCents: t.bidCents, suppressedFromBidCents: t.suppressedFromBidCents, baseBidFromCents: t.baseBidFromCents })))
@@ -98,7 +98,7 @@ async function wordsOf(market: string, week: string, broken: boolean, lowPlace: 
     return {
       id, market, word: r.term, volume: r.volume > 0 ? r.volume : null, steps, parts, keywords, campaigns: bid?.campaigns ?? 0, off: off.get(word) ?? 0, bidCents: bid?.bidCents ?? null, blocked: blocked.get(word)?.size ?? 0,
       products: Number(r.our_asins), best: best.get(word) ?? null, top: p && Number(p.is_den) > 0 ? Number(p.is_num) / Number(p.is_den) : null, topMix, byPlace: noPlace ? null : positionWeightedScore({ share: views, topMix, restWeight: lowPlace, basis: 'measured' }), noPlace,
-      ads, goalPct, state, act: actOf(state, keywords), away: away?.get(awayKey(id)) ?? null,
+      ads, goalPct, state, act: actOf(state, keywords), followed: onList.has(word), away: away?.get(awayKey(id)) ?? null,
     }
   })
 }

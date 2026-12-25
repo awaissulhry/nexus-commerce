@@ -60,8 +60,8 @@ describe('the counts and the sentence', () => {
 
 describe('the page', () => {
   it('no longer states a fixed count as a current fact', () => {
-    const page = readFileSync(fileURLToPath(new URL('./page.tsx', import.meta.url)), 'utf8')
+    const page = readFileSync(fileURLToPath(new URL('./Audiences.tsx', import.meta.url)), 'utf8')
     expect(page).not.toMatch(/\d+ Sponsored Brands and \d+ Sponsored Display/)
-    expect(page).toContain('<AdTypeMixLine />')
+    expect(page).toContain('adTypeMix(items)')
   })
 })
