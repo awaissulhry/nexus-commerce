@@ -148,3 +148,17 @@
   white-space: nowrap;
   min-width: 0;
 }
+
+/* In a cell the look's words keep to the cell: one line, then "…"; the whole of it on hover. */
+.fw-reasons-cell .nds-btn,
+.fw-reasons-cell .fw-reasons-look {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+}
+.fw-reasons-cell .fw-reasons-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

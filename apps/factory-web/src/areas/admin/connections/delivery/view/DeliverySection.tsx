@@ -98,8 +98,8 @@ export function MessageCell({ mail, prefix, built = OFFICE_PAGES }: { mail: Deli
       titleAttr={title}
       {...(href ? { href } : {})}
       sub={
-        <span className="fw-adm-inline">
-          <span>{record ? t(recordTypeKey(record.type)) : t('conn.delivery.noRecord')}</span>
+        <span className="fw-adm-ellipsis" title={[record ? t(recordTypeKey(record.type)) : t('conn.delivery.noRecord'), mail.link ? t(linkKey(mail.link)) : null].filter(Boolean).join(' · ')}>
+          <span>{record ? t(recordTypeKey(record.type)) : t('conn.delivery.noRecord')}</span>{' '}
           {mail.link && <Tag tone="info">{t(linkKey(mail.link))}</Tag>}
         </span>
       }

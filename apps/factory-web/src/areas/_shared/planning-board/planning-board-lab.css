@@ -16,3 +16,10 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: var(--nds-space-16);
 }
+
+/* A tag on a card one day wide takes a second line: it never leaves its card. */
+.nds-pb-card .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  border-radius: var(--nds-radius-lg);
+}
