@@ -59,7 +59,7 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
             {i === 0 && (!closed || closed.floor) && <div className="ads-rule-row always"><span className="lead always"><Lock size={12} aria-hidden /> Always</span><div className="ads-r-always">{k.floor.chips.map((x) => <span className="chip" key={x}>{inSign(x, sign)}</span>)}<span className="tx">{k.floor.note}</span></div></div>}
             <div className="ads-rule-row">
               <span className="lead when">When</span>
-              <div className="conds">
+              <div className="conds" data-many={p.checks.length > 1 ? '' : undefined}>
                 {closed?.level === 'meta' ? (
                   <div className="ads-row tight">
                     {p.checks.filter((c) => c.value !== '').map((c, n) => <Fixed key={n}><span><b>{metricOf(k, c.metric).label}</b> {OPS.find((o) => o.op === c.op)?.label ?? c.op} <b>{numberSaid(k, c.metric, loose(c.value), sign)}</b></span></Fixed>)}

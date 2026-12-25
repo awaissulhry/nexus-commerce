@@ -29,8 +29,8 @@
 .ads-rule { --ads-r-check: 186px; --ads-r-act: 200px; --ads-r-act-wide: 290px; }
 .ads-rule .cond { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .ads-rule .and { width: 30px; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-3); text-align: right; }
-.ads-rule .conds .cond:first-child:not(:only-child) { padding-left: 38px; }
-.ads-rule .conds .cond:first-child:nth-last-child(2) { padding-left: 0; }
+/* The first of two checks or more stands over the others, which begin with "and". */
+.ads-rule .conds[data-many] > .cond:first-child { padding-left: 38px; }
 .ads-r-where { display: contents; }
 .ads-val { display: inline-flex; width: 96px; }
 .ads-val > * { width: 100%; min-width: 0; }
@@ -164,7 +164,7 @@
   .ads-modes, .ads-r-can, .ads-r-always-ask, .ads-rule-row { grid-template-columns: 1fr; }
   .ads-four { grid-template-columns: 1fr 1fr; }
   .ads-rule { --ads-r-check: 100%; --ads-r-act: 100%; --ads-r-act-wide: 100%; }
-  .ads-rule .conds .cond, .ads-rule .conds .cond:first-child:not(:only-child) { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px; padding-left: 0; }
+  .ads-rule .conds .cond, .ads-rule .conds[data-many] > .cond:first-child { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 32px; padding-left: 0; }
   .ads-rule-row { padding-inline: var(--nds-space-10); }
   .ads-r-where > * { width: 100%; }
   .ads-rule .conds .cond > :not(.ads-r-full, .and) { min-width: 0; }
