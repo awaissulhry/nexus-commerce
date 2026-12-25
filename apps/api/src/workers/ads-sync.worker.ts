@@ -722,6 +722,11 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
   if (WAITING_ACTS.has(row.syncType)) {
     const { doWaitingAct } = await import('../services/advertising/waiting-acts.js')
     const end = await doWaitingAct(row)
+    if (end.status === 'WAITS') {
+      await prisma.outboundSyncQueue.update({ where: { id: queueId }, data: { syncStatus: 'PENDING', holdUntil: new Date(Date.now() + ACT_WAITS_MS), errorMessage: end.why } })
+      await settleAdMutations(queueId, 'PENDING')
+      return { status: 'DEFERRED', queueId }
+    }
     const why = end.status === 'SUCCESS' ? null : end.why
     const status = end.status === 'SUPERSEDED' ? 'CANCELLED' as const : end.status
     await prisma.outboundSyncQueue.update({
@@ -1048,6 +1053,8 @@ const LOW_BID_RETRY_MAX_MINUTES = 15
 
 /** How long a deferred row waits before the drain retries it. Short: the
  *  blocking write is a single Amazon call, normally done in seconds. */
+/** What a waiting act waits for is not there yet (a person's change still on its way): looked at again after this. */
+const ACT_WAITS_MS = 60_000
 const SERIALISE_DEFER_MS = Number(process.env.NEXUS_ADS_SERIALISE_DEFER_MS ?? 20_000)
 
 let worker: Worker | null = null

@@ -39,6 +39,8 @@ export const AD_SYNC_TYPES = [
   // What a person can stop although Nexus has no field to put back: it waits as a whole (advertising/waiting-acts.ts).
   'AD_PLACEMENT_UPDATE',
   'AD_SUGGESTION_APPLY',
+  // A price that moved while a person's bid waited: the bid follows it after that (waiting-acts.ts).
+  'AD_PRICE_SCALE',
 ] as const
 export type AdSyncType = (typeof AD_SYNC_TYPES)[number]
 

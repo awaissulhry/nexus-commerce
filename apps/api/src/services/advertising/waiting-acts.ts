@@ -8,21 +8,26 @@
  *   AD_SUGGESTION_APPLY    the yes to a question whose answer makes something new at Amazon (a harvested search, a block): there
  *                          is no queued write to hold, so the yes itself waits.
  *
+ *   AD_PRICE_SCALE         no person's: a price moved while a person's bid of the keyword was on its way. A price moves once, so
+ *                          nobody asks again; the bid follows it when the person's change has arrived, or was stopped.
+ *
  * Stopped in time (stop-writes.ts) nothing was done, so nothing goes back, and a question waits again.
  *
  * A yes that makes something new runs ONCE. When it is not known how it ended (the process stopped in the middle, or its note
  * could not be saved), it is never run again by itself: Nexus looks whether the thing is there; if not, the question waits again
  * and says to look first.
  */
+import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
-import { dispatchPayloadFromMutations, queueWaiting, type FieldChange, type QueuedAct } from './ads-mutation.service.js'
+import { dispatchPayloadFromMutations, personsChangeWaits, PERSONS_TURN, queueWaiting, type FieldChange, type QueuedAct } from './ads-mutation.service.js'
+import { BID_MEMORY_SELECT, bidAfterPrice } from './normal-bid.js'
 import type { Yes } from './person-window.js'
 import type { StopWindow } from './stop-window.js'
 
 /** How a waiting act ended, for its queue row. */
-export type ActEnd = { status: 'SUCCESS' } | { status: 'SKIPPED' | 'FAILED' | 'SUPERSEDED'; why: string }
+export type ActEnd = { status: 'SUCCESS' } | { status: 'SKIPPED' | 'FAILED' | 'SUPERSEDED'; why: string } | /** Not yet: looked at again a minute later. */ { status: 'WAITS'; why: string }
 
 type Lanes = Array<{ placement: string; percentage: number }>
 interface PlacementAct { reason?: string | null; changeSetId?: string | null; targetKey?: string | null; evidence?: AdWriteEvidence | null }
@@ -49,11 +54,26 @@ export async function queueYes(args: YesAct & { suggestionId: string; actor: str
   }, (tx, yes) => args.markWaiting(tx as never, yes!))
 }
 
+/** What the price of a keyword's product did, by how much the bid follows it, and whose write it is. */
+interface PriceAct { factor: number; oldPriceEur: number; newPriceEur: number; changeSetId?: string }
+export async function queuePriceScale(adTargetIds: readonly string[], args: PriceAct & { actor: string; reason: string }): Promise<void> {
+  const { actor, reason, ...act } = args
+  const rows = await prisma.adTarget.findMany({ where: { id: { in: [...adTargetIds] } }, select: { id: true, externalTargetId: true, adGroup: { select: { campaign: { select: { marketplace: true } } } } } })
+  for (const t of rows) {
+    await queueWaiting({
+      syncType: 'AD_PRICE_SCALE', entityType: 'AD_TARGET', entityId: t.id, externalId: t.externalTargetId, marketplace: t.adGroup?.campaign?.marketplace ?? null,
+      // A name of its own: a second move of the price does not replace the first, both count.
+      fieldChanges: [{ field: `price:${randomUUID()}`, oldValue: String(act.oldPriceEur), newValue: String(act.newPriceEur) }], actor: actor as never, reason, applyImmediately: false, act: act satisfies PriceAct,
+    })
+  }
+}
+
 type Row = { id: string; syncType: string; createdAt: Date; payload: unknown }
 
 /** The time is over: do it. Called by the ads worker for a row it has taken, so once. */
 export async function doWaitingAct(row: Row): Promise<ActEnd> {
   try {
+    if (row.syncType === 'AD_PRICE_SCALE') return await followThePrice(row)
     if (row.syncType !== 'AD_PLACEMENT_UPDATE') return await sayYes(row)
     const end = await sendPlacements(row)
     if (end.status === 'SKIPPED' || end.status === 'FAILED') await askAgain(row, end.why)
@@ -80,6 +100,25 @@ async function sendPlacements(row: Row): Promise<ActEnd> {
   })
   if (r.ok) return { status: 'SUCCESS' }
   return r.mode === 'blocked' ? { status: 'SKIPPED', why: `${r.deniedAt ?? 'refused'}: ${r.reason ?? 'the write gate refused it'}` } : { status: 'FAILED', why: r.error ?? 'Amazon did not take it' }
+}
+
+/** The person's bid has arrived, or was stopped: the bid as it is now follows the price that moved. Once, also when the process ended in between. */
+async function followThePrice(row: Row): Promise<ActEnd> {
+  const p = row.payload as { entityId: string; actor: string; reason: string | null; act: PriceAct }
+  const bid = { entityType: 'AD_TARGET', entityId: p.entityId } as const
+  if ((await personsChangeWaits(prisma, 'AD_TARGET', p.entityId, ['bid'])).size) return { status: 'WAITS', why: 'a person\'s bid is still on its way' }
+  if (await prisma.advertisingActionLog.count({ where: { ...bid, evidence: { path: ['source', 'id'], equals: row.id } } })) return { status: 'SUCCESS' }
+  // A bid a person set after the price had moved is their answer to it.
+  if (await prisma.adMutation.count({ where: { ...bid, field: 'bid', actor: { startsWith: 'user:' }, createdAt: { gt: row.createdAt }, state: { in: ['IN_FLIGHT', 'APPLIED'] } } })) return { status: 'SUPERSEDED', why: 'a person set this bid after the price had moved' }
+  const t = await prisma.adTarget.findUnique({ where: { id: p.entityId }, select: { id: true, bidCents: true, status: true, ...BID_MEMORY_SELECT } })
+  if (!t || String(t.status) !== 'ENABLED') return { status: 'SKIPPED', why: 'the keyword does not run any more' }
+  const { bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js')
+  const { outcomes: [out] } = await bulkUpdateAdTargetBids({
+    entries: [{ adTargetId: t.id, ...bidAfterPrice(t, p.act.factor), evidence: { metric: 'price', note: `the price moved from ${p.act.oldPriceEur} to ${p.act.newPriceEur}`, source: { kind: 'price-change', id: row.id } } }],
+    asNormalBid: true, actor: p.actor as never, reason: p.reason, ...(p.act.changeSetId ? { changeSetId: p.act.changeSetId } : {}),
+  })
+  if (out?.ok) return { status: 'SUCCESS' }
+  return out?.error === PERSONS_TURN ? { status: 'WAITS', why: out.error } : { status: 'SKIPPED', why: out?.error ?? 'refused' }
 }
 
 async function sayYes(row: Row): Promise<ActEnd> {

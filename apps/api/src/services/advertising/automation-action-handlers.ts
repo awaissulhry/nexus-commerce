@@ -34,7 +34,7 @@
 import { ACTION_HANDLERS, type ActionHandler, type ActionResult, getFieldPath } from '../automation-rule.service.js'
 import prisma from '../../db.js'
 import { personsWindow } from './person-window.js'
-import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
+import { BID_MEMORY_SELECT, bidAfterPrice, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
 import { activeRuleWindow, nowInTimezone, windowsOf } from './rule-low-hours.js'
 import { patchDynamicBidding } from './dynamic-bidding-write.js'
 // KT-P6 — the ≤3¢ suppression convention has ONE declaration, in the KT.6 blast radius.
@@ -2001,12 +2001,15 @@ ACTION_HANDLERS.scale_bids_for_price_change = async (action, context, meta): Pro
   // A price moves once: a bid a stop holds low is scaled from the bid it comes back to, which changes now and goes to Amazon
   // when the stop ends, or now when the stop is over already (`asNormalBid`). Counted from the stop's 2¢, the change was
   // lost. In an hour with its own bids the baseline moves too, or the change was gone with the hour.
-  const scaled = (cents: number) => Math.max(5, Math.round(cents * clamped))
-  const entries = targets.map((t) => ({ adTargetId: t.id, bidCents: scaled(isHeldLow(t) ? normalBidCents(t) : t.bidCents), ...(t.baseBidFromCents != null ? { remember: { baseBidFromCents: scaled(t.baseBidFromCents) } } : {}) }))
-  const r = await bulkUpdateAdTargetBids({ entries, asNormalBid: true, ...ruleWrite(meta, `scale_bids_for_price_change ×${clamped.toFixed(2)}`) })
+  const entries = targets.map((t) => ({ adTargetId: t.id, ...bidAfterPrice(t, clamped) }))
+  const write = ruleWrite(meta, `scale_bids_for_price_change ×${clamped.toFixed(2)}`)
+  const r = await bulkUpdateAdTargetBids({ entries, asNormalBid: true, ...write })
+  // Nobody asks a second time either: a keyword whose person's bid is on its way follows the price after that (waiting-acts.ts).
+  const theirs = entries.filter((_, i) => r?.outcomes?.[i]?.error === PERSONS_TURN)
+  if (theirs.length) await (await import('./waiting-acts.js')).queuePriceScale(theirs.map((e) => e.adTargetId), { factor: clamped, oldPriceEur, newPriceEur, ...write })
   const later = r?.outcomes?.filter((o) => o.keptForAfterStop).length ?? 0
   const stepped = r?.outcomes?.filter((o) => o.stepped).length ?? 0 // the largest bid change per step moved them less than the price
-  return { type: action.type, ok: true, output: { scaled: entries.length - (r?.failed ?? 0), ...(r?.failed ? { failed: r.failed } : {}), scaleFactor: clamped, ...(stepped ? { heldByLargestChange: stepped } : {}), ...(later ? { sentWhenTheStopEnds: later } : {}) } }
+  return { type: action.type, ok: true, output: { scaled: entries.length - (r?.failed ?? 0), ...((r?.failed ?? 0) > theirs.length ? { failed: r.failed - theirs.length } : {}), ...(theirs.length ? { afterAPersonsChange: theirs.length } : {}), scaleFactor: clamped, ...(stepped ? { heldByLargestChange: stepped } : {}), ...(later ? { sentWhenTheStopEnds: later } : {}) } }
 }
 
 // ── enable_campaign ───────────────────────────────────────────────────

@@ -272,3 +272,40 @@ describe('a pool moves money between campaigns while a person\'s budget of one o
     expect((await both()).reduce((a, b) => a + b)).toBeLessThanOrEqual(41)
   })
 })
+
+describe('a price moves once, while a person\'s bid waits', () => {
+  const price = (from: number, to: number) => inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: from, newPriceEur: to }, {}, { ruleId: RULE, dryRun: false }))
+  const person = async (bidCents: number) => (await send('PATCH', '/ad-targets/t1', { bidCents, ...WINDOW })).body.outboundQueueId as string
+  const later = () => inside(() => db().outboundSyncQueue.findMany({ where: { syncType: 'AD_PRICE_SCALE' }, orderBy: { createdAt: 'asc' }, select: { syncStatus: true, errorMessage: true } }))
+
+  it('they stop it: the bid from before follows the price, by the sweep that looks every minute', async () => {
+    const id = await person(90); at(4)
+    expect((await price(10, 12)).output).toMatchObject({ scaled: 1, afterAPersonsChange: 1 })
+    expect((await bid('t1')).bidCents).toBe(90)
+    at(8); await stop({ ids: [id] }); at(400); await drain(); at(800); await drain()
+    expect(atAmazon()).toMatchObject({ t1: 42, t2: 72 }); expect(await later()).toEqual([{ syncStatus: 'SUCCESS', errorMessage: null }])
+  })
+  it('it arrives: the price moves their bid, as it does when nothing waits; both moves of the price count', async () => {
+    await person(90); at(4); await price(10, 12); await price(12, 15)
+    at(400); await drain(); at(800); await drain(); at(1200); await drain()
+    expect(atAmazon().t1).toBe(135)
+  })
+  it('it still waits when the price\'s turn comes: looked at again; a bid they set after the price moved stays theirs', async () => {
+    const id = await person(90); at(4); await price(10, 12); at(8); await stop({ ids: [id] })
+    at(290); await person(50); at(306); await drain()
+    expect(await later()).toEqual([{ syncStatus: 'PENDING', errorMessage: expect.stringContaining('still on its way') }])
+    at(330); await drain(); at(400); await drain(); at(800); await drain()
+    expect(atAmazon().t1).toBe(50); expect(await later()).toEqual([{ syncStatus: 'CANCELLED', errorMessage: 'a person set this bid after the price had moved' }])
+  })
+  it('the process ends in the middle of it: the price is followed once', async () => {
+    const id = await person(90); at(4); await price(10, 12); at(8); await stop({ ids: [id] })
+    at(400); await drain()
+    expect((await bid('t1')).bidCents).toBe(42)
+    await inside(async () => {
+      await db().$executeRawUnsafe(`UPDATE "OutboundSyncQueue" SET "syncStatus" = 'IN_PROGRESS', "updatedAt" = "updatedAt" - interval '2 hours' WHERE "syncType" = 'AD_PRICE_SCALE'`)
+      await db().$executeRawUnsafe(`UPDATE "AdMutation" SET state = 'IN_FLIGHT' WHERE field LIKE 'price:%'`)
+    })
+    await inside(() => reclaimCrashedAdWrites(new Date())); at(800); await drain(); at(1200); await drain()
+    expect((await bid('t1')).bidCents).toBe(42); expect(atAmazon().t1).toBe(42); expect(await later()).toEqual([expect.objectContaining({ syncStatus: 'SUCCESS' })])
+  })
+})

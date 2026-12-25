@@ -2894,7 +2894,7 @@ export async function updatePortfolioWithSync(args: {
 }
 
 /** Rows whose sending is the act itself (waiting-acts.ts). */
-export const WAITING_ACTS: ReadonlySet<string> = new Set<AdSyncType>(['AD_PLACEMENT_UPDATE', 'AD_SUGGESTION_APPLY'])
+export const WAITING_ACTS: ReadonlySet<string> = new Set<AdSyncType>(['AD_PLACEMENT_UPDATE', 'AD_SUGGESTION_APPLY', 'AD_PRICE_SCALE'])
 
 // Stopping a queued write lives in a file of its own; every caller finds it here as before.
 export { cancelPendingMutation, cancelTogether, stopPress, tooLateToStop } from './stop-writes.js'
