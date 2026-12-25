@@ -8,8 +8,8 @@ import { FirstPriceView } from './view/FirstPriceView'
 /** "What does it cost?" with made-up data: empty, typed, for one customer, and each thing that stands in the way. */
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-export const FREE: PricePlace = { no: null, price: null, list: null, until: null }
-export const place = (no: PricePlace['no'], price: string | null = null): PricePlace => ({ no, price: asMoney('price', price), list: { id: id(9), name: 'Standard prices' }, until: null })
+export const FREE: PricePlace = { no: null, price: null, others: false, list: null, until: null }
+export const place = (no: PricePlace['no'], price: string | null = null): PricePlace => ({ no, price: asMoney('price', price), others: false, list: { id: id(9), name: 'Standard prices' }, until: null })
 export const JACKET = { id: id(1), code: 'DEMO-JKT', name: 'Demo jacket' }
 export const SUIT = { id: id(2), code: 'DEMO-SUIT', name: 'Demo race suit' }
 const CUSTOMERS = [{ id: id(5), name: 'Demo Racing' }, { id: id(6), name: 'Demo Moto' }]
@@ -61,6 +61,7 @@ export const designScreen = defineDesignScreen<FirstPriceModel>({
     { id: 'one', label: 'For one customer', model: modelOf({ typed: '450', whose: 'one', customer: CUSTOMERS[0]! }, forOne(FREE)) },
     { id: 'priced', label: 'It costs something already', model: modelOf({ typed: '470' }, { everyone: place('PRICED', '480') }) },
     { id: 'agreed', label: 'One customer with an agreed price', model: modelOf({ typed: '450', whose: 'one', customer: CUSTOMERS[0]! }, forOne({ ...place('AGREED'), list: null })) },
+    { id: 'tomorrow', label: 'Their price list was taken away today', model: modelOf({ typed: '450', whose: 'one', customer: CUSTOMERS[0]! }, forOne({ ...place('TOMORROW'), list: null })) },
     { id: 'written', label: 'A list is written and does not count yet', model: modelOf({ typed: '480' }, { everyone: place('WRITTEN') }) },
     { id: 'wrong', label: 'A number that can be read two ways', model: modelOf({ typed: '1.500' }) },
     { id: 'own-customers', label: 'Who keeps some customers alone', model: modelOf({ whose: 'one' }, { may: { everyone: false, customer: true } }) },

@@ -209,6 +209,8 @@ export const sendPriceListPdfContract = defineContract({
 const firstPlace = {
   no: z.enum(FIRST_PRICE_NO).nullable(),
   price: money.price(z.string().nullable()),
+  /** Beside that price, some colours or some days have one of their own there. */
+  others: z.boolean(),
   list: output({ id: id(), name: z.string() }).nullable(),
   /** The last day the price holds, when no version of the list comes after it; null: it goes on. */
   until: businessDate().nullable(),
@@ -228,7 +230,7 @@ export const firstPriceContract = defineContract({
       /** Customers whose own price list never reaches the one for every customer: they do not get its price. */
       notReached: z.number().int(),
       /** The customers with a price of their own for the product, in their own list; null: for some colours or some days. The first ones, and how many more. */
-      own: z.array(output({ id: id(), name: z.string(), price: money.price(z.string().nullable()) })),
+      own: z.array(output({ id: id(), name: z.string(), price: money.price(z.string().nullable()), others: z.boolean() })),
       ownMore: z.number().int(),
       customer: output({ id: id(), name: z.string(), ...firstPlace, may: z.boolean() }).nullable(),
       may: output({ everyone: z.boolean(), customer: z.boolean() }),
@@ -239,4 +241,4 @@ export const setFirstPriceContract = defineContract({
   body: input({ companyId: id(), styleId: id(), unitPrice: money.price(unitPrice()), partyId: id().nullish(), listName: z.string().trim().min(1).max(PRICE_LIST_LIMITS.name).optional() }),
   response: { 201: output({ entryId: id(), list: output({ id: id(), name: z.string() }), until: businessDate().nullable() }) },
 })
-export const firstPriceBackContract = defineContract({ params: input({ entryId: id() }), response: { 200: output({ undone: z.literal(true) }) } })
+export const firstPriceBackContract = defineContract({ params: input({ entryId: id() }), response: { 200: output({ undone: z.literal(true), /** Orders and quotations that took the price meanwhile: they keep it. */ took: notMoney(z.number().int()) }) } })

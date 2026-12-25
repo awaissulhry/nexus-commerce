@@ -39,6 +39,7 @@
     "OTHER_LIST": "{customer} shares a price list with others, or has one that is not in use. You type the price there.",
     "WRITTEN": "A price list is written, but it does not count yet. Put it in force first.",
     "CURRENCY": "The papers of {customer} are in another currency than yours. Make a price list in that currency.",
+    "TOMORROW": "The price list of {customer} was taken away today. A customer has one list a day: type this price tomorrow.",
     "MEANWHILE": "Somebody changed these prices just now. Look again, then save.",
     "TOO_LATE": "The time to undo is over. You change the price on its price list.",
     "MOVED_ON": "Somebody made a new version of the price list since. You change the price there."
@@ -57,6 +58,8 @@
     "everyone": "{product} costs {price} for every customer.",
     "but": "{product} costs {price} for every customer without a price list of their own.",
     "one": "{product} costs {price} for {customer}.",
+    "took_one": "Undone. The price is gone from the list. {count} order or quotation took it meanwhile and keeps it: look at it.",
+    "took_other": "Undone. The price is gone from the list. {count} orders or quotations took it meanwhile and keep it: look at them.",
     "undone": "Undone. The price is gone."
   },
   "problem": {

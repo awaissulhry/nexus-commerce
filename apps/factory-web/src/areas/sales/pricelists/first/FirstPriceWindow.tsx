@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatMoney } from '../../../../lib/i18n/format'
@@ -13,6 +14,8 @@ import { readFirstPrice, setFirstPrice, takeFirstPriceBack, type FirstPrice, typ
 import { heldOf, noOf, priceOf, type FirstPriceModel, type Reading, type Whose } from './model'
 import { FirstPriceView } from './view/FirstPriceView'
 import { useFirstPriceWords } from './words'
+
+const TOOK_MS = 10_000
 
 export interface FirstPriceWindowProps {
   readonly companyId: string
@@ -31,6 +34,7 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
   const p = useFirstPriceWords()
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
+  const { toast } = useToast()
   /** What the window knows without a product: who may, and the products that have no price. Never asked when the page says the product. */
   const [open, setOpen] = useState<FirstPrice | null>(null)
   /** The same of the product it is about. */
@@ -135,7 +139,13 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
         const said = { product: picked.name, price: formatMoney(Number(unitPrice), answer.currency, locale), customer: customer?.name ?? '' }
         doneWithUndo({
           message: p(whose === 'one' ? 'done.one' : answer.notReached > 0 ? 'done.but' : 'done.everyone', said),
-          undo: async (undoKey) => void (await takeFirstPriceBack(api, entryId, undoKey)),
+          undo: async (undoKey) => {
+            const { took } = await takeFirstPriceBack(api, entryId, undoKey)
+            if (took === 0) return 'undone'
+            // Gone from the list, and somebody ordered with it meanwhile: said together, long enough to be read.
+            toast(p('done.took', { count: took }), 'warning', { duration: TOOK_MS })
+            return 'said'
+          },
           undone: p('done.undone'),
           refusal: (error) => {
             const no = isApiError(error) ? noOf(error) : null

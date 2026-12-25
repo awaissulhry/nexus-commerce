@@ -9,7 +9,7 @@ import { PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-domain/parties/perm
 import { isCustomer, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { listProblemFor } from '../../sales/pricelists/lists'
 import { LIST_COLUMNS, mayOnList, seesPriceList, whyNotGive } from '../../sales/pricelists/store'
@@ -263,6 +263,23 @@ export async function setCompanyTerms(caller: CommandCaller, partyId: string, co
     return { id }
   })
   return getCompanyTerms(caller, partyId)
+}
+
+/**
+ * Inside another command: the customer is priced from `listId` with this ONE company (its other terms there stay; the party's own list, which may be
+ * another company's, stays). The caller checked the rights and the list, and holds the party's row.
+ */
+export async function giveListAtCompanyInCommand(tools: CommandTools, party: { readonly id: string; readonly code: string }, companyId: string, listId: string): Promise<void> {
+  const { tx, now } = tools
+  const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
+  const current = await companyTermsRow(tx, party.id, companyId)
+  const before = fieldsOf(current)
+  const next: Fields = { ...before, priceListId: listId }
+  const id = current?.id ?? newId()
+  if (current) await tx.partyCompanyTerms.update({ where: { id }, data: { priceListId: listId, updatedById: actorId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+  else await tx.partyCompanyTerms.create({ data: { id, partyId: party.id, companyId, priceListId: listId, poNumberRequired: next.poNumberRequired, updatedById: actorId, createdById: actorId, createdAt: now, updatedAt: now }, select: { id: true } })
+  tools.audit({ action: 'parties.setCompanyTerms', recordType: 'PartyCompanyTerms', recordId: id, companyId, before: current ? { partyId: party.id, ...auditOf(before) } : null, after: { partyId: party.id, ...auditOf(next) } })
+  tools.emit({ type: 'party.company_terms_changed', subject: party.id, companyId, payload: { partyId: party.id, code: party.code, companyId, termsId: id, change: 'SET', fields: ['priceListId'] } })
 }
 
 /** POST /parties/:partyId/company-terms/:companyId/end (parties.manage): the company goes back to the party's own terms. */

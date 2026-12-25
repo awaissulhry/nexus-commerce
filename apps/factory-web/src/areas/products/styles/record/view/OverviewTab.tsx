@@ -455,12 +455,14 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
       {everyone?.priced ? (
         <p className="fw-pd-every">
           {everyone.price === null ? t('overview.prices.everyoneSome') : t(everyone.notAll ? 'overview.prices.everyoneBut' : 'overview.prices.everyone', { price: formatMoney(Number(everyone.price), everyone.currency, locale) })}{' '}
+          {everyone.others ? `${t('overview.prices.others')} ` : null}
           {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
         </p>
       ) : null}
       {everyone?.own?.map((row) => (
         <p key={row.id} className="fw-pd-every">
           {row.price === null ? t('overview.prices.oneSome', { customer: row.name }) : t('overview.prices.one', { price: formatMoney(Number(row.price), everyone.currency, locale), customer: row.name })}
+          {row.others ? ` ${t('overview.prices.others')}` : null}
         </p>
       ))}
       {everyone?.ownMore ? <p className="fw-pd-every">{t('overview.prices.more', { count: everyone.ownMore })}</p> : null}
