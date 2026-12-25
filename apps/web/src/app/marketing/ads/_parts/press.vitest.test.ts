@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { byPress, knownPress, newPress, pressIn, queuedIn, sendPress, stopAll, stopPress, STOPPED_WORDS } from './press'
+import { byPress, knownPress, newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, stopPress, STOPPED_WORDS, wasStopped } from './press'
 
 const NOW = Date.parse('2026-05-10T12:00:00Z'), ID = '0b7e3a52-6a0e-4c0c-9f57-2f1f5a1c9d10', UNTIL = '2026-05-10T12:00:18Z'
 const asked: Array<{ path: string; method?: string; body: Record<string, unknown> | null }> = []
@@ -30,8 +30,21 @@ describe('a press and its answer', () => {
   })
   it('stopped while it was still being sent: nothing of it can be stopped any more', () => {
     const press = pressIn({ pressId: ID, stopped: true, stopUntil: null }, NOW)
-    expect(press).toEqual({ pressId: ID, stopped: true })
+    expect(press).toEqual({ pressId: ID, stopped: true, why: STOPPED_WORDS })
     expect(queuedIn(press, { outboundQueueId: 'q1', stopUntil: UNTIL }, NOW)).toBeNull()
+  })
+  it('stopped by Nexus is not "stopped by you": says who and why, and that it can be sent again', () => {
+    const said = { pressId: ID, stopped: true, stoppedBy: 'nexus', stopUntil: null, stoppedWhy: 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again' }
+    const words = 'Nexus stopped it: it heard nothing of this for minutes while it was being sent. Nothing was sent. Send it again'
+    expect(pressIn(said, NOW)).toEqual({ pressId: ID, stopped: true, why: words })
+    expect(pressIn({ ...said, stoppedWhy: undefined }, NOW)?.why).toBe('Nexus stopped it. Nothing was sent')
+    expect(pressIn({ ...said, stoppedBy: 'person', stoppedWhy: undefined }, NOW)?.why).toBe(STOPPED_WORDS)
+    expect([words, STOPPED_WORDS, 'Refused', undefined].map(saysStopped)).toEqual([true, true, false, false])
+    const press = pressIn(said, NOW)
+    expect([wasStopped(press, { ok: true, queued: true }), wasStopped(press, { ok: false, queued: false, error: said.stoppedWhy }), wasStopped(press, { ok: false, queued: false, error: 'The limit of the business' }), wasStopped(press, { ok: true, queued: false }), wasStopped(null, { ok: true, queued: true })]).toEqual([true, true, false, false, false])
+  })
+  it('a stop that was there before its press: the press hears of it, and nothing was begun', () => {
+    expect(knownPress(409, { ok: false, error: 'press_stopped', message: 'You stopped this before it was sent, so nothing was changed.', pressId: ID, stopped: true, stoppedBy: 'person', stopUntil: null })).toEqual({ ok: false, lines: 0, words: STOPPED_WORDS })
   })
   it('the server had it already: says what became of it, and it can still be stopped', () => {
     const used = (press: object | null) => knownPress(409, { ok: false, error: 'press_id_used', message: 'Nothing was done again.', press }, NOW)

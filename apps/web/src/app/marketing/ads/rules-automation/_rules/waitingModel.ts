@@ -15,7 +15,7 @@
  *   · a campaign the Brain owns → stored as the Brain's input for 7 days, not written (BB-9) — said on the row;
  *   · the Brain's bids stopped there (the Owner's kill switch) → nothing would change: Approve is held, Reject stays.
  */
-import { queuedIn, STOPPED_WORDS, type PressIn } from '../../_parts/press'
+import { queuedIn, wasStopped, type PressIn } from '../../_parts/press'
 import type { Queued } from '../../_parts/stopTime'
 import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
 import type { OwnLimitLine } from '../../_shared/sendAnyway'
@@ -295,7 +295,7 @@ export interface BulkResult { id: string; kind: string; ok: boolean; refused?: b
 export const queueOfYes = (r: BulkResult, now = Date.now()): Queued[] => (r.ok ? r.queue ? [r.queue] : (r.queued ?? []).flatMap((q) => queuedIn(r.press ?? null, q, now) ?? []) : [])
 /** The lines of an answer with their press; what was stopped while it was still being sent did not go. Pure. */
 export const withPress = (results: readonly BulkResult[], press: PressIn | null): BulkResult[] =>
-  !press ? [...results] : results.map((r) => (press.stopped && r.ok && r.queued?.length ? { id: r.id, kind: r.kind, ok: false, error: STOPPED_WORDS } : { ...r, press }))
+  !press ? [...results] : results.map((r) => (wasStopped(press, { ...r, queued: !!r.queued?.length }) ? { id: r.id, kind: r.kind, ok: false, error: press.why } : { ...r, press }))
 
 /** The bulk answer as the Done step's results, in the server's words. An ask the answer did not name is said so. */
 export function decideResults(ids: readonly string[], results: readonly BulkResult[], kind: 'apply' | 'dismiss', gates: ReadonlyMap<string, AskGate> = new Map()): Record<string, ReviewResult> {

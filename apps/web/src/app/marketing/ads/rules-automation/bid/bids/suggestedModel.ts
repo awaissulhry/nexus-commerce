@@ -17,7 +17,7 @@
 import { reasonText } from '../../../_shared/adsWrite'
 import type { OwnLimitLine } from '../../../_shared/sendAnyway'
 import { money, relWords } from '../_shared/format'
-import { pressIn, queuedIn, STOPPED_WORDS, type PressIn } from '../../../_parts/press'
+import { pressIn, queuedIn, wasStopped, type PressIn } from '../../../_parts/press'
 import type { Queued } from '../../../_parts/stopTime'
 import { waitsNow, MIN_BID_CENTS, normalBid, ownerLabel, writerName, type BidGridRow } from './bidsModel'
 
@@ -178,7 +178,7 @@ export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: n
   list.filter((e) => !heldBack.has(e.targetId)).forEach((e, i) => {
     const o = outcomes[i]
     if (!o || waiting.has(e.targetId)) return
-    if (press?.stopped && o.ok) { results.push({ targetId: e.targetId, ok: false, words: STOPPED_WORDS, actionLogId: null }); return }
+    if (wasStopped(press, { ok: !!o.ok, queued: !!o.outboundQueueId, error: o.error })) { results.push({ targetId: e.targetId, ok: false, words: press!.why!, actionLogId: null }); return }
     results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...queueOf(o, press) })
   })
   return { results, waits }

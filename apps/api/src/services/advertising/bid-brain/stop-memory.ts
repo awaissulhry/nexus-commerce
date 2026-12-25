@@ -44,6 +44,20 @@ export async function lanesWait(campaignId: string, live: readonly Placement[]):
   const now = (p: string) => live.find((l) => l.placement === p)?.percentage ?? 0
   await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: fullLanes(saved).map((l) => ({ ...l, left: now(l.placement) })) as unknown as Prisma.InputJsonArray } })
 }
+/**
+ * A person set places while a stop holds the campaign's at 0 %, or their wish from before the stop arrived now: it is what comes
+ * back after the stop. The next look of the stop sets them to 0 % again. The other places come back as they were. Nothing for a
+ * campaign without such a memory.
+ */
+export async function rememberWish(campaignId: string, wish: readonly Placement[]): Promise<void> {
+  const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
+  // A way back that waits already takes a place that moved for the person's (readSavedLanes).
+  const saved = lanesWaited(raw) || !wish.length ? null : readSavedLanes(raw)
+  if (!saved) return
+  const next = [...saved.filter((l) => !wish.some((w) => w.placement === l.placement)), ...wish]
+  await prisma.campaign.updateMany({ where: { id: campaignId, NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } }, data: { suppressedFromPlacements: plain(next) } })
+}
+
 /** Is a person's change of the bidding strategy on its way? Nexus shows it already, and it may still be stopped: nothing is concluded from it. */
 export async function strategyWaitsForPerson(campaignId: string): Promise<boolean> {
   const { personsChangeWaits } = await import('../ads-mutation.service.js')
