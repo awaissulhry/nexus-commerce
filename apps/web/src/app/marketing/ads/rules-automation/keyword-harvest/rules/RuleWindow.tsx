@@ -57,7 +57,7 @@ export function HarvestRuleWindow(p: HarvestRuleWindowProps) {
   const elsewhere = p.whole && lines ? Math.max(0, r.waiting - lines.length) : 0
   return (
     <RuleFrame {...p} page={harvestPage} onTab={(t) => { a.clear(); p.onTab(t as RuleTab) }}
-      tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
+      tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: lines?.length || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       what={(x) => whatOf(p, x)}
       foot={tab === 'waiting' && (lines?.length || a.decided) ? <AskFoot shown={lines ?? []} a={a} held={p.decideHeld} onClose={p.onClose} /> : undefined}
       body={<>
@@ -159,7 +159,7 @@ export function BrainWindow(p: Omit<HarvestRuleWindowProps, 'tab' | 'onTab' | 's
   return (
     <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title="Nexus Brain" subtitle="It makes a keyword of what sold, for the products it looks after. No rule needed." nav={p.nav} activeTab={tab} onTabChange={(t) => { a.clear(); p.onTab(t) }}
       meta={<><Tag tone={r.mode.acts === 'AUTO' ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>{note?.less && <Tag tone="warning">{note.text}</Tag>}<Tag>{plural(on, 'product')}</Tag><Tag>{plural(products.reduce((a, x) => a + x.campaigns, 0), 'campaign')}</Tag></>}
-      tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
+      tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: lines?.length || undefined }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       footer={tab === 'waiting' && (lines?.length || a.decided) ? <AskFoot shown={lines ?? []} a={a} held={p.decideHeld} onClose={p.onClose} /> : undefined}>
       {p.news && <div className="ads-b-news">{p.news}</div>}
       {tab === 'what' && <div className="ads-col ads-gap">
