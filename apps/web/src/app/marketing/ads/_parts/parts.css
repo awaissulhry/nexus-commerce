@@ -16,6 +16,7 @@
 .ads-link:hover { text-decoration: underline; }
 /* The head of a window: a long name without a space goes on in the next line, never under the buttons beside it. */
 .ads-long-words .nds-modal-hl .t, .ads-long-words .nds-banner-body { min-width: 0; overflow-wrap: anywhere; }
+.ads-long-words .nds-modal-hl > .sub { min-width: 0; }
 .ads-long-words .nds-detail-meta .nds-tag { max-width: 100%; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .ads-long-words .nds-pagehdr.phone-compact h1 { white-space: normal; overflow-wrap: anywhere; } }
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
@@ -25,6 +26,8 @@
 @media (max-width: 760px) {
   .stack-phone .ads-two-line :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
   .stack-phone td > .nds-tag { justify-self: start; }
+  .stack-phone td :is(.nds-tag, .nds-tooltip) { min-width: 0; max-width: 100%; }
+  .stack-phone td .nds-tag { height: auto; white-space: normal; overflow-wrap: anywhere; }
 }
 /* Two, or three, beside each other while each has room for its words; else fewer, whatever the window is. */
 .ads-two, .ads-three { --least: 240px; --most: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--least)), calc((100% - (var(--most) - 1) * var(--nds-space-14)) / var(--most))), 1fr)); gap: var(--nds-space-14); align-items: start; }
