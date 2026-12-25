@@ -962,3 +962,29 @@ button.fw-ostr-use:focus-visible {
   background: var(--nds-primary-soft);
   color: var(--nds-primary);
 }
+
+/* A customer with a long name: the rule keeps its words together, what came of it goes below when there is no room; the button that names the
+   customer says it on two lines, inside the window. */
+.fw-ostr-trace li {
+  flex-wrap: wrap;
+}
+.fw-ostr-trace li > .fw-ostr-grow {
+  flex: 1 1 10rem;
+}
+.fw-ostr-trace li > small {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+  white-space: normal;
+}
+.fw-ostr-always {
+  flex-wrap: wrap;
+}
+.fw-ostr-always .nds-btn.sm {
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}

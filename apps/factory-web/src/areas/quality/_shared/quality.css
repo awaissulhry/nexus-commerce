@@ -430,7 +430,7 @@ ul.fw-q-chips {
   white-space: nowrap;
 }
 
-:is(.fw-qd-answer, .fw-ncr-form, .fw-q-stack) .nds-seg {
+:is(.fw-qd-answer, .fw-ncr-form, .fw-q-stack, .fw-q-actions) .nds-seg {
   flex-wrap: wrap;
   max-width: 100%;
 }
@@ -453,6 +453,11 @@ ul.fw-q-chips {
 }
 
 @media (max-width: 760px) {
+  .fw-q-actions .nds-seg-opt {
+    min-width: 0;
+    white-space: normal;
+  }
+
   .nds-modal-f > .fw-q-actions {
     max-width: 100%;
   }

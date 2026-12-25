@@ -240,6 +240,11 @@ p.fw-pr-hint[role='status'] {
   overflow-wrap: anywhere;
 }
 
+/* A line of a list with ticks has room below: what it says stands whole. */
+.fw-pr-check-body .fw-pr-cell-sub {
+  white-space: normal;
+}
+
 .fw-pr-check-problems {
   margin: 0;
   padding-left: var(--nds-space-16);
@@ -497,6 +502,19 @@ fieldset.fw-pr-list > legend {
 /* A list's row has one height: there a mark stays in one line. */
 .fw-pr-card .ag-cell :is(.nds-tag, .nds-pill) {
   white-space: nowrap;
+}
+
+/* A button that names a customer: a long name goes on a second line, inside the card. */
+.fw-pr-card .fw-pr-inline > :has(.nds-btn) {
+  max-width: 100%;
+}
+
+.fw-pr-card .fw-pr-inline .nds-btn.sm {
+  height: auto;
+  min-height: var(--nds-control-h-sm);
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
 }
 
 .fw-pr-card .nds-summary-table .nds-btn.sm {
