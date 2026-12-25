@@ -280,6 +280,8 @@
 /* — what opens beside a cell — */
 .am-edithere { position: fixed; z-index: var(--nds-z-popover, 60); display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-md); background: var(--nds-surface); box-shadow: var(--nds-shadow-pop); }
 .am-edithere > :first-child { flex: 1; min-width: 0; }
+/* A long list has a scroll bar of its own at its right edge: the button of the menu stands beside it, not under it. */
+.am-cell > [data-act='menu'] { translate: calc(var(--nds-space-4) * -1) 0; }
 .am-menu-at { position: fixed; z-index: var(--nds-z-popover, 60); pointer-events: none; }
 .am-menu-at > * { pointer-events: auto; }
 .am-menu-btn { width: 100%; height: 100%; opacity: 0; }

@@ -34,8 +34,9 @@ const LANES: Array<[Lane, string]> = [['top', 'Top of search'], ['rest', 'Rest o
 const dayFull = (d: string | null | undefined) => (d ? `${dayWords(d)} ${d.slice(0, 4)}` : null)
 
 export function Bar({ steps, bad, shop, onSave, onDrop }: { steps: Step[]; bad: string | null; shop: string; onSave: () => void; onDrop: () => void }) {
-  if (!steps.length && !bad) return null
-  return <EditModeBar count={steps.length} message={steps.length ? <><b>{steps.length} {steps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to {shop}.</> : <><b>Not ready yet.</b> {bad ?? 'Nothing to save'}.</>} applyLabel="Look and save…" onApply={onSave} onDiscard={onDrop} applyHeldReason={bad ? `Repair this first: ${bad}` : null} />
+  // Alone, a field that is not ready says so beside itself: a bar would only stand over it.
+  if (!steps.length) return null
+  return <EditModeBar count={steps.length} message={<><b>{steps.length} {steps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to {shop}.</>} applyLabel="Look and save…" onApply={onSave} onDiscard={onDrop} applyHeldReason={bad ? `Repair this first: ${bad}` : null} />
 }
 
 /** Runs when `now` becomes another one, not at the start. */
@@ -79,7 +80,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
       <Card title="The campaign" sub={off ? 'Made at eBay. Only the money can change here.' : ebay ? 'Name and days.' : 'Name, days and folder.'}><div>
         {!off && <Line name="Name" to={shop}><span className="am-w420"><Input size="sm" defaultValue={l.name} aria-label="Name" maxLength={128} onChange={(x) => put({ name: x.target.value })} /></span><Bad why={bad.name} /></Line>}
         {!ebay && <Folder line={l} value={form.portfolio === undefined ? l.portfolio : form.portfolio} onPick={(portfolio) => put({ portfolio })} onNew={onNewPortfolio} />}
-        {!off && <Line name="Days" sub={s.starts ? `Started ${dayFull(s.starts)}` : undefined} to={shop}><SegmentedControl size="sm" ariaLabel="Ends" value={ends == null ? 'never' : 'date'} onChange={(v) => put({ ends: v === 'never' ? null : s.ends ?? '' })} options={[{ value: 'never', label: 'Never ends' }, { value: 'date', label: 'Ends on' }]} />{ends != null && <span className="am-w190"><DateField value={ends} onChange={(d) => put({ ends: d })} aria-label="Last day" /></span>}<Bad why={bad.ends} /></Line>}
+        {!off && <Line name="Days" sub={s.starts ? `Started ${dayFull(s.starts)}` : undefined} to={shop}><SegmentedControl size="sm" ariaLabel="Ends" value={ends == null ? 'never' : 'date'} onChange={(v) => put({ ends: v === 'never' ? null : s.ends ?? '' })} options={[{ value: 'never', label: 'Never ends' }, { value: 'date', label: 'Ends on' }]} />{ends != null && <span className="am-w190"><DateField value={ends} onChange={(d) => put({ ends: d })} ariaLabel="Last day" /></span>}<Bad why={bad.ends} /></Line>}
         <Line name={`${shop} number`} sub={ebay ? (e?.madeInNexus ? 'Made in Nexus' : 'Made at eBay') : undefined}><span className="am-num">{l.shopId ?? 'It is not at the shop yet'}</span>{l.shopId && <ToolbarButton icon={<Copy size={13} />} label={`Copy the ${shop} number`} onClick={() => void navigator.clipboard?.writeText(l.shopId!)} />}{l.shopId && <Button size="sm" variant="quiet" onClick={() => openShop(l)}>{ebay ? 'Open in Seller Hub' : 'Open Amazon'}</Button>}</Line>
       </div></Card>
 
