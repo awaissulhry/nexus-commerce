@@ -781,3 +781,44 @@
 .fw-fchat .fw-rt-oks {
   inset-block-end: -18px;
 }
+
+/* ── no text leaves its bubble: a voice message's "1×" takes the next line when the bubble is narrow; the words that are answered stand whole ── */
+.fw-fchat .fw-fchat-voice {
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+.fw-fchat .fw-fchat-voice > .fw-rt-bars {
+  flex: 1 1 40px;
+}
+.fw-fchat .fw-rt-cx-quote > span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fw-fchat .fw-cp-head.is-chat :is(.fw-cp-htitle, .fw-cp-hsub) {
+  -webkit-line-clamp: none;
+}
+.fw-fchat :is(.fw-rt-name-who, .fw-rt-mark.nds-tag, .fw-fchat-flag) {
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+/* a small phone: the head's picture gives its room to the names, and no name is cut */
+@media (max-width: 379.98px) {
+  .fw-fchat .fw-cp-head.is-chat > .fw-cp-pic {
+    display: none;
+  }
+  .fw-fchat .fw-rt-voicebar .fw-rt-bars {
+    display: none;
+  }
+}
+@media (max-width: 339.98px) {
+  .fw-fchat .fw-rt-composer .fw-rt-cx-row,
+  .fw-fchat .fw-rt-voicebar {
+    gap: var(--nds-space-4);
+  }
+}
+/* a short phone: the words that are answered stand above, in the chat: one line of them keeps the writing row on the screen */
+@media (max-height: 660px) {
+  .fw-fchat .fw-rt-cx-quote > span {
+    white-space: nowrap;
+  }
+}

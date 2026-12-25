@@ -58,15 +58,16 @@
   width: 100%;
   min-width: 0;
   line-height: 1.2;
-  /* A long station and site name never widens the frame: the line ends in an ellipsis instead. */
+  /* A long station and site name never widens the frame: it takes a second line. */
   contain: inline-size;
 }
 .fw-floor-title-main,
 .fw-floor-title-where {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
 }
 .fw-floor-title-where {
   color: var(--nds-text-muted);
@@ -298,6 +299,11 @@
   border-inline-start-width: 6px;
   border-radius: var(--nds-density-radius);
   font-size: var(--nds-density-font-body);
+}
+/* its words are never wider than the notice */
+.fw-floor-notice > span {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .fw-floor-notice-card {
   flex-wrap: wrap;

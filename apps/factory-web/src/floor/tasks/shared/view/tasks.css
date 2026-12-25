@@ -29,7 +29,9 @@
   gap: var(--nds-space-6);
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-semibold);
-  white-space: nowrap;
+}
+.fw-task-ticks > .nds-floor-icon {
+  flex: none;
 }
 .fw-task-ticks[data-state='recorded'] {
   color: var(--nds-success-text);

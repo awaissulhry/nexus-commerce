@@ -50,7 +50,7 @@
     "pieces": "Pieces of this box",
     "show": "Show the card of the basket",
     "wait": "One moment…",
-    "type": "No camera? Type the number",
+    "type": "Or type the number",
     "got": "{name}, size {size}: in the box",
     "gotPlain": "{name}: in the box",
     "gotMany": "{count} × {name}: in the box",

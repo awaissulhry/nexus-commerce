@@ -50,7 +50,7 @@
     "pieces": "Capi di questo collo",
     "show": "Mostra il cartellino del cesto",
     "wait": "Un momento…",
-    "type": "Niente fotocamera? Scrivi il numero",
+    "type": "Oppure scrivi il numero",
     "got": "{name}, taglia {size}: nel collo",
     "gotPlain": "{name}: nel collo",
     "gotMany": "{count} × {name}: nel collo",
