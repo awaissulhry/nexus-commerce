@@ -27,7 +27,7 @@ const timeOf = (country: string) => businessClock({ timezone: '', country }).tim
 /** The first choice is the time of the country: it goes with the country. */
 export const zoneChoices = (country: string): Array<{ value: string; label: string }> => [
   { value: '', label: `The time of ${countryLabel(country)} (${zoneName(timeOf(country))})` },
-  ...Intl.supportedValuesOf('timeZone').filter((zone) => zone !== timeOf(country)).map((zone) => ({ value: zone, label: zone.replace(/_/g, ' ').replace('/', ' / ') })),
+  ...(Intl as unknown as { supportedValuesOf(key: 'timeZone'): string[] }).supportedValuesOf('timeZone').filter((zone) => zone !== timeOf(country)).map((zone) => ({ value: zone, label: zone.replace(/_/g, ' ').replace('/', ' / ') })),
 ]
 /** What stands under the box: which clock counts, and since when. */
 export function clockWords(clock: CompanyView['clock'], now = new Date()): string {

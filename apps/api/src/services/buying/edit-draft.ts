@@ -57,7 +57,7 @@ export const dayIn = (value: unknown, what = 'date'): Date | null => {
 /** Locks the order and checks that it may still be changed. */
 async function claim(tx: Tx, id: string, version: number | undefined) {
   await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
-  const po = await tx.purchaseOrder.findUnique({ where: { id }, select: { id: true, poNumber: true, status: true, version: true, supplierId: true, currencyCode: true, deletedAt: true } })
+  const po = await tx.purchaseOrder.findUnique({ where: { id }, select: { id: true, poNumber: true, status: true, version: true, supplierId: true, currencyCode: true, expectedDeliveryDate: true, deletedAt: true } })
   if (!po) throw new BuyingError('NOT_FOUND', 'PO not found', 404)
   if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
   if (!(EDITABLE as readonly string[]).includes(po.status)) throw new BuyingError('SENT', `PO is ${po.status}; the supplier has it: change it with "Save and tell the supplier"`)

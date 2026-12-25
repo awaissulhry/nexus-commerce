@@ -13,7 +13,7 @@ const uncommented = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 describe('the bulk sheet docks under a pinned band (Owner D16)', () => {
   it('the frame renders the DS AreaFrame with its kind, and no longer measures or styles the dock itself', () => {
     const frame = read('./BulkOperationsFrame.tsx')
-    expect(frame).toContain('<AreaFrame ref={root} kind={kind} subheader={subheader}>{children}</AreaFrame>')
+    expect(frame).toContain('<AreaFrame ref={root} kind={kind} phoneTouch subheader={subheader}>{children}</AreaFrame>')
     expect(frame).not.toMatch(/useLayoutEffect|ResizeObserver|--nds-grid-sheet-dock' as string/)
     const shell = uncommented(read('./bulk-operations-shell.module.css'))
     expect(shell).not.toMatch(/\.(frame|content|sheet|pinnedBand) \{/)

@@ -58,7 +58,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
   const [signal, setSignal] = useState(0)
   const full = useAccounts(signal, true, held ? null : activeProfile?.id)
   const row = full.data?.accounts.find((a) => a.id === account.id)
-  const others = !!row && !!full.data?.accounts.some((a) => a.id !== row.id && a.channelType === row.channelType && a.isActive)
+  const others = !!row && !!full.data?.accounts.some((a) => a.id !== row.id && a.channel === row.channel && a.isActive)
   const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<'disconnect' | 'move' | 'share' | 'main' | null>(null)

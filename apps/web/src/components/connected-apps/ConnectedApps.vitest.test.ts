@@ -94,10 +94,10 @@ describe('MCP.6 — what the section lists', () => {
     expect(words).toContain('Revoke')
   })
 
-  it('a failed load is shown as a failure, with Retry, never as an empty list', () => {
+  it('a failed load is shown as a failure, with Try again, never as an empty list', () => {
     const html = render(connectedAppsReducer(initialConnectedApps, { type: 'loaded', result: { kind: 'error', message: 'The API is not reachable.' } }))
     expect(html).toContain('role="alert"')
-    expect(text(html)).toContain('The API is not reachable. Retry')
+    expect(text(html)).toContain('The API is not reachable. Try again')
     expect(text(html)).not.toContain('No apps are connected.')
   })
 })

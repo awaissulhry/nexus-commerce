@@ -62,7 +62,7 @@ export async function readBlocks(units: readonly Unit[], spots: readonly Spot[])
   ])
   const at = new Map<string, typeof rows>()
   for (const r of rows) { const key = `${r.productId}|${r.channel}:${r.market}`; const list = at.get(key); if (list) list.push(r); else at.set(key, [r]) }
-  const nobody = new Map(senders.map((p) => [p.id, new Set(p.channelListings.map((l) => l.marketplace))]))
+  const nobody = new Map(senders.map((p) => [p.id, new Set<string>(p.channelListings.map((l) => l.marketplace))] as const))
   return (unit, spot) => {
     const mine = [...new Set([unit.id, ...unit.sizes.map((s) => s.id)])].flatMap((id) => at.get(`${id}|${spot.key}`) ?? []).filter((r) => !r.accountId || r.accountId === spot.accountId)
     if (!mine.length || mine.some((r) => r.old)) return [CHECKING]

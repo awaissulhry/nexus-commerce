@@ -254,7 +254,7 @@ export async function readMessage(id: string, viewer: string | null, now = new D
   return row && messageView(row, { buyer: row.thread?.buyerName ?? 'Buyer', names: await userNames([row.sentByUserId, row.savedByUserId]), viewer, now })
 }
 
-type DraftSource = Pick<MessageSource, 'id' | 'body' | 'bodyEn' | 'language' | 'via' | 'run' | 'updatedAt' | 'errorCode' | 'status' | 'files'>
+type DraftSource = Pick<MessageSource, 'id' | 'body' | 'bodyEn' | 'language' | 'via' | 'run' | 'updatedAt' | 'errorCode' | 'status' | 'files' | 'action' | 'actionState'>
 /** The draft that stands in the write box: the newest one that nobody copied away. */
 function draftOf(messages: readonly DraftSource[]): ComposerDraft | null {
   const draft = messages.filter((m) => m.status === 'DRAFT' && m.errorCode !== COPIED).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0]
