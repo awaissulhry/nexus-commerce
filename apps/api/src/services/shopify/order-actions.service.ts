@@ -15,7 +15,7 @@
  * declared as "must be there", which fits both. Never run against a real shop yet.
  */
 import prisma from '../../db.js'
-import { listActiveConnections } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { idempotencyKeyFor } from '../gateway/gateway.js'
 import { shopifyAdmin, assertShopifyResult as checked } from './admin-client.js'
 
@@ -33,7 +33,8 @@ export async function shopifyOrderAccount(scope: { orderId: string } | { channel
   if (!order) throw new Error('This Shopify order is not in Nexus. Nothing was sent.')
   if (String(order.channel) !== 'SHOPIFY') throw new Error('This order is not a Shopify order. Nothing was sent.')
   if (order.channelConnectionId) return order.channelConnectionId
-  const active = await listActiveConnections('SHOPIFY')
+  // The business's own shops: an order is never of a lent one.
+  const active = (await listActiveConnections('SHOPIFY')).filter(isOwnConnection)
   if (active.length === 1) return active[0].id
   throw new Error(active.length === 0
     ? 'No Shopify account is connected. Nothing was sent.'

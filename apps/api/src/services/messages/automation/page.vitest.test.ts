@@ -32,13 +32,14 @@ import { runDue } from './runner.js'
 import { changedTexts, gapsOf } from './text-store.js'
 import { hashOf } from './rule-text.js'
 
-const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const db = () => database.client
 const NOW = new Date('2026-04-10T10:00:00.000Z')
 const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000)
 let app: FastifyInstance
 const call = async <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown) => {
-  const res = await inside(() => app.inject({ method, url: `/api/messages${url}`, ...(payload === undefined ? {} : { payload: payload as object }) }))
+  const res = await app.inject({ method, url: `/api/messages${url}`, ...(payload === undefined ? {} : { payload: payload as object }) })
   return { status: res.statusCode, body: JSON.parse(res.body) as T & { error?: string; code?: string } }
 }
 const page = async (query = '') => (await call<AutomationView>('GET', `/automation${query}`)).body
@@ -70,7 +71,8 @@ beforeAll(async () => {
     await db().bodySizeTable.create({ data: { level: 'TYPE', targetId: 'OUTERWEAR', measures: { measures: ['chest'], sizes: [{ name: 'M', chest: [97, 102] }] } } as never })
   })
   app = Fastify()
-  app.addHook('onRequest', (request, _reply, done) => { (request as unknown as { authUser: unknown }).authUser = { id: 'test-user' }; done() })
+  // As the workspace hook leaves a request: the person, what they may do in this business, and the business.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'test-user' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(automation, { prefix: '/api' })
   await app.register(templates, { prefix: '/api' })
 }, 180_000)

@@ -8,7 +8,7 @@
  * PGlite behind the real routes. Every SKU and name is invented.
  */
 import Fastify from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({ database: null as any }))
 vi.mock('@nexus/database', async () => {
@@ -19,9 +19,13 @@ vi.mock('@nexus/database', async () => {
 vi.mock('../../lib/queue.js', () => ({ addJobSafely: vi.fn(), outboundSyncQueue: null, readCacheQueue: null, searchIndexQueue: null, redis: null }))
 vi.mock('../outbound-enqueue.js', () => ({ fireOutboundJobs: vi.fn(async () => undefined) }))
 import prisma from '../../db.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import catalogOrganizeRoutes from '../../routes/catalog-organize.routes.js'
 import amazonRoutes from '../../routes/amazon.routes.js'
 
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+// As the workspace hook does for every request: the routes, and what the test itself reads and writes, run in one business.
+aroundEach((run) => withWorkspace(business, run))
 const app = Fastify()
 const post = async (url: string, payload?: object) => { const res = await app.inject({ method: 'POST', url, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.json() } }
 const publish = (productId: string, toParentId: string, attributes: Record<string, string> = {}) => post('/api/catalog/organize/publish', { changes: [{ productId, toParentId, attributes }] })

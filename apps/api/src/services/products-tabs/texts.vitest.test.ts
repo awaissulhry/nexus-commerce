@@ -7,7 +7,7 @@
  * PGlite behind the real routes, a made-up model behind the real door of every AI call. Every name is invented.
  */
 import Fastify from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({ database: null as any, answer: {} as unknown, prompts: [] as string[], fail: false }))
 vi.mock('@nexus/database', async () => {
@@ -22,12 +22,16 @@ vi.mock('../ai/model-resolver.service.js', () => ({
 }))
 vi.mock('../../lib/auth/request-permission.js', async (original) => ({ ...(await original<object>()), assertRequestPermission: async () => undefined }))
 import prisma from '../../db.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import productsTabsRoutes from '../../routes/products-tabs.routes.js'
 import type { TextsPage } from './texts-read.js'
 import { titleOfSize, type DraftView } from './texts-runs.js'
 
 // A database inside the test process: a busy machine needs longer than the usual 10 seconds, never fewer tests.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+// As the workspace hook does for every request: the routes, and what the test itself reads and writes, run in one business.
+aroundEach((run) => withWorkspace(business, run))
 const app = Fastify()
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => { const res = await app.inject({ method, url: `/api/products-tabs${url}`, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.json() } }
 const make = (id: string, data: Record<string, unknown> = {}) => prisma.product.create({ data: { id, sku: id, name: id, basePrice: 100, brand: 'Testa', productType: 'PANTS', ...data } as never })

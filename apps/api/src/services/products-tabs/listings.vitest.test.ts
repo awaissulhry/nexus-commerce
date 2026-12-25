@@ -7,7 +7,7 @@
  * paper that ends soon says so 60 days before. PGlite behind the real routes. Every name is invented.
  */
 import Fastify from 'fastify'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, aroundEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({ database: null as any }))
 vi.mock('@nexus/database', async () => {
@@ -18,6 +18,7 @@ vi.mock('@nexus/database', async () => {
 vi.mock('../../lib/queue.js', () => ({ addJobSafely: vi.fn(), outboundSyncQueue: null, readCacheQueue: null, searchIndexQueue: null, redis: null }))
 vi.mock('../../lib/auth/request-permission.js', async (original) => ({ ...(await original<object>()), assertRequestPermission: async () => undefined }))
 import prisma from '../../db.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import productsTabsRoutes from '../../routes/products-tabs.routes.js'
 import type { MarketsView } from './markets.js'
 import type { MissingPage } from './missing.js'
@@ -26,6 +27,9 @@ import type { ReadyView } from './ready.js'
 
 // A database inside the test process: a busy machine needs longer than the usual 10 seconds, never fewer tests.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+// As the workspace hook does for every request: the routes, and what the test itself reads and writes, run in one business.
+aroundEach((run) => withWorkspace(business, run))
 const app = Fastify()
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => { const res = await app.inject({ method, url: `/api/products-tabs${url}`, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.json() } }
 const page = async (place = 'EBAY:DE') => (await call('GET', `/missing?place=${place}`)).body as MissingPage

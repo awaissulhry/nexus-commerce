@@ -13,7 +13,7 @@ import type { Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { WorkspaceCache } from '../../lib/workspace-cache.js'
-import { workspaceKey } from '../../lib/workspace-context.js'
+import { workspaceIdForQuery, workspaceKey } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { allOrders as purchaseOrders } from '../buying/order-list.js'
 import { trackingUploadCounts } from '../fulfillment/tracking-upload-read.service.js'
@@ -96,7 +96,8 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       }
     },
     async signins() {
-      const rows = await prisma.channelConnection.findMany({ where: { isActive: true, authStatus: { in: SIGN_IN_ENDED } }, orderBy: { channelType: 'asc' }, select: { id: true, channelType: true, displayName: true } })
+      // Its own accounts: only the owner of a lent account can sign it in again.
+      const rows = await prisma.channelConnection.findMany({ where: { workspaceId: workspaceIdForQuery(), isActive: true, authStatus: { in: SIGN_IN_ENDED } }, orderBy: { channelType: 'asc' }, select: { id: true, channelType: true, displayName: true } })
       return { count: rows.length, tone: 'danger', words: 'Nothing comes in or goes out there until somebody signs in again', examples: rows.slice(0, 2).map((r) => ({ words: channelLabel(r.channelType), detail: r.displayName, tone: 'danger', href: `/channels?account=${r.id}&part=connection`, at: null })), button: { label: 'Sign in again', href: rows[0] ? `/channels?account=${rows[0].id}&part=connection` : '/channels' } }
     },
     async channels() {
@@ -128,7 +129,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       const unsent = live.filter((e) => e.facts.group === 'to-send')
       return {
         count: late.length + unsent.length, tag: late.length ? `${late.length} late` : null, tone: late.length ? 'warning' : 'neutral', words: unsent.length ? `${many(unsent.length, 'order')} not sent yet` : 'All are sent',
-        examples: late.slice(0, 2).map((e) => ({ words: `${e.po.poNumber} is ${many(e.facts.due.lateDays, 'day')} late`, detail: null, tone: 'warning', href: `/fulfillment/replenishment/purchase-orders?order=${e.po.id}`, at: null })), button: { label: 'Open the orders', href: '/fulfillment/replenishment/purchase-orders' },
+        examples: late.slice(0, 2).map((e) => ({ words: `${e.po.poNumber} is ${many(e.facts.due.lateDays, 'day')} late`, detail: null, tone: 'warning', href: `/fulfillment/replenishment/purchase-orders?view=all&po=${e.po.id}`, at: null })), button: { label: 'Open the orders', href: '/fulfillment/replenishment/purchase-orders' },
       }
     },
     async approvals() {

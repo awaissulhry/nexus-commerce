@@ -134,7 +134,8 @@ describe('two into one', () => {
 it('the routes answer, and a decision needs a real word', async () => {
   const { default: routes } = await import('../../routes/buyers.routes.js')
   const app: FastifyInstance = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as { authUser?: unknown }).authUser = { id: 'user-1' }; withWorkspace(business, done) })
+  // As the workspace hook leaves a request: the person, what they may do in this business, and the business.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'user-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(routes, { prefix: '/api' })
   expect((await app.inject('/api/buyers?view=blocked')).json().total).toBeGreaterThan(0)
   const put = (id: string, body: object) => app.inject({ method: 'PUT', url: `/api/buyers/${id}/decision`, payload: body })
@@ -144,11 +145,13 @@ it('the routes answer, and a decision needs a real word', async () => {
   await app.close()
 })
 
-it('🔴 the tax data typed on an order: a known buyer keeps it for all their orders, an Amazon order only for itself', async () => {
+it('🔴 the tax data typed on an order: only that order takes it, and the buyer keeps it for the next time', async () => {
   await inside(() => buyer('impresa', [{ fiscalKind: 'B2B' }, { fiscalKind: 'B2B' }]))
   const [first] = await inside<any>(() => db().order.findMany({ where: { customerId: 'impresa' }, orderBy: { id: 'asc' } }))
   const tax = { fiscalKind: 'B2B', partitaIva: '00743110157', codiceDestinatario: 'ABC1234' }
-  expect(await inside(() => saveOrderTaxData(first.id, tax, 'user-1'))).toMatchObject({ status: 200, body: { orders: 2 } })
+  const taxOf = async () => (await inside<any>(() => db().order.findMany({ where: { customerId: 'impresa' }, orderBy: { id: 'asc' }, select: { partitaIva: true } }))).map((o: any) => o.partitaIva)
+  expect(await inside(() => saveOrderTaxData(first.id, tax, 'user-1'))).toMatchObject({ status: 200, body: { orders: 1 } })
+  expect(await taxOf()).toEqual(['00743110157', null])
   expect(await inside<any>(() => db().customer.findUnique({ where: { id: 'impresa' }, select: { partitaIva: true } }))).toEqual({ partitaIva: '00743110157' })
   const amazon = async (over = {}) => (await inside<any>(() => db().order.create({ data: { channel: 'AMAZON', channelOrderId: `A-${Object.keys(over).length}`, status: 'PROCESSING', totalPrice: '10', customerName: '', customerEmail: 'x@marketplace.amazon.it', shippingAddress: {}, ...over } }))).id as string
   const id = await amazon(), other = await amazon({ marketplace: 'IT' })

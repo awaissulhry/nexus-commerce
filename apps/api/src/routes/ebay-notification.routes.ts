@@ -33,7 +33,7 @@ import { logger } from '../utils/logger.js'
 import { auditLogService } from '../services/audit-log.service.js'
 import { registerRawJsonParser } from '../utils/webhook.js'
 import type { RawBodyRequest } from '../utils/webhook.js'
-import { listActiveConnections } from '../services/connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../services/connection-resolver.service.js'
 import { ebayChallengeResponse } from '../services/cx/ingress/ebay-signature.js'
 import { receiveEbayNotice, EbayAdmissionError } from '../services/cx/ingress/ebay-admission.js'
 import { kickStoredEbayOrderNotice } from '../services/cx/ebay-order-notice-kick.js'
@@ -73,8 +73,8 @@ export default async function ebayNotificationRoutes(app: FastifyInstance): Prom
   // ── GET /api/admin/ebay-token-status ──────────────────────────────
   // Shows the current access-token expiry for every active eBay connection.
   app.get('/admin/ebay-token-status', async (_req, reply) => {
-    // MAP.3 — a token-status page genuinely wants EVERY account.
-    const connections = (await listActiveConnections('EBAY')).map((c) => ({
+    // MAP.3 — a token-status page wants every account of this business; the sign-in of a lent one is its owner's.
+    const connections = (await listActiveConnections('EBAY')).filter(isOwnConnection).map((c) => ({
       id: c.id,
       ebaySignInName: c.ebaySignInName,
       tokenExpiresAt: c.tokenExpiresAt,
@@ -125,8 +125,8 @@ export default async function ebayNotificationRoutes(app: FastifyInstance): Prom
     }
 
     // Return updated state immediately after refresh
-    // MAP.3 — a token-status page genuinely wants EVERY account.
-    const connections = (await listActiveConnections('EBAY')).map((c) => ({
+    // MAP.3 — a token-status page wants every account of this business; the sign-in of a lent one is its owner's.
+    const connections = (await listActiveConnections('EBAY')).filter(isOwnConnection).map((c) => ({
       id: c.id,
       ebaySignInName: c.ebaySignInName,
       tokenExpiresAt: c.tokenExpiresAt,
