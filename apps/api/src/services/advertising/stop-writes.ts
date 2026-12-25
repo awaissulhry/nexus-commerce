@@ -242,16 +242,7 @@ async function putBack(tx: Tx, row: Row, lines: readonly Line[] | null, around: 
   for (const c of changes) {
     const own = lines?.find((l) => l.field === c.field), isBid = c.field === BID_FIELD[entityType]
     let oldValue = c.oldValue, memory = isBid ? p.remembered ?? null : null
-    if (own && around.replacedOnes.has(own.id)) {
-      const same = { entityType, entityId, field: c.field, NOT: { outboundQueueId: row.id } }
-      for (let before = own.createdAt; ;) {
-        const prior = await tx.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, createdAt: true, outboundQueueId: true } })
-        if (prior?.state !== 'SUPERSEDED') break
-        oldValue = prior.previousValue
-        before = prior.createdAt
-        if (isBid) memory = joined(memory, (await payloadOf(tx, prior.outboundQueueId))?.remembered ?? null)
-      }
-    }
+    if (own && around.replacedOnes.has(own.id)) ({ oldValue, memory } = await beforeTheUnsent(tx, { entityType, entityId, field: c.field, queueId: row.id, createdAt: own.createdAt }, oldValue, memory))
     const next = own && around.newer.find((n) => n.mine === row.id && n.field === c.field && n.state === 'PENDING' && n.previousValue === c.newValue)
     if (next) {
       await tx.adMutation.updateMany({ where: { id: next.id, state: 'PENDING' }, data: { previousValue: oldValue } })
@@ -268,7 +259,22 @@ async function putBack(tx: Tx, row: Row, lines: readonly Line[] | null, around: 
   return out
 }
 
-const payloadOf = async (tx: Tx, queueId: string | null): Promise<Kept | null> =>
+/**
+ * The value from before this line, as Amazon has it: a line that was replaced before it was sent never reached Amazon, so the one
+ * before it counts. With what these lines together moved of a bid's memories.
+ */
+export async function beforeTheUnsent(tx: Pick<Tx, 'adMutation' | 'outboundSyncQueue'>, line: { entityType: string; entityId: string; field: string; queueId: string; createdAt: Date }, oldValue: string | null, memory: MemoryMoves | null): Promise<{ oldValue: string | null; memory: MemoryMoves | null }> {
+  const same = { entityType: line.entityType, entityId: line.entityId, field: line.field, NOT: { outboundQueueId: line.queueId } }, isBid = line.field === BID_FIELD[line.entityType]
+  for (let before = line.createdAt; ;) {
+    const prior = await tx.adMutation.findFirst({ where: { ...same, state: { not: 'CANCELLED' }, createdAt: { lt: before } }, orderBy: { createdAt: 'desc' }, select: { state: true, previousValue: true, createdAt: true, outboundQueueId: true } })
+    if (prior?.state !== 'SUPERSEDED') return { oldValue, memory }
+    oldValue = prior.previousValue
+    before = prior.createdAt
+    if (isBid) memory = joined(memory, (await payloadOf(tx, prior.outboundQueueId))?.remembered ?? null)
+  }
+}
+
+const payloadOf = async (tx: Pick<Tx, 'outboundSyncQueue'>, queueId: string | null): Promise<Kept | null> =>
   (queueId ? await tx.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }) : null)?.payload as Kept | null ?? null
 /** Two writes that never left, one after the other: together they moved a memory from the first one's `was` to the last one's `set`. */
 function joined(last: MemoryMoves | null, first: MemoryMoves | null): MemoryMoves | null {

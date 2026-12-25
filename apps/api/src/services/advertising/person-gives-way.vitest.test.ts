@@ -337,6 +337,23 @@ describe('a price moves once, while a person\'s bid waits', () => {
   })
 })
 
+describe('a bid that is refused, after it had taken the place of one that never left', () => {
+  it.each([['a limit', () => { world.gate = (ask) => (ask.manual ? denied('campaign_allowlist') : OPEN) }], ['Amazon', () => { world.refuses.set('X-t1', 'HTTP 400 INVALID_ARGUMENT bid') }]] as const)('%s refuses it: Nexus shows what Amazon has, not the one in between', async (_who, refuse) => {
+    await send('PATCH', '/ad-targets/t1', { bidCents: 92, ...WINDOW }); at(1); await send('PATCH', '/ad-targets/t1', { bidCents: 21, ...WINDOW }); refuse()
+    at(25); await drain(); at(400); await drain(); at(900); await drain()
+    expect([(await bid('t1')).bidCents, atAmazon().t1]).toEqual([35, 35])
+  })
+  it('in a +20 % hour: the bid of the hour is back, and the normal bid from before both', async () => {
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 42, baseBidFromCents: 35 } })); world.amazon.set('X-t1', 42)
+    await send('PATCH', '/ad-targets/t1', { bidCents: 92, ...WINDOW }); at(1); await send('PATCH', '/ad-targets/t1', { bidCents: 21, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
+    expect(await bid('t1')).toEqual({ bidCents: 42, suppressedFromBidCents: null, baseBidFromCents: 35 })
+  })
+  it('a budget: the same', async () => {
+    await send('PATCH', '/campaigns/c', { dailyBudget: 40, ...WINDOW }); at(1); await send('PATCH', '/campaigns/c', { dailyBudget: 12, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
+    expect(await budget('c')).toBe(20)
+  })
+})
+
 describe('an older wish of places that a newer one took over at once', () => {
   const wish = async (percentage: number, more: object = WINDOW) => (await send('PATCH', '/campaigns/c/placements', { ...more, partial: true, adjustments: [{ placement: TOP, percentage }] })).body
   const row = (id: string) => inside(() => db().outboundSyncQueue.findUniqueOrThrow({ where: { id }, select: { syncStatus: true, errorCode: true, isDead: true } }))

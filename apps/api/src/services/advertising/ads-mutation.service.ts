@@ -1150,7 +1150,8 @@ const LOCAL_COLUMNS: Partial<Record<AdEntityType, Record<string, FieldColumn>>> 
  * The update helpers below write Nexus's own copy when they queue a write; the worker asks the gate only at dispatch.
  * Bounds are now asked before that local write (boundsRefused), but the halt, the allowlist, a pin, a spend ceiling
  * and the day's budget movement can only be known at dispatch, so on every gate refusal the worker calls this and
- * each refused field goes back to the value the write replaced. One conditional update per field, matching on the
+ * each refused field goes back to the value Amazon has: the one the write replaced, or, when that one had never been sent either
+ * (a newer change took its place while it waited), the one before it. One conditional update per field, matching on the
  * refused value: a newer change — a person, another writer, a sync from Amazon — is never overwritten. A field with
  * no column here is left as it is and named in `kept`. Same workspace context as the worker's job.
  */
@@ -1169,13 +1170,22 @@ export async function putBackRefusedWrite(payload: {
   tx?: Tx
 } = {}): Promise<{ restored: string[]; kept: string[] }> {
   const db = opts.tx ?? prisma
+  // A stop has looked at that itself (stop-writes.ts).
+  const own = opts.queueId && !opts.tx ? await prisma.adMutation.findMany({ where: { outboundQueueId: opts.queueId }, select: { field: true, createdAt: true } }) : []
+  const row = own.length ? (await prisma.outboundSyncQueue.findUnique({ where: { id: opts.queueId! }, select: { payload: true } }))?.payload as { remembered?: MemoryMoves | null; manual?: boolean } | null : null
   const columns = LOCAL_COLUMNS[payload.entityType as AdEntityType]
   const out = { restored: [] as string[], kept: [] as string[] }
   for (const c of dedupeFieldChanges(payload.fieldChanges ?? [])) {
     // String(): a pre-ZD.1 JSON payload is untyped, as in isSuppressionWrite.
-    const oldValue = c.oldValue == null ? null : String(c.oldValue)
+    let oldValue = c.oldValue == null ? null : String(c.oldValue)
     const newValue = c.newValue == null ? null : String(c.newValue)
     if (oldValue === newValue) continue // a forced re-push changed nothing locally
+    const isBid = c.field === 'bid' || c.field === 'defaultBid', line = own.find((l) => l.field === c.field)
+    let memory = isBid ? row?.remembered ?? null : null
+    if (line) {
+      ({ oldValue, memory } = await beforeTheUnsent(prisma, { entityType: payload.entityType, entityId: payload.entityId, field: c.field, queueId: opts.queueId!, createdAt: line.createdAt }, oldValue, memory))
+      if (oldValue === newValue) { out.restored.push(c.field); continue }
+    }
     const col = columns?.[c.field]
     const from = col?.value(oldValue)
     const to = col?.value(newValue)
@@ -1191,7 +1201,7 @@ export async function putBackRefusedWrite(payload: {
       case 'PORTFOLIO': n = (await db.amazonAdsPortfolio.updateMany({ where: where as Prisma.AmazonAdsPortfolioWhereInput, data: data as Prisma.AmazonAdsPortfolioUpdateManyMutationInput })).count; break
     }
     ;(n > 0 ? out.restored : out.kept).push(c.field)
-    if (n > 0 && opts.queueId && !opts.tx && (c.field === 'bid' || c.field === 'defaultBid')) await baselineBack(payload, c.field, opts.queueId)
+    if (n > 0 && isBid && !opts.tx) await baselineBack(payload, c.field, memory, row?.manual === true)
     // Negative Targeting (review S4) — the pause never reached Amazon: the hold it set ends with it.
     if (n > 0 && payload.entityType === 'AD_TARGET' && c.field === 'status' && newValue === 'PAUSED' && oldValue === 'ENABLED') {
       await endHoldOfUnsentPause(payload.entityId, opts.queueId ?? null, db)
@@ -1205,11 +1215,9 @@ export async function putBackRefusedWrite(payload: {
  * (a person's bid set inside a +20 % hour and refused came back after the hour). Not a baseline an engine saved with its own
  * bid (`was` null, no person): its hour is still on, and asks again from it.
  */
-async function baselineBack(payload: { entityType: string; entityId: string }, field: string, queueId: string): Promise<void> {
-  const row = await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } })
-  const kept = row?.payload as { remembered?: MemoryMoves | null; manual?: boolean } | null
-  const base = kept?.remembered?.baseBidFromCents
-  if (!base || (base.was == null && kept?.manual !== true)) return
+async function baselineBack(payload: { entityType: string; entityId: string }, field: string, memory: MemoryMoves | null, person: boolean): Promise<void> {
+  const base = memory?.baseBidFromCents
+  if (!base || (base.was == null && !person)) return
   const change = { where: { id: payload.entityId, baseBidFromCents: base.set }, data: { baseBidFromCents: base.was } }
   if (field === 'bid') await prisma.adTarget.updateMany(change)
   else await prisma.adGroup.updateMany(change)
@@ -2917,4 +2925,5 @@ export async function updatePortfolioWithSync(args: {
 export const WAITING_ACTS: ReadonlySet<string> = new Set<AdSyncType>(['AD_PLACEMENT_UPDATE', 'AD_SUGGESTION_APPLY', 'AD_PRICE_SCALE', 'AD_BUDGET_BACK'])
 
 // Stopping a queued write lives in a file of its own; every caller finds it here as before.
+import { beforeTheUnsent } from './stop-writes.js'
 export { cancelPendingMutation, cancelTogether, stopPress, tooLateToStop } from './stop-writes.js'
