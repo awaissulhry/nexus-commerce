@@ -21,6 +21,11 @@
   min-width: 0;
 }
 
+/* In a card's own table a row grows with its words: the second line is said whole. */
+.nds-summary-table .fw-ncr-r-sub {
+  white-space: normal;
+}
+
 .fw-ncr-r-row {
   display: inline-flex;
   flex-wrap: wrap;

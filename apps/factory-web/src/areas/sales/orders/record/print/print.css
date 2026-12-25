@@ -261,7 +261,7 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 .fw-place-where { display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-sm); }
 .fw-place-quick-t { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
 .fw-place-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
-.fw-place-quick > .nds-btn { height: auto; min-height: 40px; white-space: normal; text-align: center; line-height: 1.2; padding-inline: var(--nds-space-4); }
+.fw-place-quick > * { height: auto; min-height: 40px; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; padding: var(--nds-space-4) var(--nds-space-2); }
 
 /* owr-s3-6 → owr-s3-26 (look W2-O2; prototype ui.js qrModal `.mhead … <span class="seg">`): the switch Design page · Measurement page in
    the window's head (the frame's head slot), on one line. */
@@ -281,6 +281,19 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
   padding: 0 var(--nds-space-10) 0 var(--nds-space-6);
   border-radius: 15px;
   font-size: var(--nds-font-size-sm-plus);
+}
+/* On a phone a long name of a page or a card stands on two lines, inside the window. */
+@media (max-width: 760px) {
+  .fw-pwin .nds-fchip.fw-print-pchip {
+    height: auto;
+    min-height: 30px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: start;
+  }
+  .fw-pwin .fw-print-pchip > .t { flex-wrap: wrap; row-gap: 0; min-width: 0; white-space: normal; }
+  .fw-pwin .fw-print-pchip .fw-print-mono { white-space: nowrap; }
+  .fw-pwin .fw-print-pchip .fw-print-card-l { white-space: normal; }
 }
 .fw-pwin .nds-fchip.fw-print-pchip svg {
   width: 12px;
