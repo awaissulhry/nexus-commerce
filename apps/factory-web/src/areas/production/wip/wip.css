@@ -131,11 +131,11 @@
 }
 /* The wall's screen seen on a phone: the figures above, the hours below, each on the whole width. */
 @media (max-width: 760px) {
-  .fw-fn-preview .fw-lb-output {
+  .fw-fn-preview .fw-lboard-output {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .fw-fn-preview .fw-lb-bars {
+  .fw-fn-preview .fw-lboard-bars {
     overflow-x: auto;
   }
 }
