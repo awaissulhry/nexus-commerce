@@ -562,6 +562,27 @@ canvas.nds-pdf-canvas {
   overflow-wrap: anywhere;
 }
 
+/* The same in a window on a phone: a state in more words than its line goes on below ("The customer did not accept the new date: it stands …"), and the
+   choices of a switch stand on two rows; nothing runs over the window's edge. */
+@media (max-width: 760px) {
+  :is(.nds-modal-b, .nds-drawer-b) :is(.nds-pill, .nds-tag) {
+    flex-shrink: 0; /* beside a text it keeps its one line: only a state wider than the whole row goes on below */
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  :is(.nds-modal-b, .nds-drawer-b) .nds-seg {
+    flex-wrap: wrap;
+    height: auto;
+    max-width: 100%;
+  }
+
+  :is(.nds-modal-b, .nds-drawer-b) .nds-seg-opt {
+    min-height: 28px;
+  }
+}
+
 /* A word longer than its line (the name of a file, a code) goes on below: it never leaves its box or makes a page wider than the screen. */
 body {
   overflow-wrap: break-word;
