@@ -23,15 +23,19 @@
 .ads-two > *, .ads-three > * { min-width: 0; }
 /* A number, a price, an hour or a range of hours stays in one line. */
 .ads-keep { white-space: nowrap; }
+.ads-count { display: inline-grid; }
+.ads-count > * { grid-area: 1 / 1; }
+.ads-count > .was, .ads-ghost { visibility: hidden; }
+.ads-count .noun { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ads-steady { display: inline-block; font-variant-numeric: tabular-nums; text-align: left; }
 /* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
 .ads-long-words { overflow-wrap: break-word; }
+/* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
+.ads-long-words :is([role="option"], .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; overflow-wrap: anywhere; }
 .ads-any { min-width: 0; overflow-wrap: anywhere; }
 /* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
 .ads-dates { display: inline-flex; }
 @media (max-width: 760px) {
-/* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
-.ads-long-words :is([role="option"], .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; overflow-wrap: anywhere; }
   .ads-dates .nds-dp-pop { position: fixed; inset: auto var(--nds-space-8) calc(var(--nds-fab-reserve-block, 0px) + var(--nds-space-8)); max-height: calc(100dvh - var(--nds-topbar-h) - var(--nds-fab-reserve-block, 0px) - var(--nds-space-16)); overflow: auto; }
   .ads-dates .nds-dp-cal { flex: 1; }
   .ads-dates .nds-dp-months { justify-content: space-around; }
