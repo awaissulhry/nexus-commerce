@@ -50,6 +50,7 @@ interface Contender {
 interface Contest {
   term: string
   matchType: string
+  productId?: string | null
   contenders: Contender[]
   championId: string
   championReason: string
@@ -208,7 +209,7 @@ export function ConflictsTab({ market }: { market: string }) {
 
       <div className="cvf-list">
         {contests.map((c) => {
-          const key = `${c.term}|${c.matchType}`
+          const key = `${c.term}|${c.matchType}|${c.productId ?? ''}`
           const isOpen = open.has(key)
           const champ = c.contenders.find((x) => x.campaignId === c.championId)
           const active = c.contenders.filter((x) => x.impressions > 0)

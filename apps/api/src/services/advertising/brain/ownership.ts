@@ -202,6 +202,18 @@ export async function resolveCampaignOwnership(campaignIds: readonly string[]): 
 }
 
 /**
+ * The product families each of these ad groups advertises, by the same rule as a campaign's, and the ads Nexus cannot tie to a product.
+ * A keyword stands in an ad group, so this is what it shows. An ad group without an ad is not in the answer.
+ */
+export async function adGroupFamilies(adGroupIds: readonly string[]): Promise<Map<string, { productIds: string[]; unresolved: string[] }>> {
+  const ids = [...new Set(adGroupIds.filter(Boolean))]
+  if (!ids.length) return new Map()
+  const rows = await prisma.adProductAd.findMany({ where: { status: { not: 'ARCHIVED' }, adGroupId: { in: ids } }, select: { productId: true, asin: true, sku: true, adGroupId: true } })
+  const ads: AdRef[] = rows.map((r) => ({ campaignId: r.adGroupId, productId: r.productId, asin: r.asin, sku: r.sku }))
+  return tieCampaigns([...new Set(rows.map((r) => r.adGroupId))], ads, await loadCatalog(ads))
+}
+
+/**
  * The family root of a product (a variation → its parent; a parentless row whose ASIN one family's variation carries →
  * that family), with the family's live members: what an enrollment is keyed by. Null: no live product with this id, or
  * a parentless row whose ASIN variations of several families carry (Nexus cannot say whose product it is).
