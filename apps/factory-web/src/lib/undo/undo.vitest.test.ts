@@ -182,6 +182,13 @@ describe('what it draws', () => {
     const parts = undoRefusalSaid(refused(standsIssues([SHIPMENT])), 'en', en)
     expect(renderToStaticMarkup(createElement(SaidLine, { parts, hrefOf: null }))).toBe('<span>Shipment SH-12 left on 22 Dec: undo that first.</span>')
   })
+  it('a long name never pushes the message off the screen, and several in a window leave the window its own', () => {
+    const css = readFileSync(new URL('../../shell/base.css', import.meta.url), 'utf8')
+    const rule = (start: string) => css.slice(css.indexOf(start)).split('}')[0]!
+    expect(rule('.nds-toasts.nds-toasts {')).toMatch(/max-width: min\(720px, calc\(100vw - /)
+    expect(rule('.nds-toast > span:not(.dot) {')).toContain('overflow-wrap: anywhere;')
+    expect(readFileSync(new URL('./undo.css', import.meta.url), 'utf8')).toMatch(/\.fw-undo-window \{[^}]*max-height:[^}]*overflow-y: auto;/)
+  })
   it('the message goes with its bar, and a bar with no answer is no "done"', () => {
     const css = readFileSync(new URL('./undo.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.nds-toast:has\(\.fw-undo-over\) \{\s*display: none;/)
