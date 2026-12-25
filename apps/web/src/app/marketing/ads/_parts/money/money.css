@@ -103,7 +103,8 @@
 .ads-m-eur > span { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
 .ads-m-eur b { color: var(--nds-text-strong); }
 .ads-m-act { flex-wrap: nowrap; }
-.ads-m-act > :first-child { flex: none; width: auto; min-width: 132px; }
+.ads-m-act { width: 100%; }
+.ads-m-act > :first-child { flex: 1 1 110px; min-width: 0; }
 .ads-m-act .ads-val { flex: none; width: max(96px, var(--w, 0px)); }
 @media (max-width: 640px) {
   .ads-m-act { flex-wrap: wrap; }
@@ -154,6 +155,10 @@
 .ads-m-copy li { display: flex; align-items: center; gap: var(--nds-space-14); padding: var(--nds-space-10) 0; }
 .ads-m-copy li + li { border-top: 1px solid var(--nds-border-subtle); }
 .ads-m-copy .ads-two-line { flex: 1; }
+.ads-m-copy .ads-two-line em { white-space: normal; }
+.ads-live .ads-m-nowrap { flex-wrap: wrap; }
+.ads-live .ads-m-nowrap > .ads-grow { flex: 1 1 116px; }
+.ads-live .ads-m-nowrap > .big { white-space: nowrap; }
 @media (max-width: 760px) {
   .ads-m-ready > * { flex-basis: 256px; }
   .ads-m-copy li { flex-wrap: wrap; }
