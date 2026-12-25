@@ -39,7 +39,7 @@ vi.mock('./ads-create.service.js', () => ({
   createKeywordLocal: h.createKeywordLocal, pushExistingKeyword: h.pushExistingKeyword, createTargetLocal: h.createTargetLocal,
   mirrorNegativeKeywordLocal: vi.fn(async () => ({ created: true, id: 'n-local' })), createNegativeKeywordCampaignLocal: vi.fn(async () => ({ created: true, id: 'n-camp' })),
 }))
-vi.mock('./ads-bid-suppression.service.js', () => ({ suppressCampaignBids: h.suppressCampaignBids, restoreCampaignBids: h.restoreCampaignBids }))
+vi.mock('./ads-bid-suppression.service.js', () => ({ suppressCampaignBids: h.suppressCampaignBids, restoreCampaignBids: h.restoreCampaignBids, stopsLeftOpen: async () => new Set() }))
 vi.mock('./ads-protect-converting.js', () => ({
   checkProtectConverting: vi.fn(async () => new Map()), protectConvertingConfig: () => ({}), normaliseNegTerm: (t: string) => t.trim().toLowerCase(),
 }))

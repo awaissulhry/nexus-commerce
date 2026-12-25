@@ -517,7 +517,7 @@ export async function runPhase(plan: PhasePlan, run: PhaseRun): Promise<PhaseOut
         const back = newGiveBackOut()
         const restored = await restoreCampaignBids(s.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, out: back })
         const after = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
-        if (back.failed || (after && isStopped(after))) out.errors.push(`"${s.name}": ${plural(restored, 'bid')} put back, some not; it stays at the floor until all are`)
+        if (back.failed || (after && isStopped(after))) out.errors.push(`"${s.name}": ${plural(restored, 'bid')} put back, some not yet: they are asked for again every quarter of an hour`)
         else await prisma.adsPlaybookLink.deleteMany({ where: { playbookId: plan.playbook.id, kind: PHASE_FLOOR_KIND, refId: s.campaignId } })
         out.restored.push({ slot: s.slot, campaignId: s.campaignId, restored })
       }

@@ -43,7 +43,7 @@ import prisma from '../../db.js'
 import { isStopped } from './normal-bid.js'
 import { logger } from '../../utils/logger.js'
 import { updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
-import { suppressCampaignBids, restoreCampaignBids, suppressAdGroupBids, restoreAdGroupBids, openStopHolds } from './ads-bid-suppression.service.js'
+import { adGroupStopsLeftOpen, finishAdGroupStop, finishStop, openStopHolds, restoreAdGroupBids, restoreCampaignBids, stopsLeftOpen, suppressAdGroupBids, suppressCampaignBids } from './ads-bid-suppression.service.js'
 import { currentMonth } from './ads-budget-manager.service.js'
 import { EXCLUDE_AMS_DAILY } from '../ads-core/ams-daily.js'
 import { budgetDayStart } from '@nexus/shared/ads-budget-day'
@@ -424,12 +424,17 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
 
   if (guard) {
     for (const plan of result.plans) {
+      // Its own stops that are in force: one with a bid still above it (never saved, never taken, a keyword added since) is
+      // finished here. finishStop leaves another owner's alone.
+      const inForce = plan.campaigns.filter((d) => d.currentlySuppressed && !d.suppress && !d.restore).map((d) => d.id)
+      const leftOpen = await stopsLeftOpen(inForce).catch((e) => { logger.warn('[budget-enforce] could not read which stops are not finished — the next run looks again', { error: (e as Error).message }); return new Set<string>() })
+      const groupsLeftOpen = await adGroupStopsLeftOpen(plan.adGroups.filter((g) => !g.suppress && !g.restore && isBudgetFloor(g.ownFloorBy)).map((g) => g.id)).catch(() => new Set<string>())
       // The campaigns that spend now first: a cap per run never goes to one another stop holds low already.
       for (const d of [...plan.campaigns].sort((a, b) => Number(a.currentlySuppressed) - Number(b.currentlySuppressed))) {
         const brainHeld = d.targetDailyCents != null && d.deltaCents !== 0 ? pacingHolds.skip(d.id, 'budgets') : null
         if (brainHeld) logger.info('[budget-enforce] pacing left alone — one owner per lever', { campaignId: d.id, why: brainHeld.reason })
         const paces = d.targetDailyCents != null && d.deltaCents !== 0 && !brainHeld
-        if (!paces && !d.suppress && !d.restore) continue
+        if (!paces && !d.suppress && !d.restore && !leftOpen.has(d.id)) continue
         // W1-6 — the market's own "most actions per run" (the ads strategy) counts this campaign's changes too.
         const permit = guard.permit({ market: plan.marketplace })
         const held = nothingHeld()
@@ -441,6 +446,7 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
           }
           if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d) }); suppressed++ }
           else if (d.restore && allowChange(true, permit, held, 'restore')) { writes += await restoreCampaignBids(d.id, { actor, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` }); restored++ }
+          else if (leftOpen.has(d.id) && allowChange(true, permit, held, 'floor')) writes += await finishStop(d.id, { actor, reason: `stop over spend: ${plan.marketplace} — a bid was still above the stop` })
         } catch (e) { failed++; logger.warn('[budget-enforce] apply failed', { campaignId: d.id, error: (e as Error).message }) }
         guard.settle(permit, writes, held)
       }
@@ -448,13 +454,14 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
       // group asks for its permit once, like a campaign; a give-back inside a campaign floored by anyone only hands its
       // memory over to that floor (restoreAdGroupBids).
       for (const g of plan.adGroups) {
-        if (!g.suppress && !g.restore) continue
+        if (!g.suppress && !g.restore && !groupsLeftOpen.has(g.id)) continue
         const permit = guard.permit({ market: plan.marketplace })
         const held = nothingHeld()
         let writes = 0
         try {
           if (g.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressAdGroupBids(g.id, { actor, floorCents: g.stopBidCents ?? null, reason: adGroupStopReason(plan, g) }); adGroupsSuppressed++ }
           else if (g.restore && allowChange(true, permit, held, 'restore')) { writes += await restoreAdGroupBids(g.id, { actor, reason: `stop over spend: ${plan.marketplace} ad group ${g.name} — no category or product cap of it is reached any more` }); adGroupsRestored++ }
+          else if (groupsLeftOpen.has(g.id) && allowChange(true, permit, held, 'floor')) writes += await finishAdGroupStop(g.id, { actor, reason: `stop over spend: ${plan.marketplace} ad group ${g.name} — a bid was still above the stop` })
         } catch (e) { failed++; logger.warn('[budget-enforce] ad group apply failed', { adGroupId: g.id, error: (e as Error).message }) }
         guard.settle(permit, writes, held)
       }

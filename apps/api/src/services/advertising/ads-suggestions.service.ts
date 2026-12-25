@@ -10,6 +10,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { EXCLUDE_AMS_DAILY } from '../ads-core/ams-daily.js'
+import { BID_MEMORY_SELECT, isHeldLow, normalBidCents } from './normal-bid.js'
 
 interface Entity { type: string; id: string; name: string | null }
 function extractEntity(context: unknown): Entity | null {
@@ -629,7 +630,7 @@ export async function attachDecisionData<T extends DecisionRow>(
       ? prisma.adTarget.findMany({
         where: { id: { in: targetIds } },
         select: {
-          id: true, bidCents: true, status: true, externalTargetId: true,
+          id: true, bidCents: true, ...BID_MEMORY_SELECT, status: true, externalTargetId: true,
           adGroup: { select: { campaign: { select: { dynamicBidding: true } } } },
         },
       })
@@ -782,7 +783,8 @@ export async function attachDecisionData<T extends DecisionRow>(
     if (it.entityType === 'AD_TARGET') {
       const t = targetById.get(it.entityId)
       if (t) {
-        current.bidCents = t.bidCents
+        // Held low by a stop: applied once its bids are back, and counted from the normal bid then.
+        current.bidCents = isHeldLow(t) ? normalBidCents(t) : t.bidCents
         current.entityStatus = t.status
         current.targetAcosPct = asPct((t.adGroup?.campaign?.dynamicBidding as { targetAcos?: unknown } | null)?.targetAcos)
         const p = t.externalTargetId ? perfByExtTarget.get(t.externalTargetId) : undefined

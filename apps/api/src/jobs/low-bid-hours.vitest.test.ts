@@ -96,6 +96,31 @@ describe('an hourly plan', () => {
     expect((await nexus()).stop).toBe('none')
   })
 
+  it('a price that moves in a +20 % hour, or in a low hour on top of it, is still there after the hour', async () => {
+    await import('../services/advertising/automation-action-handlers.js')
+    const { ACTION_HANDLERS } = (await import('../services/automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<unknown>> }
+    for (const hours of [['plus'], ['plus', 'min']]) {
+      await inside(async () => { for (const [id, bidCents] of [['t1', 35], ['t2', 60]] as const) await db().adTarget.update({ where: { id }, data: { bidCents } }) }); world.amazon.set('X-t1', 35); world.amazon.set('X-t2', 60)
+      for (const h of hours) await hour(h)
+      await inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: 10, newPriceEur: 12 }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false })); await drain()
+      await hour('hold'); await hour('hold')
+      expect({ hours, ...atAmazon() }).toEqual({ hours, g: 40, t1: 42, t2: 72 })
+      expect(await bases()).toEqual(NONE)
+    }
+  })
+
+  it('the largest bid change per step holds a price that moves in a +20 % hour, and the baseline takes the same step', async () => {
+    await import('../services/advertising/automation-action-handlers.js')
+    const { ACTION_HANDLERS } = (await import('../services/automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<unknown>> }
+    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { dynamicBidding: { maxBidChangePct: 20 } } }))
+    await hour('plus')
+    await inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: 10, newPriceEur: 15 }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false })); await drain()
+    const now = await nexus()
+    expect({ t1: now.t1, t2: now.t2, bases: await bases() }).toEqual({ t1: [50, null], t2: [86, null], bases: { g: 40, t1: 42, t2: 72 } })
+    await hour('hold'); await hour('hold')
+    expect(atAmazon()).toEqual({ g: 40, t1: 42, t2: 72 })
+  })
+
   it('the way back of a fixed bid is refused: asked again at the next look', async () => {
     await hour('fixed')
     world.gate = HALTED

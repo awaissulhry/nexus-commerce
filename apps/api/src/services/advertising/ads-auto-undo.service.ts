@@ -133,6 +133,7 @@ export const LEFT_ALONE_WORDS: Record<LeftAlone, string> = {
 }
 const ENGINES_LEFT_ALONE: Partial<Record<EngineKey, LeftAlone>> = {
   'budget-enforce': 'brake', dayparting: 'schedule', 'budget-schedules': 'schedule', 'write-reconcile': 'retry',
+  'low-bid-watch': 'stop', 'low-bid-finish': 'stop',
 }
 /** AB-15 — the product brain's writers (automation:ads-brain, automation:ads-brain-…): the brain's own pass judges them. */
 const isProductBrainWriter = (actor: string | null) => !!actor && (actor === 'automation:ads-brain' || actor.startsWith('automation:ads-brain-'))

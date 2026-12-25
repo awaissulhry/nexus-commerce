@@ -31,7 +31,7 @@ import { recordCronRun } from '../utils/cron-observability.js'
 import { computeStep, resolveActiveTargetKey, cpcCapPct, strategyHeadroom, type RankTargetSpec, type LaneSpec, type ScheduleWindow } from '../services/advertising/rank-controller.js'
 import { setSearchPlacement, buildBlendedAdjustments } from '../services/advertising/ads-top-of-search.service.js'
 import { updateAdGroupWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
-import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta } from '../services/advertising/ads-bid-suppression.service.js'
+import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta, finishStop, stopsLeftOpen } from '../services/advertising/ads-bid-suppression.service.js'
 import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
 import { detectSelfCompetition, type CampaignTargeting, type SelfCompetitionConflict } from '../services/advertising/rank-self-competition.js'
 import { clampPct, deltaBidCents } from '../services/advertising/ads-placement-math.js'
@@ -271,7 +271,7 @@ function samePlacements(a: Array<{ placement: string; percentage: number }>, b: 
 // 2c — split in two so a campaign writes in the tick's order: the give-back half (revertBaseBidDirective) runs before
 // the placement write, the forward half (applyBaseBidDirective) after it. Each adds its writes to `writes` by kind.
 // W1-5 — `holds`: the run's collector for the bids a limit held (the run line names them).
-interface BaseBidCtx { write: boolean; actor: string; permit: CampaignPermit; entriesToday?: number; holds?: BidHoldLog }
+interface BaseBidCtx { write: boolean; actor: string; permit: CampaignPermit; entriesToday?: number; holds?: BidHoldLog; /** The campaign's stop is in force and a bid is still above it (stopsLeftOpen). */ stopLeftOpen?: boolean }
 async function revertBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: BaseBidCtx, held: HeldBack, writes: RankWriteCounts): Promise<number> {
   if (!ctx.write || spec.bidMode === 'deltaPct') return 0
   // Leaving deltaPct (or never in it) → restore each entity's stable baseline + clear it. A fixed base bid holds the ad
@@ -293,7 +293,13 @@ async function applyBaseBidDirective(camp: CampRow, spec: RankTargetSpec, ctx: B
   const mode = spec.bidMode
   if (!mode || mode === 'hold') return none
   if (mode === 'suppress') {
-    if (isStopped(camp)) return none
+    if (isStopped(camp)) {
+      if (!ctx.stopLeftOpen || !allow('floor')) return none
+      try { n = await finishStop(camp.id, { actor: ctx.actor as AdsActor, reason: 'rank base-bid = suppress: a bid was still above the stop' }) }
+      catch (e) { logger.warn('[rank-defend] a stop could not be finished', { campaignId: camp.id, error: (e as Error).message }) }
+      writes.suppress += n
+      return { applied: n, keptServing: false }
+    }
     // 2c — floored-base hours count as Min-bid entries: the anti-flap holds the third on one UTC day.
     const entries = ctx.entriesToday ?? 0
     if (entries >= MAX_MIN_BID_ENTRIES_PER_DAY) return { applied: 0, keptServing: true }
@@ -457,7 +463,7 @@ function notServingResult(camp: CampRow, key: string, spec: RankTargetSpec, plan
 
 async function decideAndMaybeApply(
   camp: CampRow, key: string, spec: RankTargetSpec, planId: string | null,
-  ctx: { write: boolean; permit: CampaignPermit; actor: string; suppressRaise?: boolean; maxBaseBidByCampaign?: Map<string, number>; entriesToday?: number; holds?: BidHoldLog },
+  ctx: { write: boolean; permit: CampaignPermit; actor: string; suppressRaise?: boolean; maxBaseBidByCampaign?: Map<string, number>; entriesToday?: number; holds?: BidHoldLog; stopLeftOpen?: boolean },
 ): Promise<RankCampaignResult> {
   // 1c — every write below asks the campaign's permit first (dial posture + caps, decided once per campaign by the
   // caller). What it may not write is noted in `held`; on a dry run (`write` false) nothing is written or noted.
@@ -497,7 +503,8 @@ async function decideAndMaybeApply(
     // Already floored at exactly this value → nothing to do, and deliberately no scan. The
     // pre-MB.1 code did no database work at all on a suppressed campaign, and a Min-bid
     // baseline can hold 54 hours a week across every campaign in a group; re-deriving an
-    // unchanged answer four times an hour is load bought for nothing.
+    // unchanged answer four times an hour is load bought for nothing. One read per run says which of them still have a
+    // bid above their floor (stopsLeftOpen): only those are written again.
     const floored = isStopped(camp)
     const atFloorAlready = floored && normaliseFloorCents(camp.bidsSuppressedFloorCents) === floor
     // 2c — anti-flap: a third entry on one UTC day is not made. The campaign keeps serving and nothing is written for
@@ -520,6 +527,10 @@ async function decideAndMaybeApply(
           : await suppressCampaignBids(camp.id, { actor: ctx.actor as AdsActor, floorCents: floor, reason: `rank — Min bid → bids floored to €${(floor / 100).toFixed(2)} (no-pause)` })
         if (!floored) await recordMinBidEntry(camp.id, ctx.actor, floor, entries + 1)
       } catch (e) { logger.warn('[rank-defend] bid-suppress failed', { campaignId: camp.id, error: (e as Error).message }) }
+    }
+    if (atFloorAlready && ctx.stopLeftOpen && allow('floor')) {
+      try { suppressed = await finishStop(camp.id, { actor: ctx.actor as AdsActor, reason: `rank — Min bid: a bid was still above €${(floor / 100).toFixed(2)}` }) }
+      catch (e) { logger.warn('[rank-defend] a stop could not be finished', { campaignId: camp.id, error: (e as Error).message }) }
     }
     applied += suppressed
     writes.suppress += suppressed
@@ -974,6 +985,8 @@ async function rankDefendTick(opts: { dryRun?: boolean; onlyPlanId?: string; for
 
   // 2c — then every campaign, in RANK_WRITE_ORDER (restore → suppress → placement → base), loop order within a kind.
   const entriesToday = await minBidEntriesToday([...new Set(work.filter((w) => !w.notServing).map((w) => w.camp.id))], clockNow)
+  const leftOpen = dryRun ? new Set<string>() : await stopsLeftOpen(work.filter((w) => !w.notServing && isStopped(w.camp) && (w.spec.pause || w.spec.bidMode === 'suppress')).map((w) => w.camp.id))
+    .catch((e) => { logger.warn('[rank-defend] could not read which stops are not finished — the next run looks again', { error: (e as Error).message }); return new Set<string>() })
   const order = new Map(work.map((w) => [w, RANK_WRITE_ORDER.indexOf(firstWriteIntent(w.camp, w.spec))]))
   const writes = noWrites()
   let keptServing = 0
@@ -983,7 +996,7 @@ async function rankDefendTick(opts: { dryRun?: boolean; onlyPlanId?: string; for
     if (w.notServing) { w.result = notServingResult(w.camp, w.key, w.spec, w.planId); paused++; continue }
     // W1-6 — the campaign's market: that market's own "most actions per run" (the ads strategy) counts its changes too.
     const permit = w.write && guard ? guard.permit({ market: w.camp.marketplace }) : DRY_RUN
-    const r = await decideAndMaybeApply(w.camp, w.key, w.spec, w.planId, { write: w.write, permit, actor: w.actor, maxBaseBidByCampaign, suppressRaise: w.suppressRaise, entriesToday: entriesToday.get(w.camp.id) ?? 0, holds })
+    const r = await decideAndMaybeApply(w.camp, w.key, w.spec, w.planId, { write: w.write, permit, actor: w.actor, maxBaseBidByCampaign, suppressRaise: w.suppressRaise, entriesToday: entriesToday.get(w.camp.id) ?? 0, holds, stopLeftOpen: leftOpen.has(w.camp.id) })
     if (w.write) guard?.settle(permit, r.applied, r.held)
     applied += r.applied
     for (const k of Object.keys(writes) as Array<keyof RankWriteCounts>) writes[k] += r.writes[k]

@@ -35,8 +35,12 @@ const RULE_ID = 'c0123456789abcdefghijklmn'
 const RULE = `automation:${RULE_ID}` as const
 const drain = () => inside(() => drainAdsSyncOnce(200))
 const goLow = async (actor: string = RANK) => { await inside(() => stops.suppressCampaignBids('c', { actor: actor as never, reason: 'night' })); await drain() }
-/** The watch when it may act (its default is to tell: `its own switch` below). */
-const watch = async (opts: object = {}) => { const r = await inside(() => runLowBidWatch({ mode: 'act', ...opts })); await drain(); return r }
+/** The job as it runs, with a watch that may act (its default is to tell: `its own switch` below): first the give-backs that are under way, then the look. */
+const watch = async (opts: object = {}) => {
+  const finished = await inside(() => finishGiveBacks())
+  const r = await inside(() => runLowBidWatch({ mode: 'act', ...opts })); await drain()
+  return { ...r, findings: [...finished.findings, ...r.findings] }
+}
 const rule = (over: object = {}) => inside(() => db().automationRule.create({ data: { id: RULE_ID, name: 'Test rule', domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: false, autonomyLevel: 'AUTO', actions: [{ type: 'dayparting_apply', timezone: 'UTC', campaignIds: ['c'], windows: ALL_DAY('pause') }], ...over } as never }))
 const ALL_DAY = (adj: string) => [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '00:00', end: '00:00', adj }))
 const LOW = { g: [2, 40], t1: [2, 35], t2: [2, 60] }
@@ -47,7 +51,7 @@ const FLOORED = { g: 2, t1: 2, t2: 2 }
 vi.setConfig({ testTimeout: 60_000 })
 beforeAll(openWorld, 180_000)
 afterAll(closeWorld, 30_000)
-beforeEach(async () => { vi.stubEnv('NEXUS_ENABLE_RANK_DEFEND', '1'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await resetWorld(); notices.length = 0; dial.halted = false; dial.autonomy = 'AUTO'; stock.verdict = 'pause'; stock.products = 1 })
+beforeEach(async () => { vi.unstubAllEnvs(); vi.stubEnv('NEXUS_ENABLE_RANK_DEFEND', '1'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await resetWorld(); notices.length = 0; dial.halted = false; dial.autonomy = 'AUTO'; stock.verdict = 'pause'; stock.products = 1 })
 
 describe('nothing to do', () => {
   it('no stop, or a stop of a person or a running rule with every bid low: nothing is written, nobody is told', async () => {
@@ -73,7 +77,7 @@ describe('a give-back that did not land', () => {
     await drain(); await hoursPass()
     const refused = await watch()
     expect(refused.findings).toMatchObject([{ outcome: 'asked-again', writes: 0, waits: expect.stringContaining('connection') }])
-    expect(notices).toMatchObject([{ type: 'ads_low_bids_stuck', body: expect.stringContaining('Test campaign') }])
+    expect(notices).toMatchObject([{ type: 'ads_low_bids_open', body: expect.stringContaining('Test campaign') }])
     world.gate = () => OPEN
     expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 3 }])
     expect(atAmazon()).toEqual(FULL)
@@ -219,6 +223,22 @@ describe('a stop that lost its mark', () => {
     expect(await nexus()).toEqual(FREE)
   })
 
+  it('a person gave the campaign\'s bids back a moment before the bids went low, or since: told, and no mark comes back over it', async () => {
+    const BUDGET = 'automation:budget-manager-cron'
+    for (const restore of ['before', 'since'] as const) {
+      await resetWorld(); notices.length = 0
+      const low = async () => { for (const [id, was] of [['t1', 35], ['t2', 60]] as const) await inside(() => db().adTarget.update({ where: { id }, data: { bidCents: 2, suppressedFromBidCents: was } })) }
+      const wrote = (entityId: string, from: number, to: number, actor: string, minutesAgo: number) => inside(() => db().adMutation.create({ data: { entityType: 'AD_TARGET', entityId, field: 'bid', previousValue: String(from), intendedValue: String(to), state: 'APPLIED', actor, idempotencyKey: `${entityId}-${restore}-${minutesAgo}`, createdAt: new Date(Date.now() - minutesAgo * 60_000) } as never }))
+      await low(); await wrote('t1', 35, 2, BUDGET, 180); await wrote('t2', 60, 2, BUDGET, 180)
+      await inside(() => db().advertisingActionLog.create({ data: { userId: 'user:u-1', actionType: 'AD_BID_UPDATE', entityType: 'AD_GROUP', entityId: 'g', payloadBefore: { defaultBidCents: 2 }, payloadAfter: { defaultBidCents: 40, gaveBack: true }, createdAt: new Date(Date.now() - (restore === 'before' ? 200 : 90) * 60_000) } as never }))
+      expect((await watch()).findings).toMatchObject([{ outcome: 'told', bids: 2, writes: 0, why: expect.stringMatching(/lowered these bids together .*, and a person gave the campaign's bids back/) }])
+      expect((await nexus()).stop).toBe('none')
+      // Nobody gave them back near that time: the mark is put back as before.
+      await inside(() => db().advertisingActionLog.updateMany({ where: { userId: 'user:u-1' }, data: { createdAt: new Date(Date.now() - 300 * 60_000) } }))
+      expect((await watch()).findings).toMatchObject([{ outcome: 'mark-repaired' }])
+    }
+  })
+
   it('bids born low with a planned bid (a build that waits for its start) are no stop: nothing is marked or raised', async () => {
     await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 2, suppressedFromBidCents: 35 } }))
     expect((await watch()).findings).toEqual([])
@@ -361,19 +381,17 @@ describe('its own switch', () => {
   const twelve = async (over: () => Promise<unknown>) => { await moreKeywords(); await over(); await hoursPass() }
   const CASES: Array<[string, () => Promise<unknown>]> = [
     ['the owner is gone', () => goLow(RULE)],
-    ['a lift that did not land', async () => { await goLow(); await inside(() => stops.restoreCampaignBids('c', { actor: RANK })); world.gate = HALTED; await drain(); world.gate = () => OPEN }],
     ['bids above the stop', async () => { await rule(); await goLow(RULE); await inside(() => db().adTarget.updateMany({ where: { id: { in: ['t2', 't5'] } }, data: { bidCents: 60 } })) }],
     ['an ad group stopped on its own, with a new keyword', async () => { await inside(() => stops.suppressAdGroupBids('g', { actor: 'automation:budget-manager-cron' })); await drain(); await inside(() => db().adTarget.update({ where: { id: 't3' }, data: { bidCents: 50 } })) }],
     ['the mark is lost', async () => { await goLow(); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })) }],
     ['one bid refused for itself', async () => { await goLow(RULE); world.gate = (ask) => (ask.isSuppression || ask.intendedValueCents !== 60 ? OPEN : denied('owner_locked')) }],
   ]
-  it('tell and act count the same when only a refused bid is left', async () => {
+  it('a give-back that is under way is not the watch\'s: it finds nothing there, and the finishing counts what is left', async () => {
     await goLow(); await inside(() => stops.restoreCampaignBids('c', { actor: RANK }))
     world.gate = (ask) => (ask.isSuppression || ask.intendedValueCents !== 60 ? OPEN : denied('owner_locked'))
     await drain(); await hoursPass()
-    const left = [{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('owner_locked') }]
-    expect((await inside(() => runLowBidWatch({ mode: 'tell' }))).findings).toMatchObject(left)
-    expect((await watch()).findings).toMatchObject(left)
+    for (const mode of ['tell', 'act'] as const) expect((await inside(() => runLowBidWatch({ mode }))).findings).toEqual([])
+    expect((await inside(() => finishGiveBacks())).findings).toMatchObject([{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('owner_locked') }])
   })
 
   for (const [what, make] of CASES) {
@@ -395,10 +413,12 @@ describe('its own switch', () => {
 describe('the anomaly breaker', () => {
   it('a give-back of a long campaign is spread over runs, so an hour of them stays far below the limit that halts all ads automation', async () => {
     const limits = breakerLimits()
-    for (const by of ['automation:low-bid-watch', 'automation:budget-manager-cron', 'automation:retail-guard']) {
-      const bucket = engineForActor(by) ?? 'unknown'
-      expect(runLimit(bucket) * 2 * 4, by).toBeLessThan(limits[bucket]) // the watch and the finishing, four runs an hour
+    for (const by of ['automation:low-bid-watch', 'automation:low-bid-finish']) {
+      const bucket = engineForActor(by)!
+      expect(runLimit(bucket) * 4, by).toBeLessThan(limits[bucket]) // four runs an hour
     }
+    // The same with a small limit: a run may write a tenth of it.
+    vi.stubEnv('NEXUS_ADS_ENGINE_CAPS', JSON.stringify({ 'low-bid-watch': { breakerPerHour: 60 }, 'low-bid-finish': { breakerPerHour: 200 } }))
     const per = runLimit('low-bid-watch')
     await inside(() => db().adTarget.createMany({ data: Array.from({ length: per + 10 }, (_, k) => ({ id: `l${k}`, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `long ${k}`, externalTargetId: `X-l${k}`, bidCents: 2, suppressedFromBidCents: 50 })) as never }))
     await goLow(RULE); await hoursPass()
@@ -411,15 +431,31 @@ describe('the anomaly breaker', () => {
     expect([...world.amazon.values()].filter((b) => b === 2)).toEqual([])
   })
 
-  it('never brings the last hour above half of the limit, whoever wrote the rest', async () => {
-    const wrote = (n: number) => inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: n }, () => ({ userId: 'automation:low-bid-watch', actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 'x', payloadBefore: {}, payloadAfter: {} })) as never }))
+  it('a refused way back of an hour\'s bids is asked again under the same limit per run', async () => {
+    vi.stubEnv('NEXUS_ADS_ENGINE_CAPS', JSON.stringify({ 'low-bid-finish': { breakerPerHour: 20 } }))
+    expect(runLimit('low-bid-finish')).toBe(2)
+    await inside(async () => {
+      for (const [id, base] of [['t1', 35], ['t2', 60]] as const) await db().adTarget.update({ where: { id }, data: { bidCents: base + 10, baseBidFromCents: base } })
+      await db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: 50, baseBidFromCents: 40 } })
+      for (const [entityType, entityId, bid] of [['AD_GROUP', 'g', 40], ['AD_TARGET', 't1', 35], ['AD_TARGET', 't2', 60]] as const) await db().adMutation.create({ data: { entityType, entityId, field: entityType === 'AD_GROUP' ? 'defaultBid' : 'bid', previousValue: String(bid + 10), intendedValue: String(bid), state: 'FAILED', actor: RULE, idempotencyKey: `back-${entityId}`, createdAt: new Date(Date.now() - 7 * 3_600_000) } as never })
+    })
+    world.amazon.set('X-g', 50); world.amazon.set('X-t1', 45); world.amazon.set('X-t2', 70)
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 3, writes: 2, waits: expect.stringContaining('next runs') }])
+  })
+
+  it('never brings the last hour above half of its limit, whoever wrote the rest; and finishing is not held up by what another engine wrote', async () => {
+    const wrote = (userId: string, n: number) => inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: n }, () => ({ userId, actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 'x', payloadBefore: {}, payloadAfter: {} })) as never }))
+    const half = (key: 'low-bid-watch' | 'low-bid-finish') => Math.floor(breakerLimits()[key] / 2)
     await goLow(RULE); await hoursPass()
-    await wrote(Math.floor(breakerLimits()['low-bid-watch'] / 2) - 1)
+    await wrote('automation:low-bid-watch', half('low-bid-watch') - 1)
     expect((await watch()).findings).toMatchObject([{ outcome: 'given-back', writes: 1 }])
-    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: new Date(Date.now() - 3_600_000) } }))
-    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 2, writes: 0, waits: expect.stringContaining('next runs') }])
+    const liftedHourAgo = () => inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: new Date(Date.now() - 3_600_000) } }))
+    await liftedHourAgo(); await wrote('automation:low-bid-finish', half('low-bid-finish') - 1)
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 2, writes: 1 }])
+    await liftedHourAgo()
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('next runs') }])
     await inside(() => db().advertisingActionLog.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } }))
-    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 2 }])
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 1 }])
     expect(atAmazon()).toEqual(FULL)
   })
 })

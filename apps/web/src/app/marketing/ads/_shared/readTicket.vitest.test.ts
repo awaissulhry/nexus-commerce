@@ -1,7 +1,7 @@
 /**
  * Editing correctness (group 3) — every re-read after a save on the ads screens takes a read ticket (latestRead): a read
  * that started before the save (or a date / scope change) and answers after the newer one is dropped, so it never paints
- * the old values over the saved ones. The Campaigns grid, the campaign and ad-group pages, and the keywords of the page Bids.
+ * the old values over the saved ones. The campaign and ad-group pages, and the keywords of the page Bids.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,7 +29,6 @@ describe('the read ticket', () => {
   })
 
   it.each([
-    'campaigns/CampaignsGrid.tsx',
     'campaigns/[id]/CampaignDetail.tsx',
     'campaigns/[id]/ad-groups/[agId]/AdGroupDetail.tsx',
     'rules-automation/bid/bids/KeywordsList.tsx',
@@ -38,6 +37,12 @@ describe('the read ticket', () => {
     expect(s).toContain('const [beginRead] = useState(latestRead)')
     expect(s).toContain('const current = beginRead()')
     expect(s).toMatch(/if \(!current\(\)\) return/)
+  })
+
+  it('the Ad Manager stops the older read when the next one starts, so its answer never comes', () => {
+    const s = src('campaigns/_manager/read.ts')
+    expect(s).toContain('getJson<T>(now && /\\/manager\\/lines/.test(path) ? `${path}&fresh=1` : path, stop.signal)')
+    expect(s).toContain('return () => stop.abort()')
   })
 
   it('the ad-group page re-reads past the API cache after a tab\'s save (as CM-34 on the campaign page)', () => {

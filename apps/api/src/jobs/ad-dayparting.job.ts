@@ -26,9 +26,9 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { bulkUpdateAdTargetBids, updateAdTargetWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { bulkUpdateAdTargetBids, isNotSent, updateAdTargetWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { recentBidWrites, waitBeforeRetry } from '../services/advertising/low-bid-memory.js'
-import { suppressCampaignBids, restoreCampaignBids, revertBaseBidDelta } from '../services/advertising/ads-bid-suppression.service.js'
+import { finishStop, restoreCampaignBids, revertBaseBidDelta, stopsLeftOpen, suppressCampaignBids } from '../services/advertising/ads-bid-suppression.service.js'
 import { isGoalMode } from './ad-rank-defend.job.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, readEnginePosture, type EngineGuard, type EngineGuardReport } from '../services/advertising/ads-engine-guard.js'
 import { isRankOwnedFloor } from '../services/advertising/rank-release.service.js'
@@ -182,12 +182,15 @@ async function applyMultiplier(scheduleId: string, base: Record<string, number>,
   // One whose way back from a stop is not over yet: what is asked for from now on is the window's bid.
   const onItsWay = new Set(rows.filter((r) => r.suppressedFromBidCents != null).map((r) => r.id))
   const entries = Object.entries(base).filter(([id]) => !low.has(id)).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b, ...(onItsWay.has(adTargetId) ? { suppressedFromBidCents: scaled(b, mult) } : {}) } }))
-  await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
+  const out = await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
+  // A bid the database could not save was not changed at all: what landed is not written down, so the next run goes on from
+  // the saved bases, as after a run cut off (`cutOff`).
+  if (out.outcomes.some(isNotSent)) return entries.length - out.failed
   const landed = new Map((await readBids(Object.keys(base))).map((r) => [r.id, r.bidCents]))
   const set: Record<string, number> = {}
   for (const id of Object.keys(base)) { const b = landed.get(id); if (b != null) set[id] = b }
   await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base, [SET_KEY]: set } } })
-  return entries.length
+  return entries.length - out.failed
 }
 
 /** The window's bids that did not land, written again as the window set them. Returns the bids written. Never throws. */
@@ -456,6 +459,10 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     // has already restored base bids, so we snapshot + floor the true base. ──
     // 1c — a floor: the one new change allowed while stopped; capped like any other. If the exit above was held
     // (stopped), this floor remembers the multiplied bids; the next run's exit moves the base into that memory.
+    // Closed already: a bid still above the stop (one the database could not save, a keyword added since) comes down.
+    if (!inWindow && isStopped(campaign) && isRankOwnedFloor(campaign.bidsSuppressedBy) && (await stopsLeftOpen([s.campaignId]).catch(() => new Set<string>())).has(s.campaignId) && allow('floor')) {
+      try { writes += await finishStop(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed, a bid was still above the stop' }) } catch (e) { logger.warn('[dayparting] a stop could not be finished', { scheduleId: s.id, error: (e as Error).message }) }
+    }
     if (!inWindow && !isStopped(campaign) && allow('floor')) {
       try { writes += await suppressCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window closed → bids floored (no-pause)' }); changed++ } catch (e) { logger.warn('[dayparting] suppress failed', { scheduleId: s.id, error: (e as Error).message }) }
     }

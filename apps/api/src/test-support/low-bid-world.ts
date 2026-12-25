@@ -35,6 +35,8 @@ export const world = {
   asked: 0,
   /** The process ends at its next call of this database operation ('adTarget.findMany'), once. */
   endsAt: null as string | null,
+  /** The `after` next transactions work, then `times` fail: they never begin, or (`atEnd`) run out of time after their last statement. */
+  noTransaction: null as { after: number; times: number; atEnd?: boolean } | null,
   /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
   slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown> } | null,
 }
@@ -47,6 +49,15 @@ export async function dbMock() {
   let wrapped: object | null = null
   const real = (p: PropertyKey) => Reflect.get((wrapped ??= contextualDatabase(world.database!.client as never)), p)
   const get = (_t: object, model: PropertyKey) => {
+    if (model === '$transaction' && world.noTransaction) {
+      const no = world.noTransaction
+      if (no.after > 0) no.after--
+      else {
+        if (--no.times <= 0) world.noTransaction = null
+        if (no.atEnd) return (work: (tx: unknown) => Promise<unknown>, ...rest: unknown[]) => (real(model) as (...a: unknown[]) => Promise<unknown>)(async (tx: unknown) => { await work(tx); throw Object.assign(new Error('Transaction API error: Transaction already closed: the timeout for this transaction was 5000 ms.'), { code: 'P2028' }) }, ...rest)
+        return async () => { throw Object.assign(new Error('Transaction API error: Unable to start a transaction in the given time.'), { code: 'P2028' }) }
+      }
+    }
     if (world.slowRead?.of.startsWith(`${String(model)}.`)) {
       return new Proxy({}, {
         get: (_m, p) => (p !== world.slowRead?.of.split('.')[1] ? Reflect.get(real(model) as object, p) : async (args: unknown) => {
@@ -113,7 +124,7 @@ export async function closeWorld(): Promise<void> { await world.database?.close(
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.slowRead = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
