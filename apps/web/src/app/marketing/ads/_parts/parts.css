@@ -154,6 +154,7 @@
   .ads-pick-tools > :first-child { flex-basis: 100%; }
   .ads-pick-foot > :first-child { flex: 1 0 100%; }
   .ads-pick-foot .per { margin-left: 0; }
+  .ads-pick-foot > .nds-pager { flex-wrap: wrap; }
 }
 .ads-pick-r { min-width: 0; background: color-mix(in srgb, var(--nds-primary-soft) 35%, var(--nds-surface)); }
 .ads-pick-r .rh { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
