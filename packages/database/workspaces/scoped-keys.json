@@ -5700,6 +5700,23 @@
     "compound": {},
     "relations": []
   },
+  "AdsAlertMark": {
+    "scalar": {},
+    "compound": {
+      "workspace_key_state": [
+        "key",
+        "state"
+      ]
+    },
+    "relations": []
+  },
+  "AdsAlertLimit": {
+    "scalar": {
+      "trouble": "workspace_trouble"
+    },
+    "compound": {},
+    "relations": []
+  },
   "AdBlueprintApplication": {
     "scalar": {},
     "compound": {},
