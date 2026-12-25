@@ -105,7 +105,7 @@ export function stateOf(r: Row, now = Date.now()): StateSaid {
 /** Why a search has no place, in few words; the server's whole sentence stands in its window. */
 export function placeWhy(c: Pick<HarvestCandidateRow, 'heldBy'>): string | null {
   const l = c.heldBy?.label ?? '', many = (c.heldBy?.reason.match(/ — /g) ?? []).length > 1, kind = /^phrase/i.test(l) ? 'phrase' : 'exact'
-  return / group paused$/i.test(l) ? `Its ${kind} ${many ? 'campaigns are' : 'campaign is'} paused` : l === 'Pick a place' ? `Its ${kind} ${many ? 'campaigns' : 'campaign'} cannot take it` : l || null
+  return / group paused$/i.test(l) ? `Its ${kind} ${many ? 'campaigns are' : 'campaign is'} paused` : l === 'Pick a place' ? `No ${kind} campaign takes it` : l || null
 }
 /** Who asks: a rule by its name, the Brain, Claude, or you. */
 export const asker = (c: Pick<HarvestCandidateRow, 'waiting'>): string => { const by = c.waiting?.by; return by?.kind === 'BRAIN' ? 'The Brain' : by?.kind === 'CLAUDE' ? 'Claude' : by?.kind === 'RULE' ? by.name?.trim() || 'A rule' : 'You' }
