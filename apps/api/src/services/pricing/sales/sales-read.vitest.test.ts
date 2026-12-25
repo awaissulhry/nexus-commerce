@@ -96,6 +96,16 @@ describe('the one list of sales', () => {
       expect((await list()).rows.some((r) => r.id === id)).toBe(true)
     }
   }))
+  it('🔴 Undo of an event puts on only the discounts that ran: one that a person ended before stays ended', () => scoped(async () => {
+    const event = await prisma.retailEvent.create({ data: { name: 'Two discounts', startDate: date(5), endDate: date(9), expectedLift: 1, isActive: true, productType: 'BOOTS', priceActions: { create: [{ action: 'PERCENT_OFF', value: 10, channel: 'AMAZON', marketplace: 'IT', productType: 'BOOTS' }, { action: 'PERCENT_OFF', value: 50, channel: 'AMAZON', marketplace: 'IT', productType: 'BOOTS', isActive: false }] } } as never })
+    const on = async () => (await prisma.retailEventPriceAction.findMany({ where: { eventId: event.id, isActive: true } })).map((a) => Number(a.value))
+    const id = `event:${event.id}`
+    for (let round = 0; round < 2; round++) {
+      await endOther(id, [], 'u'); expect(await on()).toEqual([])
+      await undoOther(id, 'u'); expect(await on()).toEqual([10])
+    }
+    await prisma.retailEvent.delete({ where: { id: event.id } })
+  }))
   it('🔴 a new price on a later day for all sizes is one row; it moves with Undo, and is taken back with Undo', () => scoped(async () => {
     await expect(planPrices({ day: day(0), lines: [{ productId: 'boots', priceCents: 12000 }] }, 'u')).rejects.toThrow('after today')
     await expect(planPrices({ day: day(4), lines: [{ productId: 'boots', priceCents: 0 }] }, 'u')).rejects.toThrow('above 0')

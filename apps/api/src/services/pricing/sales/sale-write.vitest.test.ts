@@ -4,13 +4,17 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ db: null as any, ebay: [] as string[], refuse: '' }))
+const state = vi.hoisted(() => ({ db: null as any, ebay: [] as string[], refuse: '', refusePrice: '', meanwhile: null as null | (() => Promise<unknown>) }))
 vi.mock('@nexus/database', async (importOriginal) => {
   const { formulaDatabase } = await import('../../../test-support/formula-database.js')
   state.db = await formulaDatabase()
   return { ...await importOriginal<any>(), default: state.db.client, prisma: state.db.client }
 })
-vi.mock('../../outbound-enqueue.js', async (importOriginal) => ({ ...await importOriginal<any>(), fireOutboundJobs: vi.fn(async () => undefined) }))
+vi.mock('../../outbound-enqueue.js', async (importOriginal) => ({ ...await importOriginal<any>(), fireOutboundJobs: vi.fn(async () => { const work = state.meanwhile; state.meanwhile = null; await work?.() }) }))
+vi.mock('../../pim/channel-price-write.service.js', async (importOriginal) => {
+  const real = await importOriginal<any>()
+  return { ...real, writeChannelPrices: async (input: any) => (state.refusePrice ? { results: input.targets.map((t: any) => ({ listingId: t.listingId, outcome: 'refused', reason: state.refusePrice })) } : real.writeChannelPrices(input)) }
+})
 vi.mock('../../../lib/queue.js', () => ({ outboundSyncQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, addJobSafely: vi.fn(async () => null) }))
 vi.mock('../../product-event.service.js', () => ({ productEventService: { emit: vi.fn(async () => undefined), emitMany: vi.fn(), emitManyTx: vi.fn() } }))
 vi.mock('../../ebay-auth.service.js', () => ({ EbayAuthService: class { getValidToken = async () => 'token' }, ebayAuthService: {} }))
@@ -18,6 +22,7 @@ vi.mock('../../gateway/ebay.js', () => ({ ebaySend: vi.fn(async (_id: string, ur
   const body = init.body ? JSON.parse(String(init.body)) : null
   state.ebay.push(`${init.method} ${new URL(url).pathname.replace('/sell/marketing/v1', '')}${body?.selectedInventoryDiscounts ? ` ${JSON.stringify(body.selectedInventoryDiscounts[0].discountBenefit)}` : ''}`)
   if (state.refuse) return new Response(JSON.stringify({ errors: [{ errorId: 1, message: state.refuse }] }), { status: 400 })
+  if (url.includes('markdown')) { const work = state.meanwhile; state.meanwhile = null; await work?.() }
   return new Response(null, { status: init.method === 'POST' ? 201 : 204, headers: init.method === 'POST' ? { location: `https://api.ebay.com/x/P${state.ebay.length}` } : {} })
 }) }))
 
@@ -44,7 +49,7 @@ beforeAll(async () => {
     for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']) accounts[channel] = (await prisma.channelConnection.create({ data: { channelType: channel, accountLabel: channel, isActive: true, isPrimary: true } })).id
   })
 }, 180_000)
-beforeEach(() => { state.ebay.length = 0; state.refuse = ''; vi.stubEnv('NEXUS_EBAY_MARKDOWN_LIVE', '1') })
+beforeEach(() => { state.ebay.length = 0; state.refuse = ''; state.refusePrice = ''; state.meanwhile = null; vi.stubEnv('NEXUS_EBAY_MARKDOWN_LIVE', '1') })
 afterEach(() => vi.unstubAllEnvs())
 afterAll(async () => { await state.db?.close() }, 60_000)
 
@@ -261,5 +266,64 @@ describe('🔴 the server stopped between the channel and the note about it (a r
     await stopped(one.saleId!)
     await endSale(one.saleId!, 'user-1')
     expect(state.ebay.at(-1)).toMatch(/^(DELETE|PUT) /)
+  }))
+})
+
+describe('🔴 two hands at one moment: "Send", its Undo, "End now" and the clock (`state.meanwhile` runs inside the first write)', () => {
+  const back = async (id: string) => { const l = await prisma.channelListing.findUniqueOrThrow({ where: { id } }); return { price: Number(l.price), follow: l.followMasterPrice } }
+  const note = async (saleId: string) => (await prisma.priceSaleLine.findFirstOrThrow({ where: { saleId, way: 'SHOPIFY' } })).putBack
+  it('the clock ticks while "Send" is still at Amazon: the old price of the shop is noted once, and comes back', () => scoped(async () => {
+    await product('sl-two-a'); await listing('sl-two-a', 'AMAZON'); const shop = await listing('sl-two-a', 'SHOPIFY')
+    state.meanwhile = () => tickSales()
+    const made = await makeSale(ask(['sl-two-a'], ['AMAZON:IT', 'SHOPIFY:GLOBAL']), who)
+    expect(made).toMatchObject({ count: 2, refused: [] })
+    expect([(await lines(made.saleId!)).sort(), await note(made.saleId!)]).toEqual([['AMAZON SENT', 'SHOPIFY ON'], { follow: true, compareAt: null, priceCents: 10000 }])
+    await endSale(made.saleId!, 'user-1')
+    expect(await back(shop)).toEqual({ price: 100, follow: true })
+  }))
+  it('the clock ticks while eBay is asked: one discount, not two', () => scoped(async () => {
+    await product('sl-two-e'); await listing('sl-two-e', 'EBAY')
+    state.meanwhile = () => tickSales(new Date(Date.now() + 700_000))
+    const made = await makeSale(ask(['sl-two-e'], ['EBAY:IT']), who)
+    expect([await lines(made.saleId!), state.ebay.filter((c) => c.startsWith('POST')).length, await prisma.ebayMarkdown.count({ where: { channelListing: { productId: 'sl-two-e' } } })]).toEqual([['EBAY SENT'], 1, 1])
+  }))
+  it('"End now" while a price is on its way: it says so and keeps the sale open; pressed again, it ends', () => scoped(async () => {
+    await product('sl-two-x'); const shop = await listing('sl-two-x', 'SHOPIFY')
+    let first: unknown = null
+    state.meanwhile = async () => { const sale = await prisma.priceSale.findFirstOrThrow({ where: { lines: { some: { productId: 'sl-two-x' } } } }); first = await endSale(sale.id, 'user-2') }
+    const made = await makeSale(ask(['sl-two-x'], ['SHOPIFY:GLOBAL']), who)
+    expect(first).toEqual({ ended: false, undoId: null, failed: [{ sku: 'SL-TWO-X', column: 'SHOPIFY:GLOBAL', words: expect.stringContaining('on its way') }] })
+    expect(await lines(made.saleId!)).toEqual(['SHOPIFY ON'])
+    expect(await endSale(made.saleId!, 'user-2')).toMatchObject({ ended: true })
+    expect(await back(shop)).toEqual({ price: 100, follow: true })
+  }))
+  it('Undo of "End now" pressed twice: it starts once, and the old price stays the old price', () => scoped(async () => {
+    await product('sl-two-u'); const shop = await listing('sl-two-u', 'SHOPIFY')
+    const made = await makeSale(ask(['sl-two-u'], ['SHOPIFY:GLOBAL']), who)
+    await endSale(made.saleId!, 'user-1')
+    await Promise.all([undoEnd(made.saleId!, 'user-1'), undoEnd(made.saleId!, 'user-1')])
+    expect([await lines(made.saleId!), await note(made.saleId!)]).toEqual([['SHOPIFY ON'], { follow: true, compareAt: null, priceCents: 10000 }])
+    await endSale(made.saleId!, 'user-1')
+    expect(await back(shop)).toEqual({ price: 100, follow: true })
+  }))
+  it('the price before is noted anew when a sale starts again: another price typed in between is the one that comes back', () => scoped(async () => {
+    await product('sl-two-n'); const shop = await listing('sl-two-n', 'SHOPIFY')
+    const made = await makeSale(ask(['sl-two-n'], ['SHOPIFY:GLOBAL']), who)
+    await endSale(made.saleId!, 'user-1')
+    await prisma.channelListing.update({ where: { id: shop }, data: { price: 120, priceOverride: 120, followMasterPrice: false } })
+    await undoEnd(made.saleId!, 'user-1'); await endSale(made.saleId!, 'user-1')
+    expect(await back(shop)).toEqual({ price: 120, follow: false })
+  }))
+  it('the last day is over and Amazon does not let the sale go: the sale stays open, and the clock tries again', () => scoped(async () => {
+    await product('sl-two-c'); const id = await listing('sl-two-c', 'AMAZON')
+    const made = await makeSale(ask(['sl-two-c'], ['AMAZON:IT'], { lastDay: day(1) }), who)
+    state.refusePrice = 'Amazon is paused.'
+    await tickSales(at(3))
+    const refused = await prisma.priceSale.findUniqueOrThrow({ where: { id: made.saleId! }, include: { lines: true } })
+    expect([refused.endedAt, refused.lines[0].state, refused.lines[0].words === 'Amazon is paused.']).toEqual([null, 'SENT', true])
+    state.refusePrice = ''
+    await tickSales(at(3))
+    expect((await prisma.priceSale.findUniqueOrThrow({ where: { id: made.saleId! } })).endedAt).not.toBeNull()
+    expect((await now(id)).sale).toBeNull()
   }))
 })
