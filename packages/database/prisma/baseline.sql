@@ -1352,6 +1352,8 @@ CREATE TABLE "Campaign" (
     "bidsSuppressedAt" TIMESTAMP(3),
     "bidsSuppressedFloorCents" INTEGER,
     "bidsSuppressedBy" TEXT,
+    "bidsGiveBackAt" TIMESTAMP(3),
+    "bidsGiveBackBy" TEXT,
     "suppressedFromPlacements" JSONB,
     "suppressedFromBiddingStrategy" "BiddingStrategy",
     "lastSyncedAt" TIMESTAMP(3),
@@ -1405,6 +1407,8 @@ CREATE TABLE "AdGroup" (
     "bidsSuppressedAt" TIMESTAMP(3),
     "bidsSuppressedFloorCents" INTEGER,
     "bidsSuppressedBy" TEXT,
+    "bidsGiveBackAt" TIMESTAMP(3),
+    "bidsGiveBackBy" TEXT,
     "status" "CampaignStatus" NOT NULL DEFAULT 'ENABLED',
     "targetingType" TEXT NOT NULL DEFAULT 'MANUAL',
     "impressions" INTEGER NOT NULL DEFAULT 0,
@@ -8597,6 +8601,19 @@ CREATE TABLE "AdMutation" (
 );
 
 -- CreateTable
+CREATE TABLE "AdPress" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "pressedBy" TEXT,
+    "openedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "aliveAt" TIMESTAMP(3) NOT NULL,
+    "closedAt" TIMESTAMP(3),
+    "stoppedAt" TIMESTAMP(3),
+
+    CONSTRAINT "AdPress_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AdBlueprintApplication" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -13192,6 +13209,9 @@ CREATE INDEX "AmazonAdsDailyPerformance_marketplace_date_adProduct_idx" ON "Amaz
 CREATE INDEX "AmazonAdsDailyPerformance_entityType_entityId_date_idx" ON "AmazonAdsDailyPerformance"("entityType", "entityId", "date");
 
 -- CreateIndex
+CREATE INDEX "AmazonAdsDailyPerformance_workspaceId_entityType_date_idx" ON "AmazonAdsDailyPerformance"("workspaceId", "entityType", "date");
+
+-- CreateIndex
 CREATE INDEX "AmazonAdsDailyPerformance_workspaceId_idx" ON "AmazonAdsDailyPerformance"("workspaceId");
 
 -- CreateIndex
@@ -13289,6 +13309,9 @@ CREATE INDEX "AmazonAdsSearchTerm_campaignId_date_idx" ON "AmazonAdsSearchTerm"(
 
 -- CreateIndex
 CREATE INDEX "AmazonAdsSearchTerm_profileId_query_idx" ON "AmazonAdsSearchTerm"("profileId", "query");
+
+-- CreateIndex
+CREATE INDEX "AmazonAdsSearchTerm_workspaceId_date_idx" ON "AmazonAdsSearchTerm"("workspaceId", "date");
 
 -- CreateIndex
 CREATE INDEX "AmazonAdsSearchTerm_workspaceId_idx" ON "AmazonAdsSearchTerm"("workspaceId");
@@ -16874,6 +16897,12 @@ CREATE INDEX "AdMutation_state_holdUntil_idx" ON "AdMutation"("state", "holdUnti
 
 -- CreateIndex
 CREATE INDEX "AdMutation_workspaceId_idx" ON "AdMutation"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AdPress_closedAt_aliveAt_idx" ON "AdPress"("closedAt", "aliveAt");
+
+-- CreateIndex
+CREATE INDEX "AdPress_workspaceId_idx" ON "AdPress"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "AdBlueprintApplication_blueprintId_idx" ON "AdBlueprintApplication"("blueprintId");
