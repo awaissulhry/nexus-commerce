@@ -2223,7 +2223,7 @@ async function ruleBidWait(adTargetId: string, currentCents: number, proposedCen
 }
 function applyBuilderOp(op: BuilderOp | string, current: number, value: number): number {
   switch (op) {
-    case 'set': return value
+    case 'set': case 'setValue': return value // 'setValue': a person's own number in a yes (overriddenAction), and a bid held to the market's highest
     case 'incPct': return current * (1 + value / 100)
     case 'decPct': return current * (1 - value / 100)
     case 'incAbs': return current + value
