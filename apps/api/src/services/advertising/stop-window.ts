@@ -6,9 +6,11 @@
  * what they got before. The answer says until when the change can be stopped (`stopUntil`), and
  * DELETE /advertising/mutations/:id stops it.
  *
- * Pure, no imports: a route, a service and a screen's reader take it from here.
+ * Pure: a route and a service take it from here; the value itself is shared with the pages (@nexus/shared/ads-stop-window).
  */
-export const PERSON_STOP_WINDOW_MS = 20_000
+import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
+
+export const PERSON_STOP_WINDOW_MS = STOP_WINDOW_MS
 
 export type StopWindow = 'person'
 

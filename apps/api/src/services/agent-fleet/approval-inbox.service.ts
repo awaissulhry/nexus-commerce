@@ -43,6 +43,7 @@
  * `nexus-step-up`); nothing spends the code that the approve would refuse anyway. A bulk approve leaves such a request
  * out and says why. The tool's own `execute` checks the decision again (agents/step-up-approval.ts).
  */
+import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { hasPermission } from '../../lib/auth/rbac.js'
@@ -375,7 +376,7 @@ export function rejectedBy(label: string): string {
  * How long an approved action waits before it runs. Long enough to catch a
  * misclick, short enough that nobody plans around it.
  */
-export const UNDO_WINDOW_MS = 20_000
+export const UNDO_WINDOW_MS = STOP_WINDOW_MS
 
 /**
  * Approving no longer executes on the spot. It records the decision — who,

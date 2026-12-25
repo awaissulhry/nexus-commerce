@@ -13,6 +13,7 @@
  *             Nexus only → "Saved in Nexus"; in its 20 s window → "Sending"; "Sent" only once it ran
  *   keys      the Term cell: Enter opens the record (the grid's), Shift+Enter the protected term's panel
  */
+import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 import { dayWords } from '../../bid/_shared/format'
 import { doneLine } from './wasteModel'
 import type { FollowUpView, PreviewStep, ProtectionTerm, RowProtection, WasteItem, WasteRow } from './wasteTypes'
@@ -197,7 +198,7 @@ export function followUpSetState(view: FollowUpView): 'queued' | 'applied' | 'no
  */
 export async function watchFollowUp(args: { removalId: string; executeAfter?: string | null; stopped(): boolean }, deps: WatchDeps): Promise<WatchOutcome> {
   const waitUntil = async (iso: string | null | undefined) => {
-    const at = iso ? Date.parse(iso) : deps.now() + 20_000
+    const at = iso ? Date.parse(iso) : deps.now() + STOP_WINDOW_MS
     await deps.sleep(Math.max(0, at - deps.now()) + 500)
   }
   await waitUntil(args.executeAfter)
