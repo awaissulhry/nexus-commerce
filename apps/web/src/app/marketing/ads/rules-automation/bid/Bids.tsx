@@ -128,6 +128,14 @@ function Page() {
   const clearAll = useCallback(() => { setWords(''); filter.clear({ show: null, mode: null, who: null, match: null, archived: null, q: null }) }, [filter])
   const putList = useCallback((next: Record<string, string | null>) => { if ('q' in next) { setWords(next.q ?? ''); return } put(next) }, [put])
 
+  // The button that opened a look may be gone after the save (the bar of the draft): the keyboard goes on at the news.
+  const newsAt = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!said) return
+    const t = window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) newsAt.current?.querySelector('button')?.focus() }, 200)
+    return () => window.clearTimeout(t)
+  }, [said])
+
   // ── the tiles: one number for one word, on both views ──
   const onlyEbay = !amazon && ebay
   const tiles = bidTiles({
@@ -147,11 +155,11 @@ function Page() {
     .sort((a, b) => Number(isEbay(a)) - Number(isEbay(b)) || (places.get(a.id) ?? 0) - (places.get(b.id) ?? 0)).map((r) => lineOf(r, draft, places.get(r.id) ?? null, blockOfRule(r))) : null), [rules, all, archived, modes, rShows, places, draft, blockOfRule])
   const brainLine = useMemo(() => (brain && !archived ? lineOf(brain, {}, null, pageBlock) : null), [brain, archived, pageBlock]), rule = ruleId ? byId.get(ruleId) ?? null : null, ruleTab = tab ?? (rule?.waiting && saved?.id !== rule.id ? 'waiting' : 'what'), brainTab = brainTabOf(q.get('tab'))
   const nav = (order: () => string[], current: string, onGo: (id: string) => void, noun: string) => { const ids = order(); return { ids: ids.includes(current) ? ids : [current], current, onGo, noun } }
-  const cell = (id: string | null) => () => (id ? document.querySelector<HTMLElement>(`.ag-row[row-id="${CSS.escape(id)}"] .ag-cell`) : null)
+  const cell = (id: string | null) => () => (id ? document.querySelector<HTMLElement>(`.ag-row[row-id="${CSS.escape(id)}"] :is([col-id="rule"], [col-id="keyword"])`) : null)
   const bid = bidId ? k.byId.get(bidId) ?? null : null, viewSwitch = { views: VIEWS, view, onView: (v: string) => goView(v) }
 
   // What was just saved, with the way back: in the open window, else above the list.
-  const news = said && <div className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}>{backing ? 'Taking back…' : 'Take back'}</Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>
+  const news = said && <div ref={newsAt} className="ads-b-line" role="status" data-tone={said.tone}><span>{said.words}</span>{said.back && <Button size="xs" variant="link" heldReason={backing ? 'Taking back…' : null} onClick={() => void (async () => { setBacking(true); const r = await said.back!(); setBacking(false); setSaid(r) })()}>{backing ? 'Taking back…' : 'Take back'}</Button>}<Button size="xs" variant="link" onClick={() => setSaid(null)}>Close</Button></div>
   return (
     <AdsPage title={TITLE} subtitle={SUB} where={WHERE} actions={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?kind=bid"><History size={13} aria-hidden /> Change log</AdsLink></Button>}>
       <MetricStrip metrics={tiles} />

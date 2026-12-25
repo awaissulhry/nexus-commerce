@@ -13,7 +13,7 @@
 .ads-b-pop li { display: flex; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-2) 0; }
 .ads-b-pop p { margin: 0; color: var(--nds-text-2); }
 .ads-b-val { display: inline-flex; width: 96px; }
-.ads-b-val > *, .ads-b-val input { width: 100%; min-width: 0; }
+.ads-b-val > *, .ads-b-val .ads-b-own { width: 100%; min-width: 0; }
 /* — change bids — */
 .ads-b-form { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-14) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .ads-b-form .vals { display: grid; grid-template-columns: 150px 170px minmax(0, 1fr); gap: var(--nds-space-14); align-items: start; }

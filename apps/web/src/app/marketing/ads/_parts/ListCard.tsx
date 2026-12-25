@@ -11,7 +11,7 @@
  * when it stands in the address (`q`). Which columns stand there, and in which order, is kept in this browser (`remember`);
  * a list with saved views (`saved`) leaves that to them.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Columns3, Download, MoreHorizontal, Search } from 'lucide-react'
 import { Menu, ToolbarButton, type MenuItemDef } from '@/design-system/components'
 import { actionsColumn, GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type ColDef, type GridApi, type GridRowKind, type GridStateApi } from '@/design-system/grid'
@@ -93,7 +93,8 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const saves = !!p.saved, saved = useRef(p.saved); saved.current = p.saved
   useEffect(() => { if (!saves) setLayout(kept(p.remember)) }, [p.remember, saves])
 
-  const words = q.trim().toLowerCase()
+  // The box follows the keys at once; the list behind it (thousands of rows) follows when the hand rests.
+  const words = useDeferredValue(q).trim().toLowerCase()
   const shown = useMemo(() => (p.rows ?? []).filter((r) => !words || p.searchIn(r).toLowerCase().includes(words)), [p.rows, words, p.searchIn])
   const menu = useRef(p.rowMenu); menu.current = p.rowMenu
   const menuName = useRef(p.rowMenuName); menuName.current = p.rowMenuName

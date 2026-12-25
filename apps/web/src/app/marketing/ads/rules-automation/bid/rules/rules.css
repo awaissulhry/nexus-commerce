@@ -30,7 +30,7 @@
 .ads-b-why em { flex-basis: 100%; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-b-new { display: inline-flex; flex-direction: column; align-items: flex-end; width: 92px; }
 .ads-b-new > :first-child { width: 100%; min-width: 0; }
-.ads-b-new input { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
+.ads-b-new .ads-b-own { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-b-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-b-new em[data-bad] { color: var(--nds-danger-text, var(--nds-danger)); }
 .ads-b-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
@@ -71,6 +71,6 @@
   .ads-b-num { align-items: flex-start; }
   .ads-b-where, .ads-b-modes { grid-template-columns: minmax(0, 1fr); }
   .ads-b-new { align-items: flex-start; }
-  .ads-b-new input { text-align: left; }
+  .ads-b-new .ads-b-own { text-align: left; }
   .ads-b-run > header .w { flex-basis: 60%; }
 }
