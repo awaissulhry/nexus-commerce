@@ -1,20 +1,19 @@
 'use client'
 
 /**
- * The box in the head of a paged grid: it ticks the rows of the page a person sees, and no row of a page they left
- * (`rowsOfPage.ts`). It also keeps Shift + click on the page (`rangeAnchor.ts`): every grid with this head has both.
+ * The box in the head of a grid that pages or searches by itself: it ticks the rows a person sees, no row of a page they left and none
+ * that a search hides (`rowsOfPage.ts`). It also keeps Shift + click in sight (`rangeAnchor.ts`): every grid with this head has both.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { LoadedRowsSelectionHeader } from '@/design-system/grid'
 import { Checkbox } from '@/design-system/primitives'
 import { rangeAnchor } from './rangeAnchor'
-import { rowsOfPage } from './rowsOfPage'
+import { rowsInSight } from './rowsInSight'
 
 const EVENTS = ['selectionChanged', 'modelUpdated', 'paginationChanged'] as const
 
 export function PageRowsSelectionHeader({ api }: ComponentProps<typeof LoadedRowsSelectionHeader>) {
-  const nodes = useCallback(() => rowsOfPage(api.getDisplayedRowCount(), (i) => api.getDisplayedRowAtIndex(i), api.paginationGetCurrentPage(), api.paginationGetPageSize())
-    .filter((node) => node.data && node.selectable && !node.rowPinned), [api])
+  const nodes = useCallback(() => rowsInSight(api).filter((node) => node.data && node.selectable && !node.rowPinned), [api])
   const [state, setState] = useState({ all: false, some: false, empty: true })
   const refresh = useCallback(() => {
     if (api.isDestroyed()) return
@@ -57,7 +56,7 @@ export function PageRowsSelectionHeader({ api }: ComponentProps<typeof LoadedRow
       api.removeEventListener('filterChanged', anchor.forget)
     }
   }, [api])
-  return <Checkbox aria-label="Select the rows of this page" checked={state.all} disabled={state.empty}
+  return <Checkbox aria-label={api.getGridOption('pagination') ? 'Select the rows of this page' : 'Select all shown rows'} checked={state.all} disabled={state.empty}
     ref={(element) => { box.current = element; if (element) element.indeterminate = state.some }}
     onClick={(event) => event.stopPropagation()}
     onKeyDown={(event) => { if (event.key === ' ') event.stopPropagation() }}

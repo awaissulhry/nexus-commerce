@@ -26,6 +26,8 @@ import { Pill } from '@/design-system/primitives'
 import { DeltaChip, GridDensityProvider, IdentityCell, LockGlyph, NexusGrid, SkuTag, composeCellTooltip, numericColumn, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@/design-system/grid'
 import { CASE_COPY, type CaseCount } from '@nexus/shared/stock-cases'
 
+import { letGoOfHidden } from '@/app/_shared/page-selection/letGoOfHidden'
+import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import { NOT_A_COUNT, countProblem } from '@/lib/typed-count'
 import styles from './styles.module.css'
 import { gridDensity, gridGeometry } from '@/design-system/tokens/grid'
@@ -355,14 +357,17 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
   // identity every render, and AG re-runs its column model for each changed option).
   const onHistory = useCallback((e: { api: GridApi<GridRow> }) => history(e.api), [history])
 
+  /** The search hides rows inside the grid: their ticks go, so "Set 3 selected" is always three rows in sight. */
+  const onModelUpdated = useCallback((e: { api: GridApi<GridRow> }) => { letGoOfHidden(e.api) }, [])
+
   const rowSelection = useMemo(() => ({
     mode: 'multiRow' as const,
     checkboxes: true,
-    headerCheckbox: true,
+    headerCheckbox: false,
     enableClickSelection: false,
     isRowSelectable: (n: IRowNode<GridRow>) => !n.rowPinned && !isTotals(n.data),
   }), [])
-  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, pinned: 'left' as const }), [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, pinned: 'left' as const, headerComponent: PageRowsSelectionHeader }), [])
   const cellSelection = useMemo(() => ({ handle: { mode: 'fill' as const } }), [])
   // No header menus or sorting in the editor — the columns are the locations, fixed. Resizing
   // stays on (it is harmless), and the header partitions are the THEME's, never a per-grid option.
@@ -408,6 +413,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
         onRowDataUpdated={onSel}
         onGridReady={onGridReady}
         onGridSizeChanged={onGridSizeChanged}
+        onModelUpdated={onModelUpdated}
         onCellValueChanged={onHistory}
         onUndoEnded={onHistory}
         onRedoEnded={onHistory}
