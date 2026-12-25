@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { AdsChannelCard, AdsPlaceSplit } from '@nexus/shared/ads-places'
-import { summarize, type DayFact, type PlaceFacts, type PlaceRow, type ProfitFact, type ShopFact, type SummaryWindow } from './sums.js'
+import { placeNumbers, summarize, type DayFact, type PlaceFacts, type PlaceRow, type ProfitFact, type ShopFact, type SummaryWindow } from './sums.js'
 
 const card = (channel: string, hasOwnShop = true): AdsChannelCard => ({ channel, label: channel[0] + channel.slice(1).toLowerCase(), salesRule: 'amazon_7_days_after_click', ordersAre: 'orders', hasOwnShop })
 const CARDS = [card('AMAZON'), card('EBAY'), card('GOOGLE', false), card('LATER')]
@@ -230,6 +230,19 @@ describe('ads cost out of all sales, and profit', () => {
     expect(s.shop.profit.sums[0]).toMatchObject({ costKnownPct: 79, profitAfterAdsCents: null, profitBeforeAdsCents: 3000 })
     const none = sum([amazonIT], { ...facts, profit: [] })
     expect(none.shop.profit).toMatchObject({ places: [], leftOut: [{ place: 'amazon-IT', why: 'cost_not_known' }], sums: [] })
+  })
+})
+
+describe('one place in the list of places', () => {
+  const facts = (over: Partial<PlaceFacts>): PlaceFacts => ({ ads: [], readDays: new Map(), shop: [], shopKnown: new Map(), profit: [], profitChannels: new Set(), ...over })
+  const days = [D[2]!, D[3]!]
+  it('says the sales of its own ads and what they cost out of them', () => {
+    const x = placeNumbers(amazonIT, facts({ ads: [row(amazonIT, D[2]!, 1000, 4000), row(amazonIT, D[3]!, 500, 1000), row(amazonDE, D[3]!, 900, 9000)] }), days)
+    expect(x.sales).toEqual([{ currency: 'EUR', salesCents: 5000, acos: 30 }])
+  })
+  it('read and nothing sold: 0 and no ACoS; not read: no sales at all', () => {
+    expect(placeNumbers(amazonIT, facts({ ads: [row(amazonIT, D[2]!, 1000)] }), days).sales).toEqual([{ currency: 'EUR', salesCents: 0, acos: null }])
+    expect(placeNumbers(amazonIT, facts({}), days).sales).toEqual([])
   })
 })
 

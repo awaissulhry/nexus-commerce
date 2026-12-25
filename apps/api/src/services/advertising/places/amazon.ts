@@ -10,7 +10,7 @@
  */
 import prisma from '../../../db.js'
 import { channelLabel } from '@nexus/shared/channel-label'
-import { adsPlaceId, type AdsChannelCard } from '@nexus/shared/ads-places'
+import { adsPlaceId, adsSwitchedOff, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
 import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../../pim/market-currency.js'
 import { adsMode } from '../ads-api-client.js'
@@ -60,7 +60,7 @@ async function takenIn(where: { from?: string; to?: string; reports?: readonly s
 
 async function access(places: PlaceRow[]): Promise<Map<string, PlaceAccess>> {
   const markets = new Map((await adsMarketLists({ currency: false })).markets.map((m) => [m.code, m]))
-  const off = adsMode() === 'sandbox' ? 'Changes to Amazon ads are switched off: they are saved in Nexus and not sent to Amazon.' : null
+  const off = adsMode() === 'sandbox' ? adsSwitchedOff('Amazon') : null
   return new Map(places.map((p) => {
     const m = markets.get(p.market!)
     return [p.id, {

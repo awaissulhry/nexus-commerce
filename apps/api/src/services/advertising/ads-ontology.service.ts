@@ -8,6 +8,7 @@
  * no spend bid). ARCHIVED entities are hidden.
  */
 import prisma from '../../db.js'
+import { BID_MEMORY_SELECT, isHeldLow, normalBidCents, type BidWithMemory } from './normal-bid.js'
 
 export interface OntologyNode {
   id: string
@@ -26,6 +27,9 @@ export interface OntologyNode {
   expressionType?: string
 }
 
+/** The bid the canvas edits, also in percent: the normal one while a stop holds it low (10 % more of 2 cents is 2 cents). */
+const editedBid = (b: BidWithMemory) => (isHeldLow(b) ? normalBidCents(b) : b.bidCents)
+
 export async function getOntologyChildren(opts: { parentType: 'market' | 'campaign' | 'adgroup'; parentId: string }): Promise<{ parentType: string; parentId: string; children: OntologyNode[] }> {
   const { parentType, parentId } = opts
 
@@ -42,18 +46,18 @@ export async function getOntologyChildren(opts: { parentType: 'market' | 'campai
   if (parentType === 'campaign') {
     const groups = await prisma.adGroup.findMany({
       where: { campaignId: parentId, status: { not: 'ARCHIVED' } },
-      select: { id: true, name: true, status: true, defaultBidCents: true, targetingType: true, spendCents: true, _count: { select: { targets: true } } },
+      select: { id: true, name: true, status: true, defaultBidCents: true, ...BID_MEMORY_SELECT, targetingType: true, spendCents: true, _count: { select: { targets: true } } },
       orderBy: { spendCents: 'desc' },
       take: 500,
     })
-    return { parentType, parentId, children: groups.map((g) => ({ id: g.id, type: 'adgroup', name: g.name, status: g.status, spendCents: g.spendCents, defaultBidCents: g.defaultBidCents, targetingType: g.targetingType, hasChildren: g._count.targets > 0 })) }
+    return { parentType, parentId, children: groups.map((g) => ({ id: g.id, type: 'adgroup', name: g.name, status: g.status, spendCents: g.spendCents, defaultBidCents: editedBid({ ...g, bidCents: g.defaultBidCents }), targetingType: g.targetingType, hasChildren: g._count.targets > 0 })) }
   }
 
   const targets = await prisma.adTarget.findMany({
     where: { adGroupId: parentId, isNegative: false, status: { not: 'ARCHIVED' } },
-    select: { id: true, expressionValue: true, status: true, bidCents: true, kind: true, expressionType: true, spendCents: true },
+    select: { id: true, expressionValue: true, status: true, bidCents: true, ...BID_MEMORY_SELECT, kind: true, expressionType: true, spendCents: true },
     orderBy: { spendCents: 'desc' },
     take: 500,
   })
-  return { parentType, parentId, children: targets.map((t) => ({ id: t.id, type: 'target', name: t.expressionValue, status: t.status, spendCents: t.spendCents, bidCents: t.bidCents, kind: t.kind, expressionType: t.expressionType, hasChildren: false })) }
+  return { parentType, parentId, children: targets.map((t) => ({ id: t.id, type: 'target', name: t.expressionValue, status: t.status, spendCents: t.spendCents, bidCents: editedBid(t), kind: t.kind, expressionType: t.expressionType, hasChildren: false })) }
 }

@@ -14,6 +14,8 @@ const ADS = join(__dirname, '..')
 const APP = join(ADS, '..', '..')
 const rows: AdsRow[] = PARTS.flatMap((p) => [p, ...(p.groups ?? []).flatMap((g) => [...g.rows])])
 const hrefs = new Set(rows.map((r) => r.href))
+/** Old addresses a new page took over: they belong to its row, and their own page sends on to it (held below). */
+const takenOver = new Set(rows.flatMap((r) => [...(r.also ?? [])]))
 const path = (href: string) => href.split(/[?#]/)[0]!
 
 /** The page.tsx an address draws, through a `[param]` folder where no literal one exists. */
@@ -34,8 +36,15 @@ describe('nothing of the old menus is lost', () => {
 
   it.each([['Amazon', ADS_NAV], ['eBay', EBAY_ADS_NAV], ['Google', GOOGLE_ADS_NAV], ['Meta', META_ADS_NAV]] as const)('every row of the %s rail has a place', (_channel, nav) => {
     // The old "Rules & Automation" row led to an address that sends on to Apply rules, which is a row of its own.
-    const missing = old(nav).filter(([, href]) => !hrefs.has(href) && href !== `${ADS_BASE}/rules-automation`)
+    const missing = old(nav).filter(([, href]) => !hrefs.has(href) && !takenOver.has(href) && href !== `${ADS_BASE}/rules-automation`)
     expect(missing).toEqual([])
+  })
+  it('the lists the Ad Manager took over send on to it, each to its own part of it', () => {
+    const to = Object.fromEntries(rowAt('/marketing/ads/campaigns')!.row.also!.map((a) => [a.slice(ADS_ROOT.length + 1), /movedTo\('([^']+)'/.exec(readFileSync(pageOf(a)!, 'utf8'))?.[1]]))
+    expect(to).toEqual({
+      portfolios: '/marketing/ads/campaigns?level=portfolios', 'ebay/campaigns': '/marketing/ads/campaigns?chs=ebay&level=campaigns', 'ebay/products': '/marketing/ads/campaigns?chs=ebay&level=ads',
+      google: '/marketing/ads/campaigns?chs=google', meta: '/marketing/ads/campaigns?chs=meta',
+    })
   })
   it('every tab of the rules pages has a place', () => {
     // A tab that became a view of another page is an address of that page's row (`also`).
@@ -74,9 +83,9 @@ describe('where am I', () => {
   it.each([
     ['/marketing/ads/dashboard', 'overview', 'overview'],
     ['/marketing/ads/ebay', 'overview', 'ebay-overview'],
-    ['/marketing/ads/campaigns/c1/ad-groups/g1', 'manager', 'campaigns'],
-    ['/marketing/ads/portfolios/p1', 'manager', 'portfolios'],
-    ['/marketing/ads/ebay/campaigns/c1', 'manager', 'ebay-campaigns'],
+    ['/marketing/ads/campaigns/c1/ad-groups/g1', 'manager', 'manager'],
+    ['/marketing/ads/portfolios/p1', 'manager', 'manager'],
+    ['/marketing/ads/ebay/campaigns/c1', 'manager', 'manager'],
     ['/marketing/ads/ebay/campaigns/new/general', 'create', 'create-ebay'],
     ['/marketing/ads/campaign-builder/quick', 'create', 'create-amazon'],
     ['/marketing/ads/bulk', 'create', 'excel'],
@@ -105,7 +114,7 @@ describe('where am I', () => {
     expect(marked('/marketing/ads/rules-automation/control-room')).toEqual([['Rules & automation'], { href: '/marketing/ads/rules-automation/control-room', depth: 2 }])
     expect(marked('/marketing/ads/ebay')).toEqual([['Overview'], { href: '/marketing/ads/ebay/', depth: 2 }])
     // The eBay dashboard's address is the start of this one: only Ad Manager may be marked.
-    expect(marked('/marketing/ads/ebay/campaigns/c1')).toEqual([['Ad Manager'], { href: '/marketing/ads/ebay/campaigns', depth: 2 }])
+    expect(marked('/marketing/ads/ebay/campaigns/c1')).toEqual([['Ad Manager'], { href: '/marketing/ads/campaigns', depth: 1 }])
     expect(marked('/marketing/ads/ebay/campaigns/new')[0]).toContain('New campaign & Excel')
     for (const r of rows) expect(fromRailHref(railHref(r.href))).toBe(r.href)
   })
@@ -115,7 +124,7 @@ describe('where am I', () => {
     expect(words('/marketing/ads/campaigns')).toEqual(['Advertising', 'Ad Manager'])
     expect(words('/marketing/ads/rules-automation/control-room')).toEqual(['Advertising', 'Rules & automation', 'Control room'])
     expect(words('/marketing/ads/rules-automation/bid', 'New rule')).toEqual(['Advertising', 'Rules & automation', 'Bids', 'New rule'])
-    expect(words('/marketing/ads/ebay/campaigns')).toEqual(['Advertising', 'Ad Manager', 'eBay campaigns'])
+    expect(words('/marketing/ads/ebay/campaigns/c1')).toEqual(['Advertising', 'Ad Manager'])
     expect(words('/marketing/ads/xyz')).toEqual(['Advertising'])
   })
 })
@@ -153,13 +162,17 @@ describe('the frame and the pages fit together', () => {
     const none: string[] = [], two: string[] = []
     for (const at of pages) {
       const address = at.replace(/\[[^\]]+\]/g, 'x'), src = readFileSync(join(ADS, at.slice(ADS_ROOT.length), 'page.tsx'), 'utf8')
-      if (/\bredirect\(|\bnotFound\(\)\n/.test(src)) continue
+      if (/\b(redirect|movedTo)\(|\bnotFound\(\)\n/.test(src)) continue
       if (isTrailOnly(address) === drawsHead(at)) (drawsHead(at) ? two : none).push(at)
     }
     expect({ none, two }).toEqual({ none: [], two: [] })
   })
   it('links take the choice along only to pages that follow it', () => {
     for (const r of rows) expect(followsWhere(r.href), r.href).toBe(r.where === true && !r.commerce)
+  })
+  it('a page that only starts like one that follows the choice does not follow it', () => {
+    expect(followsWhere('/marketing/ads/ebay/campaigns/new')).toBe(false)
+    expect(followsWhere('/marketing/ads/campaigns/c1')).toBe(true)
   })
   it('the search has one command for each page', () => {
     const all = adsCommands()

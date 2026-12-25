@@ -12,7 +12,7 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, ChartLine, Clock, FileSpreadsheet, FileText, FlaskConical, Gauge, HandCoins, History, Layers,
+  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileSpreadsheet, FileText, FlaskConical, Gauge, HandCoins, History, 
   LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
   Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
 } from 'lucide-react'
@@ -57,23 +57,11 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'ebay-overview', label: 'eBay dashboard', href: `${ADS_ROOT}/ebay`, icon: ShoppingBag },
     ]),
   ] },
-  { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true, groups: [
-    { id: 'products', label: 'Products', hideLabel: true, rows: [{ id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true }] },
-    old([{ id: 'ebay-products', label: 'eBay products', href: `${ADS_ROOT}/ebay/products`, icon: ShoppingBag }]),
-  ] },
+  { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
   { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', also: [`${ADS_ROOT}/recommendations`] },
   { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
-  { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, groups: [
-    { id: 'manager', label: 'Ad Manager', hideLabel: true, rows: [
-      { id: 'campaigns', label: 'Amazon campaigns', href: `${ADS_ROOT}/campaigns`, icon: Table2 },
-      { id: 'portfolios', label: 'Portfolios', href: `${ADS_ROOT}/portfolios`, icon: Layers },
-    ] },
-    old([
-      { id: 'ebay-campaigns', label: 'eBay campaigns', href: `${ADS_ROOT}/ebay/campaigns`, icon: ShoppingBag },
-      { id: 'google', label: 'Google campaigns', href: `${ADS_ROOT}/google`, icon: ChartLine },
-      { id: 'meta', label: 'Meta campaigns', href: `${ADS_ROOT}/meta`, icon: ChartLine },
-    ]),
-  ] },
+  // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
+  { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
   { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, groups: [
     { id: 'create', label: 'New campaign & Excel', hideLabel: true, rows: [
       { id: 'create-amazon', label: 'New Amazon campaign', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, also: [`${ADS_ROOT}/blueprints`] },
@@ -169,8 +157,9 @@ export function rowAt(path: string): AdsPlaceInMenu | null {
 
 /** Links to these pages take the choice of channels and markets along. */
 export function followsWhere(href: string): boolean {
-  const path = bare(href)
-  return PARTS.some((p) => [p, ...rowsOf(p)].some((r) => r.where === true && !r.commerce && claims(r, path) >= 0))
+  // The row the address belongs to decides: "New eBay campaign" starts with an address of the Ad Manager, but is not it.
+  const row = rowAt(bare(href))?.row
+  return row?.where === true && !row.commerce
 }
 
 export interface AdsCrumb { label: string; href: string }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adsMarketName, adsPlaceId, adsPlaceName, parseAdsPlaceId } from './ads-places'
+import { adsMarketName, adsPlaceId, adsPlaceName, adsSwitchedOff, isAdsTestMode, parseAdsPlaceId } from './ads-places'
 
 describe('the id and the name of a place', () => {
   it('goes there and back, whatever the case', () => {
@@ -17,5 +17,12 @@ describe('the id and the name of a place', () => {
     expect(adsMarketName('GLOBAL')).toBe('GLOBAL')
     expect(adsPlaceName('EBAY', 'DE')).toBe('eBay Germany')
     expect(adsPlaceName('META', null)).toBe('Meta')
+  })
+})
+
+describe('test mode', () => {
+  it('is known by the sentence the API gives, for any channel; a market that is only read is not test mode', () => {
+    expect(['Amazon', 'eBay', 'New shop'].every((c) => isAdsTestMode(adsSwitchedOff(c)))).toBe(true)
+    for (const why of [null, '', 'No eBay account is connected, so Nexus changes nothing there.', 'Changes to Amazon ads are switched off: they are saved in Nexus and not sent to eBay.']) expect(isAdsTestMode(why)).toBe(false)
   })
 })
