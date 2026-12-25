@@ -19,6 +19,7 @@ import { GridCardList, useCardList, type CardFieldOverride } from '@/design-syst
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { saveCsv, saveExcel } from './listFile'
+import { Swap } from './Swap'
 import './parts.css'
 
 /** The id of the row with the sums of all rows; it holds no box and no control. */
@@ -33,6 +34,8 @@ export interface ListCardProps<T extends { id: string }> {
   rows: readonly T[] | null
   /** How many there are without a filter. */
   total: number
+  /** The longest things the count says in the lists of this page: it keeps the room for them, so nothing beside it moves. */
+  room?: readonly string[]
   cols: ColDef<T>[]
   /** The words a search looks in. */
   searchIn: (row: T) => string
@@ -143,7 +146,9 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
-  const count = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : <><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')}` : p.total.toLocaleString('en-GB')}</b> {!narrowed && p.total === 1 ? (p.one ?? p.noun.replace(/s$/, '')) : p.noun}</>
+  // The number of the list changes with each press and each letter: what stands beside it keeps its place.
+  const said = p.unread ? 'Not read' : !p.rows ? 'Reading…' : narrowed ? <span><b>{shown.length.toLocaleString('en-GB')}</b> of {p.total.toLocaleString('en-GB')}</span> : <span><b>{p.total.toLocaleString('en-GB')}</b> {p.total === 1 ? p.one ?? p.noun.replace(/s$/, '') : p.noun}</span>
+  const wide = p.total.toLocaleString('en-GB'), count = <Swap start now={said} all={(p.room ?? [`${wide} ${p.noun}`, `${wide} of ${wide}`]).map((x) => <b key={x}>{x}</b>)} />
 
   const sums = useMemo(() => (p.totals && shown.length > 1 ? [p.totals(shown)] : undefined), [p.totals, shown])
   const selection = useMemo(() => gridSelection<T>(), [])

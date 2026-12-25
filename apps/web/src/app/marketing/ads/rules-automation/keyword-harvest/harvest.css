@@ -88,7 +88,7 @@
 .ads-hto-aside { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .ads-places-tree .no { padding: var(--nds-space-8) var(--nds-space-12); }
 .ads-places-tree .foot { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-top: 1px solid var(--nds-border-subtle); }
-.ads-hto-live { min-width: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.ads-hto-live { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
 .ads-hto-live > section { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-14) var(--nds-space-16); }
 .ads-hto-live > section + section { border-top: 1px solid var(--nds-border-subtle); }
 .ads-hto-live .ads-col { width: 100%; }

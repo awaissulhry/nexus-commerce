@@ -21,6 +21,7 @@ import { dayWords } from '../../bid/_shared/format'
 import { scopeDims } from '../../bid/_shared/scopeDims'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { SourceShow } from '../address'
+import { ROOM } from '../searches/SearchesList'
 import { Go, HowTag, ProductCell, Two } from '../searches/parts'
 import { cash, plural } from '../searches/searchModel'
 import { SOURCE_SHOW } from './sourcesModel'
@@ -72,7 +73,7 @@ export function SourcesList(p: {
   return (<>
     <ShowChips options={(Object.keys(SOURCE_SHOW) as SourceShow[]).map((k) => ({ value: k, word: SOURCE_SHOW[k].word, n: p.rows ? p.rows.filter(SOURCE_SHOW[k].fits).length : null }))} value={p.show} onChange={(v) => p.onShow(v as SourceShow)} />
     {p.news}
-    <ListCard<Source> unread={p.unread} noun="ad groups" one="ad group" rows={lines} total={lines?.length ?? 0} cols={cols} searchIn={(r) => [r.s.campaign.name, r.s.adGroup.name, r.s.portfolio?.name ?? '', r.s.product?.name ?? '', r.market, ...r.s.rules.map((x) => x.name)].join(' ')} remember="harvest-sources" saved={saved} kind="two-line"
+    <ListCard<Source> unread={p.unread} noun="ad groups" one="ad group" rows={lines} total={lines?.length ?? 0} room={ROOM} cols={cols} searchIn={(r) => [r.s.campaign.name, r.s.adGroup.name, r.s.portfolio?.name ?? '', r.s.product?.name ?? '', r.market, ...r.s.rules.map((x) => x.name)].join(' ')} remember="harvest-sources" saved={saved} kind="two-line"
       {...p.viewSwitch} q={p.q} onQ={p.onQ} actions={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} /><Button size="sm" variant="primary" heldReason={held ?? (bare.length ? null : 'Every ad group has a rule')} onClick={() => acts.assign(bare)}>Give a rule…</Button></>} searchWords="Search an ad group" filters={[p.byRule, dims.product]} more={[dims.portfolio, dims.campaign, dims.adGroup]} onClear={p.clearAll} onOpen={(r) => acts.open(r.id)} rowMenu={menu} rowMenuName={(r) => `More for ${r.s.campaign.name}, ${r.s.adGroup.name}`} order={p.order}
       nothing={p.nothing ?? <EmptyState title="No ad group here" description="Nothing fits your words and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}
       bulk={(rs, clear) => { const open = rs.filter((r) => !r.block), shut = held ?? (open.length ? null : rs[0]?.block ?? null), off = open.filter((r) => r.s.paused), on = open.filter((r) => !r.s.paused), ruled = open.filter((r) => r.s.rules.length); return <><Button size="sm" variant="primary" heldReason={shut} onClick={() => acts.assign(open)}>Give {open.length} a rule…</Button><Button size="sm" heldReason={shut ?? (ruled.length ? null : 'No rule looks at them')} onClick={() => acts.detach(ruled)}>Take a rule away…</Button><Button size="sm" heldReason={shut ?? (off.length ? null : 'Harvest is on there already')} onClick={() => { clear(); acts.turn(off, true) }}>Switch on</Button><Button size="sm" heldReason={shut ?? (on.length ? null : 'Harvest is off there already')} onClick={() => { clear(); acts.turn(on, false) }}>Switch off</Button></> }}

@@ -25,7 +25,7 @@ import { makerHref } from '../_maker/kinds'
 import { OpenMaker, useSavedRule, type SavedKind } from '../_maker/OpenMaker'
 import { useRead } from '../dayparting/_data/api'
 import { brainTabOf, keywordShows, marketsOf, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
-import { KeywordsList, useKeywords } from './bids/KeywordsList'
+import { KeywordsList, ROOM, useKeywords } from './bids/KeywordsList'
 import { KeywordWindow, keywordTabOf } from './bids/KeywordWindow'
 import { useBidTasks } from './bids/useBidTasks'
 import { AskWindow } from '../_rules/AskWindow'
@@ -182,7 +182,7 @@ function Page() {
       {eb.error && <NotRead what="The eBay rules" onRetry={() => void eb.load()}>The list shows Amazon only. {eb.error}</NotRead>}
       {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>The rate of each listing and the rules that remove an ad stand on their own pages.</span><AdsLink className="ads-link" href="/marketing/ads/ebay/campaigns">Rates</AdsLink><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
       {view === 'rules' ? (
-        <RulesList page={bidPage} brainMenu={brainMenu} unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
+        <RulesList page={bidPage} room={ROOM} brainMenu={brainMenu} unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
           draft={draft} setDraft={setDraft} tasks={ruleTasks} held={mayRules} newHeld={held} newHref={makerHref('bid', { market })} open={openRule} openOrder={(id) => show({ win: 'order', start: id })} order={rulesOrder}
           nothing={amazon && read.err && !read.answer ? <NotRead what="The rules" onRetry={() => void read.load()}>{read.err}</NotRead> : !all.some((r) => !isBrain(r)) && !filter.active ? <EmptyState title="No bid rule yet" description="A rule changes bids for you: for example, lower the bid of a keyword that costs too much." action={held ? undefined : <Button size="sm" variant="primary" asChild><AdsLink href={makerHref('bid', { market })}>Make a rule</AdsLink></Button>} /> : undefined} />
       ) : <KeywordsList k={k} clashes={clashIds} viewSwitch={viewSwitch} filter={filter} who={who} shows={kShows} match={match} q={words} put={putList} clearAll={clearAll} tasks={bidTasks} may={may} setMay={setMay} open={openBid} order={bidsOrder} />}

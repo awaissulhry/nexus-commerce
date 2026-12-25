@@ -94,6 +94,8 @@ export interface RulesListProps {
   newHref: string
   open: (id: string, tab?: string) => void; openOrder?: (id: string | null) => void
   order: { current: () => string[] }
+  /** The longest things the count of any list of this page says. */
+  room?: readonly string[]
   /** The rules could not be read and none stand here. */
   unread: boolean
   /** Drawn when the read failed or nothing fits. */
@@ -133,7 +135,7 @@ export function RulesList(p: RulesListProps) {
   const n = Object.keys(p.draft).length
   const words = useMemo(() => (l: RuleLine) => `${l.row.name} ${l.row.words?.line ?? ''} ${l.row.sentence} ${l.row.market ?? ''} ${[...l.row.scope.portfolios, ...l.row.scope.campaigns, ...l.row.scope.adGroups, ...l.row.changed7d.campaigns].map((r) => r.name).join(' ')}`, [])
   return (<>
-    <ListCard<RuleLine> unread={p.unread} key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived rules' : 'rules'} rows={p.lines} pinned={p.brain ? [p.brain] : undefined} total={p.total} cols={cols} searchIn={words} remember={page.list.file} saved={saved} kind="two-line" pager={false} order={p.order}
+    <ListCard<RuleLine> unread={p.unread} key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived' : 'rules'} one={p.archived ? 'archived' : 'rule'} searchWords="Search rules" room={p.room} rows={p.lines} pinned={p.brain ? [p.brain] : undefined} total={p.total} cols={cols} searchIn={words} remember={page.list.file} saved={saved} kind="two-line" pager={false} order={p.order}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} filters={p.chips?.filters ?? [modeFilter, dims.portfolio, dims.product]} more={p.chips?.more ?? [dims.campaign, dims.adGroup, showFilter, archivedFilter]} onClear={p.clearAll}
       handlers={{ onMode: p.held ? undefined : (l: RuleLine, next: string) => { if (!l.block) p.setDraft((d) => (isEbay(l.row) && next === 'WATCH' ? d : page.pick(d, l.row, next as BidMode))) } }}
       onOpen={(l) => p.open(l.id)} rowMenu={menu} rowMenuName={(l) => `More for ${l.row.name}`} nothing={p.nothing ?? <EmptyState title="No rule here" description="Nothing fits your search and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}

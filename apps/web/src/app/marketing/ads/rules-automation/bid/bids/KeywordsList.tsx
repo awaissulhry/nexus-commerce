@@ -118,6 +118,8 @@ export interface KeywordsListProps {
   nothing?: ReactNode
 }
 
+/** The lists of the page keep the same room for their count, so the switch of the views stays where it is. */
+export const ROOM = ['88,888 keywords', '8,888 of 88,888']
 export function KeywordsList(p: KeywordsListProps) {
   const { k } = p, canBids = usePermission('ads.bids.edit'), phone = useNarrow(), rows = k.rows, f = useMemo(() => ({ who: p.who, shows: p.shows, match: p.match }), [p.who, p.shows, p.match])
   const shown = useMemo(() => (rows ? rows.filter((r) => keeps(r, f, p.clashes)) : null), [rows, f, p.clashes])
@@ -155,7 +157,7 @@ export function KeywordsList(p: KeywordsListProps) {
     {k.ebayError && <NotRead what="The keywords of eBay" onRetry={() => void k.load()}>The list shows Amazon only. {k.ebayError}</NotRead>}
     {cut && <div className="ads-b-line"><span>You see the <b>5,000 highest bids</b>. Pick a market, a campaign or a product to see the rest.</span></div>}
     {k.ebayMore > 0 && <div className="ads-b-line"><span>You see 2,000 keywords of eBay, those that cost most. {k.ebayMore.toLocaleString('en-GB')} more stand in the <b>Ad Manager</b>.</span></div>}
-    <ListCard<KeywordRow> noun="keywords" unread={!!k.error && !k.rows} rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
+    <ListCard<KeywordRow> noun="keywords" room={ROOM} unread={!!k.error && !k.rows} rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} onClear={p.clearAll}
       filters={[list('who', 'Who sets it', p.who, OWNER_KINDS.filter((o) => owners.get(o) || p.who.includes(o)).map((o) => ({ value: o, label: SETTER[o], count: owners.get(o) ?? 0 }))), list('show', 'Show', p.shows, KEYWORD_SHOWS.map((s) => ({ value: s, label: SHOW_WORDS[s], count: showCounts.get(s) ?? 0 }))), dims.portfolio]}
       more={[dims.product, dims.campaign, dims.adGroup, list('match', 'Match', p.match, matches.map((m) => ({ value: m, label: m })))]}
