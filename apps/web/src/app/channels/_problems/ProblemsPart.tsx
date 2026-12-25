@@ -74,13 +74,14 @@ function Group({ g, channel, accountId, held, onRun, onState }: { g: ProblemView
           </span>
         )}
         {all && left === 0 && g.total > g.products.length && <Button variant="link" size="sm" onClick={() => setAll(false)}>Show less</Button>}
-        <span className={s.grow} />
+        <span className={s.footDo}>
         <span className={s.muted}>{g.state === 'open' ? `Since ${momentWords(new Date(g.since), now)}` : `${g.state === 'muted' ? 'Muted' : 'Solved'}${g.stateBy ? ` by ${g.stateBy}` : ''}${g.stateAt ? `, ${momentWords(new Date(g.stateAt), now)}` : ''}`}</span>
         {g.link && <Button asChild size="sm" variant="quiet"><a href={g.link.href} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden /> {g.link.words}</a></Button>}
         {g.state === 'open' ? <>
           <Button size="sm" variant="quiet" heldReason={held.state} onClick={() => onState('muted')} title="Hide this until it gets bigger"><BellOff size={12} aria-hidden /> Mute</Button>
           <Button size="sm" variant="quiet" heldReason={held.state} onClick={() => onState('solved')} title="You solved it. It opens again if the fault comes back"><Check size={12} aria-hidden /> Solved</Button>
         </> : <Button size="sm" variant="quiet" heldReason={held.state} onClick={() => onState('open')}><Eye size={12} aria-hidden /> Open again</Button>}
+        </span>
       </footer>
     </section>
   )

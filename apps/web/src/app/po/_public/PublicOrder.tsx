@@ -24,15 +24,18 @@ export function numberWords(cells: ReadonlyArray<{ label: string; theirNumber: s
   return stems.size === 1 && stem ? `${stem}… ${andSize}` : null
 }
 
-/** How many sizes stand side by side: no count and no price is broken in two. On a phone at most seven, on a wide page sixteen. */
-export function columnsThatFit(columns: ReadonlyArray<{ label: string; quantity: number; each: string }>, narrow: boolean, withPrices = false): number {
-  const need = Math.max(...columns.map((c) => Math.max(c.label.length * 6.8, String(c.quantity.toLocaleString('en-GB')).length * 9.2, withPrices ? c.each.length * 6.5 : 0))) + 4
-  return Math.max(3, Math.min(narrow ? 7 : 16, Math.floor((narrow ? 326 : 600) / need)))
+/** How many sizes stand side by side in `room` pixels: no count and no price is broken in two, on a phone at most seven, on a wide page sixteen. More of them go on in even parts, so that the total never stands alone. */
+export function columnsThatFit(columns: ReadonlyArray<{ label: string; quantity: number; each: string }>, room: number, withPrices = false): number {
+  const need = Math.max(...columns.map((c) => Math.max(c.label.length * 6.8, c.quantity.toLocaleString('en-GB').length * 9.2, withPrices ? c.each.length * 6.4 : 0))) + 3
+  const most = Math.max(3, Math.min(room < 500 ? 7 : 16, Math.floor(room / need)))
+  return Math.ceil(columns.length / Math.ceil(columns.length / most))
 }
+/** The width of the sheet (at most 640 px) without its two edges and the frame. The order is read in the browser, so the window is there. */
+const sheetRoom = () => Math.min(640, typeof window === 'undefined' ? 390 : window.innerWidth) - 34
 
 /** One product colour: its sizes with their pieces, then "390 pieces × $14.20 each". */
 export function PublicLine({ group, currency, words, lang }: { group: PublicGroup; currency: string; words: LineWords; lang: PublicLang }) {
-  const narrow = useNarrow()
+  useNarrow() // Drawn again when the phone is turned.
   const cells = group.cells.filter((c) => c.quantity > 0)
   const perSize = group.eachCents == null && cells.some((c) => c.eachCents != null || c.free)
   const number = numberWords(cells, group.sku, words.andSize)
@@ -42,9 +45,8 @@ export function PublicLine({ group, currency, words, lang }: { group: PublicGrou
     ...cells.map((c) => ({ id: c.sku, label: c.label, quantity: c.quantity, each: c.free ? words.free : c.eachCents == null ? words.notKnown : moneyWords(c.eachCents, currency, lang), number: c.theirNumber ?? '—', all: undefined as string | undefined })),
     { id: 'all', label: words.total, quantity: group.pieces, each: words.each, number: words.yourNumber, all: s.all },
   ]
-  const most = columnsThatFit(columns, narrow, perSize)
-  const cols = Math.min(columns.length, most)
-  const parts = Array.from({ length: Math.ceil(columns.length / most) }, (_, i) => columns.slice(i * most, (i + 1) * most))
+  const cols = columnsThatFit(columns, sheetRoom(), perSize)
+  const parts = Array.from({ length: Math.ceil(columns.length / cols) }, (_, i) => columns.slice(i * cols, (i + 1) * cols))
   return (
     <section className={s.line} aria-label={[group.name, group.colour].filter(Boolean).join(', ')}>
       <div className={s.who}>

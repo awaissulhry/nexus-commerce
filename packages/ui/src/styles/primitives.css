@@ -40,6 +40,21 @@
   text-decoration: none;
   transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
+/* A button of words alone that is wider than its whole container ends in "…" instead of standing outside it. Only the
+   container's width caps it: in a row, a table or a grid it keeps all its words, as before. Text in a flex box cannot end
+   in "…", so these buttons are a block; `clip`, not `hidden`, keeps the tails of the letters, the baseline and the least
+   width. A label that must be read whole takes `wrap`. No specificity is added: a page's own rule still wins. */
+.nds-btn:where(:not(:has(> *)):not(.wrap, .block, .inline)) {
+  display: inline-block;
+  max-width: 100%;
+  align-content: center;
+  text-align: center;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+}
+/* A button shaped like a row of a list: its words go on in the next line. */
+.nds-btn.block { height: auto; white-space: normal; overflow-wrap: anywhere; }
+.nds-btn.block.sm { min-height: var(--nds-control-h-sm); }
 .nds-btn:hover {
   background: var(--nds-surface-hover);
 }
@@ -230,6 +245,12 @@
   padding: 3px 9px;
   white-space: nowrap;
 }
+/* A pill wider than its whole container ends in "…" instead of running over its neighbour (25 December 2026). Only the
+   container's width caps it: beside other things it keeps all its words, as before. `clip`, not `hidden`: the letters
+   keep their tails, the baseline stays and a flex row does not squeeze it. */
+.nds-pill { max-width: 100%; }
+.nds-pill:not(:has(> *)) { display: inline-block; overflow-x: clip; text-overflow: ellipsis; }
+.nds-pill > .nds-pill-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .nds-pill.success {
   color: var(--nds-pill-success-fg);
   background: var(--nds-pill-success-bg);
@@ -269,6 +290,7 @@
 /* Toolbar-height, for a pill standing beside `sm` buttons rather than inside a table cell. */
 .nds-pill.md {
   height: 28px;
+  line-height: 28px;
   padding: 0 11px;
   font-size: var(--nds-font-size-sm);
   border-radius: var(--nds-radius-round);
@@ -346,6 +368,10 @@
   border-radius: var(--nds-radius-pill);
   padding: 2px 8px;
   white-space: nowrap;
+  /* As the Pill: wider than its whole container, it ends in "…". */
+  max-width: 100%;
+  overflow-x: clip;
+  text-overflow: ellipsis;
 }
 .nds-tag.neutral { color: var(--nds-text-strong); background: var(--nds-surface-sunken); }
 .nds-tag.info { color: var(--nds-info-text); background: var(--nds-info-soft); }
@@ -404,6 +430,8 @@
   overflow: hidden;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
+/* An input has a width of its own (about 200 px): a narrower place caps the field, the unit beside it stays inside. */
+.nds-field { max-width: 100%; }
 .nds-field:hover {
   border-color: var(--nds-border-strong);
 }
@@ -646,6 +674,7 @@
   color: var(--nds-text-disabled);
   cursor: default;
 }
+:is(.nds-check, .nds-radio) > span { min-width: 0; overflow-wrap: anywhere; }
 
 .nds-radiocard {
   display: flex;
@@ -679,9 +708,12 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
 }
+/* The words may take less than their longest word; with a figure beside them they keep 9rem, else the figure goes under. */
+.nds-radiocard .rc-body { min-width: 0; overflow-wrap: anywhere; }
+.nds-radiocard:has(> .rc-aside) { flex-wrap: wrap; }
 /* `aside` (Outbound v2 O08): the figure the options are compared by, at the end, centred on the card's height. */
 .nds-radiocard:has(> .rc-aside) .rc-body {
-  flex: 1;
+  flex: 1 1 min(9rem, calc(100% - 28px));
   min-width: 0;
 }
 .nds-radiocard .rc-aside {
@@ -885,6 +917,11 @@ input.nds-tracetree-box:focus-visible {
 .nds-tooltip:focus-within > .tip {
   opacity: 1;
 }
+/* At rest the bubble takes no room. Only see-through, it was still laid out: near the right edge of a scrolling pane, a drawer or a
+   window it made the box wider than itself, with a scroll bar at the foot and content that slides sideways. */
+.nds-tooltip:not(.nds-tooltip--portal, :hover, :focus-within) > .tip {
+  display: none;
+}
 
 /* A trigger flush against an edge — the last button in a right-aligned toolbar — cannot centre a
    200px bubble without running off. Measured 2026-08-25 by the card overlay check:
@@ -1020,6 +1057,9 @@ input.nds-tracetree-box:focus-visible {
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
 }
+/* Wider than its container, a track that does not scroll goes on in a second line: no option stands outside. Beside other
+   things it keeps its one line (`flex-shrink: 0`), as before. */
+.nds-seg:where(:not(.scrollable)) { flex: 0 0 auto; flex-wrap: wrap; max-width: 100%; }
 .nds-seg.disabled {
   opacity: 0.55;
 }
@@ -1371,7 +1411,12 @@ input.nds-tracetree-box:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
+/* Wider than its whole container, the label ends in "…" and the count stays whole. */
+.nds-fchip { max-width: 100%; }
+.nds-fchip > :is(.c, .b) { flex: none; }
+.nds-fchip .t:not(:has(> *)), .nds-fchip-full { display: block; min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .nds-fchip:hover:not(:disabled):not([aria-pressed='true'], [aria-checked='true']) {
   background: var(--nds-surface-hover);
   border-color: var(--nds-border-strong);
@@ -1518,6 +1563,8 @@ input.nds-tracetree-box:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Words alone: in a flex box they are cut in the middle of a letter; in a block they end in "…". */
+.nds-token > .t:not(:has(> *)) { display: block; }
 button.nds-token > .t,
 .nds-token > button.t {
   cursor: pointer;

@@ -3,7 +3,8 @@
 /**
  * Sheet publish parity T1 — one reviewed row of the many-product Publish window, opened: the saved review of that
  * product × market with its ticks, the same body a single publish shows (`ReviewBody`). Changing a tick saves it
- * through the selection route (a short pause first, so several clicks save once); the batch then re-reads its counts.
+ * through the selection route (`tickSaver`: it belongs to the window, so a closed row loses nothing and the Publish button
+ * waits for the save); the batch then re-reads its counts.
  * Nothing is sent from here — only the window's counted button sends.
  *
  * Build shape v2 (P11) — `ManyStatusDetails`: a Status row opened (one product × market): every listing there with what
@@ -12,7 +13,7 @@
  * One-click O5 — a row the batch did not review (the family is not listed in that market, or it could not be reviewed)
  * has no saved review: opened, it says why (`manyRowSkipReason`), with the link to the product's sheet.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { StudioPublishSelection, StudioPublishStoredReview } from '@nexus/shared/studio-publication'
 import { LISTING_ACTION_LABEL, type ListingActionRowPlan } from '@nexus/shared/listing-actions'
 import { createsSentence, type PublishPlanBatchChild } from '@nexus/shared/publish-plan'
@@ -25,21 +26,21 @@ import Link from '@/lib/workspaces/Link'
 import { publicationRequest as request } from './request'
 import { ReviewBody } from './ReviewBody'
 import { lifecycleRowMeta } from './actionPlan'
-import { manyReviewPaths, manyRowEditable, manyRowSkipReason, manyStudioHref, tickKey, type ManyStatusListing, type ManyStatusResult, type ManyStatusRow } from './many'
+import { manyReviewPaths, manyRowEditable, manyRowSkipReason, manyStudioHref, type ManyStatusListing, type ManyStatusResult, type ManyStatusRow } from './many'
+import type { TickEntry, TickSaver } from './tickSaver'
 import styles from './publication.module.css'
 
-const SAVE_PAUSE_MS = 500
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export interface ManyRowReviewProps {
   child: PublishPlanBatchChild
   /** The batch is sending (or the window is busy): the ticks cannot change. */
   sending: boolean
-  /** Ticks were saved: the batch should re-read its counts. */
-  onTicksSaved(): void
+  /** Keeps the changed ticks until the server has them, also when this row closes. */
+  saver: TickSaver<StudioPublishSelection>
+  /** This row's changed ticks, or undefined: what the server has is shown. */
+  ticks: TickEntry<StudioPublishSelection> | undefined
 }
-
-type Save = { state: 'idle' } | { state: 'saving' } | { state: 'saved' } | { state: 'failed'; error: string }
 
 export function ManyRowReview(props: ManyRowReviewProps) {
   // A row with no saved review (not listed there, or not reviewed): why, and the product's sheet.
@@ -54,16 +55,12 @@ export function ManyRowReview(props: ManyRowReviewProps) {
   return <ReviewedRow {...props} />
 }
 
-function ReviewedRow({ child, sending, onTicksSaved }: ManyRowReviewProps) {
+function ReviewedRow({ child, sending, saver, ticks }: ManyRowReviewProps) {
   const paths = manyReviewPaths(child)
   const href = manyStudioHref(child)
   const [stored, setStored] = useState<StudioPublishStoredReview | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [selection, setSelection] = useState<StudioPublishSelection | null>(null)
-  const [save, setSave] = useState<Save>({ state: 'idle' })
-  const savedKey = useRef<string>('')
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const id = child.publicationId
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!paths) return
@@ -72,35 +69,16 @@ function ReviewedRow({ child, sending, onTicksSaved }: ManyRowReviewProps) {
       const data = await request<StudioPublishStoredReview>(paths.review, 'GET', undefined, signal)
       if (signal?.aborted) return
       setStored(data)
-      const ticks = data.selectedIds ?? []
-      setSelectedIds(ticks)
-      savedKey.current = tickKey(ticks)
+      saver.read(id)
     } catch (e) { if (!signal?.aborted) setLoadError(message(e)) }
-  }, [paths?.review])
+  }, [paths?.review, saver, id])
   // One read per opening; a closed row (or React's development double run) cancels a read still under way.
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort() }, [load])
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  // The row closes (or its market tab goes away): a change that still waits is saved at once, never thrown away.
+  useEffect(() => () => saver.write(id), [saver, id])
 
-  const persist = useCallback(async (ids: string[]) => {
-    if (!paths) return
-    const key = tickKey(ids)
-    if (key === savedKey.current) { setSave({ state: 'idle' }); return }
-    setSave({ state: 'saving' })
-    try {
-      const data = await request<StudioPublishSelection>(paths.selection, 'POST', { selectedIds: ids })
-      savedKey.current = tickKey(data.selectedIds)
-      setSelection(data)
-      setSave({ state: 'saved' })
-      onTicksSaved()
-    } catch (e) { setSave({ state: 'failed', error: message(e) }) }
-  }, [paths?.selection, onTicksSaved])
-
-  const choose = (ids: string[]) => {
-    setSelectedIds(ids)
-    setSelection(null)
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => void persist(ids), SAVE_PAUSE_MS)
-  }
+  const selectedIds = ticks?.ids ?? stored?.selectedIds ?? []
+  const choose = (ids: string[]) => { if (paths) saver.change(id, paths.selection, ids, stored?.selectedIds ?? []) }
 
   const editable = manyRowEditable(stored, sending)
   const studioLink = href && <Button asChild size="sm" variant="ghost"><Link href={href} target="_blank" rel="noopener">Open this product’s sheet (new tab)</Link></Button>
@@ -117,15 +95,15 @@ function ReviewedRow({ child, sending, onTicksSaved }: ManyRowReviewProps) {
 
   return <div className={styles.body}>
     {creates && <p>{creates}</p>}
-    <ReviewBody review={stored.review} selectedIds={selectedIds} selection={selection} locationId="" confirmed={false}
-      locked={!editable || save.state === 'saving'} onSelectionChange={choose} onLocationChange={() => {}} onConfirmChange={() => {}} />
+    <ReviewBody review={stored.review} selectedIds={selectedIds} selection={ticks?.answer ?? null} locationId="" confirmed={false}
+      locked={!editable || ticks?.state === 'saving'} onSelectionChange={choose} onLocationChange={() => {}} onConfirmChange={() => {}} />
     <p className={styles.muted} role="status" aria-live="polite">
-      {save.state === 'saving' ? 'Saving the ticks…'
-        : save.state === 'saved' ? 'Ticks saved. The counts above are updated.'
+      {ticks?.state === 'saving' ? 'Saving the ticks…'
+        : ticks?.state === 'saved' ? 'Ticks saved. The counts above are updated.'
         : !editable && stored.status === 'PREVIEW' && !sending ? 'This review expired. Check again to change its ticks.'
         : ''}
     </p>
-    {save.state === 'failed' && <Banner tone="danger" title="The ticks were not saved" action={<Button size="sm" onClick={() => void persist(selectedIds)}>Try again</Button>}>{save.error}</Banner>}
+    {ticks?.state === 'failed' && <Banner tone="danger" title="The ticks were not saved" action={<Button size="sm" onClick={() => saver.write(id)}>Try again</Button>}>{ticks.error}</Banner>}
     {studioLink && <div className={styles.actions}>{studioLink}</div>}
   </div>
 }

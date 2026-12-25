@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { KeyValue, Menu, ProgressBar, SummaryTable, Timeline, useActionConfirm, useToast, type MenuItemDef } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, InfoTip, Pill, Tag } from '@/design-system/primitives'
+import { Button, InfoTip, Pill, Skeleton, Tag } from '@/design-system/primitives'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { reviewsSend } from '../../_lib/reviewsFetch'
@@ -176,6 +176,8 @@ export function RequestDetailModal({ id, ids, offset, total, onGo, onClose, canM
         tabsLabel="Request sections"
         nav={ids.includes(id) ? { ids, current: id, onGo, noun: 'request', offset, total } : undefined}
         loading={!current}
+        // As tall as the request itself, so that the window does not grow when it is read.
+        loadingBody={<div role="status" aria-label="The request is being read"><Skeleton height={300} radius={12} /></div>}
         error={current?.error ?? undefined}
         onRetry={() => void load()}
         returnFocusTo={returnFocusTo}

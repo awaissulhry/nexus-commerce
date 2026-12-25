@@ -662,6 +662,8 @@ export const IdentityCell = memo(function IdentityCell({ image, photoCount, titl
             <Link href={href} className="nds-cell-title-link" title={titleAttr} onClick={(e) => e.stopPropagation()}>
               {title}
             </Link>
+          ) : typeof title === 'string' ? (
+            <span className="nds-cell-value-text" title={titleAttr ?? title}>{title}</span>
           ) : (
             title
           )}
@@ -671,7 +673,7 @@ export const IdentityCell = memo(function IdentityCell({ image, photoCount, titl
             </a>
           )}
         </div>
-        {sub && <div className="nds-cell-sub">{sub}</div>}
+        {sub && <div className="nds-cell-sub">{typeof sub === 'string' ? <span className="nds-cell-value-text" title={sub}>{sub}</span> : sub}</div>}
       </div>
     </div>
   )

@@ -98,23 +98,24 @@ export function ResultsCard({ period, onPeriod }: ResultsCardProps) {
             when Nexus has linked it to its order. “—” where nothing was sent; “Not measurable”
             where no review can be matched yet.{a.overall.words ? ` ${a.overall.words}` : ''}
           </p>
-          <div className={s.resultTables}>
+          {/* Nothing was sent: three empty tables say nothing. */}
+          {a.perMarketplace.length + a.perProductType.length + a.perRule.length > 0 && <div className={s.resultTables}>
             <SummaryTable
               label="By market"
-              columns={['By market', 'Sent', 'Rate']}
+              columns={['Market', 'Sent', 'Rate']}
               rows={bySent(a.perMarketplace).map((r) => ({ id: r.marketplace, cells: [r.marketplace === '—' ? 'No market' : marketName(r.marketplace), n(r.sent), rate(r)] }))}
             />
             <SummaryTable
               label="By product type"
-              columns={['By product type', 'Sent', 'Rate']}
+              columns={['Product type', 'Sent', 'Rate']}
               rows={bySent(a.perProductType).map((r) => ({ id: r.productType, cells: [productTypeWords(r.productType) || r.productType, n(r.sent), rate(r)] }))}
             />
             <SummaryTable
               label="By rule"
-              columns={['By rule', 'Sent', 'Rate']}
+              columns={['Rule', 'Sent', 'Rate']}
               rows={bySent(a.perRule).map((r) => ({ id: r.ruleId ?? 'none', cells: [`${r.ruleName}${r.ruleActive ? '' : ' (off)'}`, n(r.sent), rate(r)] }))}
             />
-          </div>
+          </div>}
           {abRows.length > 0 ? (
             <SummaryTable label="A/B splits" columns={['A/B split', 'Side A', 'Side B', 'Result']} rows={abRows} stackOnPhone />
           ) : (

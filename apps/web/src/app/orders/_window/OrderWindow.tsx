@@ -113,7 +113,7 @@ export function OrderWindow(props: OrderWindowProps) {
   }
 
   const title = row?.number ?? known?.ref ?? (error ? 'Order' : <Skeleton width={220} height={18} />)
-  const meta = row && (
+  const meta = !row ? (error ? null : <Skeleton width={320} height={20} />) : (
     <>
       <StatePill row={row} /><ChannelMark channel={row.channel} market={row.market} /><Tag tone="neutral">{row.ships === 'US' ? 'We ship' : 'Amazon ships'}</Tag>{row.prime && <Tag tone="info">Prime</Tag>}
       {row.payment && row.state !== 'NOT_PAID' && <Tag tone={row.payment === 'NOT_PAID' ? 'warning' : 'neutral'}>{ORDER_PAYMENT_WORDS[row.payment]}</Tag>}
@@ -132,7 +132,10 @@ export function OrderWindow(props: OrderWindowProps) {
 
   let lead: ReactNode = null
   if (!order) {
-    lead = error ? <NextStepHero tone="danger" icon="alert" title={status === 404 ? 'This order is not here' : 'This order could not be read'} description={error} action={status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void refresh()}>Try again</Button>} /> : <NextStepHero loading labels={{ reading: 'Reading the order…' }} />
+    lead = error ? <NextStepHero tone="danger" icon="alert" title={status === 404 ? 'This order is not here' : 'This order could not be read'} description={error} action={status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void refresh()}>Try again</Button>} /> : (
+      // As high as what comes, so that nothing moves when it is read: the next step, and the row of buttons.
+      <div className={s.lead}><NextStepHero loading labels={{ reading: 'Reading the order…' }} />{!narrow && <Skeleton width="70%" height={28} />}</div>
+    )
   } else {
     lead = (
       <div className={s.lead}>
@@ -166,7 +169,7 @@ export function OrderWindow(props: OrderWindowProps) {
       <DetailModal
         open onClose={onClose} fixedHeight
         title={typeof title === 'string' ? <span className={s.title}>{title}</span> : title}
-        subtitle={row ? `${row.buyer ?? 'Buyer not known'} · ordered ${boughtWords(row.boughtAt, now).replace(/^Today/, 'today')} · ${totalInWindow(row)}` : known?.who ?? null}
+        subtitle={row ? `${row.buyer ?? 'Buyer not known'} · ordered ${boughtWords(row.boughtAt, now).replace(/^Today/, 'today')} · ${totalInWindow(row)}` : known?.who ?? (error ? null : <Skeleton width={240} height={14} />)}
         meta={meta} actions={actions} lead={lead}
         nav={ids.length < 2 ? undefined : { ids, current: id, onGo: go, noun: 'order', listLabel: list?.name, offset: list?.offset, total: list?.total }}
         tabs={ORDER_TABS.map((one) => ({ id: one, label: names[one].label, count: names[one].count ?? null }))} activeTab={tab} onTabChange={(next) => show(next as OrderTab)} tabsLabel="Order sections"

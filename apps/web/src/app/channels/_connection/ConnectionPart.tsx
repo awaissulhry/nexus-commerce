@@ -46,6 +46,31 @@ function Key({ k, now, action }: { k: KeyView; now: Date; action?: React.ReactNo
 
 const secondsWords = (ms: number | null) => (ms === null ? 'Not known' : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 3_600_000)} h`)
 
+/** More rights than this (Shopify has about 90) are no list for a person: the missing ones first, a few of them, and ONE button, because one sign-in adds them all. */
+const FEW = 8
+function Rights({ rights, channelName, held, onSignIn }: { rights: ConnectionView['rights']; channelName: string; held: string | null; onSignIn: () => void }) {
+  const [all, setAll] = useState(false)
+  const missing = rights.filter((r) => !r.has).length, many = rights.length > FEW
+  const sorted = many ? [...rights].sort((a, b) => Number(a.has) - Number(b.has)) : rights, shown = many && !all ? sorted.slice(0, FEW) : sorted
+  return (
+    <section className={`${s.card} ${s.rightsCard}`} aria-label="Rights">
+      <header><h3>What Nexus may do</h3>{rights.length > 0 && <span className={s.muted}>{rights.length - missing} of {rights.length}</span>}</header>
+      {rights.length === 0 ? <p className={s.quiet}>{channelName} gives rights to the app of Nexus, not to each sign-in. Nexus cannot list them here.</p> : (
+        <ul className={s.rights} data-many={many || undefined}>
+          {shown.map((r) => <li key={r.words} data-ok={r.has} title={r.scopes.join(', ')}>{r.has ? <Check size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{r.words}</span>{!r.has && !many && <Button size="sm" heldReason={held} onClick={onSignIn}>Add this right</Button>}</li>)}
+        </ul>
+      )}
+      {many && (
+        <div className={s.rightsFoot}>
+          {missing > 0 && <Button size="sm" heldReason={held} onClick={onSignIn}>{missing === 1 ? 'Add this right' : `Add ${missing} rights`}</Button>}
+          <Button size="sm" variant="link" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `and ${rights.length - FEW} more`}</Button>
+        </div>
+      )}
+      <p className={s.note}>{many && missing > 1 ? 'One sign-in adds all of them.' : 'You add a right by signing in again.'}</p>
+    </section>
+  )
+}
+
 export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onChanged, onDone, onFailed }: {
   account: DeskAccount; /** Test and Sign in again, on a phone. */ buttons: React.ReactNode; held: string | null; /** Changes that wait for it; null = not known. */ waiting: number | null; onSignIn: () => void; onChanged: () => void
   onDone: (words: string, back?: () => Promise<string | null>) => void; onFailed: (words: string) => void
@@ -103,7 +128,6 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
   }
   const waitFor = (id: string) => (busy === id ? 'One moment…' : held)
   const delay = late.data?.sources?.find((x) => x.source === account.channel && x.p50Ms !== null)
-  const has = c.rights.filter((r) => r.has).length
   const mine = !WORKSPACES_ENABLED || activeProfile?.isOwner
   const owner = held ?? (mine ? null : 'Only an owner of the business can do this')
   const quarantine = account.channel === 'EBAY' && !held
@@ -139,15 +163,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
         ]} />
       </section>
 
-      <section className={`${s.card} ${s.rightsCard}`} aria-label="Rights">
-        <header><h3>What Nexus may do</h3>{c.rights.length > 0 && <span className={s.muted}>{has} of {c.rights.length}</span>}</header>
-        {c.rights.length === 0 ? <p className={s.quiet}>{account.channelName} gives rights to the app of Nexus, not to each sign-in. Nexus cannot list them here.</p> : (
-          <ul className={s.rights}>
-            {c.rights.map((r) => <li key={r.words} data-ok={r.has} title={r.scopes.join(', ')}>{r.has ? <Check size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{r.words}</span>{!r.has && <Button size="sm" heldReason={held} onClick={onSignIn}>Add this right</Button>}</li>)}
-          </ul>
-        )}
-        <p className={s.note}>You add a right by signing in again.</p>
-      </section>
+      <Rights rights={c.rights} channelName={account.channelName} held={held} onSignIn={onSignIn} />
 
       {!ads && <MarketsCard account={account} markets={c.markets} held={held} onChanged={changed} onDone={onDone} />}
       {ads && <section className={`${s.card} ${s.wide}`} aria-label="Ads">

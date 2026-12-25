@@ -1,6 +1,6 @@
 /** Settings › Team and access in its new build (25 December 2026): one view for both ways, and the server's rules told before the press. */
 import { describe, expect, it } from 'vitest'
-import { accessHeld, inviteHeld, isLastOwner, LAST_OWNER, rightGroups, roleDeleteHeld, shopsWords, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam } from './teamModel'
+import { accessHeld, inviteHeld, isLastOwner, LAST_OWNER, rightGroups, rightWords, roleDeleteHeld, roleWords, shopsWords, teamOfBusiness, teamOfOne, type BusinessRoster, type OneTeam } from './teamModel'
 
 const OWNER = { id: 'r-o', key: 'OWNER', name: 'Owner' }, STAFF = { id: 'r-s', key: 'STAFF', name: 'Staff' }
 const member = (id: string, role: typeof OWNER, status = 'active') => ({ id, status, version: 3, user: { displayName: '', email: `${id}@example.com` }, roles: [{ role }] })
@@ -43,5 +43,17 @@ describe('the rules, before the press', () => {
   it('finds a right by its words', () => {
     expect(rightGroups('zzz-nothing')).toEqual([])
     expect(rightGroups('').length).toBeGreaterThan(3)
+  })
+})
+
+describe('words', () => {
+  it('a right says what it is about: never "Manage" three times under each other', () => {
+    expect([rightWords('Routing manage', ''), rightWords('Manage', 'po'), rightWords('Segments manage', ''), rightWords('Refund', '')]).toEqual(['Manage routing', 'Purchase orders: manage', 'Manage buyer groups', 'Refund'])
+    for (const group of rightGroups('')) expect(new Set(group.items.map((one) => one.label)).size, group.label).toBe(group.items.length)
+  })
+  it('a built-in role in simple words; the Admin promises nothing about people; your own role says what you wrote', () => {
+    const role = { id: 'r', key: 'ADMIN', name: 'Admin', description: 'of the server', permissions: [], system: true, owner: false, people: 0 }
+    expect(roleWords(role)).toBe('All settings. Sees the team, but invites nobody and changes no role.')
+    expect([roleWords({ ...role, key: 'SHOP', system: false, description: 'Lists and prices' }), roleWords({ ...role, key: 'SHOP', system: false, description: null })]).toEqual(['Lists and prices', ''])
   })
 })

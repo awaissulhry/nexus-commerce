@@ -38,6 +38,20 @@
   .nds-phone-touch .nds-grid-sheet-note.hint {
     display: none;
   }
+  /* The foot of a list. The words have the whole line, the numbers of the pages stand under them. Before, "Next" stood outside the card, and
+     a press on it pulled the whole card to the left (Replenishment › Insights, 25 December 2026). */
+  .nds-phone-touch .nds-grid-footstrip.nds-grid-sheet-status {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
+  }
+  .nds-phone-touch .nds-grid-sheet-status-live {
+    flex: 1 1 100%;
+  }
+  .nds-phone-touch :is(.nds-grid-sheetfoot-pages, .nds-pager) {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
   /* The old kit (components/ui) and pages with sizes of their own: `h-6` to `h-9` are 24 to 36 px. */
   .nds-phone-touch :is(button, a, select, input):is(.h-6, .h-7, .h-8, .h-9) {
     min-height: 40px;
@@ -49,5 +63,15 @@
   .nds-phone-touch button:is(.h-6, .h-7, .h-8).p-0,
   .nds-phone-touch button.w-6.h-6 {
     min-width: 40px;
+  }
+}
+/* On a small phone the pager has five buttons at most: back, the first page, this page, the last page, next. */
+@media (max-width: 480px) {
+  .nds-phone-touch .nds-pager > .nds-pgbtn:not([aria-label], .on, :nth-child(2), :nth-last-child(2)) {
+    display: none;
+  }
+  .nds-phone-touch .nds-pager > .nds-pgbtn {
+    min-width: 36px;
+    padding-inline: 4px;
   }
 }

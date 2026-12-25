@@ -1,6 +1,6 @@
 /** The choice on top of Insights: what an address says, what it asks from the server, and which comparisons make sense. */
 import { describe, expect, it } from 'vitest'
-import { askedFor, changed, compareOf, comparesFor, daysHint, daysOfPeriod, isTax, opened, readChoice, seenOn, START, todayIn, versusWords, WHOLE, writeChoice, type Choice, type Chosen } from './choice'
+import { addMonth, askedFor, changed, compareOf, comparesFor, daysHint, daysOfPeriod, isTax, opened, readChoice, seenOn, START, todayIn, versusWords, WHOLE, writeChoice, type Choice, type Chosen } from './choice'
 
 const read = (query: string) => readChoice(new URLSearchParams(query))
 const choice = (over: Partial<Choice>): Choice => ({ ...START, ...over })
@@ -91,5 +91,13 @@ describe('days', () => {
     expect(versusWords({ key: 'month', firstDay: '2026-11-01', lastDay: '2026-11-24' })).toBe('vs Nov')
     expect(versusWords({ key: 'year', firstDay: '2025-12-01', lastDay: '2025-12-24' })).toBe('vs 2025')
     expect(versusWords(null)).toBe('')
+  })
+})
+
+describe('the month before, for the short words on a phone', () => {
+  it('🔴 a month without that day ends on its last one, also over the new year', () => {
+    expect([addMonth('2026-12-25', -1), addMonth('2026-03-31', -1), addMonth('2028-03-31', -1), addMonth('2026-01-15', -1), addMonth('2026-12-31', 2)]).toEqual(['2026-11-25', '2026-02-28', '2028-02-29', '2025-12-15', '2027-02-28'])
+    const days = daysOfPeriod('month', '2026-03-31')!
+    expect(versusWords({ key: 'month', firstDay: days.first, lastDay: addMonth(days.last, -1) })).toBe('vs Feb')
   })
 })

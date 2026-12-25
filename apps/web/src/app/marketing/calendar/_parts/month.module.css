@@ -20,7 +20,6 @@
 .add.add:hover, .add.add:focus-visible { background: var(--nds-surface-hover); color: var(--nds-primary); opacity: 1; }
 /* The parts are DS buttons: the doubled class puts the board's own box over the button's. */
 .entry.entry { --k: var(--nds-viz-neutral); position: relative; display: flex; align-items: center; align-self: center; justify-content: flex-start; gap: var(--nds-space-4); min-width: 0; height: 17px; margin: 0 var(--nds-space-3) 0 var(--nds-space-4); padding: 0 var(--nds-space-4) 0 var(--nds-space-3); border: 0; border-radius: var(--nds-radius-xs); background: transparent; color: var(--nds-text); font: inherit; font-size: var(--nds-font-size-xs); line-height: 17px; text-align: left; white-space: nowrap; cursor: pointer; }
-.entry.entry span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 .entry.entry svg { flex: none; color: var(--k); }
 .entry.entry:hover { background: color-mix(in srgb, var(--k) 20%, var(--nds-surface)); }
 .entry.entry[draggable='true'] { cursor: grab; }

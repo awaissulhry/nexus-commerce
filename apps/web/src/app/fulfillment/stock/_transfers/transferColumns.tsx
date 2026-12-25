@@ -103,7 +103,7 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
   return (
     <span className={s.statusCell}>
       <Tag tone={data.statusTone}>{data.statusLabel}</Tag>
-      {!data.line && <span className={data.slow ? `${s.sub} ${s.slow}` : s.sub}>{data.statusSub}</span>}
+      {!data.line && <span className={data.slow ? `${s.sub} ${s.slow}` : s.sub} title={data.statusSub}>{data.statusSub}</span>}
     </span>
   )
 })

@@ -9,7 +9,7 @@ const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   listings: ['ChannelListing', 'ProductListingAlias', 'ListingWizard', 'LISTING', 'AmazonCockpit', 'CatalogLink', 'PublishAction', 'ChannelListingClaim'],
   prices: ['PriceChange', 'RepricingRule', 'PriceSale', 'RepricerRun', 'RetailEvent', 'PricingRule'],
   stock: ['Lot', 'StockPoolGrant', 'ReplenishmentRule', 'FbaAutomationProposal', 'ProductPackage', 'ProductCaseSize'],
-  orders: ['Order', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
+  orders: ['Order', 'OrderNotTaken', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
   settings: ['Settings', 'BrandSettings', 'User', 'Role', 'Invitation', 'Workspace', 'WorkspaceMembership', 'MessageSettings', 'MessageRule', 'MessageTemplate', 'MessageSource', 'AutomationSwitch', 'AutomationRule', 'NotificationWebhook', 'CustomAttribute', 'Carrier', 'ScheduledExport', 'AgentTool', 'AssortmentShare'],
   channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet', 'FieldValueMap', 'SizeScaleMap'],
 }
@@ -90,6 +90,6 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
 }
 
 const ACTIONS: Record<string, string> = {
-  'soft-delete': 'Deleted', restore: 'Brought back', 'hard-delete': 'Deleted for good', create: 'Made', delete: 'Deleted', 'order.wait': 'Waits', 'order.wait.end': 'Does not wait any more', update: 'Changed',
+  'soft-delete': 'Deleted', restore: 'Brought back', 'hard-delete': 'Deleted for good', create: 'Made', delete: 'Deleted', 'order.wait': 'Waits', 'order.wait.end': 'Does not wait any more', update: 'Changed', 'done-by-hand': 'Done by hand',
 }
 export const actionWords = (action: string): string => ACTIONS[action] ?? fieldName(action.replace(/^[a-z]+(-[a-z]+)*\./, ''))

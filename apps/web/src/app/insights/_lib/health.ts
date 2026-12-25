@@ -24,3 +24,18 @@ export function pullState(status: string): { label: string; tone: 'success' | 'i
   if (status === 'IN_PROGRESS' || status === 'IN_QUEUE') return { label: 'On its way', tone: 'info' }
   return status === 'FATAL' || status === 'CANCELLED' ? { label: 'Did not work', tone: 'danger' } : { label: 'Not yet', tone: 'neutral' }
 }
+/** Amazon's name of a report in simple words; its own name stands under it, because Seller Central uses that one. */
+const REPORT: Record<string, string> = {
+  'Sales & Traffic': 'Sales and visits', 'Merchant Listings — All': 'All listings', 'Listing Defects / Suppression': 'Listings with a problem', 'FBM Returns': 'Returns to your warehouse', 'FBA Returns': 'Returns to Amazon’s warehouse',
+  'FBA Reimbursements': 'Money back from Amazon (FBA)', 'FBA Inventory Adjustments': 'FBA stock lost, found or damaged', 'FBA Inventory Planning (aged + storage)': 'FBA stock: its age and what storing costs', 'FBA Estimated Fees': 'FBA fees, as Amazon expects them',
+  'FBA Restock Inventory': 'What to send to FBA again', 'Settlement (V2)': 'Payouts', 'All Orders (delivery status)': 'All orders and their delivery', 'Finances — Events': 'Every movement of money',
+}
+export const reportName = (label: string): string => REPORT[label] ?? label
+const OFTEN: Record<string, string> = { Hourly: 'Each hour', Daily: 'Each day', Weekly: 'Each week', 'On-demand': 'When it is needed' }
+/** "Daily (T+1)" → "Each day, up to the day before". "(gated)" is a switch on the server and tells a person nothing. */
+export function oftenWords(cadence: string): string {
+  const [, often = cadence, more = ''] = /^([^(]+?)(?: \((.+)\))?$/.exec(cadence) ?? [], first = OFTEN[often] ?? often
+  if (!more || more === 'gated') return first
+  const late = /^T\+(\d)(?:\D(\d))?$/.exec(more)
+  return !late ? `${first} (${more})` : late[2] ? `${first}, ${late[1]} to ${late[2]} days late` : `${first}, up to the day before`
+}

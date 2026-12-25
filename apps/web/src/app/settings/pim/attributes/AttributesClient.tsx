@@ -33,11 +33,11 @@ export default function AttributesClient() {
   const reload = () => { void groups.reload(); void list.reload(); void used.reload() }
   const columns = useMemo<PlainColumn<AttributeRow>[]>(() => [
     { id: 'name', head: 'Attribute', grow: 1.4, min: 200, first: 'asc', by: (a) => a.label, phone: 'title', draw: (a) => <span className={p.name}><b className={c.cut} title={a.description ?? undefined}>{a.label}</b><span className={`${p.sub} ${p.mono} ${c.cut}`}>{a.code}</span></span> },
-    { id: 'kind', head: 'Kind', grow: 1, min: 170, by: (a) => kindWords(a.type), draw: (a) => <span className={p.name}><span>{kindWords(a.type)}</span>{marksOf(a).length > 0 && <span className={`${p.sub} ${c.cut}`}>{marksOf(a).join(', ')}</span>}</span> },
-    { id: 'group', head: 'Group', grow: 1, min: 140, by: (a) => a.group?.label ?? null, draw: (a) => a.group?.label ?? '—' },
-    { id: 'choices', head: 'Choices', width: 96, number: true, by: (a) => (hasChoices(a.type) ? a._count?.options ?? 0 : null), draw: (a) => (hasChoices(a.type) ? a._count?.options || <span className={p.warn}>none</span> : <span className={p.quiet}>—</span>) },
-    { id: 'families', head: 'Families', width: 96, number: true, help: 'How many families ask for it', by: (a) => a._count?.familyAttributes ?? 0, draw: (a) => a._count?.familyAttributes ?? 0 },
-    { id: 'channels', head: 'Used by', grow: 1, min: 140, help: 'The channels you sell on that take this attribute', by: (a) => usageWords(a, usage).words, draw: (a) => { const said = usageWords(a, usage); return a.archivedAt ? <Tag tone="neutral">Archived</Tag> : <span className={said.quiet ? p.quiet : undefined}>{said.words}</span> } },
+    { id: 'kind', head: 'Kind', grow: 0.8, min: 158, by: (a) => kindWords(a.type), draw: (a) => <span className={p.name}><span>{kindWords(a.type)}</span>{marksOf(a).length > 0 && <span className={`${p.sub} ${c.cut}`}>{marksOf(a).join(', ')}</span>}</span> },
+    { id: 'group', head: 'Group', grow: 1.1, min: 150, by: (a) => a.group?.label ?? null, draw: (a) => a.group?.label ?? '—' },
+    { id: 'choices', head: 'Choices', width: 84, number: true, by: (a) => (hasChoices(a.type) ? a._count?.options ?? 0 : null), draw: (a) => (hasChoices(a.type) ? a._count?.options || <span className={p.warn}>none</span> : <span className={p.quiet}>—</span>) },
+    { id: 'families', head: 'Families', width: 88, number: true, help: 'How many families ask for it', by: (a) => a._count?.familyAttributes ?? 0, draw: (a) => a._count?.familyAttributes ?? 0 },
+    { id: 'channels', head: 'Used by', grow: 1.2, min: 196, help: 'The channels you sell on that take this attribute', by: (a) => usageWords(a, usage).words, draw: (a) => { const said = usageWords(a, usage); return a.archivedAt ? <Tag tone="neutral">Archived</Tag> : <span className={said.quiet ? p.quiet : undefined}>{said.words}</span> } },
   ], [usage])
   const only = (what: 'archived' | 'unused') => setShow((old) => ({ ...old, only: old.only === what ? null : what }))
   const chosen = own?.find((one) => one.id === show.group) ?? null, archived = all ? countOf(all, { only: 'archived' }, usage) : 0, unused = all ? countOf(all, { only: 'unused' }, usage) : 0
@@ -135,7 +135,7 @@ function AttributeWindow({ open, groups, first, usage, onClose, onSaved, onMade,
         <Field label="Group"><Listbox ariaLabel="Group" width="100%" searchable={groups.length > 10} value={f.groupId} onChange={(groupId) => set({ groupId })} options={groups.map((one) => ({ value: one.id, label: one.label }))} /></Field>
         {!row && <><Field label="Kind" hint="It never changes: products keep their values in it"><Listbox ariaLabel="Kind" width="100%" value={f.type} onChange={(type) => set({ type })} options={KINDS.map((one) => ({ ...one }))} /></Field>
           <Field label="Code" hint="Files and channels use it. It never changes." error={codeProblem(code)}><Input className={p.mono} value={code} maxLength={64} onChange={(e) => set({ code: e.target.value.toLowerCase(), ownCode: true })} /></Field></>}
-        <div className={p.wide}><Field label="What it is for"><Textarea rows={2} value={f.description} maxLength={400} onChange={(e) => set({ description: e.target.value })} /></Field></div>
+        <div className={p.wide}><Field label="What it is for"><Textarea rows={2} honourRows value={f.description} maxLength={400} onChange={(e) => set({ description: e.target.value })} /></Field></div>
         <Checkbox checked={f.perSize} onChange={(e) => set({ perSize: e.target.checked })} label="Each size or colour has its own value" />
         <span title={language ?? undefined}><Checkbox checked={f.perLanguage && !language} disabled={language !== null} onChange={(e) => set({ perLanguage: e.target.checked })} label={language ? 'Each language has its own words (a choice has them already)' : 'Each language has its own words'} /></span>
       </div>

@@ -275,8 +275,10 @@ function ItemsTable({ run, chip, items }: { run: RunRow; chip: ItemChip; items: 
   if (items.error) {
     return <Banner tone="danger" title="The items could not be read." action={<Button size="sm" onClick={() => void items.refresh()}>Try again</Button>}>{items.error}</Banner>
   }
-  if (!items.rows) return <Skeleton height={200} />
-  const total = itemChips(run).find((c) => c.key === chip)?.count ?? items.rows.length
+  const said = itemChips(run).find((c) => c.key === chip)?.count
+  // The table's own height (40 px of names, 49 px a line, 420 px at most and a line under it): the window does not jump when the items arrive.
+  if (!items.rows) return <Skeleton height={Math.min(420, 40 + 49 * Math.max(1, said ?? 4)) + 28} />
+  const total = said ?? items.rows.length
   if (items.rows.length === 0) {
     const words = chip !== 'all' ? 'No item has this status.' : isRunning(run) ? 'No item has run yet.' : 'This run kept no record of its items.'
     return <p className={s.reason}>{words}</p>

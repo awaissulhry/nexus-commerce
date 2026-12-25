@@ -25,7 +25,7 @@ export function Happened({ read, narrow, now }: { read: Reading<HistoryAnswer>; 
           <>
             <Timeline label="What happened since yesterday 17:00" steps={happenedLines(data.rows).map((row) => ({
               key: row.id, tone: 'neutral' as const, at: row.at, when: momentWords(row.at, now), detail: `${row.words} · ${row.who}`,
-              label: row.href && mayOpen(row.href) ? <Button variant="link" inline className={s.tap} asChild><Link href={row.href}>{row.title}</Link></Button> : row.title,
+              label: row.href && mayOpen(row.href) ? <Button variant="link" inline wrap className={s.tap} asChild><Link href={row.href}>{row.title}</Link></Button> : row.title,
             }))} />
             {mayOpen('/settings/history') && <Button size={narrow ? 'md' : 'sm'} touch={narrow} asChild><Link href="/settings/history">{data.total > data.rows.length ? `See all ${data.total.toLocaleString('en-GB')}` : 'Open the change history'}</Link></Button>}
           </>

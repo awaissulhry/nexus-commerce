@@ -24,6 +24,8 @@ export function howWords({ how }: Pick<SaleRow, 'how'>): string {
     }
   }
 }
+/** The words break only between two steps, or before the arrow: never inside "−5 % for 2+" or "€54.90". */
+export const keepTogether = (words: string) => words.replace(/(?<!,) (?!→)/g, '\u00a0')
 /** Two lines: the days, and where we stand in them. */
 export function dayLines(r: Pick<SaleRow, 'kind' | 'when' | 'firstDay' | 'lastDay' | 'day' | 'days'>): { days: string; at: string; part: number | null } {
   const { firstDay: first, lastDay: last, day } = r

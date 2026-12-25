@@ -170,7 +170,7 @@ export const LineQc = memo(function LineQc({ row }: { row: ArrivalLineRow }) {
 /** What stands under a line's name: " · Black · M" after its SKU. */
 export const lineVariant = (row: ArrivalLineRow) => {
   const { variant } = lineView(row)
-  return variant ? <span className={s.cut}> · {variant}</span> : null
+  return variant ? <span className={s.cut} title={variant}> · {variant}</span> : null
 }
 
 /** A column's cell: the shipment's, or (on a line) the line's; a column a line has nothing for stays empty. */

@@ -106,7 +106,7 @@ describe('what is not in the takings', () => {
   const orders = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i), number: String(i), paid: 100, currency: 'EUR' }))
   it('🔴 is said with its number and its reason, added up over the days', () => {
     expect(outsideWords([{ outside: [{ why: 'ABROAD', orders: orders(2) }, { why: 'BIN', orders: orders(1) }] }, { outside: [{ why: 'ABROAD', orders: orders(3) }] }])).toBe('6 orders: 5 to another country, 1 in the recycle bin')
-    expect(outsideWords([{ outside: [{ why: 'NO_COUNTRY', orders: orders(1) }] }])).toBe('1 order: 1 without a country')
+    expect(outsideWords([{ outside: [{ why: 'NO_COUNTRY', orders: orders(1) }] }])).toBe('1 order without a country')
     expect(outsideWords([{ outside: [] }])).toBeNull()
   })
 })

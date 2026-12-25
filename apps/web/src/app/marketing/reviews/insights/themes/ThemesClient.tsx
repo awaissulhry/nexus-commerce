@@ -19,6 +19,7 @@
  */
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { AsOf, Banner, Card, Heatmap, MetricStrip, ProgressBar, Sparkline, SummaryTable, type Metric } from '@/design-system/components'
 import {
   GridCard,
@@ -314,7 +315,7 @@ export function ThemesClient() {
                   <span className={shared.sub}>Sort by</span>
                   <SegmentedControl size="sm" ariaLabel="Sort themes by" options={THEME_SORT_OPTIONS} value={currentSort} onChange={(v) => setPageState({ sort: parseThemeSort(v) })} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>
-                  <Pill tone={themes.error ? 'danger' : 'success'} dot size="md">{themes.error ? 'Not updating' : themes.updating ? 'Updating…' : 'Up to date'}</Pill>
+                  <Pill tone={themes.error ? 'danger' : 'success'} dot size="md"><SteadyWords now={themes.error ? 'Not updating' : themes.updating ? 'Updating…' : 'Up to date'} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
                 </>
               )}
             />

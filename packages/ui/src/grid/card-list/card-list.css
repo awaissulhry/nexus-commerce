@@ -18,8 +18,9 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* Under 11rem a person sees eight letters of an order number, and "Search" itself is cut: then it takes a line of its own. */
 .nds-cardlist-search {
-  flex: 1 1 6rem;
+  flex: 1 1 11rem;
   min-width: 0;
 }
 .nds-cardlist-all {
@@ -101,9 +102,10 @@
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* The title wraps first, but it keeps 40 % of the line: before, a wide part on its right left it a strip of a few letters. */
 .nds-cardlist-title {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1000 auto;
+  min-width: 40%;
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
@@ -130,7 +132,7 @@
    the title beside it shrinks and wraps, the meta never drops under it (390 px). */
 .nds-cardlist-cardmeta {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--nds-space-6);
   max-width: 60%;
@@ -146,6 +148,27 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+}
+/* What stands beside the title gives way once the title has only its 40 %: its parts go under each other. */
+.nds-cardlist-aside {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  text-align: end;
+}
+/* Without a menu button or a meta beside it, it goes under the title as a whole when the title would get less than 7rem. */
+.nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-4);
+}
+.nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) > .nds-cardlist-title {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.nds-cardlist-top:has(> .nds-cardlist-aside):not(:has(> .nds-cardlist-actions, > .nds-cardlist-cardmeta)) > .nds-cardlist-aside {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .nds-cardlist-sub {
   min-width: 0;

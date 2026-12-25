@@ -4,3 +4,8 @@
 .cell { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .number { display: block; font-variant-numeric: tabular-nums; text-align: end; }
 .none { padding: var(--nds-space-24) 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.wait { display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.wait > span { display: flex; align-items: center; block-size: 34px; padding-inline: var(--nds-space-12); }
+.wait > span + span { border-block-start: 1px solid var(--nds-border-subtle); }
+/* Two rows are two rows high: the table keeps no empty room for a third and a fourth. */
+.page :global(.ag-center-cols-viewport), .page :global(.ag-center-cols-container) { min-block-size: 0 !important; }

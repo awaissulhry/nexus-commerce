@@ -120,6 +120,7 @@ export function ProductReviewsModal({ productId, ids, offset, total, scope, canM
 
   return (
     <DetailModal
+      fixedHeight
       open
       onClose={onClose}
       title={detail ? productTitle(detail.product) : 'Product'}

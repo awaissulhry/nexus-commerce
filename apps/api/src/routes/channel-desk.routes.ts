@@ -137,7 +137,7 @@ const channelDeskRoutes: FastifyPluginAsync = async (app) => {
   const FIELD_GONE = 'This field has no value list any more. Reload the page.'
   const attributeOf = (request: FastifyRequest) => (request.params as { attribute: string }).attribute
   const saved = async (reply: FastifyReply, run: () => Promise<unknown>) => { try { return await run() } catch (error) { if (error instanceof ValuesRefused) return reply.code(400).send({ error: error.message }); throw error } }
-  const edits = <T>(request: FastifyRequest): T[] => { const e = (request.body as { edits?: unknown } | undefined)?.edits; return Array.isArray(e) ? e as T[] : [] }
+  const edits = <T>(request: FastifyRequest): T[] => { const e = (request.body as { edits?: unknown } | undefined)?.edits; return Array.isArray(e) ? e.filter((one) => one && typeof one === 'object') as T[] : [] }
   app.get(`${at}/values`, async () => readValues())
   app.get(`${at}/values/:attribute`, async (request, reply) => found(reply, await readField(attributeOf(request)), FIELD_GONE))
   app.post(`${at}/values/:attribute/propose`, async (request, reply) => found(reply, await proposeValues(attributeOf(request)), FIELD_GONE))

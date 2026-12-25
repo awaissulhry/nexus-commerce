@@ -53,6 +53,7 @@
   .item, .photoRow, .track, .paper { padding-inline: var(--nds-space-12); }
   .item { flex-wrap: wrap; gap: var(--nds-space-8); }
   .item > .grow { flex: 1 1 130px; }
+  .item > .right { margin-inline-start: auto; }
   .photoRow > .sub:first-child { inline-size: 100%; }
   /* The cross stands at the far right of the title's line, after "18 of 26". */
   :global(.nds-modal.detail .nds-modal-h:has(.nds-detail-nav)):has(.title) :global(.nds-modal-x) { order: 1; margin-inline-start: auto; }

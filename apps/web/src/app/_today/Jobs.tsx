@@ -12,7 +12,7 @@ import { Card, EmptyState, Thumbnail } from '@/design-system/components'
 import { Button, ExpandToggle, Pill, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import type { Read } from '../insights/_lib/useAnswer'
-import { dueOf, plural, productWords } from '../orders/_lib/words'
+import { dueOf, moreLinesWords, plural, productWords } from '../orders/_lib/words'
 import { LabelsWindow, type LabelOrder } from '../orders/_window/LabelsWindow'
 import { openOrder } from '../orders/_window/orderDoor'
 import { useOrderActs } from '../orders/_window/useOrderActs'
@@ -38,10 +38,10 @@ export function Jobs({ read, has, narrow, now, changed }: { read: Read<TodayView
   const label = (row: OrderRow): LabelOrder => ({ id: row.id, number: row.number, who: row.buyer })
 
   /** `said`: the words of `hot`, for the hint of a line that is cut. */
-  const mini = (row: OrderRow, title: string, hot: ReactNode, button: ReactNode, said: string) => (
+  const mini = (row: OrderRow, title: string, hot: ReactNode, button: ReactNode, said: string, end?: string) => (
     <li key={row.id} className={s.row}>
       <Thumbnail src={row.lines[0]?.image ?? null} alt="" />
-      <span className={s.words}><Button variant="link" inline className={s.open} onClick={() => openOrder(row.id)}><span className={s.rowTitle} title={title}>{title}</span></Button><span className={s.rowSub} title={[said, `${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}>{hot} · {[`${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}</span></span>
+      <span className={s.words}><Button variant="link" inline className={s.open} onClick={() => openOrder(row.id)}><span className={s.sized}><span className={s.rowTitle} title={title}>{title}</span>{end && <span className={s.size}>{end}</span>}</span></Button><span className={s.rowSub} title={[said, `${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}>{hot} · {[`${row.channelName}${row.market ? ` ${row.market}` : ''}`, row.buyer].filter(Boolean).join(' · ')}</span></span>
       <span className={s.btn}>{button}</span>
     </li>
   )
@@ -50,7 +50,9 @@ export function Jobs({ read, has, narrow, now, changed }: { read: Read<TodayView
       return <ul className={s.rows}>{view.print.first.map((row) => {
         const due = dueOf(row, now)
         const said = due ? due.late ? due.words : `Ship by ${due.words.replace(/^To/, 'to')}` : 'No ship-by day'
-        return mini(row, `${productWords(row.lines[0])} ${row.lines[0]?.size ?? ''}`.trim(), <span className={s.hot} data-tone={due?.tone}>{said}</span>, <Button size={size} touch={narrow} heldReason={mayPrint} aria-label={`Print the label of ${row.number}`} onClick={() => setLabels([label(row)])}>Print label</Button>, said)
+        const [first] = row.lines
+        // Colour, size and "+2 more" stand beside the name, not in the part of a long name that is cut.
+        return mini(row, first?.name ?? productWords(first), <span className={s.hot} data-tone={due?.tone}>{said}</span>, <Button size={size} touch={narrow} heldReason={mayPrint} aria-label={`Print the label of ${row.number}`} onClick={() => setLabels([label(row)])}>Print label</Button>, said, [[first?.colour, first?.size].filter(Boolean).join(' '), moreLinesWords(row)].filter(Boolean).join(' · '))
       })}</ul>
     }
     if (line.id === 'waits' && view?.waiting?.length) {

@@ -719,7 +719,7 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
         .map(([k]) => k)
       if (uncertainFields.length > 0) {
         warnings.push(
-          `${uncertainFields.length} field(s) changed after this time but prior values are not recorded: ${uncertainFields.slice(0, 5).join(', ')}${uncertainFields.length > 5 ? '…' : ''}`,
+          `${uncertainFields.length === 1 ? '1 field changed later, and its old value was' : `${uncertainFields.length} fields changed later, and their old values were`} not kept.`,
         )
       }
       if (hasFlatFileAfter) {
@@ -840,7 +840,8 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
       // The bulk PATCH CAS-bumps inside its transaction; this path did not.
       const restored = await applyProductBulkEdits({ changes: changes.map(change => ({ ...change, contentAddress: request.body.contentAddress })), expectedVersion,
         marketplaceContexts: [{ marketplace: request.body.market ?? await (await import('../services/pim/market-languages.js')).marketplaceForLanguage(normalizeLanguage(request.body.locale ?? PRIMARY_CONTENT_LOCALE)), locale: normalizeLanguage(request.body.locale ?? PRIMARY_CONTENT_LOCALE) } as any] },
-        { formulaCascade: false, userId: (request as any).authUser?.id, ip: request.ip, logger: request.log })
+        // The page sends the values: a price or a cost among them asks its own right.
+        { formulaCascade: false, userId: (request as any).authUser?.id, ip: request.ip, logger: request.log, can: permissionCheckerFor(request) })
       if (restored.errors?.length) return reply.code(400).send({ error: restored.errors[0].error, errors: restored.errors })
       // Fire-and-forget, matching the bulk PATCH: a logging failure must not
       // fail a restore the operator already committed to.
@@ -864,6 +865,8 @@ const productsRoutes: FastifyPluginAsync = async (fastify) => {
         versionOf: 'product',
       })
     } catch (err: any) {
+      // A refusal says itself what is wrong (no right to change prices, changed meanwhile).
+      if (err instanceof ProductBulkError) return reply.code(err.statusCode).send(err.details)
       fastify.log.error({ err }, '[products/:id/restore] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }

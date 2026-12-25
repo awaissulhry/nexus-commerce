@@ -31,7 +31,7 @@ export function WhoChanged({ channel, accountId, onDone, onFailed, onChanged }: 
             <span className={s.changeWhat}>{[r.title, r.detail].filter(Boolean).join(' · ')}</span>
             {r.changes[0].from !== null || r.changes[0].to !== null ? <ChangeValue changes={r.changes.slice(0, 1).map(changeLine)} more={r.changes.length - 1 || undefined} /> : <span>{r.changes[0].label}</span>}
             {r.undo.can ? <span className={s.changeUndo}><Button size="sm" heldReason={turn.busy === r.id ? 'One moment' : null} onClick={() => void turn.undo(r.id)}><Undo2 size={12} aria-hidden /> {r.undo.label ?? 'Undo'}</Button></span>
-              : r.undo.done ? <span className={s.changeUndo}><Tag tone="success">Undone</Tag></span> : r.undo.words && <span className={s.muted}>No Undo: {r.undo.words}</span>}
+              : r.undo.done ? <span className={s.changeUndo}><Tag tone="success">Undone</Tag></span> : r.undo.words && <span className={s.muted}>{r.undo.words.startsWith('No Undo') ? '' : 'No Undo: '}{r.undo.words}</span>}
           </div>
         )
       })}

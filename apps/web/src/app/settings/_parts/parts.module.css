@@ -20,6 +20,8 @@
 .stack { display: flex; flex-direction: column; gap: var(--nds-space-12); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); }
 .wide { grid-column: 1 / -1; }
+/* A box with proposals is as high as the boxes beside it. */
+.even > * { min-block-size: 36px; }
 .note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .secret { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
 .secret code { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; font-family: var(--nds-font-mono); user-select: all; }

@@ -11,6 +11,7 @@ import { Button } from '@/design-system/primitives'
 import { useToastOverWindow } from '@/lib/toast-over-window'
 import { ChannelMark } from '../../../messages/_parts/ChannelMark'
 import type { Answer } from '../_lib/api'
+import { FootWords } from '../_parts/parts'
 
 export const WAIT = 'One moment…'
 const SLOW = 8_000
@@ -33,7 +34,7 @@ export function AskWindow({ title, about, size = 'lg', busy, foot, main, no = 'N
   return (
     <Modal
       open onClose={onClose} size={size} sheet title={title} subtitle={about} busy={busy} closeHeld={busy ? 'Wait for the answer first' : null}
-      footer={<><span className="grow" role="status">{slow ? 'This takes longer than usual. Do not press again: the answer comes.' : foot}</span>{no && <Button data-autofocus heldReason={busy ? 'Wait for the answer first' : null} onClick={onClose}>{no}</Button>}{main}</>}
+      footer={<><span className="grow" role="status">{slow ? <FootWords>This takes longer than usual. Do not press again: the answer comes.</FootWords> : foot}</span>{no && <Button data-autofocus heldReason={busy ? 'Wait for the answer first' : null} onClick={onClose}>{no}</Button>}{main}</>}
     >{children}</Modal>
   )
 }

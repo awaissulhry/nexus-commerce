@@ -112,6 +112,7 @@ export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClo
     <DetailModal
       open={open}
       onClose={onClose}
+      fixedHeight
       title={<span className={s.titleWrap}>{view?.title ?? sku ?? ''}</span>}
       subtitle={view?.subtitle}
       nav={nav}

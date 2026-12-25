@@ -83,7 +83,7 @@
 
 /* ── Phone (S13P) ── */
 .phoneStack { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
-.phoneMeta { display: flex; justify-content: space-between; align-items: center; gap: var(--nds-space-8); width: 100%; }
+.phoneMeta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--nds-space-8); width: 100%; }
 .phoneTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .phoneCards { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .phoneCard { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }

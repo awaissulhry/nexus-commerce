@@ -6,10 +6,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 import type { Entry, Kind } from '../_lib/answers'
 import { addDays, between, dayNo, dayWords, monthName, rowsOf, weekday, weekend } from '../_lib/days'
+import { EntryWords } from './EntryWords'
 import { KINDS } from './kinds'
 import s from './fourteen.module.css'
 
-const N = 14, NAMES = 132
+const N = 14, NAMES = 148
 export function FourteenDays({ entries, first, today, day, picked, shown, onDay, onEntry, onMove }: { entries: readonly Entry[]; first: string; today: string; day: string; picked: string | null; shown: readonly Kind[]; onDay: (d: string) => void; onEntry: (e: Entry, d: string) => void; onMove: (e: Entry, days: number) => void }) {
   const days = Array.from({ length: N }, (_, i) => addDays(first, i))
   const wrap = useRef<HTMLDivElement>(null)
@@ -42,7 +43,7 @@ export function FourteenDays({ entries, first, today, day, picked, shown, onDay,
               {put.map((p) => (
                 <Button key={p.entry.id} variant="quiet" className={s.entry} data-kind={k.id} data-bar={p.entry.until ? '' : undefined} data-tone={p.entry.tone ?? undefined} data-before={p.before ? '' : undefined} data-after={p.after ? '' : undefined} data-picked={picked === p.entry.id ? '' : undefined} draggable={!p.entry.lock}
                   style={{ gridColumn: `${p.start + 2} / span ${p.span}`, gridRow: p.lane + 1 }} title={`${p.entry.title}. ${p.entry.detail}`} onDragStart={(ev) => { ev.dataTransfer.setData('text/plain', p.entry.id); drag.current = { e: p.entry, at: dayAt(ev.clientX) } }} onDragEnd={() => { drag.current = null }} onClick={() => onEntry(p.entry, p.late ? today : addDays(first, p.start))}>
-                  {p.before && <ChevronLeft size={12} aria-label="Started before" />}<span>{p.entry.text}</span>{p.after && <ChevronRight size={12} aria-label="Goes on" />}
+                  {p.before && <ChevronLeft size={12} aria-label="Started before" />}<EntryWords text={p.entry.text} />{p.after && <ChevronRight size={12} aria-label="Goes on" />}
                 </Button>
               ))}
             </div>

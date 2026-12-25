@@ -84,7 +84,7 @@ function WorkflowWindow({ open, onClose, onDrop, onSaved }: { open: { row: Workf
         {f && <>
           <div className={p.pair}>
             <Field label="Name"><Input data-autofocus value={f.label} maxLength={120} placeholder="Standard way" onChange={(e) => set({ label: e.target.value })} /></Field>
-            {row ? <Field label="Code" hint="It never changes."><Input className={p.mono} value={row.code} readOnly /></Field>
+            {row ? <Field label="Code" hint="It never changes."><Input className={p.mono} value={row.code} disabled /></Field>
               : <Field label="Code" hint="It never changes." error={codeProblem(codeOf(f))}><Input className={p.mono} value={codeOf(f)} maxLength={64} onChange={(e) => set({ code: e.target.value.toLowerCase(), ownCode: true })} /></Field>}
             <div className={p.wide}><Field label="What it is for"><Input value={f.description} maxLength={300} onChange={(e) => set({ description: e.target.value })} /></Field></div>
           </div>

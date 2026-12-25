@@ -14,7 +14,7 @@
 import { FileText, Pencil, RotateCcw } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Thumbnail } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { fulfilmentTitle } from '../../_lib/outboundWords'
 import { DETAIL_TABS, ETSY_ONCE, FIX_CARRIER_HELD, type DetailTab, type UploadDetailView } from './trackingModel'
@@ -117,6 +117,15 @@ function Items({ v }: { v: UploadDetailView }) {
   )
 }
 
+/** The room of the two cards while the upload is read: the window does not open low and then jump to its height. */
+const READING = (
+  <div className={s.detailBody}>
+    <span className={s.muted} role="status">Reading…</span>
+    <Skeleton height={184} radius={12} />
+    <Skeleton height={136} radius={12} />
+  </div>
+)
+
 export function UploadDetail({
   open, view, loading, error, tab, onTab, nav, orderHref, onClose, onRetry, heldReason, returnFocusTo,
 }: UploadDetailProps) {
@@ -133,7 +142,7 @@ export function UploadDetail({
           {v.fulfilment && <Tag tone="neutral" title={fulfilmentTitle(v.fulfilment)}>{v.fulfilment}</Tag>}
           {v.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>}
         </>
-      ) : undefined}
+      ) : loading ? <Skeleton width={72} height={18} radius={9} /> : undefined}
       actions={v ? (
         <>
           {v.canFix && (
@@ -150,6 +159,7 @@ export function UploadDetail({
       tabsLabel="Upload sections"
       nav={nav}
       loading={loading}
+      loadingBody={READING}
       error={error ?? undefined}
       footer={(
         <>

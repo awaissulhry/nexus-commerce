@@ -28,6 +28,10 @@ span.fileName { padding-inline-start: var(--nds-space-10); }
 .sendRow { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin-top: var(--nds-space-12); }
 .note { margin: var(--nds-space-10) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.45; }
 
+/* while a window reads it has the size it will have: it does not jump when the answer comes */
+.reading { min-height: 220px; }
+.readingLong { min-height: 440px; }
+.note + :global(.nds-summary-table) { margin-top: var(--nds-space-8); }
 .in { padding-inline-start: var(--nds-space-14); }
 .cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vat :global(.nds-summary-table) :global(button) { margin-block: -1px; }

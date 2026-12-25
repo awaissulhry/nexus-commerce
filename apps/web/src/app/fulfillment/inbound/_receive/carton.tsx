@@ -55,7 +55,7 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
               <span className={s.lastText}>
                 <span className={s.muted}>Last scan</span>
                 <span className={s.lastSku}>{last.sku}</span>
-                <span className={s.tileTitle}>{lineTitle(last)}</span>
+                <span className={s.tileTitle} title={lineTitle(last)}>{lineTitle(last)}</span>
                 <span className={s.muted}>+1 into the carton · {lastIn.count} of {leftOf(last)} still to come</span>
               </span>
             </span>
@@ -74,8 +74,9 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
             <div key={id} className={s.cartonRow}>
               <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} hoverPreview={false} />
               <span className={s.tileMain}>
-                <span className={s.tileTitle}>{lineTitle(line)} {l.hold ? <Tag tone="warning">{l.hold} on hold</Tag> : null}</span>
+                <span className={s.tileTitle} title={lineTitle(line)}>{lineTitle(line)}</span>
                 <span className={s.tileSku}>{line.sku}</span>
+                {l.hold ? <span className={s.tileTags}><Tag tone="warning">{l.hold} on hold</Tag></span> : null}
                 <span className={s.muted}><b>{l.count}</b> of {leftOf(line)} still to come</span>
               </span>
               <span className={s.row}>

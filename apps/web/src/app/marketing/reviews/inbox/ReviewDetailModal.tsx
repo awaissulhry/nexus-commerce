@@ -42,6 +42,9 @@ import {
 import s from './inbox.module.css'
 import { orderAddress } from '../../../orders/_window/orderTabs'
 
+/** Replies typed and not sent, by review: closing the window or a look at the next review loses none. Gone when the page is loaded anew. */
+const typedReplies = new Map<string, string>()
+
 export interface ReviewDetailModalProps {
   reviewId: string
   /** The ids of the rows on screen, in their order. */
@@ -90,11 +93,14 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
   }, [])
 
   // Another review: start on its Review tab, with its own reply text and note.
-  const [reply, setReply] = useState('')
+  const [reply, putReply] = useState('')
+  const setReply = useCallback((text: string) => { putReply(text); typedReplies.set(reviewId, text) }, [reviewId])
   const [english, setEnglish] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [noteState, setNoteState] = useState<SaveState>({ kind: 'idle' })
   const shownId = useRef<string | null>(null)
+  const openNow = useRef(reviewId)
+  useEffect(() => { openNow.current = reviewId }, [reviewId])
   useEffect(() => {
     setTab('review')
     setPhoto(null)
@@ -105,7 +111,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
   useEffect(() => {
     if (!detail || shownId.current === detail.review.id) return
     shownId.current = detail.review.id
-    setReply(initialReplyText(detail))
+    putReply(typedReplies.get(detail.review.id) ?? initialReplyText(detail))
     setEnglish(null)
     setNote(detail.review.note ?? '')
     setNoteState({ kind: 'idle' })
@@ -118,7 +124,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
   const pickTemplate = useCallback((id: string) => {
     const body = replyTemplates.pick(id)
     if (body != null) setReply(body)
-  }, [replyTemplates])
+  }, [replyTemplates, setReply])
 
   // ── Writes: the call → tell every page → read again → a toast ──
   const triage = useCallback(async (patch: Record<string, unknown>, done: string | null) => {
@@ -145,22 +151,51 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
 
   // The note saves itself 800 ms after the last keystroke.
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const saveNote = useCallback(async (text: string) => {
+  /** What stands in the box and not on the server yet, with the review it belongs to. */
+  const unsaved = useRef<{ id: string; text: string } | null>(null)
+  const saveNote = useCallback(async (): Promise<string | null> => {
+    if (noteTimer.current) clearTimeout(noteTimer.current)
+    const typed = unsaved.current
+    if (!typed) return null
     setNoteState({ kind: 'saving' })
-    const res = await reviewsSend<unknown>('PATCH', `/reviews/${encodeURIComponent(reviewId)}/triage`, { note: text.trim() ? text : null })
+    const res = await reviewsSend<unknown>('PATCH', `/reviews/${encodeURIComponent(typed.id)}/triage`, { note: typed.text.trim() ? typed.text : null })
     if (res.error) {
       setNoteState({ kind: 'error', words: res.error })
-      return
+      return res.error
     }
+    // A key pressed meanwhile has its own save.
+    if (unsaved.current === typed) unsaved.current = null
     setNoteState({ kind: 'saved', at: new Date().toISOString() })
-    emitInvalidation({ type: 'review.updated', id: reviewId })
-  }, [reviewId])
+    emitInvalidation({ type: 'review.updated', id: typed.id })
+    return null
+  }, [])
   const onNote = useCallback((text: string) => {
     setNote(text)
+    unsaved.current = { id: reviewId, text }
     if (noteTimer.current) clearTimeout(noteTimer.current)
-    noteTimer.current = setTimeout(() => void saveNote(text), NOTE_SAVE_MS)
-  }, [saveNote])
-  useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current) }, [reviewId])
+    noteTimer.current = setTimeout(() => void saveNote(), NOTE_SAVE_MS)
+  }, [reviewId, saveNote])
+  // Close, the arrows and "Next review" wait for the note. When it cannot be saved the window stays, with the words; the
+  // second press leaves without them.
+  const refusedNote = useRef<object | null>(null)
+  const leaving = useRef(false)
+  const leave = useCallback(async (go: () => void) => {
+    if (leaving.current) return
+    if (unsaved.current && refusedNote.current === unsaved.current) unsaved.current = null
+    if (unsaved.current) {
+      leaving.current = true
+      const error = await saveNote()
+      leaving.current = false
+      if (error) {
+        refusedNote.current = unsaved.current
+        toast(`Your note is not saved: ${error} Press again to leave without it.`, 'danger', { duration: 8_000 })
+        return
+      }
+    }
+    go()
+  }, [saveNote, toast])
+  // Another road out (the browser's Back): the save still goes, and says so when it fails.
+  useEffect(() => () => { void saveNote().then((error) => { if (error) toast(`A note was not saved: ${error}`, 'danger', { duration: 8_000 }) }) }, [reviewId, saveNote, toast])
 
   const sentiment = useCallback(async (patch: { label?: string; categories?: string[] }) => {
     const res = await reviewsSend<unknown>('PATCH', `/reviews/${encodeURIComponent(reviewId)}/sentiment`, patch)
@@ -198,12 +233,15 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
       toast(res.error ?? 'The draft could not be made.', 'danger')
       return
     }
+    // The draft belongs to its own review, also when another one is open by now.
+    typedReplies.set(reviewId, res.data.response.body)
+    if (openNow.current !== reviewId) { toast('Draft ready for the review before this one. Nothing was sent.', 'success'); return }
     setReply(res.data.response.body)
     setEnglish(res.data.englishText)
     emitInvalidation({ type: 'review.updated', id: reviewId })
     reread()
     toast('Draft ready. Nothing was sent: read it, then send it.', 'success')
-  }, [reviewId, reread, toast])
+  }, [reviewId, reread, setReply, toast])
 
   const [sending, setSending] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
@@ -219,6 +257,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
       { idempotent: true, what: 'reply' },
     )
     setSending(false)
+    if (!res.error) typedReplies.delete(reviewId)
     // Whatever happened, the channel's answer is on the review now (a refusal shows in the box and in History).
     reread()
     if (res.error) {
@@ -281,7 +320,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
       <Button size="sm" onClick={() => setStatus('RESOLVED')} heldReason={!canManage ? MANAGE_TRIAGE : !detail ? 'The review is still loading.' : detail.review.status === 'RESOLVED' ? 'This review is Resolved already.' : null}>
         Resolve
       </Button>
-      <Button size="sm" variant="primary" aria-keyshortcuts="J" onClick={() => { if (next) onGo(next) }} heldReason={nextHold}>
+      <Button size="sm" variant="primary" aria-keyshortcuts="J" onClick={() => { if (next) void leave(() => onGo(next)) }} heldReason={nextHold}>
         Next review (J)
       </Button>
     </div>
@@ -290,7 +329,9 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
   return (
     <DetailModal
       open
-      onClose={onClose}
+      // The next review, another tab and "Reading…" stand in the same window: nothing jumps under the pointer.
+      fixedHeight
+      onClose={() => void leave(onClose)}
       title={detail ? detailTitle(detail) : 'Review'}
       subtitle={detail ? detailSubtitle(detail) : undefined}
       meta={header}
@@ -299,7 +340,7 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
       activeTab={tab}
       onTabChange={(id) => setTab(id as DetailTab)}
       tabsLabel="Review sections"
-      nav={{ ids, current: reviewId, onGo, noun: 'review', offset: place?.offset, total: place?.total }}
+      nav={{ ids, current: reviewId, onGo: (id) => void leave(() => onGo(id)), noun: 'review', offset: place?.offset, total: place?.total }}
       loading={loading && !detail}
       error={!detail && error ? error : undefined}
       onRetry={() => void load(reviewId)}

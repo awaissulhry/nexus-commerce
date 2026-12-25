@@ -432,6 +432,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       <DetailModal
         open
         onClose={onClose}
+        fixedHeight
         title={head?.title ?? 'Batch'}
         subtitle={head ? (
           // Visual pass (board O13): warehouse and mode as Pills, the size, "1 on hold" as a warning Pill.

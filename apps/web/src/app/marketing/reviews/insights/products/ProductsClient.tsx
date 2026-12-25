@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, MetricStrip, ToastProvider, type Metric } from '@/design-system/components'
 import {
   GridCard,
@@ -310,7 +311,7 @@ function Products() {
                   <GridDensityToggle value={density} onChange={setDensity} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>
                   <GridViewsMenu views={gridState} />
-                  <Pill tone={pill.tone} dot size="md">{pill.words}</Pill>
+                  <Pill tone={pill.tone} dot size="md"><SteadyWords now={pill.words} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
                 </>
               )}
             >

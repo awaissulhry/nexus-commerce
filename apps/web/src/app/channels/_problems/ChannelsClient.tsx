@@ -154,6 +154,7 @@ export function ChannelsClient() {
           <main className={s.open} aria-label={open ? accountTitle(open) : 'Channel'}>
             <div className={s.notice}><SignInNotice /></div>
             {desk.error && !desk.data && <div className={s.body}><Banner tone="danger" title="The channels could not be read" action={<Button size="sm" onClick={() => void desk.reload()}>Try again</Button>}>{desk.error}</Banner></div>}
+            {!desk.data && !desk.error && <div className={s.body}><div className={s.skeleton}><Skeleton height={76} /><Skeleton height={320} /></div></div>}
             {openChannel && (
               <div className={s.body}><EmptyState title={`${openChannel.channelName} is not connected`} description="Press Connect. You sign in at the channel, and then choose the accounts here." action={connect} /></div>
             )}

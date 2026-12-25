@@ -71,6 +71,7 @@ describe('what is not listed', () => {
     expect((await page('AMAZON:UK')).rows[0]).toMatchObject({ priceCents: 8_990, miss: expect.not.arrayContaining([expect.objectContaining({ id: 'price' })]) })
   })
   it('🔴 "never on this place" takes it off, keeps who said it, and Undo brings it back', async () => {
+    expect((await call('POST', '/missing/never', { productIds: [], place: 'EBAY:DE' })).status, 'nothing was named, so nothing is "done"').toBe(400)
     expect((await call('POST', '/missing/never', { productIds: ['fern'], place: 'EBAY:DE' })).status).toBe(200)
     expect(await page()).toMatchObject({ rows: [], never: [{ id: 'fern' }] })
     expect((await page('EBAY:IT')).rows).toMatchObject([{ id: 'fern', also: [] }])

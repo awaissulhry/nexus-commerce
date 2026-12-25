@@ -95,7 +95,7 @@ function NewKey({ open, onClose, onMade }: { open: boolean; onClose: () => void;
           { id: EVERYTHING, tone: 'muted' as const, cells: [<>Everything <span className={p.sub}>Also settings, messages, prices and advertising. Only for a program you trust fully.</span></>, <Checkbox key="all" tone="warning" aria-label="Everything" checked={all} onChange={(e) => set({ scopes: e.target.checked ? [EVERYTHING] : [] })} />, null] },
         ]} />
         <Field label="Only from these addresses" hint="Empty: from everywhere. One for each line, for example 203.0.113.5 or 198.51.100.0/24." error={bad.length ? `This is no address: ${bad.join(', ')}` : undefined}>
-          <Textarea rows={2} value={f.addresses} onChange={(e) => set({ addresses: e.target.value })} />
+          <Textarea rows={2} honourRows value={f.addresses} onChange={(e) => set({ addresses: e.target.value })} />
         </Field>
       </div>
     </Modal>

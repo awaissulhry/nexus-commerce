@@ -18,6 +18,7 @@ import { Button, Input, Skeleton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RULE_COLUMNS, type RuleCellContext, type RuleCellHandlers } from './ruleColumns'
 import { deleteRules, setRulesEnabled, type ListState } from './automationApi'
+import { useSameOrder } from '../_shell/sameOrder'
 import { RULES_NOTE, resultWords, ruleBulk, ruleCountWords, ruleDeleteQuestion, type RuleRow } from './automationModel'
 import { NEW_RULE_HREF, ruleHref } from './editorHref'
 import s from './automation.module.css'
@@ -37,7 +38,7 @@ export default function RulesPanel({ rules, canPrice, onShowRuns }: RulesPanelPr
   const [ticked, setTicked] = useState<RuleRow[]>([])
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
-  const all = rules.rows
+  const all = useSameOrder(rules.rows)
   const rowData = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (all ?? []).filter((r) => !q || r.name.toLowerCase().includes(q))

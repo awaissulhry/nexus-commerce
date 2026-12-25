@@ -219,6 +219,9 @@
   color: var(--nds-text-muted);
   margin-bottom: 2px;
 }
+/* A title of one long word breaks instead of widening the page. */
+.nds-pagehdr > div:first-child { min-width: 0; max-width: 100%; }
+.nds-pagehdr h1 { overflow-wrap: anywhere; }
 .nds-pagehdr h1 {
   margin: 0;
   font-size: var(--nds-font-size-2xl);
@@ -342,6 +345,10 @@
   gap: 10px;
   min-width: 0;
 }
+/* Narrow (a phone, a side window): badge, title and facts go on in a next line; before, they lay on each other. */
+.nds-detailhdr:not(.dense) .nds-detailhdr-title { flex-wrap: wrap; }
+.nds-detailhdr:not(.dense) .nds-detailhdr-title > * { min-width: 0; overflow-wrap: anywhere; }
+.nds-detailhdr:not(.dense) :is(.nds-detailhdr-right, .nds-pagehdr-actions) { flex-wrap: wrap; max-width: 100%; }
 .nds-detailhdr-title h1 {
   margin: 0;
   font-size: var(--nds-font-size-xl);
@@ -618,6 +625,17 @@
 .nds-fbar-sheet-chips .nds-ms-count {
   margin-left: var(--nds-space-6);
 }
+/* On a chosen chip the number has the colour of the words: muted text cannot be read on the blue. */
+.nds-fbar-sheet-chips [aria-pressed='true'] .nds-ms-count {
+  color: inherit;
+}
+/* A name longer than the phone breaks inside its chip. */
+.nds-fbar-sheet-chips > .nds-btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 /* A `listbox` field fills its cell, as the other controls do. */
 .nds-fpanel-field > .nds-listbox {
   display: flex;
@@ -744,6 +762,9 @@
 }
 .nds-toolbar .nds-seg {
   box-sizing: border-box;
+  /* One line in a toolbar: the toolbar itself breaks or slides. */
+  flex-wrap: nowrap;
+  max-width: none;
   height: var(--nds-control-h-sm);
   align-items: stretch;
 }
@@ -1750,6 +1771,8 @@
 .nds-detailhdr-tabs .nds-tabs { margin: 0; border-bottom: 0; }
 .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
 .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+/* No room under these tabs for a scrollbar, so the arrows stand at the height of the words (they stood 9 px higher). */
+.nds-detailhdr-tabs .nds-tabs-scroller:has(> .nds-tabs) > .nds-tabs-more.nds-tabs-more { bottom: 0; }
 .nds-detailhdr-tabs .nds-tab { display: inline-flex; align-items: center; height: 48px; padding-block: 0; white-space: nowrap; }
 /* The fold (`DETAIL_HEADER_FOLD`): 48 → 32 while the page scrolls. Moved here from the studio's own stylesheet (step 4,
    2026-10-01) so no page restyles this header. The HEIGHT SNAPS — the sheet re-measures its top on resize, so an

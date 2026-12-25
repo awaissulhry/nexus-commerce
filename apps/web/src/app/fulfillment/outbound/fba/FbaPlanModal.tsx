@@ -659,6 +659,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       <DetailModal
         open={open}
         onClose={onClose}
+        fixedHeight
         title={<span className={s.titleWrap}>{head?.title ?? PAGE_COPY.title}</span>}
         subtitle={plan ? windowLine(plan) : head?.subtitle}
         meta={pill ? (

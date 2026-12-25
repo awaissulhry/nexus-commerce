@@ -78,10 +78,10 @@ export function BuyerWindow({ buyerId, ids, listName, offset, total, tags, away,
   return (
     <>
       <DetailModal
-        open onClose={onClose}
+        open onClose={onClose} fixedHeight
         title={buyer ? <span className={w.title}>{buyer.name ?? buyer.email}</span> : error ? 'Buyer' : <Skeleton width={200} height={18} />}
-        subtitle={buyer ? [[buyer.city, buyer.country && countryWords(buyer.country)].filter(Boolean).join(', ') || 'Place not known', plural(buyer.orders, 'order'), buyer.spentCents !== undefined && `bought for ${euros(buyer.spentCents)}`].filter(Boolean).join(' · ') : null}
-        meta={buyer && <>{buyer.channels.map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === buyer.newest?.channel ? buyer.market : null} />)}{buyer.company && <Tag tone="neutral">Company</Tag>}{buyer.tags.map((tag) => <Tag key={tag} tone="info">{tag}</Tag>)}</>}
+        subtitle={buyer ? [[buyer.city, buyer.country && countryWords(buyer.country)].filter(Boolean).join(', ') || 'Place not known', plural(buyer.orders, 'order'), buyer.spentCents !== undefined && `bought for ${euros(buyer.spentCents)}`].filter(Boolean).join(' · ') : error ? null : <Skeleton width={260} height={14} />}
+        meta={!buyer ? (error ? undefined : <Skeleton width={180} height={20} />) : <>{buyer.channels.map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === buyer.newest?.channel ? buyer.market : null} />)}{buyer.company && <Tag tone="neutral">Company</Tag>}{buyer.tags.map((tag) => <Tag key={tag} tone="info">{tag}</Tag>)}</>}
         actions={buyer && <><Button size="sm" touch={narrow} heldReason={buyer.newest ? null : 'This buyer has no order to write about'} onClick={write}><MessageSquare size={13} aria-hidden /> Write</Button><Button size="sm" touch={narrow} heldReason={held} onClick={() => setTagging(true)}><TagIcon size={13} aria-hidden /> Tag</Button></>}
         nav={{ ids, current: buyerId, onGo, noun: 'buyer', listLabel: listName, offset, total: total ?? undefined }}
         lead={buyer ? <Lead buyer={buyer} held={held} narrow={narrow} /> : error ? <NextStepHero tone="danger" icon="alert" title={status === 404 ? 'This buyer is not here' : 'This buyer could not be read'} description={error} action={status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void refresh()}>Try again</Button>} /> : undefined}

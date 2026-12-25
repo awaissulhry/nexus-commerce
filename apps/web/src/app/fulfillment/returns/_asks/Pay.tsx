@@ -121,10 +121,11 @@ function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoic
 function WearLine({ data, narrow, onPick }: { data: PayQuestion; narrow: boolean; onPick: (offPercent: number | undefined) => void }) {
   const differ = new Set(data.pieces.map((p) => p.grade)).size > 1
   const percents = data.offChoices.filter((v) => v <= 50 || v === data.offPercent).map((v) => ({ value: String(v), label: v === 0 ? 'Nothing' : `${v} %` }))
+  const options = differ ? [{ value: 'grade', label: 'By grade' }, ...percents] : percents
   return (
-    <div className={`${s.line} ${s.under}`}>
+    <div className={`${s.line} ${s.under}`} data-many={options.length > 5 ? '' : undefined}>
       <span className={s.grow}><span className={s.name}>Take off for wear</span><span className={s.sub}>{data.offPercent === null ? `Each piece by its own grade. ${data.offWords}` : data.offWords}</span></span>
-      <SegmentedControl size="sm" touch={narrow} wrap={narrow} ariaLabel="Take off for wear" value={data.offPercent === null ? 'grade' : String(data.offPercent)} onChange={(v) => onPick(v === 'grade' ? undefined : Number(v))} options={differ ? [{ value: 'grade', label: 'By grade' }, ...percents] : percents} />
+      <SegmentedControl size="sm" touch={narrow} wrap={narrow} ariaLabel="Take off for wear" value={data.offPercent === null ? 'grade' : String(data.offPercent)} onChange={(v) => onPick(v === 'grade' ? undefined : Number(v))} options={options} />
     </div>
   )
 }

@@ -136,6 +136,7 @@
 .hex { flex: 0 0 92px; }
 .versionShown { display: grid; place-items: center; min-height: 320px; margin: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); overflow: hidden; }
 .versionShown img { max-width: 100%; max-height: 58vh; }
+.versionShown > .wrong { padding: var(--nds-space-12); }
 .versionShown[aria-busy] img { opacity: .55; }
 
 /* A small desktop: the words of the bar stand in one line, without their icons. */
@@ -168,5 +169,8 @@
   .version > figure { order: -1; min-height: 200px; }
   .versionShown img { max-height: 40vh; }
   .pickList .line { min-height: 44px; }
-  .uploadBar { width: 90px; }
+  /* The words take the line; the state and "Try again" stand under them. */
+  .uploads li { flex-wrap: wrap; }
+  .uploads li > div { flex: 1 1 100%; }
+  .uploadBar { width: 100%; }
 }

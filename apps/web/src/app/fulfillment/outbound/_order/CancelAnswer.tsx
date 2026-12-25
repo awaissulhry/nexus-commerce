@@ -53,10 +53,10 @@ export function ShippedAnswer({ number, channel, went, busy, problem, onClose, o
         <Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={() => onShipped(take)}>Yes, it shipped</Button>
       </Foot>}>
       <div className={s.form}>
-      {tick && <Checkbox label={tick} checked={take} onChange={() => setTake(!take)} />}
-      <Banner tone="info" title="What happens then">
-        The order is shipped in Nexus too, and its sale counts again. {tick && 'Without the tick the stock stays as it is. '}{note && `${note} `}If it did not ship, correct it on {channel}: Nexus reads it again by itself.
-      </Banner>
+        {tick && <Checkbox label={tick} checked={take} onChange={() => setTake(!take)} />}
+        <Banner tone="info" title="What happens then">
+          The order is shipped in Nexus too, and its sale counts again. {tick && 'Without the tick the stock stays as it is. '}{note && `${note} `}If it did not ship, correct it on {channel}: Nexus reads it again by itself.
+        </Banner>
       </div>
     </Modal>
   )

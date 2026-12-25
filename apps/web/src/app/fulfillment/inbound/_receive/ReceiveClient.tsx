@@ -351,7 +351,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
           <ScanBox
             ref={scanRef}
             label="Scan an item, a PO number or a packing list"
-            placeholder="Scan or type a SKU, PO no., reference, ASN or tracking"
+            placeholder={narrow ? 'Scan or type' : 'Scan or type a SKU, PO no., reference, ASN or tracking'}
             value={code}
             onChange={setCode}
             onScan={(c) => void scan(c)}
@@ -1020,7 +1020,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
               {narrow && <Button touch variant="quiet" className={`icon ${s.phoneIcon}`} aria-label="Back to the lines" title="Back to the lines" onClick={() => { go(shipmentId, null); focusScan() }}><ArrowLeft size={18} aria-hidden /></Button>}
               <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} size="lg" hoverPreview={false} />
               <span className={s.tileMain}>
-                <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+                <span className={s.tileTitle} title={lineTitle(liveLine)}>{lineTitle(liveLine)}</span>
                 <span className={s.tileSku}>{liveLine.sku}</span>
                 <span className={s.muted}>
                   Received {liveLine.quantityReceived} of {liveLine.quantityExpected}{moved ? ` (was ${open.base} when you started)` : ''}
@@ -1161,7 +1161,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       <div className={s.phoneShip}>
         <div className={s.spread}>
           <span className={s.tileMain}>
-            <span className={s.tileTitle}>{name}</span>
+            <span className={s.tileTitle} title={name}>{name}</span>
             <span className={s.muted}>{[supplierName(ship) ?? supplier, late ? `${late} d late` : null].filter(Boolean).join(' · ')}</span>
           </span>
           <Button touch onClick={() => go(null)}>Change</Button>
@@ -1241,7 +1241,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         <div className={s.lineHead}>
           <Thumbnail src={liveLine.product?.thumbnailUrl ?? null} alt={lineTitle(liveLine)} hoverPreview={false} />
           <span className={s.tileMain}>
-            <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+            <span className={s.tileTitle} title={lineTitle(liveLine)}>{lineTitle(liveLine)}</span>
             <span className={s.tileSku}>{liveLine.sku}</span>
           </span>
           <span className={s.big}>{open.count}</span>

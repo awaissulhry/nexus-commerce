@@ -468,8 +468,9 @@ export function LocationsScreen() {
   )
 
   // ── Header ──
-  const newButton = (block?: boolean) => (
-    <Button size={block ? undefined : 'sm'} touch={block} block={block} variant="primary" heldReason={writeHeld} onClick={() => setPending({ kind: 'location', row: null })}>
+  // On the phone the bar makes it as wide as the page; `block` would put its words to the left.
+  const newButton = (touch?: boolean) => (
+    <Button size={touch ? undefined : 'sm'} touch={touch} variant="primary" heldReason={writeHeld} onClick={() => setPending({ kind: 'location', row: null })}>
       <Plus size={14} aria-hidden /> New location
     </Button>
   )

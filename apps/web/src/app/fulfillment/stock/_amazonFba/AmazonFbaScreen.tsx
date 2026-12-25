@@ -495,7 +495,7 @@ export function AmazonFbaScreen() {
                     <LiveNote updatedAt={locations.updatedAt} live={connected} failed={locations.refreshFailed} reading={reading} onRefresh={refreshAll} phone />
                   </span>
                 )}
-                search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU or ASIN" placeholder="Search a SKU or ASIN" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
+                search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU or ASIN" placeholder="SKU or ASIN" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
                 tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn} />}
                 state={readFailed ? gridBody : filtered && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
               />

@@ -113,7 +113,10 @@ function PlaceCard({ read, line, at, place, state, ticked, chooses, takeOff, onT
 /** Nine small pictures: what is on sale, what will be, or one line when both are the same. */
 function Strip({ read, at, row, side }: { read: MediaRead; at: PlaceLayout | null; row: SaleRow | null; side: 'now' | 'new' | 'same' }) {
   const label = side === 'now' ? 'Now' : side === 'new' ? 'New' : row?.label ?? 'Photos'
-  const mine = (i: number) => at ? row ? photoInSlot(at, row, i) : photoInSlot(at, { id: 'items' in at.layout ? 'first' : 'gallery' in at.layout ? 'common' : 'gallery', members: 'items' in at.layout && at.layout.items[0] ? [`sku:${at.layout.items[0].productId}`] : [] }, i) : null
+  // A place that nobody read yet: its first gallery. An eBay listing without Common photos starts with those of its first colour.
+  const layout = at?.layout, first = !layout ? null : 'items' in layout ? { id: 'first', members: layout.items[0] ? [`sku:${layout.items[0].productId}`] : [] }
+    : { id: !('gallery' in layout) ? 'gallery' : layout.gallery.length || !layout.sets.length ? 'common' : `value:${layout.sets[0].valueKey}`, members: [] }
+  const mine = (i: number) => at && first ? photoInSlot(at, row ?? first, i) : null
   return <div className={w.strip}><span title={label}>{label}</span><div>{Array.from({ length: 9 }, (_, i) => {
     const state = row?.slots.find(x => x.index === i)?.state, id = mine(i), changed = state?.match === 'DIFFERENT'
     const picture = side === 'now' ? state?.url ? { url: state.url } : null : id ? photoOf(read, id) : null

@@ -16,4 +16,4 @@
 .phone .num { text-align: left; }
 .phone [data-label]::before { content: attr(data-label); display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .phone .do { grid-column: 1 / -1; }
-.phone .do > * { inline-size: 100%; }
+.phone .do > *, .phone .do > :global(.nds-tooltip) > * { inline-size: 100%; }

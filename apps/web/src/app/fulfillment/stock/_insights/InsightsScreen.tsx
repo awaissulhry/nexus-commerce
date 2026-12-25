@@ -300,7 +300,7 @@ export function InsightsScreen() {
   const lastSweep = sweep.data?.cron?.lastRunAt ? `Last sweep ${dayWords(sweep.data.cron.lastRunAt)} ${clock(sweep.data.cron.lastRunAt)}` : 'No sweep run yet'
   const sweepLine = `${lastSweep} · ${sweep.data?.cron?.scheduled === false ? 'the nightly sweep is off' : 'it runs every night'}`
   const sweepButton = (touch: boolean) => (
-    <Button touch={touch} block={touch} heldReason={writeHeld ?? (sweeping ? `The sweep is running (started ${sweeping}). Pressing again starts nothing new.` : null)} onClick={() => void sweepNow()}>
+    <Button touch={touch} heldReason={writeHeld ?? (sweeping ? `The sweep is running (started ${sweeping}). Pressing again starts nothing new.` : null)} onClick={() => void sweepNow()}>
       <Play size={14} aria-hidden /> Run the sweep now
     </Button>
   )

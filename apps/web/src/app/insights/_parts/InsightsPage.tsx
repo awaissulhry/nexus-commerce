@@ -19,7 +19,7 @@ import type { CompareKey, PeriodKey, PeriodView } from '../_lib/answers'
 import { saveFile } from '../_lib/api'
 import { addMonth, compareOf, comparesFor, daysHint, daysOfPeriod, PERIODS, todayIn, versusWords } from '../_lib/choice'
 import type { Read } from '../_lib/useAnswer'
-import { clockWords, countryWords, rangeWords } from '../_lib/words'
+import { clockWords, countryWords, rangeWords, roomFor } from '../_lib/words'
 import { useInsights } from '../_shell/InsightsShell'
 import { ChannelDot } from './parts'
 import { useKeys } from './useKeys'
@@ -64,7 +64,7 @@ function ChoiceLists({ tax, touch }: { tax?: boolean; touch: boolean }) {
   const markets = choice.market && !choices.markets.some((m) => m.market === choice.market) ? [...choices.markets, { market: choice.market, name: countryWords(choice.market) }] : choices.markets
   return (
     <>
-      <Listbox size={size} width={touch ? '100%' : 132} ariaLabel="Period" value={period} onChange={(v) => (v === 'custom' ? setOwn(true) : set({ period: v as PeriodKey, first: null, last: null }))} options={periods} searchable={false} />
+      <Listbox size={size} width={touch ? '100%' : roomFor([period === 'custom' ? periods.find((p) => p.value === 'custom')!.label : ''], 132, 46)} ariaLabel="Period" value={period} onChange={(v) => (v === 'custom' ? setOwn(true) : set({ period: v as PeriodKey, first: null, last: null }))} options={periods} searchable={false} />
       {!tax && <Listbox size={size} width={touch ? '100%' : 184} ariaLabel="Compare with" value={compareOf(period, choice.compare, choice)} onChange={(v) => set({ compare: v as CompareKey })} options={compares.map((c) => ({ value: c.value, label: touch ? shortCompare(c, monthBefore) : c.label }))} searchable={false} />}
       <Listbox size={size} width={touch ? '100%' : 130} ariaLabel="Channel" value={choice.channel} onChange={(v) => set({ channel: v })} emptyLabel="All channels" searchable={false}
         options={channels.map((c) => ({ value: c.channel, label: c.name, leading: <ChannelDot channel={c.channel} /> }))} />

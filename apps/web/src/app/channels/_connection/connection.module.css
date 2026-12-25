@@ -20,6 +20,9 @@
 .rights { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .rights li { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 30px; border-block-start: 1px solid var(--nds-border-subtle); }
 .rights li span { flex: 1; }
+/* Many rights: side by side, as many as fit. */
+.rights[data-many] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); column-gap: var(--nds-space-16); }
+.rightsFoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin-block-start: var(--nds-space-8); }
 .rights li[data-ok='true'] svg { color: var(--nds-success-text); }
 .rights li[data-ok='false'] svg { color: var(--nds-warning-text); }
 .locked { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-muted); }

@@ -141,6 +141,7 @@ export function ExceptionWindow({ id, today, listIds, heldReason, phone, timeZon
       <DetailModal
         open={!!id}
         onClose={onClose}
+        fixedHeight
         title={cv?.title ?? 'Exception'}
         subtitle={view ? (
           <span className={s.subtitle}>

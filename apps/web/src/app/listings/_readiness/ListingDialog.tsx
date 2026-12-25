@@ -183,6 +183,7 @@ export function ListingDialog({
       <DetailModal
         open={open}
         onClose={onClose}
+        fixedHeight
         title={title}
         subtitle={detail ? <Summary detail={detail} now={now} /> : undefined}
         meta={switcher}

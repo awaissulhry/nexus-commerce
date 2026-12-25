@@ -44,7 +44,7 @@ export function PapersWindow({ show, title, detail, heldExport, onClose }: { sho
         {problem && <Banner tone="danger" title="The file was not made">{problem}</Banner>}
         {wrong && (!a || papers.length > 0) && <p className={s.note}>Nexus counted these papers wrong. They stay as they are: a paper with a number may not change. Send the list to your accountant, who says what to do.</p>}
         {!wrong && a && <p className={s.note}>They say the goods at their full price, without shipping and discounts. {a.on ? 'They are from before you turned the new rule on, and they stay as they are.' : 'That is how Nexus makes them, and new ones too, until you turn the new rule on.'} Beside it stands what the buyer paid.</p>}
-        {!a && (read.error ? <Banner tone="danger" title="The list could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading the papers…</p>)}
+        {!a && (read.error ? <Banner tone="danger" title="The list could not be read">{read.error}</Banner> : <p className={`${s.note} ${s.reading}`} role="status">Reading the papers…</p>)}
         {a && papers.length > 0 && (
           <SummaryTable label={title} density={narrow ? 'roomy' : undefined}
             columns={narrow ? ['Paper', wrong ? 'On it, and right' : 'On it, and paid'] : ['Paper', 'Day', 'Order', 'On it', ...(wrong ? ['Right', 'Too much'] : ['Paid', 'Difference'])]} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right', 'right', 'right']} widths={narrow ? ['58%'] : [undefined, '96px', '118px', room((p) => p.onPaper), room((p) => p.right), room((p) => p.difference)]}

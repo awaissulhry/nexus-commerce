@@ -1,3 +1,20 @@
+## words-keep-their-place — text and controls stay inside their box after a press — 2026-12-25
+
+Found by pressing every button of the Commerce pages with long names, long errors and a phone's width. No new prop; nothing to change
+in a feature. With normal words in a 700 px place 68 of 69 parts are the same to the half pixel; one moves by 4 px.
+- **Banner, Card head, NextStepHero, FileRow, RadioCard, StageBar**: a button beside a text no longer presses the text to one word or
+  one letter per line; the button goes under it when the words cannot keep their room.
+- **Tabs, SegmentedControl, Pagination, Stepper, EmptyState, DetailHeader, Field, Checkbox, Radio**: what does not fit goes on in the next
+  line, nothing stands outside or on its neighbour.
+- **Tag, Pill, FilterChip, TokenChip, Button (words alone)**: wider than their whole container they end in "…"; beside other things they
+  keep all their words, as before.
+- **Tooltip**: a hint takes no room at rest. It made a scrolling box wider than itself, so the content slid sideways. No fade in any more.
+- **Toast**: the whole width of a phone; over an open window it lies on no field and no button. The same words stand once, and a success
+  takes the failure of the try before away.
+- **Popover, Menu**: a panel opens inside the window; a long word breaks in it. **Listbox**: never wider than its place.
+- **IdentityCell**: a name or a line under it that is plain text ends in "…" and tells the rest. **Card list**: the title keeps its room.
+- **FilterBar on a phone**: the number on a chosen chip can be read. **StageBar `headOnly`**: the line goes on in a second line.
+
 ## eight-small-repairs — typed numbers, cut letters, keys and small messages — 2026-12-24
 
 Found by pressing every key and button of the rebuilt Commerce pages. No new prop; nothing to change in a feature.

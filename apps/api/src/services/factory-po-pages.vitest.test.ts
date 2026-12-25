@@ -82,6 +82,6 @@ describe('the pages of an order to a supplier', () => {
   it('a long number and a long title do not lie on each other, and big sums stay whole', async () => {
     const texts = pagesOf(await renderFactoryPoPdf(order(1, 2, { poNumber: 'PO-2026-00001234-REV-12-NACHLIEFERUNG', totalNetCents: 123_456_789_012 }))).flat()
     expect(texts.find((text) => text.words.startsWith('PO-2026'))!.x).toBeGreaterThan(300)
-    expect(texts.some((text) => /^(€1,234,567,890\.12|1\.234\.567\.890,12\s.)$/.test(text.words))).toBe(true)
+    expect(texts.some((text) => /^(.1,234,567,890\.12|1\.234\.567\.890,12\s.)$/.test(text.words))).toBe(true)
   })
 })

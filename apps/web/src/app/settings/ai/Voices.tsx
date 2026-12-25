@@ -69,7 +69,7 @@ function VoiceWindow({ open, rows, onClose, onDrop, onSaved }: { open: { row: Vo
         {problem && <Banner tone="danger" title="Not saved">{problem}</Banner>}
         <Field label="How it sounds"><Textarea data-autofocus rows={7} value={f.body} placeholder="Short sentences. Technical, calm. No big promises. Speak to the rider." onChange={(e) => set({ body: e.target.value })} /></Field>
         <div className={c.three}>
-          <Field label="Brand" hint="Empty: all brands"><SuggestField ariaLabel="Brand" value={f.brand} onChange={(brand) => set({ brand })} items={fits.map((one) => ({ id: one, name: one, onSelect: () => set({ brand: one }) }))} /></Field>
+          <Field label="Brand" hint="Empty: all brands"><SuggestField className={p.even} ariaLabel="Brand" value={f.brand} onChange={(brand) => set({ brand })} items={fits.map((one) => ({ id: one, name: one, onSelect: () => set({ brand: one }) }))} /></Field>
           <Field label="Language"><Listbox ariaLabel="Language" width="100%" value={f.language} onChange={(language) => set({ language })} options={[{ value: '', label: 'All languages' }, ...LANGUAGE_CHOICES]} /></Field>
           <Field label="Market"><Listbox ariaLabel="Market" width="100%" value={f.marketplace} onChange={(marketplace) => set({ marketplace })} options={[{ value: '', label: 'All markets' }, ...MARKET_CHOICES]} /></Field>
         </div>

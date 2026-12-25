@@ -47,7 +47,8 @@ export interface OrderActs {
   press: (verb: Verb, order: ActOrder) => void
   /** The order a press runs on now; null = none. */
   busy: string | null
-  offer: (words: string, undo?: () => Promise<string | null>) => void
+  /** `after`: what is true once it is undone, when not everything goes back. */
+  offer: (words: string, undo?: () => Promise<string | null>, after?: string) => void
   fail: (words: string) => void
   /** What went wrong at the last press; it stays until the next one. In the foot of the open window, else in the window of the order. */
   wrong: string | null
@@ -82,7 +83,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
   useEffect(() => { asking.current = ask !== null }, [ask])
   const clear = useCallback(() => setWrong(null), [])
   const fail = useCallback((words: string) => { setWrong(words); if (!asking.current) toast(words, 'danger', { duration: 8_000 }) }, [toast])
-  const offer = useCallback((words: string, undo?: () => Promise<string | null>) => toast(undo ? <UndoWords words={words} undo={undo} /> : words, 'success', { duration: undo ? 10_000 : 5_000 }), [toast])
+  const offer = useCallback((words: string, undo?: () => Promise<string | null>, after?: string) => toast(undo ? <UndoWords words={words} undo={undo} after={after} /> : words, 'success', { duration: undo ? 10_000 : 5_000 }), [toast])
 
   /** One press: busy while it runs, the answer in words, then everybody who shows the order reads it again. */
   const step = useCallback(async (order: ActOrder, work: () => Promise<act.Problem>, done: string, undo?: () => Promise<act.Problem>): Promise<boolean> => {
@@ -212,7 +213,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
           else {
             setAsk(null)
             const undo = async () => { const wrong = await act.putPiecesBack(order.id); changedOrder(order.id); return wrong }
-            offer(wentWords(answer.data), answer.data.took > 0 ? undo : undefined)
+            offer(wentWords(answer.data), answer.data.took > 0 ? undo : undefined, 'The pieces are back in stock. The order stays shipped.')
           }
           changedOrder(order.id)
         })()} />

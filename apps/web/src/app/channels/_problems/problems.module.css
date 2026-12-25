@@ -28,7 +28,9 @@
 .more { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-3); }
 .mini { inline-size: 22px; block-size: 26px; border-radius: var(--nds-radius-xs); background: var(--nds-surface); object-fit: cover; }
 .groupWords p.words { overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
-.groupFoot > .muted { white-space: nowrap; }
+/* The day and the buttons go to the next line together, never one button alone. */
+.footDo { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); margin-inline-start: auto; }
+.footDo > .muted { white-space: nowrap; }
 .thumbRow { display: contents; }
 .empty { padding: var(--nds-space-24); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 

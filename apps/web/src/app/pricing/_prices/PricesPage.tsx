@@ -37,6 +37,7 @@ import { usePricingArea } from '../_shell/PricingShell'
 import { useQuestion } from '../_shell/useQuestion'
 import { OfferWindow } from '../_sales/OfferWindow'
 import type { PickedProduct } from '../_sales/ProductPicker'
+import { useAbove } from '../_shell/useAbove'
 import { PricesContext, TypingStore, usePrices, type Limit, type PricesApi } from './ctx'
 import { editSource } from './editSource'
 import { LimitCell, limitKeys } from './LimitCell'
@@ -103,7 +104,7 @@ export function PricesPage() {
   const params = useSearchParams(), router = useRouter()
   const { narrow, ready, tick, refresh, live, heldEdit, heldCosts, setCounts } = usePricingArea()
   const offer = useOffer(), problem = useProblem()
-  const question = useQuestion(narrow)
+  const question = useQuestion(narrow), above = useAbove()
   const savePrice = useSavePrices(question.ask)
   const read = usePriceRows(tick, ready)
   const { data } = read
@@ -370,7 +371,7 @@ export function PricesPage() {
       <PricesContext.Provider value={api}>
         <GridDensityProvider value={density}>
           <div className={s.page}>
-            <div className={s.above}>
+            <div className={s.above} ref={above}>
               <div className={s.needs} role="group" aria-label="Needs action">
                 <span className={s.needsTitle}>Needs action</span>
                 {chips}

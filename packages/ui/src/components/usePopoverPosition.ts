@@ -80,9 +80,13 @@ export function usePopoverPosition(
       // panel ends up measuring, that edge is where it was asked to be. `pw` now only DECIDES the
       // branch, where being a few px out changes which alignment is chosen, never how well it
       // lands.
+      // A right-aligned panel that is wider than the room left of its anchor's right edge stood half outside the window (25 December
+      // 2026, the business switch on a phone): then it takes the anchor's left edge, and when that does not fit either, the window's.
       const horizontal: CSSProperties =
         align === 'end'
-          ? { right: Math.max(m, vw - a.right) }
+          ? a.right - pw >= m
+            ? { right: Math.max(m, vw - a.right) }
+            : { left: a.left + pw <= vw - m ? Math.max(m, a.left) : m }
           : a.left + pw <= vw - m
             ? { left: Math.max(m, a.left) }
             : a.right - pw >= m

@@ -419,7 +419,6 @@ function Qc() {
         segments={ageParts(rows, bucket, now)}
         noun="units"
         labels={{ empty: bucket === 'HELD' ? 'Nothing is on hold' : 'No failed units' }}
-        phone={narrow ? 'scroll' : undefined}
       />
       <StageBar
         label="€ at stake by supplier"
@@ -468,7 +467,7 @@ function Qc() {
   const decidedToolbar = (
     <>
       <GridSearchSlot>
-        <Input size="sm" type="search" aria-label="Search SKU, shipment, PO or reason" placeholder="Search SKU, shipment, PO or reason"
+        <Input size="sm" type="search" aria-label="Search SKU, shipment, PO or reason" placeholder={narrow ? 'SKU, shipment, PO, reason' : 'Search SKU, shipment, PO or reason'}
           leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
       </GridSearchSlot>
       <SegmentedControl ariaLabel="Decision" size="sm" value={p.action} onChange={(v) => setP((q) => ({ ...q, action: v as QcParams['action'], page: 1 }))}

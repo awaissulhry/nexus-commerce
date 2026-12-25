@@ -40,11 +40,13 @@ describe('numbers and money on the page of a supplier', () => {
 
 describe('🔴 the sizes of an order stand whole, whatever they cost', () => {
   const col = (label: string, quantity: number, each = '€41.00') => ({ label, quantity, each })
-  it('as many side by side as fit; the others go on under them', () => {
-    const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Total'].map((l) => col(l, 40))
-    expect([columnsThatFit(sizes, true), columnsThatFit(sizes, true, true), columnsThatFit(sizes, false, true)]).toEqual([7, 7, 13])
-    // "€1,234.00" needs more room than a seventh of a phone.
-    expect(columnsThatFit([col('M', 40, '€1,234.00'), col('Total', 40, 'each')], true, true)).toBe(5)
-    expect(columnsThatFit([col('M', 12_000), col('Total', 120_000)], true)).toBe(4)
+  it('as many side by side as fit; the others go on under them in even parts', () => {
+    const sizes = (each: string) => ['48', '50', '52', '54', '56', '58', 'Total'].map((l) => col(l, 40, each))
+    // A phone of 390 px, one of 360 px, a wide page.
+    expect([columnsThatFit(sizes('$200.88'), 356, true), columnsThatFit(sizes('$200.88'), 326, true), columnsThatFit(sizes('$200.88'), 606, true)]).toEqual([7, 4, 7])
+    // "200,88 $" is one sign longer: until 25 December its dollar stood alone in a second line.
+    expect(columnsThatFit(sizes('200,88 $'), 356, true)).toBe(4)
+    expect(columnsThatFit(Array.from({ length: 17 }, (_, i) => col(String(36 + i), 5)), 606)).toBe(9)
+    expect(columnsThatFit([col('M', 12_000), col('L', 9_000), col('XL', 9_000), col('XXL', 9_000), col('Total', 39_000)], 326)).toBe(5)
   })
 })

@@ -3,5 +3,7 @@
 .keep > span { display: flex; flex-direction: column; }
 /* The name of the box stands beside it, in the words at the left; a screen reader hears it from the label. */
 .keep label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Yes and No stay beside each other, however long the sentence at the left is. */
+.verbs { display: flex; flex: none; gap: var(--nds-space-6); }
 .nothing { display: flex; flex-direction: column; gap: var(--nds-space-2); }
 @media (max-width: 1000px) { .two { grid-template-columns: minmax(0, 1fr); } }

@@ -15,6 +15,7 @@ import Link from '@/lib/workspaces/Link'
 import { clock, dayWords } from '../../channels/_lib/words'
 import { deleteListingRule, doWords, onlySay, onlyWhen, readListingRuns, runSku, runWords, sendsWords, turnListingRule, turnOnQuestion, whenWords, type ListingRule, type ListingRun } from './listingRules'
 import type { ListState } from './automationApi'
+import { useSameOrder } from '../_shell/sameOrder'
 import { resultWords, ruleCountWords, ruleDeleteQuestion, turnOnHeld } from './automationModel'
 import s from './automation.module.css'
 
@@ -59,7 +60,7 @@ const COLUMNS: ColDef<ListingRule>[] = [
 const rowId = (p: { data: ListingRule }) => p.data.id
 
 export default function ListingRulesPanel({ rules, canPrice }: { rules: ListState<ListingRule>; canPrice: boolean }) {
-  const { toast } = useToast(), confirm = useActionConfirm(), [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState<ListingRule | null>(null), all = rules.rows
+  const { toast } = useToast(), confirm = useActionConfirm(), [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState<ListingRule | null>(null), all = useSameOrder(rules.rows)
   const after = useCallback(async (words: string, tone: 'success' | 'danger') => { setBusy(null); toast(words, tone); await rules.refresh() }, [toast, rules])
   const setOn = async (r: ListingRule, on: boolean) => {
     const q = on ? turnOnQuestion(r) : null

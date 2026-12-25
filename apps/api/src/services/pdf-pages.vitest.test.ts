@@ -5,6 +5,7 @@
 import { inflateSync } from 'node:zlib'
 import PDFDocument from 'pdfkit'
 import { describe, expect, it, vi } from 'vitest'
+import { renderExport } from './export/renderers.js'
 import { renderInboundDiscrepancyPdf } from './inbound-discrepancy-pdf.service.js'
 import { pdfTable } from './pdf-table.js'
 import { buildReviewInsertPdf } from './reviews/review-insert-pdf.service.js'
@@ -56,6 +57,31 @@ describe('a table in a PDF', () => {
     const last = (await table()).at(-1)!
     expect(last).toContain('Row 59')
     expect(last.indexOf('Total')).toBeGreaterThan(last.indexOf('Row 59'))
+  })
+})
+
+describe('an export as PDF', () => {
+  const pages = async (columns: number, long: string) => {
+    const { bytes } = await renderExport({ format: 'pdf', filename: 'Export', columns: Array.from({ length: columns }, (_, i) => ({ id: `c${i}`, label: i ? `Column ${i}` : 'SKU' })), rows: Array.from({ length: 40 }, (_, r) => Object.fromEntries(Array.from({ length: columns }, (_c, i) => [`c${i}`, i === 0 ? `SKU-${r}` : i === 1 ? long : `v${r}`]))) })
+    return pagesOf(Buffer.from(bytes), 595).map((page) => page.texts)
+  }
+  it('🔴 long cells push the next row down, and every page begins with the heads', async () => {
+    const all = await pages(6, `${LONG} ${LONG}`)
+    all.forEach((page, i) => { expect(page.map((text) => text.words).indexOf('SKU')).toBe(i ? 0 : 2); expect(page.length).toBeGreaterThan(6) })
+    for (const page of all) {
+      const rows = page.filter((text) => /^SKU-/.test(text.words)).map((text) => text.y)
+      for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1]).toBeGreaterThan(16)
+    }
+  })
+  it('more columns than fit stand in further tables, each with the first column again', async () => {
+    const words = (await pages(30, 'short')).flat().map((text) => text.words)
+    expect(new Set(words.filter((one) => /^Column \d+$/.test(one))).size).toBe(29)
+    expect(words.filter((one) => one === 'SKU-7').length).toBeGreaterThan(1)
+  })
+  it('a text longer than a page ends with a sign that there is more', async () => {
+    const all = await pages(3, `${LONG} `.repeat(200))
+    expect(all.length).toBeLessThanOrEqual(41)
+    expect(all.flat().some((text) => /[\x85…]$/.test(text.words))).toBe(true)
   })
 })
 

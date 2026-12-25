@@ -284,6 +284,11 @@ describe('Change history and Undo', () => {
     expect(await row('sh-main-3')).toMatchObject({ can: false, words: 'The value before was not kept' })
   })
 
+  it('an order that did not come in stands with its number and in words, in the group Orders', async () => {
+    await scoped(() => prisma.auditLog.create({ data: { id: 'away', userId: 'person-2', entityType: 'OrderNotTaken', entityId: 'nt-1', action: 'done-by-hand', metadata: { channel: 'EBAY', channelOrderId: '12-345' } } as never }))
+    expect((await only('orders')).find((r: any) => r.id === 'audit:away')).toMatchObject({ title: 'Order 12-345', detail: 'It did not come in', changes: [{ label: 'Done by hand', from: null, to: null }] })
+  })
+
   it('every filter keeps list and number together', async () => {
     const all = (await call('GET', '/change-history')).body
     expect(all.counts.all).toBe(all.total)

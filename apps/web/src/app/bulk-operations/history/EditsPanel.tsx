@@ -170,6 +170,7 @@ export default function EditsPanel({ saves, filters, onFilters }: EditsPanelProp
       {openKey && (
         <EditDetailModal
           saveKey={openKey}
+          known={rowData.find((row) => row.key === openKey)}
           nav={keys.includes(openKey) ? { ids: keys, current: openKey, onGo: setOpenKey, noun: 'save' } : undefined}
           onClose={() => setOpenKey(null)}
         />

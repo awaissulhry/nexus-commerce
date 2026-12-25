@@ -50,7 +50,7 @@
 .num .like:hover, .num:hover .like { opacity: 1; }
 .missing { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 100%; height: 22px; padding-inline: var(--nds-space-5) 0; background: color-mix(in srgb, var(--nds-viz-warn) 11%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--nds-viz-warn); }
 .missing .act.act { color: var(--nds-warning-text); font-size: var(--nds-font-size-xs); }
-.sizeName { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 22px; padding: 0 var(--nds-space-6); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); background: var(--nds-surface); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.sizeName { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 40px; white-space: nowrap; height: 22px; padding: 0 var(--nds-space-6); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); background: var(--nds-surface); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
 .sizeRow { display: flex; align-items: center; gap: var(--nds-space-10); height: 100%; min-width: 0; padding-left: 66px; }
 .sizeSub { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
 .nameCell .name { display: block; overflow: hidden; max-width: 100%; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-align: left; text-overflow: ellipsis; }
@@ -64,7 +64,8 @@
 .pop[data-tone='danger'] { border-color: var(--nds-viz-bad); }
 .pop p, .sheet p { margin: 0; }
 .popHead { display: flex; justify-content: space-between; gap: var(--nds-space-8); }
-.popHead span { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.popHead b { min-width: 0; overflow-wrap: anywhere; }
+.popHead span { flex: none; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .popGrid { display: grid; grid-template-columns: 1fr auto auto; gap: var(--nds-space-4) var(--nds-space-16); margin: 0; font-variant-numeric: tabular-nums; }
 .popGrid dt { color: var(--nds-text-2); }
 .popGrid dd { min-width: 60px; margin: 0; text-align: right; }
@@ -99,6 +100,6 @@
 .more { display: flex; justify-content: center; padding: var(--nds-space-8); }
 .sheet { display: flex; flex-direction: column; gap: var(--nds-space-12); font-size: var(--nds-font-size-base); }
 .sheetSizes { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); list-style: none; }
-.sheetSizes li { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--nds-space-10); min-height: 52px; padding: var(--nds-space-4) var(--nds-space-10); border-bottom: 1px solid var(--nds-border-subtle); }
+.sheetSizes li { display: grid; grid-template-columns: minmax(52px, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); min-height: 52px; padding: var(--nds-space-4) var(--nds-space-10); border-bottom: 1px solid var(--nds-border-subtle); }
 .sheetSizes li:last-child { border-bottom: 0; }
 :focus .like { opacity: 1; }

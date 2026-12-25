@@ -10,20 +10,19 @@ import { marketName } from '../../settings/terminology/wordsModel'
 import { query, send, useRead } from '../../channels/_lib/api'
 import { agoWords, count, momentWords } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
-import { pullState, type Feed, type Pull } from '../_lib/health'
+import { oftenWords, pullState, reportName, type Feed, type Pull } from '../_lib/health'
 import f from '../_parts/insights.module.css'
 import c from '../_parts/reports.module.css'
 
 const ago = (iso: string | null) => (iso ? agoWords(new Date(iso), new Date()) : '—'), whole = (iso: string | null) => (iso ? momentWords(new Date(iso), new Date()) : undefined)
 const State = ({ status }: { status: string }) => { const s = pullState(status); return <Pill size="sm" dot tone={s.tone}>{s.label}</Pill> }
 const FEEDS: PlainColumn<Feed>[] = [
-  { id: 'name', head: 'Report', grow: 1.6, min: 210, phone: 'title', by: (r) => r.label, draw: (r) => <b title={r.label}>{r.label}</b> },
+  { id: 'name', head: 'Report', grow: 1.6, min: 210, phone: 'title', by: (r) => reportName(r.label), draw: (r) => <span className={c.two}><b>{reportName(r.label)}</b>{reportName(r.label) !== r.label && <small>{r.label}</small>}</span> },
   { id: 'state', head: 'State', width: 130, phone: 'aside', by: (r) => pullState(r.status).label, draw: (r) => <State status={r.status} /> },
   { id: 'fresh', head: 'Data up to', width: 140, by: (r) => r.freshAsOf, draw: (r) => <span title={whole(r.freshAsOf)}>{ago(r.freshAsOf)}</span> },
   { id: 'came', head: 'Last came', width: 140, by: (r) => r.lastPulledAt, draw: (r) => <span title={whole(r.lastPulledAt)}>{ago(r.lastPulledAt)}</span> },
   { id: 'rows', head: 'Lines', width: 100, number: true, by: (r) => r.rowCount, draw: (r) => (r.rowCount === null ? '—' : count(r.rowCount)) },
-  { id: 'how', head: 'How often', grow: 1, min: 150, by: (r) => r.cadence, draw: (r) => <span title={r.cadence}>{r.cadence}</span> },
-  { id: 'from', head: 'From', grow: 0.8, min: 130, by: (r) => r.source, draw: (r) => <span title={r.source}>{r.source}</span> },
+  { id: 'how', head: 'How often', grow: 1, min: 150, by: (r) => oftenWords(r.cadence), draw: (r) => oftenWords(r.cadence) },
 ]
 const PULLS: PlainColumn<Pull>[] = [
   { id: 'when', head: 'When', width: 150, first: 'desc', by: (r) => r.completedAt ?? r.requestedAt, phone: 'title', draw: (r) => <span title={whole(r.completedAt ?? r.requestedAt)}>{ago(r.completedAt ?? r.requestedAt)}</span> },
@@ -43,7 +42,7 @@ export function AmazonReports() {
       <div className={c.head}><h2>Amazon reports</h2><p>Which reports of Amazon Nexus has, and how fresh each one is. The reports about money come when Amazon makes them.</p>
         <Button size="sm" heldReason={busy ? 'It looks now…' : null} onClick={() => void look()}><RefreshCw size={13} aria-hidden /> Look again</Button></div>
       {read.error && rows && <Banner tone="warning" title="Could not read again" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error} You see what was read before.</Banner>}
-      <PlainList label="Amazon reports" noun={['report', 'reports']} rows={read.error && !rows ? [] : rows} rowId={(r) => r.reportType} columns={FEEDS} oneLine onOpen={setOpen} opens="see its last pulls" tools={rows ? <span className={f.quiet}>{here} of {rows.length} came at least once</span> : undefined}
+      <PlainList label="Amazon reports" noun={['report', 'reports']} rows={read.error && !rows ? [] : rows} rowId={(r) => r.reportType} columns={FEEDS} onOpen={setOpen} opens="see its last pulls" tools={rows ? <span className={f.quiet}>{here} of {rows.length} came at least once</span> : undefined}
         empty={read.error ? <EmptyState title="The reports could not be read" description={read.error} action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>} /> : <EmptyState title="No report yet" />} />
       <Pulls feed={open} onClose={() => setOpen(null)} />
     </div>
@@ -52,7 +51,7 @@ export function AmazonReports() {
 function Pulls({ feed, onClose }: { feed: Feed | null; onClose: () => void }) {
   const read = useRead<{ runs: Pull[] }>(feed ? query('/amazon/reports/runs', { reportType: feed.reportType, limit: 10 }) : null)
   return (
-    <Modal open={feed !== null} onClose={onClose} size="xl" title={feed?.label ?? ''} subtitle={feed ? <span className={c.mono}>{feed.reportType}</span> : undefined} footer={<Button onClick={onClose}>Close</Button>}>
+    <Modal open={feed !== null} onClose={onClose} size="xl" title={feed ? reportName(feed.label) : ''} subtitle={feed ? <><span className={c.mono}>{feed.reportType}</span>{feed.source === 'REPORTS_API' ? ' · a report that Amazon makes' : ' · read directly from Amazon'}</> : undefined} footer={<Button onClick={onClose}>Close</Button>}>
       {read.error ? <Banner tone="danger" title="The pulls could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner>
         : !read.data ? <Skeleton height={160} /> : <PlainList label="The last pulls" noun={['pull', 'pulls']} rows={read.data.runs} rowId={(r) => r.id} columns={PULLS} oneLine empty={<EmptyState title="It never came yet" description="It comes with the next look at Amazon." />} />}
     </Modal>

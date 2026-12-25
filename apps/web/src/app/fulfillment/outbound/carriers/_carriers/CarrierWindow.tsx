@@ -1017,6 +1017,7 @@ export function CarrierWindow({
       <DetailModal
         open={!!code}
         onClose={onClose}
+        fixedHeight
         title={carrierName(shown)}
         subtitle={answer ? keysWords(answer, shown) : undefined}
         meta={answer ? (

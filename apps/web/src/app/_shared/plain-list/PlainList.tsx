@@ -9,11 +9,11 @@
  *
  * `rows` null = the first read runs. Make `columns` once (a constant or `useMemo`): new columns take the focus out of the table.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNarrow } from '@/design-system/components'
-import { GridCard, GridDensityProvider, NexusGrid, compareForAgGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, NexusGrid, compareForAgGrid, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
-import { Button } from '@/design-system/primitives'
+import { Button, Skeleton } from '@/design-system/primitives'
 import { AreaGridFooter } from '../../fulfillment/_ui/AreaGridFooter'
 import { usePageKeys } from '@/lib/page-keys'
 import { countWords, pageOf } from './plainList'
@@ -60,11 +60,16 @@ export interface PlainListProps<T> {
   size?: number
 }
 
+const WAITING = [0, 1, 2, 3, 4, 5]
 const INSIDE = 'a, button, input, [role="checkbox"], [role="switch"]'
 
 export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, onOpen, opens = 'open', search, chips, tools, empty, size: firstSize = 50 }: PlainListProps<T>) {
-  const narrow = useNarrow(), [at, setAt] = useState(0), [size, setSize] = useState(firstSize), open = useRef(onOpen)
-  useEffect(() => { open.current = onOpen })
+  const narrow = useNarrow(), [at, setAt] = useState(0), [size, setSize] = useState(firstSize), open = useRef(onOpen), id = useRef(rowId)
+  useEffect(() => { open.current = onOpen; id.current = rowId })
+  // The grid keeps these for its whole life: a new one at each draw would make it begin again.
+  const idOf = useCallback(({ data }: { data: T }) => id.current(data), [])
+  const pressed = useCallback<NonNullable<NexusGridProps<T>['onRowClicked']>>((event) => { if (event.data && !(event.event?.target as HTMLElement | null)?.closest?.(INSIDE)) open.current?.(event.data as T) }, [])
+  const keyed = useCallback<NonNullable<NexusGridProps<T>['onCellKeyDown']>>((event) => { const key = event.event as KeyboardEvent | null | undefined; if (key?.key === 'Enter' && event.data && !(key.target as HTMLElement | null)?.closest?.(INSIDE)) open.current?.(event.data as T) }, [])
   const { shown, offset } = pageOf(rows ?? [], at, size), long = (rows?.length ?? 0) > firstSize
   const defs = useMemo<ColDef<T>[]>(() => columns.map((c) => ({
     colId: c.id, headerName: c.head, headerTooltip: c.help, suppressHeaderMenuButton: true, sortable: !!c.by, comparator: compareForAgGrid, sort: c.first ?? null,
@@ -74,7 +79,7 @@ export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, o
   const keys = useMemo(() => [{ keyLabel: '↑ ↓', label: 'move' }, ...(onOpen ? [{ keyLabel: 'Enter', label: opens }] : [])], [onOpen === undefined, opens]) // eslint-disable-line react-hooks/exhaustive-deps
   usePageKeys(narrow || long || !rows?.length ? null : keys)
   const footer = long ? <AreaGridFooter offset={offset} pageSize={size} total={rows!.length} onPage={setAt} onPageSize={(n) => { setSize(n); setAt(0) }} hints={narrow ? null : keys} /> : undefined
-  const above = (search || chips || tools || rows) && <div className={s.above}>{search}{chips}<span className={s.count}>{rows ? countWords(rows.length, of, noun) : ''}</span>{tools}</div>
+  const above = (search || chips || tools || rows) && <div className={s.above}>{search}{chips}<span className={s.count}>{rows && (rows.length || of) ? countWords(rows.length, of, noun) : ''}</span>{tools}</div>
   const none = rows !== null && rows.length === 0
   if (narrow) return (
     <div className={s.page}>{above}
@@ -86,11 +91,10 @@ export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, o
   return (
     <GridDensityProvider value="compact">
       <div className={s.page}>{above}
-        {none ? <div className={s.none}>{empty}</div> : (
+        {none ? <div className={s.none}>{empty}</div> : rows === null ? <div className={s.wait} role="status" aria-label="Reading…">{WAITING.map((row) => <span key={row}><Skeleton width={`${70 - row * 7}%`} /></span>)}</div> : (
           <GridCard footer={footer}>
-            <NexusGrid<T> domLayout="autoHeight" rows={oneLine ? 'text' : 'two-line'} rowData={rows ? shown as T[] : undefined} loading={rows === null} getRowId={({ data }) => rowId(data)} columnDefs={defs} suppressCellFocus={false}
-              onRowClicked={(event) => { if (event.data && !(event.event?.target as HTMLElement | null)?.closest?.(INSIDE)) open.current?.(event.data) }}
-              onCellKeyDown={(event) => { const key = event.event as KeyboardEvent | null | undefined; if (key?.key === 'Enter' && event.data && !(key.target as HTMLElement | null)?.closest?.(INSIDE)) open.current?.(event.data as T) }} />
+            <NexusGrid<T> domLayout="autoHeight" rows={oneLine ? 'text' : 'two-line'} rowData={shown as T[]} getRowId={idOf} columnDefs={defs} suppressCellFocus={false}
+              onRowClicked={pressed} onCellKeyDown={keyed} />
           </GridCard>
         )}
       </div>

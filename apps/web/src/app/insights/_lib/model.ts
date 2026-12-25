@@ -123,11 +123,12 @@ export const OUTSIDE: Record<TakingsWhy, { line: string; words: string }> = {
   ABROAD: { line: 'Goes to another country', words: 'to another country' }, COMPANY: { line: 'A company: it gets an invoice', words: 'of companies' }, PAID_BACK: { line: 'Paid back whole', words: 'paid back whole' }, BIN: { line: 'In the recycle bin', words: 'in the recycle bin' },
 }
 type FileSide = TakingsAnswer['days'][number]['file']
-/** "3 orders: 2 to another country, 1 in the recycle bin"; null when nothing stands outside. */
+/** "3 orders: 2 to another country, 1 in the recycle bin"; with one reason "1 order to another country"; null when nothing stands outside. */
 export function outsideWords(sides: readonly Pick<FileSide, 'outside'>[]): string | null {
   const by = new Map<TakingsWhy, number>()
   for (const side of sides) for (const o of side.outside) by.set(o.why, (by.get(o.why) ?? 0) + o.orders.length)
   const all = [...by.values()].reduce((a, b) => a + b, 0)
+  if (by.size === 1) return `${all} ${all === 1 ? 'order' : 'orders'} ${OUTSIDE[[...by.keys()][0]].words}`
   return all ? `${all} ${all === 1 ? 'order' : 'orders'}: ${[...by].map(([why, n]) => `${n} ${OUTSIDE[why].words}`).join(', ')}` : null
 }
 

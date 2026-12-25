@@ -18,6 +18,8 @@
 .upSum .big { color: var(--nds-text-strong); }
 .sum { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 .upWhere { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-10); min-width: 0; }
+/* A name stays with its box when the line breaks. */
+.field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); min-width: 0; max-width: 100%; }
 .upHead, .ups > li { display: grid; grid-template-columns: 40px minmax(0, 1fr) 210px 210px; gap: var(--nds-space-12); align-items: center; }
 .upHead { padding: var(--nds-space-12) 0 var(--nds-space-4); border-bottom: 1px solid var(--nds-border); font-size: var(--nds-font-size-xs); font-weight: 650; color: var(--nds-text-3); }
 .ups { margin: 0; padding: 0; list-style: none; }

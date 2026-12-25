@@ -7,6 +7,7 @@ import { Modal } from '@/design-system/components/Modal'
 import { Button } from '@/design-system/primitives/Button'
 import { Checkbox } from '@/design-system/primitives/Checkbox'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import type { BaseRow } from './FlatFileGrid.types'
 import { compareOld, forgetOld, putIn, type OldDraft, type OldRow } from './oldDrafts'
 import s from './oldDrafts.module.css'
@@ -15,6 +16,8 @@ const SHOWN = 200
 const CELLS = 6
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const rowsWords = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'row' : 'rows'}`
+
+const put = (n: number) => `Put ${n ? rowsWords(n) : 'rows'} into the sheet`
 
 export interface OldDraftsProps {
   draft: OldDraft
@@ -61,7 +64,7 @@ function Look({ rows, total, from, label, onClose, onPut, onThrow }: { rows: Old
       footer={sure ? (
         <><span className={s.sure}>Throw {rowsWords(total)} away? They cannot come back.</span><Button onClick={() => setSure(false)}>No, keep them</Button><Button variant="danger" onClick={onThrow}>Throw them away</Button></>
       ) : (
-        <><Button variant="danger-outline" onClick={() => setSure(true)}>Throw all away</Button><Button onClick={onClose}>Not now</Button><Button variant="primary" heldReason={chosen.length ? null : 'Tick a row first'} onClick={() => onPut(chosen)}>Put {chosen.length ? rowsWords(chosen.length) : 'rows'} into the sheet</Button></>
+        <><Button variant="danger-outline" onClick={() => setSure(true)}>Throw all away</Button><Button onClick={onClose}>Not now</Button><Button variant="primary" heldReason={chosen.length ? null : 'Tick a row first'} onClick={() => onPut(chosen)}><SteadyWords now={put(chosen.length)} all={[put(0), put(rows.length)]} /></Button></>
       )}>
       {rows.length === 0 ? <p className={s.note}>Every old row says the same as the sheet of today. You can throw them away.</p> : (
         <>

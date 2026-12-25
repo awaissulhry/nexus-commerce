@@ -74,10 +74,10 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
         {(stopped.length > 0 || look.length > 0) && <span className={w.sum}>{stopped.length > 0 && <Pill tone="danger" dot>{stopped.length} stopped</Pill>}{look.length > 0 && <Pill tone="warning" dot>{look.length} need{look.length === 1 ? 's' : ''} a look</Pill>}</span>}
       </> : <><div className={w.big}>No files yet</div><span>Many at once is fine: four files leave at the same time.</span></>}</div>
       <div className={w.upWhere}>
-        <span className={w.label}>For</span><Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="For which place" value={line?.id} onChange={id => { const next = lines.find(l => l.id === id); if (next) onPlace(next.at) }} options={lines.filter(l => !l.d || l.d.targetable).map(l => ({ value: l.id, label: l.title }))} />
-        <span className={w.label}>Slot</span>
+        <span className={w.field}><span className={w.label}>For</span><Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="For which place" value={line?.id} onChange={id => { const next = lines.find(l => l.id === id); if (next) onPlace(next.at) }} options={lines.filter(l => !l.d || l.d.targetable).map(l => ({ value: l.id, label: l.title }))} /></span>
+        <span className={w.field}><span className={w.label}>Slot</span>
         {board.values.length <= 4 ? <SegmentedControl size="sm" touch={phone} wrap ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, ...(board.values.length ? board.values.map(v => ({ value: v.ref as string, label: v.label })) : [{ value: 'common', label: 'All sizes' }]), { value: 'library', label: 'Library only' }]} />
-          : <Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, { value: 'common', label: 'Common' }, ...board.values.map(v => ({ value: v.ref as string, label: v.label })), { value: 'library', label: 'Library only' }]} />}
+          : <Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, { value: 'common', label: 'Common' }, ...board.values.map(v => ({ value: v.ref as string, label: v.label })), { value: 'library', label: 'Library only' }]} />}</span>
       </div>
     </div>
     {items.length > 0 && <div>

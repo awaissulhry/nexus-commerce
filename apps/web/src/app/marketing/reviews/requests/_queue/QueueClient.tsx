@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BellRing, Mail, Package, Search, SkipForward, SlidersHorizontal } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { AsOf, Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
   GridCard,
@@ -494,7 +495,7 @@ function Queue() {
                 <Button size="sm" onClick={customise.openCustomise}>
                   <SlidersHorizontal size={13} aria-hidden /> Customise
                 </Button>
-                <Pill tone={current?.error ? 'danger' : 'success'} dot size="md">{liveWords}</Pill>
+                <Pill tone={current?.error ? 'danger' : 'success'} dot size="md"><SteadyWords now={liveWords} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
               </>
             )}
           >

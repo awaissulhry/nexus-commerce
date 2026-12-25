@@ -1,6 +1,6 @@
 /** Insights › Health of the products and Amazon reports in their new build (25 December 2026). */
 import { describe, expect, it } from 'vitest'
-import { adsShown, healthShown, pullState, riskOf, scoreTone, todoWords, type HealthRow } from './health'
+import { adsShown, healthShown, oftenWords, pullState, reportName, riskOf, scoreTone, todoWords, type HealthRow } from './health'
 
 const row = (id: string, more: Partial<HealthRow> = {}): HealthRow => ({ id, sku: id, name: id, brand: null, healthScore: 80, qualityScore: 90, totalUnits30d: 1, totalRevenue30d: 1, totalAvailable: 1, daysOfInventory: 1, stockoutRisk: 'LOW', channelCount: 1, actionTags: [], ...more })
 const ROWS = [row('a', { healthScore: 59 }), row('b', { stockoutRisk: 'HIGH' }), row('c', { qualityScore: 20 }), row('d', { qualityScore: null })]
@@ -19,5 +19,8 @@ describe('health', () => {
   })
   it('a report that never came is not "failed"', () => {
     expect(['DONE', 'IN_PROGRESS', 'FATAL', 'NEVER'].map((s) => pullState(s).label)).toEqual(['Here', 'On its way', 'Did not work', 'Not yet'])
+  })
+  it('a report in simple words, an unknown one as it is called', () => {
+    expect([reportName('Settlement (V2)'), reportName('New one'), oftenWords('Daily (T+1)'), oftenWords('Daily (T+2–5)'), oftenWords('On-demand (gated)'), oftenWords('Hourly'), oftenWords('Monthly')]).toEqual(['Payouts', 'New one', 'Each day, up to the day before', 'Each day, 2 to 5 days late', 'When it is needed', 'Each hour', 'Monthly'])
   })
 })

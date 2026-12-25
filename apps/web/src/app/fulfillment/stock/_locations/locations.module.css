@@ -22,7 +22,9 @@
 .cardHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-10); }
 .cardTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
 .cardTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
-.cardTools > .grow { flex: 1 1 220px; max-width: 320px; }
+.cardTools > .grow { display: flex; flex: 1 1 220px; min-width: 0; max-width: 320px; }
+.cardTools > .grow > * { flex: 1 1 auto; min-width: 0; }
+.cardTools > .grow input { min-width: 0; }
 .cardGrid { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); overflow: hidden; }
 
 /* ── Dialogs ── */
@@ -42,7 +44,7 @@
 
 /* ── Phone (S12P) ── */
 .phoneList { min-width: 0; }
-.phoneMeta { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); width: 100%; }
+.phoneMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); width: 100%; }
 .phoneBar { position: sticky; bottom: 0; z-index: 1; display: flex; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
 .phoneBar > * { flex: 1 1 auto; }
 .cardButtons { display: flex; gap: var(--nds-space-8); }

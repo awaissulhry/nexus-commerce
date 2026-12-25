@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { assertCsvRectangle, parseCatalogCsv } from '../services/pim/catalog-csv-dialect.js'
 import { getFamilyRead, getProjectionRead, writeProjectionInclusion, type ProjectionRead } from '../services/pim/family-projection.service.js'
 import { getInformationSheet } from '../services/pim/information-sheet.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { canonicalVariantAxis } from '../services/pim/variant-attribute-keys.js'
 import { applyProductBulkEdits, type ProductBulkInput } from '../services/products/bulk-edit.service.js'
 import { countDiff, canonical, type DiffCell } from '../services/pim/import-diff.service.js'
@@ -71,7 +72,7 @@ async function snapshot(scope: Scope) {
 
 const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
 const actor = (request: FastifyRequest) => ({ formulaCascade: false, logger: request.log,
-  userId: (request as FastifyRequest & { authUser?: { id: string } }).authUser?.id, ip: request.ip })
+  userId: (request as FastifyRequest & { authUser?: { id: string } }).authUser?.id, ip: request.ip, can: permissionCheckerFor(request) })
 
 /** Uses the sheet's stored preview, before-value checks, outcomes and revert machinery. */
 export async function registerVariantTransfer(fastify: FastifyInstance) {

@@ -100,6 +100,8 @@
   .strip > * { flex: 0 0 auto; min-inline-size: 136px; white-space: nowrap; }
   .foot > * { flex: 1 1 auto; }
   .foot > .grow { display: none; }
+  /* A held button stands in the box of its hint and fills it: it keeps its size when it is pressed. */
+  .foot > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1 1 auto; }
   /* A side button or a sentence takes its own line, so that Cancel and the main button stay together. */
   .foot > .footAlone { flex: 1 1 100%; }
   /* The order's foot: what is so now and the sum in one line, then "More" and the main button. */
@@ -111,8 +113,9 @@
 }
 
 .sheet { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); overflow: hidden; padding: var(--nds-space-4) var(--nds-space-8); }
-.wideButton { inline-size: 100%; }
+.wideButton, :global(.nds-tooltip):has(> .wideButton) { inline-size: 100%; }
 .cardButtons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8); inline-size: 100%; }
+.cardButtons > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1 1 auto; }
 
 /* A pill with a whole sentence (who must say yes, which order waits too) breaks its line before it leaves its bar. */
 .blockHead :global(.nds-pill), .tools > :global(.nds-pill) { max-inline-size: 100%; white-space: normal; }

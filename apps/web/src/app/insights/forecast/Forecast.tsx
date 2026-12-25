@@ -46,7 +46,7 @@ export function Forecast() {
       {read.error && <Banner tone="danger" title={r ? 'Could not read again. You see what was read before.' : 'The forecast could not be read'} action={<Button size="sm" onClick={again}>Try again</Button>}>{read.error}</Banner>}
       {!r && !read.error && <><Skeleton height={84} /><Skeleton height={200} /><Skeleton height={300} /></>}
       {r && a && days && <>
-        <MetricStrip minTileWidth={150} metrics={[
+        <MetricStrip size="sm" metrics={[
           { label: 'Pieces, next 30 days', value: formatNum(r.totals.forecast30), hint: `${formatNum(r.totals.skuCount)} sizes` }, { label: 'Next 60 days', value: formatNum(r.totals.forecast60) }, { label: 'Next 90 days', value: formatNum(r.totals.forecast90) },
           { label: 'Sales, next 30 days', value: formatCurrency(r.totals.projectedRevenue30, 'EUR') }, { label: 'Sizes that run out', value: formatNum(r.totals.stockoutRiskCount), hint: 'in less than 21 days', accent: r.totals.stockoutRiskCount ? 'var(--nds-danger)' : undefined },
           { label: 'Forecast was wrong by', value: formatPct(a.mape), hint: `${formatPct(a.withinBandPct)} inside the expected range` },

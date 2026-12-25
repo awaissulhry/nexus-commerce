@@ -23,6 +23,7 @@
 import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { AlertTriangle, ListChecks, Search, SlidersHorizontal, Sparkles, Tag as TagIcon, UserPlus } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import {
   Banner, EmptyState, Field, Listbox, MetricStrip, Modal, Tabs, ToastProvider, useNarrow, useToast, type Metric,
 } from '@/design-system/components'
@@ -415,6 +416,8 @@ function InboxInner() {
   const chips = inboxChips(q, facets)
   const banners = readStateBanners(top?.readState ?? null)
   const pill = livePill({ error: !!listError, updating, readState: top?.readState ?? null })
+  // The words at rest keep their room while "Updating…" stands there for a moment.
+  const pillWords = ['Updating…', livePill({ error: false, updating: false, readState: top?.readState ?? null }).words]
   const subtitle = headerSubtitle(top?.total ?? null, q.period, listError && !top ? 'error' : top ? 'ready' : 'loading')
 
   // Filtered to a channel with no account connected (Etsy with no shop): the empty list says so, with Connect.
@@ -515,7 +518,7 @@ function InboxInner() {
             {selecting
               ? <Button size="sm" onClick={stopSelecting}>Done</Button>
               : <Button size="sm" onClick={() => setSelecting(true)}>Select</Button>}
-            <Pill tone={pill.tone} dot>{pill.words}</Pill>
+            <Pill tone={pill.tone} dot><SteadyWords now={pill.words} all={pillWords} /></Pill>
           </div>
           <InboxCards
             rows={cards}
@@ -550,7 +553,7 @@ function InboxInner() {
                     <SlidersHorizontal size={13} aria-hidden /> Customise
                   </Button>
                   <GridViewsMenu views={gridViews} />
-                  <Pill tone={pill.tone} dot size="md">{pill.words}</Pill>
+                  <Pill tone={pill.tone} dot size="md"><SteadyWords now={pill.words} all={pillWords} /></Pill>
                 </>
               )}
             >

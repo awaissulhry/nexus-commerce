@@ -75,10 +75,10 @@ export function TakingsWindow({ query, words, heldExport, onClose }: { query: Re
         {a?.fileHeld && <Banner tone="warning" title="The file of a day cannot be made yet">{a.fileHeld}</Banner>}
         <p className={s.note}><b>eBay is not in the file of a day.</b> If you add it by hand, take the sums under “Not inside: eBay”: private buyers at home. Nexus does not know what you typed, and changes no file.</p>
         {day && <DayOrders day={day} narrow={narrow} onBack={() => setSeen(null)} />}
-        {!day && outside && <p className={s.note}><b>Not in the file, {outside}.</b> Press the number beside the day to see them.</p>}
+        {!day && outside && <p className={s.note}><b>Not in the file: {outside}.</b> Press the number beside the day to see them.</p>}
         {!day && notMarked > 0 && <p className={s.note}>{plural(notMarked, 'order')} inside {notMarked === 1 ? 'has' : 'have'} a buyer that nobody marked as private or company. The earlier rule left {notMarked === 1 ? 'it' : 'them'} out.</p>}
         {!day && goodsOnly > 0 && <p className={s.note}><b>{goodsOnly === a!.days.length ? 'These days count' : `${plural(goodsOnly, 'of these days counts', 'of these days count')}`} the goods only,</b> without shipping and discounts, in the file and beside it. {a!.on ? 'They are from before you turned the new rule on.' : 'So it stays until you turn the new rule on.'}</p>}
-        {!a && (read.error ? <Banner tone="danger" title="The takings could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading the takings…</p>)}
+        {!a && (read.error ? <Banner tone="danger" title="The takings could not be read">{read.error}</Banner> : <p className={`${s.note} ${s.reading}`} role="status">Reading the takings…</p>)}
         {a && a.days.length === 0 && <p className={s.note}>No sale to a private buyer at home in these days.</p>}
         {a && !day && a.days.length > 0 && (
           <SummaryTable label="Takings by day" density="roomy" stackOnPhone columns={['Day', 'In the file', 'Not inside: eBay']} align={['left', 'left', 'left']} widths={narrow ? undefined : ['72px', undefined, undefined]}

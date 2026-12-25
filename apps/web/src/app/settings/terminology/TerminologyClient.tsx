@@ -26,11 +26,11 @@ export default function TerminologyClient() {
   const all = list.data?.items ?? null, rows = useMemo(() => all && wordsShown(all, { search, language }), [all, search, language])
   const lost = (all ?? []).filter((row) => rightLanguage(row) !== null)
   const columns = useMemo<PlainColumn<WordRow>[]>(() => [
-    { id: 'say', head: 'We say', grow: 1.2, min: 160, by: (w) => (kindOf(w) === 'USE' ? w.preferred : w.preferred || null), phone: 'title', draw: (w) => <><b>{w.preferred || <span className={p.quiet}>No other word</span>}</b>{w.english && <span className={p.sub}> {kindOf(w) === 'USE' ? w.english : ''}</span>}</> },
+    { id: 'say', head: 'We say', grow: 1.6, min: 190, by: (w) => (kindOf(w) === 'USE' ? w.preferred : w.preferred || null), phone: 'title', draw: (w) => <><b>{w.preferred || <span className={p.quiet}>No other word</span>}</b>{w.english && <span className={p.sub}> {kindOf(w) === 'USE' ? w.english : ''}</span>}</> },
     { id: 'not', head: 'We never say', grow: 1.4, min: 170, by: (w) => w.avoid[0] ?? null, phone: 'field', draw: (w) => (w.avoid.length ? <span title={w.avoid.join(', ')}>{w.avoid.join(', ')}</span> : <span className={p.quiet}>—</span>) },
-    { id: 'language', head: 'Language', width: 150, first: 'asc', by: (w) => languageName(w.language), phone: 'aside', draw: (w) => (rightLanguage(w) ? <Tag tone="warning">Not used: {languageName(w.language)}</Tag> : languageName(w.language)) },
-    { id: 'market', head: 'Market', width: 140, by: (w) => marketName(w.marketplace), draw: (w) => marketName(w.marketplace) },
-    { id: 'brand', head: 'Brand', width: 150, by: (w) => w.brand, draw: (w) => w.brand ?? <span className={p.quiet}>All brands</span> },
+    { id: 'language', head: 'Language', width: 126, first: 'asc', by: (w) => languageName(w.language), phone: 'aside', draw: (w) => (rightLanguage(w) ? <Tag tone="warning">Not used: {languageName(w.language)}</Tag> : languageName(w.language)) },
+    { id: 'market', head: 'Market', width: 118, by: (w) => marketName(w.marketplace), draw: (w) => marketName(w.marketplace) },
+    { id: 'brand', head: 'Brand', width: 112, by: (w) => w.brand, draw: (w) => w.brand ?? <span className={p.quiet}>All brands</span> },
     { id: 'why', head: 'When, or why', grow: 1, min: 150, by: (w) => w.context, draw: (w) => (w.context ? <span title={w.context}>{w.context}</span> : <span className={p.quiet}>—</span>) },
   ], [])
   const fix = async () => {
@@ -89,7 +89,7 @@ function WordWindow({ open, words, onClose, onDrop, onSaved }: { open: { row: Wo
           : <Field label="Say this in its place" hint="Empty: AI finds another way to say it"><Input lang={f.language} value={f.instead} onChange={(e) => set({ instead: e.target.value })} /></Field>}</div>
         <Field label="Market"><Listbox ariaLabel="Market" width="100%" value={f.market} onChange={(market) => set({ market, language: languageOf(market) })} options={MARKET_CHOICES} /></Field>
         <Field label="Language" hint="It counts for every text in this language"><Listbox ariaLabel="Language" width="100%" value={f.language} onChange={(language) => set({ language })} options={LANGUAGE_CHOICES} /></Field>
-        <Field label="Brand" hint="Empty: all brands"><SuggestField ariaLabel="Brand" value={f.brand} onChange={(brand) => set({ brand })} items={fits.map((one) => ({ id: one, name: one, onSelect: () => set({ brand: one }) }))} /></Field>
+        <Field label="Brand" hint="Empty: all brands"><SuggestField className={p.even} ariaLabel="Brand" value={f.brand} onChange={(brand) => set({ brand })} items={fits.map((one) => ({ id: one, name: one, onSelect: () => set({ brand: one }) }))} /></Field>
         <Field label="In English"><Input value={f.english} maxLength={120} placeholder="Jacket" onChange={(e) => set({ english: e.target.value })} /></Field>
         <div className={p.wide}><Field label={use ? 'When' : 'Why'} hint={use ? 'Empty: always. For example: motorcycle jacket' : 'For example: nobody can prove it'}><Input value={f.why} maxLength={200} onChange={(e) => set({ why: e.target.value })} /></Field></div>
       </div>

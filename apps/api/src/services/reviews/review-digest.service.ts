@@ -106,12 +106,12 @@ function renderDigestHtml(d: ReviewDigest): string {
   return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;overflow-wrap:anywhere;max-width:560px;margin:0 auto;padding:16px">
   <h2 style="margin:0 0 4px">Daily review digest</h2>
   <p style="color:#64748b;margin:0 0 16px">Last ${d.windowHours}h across Amazon · eBay · Shopify</p>
-  ${d.pipelineWarnings.length > 0 ? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px;margin:0 0 16px"><strong style="color:#b91c1c">⚠ Pipeline needs attention</strong><ul style="margin:6px 0 0;color:#7f1d1d">${d.pipelineWarnings.map((w) => `<li>${w}</li>`).join('')}</ul></div>` : ''}
+  ${d.pipelineWarnings.length > 0 ? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px;margin:0 0 16px"><strong style="color:#b91c1c">Reviews do not come in as they should</strong><ul style="margin:6px 0 0;color:#7f1d1d">${d.pipelineWarnings.map((w) => `<li>${w}</li>`).join('')}</ul></div>` : ''}
   <table style="width:100%;border-collapse:collapse;margin-bottom:16px">
     <tr>
-      <td style="padding:8px;border:1px solid #e2e8f0"><strong>${d.newReviews}</strong><br>new reviews</td>
-      <td style="padding:8px;border:1px solid #e2e8f0"><strong>${d.avgRating != null ? d.avgRating.toFixed(1) + '★' : '—'}</strong><br>average stars (product reviews; Amazon from imported reviews)</td>
-      <td style="padding:8px;border:1px solid #e2e8f0;color:#be123c"><strong>${d.counts.NEGATIVE}</strong><br>negative</td>
+      <td style="padding:8px;overflow-wrap:normal;border:1px solid #e2e8f0"><strong>${d.newReviews}</strong><br>new reviews</td>
+      <td style="padding:8px;overflow-wrap:normal;border:1px solid #e2e8f0"><strong>${d.avgRating != null ? d.avgRating.toFixed(1) + '★' : '—'}</strong><br>average stars</td>
+      <td style="padding:8px;overflow-wrap:normal;border:1px solid #e2e8f0;color:#be123c"><strong>${d.counts.NEGATIVE}</strong><br>negative</td>
     </tr>
   </table>
   <p style="margin:0 0 4px"><strong>Waiting for you</strong></p>
@@ -122,6 +122,7 @@ function renderDigestHtml(d: ReviewDigest): string {
   </ul>
   <p style="margin:0 0 4px"><strong>Top complaint categories (24h)</strong></p>
   <ul style="margin:0 0 16px">${cats}</ul>
+  <p style="font-size:12px;color:#64748b;margin:0 0 16px">The average counts product reviews. For Amazon only the reviews you imported count.</p>
   <a href="${businessWebLink('/marketing/reviews/inbox?reply=needed&period=all', WEB_URL) ?? ''}" style="display:inline-block;background:#0f172a;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Open the Inbox →</a>
   </body></html>`
 }

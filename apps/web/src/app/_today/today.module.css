@@ -28,7 +28,12 @@
 /* The rows of an open job, two beside each other: photo · what and who · the button that does it. */
 .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-8); min-height: 44px; padding: var(--nds-space-4) var(--nds-space-8); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
-.rowTitle { display: block; overflow: hidden; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+/* What it is about: two lines before a long name is cut. */
+.rowTitle { display: -webkit-box; overflow: hidden; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.35; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+/* Colour and size stand beside the name, never in the part that is cut: a person packs by them. */
+.sized { display: flex; align-items: baseline; gap: var(--nds-space-6); min-width: 0; }
+.sized > .rowTitle { flex: 0 1 auto; min-width: 0; }
+.size { flex: none; max-inline-size: 45%; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.35; overflow-wrap: anywhere; }
 .open { display: block; max-inline-size: 100%; min-inline-size: 0; text-align: start; }
 /* The state stands first ("9 h late", "The channel refused it, or nobody knows"): it is never cut, a long buyer's name may be. */
 .rowSub { display: -webkit-box; overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -79,7 +84,7 @@
 .day[data-tone='danger'] > :first-child { color: var(--nds-danger-text); }
 .num { font-variant-numeric: tabular-nums; }
 /* Money and how many orders: they wrap, they are not cut. */
-.channel > .num { overflow: visible; white-space: normal; }
+.channel > .num { display: block; overflow: visible; }
 
 /* The phone's numbers: one strip above the list. */
 .strip { display: none; }

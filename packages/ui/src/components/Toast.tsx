@@ -8,6 +8,8 @@ interface ToastItem {
   id: number
   message: ReactNode
   tone: Tone
+  /** When it came (ms). */
+  at: number
 }
 
 export interface ToastApi {
@@ -31,7 +33,10 @@ export function ToastProvider({ children, duration = 4000 }: { children: ReactNo
   const toast = useCallback(
     (message: ReactNode, tone: Tone = 'info', opts?: { duration?: number }) => {
       const id = nextId++
-      setItems((xs) => [...xs, { id, message, tone }])
+      // The same words once; and good news takes the failure of the try before away, or a good save looks like a failed one.
+      // A failure that is a moment old stays: "2 saved" and "1 failed" can come from one press.
+      const at = Date.now()
+      setItems((xs) => [...xs.filter((x) => x.message !== message && !(tone === 'success' && x.tone === 'danger' && at - x.at > 1500)), { id, message, tone, at }])
       setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), opts?.duration ?? duration)
     },
     [duration],

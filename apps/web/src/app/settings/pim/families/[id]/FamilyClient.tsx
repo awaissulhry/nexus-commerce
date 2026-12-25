@@ -84,7 +84,7 @@ export function FamilyClient({ id }: { id: string }) {
                 <span className={p.name}><b>{link.attribute.label}</b><span className={`${p.sub} ${p.mono}`}>{link.attribute.code}</span></span>
                 <span className={p.sub}>{kindWords(link.attribute.type)}</span>
                 <Checkbox checked={link.required} label="Needed" aria-label={`${link.attribute.label} is needed`} onChange={(e) => patch(link, { required: e.target.checked })} />
-                <MultiSelect size="sm" width="auto" ariaLabel={`${link.attribute.label} is needed on`} heldReason={link.required ? null : 'Tick “Needed” first.'} placeholder="Everywhere" options={channelChoices(link.channels)} value={link.channels} onChange={(channels) => patch(link, { channels })} formatLabel={(value) => (value.length ? value.map(channelWord).join(', ') : 'Everywhere')} />
+                <MultiSelect size="sm" ariaLabel={`${link.attribute.label} is needed on`} heldReason={link.required ? null : 'Tick “Needed” first.'} placeholder="Everywhere" options={channelChoices(link.channels)} value={link.channels} onChange={(channels) => patch(link, { channels })} formatLabel={(value) => (value.length ? value.map(channelWord).join(', ') : 'Everywhere')} />
               </span>
             ) }}
             renderTrailing={(one) => { const link = byId.get(one)!; return <ToolbarButton icon={<Trash2 size={13} aria-hidden />} label={`Take ${link.attribute.label} out of the family`} onClick={() => void takeOut(link)} /> }} />}

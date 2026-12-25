@@ -51,10 +51,27 @@ export const inviteHeld = (email: string, roleIds: readonly string[]): string | 
 
 export const rightsWords = (role: Role): string => (role.owner ? 'Every right' : `${role.permissions.length} ${role.permissions.length === 1 ? 'right' : 'rights'}`)
 export const roleDeleteHeld = (role: Role): string | null => (role.people ? `${role.people} ${role.people === 1 ? 'person has' : 'people have'} it. Give them another role first.` : null)
+const AREA: Record<string, string> = { segments: 'buyer groups', customers: 'buyers', inventory: 'stock', po: 'purchase orders', fnsku: 'FNSKU labels', fulfillment: 'sending', pim: 'catalog set-up', ai: 'AI', aplus: 'A+ content', apikeys: 'API keys', users: 'people', assets: 'photos and files' }
+/** "Routing manage" → "Manage routing"; in a group of many things each right says what it is about: "Suppliers: manage", not "Manage" three times. */
+export function rightWords(label: string, area: string): string {
+  const parts = /^(.+) (manage|view|edit|export|approve)$/i.exec(label), about = (word: string) => AREA[word.toLowerCase()] ?? word.toLowerCase()
+  const words = parts ? `${parts[2]} ${about(parts[1])}` : label, first = area ? `${about(area)}: ${words.toLowerCase()}` : words
+  return first.charAt(0).toUpperCase() + first.slice(1)
+}
+const ROLE: Record<string, string> = {
+  OWNER: 'Everything. Only an owner can make another owner.', ADMIN: 'All settings. Sees the team, but invites nobody and changes no role.', FINANCE: 'Pages, numbers and reports about money. The daily work only to look at.',
+  FULFILLMENT: 'Sees and sends orders, and works with stock. No prices or money that a parcel does not need.', OPS_MANAGER: 'Orders, stock, products, listings and marketing. No money but what ads cost, no settings, no team.', VIEWER: 'Looks at the daily work. No money, no changes.',
+}
+/** A built-in role in simple words; a role of your own says what you wrote. */
+export const roleWords = (role: Role): string => (role.system || role.owner ? ROLE[role.key] : undefined) ?? role.description ?? ''
 /** The rights in groups, as the server checks them; the search looks at the words. */
 export function rightGroups(search: string): Array<{ id: string; label: string; what: string; items: Array<{ key: string; label: string }> }> {
   const q = search.trim().toLowerCase()
-  return permissionCatalog().map((g) => ({ id: `${g.layer}:${g.label}`, label: g.label, what: g.layer === 'page' ? 'which pages open' : g.layer === 'field' ? 'which numbers show' : 'what may be done', items: g.items.filter((one) => `${g.label} ${one.label} ${one.key}`.toLowerCase().includes(q)) })).filter((g) => g.items.length)
+  return permissionCatalog().map((g) => {
+    const area = (key: string) => key.split('.')[0], mixed = new Set(g.items.map((one) => area(one.key))).size > 1
+    const items = g.items.map((one) => ({ key: one.key, label: rightWords(one.label, mixed ? area(one.key) : '') }))
+    return { id: `${g.layer}:${g.label}`, label: g.label, what: g.layer === 'page' ? 'which pages open' : g.layer === 'field' ? 'which numbers show' : '', items: items.filter((one) => `${g.label} ${one.label} ${one.key}`.toLowerCase().includes(q)) }
+  }).filter((g) => g.items.length)
 }
 export interface Shop { id: string; label: string; channel: string }
 export interface ShopAccess { membershipId: string; restricted: boolean; connectionIds: string[] }

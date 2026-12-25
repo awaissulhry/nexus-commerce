@@ -9,6 +9,7 @@ import { Plus } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 import type { Entry } from '../_lib/answers'
 import { addDays, between, dayNo, dayWords, fit, monthName, onDay, place, weekend, weeksOf } from '../_lib/days'
+import { EntryWords } from './EntryWords'
 import { kindOf } from './kinds'
 import s from './month.module.css'
 
@@ -25,12 +26,13 @@ export function MonthBoard({ month, today, entries, day, picked, heldAdd, onDay:
   // As many lines as the week has room for.
   const [lanes, setLanes] = useState(5)
   useLayoutEffect(() => {
-    const week = board.current?.querySelector<HTMLElement>('[data-week]')
-    if (!week) return
-    const read = () => setLanes(Math.max(2, Math.floor((week.clientHeight - TOP) / LINE)))
+    const el = board.current
+    if (!el) return
+    // The board is watched, not a week: another month has other weeks, and a week that is gone is 0 high ("+3 more" beside free lines).
+    const read = () => { const high = el.querySelector<HTMLElement>('[data-week]')?.clientHeight; if (high) setLanes(Math.max(2, Math.floor((high - TOP) / LINE))) }
     read()
     const seen = new ResizeObserver(read)
-    seen.observe(week)
+    seen.observe(el)
     return () => seen.disconnect()
   }, [weeks.length])
   const landing = (d: string) => ({
@@ -75,7 +77,7 @@ export function MonthBoard({ month, today, entries, day, picked, heldAdd, onDay:
                   style={{ gridColumn: `${p.start + 1} / span ${p.span}`, gridRow: p.lane + 2 }} draggable={moves} title={`${k.one}: ${p.entry.title}. ${moves ? 'Drag it to move it.' : p.entry.lock}`} aria-label={`${k.one}: ${p.entry.title}, ${dayWords(p.entry.from)}`}
                   onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', p.entry.id); drag.current = { e: p.entry, at: underPointer(ev, w) } }} onDragEnd={() => { drag.current = null; setOver(null) }}
                   onDragOver={(ev) => { if (drag.current) { ev.preventDefault(); setOver(underPointer(ev, w)) } }} onDrop={(ev) => landing(underPointer(ev, w)).onDrop(ev)} onClick={(ev) => onEntry(p.entry, p.entry.until ? underPointer(ev, w) : addDays(w, p.start))}>
-                  <Icon size={12} aria-hidden /><span>{p.entry.text}</span>
+                  <Icon size={12} aria-hidden /><EntryWords text={p.entry.text} />
                 </Button>
               )
             })}

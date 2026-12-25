@@ -7,7 +7,7 @@
  */
 import { useCallback, useMemo, useState } from 'react'
 import { Download, FileDown } from 'lucide-react'
-import { Banner, Card, Field, SummaryTable } from '@/design-system/components'
+import { Banner, Field, SummaryTable } from '@/design-system/components'
 import { Button, Input, Pill, Skeleton } from '@/design-system/primitives'
 import { fileUrl } from '@/lib/file-url'
 import Link from '@/lib/workspaces/Link'
@@ -91,8 +91,7 @@ function Keep() {
 /** Only words, no button: deciding on and carrying out such a request deletes data for good, and that is not built. */
 function BuyerRequests() {
   return (
-    <Card id="set-requests" header="Requests of buyers" headingLevel={3}>
-      <div className={p.stack}>
+    <SetCard id="requests" title="Requests of buyers">
         <p className={s.note}>A buyer may ask what you hold about them, or ask you to delete it. Nexus has no button for this yet. This is what happens today:</p>
         <SummaryTable label="What happens with a request today" stackOnPhone align={['left', 'left']} widths={['34%', undefined]} columns={['Who asks', 'What Nexus does']} rows={[
           { id: 'shopify', cells: ['A Shopify buyer, to be deleted', 'Takes away their yes to advertising, and cleans their chats. Orders, returns, invoices and reviews stay.'] },
@@ -101,8 +100,7 @@ function BuyerRequests() {
           { id: 'direct', cells: ['A buyer who writes to you', 'Nothing by itself. You answer them.'] },
         ]} />
         <p className={s.note}>Invoices must stay for the tax office, so “delete” never means everything. Ask your adviser what you must do, and until when.</p>
-      </div>
-    </Card>
+    </SetCard>
   )
 }
 
@@ -121,7 +119,7 @@ function Agreements() {
       {latest && <ul className={s.lines}>{DOCUMENTS.map(({ kind, label, words }) => { const state = consentWords(latest[kind], now); return (
         <li key={kind}>
           <span><b>{label}</b><small>{[words, state.words].filter(Boolean).join(' ')}</small></span>
-          <span className={s.row}>
+          <span className={c.verbs}>
             <Button size="sm" active={state.accepted} heldReason={busy ? 'One moment…' : state.accepted ? 'You said yes already.' : null} aria-label={`Yes to: ${label}`} onClick={() => void say(kind, true)}>Yes</Button>
             <Button size="sm" heldReason={busy ? 'One moment…' : latest[kind] && !latest[kind].accepted ? 'You said no already.' : null} aria-label={`No to: ${label}`} onClick={() => void say(kind, false)}>No</Button>
           </span>

@@ -795,6 +795,7 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
         </>
       )}
     >
+      <div className={s.dialog}>
       <Field label="Shipment" htmlFor="add-problem-shipment">
         <Select id="add-problem-shipment" data-autofocus value={picked} onChange={(e) => setPicked(e.target.value)}>
           {list === null ? <option value="">Reading…</option> : list.length === 0 ? <option value="">No shipments</option> : null}
@@ -803,6 +804,7 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
       </Field>
       <p className={s.muted}>The shipment opens over this list. Close it to come back here.</p>
       <Link href={INBOUND_ROOT} className={s.muted}>Or find it in Arrivals</Link>
+      </div>
     </Modal>
   )
 }

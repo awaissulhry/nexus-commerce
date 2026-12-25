@@ -197,6 +197,8 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
         changes: [amount(next) === null ? { label: prices.lines.every((l) => l.nextCents === null) ? 'Back to the master price' : 'Prices', from: null, to: null, currency: null } : { label: 'Price', from, to: amount(next), currency }], who: w }]
     }
     if (a.entityType === 'Order') { const o = order.get(a.entityId); return [{ ...base, hidden, title: `Order ${o?.channelOrderId ?? a.entityId}`, detail: o ? placeName(String(o.channel), o.marketplace) : '', photo: null, productId: null, href: o ? `/orders?order=${o.id}` : null, changes: lines, who: w }] }
+    // An order that did not come in has no order yet: its number stands in the note.
+    if (a.entityType === 'OrderNotTaken') { const n = (a.metadata as { channelOrderId?: unknown } | null)?.channelOrderId; return [{ ...base, hidden, title: typeof n === 'string' && n ? `Order ${n}` : 'An order', detail: 'It did not come in', photo: null, productId: null, href: '/orders', changes: lines, who: w }] }
     const paper = papers.get(a.entityId)
     if (paper) return [{ ...base, hidden, title: paper.title, detail: plainName(a.entityType), photo: null, productId: null, href: paper.href, changes: lines, who: w }]
     const setting = a.entityType === 'Settings' ? SETTINGS[a.entityId] : undefined

@@ -10,12 +10,13 @@
 .needs h2 span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); }
 .need { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--nds-space-8); min-width: 0; padding: var(--nds-space-5) var(--nds-space-8) var(--nds-space-5) var(--nds-space-10); border-radius: var(--nds-radius-md); background: color-mix(in srgb, var(--nds-viz-warn) 10%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--nds-viz-warn); line-height: 1.3; }
 .need[data-tone='danger'] { background: color-mix(in srgb, var(--nds-viz-bad) 9%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--nds-viz-bad); }
-.need b, .need small { overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
-.need b { font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+/* The title has the whole width, and the button stands beside the facts under it: a day and a number are never cut. */
+.need b, .need small { min-width: 0; overflow-wrap: anywhere; }
+.need b { grid-column: 1 / -1; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
 .need[data-tone='danger'] b { color: var(--nds-danger-text); }
 .need[data-tone='warning'] b { color: var(--nds-warning-text); }
 .need small { grid-row: 2; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
-.need > :last-child { grid-column: 2; grid-row: 1 / span 2; }
+.need > :last-child:not(small) { grid-column: 2; grid-row: 2; }
 .chips { display: flex; flex: none; flex-wrap: wrap; gap: var(--nds-space-5); padding: var(--nds-space-4) var(--nds-space-16) var(--nds-space-8); }
 .chip { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .chip svg { color: var(--k); }

@@ -75,7 +75,8 @@ export type PillProps = PillBaseProps & (
 export function Pill({ tone, onClick, pressed, disabled, dot, size, icon, compact, truncate, className, children, ...rest }: PillProps) {
   const cls = `nds-pill ${tone}${onClick ? ' btn' : ''}${dot ? ' has-dot' : ''}${size === 'md' ? ' md' : ''}${compact ? ' compact' : ''}${truncate ? ' is-truncated' : ''}${className ? ` ${className}` : ''}`
   // Text in a flex box ellipsises only inside an element of its own: truncated words get one (`.nds-pill-text`).
-  const textClass = truncate && !compact ? 'nds-pill-text' : undefined
+  // Beside a dot or a glyph every pill's words get one, so that a pill wider than its container ends in "…".
+  const textClass = (truncate || dot || icon != null) && !compact ? 'nds-pill-text' : undefined
   const words = textClass ? <span className={textClass}>{children}</span> : children
   if (truncate && rest.title === undefined && (typeof children === 'string' || typeof children === 'number')) rest.title = String(children)
   const body = dot || icon != null ? (

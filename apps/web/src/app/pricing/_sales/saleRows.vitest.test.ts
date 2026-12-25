@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SaleRow } from '../_lib/answers'
-import { dayLines, endWords, howWords, kindWords, mainVerb, sameWords, stateLines, verbWords, whereLines } from './saleRows'
+import { dayLines, endWords, howWords, keepTogether, kindWords, mainVerb, sameWords, stateLines, verbWords, whereLines } from './saleRows'
 
 const row = (over: Partial<SaleRow> = {}): SaleRow => ({
   id: 's', kind: 'SALE', when: 'RUNNING', name: 'Winter', products: [{ key: 'a', name: 'Boots', colour: null, photo: null }], productCount: 1, sizes: 6, how: { type: 'PERCENT', value: 15, currency: null },
@@ -21,6 +21,7 @@ describe('a row of Sales and offers', () => {
     expect(howWords(row({ how: { type: 'AMOUNT', value: 10, currency: 'EUR' } }))).toBe('−€10.00')
     expect(howWords(row({ how: { type: 'FROM_TO', value: null, currency: 'EUR', fromCents: 12990, toCents: 13490 } }))).toBe('€129.90 → €134.90')
     expect(howWords(row({ how: { type: 'FROM_TO', value: null, currency: 'EUR', fromCents: 5000, toCents: 6000, toMost: 6600 } }))).toBe('€50.00 → €60.00–€66.00')
+    expect([keepTogether('€50.00 → €60.00–€66.00'), keepTogether('−5 % for 2+, −8 % for 3+')]).toEqual(['€50.00 →\u00a0€60.00–€66.00', '−5\u00a0%\u00a0for\u00a02+, −8\u00a0%\u00a0for\u00a03+'])
     expect(howWords(row({ how: { type: 'TIERS', value: null, currency: null, tiers: [{ minQty: 2, percentOff: 8 }] } }))).toBe('−8 % for 2+')
     expect(kindWords(row({ where: ['EBAY:DE'] }))).toBe('Markdown')
     expect(whereLines(row())).toEqual(['Amazon IT', 'eBay IT · Shopify'])

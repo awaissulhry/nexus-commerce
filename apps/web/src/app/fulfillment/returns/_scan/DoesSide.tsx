@@ -64,6 +64,6 @@ export function PhoneBar({ wrong, view, given, list, pay, note, words, held, bus
   const odd = list.some((g) => g?.odd)
   const paid = paysNow(view, list, pay)
   const place = placeOf(placeFor(given, view.grades))
-  const line = odd ? 'No stock, no money. The photos go to the claim.' : given.grade ? [`${place?.short ?? ''}${place?.id === 'SELLABLE' ? ` +${view.row.count}` : ''}`, paid && `pays ${firstName(view.row)} ${cash(paid.toPay)}`, note && !view.note.held && view.note.mode !== 'NONE' && 'sends a note'].filter(Boolean).join(' · ') : null
+  const line = odd ? 'No stock, no money. The photos go to the claim.' : given.grade ? [`${place?.short ?? ''}${place?.id === 'SELLABLE' && list.length === 1 ? ` +${view.row.count}` : ''}`, paid && `pays ${firstName(view.row)} ${cash(paid.toPay)}`, note && !view.note.held && view.note.mode !== 'NONE' && 'sends a note'].filter(Boolean).join(' · ') : null
   return <div className={s.bar}>{wrong ?? (line && <span>{line}</span>)}<Button variant="primary" touch heldReason={held} onClick={onDone}><Check size={17} aria-hidden /> {busy ? 'One moment…' : words}</Button></div>
 }

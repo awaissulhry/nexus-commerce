@@ -45,11 +45,11 @@ export function BuyersInNumbers() {
       {read.error && <Banner tone="danger" title={r ? 'Could not read again. You see what was read before.' : 'Buyers in numbers could not be read'} action={<Button size="sm" onClick={again}>Try again</Button>}>{read.error}</Banner>}
       {!r && !read.error && <><Skeleton height={84} /><Skeleton height={260} /><Skeleton height={260} /></>}
       {r && t && <>
-        <MetricStrip minTileWidth={140} metrics={[
+        <MetricStrip size="sm" metrics={[
           { label: 'Buyers in this time', value: formatNum(t.activeCustomers) }, { label: 'New', value: formatNum(t.newCustomers) }, { label: 'Came back', value: formatNum(t.returningCustomers) },
-          { label: 'Bought more than once', value: formatPct(t.repeatRatePct) }, { label: 'One buyer brings', value: formatCurrency(t.avgLifetimeValue, 'EUR'), hint: 'in all their orders' },
+          { label: 'Bought again', value: formatPct(t.repeatRatePct) }, { label: 'One buyer brings', value: formatCurrency(t.avgLifetimeValue, 'EUR'), hint: 'in all their orders' },
           { label: 'Orders of one buyer', value: t.avgOrdersPerCustomer === null ? '—' : t.avgOrdersPerCustomer.toFixed(2), hint: 'in this time' },
-          { label: 'The best 10 %', value: t.concentrationTop10Pct === null ? '—' : formatPct(t.concentrationTop10Pct * 100), hint: 'of all money comes from them' },
+          { label: 'The best 10 %', value: t.concentrationTop10Pct === null ? '—' : formatPct(t.concentrationTop10Pct * 100), hint: 'bring this part of the sales' },
         ]} />
         <div className={c.three}>
           <Box title="Kinds of buyers" sub="By their last order, how often and how much">

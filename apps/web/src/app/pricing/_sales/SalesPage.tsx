@@ -26,11 +26,12 @@ import { addDays, clock, many, pct, today } from '../_lib/words'
 import { useOffer, useProblem } from '../_shell/messages'
 import { usePricingArea } from '../_shell/PricingShell'
 import { useQuestion } from '../_shell/useQuestion'
+import { useAbove } from '../_shell/useAbove'
 import { BuyMoreWindow } from './BuyMoreWindow'
 import { OfferWindow, type OfferKind } from './OfferWindow'
 import { PlannedWindow } from './PlannedWindow'
 import { SaleDetail } from './SaleDetail'
-import { dayLines, endWords, howWords, kindWords, mainVerb, productsWords, stateLines, TONE, verbWords, whereLines, WHENS } from './saleRows'
+import { dayLines, endWords, howWords, keepTogether, kindWords, mainVerb, productsWords, stateLines, TONE, verbWords, whereLines, WHENS } from './saleRows'
 import { SaleWindow, type SaleStart } from './SaleWindow'
 import s from './sales.module.css'
 
@@ -58,7 +59,7 @@ function NameCell({ data }: Cell) {
   return !data || isHead(data) ? null : <span className={s.stack}><span className={s.nameLine}><Button variant="quiet" inline tabIndex={-1} className={s.name} title={data.name} onClick={() => open(data)}>{data.name}</Button></span><small>{kindWords(data)}</small></span>
 }
 const ProductsCell = only((r) => <Shots row={r} />)
-const HowCell = only((r) => <b className={s.off} title={howWords(r)}>{howWords(r)}</b>)
+const HowCell = only((r) => <b className={s.off} title={howWords(r)}>{keepTogether(howWords(r))}</b>)
 const WhereCell = only((r) => { const [one, two] = whereLines(r); return <span className={s.stack} title={r.whereNames.join(', ')}><span>{one}</span>{two && <span>{two}</span>}</span> })
 export function Days({ row }: { row: SaleRow }) {
   const d = dayLines(row)
@@ -66,7 +67,7 @@ export function Days({ row }: { row: SaleRow }) {
 }
 const DaysCell = only((r) => <Days row={r} />)
 const SoldCell = only((r) => (r.kind === 'PRICE_CHANGE' || r.sold === null ? <span className={s.none}>{r.when === 'PLANNED' ? 'Not yet' : 'Not counted'}</span> : <span className={s.stack}><b>{r.sold.pieces.toLocaleString('en-GB')}</b><small>{r.sold.before.toLocaleString('en-GB')} before</small></span>))
-const LowCell = only((r) => <span className={s.stack}><b data-tone={r.lowest === null ? undefined : r.lowest.margin < 15 ? 'bad' : r.lowest.margin < 20 ? 'warn' : undefined}>{r.lowest === null ? 'Not known' : pct(r.lowest.margin)}</b><small title={r.lowest ? `${r.lowest.name}, ${r.lowest.where}` : undefined}>{r.lowest ? (r.productCount > 1 ? `${r.lowest.name}, ${r.lowest.where}` : r.lowest.where) : r.where.length ? 'a cost is not known' : 'on no market'}</small></span>)
+const LowCell = only((r) => <span className={s.stack}><b data-tone={r.lowest === null ? undefined : r.lowest.margin < 15 ? 'bad' : r.lowest.margin < 20 ? 'warn' : undefined}>{r.lowest === null ? 'Not known' : pct(r.lowest.margin)}</b><small title={r.lowest ? `${r.lowest.name}, ${r.lowest.where}` : undefined}>{r.lowest ? (r.productCount > 1 ? `${r.lowest.name}, ${r.lowest.where}` : r.lowest.where) : r.where.length ? 'a cost is missing' : 'on no market'}</small></span>)
 const StateCell = only((r) => { const { pill, note } = stateLines(r); return <span className={s.stack}><span><Pill tone={TONE[r.state.code]} size="sm">{pill}</Pill></span><small title={note}>{note}</small></span> })
 function VerbButton({ row, touch }: { row: SaleRow; touch?: boolean }) {
   const { run, held } = useContext(Verbs)
@@ -77,17 +78,18 @@ const ActionCell = only((r) => <span className={s.action}><VerbButton row={r} />
 const HeadRow = ({ data }: Cell) => (data && isHead(data) ? <div className={s.head}><b>{data.head.title}</b> <span>{data.count}</span> <small>{data.head.note}</small></div> : null)
 
 const COLUMNS: ColDef<Row>[] = ([
-  { colId: 'name', headerName: 'Name', cellRenderer: NameCell, width: 172, minWidth: 150 },
-  { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, width: 190, minWidth: 150 },
-  { colId: 'off', headerName: 'How much', cellRenderer: HowCell, width: 148, minWidth: 110 },
-  { colId: 'where', headerName: 'Where', cellRenderer: WhereCell, width: 160, minWidth: 120 },
+  { colId: 'name', headerName: 'Name', cellRenderer: NameCell, width: 156, minWidth: 150 },
+  { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, width: 160, minWidth: 150 },
+  { colId: 'off', headerName: 'How much', cellRenderer: HowCell, width: 134, minWidth: 134 },
+  { colId: 'where', headerName: 'Where', cellRenderer: WhereCell, width: 112, minWidth: 104 },
   { colId: 'days', headerName: 'From and until', cellRenderer: DaysCell, width: 134, minWidth: 130 },
-  { colId: 'sold', headerName: 'Sold', headerTooltip: 'Pieces sold in the sale. “Before” = in the same number of days before it.', cellRenderer: SoldCell, width: 82, minWidth: 76 },
-  { colId: 'low', headerName: 'Lowest margin', cellRenderer: LowCell, width: 150, minWidth: 120 },
-  { colId: 'state', headerName: 'On the channel', cellRenderer: StateCell, flex: 1, minWidth: 200 },
-  { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 132, minWidth: 126 },
+  { colId: 'sold', headerName: 'Sold', headerTooltip: 'Pieces sold in the sale. “Before” = in the same number of days before it.', cellRenderer: SoldCell, width: 72, minWidth: 72 },
+  { colId: 'low', headerName: 'Lowest margin', cellRenderer: LowCell, width: 118, minWidth: 118 },
+  { colId: 'state', headerName: 'On the channel', cellRenderer: StateCell, flex: 1, minWidth: 174 },
+  // The one button of the row stays in sight, also in a small window.
+  { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 128, minWidth: 128, pinned: 'right', lockPinned: true },
   // The scroll bar stands over the last 14 px: an empty column keeps the button clear of it.
-  { colId: 'end', headerName: '', width: 14, minWidth: 14, maxWidth: 14, resizable: false },
+  { colId: 'end', headerName: '', width: 14, minWidth: 14, maxWidth: 14, resizable: false, pinned: 'right', lockPinned: true },
 ] as ColDef<Row>[]).map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true }))
 const SPECS = COLUMNS.slice(0, -1).map((c, i) => ({ key: c.colId!, label: c.headerName || 'Button', locked: i === 0 }))
 const ALL = SPECS.map((c) => c.key)
@@ -97,7 +99,7 @@ const LATER = ['Best Offer', 'Auto-relist']
 export function SalesPage() {
   const params = useSearchParams()
   const { narrow, ready, tick, refresh, live, heldEdit, setCounts } = usePricingArea()
-  const offer = useOffer(), problem = useProblem(), question = useQuestion(narrow)
+  const offer = useOffer(), problem = useProblem(), question = useQuestion(narrow), above = useAbove()
   const [older, setOlder] = useState(false)
   const read = useAnswer<SalesAnswer>(ready ? at('/sales', older ? { older: '1' } : {}) : null, tick)
   const { data } = read
@@ -250,11 +252,13 @@ export function SalesPage() {
     <AreaPage title="Sales and offers" kind="sheet" actions={actions}>
       <Verbs.Provider value={verbs}>
         <GridDensityProvider value={density}>
-          <div className={s.page} data-more={!!(data?.leftovers || (read.error && data)) || undefined}>
+          <div className={s.page}>
+            <div ref={above}>
             <div className={s.how} aria-label="How each channel does a sale">
               {(data?.channels ?? []).map((c) => <span key={c.channel} title={c.held ?? c.words}><b>{channelName(c.channel)}</b> <span data-held={c.held ? '' : undefined}>{c.held ?? c.words}</span></span>)}
             </div>
             {trouble}
+            </div>
             <div className={s.fit}>
               <GridCard dock
                 toolbar={(

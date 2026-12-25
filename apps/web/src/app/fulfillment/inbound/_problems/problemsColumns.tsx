@@ -52,7 +52,7 @@ export const ProductCell = memo(function ProductCell({ data }: ICellRendererPara
       image={p.photo}
       title={<span className={s.cut} title={p.title}>{p.title}</span>}
       sku={p.sku}
-      sub={p.variant ? <span className={s.cut}> · {p.variant}</span> : undefined}
+      sub={p.variant ? <span className={s.cut} title={p.variant}> · {p.variant}</span> : undefined}
     />
   )
 })
@@ -60,11 +60,12 @@ export const ProductCell = memo(function ProductCell({ data }: ICellRendererPara
 function ShipmentCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
+  const from = [data.poNumber && data.poNumber !== data.shipmentName.replace(/^Expected from /, '') ? data.poNumber : null, data.supplier].filter(Boolean).join(' · ') || 'No supplier'
   return (
     <IdentityCell
       noImage
       title={<Link href={v.shipmentHref(data.item.shipment.id)} className="nds-cell-title-link" title="Open the shipment" scroll={false} onClick={ownClick}>{data.shipmentName}</Link>}
-      sub={<span className={s.cut}>{[data.poNumber && data.poNumber !== data.shipmentName.replace(/^Expected from /, '') ? data.poNumber : null, data.supplier].filter(Boolean).join(' · ') || 'No supplier'}</span>}
+      sub={<span className={s.cut} title={from}>{from}</span>}
     />
   )
 }

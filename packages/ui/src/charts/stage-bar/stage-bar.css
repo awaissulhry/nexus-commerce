@@ -248,6 +248,16 @@ span.nds-stagebar-chip {
     white-space: normal;
     overflow-wrap: break-word;
   }
+  /* A big number goes under a long label; before, the label broke letter by letter beside it. */
+  .nds-stagebar-chip:not(span) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .nds-stagebar-chip:not(span) > .nds-stagebar-label {
+    flex: 1 1 3.25rem;
+    max-width: max-content;
+    text-align: start;
+  }
   .nds-stagebar-chip .nds-stagebar-n {
     margin-left: auto;
   }
@@ -269,16 +279,12 @@ span.nds-stagebar-chip {
     white-space: nowrap;
   }
 }
-/* Share `headOnly` (the phone's one-line Today): the summary cuts with "…" (its full words in its title). */
+/* Share `headOnly` (the phone's Today line): what does not fit goes into the next line, a number is never cut. */
 .nds-stagebar[data-variant='share'] > .nds-stagebar-head:only-child {
   flex-wrap: nowrap;
-  overflow: hidden;
-  white-space: nowrap;
 }
 .nds-stagebar[data-variant='share'] > .nds-stagebar-head:only-child .nds-stagebar-sum {
-  overflow: hidden;
   min-width: 0;
-  text-overflow: ellipsis;
 }
 
 /* Flow: equal nodes joined by chevrons; branch nodes after a divider; an optional bracket row under some nodes. */

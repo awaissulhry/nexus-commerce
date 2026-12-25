@@ -102,6 +102,12 @@
   color: var(--nds-text-2);
 }
 
+@media (max-width: 600px) {
+  .scanNote {
+    min-height: 4.2em;
+  }
+}
+
 .scanNote[data-tone='bad'] {
   color: var(--nds-danger-text);
 }
@@ -420,7 +426,7 @@
   align-items: center;
   min-width: 0;
   font-size: var(--nds-font-size-sm);
-  font-weight: var(--nds-font-weight-regular, 400);
+  font-weight: var(--nds-font-weight-normal);
   line-height: 1.35;
   color: var(--nds-danger-text);
   overflow-wrap: anywhere;

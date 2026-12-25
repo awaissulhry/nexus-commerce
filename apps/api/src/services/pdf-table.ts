@@ -32,10 +32,10 @@ export function room(doc: Doc, height: number): boolean {
   doc.addPage()
   return true
 }
-/** How wide the longest word is that cannot be broken: a line may end after a space, a "/" or a "-". */
+/** How wide the longest word is that cannot be broken: a line may end after a space, a "/" or a "-" (not before a digit). */
 export function longestWord(doc: Doc, words: string, size: number): number {
   doc.fontSize(size)
-  return Math.max(0, ...words.split(/\s+|(?<=[/-])/).map((word) => doc.widthOfString(word)))
+  return Math.max(0, ...words.split(/\s+|(?<=[/-])(?!\d)/).map((word) => doc.widthOfString(word)))
 }
 /** The size at which the longest word fits into the width, in the font of now: a word gets smaller before it is broken. */
 export function fitWords(doc: Doc, words: string, width: number, size: number, least = 6): number {
@@ -59,13 +59,13 @@ export function pdfTable(doc: Doc, table: PdfTable): void {
   }
   const heightOf = (cells: readonly string[], look: Look): number =>
     pad * 2 + Math.max(...columns.map((c, i) => { set(cells[i] ?? '', i, look); return doc.heightOfString(cells[i] || ' ', { width: inner(i), align: c.align }) }))
-  const draw = (cells: readonly string[], height: number, look: Look): void => {
+  const draw = (cells: readonly string[], height: number, look: Look, short = false): void => {
     const top = doc.y
     if (look === 'foot') doc.save().rect(x, top, width, height).fill('#f1f5f9').restore()
     let left = x
     columns.forEach((c, i) => {
       set(cells[i] ?? '', i, look)
-      doc.fillColor(colour).text(cells[i] ?? '', left + side, top + pad, { width: inner(i), align: c.align })
+      doc.fillColor(colour).text(cells[i] ?? '', left + side, top + pad, { width: inner(i), align: c.align, ...(short ? { height: height - pad * 2, ellipsis: '…' } : {}) })
       if (grid && i) doc.save().strokeColor(LINE).lineWidth(0.3).moveTo(left, top).lineTo(left, top + height).stroke().restore()
       left += c.width
     })
@@ -74,13 +74,15 @@ export function pdfTable(doc: Doc, table: PdfTable): void {
     doc.y = top + height
   }
   const headHeight = heightOf(heads, 'head'), footHeight = foot ? heightOf(foot, 'foot') : 0
-  const heights = rows.map((row) => heightOf(row, 'row'))
+  // A row higher than a whole page ends with "…": it says that there is more.
+  const most = lowest(doc) - doc.page.margins.top - headHeight - footHeight
+  const full = rows.map((row) => heightOf(row, 'row')), heights = full.map((height) => Math.min(height, most))
   // The heads never stand alone at the foot of a page, and the sums never without the last row.
   room(doc, headHeight + (heights[0] ?? 0) + (rows.length === 1 ? footHeight : 0))
   draw(heads, headHeight, 'head')
   rows.forEach((row, i) => {
     if (i && room(doc, heights[i] + (i === rows.length - 1 ? footHeight : 0))) draw(heads, headHeight, 'head')
-    draw(row, heights[i], 'row')
+    draw(row, heights[i], 'row', heights[i] < full[i])
   })
   if (foot) draw(foot, footHeight, 'foot')
   font(false).fontSize(size)

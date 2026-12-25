@@ -256,8 +256,9 @@ export function renderDigest(data: DigestData): RenderedDigest {
     .map(
       (s) => `
     <tr>
-      <td style="${tdStyle}font-family:ui-monospace,'SF Mono',monospace;font-size:13px;">${escapeHtml(s.sku)}</td>
-      <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#64748b;">${fmtNumber(s.units)} pieces</td>
+      <td style="${tdStyle}font-family:ui-monospace,'SF Mono',monospace;font-size:13px;">${escapeHtml(s.sku)}
+        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#64748b;">${fmtNumber(s.units)} pieces</div>
+      </td>
       <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600;">${fmtCurrency(s.revenue, data.primaryCurrency)}</td>
     </tr>
   `,

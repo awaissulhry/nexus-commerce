@@ -60,6 +60,12 @@ button.nds-source-indicator.nds-source-indicator:hover { background: var(--nds-s
   /* A heading title (`headingLevel`) carries a user-agent margin; a span has none. */
   margin: 0;
 }
+/* In a narrow card (a side window, a phone) the action goes under the title when the title cannot keep 10rem beside it;
+   before, the title broke into one word per line and the button stood outside the card (25 December 2026). Never more
+   room than the words need (`max-content`), so a head that fits today does not move. */
+.nds-card-head { flex-wrap: wrap; }
+.nds-card-head > .t { flex: 1 1 10rem; min-width: 0; max-width: max-content; }
+.nds-card-head > .nds-card-headmain { flex: 1 1 12rem; max-width: max-content; }
 /* 9.3 — a headed card whose body meets its own edges (charts, tables, heatmaps). Before this
    the head forced 16px on the body, which is why 17 call sites kept the second Card. */
 .nds-card-body.flush { padding: 0; }
@@ -147,6 +153,10 @@ button.nds-source-indicator.nds-source-indicator:hover { background: var(--nds-s
 .nds-empty .act {
   margin-top: 14px;
 }
+/* Two buttons that do not fit beside each other had no gap between them; a long word stood outside on both sides. */
+.nds-empty > .act:has(> .nds-btn + .nds-btn) { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--nds-space-8); }
+.nds-empty > :is(.t, .d) { max-width: 100%; overflow-wrap: anywhere; }
+.nds-empty > .d { max-width: min(320px, 100%); }
 
 /* ── Tabs ────────────────────────────────────────────────────────── */
 .nds-tabs {
@@ -155,6 +165,8 @@ button.nds-source-indicator.nds-source-indicator:hover { background: var(--nds-s
   gap: 4px;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
+/* A bar without `overflow="scroll"` goes on in a second line when its place is too narrow: no tab stands outside. */
+.nds-tabs:where(:not(.scrollable)) { flex-wrap: wrap; }
 .nds-tabs.scrollable {
   min-width: 0;
   max-width: 100%;
@@ -440,6 +452,8 @@ a.nds-tab:hover { text-decoration: none; }
 /* ── Pagination ──────────────────────────────────────────────────── */
 .nds-pager {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
 }
@@ -1122,6 +1136,9 @@ body.nds-drawer-resizing * {
   gap: 1px;
   /* Never past the viewport: usePopoverPosition publishes the room on the side it opened. */
   max-height: var(--nds-popover-room, none);
+  /* Never wider than the window; a word without a blank breaks instead of running out of the panel. */
+  max-width: calc(100vw - 16px);
+  overflow-wrap: anywhere;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1230,8 +1247,10 @@ body.nds-drawer-resizing * {
 .nds-toasts {
   position: fixed;
   bottom: 22px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* From edge to edge, the messages in the middle: with `left: 50%` they had only HALF of a phone's width. The free
+     sides let a press through. */
+  inset-inline: 12px;
+  pointer-events: none;
   z-index: var(--nds-z-toast);
   display: flex;
   flex-direction: column;
@@ -1250,6 +1269,20 @@ body.nds-drawer-resizing * {
   border-radius: var(--nds-radius-xl);
   box-shadow: var(--nds-shadow-modal);
   animation: nds-toastin 0.2s ease;
+  pointer-events: auto;
+  max-width: min(100%, 560px);
+  overflow-wrap: anywhere;
+}
+.nds-toast > span:not(.dot) { min-width: 0; }
+/* Over an open window the message stands at the left and is narrower: beside a small window, not on it. A window that takes
+   the whole width has no free side; there it stands above the foot, so it lies on no button. */
+@media (min-width: 761px) {
+  body:has(> :is(.nds-backdrop, .nds-drawer-bd)) .nds-toasts { align-items: flex-start; }
+  body:has(> :is(.nds-backdrop, .nds-drawer-bd)) .nds-toast { max-width: 336px; }
+  body:has(> .nds-backdrop.detail) .nds-toasts { bottom: 92px; inset-inline-start: 84px; }
+}
+@media (max-width: 760px) {
+  body:has(> :is(.nds-backdrop, .nds-drawer-bd)) .nds-toasts { bottom: 92px; }
 }
 .nds-toast .dot {
   width: 8px;
@@ -1525,6 +1558,8 @@ body.nds-drawer-resizing * {
   position: relative;
   display: flex;
   align-items: center;
+  /* A long word without a blank (a code of a channel) breaks inside the panel instead of running out of it. */
+  overflow-wrap: anywhere;
   min-height: var(--nds-combo-row-h);
   width: 100%;
   text-align: left;
@@ -2253,7 +2288,8 @@ body.nds-drawer-resizing * {
   font-weight: 500;
   line-height: 1.3;
   color: var(--nds-text-muted);
-  max-width: 130px;
+  /* Never wider than its own step, or two names lie on each other. */
+  max-width: min(130px, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2359,7 +2395,8 @@ body.nds-drawer-resizing * {
 /* ── Listbox (Wave 1 gap-fill) — plain single-select dropdown, zero native
    controls. Trigger mirrors the Select box skin; options reuse the
    Combobox popover. ─────────────────────────────────────────────────── */
-.nds-listbox { position: relative; display: inline-flex; width: 100%; }
+/* `width="auto"` takes the length of the chosen name: never more than its place, the button cuts it with "…". */
+.nds-listbox { position: relative; display: inline-flex; width: 100%; max-width: 100%; }
 .nds-listbox-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   width: 100%; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg);
@@ -2715,6 +2752,9 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   line-height: 1.25;
   color: var(--nds-text-strong);
 }
+/* A label of one long word breaks; the star and the hint stay at its end. */
+.nds-field-lbl { max-width: 100%; overflow-wrap: anywhere; }
+.nds-field-lbl .req, .nds-field-info { flex: none; }
 .nds-field-lbl .req {
   color: var(--nds-danger-text);
   font-weight: 700;
@@ -2884,6 +2924,7 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   margin-left: auto; max-width: 36%; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--nds-text-muted); font-size: var(--nds-font-size-sm);
+  padding-left: var(--nds-space-8);
 }
 .nds-listbox-lead img,
 .nds-listbox-lead svg {
@@ -3633,6 +3674,10 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 .nds-filerow-size { flex: none; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nds-filerow-status { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nds-filerow-actions { flex: none; display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+/* The name and the state keep 10rem: narrower, the buttons go under them (before, the state broke letter by letter). */
+.nds-filerow { flex-wrap: wrap; }
+.nds-filerow .nds-filerow-body { flex: 1 1 min(10rem, calc(100% - 26px)); }
+.nds-filerow .nds-filerow-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
 .nds-filerow.danger { border-color: var(--nds-danger); }
 .nds-filerow.danger .nds-filerow-icon, .nds-filerow.danger .nds-filerow-status { color: var(--nds-danger-text); }
 /* FileRow with the app's own actions (B-W2b-09): the cluster wraps under the name when the row is too narrow (a phone),
@@ -3982,6 +4027,12 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 /* Banner actions wrap (Reviews parts): two actions ("Pause sending", "Run now") wrap inside their slot; on a phone the
    slot takes its own line under the text, and the dismiss stays on the first line. */
 .nds-banner { flex-wrap: wrap; }
+/* The words keep 12rem: in a narrow place (a side window, a card) the action goes under them; before, they stood in a column
+   of one word per line. The cross has its own corner, so it never goes down with the action. Same places as before. */
+.nds-banner-body { flex: 1 1 min(12rem, calc(100% - 29px)); overflow-wrap: anywhere; }
+.nds-banner-action { max-width: 100%; }
+.nds-banner:has(> .nds-banner-dismiss) { position: relative; padding-inline-end: 43px; }
+.nds-banner > .nds-banner-dismiss { position: absolute; top: 10px; inset-inline-end: 10px; margin: 0; }
 .nds-banner-action { flex-wrap: wrap; gap: var(--nds-space-8); margin-inline-start: auto; }
 @media (max-width: 559px) { .nds-banner-action { order: 1; flex-basis: 100%; justify-content: flex-start; } }
 

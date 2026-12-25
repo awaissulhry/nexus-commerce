@@ -43,7 +43,7 @@ export function RuleWindow({ onClose, onChanged }: { onClose: () => void; onChan
       footer={<><Button data-autofocus onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void press()}><SteadyWords now={busy ? 'One moment…' : a?.on ? 'Turn off' : 'Turn on'} all={['Turn off', 'Turn on', 'One moment…']} /></Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title="Nothing was changed">{problem}</Banner>}
-        {!a && (read.error ? <Banner tone="danger" title="This could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading…</p>)}
+        {!a && (read.error ? <Banner tone="danger" title="This could not be read">{read.error}</Banner> : <p className={`${s.note} ${s.readingLong}`} role="status">Reading…</p>)}
         {a && (
           <>
             <KeyValue columns={1} labelCase="sentence" items={[{ label: 'Today a paper says', value: a.on ? PAID : GOODS }, { label: 'From now on it says', value: a.on ? GOODS : PAID }]} />

@@ -11,7 +11,7 @@ import { languageName, type MessageLanguage } from '@nexus/shared/message-langua
 import { PARTS_OF_KIND, RULE_KIND_WORDS, RULE_PART_WORDS, type PreviewView, type RuleKind, type TextLevel, type TextsRow, type TextWindowView } from '@nexus/shared/messages'
 import { Listbox, Thumbnail, useToast } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, SegmentedControl, Textarea, Toggle, TokenChip } from '@/design-system/primitives'
+import { Button, SegmentedControl, Skeleton, Textarea, Toggle, TokenChip } from '@/design-system/primitives'
 import { get, send } from '../../_lib/api'
 import { momentWords } from '../../_lib/timeWords'
 import { ChannelMark } from '../../_parts/ChannelMark'
@@ -156,7 +156,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   const checks = value.trim() ? seen.view?.checks ?? [] : []
 
   return (
-    <DetailModal open onClose={onClose} loading={!view && !error} error={!view ? error ?? undefined : undefined} onRetry={() => void read()}
+    <DetailModal open onClose={onClose} loading={!view && !error} loadingBody={<div role="status" aria-label="The text is being read"><Skeleton height={380} radius={12} /></div>} error={!view ? error ?? undefined : undefined} onRetry={() => void read()}
       title={<span className={s.title}>{row.image && <Thumbnail src={row.image} size="grid" alt="" />}{row.name}</span>}
       subtitle={<>{RULE_KIND_WORDS[kind]} · {row.sub}</>}
       nav={{ ids: rows.map((r) => r.targetId || 'general'), current: current || 'general', onGo: (id: string) => { if (changed) toast('The words of the last product were not saved.', 'warning'); onGo(id === 'general' ? '' : id) }, noun: 'text' }}

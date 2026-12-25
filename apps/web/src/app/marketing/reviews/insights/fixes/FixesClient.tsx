@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Ban, ClipboardList, PencilLine, RotateCcw, Send, Undo2, Wrench } from 'lucide-react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, EmptyState, Tabs, ToastProvider, useToast } from '@/design-system/components'
 import { GridCard, GridSelectionActions, SelectionLabel } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
@@ -258,7 +259,7 @@ function Fixes() {
               right={(
                 <>
                   <span className={shared.sub}>Newest first</span>
-                  <Pill tone={read.error ? 'danger' : 'success'} dot size="md">{read.error ? 'Not updating' : read.updating ? 'Updating…' : 'Up to date'}</Pill>
+                  <Pill tone={read.error ? 'danger' : 'success'} dot size="md"><SteadyWords now={read.error ? 'Not updating' : read.updating ? 'Updating…' : 'Up to date'} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
                 </>
               )}
             >

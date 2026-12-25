@@ -6,6 +6,7 @@ import { CheckCircle2, CircleAlert, ExternalLink, Undo2 } from 'lucide-react'
 import type { CheckDone, ReturnRow, StationToday } from '@nexus/shared/returns'
 import { PressableRow, Thumbnail } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { clock } from '../../../channels/_lib/words'
 import { copyWords } from '../../../messages/_lib/clipboard'
 import { pieceName } from '../_lib/words'
@@ -24,7 +25,7 @@ export function LastOne({ last, touch, onUndo, onOpen }: { last: LastDone | null
     <section className={s.last} aria-label="What the last Done did">
       <div className={s.lastHead}><b>{[last.name.split(',')[0], last.size].filter(Boolean).join(' ')}</b><span className={s.sub}>{last.number}</span>
         <span className={s.lastBtns}>
-          {done.copy && <Button size="sm" touch={touch} onClick={() => void copyWords(done.copy!).then(setCopied)}>{copied ? 'Copied' : 'Copy the facts'}</Button>}
+          {done.copy && <Button size="sm" touch={touch} onClick={() => void copyWords(done.copy!).then(setCopied)}><SteadyWords now={copied ? 'Copied' : 'Copy the facts'} all={['Copy the facts', 'Copied']} /></Button>}
           {done.there && <Button size="sm" touch={touch} variant="primary" asChild><a href={done.there.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden /> {done.there.words}</a></Button>}
           <Button size="sm" touch={touch} onClick={() => onOpen(done.returnId)}>Open the return</Button>
           <Button size="sm" touch={touch} heldReason={mine?.busy ? 'Putting it back…' : null} onClick={() => void undo()}><Undo2 size={13} aria-hidden /> Undo grade and stock</Button>
@@ -38,7 +39,7 @@ export function LastOne({ last, touch, onUndo, onOpen }: { last: LastDone | null
 
 const RowOf = ({ row, onOpen }: { row: ReturnRow; onOpen: (id: string) => void }) => {
   const piece = row.pieces[0]
-  return <PressableRow className={s.nextItem} leading={<Thumbnail src={piece?.image ?? null} alt="" hoverPreview={false} />} label={<span className={s.nextWords}><span className={s.cut}>{piece ? pieceName(piece) : 'Not known yet'}{piece?.size && <> · <b>{piece.size}</b></>}</span><span className={s.sub}><DueWords row={row} /></span></span>} onClick={() => onOpen(row.id)} />
+  return <PressableRow className={s.nextItem} leading={<Thumbnail src={piece?.image ?? null} alt="" hoverPreview={false} />} label={<span className={s.nextWords}><span className={s.nameLine}><span className={s.cut}>{piece ? pieceName(piece) : 'Not known yet'}</span>{piece?.size && <span>· <b>{piece.size}</b></span>}</span><span className={s.sub}><DueWords row={row} /></span></span>} onClick={() => onOpen(row.id)} />
 }
 export function Ready({ today, touch, onOpen }: { today: StationToday | null; touch: boolean; onOpen: (id: string) => void }) {
   if (!today) return <div className={s.two}><Skeleton height={320} radius={14} /><Skeleton height={320} radius={14} /></div>

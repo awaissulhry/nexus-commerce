@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { forgetOldNotes, oldNotes, oldReports, oldSums } from './oldBrowser'
 import { filtersOf, readView } from './savedView'
 import { START } from './choice'
-import { countryWords, euros, ownMoney, pct, rangeWords, roomFor, shortTitle, signed } from './words'
+import { countryWords, euros, ownMoney, pct, rangeWords, roomFor, shortTitle, signed, tileEuros } from './words'
 
 const store = (start: Record<string, unknown>) => {
   const map = new Map(Object.entries(start).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]))
@@ -53,5 +53,8 @@ describe('the room of a column', () => {
     expect(roomFor([euros(50), euros(1_361_601_000)], 82)).toBeGreaterThan(roomFor([euros(113_681)], 82))
     expect(roomFor([euros(50)], 82)).toBe(82)
     expect(roomFor([], 82)).toBe(82)
+  })
+  it('a tile leaves the cents out from a million on, and only then', () => {
+    expect([tileEuros(99_999_999), tileEuros(100_000_000), tileEuros(-123_456_789)]).toEqual(['€999,999.99', '€1,000,000', '−€1,234,568'])
   })
 })

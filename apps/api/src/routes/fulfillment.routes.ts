@@ -53,6 +53,8 @@ import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
 import { withoutMailedLinks, withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { BuyingError } from '../services/buying/buying-error.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
+import { FIELDS } from '@nexus/shared/permissions'
+import { seesPart } from '../lib/auth/sees-money.js'
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
@@ -3249,6 +3251,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // via their own mail client.
   fastify.get('/fulfillment/inbound/:id/discrepancies/report.pdf', async (request, reply) => {
     try {
+      const seesCosts = seesPart(request, FIELDS.financialsCostsView)
       const { id } = request.params as { id: string }
       const asked = (request.query as { language?: string }).language
       const shipment = await prisma.inboundShipment.findUnique({
@@ -3299,10 +3302,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             reportedAt: d.reportedAt,
             reportedBy: d.reportedBy,
             description: d.description,
-            expectedValue: d.expectedValue,
-            actualValue: d.actualValue,
+            // A paper goes past the filter of the answers: what a piece costs is left out here for a person who may not see it.
+            expectedValue: seesCosts || d.reasonCode !== 'COST_VARIANCE' ? d.expectedValue : null,
+            actualValue: seesCosts || d.reasonCode !== 'COST_VARIANCE' ? d.actualValue : null,
             quantityImpact: d.quantityImpact,
-            costImpactCents: d.costImpactCents,
+            costImpactCents: seesCosts ? d.costImpactCents : null,
             sku: item?.sku ?? null,
             productName: item?.productId ? (productNameById.get(item.productId) ?? null) : null,
           }

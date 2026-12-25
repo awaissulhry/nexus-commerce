@@ -49,7 +49,7 @@
 .pairs > div { display: grid; grid-template-columns: 1.02fr 1.2fr 1fr; gap: var(--nds-space-8); align-items: baseline; padding: var(--nds-space-6) 0; border-bottom: 1px solid var(--nds-border-subtle); }
 .pairs[data-two] > div { grid-template-columns: .68fr 1fr; }
 .pairs > .pairHead { padding: var(--nds-space-4) 0; border-color: var(--nds-border); font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text-3); }
-.pairs span { min-width: 0; overflow-wrap: anywhere; }
+.pairs span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .pairs small { color: var(--nds-text-3); }
 .pairs b { width: 100%; text-align: left; font-weight: 600; }
 .pairs > div:not(.pairHead):hover b { color: var(--nds-primary); }
@@ -76,5 +76,10 @@
   .colours figcaption > :last-child { opacity: 1; }
   .fonts { grid-template-columns: minmax(0, 1fr); }
   .pairs > div:not(.pairHead) { min-height: 44px; align-items: center; }
+  /* Two columns: in three, a long word broke in the middle. The English one stands under them. */
+  .pairs:not([data-two]) > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pairs:not([data-two]) > .pairHead > :nth-child(3) { display: none; }
+  .pairs:not([data-two]) > div > :nth-child(3) { grid-column: 1 / -1; }
+  .pairs:not([data-two]) > div > :nth-child(3) small:not(:empty)::before { content: 'English: '; }
   .markLine { min-height: 44px; }
 }

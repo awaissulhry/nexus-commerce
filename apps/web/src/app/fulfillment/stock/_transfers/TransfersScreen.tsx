@@ -661,7 +661,7 @@ export function TransfersScreen() {
           touch
           fieldClassName={s.phoneSearch}
           aria-label="Search a transfer, SKU or reference"
-          placeholder="Search a transfer, SKU or reference"
+          placeholder="Transfer, SKU, reference"
           leadingIcon={<Search size={15} aria-hidden />}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

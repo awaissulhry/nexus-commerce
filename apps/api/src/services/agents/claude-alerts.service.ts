@@ -35,7 +35,7 @@ export interface AlertOutcome {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 function html(m: AlertMessage): string {
-  return `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.6;color:#1c2530;max-width:680px">
+  return `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.6;color:#1c2530;overflow-wrap:anywhere;max-width:680px">
   <div style="padding:12px 14px;border-left:3px solid #a3342b;background:#fdf6f5">
     <b>${esc(m.title)}</b>
     ${m.body.split('\n').map((line) => `<div style="margin-top:4px">${esc(line)}</div>`).join('')}

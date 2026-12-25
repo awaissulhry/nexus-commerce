@@ -34,6 +34,9 @@
 .actions { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
 .big { flex: 1 1 260px; }
 .panel .big { flex: 1 1 auto; }
+/* A held button stands in the box of its hint: that box takes the room, so that the button does not become smaller when it is pressed. */
+.actions > :global(.nds-tooltip):has(> .big) { flex: 1 1 260px; }
+.panel .actions > :global(.nds-tooltip):has(> .big) { flex: 1 1 auto; }
 /* The date field has no touch size: its words are as high as a thumb needs (28 + 14 + 2 = 44 px). */
 .touchDate { line-height: 28px; }
 .panel { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
@@ -45,7 +48,7 @@
 .good { color: var(--nds-viz-good); } .bad { color: var(--nds-viz-bad); } .warn { color: var(--nds-viz-warn); }
 /* The thumb bar on the phone: the yes takes the rest of the row, every button 44 px. */
 .bar > div > div { flex: 1 1 auto; min-inline-size: 0; }
-.bar .barYes { flex: 1 1 auto; justify-content: center; }
+.bar .barYes, .bar :global(.nds-tooltip):has(> .barYes) { flex: 1 1 auto; justify-content: center; }
 /* On a phone the answer is given in the bar at the foot: what went wrong stands there too, not only far up in the page. */
 .barProblem { display: block; padding: var(--nds-space-6) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-danger-soft); color: var(--nds-danger-text); font-size: var(--nds-font-size-base); }
 .reading { display: grid; place-items: center; min-block-size: 40dvh; color: var(--nds-text-2); }

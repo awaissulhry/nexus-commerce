@@ -178,5 +178,7 @@ describe('Needs you', () => {
     expect((await inside(() => tagOrders(both.orders, 'Gift', false))).orders).toEqual([b])
     expect(await inside<any>(() => db().orderTag.findMany({ select: { orderId: true } }))).toEqual([{ orderId: a }])
     expect(await inside(() => tagOrders([a], 'Nobody made this', false))).toEqual({ tag: null, orders: [] })
+    expect(await inside(() => tagOrders(['no-such-order'], 'A tag for nobody', true)), 'a tag is not made for orders that are not there').toEqual({ tag: null, orders: [] })
+    expect(await inside<any>(() => db().tag.count({ where: { name: 'A tag for nobody' } }))).toBe(0)
   })
 })

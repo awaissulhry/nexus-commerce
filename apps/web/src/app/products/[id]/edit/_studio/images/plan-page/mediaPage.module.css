@@ -183,6 +183,7 @@
 .phoneTop > div { display: flex; align-items: center; gap: var(--nds-space-8); }
 .phoneTop > div > :first-child { flex: 1 1 auto; min-width: 0; }
 .phoneMore { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); padding: 0 var(--nds-space-12) var(--nds-space-12); }
+.phoneMore > :global(.nds-tooltip), .phoneMore > :global(.nds-tooltip) > :global(.nds-btn) { width: 100%; }
 .phoneMore .vary { justify-content: space-between; margin: 0; }
 .phoneNote { margin: 0; padding: var(--nds-space-8) var(--nds-space-12) 0; font-size: var(--nds-font-size-sm); line-height: 1.4; color: var(--nds-text-2); }
 .libPhone { display: flex; flex-direction: column; min-height: 100%; }
@@ -221,7 +222,11 @@
 .shell[data-narrow] .liveName { flex-direction: row; gap: var(--nds-space-8); }
 .shell[data-narrow] .liveShot { max-width: none; }
 .shell[data-narrow] .liveLine, .shell[data-narrow] .checks > li { flex-wrap: wrap; }
+/* The sentence takes a line of its own: beside the state and the button it had 9 px, a letter in each line. */
+.shell[data-narrow] .checks > li > [data-text] { flex: 1 1 100%; order: 1; }
+.shell[data-narrow] .checks > li > :is(:global(.nds-btn), :global(.nds-tooltip)) { margin-left: auto; }
 .shell[data-narrow] .sentLines { padding-left: 0; }
+.shell[data-narrow] .sentLines li { flex-wrap: wrap; }
 .shell[data-narrow] .news { padding: var(--nds-space-8) var(--nds-space-12) calc(var(--nds-space-8) + env(safe-area-inset-bottom)); }
 .shell[data-narrow] .carry { justify-self: stretch; }
 .shell[data-narrow] .carry > span { flex: 1; min-width: 0; }

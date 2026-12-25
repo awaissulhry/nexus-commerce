@@ -24,8 +24,7 @@ import { SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
 import { Line, Lines, partStyles as p } from '../_parts/Lines'
 import { AskWindow, OnceWindow, type Ask, type Once } from '../_parts/windows'
 import { BUSINESSES, deleteRole, invite, readShops, readTeam, resetTwoStep, saveAccess, saveRole, saveShops, signOutEverywhere, takeBack } from './teamApi'
-import { accessHeld, inviteHeld, rightGroups, rightsWords, roleDeleteHeld, shopsWords, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
-import { roleCardDescription } from './workspaceTeamModel'
+import { accessHeld, inviteHeld, rightGroups, rightsWords, roleDeleteHeld, roleWords, shopsWords, type Person, type Role, type Shop, type ShopAccess, type Team } from './teamModel'
 import c from './team.module.css'
 
 export default function TeamPage() {
@@ -78,7 +77,7 @@ export default function TeamPage() {
           )}
           <section id="set-roles" className={c.part} aria-label="Roles"><header><h3>Roles <small className={p.count}>{team.roles.length}</small></h3><Button size="sm" heldReason={held} onClick={() => setRole({ role: null })}><Plus size={13} aria-hidden /> New role</Button></header>
             <Lines label="Roles">{team.roles.map((one) => (
-              <Line key={one.id} name={one.name} sub={roleCardDescription({ isSystem: one.system, description: one.description })} facts={<><span>{rightsWords(one)}</span><span>{one.people} {one.people === 1 ? 'person' : 'people'}</span></>}>
+              <Line key={one.id} name={one.name} sub={[one.system && 'Built-in role', roleWords(one)].filter(Boolean).join(' · ')} facts={<><span>{rightsWords(one)}</span><span>{one.people} {one.people === 1 ? 'person' : 'people'}</span></>}>
                 <Button size="sm" onClick={() => setRole({ role: one })}>{one.owner || (one.system && BUSINESSES) || held ? 'Look' : 'Change…'}</Button>
                 {!one.system && !BUSINESSES && <Button size="sm" heldReason={held ?? roleDeleteHeld(one)} onClick={() => setAsk({ title: `Delete the role “${one.name}”?`, verb: 'Delete', words: 'Nobody has it, so nobody loses a right.', run: async () => { const no = await deleteRole(one); if (!no) say(`The role “${one.name}” is deleted.`); return no } })}>Delete…</Button>}
               </Line>
@@ -97,7 +96,7 @@ export default function TeamPage() {
 }
 
 const RoleTicks = ({ roles, picked, disabled, onChange }: { roles: readonly Role[]; picked: readonly string[]; disabled?: boolean; onChange: (ids: string[]) => void }) => (
-  <div className={c.ticks} role="group" aria-label="Roles">{roles.map((one) => <Checkbox key={one.id} disabled={disabled} checked={picked.includes(one.id)} onChange={() => onChange(picked.includes(one.id) ? picked.filter((id) => id !== one.id) : [...picked, one.id])} label={<><b>{one.name}</b> <span className={p.sub}>{one.description || rightsWords(one)}</span></>} />)}</div>
+  <div className={c.ticks} role="group" aria-label="Roles">{roles.map((one) => <Checkbox key={one.id} disabled={disabled} checked={picked.includes(one.id)} onChange={() => onChange(picked.includes(one.id) ? picked.filter((id) => id !== one.id) : [...picked, one.id])} label={<><b>{one.name}</b> <span className={p.sub}>{roleWords(one) || rightsWords(one)}</span></>} />)}</div>
 )
 
 function PersonWindow({ person, team, held, shops, onClose, onSaved, onAsk }: { person: Person | null; team: Team; held: string | null; shops: { shops: Shop[]; access: ShopAccess[] } | null; onClose: () => void; onSaved: (words: string) => void; onAsk: (ask: Ask) => void }) {
@@ -194,7 +193,7 @@ function RoleWindow({ open, roles, held, onClose, onSaved }: { open: { role: Rol
         <div className={p.above}><Input type="search" size="sm" aria-label="Find a right" placeholder="Find a right" value={search} onChange={(e) => setSearch(e.target.value)} /><span className={p.count}>{all ? 'every right' : `${rights.length} ticked`}</span></div>
         <div className={c.rights}>{groups.map((group) => { const keys = group.items.map((one) => one.key), full = all || keys.every((key) => rights.includes(key)); return (
           <section key={group.id} aria-label={group.label}>
-            <header><b>{group.label}</b> <span className={p.sub}>{group.what}</span>{!look && <Button size="xs" variant="link" onClick={() => flip(keys, !full)}><SteadyWords now={full ? 'None' : 'All'} all={['None', 'All']} /></Button>}</header>
+            <header><b>{group.label}</b> {group.what && <span className={p.sub}>{group.what}</span>}{!look && <Button size="xs" variant="link" onClick={() => flip(keys, !full)}><SteadyWords now={full ? 'None' : 'All'} all={['None', 'All']} /></Button>}</header>
             {group.items.map((one) => <Checkbox key={one.key} label={one.label} checked={all || rights.includes(one.key)} disabled={look || busy} onChange={(e) => flip([one.key], e.target.checked)} />)}
           </section>
         ) })}{groups.length === 0 && <p className={p.note}>No right has this name.</p>}</div>
