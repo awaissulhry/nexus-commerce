@@ -68,9 +68,10 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
     const raw = request.headers['x-actor-id']
     const signedIn = (request as { authUser?: { id?: string } }).authUser?.id
     const userId = signedIn ? `user:${signedIn}` : typeof raw === 'string' && raw.length > 0 ? `user:${raw}` : undefined
-    const { materializeProductGoal, MaterializeError } = await import('../services/advertising/ai-goal-materialize.service.js')
+    const { MaterializeError } = await import('../services/advertising/ai-goal-materialize.service.js')
+    const { launchGoal } = await import('../services/advertising/makers/launch.js')
     try {
-      const result = await materializeProductGoal(id, userId)
+      const result = await launchGoal(id, userId, (request.body as { startAt?: unknown } | null)?.startAt)
       // W2-A (CC-2) — `ok` only when every campaign of the scaffold is live on Amazon; `launch` says what each one did.
       const { describeLaunch } = await import('../services/advertising/launch-outcome.js')
       return { ...result, ok: result.launch.ok, ...(result.launch.ok ? {} : { error: describeLaunch(result.launch) }) }

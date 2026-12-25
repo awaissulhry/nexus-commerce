@@ -32,12 +32,13 @@ import {
   type Sums,
   type WindowQuery as ReadWindowQuery,
 } from '../services/marketing/ebay-ads-read.service.js'
+import { keepEbayStart } from '../services/advertising/makers/starts.js'
 import { ebayListingLinks } from '../services/marketing/ebay-ad-listing-links.service.js'
 import * as writes from '../services/marketing/ebay-ads-write.service.js'
 import { exportAdsCsv, parseAdsOpsCsv, diffOps, applyOps } from '../services/marketing/ebay-ads-csv.service.js'
 import { getLiveEbayItemIds } from '../services/marketing/ebay-listing-index.service.js'
 import { rebuildEbayListingEconomics } from '../services/ads-core/ebay-margin.js'
-import { BUILDER_TEMPLATES, buildListingPlan, mineKeywordSeeds, suggestBudgetLocal, suggestName } from '../services/marketing/ebay-ads-builder.service.js'
+import { BUILDER_TEMPLATES, buildListingPlan, mineKeywordSeeds, ruleChoices, suggestBudgetLocal, suggestName } from '../services/marketing/ebay-ads-builder.service.js'
 import { getActiveEbayAdsAuth, getEbayAdsAuthFor, suggestMaxCpcApi, suggestKeywordsApi, suggestBidsApi, suggestBudgetApi, fetchAdvertisingEligibility, EbayAdsQuotaError } from '../services/marketing/ebay-ads-api.service.js'
 import { EbayApiError } from '../services/ads-core/ebay-error.js'
 import { logger } from '../utils/logger.js'
@@ -622,6 +623,12 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // Template registry (chooser chips stay in sync with rule-pack defs)
   app.get('/ebay-ads/builder/templates', async () => ({ templates: Object.values(BUILDER_TEMPLATES) }))
 
+  // What a rule of a General campaign can be made of: the brands and the kinds of the listings that run in this market.
+  app.get<{ Querystring: { marketplace?: string } }>('/ebay-ads/builder/choices', async (req, reply) => {
+    if (!req.query.marketplace) return reply.code(400).send({ error: 'marketplace is required' })
+    return ruleChoices(req.query.marketplace)
+  })
+
   // Per-listing plan rows (economics + conflicts + trailing sales) — the
   // Listings/Rates steps' data. goalFactor comes from a template when one
   // was picked; the default matches the margin-protect posture.
@@ -742,9 +749,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
 
     // ER2 finding-fix: v1 accepted endDate but never sent it — createCampaign
     // has no schedule field; set it post-create via identification.
+    let endDateError: string | null = null
     if (b.endDate) {
-      await writesSvc.updateCampaignIdentification(ctx, created.campaignId, { endDate: b.endDate }).catch(() => {
-        /* end-date set is best-effort at launch; editable on the Details tab */
+      await writesSvc.updateCampaignIdentification(ctx, created.campaignId, { endDate: b.endDate }).catch((e: unknown) => {
+        // Best-effort at launch, and said in the answer: a campaign without its last day runs (and costs) on.
+        endDateError = (e as Error).message || 'eBay did not take it'
       })
     }
 
@@ -862,11 +871,26 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       bound.push(packName)
     }
 
+    // The press stands beside the starts of the other makers ("Started before"): what arrived, and what did not and why.
+    const startId = await keepEbayStart({
+      maker: def.strategy === 'CPS' ? 'ebay-general' : b.targetingType === 'SMART' ? 'ebay-smart' : 'ebay-priority',
+      name: b.name, market: b.marketplace, userId: (req as { authUser?: { id?: string } }).authUser?.id ?? null, campaignId: created.campaignId, live: created.mode === 'live',
+      problems: [
+        ...(endDateError ? [`Last day ${b.endDate}: ${endDateError}`] : []),
+        ...moveResults.filter((m) => !m.ok).map((m) => `${m.listingId}: ${m.error ?? 'it could not leave its old campaign'}`),
+        ...groupResults.filter((g) => g.error).map((g) => `${g.name}: ${g.error}`),
+        ...(promoteResults as Array<{ key?: string; ok?: boolean; blocked?: string; error?: string }>).filter((r) => r.ok === false).map((r) => `${r.key}: ${r.blocked ?? r.error ?? 'eBay did not take it'}`),
+        ...(keywordResults as Array<{ key?: string; ok?: boolean; error?: string }>).filter((r) => r.ok === false).map((r) => `${r.key}: ${r.error ?? 'eBay did not take it'}`),
+      ],
+    })
+
     return {
       ok: true,
       mode: created.mode,
       campaignId: created.campaignId,
       externalCampaignId: created.externalCampaignId,
+      ...(startId ? { startId } : {}),
+      endDateError,
       moveResults,
       promoteResults,
       keywordResults,

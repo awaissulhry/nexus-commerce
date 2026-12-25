@@ -118,6 +118,7 @@ import advertisingWasteRoutes from "./routes/advertising-waste.routes.js";
 import advertisingBidModeRoutes from "./routes/advertising-bid-mode.routes.js";
 import advertisingPlacesRoutes from "./routes/advertising-places.routes.js";
 import advertisingPlacePicksRoutes from "./routes/advertising-place-picks.routes.js";
+import advertisingMakersRoutes from "./routes/advertising-makers.routes.js";
 import advertisingTopBarRoutes from "./routes/advertising-top-bar.routes.js";
 import advertisingHourlyPlansRoutes from "./routes/advertising-hourly-plans.routes.js";
 import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
@@ -742,6 +743,7 @@ app.register(advertisingWasteRoutes, { prefix: '/api' }); // Negative Targeting 
 app.register(advertisingBidModeRoutes, { prefix: '/api' }); // Bid page — one keyword's Auto / Manual (POST /advertising/bids/:targetId/mode)
 app.register(advertisingPlacesRoutes, { prefix: '/api' }); // Every ads page — the places (a channel in a market) and the numbers of any choice of them
 app.register(advertisingPlacePicksRoutes, { prefix: '/api' }); // Every ads page — a person's own quick picks of the bar "Where"
+app.register(advertisingMakersRoutes, { prefix: '/api' }); // New campaign — a person's drafts, and what was started before with every maker
 app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page — the bar on top: is Nexus on, changes today, alerts, questions, what did not arrive
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingPressRoutes, { prefix: '/api' }); // Ad Manager — many changes as one press, stopped as one

@@ -153,6 +153,12 @@ function actorFromHeaders(headers: Record<string, unknown>): AdsActor {
   return 'user:anonymous' as AdsActor
 }
 
+/** The key of a press (lib/command-idempotency.ts), under which its launch says how far it is. */
+const pressKey = (request: { headers: unknown }): string | null => {
+  const raw = (request.headers as Record<string, unknown>)['idempotency-key']
+  return typeof raw === 'string' && raw ? raw.slice(0, 200) : null
+}
+
 /**
  * CC-28 — who a person's create is from: the signed-in user (auth sets `authUser`, as the brake routes read it), the
  * `x-actor-id` header only when there is none. The web never sends that header, so every campaign created from the
@@ -988,8 +994,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // the Ad Manager grid on success. dryRun returns the plan without writing.
   // PB-5a — the launch lives in ads-sp-wizard-launch.service.ts (moved unchanged), shared with the ads playbook's build.
   fastify.post('/advertising/campaign-builder/sp-super-wizard/launch', async (request, reply) => {
-    const { spWizardLaunch } = await import('../services/advertising/ads-sp-wizard-launch.service.js')
-    const out = await spWizardLaunch(request.body as import('../services/advertising/ads-sp-wizard-launch.service.js').SpwLaunchBody, personActor(request)) // CC-28
+    // Down only, the person's own choice of how it starts, and one record of the press: services/advertising/makers/launch.ts.
+    const { launchCampaigns } = await import('../services/advertising/makers/launch.js')
+    const out = await launchCampaigns((request.body ?? {}) as Parameters<typeof launchCampaigns>[0], personActor(request), pressKey(request)) // CC-28
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -999,10 +1006,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // an optional Target-ACoS / strategy bid rule, and an optional inline Negative-Targeting
   // rule. Same gated local-first create path (no Amazon push unless the write gate is open).
   fastify.post('/advertising/campaign-builder/single/launch', async (request, reply) => {
-    const { singleLaunch } = await import('../services/advertising/ads-single-launch.service.js')
-    // CC-7 — a screen launch puts its new campaign on the live-write allowlist at birth, as SP Super Wizard, Quick,
-    // Guided, AI Goal and Replicate do; Claude's create-ad-campaign (the same service) still creates it off the list.
-    const out = await singleLaunch(request.body as import('../services/advertising/ads-single-launch.service.js').SingleLaunchBody, personActor(request), { allowlistAtBirth: true }) // CC-28
+    const { launchSingle } = await import('../services/advertising/makers/launch.js')
+    const out = await launchSingle((request.body ?? {}) as Parameters<typeof launchSingle>[0], personActor(request), pressKey(request)) // CC-28
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -1224,6 +1229,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           budgetPolicy: b.budgetPolicy,
         },
         edits: b.edits as never,
+        downOnly: true,
       })
     } catch (e) { reply.code(400); return { error: (e as Error).message } }
   })
@@ -1280,8 +1286,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // Defaults to the floor. Spending real money has to be the thing you
       // opt IN to, not the thing you forget to opt out of.
       launchMode: b.launchMode === 'live' ? 'live' as const : 'floor' as const,
+      // A copy takes everything of its source but the way of bidding: a new campaign of a screen bids down only.
+      downOnly: true,
       dryRun: b.dryRun !== false,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     }
     try {
       if (req.dryRun === false) {
@@ -1378,6 +1386,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       },
       // AX3.0 — the portfolio the replicated campaigns join.
       portfolioId: b.portfolioId,
+      downOnly: true,
       dryRun: b.dryRun !== false,
       actor: actorFromHeaders(request.headers as Record<string, unknown>),
     }
@@ -1451,7 +1460,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // B-3 — nor is a one-off SP Super Wizard set Claude asked for (options.source 'sp-wizard'): it is undone with
     // archive-ads buildRunId. Left out here, not in the query: a JSON path test is NULL for a run whose options hold no
     // source, and NOT NULL would drop Replicate's own runs too.
-    const rows = found.filter((r) => (r.options as { source?: unknown } | null)?.source !== 'sp-wizard').map(({ options: _options, ...r }) => r)
+    // The starts of the other makers (makers/starts.ts) are not copies either: the page "Started before" lists them all.
+    const rows = found.filter((r) => !['sp-wizard', 'maker'].includes(String((r.options as { source?: unknown } | null)?.source))).map(({ options: _options, ...r }) => r)
     // How many of each run's campaigns are still live — a run whose campaigns
     // were archived elsewhere should not offer a rollback that does nothing.
     const ids = rows.flatMap((r) => r.createdCampaignIds)
@@ -5740,8 +5750,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/campaigns/create', async (request, reply) => {
     const b = request.body as Record<string, unknown>
     if (!b?.name || !b?.type || !b?.marketplace || b?.dailyBudgetEur == null) { reply.status(400); return { error: 'name, type, marketplace, dailyBudgetEur required' } }
-    const { createCampaignLocal } = await import('../services/advertising/ads-create.service.js')
-    try { return await createCampaignLocal({ ...(b as object), userId: personActor(request) } as never) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    const { createFirstPart } = await import('../services/advertising/makers/launch.js')
+    // Bids down only, and the first part of a campaign that its page makes piece by piece keeps the record of that start.
+    try { return await createFirstPart(b, personActor(request), pressKey(request)) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
   // CM-8 — these four are a person's adds from the campaign screens: `requireAmazon` (nothing kept unless Amazon took
   // it), answered by personAddReply — 200 only when Amazon holds it.

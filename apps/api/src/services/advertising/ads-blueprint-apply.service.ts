@@ -27,6 +27,7 @@ import { planApplication, materialise, negativeMatchOf, type ApplyPlan, type App
 import type { PortfolioVerifyResult } from './ads-create.service.js'
 import type { LaunchVerification } from './ads-launch-verify.service.js'
 import type { AdsActor } from './ads-mutation.service.js'
+import { downOnlyPlan } from './ads-launch-guards.js'
 
 /**
  * Every positive keyword we currently target in this marketplace — the surface
@@ -112,6 +113,8 @@ export interface ApplyRequest {
    * suppressed campaign and `restoreCampaignBids` un-does it.
    */
   launchMode?: 'live' | 'floor'
+  /** A copy made on a screen: every new campaign bids "down only", whatever its source does (SCREEN_BIDDING). */
+  downOnly?: boolean
   /**
    * B-1 — Claude's run (replicate-ad-structure), born safe whatever the screen does. Absent: the screen's run, unchanged.
    * At the floor only (`launchMode` 'floor'), each campaign flagged suppressed by `by` the moment it exists (so
@@ -189,7 +192,7 @@ async function resolveDoc(req: ApplyRequest): Promise<{ doc: BlueprintDoc; name:
  * set": a re-build makes only the slots it is missing.
  */
 export async function priorRunFor(productToken: string, marketplace: string, opts: { excludePlaybookId?: string | null } = {}) {
-  const row = await prisma.adBlueprintApplication.findFirst({
+  const rows = await prisma.adBlueprintApplication.findMany({
     where: {
       productToken: { equals: productToken, mode: 'insensitive' },
       marketplace,
@@ -199,8 +202,12 @@ export async function priorRunFor(productToken: string, marketplace: string, opt
       ...(opts.excludePlaybookId ? { OR: [{ playbookId: null }, { playbookId: { not: opts.excludePlaybookId } }] } : {}),
     },
     orderBy: { createdAt: 'desc' },
-    select: { createdAt: true, appliedAt: true, status: true, createdCampaignIds: true },
+    select: { createdAt: true, appliedAt: true, status: true, createdCampaignIds: true, options: true },
+    take: 20,
   })
+  // A start of another maker (makers/starts.ts) copied nothing. Left out here, not in the query: a JSON path test is NULL for
+  // a run whose options hold no source, and NOT NULL would drop the copies too.
+  const row = rows.find((r) => (r.options as { source?: unknown } | null)?.source !== 'maker')
   if (!row) return undefined
   return {
     when: (row.appliedAt ?? row.createdAt).toISOString().slice(0, 10),
@@ -249,6 +256,8 @@ export interface PlanFromSourceRequest {
   options?: ApplyOptions
   /** AX3.4 — the review step's changes, applied on top of the freshly-built plan. */
   edits?: PlanEdits
+  /** The copies bid "down only", as the run itself will make them (ApplyRequest.downOnly). */
+  downOnly?: boolean
 }
 
 export async function planFromSource(req: PlanFromSourceRequest): Promise<{
@@ -268,6 +277,8 @@ export async function planFromSource(req: PlanFromSourceRequest): Promise<{
   sharedTargets: BlueprintDoc['sharedTargets']
   /** Every campaign's source name next to what it will be called — the rename preview. */
   renames: Array<{ from: string; to: string }>
+  /** With `downOnly`: the sources that bid another way, by name. Their copies bid down only. */
+  otherBidding: string[]
 }> {
   const { previewBlueprint } = await import('./ads-blueprint.service.js')
   const { doc } = await previewBlueprint({
@@ -282,12 +293,14 @@ export async function planFromSource(req: PlanFromSourceRequest): Promise<{
     priorRunFor(req.target.productToken, req.marketplace),
   ])
   const opts = { ...(req.options ?? {}), market, existingCampaignNames, priorRun }
-  const plan = planApplication(doc, req.target, existing, opts)
+  const bids = (p: ApplyPlan) => (req.downOnly ? downOnlyPlan(p) : p)
+  const copied = planApplication(doc, req.target, existing, opts)
+  const plan = bids(copied)
   // Edits are evaluated as a SECOND plan rather than folded into the first, so
   // the tree keeps every node (a removed campaign stays visible and restorable)
   // while the totals and blockers describe what would actually be created.
   const hasEdits = !!req.edits && Object.values(req.edits).some((v) => Array.isArray(v) && v.length > 0)
-  const edited = hasEdits ? planApplication(doc, req.target, existing, opts, req.edits) : undefined
+  const edited = hasEdits ? bids(planApplication(doc, req.target, existing, opts, req.edits)) : undefined
   // The doc holds patterns; the plan holds finished names. Pair them by index —
   // planApplication maps campaigns 1:1 and preserves order.
   const renames = doc.campaigns.map((c, i) => ({
@@ -304,6 +317,7 @@ export async function planFromSource(req: PlanFromSourceRequest): Promise<{
     },
     sharedTargets: doc.sharedTargets,
     renames,
+    otherBidding: req.downOnly ? renames.filter((_, i) => !['LEGACY_FOR_SALES', null, undefined].includes(copied.campaigns[i]?.biddingStrategy as string | null)).map((r) => r.from) : [],
   }
 }
 
@@ -318,7 +332,7 @@ export async function planApply(req: ApplyRequest): Promise<{ plan: ApplyPlan; b
   const plan = planApplication(doc, req.target, existing, {
     ...(req.options ?? {}), market, existingCampaignNames, priorRun,
   }, req.edits)
-  return { plan, blueprintName: name }
+  return { plan: req.downOnly ? downOnlyPlan(plan) : plan, blueprintName: name }
 }
 
 export interface ApplyResult {

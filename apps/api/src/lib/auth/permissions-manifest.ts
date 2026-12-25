@@ -501,6 +501,10 @@ export const ENTRIES: Entry[] = [
   // A person's own quick picks of the bar "Where" (routes/advertising-place-picks.routes.ts): their own rows and nobody else's, so
   // seeing the ads is enough to keep one and to take it away, as for the saved views of Reporting.
   P(F.adsView, (m, p) => /^\/api\/advertising\/places\/picks(\/[^/]+)?$/.test(p)),
+  // The page "New campaign" (routes/advertising-makers.routes.ts): the starts of the business and a person's own drafts are
+  // reads, ads.view, money keys stripped; keeping a draft and the parts of a start belong to who may make campaigns.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/makers\/(drafts|starts)(\/[^/]+){0,2}$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => !isRead(m) && /^\/api\/advertising\/makers\/(drafts(\/[^/]+)?|starts\/[^/]+\/parts)$/.test(p)),
   // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
   // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
   P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),
