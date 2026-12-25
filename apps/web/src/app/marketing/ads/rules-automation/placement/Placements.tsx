@@ -101,7 +101,7 @@ function Amazon({ held }: { held: string | null }) {
 
   // ── the columns ──
   const see = useRef({ draft, folderOf, edit: (_c: PlaceCamp, _k: PlaceKey, _v: number | null) => {}, held, lock: (_ids: string[]) => {} }); see.current = { draft, folderOf, held, edit: (c, k, v) => setDraft((d) => putDraft(d, c, k, v)), lock: (ids) => setWin({ kind: 'lock', ids }) }
-  const wide = useMemo(() => Object.fromEntries(PLACES.map((p) => [p.key, placeRoom(camps, p.key)])) as Record<PlaceKey, number>, [camps])
+  const wide = useMemo(() => Object.fromEntries(PLACES.map((p) => [p.key, placeRoom(b?.campaigns ?? [], p.key)])) as Record<PlaceKey, number>, [b])
   const cols = useMemo((): ColDef<PlaceCamp>[] => ([
     { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 230, cellClass: CELL, autoHeight: true, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: c }: { data: PlaceCamp }) => { const t = totalsOf(c); return <span className="ads-two-line ads-m-say"><b><Name full={c.name} /></b><em>{t.spend == null ? `${many(t.orders, 'order')}` : `${euro0(t.spend, c.currency)} spent · ACoS ${pct(acosOf(t.spend, t.sales))}`}{c.limitAcosPct != null && `, limit ${pct(c.limitAcosPct)}`}</em></span> } },
     ...PLACES.map((pl): ColDef<PlaceCamp> => ({ colId: pl.key, headerName: pl.name, width: wide[pl.key], cellClass: CELL, suppressKeyboardEvent: fieldKeys, valueGetter: (p) => p.data && at(p.data, pl.key).pct, cellRenderer: ({ data: c }: { data: PlaceCamp }) => <PlaceCell c={see.current.held ? { ...c, noWrite: c.noWrite ?? { kind: 'closed', why: see.current.held } } : c} place={pl.key} value={typed(see.current.draft, c, pl.key)} onChange={(v) => see.current.edit(c, pl.key, v)} /> })),
