@@ -19,7 +19,7 @@ import { ProductCell, Two } from '../../_searches/parts'
 import { useShowViews } from '../../_searches/useShowViews'
 import { Drop, NameCell, StateCell, TakeAway } from '../parts'
 import { cash, kindWord, plural, productWord, termOf, untilDay } from './rows'
-import { byDay, change, DAY_UNKNOWN, daysSince, endHeld, endKind, howSaid, isBlock, mayKeep, mayLoose, savedOf, sinceWhy, STOP_SHOWS, STOP_WORD, stopActs, stopLock, stopName, stopperOf, stopState, stopText, type StopActKind, type StoppedItem, type StopShow } from './stopped'
+import { byDay, change, DAY_UNKNOWN, daysSince, endHeld, endKind, howSaid, isBlock, mayKeep, mayLoose, NO_SEND_AGAIN, savedOf, sinceWhy, STOP_SHOWS, STOP_WORD, stopActs, stopLock, stopName, stopperOf, stopState, stopText, type StopActKind, type StoppedItem, type StopShow } from './stopped'
 import { actWords, type Act, type WasteTasks } from './useWasteTasks'
 import { ROOM } from './WasteList'
 
@@ -56,6 +56,7 @@ export function StoppedList(p: {
       ...(r.s.owner.kind === 'HARVEST' && isBlock(r.s) ? [{ id: 't', label: 'Take the harvest back…', ...shut(no), onSelect: () => opens.harvest(r) }] : []),
       ...(mayKeep(r.s) ? [{ id: 'h', heading: true as const, label: 'Keep paused' }, ...KEEPS.map((k) => ({ id: `k${k.days ?? 'x'}`, label: k.label, ...shut(no), onSelect: () => void keepFor(t, [r], k.days) }))] : []),
       ...(mayLoose(r.s) ? [{ id: 'r', label: r.s.state === 'TURNED_ON_ELSEWHERE' ? 'Leave it on' : 'Let rules switch it on again', ...shut(no), onSelect: () => void looseFor(t, [r]) }] : []),
+      ...(endKind(r.s) === 'clean' ? [{ id: 'g', label: 'Send again', ...shut(NO_SEND_AGAIN) }] : []),
       { id: 's', separator: true as const }, { id: 'c', label: 'Copy the word', onSelect: () => void t.copy([termOf(r.s)]) },
     ]
   }

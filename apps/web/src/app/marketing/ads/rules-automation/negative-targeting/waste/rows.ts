@@ -270,3 +270,5 @@ export function actsOf(r: Row, held: string | null, all = false): RowAct[] {
 /** Most money first, then by name. */
 export const bySpend = (a: Row, b: Row): number => (b.w.d?.spendCents ?? 0) - (a.w.d?.spendCents ?? 0) || (b.w.d?.clicks ?? 0) - (a.w.d?.clicks ?? 0) || a.w.text.localeCompare(b.w.text) || a.id.localeCompare(b.id)
 export const searchText = (r: Row): string => [termOf(r.w), r.w.campaign.name, r.w.adGroup.name, r.w.portfolio?.name ?? '', productWord(r.w), r.w.via?.name ?? '', r.w.market, stateOf(r).word, ownerWord(r.w.owner)].join(' ')
+/** The numbers of another place may cover other days than the ones said over the table: then they say theirs. */
+export const spanSaid = (p: { d: unknown; windowDays?: number }, days: number | null): string | null => (p.d && p.windowDays && p.windowDays !== days ? `in ${p.windowDays} days` : null)

@@ -90,6 +90,8 @@ export function endHeld(s: StoppedRow): string | null {
 export type EndKind = 'on' | 'unblock' | 'clean'
 /** What ends this stop: a keyword goes on, a block opens, a block that Amazon never had leaves Nexus. */
 export const endKind = (s: StoppedRow): EndKind => (!isBlock(s) ? 'on' : s.state === 'NOT_AT_AMAZON' ? 'clean' : 'unblock')
+/** A block that Amazon never took: sending it once more is not built yet. */
+export const NO_SEND_AGAIN = 'Planned: Nexus cannot send a block a second time yet. Remove it here, then block the search again'
 export const END_WORD: Readonly<Record<EndKind, string>> = { on: 'Switch on…', unblock: 'Unblock…', clean: 'Remove in Nexus…' }
 export const endItem = (s: StoppedRow): WasteItem => ({ rowId: s.id, action: isBlock(s) ? 'REMOVE_NEGATIVE' : 'TURN_ON' })
 export type StopActKind = EndKind | 'again' | 'accounts'
