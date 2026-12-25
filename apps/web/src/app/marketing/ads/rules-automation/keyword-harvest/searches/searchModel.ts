@@ -8,6 +8,7 @@
 import { currencyOf, dayWords, money, relWords } from '../../bid/_shared/format'
 import { marketName } from '../../../_where/whereModel'
 import { whenSaid } from '../../bid/_shared/plain'
+import { helped, pct } from './helped'
 import type { CandidateState, CandidatesAnswer, HarvestCandidateRow, Ref, SkipDays } from '../_shared/types'
 
 export const SHOWS = ['todo', 'waiting', 'ready', 'place', 'harvested', 'worse', 'stale', 'notready', 'part', 'read', 'skipped'] as const
@@ -54,7 +55,7 @@ export const searches = (n: number): string => plural(n, 'search', 'searches')
 export const curOf = (c: Pick<HarvestCandidateRow, 'currency' | 'market'>): string => c.currency || currencyOf(c.market)
 /** Money of a row; "Hidden" when the server does not send it to this person, "–" when there is none. */
 export const cash = (c: Pick<HarvestCandidateRow, 'currency' | 'market'>, cents: number | null | undefined, whole = false): string => (cents === undefined ? 'Hidden' : cents === null ? '–' : whole && Math.abs(cents) >= 10_000 ? money(Math.round(cents / 100) * 100, curOf(c)).replace(/[.,]00(?=\D*$)/, '') : money(cents, curOf(c)))
-export const pct = (v: number | null | undefined): string => (v === undefined ? 'Hidden' : v === null ? '–' : `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10}%`)
+export { pct }
 const HOW: Readonly<Record<string, string>> = { AUTO: 'Auto', BROAD: 'Broad', PHRASE: 'Phrase', EXACT: 'Exact', PRODUCT: 'Products' }
 export const howWord = (role: string | null | undefined): string | null => (role ? HOW[role] ?? null : null)
 export const matchWord = (c: Pick<HarvestCandidateRow, 'kind' | 'destination'>): string => (c.kind === 'asin' ? 'Product target' : c.destination?.match === 'PHRASE' ? 'Phrase' : 'Exact')
@@ -87,7 +88,8 @@ export function stateOf(r: Row, now = Date.now()): StateSaid {
     if (goesBack(c)) return { word: 'Take it back?', tone: 'warning', why: `${asker(c)} asks you to take it back` }
     if (isPart(c)) return { word: 'Part done', tone: 'warning', why: 'Its keyword runs, but not every block is written' }
     if (c.lastHarvest?.keyword && c.lastHarvest.keyword.state !== 'ENABLED') return { word: c.lastHarvest.keyword.state === 'PAUSED' ? 'Paused' : 'Does not run', tone: 'neutral', why: 'Its keyword does not run any more' }
-    return v === 'better' ? { word: 'Better', tone: 'positive', why: null } : v === 'worse' ? { word: 'Worse', tone: 'danger', why: null } : { word: 'Too early', tone: 'neutral', why: 'It takes some days of clicks before Nexus can say if it helped' }
+    if (v === 'better') { const h = helped(c); return { word: h.word, tone: h.tone === 'info' ? 'neutral' : h.tone, why: h.word === 'Better' ? null : h.title } }
+    return v === 'worse' ? { word: 'Worse', tone: 'danger', why: null } : { word: 'Too early', tone: 'neutral', why: 'It takes some days of clicks before Nexus can say if it helped' }
   }
   if (group === 'read') return { word: 'Only read', tone: 'neutral', why: onlyRead(c) }
   if (group === 'waiting') return { word: 'Waiting', tone: 'warning', why: askedSaid(c, now) }

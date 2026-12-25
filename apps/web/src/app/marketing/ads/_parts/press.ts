@@ -25,14 +25,27 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
 // ── the answer ──────────────────────────────────────────────────────────────────────────────────
 
-/** `stopAt`: until then the whole press can be stopped. `stopped`: somebody stopped it while it was still being sent. */
-export interface PressIn { pressId: string; stopAt?: number; stopped: boolean }
+const NEXUS = 'Nexus stopped it'
+/** Why nothing of a press went, in words: the person stopped it, or Nexus did, and then with the reason it names. */
+function stoppedIn(b: Said): string {
+  if (b?.stoppedBy !== 'nexus') return STOPPED_WORDS
+  // The server's reason stands alone in its own answers ("not sent: …, so Nexus stopped it. Send it again"): here it follows our words.
+  const [why, ...rest] = text(b.stoppedWhy).replace(/^not sent:\s*/i, '').replace(/,? so Nexus stopped it/i, '').replace(/^Nexus (?=heard)/, 'it ').split(/\.\s*/).filter(Boolean)
+  return [`${NEXUS}${why ? `: ${why}` : ''}`, 'Nothing was sent', ...rest].join('. ')
+}
+/** These words say that a press was stopped before anything went. */
+export const saysStopped = (words: string | undefined): boolean => words === STOPPED_WORDS || !!words?.startsWith(NEXUS)
+/** A line of a stopped press that did not go for that reason: it went to the queue, or the server says that it was stopped. */
+export const wasStopped = (press: PressIn | null | undefined, line: { ok: boolean; queued: boolean; error?: string | null }): boolean => !!press?.stopped && (line.ok ? line.queued : /\bstopped\b/i.test(line.error ?? ''))
+
+/** `stopAt`: until then the whole press can be stopped. `stopped`: it was stopped while it was still being sent, and `why` says by whom. */
+export interface PressIn { pressId: string; stopAt?: number; stopped: boolean; why?: string }
 /** What an answer says about its press. Null: nothing of it waits, or the server does not name it. */
 export function pressIn(body: unknown, now = Date.now()): PressIn | null {
   const b = said(body), pressId = text(b?.pressId)
   if (!pressId) return null
   const stopped = b!.stopped === true, stopAt = stopped ? undefined : stopAtOf(b!.stopUntil, now)
-  return { pressId, stopped, ...(stopAt ? { stopAt } : {}) }
+  return { pressId, stopped, ...(stopped ? { why: stoppedIn(b) } : {}), ...(stopAt ? { stopAt } : {}) }
 }
 /** One line of the answer, as "Stop" needs it: with its press, or alone when the answer names none. */
 export function queuedIn(press: PressIn | null, line: { outboundQueueId?: string | null; stopUntil?: string | null }, now = Date.now()): Queued | null {
@@ -47,15 +60,17 @@ export function byPress<Q extends Queued>(list: readonly Q[], add: (a: Q, b: Q) 
   return [...out.values()]
 }
 
-/** The server had this id already, so nothing was done again: what became of the first time. */
+/** The server had this id already, or its "Stop" was there first, so nothing was done (again): what became of it. */
 export interface KnownPress { ok: boolean; words: string; /** How many of its changes wait. The server does not say which: a line may have been refused the first time. */ lines: number; queue?: Queued }
 export function knownPress(status: number, body: unknown, now = Date.now()): KnownPress | null {
   const b = said(body)
+  // The person's own "Stop" was there before the press: nothing was begun.
+  if (status === 409 && b?.error === 'press_stopped') return { ok: false, lines: 0, words: stoppedIn(b) }
   if (status !== 409 || b?.error !== 'press_id_used') return null
   const p = said(b.press), id = text(p?.pressId)
   const lines = Number(p?.lines) || 0
   if (!p) return { ok: false, lines, words: text(b.message) || 'Nexus has this already. Nothing was sent twice' }
-  if (p.stopped === true) return { ok: false, lines, words: STOPPED_WORDS }
+  if (p.stopped === true) return { ok: false, lines, words: stoppedIn(p) }
   // Still being sent: its 20 seconds have not begun, and it can be stopped all the same.
   const stopAt = p.open === true ? now + WAIT_SECONDS * 1000 : lines > 0 ? stopAtOf(p.stopUntil, now) : undefined
   return { ok: true, lines, words: p.open === true ? 'It is being sent now' : 'Nexus got it the first time. Nothing was sent twice', ...(id && stopAt ? { queue: { queueId: id, pressId: id, stopAt } } : {}) }
