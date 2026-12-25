@@ -25,6 +25,7 @@
 @container (max-width: 180px) { .nds-ag-nexus .ag-cell .nds-cell-mode-draft > .nds-tag { display: none; } }
 .ads-b-mode[data-card='true'] { display: inline-flex; width: auto; align-items: flex-start; }
 .ads-b-mode em { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow: hidden; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); text-overflow: ellipsis; white-space: nowrap; }
+.ads-phone-list .ads-b-mode em, .ads-phone-list .ads-b-mode em > span { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .ads-b-mode em[data-low='true'] { color: var(--nds-warning-text, var(--nds-warning-strong, var(--nds-text))); }
 .ads-b-mode em svg { flex: none; }
 /* what a rule works on: a link like every other in the row, not a pill */

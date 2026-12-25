@@ -52,7 +52,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
             : <p className="ads-sub">Nobody: in {clashes.days} days no two helpers changed the same keyword within 24 hours.</p>}
         {rows.length > shown.length && <div><Button size="sm" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</Button></div>}
         <div><h4 className="ads-h">Your order</h4><p className="ads-sub">Pull a rule up or down, or use the arrows. The Brain and the hourly plans have no place here: they do not wait for the rules.</p></div>
-        {order.length ? <OrderedList label="Order of the rules" liveDrag disabled={!!held || busy} items={order} onChange={setMoved} itemLabel={(id) => byId.get(id)?.name ?? id} renderItem={(id) => { const r = byId.get(id)!; return <span className="ads-b-ord" data-start={id === start || undefined}><i>{order.indexOf(id) + 1}</i><span className="ads-two-line"><b>{r.name}</b><em>{r.words?.line ?? r.sentence}</em></span>{r.mode.set === 'OFF' && <Tag>Off</Tag>}</span> }} /> : <p className="ads-sub">No rule yet.</p>}
+        {order.length ? <OrderedList label="Order of the rules" liveDrag disabled={!!held || busy} items={order} onChange={setMoved} itemLabel={(id) => byId.get(id)?.name ?? id} renderItem={(id) => { const r = byId.get(id)!; return <span className="ads-b-ord" data-start={id === start || undefined}><i>{order.indexOf(id) + 1}</i><span className="ads-two-line ads-wraps"><b>{r.name}</b><em>{r.words?.line ?? r.sentence}</em></span>{r.mode.set === 'OFF' && <Tag>Off</Tag>}</span> }} /> : <p className="ads-sub">No rule yet.</p>}
         {held && <Tooltip label={held} portal><p className="ads-sub" tabIndex={0}>You may look, not change.</p></Tooltip>}
       </div>
     </Modal>
