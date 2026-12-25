@@ -254,6 +254,8 @@ export interface AdsManagerCampaignLine extends LineInCampaign {
 export interface AdsManagerGroupLine extends LineBelowCampaign {
   level: 'groups'
   campaign: AdsManagerRef
+  /** The id of the ad group at Amazon; null when Amazon has not taken it (or on eBay). */
+  shopId?: string | null
   /** The bid a new keyword starts with. */
   startBid: AdsManagerBid | null
   /** Positive keywords and targets · ads, without the archived ones. */
@@ -272,6 +274,8 @@ export interface AdsManagerKeywordLine extends LineBelowCampaign {
   /** A person keeps it off: nobody else may switch it on. */
   keptOff: { since: string; until: string | null; why: string | null } | null
   targetAcosPct: number | null
+  /** Only when `sets` asks for `orders`. */
+  orders?: AdsManagerOrders
 }
 
 export interface AdsManagerSearchLine extends LineBase {
@@ -290,7 +294,7 @@ export interface AdsManagerAdLine extends LineBelowCampaign {
   campaign: AdsManagerRef
   group: AdsManagerRef | null
   /** The variation that is advertised; null when Nexus does not know the product. */
-  product: { id: string; name: string; sku: string; familyId: string; familyName: string } | null
+  product: { id: string; name: string; sku: string; familyId: string; familyName: string; imageUrl?: string | null } | null
   sku: string | null
   /** The ASIN, or eBay's item number. */
   shopItem: string | null

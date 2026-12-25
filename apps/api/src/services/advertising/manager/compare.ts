@@ -10,7 +10,7 @@ import { addDays, daysOf } from '../places/sums.js'
 import { searchKey } from './below.js'
 import type { SqlLine, SqlTotal } from './line-sql.js'
 import { askLines, narrowedBy, sortOf, type Asked } from './lines.service.js'
-import type { NumbersWindow } from './numbers.js'
+import { withinOf, type NumbersWindow } from './numbers.js'
 import { campaignsOf, live, portfolioScope } from './portfolios.js'
 import { familyAds, type FamilyAds } from './products.js'
 import type { ManagerQuery, ManagerRights } from './query.js'
@@ -79,7 +79,7 @@ export async function managerCompare(q: ManagerQuery & { keys: string[]; fresh?:
     return { level: q.level, comparison: c, lines, totals: totals(byTotal(now), byTotal(before)) }
   }
 
-  const base: Asked = { scope, level: q.level === 'portfolios' ? 'campaigns' : q.level, filters: q.filters, narrowed: await narrowedBy(q.filters, q.level), wide: false, fresh: q.fresh }
+  const base: Asked = { scope, level: q.level === 'portfolios' ? 'campaigns' : q.level, filters: q.filters, narrowed: await narrowedBy(q.filters, q.level), wide: false, fresh: q.fresh, within: q.level === 'portfolios' ? undefined : withinOf(q.filters) }
   if (q.level === 'portfolios') {
     const { status: _status, ranges: _ranges, q: _words, portfolio: _portfolio, cap: _cap, show: _show, ...about } = q.filters
     const [now, before] = await both((w) => campaignsOf({ ...base, filters: { ...about, status: [...ADS_MANAGER_STATUSES], ranges: {} } }, w))

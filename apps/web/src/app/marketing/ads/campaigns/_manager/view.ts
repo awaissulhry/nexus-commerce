@@ -107,6 +107,8 @@ export function sortFor(level: AdsManagerLevel, sort: AdsManagerSort): AdsManage
   return sort
 }
 
+/** The columns of keywords about what was sold: the server reads them only when one is on. */
+const SOLD = new Set(['units', 'asp', 'sameSales', 'sameUnits', 'other', 'otherPct'])
 /** The question to `GET /advertising/manager/lines`. `where` is the choice of places, as the bar gives it. */
 export function linesQuery(v: ManagerView, where: Record<string, string>, o: { fresh?: boolean } = {}): URLSearchParams {
   const p = new URLSearchParams(where)
@@ -121,6 +123,7 @@ export function linesQuery(v: ManagerView, where: Record<string, string>, o: { f
   // New buyers are counted for Brands and Display only: the set shows these campaigns.
   if (v.level === 'campaigns' && v.set === 'new' && !f.filters.kind) p.set('kind', 'sb,sd')
   if (v.level === 'campaigns') { const sets = setsAsked(v.set, v.cols); if (sets.length) p.set('sets', sets.join(',')) }
+  if (v.level === 'keywords' && v.cols?.some((c) => SOLD.has(c))) p.set('sets', 'orders')
   if (o.fresh) p.set('fresh', '1')
   return p
 }

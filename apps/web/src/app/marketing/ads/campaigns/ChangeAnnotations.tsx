@@ -73,10 +73,12 @@ export const annotationLabel = (c: RawChange): string => {
 export function useChangeAnnotations(
   start: Date | null,
   end: Date | null,
-  opts: { enabled: boolean; includeRoutine: boolean },
+  /** `of`: only the changes of one campaign or one ad group. */
+  opts: { enabled: boolean; includeRoutine: boolean; of?: { campaignId?: string; entityId?: string } },
 ): { byDate: Map<string, DayAnnotation>; total: number; loading: boolean } {
   const [raw, setRaw] = useState<RawChange[]>([])
   const [loading, setLoading] = useState(false)
+  const of = opts.of ? JSON.stringify(opts.of) : null
   const fromIso = start ? start.toISOString() : null
   const toIso = end ? end.toISOString() : null
 
@@ -84,14 +86,14 @@ export function useChangeAnnotations(
     if (!opts.enabled || !fromIso || !toIso) { setRaw([]); return }
     let alive = true
     setLoading(true)
-    const qs = new URLSearchParams({ from: fromIso, to: toIso, limit: '500' })
+    const qs = new URLSearchParams({ from: fromIso, to: toIso, limit: '500', ...(of ? JSON.parse(of) as Record<string, string> : {}) })
     void fetch(`${getBackendUrl()}/api/advertising/changes?${qs.toString()}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((j) => { if (alive) setRaw(Array.isArray(j?.items) ? j.items : []) })
       .catch(() => { if (alive) setRaw([]) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [fromIso, toIso, opts.enabled])
+  }, [fromIso, toIso, opts.enabled, of])
 
   const byDate = useMemo(() => {
     const m = new Map<string, DayAnnotation>()

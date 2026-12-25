@@ -17,7 +17,7 @@ export type Opening =
   | { kind: 'cap'; line: AdsManagerPortfolioLine | null }
   | { kind: 'rename'; line: AdsManagerPortfolioLine }
   | { kind: 'archive'; lines: AdsManagerPortfolioLine[] }
-  | { kind: 'where'; portfolio?: AdsManagerPortfolioLine; rule?: string }
+  | { kind: 'where'; portfolio?: { id: string; name: string }; campaign?: { id: string; name: string }; rule?: string }
   | { kind: 'syncPortfolios' }
   | { kind: 'keyword' | 'block'; lines: AdsManagerSearchLine[] }
   | { kind: 'run'; to: RunTo; lines: SmallLine[] }
@@ -83,7 +83,7 @@ export function Windows({ opening: o, ...p }: WindowProps & { opening: Opening }
     case 'cap': return <CapWindow {...p} line={o.line} />
     case 'rename': return <RenameWindow {...p} line={o.line} />
     case 'archive': return <ArchiveWindow {...p} lines={o.lines} />
-    case 'where': return <WhereWindow portfolio={o.portfolio} ruleId={o.rule} onClose={() => { p.onChanged([]); p.onClose() }} />
+    case 'where': return <WhereWindow portfolio={o.portfolio} campaign={o.campaign} ruleId={o.rule} onClose={() => { p.onChanged([]); p.onClose() }} />
     case 'syncPortfolios': return <SyncWindow {...p} />
     case 'keyword': case 'block': return <SearchWindow {...p} act={o.kind} lines={o.lines} />
     case 'run': return <RunWindow {...p} to={o.to} lines={o.lines} />

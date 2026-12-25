@@ -18,6 +18,8 @@ import { Input } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { count } from './format'
 import { SORT_COLUMN, type Col } from './columns'
+import { Steady } from './parts'
+import { roomFor, withRoom, type RoomCol } from './room'
 import { isPickable, type Row } from './rows'
 
 export interface ManagerListProps {
@@ -32,7 +34,7 @@ export interface ManagerListProps {
   filters: { chips: FilterDimension[]; more: FilterDimension[]; on: number; onClear: () => void }
   tools?: ReactNode
   sort: { sort: AdsManagerSort; dir: 'asc' | 'desc'; onChange: (sort: AdsManagerSort, dir: 'asc' | 'desc') => void }
-  page: { number: number; pages: number; size: number; onPage: (n: number) => void; onSize: (n: number) => void }
+  page: { number: number; pages: number; size: number; /** All lines stand here: no pages. */ hide?: boolean; onPage: (n: number) => void; onSize: (n: number) => void }
   /** Ticked lines and what can be done with them. */
   picked: { rows: Row[]; all: boolean; onChange: (rows: Row[]) => void; bar: ReactNode }
   /** Something in a cell was pressed. `at`: the element, for what opens beside it. */
@@ -123,13 +125,16 @@ export function ManagerList(p: ManagerListProps) {
     onRowClicked: (e) => { const t = e.event?.target as HTMLElement | undefined; if (e.data && t && !t.closest('button, a, input, [role=switch], [data-act], .ag-selection-checkbox, .ag-checkbox-input-wrapper')) latest.current.onOpen(e.data) },
   }), [])
   const tall = p.rows.length > TALL
+  // A number is never cut: its column has the room of the longest one of these rows.
+  const flat = useMemo(() => p.cols.flatMap((c) => (c as RoomCol).children ?? [c as RoomCol]), [p.cols])
+  const need = JSON.stringify(useMemo(() => (p.phone ? {} : roomFor(flat, p.rows, p.totals ?? [])), [p.phone, flat, p.rows, p.totals]))
+  const cols = useMemo(() => withRoom(p.cols as RoomCol[], JSON.parse(need) as Record<string, number>, p.widths) as Col[], [p.cols, need, p.widths])
   const selection = useMemo(() => gridSelection<Row>({ isRowSelectable: (n) => !n.rowPinned && isPickable(n.data) }), [])
   const bar = <FilterBar layout="chips" dimensions={p.filters.chips} more={p.filters.more.length ? { dimensions: p.filters.more } : undefined} activeCount={p.filters.on} onClear={p.filters.onClear} />
   const amount = <><b>{count(p.total)}</b> {p.noun}</>
 
   if (p.phone) {
     const byKey = new Map(p.rows.map((r) => [r.key, r]))
-    const flat = p.cols.flatMap((c) => ((c as { children?: Col[] }).children ?? [c]) as Col[])
     return (
       <div className="am-phone" onClickCapture={(e) => press(e, (el) => byKey.get(el.closest<HTMLElement>('[data-row-id], [data-id]')?.dataset.rowId ?? '') ?? rowIn(el, byKey))}>
         {p.tools && <div className="am-phone-tools">{p.tools}</div>}
@@ -139,7 +144,7 @@ export function ManagerList(p: ManagerListProps) {
           fields={{ actions: { role: 'aside' }, ...(p.cardSub ? { __sub: { role: 'subtitle' } } : {}) } as never} count={amount} search={<SearchBox {...p.search} />} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta} state={p.state}
           sort={{ colId: SORT_COLUMN[p.sort.sort] ?? 'spend', dir: p.sort.dir }} onSortChange={(s) => { const sort = (flat.find((c) => c.colId === s?.colId)?.context as { sort?: AdsManagerSort } | undefined)?.sort; if (s && sort) p.sort.onChange(sort, s.dir) }}
           selection={{ selected: p.picked.rows.map((r) => r.key), onChange: (ids) => p.picked.onChange(ids.flatMap((id) => byKey.get(id) ?? [])), actions: p.picked.bar }} />
-        {!p.state && <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
+        {!p.state && !p.page.hide && <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
       </div>
     )
   }
@@ -159,16 +164,16 @@ export function ManagerList(p: ManagerListProps) {
       onDrop={p.drop ? (e) => { const at = dropRow(e); light(null); if (at) { e.preventDefault(); p.drop!.onDrop(at.row, e.dataTransfer) } } : undefined}>
       <GridCard
         toolbar={
-          <GridToolbar wrap count={pickable ? undefined : amount} right={pickable ? undefined : p.tools}>
-            {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search"><SearchBox {...p.search} /></span>{bar}</>}
+          <GridToolbar wrap count={pickable ? undefined : <Steady wide>{amount}</Steady>} right={pickable ? undefined : p.tools}>
+            {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search" data-wide={p.search.words.length > 20 || undefined}><SearchBox {...p.search} /></span>{bar}</>}
           </GridToolbar>
         }
-        footer={p.state ? undefined : <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
+        footer={p.state || p.page.hide ? undefined : <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}
       >
         {p.state ?? (
           <NexusGrid<Row>
             key={tall ? 'tall' : 'auto'} density="cozy" rows="two-line" {...(tall ? { height: 'min(78vh, 980px)' } : { domLayout: 'autoHeight' as const })}
-            rowData={p.rows} pinnedBottomRowData={p.totals} getRowId={keyOf} columnDefs={p.cols} rowSelection={selection} maintainColumnOrder={false}
+            rowData={p.rows} pinnedBottomRowData={p.totals} getRowId={keyOf} columnDefs={cols} rowSelection={selection} maintainColumnOrder={false}
             suppressCellFocus={false} animateRows={false} {...on}
           />
         )}
