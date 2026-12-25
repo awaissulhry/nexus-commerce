@@ -57,7 +57,7 @@ const CANDIDATES_QUERY = z.object({
   productIds: ID_LIST.optional(), portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(),
   state: z.string().trim().max(400).optional(), owner: z.enum(['BRAIN', 'RULE', 'PERSON', 'NONE', 'brain', 'rule', 'person', 'none']).optional(),
   kind: z.enum(['keyword', 'asin']).optional(), q: z.string().trim().max(200).optional(),
-  page: z.coerce.number().int().min(1).max(10_000).optional(), pageSize: z.coerce.number().int().min(1).max(500).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional(), pageSize: z.coerce.number().int().min(1).max(2500).optional(),
   sort: z.string().trim().max(20).optional(),
 })
 const NUMBERS_BODY = z.object({ items: z.array(z.object({ id: z.string().trim().min(5).max(300), term: z.string().trim().min(1).max(300), adGroupIds: z.array(ID).max(50) })).min(1).max(MAX_NUMBER_TERMS) })

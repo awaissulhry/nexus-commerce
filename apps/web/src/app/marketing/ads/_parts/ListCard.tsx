@@ -194,14 +194,16 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       onColumnResized: (e) => { const c = e.api.getColumn('actions'); if (c) buttonsWidth.current = c.getActualWidth() },
       // The first list of a page is drawn a moment before its style is there: the buttons measured a cell without its edges, and the last one was cut. Drawn again with the edges they measure the true width.
       onFirstDataRendered: (e) => {
+        // Only when a button is really cut: to draw all of them again costs more than the rest of the click.
+        const again = () => { if (!e.api.isDestroyed() && [...document.querySelectorAll('.ag-cell[col-id="actions"] .nds-cell-actions')].some((x) => x.scrollWidth - x.clientWidth > 1)) e.api.refreshCells({ columns: ['actions'], force: true }) }
         let turns = 60
         const look = () => {
           if (e.api.isDestroyed()) return
           const cell = document.querySelector('.ag-cell[col-id="actions"]')
           if (cell && turns-- > 0 && parseFloat(getComputedStyle(cell).paddingLeft) === 0) { requestAnimationFrame(look); return }
-          e.api.refreshCells({ columns: ['actions'], force: true })
-          // On a busy machine the first measure can still come too early: a row whose buttons are cut is measured once more.
-          setTimeout(() => { if (!e.api.isDestroyed() && [...document.querySelectorAll('.ag-cell[col-id="actions"] .nds-cell-actions')].some((x) => x.scrollWidth - x.clientWidth > 1)) e.api.refreshCells({ columns: ['actions'], force: true }) }, 1200)
+          again()
+          // On a busy machine the first measure can still come too early.
+          setTimeout(again, 1200)
         }
         requestAnimationFrame(look)
       },

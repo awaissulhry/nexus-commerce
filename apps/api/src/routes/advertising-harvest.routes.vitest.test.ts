@@ -95,6 +95,9 @@ describe('reads', () => {
     expect(last('harvestCandidates')?.[0]).toMatchObject({ market: 'IT', state: ['READY', 'WAITING'], owner: 'BRAIN', pageSize: 20, sort: '-acos' })
     expect(r.json()).toMatchObject({ rows: [{ id: 'IT|p1|touring jacket', startBidCents: 35 }] })
     expect((await get('/api/advertising/harvest/candidates?market=XX')).statusCode).toBe(400)
+    // A screen that shows the whole list asks once: 2,500 rows, not more.
+    expect((await get('/api/advertising/harvest/candidates?market=IT&pageSize=2500')).statusCode).toBe(200)
+    expect((await get('/api/advertising/harvest/candidates?market=IT&pageSize=2501')).statusCode).toBe(400)
     expect((await get('/api/advertising/harvest/candidates')).json()).toMatchObject({ error: expect.stringMatching(/^market:/) })
   })
 

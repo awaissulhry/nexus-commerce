@@ -31,7 +31,8 @@ import { sinceHarvestMany, type SinceHarvest } from './judge.js'
 import { beforeOf, picturesOf, type BeforeHarvest } from './numbers.js'
 import type { BlockState, HarvestMatch } from './write.js'
 
-export const MAX_PAGE_SIZE = 500
+/** Every page is cut from the whole list, so a big page costs what a small one does: a screen that shows all of it asks once, not four times. */
+export const MAX_PAGE_SIZE = 2500
 export const MAX_IDS = 5000
 const DAY = 86_400_000
 

@@ -11,7 +11,8 @@ import { readCandidates } from '../_shared/harvestApi'
 import type { CandidateQuery, CandidatesAnswer } from '../_shared/types'
 import { MORE_STATES, rowOf, type Row, type Show } from './searchModel'
 
-const PAGE = 500, PAGES = 10
+// The server cuts a page from the whole list: two big ones instead of ten small ones is one count of the list instead of four.
+const PAGE = 2500, PAGES = 2
 /** The pages after the first, at most `PAGES` in all. */
 export const morePages = (total: number, size = PAGE, max = PAGES): number[] => Array.from({ length: Math.max(0, Math.min(max, Math.ceil(Math.max(0, total) / size)) - 1) }, (_, i) => i + 2)
 export async function readWhole(q: CandidateQuery): Promise<CandidatesAnswer & { cut: boolean }> {
