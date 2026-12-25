@@ -407,8 +407,6 @@
 /* A long name in a list to pick from goes on in the next line. These lists and windows stand outside of the page: `.ads-long-words` is
    on the body of the ads pages only, so no other page changes when this file stays loaded. */
 .ads-long-words .nds-listbox-pop > [role='option'] { white-space: normal; overflow-wrap: anywhere; }
-/* A scroll bar that lies over the rows (a Mac) is seen through: no half line above the totals. */
-.am-list .ag-scrollbar-invisible .ag-body-horizontal-scroll-viewport { background: transparent; }
 /* The filters on a phone: a long name takes the lines it needs, and the count beside "Filters" has its room. */
 .ads-long-words .nds-modal.detail .nds-btn.touch { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .am-phone .nds-cardlist-bar > .nds-btn:nth-last-child(2) { min-width: 122px; font-variant-numeric: tabular-nums; }
