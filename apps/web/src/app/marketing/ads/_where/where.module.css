@@ -1,8 +1,9 @@
 /* The bar "Where" and its window. Layout only: the panel, lists, chips and ticks are the design system's. */
 .bar { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 /* The panel stands in the page head, so it is as low as the head's other controls: one line of 28px when closed. */
-.bar > :global(.nds-fpanel) { padding: var(--nds-space-10) var(--nds-space-16); }
-.bar > :global(.nds-fpanel.collapsed) { padding-block: var(--nds-space-6); }
+/* Open and closed, its first line stands at the same place: "Show" does not run away from the pointer. */
+.bar > :global(.nds-fpanel) { padding: var(--nds-space-6) var(--nds-space-16) var(--nds-space-10); }
+.bar > :global(.nds-fpanel.collapsed) { padding-bottom: var(--nds-space-6); }
 
 .chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-3) 0; vertical-align: middle; }
 .chips b { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }

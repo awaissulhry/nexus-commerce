@@ -6,7 +6,7 @@
  * `dirty`: something here is not saved. Leaving then asks first, whatever the way out: Cancel, a link of the page or its
  * menus, Back (`guardLeaving`), closing the tab (the browser's own question). Nothing changed: it leaves at once.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Modal } from '@/design-system/components'
 import { Builder, EditModeBar, type BuilderSection } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
@@ -14,6 +14,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { AdsPage } from '../_frame'
 import { guardLeaving } from '../rules-automation/_shared/leaveGuard'
+import { asideRoom } from './asideRoom'
 import './parts.css'
 
 export interface MakerPageProps {
@@ -38,8 +39,31 @@ export interface MakerPageProps {
   notice?: ReactNode
 }
 
+/** The panel ends above the save bar wherever the page is scrolled to; while there is more of it below, its end fades. */
+function useAsideRoom(root: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const aside = root.current?.querySelector<HTMLElement>('.nds-builder-aside'), bar = root.current?.querySelector<HTMLElement>('.nds-builder-footer')
+    if (!aside || !bar) return
+    let frame = 0
+    const fit = () => {
+      frame = 0
+      const float = document.querySelector<HTMLElement>('[data-nds-fab]')
+      const room = asideRoom({ beside: getComputedStyle(aside).position === 'sticky', top: aside.getBoundingClientRect().top, bar: bar.getBoundingClientRect().top, float: float?.getBoundingClientRect().top ?? null })
+      aside.style.maxHeight = room === null ? '' : `${room}px`
+      aside.toggleAttribute('data-more', aside.scrollHeight - aside.clientHeight - aside.scrollTop > 2)
+    }
+    const soon = () => { frame ||= requestAnimationFrame(fit) }
+    const sizes = new ResizeObserver(soon)
+    for (const el of [aside, bar, ...aside.children]) sizes.observe(el)
+    fit()
+    window.addEventListener('scroll', soon, { capture: true, passive: true }); window.addEventListener('resize', soon)
+    return () => { cancelAnimationFrame(frame); sizes.disconnect(); window.removeEventListener('scroll', soon, { capture: true }); window.removeEventListener('resize', soon) }
+  }, [root])
+}
+
 export function MakerPage({ crumb, title, subtitle, actions, sections, aside, asideLabel = 'What this does', save, message, held, busy, dirty, onSave, back, notice }: MakerPageProps) {
-  const router = useRouter()
+  const router = useRouter(), root = useRef<HTMLDivElement>(null)
+  useAsideRoom(root)
   /** Where the person was going: an address, or "the page before". */
   const [leave, setLeave] = useState<{ href: string } | 'back' | null>(null)
   const ask = useRef(false); ask.current = dirty && !leave
@@ -69,7 +93,7 @@ export function MakerPage({ crumb, title, subtitle, actions, sections, aside, as
         <Modal open onClose={() => setLeave(null)} size="sm" title="Leave without saving?" subtitle="What you changed here is lost. Nothing changes at the shops."
           footer={<><span className="ads-grow" /><Button onClick={go}>Leave</Button><Button variant="primary" onClick={() => setLeave(null)}>Stay here</Button></>} />
       )}
-      <div className="ads-maker">
+      <div className="ads-maker" ref={root}>
         <Builder mode="page" sections={sections} aside={aside} asideLabel={asideLabel} navLabel="Steps"
           footer={<>{notice}<EditModeBar message={message} count={1} busy={busy} applyLabel={save} applyHeldReason={held} onApply={onSave} onDiscard={() => (dirty ? setLeave({ href: back }) : router.push(back))} labels={{ discard: 'Cancel' }} saveShortcut={false} /></>} />
       </div>

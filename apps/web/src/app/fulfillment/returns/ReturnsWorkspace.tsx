@@ -3,6 +3,7 @@
 // FULFILLMENT B.7 — Returns. RMA → receive → inspect (condition grade) → restock or scrap → refund.
 // Manual refund default (per user choice — they recheck before restock); auto-refund opt-in via toggle.
 
+import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
@@ -2354,13 +2355,15 @@ function RefundComposer({
 
   const grossCents = useMemo(() => {
     if (perLineOpen) {
-      return Object.values(lines).reduce((s, v) => s + (Number(v) > 0 ? Math.round(Number(v) * 100) : 0), 0)
+      return Object.values(lines).reduce((s, v) => s + (typedCents(v) ?? 0), 0)
     }
-    return amount && Number(amount) > 0 ? Math.round(Number(amount) * 100) : 0
+    return typedCents(amount) ?? 0
   }, [perLineOpen, lines, amount])
 
-  const restockCents = restockEuros && Number(restockEuros) > 0 ? Math.round(Number(restockEuros) * 100) : 0
-  const shipCents = shipEuros && Number(shipEuros) > 0 ? Math.round(Number(shipEuros) * 100) : 0
+  const restockCents = typedCents(restockEuros) ?? 0
+  const shipCents = typedCents(shipEuros) ?? 0
+  // A field that cannot be read holds the refund: a wrong guess would be money.
+  const unreadable = [...(perLineOpen ? Object.values(lines) : [amount]), restockEuros, shipEuros].some((text) => typedCents(text) === undefined)
   const netCents = Math.max(0, grossCents - restockCents - shipCents)
   const fmt = (c: number) => `€${(c / 100).toFixed(2)}`
 
@@ -2371,14 +2374,14 @@ function RefundComposer({
   }
 
   const submit = (skipChannelPush: boolean) => {
-    if (netCents <= 0) return
+    if (netCents <= 0 || unreadable) return
     const payload: RefundSubmitPayload = { refundCents: netCents, kind, skipChannelPush }
     if (grossCents !== netCents) payload.grossCents = grossCents
     if (restockCents > 0) payload.restockingFeeCents = restockCents
     if (shipCents > 0) payload.returnShippingFeeCents = shipCents
     if (perLineOpen) {
       const map: Record<string, number> = {}
-      for (const [k, v] of Object.entries(lines)) { const c = Math.round(Number(v) * 100); if (c > 0) map[k] = c }
+      for (const [k, v] of Object.entries(lines)) { const c = typedCents(v) ?? 0; if (c > 0) map[k] = c }
       if (Object.keys(map).length) payload.perLineAmounts = map
     }
     onSubmit(payload)
@@ -2405,7 +2408,7 @@ function RefundComposer({
         {!perLineOpen ? (
           <>
             <span className="text-sm text-slate-500 dark:text-slate-400">Amount:</span>
-            <input type="number" step="0.01" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className="h-8 w-24 px-2 text-right tabular-nums border border-default dark:border-slate-700 rounded text-base" />
+            <input type="text" inputMode="decimal" aria-label="Refund amount in euro" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className="h-8 w-24 px-2 text-right tabular-nums border border-default dark:border-slate-700 rounded text-base" />
             <span className="text-sm text-slate-500 dark:text-slate-400">€</span>
           </>
         ) : (
@@ -2423,7 +2426,7 @@ function RefundComposer({
           {items.map((it) => (
             <div key={it.id} className="flex items-center gap-2">
               <span className="font-mono text-xs text-slate-600 dark:text-slate-300 flex-1 truncate">{it.sku} ×{it.quantity}</span>
-              <input type="number" step="0.01" min="0" value={lines[it.id] ?? ''} onChange={(e) => setLines((l) => ({ ...l, [it.id]: e.target.value }))} placeholder="0.00" className="h-7 w-20 px-2 text-right tabular-nums border border-default dark:border-slate-700 rounded text-sm" />
+              <input type="text" inputMode="decimal" aria-label={`Refund for ${it.sku} in euro`} value={lines[it.id] ?? ''} onChange={(e) => setLines((l) => ({ ...l, [it.id]: e.target.value }))} placeholder="0.00" className="h-7 w-20 px-2 text-right tabular-nums border border-default dark:border-slate-700 rounded text-sm" />
               <span className="text-xs text-tertiary">€</span>
             </div>
           ))}
@@ -2433,7 +2436,7 @@ function RefundComposer({
       <div className="flex items-center gap-2 flex-wrap text-sm">
         <span className="text-slate-500 dark:text-slate-400">Deduct:</span>
         <span className="inline-flex items-center gap-1">
-          <input type="number" step="0.01" min="0" value={restockEuros} onChange={(e) => setRestockEuros(e.target.value)} placeholder="0" className="h-7 w-16 px-1.5 text-right tabular-nums border border-default dark:border-slate-700 rounded text-sm" />
+          <input type="text" inputMode="decimal" aria-label="Restocking fee in euro" value={restockEuros} onChange={(e) => setRestockEuros(e.target.value)} placeholder="0" className="h-7 w-16 px-1.5 text-right tabular-nums border border-default dark:border-slate-700 rounded text-sm" />
           <span className="text-xs text-tertiary">€ restock</span>
         </span>
         {policy?.restockingFeePct ? (
@@ -2442,7 +2445,7 @@ function RefundComposer({
           </button>
         ) : null}
         <span className="inline-flex items-center gap-1">
-          <input type="number" step="0.01" min="0" value={shipEuros} onChange={(e) => setShipEuros(e.target.value)} placeholder="0" className="h-7 w-16 px-1.5 text-right tabular-nums border border-default dark:border-slate-700 rounded text-sm" />
+          <input type="text" inputMode="decimal" aria-label="Return shipping in euro" value={shipEuros} onChange={(e) => setShipEuros(e.target.value)} placeholder="0" className="h-7 w-16 px-1.5 text-right tabular-nums border border-default dark:border-slate-700 rounded text-sm" />
           <span className="text-xs text-tertiary">€ return ship</span>
         </span>
         {policy?.buyerPaysReturn && <span className="text-xs text-amber-700 dark:text-amber-300">policy: buyer pays return</span>}
@@ -2453,21 +2456,22 @@ function RefundComposer({
         {(restockCents > 0 || shipCents > 0) && grossCents > 0 && (
           <span className="text-xs text-tertiary">({fmt(grossCents)} − {fmt(restockCents + shipCents)} fees)</span>
         )}
+        {unreadable && <span role="alert" className="text-xs text-amber-700 dark:text-amber-300">{NOT_AN_AMOUNT}</span>}
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
         {kind === 'CASH' ? (
           <>
-            <button onClick={() => submit(false)} disabled={busy || netCents <= 0} className="h-8 px-3 text-base bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded hover:bg-slate-800 disabled:opacity-50 inline-flex items-center gap-1.5" title={`Issue refund on ${channel} and mark refunded`}>
+            <button onClick={() => submit(false)} disabled={busy || netCents <= 0 || unreadable} className="h-8 px-3 text-base bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded hover:bg-slate-800 disabled:opacity-50 inline-flex items-center gap-1.5" title={`Issue refund on ${channel} and mark refunded`}>
               {busy ? '…' : `Refund on ${channel}`}
             </button>
-            <button onClick={() => submit(true)} disabled={busy || netCents <= 0} className="h-8 px-3 text-base border border-default dark:border-slate-700 text-slate-600 dark:text-slate-400 rounded hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50" title="Already refunded in channel back office — just mark Nexus">
+            <button onClick={() => submit(true)} disabled={busy || netCents <= 0 || unreadable} className="h-8 px-3 text-base border border-default dark:border-slate-700 text-slate-600 dark:text-slate-400 rounded hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50" title="Already refunded in channel back office — just mark Nexus">
               Mark only
             </button>
           </>
         ) : (
           <>
-            <button onClick={() => submit(true)} disabled={busy || netCents <= 0} className="h-8 px-3 text-base bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded hover:bg-slate-800 disabled:opacity-50" title={`Record ${kind === 'STORE_CREDIT' ? 'store credit' : 'exchange'} against this return`}>
+            <button onClick={() => submit(true)} disabled={busy || netCents <= 0 || unreadable} className="h-8 px-3 text-base bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded hover:bg-slate-800 disabled:opacity-50" title={`Record ${kind === 'STORE_CREDIT' ? 'store credit' : 'exchange'} against this return`}>
               {busy ? '…' : `Record ${kind === 'STORE_CREDIT' ? 'store credit' : 'exchange'}`}
             </button>
             <span className="text-xs text-tertiary">Issue the {kind === 'STORE_CREDIT' ? 'store credit' : 'exchange'} in {channel}, then record it here.</span>

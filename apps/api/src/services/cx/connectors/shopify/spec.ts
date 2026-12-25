@@ -61,12 +61,22 @@ interface ShopifyConnectionData {
   currentAppInstallation?: { accessScopes?: Array<{ handle?: string }> } | null
 }
 
-async function connectionData(handle: ConnectionHandle): Promise<{
+/** Where Shopify sends a request to the old name of a shop that has another myshopify name now; null for any other address. */
+function movedTo(response: Response, from: string): string | null {
+  if (![301, 302, 307, 308].includes(response.status)) return null
+  try {
+    const to = new URL(response.headers.get('location') ?? '', `https://${from}`)
+    const domain = to.protocol === 'https:' && !to.port ? shopifyShopDomain(to.hostname) : null
+    return domain === from ? null : domain
+  } catch { return null }
+}
+
+async function connectionData(handle: ConnectionHandle, moved: string | null = null): Promise<{
   response: Response
   body: string
   data: ShopifyConnectionData | null
 }> {
-  const domain = shopifyShopDomain(handle.region)
+  const domain = moved ?? shopifyShopDomain(handle.region)
   if (!domain) throw new Error('The Shopify connection has no valid myshopify.com domain.')
   const token = await handle.token()
   // gateway-exempt: connector identity / heartbeat: runs while the account is made or checked; it decides the state the gateway reads
@@ -80,8 +90,12 @@ async function connectionData(handle: ConnectionHandle): Promise<{
       }`,
     }),
     signal: AbortSignal.timeout(20_000),
-    redirect: 'error',
+    // The token goes nowhere by itself: a redirect is read here, and followed once, only to a myshopify.com name, and only for
+    // a shop whose id is known. The answer counts only when it is that same shop (identityOf).
+    redirect: 'manual',
   })
+  const next = !moved && handle.identity?.userId ? movedTo(response, domain) : null
+  if (next) return connectionData(handle, next)
   const body = await response.text()
   let parsed: { data?: ShopifyConnectionData; errors?: Array<{ message?: string }> } | null = null
   try { parsed = JSON.parse(body) as typeof parsed } catch { /* handled by the caller */ }
@@ -95,11 +109,12 @@ function scopesOf(data: ShopifyConnectionData | null): string[] | null {
   return scopes.map(scope => scope.handle!.trim())
 }
 
-function identityOf(data: ShopifyConnectionData | null, expectedDomain: string | null): ConnectionIdentity | null {
+/** The shop that answered: the one that was asked, or the shop with the known id under another myshopify name. */
+function identityOf(data: ShopifyConnectionData | null, handle: ConnectionHandle): ConnectionIdentity | null {
   const shop = data?.shop
   if (typeof shop?.id !== 'string' || !/^gid:\/\/shopify\/Shop\/\d+$/.test(shop.id) || typeof shop.myshopifyDomain !== 'string' || scopesOf(data) === null) return null
   const domain = shopifyShopDomain(shop.myshopifyDomain)
-  if (!domain || domain !== shopifyShopDomain(expectedDomain)) return null
+  if (!domain || (domain !== shopifyShopDomain(handle.region) && shop.id !== handle.identity?.userId)) return null
   const reportedHost = typeof shop.primaryDomain?.host === 'string' ? shop.primaryDomain.host.trim() : ''
   const primaryHost = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(reportedHost) ? reportedHost : domain
   return {
@@ -113,7 +128,7 @@ function identityOf(data: ShopifyConnectionData | null, expectedDomain: string |
 
 async function identity(handle: ConnectionHandle): Promise<ConnectionIdentity | null> {
   const result = await connectionData(handle)
-  return result.response.ok ? identityOf(result.data, handle.region) : null
+  return result.response.ok ? identityOf(result.data, handle) : null
 }
 
 async function heartbeat(handle: ConnectionHandle): Promise<HeartbeatResult> {
@@ -121,7 +136,7 @@ async function heartbeat(handle: ConnectionHandle): Promise<HeartbeatResult> {
   try {
     const result = await connectionData(handle)
     const latencyMs = Date.now() - started
-    const identity = identityOf(result.data, handle.region)
+    const identity = identityOf(result.data, handle)
     if (result.response.ok && identity) {
       return { ok: true, latencyMs, identity, scopes: scopesOf(result.data)! }
     }

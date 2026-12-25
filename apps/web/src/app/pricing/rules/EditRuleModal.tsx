@@ -6,6 +6,7 @@ import { PricingRule, apiClient } from '@/lib/api-client';
 import { Modal, ModalBody, ModalFooter } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useTranslations } from '@/lib/i18n/use-translations';
+import { ruleNumber, ruleProblem } from '../typedNumbers';
 
 interface EditRuleModalProps {
   rule: PricingRule;
@@ -31,6 +32,8 @@ export default function EditRuleModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const wrong = ruleProblem([formData.minMarginPercent, formData.maxMarginPercent] as string[]);
+    if (wrong) { setError(wrong); return; }
     try {
       setLoading(true);
       setError(null);
@@ -40,10 +43,10 @@ export default function EditRuleModal({
         description: formData.description || undefined,
         priority: formData.priority,
         minMarginPercent: formData.minMarginPercent
-          ? parseFloat(formData.minMarginPercent as string)
+          ? ruleNumber(formData.minMarginPercent as string)
           : undefined,
         maxMarginPercent: formData.maxMarginPercent
-          ? parseFloat(formData.maxMarginPercent as string)
+          ? ruleNumber(formData.maxMarginPercent as string)
           : undefined,
       });
 
@@ -124,8 +127,8 @@ export default function EditRuleModal({
                 {t('pricing.rules.modal.minMarginLabel')}
               </label>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 value={formData.minMarginPercent}
                 onChange={(e) =>
                   setFormData({ ...formData, minMarginPercent: e.target.value })
@@ -139,8 +142,8 @@ export default function EditRuleModal({
                 {t('pricing.rules.modal.maxMarginLabel')}
               </label>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 value={formData.maxMarginPercent}
                 onChange={(e) =>
                   setFormData({ ...formData, maxMarginPercent: e.target.value })

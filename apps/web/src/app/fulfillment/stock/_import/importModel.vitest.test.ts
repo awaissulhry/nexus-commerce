@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  aliasEntries, applyRows, autoMapHeaders, buildRowsFromParsed, canRevert, changedSincePreview, columnFor, errorsFirst,
+  COST_UNREAD, aliasEntries, applyRows, autoMapHeaders, buildRowsFromParsed, canRevert, changedSincePreview, columnFor, errorsCsv, errorsFirst,
   failureWords, filterPreview, followWords, headerOrigin, importLocations, jobRef, jobSettings, jobState, kindCounts,
   loadSavedMapping, needsLook, openUnresolved, parseMoneyCell, parseQuantityCell, progressWords, qtyFromText,
   retryRows, rowKind, rowTag, rowsForPreview, saveMapping, savedMappingNames, setColumn, speedWords, tierCounts,
@@ -56,6 +56,11 @@ describe('map', () => {
   })
   it('reads a money cell with a comma decimal', () => {
     expect(parseMoneyCell('61,20')).toBe(61.2)
+    // A thousand euros in Italian writing was stored as a cost of 1.23.
+    expect(parseMoneyCell('1.234,56')).toBe(1234.56)
+    expect(parseMoneyCell('€ 1,234.56')).toBe(1234.56)
+    expect(parseMoneyCell('1.050')).toBeNaN()
+    expect(parseMoneyCell('ask later')).toBeNaN()
     expect(parseMoneyCell('')).toBeUndefined()
   })
   it('builds rows with Follow, Buffer and Unit cost, and drops the bad ones with a reason', () => {
@@ -156,6 +161,18 @@ describe('apply', () => {
   ]
   it('sends Follow, Buffer, Unit cost and the preview base', () => {
     expect(applyRows(rows, false)[0]).toMatchObject({ follow: 'Pinned', buffer: 2, unitCost: 10.5, currentWarehouseQty: 9 })
+  })
+  it('a unit cost that could not be read stops its row: the units never go in without the cost the file names', () => {
+    // NaN from the file; `null` once the row went to the server and back as JSON.
+    for (const unitCost of [Number.NaN, null as unknown as number]) {
+      const row = preview({ unitCost, wouldBeWarehouseQty: 12 })
+      expect(rowKind(row, 'WAREHOUSE')).toBe('error')
+      const [sent] = applyRows([row], false)
+      expect(sent.error).toBe(COST_UNREAD)
+      expect(sent).not.toHaveProperty('unitCost')
+      expect(applyRows([row], true)).toEqual([])
+      expect(errorsCsv([row])).toContain(COST_UNREAD)
+    }
   })
   it('sends a cleared Qty as an error row, never as 0', () => {
     const sent = applyRows(rows, false)[1]

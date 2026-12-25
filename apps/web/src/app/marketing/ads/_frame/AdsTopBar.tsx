@@ -42,7 +42,7 @@ function State() {
         </AdsLink>
       )}
       {same && (
-        <AdsLink className={`${styles.fact} ${styles.same}`} data-tone={same.tone} href={`${ADS_ROOT}/trust`} title="Your ads as Nexus holds them, compared with Amazon. Open Trust to see it line by line."><Same size={14} aria-hidden /><span>{same.text}</span></AdsLink>
+        <AdsLink className={`${styles.fact} ${styles.same}`} data-tone={same.tone} href={`${ADS_ROOT}/trust`} title={`${same.text}. Your ads as Nexus holds them, compared with Amazon. Open Trust to see it line by line.`}><Same size={14} aria-hidden /><span>{same.text}</span></AdsLink>
       )}
       <Button size="xs" className={styles.stop} heldReason={mayStop ? null : 'Stopping needs the ads automation permission'}
         aria-label={on?.stopped ? 'Start again' : 'Stop everything: Amazon, eBay, rules, plans and Claude'} onClick={() => setWindow(on?.stopped ? 'start' : 'stop')}>
@@ -67,7 +67,7 @@ export function AdsTopBar() {
         <span className="logo" aria-hidden>N</span><span className={styles.word} aria-hidden>Advertising</span>
       </AdsLink>
       <div className={`nds-topbar-context ${styles.context}`}><State /></div>
-      <div className="nds-topbar-search">
+      <div className={`nds-topbar-search ${styles.search}`}>
         <span className="nds-topbar-search-compact"><ToolbarButton icon={<Search size={16} />} label="Search" onClick={openSearch} /></span>
         <SearchTrigger className="nds-topbar-field" placeholder="Jump to anything…" ariaLabel="Search" icon={<Search size={15} />} onOpen={openSearch}
           adornment={<><kbd className="nds-kbd">{mac ? '⌘' : 'Ctrl'}</kbd><kbd className="nds-kbd">K</kbd></>} />

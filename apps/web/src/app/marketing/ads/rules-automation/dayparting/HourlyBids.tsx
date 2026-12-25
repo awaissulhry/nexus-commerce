@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutTemplate, Plus } from 'lucide-react'
-import { Banner, DateRangePicker, EmptyState, Listbox, Menu, MetricStrip, useNarrow, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Listbox, Menu, MetricStrip, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { EditModeBar, ReviewChangesModal, type FilterDimension } from '@/design-system/patterns'
 import { ModeCell, modeColumn, type ColDef, type ICellRendererParams, type ModeCellParams } from '@/design-system/grid'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
@@ -17,6 +17,7 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { Card } from '../../_parts/Card'
+import { Dates } from '../../_parts/Dates'
 import { ListCard, TOTALS_ID } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
@@ -168,7 +169,7 @@ function Hours() {
     const no = (v: number | null) => (v == null ? '–' : v)
     return [
       { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 220, valueGetter: (p) => p.data?.c.name, cellRenderer: (p: { data: CampaignRow }) => <AdsLink className="ads-link" href={`/marketing/ads/campaigns/${p.data.id}`}>{p.data.c.name}</AdsLink> },
-      { colId: 'plan', headerName: 'Plan', width: 200, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.name ?? '', cellRenderer: (p: { data: CampaignRow }) => (p.data.plan ? <AdsLink className="ads-link" href={`${PATH}?view=campaigns&plan=${p.data.plan.id}`} title={p.data.plan.name} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); see.current.open(p.data.plan!) }}>{p.data.plan.name}</AdsLink> : <Button size="xs" onClick={() => see.current.put(p.data)}><Plus size={12} aria-hidden /> Add to a plan</Button>) },
+      { colId: 'plan', headerName: 'Plan', width: 200, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.name ?? '', cellRenderer: (p: { data: CampaignRow }) => (p.data.plan ? <AdsLink className="ads-link" href={`${PATH}?view=campaigns&plan=${p.data.plan.id}`} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); see.current.open(p.data.plan!) }}>{p.data.plan.name}</AdsLink> : <Button size="xs" onClick={() => see.current.put(p.data)}><Plus size={12} aria-hidden /> Add to a plan</Button>) },
       { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? p.data.level?.name ?? '' : 'Plan is off') : 'Same all day'), cellRenderer: (p: { data: CampaignRow }) => (!p.data.plan ? <span className="ads-muted">Same all day</span> : !p.data.plan.on ? <span className="ads-muted">Plan is off</span> : p.data.level ? <Lv level={p.data.level} /> : null) },
       { colId: 'top', headerName: 'Top · Rest · Prod.', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => placesOf(p.data)[0], cellRenderer: (p: { data: CampaignRow }) => { const x = placesOf(p.data); return x.every((v) => v == null) ? <span className="ads-muted" title="Not read yet">–</span> : <span className="ads-num"><b>{no(x[0]!)}</b> · {no(x[1]!)} · {no(x[2]!)} %</span> } },
       { colId: 'cap', headerName: 'Highest price', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.run?.ceiling?.maxCpcCents ?? null, cellRenderer: (p: { data: CampaignRow }) => { const c = p.data.run?.ceiling; return !c ? <span className="ads-muted">None set</span> : c.baseAlone ? <span title={c.label}><Tag tone="warning">Bid is over it</Tag></span> : c.binding ? <span title={c.label}><Tag tone="info">Holds at +{c.capPct ?? 0}%</Tag></span> : <span className="ads-muted" title={c.label}>Not reached</span> } },
@@ -308,7 +309,7 @@ function MapCard({ ready, markets, plans, campaigns, picked, onPicked, brush, le
     <Card title={<><span>When do my ads sell?</span><InfoTip size={14} tip="Without another choice only full weeks are read, so each day counts the same. Sales of the same day only: evening hours can look a little worse than they are. Amazon corrects the last 2 days later. Markets with another money are not added up: pick one market. The clock is Rome, or the clock of the plan you choose." /></>}
       sub={picked.size ? 'Now choose what to do with these hours.' : <>Drag over good hours to put them in a plan. {days ? `${d?.windowDays ?? '…'} days` : `${weeks} full weeks`}, {plan && plan.timezone === 'Europe/London' ? 'London' : 'Rome'} time.</>}
       right={<div className="ads-row tight">
-        <DateRangePicker value={range} onChange={(r) => put({ from: ymdLocal(r.start), to: ymdLocal(r.end) })} />{days && <Button size="sm" variant="link" onClick={() => put({ from: null, to: null })}>8 full weeks</Button>}
+        <Dates value={range} onChange={(r) => put({ from: ymdLocal(r.start), to: ymdLocal(r.end) })} />{days && <Button size="sm" variant="link" onClick={() => put({ from: null, to: null })}>8 full weeks</Button>}
         <Listbox size="sm" width={180} ariaLabel="Whose hours" value={plan ? plan.id : 'all'} onChange={(v) => put({ of: v === 'all' ? null : v })} searchable options={[{ value: 'all', label: 'All campaigns' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]} />
         <Listbox size="sm" width={172} ariaLabel="Number in the map" value={number} onChange={(v) => put({ number: v === 'Orders' ? null : v })} options={numbers.map((m) => ({ value: m, label: m }))} />
       </div>}>

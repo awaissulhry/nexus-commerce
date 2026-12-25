@@ -142,7 +142,7 @@ function AdGroupPicker({ d, title, places, read, onRetry, used, onClose, onDone 
   return (
     <Modal open onClose={onClose} size="xxl" title={title} subtitle={`${market ? `${MARKET_NAME[market] ?? market} only` : 'All markets'}. You set “Look here”, Exact and Phrase after this, on the page.`}
       footer={<><Button onClick={onClose}>Cancel</Button><span className="ads-grow" /><Button variant="primary" heldReason={mine.length || used.length ? null : 'Add an ad group first'} onClick={() => onDone(mine)}>Use {plural(mine.length, 'ad group')}</Button></>}>
-      <div className="ads-pick ads-r-agpick">
+      <div className="ads-pick-room"><div className="ads-pick ads-r-agpick">
         <div className="ads-pick-l">
           <Tabs ariaLabel="Find ad groups by" size="md" overflow="scroll" tabs={[{ id: 'groups', label: 'Ad groups', count: read === 'ready' ? list.length : undefined }, { id: 'campaigns', label: 'Campaigns' }, { id: 'portfolios', label: 'Portfolios' }, { id: 'products', label: 'Products' }]} active={tab} onChange={(t) => { setTab(t as Tab); setMost(AT_ONCE) }} />
           <div className="ads-pick-tools"><Input size="sm" type="search" leadingIcon={<Search size={14} />} aria-label={tab === 'products' ? 'Search a product or SKU' : 'Search ad groups or campaigns'} placeholder={tab === 'products' ? 'Search a product or SKU' : 'Search ad groups or campaigns'} value={q} onChange={(e) => { setQ(e.target.value); setMost(AT_ONCE) }} /><Button size="sm" heldReason={left ? null : 'Nothing more to add here'} onClick={() => add(shown)}>Add all{left ? ` ${left}` : ''}</Button></div>
@@ -164,7 +164,7 @@ function AdGroupPicker({ d, title, places, read, onRetry, used, onClose, onDone 
               : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add on the left." /></li>}
           </ul>
         </div>
-      </div>
+      </div></div>
     </Modal>
   )
 }

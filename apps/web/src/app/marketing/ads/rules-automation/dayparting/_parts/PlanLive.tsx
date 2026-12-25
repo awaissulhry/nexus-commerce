@@ -21,7 +21,7 @@ export function InWords({ week, rest, levels, prices }: { week: Week; rest: stri
   const other = levelIn(levels, rest)
   return (
     <>
-      {weekWords(week).map((g) => <p className="say" key={g.days}><b>{g.days}:</b> {g.parts.length ? g.parts.map((p, i) => <span key={p.from}>{i > 0 && ', '}{nameInText(levelIn(levels, p.key).name)} {p.words}</span>) : 'nothing painted'}</p>)}
+      {weekWords(week).map((g) => <p className="say" key={g.days}><b>{g.days}:</b> {g.parts.length ? g.parts.map((p, i) => <span key={p.from}>{i > 0 && ', '}{nameInText(levelIn(levels, p.key).name)} <span className="ads-keep">{p.words}</span></span>) : 'nothing painted'}</p>)}
       <p className="say ads-muted">All other hours: {nameInText(other.name)}{prices && ` (${low(levelSays(other, prices.money ?? ((c) => (c / 100).toFixed(2))))})`}.</p>
     </>
   )

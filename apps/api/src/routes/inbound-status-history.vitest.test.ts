@@ -41,6 +41,7 @@ beforeAll(async () => {
     await db().stockLocation.create({ data: { id: 'sh-loc', code: 'SH-MAIN', name: 'Test main', type: 'WAREHOUSE', warehouseId: 'sh-wh' } as never })
     await db().product.create({ data: { id: 'sh-p', sku: 'SH-1', name: 'Test product', basePrice: 10 } as never })
     await db().inboundShipment.create({ data: { id: 'sh-draft', type: 'SUPPLIER', status: 'DRAFT', warehouseId: 'sh-wh', reference: 'TEST-SH-D' } as never })
+    await db().inboundShipment.create({ data: { id: 'sh-exp', type: 'SUPPLIER', status: 'SUBMITTED', warehouseId: 'sh-wh', reference: 'TEST-SH-E' } as never })
     await db().inboundShipment.create({
       data: {
         id: 'sh-arr', type: 'SUPPLIER', status: 'ARRIVED', warehouseId: 'sh-wh', reference: 'TEST-SH-A',
@@ -73,12 +74,56 @@ describe('Inbound A4 — status history', () => {
     expect(written[0]).toMatchObject({ userId: USER, before: { status: 'DRAFT' }, after: { status: 'SUBMITTED' }, metadata: { source: 'transition' } })
   })
 
+  it('🔴 an expected shipment can be marked arrived at once: nobody has to say "in transit" first', async () => {
+    const ok = await post('/api/fulfillment/inbound/sh-exp/transition', { status: 'ARRIVED' })
+    expect(ok.statusCode, ok.body).toBe(200)
+    expect(ok.json()).toMatchObject({ status: 'ARRIVED' })
+    expect(ok.json().arrivedAt).toBeTruthy()
+    // Pressed twice (another tab): refused in words a person reads, not in status codes.
+    const again = await post('/api/fulfillment/inbound/sh-exp/transition', { status: 'ARRIVED' })
+    expect(again.statusCode).toBe(409)
+    expect(again.json().error).toBe('This shipment is already arrived.')
+    const back = await post('/api/fulfillment/inbound/sh-exp/transition', { status: 'IN_TRANSIT' })
+    expect(back.json().error).toBe('This shipment is arrived now. It cannot be set to in transit.')
+  })
+
   it('🔴 the automatic move after a receive writes one row with source auto', async () => {
     const res = await post('/api/fulfillment/inbound/sh-arr/receive', { items: [{ itemId: 'sh-line', quantityReceived: 3, qcStatus: 'PASS' }] })
     expect(res.statusCode, res.body).toBe(200)
     const written = await rows('sh-arr')
     expect(written).toHaveLength(1)
     expect(written[0]).toMatchObject({ userId: null, before: { status: 'ARRIVED' }, after: { status: 'RECEIVED' }, metadata: { source: 'auto' } })
+  })
+
+  it('🔴 an undone receipt puts the status back: a shipment and its purchase order with units missing are not "received"', async () => {
+    await scoped(async () => {
+      await db().supplier.create({ data: { id: 'sh-sup', name: 'Test supplier' } as never })
+      await db().purchaseOrder.create({ data: { id: 'sh-po', poNumber: 'PO-SH-1', supplierId: 'sh-sup', warehouseId: 'sh-wh', status: 'SUBMITTED', items: { create: [{ id: 'sh-poi', productId: 'sh-p', sku: 'SH-1', quantityOrdered: 3, unitCostCents: 100 }] } } as never })
+      await db().inboundShipment.create({ data: { id: 'sh-undo', type: 'SUPPLIER', status: 'ARRIVED', warehouseId: 'sh-wh', reference: 'TEST-SH-U', purchaseOrderId: 'sh-po', items: { create: [{ id: 'sh-ul', productId: 'sh-p', sku: 'SH-1', quantityExpected: 3, purchaseOrderItemId: 'sh-poi' }] } } as never })
+    })
+    const states = async () => scoped(async () => [
+      (await db().inboundShipment.findUniqueOrThrow({ where: { id: 'sh-undo' } })).status,
+      (await db().purchaseOrder.findUniqueOrThrow({ where: { id: 'sh-po' } })).status,
+    ])
+    const book = (expectedReceived: number, quantityReceived: number, idempotencyKey: string) =>
+      post('/api/fulfillment/inbound/sh-undo/receive', { items: [{ itemId: 'sh-ul', quantityReceived, expectedReceived, qcStatus: 'PASS', idempotencyKey }] })
+    expect((await book(0, 2, 'k1')).statusCode).toBe(200)
+    expect((await book(2, 3, 'k2')).statusCode).toBe(200)
+    expect(await states()).toEqual(['RECEIVED', 'RECEIVED'])
+    const undo = await book(3, 2, 'undo:k2')
+    expect(undo.statusCode, undo.body).toBe(200)
+    expect(await states()).toEqual(['PARTIALLY_RECEIVED', 'PARTIAL'])
+    // The answer was lost and the undo is sent again: nothing moves twice.
+    await book(3, 2, 'undo:k2')
+    expect(await states()).toEqual(['PARTIALLY_RECEIVED', 'PARTIAL'])
+    // An undo that is refused (the line moved meanwhile) takes nothing back, so no status either.
+    await scoped(() => db().purchaseOrder.update({ where: { id: 'sh-po' }, data: { status: 'RECEIVED' } }))
+    expect((await book(3, 1, 'undo:late')).statusCode).toBe(409)
+    expect(await states()).toEqual(['PARTIALLY_RECEIVED', 'RECEIVED'])
+    await scoped(() => db().purchaseOrder.update({ where: { id: 'sh-po' }, data: { status: 'PARTIAL' } }))
+    expect((await book(2, 0, 'undo:k1')).statusCode).toBe(200)
+    expect(await states()).toEqual(['ARRIVED', 'SUBMITTED'])
+    expect((await rows('sh-undo')).map((r: { after: unknown }) => (r.after as { status: string }).status)).toEqual(['PARTIALLY_RECEIVED', 'RECEIVED', 'PARTIALLY_RECEIVED', 'ARRIVED'])
   })
 
   it('🔴 a close writes one row with its note; the read shows the history newest first with the name', async () => {

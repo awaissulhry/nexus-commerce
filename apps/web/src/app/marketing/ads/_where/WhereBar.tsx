@@ -16,7 +16,7 @@
  * headings with a tick of their own. While the list of places is read, or when that failed, the bar says so: the choice
  * itself still counts, because it stands in the address.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, Grid3x3, Plus } from 'lucide-react'
 import { MultiSelect } from '@/design-system/components/MultiSelect'
 import { Banner } from '@/design-system/components/Banner'
@@ -109,6 +109,14 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const own = useOwnPicks(open)
   // A cross and "Clear" go away with what they take away: the keyboard goes on from the bar's own button.
   const root = useRef<HTMLElement>(null)
+  // What the open bar adds to the page head: the button of the second menu keeps its place beside it (`frame.module.css`).
+  useLayoutEffect(() => {
+    const bar = root.current, band = bar?.closest<HTMLElement>('[data-ads-band]')
+    if (!bar || !band) return
+    const tell = () => { const line = bar.querySelector<HTMLElement>('.nds-fpanel-head'); band.style.setProperty('--ads-bar-more', `${Math.max(0, bar.offsetHeight - (line?.offsetHeight ?? 28) - 14)}px`) }
+    const sizes = new ResizeObserver(tell); sizes.observe(bar); tell()
+    return () => { sizes.disconnect(); band.style.removeProperty('--ads-bar-more') }
+  }, [])
   const take = (next: Parameters<typeof where.set>[0]) => {
     where.set(next)
     window.setTimeout(() => { if (document.activeElement === document.body) root.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus() }, 50)
@@ -146,7 +154,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
           : <b>{list.answer ? 'None of these places has ads' : `${choice.places.length} ${choice.places.length === 1 ? 'place' : 'places'}`}</b>
         : (
           <>
-            {everyChannel ? <b>All channels</b> : chips((picked ?? []).map((c) => ({ id: c, label: name(c), mark: <ChannelMark channel={c} size={14} />, off: () => take({ channels: rest(choice.channels!, c) }) })), 3)}
+            {everyChannel ? <b>All channels</b> : chips((picked?.length ? picked : choice.channels ?? []).map((c) => ({ id: c, label: name(c), mark: <ChannelMark channel={c} size={14} />, off: () => take({ channels: rest(choice.channels!, c) }) })), 3)}
             <span aria-hidden>·</span>
             {everyMarket ? <b>All markets</b> : chips(choice.markets!.map((m) => ({ id: m, label: marketName(m), off: () => take({ markets: rest(choice.markets!, m) }) })), 3)}
           </>
@@ -202,7 +210,8 @@ export function WhereBar({ split, only }: WhereBarProps) {
         summaryShort={whereShort(everything ? { ...choice, channels: null } : choice, where, cards)}
         headEnd={!phone && show}
         presets={presets || undefined}
-        onReset={() => take({ channels: null, markets: null, places: null })}
+        // Closed on a phone, the line keeps its room for what is picked; "Clear" stands in the open bar.
+        onReset={phone && !open ? undefined : () => take({ channels: null, markets: null, places: null })}
         resetLabel="Clear"
         resetDisabled={everything}
         labels={{ toggleName: (isOpen) => `${isOpen ? 'Hide' : 'Show'} channels and markets` }}
@@ -231,7 +240,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
           onChange={(marketsNow) => where.set({ markets: marketsNow })}
         />
         <FilterField label="Or mix single places" wide>
-          <Button block className={styles.places} heldReason={held} aria-haspopup="dialog" onClick={() => setWindow(true)}>
+          <Button block wrap className={styles.places} heldReason={held} aria-haspopup="dialog" onClick={() => setWindow(true)}>
             <span className={choice.places ? styles.placesOn : undefined}>{choice.places ? (where.places.length ? shortList(where.places.map((p) => p.name), 2) : 'None') : 'Like Amazon Italy with eBay Germany…'}</span>
             <Grid3x3 size={14} aria-hidden />
           </Button>
@@ -245,7 +254,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
       )}
       {only && list.answer && live.length > 0 && !where.channels.some(here) && (
         <Banner tone="info" title={`${listWords(where.channels.map(name)) || 'This choice'} ${where.channels.length > 1 ? 'have' : 'has'} nothing on this page`}
-          action={<Button size="sm" onClick={() => where.set({ channels: [...only], markets: null })}>Show {listWords(only.map(name))}</Button>} />
+          action={<Button size="sm" wrap onClick={() => where.set({ channels: [...only], markets: null })}>Show {listWords(only.map(name))}</Button>} />
       )}
       {window_ && <PlacesWindow places={live} cards={cards} days={list.answer?.window.days ?? 30} value={where.places.map((p) => p.id)} onClose={() => setWindow(false)} onPick={(places) => { where.set({ places }); setWindow(false) }} />}
     </section>

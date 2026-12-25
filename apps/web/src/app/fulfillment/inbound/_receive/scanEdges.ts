@@ -241,8 +241,8 @@ export function cartonRow(args: { key: string; at: number; shipmentId: string; c
 
 // ── I46: undo the last receipt of this session ─────────────────────────────────────────────────────────────────────
 
-export const UNDO_SPLIT_LATER = 'Coming later: undo of a receipt that was split into good + on hold + failed needs one correction per result.'
-export const UNDO_CARTON_LATER = 'Coming later: a carton books several lines; undo them one by one from the shipment (Receipts › Undo last receipt).'
+export const UNDO_SCRAPPED = 'Some of these units were scrapped. A scrap cannot be undone.'
+export const UNDO_CARTON_LATER = 'A carton books several lines. Undo the last one from the shipment: Receipts › Undo last receipt.'
 
 export interface SessionUndo {
   view: UndoView
@@ -264,7 +264,7 @@ export function sessionUndo(row: SessionRow, ship: ReceiveShipment, now: number 
   const mine = key === row.id || key.startsWith(`${row.id}:`)
   let held = view.held
   if (row.carton) held = UNDO_CARTON_LATER
-  else if (row.results.length > 1) held = UNDO_SPLIT_LATER
+  else if (row.results.some((x) => x.words.startsWith('Scrap '))) held = UNDO_SCRAPPED
   else if (!mine) held = 'The newest receipt of this shipment is not this save any more: someone received after it. Undo it from the shipment.'
   const before = ship.items.reduce((n, l) => n + whole(l.quantityReceived), 0)
   return {
