@@ -446,15 +446,19 @@ async function execute(a: Args, ctx: ToolContext): Promise<ToolResult> {
     if (!(await patchBudgetPool(poolId!, body))) return notRun('Not run: the pool is gone. Nothing changed.')
     change = { before: { op: 'update', state: before, changeSetId: run.changeSetId }, after: await poolNow(poolId) }
   } else if (a.op === 'allocate') {
+    let moved = 0
     for (const x of a.add ?? []) {
       const added = await addPoolAllocation(poolId!, x)
       if ('error' in added) failed.push(`campaign ${x.campaignId} (${added.error})`)
+      else moved++
     }
     const ids = await poolsOfCampaigns(a.remove ?? [])
     for (const id of a.remove ?? []) {
       const allocation = ids.get(id)
       if (!allocation || allocation.poolId !== poolId || !(await removePoolAllocation(poolId!, allocation.allocationId))) failed.push(`campaign ${id} (not in the pool)`)
+      else moved++
     }
+    if (!moved && failed.length) return notRun(`Not run: ${plural(failed.length, 'campaign')} refused — ${named(failed)}. Nothing changed.`)
     change = { before: { op: 'allocate', state: before, changeSetId: run.changeSetId }, after: await poolNow(poolId) }
   } else if (a.op === 'delete') {
     if (!(await deleteBudgetPool(poolId!))) return notRun('Not run: the pool is gone already. Nothing changed.')
@@ -477,6 +481,7 @@ async function execute(a: Args, ctx: ToolContext): Promise<ToolResult> {
     reach: p.reach, changeSetId: run.changeSetId,
     note: a.op === 'rebalance-now' && p.reach ? queuedNote(run, 'each budget') : 'Saved in Nexus.',
   }
+  if (failed.length && !change) return notRun(`Not run: ${plural(failed.length, 'campaign')} refused — ${named(failed)}. Nothing changed.`)
   if (failed.length) return { ok: false, data, change, error: `Partly run: ${plural(failed.length, 'campaign')} refused — ${named(failed)}. undo-change puts back what ran.` }
   return { ok: true, data, change }
 }

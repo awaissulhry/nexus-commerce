@@ -223,8 +223,11 @@ describe('pause-ads', () => {
     const asked = await ask('pause-ads', { targetIds: ['t-c-p2', 't-c-p3'] })
     brokenSave.ids.add('t-c-p2')
     const out = await approve(asked.approvalId!).finally(() => brokenSave.ids.clear())
-    expect(out).toMatchObject({ ok: false, error: expect.stringMatching(/^Partly run: 1 paused, 1 refused by the write — .*term c-p2.*\(not sent: /) })
+    expect(out).toMatchObject({ ok: true, status: 'executed', partly: true, error: expect.stringMatching(/^Partly run: 1 paused, 1 refused by the write — .*term c-p2.*\(not sent: /) })
     expect([await statusOf('AdTarget', 't-c-p2'), await statusOf('AdTarget', 't-c-p3')]).toEqual(['ENABLED', 'PAUSED'])
+    expect(await inside(() => getTool('approval-status')!.handler({ approvalId: asked.approvalId! }, {} as never))).toMatchObject({ data: { status: 'executed', partlyRun: expect.stringMatching(/^Partly run: 1 paused, 1 refused/) } })
+    // What ran is recorded: the undo the answer names asks for exactly that one.
+    expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({ request: { tool: 'enable-ads', args: { targetIds: ['t-c-p3'] } } })
     await inside(() => database.client.adTarget.update({ where: { id: 't-c-p3' }, data: { status: 'ENABLED' } }))
   })
 

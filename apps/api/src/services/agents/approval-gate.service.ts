@@ -30,7 +30,7 @@ import { resolveToolPolicy } from './tool-policy.service.js'
 import { decidedViaOf, type AgentTool, type ClaudeTrust, type ToolDoor } from './tool-types.js'
 import type { StrategyNarrowing } from '../advertising/ads-strategy/claude.js'
 import { logger } from '../../utils/logger.js'
-import { linkUndoRequest, recordExecutedChangeSafely } from './change-record.service.js'
+import { linkUndoRequest, partlyReason, ranPartly, recordExecutedChangeSafely } from './change-record.service.js'
 import { queuePlan } from './change-plan.service.js'
 import { callBusinessId, maskSecretArgs, sealSecretArgs } from './secret-args.js'
 import {
@@ -379,6 +379,8 @@ export async function decideApproval(
 ): Promise<{
   ok: boolean
   status?: string
+  /** It ran, but not all of it: what ran is recorded and can be undone, `error` names what did not. */
+  partly?: true
   result?: unknown
   error?: string
   /** Set when the decider lacks the tool's permission; a route answers 403. */
@@ -447,16 +449,18 @@ export async function decideApproval(
         decidedVia: decidedViaOf(ap.decisionVia),
       },
     )
+    const partly = ranPartly(raw)
+    const ran = raw.ok || partly
     await prisma.agentApproval.update({
       where: { id },
       data: {
-        status: raw.ok ? 'executed' : 'pending',
-        reason: raw.ok ? null : `execution failed: ${raw.error}`,
+        status: ran ? 'executed' : 'pending',
+        reason: raw.ok ? null : partly ? partlyReason(raw) : `execution failed: ${raw.error}`,
       },
     })
     // C2 — what it changed, kept for the record and for undo. After the status: a failure to record is logged and
-    // never makes the change run a second time.
-    if (raw.ok) {
+    // never makes the change run a second time. A run that changed only a part is recorded too: that part can be undone.
+    if (ran) {
       await recordExecutedChangeSafely({
         approvalId: id,
         tool,
@@ -468,8 +472,9 @@ export async function decideApproval(
       })
     }
     return {
-      ok: raw.ok,
-      status: raw.ok ? 'executed' : 'pending',
+      ok: ran,
+      status: ran ? 'executed' : 'pending',
+      ...(partly ? { partly: true as const } : {}),
       result: visible.data,
       error: raw.error,
     }

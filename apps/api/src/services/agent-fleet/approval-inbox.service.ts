@@ -633,7 +633,7 @@ async function handBack(
  */
 export async function commitScheduledApproval(
   id: string,
-): Promise<{ ok: boolean; status?: string; error?: string }> {
+): Promise<{ ok: boolean; status?: string; partly?: true; error?: string }> {
   const ap = await prisma.agentApproval.findUnique({
     where: { id },
     select: { status: true, executeAfter: true, decidedBy: true, decidedByUserId: true, toolName: true, workspaceId: true, decisionVia: true, preview: true, args: true },
@@ -759,6 +759,17 @@ export async function commitScheduledApproval(
     to: { approvalId: id, status: out.status ?? null },
     actor: decidedBy,
   }).catch((err) => logger.error('[naf-ap] control audit failed', { id, error: String(err) }))
+  if (out.partly) {
+    // It ran, but not all of it: what did not is in the audit, and a run by rule counts towards the automatic pause as a failed one.
+    await recordControlChange({
+      charterKey: await charterKeyOf(id),
+      action: 'execution_failed',
+      to: { approvalId: id, status: out.status ?? null, ...(ap.decisionVia ? { decisionVia: ap.decisionVia } : {}) },
+      note: `partly run — ${out.error ?? ''}`,
+      actor: decidedBy,
+    }).catch((err) => logger.error('[naf-ap] failure audit failed', { id, error: String(err) }))
+    if (ap.decisionVia === 'auto') await noteAutoFailure()
+  }
 
   return out
 }
