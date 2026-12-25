@@ -40,7 +40,9 @@ export interface RuleFrameProps {
   /** A tab that is not "What it does": its body and its foot. */
   body?: ReactNode; foot?: ReactNode
   /** "What it does": in plain words, what is true now, all settings (`stored`: the rule as it is saved). */
-  what: (x: { stored: StoredRule | null; /** The whole answer, with what the maker reads in it. */ answer: StoredAnswer | null; storedError: string | null; again: () => void; mode: BidMode }) => { plain: ReactNode; now: ReactNode; settings: ReactNode }
+  what: (x: { stored: StoredRule | null; /** The whole answer, with what the maker reads in it. */ answer: StoredAnswer | null; storedError: string | null; again: () => void; mode: BidMode }) => { plain: ReactNode; now: ReactNode; settings: ReactNode; /** What it works on, when the page says it in its own way: then nothing is picked here. */ where?: ReactNode }
+  /** The page says itself what a rule works on (`what().where`): the lists of campaigns are not read. */
+  ownWhere?: boolean
   /** A rule that is changed elsewhere (eBay): the button in place of "Change the rule", and in place of "Archive…". */
   elsewhere?: { change: ReactNode; list: ReactNode }
   /** Said once after the maker saved it. */
@@ -49,7 +51,7 @@ export interface RuleFrameProps {
 
 export function RuleFrame(p: RuleFrameProps) {
   const { rule: r, page, tab, elsewhere } = p, here = !elsewhere, what = tab === 'what'
-  const stored = useRead<{ rule: StoredRule }>(here ? `automation-rules/${encodeURIComponent(r.id)}` : null, { keep: false }), options = useRead<ScopeOptionsAnswer>(here && what ? 'scope-options' : null)
+  const stored = useRead<{ rule: StoredRule }>(here ? `automation-rules/${encodeURIComponent(r.id)}` : null, { keep: false }), options = useRead<ScopeOptionsAnswer>(here && what && !p.ownWhere ? 'scope-options' : null)
   const [mode, setMode] = useState<BidMode | null>(null), [where, setWhere] = useState<WhereDraft | null>(null)
   const was = useMemo(() => (stored.data && options.data ? whereOf(stored.data.rule, options.data) : null), [stored.data, options.data])
   const set = page.shown(r, {}).set, moved = !!(was && where && !sameWhere(was, where)), next = mode && mode !== set ? mode : null, n = (next ? 1 : 0) + (moved ? 1 : 0)
@@ -66,7 +68,7 @@ export function RuleFrame(p: RuleFrameProps) {
     <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.name}</Wraps>} subtitle={<Wraps>{page.says(r)}</Wraps>} nav={p.nav} activeTab={tab} onTabChange={p.onTab} tabs={p.tabs}
       meta={<>{r.archived ? <Tag>Archived</Tag> : <Tag tone={r.mode.set === 'AUTO' && !less ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>}{less && !r.archived && <Tag tone="warning">{nowWords(r.mode)}</Tag>}<Tag>{r.market ? marketName(r.market) : 'All markets'}</Tag>{here ? <Tag>{r.scope.all ? 'Whole market' : plural(camps, 'campaign')}</Tag> : <Tag>eBay</Tag>}{r.scope.product && <Tag>{r.scope.product.name}</Tag>}</>}
       actions={r.archived ? <Button size="sm" variant="primary" heldReason={p.held} onClick={() => p.tasks.askRestore([r])}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button>
-        : elsewhere ? elsewhere.change : p.held ? <Button size="sm" heldReason={p.held}><Pencil size={13} aria-hidden /> Change the rule</Button> : <Button size="sm" asChild><AdsLink href={change}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}
+        : elsewhere ? elsewhere.change : p.held ? page.looks ? <Button size="sm" asChild><AdsLink href={change}>Look at the rule</AdsLink></Button> : <Button size="sm" heldReason={p.held}><Pencil size={13} aria-hidden /> Change the rule</Button> : <Button size="sm" asChild><AdsLink href={change}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}
       footer={!what ? p.foot : r.archived ? undefined : <>{elsewhere ? elsewhere.list : <Button variant="danger-outline" heldReason={p.held} onClick={() => p.tasks.askArchive([r])}><Archive size={13} aria-hidden /> Archive…</Button>}<span className="ads-grow" />{n > 0 && <span className="ads-sub">Not saved</span>}<Button variant="primary" heldReason={why} onClick={look}>Look and save…</Button></>}>
       {p.news && <div className="ads-b-news">{p.news}</div>}
       {!what ? p.body : <div className="ads-col ads-gap">
@@ -77,7 +79,7 @@ export function RuleFrame(p: RuleFrameProps) {
         <div className="ads-b-plain"><h4>In plain words</h4>{x!.plain}</div>
         {x!.now}
         <h4 className="ads-h">How it runs</h4><RuleModes page={page} rule={r} mode={mode ?? set} held={p.held} onMode={setMode} />
-        {was && options.data && stored.data ? <RuleWhere rule={r} draft={where ?? was} picked={pickedIn(stored.data.rule)} options={options.data} held={p.held ?? (r.archived ? 'Bring the rule back first' : null)} changeHref={change} onDraft={setWhere} />
+        {p.ownWhere ? x!.where : was && options.data && stored.data ? <RuleWhere rule={r} draft={where ?? was} picked={pickedIn(stored.data.rule)} options={options.data} held={p.held ?? (r.archived ? 'Bring the rule back first' : null)} changeHref={change} onDraft={setWhere} />
           : here && <Card header="Where it may act" headingLevel={3}>{options.error ? <NotRead what="The lists of campaigns" onRetry={() => void options.again()}>The rule works as before. <Refs row={r} set="scope" /></NotRead> : <Skeleton height={60} />}</Card>}
         {covers === 0 && <p className="ads-b-bad" role="status">With this choice it can do nothing: no campaign fits.</p>}
         {x!.settings}

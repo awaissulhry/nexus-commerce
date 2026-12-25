@@ -20,12 +20,10 @@ import { Name, Tiles, joined } from '../../_parts/money/Fit'
 import { headRoom, roomFor } from '../../_parts/money/room'
 import { many, oneCurrency } from '../../_parts/money/format'
 import { Facts, Num2, useLeave } from '../../_parts/money/parts'
-import { AskWindow } from '../_money/AskWindow'
 import { MODES, MODE_WORD } from '../bid/rules/bidRulesModel'
-import { pickMode, ruleInMarkets, type ModeDraft, type RuleLine } from '../_money/rules'
-import { RulesView } from '../_money/RulesView'
-import { useRuleTasks, type Said } from '../_money/RuleTasks'
-import { RuleWindow } from '../_money/RuleWindow'
+import { MoneyRulesList, MoneyRuleWindows, useRulePart } from '../_money/MoneyRules'
+import { ruleInMarkets } from '../_money/rules'
+import type { Said } from '../_money/said'
 import { useMoneyRules } from '../_money/useMoneyRules'
 import { useRead } from '../dayparting/_data/api'
 import { relativeWords, whenSaid } from '../dayparting/_model/clock'
@@ -70,7 +68,7 @@ interface PlanLine { id: string; name: string; says: string; plan: Plan; mode: s
 function AmazonBudgets({ held }: { held: string | null }) {
   const where = useWhere(), params = useSearchParams(), router = useRouter(), phone = useNarrow()
   const { board, options, plans, byId, asked, productOf } = useBudgets(), rules = useMoneyRules('budget', asked), b = board.data
-  const [said, setSaid] = useState<Said | null>(null), [ruleDraft, setRuleDraft] = useState<ModeDraft>({}), [planDraft, setPlanDraft] = useState<Record<string, boolean>>({})
+  const [said, setSaid] = useState<Said | null>(null), [planDraft, setPlanDraft] = useState<Record<string, boolean>>({})
 
   // ── the address ──
   const q = useMemo(() => new URLSearchParams(params?.toString() ?? ''), [params])
@@ -83,31 +81,31 @@ function AmazonBudgets({ held }: { held: string | null }) {
   }, [router])
   const view = isView(q.get('view')), tab = q.get('tab'), openRule = q.get('rule'), openPlan = q.get('schedule'), archived = q.get('archived') === '1', start = q.get('start'), by = (['hour', 'day', 'week'].includes(q.get('by') ?? '') ? q.get('by') : 'hour') as HourView
   const chosen = (k: FilterKey) => filterOf(q, k), filter = (k: FilterKey) => (v: string[]) => put({ [`f.${k}`]: v.join(',') || null }), on = (k: string) => q.get(k) === '1', flip = (k: string) => (v: boolean) => put({ [k]: v ? '1' : null })
-  const clear = () => put({ ...Object.fromEntries(['mode', 'portfolio', 'product', 'campaign', 'status'].map((k) => [`f.${k}`, null])), waits: null, back: null, ended: null, archived: null })
+  const clear = () => put({ ...Object.fromEntries(['mode', 'portfolio', 'product', 'campaign', 'status'].map((k) => [`f.${k}`, null])), waits: null, back: null, ended: null, archived: null, q: null })
   const open = useCallback((id: string, t?: string) => put({ rule: id, schedule: null, tab: t ?? null }), [put]), show = useCallback((id: string, t?: string) => put({ schedule: id, rule: null, tab: t ?? null }), [put])
 
   // ── the chosen markets ──
   const markets = useMemo(() => (where.choice.markets === null && where.choice.places === null ? null : [...new Set(where.places.filter((p) => p.channel.toLowerCase() === 'amazon').flatMap((p) => p.market ?? []))]), [where.choice, where.places])
   const inside = useMemo(() => inMarkets(markets), [markets]), whereWords = !markets ? 'all markets' : markets.map((m) => marketName(m)).join(' and ') || 'the chosen markets'
   const campaigns = useMemo(() => (b?.campaigns ?? []).filter(inside.camp), [b, inside]), minePlans = useMemo(() => plans?.filter(inside.plan) ?? null, [plans, inside])
-  const mineRules = useMemo(() => rules.lines?.filter((l) => ruleInMarkets(l.rule, markets)).map((l): RuleLine => { const pick = ruleDraft[l.id]; return pick ? { ...l, mode: { ...l.mode, set: pick, acts: pick, heldBy: null }, pending: true } : l }) ?? null, [rules.lines, markets, ruleDraft])
+  const mineRules = useMemo(() => rules.rows?.filter((r) => ruleInMarkets(r, markets)) ?? null, [rules.rows, markets])
   const live = campaigns.filter((c) => c.status === 'ENABLED'), all = () => where.set({ markets: null, places: null })
 
   // ── the evidence ──
   // The list first: these two read weeks of numbers, and their cards stand under it.
-  const listed = rules.lines !== null || !!rules.error || !!board.error
+  const listed = rules.rows !== null || !!rules.error || !!board.error
   const runs = useRead<Runs>(listed ? 'money-pages/runs-out?days=14' : null), marketsAsk = markets?.length ? markets.join(',') : ''
   const hours = useRead<HoursRead>(listed ? `dayparting/heatmap?${new URLSearchParams({ scope: 'all', weeks: String(EIGHT_WEEKS), ...(marketsAsk ? { marketplace: marketsAsk } : {}) })}` : null), empty = useRead<EmptyHours>('money-pages/empty-hours', { body: { markets, days: EIGHT_WEEKS * 7, timezone: 'Europe/Rome' } })
   const dries = useMemo(() => driesOf(runs.data, new Map(campaigns.filter((c) => c.status === 'ENABLED').map((c) => [c.id, c]))), [runs.data, campaigns]), noMoney = !!b && b.campaigns.every((c) => c.budgetCents === undefined), mixed = oneCurrency(live.length ? live : campaigns) === null
   const hourly = useMemo(() => { if (!hours.data?.hasData) return null; const grid = hourGrid(hours.data.cells), what = noMoney || mixed ? 'Orders' as const : 'Sales' as const; return { of: what.toLowerCase(), at: HOURS.map((h) => hourCell(what, addUp(grid.map((r) => r[h]!))).v) } }, [hours.data, noMoney, mixed])
 
   const again = useCallback(() => { void board.again(); void rules.again(); void runs.again() }, [board.again, rules.again, runs.again])
-  const ruleTasks = useRuleTasks({ kind: 'budget', lines: rules.lines ?? [], say: setSaid, after: again, saved: (ids) => setRuleDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))) })
+  const part = useRulePart({ kind: 'budget', rules, say: setSaid, after: again })
   const planTasks = useScheduleTasks({ plans: plans ?? [], now: b?.now ?? '', say: setSaid, after: again, saved: (ids) => setPlanDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))) })
-  const changes = Object.keys(ruleDraft).length + Object.keys(planDraft).length, leave = useLeave(changes)
-  const onView = (v: string) => leave.guard(() => { setRuleDraft({}); setPlanDraft({}); put({ view: v === 'rules' ? null : v, archived: null, 'f.mode': null, 'f.status': null, waits: null, back: null, ended: null }) })
+  const changes = part.changes + Object.keys(planDraft).length, leave = useLeave(changes)
+  const onView = (v: string) => leave.guard(() => { part.setDraft(() => ({})); setPlanDraft({}); put({ view: v === 'rules' ? null : v, archived: null, 'f.mode': null, 'f.status': null, waits: null, back: null, ended: null, q: null }) })
 
-  useSavedRule((id, kind) => setSaid({ tone: 'success', title: kind === 'created' ? 'The rule is made' : 'Your changes are saved', words: `${rules.lines?.find((l) => l.id === id)?.name ? `“${rules.lines.find((l) => l.id === id)!.name}” is in the list. ` : ''}Nothing changed at Amazon because of this.` }))
+  useSavedRule((id, kind) => setSaid({ tone: 'success', title: kind === 'created' ? 'The rule is made' : 'Your changes are saved', words: `${part.byId.has(id) ? `“${part.byId.get(id)!.name}” is in the list. ` : ''}Nothing changed at Amazon because of this.` }))
   // What the page that makes a schedule says after a save.
   useEffect(() => {
     if (!q.get('done')) return
@@ -119,11 +117,11 @@ function AmazonBudgets({ held }: { held: string | null }) {
   const hit = (want: readonly string[], has: readonly (string | null | undefined)[]) => !want.length || has.some((x) => want.includes(String(x ?? '')))
   const [mode, portfolio, product, campaign, status] = (['mode', 'portfolio', 'product', 'campaign', 'status'] as const).map(chosen) as [string[], string[], string[], string[], string[]]
   const fits = (ids: readonly string[]) => hit(portfolio, ids.map((id) => byId.get(id)?.portfolioId)) && hit(product, ids.flatMap((id) => productOf.get(id) ?? [])) && hit(campaign, ids)
-  const shownRules = mineRules?.filter((l) => l.rule.archived === archived && hit(mode, [l.rule.mode.set]) && fits(l.rule.campaignIds) && (!on('waits') || l.rule.waiting > 0)) ?? null
+  const shownRules = mineRules?.filter((r) => r.archived === archived && hit(mode, [r.mode.set]) && fits(r.money.campaignIds) && (!on('waits') || r.waiting > 0)) ?? null
   const shownPlans = minePlans?.filter((p) => hit(mode, [p.on ? 'AUTO' : 'OFF']) && fits(p.draft.campaigns.map((c) => c.id)) && hit(status, p.camps.map((c) => c.status)) && (!on('back') || (p.on && p.stored.states.some((x) => isTrouble(x.word)))) && (!on('ended') || p.phase !== 'over')) ?? null
   const portfolios = (options.data?.portfolios ?? []).map((p) => ({ value: p.externalPortfolioId, label: p.name })), products = (options.data?.productLines ?? []).map((p) => ({ value: p.id, label: p.name }))
   const multi = (key: FilterKey, label: string, opts: Array<{ value: string; label: string; count?: number }>): FilterDimension => ({ key, label, kind: 'multiselect', options: opts, value: chosen(key), onChange: filter(key), searchable: opts.length > 8 })
-  const names = [...campaigns].sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ value: c.id, label: c.name })), archive = mineRules?.filter((l) => l.rule.archived).length ?? 0
+  const names = [...campaigns].sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ value: c.id, label: c.name })), archive = mineRules?.filter((r) => r.archived).length ?? 0
 
   // ── the list of schedules ──
   const planMenu = (l: PlanLine): MenuItemDef[] => {
@@ -132,7 +130,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
   }
   const nowRoom = useMemo(() => Math.max(roomFor(196, (plans ?? []).map((p) => nowWords(p).v)), roomFor(0, (plans ?? []).map((p) => nowWords(p).s), 11.5)), [plans])
   const planCols = useMemo((): ColDef<PlanLine>[] => ([
-    { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, cellClass: CELL, autoHeight: true, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l }: { data: PlanLine }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b><Name full={l.name} /></b><em>{joined(l.says)}</em></span></span> },
+    { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, cellClass: CELL, autoHeight: true, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l }: { data: PlanLine }) => <span className="ads-m-rn"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b><Name full={l.name} /></b><em>{joined(l.says)}</em></span></span> },
     { width: 124, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (l) => l.pending }) },
     { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: CELL, valueGetter: (p) => p.data?.says, cellRenderer: ({ data: { plan: p } }: { data: PlanLine }) => <MoneyWeek week={p.week} levels={p.levels} owns={p.owns} currency={p.currency} now={p.phase === 'on' ? p.now : null} /> },
     { colId: 'now', headerName: 'Money a day, now', width: nowRoom, cellClass: CELL, valueGetter: (p) => p.data?.plan.owns.reduce((a, x) => a + x, 0), cellRenderer: ({ data: l }: { data: PlanLine }) => { const n = nowWords(l.plan); return <Num2 v={n.v} s={n.s} /> } },
@@ -149,8 +147,8 @@ function AmazonBudgets({ held }: { held: string | null }) {
 
   // ── the tiles and the facts ──
   /** What waits in the chosen markets: a rule for all markets asks in each of them. */
-  const waiting = useMemo(() => rules.waiting?.filter((a) => (mineRules ?? []).some((l) => l.id === a.rule && !l.rule.archived) && (!markets || inside.camp(byId.get(a.campaign) ?? { marketplace: null }))) ?? null, [rules.waiting, mineRules, markets, inside, byId])
-  const waits = markets ? waiting?.length : mineRules?.reduce((a, l) => a + (l.rule.archived ? 0 : l.rule.waiting), 0), gone = campaigns.filter((c) => c.outNow), mine = new Set(campaigns.map((c) => c.id)), moves = (b?.moves ?? []).filter((m) => m.kind !== 'you' && mine.has(m.campaignId)), sum = (f: (m: (typeof moves)[number]) => boolean) => moves.filter(f).reduce((a, m) => a + m.changes, 0)
+  const waiting = useMemo(() => rules.waiting?.filter((a) => (mineRules ?? []).some((r) => r.id === a.group && !r.archived) && (!markets || inside.camp(byId.get(a.target ?? '') ?? { marketplace: null }))) ?? null, [rules.waiting, mineRules, markets, inside, byId])
+  const waits = markets ? waiting?.length : mineRules?.reduce((a, r) => a + (r.archived ? 0 : r.waiting), 0), gone = campaigns.filter((c) => c.outNow), mine = new Set(campaigns.map((c) => c.id)), moves = (b?.moves ?? []).filter((m) => m.kind !== 'you' && mine.has(m.campaignId)), sum = (f: (m: (typeof moves)[number]) => boolean) => moves.filter(f).reduce((a, m) => a + m.changes, 0)
   const next = useMemo(() => (minePlans ?? []).flatMap((p) => (p.phase === 'on' && p.next && p.next.inHours < 24 ? [{ p, n: p.next }] : [])).sort((x, y) => x.n.inHours - y.n.inHours)[0] ?? null, [minePlans]), dayKeys = [...new Set((b?.moves ?? []).map((m) => m.day))].sort(), manager = sum((m) => m.kind === 'manager' || m.kind === 'pool')
   const nextHint = () => { const { p, n } = next!, l = p.levels.find((x) => x.key === n.key); return l ? `“${p.name}”: ${many(p.size, 'campaign')} at ${l.name}` : `“${p.name}”: ${p.size === 1 ? '1 campaign goes' : `${p.size} campaigns go`} back to ${p.size === 1 ? 'its' : 'their'} own budget` }
   const tiles: Metric[] = !b ? (['Waiting for you', 'Out of money now', 'Budgets moved, 7 days', 'Next change'].map((label) => ({ label, value: board.error ? '–' : '…', hint: board.error ? 'Not read' : 'Reading' }))) : [
@@ -160,10 +158,11 @@ function AmazonBudgets({ held }: { held: string | null }) {
     next ? { label: 'Next change', value: whenWords(next.p.now, next.n), accent: 'var(--nds-success)', hint: nextHint(), onClick: () => show(next.p.id, 'next') } : { label: 'Next change', value: 'None today', accent: 'var(--nds-success)', hint: `No schedule changes a budget in ${markets ? whereWords : 'any market'} in 24 hours` },
   ]
   const only = live.filter((c) => c.noWrite?.kind === 'read').length, closed = live.filter((c) => c.noWrite?.kind === 'closed').length, low = live.filter((c) => c.budgetCents === 100).length, none = campaigns.filter((c) => c.startCents == null && ownOf(c) != null).length, today = moves.reduce((a, m) => a + m.today, 0), lost = moves.reduce((a, m) => a + (m.today ? m.lost : 0), 0), d = b?.dayLimit
-  const hiddenElsewhere = (view === 'rules' ? (rules.lines?.length ?? 0) - (mineRules?.length ?? 0) : (plans?.length ?? 0) - (minePlans?.length ?? 0)), readOnly = !!markets && live.length > 0 && only === live.length
+  const hiddenElsewhere = (view === 'rules' ? (rules.rows?.length ?? 0) - (mineRules?.length ?? 0) : (plans?.length ?? 0) - (minePlans?.length ?? 0)), readOnly = !!markets && live.length > 0 && only === live.length
   const newRule = makerHref('budget'), make = view === 'rules' ? <Button variant="primary" asChild={!held} heldReason={held}>{held ? 'New rule' : <AdsLink href={newRule}><Plus size={14} aria-hidden /> New rule</AdsLink>}</Button> : <Button variant="primary" asChild={!held} heldReason={held}>{held ? 'New schedule' : <AdsLink href={NEW_SCHEDULE}><Plus size={14} aria-hidden /> New schedule</AdsLink>}</Button>
-  const switcher = <div className="ads-row"><SegmentedControl size="sm" ariaLabel="View" options={VIEWS} value={view} onChange={onView} /></div>, rule = openRule ? rules.lines?.find((l) => l.id === openRule) : null, plan = openPlan ? plans?.find((p) => p.id === openPlan) : null
-  const failed = view === 'rules' ? !rules.lines && rules.error : !plans && board.error, noneAtAll = view === 'rules' ? rules.lines?.length === 0 : plans?.length === 0, noneHere = view === 'rules' ? mineRules?.length === 0 : minePlans?.length === 0
+  const switcher = <div className="ads-row"><SegmentedControl size="sm" ariaLabel="View" options={VIEWS} value={view} onChange={onView} /></div>, rule = openRule ? part.byId.get(openRule) ?? null : null, plan = openPlan ? plans?.find((p) => p.id === openPlan) : null
+  const saidLine = said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.action ? <Button size="sm" onClick={() => { const a = said.action!; setSaid(null); a.run() }}>{said.action.label}</Button> : undefined}>{said.words}</Banner>, inWindow = !!rule || !!q.get('asks')
+  const failed = view === 'rules' ? !rules.rows && rules.error : !plans && board.error, noneAtAll = view === 'rules' ? rules.rows?.length === 0 : plans?.length === 0, noneHere = view === 'rules' ? mineRules?.length === 0 : minePlans?.length === 0
 
   return (<>
     {b && !b.engine.sets ? <Banner tone="warning" title="No schedule sets anything now">{ENGINE[b.engine.state] || 'Something holds the schedules.'}</Banner> : b?.test && <Banner tone="info" title="Amazon is in test mode">Rules and schedules run and are counted here, and nothing goes to Amazon.</Banner>}
@@ -178,12 +177,12 @@ function AmazonBudgets({ held }: { held: string | null }) {
       : markets && hiddenElsewhere > 0 && <Banner tone="info" title={`${hiddenElsewhere} ${view === 'rules' ? (hiddenElsewhere === 1 ? 'rule' : 'rules') : hiddenElsewhere === 1 ? 'schedule' : 'schedules'} for other markets ${hiddenElsewhere === 1 ? 'is' : 'are'} hidden`} action={<Button size="sm" onClick={all}>Show all markets</Button>}>The list, the facts and the hours below are only from {whereWords}.</Banner>}
 
     {/* Right above the list, where the person who pressed is. */}
-    {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.action ? <Button size="sm" onClick={() => { const a = said.action!; setSaid(null); a.run() }}>{said.action.label}</Button> : undefined}>{said.words}</Banner>}
+    {!inWindow && saidLine}
     {failed ? <NotRead what={view === 'rules' ? 'Your budget rules' : 'Your budget schedules'} onRetry={again}>They go on as before. Nexus tries again every minute.</NotRead>
       : noneAtAll ? <div className="ads-card">{switcher}<EmptyState icon={<Inbox size={22} />} title={view === 'rules' ? 'No budget rule yet' : 'No budget schedule yet'} description={view === 'rules' ? 'A rule gives more money to campaigns that sell, and takes it from campaigns that do not. Start with a ready one: it asks you first.' : 'A schedule gives your campaigns more money in the hours that sell, and takes it back by itself.'} action={make} /></div>
       : noneHere ? <div className="ads-card">{switcher}<EmptyState title={`No budget ${view === 'rules' ? 'rule' : 'schedule'} reaches ${whereWords}`} description={`${hiddenElsewhere} ${hiddenElsewhere === 1 ? 'is' : 'are'} in other markets.`} action={<Button onClick={all}>Show {hiddenElsewhere === 1 ? 'the other' : `the ${hiddenElsewhere} others`}</Button>} /></div>
-      : view === 'rules' ? <RulesView kind="budget" lines={shownRules} total={(mineRules ?? []).filter((l) => l.rule.archived === archived).length} archivedCount={archive} archived={archived} onArchived={(v) => put({ archived: v ? '1' : null })} views={{ views: VIEWS, view, onView }} onClear={clear} open={open} held={held} newHref={newRule} tasks={ruleTasks} onMode={(l, n) => setRuleDraft((x) => pickMode(x, l.rule, n))}
-          filters={[multi('mode', 'Mode', MODES.map((m) => ({ value: m, label: MODE_WORD[m] }))), multi('portfolio', 'Portfolio', portfolios), multi('product', 'Product', products)]} more={[multi('campaign', 'Campaign', names), { key: 'waits', label: 'Waits for me', kind: 'toggle', value: on('waits'), onChange: flip('waits') }, { key: 'archived', label: `Show archived (${archive})`, kind: 'toggle', value: archived, onChange: flip('archived') }]} />
+      : view === 'rules' ? <MoneyRulesList part={part} rows={shownRules} total={(mineRules ?? []).filter((r) => r.archived === archived).length} archivedCount={archive} archived={archived} modes={mode} waits={on('waits')} words={q.get('q') ?? ''} views={{ views: VIEWS, view, onView }} held={held} open={open} put={put} clear={clear}
+          chips={{ filters: [multi('mode', 'Mode', MODES.map((m) => ({ value: m, label: MODE_WORD[m] }))), multi('portfolio', 'Portfolio', portfolios), multi('product', 'Product', products)], more: [multi('campaign', 'Campaign', names), { key: 'waits', label: 'Waits for me', kind: 'toggle', value: on('waits'), onChange: flip('waits') }, { key: 'archived', label: `Show archived (${archive})`, kind: 'toggle', value: archived, onChange: flip('archived') }] }} />
       : <ListCard<PlanLine> key="schedules" noun="schedules" remember="budget-schedules" views={VIEWS} view={view} onView={onView} rows={planLines} total={minePlans?.length ?? 0} cols={planCols} kind="two-line" pager={false} searchIn={(l) => `${l.name} ${l.says} ${l.plan.camps.map((c) => c.name).join(' ')}`} onOpen={(l) => show(l.id)} hrefOf={(l) => `${PATH}?view=schedules&schedule=${l.id}`} rowMenu={planMenu} rowMenuName={(l) => `More for ${l.name}`} onClear={clear}
           handlers={{ onMode: held ? undefined : (l: PlanLine, n: string) => setPlan(l.plan, n === 'AUTO') }} nothing={<EmptyState title="Nothing fits these filters" description="Take one away, or clear them all." action={<Button size="sm" onClick={clear}>Clear the filters</Button>} />}
           filters={[multi('mode', 'Mode', STEPS), { key: 'back', label: 'Refused or stepped back', kind: 'toggle', value: on('back'), onChange: flip('back') }, multi('portfolio', 'Portfolio', portfolios)]} more={[multi('product', 'Product', products), multi('campaign', 'Campaign', names), multi('status', 'Campaign status', [{ value: 'ENABLED', label: 'On' }, { value: 'PAUSED', label: 'Paused' }]), { key: 'ended', label: 'Hide ended', kind: 'toggle', value: on('ended'), onChange: flip('ended') }]}
@@ -194,13 +193,12 @@ function AmazonBudgets({ held }: { held: string | null }) {
     {b && <RunsOut key={marketsAsk} read={runs} dries={dries} board={b} hourly={hourly} where={whereWords} held={held} onStart={() => put({ start: 'moved' })} onChanged={again} />}
     <HourCard key={`hours ${marketsAsk}`} hours={hours} empty={empty} where={whereWords} mixed={mixed} noMoney={noMoney} by={by} onBy={(v) => put({ by: v === 'hour' ? null : v })} onAllMarkets={markets ? all : null} />
 
-    {changes > 0 && <EditModeBar message={<><b>{many(changes, view === 'rules' ? 'rule' : 'schedule')}</b> with a new mode, not saved</>} count={changes} applyLabel="Look and save…" onApply={() => (Object.keys(ruleDraft).length ? ruleTasks.askModes(ruleDraft) : planTasks.askModes(planDraft))} onDiscard={() => { setRuleDraft({}); setPlanDraft({}) }} />}
-    {rule && asked && <RuleWindow key={rule.id} kind="budget" line={rule} asks={rules.waiting} asksError={rules.asksError} campaigns={asked} held={held} tasks={ruleTasks} tab={tab} onTab={(t) => put({ tab: t })} nav={{ ids: (shownRules ?? []).some((l) => l.id === rule.id) ? shownRules!.map((l) => l.id) : [rule.id], onGo: (id) => open(id) }} after={again} onClose={() => put({ rule: null, tab: null })} />}
+    {Object.keys(planDraft).length > 0 && <EditModeBar message={<><b>{many(Object.keys(planDraft).length, 'schedule')}</b> with a new mode, not saved</>} count={Object.keys(planDraft).length} applyLabel="Look and save…" onApply={() => planTasks.askModes(planDraft)} onDiscard={() => setPlanDraft({})} />}
+    <MoneyRuleWindows part={part} row={rule} shown={shownRules ?? []} tab={tab} campaigns={asked} held={held} news={saidLine} rows={mineRules ?? []} waiting={waiting} asks={q.get('asks')} put={put} open={open} after={again} />
     {plan && <ScheduleWindow key={plan.id} plan={plan} held={held} tasks={planTasks} tab={tab} onTab={(t) => put({ tab: t === 'week' ? null : t })} nav={{ ids: (shownPlans ?? []).some((p) => p.id === plan.id) ? shownPlans!.map((p) => p.id) : [plan.id], onGo: (id) => show(id) }} currencyOf={(id) => byId.get(id)?.currency} onChanged={again} onClose={() => put({ schedule: null, tab: null })} />}
-    {((openRule && rules.lines && !rule) || (openPlan && plans && !plan)) && <Banner tone="warning" title={openRule ? 'This rule is not there any more' : 'This schedule is not there any more'} onDismiss={() => put({ rule: null, schedule: null, tab: null })}>Somebody deleted it. The budgets stay as they are.</Banner>}
-    {q.get('asks') && <AskWindow kind="budget" rules={mineRules ?? []} lines={waiting} error={rules.asksError} onRetry={again} cut={rules.cut} tab={q.get('asks')!} onTab={(t) => put({ asks: t })} held={held} onAuto={(l) => ruleTasks.askModes({ [l.id]: 'AUTO' })} onChanged={again} onClose={() => put({ asks: null })} />}
+    {((openRule && rules.rows && !rule) || (openPlan && plans && !plan)) && <Banner tone="warning" title={openRule ? 'This rule is not there any more' : 'This schedule is not there any more'} onDismiss={() => put({ rule: null, schedule: null, tab: null })}>Somebody deleted it. The budgets stay as they are.</Banner>}
     {b && START_VIEWS.includes(start as StartView) && <StartWindow board={b} inside={inside.camp} first={start as StartView} held={held} onAnchor={() => put({ start: 'today' })} onSaid={(s) => { setSaid(s); again() }} onClose={() => { put({ start: null }); again() }} />}
     {b && start === 'today' && !held && <AnchorWindow board={b} inside={inside.camp} onSaid={(s) => { setSaid(s); again() }} onClose={() => put({ start: null })} />}
-    {ruleTasks.window}{planTasks.window}{leave.window}
+    {part.windows}{planTasks.window}{leave.window}
   </>)
 }
