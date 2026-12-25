@@ -32,6 +32,7 @@ import { Select } from '@/design-system/primitives/Select'
 import { Input } from '@/design-system/primitives/Input'
 import { RadioCard } from '@/design-system/primitives/RadioCard'
 import { Spinner } from '@/design-system/primitives/Spinner'
+import './bulk.css' // this window opens in the Ad Manager too, where nothing else brings its styles
 
 export type ScopeMode = 'all' | 'portfolio' | 'product' | 'view' | 'selected'
 
@@ -337,7 +338,7 @@ export function ExportScopeModal({ open, onClose, api, grid, onDownloaded, onErr
             <Input
               id="esm-prod" fieldClassName="esm-field" value={product}
               onChange={(e) => setProduct(e.target.value)}
-              placeholder="XV-GALE-BLACK-M, or B0FX7F7ECD — comma-separated"
+              placeholder="One or more, with commas between"
             />
           </div>
         )}

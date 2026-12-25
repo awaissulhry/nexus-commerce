@@ -372,3 +372,5 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px;
 }
 .esm-foot > :last-child { flex: none; }
+/* On a phone the name of the file has a line of its own, so that it can be read whole. */
+@media (max-width: 560px) { .esm-foot { flex-wrap: wrap; } .esm-est { flex: 1 0 100%; } }
