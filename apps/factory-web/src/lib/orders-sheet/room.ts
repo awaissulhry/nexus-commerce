@@ -11,7 +11,7 @@ import { COLUMN_WIDTH, IDENTITY_WIDTH, type DataColumnId } from './rows'
 export type RoomColumnId = DataColumnId | 'identity'
 
 /** The least each column takes: its own words and buttons whole (a day, a step's chip, the longest chip beside "+ n"). */
-const LEAST: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 112, customer: 100, wanted: 98, promised: 98, where: 160, news: 186, material: 150, sizes: 110, pieces: 72, details: 120 })
+const LEAST: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 112, customer: 100, wanted: 98, promised: 98, where: 160, news: 154, material: 150, sizes: 110, pieces: 72, details: 120 })
 const LEAST_IDENTITY: Readonly<Record<SheetKind, number>> = Object.freeze({ office: 214, portal: 214 })
 /** With room to spare the news takes it first, until three chips stand in one line. */
 const NEWS_MOST = 380
