@@ -265,8 +265,7 @@ p.fw-apv-hint[role='status'] {
   }
 }
 
-/* A long word on a tag (what changed since it was looked at) takes the lines it needs on a phone. */
-.nds-review-card .nds-tag,
+/* A long word on a tag (what changed since it was looked at) takes the lines it needs on a phone; on a card: shell/base.css. */
 .nds-modal.detail:has(.fw-apv-review) .nds-pill {
   max-width: 100%;
   white-space: normal;

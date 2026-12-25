@@ -78,3 +78,12 @@
   padding: 0;
   list-style: none;
 }
+
+/* On a phone the queue's views take a second line: none of them leaves the page. */
+@media (max-width: 719px) {
+  .fw-aih-stack .nds-seg {
+    flex-wrap: wrap;
+    height: auto;
+    max-width: 100%;
+  }
+}

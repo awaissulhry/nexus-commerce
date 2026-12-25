@@ -384,7 +384,7 @@
 
 /* On a phone the views take a second line: none of them leaves the page. */
 @media (max-width: 719px) {
-  .fw-pv > .nds-seg {
+  .fw-priv > .nds-seg {
     flex-wrap: wrap;
     max-width: 100%;
   }

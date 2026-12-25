@@ -18,7 +18,7 @@
 }
 
 /* A tag on a card one day wide takes a second line: it never leaves its card. */
-.nds-pb-card .nds-tag {
+.fw-pblab .nds-pb-card .nds-tag {
   max-width: 100%;
   white-space: normal;
   border-radius: var(--nds-radius-lg);

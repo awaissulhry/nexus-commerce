@@ -65,3 +65,8 @@
   gap: var(--nds-space-6);
   min-width: 0;
 }
+
+/* On a phone's card a tag with a sentence takes the lines it needs. */
+.nds-cardlist-card .fw-adm-inline .nds-tag {
+  white-space: normal;
+}
