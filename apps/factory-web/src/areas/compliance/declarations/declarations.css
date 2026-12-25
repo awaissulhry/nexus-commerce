@@ -304,3 +304,19 @@
     padding: var(--nds-space-8);
   }
 }
+
+/* What to do next, in the last column of a window's table: the words go on a second line, inside the column. */
+.nds-modal-b td .fw-decl-row {
+  display: flex;
+}
+.nds-modal-b td .fw-decl-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.nds-modal-b td .fw-decl-row :is(.nds-btn, .fw-decl-link) {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: start;
+}

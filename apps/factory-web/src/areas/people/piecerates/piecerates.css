@@ -136,3 +136,10 @@
     gap: 8pt;
   }
 }
+
+/* The button names the site and the day: on a phone it goes on a second line, inside the box. */
+.fw-pr8-gate .nds-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}

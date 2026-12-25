@@ -97,6 +97,12 @@
   gap: var(--nds-space-10);
 }
 
+/* In a window what the database said has room below: it takes the width there is. */
+.nds-modal-b .fw-dpret-inline {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* The reason of a night that failed stands whole in its cell, at every width. */
 .fw-dpret-sub.fw-dpret-sub {
   overflow: visible;

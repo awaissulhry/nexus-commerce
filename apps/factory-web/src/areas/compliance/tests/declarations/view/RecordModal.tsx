@@ -244,6 +244,7 @@ function AnswerTab({ detail, record, model, actions }: { detail: DeclarationDeta
       {record.lines === null ? (
         <div className="fw-lab-table">
           <SummaryTable
+            stackOnPhone
             label={t('answer.lines')}
             columns={[t('record.col.article'), t('record.col.answer'), t('answer.col.substance'), t('answer.col.concentration')]}
             rows={detail.lineRows.map((line) => ({
