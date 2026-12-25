@@ -4,6 +4,7 @@
  * "Set price…" for the ticked listings: one box, and under it what the typed price does — who gets it, what they cost today,
  * which ones stay and why, what is worth a second look. The answer comes from the check that the prices go through when they
  * are sent (`priceReview.ts`). One press sends; there is no second question, because Undo gives every old price back.
+ * The window stays until the answer is there: a press that did not arrive keeps the typed price, and says why.
  */
 import { useEffect, useState } from 'react'
 
@@ -25,13 +26,17 @@ export interface SetPriceWindowProps {
   currency: string | null
   /** Why no price can be set now. */
   held: string | null
+  /** The words of the running change ("Setting prices: 40 of 214"). */
+  running: string | null
   onClose: () => void
-  onSet: (price: number) => void
+  /** Sends the price to exactly these listings: the ones this window counted and looked at. Answers why it was not sent. */
+  onSet: (price: number, listingIds: readonly string[]) => Promise<string | null>
 }
 
-export function SetPriceWindow({ listingIds, place, currency, held, onClose, onSet }: SetPriceWindowProps) {
+export function SetPriceWindow({ listingIds, place, currency, held, running, onClose, onSet }: SetPriceWindowProps) {
   const [text, setText] = useState('')
   const [asked, setAsked] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const [seen, setSeen] = useState<{ cents: number; review: PriceReview } | null>(null)
   const typed = parsePinPrice(text)
   const cents = typed.ok ? Math.round(typed.value * 100) : null
@@ -51,10 +56,12 @@ export function SetPriceWindow({ listingIds, place, currency, held, onClose, onS
   // The words of the last price stay while the next one is looked at; the button waits for its own.
   const review = cents === null ? null : seen?.review ?? null
   const looking = cents !== null && seen?.cents !== cents
-  const why = held ?? (typed.ok ? (looking ? 'Looking at the prices…' : review?.held ?? null) : null)
+  const why = running ?? held ?? (typed.ok ? (looking ? 'Looking at the prices…' : review?.held ?? null) : null)
   const submit = () => {
     if (!typed.ok) { setAsked(true); return }
-    if (!why) onSet(typed.value)
+    if (why) return
+    setProblem(null)
+    void onSet(typed.value, listingIds).then(setProblem)
   }
 
   return (
@@ -65,18 +72,19 @@ export function SetPriceWindow({ listingIds, place, currency, held, onClose, onS
       title="Set a price"
       subtitle={`${plural(listingIds.length, 'listing')} on ${place}`}
       footer={<>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{running ? 'Close' : 'Cancel'}</Button>
         <Button variant="primary" heldReason={why} onClick={submit}>{review && !looking && review.go > 0 ? review.action : 'Set price'}</Button>
       </>}
     >
       <div className={styles.setPrice}>
         <Field label={`Price${currency ? ` (${currency})` : ''}`} error={asked && !typed.ok ? typed.reason : undefined}>
-          <Input inputMode="decimal" data-autofocus value={text} placeholder="49.90"
-            onChange={(e) => { setText(e.target.value); setAsked(false) }}
+          <Input inputMode="decimal" data-autofocus value={text} placeholder="49.90" readOnly={running !== null}
+            onChange={(e) => { setText(e.target.value); setAsked(false); setProblem(null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }} />
         </Field>
+        {problem && <Banner tone="danger">{problem}</Banner>}
         <div className={styles.priceReview} data-looking={looking || undefined} aria-live="polite">
-          {review ? (
+          {running ? <p>{running}</p> : review ? (
             <>
               {review.warning && <Banner tone="warning">{review.warning}</Banner>}
               {review.stays && (

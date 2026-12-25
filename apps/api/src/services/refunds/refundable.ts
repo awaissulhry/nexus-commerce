@@ -26,6 +26,23 @@ export function paidOnOrder(order: MoneyOrder & { totalPrice: unknown }): number
   return total > 0 ? total : Math.max(0, paidOf(order).total)
 }
 
+/** A sale or a refund in the channel's money records (FinancialTransaction). */
+export interface MoneyRecord { transactionType: string; amount: unknown; amazonMetadata?: unknown }
+const bagOf = (record: MoneyRecord) => (record.amazonMetadata && typeof record.amazonMetadata === 'object' ? record.amazonMetadata as { tax?: unknown; shipping?: unknown; principal?: unknown } : {})
+const centsOf = (value: unknown): number => { const n = Math.round(Math.abs(Number(value ?? 0)) * 100); return Number.isFinite(n) ? n : 0 }
+/**
+ * What a refund record gave the buyer, in cents. Amazon keeps the price without its VAT, and the VAT and the shipping apart
+ * (amazon-financial-events.service.ts): the buyer got all three. A record of before December 2026 holds the price alone; its VAT is then
+ * the one of the sale in the same list (`sales`). When Amazon kept no VAT apart for the sale, the price holds it.
+ */
+export function recordCents(refund: MoneyRecord, sales: readonly MoneyRecord[]): number {
+  const [price, { tax, shipping }] = [centsOf(refund.amount), bagOf(refund)]
+  if (typeof tax === 'number') return price + centsOf(tax) + centsOf(shipping)
+  const sold = sales.map(bagOf).filter((m) => typeof m.tax === 'number' && centsOf(m.principal) > 0)
+  const [vat, net] = [sold.reduce((n, m) => n + centsOf(m.tax), 0), sold.reduce((n, m) => n + centsOf(m.principal), 0)]
+  return price + (net > 0 ? Math.round((price * vat) / net) : 0)
+}
+
 type RefundReader = Pick<typeof prisma, 'order' | 'refund' | 'financialTransaction'>
 
 /**
@@ -43,8 +60,9 @@ export async function refundableOn(orderId: string, db: RefundReader = prisma, s
     where: { return: { orderId }, OR: [{ channelStatus: { in: ACTIVE_REFUND_STATUSES.filter((s) => s !== 'NOT_IMPLEMENTED') } }, { channelStatus: 'NOT_IMPLEMENTED', return: { refunds: { none: { channelStatus: 'POSTED' } } } }] },
     _sum: { amountCents: true },
   })
-  const records = await db.financialTransaction.aggregate({ where: { orderId, transactionType: 'Refund', currencyCode }, _sum: { amount: true } })
+  const records = await db.financialTransaction.findMany({ where: { orderId, transactionType: { in: ['Order', 'Refund'] }, currencyCode }, select: { transactionType: true, amount: true, amazonMetadata: true } })
+  const sales = records.filter((r) => r.transactionType === 'Order')
   const paidCents = paidOnOrder(order)
-  const refundedCents = Math.max(own._sum.amountCents ?? 0, Math.round(Math.abs(Number(records._sum.amount ?? 0)) * 100), seenAtChannelCents)
+  const refundedCents = Math.max(own._sum.amountCents ?? 0, records.reduce((n, r) => n + (r.transactionType === 'Refund' ? recordCents(r, sales) : 0), 0), seenAtChannelCents)
   return { orderId: order.id, channelOrderId: order.channelOrderId, currencyCode, paidCents, refundedCents, leftCents: Math.max(0, paidCents - refundedCents) }
 }

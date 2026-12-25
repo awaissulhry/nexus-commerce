@@ -128,7 +128,7 @@ describe('N3 — a rule’s own e-mail text through the routes', () => {
     expect(saved.body.html).toContain('href="https://shop.example.test/pages/reviews"')
     const italian = await call('GET', '/review-emails/preview?kind=request&ruleId=rule-shop&market=IT&locale=it')
     expect(italian.body.textWords).toBe('The standard text — this rule has no own text in Italian')
-    expect(italian.body.subject).toMatch(/Lascia una recensione sincera$/)
+    expect(italian.body.subject).toMatch(/Lasci una recensione sincera$/)
 
     const draft = await call('POST', '/review-emails/preview', { kind: 'request', ruleId: 'rule-shop', market: 'IT', locale: 'it', draft: true, text: ownIt })
     expect(draft.body).toMatchObject({ textWords: 'This rule’s own text (not saved yet) in Italian', englishSubject: null })

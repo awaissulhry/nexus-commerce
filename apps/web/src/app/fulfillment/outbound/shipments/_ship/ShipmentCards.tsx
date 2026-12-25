@@ -28,7 +28,7 @@ import Link from '@/lib/workspaces/Link'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { CardLine } from './CardLine'
-import { CARD_SORT_CHOICES, cardAction, cardCarrierLine, cardSortOf, shipSortOf } from './phoneModel'
+import { CARD_SORT_CHOICES, cardAction, cardCarrierLine, cardSortOf, shipSortOf, tickedWords } from './phoneModel'
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
 import { READING_RATE, shipRowView, waitHeld, type ShipRow, type ShipSort } from './shipmentsModel'
@@ -48,7 +48,7 @@ const CARD_COLUMNS: ColDef<ShipRow>[] = [
 
 /**
  * The select-all box's name (it ticks the cards shown, not the ones behind "Show n more"), for a screen reader; its
- * visible words stay the DS "n selected" (board O18ShipmentsPhone, lead ruling 12-11 15:29 (a)).
+ * visible words are "n selected" (board O18ShipmentsPhone), and with more cards behind it how to take them (`tickedWords`).
  */
 const CARD_WORDS = { selectAll: 'Select all shown' }
 
@@ -104,6 +104,8 @@ function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
 export interface ShipmentCardsProps {
   /** The cards shown (the first five until "Show n more"); null while the first answer is read. */
   rows: readonly ShipRow[] | null
+  /** How many cards there are with the ones behind "Show n more". */
+  loaded: number
   ctx: ShipGridContext
   count: ReactNode
   /** Beside the count: the "Trash n" chip. */
@@ -121,7 +123,7 @@ export interface ShipmentCardsProps {
   onSort: (sort: ShipSort) => void
 }
 
-export function ShipmentCards({ rows, ctx, count, meta, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ShipmentCardsProps) {
+export function ShipmentCards({ rows, loaded, ctx, count, meta, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ShipmentCardsProps) {
   const fields = useMemo(() => {
     const v = (r: ShipRow) => shipRowView(r, ctx.tab, ctx.now, ctx.rates[r.id])
     return {
@@ -168,7 +170,7 @@ export function ShipmentCards({ rows, ctx, count, meta, search, tools, state, se
       selection={actions ? { selected, onChange: onSelect, actions } : undefined}
       more={more}
       linkAs={Link}
-      labels={CARD_WORDS}
+      labels={{ ...CARD_WORDS, selected: (n) => tickedWords(n, rows?.length ?? 0, loaded) }}
     />
   )
 }

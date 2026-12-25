@@ -5,7 +5,7 @@ import { linkedDraftSignature, definitionAddress, fieldAddress, mergeImportedLin
   type ShopifySharedSuggestion, type ShopifyLinkedDiscovery, type ShopifyLinkedDraft, type ShopifyLinkedMember, type ShopifyLinkedPlan, type ShopifyLinkedWorkspace as Workspace, type ShopifyReference } from '@nexus/shared/shopify-linked-products'
 import { Banner, Card, Disclosure, EmptyState, Field, Modal, OrderedList } from '@/design-system/components'
 import { Button, Checkbox, Input, Select, Pill, SegmentedControl, Skeleton, TooltipPortalProvider } from '@/design-system/primitives'
-import { useAuth, usePermission } from '@/lib/auth/AuthProvider'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
 import { useSaveReporter, useStudioScope } from '../contracts'
 import { linkedEndpoint, linkedRequest } from './api'
@@ -19,6 +19,7 @@ import styles from './linked.module.css'
 import { mergeInformationDraft } from './draftMerge'
 import { ShopifyGalleryReview } from './ShopifyGalleryReview'
 import { ColourProductsPanel } from './ColourProductsPanel'
+import { keptTab, UNSAVED } from '@/lib/workspaces/kept'
 
 export function ShopifyLinkedWorkspace({ path, accountLabel, view }: { path: string; accountLabel: string; view: 'family' | 'content' }) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null), [draft, setDraft] = useState<ShopifyLinkedDraft | null>(null)
@@ -33,8 +34,7 @@ export function ShopifyLinkedWorkspace({ path, accountLabel, view }: { path: str
   const [confirmation, setConfirmation] = useState<{ title: string; text: string; run(): void } | null>(null), [leave, setLeave] = useState<((value: boolean) => void) | null>(null)
   const reporter = useSaveReporter(), canEdit = usePermission('products.edit'), canPublish = usePermission('products.publish')
   const { schema, error: schemaError, liveIssue, refresh: refreshSchema } = useLiveShopifySchema(path, canEdit)
-  const { user } = useAuth()
-  const recoveryKey = `nexus-shopify-draft:${user?.id ?? 'session'}:${path}`
+  const recoveryKey = `${UNSAVED}shopify:${path}`
   const [recovery, setRecovery] = useState<{ revision: string; draft: ShopifyLinkedDraft; base?: ShopifyLinkedDraft } | null>(null)
   const [mergeReview, setMergeReview] = useState<{ latest: Workspace; base: ShopifyLinkedDraft; local: ShopifyLinkedDraft; choices: Record<string, 'local' | 'saved'> } | null>(null)
   const [recoveryIssue, setRecoveryIssue] = useState('')
@@ -62,7 +62,7 @@ export function ShopifyLinkedWorkspace({ path, accountLabel, view }: { path: str
       if (controller.signal.aborted) return
       accept(data)
       try {
-        const saved = JSON.parse(sessionStorage.getItem(recoveryKey) ?? 'null')
+        const saved = JSON.parse(keptTab.get(recoveryKey) ?? 'null')
         const parsed = shopifyLinkedDraftSchema.safeParse(saved?.draft)
         if (parsed.success && typeof saved.revision === 'string' && linkedDraftSignature(parsed.data) !== linkedDraftSignature(data.draft)) setRecovery({ revision: saved.revision, draft: parsed.data, base: shopifyLinkedDraftSchema.safeParse(saved.base).success ? saved.base : undefined })
       } catch { setRecoveryIssue('Browser recovery is unavailable. Save draft to keep your work before leaving.') }
@@ -72,8 +72,8 @@ export function ShopifyLinkedWorkspace({ path, accountLabel, view }: { path: str
   useEffect(() => {
     if (!workspace || !draft || recovery) return
     try {
-      if (dirty) sessionStorage.setItem(recoveryKey, JSON.stringify({ revision: workspace.revision, draft, base: workspace.draft }))
-      else sessionStorage.removeItem(recoveryKey)
+      if (dirty) { if (!keptTab.set(recoveryKey, JSON.stringify({ revision: workspace.revision, draft, base: workspace.draft }))) throw new Error('not kept') }
+      else keptTab.drop(recoveryKey)
     } catch { setRecoveryIssue('Browser recovery is unavailable. Save draft to keep your work before leaving.') }
   }, [draft, workspace?.revision, dirty, recovery, recoveryKey])
   useEffect(() => {
@@ -280,7 +280,7 @@ export function ShopifyLinkedWorkspace({ path, accountLabel, view }: { path: str
       <Button size="sm" variant="primary" heldReason={(busy || running ? held : null) ?? (!canPublish ? heldPublish : !schema ? (schemaError ? 'Shopify did not answer. Try again first.' : 'Nexus is reading the store.') : dirty && !canEdit ? held : null)} onClick={() => { void action(() => reviewChanges()) }}>Review and send…</Button>
     </div></header>
     {recoveryIssue && <Banner tone="warning">{recoveryIssue}</Banner>}
-    {recovery && <Banner tone="warning" title="Unsaved changes recovered from this browser" action={<><Button size="sm" disabled={disabled || recovery.revision !== workspace.revision} onClick={() => { setDraft(recovery.draft); setRecovery(null) }}>Restore changes</Button>{recovery.base && recovery.revision !== workspace.revision && <Button size="sm" heldReason={held} onClick={() => { void action(() => reviewSavedDraft(recovery.base, recovery.draft)) }}>Review recovered changes</Button>}<Button size="sm" onClick={() => { sessionStorage.removeItem(recoveryKey); setRecovery(null) }}>Discard recovered changes</Button></>}>
+    {recovery && <Banner tone="warning" title="Unsaved changes recovered from this browser" action={<><Button size="sm" disabled={disabled || recovery.revision !== workspace.revision} onClick={() => { setDraft(recovery.draft); setRecovery(null) }}>Restore changes</Button>{recovery.base && recovery.revision !== workspace.revision && <Button size="sm" heldReason={held} onClick={() => { void action(() => reviewSavedDraft(recovery.base, recovery.draft)) }}>Review recovered changes</Button>}<Button size="sm" onClick={() => { keptTab.drop(recoveryKey); setRecovery(null) }}>Discard recovered changes</Button></>}>
       {recovery.revision === workspace.revision ? 'Restore these changes to review and save them.' : 'The saved Nexus draft changed. Restoration is paused to preserve that work. Keep the recovery details while reviewing the latest draft.'}
       <Disclosure summary="Recovery details"><pre className={styles.value}>{JSON.stringify(recovery.draft, null, 2)}</pre></Disclosure>
     </Banner>}

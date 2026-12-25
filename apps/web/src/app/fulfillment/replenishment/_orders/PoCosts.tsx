@@ -5,7 +5,7 @@
  * and the invoice of the supplier. Costs are typed in euro. A number nobody knows says "Not known" and why.
  */
 import { useMemo, useState } from 'react'
-import { ExternalLink, FileText, Mail, Save } from 'lucide-react'
+import { ExternalLink, FileText, Mail, Save, Wand2 } from 'lucide-react'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, Card, Field, FileDropzone, FileRow, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Toggle } from '@/design-system/primitives'
@@ -17,6 +17,7 @@ import { ORDERS_API, openFile, request, wordsOf } from '../_buying/api'
 import { amount, currencyName, HIDDEN, longDay, NOT_KNOWN, plural, shortDay } from '../_buying/buyingWords'
 import type { Cents, OrderCosts, OrderWindow } from '../_buying/types'
 import s from '../_buying/buying.module.css'
+import { earlierWords } from './poWindowModel'
 
 type Kind = 'shipping' | 'customs' | 'duties' | 'insurance'
 const KINDS: Array<[Kind, string]> = [['shipping', 'Shipping'], ['duties', 'Customs duty'], ['customs', 'Customs fees'], ['insurance', 'Insurance']]
@@ -59,6 +60,18 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
       onChanged()
     } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
   }
+  // Goods from before Nexus could say "not sure": only this press gives them their cost.
+  const earlier = earlierWords(costs, typed.rate !== undefined && !!typedRate(typed.rate))
+  const setEarlier = async () => {
+    setBusy(true)
+    try {
+      const rate = typed.rate === undefined ? null : typedRate(typed.rate)
+      const done = await request<{ costs: OrderCosts }>('PUT', `${ORDERS_API}/${w.id}/costs`, { earlier: true, ...(rate ? { perEuro: rate } : {}) })
+      setFresh(done.costs); setTyped(({ rate: _used, ...rest }) => rest)
+      toast(done.costs.earlier ? `${plural(done.costs.earlier.pieces, 'piece')} still have no sure cost: a rate or a price is missing.` : 'Done. Their cost is right now. The history of the delivery says from what to what.', done.costs.earlier ? 'warning' : 'success', { duration: 9000 })
+      onChanged()
+    } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
+  }
   const first = costs.arrivals[0]
   const came = costs.arrivals.reduce((n, a) => n + a.received, 0)
   const canUse = came > 0
@@ -91,6 +104,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
       </div>
       <div className={s.col}>
         {costs.piecesNotSure > 0 && <Banner tone="warning" title={`The cost of ${plural(costs.piecesNotSure, 'piece')} is not sure`}>{costs.notSure.includes('NO_PRICE') ? 'They came in without a price. Open the delivery in Inbound and type the cost of the line' : `They came in without a rate for ${currencyName(w.currency)}. Type the rate of the day here`}: then Nexus sets their cost right. Until then they count at the old cost of the product.</Banner>}
+        {earlier && <Banner tone="warning" title={earlier.title} action={<Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : earlier.held)} onClick={() => void setEarlier()}><Wand2 size={13} aria-hidden /> Set their cost</Button>}>{earlier.why}</Banner>}
         <Card header="Real cost of one piece" description={piece ? `Goods and all costs on top, for ${plural(costs.pieces, 'piece')}${costs.counted === 'received' ? ' that came' : costs.piecesHere ? `, ${costs.piecesHere} are here` : ''}` : undefined}>
           {piece === undefined ? <span className={s.muted}>{HIDDEN}: you need the right to see what we pay suppliers.</span> : piece === null ? <Banner tone="info" title="Not known yet">{why}</Banner> : <Waterfall label="Real cost of one piece" good="none" format={(x) => amount(Math.round(x), 'EUR')} steps={steps} />}
         </Card>

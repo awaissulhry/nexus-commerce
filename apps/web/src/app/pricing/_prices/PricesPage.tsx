@@ -49,11 +49,12 @@ import s from './prices.module.css'
 
 export const NEEDS: ReadonlyArray<{ id: Need; label: string; tone: 'danger' | 'warning'; help: string }> = [
   { id: 'LOST', label: 'Lost Buy Box', tone: 'danger', help: 'Another seller has the Buy Box of these prices on Amazon' },
-  { id: 'UNDER', label: 'Under the floor', tone: 'danger', help: 'These prices leave less than the smallest margin' },
+  { id: 'UNDER', label: 'Under the floor', tone: 'danger', help: 'These prices leave less than the smallest margin, or lose money' },
   { id: 'LOW', label: 'Low margin', tone: 'warning', help: 'These prices leave less than 20 %' },
   { id: 'WRONG', label: 'Wrong on the channel', tone: 'danger', help: 'The channel shows another price than Nexus' },
   { id: 'NO_COST', label: 'No cost', tone: 'warning', help: 'Sizes without a cost: their margin is not known' },
   { id: 'SALE_ENDED', label: 'Sale ended', tone: 'warning', help: 'The sale is over, the price of before is not back' },
+  { id: 'SALE_HIGH', label: 'Sale too high', tone: 'warning', help: 'The sale price is not lower than the price without a sale: end the sale, or change the price' },
   { id: 'REFUSED', label: 'Refused', tone: 'danger', help: 'The channel did not take these prices' },
 ]
 const KEYS = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'Enter', label: 'Type a price' }, { keyLabel: 'Esc', label: 'Leave it' }, { keyLabel: 'w', label: 'Why this price' }, { keyLabel: 'n', label: 'New sale' }]
@@ -139,7 +140,7 @@ export function PricesPage() {
     })
   }, [data, setCounts])
   const found = useMemo(() => (data ? rowsOf(data, { search, channels, types, why, need }) : []), [data, search, channels, types, why, need])
-  const rows = useMemo(() => withLimits(withEdits(found, edits, data?.parts ?? []), limits), [found, edits, limits, data])
+  const rows = useMemo(() => withLimits(withEdits(found, edits, data?.parts ?? []), limits, data?.columns), [found, edits, limits, data])
   const first = rows[0]
   // The best seller opens by itself when one of its sizes needs a person.
   const opened = useMemo(() => open ?? new Set(first && first.sizes.some(busySize) ? [first.id] : []), [open, first])
@@ -177,16 +178,24 @@ export function PricesPage() {
     const sizes = sizesOf(row), now = Date.now()
     const old = sizes.map((z) => ({ id: z.productId, cents: what === 'cost' ? z.costCents : what === 'floor' ? z.floorCents : what === 'ceiling' ? z.ceilingCents : z.masterCents }))
     const show = (values: Array<{ id: string; cents: number | null }>) => setLimits((was) => ({ ...was, ...Object.fromEntries(values.map((v) => [v.id, { ...was[v.id], [what]: v.cents, at: now }])) }))
-    const write = async (values: Array<{ id: string; cents: number | null }>): Promise<string | null> => {
+    // What was not saved shows its old number again, with the words of the server.
+    const before = new Map(old.map((o) => [o.id, o.cents]))
+    const write = async (values: Array<{ id: string; cents: number | null }>, else_: (id: string) => number | null): Promise<{ wrong: string | null; saved: string[] }> => {
       show(values)
       const euros = (v: number | null) => (v === null ? null : v / 100)
       const answer = what === 'cost' ? await saveCosts(values.map((v) => ({ productId: v.id, costPrice: euros(v.cents) }))) : await saveLimits(values.map((v) => ({ id: v.id, field: LIMIT_FIELD[what], value: euros(v.cents) })))
       refresh()
-      return answer.data === null ? answer.error : null
+      const refused = answer.data === null ? values.map((v) => ({ id: v.id, words: answer.error })) : 'refused' in answer.data ? answer.data.refused : []
+      if (!refused.length) return { wrong: null, saved: values.map((v) => v.id) }
+      const no = new Set(refused.map((x) => x.id)), first = sizes.find((z) => z.productId === refused[0].id)
+      show(values.filter((v) => no.has(v.id)).map((v) => ({ id: v.id, cents: else_(v.id) })))
+      return { wrong: `${answer.data === null || values.length === 1 ? '' : `${many(no.size, 'size')} not changed. ${first ? `Size ${nameOfSize(first)}: ` : ''}`}${refused[0].words}`, saved: values.filter((v) => !no.has(v.id)).map((v) => v.id) }
     }
-    const wrong = await write(sizes.map((z) => ({ id: z.productId, cents })))
-    if (wrong) { show(old); problem(wrong); return }
-    offer(`${cents === null ? `No own ${LIMIT_NAME[what]} any more` : `The ${LIMIT_NAME[what]} is ${money(cents, data?.master ?? 'EUR')}`} for ${rowWords(row)}.`, () => write(old))
+    const go = sizes.filter((z) => before.get(z.productId) !== cents)
+    const { wrong, saved } = await write(go.map((z) => ({ id: z.productId, cents })), (id) => before.get(id) ?? null)
+    if (wrong) problem(wrong)
+    if (!saved.length) return
+    offer(`${cents === null ? `No own ${LIMIT_NAME[what]} any more` : `The ${LIMIT_NAME[what]} is ${money(cents, data?.master ?? 'EUR')}`} for ${wrong ? many(saved.length, 'size') : rowWords(row)}.`, async () => (await write(old.filter((o) => saved.includes(o.id)), () => cents)).wrong)
   }, [data?.master, offer, problem, refresh])
 
   const sendAgain = useCallback(async (listingIds: string[], where: string) => {
@@ -280,7 +289,7 @@ export function PricesPage() {
   const openEdit = () => {
     if (!data) return
     const list = ticked.length ? ticked : rows
-    if (list.length) setBulk(editSource({ rows: list, columns: data.columns, master: data.master, today: today(), refresh }))
+    if (list.length) setBulk(editSource({ rows: list, columns: data.columns, parts: data.parts, master: data.master, today: today(), refresh }))
   }
   useKeys({ '/': () => document.querySelector<HTMLInputElement>('[data-price-search] input')?.focus(), n: () => { if (!heldEdit) openSale() } })
   usePageKeys(narrow ? null : heldEdit ? KEYS.filter((key) => key.keyLabel === '/' || key.keyLabel === 'w') : KEYS)

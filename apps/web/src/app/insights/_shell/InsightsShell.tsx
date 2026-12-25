@@ -2,7 +2,7 @@
 
 /**
  * The frame of Insights: the shared area frame with the low band. It holds what the four tabs share: the choice on top (period,
- * compare, channel, market), the lists for it, the live stream of orders, and the small messages ("Note added. Undo").
+ * compare, channel, market; Tax has a channel and market of its own, _lib/choice.ts), the lists for it, the live stream of orders, and the small messages ("Note added. Undo").
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
@@ -15,7 +15,7 @@ import { keptTab } from '@/lib/workspaces/kept'
 import { AreaShell } from '../../fulfillment/_area/AreaShell'
 import type { Choices } from '../_lib/answers'
 import { get, tabPath } from '../_lib/api'
-import { CHOICE_KEYS, readChoice, sameChoice, START, writeChoice, type Choice } from '../_lib/choice'
+import { changed, CHOICE_KEYS, isTax, opened, readChoice, sameChoice, seenOn, START, WHOLE, writeChoice, type Choice, type Chosen } from '../_lib/choice'
 import { INSIGHTS_AREA } from '../_lib/insightsRoutes'
 import { UndoWords } from '../_parts/UndoWords'
 import './insights-frame.css'
@@ -52,7 +52,7 @@ function Provider({ children }: { children?: ReactNode }) {
   const { status } = useAuth()
   const authed = status === 'authed'
   const narrow = useNarrow()
-  const [choice, setChoice] = useState<Choice>(START)
+  const [all, setAll] = useState<Chosen>({ choice: START, taxPart: WHOLE })
   const [ready, setReady] = useState(false)
   const [choices, setChoices] = useState<Choices>({ channels: [], markets: [] })
   const [tick, setTick] = useState(0)
@@ -64,6 +64,8 @@ function Provider({ children }: { children?: ReactNode }) {
   // that opens must be read before that page writes its own.
   const pathname = usePathname()
   const search = useSearchParams()
+  const tax = isTax(pathname)
+  const choice = useMemo(() => seenOn(all, tax), [all, tax])
   const [seen, setSeen] = useState(pathname)
   /** A link was pressed since the last page. Back and forward press none, and the router hears them before we could. */
   const linked = useRef(false)
@@ -74,21 +76,20 @@ function Provider({ children }: { children?: ReactNode }) {
   }, [])
   useEffect(() => { linked.current = false }, [pathname])
   if (ready && pathname !== seen) {
-    const named = readChoice(search)
     setSeen(pathname)
-    if (!linked.current || Object.keys(named).length) setChoice({ ...START, ...named })
+    setAll(opened(all, readChoice(search), { tax, keep: linked.current }))
   }
 
   useEffect(() => {
     let had: Partial<Choice> = {}
     try { had = JSON.parse(keptTab.get(KEPT) ?? '{}') as Partial<Choice> } catch { /* Nothing was kept. */ }
-    setChoice({ ...START, ...had, ...readChoice(new URLSearchParams(window.location.search)) })
+    setAll(opened({ choice: { ...START, ...had }, taxPart: WHOLE }, readChoice(new URLSearchParams(window.location.search)), { tax: isTax(window.location.pathname), keep: true }))
     setReady(true)
   }, [])
   useEffect(() => {
     if (!ready) return
-    keptTab.set(KEPT, JSON.stringify(choice))
-  }, [choice, ready])
+    keptTab.set(KEPT, JSON.stringify(all.choice))
+  }, [all.choice, ready])
 
   useEffect(() => {
     if (!authed) return
@@ -108,7 +109,7 @@ function Provider({ children }: { children?: ReactNode }) {
     return () => { if (timer !== null) window.clearTimeout(timer); stream.close() }
   }, [authed])
 
-  const set = useCallback((next: Partial<Choice>) => setChoice((was) => { const now = { ...was, ...next }; return sameChoice(was, now) ? was : now }), [])
+  const set = useCallback((next: Partial<Choice>) => setAll((was) => { const now = changed(was, next, tax); return sameChoice(seenOn(was, tax), seenOn(now, tax)) ? was : now }), [tax])
   const refresh = useCallback(() => setTick((n) => n + 1), [])
   const value = useMemo<Shared>(() => ({ choice, set, choices, ready: ready && authed, narrow, tick, refresh, live, timeZone, setTimeZone }), [choice, set, choices, ready, authed, narrow, tick, refresh, live, timeZone])
   return <Context.Provider value={value}>{children}</Context.Provider>

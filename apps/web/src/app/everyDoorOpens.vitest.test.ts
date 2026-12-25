@@ -39,7 +39,7 @@ const onDisk = (path: string) => paths.some((page) => fits(page, path))
 type Redirect = { source: string; destination: string }
 const redirects = (await (load(join(ROOT, 'apps/web/next.config.js')) as { redirects: () => Promise<Redirect[]> }).redirects()).filter((r) => !r.source.startsWith('/w/'))
 const moved = redirects.map((r) => pathToRegexp(r.source))
-const opens = (path: string) => onDisk(path) || moved.some((rule) => rule.test(path.replaceAll(HOLE, 'x')))
+const opens = (path: string) => onDisk(path) || moved.some((rule) => rule.test(path.split(HOLE).join('x')))
 
 /** `/orders/${id}?tab=x` → `/orders/<hole>`; `/listings${query}` → `/listings`. */
 const pathOf = (address: string) => address.replace(/([^/])\$\{(?:[^{}]|\{[^{}]*\})*\}$/, '$1').replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, HOLE).split(/[?#]/)[0].replace(/(.)\/$/, '$1')
@@ -66,7 +66,7 @@ describe('every door opens', () => {
   it('🔴 the web: links and jumps', () => expect(closed(doors(join(ROOT, 'apps/web/src'), WEB))).toEqual([]))
   it('🔴 the server: buttons, notices and mails', () => expect(closed(doors(join(ROOT, 'apps/api/src'), SERVER))).toEqual([]))
   it('🔴 a redirect leads to a page, not to another redirect or to nothing', () => {
-    expect(redirects.filter((r) => r.destination.startsWith('/')).map((r) => ({ from: r.source, to: r.destination.split('?')[0].replace(/\/:\w+\*/g, '').replace(/:\w+/g, HOLE) })).filter(({ to }) => !NO_PAGE.test(to) && !opens(to)).map(({ from, to }) => `${from} → ${to.replaceAll(HOLE, 'x')}`)).toEqual([])
+    expect(redirects.filter((r) => r.destination.startsWith('/')).map((r) => ({ from: r.source, to: r.destination.split('?')[0].replace(/\/:\w+\*/g, '').replace(/:\w+/g, HOLE) })).filter(({ to }) => !NO_PAGE.test(to) && !opens(to)).map(({ from, to }) => `${from} → ${to.split(HOLE).join('x')}`)).toEqual([])
   })
   it('🔴 a command that calls the page is heard by a page', () => {
     const text = (file: string) => readFileSync(file, 'utf8')

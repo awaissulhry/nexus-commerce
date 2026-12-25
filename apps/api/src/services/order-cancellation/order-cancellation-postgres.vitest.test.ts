@@ -347,6 +347,74 @@ describe.skipIf(!serverUrl)('order cancellation gives back exactly what the orde
     expect(seen.left + seen.cancelled).toBe(20)
   }, 120_000)
 
+  // ── Cancelled here, and the channel says it shipped (cancelled-but-shipped.ts) ──
+  /** An Amazon order of `units`, held, cancelled here (its hold is given back), and then called "Shipped" by Amazon. */
+  async function wentAnyway(stock: number, units: number) {
+    const a = await product('WENT', stock)
+    const orderId = await channelOrder('AMAZON', [{ productId: a.id, quantity: units }], 'PROCESSING')
+    await q(`UPDATE "Order" SET "fulfillmentMethod"='FBM', marketplace='IT' WHERE id=$1`, [orderId])
+    await inW(() => levels.reserveOpenOrder({ orderId, productId: a.id, locationId, quantity: units, actor: 'amazon-orders' }))
+    await q(`UPDATE "Order" SET status='CANCELLED', "cancelledAt"=now() WHERE id=$1`, [orderId])
+    await cancel(orderId)
+    await q(`UPDATE "Order" SET "amazonMetadata"='{"OrderStatus":"Shipped"}'::jsonb WHERE id=$1`, [orderId])
+    return { a, orderId }
+  }
+  const went = () => import('./cancelled-but-shipped.js')
+  const statusNow = async (orderId: string) => (await q<{ status: string }>(`SELECT status::text AS status FROM "Order" WHERE id=$1`, [orderId]))[0].status
+  /** The hourly pass that takes what a shipped Amazon order owes. */
+  const owedPass = async () => { const { takeOwedAmazonFbmOrders } = await import('../reservation-reconcile.js'); await inW(() => takeOwedAmazonFbmOrders()) }
+
+  it('🔴 it shipped, with the tick: the pieces leave once, under the order, and no job takes them again; the Undo brings them back once', async () => {
+    const { takeAsShipped, wentView, putPiecesBack } = await went()
+    const { a, orderId } = await wentAnyway(5, 2)
+    expect(await level(a.id)).toMatchObject({ quantity: 5, reserved: 0 })
+    expect(await inW(() => wentView(orderId))).toEqual({ part: false, pieces: 2, shared: 0 })
+    // Two people press at the same moment: one of them does it.
+    const answers = await Promise.all([inW(() => takeAsShipped(orderId, ownerId, true)), inW(() => takeAsShipped(orderId, ownerId, true))])
+    expect(answers.filter(Boolean)).toEqual([{ part: false, took: 2, look: 0 }])
+    expect([await statusNow(orderId), await level(a.id)]).toMatchObject(['SHIPPED', { quantity: 3, reserved: 0 }])
+    expect((await orderMovements(orderId)).map((m) => [m.change, m.reason])).toEqual([[-2, 'RESERVATION_CONSUMED']])
+    await owedPass()
+    expect((await level(a.id)).quantity, 'the pass finds nothing owed').toBe(3)
+    const back = await Promise.allSettled([inW(() => putPiecesBack(orderId, ownerId)), inW(() => putPiecesBack(orderId, ownerId))])
+    expect(back.filter((r) => r.status === 'fulfilled').map((r) => (r as PromiseFulfilledResult<unknown>).value)).toEqual([{ back: 2 }])
+    await owedPass()
+    expect([await statusNow(orderId), await level(a.id)], 'still shipped, and nobody takes them again').toMatchObject(['SHIPPED', { quantity: 5, reserved: 0 }])
+  })
+
+  it('🔴 without the tick nothing moves, now or later: not by the hourly pass, and not out of the next delivery', async () => {
+    const { takeAsShipped, wentView } = await went()
+    const here = await wentAnyway(5, 2), empty = await wentAnyway(2, 2)
+    // The shelf was counted before the answer: nothing is there any more.
+    await q(`UPDATE "StockLevel" SET quantity=0, available=0 WHERE "productId"=$1`, [empty.a.id])
+    for (const { orderId } of [here, empty]) expect(await inW(() => takeAsShipped(orderId, ownerId))).toEqual({ part: false, took: 0, look: 0 })
+    await q(`UPDATE "StockLevel" SET quantity=9, available=9 WHERE "productId"=$1`, [empty.a.id])
+    await owedPass()
+    expect([await level(here.a.id), await level(empty.a.id)]).toMatchObject([{ quantity: 5, reserved: 0 }, { quantity: 9, reserved: 0 }])
+    expect([await orderMovements(here.orderId), await inW(() => wentView(here.orderId))]).toEqual([[], null])
+  })
+
+  it('🔴 with the tick but too few pieces: refused with words, and nothing is written, not even "shipped"', async () => {
+    const { takeAsShipped, wentView } = await went()
+    const { a, orderId } = await wentAnyway(2, 2)
+    await q(`UPDATE "StockLevel" SET quantity=1, available=1 WHERE "productId"=$1`, [a.id])
+    await expect(inW(() => takeAsShipped(orderId, ownerId, true))).rejects.toMatchObject({ code: 'NOT_ENOUGH', words: expect.stringContaining('1 of 2 pieces') })
+    expect([await statusNow(orderId), await level(a.id), await inW(() => wentView(orderId))]).toMatchObject(['CANCELLED', { quantity: 1, reserved: 0 }, { pieces: 2 }])
+  })
+
+  it('🔴 eBay, taken when the order came in and given back at the cancel: the tick takes them from the same shelf, once', async () => {
+    const { takeAsShipped } = await went()
+    const a = await product('WENT-EBAY', 10)
+    const order = await ingest(ebayOrder('E3-WENT', [{ sku: a.sku, quantity: 3 }]))
+    await q(`UPDATE "Order" SET status='CANCELLED', "cancelledAt"=now() WHERE id=$1`, [order.id])
+    await cancel(order.id)
+    expect(await level(a.id)).toMatchObject({ quantity: 10, reserved: 0 })
+    await q(`UPDATE "Order" SET "ebayMetadata"='{"orderStatus":"COMPLETED","fulfillmentStatus":"FULFILLED"}'::jsonb WHERE id=$1`, [order.id])
+    expect(await inW(() => takeAsShipped(order.id, ownerId, true))).toEqual({ part: false, took: 3, look: 0 })
+    expect(await level(a.id)).toMatchObject({ quantity: 7, reserved: 0 })
+    expect(await inW(() => takeAsShipped(order.id, ownerId, true)), 'a second press').toBeNull()
+  })
+
   it('a cancellation that failed part-way is completed by the next eBay read of the cancelled order, without repeating what came back', async () => {
     const a = await product('RERUN-A', 5), b = await product('RERUN-B', 5)
     const order = await ingest(ebayOrder('E3-RERUN', [{ sku: a.sku, quantity: 1 }, { sku: b.sku, quantity: 2 }]))

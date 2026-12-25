@@ -191,6 +191,14 @@ describe('07 O9 — tracking uploads', () => {
     expect((await call('PATCH', '/fulfillment/shipments/test-shipment-none/tracking', { trackingNumber: 'X1' })).statusCode).toBe(404)
   })
 
+  it('the tracking link is a web address: the buyer\'s mail, the shop and the Track button open it', async () => {
+    for (const trackingUrl of ['track.test/1', 'file:///track/1', 'other:1']) {
+      const r = await call('PATCH', `/fulfillment/shipments/${ids.noTracking}/tracking`, { trackingNumber: 'X1', trackingUrl })
+      expect([r.statusCode, r.json().code]).toEqual([400, 'TRACKING_LINK_NOT_VALID'])
+    }
+    expect(await inside(() => database.client.shipment.findUniqueOrThrow({ where: { id: ids.noTracking }, select: { trackingNumber: true, trackingUrl: true } }))).toEqual({ trackingNumber: null, trackingUrl: null })
+  })
+
   it('T4: the webhook keeps the newest scan on the shipment (lastTrackingCode / lastTrackingAt); an older replay leaves it', async () => {
     const last = () => inside(() => database.client.shipment.findUniqueOrThrow({ where: { id: ids.t4Scan }, select: { lastTrackingCode: true, lastTrackingAt: true } }))
     expect(await last()).toEqual({ lastTrackingCode: null, lastTrackingAt: null })

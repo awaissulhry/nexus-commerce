@@ -13,7 +13,7 @@ import type { Tone } from '@nexus/shared/messages'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
-import { csvDocument } from '../../lib/csv.js'
+import { csvDocument, textCell } from '../../lib/csv.js'
 import { likeEscaped } from '../../lib/like-pattern.js'
 import { marketOf, shownName } from '../messages/thread-rules.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
@@ -141,7 +141,7 @@ async function rowsOf(ids: readonly string[], marks: Marks, viewer: Pick<Viewer,
     if (!head) return []
     const byChannel = new Map<string, number>()
     // The same orders as the sum, the sort and the row of an order (customer-cache.service.ts): a cancelled or paid-back one is none.
-    for (const c of channelsOf(id)) byChannel.set(c.channel, (byChannel.get(c.channel) ?? 0) + (LTV_EXCLUDE_STATUSES.includes(c.status) ? 0 : c._count))
+    for (const c of channelsOf(id)) byChannel.set(c.channel, (byChannel.get(c.channel) ?? 0) + ((LTV_EXCLUDE_STATUSES as readonly string[]).includes(c.status) ? 0 : c._count))
     const newest = lastOf(id).sort((a, b) => (b.purchaseDate?.getTime() ?? 0) - (a.purchaseDate?.getTime() ?? 0))[0]
     const [bySize, byKind] = [new Map<string, number>(), new Map<string, number>()]
     for (const item of sizesOf(id)) {
@@ -157,7 +157,7 @@ async function rowsOf(ids: readonly string[], marks: Marks, viewer: Pick<Viewer,
     const [firsts, lasts] = [group.flatMap((p) => p.firstOrderAt?.getTime() ?? []), group.flatMap((p) => p.lastOrderAt?.getTime() ?? [])]
     return [{
       id, name: shownName(head.name) ?? (newest ? shownName(shipToOf(newest).name) : null), email: head.email, city: newest ? shipToOf(newest).city : null, country: newest ? shipToOf(newest).countryCode : null, market: newest ? marketOf(newest.marketplace) : null, newest: newest ? { id: newest.id, number: newest.channelOrderId, channel: newest.channel } : null, channels: [...byChannel].map(([channel, count]) => ({ id: channel, label: channelLabel(channel), count })).sort((a, b) => b.count - a.count),
-      orders: [...byChannel.values()].reduce((s, n) => s + n, 0), ...(viewer.seesMoney ? { spentCents: group.reduce((s, p) => s + Number(p.totalSpentCents), 0) } : {}), returns: returnsOf(id).reduce((s, r) => s + r.n, 0),
+      orders: [...byChannel.values()].reduce((s, n) => s + n, 0), sentBackOf: channelsOf(id).reduce((s, c) => s + (c.status === 'CANCELLED' ? 0 : c._count), 0), ...(viewer.seesMoney ? { spentCents: group.reduce((s, p) => s + Number(p.totalSpentCents), 0) } : {}), returns: returnsOf(id).reduce((s, r) => s + r.n, 0),
       firstOrderAt: firsts.length ? new Date(Math.min(...firsts)).toISOString() : null, lastOrderAt: lasts.length ? new Date(Math.max(...lasts)).toISOString() : null, usualSize: most(bySize)[0] ?? null, sizes: most(byKind).slice(0, 2).join(' · ') || null, tags: [...new Set(group.flatMap((p) => p.tags))],
       company: company.some((c) => c.id === id), taxMissing: missing, taxOrder: waiting ? { id: waiting.id, number: waiting.channelOrderId, total: { amount: Number(waiting.totalPrice), currency: waiting.currencyCode ?? 'EUR' } } : null, decision, why: decision?.id === 'CHECK' ? risksOf(id)[0]?.reasons ?? [] : [], joined: group.length - 1,
       verb: missing.length ? { id: 'tax', label: 'Add tax data' } : decision?.id === 'CHECK' || decision?.id === 'OLD_MARK' ? { id: 'decide', label: 'Decide' } : { id: 'write', label: 'Write' },
@@ -197,7 +197,7 @@ export async function exportBuyers(q: Query, viewer: Pick<Viewer, 'seesMoney'>, 
   return {
     filename: `buyers-${dayOf(now, timeZone)}.csv`,
     body: csvDocument(['Buyer', 'E-mail', 'City', 'Country', 'Channels', 'Orders', viewer.seesMoney ? 'Bought for (EUR)' : 'Bought for (EUR) (left out: it needs the right to see money)', 'Sent back', 'First order', 'Last order', 'Usual size', 'Tags', 'State', 'Company'],
-      rows.map((r) => [r.name ?? '', r.email, r.city ?? '', r.country ?? '', r.channels.map((c) => c.label).join(', '), String(r.orders), r.spentCents === undefined ? '' : (r.spentCents / 100).toFixed(2), String(r.returns), day(r.firstOrderAt), day(r.lastOrderAt), r.usualSize ?? '', r.tags.join(', '), r.decision?.words ?? '', r.company ? 'yes' : ''])),
+      rows.map((r) => [textCell(r.name), textCell(r.email), textCell(r.city), r.country ?? '', r.channels.map((c) => c.label).join(', '), String(r.orders), r.spentCents === undefined ? '' : (r.spentCents / 100).toFixed(2), String(r.returns), day(r.firstOrderAt), day(r.lastOrderAt), r.usualSize ?? '', textCell(r.tags.join(', ')), r.decision?.words ?? '', r.company ? 'yes' : ''])),
   }
 }
 

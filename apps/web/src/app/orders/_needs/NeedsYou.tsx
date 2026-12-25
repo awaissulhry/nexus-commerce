@@ -7,6 +7,7 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { PackageOpen, RotateCw, Search } from 'lucide-react'
+import { WENT_CHIP } from '@nexus/shared/order-needs'
 import type { NeedsYouView, OrderRow } from '@nexus/shared/orders'
 import { Banner, EmptyState, useNarrow } from '@/design-system/components'
 import { actionsColumn, GridCard, GridSearchSlot, GridSelectionActions, GridSheetFooter, gridSelection, NexusGrid, numericColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
@@ -75,7 +76,8 @@ export function NeedsYou() {
   const acts = useOrderActs((order, tab, hint) => openOrder(order.id, tab, hint))
 
   const all = useMemo(() => view?.rows ?? [], [view])
-  const rows = useMemo(() => all.filter((row) => (!chip || row.need?.chip === chip) && rowHas(row, typed)), [all, chip, typed])
+  // The old ones that went out after a cancel here stand as one line; a press on it, or a search, shows them one by one.
+  const rows = useMemo(() => all.filter((row) => (chip ? row.need?.chip === chip : !!typed.trim() || row.need?.chip !== WENT_CHIP) && rowHas(row, typed)), [all, chip, typed])
   const chipName = view?.chips.find((one) => one.id === chip)?.label
   usePublishOrderList(useMemo<OrderList | null>(() => (view ? { name: chipName ?? 'Needs you', page: 'Orders', rows: rows.map((row) => ({ id: row.id, ref: row.number, who: row.buyer ?? row.channelName })) } : null), [view, rows, chipName]))
 
@@ -100,19 +102,21 @@ export function NeedsYou() {
 
   const bulk = useBulk({ ids: ticked, rows: all, clear, narrow })
   const searchBox = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, buyer or SKU" aria-label="Search the orders that wait" />
-  const total = view ? view.count + view.others : 0
-  const chips = view && view.chips.length > 0 && (
+  const wentCount = view?.went ?? 0
+  const plain = view ? view.count - (wentCount ? 1 : 0) : 0
+  const total = view ? plain + view.others : 0
+  const chips = view && (total > 0 || !!chip) && (
     <div className={s.chips} role="group" aria-label="Show one reason">
       <FilterChip pressed={!chip} count={total} onClick={() => setChip(null)}>All</FilterChip>
-      {view.chips.map((one) => <FilterChip key={one.id} pressed={chip === one.id} count={one.count} onClick={() => setChip(chip === one.id ? null : one.id)}>{one.label}</FilterChip>)}
+      {view.chips.filter((one) => one.id !== WENT_CHIP || chip === WENT_CHIP).map((one) => <FilterChip key={one.id} pressed={chip === one.id} count={one.count} onClick={() => setChip(chip === one.id ? null : one.id)}>{one.label}</FilterChip>)}
     </div>
   )
   const others = view?.others ? `${plural(view.others, 'order')} at the end ${view.others === 1 ? 'waits' : 'wait'} for the buyer, the channel or a time` : ''
-  const words = !view ? 'Reading…' : rows.length === all.length ? [plural(view.count, 'order'), others].filter(Boolean).join(' · ') : `${rows.length} of ${plural(all.length, 'order')}`
+  const words = !view ? 'Reading…' : !chip && !typed.trim() ? [plural(plain, 'order'), others].filter(Boolean).join(' · ') : `${rows.length} of ${plural(all.length, 'order')}`
 
   let nothing: React.ReactNode = null
   if (!view) nothing = needs.error ? <EmptyState title={needs.noRight ? 'You cannot see orders' : 'The orders could not be read'} description={needs.noRight ? 'Ask an owner for the right to see orders.' : needs.error} action={needs.noRight ? undefined : <Button variant="primary" onClick={needs.again}><RotateCw size={14} aria-hidden />Try again</Button>} /> : null
-  else if (all.length === 0) nothing = <EmptyState title="No order waits for you" description={view.top.today ? `${plural(view.top.today, 'order')} to ship today ${view.top.today === 1 ? 'stands' : 'stand'} in Outbound.` : 'Nothing to do here. A new order that gets stuck comes by itself.'} action={<Button asChild><Link href={view.top.today ? outboundHref('shipQueue') : ordersHref('all')}>{view.top.today ? 'Open the ship queue' : 'See all orders'}</Link></Button>} />
+  else if (total === 0 && !chip && !typed.trim()) nothing = <EmptyState title={wentCount ? 'No other order waits for you' : 'No order waits for you'} description={view.top.today ? `${plural(view.top.today, 'order')} to ship today ${view.top.today === 1 ? 'stands' : 'stand'} in Outbound.` : 'Nothing to do here. A new order that gets stuck comes by itself.'} action={<Button asChild><Link href={view.top.today ? outboundHref('shipQueue') : ordersHref('all')}>{view.top.today ? 'Open the ship queue' : 'See all orders'}</Link></Button>} />
   else if (rows.length === 0) nothing = <EmptyState title="No order matches" description={typed ? `Nothing with “${typed}” waits. All orders can have it.` : 'Nothing waits for this reason now.'} action={<Button onClick={() => { setTyped(''); setChip(null) }}>Show all that wait</Button>} />
 
   return (
@@ -122,6 +126,11 @@ export function NeedsYou() {
           {view ? <ShipBar view={view} narrow={narrow} onPrint={() => setLabels(view.top.canGo!.orders.map((one) => ({ id: one.id, number: one.number, who: one.buyer })))} held={has('outbound.manage') ? null : 'You do not have the right to print labels. Ask the owner.'} /> : authed && !needs.error ? <Skeleton height={46} radius={12} /> : null}
           {needs.error && view && <Banner tone="warning" title={`Not read since ${needs.at ? clockWords(needs.at) : 'the start'}`} action={<Button size="sm" onClick={needs.again}>Read again</Button>}>{needs.error}</Banner>}
           {view?.notRead.map((part) => <Banner key={part} tone="warning" title="A part could not be read">{NOT_READ[part] ?? `${part} could not be read.`}</Banner>)}
+          {wentCount > 0 && chip !== WENT_CHIP && (
+            <Banner tone="warning" title={`Cancelled here, shipped on the channel: ${wentCount}`} action={<Button size={narrow ? 'md' : 'sm'} touch={narrow} onClick={() => setChip(WENT_CHIP)}>Show {wentCount === 1 ? 'it' : 'them'}</Button>}>
+              Look at each order on its channel, then say what you saw. The newest stands first.
+            </Banner>
+          )}
           {narrow && chips}
         </div>
         {narrow ? (

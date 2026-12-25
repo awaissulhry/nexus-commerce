@@ -8,6 +8,8 @@ import { invoiceHtml } from '../services/fiscal-pdf.service.js'
 export interface TestLine { sku?: string; quantity: number; price: string; itVatRatePct?: string; itVatNature?: string; amazonMetadata?: object; ebayMetadata?: object; externalLineItemId?: string }
 export const TEST_ISSUER = { NAME: 'Test Issuer', ADDRESS: 'Test Road 1', POSTAL: '10000', CITY: 'Testville', COUNTRY: 'IT', PROVINCE: 'TS', VAT: 'IT11111111111', CF: '11111111111', REGIME: 'RF01', EMAIL: 'issuer@example.test', PHONE: '000' }
 const COMPANY = { fiscalKind: 'B2B', partitaIva: 'IT01234567890', codiceDestinatario: '0000000' }
+/** The money of every order here, on every market, unless a test names another. */
+const PAID_IN = 'EUR'
 /** A private buyer that nobody marked. */
 export const NOT_MARKED = { fiscalKind: null, partitaIva: null }
 
@@ -20,7 +22,7 @@ export function paperShop(db: () => any) {
   let n = 0
   const order = (channel: string, totalPrice: string, items: TestLine[], more: object = {}) => inside(() => db().order.create({
     data: {
-      channel, marketplace: 'IT', channelOrderId: `TEST-${++n}`, status: 'SHIPPED', totalPrice, currencyCode: 'EUR', customerName: 'Test Company', customerEmail: 'test@example.test', ...COMPANY,
+      channel, marketplace: 'IT', channelOrderId: `TEST-${++n}`, status: 'SHIPPED', totalPrice, currencyCode: PAID_IN, customerName: 'Test Company', customerEmail: 'test@example.test', ...COMPANY,
       shippingAddress: { fullName: 'Test Company', line1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'IT' }, purchaseDate: new Date('2026-12-10T10:00:00Z'),
       items: { create: items.map((l, i) => ({ sku: `TEST-SKU-${i + 1}`, externalLineItemId: `${n}-${i + 1}`, createdAt: new Date(Date.UTC(2026, 11, 10, 10, 0, i)), ...l })) }, ...more,
     }, include: { items: { orderBy: { createdAt: 'asc' } } },

@@ -30,7 +30,7 @@ import { useInventoryEditor, type InventoryEditorTarget } from './useInventoryEd
 import type { DensityMode } from './density'
 import { InventoryGrid, OPTIONAL_COLUMN_KINDS, OPTIONAL_COLUMN_LABELS, optionalKindsOf, type OptionalColumnKind } from './InventoryGrid'
 import {
-  casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, undoOf, withCasesEdit, withEdit,
+  casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, movedMessage, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, undoOf, withCasesEdit, withEdit,
   type CellChange, type MatrixRow, type PendingEdit,
 } from './inventoryEditor.logic'
 import { StockSteps, type Typed } from './stockSteps'
@@ -191,7 +191,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     if (!pendingCount || applying) return
     setApplying(true)
     setMessage(null)
-    const changes = changesOf(pending, pendingCases)
+    const changes = changesOf(pending, pendingCases), sent = { pending, cases: pendingCases }
     const rows = model?.rows ?? []
     const res = await applyBatch({ reason, notes: notes.trim() || undefined, changes })
     setApplying(false)
@@ -208,14 +208,21 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
       refused.set(refusedColumn(change, r.code) === 'cases' ? casesFailKey(r.productId, r.locationId) : key, r.error ?? 'Refused')
     }
     // A cell refused because stock moved meanwhile stays pending on the server's current number.
-    setPending((prev) => keepRefusedEdits(prev, res.results))
-    setPendingCases((prev) => keepCasesOf(prev, refusedCells))
+    setPending((prev) => keepRefusedEdits(prev, res.results, sent.pending))
+    setPendingCases((prev) => keepCasesOf(prev, refusedCells, sent.cases))
     setFailed(refused)
     forgetSteps()
     const back = undoOf(changes, res.results, (c, size) => rows.find((r) => r.productId === c.productId)?.cells[c.locationId]?.cases?.find((x) => x.unitsPerCase === size)?.cases ?? 0)
     const undo = back.length ? { undo: back } : {}
+    const moved = movedMessage(res.results.flatMap((r) => {
+      const edit = sent.pending.get(pendingKey(r.productId, r.locationId))
+      if (r.ok || r.code !== 'STALE_ON_HAND' || typeof r.current !== 'number' || !edit) return []
+      return [{ sku: rows.find((x) => x.productId === r.productId)?.sku ?? '', code: model?.columns.find((c) => c.locationId === r.locationId)?.locationCode ?? '', seen: edit.seen, now: r.current, value: edit.value }]
+    }))
+    const others = res.results.filter((r) => !r.ok && r.code !== 'STALE_ON_HAND').length
     setMessage(
-      refusedCells.size
+      moved ? { text: [applied ? `${applied} applied.` : '', others ? `${others} refused, hover a red cell for why.` : '', moved].filter(Boolean).join(' '), tone: 'danger', ...undo }
+      : refusedCells.size
         ? { text: `${applied} applied · ${refusedCells.size} refused — hover a red cell for why`, tone: 'danger', ...undo }
         : { text: `${applied} ${applied === 1 ? 'change' : 'changes'} applied`, tone: 'success', ...undo },
     )
@@ -305,8 +312,8 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                 }
                 right={
                   <>
-                    <Button size="sm" variant="ghost" disabled={!history.undo} onClick={() => step('undo')} title="Undo (⌘Z)"><Undo2 size={13} /> Undo</Button>
-                    <Button size="sm" variant="ghost" disabled={!history.redo} onClick={() => step('redo')} title="Redo (⌘⇧Z)"><Redo2 size={13} /> Redo</Button>
+                    <Button size="sm" variant="ghost" heldReason={history.undo ? null : 'Nothing to undo'} onClick={() => step('undo')} title="Undo (⌘Z)"><Undo2 size={13} /> Undo</Button>
+                    <Button size="sm" variant="ghost" heldReason={history.redo ? null : 'Nothing to redo'} onClick={() => step('redo')} title="Redo (⌘⇧Z)"><Redo2 size={13} /> Redo</Button>
                     {selected.length > 0 && editableLocations.length > 0 && (
                       <span className={styles.ieSetSel}>
                         <span className={styles.ieSetLabel}>Set {selected.length} selected at</span>

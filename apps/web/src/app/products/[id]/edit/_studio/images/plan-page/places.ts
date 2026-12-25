@@ -16,8 +16,10 @@ export interface PlaceSummary {
   photos: { tone: PhotoTone; words: string; changed: number }; ownPhotos: boolean; canSend: boolean; why: string | null; readAt: string | null
 }
 export interface PlacesRead { rootId: string; shared: { photo: string | null; words: string }; places: PlaceSummary[]; canPublish: number }
-export type SlotMatch = 'SAME' | 'DIFFERENT' | 'NOT_KNOWN'
-export interface LiveSlot { slot: string; url: string | null; match: SlotMatch | null; words: string | null }
+/** `EXTRA`: the channel has a photo here and my plan has none. A publish leaves it there unless a person takes it off. */
+export type SlotMatch = 'SAME' | 'DIFFERENT' | 'NOT_KNOWN' | 'EXTRA'
+/** `extra`: the channel has this photo and the plan does not know it (Amazon: an empty slot of mine; a gallery: no photo of the library). */
+export interface LiveSlot { slot: string; url: string | null; match: SlotMatch | null; words: string | null; extra?: true }
 export interface LiveRow { row: string; label: string; productId?: string | null; sku?: string | null; value: string | null; error: string | null; slots: LiveSlot[] }
 export interface PlaceRow { row: string; label: string; productId?: string | null; sku?: string | null; value: string | null; slots: Array<{ slot: string; assetId: string }> }
 export interface PlaceDotItem { productId?: string | null; sku?: string | null; label?: string | null; text: string }
@@ -151,11 +153,11 @@ export interface SlotState { match: SlotMatch; words: string; url: string | null
  * One slot as the page must show it NOW. The server compared the photos it knew; a photo changed since then on this page is
  * new until the next answer, never "Same" by itself — unless it is the very photo the server proved to be on sale.
  */
-export function slotState(live: LiveSlot | undefined, compared: string | null, now: string | null): SlotState | null {
+export function slotState(live: LiveSlot | undefined, compared: string | null, now: string | null, bySlot = false): SlotState | null {
   if (!live?.match) return null
   if (compared === now) return { match: live.match, words: live.words ?? (live.match === 'SAME' ? 'Same' : live.match === 'NOT_KNOWN' ? 'Not known' : 'Other photo'), url: live.url }
   if (live.match === 'NOT_KNOWN') return { match: 'NOT_KNOWN', words: 'Not known', url: live.url }
-  if (!now) return live.url ? { match: 'DIFFERENT', words: 'Only on sale', url: live.url } : null
+  if (!now) return live.url ? { match: bySlot || live.extra ? 'EXTRA' : 'DIFFERENT', words: 'Only on sale', url: live.url } : null
   return { match: 'DIFFERENT', words: live.url ? 'Old photo' : 'Not on sale yet', url: live.url }
 }
 
@@ -187,7 +189,7 @@ export function saleRows(read: MediaRead, place: PlaceRead, at: PlaceLayout): Sa
     const slots = row.slots.flatMap((live): SaleSlot[] => {
       if (live.slot === 'SWCH') return []
       const index = slotIndex(at.d.channel, live.slot)
-      return [{ index, name: index === null ? live.slot : slotName(index), state: slotState(live, compared.get(row.row)?.get(live.slot) ?? null, mineNow(at.d, at.layout, row, live.slot)) }]
+      return [{ index, name: index === null ? live.slot : slotName(index), state: slotState(live, compared.get(row.row)?.get(live.slot) ?? null, mineNow(at.d, at.layout, row, live.slot), at.d.channel === 'AMAZON') }]
     })
     return { row, slots, sign: JSON.stringify([row.error, slots.map(s => [s.name, s.state?.match, s.state?.words])]) }
   })

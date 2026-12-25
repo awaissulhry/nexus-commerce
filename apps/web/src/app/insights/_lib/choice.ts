@@ -2,7 +2,11 @@
  * Insights — ONE choice for the four tabs: period, compare, channel, market. It stands in the address
  * (`?period=&first=&last=&compare=&channel=&market=`), so Back, a bookmark and a copied address show the same numbers, and it
  * is kept for the browser tab, so it stays when the tab of the page changes. Old addresses are read too (`window`, `from`,
- * `to`, `channels`, `markets`). Pure, but for the two lines that keep it.
+ * `to`, `channels`, `markets`). Pure.
+ *
+ * Tax shares the period alone. Its papers go to the accountant and must hold everything, so it never takes the channel or the
+ * market of another tab (`Chosen`): it has its own two, they begin empty each time the tab is opened, and they stand in its
+ * address, on top of its page and in the names of its files.
  */
 import type { CompareKey, PeriodKey } from './answers'
 import { rangeWords } from './words'
@@ -90,6 +94,29 @@ export function readChoice(search: { get(name: string): string | null }): Partia
   if (channel !== null) out.channel = channel.split(',')[0].trim().toUpperCase()
   if (market !== null) out.market = market.split(',')[0].trim().toUpperCase().replace(/^GB$/, 'UK')
   return out
+}
+
+/** The channel and market of Tax alone. */
+export type TaxPart = Pick<Choice, 'channel' | 'market'>
+export interface Chosen { choice: Choice; taxPart: TaxPart }
+export const WHOLE: TaxPart = { channel: '', market: '' }
+export const isTax = (pathname: string | null): boolean => /\/insights\/tax\/?$/.test(pathname ?? '')
+/** The choice as the page on the screen sees it. */
+export const seenOn = (all: Chosen, tax: boolean): Choice => (tax ? { ...all.choice, ...all.taxPart } : all.choice)
+export function changed(all: Chosen, next: Partial<Choice>, tax: boolean): Chosen {
+  if (!tax) return { ...all, choice: { ...all.choice, ...next } }
+  const { channel = all.taxPart.channel, market = all.taxPart.market, ...rest } = next
+  return { choice: { ...all.choice, ...rest }, taxPart: { channel, market } }
+}
+/**
+ * A page opens. An address that names any part of the choice says all of it: what it leaves out is as on a first visit, never
+ * what was chosen an hour ago. An address that names nothing keeps the choice (`keep`), or shows the page as on a first visit.
+ */
+export function opened(all: Chosen, named: Partial<Choice>, { tax, keep }: { tax: boolean; keep: boolean }): Chosen {
+  const says = Object.keys(named).length > 0
+  if (!tax) return { choice: says || !keep ? { ...START, ...named } : all.choice, taxPart: WHOLE }
+  const { channel = '', market = '', ...days } = named
+  return { choice: says || !keep ? { ...START, ...days, channel: all.choice.channel, market: all.choice.market } : all.choice, taxPart: { channel, market } }
 }
 
 /** The query for the address, without what stands as on a first visit. */

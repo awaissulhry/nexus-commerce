@@ -288,6 +288,22 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     expect(await shelves()).toMatchObject({ aMain: [5, 0, 5], bJacket: [3, 1, 2] })
   })
 
+  it('4b. cancelled here, but Amazon says it shipped: shared stock is never touched, with the tick or by the hourly pass; a person counts it', async () => {
+    const { takeAsShipped, wentView } = await import('../order-cancellation/cancelled-but-shipped.js')
+    const { takeOwedAmazonFbmOrders } = await import('../reservation-reconcile.js')
+    const oid = await order('AMAZON')
+    await q(`INSERT INTO "OrderItem" (id, "workspaceId", "orderId", "productId", sku, quantity, price, "externalLineItemId", "updatedAt") VALUES ($1,$2,$3,$4,'POOLED',2,10,'L1',now())`, [randomUUID(), B, oid, id.bJacket])
+    await as(B, null, () => levels.reserveOpenOrder({ orderId: oid, productId: id.bJacket, locationId: id.bMain, quantity: 2, actor: 'amazon-orders' }))
+    await q(`UPDATE "Order" SET status='CANCELLED', "cancelledAt"=now(), "fulfillmentMethod"='FBM' WHERE id=$1`, [oid])
+    await as(B, null, () => cancellation.handleOrderCancelled(oid))
+    const before = await shelves()
+    await q(`UPDATE "Order" SET "amazonMetadata"='{"OrderStatus":"Shipped"}'::jsonb WHERE id=$1`, [oid])
+    expect(await as(B, null, () => wentView(oid))).toEqual({ part: false, pieces: 0, shared: 2 })
+    expect(await as(B, null, () => takeAsShipped(oid, null, true))).toEqual({ part: false, took: 0, look: 2 })
+    await as(B, null, () => takeOwedAmazonFbmOrders())
+    expect(await shelves()).toEqual(before)
+  })
+
   it('5. an eBay sale cancelled after it was taken puts the units back into the pool, once', async () => {
     const items = await q<{ productId: string; quantity: number }>(`SELECT "productId", quantity FROM "OrderItem" WHERE "orderId" = $1 ORDER BY sku`, [id.eb1])
     expect(items.filter((i) => i.productId === id.bJacket).length).toBeGreaterThan(0)

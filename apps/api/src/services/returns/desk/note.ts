@@ -38,8 +38,8 @@ const MONEY_COMES: Record<NoteLanguage, [string, string]> = {
   it: ['Il rimborso è in arrivo.', 'Lo controlliamo e le scriviamo.'], de: ['Das Geld ist unterwegs.', 'Wir prüfen es und melden uns.'], fr: ['Le remboursement est en route.', 'Nous le contrôlons et nous vous écrivons.'], es: ['El dinero está en camino.', 'Lo revisamos y le escribimos.'], en: ['The money is on its way.', 'We check it and write to you.'],
 }
 const LABEL_LINE: Record<NoteLanguage, (url: string) => string> = { it: (u) => `Ecco l’etichetta: ${u} `, de: (u) => `Hier ist das Etikett: ${u} `, fr: (u) => `Voici l’étiquette : ${u} `, es: (u) => `Aquí tiene la etiqueta: ${u} `, en: (u) => `Here is the label: ${u} ` }
-/** Where the parcel goes when no label says it. */
-const TO_LINE: Record<NoteLanguage, (address: string) => string> = { it: (a) => `Lo spedisca a: ${a}. `, de: (a) => `Bitte senden Sie ihn an: ${a}. `, fr: (a) => `Merci de l’envoyer à cette adresse : ${a}. `, es: (a) => `Envíelo a: ${a}. `, en: (a) => `Please send it to: ${a}. ` }
+/** Where the parcel goes when no label says it. "The return" and not "it": in the text of a swap, "it" would be the new size. */
+const TO_LINE: Record<NoteLanguage, (address: string) => string> = { it: (a) => `Spedisca il reso a: ${a}. `, de: (a) => `Bitte schicken Sie die Rücksendung an: ${a}. `, fr: (a) => `Merci d’envoyer le retour à cette adresse : ${a}. `, es: (a) => `Envíe la devolución a: ${a}. `, en: (a) => `Please send the return to: ${a}. ` }
 /** When the new size leaves, as the rule says; nothing when nobody said it. */
 const LEAVES: Record<NoteLanguage, Record<SwapLeaves, string>> = {
   it: { NOW: 'La nuova taglia parte subito.', POSTED: 'Appena spedisce l’altra, partiamo con la nuova.', HERE: 'Appena l’altra è da noi, partiamo con la nuova.' }, de: { NOW: 'Die neue Größe geht sofort raus.', POSTED: 'Sobald Sie die andere abschicken, versenden wir die neue.', HERE: 'Sobald die andere bei uns ist, versenden wir die neue.' },

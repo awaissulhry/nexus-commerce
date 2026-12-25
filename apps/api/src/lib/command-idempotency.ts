@@ -351,6 +351,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/reserve': 'stock-reserve',
   '/api/stock/release/:reservationId': 'stock-release',
   '/api/stock/pause': 'stock-pause',
+  // Stock › Valuation: cost layers put right, and taken back, once for one press.
+  '/api/stock/layer-check/match': 'stock-layer-match',
+  '/api/stock/layer-check/undo': 'stock-layer-undo',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
   // Outbound v2 MCF orders — one Cancel at Amazon per order per press: a resend after a lost answer replays it, never

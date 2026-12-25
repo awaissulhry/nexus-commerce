@@ -182,7 +182,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     await expect(q(`SELECT nexus_lock_order_stock($1::text[])`, [[f.x]])).rejects.toThrow(/active business profile/)
     await expect(withWorkspace({ workspaceId: f.a, actorUserId: randomUUID(), membershipId: null, roleKeys: [] },
       () => database.client.$executeRaw`SELECT nexus_lock_order_stock(${[f.x]}::text[])`)).rejects.toThrow(/active business profile/)
-    await q(`UPDATE "Workspace" SET status='suspended' WHERE id=$1`, [f.a])
+    await q(`UPDATE "Workspace" SET status='archived' WHERE id=$1`, [f.a])
     await expect(as(f.a, () => database.client.$executeRaw`SELECT nexus_lock_order_stock(${[f.x]}::text[])`)).rejects.toThrow(/active business profile/)
   })
 
@@ -303,7 +303,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay mixed own and pool stock on real
     await expect(q(`SELECT nexus_pool_restore_pending('test-order')`)).rejects.toThrow(/active business profile/)
     await expect(withWorkspace({ workspaceId: f.a,actorUserId: randomUUID(),membershipId: null,roleKeys: [] },
       () => database.client.$queryRaw`SELECT nexus_pool_restore_pending('test-order')`)).rejects.toThrow(/active business profile/)
-    await q(`UPDATE "Workspace" SET status='suspended' WHERE id=$1`, [f.a])
+    await q(`UPDATE "Workspace" SET status='archived' WHERE id=$1`, [f.a])
     await expect(poolPending(f.a,'test-order')).rejects.toThrow(/active business profile/)
   })
 

@@ -69,6 +69,9 @@ beforeAll(async () => {
     const row = (channelListingId: string, targetChannel: string, over: Record<string, unknown>) => prisma.outboundSyncQueue.create({ data: { channelListingId, productId: 'pr-a-s', targetChannel: targetChannel as never, syncType: 'PRICE_UPDATE', payload: { price: 99 }, ...over } as never })
     await row(de.id, 'AMAZON', { syncStatus: 'FAILED', errorMessage: 'The price is too high for this offer.', createdAt: ago(2) })
     await row(eb.id, 'EBAY', { syncStatus: 'SUCCESS', createdAt: ago(30), syncedAt: ago(30) })
+    // An older price that a newer one replaced, and that newer one taken back by a person: nobody refused anything ("Shows 92" below stays).
+    await row(eb.id, 'EBAY', { syncStatus: 'SKIPPED', errorCode: 'PRICE_REPLACED', errorMessage: 'A newer price took its place.', createdAt: ago(2) })
+    await row(eb.id, 'EBAY', { syncStatus: 'CANCELLED', createdAt: ago(1) })
     await row(it_.id, 'AMAZON', { syncStatus: 'PENDING', payload: { price: 60 }, holdUntil: new Date(NOW.getTime() + 20_000), createdAt: NOW })
     await prisma.syncHealthLog.create({ data: { channel: 'EBAY', errorType: 'CONFLICT', severity: 'WARNING', errorMessage: 'x', productId: 'pr-a-s', conflictType: 'CHANNEL_PRICE_READBACK', resolutionStatus: 'UNRESOLVED', createdAt: ago(3), conflictData: { remote: { marketplace: 'EBAY_IT', ebayPrice: 92 } } } as never })
     const rule = await prisma.repricingRule.create({ data: { channel: 'MANY', name: 'Win', markets: ['AMAZON:IT'], strategy: 'win_buy_box' } })

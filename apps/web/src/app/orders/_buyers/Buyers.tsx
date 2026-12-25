@@ -52,7 +52,8 @@ const nameOf = (row: Pick<BuyerRow, 'name' | 'email'>) => row.name ?? row.email
 
 const Name = ({ row, now }: { row: BuyerRow; now: Date }) => <IdentityCell noImage title={<b className={b.cut} title={nameOf(row)}>{nameOf(row)}</b>} sub={<span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)}<span className={b.cut}>{sinceWords(row, now)}{row.joined > 0 && ` · ${row.joined + 1} joined`}</span></span>} />
 const From = ({ row }: { row: BuyerRow }) => <IdentityCell noImage title={row.city ?? muted('Not known')} sub={row.country ? countryWords(row.country) : undefined} />
-const Back = ({ row }: { row: BuyerRow }) => (row.returns ? <span className={row.returns >= RETURNS_A_LOT ? b.many : undefined}>{row.returns} of {row.orders}</span> : muted('0'))
+const Back = ({ row }: { row: BuyerRow }) => (row.returns ? <span className={row.returns >= RETURNS_A_LOT ? b.many : undefined}>{row.returns} of {row.sentBackOf}</span> : muted('0'))
+const Spent = ({ row }: { row: BuyerRow }) => (row.spentCents === undefined ? <span className="nds-cell-muted" title="Ask an owner for the right to see money">Hidden for you</span> : <>{euros(row.spentCents)}</>)
 function State({ row }: { row: BuyerRow }) {
   const state = stateOf(row)
   if (!state) return muted('OK')

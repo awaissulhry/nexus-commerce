@@ -1448,6 +1448,9 @@ export async function setManualTrackingNumber(
 ): Promise<RouteAnswer> {
   const trackingNumber = typeof body.trackingNumber === 'string' ? body.trackingNumber.trim() : ''
   if (!trackingNumber) return new RouteAnswer(400, { error: 'trackingNumber required' })
+  const typedUrl = typeof body.trackingUrl === 'string' && body.trackingUrl.trim() ? body.trackingUrl.trim() : null
+  // The buyer's mail, the shop and the Track button open this address: only a web address may stand there.
+  if (typedUrl && !/^https?:\/\/\S+$/i.test(typedUrl)) return new RouteAnswer(400, { error: 'The tracking link must start with https://', code: 'TRACKING_LINK_NOT_VALID' })
   const shipment = await prisma.shipment.findFirst({ where: { id, deletedAt: null }, include: { order: { select: { channel: true } } } })
   if (!shipment) return new RouteAnswer(404, { error: 'Shipment not found' })
   if (shipment.carrierCode !== 'MANUAL') return new RouteAnswer(400, { error: `A ${shipment.carrierCode} label carries its own tracking number.` })
@@ -1463,7 +1466,6 @@ export async function setManualTrackingNumber(
     return new RouteAnswer(409, { error: 'The channel already has this shipment\'s tracking; change it in the channel (e.g. Seller Central).', code: 'TRACKING_ALREADY_SENT' })
   }
 
-  const typedUrl = typeof body.trackingUrl === 'string' && body.trackingUrl.trim() ? body.trackingUrl.trim() : null
   const templateUrl = !typedUrl && !shipment.trackingUrl && carrier.stored ? trackingUrlFor(carrier.stored, trackingNumber) : null
   const updated = await prisma.shipment.update({
     where: { id },

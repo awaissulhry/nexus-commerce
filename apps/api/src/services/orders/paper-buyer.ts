@@ -23,7 +23,9 @@ import { pieceNames } from './piece-names.js'
 import { shipToOf } from './ship-to.js'
 
 export interface TypedBuyer { name: string; street: string; postalCode: string; city: string; /** ISO-2. */ country: string }
-export type PaperBuyer = { [K in keyof TypedBuyer]: string | null } & { /** Two letters, in Italy only. */ province: string | null; email: string | null }
+export type PaperBuyer = { [K in keyof TypedBuyer]: string | null } & { /** The second line of the address. */ street2: string | null; /** Two letters, in Italy only. */ province: string | null; email: string | null }
+/** The street as it is printed. */
+export const streetOf = (buyer: Pick<PaperBuyer, 'street' | 'street2'>): string => [buyer.street, buyer.street2].filter(Boolean).join(', ')
 /** `titles`: by the SKU that stands on the paper. */
 export interface PaperWords { buyer: PaperBuyer; titles: Record<string, string> }
 
@@ -39,7 +41,7 @@ const isCompany = (order: Pick<BuyerOrder, 'fiscalKind' | 'partitaIva'>) => orde
 export function paperBuyerOf(order: BuyerOrder): PaperBuyer {
   const email = order.channel === 'AMAZON' ? null : ownEmail(order.customerEmail)
   const typed = bag(order.invoiceBuyer)
-  if (text(typed.name)) return { name: text(typed.name), street: text(typed.street), postalCode: text(typed.postalCode), city: text(typed.city), province: null, country: text(typed.country), email }
+  if (text(typed.name)) return { name: text(typed.name), street: text(typed.street), street2: null, postalCode: text(typed.postalCode), city: text(typed.city), province: null, country: text(typed.country), email }
   const sent = shipToOf({ shippingAddress: order.shippingAddress })
   const billed = shipToOf({ shippingAddress: bag(order.shopifyMetadata).billing_address })
   const from = billed.line1 ? billed : sent
@@ -49,13 +51,14 @@ export function paperBuyerOf(order: BuyerOrder): PaperBuyer {
   const person = real(from.name) ?? (order.channel === 'EBAY' ? null : shownName(order.customerName)) ?? real(sent.name)
   const company = from.company ?? sent.company
   return {
-    name: (isCompany(order) ? company : null) ?? person ?? company, street: [from.line1, from.line2].filter(Boolean).join(', ') || null, postalCode: from.postalCode, city: from.city,
+    name: (isCompany(order) ? company : null) ?? person ?? company, street: from.line1 ?? from.line2, street2: from.line1 ? from.line2 : null, postalCode: from.postalCode, city: from.city,
     province: from.countryCode === 'IT' && /^[A-Za-z]{2}$/.test(from.state ?? '') ? from.state!.toUpperCase() : null, country: from.countryCode, email,
   }
 }
 
 const PART: Record<keyof TypedBuyer, string> = { name: 'name', street: 'street', postalCode: 'postcode', city: 'town', country: 'country' }
-export const partsMissing = (buyer: PaperBuyer): string[] => (Object.keys(PART) as (keyof TypedBuyer)[]).filter((key) => !buyer[key]).map((key) => PART[key])
+/** A postcode in Italy that is not five digits is none. */
+export const partsMissing = (buyer: PaperBuyer): string[] => (Object.keys(PART) as (keyof TypedBuyer)[]).filter((key) => !buyer[key] || (key === 'postalCode' && buyer.country === 'IT' && !/^\d{5}$/.test(buyer[key]!))).map((key) => PART[key])
 export const listWords = (parts: readonly string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '')
 const PRESS = 'Press “Add buyer” in the order first.'
 export const noNameWords = (channel: string): string =>
@@ -68,7 +71,7 @@ export function buyerGap(order: BuyerOrder): string | null {
   if (!isCompany(order)) return null
   const missing = partsMissing(buyer)
   if (missing.length) return `The ${listWords(missing)} of this company ${missing.length > 1 ? 'are' : 'is'} not known, and its electronic invoice cannot be made without. ${PRESS}`
-  return [buyer.name, buyer.street, buyer.city].every((words) => latin(words!) !== null) ? null : `The tax office takes only Latin letters, and this company is written in other ones. ${PRESS}`
+  return [buyer.name, streetOf(buyer), buyer.city].every((words) => latin(words!) !== null) ? null : `The tax office takes only Latin letters, and this company is written in other ones. ${PRESS}`
 }
 
 /** What a person typed for the invoice; the first problem in words. */

@@ -18,6 +18,7 @@ import { DayField } from '../_buying/DayField'
 import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN_WHY, inEuroWords, madeWords, nextButton, plural, toEuro } from '../_buying/buyingWords'
 import { StatePill } from '../_buying/cells'
+import { dayIsOver } from '../_buying/orderModel'
 import { noPriceWords, piecesOf, totalOf, unreadWords } from '../_buying/sizeModel'
 import { leaveQuestion } from '../_buying/questions'
 import type { MailResult, NextKind, OrderWindow } from '../_buying/types'
@@ -27,7 +28,7 @@ import { CostsTab } from './PoCosts'
 import { LinesTab } from './PoLines'
 import { MessagesTab } from './PoMessages'
 import type { PoTab } from './ordersParams'
-import { changeBody, heroOf, invoiceTag, stepsOf } from './poWindowModel'
+import { changeBody, draftOf, heroOf, invoiceTag, stepsOf } from './poWindowModel'
 import { useOrderEdit } from './useOrderEdit'
 import s from '../_buying/buying.module.css'
 
@@ -100,14 +101,16 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
   const cancelHeld = !mayWrite ? NO_CREATE : w.state === 'partly_received' ? 'Goods arrived already. Close the rest in Inbound.' : w.state === 'on_the_way' ? 'The goods are on the way. Speak with the supplier, then close the delivery in Inbound.' : null
   const linkHeld = w.group === 'to-send' && w.state !== 'not_sent' ? 'Approve it first: the link shows the order to the supplier' : w.group === 'cancelled' ? 'This order is cancelled' : w.state === 'received' ? 'All is here: the link of this order has ended' : !mayWrite ? NO_CREATE : w.totalCents === undefined ? LINK_HIDDEN : null
   const unread = unreadWords(now.rows)
-  const sendHeld = nextStep === 'send' ? unread ?? noPriceWords(now.rows) : null
+  // Who may only say yes cannot set another day: the title tells them, and the button stays theirs.
+  const sendHeld = nextStep === 'send' ? unread ?? noPriceWords(now.rows) ?? (editable ? dayIsOver(now.date) : null) : null
+  const tellHeld = unread ?? noPriceWords(now.rows) ?? (now.date !== draftOf(w).date ? dayIsOver(now.date) : null)
   const canHear = mayWrite && w.group === 'with-supplier' && w.state !== 'declined' && w.answer.word !== 'yes'
   // Goods can come before their day: the door to Inbound is there as soon as the supplier has the order.
   const hereNow = !w.deleted && w.next !== 'receive' && w.state !== 'declined' && (w.group === 'with-supplier' || w.group === 'on-the-way')
   const print = () => { const page = window.open(fileUrl(w.pdfHref), '_blank'); try { page?.addEventListener('load', () => page.print()) } catch { /* Another site's window: the person prints there. */ } }
 
   const main = edit.dirty && w.group === 'with-supplier' ? (
-    <><Button touch={narrow} onClick={edit.undo}>Undo</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : unread ?? noPriceWords(now.rows)} onClick={tell}><Send size={14} aria-hidden /> {busy === 'tell' ? 'Saving…' : 'Save and tell the supplier'}</Button></>
+    <><Button touch={narrow} onClick={edit.undo}>Undo</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : tellHeld} onClick={tell}><Send size={14} aria-hidden /> {busy === 'tell' ? 'Saving…' : 'Save and tell the supplier'}</Button></>
   ) : (
     <>
       {edit.dirty && <Button touch={narrow} onClick={edit.undo}>Undo</Button>}

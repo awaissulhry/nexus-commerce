@@ -50,7 +50,8 @@ describe.skipIf(!concurrentDatabaseUrl())(`Sales, at the same moment (needs ${CO
   afterAll(async () => { vi.unstubAllEnvs(); if (flagBefore === undefined) delete process.env.NEXUS_WORKSPACES_ENABLED; else process.env.NEXUS_WORKSPACES_ENABLED = flagBefore; await database?.close() }, 60_000)
 
   const sells = (sku: string, channel: 'EBAY' | 'SHOPIFY') => inside(async () => {
-    const product = await db.product.create({ data: { sku, name: sku, basePrice: 100, costPrice: 20 } })
+    // eBay takes no discount without a picture (`ebay-markdown.service.ts`).
+    const product = await db.product.create({ data: { sku, name: sku, basePrice: 100, costPrice: 20, images: { create: [{ url: 'https://photos.test/a.jpg', type: 'MAIN' }] } } })
     const marketplace = channel === 'EBAY' ? 'IT' : 'GLOBAL'
     const listing = await db.channelListing.create({ data: { productId: product.id, channel, marketplace, region: 'IT', channelMarket: `${channel}_IT`, channelConnectionId: accounts[channel], listingStatus: 'ACTIVE', isPublished: true, externalListingId: `ITEM-${sku}`, price: 100, followMasterPrice: true } })
     return { productId: product.id as string, listingId: listing.id as string, column: `${channel}:${marketplace}` }

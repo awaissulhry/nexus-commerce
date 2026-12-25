@@ -22,6 +22,7 @@ import { matchInboundSku } from '../listings/channel-sku-inbound.js'
 import { lineBySku } from '../orders/change-size/changes.js'
 import { recordChannelRefund } from '../refunds/settle-refund.service.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
+import { handMadeReturn, joinHandMade } from '../returns/join-hand-made.js'
 import { MONEY_JOB, moneyWhere } from '../returns/return-facts.js'
 import { centsOf, EBAY_PAGE, EBAY_WINDOW_DAYS, getEbayReturn, searchEbayReturns, stampOf, textOf, type EbayReturnPayload } from './client.js'
 
@@ -145,6 +146,15 @@ export async function ingestEbayReturn(raw: EbayReturnPayload, opts: { connectio
 
   const step = state === 'CLOSED' ? 'AUTHORIZED' : state
   const requestedAt = stampOf(raw.creationInfo?.creationDate)
+  const reason = raw.creationInfo?.reason ? raw.creationInfo.reason.replace(/_/g, ' ').toLowerCase() : 'eBay return request'
+  const buyerComment = textOf(raw.creationInfo?.comments)
+  // A person made it by hand already: it is this one.
+  const byHand = await handMadeReturn({ channel: 'EBAY', orderId: order?.id ?? null, pieces: lines })
+  if (byHand) {
+    const joined = await joinHandMade(byHand, channelReturnId, { reason, ...(buyerComment ? { buyerComment } : {}), ...(requestedAt ? { requestedAt } : {}), ...facts }, { source: 'ebay-returns-poll', channel: 'EBAY', asks: state === 'REQUESTED' })
+    if (joined && refund) await recordChannelRefund(byHand.id, { how: 'EBAY_RETURN', at: changedAt, amountCents: refund.amountCents, currencyCode: refund.currency, detail: { ebayReturnId: channelReturnId, ebayState: word } })
+    return { outcome: joined ? 'updated' : 'duplicate', returnId: byHand.id, channelReturnId }
+  }
   const ret = await prisma.return.create({
     data: {
       orderId: order?.id ?? null,
@@ -153,9 +163,9 @@ export async function ingestEbayReturn(raw: EbayReturnPayload, opts: { connectio
       channelReturnId,
       rmaNumber: generateRmaNumber(),
       status: step,
-      reason: raw.creationInfo?.reason ? raw.creationInfo.reason.replace(/_/g, ' ').toLowerCase() : 'eBay return request',
+      reason,
       // The buyer's words, apart from our own notes.
-      buyerComment: textOf(raw.creationInfo?.comments),
+      buyerComment,
       refundCents: refund?.amountCents ?? centsOf(estimate),
       currencyCode: refund?.currency ?? estimate?.currency ?? order?.currencyCode ?? 'EUR',
       ...(requestedAt ? { createdAt: requestedAt, requestedAt } : {}),

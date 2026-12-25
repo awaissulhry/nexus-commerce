@@ -14,7 +14,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import { deadlineOf } from '@nexus/shared/message-clock'
-import { guessLanguage, languageOfPlace } from '@nexus/shared/message-language'
+import { chatLanguage, languageOfPlace, sentenceLanguage } from '@nexus/shared/message-language'
 import { namesOf, personOfAddress, withoutPerson } from '@nexus/shared/message-privacy'
 import { MESSAGE_TOPICS, type MessageTopic, type OrderCandidate, type ThreadChange, type ThreadChangeAnswer } from '@nexus/shared/messages'
 import prisma from '../../db.js'
@@ -248,10 +248,13 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
     if (!thread) throw new Error('The chat went away while a message was stored.')
 
     const own = input.from === 'US' ? await settleOwn(tx, thread.id, input) : null
+    const about = thread.orderId ? await tx.order.findUnique({ where: { id: thread.orderId }, select: { marketplace: true, shippingAddress: true, shippingAddressOverride: true } }) : null
+    // "No, la L" in an Italian chat is Italian, also when its words look Spanish.
+    const language = input.from === 'CHANNEL' ? thread.language : chatLanguage({ words: input.body, chat: thread.language, market: about?.marketplace ?? thread.marketplace ?? input.marketplace, country: about ? shipToCountryOf(about) : null })
     const { count } = own ? { count: 0 } : await tx.buyerMessage.createMany({
       data: [{
         threadId: thread.id, orderId: thread.orderId, direction: input.from === 'US' ? 'OUT' : 'IN', channel: input.channel, route: input.route, connectionId: input.connectionId ?? thread.connectionId, externalMessageId: input.externalMessageId,
-        authorName: input.from === 'BUYER' ? shownName(input.buyerName) : null, language: guessLanguage(input.body) ?? thread.language ?? 'und', subject: input.subject ?? null, body: input.body,
+        authorName: input.from === 'BUYER' ? shownName(input.buyerName) : null, language: sentenceLanguage(input.body) ?? language ?? 'und', subject: input.subject ?? null, body: input.body,
         status: input.from === 'US' ? 'SENT' : 'RECEIVED', channelAt: input.at, ...(input.from === 'US' ? { sentAt: input.at } : {}), via: input.from === 'CHANNEL' ? NOTICE : 'channel', readByBuyerAt: input.readByBuyerAt ?? null,
       }],
       skipDuplicates: true,
@@ -276,7 +279,7 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
       ...(fromBuyer ? {
         buyerName: shownName(input.buyerName) ?? thread.buyerName, buyerKey: buyerKeyOf(workspaceId, input.channel, input.buyer ?? input.replyTo ?? input.buyerName) ?? thread.buyerKey,
         ...(newest && input.replyTo ? { replyTo: input.replyTo } : {}), ...(newest && input.subject ? { subject: input.subject } : {}),
-        language: guessLanguage(input.body) ?? thread.language, unread: { increment: 1 },
+        ...(newest ? { language } : {}), unread: { increment: 1 },
         ...(newest && !closed ? { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null, snoozedUntil: null, deletedAt: null, deletedBy: null } : {}),
         ...(newest && topic && !(topic === 'THANKS' && thread.topic) ? { topic, topicBy: RULE_TOPIC } : {}),
         ...ownerFor(thread, topic, settings.owners),

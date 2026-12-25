@@ -25,6 +25,15 @@ export function secondsEach(times: ReadonlyArray<{ by: string | null; at: Date }
   return Math.round(gaps[Math.floor(gaps.length / 2)] / 1000)
 }
 
+type Checked = { conditionGrade: string | null; disposition: string | null; oddKind: string | null; quantity: number }
+/** "New, Stock"; two grades: "1 New, Stock · 1 Not usable, Throw away". PURE. */
+export function checkedWords(items: readonly Checked[]): string {
+  const say = (i: Checked) => (i.oddKind ? ODDS[i.oddKind as OddId] ?? 'Not right' : [gradeName(i.conditionGrade), placeOf(i.disposition)?.short].filter(Boolean).join(', '))
+  const by = new Map<string, number>()
+  for (const i of items) by.set(say(i), (by.get(say(i)) ?? 0) + i.quantity)
+  return by.size === 1 ? [...by.keys()][0] : [...by].map(([words, pieces]) => `${pieces} ${words}`).join(' · ')
+}
+
 /** GET /api/returns/desk/today */
 export async function stationToday(viewer: Viewer, now = new Date()): Promise<StationToday> {
   const context = await deskContext(now)
@@ -41,7 +50,7 @@ export async function stationToday(viewer: Viewer, now = new Date()): Promise<St
     done: done.slice(0, 20).map((r) => {
       const [first] = r.items
       const product = first?.productId ? products.get(first.productId) : undefined
-      return { id: r.id, number: r.rmaNumber ?? r.id.slice(-8).toUpperCase(), name: product?.name ?? first?.sku ?? '', size: product?.size ?? null, words: first?.oddKind ? ODDS[first.oddKind as OddId] ?? 'Not right' : [gradeName(first?.conditionGrade), placeOf(first?.disposition)?.short].filter(Boolean).join(', '), at: r.inspectedAt!.toISOString() }
+      return { id: r.id, number: r.rmaNumber ?? r.id.slice(-8).toUpperCase(), name: product?.name ?? first?.sku ?? '', size: product?.size ?? null, words: checkedWords(r.items), at: r.inspectedAt!.toISOString() }
     }),
     tabs: await returnTabs(now, desks),
   }

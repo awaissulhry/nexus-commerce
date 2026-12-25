@@ -54,7 +54,7 @@ import { fireOutboundJobs } from '../outbound-enqueue.js'
 import { readSaleWindows, saleWindowColumnsExist, validateSaleWindow, writeSaleWindow, type SaleWindow } from './sale-window.js'
 import { decimalToNumber } from './sheet-rows.service.js'
 import { CHANNEL_FIELD_MAP, channelOverrideKeys } from './channel-field-map.js'
-import { afterDatabaseCommit } from '../../lib/database-context.js'
+import { activeDatabaseTransaction, afterDatabaseCommit } from '../../lib/database-context.js'
 import { storedCompareAt, withCompareAt } from './compare-at-price.js'
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULE_REFUSAL, pricingRuleLabel, roundCents, type PricingRuleName } from '@nexus/shared/listing-price'
 import {
@@ -66,6 +66,7 @@ import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '
 import type { MarketCurrencyRow } from './market-currency.js'
 import { MATRIX_COPY } from '@nexus/shared/matrix-contract'
 import { noDiscount, notLowerPart } from '../pricing/prices/lowest-price.js'
+import { runningShopSales } from '../pricing/sales/running-shop-sale.js'
 import { announceListingValues, type ListingValueField } from '../listing-values-events.js'
 import { readAmazonOfferFacts } from '../amazon/offer-facts.js'
 import { amazonSellerBoundsRefusal } from '../amazon/offer-attributes.js'
@@ -252,7 +253,15 @@ export interface PriceWriteOutcome {
    * no price from the master, or the listing does not follow the master.
    */
   notSent?: string
+  /** Refused because a sale of Nexus holds this price: the sale, so that the page can lead there. */
+  saleId?: string
+  /** Refused because the database said no in the middle: nothing was changed on this listing, and the same change can be tried again. */
+  broken?: true
 }
+/** The sentence on a price that the database did not take (`broken`). */
+export const BROKEN_PRICE = 'This price could not be saved. Try it again on its own.'
+/** After so many broken prices in a row the database is away: the rest is named, not tried one by one. */
+const BROKEN_IN_A_ROW = 5
 
 export interface PriceWriteResult { results: PriceWriteOutcome[]; applied: number; refused: number; noop: number; conflict: number }
 
@@ -302,6 +311,8 @@ export async function writeChannelPrices(input: {
   recordOnly?: PriceWriteRecordOnlyReason
   /** Run inside the caller's open transaction (every read and write), instead of one transaction per listing. */
   tx?: Prisma.TransactionClient
+  /** One price alone that breaks is named (`broken`) like one of many, and not thrown: for a caller that writes something down for it. */
+  nameBroken?: true
 }): Promise<PriceWriteResult> {
   const result: PriceWriteResult = { results: [], applied: 0, refused: 0, noop: 0, conflict: 0 }
   if (input.targets.length === 0) return result
@@ -351,9 +362,22 @@ export async function writeChannelPrices(input: {
     const same = decimalToNumber(byId.get(t.listingId)?.salePrice) === round2(Number(t.sale.value)) && windows.get(t.listingId)?.start === t.sale.start
     return same ? [] : [{ listingId: t.listingId, saleCents: Math.round(Number(t.sale.value) * 100), firstDay: t.sale.start }]
   }))
+  // 04-2 — a Shopify listing in a running sale of Nexus holds the sale price as its price: another price ends the sale for the buyers.
+  const inShopSale = await runningShopSales(db, input.recordOnly ? [] : input.targets.flatMap((t) =>
+    byId.get(t.listingId)?.channel === 'SHOPIFY' && (t.price !== undefined || t.follow === true) && !SALE_LOOKED_AT.has(t.unguardedReason ?? '') ? [t.listingId] : []))
+
+  // A press over many listings: each listing is its own unit. One that breaks changes nothing on itself, is named, and the others go
+  // on. Inside a caller's transaction there is only one unit, and one price alone still throws: its caller knows that nothing was saved.
+  const eachAlone = !input.tx && !activeDatabaseTransaction() && (input.targets.length > 1 || input.nameBroken === true)
+  let brokenInARow = 0
 
   targets: for (const t of input.targets) {
     const found = byId.get(t.listingId)
+    if (brokenInARow >= BROKEN_IN_A_ROW) {
+      result.results.push({ listingId: t.listingId, productId: found?.productId ?? null, channel: found?.channel ?? null, marketplace: found?.marketplace ?? null, guarded: t.expectedVersion !== undefined, outcome: 'refused', reason: BROKEN_PRICE, broken: true, version: found?.version ?? 0, queueId: null })
+      result.refused++
+      continue
+    }
     let retried = false
     // `guarded` is set HERE, from the target, so no outcome site can forget it and no unguarded
     // write can report itself as checked. `retried` likewise, so a retried write always says so.
@@ -470,6 +494,12 @@ export async function writeChannelPrices(input: {
       const pin = typeof nextPrice === 'number'
       const unfollow = t.follow === false && t.price === undefined
       const followAfter = handBack ? true : pin || unfollow ? false : wasFollowing
+      const shopSaleNow = inShopSale.get(l.id)
+      // The sale's own price typed once more changes nothing, so it is no refusal.
+      if (shopSaleNow && (handBack || (pin && nextPrice !== (currentOverride ?? currentPrice)))) {
+        push({ ...base, outcome: 'refused', reason: shopSaleNow.words, saleId: shopSaleNow.saleId, version: l.version })
+        continue targets
+      }
       const ruleColumns: { pricingRule?: PricingRuleName; priceAdjustmentPercent?: number } = {}
       if (nextRule !== undefined && nextRule !== currentRule) ruleColumns.pricingRule = nextRule
       if (nextAdj !== undefined && nextAdj !== currentAdj) ruleColumns.priceAdjustmentPercent = nextAdj
@@ -646,7 +676,7 @@ export async function writeChannelPrices(input: {
       // A follower change that sends nothing (a rule on a pinned listing, a refused currency, a held listing, MATCH_AMAZON)
       // leaves the sync state alone: nothing is waiting to be sent (`queues`, above).
 
-      const written = await inTransaction(async (tx): Promise<{ version: number; queueId: string | null } | 'product-moved' | null> => {
+      const written = await inTransaction(async (tx): Promise<{ version: number; queueId: string | null } | 'product-moved' | 'broken' | null> => {
         // The product row FOR SHARE, first: the master price, floor and ceiling this change was decided with must still be
         // the product's. MasterPriceService locks the row while its cascade runs, so a change computed from a master price
         // that moved since is re-done with the new one (a snapshot-only cascade write does not bump the listing's version,
@@ -778,9 +808,20 @@ export async function writeChannelPrices(input: {
           await createOutboundRow(tx, { data: heldPriceRowData(l, heldCode, rowPayload(saleRemoved)), select: { id: true } })
         }
         return { version: l.version + 1, queueId }
+      }).catch((error: unknown) => {
+        if (!eachAlone) throw error
+        logger.error('channel-price-write: one price could not be written, the others go on', { listingId: l.id, error: error instanceof Error ? error.message : String(error) })
+        return 'broken' as const
       })
+      if (written === 'broken') {
+        brokenInARow++
+        push({ ...base, outcome: 'refused', reason: BROKEN_PRICE, broken: true, version: l.version })
+        continue targets
+      }
+      brokenInARow = 0
       if (written === null || written === 'product-moved') {
-        const fresh = await db.channelListing.findUnique({ where: { id: l.id }, select: LISTING_SELECT })
+        const freshRead = db.channelListing.findUnique({ where: { id: l.id }, select: LISTING_SELECT })
+        const fresh = await (eachAlone ? freshRead.catch(() => null) : freshRead)
         // A-17 — lost the compare-and-set to a write in the gap. Retry once, only if the price is still
         // the one the caller saw; the re-read row (and its sale window) is what the second attempt uses.
         // The product's master price, floor or ceiling moved instead: the same change, decided again with the new ones —

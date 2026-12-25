@@ -22,7 +22,8 @@ const { generateReturnLabel } = await import('./return-label.service.js')
 const quiet = { warn: () => undefined, error: () => undefined }
 
 let shop: Awaited<ReturnType<typeof returnsShop>>
-beforeAll(async () => { database = await formulaDatabase(); shop = await returnsShop(database) }, 180_000)
+// The stand-in for the carrier is loaded before the presses: three first imports at one moment can get the real one.
+beforeAll(async () => { database = await formulaDatabase(); shop = await returnsShop(database); await import('../sendcloud/index.js') }, 180_000)
 afterAll(async () => { await database?.close() }, 60_000)
 const press = (id: string) => inside(() => generateReturnLabel(id, quiet as never, { userId: 'person-1', ip: null }))
 

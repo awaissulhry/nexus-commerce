@@ -18,7 +18,7 @@
  */
 import { channelLabel } from '@nexus/shared/channel-label'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
-import { moneyWords } from '../../_lib/money'
+import { centsWords, moneyWords } from '../../_lib/money'
 
 // ── The address ──
 
@@ -452,14 +452,23 @@ export function layerTotals(rows: readonly LayerRow[]): { left: number; value: n
 
 // ── Year-end (S10b) ──
 
+export interface YearEndCheck { tooMany: number; tooManyCents: number; missing: number; missingCents: number; withoutCost: number }
+
 export interface YearEndView {
   year: number
   asOf: string
   source: 'snapshot' | 'live'
   notes: string | null
   units: number
-  valueCents: number
-  byLocation: Array<{ code: string; name: string; units: number; valueCents: number }>
+  /** null = the server did not say (a sum that is hidden or missing is never €0.00). */
+  valueCents: number | null
+  byLocation: Array<{ code: string; name: string; units: number; valueCents: number | null }>
+  /** Transport, customs, insurance and broker of these pieces: not in the value. null = not kept with that year. */
+  onTopCents: number | null
+  /** The cost layers against the shelves: what the value holds too much, and what it misses. null = nobody compared them. */
+  check: YearEndCheck | null
+  /** The goods at Amazon that can be sold, and Amazon's other numbers: not in the value. null = not kept with that year. */
+  amazon: { units: number; valueCents: number; unitsWithoutCost: number; others: Array<{ condition: string; units: number }> } | null
   methods: string[]
   vat: string
   currencies: string[]
@@ -469,7 +478,41 @@ const METHOD_WORDS: Record<string, string> = { WAC: 'Weighted average (WAC)', FI
 export const methodWords = (m: string) => METHOD_WORDS[m] ?? m
 
 type Bucket = { units?: number; valueEurCents?: number; valueCents?: number }
+const centsOf = (b: Bucket): number | null => { const v = b.valueEurCents ?? b.valueCents; return typeof v === 'number' && Number.isFinite(v) ? v : null }
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+function yearEndCheck(raw: unknown): YearEndCheck | null {
+  if (!isObj(raw) || !isObj(raw.tooMany) || !isObj(raw.missing)) return null
+  const many = raw.tooMany as Bucket
+  const missing = raw.missing as Bucket & { withoutCost?: Bucket }
+  return {
+    tooMany: many.units ?? 0, tooManyCents: many.valueEurCents ?? 0, missing: missing.units ?? 0, missingCents: missing.valueEurCents ?? 0,
+    withoutCost: missing.withoutCost?.units ?? 0,
+  }
+}
+function amazonGoods(raw: unknown): YearEndView['amazon'] {
+  if (!isObj(raw) || typeof raw.units !== 'number') return null
+  const others = Array.isArray(raw.otherConditions) ? (raw.otherConditions as Array<{ condition?: unknown; units?: unknown }>) : []
+  return {
+    units: raw.units, valueCents: Number(raw.valueEurCents ?? 0), unitsWithoutCost: isObj(raw.withoutCost) ? Number(raw.withoutCost.units ?? 0) : 0,
+    others: others.map((o) => ({ condition: String(o.condition ?? ''), units: Number(o.units ?? 0) })).filter((o) => o.units > 0),
+  }
+}
+
+/** "The layers hold 100 pieces too many (€5,000.00) and miss 7 (€50.00)." — null when they agree or nobody compared them. */
+export function checkWords(c: YearEndCheck | null): string | null {
+  if (!c || (c.tooMany === 0 && c.missing === 0)) return null
+  const parts = [
+    c.tooMany > 0 ? `hold ${unitsWords(c.tooMany)} too many (${centsWords(c.tooManyCents)})` : '',
+    c.missing > 0 ? `miss ${unitsWords(c.missing)} (${centsWords(c.missingCents)}${c.withoutCost > 0 ? `; for ${unitsWords(c.withoutCost)} nobody knows a cost` : ''})` : '',
+  ].filter(Boolean)
+  return `The layers ${parts.join(' and ')}.`
+}
+
+const CONDITION_WORDS: Record<string, string> = { UNFULFILLABLE: 'damaged', INBOUND: 'on their way to Amazon', RESERVED: 'kept back by Amazon', RESEARCHING: 'being searched by Amazon' }
+/** Amazon's other numbers in words. The same piece can stand under several countries, so they are never added to the units. */
+export const amazonOthers = (others: ReadonlyArray<{ condition: string; units: number }>): string =>
+  others.map((o) => `${o.units.toLocaleString('en-GB')} ${CONDITION_WORDS[o.condition] ?? o.condition.toLowerCase()}`).join(' · ')
 
 /** Reads both shapes the server keeps (the live compute, and a saved snapshot's JSON as it was written). */
 export function yearEnd(raw: unknown): YearEndView | null {
@@ -478,12 +521,12 @@ export function yearEnd(raw: unknown): YearEndView | null {
   const locs: YearEndView['byLocation'] = []
   if (Array.isArray(raw.byLocation)) {
     for (const l of raw.byLocation as Array<Record<string, unknown>>) {
-      locs.push({ code: String(l.locationCode ?? '(unassigned)'), name: String(l.locationName ?? ''), units: Number(l.units ?? 0), valueCents: Number(l.valueEurCents ?? l.valueCents ?? 0) })
+      locs.push({ code: String(l.locationCode ?? '(unassigned)'), name: String(l.locationName ?? ''), units: Number(l.units ?? 0), valueCents: centsOf(l as Bucket) })
     }
   } else if (isObj(raw.byLocation)) {
     for (const [code, v] of Object.entries(raw.byLocation)) {
       const b = (isObj(v) ? v : {}) as Bucket
-      locs.push({ code, name: '', units: Number(b.units ?? 0), valueCents: Number(b.valueEurCents ?? b.valueCents ?? 0) })
+      locs.push({ code, name: '', units: Number(b.units ?? 0), valueCents: centsOf(b) })
     }
   }
   const methods: string[] = []
@@ -507,8 +550,10 @@ export function yearEnd(raw: unknown): YearEndView | null {
   return {
     year: raw.year, asOf: String(raw.asOf ?? ''), source: raw.source === 'snapshot' ? 'snapshot' : 'live',
     notes: typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim() : null,
-    units: Number(total.units ?? 0), valueCents: Number(total.valueEurCents ?? total.valueCents ?? 0),
-    byLocation: locs.sort((a, b) => b.valueCents - a.valueCents || a.code.localeCompare(b.code)),
+    units: Number(total.units ?? 0), valueCents: centsOf(total),
+    byLocation: locs.sort((a, b) => (b.valueCents ?? 0) - (a.valueCents ?? 0) || a.code.localeCompare(b.code)),
+    onTopCents: typeof raw.onTopEurCents === 'number' ? raw.onTopEurCents : null,
+    check: yearEndCheck(raw.layerCheck), amazon: amazonGoods(raw.amazonFba),
     methods, vat, currencies,
   }
 }

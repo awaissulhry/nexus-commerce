@@ -142,7 +142,7 @@ export async function receiveLayer(args: ReceiveLayerArgs): Promise<{
   return await prisma.$transaction((tx) => receiveLayerInTx(tx, args))
 }
 
-const LAYER_COST = { unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true } satisfies Prisma.StockCostLayerSelect
+export const LAYER_COST = { unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true } satisfies Prisma.StockCostLayerSelect
 /** What one piece of a layer cost us, in cents: its price, and transport, duty, insurance and broker on top. */
 export const layerCents = (l: Prisma.StockCostLayerGetPayload<{ select: typeof LAYER_COST }>): number =>
   Math.round(Number(l.unitCost) * 100) + (l.freightCents ?? 0) + (l.dutyCents ?? 0) + (l.insuranceCents ?? 0) + (l.brokerCents ?? 0)

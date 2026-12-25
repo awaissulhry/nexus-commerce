@@ -36,6 +36,7 @@ export interface SaleStart {
   lastDay?: string
   /** A sentence under the days: "Winter sales by law in France: 6 Jan – 2 Feb." */
   hint?: string
+  onProducts?: (products: PickedProduct[]) => void
 }
 const WHERE_KEY = 'nexus-sale-where'
 const lastWhere = (): string[] => { try { return (JSON.parse(keptLong.get(WHERE_KEY, WHERE_KEY) ?? '[]') as unknown[]).filter((x): x is string => typeof x === 'string') } catch { return [] } }
@@ -56,6 +57,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const [picking, setPicking] = useState(false)
   // No product yet: the list to choose from opens by itself (after this window, so that it stands over it).
   useEffect(() => { if (start.pick) setPicking(true) }, [start.pick])
+  const { onProducts } = start
+  useEffect(() => { if (products) onProducts?.(products) }, [products, onProducts])
   const [lowToo, setLowToo] = useState(false)
   const [plan, setPlan] = useState<{ data: PlanAnswer; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -114,7 +117,9 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const old = !!plan && plan.key !== key
   const lines = key && plan ? plan.data.lines : []
   const low = lines.filter((l) => l.ok && l.ask), floor = lines.filter((l) => l.no === 'FLOOR'), dear = lines.filter((l) => l.no === 'NOT_LOWER'), other = lines.filter((l) => l.no === 'OTHER_SALE')
-  const out = lowToo ? floor : [...floor, ...low]
+  // No rate for the money of a market: nobody can look at its floor. Said apart, sent only with a yes.
+  const blind = low.filter((l) => l.noRate), loss = low.filter((l) => l.keepCents !== null && l.keepCents < 0)
+  const out = lowToo ? floor : [...floor, ...low.filter((l) => !l.noRate)]
   const count = plan && key ? plan.data.count - (lowToo ? 0 : low.length) : 0
   const goes = lines.filter((l) => l.ok && (lowToo || !l.ask))
   const markets = new Set(goes.map((l) => l.column)).size
@@ -212,11 +217,17 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
           <div className={s.preview} data-old={old || undefined} aria-busy={old}>
             {out.length > 0 && (
               <div className={s.notice} data-tone="danger">
-                <span><b>{many(seenLines(out), 'line goes', 'lines go')} under the floor</b> and {seenLines(out) === 1 ? 'is' : 'are'} left out.</span>
+                <span><b>{many(seenLines(out), 'line goes', 'lines go')} {out.length === loss.length ? 'under your costs' : 'under the floor'}</b> and {seenLines(out) === 1 ? 'is' : 'are'} left out.</span>
                 <span className={s.noticeButtons}>
-                  {useFloor.length > 0 && <Button size={size} touch={narrow} onClick={() => use(useFloor)}>Use the floor price</Button>}
-                  {low.length > 0 && !lowToo && <Button size={size} touch={narrow} onClick={() => setLowToo(true)}>Send {low.length === 1 ? 'it' : 'them'} too</Button>}
+                  {useFloor.length > 0 && <Button size={size} touch={narrow} onClick={() => use(useFloor)}>Use the {out.length === loss.length ? 'lowest price that covers them' : 'floor price'}</Button>}
+                  {low.length > blind.length && !lowToo && <Button size={size} touch={narrow} onClick={() => setLowToo(true)}>Send {low.length === 1 ? 'it' : 'them'} too</Button>}
                 </span>
+              </div>
+            )}
+            {blind.length > 0 && !lowToo && (
+              <div className={s.notice} data-tone="warning">
+                <span><b>No rate for {[...new Set(blind.map((l) => l.currency))].join(', ')} today.</b> Nexus cannot look at the floor of {many(seenLines(blind), 'line')}: {seenLines(blind) === 1 ? 'it is' : 'they are'} left out.</span>
+                {low.length === blind.length && <Button size={size} touch={narrow} onClick={() => setLowToo(true)}>Send {blind.length === 1 ? 'it' : 'them'} too</Button>}
               </div>
             )}
             {dear.length > 0 && (
@@ -225,7 +236,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
                 {goUnder.length > 0 && <Button size={size} touch={narrow} onClick={() => use(goUnder)}>{under.size === 1 ? `Use ${money(goUnder[0].useCents!, goUnder[0].currency)}` : 'Go just under it'}</Button>}
               </div>
             )}
-            {lowToo && low.length > 0 && <div className={s.notice} data-tone="warning"><span><b>{many(low.length, 'price')}</b> {low.length === 1 ? 'leaves' : 'leave'} less than 15 % and {low.length === 1 ? 'goes' : 'go'} too.</span><Button size={size} touch={narrow} onClick={() => setLowToo(false)}>Leave out</Button></div>}
+            {lowToo && low.length > 0 && <div className={s.notice} data-tone="warning"><span><b>{many(low.length, 'price')}</b> {loss.length === low.length ? (low.length === 1 ? 'loses money' : 'lose money') : blind.length === low.length ? (low.length === 1 ? 'has a floor nobody could look at' : 'have a floor nobody could look at') : `${low.length === 1 ? 'leaves' : 'leave'} less than 15 %${loss.length ? `, ${loss.length} of them lose money,` : ''}`} and {low.length === 1 ? 'goes' : 'go'} too.</span><Button size={size} touch={narrow} onClick={() => setLowToo(false)}>Leave out</Button></div>}
             {other.length > 0 && (
               <div className={s.notice} data-tone="warning">
                 <span><b>{many(seenLines(other), 'line is', 'lines are')} in another sale.</b> That sale stays.</span>

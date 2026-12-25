@@ -91,13 +91,13 @@ describe('the buyer-message door (07 O11)', () => {
   it('a template in the market\'s language, the lint\'s warnings, the mode; the buyer masked in the preview', async () => {
     const it = await dryRun({ orderId: ids.shopifyIt, template: 'delay-apology', message: 'Details: https://shop.example.test/help' })
     expect(it.preview).toMatchObject({
-      route: 'EMAIL', language: 'it', template: 'delay-apology', subject: 'Un messaggio sul tuo ordine Xavia',
+      route: 'EMAIL', language: 'it', template: 'delay-apology', subject: 'Un messaggio sul suo ordine Xavia',
       mode: expect.stringMatching(/^dry run/), sendsAs: { name: 'Xavia', from: 'Xavia <ship@xavia.it>' },
       to: { firstName: 'Mario', city: 'Testville', country: 'IT', email: expect.stringMatching(/^m\*\*\*@example\.test$/) },
       // The shop's own mail may carry a link.
       lint: [],
     })
-    expect(it.preview.body).toMatch(/^Ci scusiamo: il tuo ordine TEST-O11-\d+ partirà/)
+    expect(it.preview.body).toMatch(/^Ci scusiamo: il suo ordine TEST-O11-\d+ partirà/)
     expect(JSON.stringify(it.preview)).not.toMatch(/Rossi|mario\.rossi|Via Segreta/)
     const de = await dryRun({ orderId: ids.shopifyDe, template: 'shipping-update' })
     expect(de.preview).toMatchObject({ language: 'de', subject: 'Eine Nachricht zu Ihrer Bestellung bei Xavia' })
@@ -136,7 +136,7 @@ describe('the buyer-message door (07 O11)', () => {
     // The message stands in the order's chat, and the chat is not "answered" by a dry run.
     expect(await inside(LEGACY_WORKSPACE_ID, () => database.client.buyerThread.findUnique({ where: { id: rows[0].threadId! } }))).toMatchObject({ orderId: ids.shopifyIt, state: 'WAITING', lastOutAt: null, lastWords: 'Your parcel ships today.' })
     expect(events[0].payload).toEqual({ messageId: rows[0].id, orderId: ids.shopifyIt, channel: 'SHOPIFY', route: 'EMAIL', outcome: 'DRY_RUN' })
-    expect(mail.sent.at(-1)).toMatchObject({ to: expect.stringMatching(/^mario\.rossi/), subject: 'Un messaggio sul tuo ordine Xavia' })
+    expect(mail.sent.at(-1)).toMatchObject({ to: expect.stringMatching(/^mario\.rossi/), subject: 'Un messaggio sul suo ordine Xavia' })
   })
 
   it('opted out after the approval: refused when it runs, no e-mail', async () => {

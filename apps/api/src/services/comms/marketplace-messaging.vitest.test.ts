@@ -140,7 +140,7 @@ describe('Amazon Buyer-Seller Messaging (07 O15)', () => {
       ['GET', expect.stringMatching(/^\/messaging\/v1\/orders\/TEST-O15-\d+\?marketplaceIds=APJ6JRA9NG5V4$/), 'test-connection-1'],
       ['POST', expect.stringMatching(/^\/messaging\/v1\/orders\/TEST-O15-\d+\/messages\/confirmDeliveryDetails\?marketplaceIds=APJ6JRA9NG5V4$/), 'test-connection-1'],
     ])
-    expect(gw.amazon[1].body).toEqual({ text: expect.stringMatching(/^Per spedire il tuo ordine TEST-O15-\d+ ci serve/) })
+    expect(gw.amazon[1].body).toEqual({ text: expect.stringMatching(/^Per spedire il suo ordine TEST-O15-\d+ ci serve/) })
     expect(await rowsOf(ids.amazonLive)).toEqual([expect.objectContaining({ status: 'SENT', providerRef: 'TEST-AMZ-REQ-1' })])
     const events = await inside(LEGACY_WORKSPACE_ID, () => database.client.eventOutbox.findMany({ where: { type: 'customer.message.sent' } }))
     expect(events.map((e) => e.payload)).toContainEqual(expect.objectContaining({ orderId: ids.amazonLive, route: 'AMAZON', outcome: 'SENT' }))

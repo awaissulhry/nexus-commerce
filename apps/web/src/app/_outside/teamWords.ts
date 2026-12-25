@@ -2,7 +2,7 @@
 import type { TeamLang } from './languages'
 
 const EN = {
-  nexus: 'Nexus Commerce', signedInAs: 'You are signed in as {mail}', other: 'Sign in as somebody else', otherFailed: 'You are still signed in: Nexus did not answer. Try again.', loading: 'One moment…', again: 'Try again',
+  nexus: 'Nexus Commerce', signedInAs: 'You are signed in as {mail}', other: 'Sign in as somebody else', otherFailed: 'You are still signed in: Nexus did not answer. Try again.', otherUnsaved: 'Drafts in this browser that are not saved: {n}. When you sign out, they are thrown away.', otherAnyway: 'Throw them away and sign out', loading: 'One moment…', again: 'Try again',
   down: 'Nexus does not answer. Try again in a minute. Your words stay here.',
   in: {
     title: 'Sign in', sub: 'To your Nexus', mail: 'E-mail', pass: 'Password', show: 'Show password', keep: 'Stay signed in on this device', forgot: 'I forgot my password', way: ['Order', 'Pack', 'Send', 'Arrived'], busy: 'Signing in…',
@@ -48,7 +48,7 @@ export type TeamWords = typeof EN
 export const TEAM: Record<TeamLang, TeamWords> = {
   en: EN,
   it: {
-    nexus: 'Nexus Commerce', signedInAs: 'Sei collegato come {mail}', other: 'Accedi con un altro nome', otherFailed: 'Sei ancora collegato: Nexus non risponde. Riprova.', loading: 'Un momento…', again: 'Riprova',
+    nexus: 'Nexus Commerce', signedInAs: 'Sei collegato come {mail}', other: 'Accedi con un altro nome', otherFailed: 'Sei ancora collegato: Nexus non risponde. Riprova.', otherUnsaved: 'Bozze non salvate in questo browser: {n}. Se esci, vengono buttate via.', otherAnyway: 'Buttale via ed esci', loading: 'Un momento…', again: 'Riprova',
     down: 'Nexus non risponde. Riprova tra un minuto. Le tue parole restano qui.',
     in: {
       title: 'Accedi', sub: 'Al tuo Nexus', mail: 'E-mail', pass: 'Password', show: 'Mostra la password', keep: 'Resta collegato su questo dispositivo', forgot: 'Ho dimenticato la password', way: ['Ordine', 'Pacco', 'Invio', 'Arrivato'], busy: 'Un momento…',

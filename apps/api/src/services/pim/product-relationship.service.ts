@@ -3,6 +3,7 @@ import { writeVariationValues } from './category-attributes-write.js'
 import type { Prisma } from '@prisma/client'
 import { productRoleOf } from '@nexus/shared/master-sheet'
 import prisma from '../../db.js'
+import { transactionMustRestart } from '../../lib/database-context.js'
 import { relationshipAliasConflicts } from './relationship-alias-guard.js'
 import { productReadCacheService } from '../product-read-cache.service.js'
 
@@ -11,15 +12,26 @@ export class ProductRelationshipError extends Error {
   constructor(message: string, readonly statusCode = 409) { super(message) }
 }
 
-/** All membership reads and writes share one serializable snapshot, including alias creation. */
+const TRIES = 4
+
+/**
+ * All membership reads and writes share one serializable snapshot, including alias creation.
+ *
+ * PostgreSQL takes such a transaction back when another write touched what it read, and that is often a product of another
+ * family (2026-12-25: 4 of 8 moves of a person were refused although nobody had touched their family). So `run` starts again
+ * from the top, on a new snapshot: it reads the family again, and its own checks refuse what a person really changed.
+ * `run` can run more than once: what it collects outside of itself starts empty in each run, and nothing leaves Nexus in it.
+ */
 export async function relationshipTransaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  try {
-    return await prisma.$transaction(run, { isolationLevel: 'Serializable', timeout: 30_000 })
-  } catch (error) {
-    if ((error as { code?: string })?.code === 'P2034') {
-      throw new ProductRelationshipError('This family changed during the operation. Reload it and review the action again.')
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(run, { isolationLevel: 'Serializable', timeout: 30_000 })
+    } catch (error) {
+      if (!transactionMustRestart(error)) throw error
+      if (attempt === TRIES) throw new ProductRelationshipError('This family changed during the operation. Reload it and review the action again.')
+      // A moment, not the same one for two writers that lost to each other.
+      await new Promise((resolve) => setTimeout(resolve, (20 + Math.random() * 60) * attempt))
     }
-    throw error
   }
 }
 

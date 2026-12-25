@@ -525,8 +525,9 @@ async function takePendingLinesInTx(tx: Tx, args: { pending: PendingLine[]; orde
         // (never split; none has enough → the first, which reports the shortfall). Picked under the locks above and
         // after the lines before it were taken. No answer (nothing routed): the default location, as before.
         const picked = await saleLocationInTx(tx, { productId, quantity: entry.line.quantity, channel: 'EBAY', channelConnectionId: connectionId, externalListingId: entry.line.legacyItemId })
-        // R2 — the take is the stock service's: an ORDER_PLACED movement carrying the order.
-        movements.push({ productId, result: await takeOrderUnitsInTx(tx, { orderId, productId, quantity: entry.line.quantity, actor, notes: `eBay order ${channelOrderId} line ${entry.line.lineItemId}`, locationId: picked?.locationId ?? null }) })
+        // R2 — the take is the stock service's: ORDER_PLACED movements carrying the order (one per lot).
+        const taken = await takeOrderUnitsInTx(tx, { orderId, productId, quantity: entry.line.quantity, actor, notes: `eBay order ${channelOrderId} line ${entry.line.lineItemId}`, locationId: picked?.locationId ?? null })
+        for (const result of taken) movements.push({ productId, result })
         stats.inventoryDeducted++
       } catch (error) {
         // Only typed refusals raised before the movement wrote anything: the sale is real, so it is

@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { MEDIA_LAYERS, mediaOpSchema } from '@nexus/shared/media-plan'
 import { applyMediaPlanOps, joinVersions, leaveVersions, markDistinctPhotos, markSamePhoto, MEDIA_LANGUAGE, readMediaWorkspace, separateSamePhoto, undoSamePhoto, undoVersions, updateMediaLibrary, type SamePhotoUndo, type VersionsUndo } from '../../services/images/media-plan.service.js'
-import { previewMediaSwitch, switchToMediaPlan } from '../../services/images/media-plan-seed.service.js'
+import { previewMediaSwitch } from '../../services/images/media-plan-seed.service.js'
+import { startMediaPlan } from '../../services/images/media-plan-move.service.js'
 import { amazonArchiveDownload, amazonArchivePreview, prepareAmazonArchive } from '../../services/images/media-plan-archive.service.js'
 import { AMAZON_ARCHIVE_KINDS } from '@nexus/shared/media-plan-archive'
 import { WorkspaceScopeError } from '../../services/pim/workspace-destination.js'
@@ -153,7 +154,7 @@ export const mediaPlanRoutes: FastifyPluginAsync = async app => {
     reply.header('Cache-Control', 'no-store')
     try {
       const body = z.object({ revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(request.body)
-      return await switchToMediaPlan(request.params.productId, body, request.authUser?.id ?? null)
+      return await startMediaPlan(request.params.productId, body, request.authUser?.id ?? null)
     } catch (error) {
       if (error instanceof WorkspaceScopeError) return reply.code(error.statusCode).send({ error: error.message })
       if (error instanceof z.ZodError) return reply.code(422).send({ error: 'Review the preview again before switching.' })

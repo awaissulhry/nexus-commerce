@@ -192,6 +192,13 @@ export function drawUnkeptPaper(order: Pick<PaperOrder, 'channel' | 'items'>, is
   return { lines, byRate, net: sum((l) => l.net), vat: sum((l) => l.vat), gross: sum((l) => l.net) + sum((l) => l.vat), discount: 0 }
 }
 
+/** THE amounts of an invoice with a number, wherever they are shown: kept with it, else the goods only, by the rule of its moment. */
+export const drawnInvoice = (paper: { sums: unknown; issuedAt: Date }, order: Pick<PaperOrder, 'channel' | 'items'>, usualVat = DEFAULT_VAT): Drawn => { const sums = keptSums(paper.sums); return sums ? drawPaper(sums) : drawUnkeptPaper(order, paper.issuedAt, { usualVat }) }
+/** The same of a credit note: without kept sums, the refund's part of the full price of each line. */
+export const drawnCreditNote = (paper: { sums: unknown; issuedAt: Date; amountCents: number }, order: Pick<PaperOrder, 'channel' | 'items'>): Drawn => { const sums = keptSums(paper.sums); return sums ? drawPaper(sums) : drawUnkeptPaper(order, paper.issuedAt, { paidBackCents: paper.amountCents }) }
+/** The day that stands on a paper, printed and in its XML: the day in UTC, also at the edge of a month. */
+export const printedDay = (issuedAt: Date): string => issuedAt.toISOString().slice(0, 10)
+
 /** Stamp duty (DPR 642/72): 2 euro on an invoice with more than 77.47 euro without VAT. */
 const STAMP = 2, STAMP_ABOVE = 77.47
 /** Of a number from before (it keeps no `words`): on every sum without VAT, whatever the reason, and on top of the total. */

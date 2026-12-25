@@ -165,6 +165,8 @@ describe('kept from the old page (only the three U18 removals go)', () => {
   it('review request, feedback, eBay note, Shopify promotions', () => {
     expect(reviewCard(order()).note).toMatch(/^Wait until the order is delivered/)
     expect(reviewCard(order({ reviewRequests: [{ status: 'SENT', statusWords: 'Sent', sentAt: '2026-12-09T08:00:00Z' }] })).status).toBe('Sent')
+    // Every eBay order carries the market EBAY-GLOBAL: the link led to www.ebay.ebay-global.
+    expect(feedbackView(order({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', feedback: { channel: 'ebay', read: true, words: '', feedback: null } }))?.link?.href).toBe('https://www.ebay.com/fdbk/feedback_left_for_others')
     expect(feedbackView(order({ feedback: { channel: 'none', read: false, words: '', feedback: null } }))).toBeNull()
     expect(feedbackView(order({ feedback: { channel: 'amazon', read: true, words: '', feedback: { id: 'f1', postedAt: '2026-12-01T00:00:00Z', rating: 5, text: 'Ottimo' } } }))?.feedback?.kind).toBe('5-star feedback')
     expect(ebayMessages(order())).toBeNull()

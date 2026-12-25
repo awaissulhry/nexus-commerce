@@ -44,7 +44,7 @@ beforeAll(async () => {
   await app.register(settingsAuditRoutes, { prefix: '/api' })
 }, 120_000)
 afterAll(async () => { await app.close(); await h.db?.close() }, 60_000)
-beforeEach(async () => { me = 'anna'; vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); await scoped(async () => { await prisma.notificationPreference.deleteMany({}); await prisma.auditLog.deleteMany({}) }) })
+beforeEach(async () => { me = 'anna'; vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); await scoped(async () => { await prisma.notificationPreference.deleteMany({}); await h.db.db.exec('TRUNCATE "AuditLog"') }) })
 afterEach(() => { vi.unstubAllEnvs() })
 
 describe('🔴 revert a change of the notification settings', () => {

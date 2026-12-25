@@ -22,8 +22,10 @@ export async function saleEntries(ask: Ask): Promise<Entry[]> {
     const products = r.productCount === 1 && r.products[0] ? r.products[0].name : many(r.productCount, 'product')
     const facts: Entry['facts'] = [['Where', r.whereNames.join(', ') || 'Nowhere']]
     if (r.kind === 'PRICE_CHANGE') {
-      if (r.when === 'ENDED' && r.state.code !== 'NOT_SENT') return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${money(r.how.toCents, r.how.currency)}`, title: `${products}: ${money(r.how.toCents, r.how.currency)}`, detail: r.state.words, owner: open, lock: 'It has happened', facts })] : []
-      return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${money(r.how.toCents, r.how.currency)}`, title: `${products}: ${money(r.how.fromCents, r.how.currency)} → ${money(r.how.toCents, r.how.currency)}`, detail: `The new price starts at midnight and stays. ${many(r.sizes, 'size')}.`, owner: open, tone: r.state.code === 'NOT_SENT' ? 'now' : null, facts: r.lowest ? [...facts, ['Lowest margin', percent(r.lowest.margin)]] : facts })] : []
+      // Sizes with different new prices: from the lowest to the highest.
+      const span = (low?: number | null, most?: number) => `${money(low, r.how.currency)}${most === undefined ? '' : `–${money(most, r.how.currency)}`}`, to = span(r.how.toCents, r.how.toMost)
+      if (r.when === 'ENDED' && r.state.code !== 'NOT_SENT') return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${to}`, title: `${products}: ${to}`, detail: r.state.words, owner: open, lock: 'It has happened', facts })] : []
+      return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${to}`, title: `${products}: ${span(r.how.fromCents, r.how.fromMost)} → ${to}`, detail: `The new price starts at midnight and stays. ${many(r.sizes, 'size')}.`, owner: open, tone: r.state.code === 'NOT_SENT' ? 'now' : null, facts: r.lowest ? [...facts, ['Lowest margin', percent(r.lowest.margin)]] : facts })] : []
     }
     // An offer without a last day runs every day: it stands in "Every day", not as a bar without an end.
     if (r.kind === 'BUY_MORE' && !r.lastDay) return []

@@ -69,7 +69,7 @@ describe('45 on a product that costs 40', () => {
     await expect(patchListing({ id: listing['edit-wall'], pricing: { priceOverride: 45 }, actor: 'user-1', columns: {} })).rejects.toThrow(WALL)
     const many = await setPricePart({ jobId: 'job-floor', listingIds: [listing['bulk-open'], listing['bulk-wall']], price: 45, actor: 'user-1' })
     // The log of a job is read by many people: it names the floor, never what the price leaves.
-    expect([...many.values()]).toEqual([{ changed: true }, { failed: 'BULK-WALL: €45.00 is under the floor of this product, €50.00.' }])
+    expect([...many.values()]).toEqual([{ changed: true }, { failed: { words: '€45.00 is under the floor of this product, €50.00.' } }])
     expect([await price('edit-open'), await price('edit-wall'), await price('bulk-open'), await price('bulk-wall')]).toEqual([45, 100, 45, 100])
   }))
   it('the product sheet and Bulk operations: the master price', () => scoped(async () => {

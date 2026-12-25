@@ -24,7 +24,6 @@ vi.mock('../lib/queue.js', () => {
   }
 })
 
-import { readFileSync } from 'node:fs'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -45,11 +44,6 @@ beforeAll(async () => {
       } as never,
     })
   })
-  // The test database is built from schema.prisma, which cannot hold a partial unique index: apply the migration's own.
-  const sql = readFileSync(new URL('../../../../packages/database/prisma/migrations/20261214n_inbound_discrepancy_key/migration.sql', import.meta.url), 'utf8')
-  const index = sql.slice(sql.indexOf('CREATE UNIQUE INDEX'))
-  expect(index).toContain('WHERE "idempotencyKey" IS NOT NULL')
-  await database.db.exec(index)
 
   app = Fastify()
   app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(BUSINESS, done) })

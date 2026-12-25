@@ -32,7 +32,7 @@ interface Words { size: (name: string) => string; anySize: string; thanks: strin
 const WORDS: Record<Lang, Words> = {
   en: { size: (n) => `size ${n}`, anySize: 'the size you want', thanks: 'Hello, thank you for your answer.' },
   it: { size: (n) => `la taglia ${n}`, anySize: 'la taglia che desidera', thanks: 'Buongiorno, grazie per la risposta.' },
-  de: { size: (n) => `Größe ${n}`, anySize: 'die gewünschte Größe', thanks: 'Hallo, vielen Dank für Ihre Antwort.' },
+  de: { size: (n) => `Größe ${n}`, anySize: 'die gewünschte Größe', thanks: 'Guten Tag, vielen Dank für Ihre Antwort.' },
   fr: { size: (n) => `la taille ${n}`, anySize: 'la taille souhaitée', thanks: 'Bonjour, merci pour votre réponse.' },
   es: { size: (n) => `la talla ${n}`, anySize: 'la talla que desea', thanks: 'Hola, gracias por su respuesta.' },
 }

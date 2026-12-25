@@ -18,6 +18,8 @@ export interface UnfinishedRow {
   colours: string[]; sizes: number
   /** Every product of the row: the parent and its sizes. */
   ids: string[]
+  /** Those of them that say "Draft": "Make active" and "Delete" of loose sizes take these, never a finished size of the same name. */
+  drafts: string[]
   miss: FactId[]; percent: number
   noCode: Array<{ id: string; sku: string; label: string }>
   noPrice: number
@@ -100,7 +102,7 @@ export async function unfinishedPage(userId: string | null): Promise<UnfinishedP
     const photos = miss.includes('photo') ? files.filter((f) => f.words.includes(u.sku.toUpperCase())).slice(0, 12).map(({ id, url }) => ({ id, url })) : []
     const colours = coloursOf(u).map((c) => c.name).filter((c): c is string => !!c)
     return {
-      id: u.id, kind: u.kind, name: u.name.trim(), sku: u.sku, photo: u.photo, colours, sizes: u.sizes.length, ids: [...new Set([u.id, ...u.sizes.map((s) => s.id)])], miss, percent: percentOf(miss),
+      id: u.id, kind: u.kind, name: u.name.trim(), sku: u.sku, photo: u.photo, colours, sizes: u.sizes.length, ids: [...new Set([u.id, ...u.sizes.map((s) => s.id)])], drafts: [...(u.kind === 'family' && u.status === 'DRAFT' ? [u.id] : []), ...u.sizes.filter((s) => s.status === 'DRAFT').map((s) => s.id)], miss, percent: percentOf(miss),
       noCode: u.sizes.filter((s) => !s.code).map((s) => ({ id: s.id, sku: s.sku, label: [colours.length > 1 ? s.colour : null, sizeWord(s.size)].filter(Boolean).join(' ') })), noPrice: u.sizes.filter((s) => s.priceCents === null).length,
       live: [...live.values()], madeAt: u.createdAt.toISOString(), madeBy: by ? people.get(by) ?? null : null, madeByMe: !!by && by === userId, brand: u.brand, type: u.type, costCents: u.sizes.find((s) => s.costCents !== null)?.costCents ?? null,
       suggest: { ...(type ? { type } : {}), ...(photos.length ? { photos } : {}) }, wizard: wizardOf.get(u.id) ?? null,

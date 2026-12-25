@@ -93,7 +93,7 @@ describe('the customs paper', () => {
   })
   it('🔴 the kind of goods in English and French, the English title, and the weight of the pieces', async () => {
     const { html, totalWeightGrams } = await customs('jacket-m')
-    expect(html).toContain('Motorcycle jacket / Blouson de moto<br>Prova motorcycle jacket · Nero · M')
+    expect(html).toContain('Motorcycle jacket / Blouson de moto<br>Prova motorcycle jacket<br>')
     expect(totalWeightGrams).toBe(1200)
   })
   it('🔴 a weight nobody knows is never 1500 g, and a name without English is a line to fill in', async () => {

@@ -44,11 +44,11 @@ describe('the check', () => {
     await product('pc-a-wall', { minMargin: 20 })
     const id = await listing('pc-a', 'IT', own(100))
     const wall = await listing('pc-a-wall', 'IT', own(100))
-    const [good, low] = [(await checkPrices([{ listingId: id, priceCents: 9000 }]))[0], (await checkPrices([{ listingId: wall, priceCents: 6000 }]))[0]]
+    const [good, low] = [(await checkPrices([{ listingId: id, priceCents: 9000 }]))[0], (await checkPrices([{ listingId: wall, priceCents: 6500 }]))[0]]
     expect(good).toMatchObject({ ok: true, nowCents: 10000, nextCents: 9000, currency: 'EUR', where: 'Amazon Italy' })
     expect(good.keepNext!).toBeLessThan(good.keepNow!)
     expect(low).toMatchObject({ ok: false, no: 'FLOOR', useCents: low.floorCents })
-    expect(low.words).toMatch(/^€60\.00 leaves .* % \(.*\)\. This product must leave 20 %: the lowest price here is €/)
+    expect(low.words).toMatch(/^€65\.00 leaves .* % \(.*\)\. This product must leave 20 %: the lowest price here is €/)
     expect((await checkPrices([{ listingId: wall, priceCents: low.useCents! }]))[0].ok).toBe(true)
   }))
   it('no cost: the profit is not known, and the price can still be set', () => scoped(async () => {
@@ -60,12 +60,54 @@ describe('the check', () => {
     const [it_, uk] = [await listing('pc-no', 'IT'), await listing('pc-no', 'UK', own(90))]
     const no = async (listingId: string, priceCents: number | null, currency?: string) => (await checkPrices([{ listingId, priceCents, currency }]))[0].no
     expect([await no(it_, 12100), await no(it_, 0), await no(it_, 99.5), await no(uk, 9500, 'EUR'), await no(uk, null), await no('nothing', 100)]).toEqual(['CEILING', 'ZERO', 'ZERO', 'CURRENCY', 'CURRENCY', 'GONE'])
-    // 121 £ is not over a ceiling of 120 €.
-    expect(await no(uk, 12100)).toBeUndefined()
+    // The ceiling of 120 € is 96 £ with the rate of the day (0.8).
+    expect([await no(uk, 9600), await no(uk, 9700)]).toEqual([undefined, 'CEILING'])
+  }))
+})
+
+describe('🔴 the floor a person typed is a wall, and no yes to a loss', () => {
+  it('a floor under the costs: at a loss it asks once, over the costs it goes, under the floor it never goes', () => scoped(async () => {
+    await product('pc-under', { minPrice: 30, costPrice: 60 })
+    const id = await listing('pc-under', 'IT')
+    const ask = (priceCents: number, yes?: ['LOW']) => savePrices([{ listingId: id, priceCents }], { ...who, ...(yes ? { yes } : {}) })
+    expect(await ask(7000)).toMatchObject({ saved: 0, question: { kind: 'LOW', words: expect.stringMatching(/^You lose €\d+\.\d\d for each piece\. Send it\?$/) } })
+    expect(await waiting(id)).toEqual([])
+    expect(await ask(2900, ['LOW'])).toMatchObject({ saved: 0, refused: [{ no: 'FLOOR', useCents: 3000 }] })
+    expect(await ask(7000, ['LOW'])).toMatchObject({ saved: 1 })
+  }))
+  it('the smallest margin of the product is a wall too: the higher of the two counts', () => scoped(async () => {
+    await product('pc-both', { minPrice: 30, minMargin: 40, costPrice: 40 })
+    const [line] = await checkPrices([{ listingId: await listing('pc-both', 'IT'), priceCents: 8000 }])
+    expect(line).toMatchObject({ ok: false, no: 'FLOOR', words: expect.stringContaining('This product must leave 40 %') })
+    expect(line.floorCents!).toBeGreaterThan(8000)
+  }))
+  it('a floor in euro holds in pounds, with the rate of the day; without a rate it asks', () => scoped(async () => {
+    await product('pc-pounds', { minPrice: 50, costPrice: 5 })
+    const uk = await listing('pc-pounds', 'UK', own(90))
+    expect((await checkPrices([{ listingId: uk, priceCents: 3900 }]))[0]).toMatchObject({ ok: false, no: 'FLOOR', floorCents: 4000, useCents: 4000 })
+    expect((await checkPrices([{ listingId: uk, priceCents: 4100 }]))[0]).toMatchObject({ ok: true })
+    await prisma.marketplace.create({ data: { channel: 'AMAZON', code: 'SE', name: 'SE', currency: 'SEK', vatRate: 25, region: 'EU', language: 'en', languages: ['en'] } })
+    const se = await listing('pc-pounds', 'SE', own(900))
+    expect(await savePrices([{ listingId: se, priceCents: 50000 }], who)).toMatchObject({ saved: 0, question: { kind: 'LOW', words: 'Nexus knows no rate for SEK today, so it cannot look at the floor of this product, €50.00. Send 500.00 SEK?' } })
   }))
 })
 
 describe('save and Undo', () => {
+  it('🔴 one price of many cannot be written: the others are saved, written down, and Undo takes them back', () => scoped(async () => {
+    const all: string[] = []
+    for (const n of ['a', 'b', 'c']) { await product(`pc-broken-${n}`); all.push(await listing(`pc-broken-${n}`, 'IT')) }
+    // The database says no to one of them.
+    await state.db.db.exec(`CREATE FUNCTION no_b() RETURNS trigger AS $$ BEGIN IF NEW.id = '${all[1]}' THEN RAISE EXCEPTION 'broken'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql; CREATE TRIGGER no_b BEFORE UPDATE ON "ChannelListing" FOR EACH ROW EXECUTE FUNCTION no_b();`)
+    try {
+      const answer = await savePrices(all.map((listingId) => ({ listingId, priceCents: 9500 })), who)
+      expect(answer).toMatchObject({ saved: 2, refused: [{ listingId: all[1], words: 'This price could not be saved. Try it again on its own.' }] })
+      expect((await Promise.all(all.map(now))).map((l) => l.price)).toEqual([95, 100, 95])
+      expect(await undoPrices(answer.changeId!, 'user-1')).toMatchObject({ back: 2, left: [] })
+      expect(await Promise.all([all[0], all[2]].map(waiting))).toEqual([[100], [100]])
+    } finally { await state.db.db.exec('DROP TRIGGER no_b ON "ChannelListing"; DROP FUNCTION no_b();') }
+    // A number the database cannot hold is a no, not a fault.
+    expect((await checkPrices([{ listingId: all[0], priceCents: 10_000_000_000 }]))[0]).toMatchObject({ ok: false, no: 'CEILING', words: 'The highest price Nexus can hold is €99999999.99.' })
+  }))
   it('🔴 saves an own price, sends once, and Undo gives the master price back', () => scoped(async () => {
     await product('pc-s')
     const id = await listing('pc-s', 'IT')

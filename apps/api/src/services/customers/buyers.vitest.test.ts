@@ -20,7 +20,7 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const db = () => database.client as any
 const owner = { can: () => true, seesMoney: true, userId: 'user-1' }
 const day = (n: number) => new Date(Date.UTC(2026, 10, 1 + n))
-const list = (q: Record<string, unknown> = {}) => inside(() => buyersList(q))
+const list = (q: Record<string, unknown> = {}, seesMoney = true) => inside(() => buyersList(q, { seesMoney }))
 const ids = async (q: Record<string, unknown> = {}) => (await list(q)).rows.map((r) => r.id)
 
 let n = 0
@@ -69,7 +69,7 @@ describe('the list', () => {
   })
   it('one row: both channels, money without the cancelled order, the usual size, the last country, who blocked them', async () => {
     const rows = (await list()).rows
-    expect(rows.find((r) => r.id === 'anna')).toMatchObject({ name: 'Prova anna', orders: 3, spentCents: 20000, usualSize: 'L', sizes: 'Gloves L', newest: { channel: 'SHOPIFY' }, taxOrder: null, tags: ['vip'], city: 'Torino', country: 'IT', channels: [{ label: 'Shopify', count: 2 }, { label: 'eBay', count: 1 }], decision: null })
+    expect(rows.find((r) => r.id === 'anna')).toMatchObject({ name: 'Prova anna', orders: 2, sentBackOf: 2, spentCents: 20000, usualSize: 'L', sizes: 'Gloves L', newest: { channel: 'SHOPIFY' }, taxOrder: null, tags: ['vip'], city: 'Torino', country: 'IT', channels: [{ label: 'Shopify', count: 1 }, { label: 'eBay', count: 1 }], decision: null })
     expect(rows.find((r) => r.id === 'ditta')).toMatchObject({ taxMissing: ['invoiceAddress'], taxOrder: { id: expect.stringMatching(/^ditta-/), total: { amount: 100, currency: 'EUR' } } })
     expect(rows.find((r) => r.id === 'risky')).toMatchObject({ decision: { id: 'CHECK' }, why: ['First order'] })
     expect(rows.find((r) => r.id === 'blocked')!.decision).toMatchObject({ id: 'BLOCKED', words: expect.stringContaining('blocked by Prova Titolare') })
@@ -81,8 +81,18 @@ describe('the list', () => {
     const pages = (await Promise.all([1, 2, 3, 4].map((page) => ids({ page, pageSize: 2 })))).flat()
     expect([pages.length, new Set(pages).size]).toEqual([7, 7])
   })
+  it('🔴 a person who may not see money gets no sum: not on the row, not in the file, and not by sorting for it', async () => {
+    const rows = (await list({}, false)).rows
+    expect(rows.length).toBeGreaterThan(5)
+    expect(rows.filter((r) => 'spentCents' in r)).toEqual([])
+    expect((await list({ sort: 'spent' }, false)).rows.map((r) => r.id)).toEqual(rows.map((r) => r.id))
+    expect(await inside(() => buyerDetail('anna', { can: () => true, seesMoney: false, userId: 'user-1' }))).not.toHaveProperty('spentCents')
+    const [head, ...lines] = (await inside(() => exportBuyers({}, { seesMoney: false }))).body.trim().split(/\r?\n/)
+    expect(head).toContain('Bought for (EUR) (left out: it needs the right to see money)')
+    expect(lines.some((line) => /,\d+\.\d\d,/.test(line))).toBe(false)
+  })
   it('🔴 the file holds the rows of the screen, in their order', async () => {
-    const file = await inside(() => exportBuyers({ view: 'comes_back', sort: 'orders' }))
+    const file = await inside(() => exportBuyers({ view: 'comes_back', sort: 'orders' }, { seesMoney: true }))
     expect(file.body.replace(/^\uFEFF/, '').trim().split(/\r?\n/).slice(1).map((line) => line.split(',')[1])).toEqual((await ids({ view: 'comes_back', sort: 'orders' })).map((id) => `${id}@example.test`))
   })
 })

@@ -200,8 +200,9 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   if (tile === 'active' && status.length && !status.includes('ACTIVE')) q.status = '__none__'
   else list('status', tile === 'active' ? ['ACTIVE'] : status)
   list('listedChannels', set('channels'))
-  list('brands', set('brand'))
-  list('productTypes', set('productType'))
+  // Names can hold a comma ("Rossi, Figli"): they travel as a list.
+  if (set('brand').length) q.brands = set('brand')
+  if (set('productType').length) q.productTypes = set('productType')
   const tagIds: string[] = []
   for (const name of set('tags')) {
     const id = lookups.tagIdsByName.get(name)
@@ -224,7 +225,9 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   }
 
   // ── page context: the dimensions that are not columns ───────────────────────────────────
-  list('stockLevels', tile === 'out-of-stock' ? ['out'] : cf.stock)
+  // The chip "Out of stock" narrows the filter as the chip "Active" does: with "In stock" ticked nothing is left.
+  if (tile === 'out-of-stock' && cf.stock.length && !cf.stock.includes('out')) q.stockLevels = '__none__'
+  else list('stockLevels', tile === 'out-of-stock' ? ['out'] : cf.stock)
   list('fulfillment', cf.fulfillment)
   list('missingChannels', cf.missingChannels)
   /**
@@ -287,7 +290,8 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   if (grouped) {
     groupKeys.slice(0, groupCols.length).forEach((key, i) => {
       const param = GRID_GROUP_COLUMNS[groupCols[i]]
-      ;(q as Record<string, string>)[param] = key === NULL_GROUP_KEY ? NULL_GROUP_KEY : key
+      // A list of one: the name of a group can hold a comma too.
+      ;(q as Record<string, unknown>)[param] = param === 'brands' || param === 'productTypes' ? [key] : key
     })
   }
 

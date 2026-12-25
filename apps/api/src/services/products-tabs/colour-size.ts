@@ -18,7 +18,11 @@ const isSize = (word: string) => garmentSizeRank(word) !== null && (!/^\d/.test(
 
 export interface ColourSize { colour: string | null; size: string | null; /** The name without colour and size. */ root: string; /** Read from the name, not stored in the product. */ guessed: boolean }
 
-const tidy = (text: string) => text.replace(/\s+/g, ' ').replace(/[\s,;:|/()–—-]+$/u, '').trim()
+/** Without what a taken size leaves behind ("Giacca (Nero, "). A bracket that closes one of the name stays: "Giacca (copy)". */
+const tidy = (text: string): string => {
+  const cut = text.replace(/\s+/g, ' ').replace(/(?:[\s,;:|/(–—-]|\(\s*\))+$/u, '').trim()
+  return cut.endsWith(')') && cut.split(')').length > cut.split('(').length ? tidy(cut.slice(0, -1)) : cut
+}
 
 /** Takes the last words off a name while they are a size or a colour, in any order: "Giacca Storm Nero M" → "Giacca Storm". */
 function readName(name: string): { root: string; colour: string | null; size: string | null } {

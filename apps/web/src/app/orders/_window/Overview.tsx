@@ -18,7 +18,7 @@ import { MoneyCard } from './MoneyCard'
 import { Notes, orderNotes } from './Notes'
 import type { OrderActs } from './useOrderActs'
 import { changedOrder } from './useOrder'
-import { beforeWords, wantedSize } from './windowWords'
+import { beforeWords, betweenWords, wantedSize } from './windowWords'
 import s from './orderWindow.module.css'
 
 function Where({ order }: { order: OrderWindowData }) {
@@ -44,6 +44,7 @@ function Where({ order }: { order: OrderWindowData }) {
 function Items({ order }: { order: OrderWindowData }) {
   const wants = wantedSize(order.needs)
   const { currency } = order.row.total
+  const between = betweenWords(order)
   return (
     <Card header={order.lines.length > 1 ? `Items (${order.lines.length})` : 'Item'} headingLevel={3} padded={false}>
       <ul className={s.items}>
@@ -63,6 +64,7 @@ function Items({ order }: { order: OrderWindowData }) {
           )
         })}
       </ul>
+      {between && <p className={`${s.note} ${s.sizes}`}>{between}</p>}
       {order.sizes.filter((table) => table.cells.length > 0).map((table) => (
         <div key={table.productId} className={s.sizes}>
           <h4 className={s.sizesHead}>{order.sizes.length > 1 ? `All sizes: ${table.name}` : 'All sizes'}{table.kept && <span>{table.kept}</span>}</h4>

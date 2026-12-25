@@ -49,7 +49,7 @@ export function parcelStop(shipments: ReadonlyArray<{ status: string; labelAttem
 }
 export const PARCEL_STOP_WORDS: Record<ParcelStop, string> = {
   LEFT: 'A parcel of this order has left, so it cannot be cancelled any more. Stop the parcel at the carrier, or make a return when it comes back. Nothing was cancelled.',
-  LABEL_BUYING: 'A label is being bought for this order right now. Wait a moment, then try again. Nothing was cancelled.',
+  LABEL_BUYING: 'A label is being bought for this order right now, or the carrier has not answered yet. Try again in some minutes. Nothing was cancelled.',
 }
 export const LIVE_PARCELS = { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelAttemptId: true } } satisfies Prisma.Order$shipmentsArgs
 

@@ -141,7 +141,7 @@ export function CloneMappingDrawer({
                         <div className={styles.ruleName}>{t.channel} · {t.code}</div>
                         <div className={styles.usageList}>
                           {t.name} — {t.fieldCount === 0
-                            ? 'no schema synced, so nothing would land'
+                            ? 'its fields are not read yet, so nothing would arrive'
                             : t.mappedCount === 0
                               ? 'no rules yet'
                               : `${t.mappedCount} rule${t.mappedCount === 1 ? '' : 's'} already here`}
@@ -149,7 +149,7 @@ export function CloneMappingDrawer({
                       </div>
                     </div>
                     {t.fieldCount === 0
-                      ? <Pill tone="neutral" size="sm">needs a schema sync</Pill>
+                      ? <Pill tone="neutral" size="sm">read its fields first</Pill>
                       : t.mappedCount > 0
                         ? <Pill tone="warning" size="sm">would overwrite</Pill>
                         : null}

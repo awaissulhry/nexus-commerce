@@ -85,9 +85,9 @@ export function DecisionDrawer({ set, row, targets, onNeedTargets, onClose, onMa
     ...(initialDraft(row).choice === 'current'
       ? [{ value: 'current' as const, title: `Keep: ${targetLabel(row, set.channel)}`, description: 'Set by the rules. This screen does not author this kind of mapping.' }]
       : []),
-    { value: 'field', title: 'Map to a field', description: 'A field of the channel schema for this form.' },
+    { value: 'field', title: 'Map to a field', description: 'A field that the channel has for this form.' },
     ...(set.channel === 'EBAY'
-      ? [{ value: 'specific' as const, title: 'Map as an item specific', description: 'A name buyers see on eBay, outside the category schema.' }]
+      ? [{ value: 'specific' as const, title: 'Map as an item specific', description: 'A name buyers see on eBay, outside the fields of the category.' }]
       : []),
     { value: 'ignored', title: 'Ignore', description: 'Not read or written. Say why.' },
     { value: 'managed', title: 'Managed elsewhere', description: 'Another Nexus workflow owns it, such as prices, stock or parentage. Say which.' },
@@ -184,7 +184,7 @@ function TargetPicker({ targets, value, onRetry, onChange }: {
     searchText: [t.key, t.label, t.englishLabel ?? '', ...t.productTypes].join(' '),
   }))
   // A current target the stored schema no longer lists stays visible, and says so.
-  if (value && ready && !list.some(t => t.key === value)) options.unshift({ value, label: `${value} (current; not in the stored schema)`, trailing: '', searchText: value })
+  if (value && ready && !list.some(t => t.key === value)) options.unshift({ value, label: `${value} (now; the channel does not name it any more)`, trailing: '', searchText: value })
   return (
     <>
       <Field label="Channel field" required hint={ready ? `${num(list.length)} fields of this form's product types.` : 'Loading the channel fields…'}>

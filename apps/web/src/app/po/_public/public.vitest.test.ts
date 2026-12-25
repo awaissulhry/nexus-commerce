@@ -1,6 +1,6 @@
 /** The pages behind a link: words, days, their numbers, the reason that goes to the buyer. All names are invented. */
 import { describe, expect, it } from 'vitest'
-import { dayWords, publicLang, reasonForBuyer, WORDS } from './publicWords'
+import { countWords, dayWords, moneyWords, publicLang, reasonForBuyer, WORDS } from './publicWords'
 import { numberWords } from './PublicOrder'
 
 describe('the page of a supplier', () => {
@@ -26,4 +26,14 @@ describe('the page of a supplier', () => {
     expect(numberWords([c('S', null), c('M', null)], 'T', '+ size')).toBeUndefined()
     expect(numberWords([c('S', 'T')], 'T', '+ size')).toBeUndefined()
   })
+})
+
+describe('numbers and money on the page of a supplier', () => {
+  const plain = (t: string) => t.replace(/[\u00a0\u202f]/g, ' ')
+  it('🔴 "1,200 pezzi" is one and a bit in Italian: numbers and money are written the way of the page', () => {
+    expect([countWords(1200, 'it'), countWords(1200, 'en')]).toEqual(['1.200', '1,200'])
+    expect([moneyWords(406_800, 'EUR', 'it'), moneyWords(406_800, 'EUR', 'en')].map(plain)).toEqual(['4.068,00 €', '€4,068.00'])
+    expect(plain(moneyWords(1420, 'USD', 'zh'))).toContain('14.20')
+  })
+  it('one piece is one piece', () => expect([WORDS.en.piece, WORDS.it.piece, WORDS.zh.piece]).toEqual(['piece', 'pezzo', '件']))
 })

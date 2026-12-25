@@ -1,7 +1,10 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { FEATURES } from '@nexus/shared/permissions'
 import prisma from '../db.js'
-import { sessionActor } from '../lib/auth/request-permission.js'
+import { assertRequestPermission, sessionActor } from '../lib/auth/request-permission.js'
+import { databaseAnswer, FAILED_WORDS } from '../lib/busy-answer.js'
+import { matchLayers, MATCH_MAX, readLayerCheck, undoMatches, type MatchAsk } from '../services/stock/layer-check.service.js'
 import { applyStockMovement, ProtectedLocationError } from '../services/stock-movement.service.js'
 import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.service.js'
 import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
@@ -57,6 +60,7 @@ import {
   computeYearEndValuation,
   readYearEndSnapshot,
   snapshotYearEndValuation,
+  yearEndBeside,
 } from '../services/year-end-snapshot.service.js'
 import {
   createLot,
@@ -1605,7 +1609,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // Query params:
   //   year (optional, defaults to current year — informational label)
   //   locationId (optional, filter to one location)
-  fastify.get('/stock/year-end-valuation', async (request, reply) => {
+  //
+  // Costs: only for a person who may see them (financials.costs.view); warehouse people and viewers do not.
+  const seesCosts = { preHandler: async (request: FastifyRequest) => assertRequestPermission(request, FEATURES.financialsCostsView) }
+  fastify.get('/stock/year-end-valuation', seesCosts, async (request, reply) => {
     try {
       const q = request.query as any
       const currentYear = new Date().getUTCFullYear()
@@ -1621,7 +1628,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // captured at the all-locations level.
       if (year < currentYear && !locationFilter) {
         const snapshot = await readYearEndSnapshot(year)
-        if (snapshot) return snapshot
+        if (snapshot) return { ...snapshot, ...(await yearEndBeside(snapshot)) }
       }
 
       const live = await computeYearEndValuation({
@@ -1629,7 +1636,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         asOf: new Date(),
         locationId: locationFilter ?? undefined,
       })
-      return live
+      // Of one warehouse there is no check: a layer keeps the warehouse it came in to, also after a transfer.
+      return locationFilter ? live : { ...live, ...(await yearEndBeside(live)) }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/year-end-valuation] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -1645,7 +1653,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // refresh a snapshot after a late ECB rate correction.
   fastify.post<{
     Body: { year?: number; notes?: string | null }
-  }>('/stock/year-end-valuation/snapshot', async (request, reply) => {
+  }>('/stock/year-end-valuation/snapshot', seesCosts, async (request, reply) => {
     try {
       const body = request.body ?? {}
       const currentYear = new Date().getUTCFullYear()
@@ -1659,6 +1667,40 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       fastify.log.error({ err: error }, '[stock/year-end-valuation/snapshot] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
+  })
+
+  // ── "Nexus says / the layers say" (services/stock/layer-check.service.ts) ──
+  //   GET  /stock/layer-check         products whose cost layers hold another number of pieces than their shelves
+  //   POST /stock/layer-check/match   { rows: [{ productId, shelf, way, layers }] } — the numbers the person saw; each row by itself
+  //   POST /stock/layer-check/undo    { repairIds: [] }
+  // Never by itself, never a change of a piece: only what the pieces cost.
+  fastify.get('/stock/layer-check', seesCosts, async (_request, reply) => {
+    try {
+      return await readLayerCheck()
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[stock/layer-check] failed')
+      return reply.code(500).send({ error: 'The cost layers could not be compared. Try again.' })
+    }
+  })
+  const layerWords = (error: unknown) => {
+    fastify.log.error({ err: error }, '[stock/layer-check] one product failed')
+    return databaseAnswer(error)?.body.error ?? FAILED_WORDS
+  }
+  fastify.post<{ Body: { rows?: unknown } }>('/stock/layer-check/match', seesCosts, async (request, reply) => {
+    const rows = request.body?.rows
+    const whole = (v: unknown): v is number => Number.isInteger(v)
+    if (!Array.isArray(rows) || rows.length === 0 || !rows.every((r) => typeof r?.productId === 'string' && whole(r.shelf) && whole(r.way) && whole(r.layers))) {
+      return reply.code(400).send({ error: '`rows` must name products with the numbers you saw', code: 'MISSING_FIELDS' })
+    }
+    if (rows.length > MATCH_MAX) return reply.code(400).send({ error: `At most ${MATCH_MAX} products at a time.`, code: 'TOO_MANY' })
+    return { results: await matchLayers(rows as MatchAsk[], sessionActor(request) ?? null, layerWords) }
+  })
+  fastify.post<{ Body: { repairIds?: unknown } }>('/stock/layer-check/undo', seesCosts, async (request, reply) => {
+    const ids = request.body?.repairIds
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MATCH_MAX || !ids.every((id) => typeof id === 'string' && id)) {
+      return reply.code(400).send({ error: '`repairIds` must be a list of steps', code: 'MISSING_FIELDS' })
+    }
+    return { results: await undoMatches(ids as string[], sessionActor(request) ?? null, layerWords) }
   })
 
   // ── GET /api/stock/lots ──────────────────────────────────────────
@@ -2418,7 +2460,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (!isAllowedAdjustReason(reason)) {
         return reply.code(400).send({ error: `Reason ${String(reason)} is not one a person can choose here.`, code: 'REASON_NOT_ALLOWED' })
       }
-      const base = { productId: sl.productId, variationId: sl.variationId ?? undefined, locationId: sl.locationId, change, reason, notes: body.notes, actor: 'manual-adjust' }
+      const base = { productId: sl.productId, variationId: sl.variationId ?? undefined, locationId: sl.locationId, change, reason, notes: body.notes, actor: sessionActor(request) ?? 'manual-adjust' }
       // SK-1c — with `expected` (the on-hand the person saw) the change is checked inside the stock lock (409 STALE_ON_HAND).
       const movement = body.expected === undefined
         ? await applyStockMovement(base)
@@ -2428,6 +2470,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (error instanceof LocationAdjustmentError) return reply.code(error.code === 'STALE_ON_HAND' ? 409 : 400).send(refusalOf(error))
       if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/:id] adjust failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2453,7 +2497,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (!productId || !locationId) {
         return reply.code(400).send({ error: 'productId and locationId are required', code: 'MISSING_FIELDS' })
       }
-      const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(body), reason: adjustReasonOf(body.reason), notes: body.notes, actor: 'products-grid-location-edit' })
+      const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(body), reason: adjustReasonOf(body.reason), notes: body.notes, actor: sessionActor(request) ?? 'products-grid-location-edit' })
       return { ok: true, noop: r.noop, movement: r.movement, totals: r.totals, ...(r.cases === undefined ? {} : { cases: r.cases }) }
     } catch (error: any) {
       if (error instanceof NoLocationError) return reply.code(404).send({ error: error.message, code: error.code })
@@ -2461,6 +2505,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(error.code === 'STALE_ON_HAND' ? 409 : 400).send(refusalOf(error))
       }
       fastify.log.error({ err: error }, '[stock/adjust-location] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2493,7 +2539,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const locationId = typeof raw?.locationId === 'string' ? raw.locationId : ''
       if (!productId || !locationId) { results.push({ productId, locationId, ok: false, error: 'productId and locationId are required', code: 'MISSING_FIELDS' }); continue }
       try {
-        const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(raw), reason, notes, actor: 'products-next-inventory-editor' })
+        const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(raw), reason, notes, actor: sessionActor(request) ?? 'products-next-inventory-editor' })
         results.push({ productId, locationId, ok: true, noop: r.noop, quantity: r.quantity, reserved: r.reserved, available: r.available, ...(r.cases === undefined ? {} : { cases: r.cases }) })
       } catch (error: any) {
         // ISR v2 SK-1d — every refused row carries the numbers it holds NOW (`current` on hand, `reserved`), so the
@@ -2504,7 +2550,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           continue
         }
         fastify.log.error({ err: error, productId, locationId }, '[stock/adjust-locations] change failed')
-        results.push({ productId, locationId, ok: false, ...(now ?? {}), error: error?.message ?? String(error), code: 'FAILED' })
+        results.push({ productId, locationId, ok: false, ...(now ?? {}), ...(databaseAnswer(error)?.body ?? { error: error?.message ?? String(error), code: 'FAILED' }) })
       }
     }
     return { ok: results.every((r) => r.ok), results }
@@ -2521,10 +2567,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: '`productIds` must be a list of product ids', code: 'MISSING_FIELDS' })
     }
     try {
-      return { ok: true, ...(await pauseOwnStock({ productIds: body.productIds as string[], actor: 'products-fba-pause' })) }
+      return { ok: true, ...(await pauseOwnStock({ productIds: body.productIds as string[], actor: sessionActor(request) ?? 'products-fba-pause' })) }
     } catch (error: any) {
       if (error instanceof PauseTooLargeError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/pause] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2542,10 +2590,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (typeof body.toLocationId !== 'string' || !body.toLocationId || !Array.isArray(body.items) || body.items.length === 0) {
         return reply.code(400).send({ error: 'toLocationId and items[] required' })
       }
-      return await bulkMoveStock({ toLocationId: body.toLocationId, items: body.items, actor: 'bulk-transfer' })
+      return await bulkMoveStock({ toLocationId: body.toLocationId, items: body.items, actor: sessionActor(request) ?? 'bulk-transfer' })
     } catch (error: any) {
       if (error instanceof BulkMoveDestinationError) return reply.code(error.code === 'NO_LOCATION' ? 404 : 400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/bulk-transfer] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -3144,12 +3194,14 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         toLocationId: body.toLocationId,
         quantity,
         notes: body.notes,
-        actor: 'manual-transfer',
+        actor: sessionActor(request) ?? 'manual-transfer',
         freeOnly: true, // units an order holds never move, also when it took them after the dialog opened
       })
       return { ok: true, ...result }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/transfer] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error), ...(error instanceof ProtectedLocationError ? { code: error.code } : {}) })
     }
   })
@@ -3184,13 +3236,15 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderId: body.orderId,
         reason: body.reason,
         ttlMs: body.ttlMs,
-        actor: 'manual-reserve',
+        actor: sessionActor(request) ?? 'manual-reserve',
       })
       return { ok: true, reservation }
     } catch (error: any) {
       if (error instanceof PooledHoldRefusal) return reply.code(409).send({ error: error.message, code: error.code })
       if (error instanceof HoldRefusal) return reply.code(error.status).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/reserve] failed')
+      const failed = databaseAnswer(error)
+      if (failed) return reply.code(failed.status).send(failed.body)
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
   })
@@ -3202,7 +3256,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Own holds; and (re-review 2026-09-26) a hold of this business's stock kept for another business's
       // cancelled or refunded order, lender only — the page confirms first.
       // AS.5 — releaseHold re-advertises the freed units (mirror of /stock/reserve).
-      const updated = await releaseHold(reservationId, { actor: 'manual-release' })
+      const updated = await releaseHold(reservationId, { actor: sessionActor(request) ?? 'manual-release' })
       const lent = updated as { consumerWorkspaceId?: string | null; consumerOrderRef?: string | null; quantity?: number }
       if (lent.consumerWorkspaceId) {
         const { auditLogService } = await import('../services/audit-log.service.js')
@@ -3332,8 +3386,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const { applyChannelStockEvent } = await import(
           '../services/channel-stock-event.service.js'
         )
-        const userId = (request.headers['x-user-id'] as string | undefined) ?? null
-        const result = await applyChannelStockEvent(request.params.id, userId)
+        const result = await applyChannelStockEvent(request.params.id, sessionActor(request) ?? null)
         return result
       } catch (error: any) {
         const msg = error?.message ?? String(error)
@@ -3341,8 +3394,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: msg, code: error.code })
         // Stock fix #1 (Owner D3) — an eBay number never changes stock: Ignore it, or count the stock.
         if (error?.name === 'ChannelNumberRefusedError') return reply.code(400).send({ error: msg, code: error.code })
+        if (error?.name === 'StockMovedSinceReportError') return reply.code(409).send({ error: msg, code: error.code })
         const status = msg.includes('not found') ? 404 : msg.includes('no resolved productId') ? 409 : 500
         fastify.log.error({ err: error }, '[stock/channel-events/:id/apply] failed')
+        const failed = databaseAnswer(error)
+        if (failed) return reply.code(failed.status).send(failed.body)
         return reply.code(status).send({ error: msg })
       }
     },
@@ -3360,7 +3416,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const { ignoreChannelStockEvent } = await import(
           '../services/channel-stock-event.service.js'
         )
-        const userId = (request.headers['x-user-id'] as string | undefined) ?? null
+        const userId = sessionActor(request) ?? null
         const result = await ignoreChannelStockEvent(request.params.id, userId, reason)
         return result
       } catch (error: any) {

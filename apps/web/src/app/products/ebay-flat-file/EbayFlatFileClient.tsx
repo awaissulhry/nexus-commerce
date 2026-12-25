@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getBackendUrl } from '@/lib/backend-url'
+import { framedHtml } from '@/lib/clean-html'
 import { keptLong } from '@/lib/workspaces/kept'
 import { OldDrafts } from '@/components/flat-file/OldDrafts'
 import { oldEbayDraft, type OldDraft } from '@/components/flat-file/oldDrafts'
@@ -320,11 +321,10 @@ function DescriptionModal({ value, onSave, onClose, productId, marketplace }: {
           <p className="mt-2 text-xs text-slate-400">HTML is supported: &lt;p&gt;, &lt;ul&gt;, &lt;li&gt;, &lt;br&gt;… This is the BODY copy — the Description Theme column controls the wrapper pushed to eBay (see the “Themed” tab).</p>
         </>
       ) : tab === 'preview' ? (
-        <div
-          className="min-h-[380px] border border-slate-200 dark:border-slate-700 rounded-lg p-4 prose prose-sm dark:prose-invert max-w-none text-sm overflow-y-auto"
-          // This is operator-entered content previewed in their own admin UI — no external source
-          dangerouslySetInnerHTML={{ __html: text || '<p class="text-slate-400 italic">No content yet…</p>' }}
-        />
+        text
+          // In a frame of its own: the text keeps its design, and nothing in it runs or reaches Nexus.
+          ? <iframe title="Preview of the description" sandbox="" srcDoc={framedHtml(text)} className="w-full min-h-[380px] border border-slate-200 dark:border-slate-700 rounded-lg bg-white" />
+          : <p className="min-h-[380px] text-sm text-slate-400 italic">No content yet…</p>
       ) : (
         <div className="min-h-[380px]">
           <div className="mb-2 flex items-center gap-2 text-xs">
@@ -345,11 +345,9 @@ function DescriptionModal({ value, onSave, onClose, productId, marketplace }: {
               Refresh
             </button>
           </div>
-          <div
-            className="border border-slate-200 dark:border-slate-700 rounded-lg p-4 max-w-none text-sm overflow-y-auto bg-white"
-            // Server-rendered from the operator's own theme + data, active-content-sanitized.
-            dangerouslySetInnerHTML={{ __html: themed?.html || '<p style="color:#94a3b8;font-style:italic;">Nothing rendered yet.</p>' }}
-          />
+          {themed?.html
+            ? <iframe title="The description as it is sent" sandbox="" srcDoc={framedHtml(themed.html)} className="w-full min-h-[380px] border border-slate-200 dark:border-slate-700 rounded-lg bg-white" />
+            : <p className="text-sm text-slate-400 italic">Nothing rendered yet.</p>}
         </div>
       )}
     </Modal>

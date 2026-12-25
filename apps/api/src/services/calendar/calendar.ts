@@ -56,13 +56,13 @@ export async function calendar(viewer: Viewer, q: { from?: string; until?: strin
     kinds: KINDS.filter((k) => may.some((s) => s.kinds.includes(k))),
     // What is late stands by today, whatever days are asked for.
     entries: all.filter((e) => within(e, ask) || e.tone === 'late').sort((a, b) => a.from.localeCompare(b.from) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.text.localeCompare(b.text)),
-    needs: needsOf(all, ask),
+    needs: needsOf(all, ask, failed.flatMap((f) => f.kinds)),
   }
 }
 const min = (a: string, b: string) => (a < b ? a : b), max = (a: string, b: string) => (a > b ? a : b)
 
 /** The strip on top: what a person must do now, the most urgent first, each with the button that does it. */
-export function needsOf(all: readonly Entry[], ask: Pick<Ask, 'today' | 'viewer'>): Need[] {
+export function needsOf(all: readonly Entry[], ask: Pick<Ask, 'today' | 'viewer'>, notRead: readonly Kind[] = []): Need[] {
   const out: Need[] = []
   const late = all.filter((e) => e.kind === 'arrive' && e.tone === 'late').sort((a, b) => a.from.localeCompare(b.from))
   if (late.length) {
@@ -79,7 +79,8 @@ export function needsOf(all: readonly Entry[], ask: Pick<Ask, 'today' | 'viewer'
   const sales = all.filter((e) => e.kind === 'sale')
   const season = all.filter((e) => /^public:sales-..-(?:winter|summer)-\d/.test(e.id) && e.from <= addDays(ask.today, 14) && addDays(e.from, 27) >= ask.today).map((e) => ({ e, market: e.id.slice(13, 15), last: addDays(e.from, 27) }))
     .find(({ e, market, last }) => !sales.some((s) => s.from <= last && lastOf(s) >= e.from && new RegExp(`(?:\\b${market}\\b|Shopify)`).test(s.facts.find(([k]) => k === 'Where')?.[1] ?? '')))
-  if (season && ask.viewer.can('pricing.edit')) {
+  // "You have no sale" is only true when the sales were read.
+  if (season && ask.viewer.can('pricing.edit') && !notRead.includes('sale')) {
     const name = season.e.title.replace(/ start in /, ' in ')
     out.push({ id: `season-${season.market}`, when: name, what: `${season.e.from > ask.today ? `From ${longDay(season.e.from)}` : `Until ${longDay(season.last)}`}. You have no sale`, button: { label: 'Plan a sale', plan: { name, firstDay: max(season.e.from, addDays(ask.today, 1)), lastDay: season.last } }, entry: season.e.id, tone: 'warning' })
   }

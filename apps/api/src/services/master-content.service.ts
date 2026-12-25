@@ -14,6 +14,7 @@ import { CONTENT_COLUMNS, PRIMARY_CONTENT_LOCALE } from './pim/content-locale.js
 import { normalizeLanguage } from './pim/content-language.js'
 import { contentField, listingFollowsContent, listingShowsSharedContent, resolveContent } from './pim/content-resolver.js'
 import { marketLanguages } from './pim/market-languages.js'
+import { takeOlderTextsAway } from './pim/newest-text.js'
 import { isStillDraftListing } from '@nexus/shared/push-lock'
 
 const DEFAULT_HOLD_MS = 30 * 1000
@@ -177,6 +178,8 @@ export class MasterContentService {
           queuedSyncIds.push(queue.id)
         }
       }
+      // Only the newest text leaves: an older row that waits would bring the old one back.
+      if (queuedSyncIds.length) await takeOlderTextsAway(tx, cascadedListingIds)
       const audit = await tx.auditLog.create({ data: { entityType: 'Product', entityId: productId, action: 'update', userId: ctx.actor ?? null,
         before: (ctx.previousValues ?? {}) as Prisma.InputJsonValue, after: changes as Prisma.InputJsonValue,
         metadata: { fields, language, contentTier: address.tier, layer: address.tier === 'source' ? 'master' : 'language-cascade', reason: ctx.reason ?? null, cascadedListingIds, queuedSyncIds } }, select: { id: true } })

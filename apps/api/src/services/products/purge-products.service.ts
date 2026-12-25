@@ -6,7 +6,8 @@
  *   - a product that is not in the bin (any more);
  *   - a product with a listing that may still sell on a channel: without the product nobody can manage it (the rule of
  *     `POST /api/products/bulk-hard-delete`, read from the same owners: `whereDelistTargets`, `sellingRisk`);
- *   - a main product with sizes that are not going with it: the database deletes the sizes of a deleted main product.
+ *   - a main product with sizes that are not going with it: the database deletes the sizes of a deleted main product;
+ *   - a product that stands on a transfer between warehouses: the stock history needs the line, and its key refuses the delete.
  * One history row per product is written before the rows go (`AuditLog` has no key to Product).
  */
 import { Prisma } from '@prisma/client'
@@ -40,13 +41,33 @@ export async function sizesLeftBehind(ids: readonly string[], db: Db = prisma): 
   return new Map([...left].map(([id, n]) => [id, `${n} ${n === 1 ? 'size of this product is' : 'sizes of this product are'} not going with it. Without the main product they would be deleted too.`]))
 }
 
+const MOVED = new Set(['IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED'])
+/**
+ * Products of `ids` that stand on a transfer between warehouses, with the sentence that says so. `StockTransferLine` refuses the
+ * delete of its product: without this look one such product stopped the whole press with an error (2026-12-25).
+ */
+export async function onStockTransfers(ids: readonly string[], db: Db = prisma): Promise<Map<string, string>> {
+  const lines = await db.stockTransferLine.findMany({ where: { productId: { in: [...ids] } }, select: { productId: true, transfer: { select: { number: true, status: true } } } })
+  const stay = new Map<string, string>()
+  // The reason that nobody can change comes first: out of a draft a person can take the product, out of the history not.
+  const rank = (status: string) => (MOVED.has(status) ? 0 : status === 'DRAFT' ? 2 : 1)
+  for (const { productId, transfer } of [...lines].sort((a, b) => rank(a.transfer.status) - rank(b.transfer.status))) {
+    if (stay.has(productId)) continue
+    stay.set(productId, MOVED.has(transfer.status) ? `It was moved between warehouses (${transfer.number}). Your stock history needs it, so it stays under Deleted.`
+      : transfer.status === 'DRAFT' ? `It stands on the transfer ${transfer.number}, which is still a draft. Take it out of the transfer first.`
+        : `It stands on the transfer ${transfer.number}. Your stock history needs it, so it stays under Deleted.`)
+  }
+  return stay
+}
+
 /** Which of these products may go for good now, and why the others stay. */
 export async function planProductPurge(ids: readonly string[], db: Db = prisma): Promise<ProductPurgePlan> {
   const wanted = [...new Set(ids)]
   if (wanted.length === 0) return { goes: [], stays: [] }
-  const [rows, sizes, listings] = await Promise.all([
+  const [rows, sizes, transfers, listings] = await Promise.all([
     db.product.findMany({ where: { id: { in: wanted } }, select: { id: true, sku: true, name: true, deletedAt: true } }),
     sizesLeftBehind(wanted, db),
+    onStockTransfers(wanted, db),
     db.channelListing.findMany({
       where: whereDelistTargets(wanted),
       select: { productId: true, channel: true, marketplace: true, region: true, externalListingId: true },
@@ -57,7 +78,7 @@ export async function planProductPurge(ids: readonly string[], db: Db = prisma):
     if (!l.productId || staying.has(l.productId) || !sellingRisk(l)) continue
     staying.set(l.productId, hardDeleteOrphanReason({ channel: l.channel, marketplace: l.marketplace ?? l.region, externalListingId: l.externalListingId, cause: null }))
   }
-  for (const [id, sentence] of sizes) if (!staying.has(id)) staying.set(id, sentence)
+  for (const [id, sentence] of [...transfers, ...sizes]) if (!staying.has(id)) staying.set(id, sentence)
   const goes: ProductPurgePlan['goes'] = []
   const stays: PurgeKept[] = []
   for (const row of rows) {

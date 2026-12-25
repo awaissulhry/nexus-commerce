@@ -402,6 +402,7 @@ describe('the pieces that came', () => {
     await sell('sold-after')
     // What was sold before keeps its cost: an old month never moves.
     expect([await sold('sold-before'), await sold('sold-after')]).toEqual([2000, 3000])
-    expect((await inside(() => computeYearEndValuation({ year: 2026, asOf: new Date() }))).total.valueEurCents).toBe(6 * 1500 + 30 * 3700)
+    // The year-end counts the price; transport and customs stand apart until the accountant says whether they belong inside.
+    expect(await inside(() => computeYearEndValuation({ year: 2026, asOf: new Date() }))).toMatchObject({ total: { valueEurCents: 6 * 1000 + 30 * 2500 }, onTopEurCents: 6 * 500 + 30 * 1200 })
   })
 })

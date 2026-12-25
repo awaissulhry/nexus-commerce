@@ -45,6 +45,7 @@ import {
   type WfDefinition,
   type WfDiff,
 } from './lib'
+import { keptLong, longStore, UNSAVED } from '@/lib/workspaces/kept'
 
 /**
  * S5.b — the presets. Every builder that gets cron input right ships them,
@@ -99,8 +100,13 @@ export function DiffList({ diff }: { diff: WfDiff }) {
   )
 }
 
-function draftKey(routineKey: string): string {
-  return `naf-wf-draft-${routineKey}`
+/** The routines of two businesses have the same keys, so the business stands in the name of a draft (lib/workspaces/kept.ts). */
+const draftKey = (routineKey: string): string => `${UNSAVED}routine:${routineKey}`
+/** The name from before 25 December 2026, without a business: offered with a word, never put on the screen by itself. */
+const oldDraftKey = (routineKey: string): string => `naf-wf-draft-${routineKey}`
+function dropDraft(routineKey: string): void {
+  keptLong.drop(draftKey(routineKey))
+  try { longStore()?.removeItem(oldDraftKey(routineKey)) } catch { /* a closed store has none */ }
 }
 
 interface TestFindingSample {
@@ -174,10 +180,12 @@ export function RoutineEditor({
   const [test, setTest] = useState<{ id: string } | null>(null)
   const [testStatus, setTestStatus] = useState<TestStatus | null>(null)
 
-  // A lost tab loses nothing: the draft mirrors to localStorage.
+  /** The draft on offer is from before the business stood in its name. */
+  const ofUnknown = !keptLong.get(draftKey(routineKey))
+  // A lost tab loses nothing: the draft mirrors to this browser.
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(draftKey(routineKey))
+      const stored = keptLong.get(draftKey(routineKey), oldDraftKey(routineKey))
       if (stored) {
         const parsed = JSON.parse(stored) as WfDefinition
         if (!diffIsEmpty(computeDiff(baseline, parsed))) setPendingRestore(parsed)
@@ -199,9 +207,9 @@ export function RoutineEditor({
          baseline by nothing, so it is never offered — but a stored draft that
          is not a draft is a trap for whoever changes that condition next. */
       if (diffIsEmpty(computeDiff(baseline, draft))) {
-        localStorage.removeItem(draftKey(routineKey))
+        keptLong.drop(draftKey(routineKey))
       } else {
-        localStorage.setItem(draftKey(routineKey), JSON.stringify(draft))
+        keptLong.set(draftKey(routineKey), JSON.stringify(draft))
       }
     } catch {
       /* storage full — editing still works, only the mirror is lost */
@@ -313,9 +321,7 @@ export function RoutineEditor({
     }))
 
   const discard = () => {
-    try {
-      localStorage.removeItem(draftKey(routineKey))
-    } catch { /* nothing to lose */ }
+    dropDraft(routineKey)
     onDone(false)
   }
 
@@ -418,9 +424,7 @@ export function RoutineEditor({
             throw new Error(body.error ?? `the draft saved, but activation failed (${act.status})`)
           }
         }
-        try {
-          localStorage.removeItem(draftKey(routineKey))
-        } catch { /* mirror only */ }
+        dropDraft(routineKey)
         onDone(true)
       } catch (e) {
         setServerErr(e instanceof Error ? e.message : String(e))
@@ -471,20 +475,20 @@ export function RoutineEditor({
       {pendingRestore ? (
         <div className="wf-restore" role="status">
           <span>
-            You left an unsaved draft of this routine in this browser. Nothing on screen has
+            You left an unsaved draft of this routine in this browser{ofUnknown ? ', and Nexus does not know of which business it is' : ''}. Nothing on screen has
             changed yet — what you see is the wiring that is live.
           </span>
           <span className="wf-restoreacts">
             <button
               className="acr-btn"
-              onClick={() => { setDraft(pendingRestore); setPendingRestore(null) }}
+              onClick={() => { setDraft(pendingRestore); dropDraft(routineKey); setPendingRestore(null) }}
             >
               Use that draft
             </button>
             <button
               className="acr-btn"
               onClick={() => {
-                try { localStorage.removeItem(draftKey(routineKey)) } catch { /* mirror only */ }
+                dropDraft(routineKey)
                 setPendingRestore(null)
               }}
             >

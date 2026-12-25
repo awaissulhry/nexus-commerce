@@ -22,10 +22,13 @@ export type NeedKind =
 
 /** The chips of Needs you, in their order. Several kinds can share a chip. */
 export const NEED_CHIPS: ReadonlyArray<{ id: string; label: string; kinds: readonly NeedKind[] }> = [
-  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCELLED_BUT_SHIPPED', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
+  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
   { id: 'two', label: 'Two sizes', kinds: ['TWO_SIZES'] }, { id: 'asked', label: 'No answer yet', kinds: ['SIZE_ASKED', 'ADDRESS_ASKED'] }, { id: 'risk', label: 'Risky buyer', kinds: ['RISKY_BUYER', 'BLOCKED_BUYER', 'OLD_MARK'] }, { id: 'hold', label: 'On hold', kinds: ['ON_HOLD', 'HELD_UNTIL', 'PUT_ASIDE'] },
   { id: 'tax', label: 'Tax code', kinds: ['TAX_CODE'] }, { id: 'address', label: 'Address', kinds: ['ADDRESS'] }, { id: 'label', label: 'Label', kinds: ['LABEL_PROBLEM', 'CUSTOMS'] },
+  { id: 'went', label: 'Cancelled here, shipped on the channel', kinds: ['CANCELLED_BUT_SHIPPED'] },
 ]
+/** These stand as ONE thing to do, after the rest: a shop can have many old ones on its first day, and none of them is a parcel for today. */
+export const WENT_CHIP = 'went'
 export const chipOf = (kind: NeedKind): string => NEED_CHIPS.find((chip) => chip.kinds.includes(kind))!.id
 
 /** What a button does. The page carries it out; the words come from here. */
@@ -126,7 +129,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
     out.push({ kind, chip: chipOf(kind), turn: need.turn ?? 'YOU', tone: need.tone, title: need.title, short: need.short, verbs: need.verbs, by: (need.by === undefined ? f.shipBy : need.by)?.toISOString() ?? null })
   // It is over in Nexus and not in the world: this alone is said, whatever else the order lacks.
   if (f.cancelledButShipped) {
-    add('CANCELLED_BUT_SHIPPED', { tone: 'danger', title: `Cancelled in Nexus, but ${f.channelName} says it shipped`, short: `Look at the order on ${f.channelName}, then say what you saw`, verbs: [{ id: 'answer_cancel', label: 'Say what you saw' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
+    add('CANCELLED_BUT_SHIPPED', { tone: 'warning', by: null, title: `Cancelled in Nexus, but ${f.channelName} says it shipped`, short: `Look at the order on ${f.channelName}, then say what you saw`, verbs: [{ id: 'answer_cancel', label: 'Say what you saw' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
     return out
   }
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }

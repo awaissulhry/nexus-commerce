@@ -3,7 +3,7 @@
  * them read the question with order-scope.ts, as the list does.
  */
 import prisma from '../../db.js'
-import { csvDocument } from '../../lib/csv.js'
+import { csvDocument, textCell } from '../../lib/csv.js'
 import { businessPlace } from '../numbers/period.js'
 import { dayKeyIn } from '../fulfillment/ship-by-urgency.js'
 import { NO_INVOICE_WHERE, NOT_SOLD, orderFilters, orderListScope } from './order-scope.js'
@@ -55,7 +55,7 @@ export async function exportOrders(q: Query, now = new Date()): Promise<{ filena
   const headers = ['channel', 'marketplace', 'channelOrderId', 'status', 'fulfillmentMethod', 'totalPrice', 'currencyCode', 'customerName', 'customerEmail', 'shipCountry', 'shipCity', 'shipPostalCode', 'purchaseDate', 'paidAt', 'shippedAt', 'deliveredAt', 'cancelledAt', 'shipByDate', 'isPrime']
   const rows = orders.map((o) => {
     const to = shipToOf(o)
-    return [o.channel, o.marketplace ?? '', o.channelOrderId, o.status, o.fulfillmentMethod ?? '', Number(o.totalPrice).toFixed(2), o.currencyCode ?? 'EUR', o.customerName, o.customerEmail, to.countryCode ?? '', to.city ?? '', to.postalCode ?? '', o.purchaseDate, o.paidAt, o.shippedAt, o.deliveredAt, o.cancelledAt, o.shipByDate, o.isPrime ?? '']
+    return [o.channel, o.marketplace ?? '', o.channelOrderId, o.status, o.fulfillmentMethod ?? '', Number(o.totalPrice).toFixed(2), o.currencyCode ?? 'EUR', textCell(o.customerName), textCell(o.customerEmail), to.countryCode ?? '', textCell(to.city), textCell(to.postalCode), o.purchaseDate, o.paidAt, o.shippedAt, o.deliveredAt, o.cancelledAt, o.shipByDate, o.isPrime ?? '']
   })
   return { filename: `orders-${dayKeyIn(now, timeZone)}.csv`, body: csvDocument(headers, rows) }
 }

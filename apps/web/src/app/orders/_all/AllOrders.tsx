@@ -213,7 +213,7 @@ export function AllOrders() {
     />
   )
   // A filter of an old link that no control draws stays in sight, and one press takes it off.
-  const odd = (['customerEmail', 'marketplace', 'reviewStatus'] as const).filter((key) => f[key]).map((key) => <FilterChip key={key} pressed aria-label={`Take the filter ${f[key]} off`} onClick={() => go({ filters: { [key]: '' } })}>{`${{ customerEmail: 'Buyer', marketplace: 'Market', reviewStatus: 'Review request' }[key]}: ${key === 'reviewStatus' ? f[key].toLowerCase().replaceAll(',', ', ') : f[key]}`} ×</FilterChip>)
+  const odd = (['customerEmail', 'marketplace', 'reviewStatus'] as const).filter((key) => f[key]).map((key) => <FilterChip key={key} pressed aria-label={`Take the filter ${f[key]} off`} onClick={() => go({ filters: { [key]: '' } })}>{`${{ customerEmail: 'Buyer', marketplace: 'Market', reviewStatus: 'Review request' }[key]}: ${key === 'reviewStatus' ? f[key].toLowerCase().replace(/,/g, ', ') : f[key]}`} ×</FilterChip>)
 
   let nothing: React.ReactNode = null
   if (!view) nothing = read.error ? <EmptyState title={read.noRight ? 'You cannot see orders' : 'The orders could not be read'} description={read.noRight ? 'Ask an owner for the right to see orders.' : read.error} action={read.noRight ? undefined : <Button variant="primary" onClick={read.again}><RotateCw size={14} aria-hidden />Try again</Button>} /> : null

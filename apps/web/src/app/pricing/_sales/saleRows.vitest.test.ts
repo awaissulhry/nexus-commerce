@@ -20,6 +20,7 @@ describe('a row of Sales and offers', () => {
     expect(howWords(row())).toBe('−15 %')
     expect(howWords(row({ how: { type: 'AMOUNT', value: 10, currency: 'EUR' } }))).toBe('−€10.00')
     expect(howWords(row({ how: { type: 'FROM_TO', value: null, currency: 'EUR', fromCents: 12990, toCents: 13490 } }))).toBe('€129.90 → €134.90')
+    expect(howWords(row({ how: { type: 'FROM_TO', value: null, currency: 'EUR', fromCents: 5000, toCents: 6000, toMost: 6600 } }))).toBe('€50.00 → €60.00–€66.00')
     expect(howWords(row({ how: { type: 'TIERS', value: null, currency: null, tiers: [{ minQty: 2, percentOff: 8 }] } }))).toBe('−8 % for 2+')
     expect(kindWords(row({ where: ['EBAY:DE'] }))).toBe('Markdown')
     expect(whereLines(row())).toEqual(['Amazon IT', 'eBay IT · Shopify'])

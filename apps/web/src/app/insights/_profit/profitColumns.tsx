@@ -8,7 +8,7 @@ import { RowIdentity } from '../../fulfillment/_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../fulfillment/_ui/table/useChildRows'
 import type { ProfitNumbers, ProfitProduct, ProfitSize } from '../_lib/answers'
 import { count, euros, NOT_KNOWN, pct, plural, shortTitle } from '../_lib/words'
-import { productHref } from '../_parts/parts'
+import { Euros, productHref } from '../_parts/parts'
 import f from '../_parts/insights.module.css'
 import s from './profit.module.css'
 
@@ -21,10 +21,10 @@ export const priceHref = (p: Pick<ProfitProduct, 'productId'>) => (p.productId ?
 
 const money = (id: string, headerName: string, width: number, get: (x: ProfitNumbers) => number, headerTooltip?: string): ColDef<ProfitRow> => ({
   colId: id, headerName, width, headerTooltip, ...right, valueGetter: (p) => (p.data ? get(p.data.numbers) : null),
-  cellRenderer: (p: P) => (p.value === 0 ? <span className={f.quiet}>—</span> : <>{euros(p.value as number)}</>),
+  cellRenderer: (p: P) => (p.value === 0 ? <span className={f.quiet}>—</span> : <span title={euros(p.value as number)}>{euros(p.value as number)}</span>),
 })
 
-export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: number; onCost: (p: ProfitProduct) => void; heldPrice: string | null; heldCost: string | null }): ColDef<ProfitRow>[] {
+export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: number; /** We paid labels of returns in these days: they get a column of their own. */ labels: boolean; onCost: (p: ProfitProduct) => void; heldPrice: string | null; heldCost: string | null }): ColDef<ProfitRow>[] {
   return [
     {
       colId: 'name', headerName: 'Product', flex: 1, minWidth: 176, valueGetter: (p) => p.data?.total ?? p.data?.product.name,
@@ -40,15 +40,17 @@ export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: numbe
       },
     },
     { colId: 'pieces', headerName: 'Pieces', width: 64, ...right, valueGetter: (p) => p.data?.numbers.pieces, valueFormatter: (p) => count(Number(p.value ?? 0)) },
-    money('sales', 'Sales', 96, (x) => x.sales),
-    money('back', 'Refunds', 84, (x) => x.refunds),
-    money('fees', 'Fees, post', 88, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
-    money('ads', 'Ads', 82, (x) => x.ads),
-    { colId: 'cost', headerName: 'Cost', width: 92, ...right, valueGetter: (p) => p.data?.numbers.goods, cellRenderer: (p: P) => { const v = p.data!.numbers.goods; return v === null ? <span className={f.unknown} title="No cost in Nexus">{NOT_KNOWN}</span> : v === 0 ? <span className={f.quiet}>—</span> : <>{euros(v)}</> } },
+    { ...money('sales', 'Sales', 104, (x) => x.sales), cellRenderer: (p: P) => (p.value === 0 && !p.data!.numbers.noRate ? <span className={f.quiet}>—</span> : <Euros cents={p.value as number} noRate={p.data!.numbers.noRate} />) },
+    money('back', 'Refunds', 96, (x) => x.refunds),
+    money('fees', 'Fees, post', 96, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
+    ...(o.labels ? [money('labels', 'Return labels', 96, (x) => x.returnLabels, 'Labels of the way back that you paid, and the parcels with another size')] : []),
+    money('ads', 'Ads', 88, (x) => x.ads),
+    { colId: 'cost', headerName: 'Cost', width: 96, ...right, valueGetter: (p) => p.data?.numbers.goods, cellRenderer: (p: P) => { const v = p.data!.numbers.goods; return v === null ? <span className={f.unknown} title="No cost in Nexus">{NOT_KNOWN}</span> : v === 0 ? <span className={f.quiet}>—</span> : <>{euros(v)}</> } },
     {
       colId: 'profit', headerName: 'Profit, margin', width: 110, ...right, valueGetter: (p) => p.data?.numbers.profit,
       cellRenderer: (p: P) => {
-        const { profit, margin } = p.data!.numbers
+        const { profit, margin, noRate } = p.data!.numbers
+        if (profit === null && noRate) return <Euros cents={0} noRate={noRate} />
         if (profit === null) return <span className={f.unknown} title="Without the cost nobody knows the profit">{NOT_KNOWN}</span>
         return <span className={s.two2}><b className={s.profit} data-loss={profit < 0 || undefined}>{euros(profit)}</b>{margin !== null && <span className={s.margin} data-tone={margin < 0 ? 'bad' : margin < o.low ? 'warn' : undefined}>{pct(margin)}</span>}</span>
       },

@@ -61,7 +61,7 @@ const STATES: Record<string, string> = {
 }
 /** A stored state as a person says it: "RESTOCKED" is "Back on the shelf", an unknown one loses its capitals ("PARTIALLY_RECEIVED": "Partially received"). */
 const fieldWords = (field: string, value: unknown): string | null => (typeof value === 'string' && STATE_FIELD.test(field) && /^[A-Z]{2,}(?:_[A-Z]+)*$/.test(value)
-  ? STATES[value] ?? value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ')
+  ? STATES[value] ?? value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, ' ')
   : valueWords(value))
 
 export interface HistoryChange { label: string; from: string | null; to: string | null; currency: string | null; /** The value before was not kept. */ unknownBefore?: true }

@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { Need } from '@nexus/shared/order-needs'
 import type { OrderMoney, OrderRow, WindowActions } from '@nexus/shared/orders'
 import { sinceWords, stateOf } from '../_buyers/words'
-import { boughtWords, dueOf, pieceWords, placeWords, profitOf, rowHas, shipsWords } from '../_lib/words'
+import { boughtWords, dueOf, keptWords, mustShip, pieceWords, placeWords, profitOf, rowHas, shipsWords, totalInWindow, totalWords } from '../_lib/words'
+import { wentQuestion, wentWords } from '../../fulfillment/outbound/_order/CancelAnswer'
 import { dropHint, hintOf, leaveHint, orderAddress, orderTabOf } from './orderTabs'
-import { beforeWords, moneyLines, needWords, shownActions, wantedSize } from './windowWords'
+import { beforeWords, betweenWords, moneyLines, needWords, noMoneyWords, shownActions, wantedSize } from './windowWords'
 
 const NOW = new Date('2027-01-07T08:12:00Z')
 const need = (over: Partial<Need>): Need => ({ kind: 'NO_STOCK', chip: 'stock', turn: 'YOU', tone: 'warning', title: 'Size 43 is not here', short: 'Here 0', verbs: [], ...over }) as Need
-const money = (over: Partial<OrderMoney> = {}): OrderMoney => ({ paid: 16_990, vat: 3_064, vatPercent: 22, sales: 13_926, refunds: 0, paidBack: 0, fees: 2_549, feesSure: false, shipping: 590, shippingSure: true, goods: 6_140, goodsSure: true, byAmazon: false, profit: 4_647, why: [], ...over }) as OrderMoney
+const money = (over: Partial<OrderMoney> = {}): OrderMoney => ({ paid: 16_990, vat: 3_064, vatPercent: 22, sales: 13_926, refunds: 0, paidBack: 0, fees: 2_549, feesSure: false, shipping: 590, shippingSure: true, goods: 6_140, returnLabels: 0, goodsSure: true, byAmazon: false, profit: 4_647, why: [], ...over }) as OrderMoney
 const row = (over: Partial<OrderRow> = {}): OrderRow => ({ number: '27-1', buyer: 'schrauber_77', city: 'Kassel', country: 'DE', buyerOrders: 1, shipBy: null, lines: [{ name: 'Track Boots', sku: 'RV-TRACK-43', orderedSku: null, size: '43', colour: 'Black', quantity: 1 }], ...over }) as OrderRow
 
 describe('a row', () => {
@@ -24,6 +25,48 @@ describe('a row', () => {
     expect(due('2027-01-07T16:00:00Z')).toMatchObject({ words: 'Today 17:00', late: false, left: '7 h 48 min left' })
     expect(due('2027-01-07T08:00:00Z')).toMatchObject({ late: true, left: null })
     expect(due('2027-01-12T08:00:00Z').left).toBeNull()
+  })
+  it('🔴 an Amazon order whose price is held back is never "€0.00"; a swap at nothing is', () => {
+    const total = { amount: 0, currency: 'EUR' }
+    expect(totalWords({ total, channel: 'AMAZON', state: 'PENDING' })).toBe('No price yet')
+    expect(totalInWindow({ total, channel: 'AMAZON', state: 'PENDING' })).toBe('Awaiting payment')
+    expect([totalWords({ total, channel: 'AMAZON', state: 'CANCELLED' }), totalInWindow({ total, channel: 'AMAZON', state: 'CANCELLED' })]).toEqual(['No price', 'No price'])
+    expect(totalWords({ total, channel: 'SHOPIFY', state: 'NOT_PAID' })).toBe('No price yet')
+    expect(totalWords({ total, channel: 'SHOPIFY', state: 'TO_SHIP' })).toBe('€0.00')
+    expect(totalWords({ total: { amount: 12.5, currency: 'EUR' }, channel: 'AMAZON', state: 'TO_SHIP' })).toBe('€12.50')
+  })
+  it('🔴 the trash asks first only for an order that still has to leave from here', () => {
+    expect([mustShip({ ships: 'US', state: 'TO_SHIP' }), mustShip({ ships: 'US', state: 'LABEL_READY' }), mustShip({ ships: 'US', state: 'SHIPPED' }), mustShip({ ships: 'US', state: 'CANCELLED' }), mustShip({ ships: 'AMAZON', state: 'PENDING' }), mustShip({})]).toEqual([true, true, false, false, false, false])
+  })
+  it('🔴 an order that must stay is named with its day; it was called "0 orders deleted for good"', () => {
+    const one = { channelOrderId: 'N-1', until: '2033-12-21T10:00:00Z', reason: 'Orders must stay at least 7 years. This one stays until 21 Dec 2033.' }
+    expect([keptWords(undefined), keptWords([])]).toEqual([null, null])
+    expect(keptWords([one])).toBe('Order N-1 stays. Orders must stay at least 7 years. This one stays until 21 Dec 2033.')
+    expect(keptWords([one, { ...one, until: '2031-02-03T10:00:00Z' }])).toBe('2 orders stay: orders must stay at least 7 years. The first can go on 3 Feb 2031.')
+  })
+  it('the label of a return stands in the sum only when there was one', () => {
+    const labels = (cents: number) => moneyLines(money({ returnLabels: cents }), 'Shopify', null).lines.filter((l) => l.label === 'Return labels')
+    expect([labels(0), labels(590)]).toEqual([[], [{ label: 'Return labels', value: '−€5.90' }]])
+  })
+  it('🔴 the question after a cancel that came too late: a tick only for pieces that can be taken out, and what a person must count', () => {
+    expect(wentQuestion({ part: false, pieces: 2, shared: 0 })).toEqual({ tick: '2 pieces came back into stock at the cancel. Take them out again?', note: null })
+    expect(wentQuestion({ part: false, pieces: 0, shared: 1 })).toEqual({ tick: null, note: '1 piece stands in stock you share with another business. Count it by hand.' })
+    expect(wentQuestion({ part: true, pieces: 0, shared: 0 }).tick).toBeNull()
+    expect(wentWords({ part: false, took: 2, look: 0 })).toBe('The order is shipped now. 2 pieces left the stock.')
+    expect(wentWords({ part: false, took: 0, look: 1 })).toBe('The order is shipped now. Count 1 piece by hand.')
+    expect(wentWords({ part: true, took: 0, look: 0 })).toBe('The order is partly shipped now.')
+  })
+  it('lines of 200 and a total of 195: the words between them', () => {
+    const say = (between: { discount: number; shipping: number; other: number } | null, amount = 195) => betweenWords({ between, row: { total: { amount, currency: 'EUR' } } } as never)
+    expect(say({ discount: 2_000, shipping: 1_500, other: 0 })).toBe('Less €20.00 discount, plus €15.00 shipping. The buyer paid €195.00.')
+    expect([say({ discount: 0, shipping: 0, other: 0 }), say(null)]).toEqual([null, null])
+  })
+  it('🔴 no profit: the true reason', () => {
+    const say = (over: object) => noMoneyWords({ state: 'TO_SHIP', channel: 'SHOPIFY', total: { amount: 150, currency: 'CHF' }, ...over } as never)
+    expect(say({})).toContain('no exchange rate for CHF')
+    expect(say({ total: { amount: 0, currency: 'EUR' } })).toBe('The buyer paid nothing for it: a swap or a gift.')
+    expect(say({ channel: 'AMAZON', total: { amount: 0, currency: 'EUR' } })).toBe('The channel has not said the final price yet.')
+    expect(say({ state: 'CANCELLED' })).toContain('it brought nothing')
   })
   it('🔴 a profit nobody knows is never 0, and says why', () => {
     expect(profitOf(money({ profit: null, why: ['No cost stored'] }))).toEqual({ words: 'Not known', why: 'No cost stored', minus: false })

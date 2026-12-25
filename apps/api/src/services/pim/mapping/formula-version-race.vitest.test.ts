@@ -34,7 +34,7 @@ beforeAll(async () => {
   await app.register(productRoutes, { prefix: '/api' }); await app.register(formulaRoutes, { prefix: '/api' }); await app.ready()
 }, 60_000)
 beforeEach(async () => {
-  await prisma.auditLog.deleteMany(); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
+  await fixture.database.db.exec('TRUNCATE "AuditLog"'); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
   await prisma.productTranslation.deleteMany(); await prisma.productEvent.deleteMany(); await prisma.channelListing.deleteMany(); await prisma.product.deleteMany()
   await prisma.product.create({ data: { id: 'one', sku: 'fixture-one', name: 'one jacket', basePrice: 10, brand: 'Nexus', manufacturer: 'Original' } })
 })

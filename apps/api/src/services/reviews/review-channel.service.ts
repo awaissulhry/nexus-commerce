@@ -24,8 +24,8 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { needsReplyWhere, reviewKindWhere, visibleReviewWhere } from './review-visibility.js'
 import { readSellerFeedbackState, sellerFeedbackOn, type SellerFeedbackState } from './amazon-seller-feedback.service.js'
 import { feedbackRemovalCheck, fulfilmentOf, REMOVAL_RULES, type RemovalCheck } from './review-feedback-removal.js'
@@ -583,15 +583,14 @@ export function summaryFrom(reads: ReadonlyArray<{ market: string | null; read: 
   }
 }
 
+/** The business's own eBay accounts: the score and the buyers' marks of a lent account are its owner's. */
+const ownEbayAccounts = async () => (await listActiveConnections('EBAY')).filter(isOwnConnection)
+
 async function ebaySections(market: string | null, period: ChannelPeriod, bounds: PeriodBounds, now: Date): Promise<EbaySections> {
   const scope: Prisma.ReviewWhereInput = { channel: 'EBAY', ...(market ? { marketplace: market } : {}) }
 
   const summary = once(async (): Promise<EbaySummary> => {
-    // Its own accounts: the score and the buyers' marks of a lent account are its owner's.
-    const connections = await prisma.channelConnection.findMany({
-      where: { workspaceId: workspaceIdForQuery(), channelType: 'EBAY', isActive: true },
-      select: { id: true, marketplace: true, isPrimary: true },
-    })
+    const connections = await ownEbayAccounts()
     const { accounts, accountWide } = pageAccounts(connections.map(c => ({ id: c.id, market: parseMarket(c.marketplace), isPrimary: c.isPrimary })), market)
     const reads = await Promise.all(accounts.map(async a => ({ market: a.market, read: await readEbayFeedbackSummary(a.id) })))
     return summaryFrom(reads, accountWide)
@@ -664,7 +663,7 @@ export async function channelMarkets(channel: ReviewChannel): Promise<ChannelMar
           prisma.marketplace.findMany({ where: { channel: 'AMAZON', isActive: true, isParticipating: true }, select: { code: true } }),
           prisma.amazonReviewInsight.groupBy({ by: ['marketplace'] }),
         ]).then(([m, i]) => [...m.map(x => x.code), ...i.map(x => x.marketplace)])
-      : prisma.channelConnection.findMany({ where: { workspaceId: workspaceIdForQuery(), channelType: 'EBAY', isActive: true }, select: { marketplace: true } }).then(c => c.map(x => x.marketplace)),
+      : ownEbayAccounts().then(c => c.map(x => x.marketplace)),
   ])
   return orderMarkets([...listings.map(l => l.marketplace), ...reviews.map(r => r.marketplace), ...extra]).map(code => ({
     code,

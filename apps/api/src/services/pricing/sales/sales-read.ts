@@ -16,12 +16,13 @@ import { resolveAtp } from '../../atp.service.js'
 import { addDays, dayOf, daysBetween, rangeOfDays } from '../../numbers/period.js'
 import { readSales } from '../../numbers/sales.js'
 import type { SaleLine } from '../../numbers/definition.js'
-import { saleWhen, todayIn } from '../sale-days.js'
+import { saleWhen, todayIn, zoneOfMarket } from '../sale-days.js'
 import { cents } from '../prices/price-now.js'
 import { priceBook } from '../prices/price-book.js'
-import { priceTable, type PriceCell, type PriceColumn, type PriceRow, type PriceSize, type PriceTable } from '../prices/prices-read.js'
+import { losesMoney, priceTable, type PriceCell, type PriceColumn, type PriceRow, type PriceSize, type PriceTable } from '../prices/prices-read.js'
 import { overlaps, wayOf, type SaleAsk } from './sale-plan.js'
 import { adoptMarkdowns } from './sale-records.js'
+import { typedPrices } from './sale-write.js'
 import { findLeftovers, type Leftovers } from './leftovers.js'
 
 export type SaleKind = 'SALE' | 'TYPED' | 'EVENT' | 'BUY_MORE' | 'PRICE_CHANGE'
@@ -34,7 +35,7 @@ export interface SaleRow {
   products: Array<{ key: string; name: string; colour: string | null; photo: string | null }>
   productCount: number
   sizes: number
-  how: { type: 'PERCENT' | 'AMOUNT' | 'PRICE' | 'TIERS' | 'FROM_TO'; value: number | null; currency: string | null; fromCents?: number | null; toCents?: number | null; tiers?: Array<{ minQty: number; percentOff: number }> }
+  how: { type: 'PERCENT' | 'AMOUNT' | 'PRICE' | 'TIERS' | 'FROM_TO'; value: number | null; currency: string | null; /** FROM_TO: the lowest of its sizes; `…Most`: the highest, when they differ. */ fromCents?: number | null; toCents?: number | null; fromMost?: number; toMost?: number; tiers?: Array<{ minQty: number; percentOff: number }> }
   /** Column keys of Prices, and their names. */
   where: string[]
   whereNames: string[]
@@ -55,12 +56,14 @@ export interface SaleRow {
   problems: Array<{ sku: string; where: string; words: string }>
   actions: Array<'END' | 'CHANGE' | 'AGAIN' | 'PUT_BACK' | 'BY_HAND'>
   /** For "Change" and "Do again": the window opens filled in. */
-  ask: Omit<SaleAsk, 'own'> | null
+  ask: Omit<SaleAsk, 'only'> | null
   /** TYPED: what "End now" ends. */
   listingIds?: string[]
   /** PRICE_CHANGE: every size it is for. One row = one product, one day. */
   changeIds?: string[]
   productIds?: string[]
+  /** PRICE_CHANGE: the planned price of each product, in the order of `productIds`. */
+  toCents?: Array<number | null>
 }
 export interface SalesList { rows: SaleRow[]; counts: { RUNNING: number; PLANNED: number; ENDED: number }; channels: Array<{ channel: string; way: string; words: string; held: string | null }>; /** Ended here, and never on eBay: they wait for a person. */ leftovers: Leftovers | null; money: boolean; at: string }
 
@@ -96,6 +99,7 @@ export async function salesList(money: boolean, now = new Date(), older = false)
   const order = new Map(table.columns.map((c, i) => [c.key, i]))
   const inOrder = (keys: Iterable<string>) => [...new Set(keys)].sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b))
   const drafts: Draft[] = []
+  const no = await refusedSales(sales, spots)
   const made = new Set(sales.map((s) => s.madeFrom))
   for (const s of sales) {
     const first = iso(s.firstDay)!
@@ -105,10 +109,10 @@ export async function salesList(money: boolean, now = new Date(), older = false)
     // Taken back before its first day: no buyer ever saw it.
     if ((s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && s.source === 'PERSON') || (last !== null && last < first)) continue
     const where = inOrder(s.lines.map((l) => (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`))
-    const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), state: l.state, words: l.words }))
+    const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), ...(no.has(l.id) ? { state: 'REFUSED', words: no.get(l.id)! } : { state: l.state, words: l.words }) }))
     drafts.push({
       id: s.id, kind: 'SALE', when, name: s.name, how: { type: s.how as 'PERCENT', value: Number(s.value), currency: s.currency }, where, firstDay: first, lastDay: when === 'ENDED' && s.endedAt ? minDay(last, dayOf(s.endedAt, book.ctx.place.timeZone)) : last, parts, createdAt: s.createdAt,
-      ask: { name: s.name, how: s.how as SaleAsk['how'], value: s.how === 'PERCENT' ? Number(s.value) : cents(s.value)!, currency: s.currency, endsIn90: s.endsIn90, firstDay: first, lastDay: last ?? first, productIds: [...new Set(s.lines.flatMap((l) => l.productId ?? []))], where },
+      ask: { name: s.name, how: s.how as SaleAsk['how'], value: s.how === 'PERCENT' ? Number(s.value) : cents(s.value)!, currency: s.currency, endsIn90: s.endsIn90, firstDay: first, lastDay: last ?? first, productIds: [...new Set(s.lines.flatMap((l) => l.productId ?? []))], where, own: when === 'PLANNED' ? typedPrices(s) : {} },
       actions: parts.some((p) => p.state === 'NOT_BACK') ? ['PUT_BACK'] : when === 'ENDED' ? ['AGAIN'] : when === 'RUNNING' ? ['END', 'CHANGE'] : parts.every((p) => wayOf(p.column.split(':')[0]) === 'BY_HAND') ? ['BY_HAND', 'CHANGE', 'END'] : ['CHANGE', 'END'],
     })
   }
@@ -134,6 +138,18 @@ export async function salesList(money: boolean, now = new Date(), older = false)
   return { rows, counts: { RUNNING: count('RUNNING'), PLANNED: count('PLANNED'), ENDED: count('ENDED') }, channels: channelWords(table), leftovers: await findLeftovers(now), money, at: now.toISOString() }
 }
 const minDay = (a: string | null, b: string) => (a === null || b < a ? b : a)
+
+/**
+ * "Sent" and "on" say that Nexus gave the price to the queue. When the channel refused that very row, no buyer sees the sale: its words, by line.
+ * A later price that was refused says nothing about a sale the channel took before.
+ */
+async function refusedSales(sales: ReadonlyArray<{ createdAt: Date; lines: ReadonlyArray<{ id: string; channelListingId: string | null; way: string; state: string; salePrice: unknown }> }>, spots: ReadonlyMap<string, Spot>): Promise<Map<string, string>> {
+  const lines = sales.flatMap((s) => s.lines.flatMap((l) => { const send = spots.get(l.channelListingId ?? '')?.cell.send; return (l.way === 'AMAZON' || l.way === 'SHOPIFY') && (l.state === 'SENT' || l.state === 'ON') && send?.state === 'REFUSED' ? [{ ...l, since: s.createdAt, words: send.words ?? 'The channel did not take the price.' }] : [] }))
+  if (!lines.length) return new Map()
+  const taken = await prisma.outboundSyncQueue.findMany({ where: { channelListingId: { in: lines.map((l) => l.channelListingId!) }, syncType: 'PRICE_UPDATE', syncStatus: 'SUCCESS', createdAt: { gte: new Date(Math.min(...lines.map((l) => l.since.getTime()))) } }, select: { channelListingId: true, createdAt: true, payload: true } })
+  const had = (l: (typeof lines)[number]) => taken.some((q) => { const p = q.payload as { price?: unknown; salePrice?: unknown } | null; return q.channelListingId === l.channelListingId && q.createdAt >= l.since && cents(l.way === 'AMAZON' ? p?.salePrice : p?.price) === cents(l.salePrice) })
+  return new Map(lines.flatMap((l) => (had(l) ? [] : [[l.id, l.words] as const])))
+}
 
 function channelWords(table: PriceTable): SalesList['channels'] {
   const words: Record<string, string> = { AMAZON: 'starts and ends it by itself', EBAY: 'starts and ends it by itself', SHOPIFY: 'has no sale dates: we put the price in and take it back', ETSY: 'lets no app make a sale: we remind you, you do it by hand', WOOCOMMERCE: 'gets no sale from Nexus: we remind you, you do it by hand' }
@@ -162,8 +178,10 @@ function volumeRow(v: Volume, bySku: ReadonlyMap<string, { row: PriceRow; size: 
   const tiers = (Array.isArray(v.tiers) ? v.tiers : []) as unknown as Array<{ minQty: number; percentOff: number }>
   const skus = (Array.isArray(v.skus) ? v.skus : []) as string[]
   const best = Math.max(0, ...tiers.map((t) => t.percentOff))
-  const first = iso(v.startDate)
-  const last = iso(v.endDate)
+  // Its moments are midnight at the market: the last one is the first moment after the last day.
+  const zone = zoneOfMarket(v.marketplace)
+  const first = v.startDate && dayOf(v.startDate, zone)
+  const last = v.endDate && dayOf(new Date(v.endDate.getTime() - 1), zone)
   const draft = !v.externalPromotionId && v.status !== 'ENDED'
   const when = v.status === 'ENDED' || (last && last < today) ? 'ENDED' : draft || (first && first > today) ? 'PLANNED' : 'RUNNING'
   return {
@@ -180,6 +198,12 @@ function changeGroups(changes: readonly Change[], byProduct: ReadonlyMap<string,
   for (const c of changes) { const key = `${byProduct.get(c.productId)?.row.key ?? c.productId}|${dayOf(c.scheduledFor, 'Europe/Rome')}|${c.status}`; groups.set(key, [...(groups.get(key) ?? []), c]) }
   const rank = (c: Change) => { const p = byProduct.get(c.productId); return p ? p.row.sizes.indexOf(p.size) : 0 }
   return [...groups.values()].map((g) => g.sort((a, b) => rank(a) - rank(b)))
+}
+/** "€54.90 → €60.00" of one size, or the lowest and the highest of many. */
+function range(mine: ReadonlyArray<{ from: number | null; to: number | null }>): Pick<SaleRow['how'], 'fromCents' | 'toCents' | 'fromMost' | 'toMost'> {
+  const ends = (values: Array<number | null>): [number | null, number | undefined] => { const known = values.filter((v): v is number => v !== null); if (!known.length) return [null, undefined]; const [low, high] = [Math.min(...known), Math.max(...known)]; return [low, high > low ? high : undefined] }
+  const [[fromCents, fromMost], [toCents, toMost]] = [ends(mine.map((m) => m.from)), ends(mine.map((m) => m.to))]
+  return { fromCents, toCents, ...(fromMost === undefined ? {} : { fromMost }), ...(toMost === undefined ? {} : { toMost }) }
 }
 function changeRow(group: readonly Change[], byProduct: ReadonlyMap<string, { row: PriceRow; size: PriceSize }>, table: PriceTable, now: Date): Draft {
   const c = group[0]
@@ -198,8 +222,8 @@ function changeRow(group: readonly Change[], byProduct: ReadonlyMap<string, { ro
   const first = dayOf(c.scheduledFor, 'Europe/Rome')
   const stays = keep ? ` ${keep} ${keep === 1 ? 'market keeps its' : 'markets keep their'} own price.` : ''
   return {
-    id: `change:${c.id}`, kind: 'PRICE_CHANGE', when: done || c.status === 'FAILED' ? 'ENDED' : 'PLANNED', name: mine[0].p?.row.name ?? 'A product that is gone', how: { type: 'FROM_TO', value: null, currency: table.master, fromCents: mine[0].from, toCents: mine[0].to }, where: [...follow], firstDay: first, lastDay: null, createdAt: c.createdAt, ask: null,
-    actions: done || c.status === 'FAILED' ? [] : ['CHANGE', 'END'], changeIds: group.map((g) => g.id), productIds: group.map((g) => g.productId), own: mine.flatMap((m) => m.p?.row ?? []),
+    id: `change:${c.id}`, kind: 'PRICE_CHANGE', when: done || c.status === 'FAILED' ? 'ENDED' : 'PLANNED', name: mine[0].p?.row.name ?? 'A product that is gone', how: { type: 'FROM_TO', value: null, currency: table.master, ...range(mine) }, where: [...follow], firstDay: first, lastDay: null, createdAt: c.createdAt, ask: null,
+    actions: done || c.status === 'FAILED' ? [] : ['CHANGE', 'END'], changeIds: group.map((g) => g.id), productIds: group.map((g) => g.productId), toCents: mine.map((m) => m.to), own: mine.flatMap((m) => m.p?.row ?? []),
     parts: mine.flatMap((m) => m.follow.map(([key, cell]) => ({ spot: { ...m.p!, key, column: null as never, cell }, productId: m.one.productId, sku: m.p!.size.sku, column: key, saleCents: m.to, state: 'PLANNED', words: null }))),
     code: c.status === 'FAILED' ? { code: 'NOT_SENT', words: c.error ?? 'It did not work.' } : c.status === 'UNKNOWN' ? { code: 'NOT_SENT', words: 'Nobody knows if it was done. Look at the price.' } : done ? { code: 'ENDED', words: `Done.${stays}` } : { code: 'PLANNED', words: `Waits for its day${c.scheduledFor < now ? ', it is due' : ''}.${stays}` },
   }
@@ -247,8 +271,8 @@ function finish(d: Draft, at: { table: PriceTable; today: string; soldLines: Map
 
   const margins = parts.flatMap((p) => {
     const facts = p.spot && p.spot.cell.parts !== null ? at.table.parts[p.spot.cell.parts] : null
-    const keep = facts && p.saleCents ? keepOf(p.saleCents, facts) : null
-    return keep ? [{ margin: keep.margin, name: p.spot!.row.name, where: place(p.column), under: p.spot!.cell.floorCents !== null && p.saleCents! < p.spot!.cell.floorCents }] : []
+    const keep = facts && p.saleCents ? keepOf(p.saleCents, facts) : null, floor = p.spot?.cell.floorCents ?? null
+    return keep ? [{ margin: keep.margin, name: p.spot!.row.name, where: place(p.column), under: (floor !== null && p.saleCents! < floor) || losesMoney(keep) }] : []
   })
   const low = margins.length ? margins.reduce((a, b) => (b.margin < a.margin ? b : a)) : null
 

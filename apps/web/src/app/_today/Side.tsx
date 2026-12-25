@@ -48,7 +48,7 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
               <span className={s.saleNote}><b>{profit.name}</b>{profit.note && ` · ${profit.note}`}</span>
               <span className={s.saleValue}>{profit.value ?? (sales.seesMoney ? 'Not known' : 'Hidden')}</span>
               {!sales.seesMoney ? <span className={s.muted}>You need the right to see money</span>
-                : sales.withoutCost > 0 ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost">{sales.withoutCost === 1 ? '1 size has no cost' : `${sales.withoutCost} sizes have no cost`}</Link></Button>
+                : sales.withoutCost > 0 ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost&amp;period=month">{sales.withoutCost === 1 ? '1 size has no cost' : `${sales.withoutCost} sizes have no cost`}</Link></Button>
                   : <span className={s.muted}>{profit.value === null ? 'No sold size has a cost yet' : 'Every size has a cost'}</span>}
             </div>
           </div>

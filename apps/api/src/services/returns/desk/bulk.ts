@@ -13,7 +13,7 @@ import { receiveReturn, type ReturnWho } from '../return-actions.service.js'
 import { canTell, returnActionsOn, RETURN_SWITCH } from './channel-steps.js'
 import { approve, approveHeld, decline, declineHeld, no, NOT_HERE, type Answer } from './decide.js'
 import { deskContext, readDesk, type Desk } from './facts.js'
-import { NO_REFUND_RIGHT, payHeld, payReturn } from './pay.js'
+import { namelessWords, NO_REFUND_RIGHT, payHeld, payReturn } from './pay.js'
 import { whyNotByItself } from './rules.js'
 import { swapMoves } from './swap.js'
 
@@ -24,9 +24,10 @@ export const BULK_ACTS: readonly BulkAct[] = ['approve', 'decline', 'here', 'pay
 export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; /** What a person must know of a line that can go. */ says: string | null; amount: Money | null }
 
 const hereHeld = (d: Desk): string | null => (d.row.ships === 'AMAZON' ? 'Amazon does this return.' : d.facts.closed ? 'This return is closed.' : ['arrived', 'graded', 'in_stock', 'written_off'].includes(d.facts.goods) && d.ret.arrivalFrom !== 'CARRIER' && d.ret.arrivalFrom !== 'CHANNEL' ? 'It is here already.' : null)
-function payLine(d: Desk): { held: string | null; amount: Money | null } {
+function payLine(d: Desk): { held: string | null; says: string | null; amount: Money | null } {
   const held = payHeld(d) ?? (canOf(d.row.channel).pay !== true ? `Pay it in ${canOf(d.row.channel).page}.` : d.facts.pieces.some((p) => p.odd) ? 'Something was wrong in the box. Look at it alone.' : d.facts.money === 'failed' ? 'The first try failed. Look at it alone.' : d.step !== 'pay' ? 'It is not checked yet.' : null)
-  return { held: held ?? (d.facts.toPay ? null : 'Nexus does not know the price.'), amount: d.facts.toPay }
+  const nameless = namelessWords(d)
+  return { held: held ?? (d.facts.toPay ? null : 'Nexus does not know the price.'), says: nameless && `${nameless} Is it the shipping? Then pay this one alone.`, amount: d.facts.toPay }
 }
 
 /** A yes or a no to many counts only where Nexus tells the channel itself: else ten returns would say "approved" here while no buyer heard it, and the clock of the channel runs on. */
@@ -46,7 +47,7 @@ export async function bulkQuestion(act: BulkAct, ids: readonly string[], viewer:
     const pay = act === 'pay' ? payLine(d) : null
     const say = act === 'approve' || act === 'decline' ? sayLine(act, d) : null
     const p = d.row.pieces[0]
-    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? null, amount: pay ? pay.amount : d.row.paid }]
+    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? pay?.says ?? null, amount: pay ? pay.amount : d.row.paid }]
   })
   const totals = new Map<string, number>()
   for (const l of lines) if (!l.held && l.amount) totals.set(l.amount.currency, (totals.get(l.amount.currency) ?? 0) + l.amount.cents)

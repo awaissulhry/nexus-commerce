@@ -14,6 +14,7 @@
  * the boards.
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
+import { webAddress } from '@/lib/web-address'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { whenInSentence } from '../../../_lib/whenWords'
@@ -89,7 +90,7 @@ export function excMain(row: ShipRow, now: number = Date.now()): { label: string
       if (canRetry(row)) return { label: 'Retry tracking', held: null }
       if (retryQueued(row)) return { label: 'Retry queued', held: retryQueuedWords(row, now) }
       return { label: 'Retry tracking', held: EXC_WORDS.noRetry }
-    case 'track': return { label: 'Track', held: row.trackingUrl ? null : EXC_WORDS.noTrackingPage }
+    case 'track': return { label: 'Track', held: webAddress(row.trackingUrl) ? null : EXC_WORDS.noTrackingPage }
   }
 }
 

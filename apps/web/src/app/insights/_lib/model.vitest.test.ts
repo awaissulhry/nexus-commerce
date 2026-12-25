@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DayNote, DayPoint } from './answers'
 import { START } from './choice'
-import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase, ebayTakingsText, ruleRows } from './model'
+import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase, ebayTakingsText, ruleRows, outsideWords } from './model'
 
 const day = (d: string, part: DayPoint['part'], sales: number, profit: number | null = 0): DayPoint => ({ day: d, part, sales, orders: sales ? 1 : 0, pieces: 1, refunds: 0, profit })
 const run = (n: number, part: DayPoint['part'], start: string, sales = 1_000) => Array.from({ length: n }, (_, i) => day(new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), part, sales))
@@ -45,9 +45,11 @@ describe('the notes above the bars', () => {
 })
 
 describe('what if', () => {
-  const base: WhatIfBase = { pieces: 10, sales: 100_000, refunds: 5_000, fees: 15_000, shipping: 6_000, ads: 4_000, goods: 40_000, notCounted: 2_000, notCountedSales: 10_000, profit: 28_000, margin: 31.1 }
+  const base: WhatIfBase = { pieces: 10, sales: 100_000, refunds: 5_000, fees: 15_000, shipping: 6_000, returnLabels: 0, ads: 4_000, goods: 40_000, notCounted: 2_000, notCountedSales: 10_000, notCountedPieces: 0, profit: 28_000, margin: 31.1 }
   it('🔴 with nothing changed it says the profit that the page says', () => {
     expect(whatIf(base, NO_CHANGE)).toEqual({ profit: base.profit, margin: 31.1, perPiece: 2_800 })
+    // The labels of returns are in it too.
+    expect(whatIf({ ...base, returnLabels: 1_300, profit: 26_700 }, NO_CHANGE)!.profit).toBe(26_700)
   })
   it('a higher price raises the fees too; fewer pieces need fewer labels and goods', () => {
     // (100,000 − 5,000 − 15,000 − 2,000) × 1.1 − 6,000 − 4,000 − 40,000
@@ -58,6 +60,8 @@ describe('what if', () => {
   })
   it('says nothing when the profit is not known', () => {
     expect(whatIf({ ...base, profit: null }, NO_CHANGE)).toBeNull()
+    // 🔴 3 of the 10 pieces have no cost and no part in this profit: one of the others brings 40.00, not 28.00.
+    expect(whatIf({ ...base, notCountedPieces: 3 }, NO_CHANGE)!.perPiece).toBe(4_000)
   })
 })
 
@@ -95,5 +99,14 @@ describe('one order both ways, before the press', () => {
   it('🔴 turned on, the shipping comes onto the paper; turned off, it goes', () => {
     expect(ruleRows(example, false).map((r) => [r.name, r.today, r.then])).toEqual([['2 × TEST-SKU', 12000, 11000], ['Shipping and other amounts', null, 890], ['All', 12000, 11890]])
     expect(ruleRows(example, true).map((r) => [r.today, r.then])).toEqual([[11000, 12000], [890, null], [11890, 12000]])
+  })
+})
+
+describe('what is not in the takings', () => {
+  const orders = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i), number: String(i), paid: 100, currency: 'EUR' }))
+  it('🔴 is said with its number and its reason, added up over the days', () => {
+    expect(outsideWords([{ outside: [{ why: 'ABROAD', orders: orders(2) }, { why: 'BIN', orders: orders(1) }] }, { outside: [{ why: 'ABROAD', orders: orders(3) }] }])).toBe('6 orders: 5 to another country, 1 in the recycle bin')
+    expect(outsideWords([{ outside: [{ why: 'NO_COUNTRY', orders: orders(1) }] }])).toBe('1 order: 1 without a country')
+    expect(outsideWords([{ outside: [] }])).toBeNull()
   })
 })

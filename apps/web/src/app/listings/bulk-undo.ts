@@ -9,10 +9,10 @@
  */
 
 /**
- * The bulk actions that offer an Undo. "Set price" since 24 December 2026: its job keeps what each listing had. "Follow
- * master" offers none: it clears each listing's own price and quantity, which an unfollow cannot bring back.
+ * The bulk actions that offer an Undo. "Set price" since 24 December 2026 and "Follow master" since 25 December 2026: their
+ * jobs keep the own price and the own quantity that each listing had.
  */
-const UNDOABLE_BULK_ACTIONS = new Set(['unfollow-master', 'set-price'])
+const UNDOABLE_BULK_ACTIONS = new Set(['unfollow-master', 'set-price', 'follow-master'])
 
 const FINISHED = new Set(['COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED'])
 

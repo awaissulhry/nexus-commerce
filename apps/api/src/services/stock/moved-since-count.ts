@@ -55,7 +55,7 @@ export interface CountedLine { id: string; productId: string; variationId: strin
 /** Per line id: the net pieces that came (+) or left (−) at this location since the line was counted; 0 when it was not. */
 export async function movedSinceCounted(client: Client, locationId: string, lines: readonly CountedLine[]): Promise<Map<string, number>> {
   const counted = lines.filter((l): l is CountedLine & { countedAt: Date } => l.countedAt != null)
-  const out = new Map(lines.map((l) => [l.id, 0] as const))
+  const out = new Map<string, number>(lines.map((l) => [l.id, 0]))
   if (counted.length === 0) return out
   const first = new Date(Math.min(...counted.map((l) => l.countedAt.getTime())))
   const rows = await client.stockMovement.findMany({

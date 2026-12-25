@@ -9,6 +9,7 @@
  *   5  the tiles count no deleted product; the capital tile adds only pieces that are here, at a cost in euro
  *   6  Apply of a number a channel reported books once, and not at all when the stock moved after the report
  *   7  Pause selling answers what each shelf held, so one press brings it back
+ *   8  an order that shipped although it was cancelled here, and whose pieces a person counted away, never takes them again
  *
  * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
  */
@@ -113,13 +114,28 @@ describe('1 — a hold ends when the person said', () => {
     const old = await hold(p.id, 'MANUAL_HOLD', new Date('2026-12-01T10:00:00Z'), new Date('2026-12-02T10:00:00.250Z'))
     const endless = await hold(p.id, 'MANUAL_HOLD', new Date(now - 366 * 24 * HOUR), new Date(now - 24 * HOUR))
     const damaged = await hold(p.id, 'DAMAGED', new Date(now - 50 * HOUR), new Date(now - 2 * HOUR))
+    // For an order: the order settles it, whatever end somebody typed.
+    const order = await inside(() => db().order.create({ data: { channel: 'MANUAL', channelOrderId: randomUUID(), status: 'PENDING', totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test' } as never }))
+    const forOrder = await hold(p.id, 'MANUAL_HOLD', new Date(now - 5 * HOUR), new Date(now - HOUR))
+    await inside(() => db().stockReservation.update({ where: { id: forOrder }, data: { orderId: order.id } }))
     const { sweepExpiredReservations } = await import('../stock-level.service.js')
     expect(await inside(() => sweepExpiredReservations())).toBe(2)
     const open = await inside(() => db().stockReservation.findMany({ where: { stockLevel: { productId: p.id }, releasedAt: null }, select: { id: true } }))
-    expect(open.map((h: { id: string }) => h.id).sort()).toEqual([old, endless, damaged].sort())
+    expect(open.map((h: { id: string }) => h.id).sort()).toEqual([old, endless, damaged, forOrder].sort())
     expect(open.map((h: { id: string }) => h.id)).not.toContain(typed)
     expect(open.map((h: { id: string }) => h.id)).not.toContain(promotion)
-    expect(await level(p.id)).toEqual({ quantity: 20, reserved: 6, available: 14 })
+    expect(await level(p.id)).toEqual({ quantity: 20, reserved: 8, available: 12 })
+  })
+
+  it('the rest of an old hold released in part does not end by itself a moment later', async () => {
+    const p = await aProduct(10)
+    const old = await hold(p.id, 'MANUAL_HOLD', new Date('2026-12-01T10:00:00Z'), new Date('2026-12-02T10:00:00.250Z'))
+    const { releaseHoldUnits } = await import('./stock-hold.service.js')
+    const { sweepExpiredReservations } = await import('../stock-level.service.js')
+    const part = await inside(() => releaseHoldUnits(old, { quantity: 1, actor: PERSON }))
+    expect(part.remaining?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 300 * 24 * HOUR)
+    await inside(() => sweepExpiredReservations())
+    expect(await level(p.id)).toEqual({ quantity: 10, reserved: 1, available: 9 })
   })
 })
 
@@ -203,15 +219,17 @@ describe('5 — tiles', () => {
     expect(await inside(() => readStockKpis())).toEqual(before)
   })
 
-  it('working capital: only what is here, only a cost in euro, and how many have none', async () => {
+  it('working capital: only what is here, in euro, and how many have no cost in euro', async () => {
     const capital = async () => (await call('GET', '/fulfillment/replenishment/command-center/kpis')).body.workingCapital
     const base: Json = { velocity: 1, velocitySource: 'TRAILING_VELOCITY', leadTimeDays: 7, leadTimeSource: 'FALLBACK', safetyDays: 7, reorderPoint: 0, reorderQuantity: 0, urgency: 'LOW', needsReorder: false, status: 'ACTIVE' }
     const add = async (data: Json) => { const p = await aProduct(0); await inside(() => db().replenishmentRecommendation.create({ data: { ...base, productId: p.id, sku: p.sku, ...data } as never })) }
     await add({ totalAvailable: 10, inboundWithinLeadTime: 5, effectiveStock: 15, unitCostCents: 200, landedCostPerUnitCents: 250 })
     await add({ totalAvailable: 4, inboundWithinLeadTime: 0, effectiveStock: 4, unitCostCents: 100 })
+    // Dollars are turned into euro with the rate of the suggestion; without a rate they are not added, and named.
+    await add({ totalAvailable: 5, inboundWithinLeadTime: 0, effectiveStock: 5, unitCostCents: 1080, unitCostCurrency: 'USD', fxRateUsed: 1.08 })
     await add({ totalAvailable: 7, inboundWithinLeadTime: 0, effectiveStock: 7, unitCostCents: 900, unitCostCurrency: 'CNY' })
     await add({ totalAvailable: 0, inboundWithinLeadTime: 3, effectiveStock: 3 })
-    expect(await capital()).toEqual({ totalCents: 10 * 250 + 4 * 100, withoutCost: 1 })
+    expect(await capital()).toEqual({ totalCents: 10 * 250 + 4 * 100 + 5 * 1000, withoutCost: 1 })
   })
 })
 
@@ -254,5 +272,24 @@ describe('7 — Pause selling', () => {
     const back = await call('POST', '/stock/adjust-locations', { reason: 'INVENTORY_COUNT', notes: '[UNDO]', changes: [{ productId: l.productId, locationId: l.locationId, value: l.before, expected: l.after }] })
     expect(back.body.ok).toBe(true)
     expect(await level(p.id)).toEqual({ quantity: 9, reserved: 2, available: 7 })
+  })
+})
+
+describe('8 — shipped although cancelled here', () => {
+  it('the mark moves nothing, and the owed-order pass takes nothing, also when goods come in later', async () => {
+    const p = await aProduct(0)
+    const order: Json = await inside(() => db().order.create({ data: {
+      channel: 'AMAZON', channelOrderId: randomUUID(), status: 'SHIPPED', fulfillmentMethod: 'FBM', shippedAt: new Date(), totalPrice: 1, customerName: 'Test', customerEmail: 'test@example.test',
+      items: { create: [{ productId: p.id, sku: p.sku, quantity: 2, price: 1 }] },
+    } as never }))
+    const { settleOwedWithoutMovementInTx } = await import('../stock-level.service.js')
+    const { takeOwedAmazonFbmOrders } = await import('../reservation-reconcile.js')
+    const mark = () => inside(() => db().$transaction((tx: Prisma.TransactionClient) => settleOwedWithoutMovementInTx(tx, { orderId: order.id, productId: p.id })))
+    expect(await mark()).toBe(2)
+    expect(await mark()).toBe(0)
+    await call('POST', '/stock/adjust-location', { productId: p.id, locationId: loc.main, value: 10 })
+    const pass = await inside(() => takeOwedAmazonFbmOrders())
+    expect(pass.taken).toBe(0)
+    expect(await level(p.id)).toEqual({ quantity: 10, reserved: 0, available: 10 })
   })
 })

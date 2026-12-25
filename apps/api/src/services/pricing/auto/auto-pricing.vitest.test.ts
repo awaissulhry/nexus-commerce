@@ -65,6 +65,8 @@ describe('a look', () => {
   it('🔴 never under a floor, typed or worked out; never over the ceiling; not in a sale; not in other money', () => scoped(async () => {
     await product('ap-floor', { minPrice: 96 }); await listing('ap-floor'); await box('ap-floor', false, 95)
     await product('ap-costs', { costPrice: 60 }); await listing('ap-costs'); await box('ap-costs', false, 80)
+    // A floor was typed that is lower than the costs: the worked-out one still counts for a rule.
+    await product('ap-low-floor', { costPrice: 60, minPrice: 30 }); await listing('ap-low-floor'); await box('ap-low-floor', false, 65)
     await product('ap-ours', { maxPrice: 100.5 }); await listing('ap-ours'); await box('ap-ours', true, 100, null)
     await makeRule({ kind: 'win_buy_box' }, null)
     await makeRule({ kind: 'step_up', params: { amountCents: 200 } }, null)

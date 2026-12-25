@@ -10,6 +10,8 @@
  *                                    orders we ship, and give the refunds that only the returns report showed their true
  *                                    day (the report has none). Runs after each financial sync and with the returns read.
  *
+ *                                    It also closes the returns that Amazon paid by itself, without any refund here.
+ *
  * All go through `markPaid`: one transaction that holds the return's row, so a double press or two records close it once.
  * The credit note number follows the rule of a refund Nexus paid itself; a refund that was made at the channel without
  * Nexus takes no number by itself (as before: a person assigns it). Nor does an old one that was called refunded before anybody
@@ -21,10 +23,10 @@ import { logger } from '../../utils/logger.js'
 import { auditLogService } from '../audit-log.service.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
-import { goodsTimesToKeep, NO_CLEAR_ANSWER_STATUSES, TO_BE_PAID_STATUSES } from '../returns/return-facts.js'
+import { goodsTimesToKeep, moneyWhere, NO_CLEAR_ANSWER_STATUSES, TO_BE_PAID_STATUSES } from '../returns/return-facts.js'
 import { suppressReviewRequestsForRefund } from '../reviews/review-request.service.js'
 import { PAID_BEFORE, wasCalledPaid } from './paid-before.js'
-import { refundableOn } from './refundable.js'
+import { ACTIVE_REFUND_STATUSES, refundableOn } from './refundable.js'
 import type { ReturnWho } from '../returns/return-actions.service.js'
 
 export type ConfirmedHow = 'PERSON' | 'EBAY_ORDER' | 'EBAY_RETURN' | 'AMAZON_RECORD' | 'AMAZON_REPORT' | 'SHOPIFY'
@@ -65,7 +67,7 @@ async function markPaid(returnId: string, proof: PaidProof, opts: { who?: Return
     const posted = ret.refunds.find((r) => r.channelStatus === 'POSTED')
     if (posted) {
       if (proof.channelRefundId && !posted.channelRefundId) await tx.refund.update({ where: { id: posted.id }, data: { channelRefundId: proof.channelRefundId } })
-      return { ret, refundId: posted.id, result: 'already' as const, amountCents: posted.amountCents, before: false }
+      return { ret, refundId: posted.id, result: 'already' as const, amountCents: posted.amountCents, currencyCode: posted.currencyCode, before: false }
     }
     const open = opts.refundId
       ? ret.refunds.find((r) => r.id === opts.refundId)
@@ -78,6 +80,10 @@ async function markPaid(returnId: string, proof: PaidProof, opts: { who?: Return
 
     const amountCents = proof.amountCents || open?.amountCents || ret.refundCents || 0
     const currencyCode = proof.currencyCode ?? open?.currencyCode ?? ret.currencyCode
+    // Two tries without a clear answer, and one of them was paid: a return has one refund that counts (Refund_oneOpenPerReturn), so
+    // the others are over first.
+    const others = ret.refunds.filter((r) => r.id !== open?.id && (OPEN as readonly string[]).includes(r.channelStatus)).map((r) => r.id)
+    if (others.length) await tx.refund.updateMany({ where: { id: { in: others } }, data: { channelStatus: 'FAILED', channelError: 'Another try of this refund was paid. This one is over.' } })
     if (opts.capAmount && ret.orderId && open && amountCents > open.amountCents) {
       const cap = await refundableOn(ret.orderId, tx)
       // The waiting refund is part of what is counted as refunded.
@@ -108,13 +114,13 @@ async function markPaid(returnId: string, proof: PaidProof, opts: { who?: Return
         version: { increment: 1 },
       },
     })
-    return { ret, refundId: refund.id, result: open ? 'confirmed' as const : 'recorded' as const, amountCents, before }
+    return { ret, refundId: refund.id, result: open ? 'confirmed' as const : 'recorded' as const, amountCents, currencyCode, before }
   })
   if (done.result === 'already' || done.result === 'nothing') return { result: done.result, refundId: done.refundId }
 
   void auditLogService.write({
     ...who, entityType: 'Return', entityId: returnId, action: 'refund-confirmed',
-    after: { refundId: done.refundId, how: proof.how, paidAt: proof.at.toISOString(), amountCents: done.amountCents, channelRefundId: proof.channelRefundId ?? null },
+    after: { refundId: done.refundId, how: proof.how, paidAt: proof.at.toISOString(), amountCents: done.amountCents, currencyCode: done.currencyCode, channelRefundId: proof.channelRefundId ?? null },
   })
   await afterMoneyMoved(log, { refundId: done.refundId!, returnId, orderId: done.ret.orderId, channel: done.ret.channel, outcome: 'SKIPPED' }, done.ret.rmaNumber, done.result === 'confirmed' && !done.before)
   return { result: done.result, refundId: done.refundId }
@@ -209,14 +215,15 @@ export async function confirmRefundPaid(id: string, body: ConfirmPaidBody, who: 
  * A refund that Amazon's returns report showed (AMAZON_REPORT) gets the day of its record: the numbers of the day and the last day of
  * a SAFE-T claim stand on it. Without this a first read put the refunds of 45 days on one day.
  */
-export async function settleAmazonRefundsFromRecords(): Promise<{ open: number; settled: number; dated: number }> {
+export async function settleAmazonRefundsFromRecords(): Promise<{ open: number; settled: number; dated: number; closed: number }> {
   const open = await prisma.refund.findMany({
     where: { channelStatus: { in: [...TO_BE_PAID_STATUSES] }, return: { channel: 'AMAZON', isFbaReturn: false, orderId: { not: null }, refunds: { none: { channelStatus: 'POSTED' } } } },
     orderBy: { createdAt: 'asc' },
     select: { id: true, returnId: true, amountCents: true, currencyCode: true, return: { select: { orderId: true, createdAt: true, requestedAt: true } } },
   })
-  const counters = { open: open.length, settled: 0, dated: 0 }
-  const recordOf = (attempts: Array<{ rawResponse: unknown }>) => attempts.map((a) => (a.rawResponse as { financialTransactionId?: string } | null)?.financialTransactionId).find(Boolean)
+  const counters = { open: open.length, settled: 0, dated: 0, closed: 0 }
+  const recordsOf = (attempts: Array<{ rawResponse: unknown }>) => attempts.flatMap((a) => { const raw = a.rawResponse as { financialTransactionId?: string; financialTransactionIds?: string[] } | null; return [raw?.financialTransactionId, ...(raw?.financialTransactionIds ?? [])].filter((id): id is string => !!id) })
+  const recordOf = (attempts: Array<{ rawResponse: unknown }>) => recordsOf(attempts)[0]
   // Amazon writes its record within days: after that nobody waits for it any more.
   const undated = (await prisma.refund.findMany({
     where: { channelStatus: 'POSTED', confirmedHow: 'AMAZON_REPORT', confirmedAt: { gte: new Date(Date.now() - 60 * 86_400_000) }, return: { channel: 'AMAZON', isFbaReturn: false, orderId: { not: null } } },
@@ -228,7 +235,7 @@ export async function settleAmazonRefundsFromRecords(): Promise<{ open: number; 
       prisma.financialTransaction.findMany({ where: { orderId, transactionType: 'Refund' }, orderBy: { transactionDate: 'asc' }, select: { id: true, transactionDate: true, amount: true, currencyCode: true } }),
       prisma.refund.findMany({ where: { return: { orderId }, channelStatus: 'POSTED' }, orderBy: { createdAt: 'asc' }, select: { id: true, returnId: true, confirmedHow: true, channelPostedAt: true, attempts: { select: { rawResponse: true } }, return: { select: { createdAt: true, requestedAt: true } } } }),
     ])
-    const used = new Set(paid.map((r) => recordOf(r.attempts)))
+    const used = new Set(paid.flatMap((r) => recordsOf(r.attempts)))
     const free = records.filter((record) => !used.has(record.id))
     const canBelong = (record: { transactionDate: Date }, ret: { createdAt: Date; requestedAt: Date | null }) => record.transactionDate.getTime() >= (ret.requestedAt ?? ret.createdAt).getTime() - 86_400_000
     /** Take the first record that can belong to this return: not older than the day the buyer told us (one day of slack). */
@@ -255,8 +262,59 @@ export async function settleAmazonRefundsFromRecords(): Promise<{ open: number; 
       if (marked.result === 'confirmed') counters.settled++
     }
   }
-  if (counters.settled || counters.dated) logger.info('refund settle: closed or dated by Amazon\'s money records', counters)
+  // After the refunds above: their records are not free any more.
+  counters.closed = await closeWhatAmazonPaid()
+  if (counters.settled || counters.dated || counters.closed) logger.info('refund settle: closed or dated by Amazon\'s money records', counters)
   return counters
+}
+
+/**
+ * Amazon pays buyers by itself also when we ship, and then nobody here made a refund: the return waited for its money for ever, and a
+ * person could pay it a second time. When Amazon's list shows all that is to pay, the return is closed with the day of that list. Not
+ * all of it: the return stays open, and its row asks for the rest alone (desk/facts.ts, paidThereCents).
+ *
+ * No credit note number (the return was refunded at the channel, not from Nexus) and no word to the buyer.
+ */
+async function closeWhatAmazonPaid(): Promise<number> {
+  const { readDesk } = await import('../returns/desk/facts.js')
+  const { desks } = await readDesk({
+    AND: [{ channel: 'AMAZON', isFbaReturn: false, closedAt: null, order: { financialTransactions: { some: { transactionType: 'Refund' } } }, refunds: { none: { channelStatus: { in: [...ACTIVE_REFUND_STATUSES] } } } }, moneyWhere('open')],
+  }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1_000 })
+  const orders = new Map<string, typeof desks>()
+  for (const desk of desks) if (desk.row.order) orders.set(desk.row.order.id, [...(orders.get(desk.row.order.id) ?? []), desk])
+  let closed = 0
+  for (const [orderId, waiting] of orders) {
+    try {
+      // Another return of this order waits too, and is not in this list (it is new, or a try stands open): nobody can say whose money it is.
+      const left = waiting[0].left
+      if (!left || left.waiting !== waiting.length || waiting.some((d) => !d.row.paid)) continue
+      const from = new Date(Math.min(...waiting.map((d) => new Date(d.row.askedAt).getTime())) - 86_400_000)
+      const there = left.nameless(from)
+      // What is to pay for each, before what went back already is taken off.
+      const due = waiting.map(({ amount }) => Math.max(0, amount.pieces.reduce((n, p) => n + p.cents, 0) + amount.firstShippingCents - amount.wayBackCents - amount.feeCents))
+      const all = due.reduce((n, cents) => n + cents, 0)
+      // Two cents: the VAT of an old record is worked out (refundable.ts, recordCents).
+      if (there <= 0 || there < all - 2) continue
+      const records = await prisma.financialTransaction.findMany({ where: { orderId, transactionType: 'Refund', transactionDate: { gte: from } }, orderBy: [{ transactionDate: 'asc' }, { id: 'asc' }], select: { id: true, transactionDate: true, amount: true, currencyCode: true } })
+      const known = await prisma.refundAttempt.findMany({ where: { refund: { return: { orderId } } }, select: { rawResponse: true } })
+      const free = records.filter((r) => !known.some((a) => JSON.stringify(a.rawResponse ?? '').includes(r.id)))
+      if (!free.length) continue
+      for (const [i, desk] of waiting.entries()) {
+        // One record for one return, the oldest first; the last return holds all that are over.
+        const own = free.filter((_, k) => Math.min(k, waiting.length - 1) === i)
+        const last = own.at(-1) ?? free.at(-1)!
+        const marked = await markPaid(desk.row.id, {
+          how: 'AMAZON_RECORD', at: last.transactionDate, amountCents: due[i] + (i === 0 ? there - all : 0), currencyCode: desk.row.paid!.currency,
+          detail: { financialTransactionIds: own.map((r) => r.id), amazonAmount: String(own.reduce((n, r) => n + Number(r.amount), 0)), amazonCurrency: last.currencyCode },
+        })
+        // What was to pay, so that a smaller sum later shows what is left (desk/pay.ts, restOf).
+        if (marked.refundId && marked.result === 'recorded') { await prisma.refund.updateMany({ where: { id: marked.refundId }, data: { breakdown: { dueCents: due[i] } } }); closed++ }
+      }
+    } catch (error) {
+      logger.error('refund settle: a return that Amazon paid could not be closed', { orderId, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  return closed
 }
 
 /** The true day of a refund the returns report showed. `recordId` is kept with it: that record belongs to no other refund. */

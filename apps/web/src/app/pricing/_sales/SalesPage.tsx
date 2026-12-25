@@ -216,7 +216,7 @@ export function SalesPage() {
       {window_?.what === 'new' && <OfferWindow first={window_.first} ebay={!!data?.channels.some((c) => c.channel === 'EBAY')} onClose={() => setWindow(null)} onSent={refresh} />}
       {window_?.what === 'sale' && <SaleWindow start={window_.start} onClose={() => setWindow(null)} onSent={refresh} />}
       {window_?.what === 'more' && <BuyMoreWindow row={window_.row} onClose={() => setWindow(null)} onSent={refresh} />}
-      {window_?.what === 'planned' && <PlannedWindow start={{ changeIds: window_.row.changeIds, productIds: window_.row.productIds, day: window_.row.firstDay ?? undefined, toCents: window_.row.how.toCents }} onClose={() => setWindow(null)} onSent={refresh} />}
+      {window_?.what === 'planned' && <PlannedWindow start={{ changeIds: window_.row.changeIds, productIds: window_.row.productIds, day: window_.row.firstDay ?? undefined, toCents: window_.row.toCents }} onClose={() => setWindow(null)} onSent={refresh} />}
       {question.window}
     </>
   )

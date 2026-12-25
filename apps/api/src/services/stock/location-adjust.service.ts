@@ -195,7 +195,7 @@ async function familyOf(roots: string[]): Promise<string[]> {
  *
  * Each level is its own transaction with the stock lock taken before the fresh read, so a sale landing meanwhile is
  * kept. A level that fails is reported and the others go on, so the answer always says exactly what ran: `paused`
- * levels, `skipped` levels (nothing left to sell — pausing twice books nothing), `failed` levels with the reason, and
+ * levels (with the number before and after of each in `levels`, for Undo), `skipped` levels (nothing left to sell — pausing twice books nothing), `failed` levels with the reason, and
  * `notFollowing` — the listings of these products that do not follow own stock (a fixed number, a held sync, or shared
  * stock) and so keep their quantity. Bounded before anything is written (PAUSE_MAX_PRODUCTS, PAUSE_MAX_LEVELS).
  */
@@ -221,6 +221,8 @@ export async function pauseOwnStock(input: { productIds: string[]; actor: string
   let units = 0
   let skipped = levels.length - toPause.length
   const failed: Array<{ sku: string; location: string; reason: string }> = []
+  // What each shelf held: the page's Undo writes `before` back while it still shows `after`.
+  const done: Array<{ productId: string; locationId: string; sku: string; location: string; before: number; after: number }> = []
   for (const { productId, locationId, product, location } of toPause) {
     let moved: StockMovementTxResult | null
     try {
@@ -239,11 +241,13 @@ export async function pauseOwnStock(input: { productIds: string[]; actor: string
     }
     if (!moved) { skipped += 1; continue }
     paused += 1
-    units += -(moved.movement as { change: number }).change
+    const { change, balanceAfter } = moved.movement as { change: number; balanceAfter: number }
+    units += -change
+    done.push({ productId, locationId, sku: product.sku, location: location.code, before: balanceAfter - change, after: balanceAfter })
     // Committed: the push, the stockout hook and the read cache (fail-open by design; the drain cron is the backstop).
     await afterStockMovementCommit({ productId, reason: 'MANUAL_ADJUSTMENT' }, moved)
   }
-  return { products: roots.length, variations: productIds.length - roots.length, notFound: ids.length - roots.length, paused, units, skipped, failed, notFollowing: await notFollowingCount(productIds) }
+  return { products: roots.length, variations: productIds.length - roots.length, notFound: ids.length - roots.length, paused, units, skipped, failed, levels: done, notFollowing: await notFollowingCount(productIds) }
 }
 
 /**

@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { at, command, undoLeft } from './api'
+import { at, command, saveLimits, undoLeft } from './api'
 
 const APP = join(__dirname, '..', '..')
 const KEYED = /\bsend(?:<[^(]*>)?\('POST', (?:at\([`'](?:\/prices[`']|\/prices\/send-again|\/changes\/|\/sales[`']|\/sales\/[^`']*\/(?:end|undo-end|put-back)|\/sales\/leftovers|\/planned|\/auto\/rules[`']|\/auto\/suggestions\/use)|'\/calendar\/entries'|EVENTS)[^\n]*/g
@@ -22,6 +22,10 @@ it('🔴 a lost answer: the same key goes again; the next press has its own', as
   expect((await command('POST', at('/planned/end'), { ids: ['a'] })).data).toEqual({ ok: 2 })
   expect(keys[0]).toBeTruthy()
   expect([keys[1] === keys[0], keys[2] === keys[0]]).toEqual([true, false])
+})
+it('🔴 a master price that the server refuses is not "saved": its words come with a 200', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true, updated: 1, errors: [{ id: 'b', field: 'basePrice', error: 'Not changed: 1.00 is below its pricing floor of 20.59.' }] })))
+  expect((await saveLimits(['a', 'b'].map((id) => ({ id, field: 'basePrice' as const, value: 1 })))).data).toEqual({ refused: [{ id: 'b', words: 'Not changed: 1.00 is below its pricing floor of 20.59.' }] })
 })
 it('🔴 an Undo that could not take back every price says which one stays and why', () => {
   const left = (sku: string) => ({ listingId: sku, sku, where: 'Amazon Italy', words: 'It is €99.00 now: somebody changed it after you.' })

@@ -157,7 +157,7 @@ export function renderReturnEmail(
     : ''
 
   const footer = it
-    ? `<p style="font-size:11px;color:#64748b;margin-top:24px;">E-mail inviata per il suo reso${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Per dubbi: <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
+    ? `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">E-mail inviata per il suo reso${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Per dubbi: <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
     : `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Questions? <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
 
   // A name or a reason can hold < or &: text, never markup.

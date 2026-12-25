@@ -4,8 +4,8 @@ import { marketLanguages } from '../pim/market-languages.js'
 import { summarizeReadinessIndex, type ScopeState } from '../pim/scope-readiness.service.js'
 import { scopeVerdict } from '../pim/readiness-verdict.js'
 import { listingShopifyProductId } from '../shopify/product-owner-row.js'
-import { familyPrints, liveReadOf, type LiveRead } from './media-live.service.js'
-import { matchSlot, type MyPhoto, type SlotMatch } from './live-photo-match.js'
+import { familyPrints, knownShopifyMedia, liveReadOf, type LiveRead } from './media-live.service.js'
+import { matchSlot, notMine, type MyPhoto, type SlotMatch } from './live-photo-match.js'
 import { placeRows, type PlaceRow } from './media-place-rows.js'
 import { amazonMarketKey, familyRoot, loadMediaContext, projectDestination, type Destination, type MediaContext } from './media-plan.service.js'
 import { cannotSend, type LineStatus } from './media-publish.service.js'
@@ -22,7 +22,10 @@ export type PhotoTone = 'live' | 'changed' | 'sending' | 'failed' | 'draft' | 'u
 export interface PhotoState { tone: PhotoTone; words: string; /** Photos that are not the same as on sale (one of a colour counts once, not once for each size). */ changed: number }
 export interface PlaceSummary { key: string; market: string | null; channel: string; name: string; account: string | null; mark: number | null; /** Its first photo. */ photo: string | null; photos: PhotoState; ownPhotos: boolean; canSend: boolean; why: string | null; readAt: string | null }
 export interface PlaceDot { state: ScopeState; summary: string; headline: string }
-export interface LiveSlot { slot: string; url: string | null; width: number | null; height: number | null; match: SlotMatch['state'] | null; words: string | null }
+export interface LiveSlot { slot: string; url: string | null; width: number | null; height: number | null; match: SlotMatch['state'] | null; words: string | null
+  /** The channel has this photo and the plan does not know it: a publish leaves it unless a person takes it off. On Amazon a
+   *  slot my plan leaves empty; in a gallery (eBay, Shopify) a photo that is none of the family's own. */
+  extra?: true }
 
 const LINE = { placeKey: true, marketplace: true, status: true, sku: true, message: true, updatedAt: true, lineKey: true } as const
 type LastLine = { placeKey: string; marketplace: string; status: string; sku: string; message: string | null; updatedAt: Date; lineKey: string }
@@ -34,7 +37,7 @@ async function lastLines(rootId: string): Promise<LastLine[]> {
 }
 
 /** My photos next to the ones on sale, slot by slot. A row the channel could not answer has no comparison. */
-export function compareRows(ctx: Pick<MediaContext, 'library'>, mine: readonly PlaceRow[], live: LiveRead | null, prints: Readonly<Record<string, string>>): Array<{ row: string; label: string; productId: string | null; sku: string | null; value: string | null; error: string | null; slots: LiveSlot[] }> {
+export function compareRows(ctx: Pick<MediaContext, 'library'>, mine: readonly PlaceRow[], live: LiveRead | null, prints: Readonly<Record<string, string>>, options: { /** Amazon: photos live in named slots. */ bySlot?: boolean; /** The shop's ids of media that are known. */ known?: ReadonlySet<string> } = {}): Array<{ row: string; label: string; productId: string | null; sku: string | null; value: string | null; error: string | null; slots: LiveSlot[] }> {
   if (!live?.readAt) return []
   const byId = new Map(ctx.library.map(p => [p.id, p as MyPhoto])), library = ctx.library.filter(p => (p.mediaType ?? 'IMAGE') === 'IMAGE') as MyPhoto[]
   const order = (slot: string) => slot === 'MAIN' ? 0 : slot === 'SWCH' ? 99 : Number(slot.replace(/\D/g, '')) || 98
@@ -48,9 +51,9 @@ export function compareRows(ctx: Pick<MediaContext, 'library'>, mine: readonly P
     return { ...base, error: null, slots: slots.flatMap(slot => {
       const photo = on.slots.find(s => s.slot === slot) ?? null, wanted = own?.slots.find(s => s.slot === slot), asset = wanted ? byId.get(wanted.assetId) ?? null : null
       // Amazon does not show a swatch among its photos: its absence says nothing.
-      if (slot === 'SWCH' && !photo) return []
-      const match = matchSlot(asset, photo, library, prints)
-      return [{ slot, url: photo?.url || null, width: photo?.width ?? null, height: photo?.height ?? null, match: match?.state ?? null, words: match?.reason ?? null }]
+      if (slot === 'SWCH' && (!photo || wanted)) return []
+      const match = matchSlot(asset, photo, library, prints), extra = !!photo && (options.bySlot ? !wanted : photo.slot !== 'Variant' && !(photo.id && options.known?.has(photo.id)) && notMine(photo, library, prints))
+      return [{ slot, url: photo?.url || null, width: photo?.width ?? null, height: photo?.height ?? null, match: extra && !wanted ? 'EXTRA' as const : match?.state ?? null, words: match?.reason ?? null, ...(extra ? { extra } : {}) }]
     }) }
   })
 }
@@ -73,7 +76,8 @@ function photoState(input: { d: Destination; market: string | null; own: boolean
   if (!input.onChannel) return { tone: 'draft', words: 'Draft', changed: 0 }
   if (!input.live?.readAt) return { tone: 'unknown', words: input.live?.state === 'READING' ? 'Reading what is on sale' : input.live?.state === 'FAILED' ? 'Could not be read' : input.own && input.market ? 'Own photos, by ZIP' : 'Not read yet', changed: 0 }
   if (changed) return { tone: 'changed', words: input.own && input.market ? `${changed} ${changed === 1 ? 'waits' : 'wait'} for the ZIP` : `${changed} changed`, changed }
-  return unknown ? { tone: 'unknown', words: `${unknown} not known`, changed: 0 } : { tone: 'live', words: 'Live', changed: 0 }
+  const more = photosIn(input.rows, 'EXTRA')
+  return unknown ? { tone: 'unknown', words: `${unknown} not known`, changed: 0 } : { tone: 'live', words: more ? `Live, and ${more} more there` : 'Live', changed: 0 }
 }
 
 interface Loaded { ctx: MediaContext; lines: LastLine[]; reads: Array<{ placeKey: string; market: string; live: LiveRead }>; prints: Record<string, string>; onChannel(d: Destination, market?: string | null): boolean }
@@ -92,7 +96,7 @@ async function marketView(d: Destination, market: string) { return { market, lan
 async function summary(at: Loaded, d: Destination, market: string | null): Promise<{ place: PlaceSummary; rows: PlaceRow[]; layout: ReturnType<typeof projectDestination>; live: LiveRead | null; compared: ReturnType<typeof compareRows> }> {
   const own = market ? at.ctx.byKey.has(amazonMarketKey(d.accountId, market)) : at.ctx.byKey.has(d.key)
   const layout = projectDestination(at.ctx, d, {}, market && own ? await marketView(d, market) : undefined), rows = placeRows(at.ctx, d, layout)
-  const live = at.reads.find(r => r.placeKey === d.key && r.market === (d.channel === 'AMAZON' ? market ?? d.markets[0] ?? '' : ''))?.live ?? null, compared = compareRows(at.ctx, rows, live, at.prints)
+  const live = at.reads.find(r => r.placeKey === d.key && r.market === (d.channel === 'AMAZON' ? market ?? d.markets[0] ?? '' : ''))?.live ?? null, compared = compareRows(at.ctx, rows, live, at.prints, { bySlot: d.channel === 'AMAZON', ...(d.channel === 'SHOPIFY' && live?.readAt ? { known: await knownShopifyMedia(at.ctx, d) } : {}) })
   const why = market && own ? 'Amazon takes photos of one market only by hand: get the ZIP.' : cannotSend(d, layout), first = rows.find(r => r.slots.length)?.slots[0].assetId
   return { rows, layout, live, compared, place: { key: d.key, market, channel: d.channel, name: placeWords({ ...d, market }), account: d.accountLabel, mark: d.listingMark, photo: first ? at.ctx.assets.get(first)?.url ?? null : null,
     photos: photoState({ d, market, own, lines: at.lines, onChannel: at.onChannel(d, market), live, rows: compared }), ownPhotos: own, canSend: !why, why, readAt: live?.readAt ?? null } }

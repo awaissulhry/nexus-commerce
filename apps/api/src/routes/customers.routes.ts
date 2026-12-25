@@ -27,7 +27,8 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { refreshCustomerCache } from '../services/customer-cache.service.js'
 import { recomputeCustomerRisk } from '../services/order-risk.service.js'
-import { csvDocument } from '../lib/csv.js'
+import { seesMoney } from '../lib/auth/sees-money.js'
+import { csvDocument, textCell } from '../lib/csv.js'
 import { saveTaxData } from '../services/customers/tax-data.js'
 import { MANUAL_REVIEW_STATES, addCustomerNote, deleteCustomerNote, setCustomerTags, setManualReviewState, updateCustomerNote } from '../services/customers/customer-update.service.js'
 
@@ -392,14 +393,14 @@ export async function customersRoutes(app: FastifyInstance) {
       ]
 
       const rows = customers.map((c) => [
-        c.email,
-        c.name ?? '',
+        textCell(c.email),
+        textCell(c.name),
         c.totalOrders,
-        (Number(c.totalSpentCents) / 100).toFixed(2),
+        seesMoney(request) ? (Number(c.totalSpentCents) / 100).toFixed(2) : '',
         c.firstOrderAt,
         c.lastOrderAt,
         c.channelOrderCounts ?? '',
-        (c.tags ?? []).join('|'),
+        textCell((c.tags ?? []).join('|')),
         c.riskFlag ?? '',
         c.manualReviewState ?? '',
         c.lastRiskComputedAt,

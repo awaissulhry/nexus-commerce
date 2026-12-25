@@ -60,7 +60,7 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
 beforeEach(() => scoped(async () => {
   await prisma.orderItem.deleteMany({}); await prisma.order.deleteMany({}); await prisma.channelListing.deleteMany({}); await prisma.productImage.deleteMany({})
-  await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany({}); await prisma.auditLog.deleteMany({}); await prisma.dataRetentionPolicy.deleteMany({})
+  await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany({}); await state.db.db.exec('TRUNCATE "AuditLog"'); await prisma.dataRetentionPolicy.deleteMany({})
 }))
 afterEach(() => { vi.unstubAllEnvs(); can.delete = false })
 
@@ -115,6 +115,16 @@ describe('the deleted products', () => {
     // The grid's own copy shows them again.
     expect(await scoped(() => prisma.productReadCache.count({ where: { id: { in: [main, size] }, deletedAt: null } }))).toBe(2)
     expect((await call('POST', '/products/bulk-restore', { productIds: [main] })).body).toMatchObject({ changed: 0, skipped: 1 })
+  })
+
+  it('🔴 a size that somebody deleted a moment before its family stays deleted: the list says so, and Undo leaves it there', async () => {
+    const main = await product('T-MOMENT', { isParent: true })
+    const [size, onPurpose] = [await product('T-MOMENT-S', { parentId: main }), await product('T-MOMENT-L', { parentId: main })]
+    await call('POST', '/products/bulk-soft-delete', { productIds: [onPurpose] })
+    await call('POST', '/products/bulk-soft-delete', { productIds: [main], includeChildren: true })
+    expect((await call('GET', '/products/deleted')).body.rows).toMatchObject([{ id: main, comesBackWith: { sizes: 1, sizesDeletedEarlier: 1 } }])
+    expect((await call('POST', '/products/bulk-restore', { productIds: [main], withSizes: true })).body).toMatchObject({ changed: 2, withSizes: 1 })
+    expect([await isDeleted(main), await isDeleted(size), await isDeleted(onPurpose)]).toEqual([false, false, true])
   })
 
   it('a size alone brings its main product back with it: without it, it would be in no list', async () => {
@@ -216,5 +226,40 @@ describe('"Delete for good" on the recycle bin page', () => {
     can.delete = true
     expect((await call('POST', '/products/bulk-hard-delete', { productIds: [main] })).body).toMatchObject({ purged: 0, refused: 1, outcomes: [{ productId: main, outcome: 'refused', reasons: [expect.stringMatching(/1 size of this product is not going with it/)] }] })
     expect([await isDeleted(main), await isDeleted(size)]).toEqual([true, false])
+  })
+
+  it('🔴 a product that stands on a transfer between warehouses stays, with its reason; the others of the same press go; the same on both pages', async () => {
+    can.delete = true
+    const names = ['T-MOVED', 'T-DRAFT', 'T-FREE', 'T-FAM', 'T-FAM-S'] as const, ids = {} as Record<(typeof names)[number], string>
+    const fill = async () => {
+      for (const sku of names) ids[sku] = await product(sku, { deletedAt: ago(1), ...(sku === 'T-FAM' ? { isParent: true } : sku === 'T-FAM-S' ? { parentId: ids['T-FAM'] } : {}) })
+      await scoped(async () => {
+        const [from, to] = await Promise.all(['T-WH-ONE', 'T-WH-TWO'].map((code) => prisma.stockLocation.upsert({ where: { workspace_code: { workspaceId: LEGACY_WORKSPACE_ID, code } }, create: { code, name: code, type: 'WAREHOUSE' } as never, update: {} })))
+        for (const [number, status, productIds] of [['TR-1', 'CLOSED', [ids['T-MOVED'], ids['T-FAM-S']]], ['TR-2', 'DRAFT', [ids['T-DRAFT'], ids['T-MOVED']]]] as const) {
+          await prisma.stockTransfer.create({ data: { number, status, sourceLocationId: from.id, destinationLocationId: to.id, lines: { create: productIds.map((productId) => ({ productId, quantity: 1 })) } } as never })
+        }
+      })
+    }
+    const why = {
+      'T-MOVED': 'It was moved between warehouses (TR-1). Your stock history needs it, so it stays under Deleted.',
+      'T-DRAFT': 'It stands on the transfer TR-2, which is still a draft. Take it out of the transfer first.',
+      'T-FAM-S': 'It was moved between warehouses (TR-1). Your stock history needs it, so it stays under Deleted.',
+    }
+    const left = async () => Object.fromEntries(await Promise.all(names.map(async (sku) => [sku, await isDeleted(ids[sku])])))
+    const empty = () => scoped(async () => { await prisma.stockTransfer.deleteMany({}); await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany({}) })
+    try {
+      await fill()
+      const grid = await call('POST', '/products/bulk-hard-delete', { productIds: Object.values(ids) })
+      expect(grid).toMatchObject({ status: 200, body: { purged: 1, refused: 4 } })
+      const said = Object.fromEntries(grid.body.outcomes.filter((o: any) => o.outcome === 'refused').map((o: any) => [o.sku, o.reasons[0]]))
+      expect(said).toEqual({ ...why, 'T-FAM': expect.stringMatching(/^1 size of this product is not going with it/) })
+      expect(await left()).toEqual({ 'T-MOVED': true, 'T-DRAFT': true, 'T-FREE': 'gone', 'T-FAM': true, 'T-FAM-S': true })
+
+      await empty(); await fill()
+      const bin = await call('POST', '/admin/recycle-bin/purge', { entity: 'product', ids: Object.values(ids) })
+      expect(bin).toMatchObject({ status: 200, body: { purged: 1 } })
+      expect(Object.fromEntries(bin.body.stays.map((s: any) => [names.find((n) => ids[n] === s.id), s.reason]))).toEqual({ ...why, 'T-FAM': 'A size of this product stays, so its main product stays too.' })
+      expect(await left()).toEqual({ 'T-MOVED': true, 'T-DRAFT': true, 'T-FREE': 'gone', 'T-FAM': true, 'T-FAM-S': true })
+    } finally { await empty() }
   })
 })

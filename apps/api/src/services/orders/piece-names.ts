@@ -18,13 +18,14 @@ export function withVariant(title: string, variant: string | null): string {
   return [title, ...missing].join(' · ')
 }
 
-export async function pieceNames(db: Pick<Prisma.TransactionClient, 'product'>, productIds: ReadonlyArray<string | null | undefined>, language: string): Promise<Map<string, PieceName>> {
+/** `plain`: the title alone. Colour and size are kept in one language, so they do not belong behind a title in another. */
+export async function pieceNames(db: Pick<Prisma.TransactionClient, 'product'>, productIds: ReadonlyArray<string | null | undefined>, language: string, { plain = false } = {}): Promise<Map<string, PieceName>> {
   const ids = [...new Set(productIds.filter((id): id is string => !!id))]
   if (!ids.length) return new Map()
   const names = { where: { language }, select: { name: true } } as const
   const rows = await db.product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, categoryAttributes: true, variantAttributes: true, translations: names, parent: { select: { translations: names } } } })
   return new Map(rows.map((p) => {
-    const variant = variantLabel(variationBag(p))
+    const variant = plain ? null : variantLabel(variationBag(p))
     const say = (title: string | null) => title && withVariant(title, variant)
     const name = say(text(p.translations[0]?.name) ?? text(p.parent?.translations[0]?.name))
     return [p.id, { name, any: name ?? say(text(p.name)) }]

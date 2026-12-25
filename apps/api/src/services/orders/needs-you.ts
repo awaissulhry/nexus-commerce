@@ -4,7 +4,7 @@
  * It has no list of its own beside Outbound: the stock, the holds, the waits and "to ship today" are Outbound's own reads
  * (order-facts.ts). The rules and the words are @nexus/shared/order-needs. READ ONLY.
  */
-import { byUrgency, momentWords, needsOf, NEED_CHIPS, ORDER_STATE_WORDS, orderStateOf, VERB_RIGHT, type Need, type Verb } from '@nexus/shared/order-needs'
+import { byUrgency, momentWords, needsOf, NEED_CHIPS, ORDER_STATE_WORDS, orderStateOf, VERB_RIGHT, WENT_CHIP, type Need, type Verb } from '@nexus/shared/order-needs'
 import { durationWords } from '@nexus/shared/message-clock'
 import type { NeedsYouView, OrderLine, OrderRow, ShipByView, TopBar } from '@nexus/shared/orders'
 import type { Prisma } from '@prisma/client'
@@ -18,12 +18,11 @@ import { colourOfVariant } from '../messages/size-stock.js'
 import { marketOf } from '../messages/thread-rules.js'
 import { dayOf } from '../numbers/period.js'
 import { MAYBE_SHIPPED } from '../order-cancellation/cancelled-but-shipped.js'
-import { channelLabel } from '../pim/matrix-cells.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf, type LineProduct } from '../supply/inbound-line-product.js'
 import { CHANGE_SIZE_OFF, changeSizeIsOn } from './change-size/changes.js'
 import { valuesOf } from './line-money.js'
-import { amazonShipsOrder, hasLeftOrder, readFacts, shortBuyer, type FactOrderRow, type FactsAnswer, type OrderFact } from './order-facts.js'
+import { amazonShipsOrder, channelWords, hasLeftOrder, readFacts, shortBuyer, type FactOrderRow, type FactsAnswer, type OrderFact } from './order-facts.js'
 import { ordersMoney } from './order-money.js'
 import { shipToCountryOf, shipToOf } from './ship-to.js'
 
@@ -71,8 +70,8 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
   // Amazon hides who its buyers are: two of its orders are never "the same buyer".
   const buyer = order.channel === 'AMAZON' ? null : order.customer?.joinedInto ?? order.customer
   return {
-    id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelLabel(order.channel), market: marketOf(order.marketplace), country, city: shipToOf(order).city, buyer: shortBuyer(order.customerName), buyerOrders: buyer ? Math.max(1, buyer.totalOrders) : null, boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
-    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US',
+    id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelWords(order.channel), market: marketOf(order.marketplace), country, city: shipToOf(order).city, buyer: shortBuyer(order.customerName), buyerOrders: buyer ? Math.max(1, buyer.totalOrders) : null, boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
+    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', ...(order.isPrime ? { prime: true } : {}),
     lines: linesOfOrder(order, photos, ROW_LINES), moreLines: Math.max(0, order.items.length - ROW_LINES), pieces: order.items.reduce((n, i) => n + i.quantity, 0),
     total: { amount: Number(order.totalPrice), currency: order.currencyCode ?? 'EUR' }, tags: order.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, colour: tag.color })),
     need: needs[0] ? needFor(needs[0], ctx.viewer) : null, also: needs.slice(1).map((n) => n.kind),
@@ -91,7 +90,8 @@ export async function topBar(read: Pick<FactsAnswer, 'readyIds' | 'facts'>, now:
 /** The number beside "Orders" in the menu: the orders that wait for a person, exactly as Needs you and Today count them. */
 export async function needsYouCount(now = new Date()): Promise<number> {
   const read = await readFacts(CAN_WAIT, { now })
-  return [...read.facts.values()].filter(({ facts }) => needsOf(facts, now, read.timeZone)[0]?.turn === 'YOU').length
+  const chips = [...read.facts.values()].flatMap(({ facts }) => { const need = needsOf(facts, now, read.timeZone)[0]; return need?.turn === 'YOU' ? [need.chip] : [] })
+  return chips.filter((chip) => chip !== WENT_CHIP).length + (chips.includes(WENT_CHIP) ? 1 : 0)
 }
 
 /** `first` = also the first few orders that can get a label. `chip` = one chip's reasons only; the counts stay those of the whole page. `money` = the profit of each row, for a person who may see it. */
@@ -99,17 +99,21 @@ export async function needsYou(viewer: Viewer, query: { chip?: string | null; ch
   const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
   // All open orders, whatever the channel: they share one stock, and the bar above the list is the whole shop's.
   const read = await readFacts(CAN_WAIT, { now, chats: viewer.can('messages.view') })
-  const all = [...read.facts.values()].filter((fact) => !channels.length || channels.includes(fact.order.channel)).flatMap((fact) => { const needs = needsOf(fact.facts, now, read.timeZone); return needs.length ? [{ fact, needs }] : [] })
+  const found = [...read.facts.values()].filter((fact) => !channels.length || channels.includes(fact.order.channel)).flatMap((fact) => { const needs = needsOf(fact.facts, now, read.timeZone); return needs.length ? [{ fact, needs }] : [] })
     .sort((a, b) => (a.needs[0].turn === b.needs[0].turn ? byUrgency(a.needs[0], b.needs[0]) : a.needs[0].turn === 'YOU' ? -1 : 1) || a.fact.order.id.localeCompare(b.fact.order.id))
-  const mine = all.filter((row) => row.needs[0].turn === 'YOU')
+  // One group at the end, the oldest cancel last: it is one thing to do, however many there are.
+  const went = found.filter((row) => row.needs[0].chip === WENT_CHIP).sort((a, b) => (b.fact.order.cancelledAt?.getTime() ?? 0) - (a.fact.order.cancelledAt?.getTime() ?? 0))
+  const rest = found.filter((row) => row.needs[0].chip !== WENT_CHIP)
+  const all = [...rest, ...went]
+  const mine = rest.filter((row) => row.needs[0].turn === 'YOU')
   const shown = query.chip ? all.filter((row) => row.needs[0].chip === query.chip) : all
-  const page = shown.slice(0, ROWS_MAX)
+  const page = query.chip ? shown.slice(0, ROWS_MAX) : [...rest.slice(0, ROWS_MAX), ...went.slice(0, ROWS_MAX)]
   const ready = (query.first ? read.readyIds ?? [] : []).flatMap((id) => read.facts.get(id) ?? []).sort((a, b) => (a.order.shipByDate?.getTime() ?? Infinity) - (b.order.shipByDate?.getTime() ?? Infinity) || a.order.id.localeCompare(b.order.id)).slice(0, query.first ?? 0)
   const [photos, top, money] = await Promise.all([
     lineProducts([...page, ...ready.map((fact) => ({ fact }))].flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now), query.money && viewer.seesMoney ? ordersMoney(page.map(({ fact }) => fact.order.id), now) : null,
   ])
   return {
-    readAt: now.toISOString(), count: mine.length, others: all.length - mine.length,
+    readAt: now.toISOString(), count: mine.length + (went.length ? 1 : 0), went: went.length, others: rest.length - mine.length,
     chips: NEED_CHIPS.map((chip) => ({ id: chip.id, label: chip.label, count: all.filter((row) => row.needs[0].chip === chip.id).length })).filter((chip) => chip.count > 0),
     rows: page.map(({ fact, needs }) => ({ ...orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer }), ...(money ? { money: money.get(fact.order.id) ?? null } : {}) })), more: shown.length - page.length, top, ...(query.first ? { first: ready.map((fact) => orderRow(fact, [], photos, { now, timeZone: read.timeZone, viewer })) } : {}), notRead: read.notRead,
   }

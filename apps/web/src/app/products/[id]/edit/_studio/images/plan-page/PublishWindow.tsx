@@ -36,19 +36,21 @@ export interface PublishWindowProps {
 export function PublishWindow({ read, lines, layouts, places, publishing, open, onClose, held, onZip, onReadAgain, onError }: PublishWindowProps) {
   const phone = useNarrow()
   const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [on, setOn] = useState<ReadonlySet<string>>(new Set())
+  /** Places where the photos that the plan does not know go too. */
+  const [takeOff, setTakeOff] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false), [refused, setRefused] = useState<NonNullable<PublishRun['refused']>>([])
   /** The send this window shows; null = the choice of the places. */
   const [shown, setShown] = useState<string | null>(null)
   const run = shown ? publishing.runs?.find(r => r.id === shown) ?? null : null, sending = isOpen(run)
   // A place Amazon keeps no photos of its own for is part of "all markets": it needs no card.
   const cards = useMemo(() => lines.filter(l => l.d?.targetable && (!l.at.market || l.summary?.ownPhotos)), [lines])
-  useEffect(() => { if (open) { setShown(publishing.open?.id ?? null); setRefused([]); setOff(new Set()); setOn(new Set()) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setShown(publishing.open?.id ?? null); setRefused([]); setOff(new Set()); setOn(new Set()); setTakeOff(new Set()) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && publishing.open && !shown) setShown(publishing.open.id) }, [open, publishing.open, shown])
   useEffect(() => { if (open) for (const line of cards) places.load(line.at) }, [open, cards, places]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sent = run ? sentPlaces(run) : []
-  const state = (line: PlaceLine): CardState => cardState(line, places.of(line.at), run ? sent.find(p => p.key === line.at.key && !line.at.market) ?? null : null)
-  const ticked = (line: PlaceLine, card: CardState) => card.can && (card.changed > 0 ? !off.has(line.id) : on.has(line.id))
+  const state = (line: PlaceLine): CardState => cardState(line, places.of(line.at), run ? sent.find(p => p.key === line.at.key && !line.at.market) ?? null : null, takeOff.has(line.id))
+  const ticked = (line: PlaceLine, card: CardState) => card.can && (card.changed > 0 || takeOff.has(line.id) ? !off.has(line.id) : on.has(line.id))
   const chosen = run ? [] : cards.filter(line => ticked(line, state(line))), photos = chosen.reduce((n, l) => n + state(l).changed, 0)
   const words = publishWords(chosen.map(l => l.title), photos)
 
@@ -56,7 +58,7 @@ export function PublishWindow({ read, lines, layouts, places, publishing, open, 
     setBusy(true)
     try { const next = await work(); setShown(next.id); setRefused(next.refused ?? []) } catch (e) { onError((e as Error).message) } finally { setBusy(false) }
   }
-  const publish = () => act(() => publishing.start(crypto.randomUUID(), chosen.map(l => ({ key: l.at.key!, seen: places.of(l.at)?.live.digest ?? null }))))
+  const publish = () => act(() => publishing.start(crypto.randomUUID(), chosen.map(l => ({ key: l.at.key!, seen: places.of(l.at)?.live.digest ?? null, ...(takeOff.has(l.id) ? { takeOff: true } : {}) }))))
   const order = [...cards].sort((a, b) => cardOrder(state(a)) - cardOrder(state(b)))
   const done = run ? run.total - run.counts.WAITING - run.counts.SENDING : 0
 
@@ -76,14 +78,15 @@ export function PublishWindow({ read, lines, layouts, places, publishing, open, 
       {run && !sending && <Banner tone={run.counts.FAILED + run.counts.UNKNOWN ? 'danger' : run.status === 'STOPPED' ? 'warning' : 'success'} title={run.counts.FAILED + run.counts.UNKNOWN ? `${run.counts.FAILED + run.counts.UNKNOWN} of ${run.total} did not go.` : run.status === 'STOPPED' ? 'You stopped the rest.' : 'All photos are sent.'}>{run.counts.FAILED + run.counts.UNKNOWN ? 'Only what failed is sent again. The rest stays as it is.' : 'Nexus looks again in a few minutes, and writes “Live” when buyers see them.'}</Banner>}
       {refused.map(r => <Banner key={r.key} tone="warning" title={`${r.place} was not sent`}>{r.reason}</Banner>)}
       <div className={w.cards}>{order.map(line => <PlaceCard key={line.id} read={read} line={line} at={layouts.get(line.id) ?? null} place={places.of(line.at)} state={state(line)} ticked={ticked(line, state(line))} chooses={!run && !held}
-        onTick={() => { const card = state(line), [set, put] = card.changed > 0 ? [off, setOff] as const : [on, setOn] as const, next = new Set(set); if (next.has(line.id)) next.delete(line.id); else next.add(line.id); put(next) }}
+        onTick={() => { const card = state(line), [set, put] = card.changed > 0 || takeOff.has(line.id) ? [off, setOff] as const : [on, setOn] as const, next = new Set(set); if (next.has(line.id)) next.delete(line.id); else next.add(line.id); put(next) }}
+        takeOff={takeOff.has(line.id)} onTakeOff={() => setTakeOff(old => { const next = new Set(old); if (!next.delete(line.id)) next.add(line.id); return next })}
         onZip={() => onZip(line)} onReadAgain={() => onReadAgain(line)} onRetry={held || busy ? null : (sentPlace: SentPlace) => void act(() => publishing.retry(run!.id, sentPlace.bad.map(l => l.id)))} />)}</div>
     </div>
   </Modal>
 }
 
 /** One place: its state, the photos now and new, and what is to do. */
-function PlaceCard({ read, line, at, place, state, ticked, chooses, onTick, onZip, onReadAgain, onRetry }: { read: MediaRead; line: PlaceLine; at: PlaceLayout | null; place: PlaceRead | null; state: CardState; ticked: boolean; chooses: boolean; onTick(): void; onZip(): void; onReadAgain(): void; onRetry: ((place: SentPlace) => void) | null }) {
+function PlaceCard({ read, line, at, place, state, ticked, chooses, takeOff, onTakeOff, onTick, onZip, onReadAgain, onRetry }: { read: MediaRead; line: PlaceLine; at: PlaceLayout | null; place: PlaceRead | null; state: CardState; ticked: boolean; chooses: boolean; takeOff: boolean; onTakeOff(): void; onTick(): void; onZip(): void; onReadAgain(): void; onRetry: ((place: SentPlace) => void) | null }) {
   const rows = useMemo(() => place && at && place.live.readAt ? saleRows(read, place, at) : [], [read, place, at])
   const changed = rows.filter(r => r.different > 0), show = changed.length ? changed.slice(0, 3) : rows.slice(0, 2), sent = state.sent
   const head: ReactNode = sent ? <Pill tone={sent.tone} dot>{sent.words}</Pill>
@@ -95,6 +98,7 @@ function PlaceCard({ read, line, at, place, state, ticked, chooses, onTick, onZi
     {show.map(row => changed.length ? <div key={row.id} className={w.pair}><b>{row.label}</b><Strip read={read} at={at} row={row} side="now" /><Strip read={read} at={at} row={row} side="new" /></div> : <Strip key={row.id} read={read} at={at} row={row} side="same" />)}
     {changed.length > show.length && <p className={w.small}>And {changed.length - show.length} more row{changed.length - show.length === 1 ? '' : 's'} with new photos.</p>}
     {place && !rows.length && at && <Strip read={read} at={at} row={null} side="same" />}
+    {!sent && state.extras && <div className={w.cardRow}><p className={w.small}>{state.extras.words}</p>{chooses && <Checkbox checked={takeOff} onChange={onTakeOff} label={state.extras.tick} />}</div>}
     {sent?.bad.slice(0, 3).map((bad, i) => <div key={bad.id} className={w.failed}><div><b className={w.mono}>{bad.sku}</b><span>{bad.message ? `${channelOf(line)} says: “${bad.message}”` : 'No clear answer came.'}</span></div>
       {i === 0 && !sent.open && onRetry && <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onRetry(sent)}><RefreshCw size={14} aria-hidden />Try again</Button>}</div>)}
     {!sent && place?.failed.slice(0, 2).map(bad => <div key={bad.sku} className={w.failed}><div><b className={w.mono}>{bad.sku}</b><span>{bad.message ? `${channelOf(line)} says: “${bad.message}”` : 'No clear answer came.'}</span></div></div>)}

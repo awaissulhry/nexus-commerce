@@ -118,8 +118,7 @@ describe('delete', () => {
 })
 
 describe('one main photo for one product', () => {
-  // A lock that only live's migrations make: the schema of the tests does not have it.
-  beforeAll(async () => { await state.db.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS "ProductImage_productId_isPrimary_unique_true" ON "ProductImage"("productId") WHERE "isPrimary" = true') })
+  // The rule "one main photo" (ProductImage_productId_isPrimary_unique_true) comes with packages/database/prisma/live-locks.sql.
   it('🔴 the main photo is deleted, another one is chosen, Undo: it comes back as an ordinary photo, and it is said', async () => {
     const [was, next] = await scoped(async () => [await photo('main-was', { isPrimary: true }), await photo('main-next')])
     const main = async () => (await scoped(() => prisma.productImage.findMany({ where: { productId: ids.root, isPrimary: true }, select: { id: true } }))).map(r => r.id)

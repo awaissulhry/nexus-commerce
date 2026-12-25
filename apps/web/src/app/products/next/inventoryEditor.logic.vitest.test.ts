@@ -4,7 +4,7 @@ import { CASE_COPY } from '@nexus/shared/stock-cases'
 
 import {
   availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns,
-  undoOf, keepCasesOf, keepRefusedEdits, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
+  undoOf, keepCasesOf, keepRefusedEdits, movedMessage, movedWords, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type MatrixModel,
 } from './inventoryEditor.logic'
 import { concernsEditor } from './useInventoryEditor'
@@ -77,6 +77,29 @@ describe('pending edits sit over the server numbers', () => {
     expect(changesOf(stale)).toEqual([{ productId: 'p1', locationId: 'it', value: 15, expected: 9 }])
     const other = keepRefusedEdits(p, [{ productId: 'p2', locationId: 'it', ok: false, code: 'BELOW_RESERVED' }])
     expect([...other.entries()]).toEqual([['p2:it', { value: 1, seen: 3 }]])
+  })
+  it('🔴 a count typed while Apply is on its way stays, on the number that Apply wrote', () => {
+    const sent = new Map([['p1:it', { value: 9, seen: 10 }], ['p2:it', { value: 1, seen: 3 }]])
+    // Meanwhile: p1 typed again (12), p2 as sent, and another warehouse of p2 typed for the first time.
+    const now = new Map([['p1:it', { value: 12, seen: 10 }], ['p2:it', { value: 1, seen: 3 }], ['p2:out', { value: 5, seen: 0 }]])
+    const answers = [{ productId: 'p1', locationId: 'it', ok: true }, { productId: 'p2', locationId: 'it', ok: true }]
+    expect([...keepRefusedEdits(now, answers, sent)]).toEqual([['p1:it', { value: 12, seen: 9 }], ['p2:out', { value: 5, seen: 0 }]])
+    // Typed back to the old number during the save: the server holds 9 now, so the old number is a change again.
+    expect([...keepRefusedEdits(new Map(), [answers[0]], sent)]).toEqual([['p1:it', { value: 10, seen: 9 }]])
+    // A refused one that was typed again keeps the newer count.
+    expect([...keepRefusedEdits(now, [{ productId: 'p1', locationId: 'it', ok: false, code: 'STALE_ON_HAND', current: 7 }, answers[1]], sent)][0]).toEqual(['p1:it', { value: 12, seen: 7 }])
+  })
+  it('🔴 sealed cases typed while Apply is on its way stay too', () => {
+    const sent = new Map([['p1:it:12', 2], ['p2:it:12', 1]])
+    expect([...keepCasesOf(new Map([['p1:it:12', 3], ['p2:it:12', 1], ['p2:out:12', 4]]), new Set(), sent)]).toEqual([['p1:it:12', 3], ['p2:out:12', 4]])
+    expect([...keepCasesOf(sent, new Set(['p2:it']), sent)]).toEqual([['p2:it:12', 1]])
+  })
+  it('a count that moved while a person typed is asked about, with both numbers', () => {
+    expect(movedWords(8, 7, 10)).toBe('It was 8 when you began to type, now it is 7. Write 10 all the same?')
+    expect(movedMessage([{ sku: 'A-S', code: 'IT-MAIN', seen: 8, now: 7, value: 10 }])).toBe('A-S at IT-MAIN: It was 8 when you began to type, now it is 7. Write 10 all the same? Then press Apply.')
+    expect(movedMessage([{ sku: 'A-S', code: 'IT-MAIN', seen: 8, now: 7, value: 10 }, { sku: 'A-M', code: 'IT-MAIN', seen: 3, now: 5, value: 4 }]))
+      .toBe('2 counts moved while you typed. A-S at IT-MAIN: 8, now 7, yours 10. A-M at IT-MAIN: 3, now 5, yours 4. Write yours all the same? Then press Apply.')
+    expect(movedMessage([])).toBeNull()
   })
   it('typing the server value back clears the edit; invalid input is refused', () => {
     const m = model()

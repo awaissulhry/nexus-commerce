@@ -17,7 +17,7 @@ import amazonRoutes from '../../routes/amazon.routes.js'
 import { createAlias, archiveAlias, updateAlias } from './listing-alias.service.js'
 import { productReadCacheService } from '../product-read-cache.service.js'
 import { applyTransferTarget } from './catalog-transfer.service.js'
-import { relationshipTransaction } from './product-relationship.service.js'
+import { relationshipTransaction, reparentProduct } from './product-relationship.service.js'
 
 const app = Fastify()
 const row = (id: string) => prisma.product.findUniqueOrThrow({ where: { id } })
@@ -287,7 +287,27 @@ describe('product family actions against the production Prisma schema', () => {
     await expect(createAlias({ productId: 'child', channel: 'EBAY', marketplace: 'IT', accountId: 'account' })).rejects.toMatchObject({ statusCode: 404 })
     expect(await prisma.productListingAlias.count()).toBe(0)
   })
-  it('returns actionable recovery for serialization conflicts without retrying a changed family', async () => {
-    await expect(relationshipTransaction(async () => { throw Object.assign(new Error('serialization'), { code: 'P2034' }) })).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('Reload') })
+  it('🔴 a lost race starts again from the top, up to four times; then the person is told to reload', async () => {
+    const lost = (code: string, meta?: object) => Object.assign(new Error('serialization'), { code, meta })
+    let runs = 0
+    const twice = relationshipTransaction(async tx => {
+      runs++
+      const seen = (await tx.product.findUniqueOrThrow({ where: { id: 'standalone' } })).version
+      await tx.product.update({ where: { id: 'standalone' }, data: { version: { increment: 1 } } })
+      // Prisma's own words for it, and those of a raw query of the same transaction.
+      if (runs === 1) throw lost('P2034')
+      if (runs === 2) throw lost('P2010', { code: '40001' })
+      return seen
+    })
+    // The first two runs left nothing behind: the third one reads the product as it was.
+    expect([await twice, runs, (await row('standalone')).version]).toEqual([3, 3, 4])
+    runs = 0
+    await expect(relationshipTransaction(async () => { runs++; throw lost('P2034') })).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('Reload') })
+    expect(runs).toBe(4)
+  })
+  it('🔴 what a person really changed is never done again: a rule that says no says it once', async () => {
+    let runs = 0
+    await expect(relationshipTransaction(async tx => { runs++; return reparentProduct(tx, 'child', 'other', 'somewhere-else') })).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('moved after you reviewed it') })
+    expect([runs, (await row('child')).parentId]).toEqual([1, 'parent'])
   })
 })

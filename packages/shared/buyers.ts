@@ -35,6 +35,8 @@ export interface BuyerRow {
   /** Euro cents, over the orders we were paid for. Absent = this person may not see money. */
   spentCents?: number
   returns: number
+  /** "1 of 5 came back": the 5. A paid-back order is one of them, a cancelled one is not. */
+  sentBackOf: number
   firstOrderAt: string | null
   lastOrderAt: string | null
   /** "L", the size they bought most; null = nothing with a size. */

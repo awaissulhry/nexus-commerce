@@ -46,11 +46,11 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../db.js'
 import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
-import { keptWords, paperWords } from './orders/paper-buyer.js'
+import { keptWords, paperWords, streetOf } from './orders/paper-buyer.js'
 import { pieceNames } from './orders/piece-names.js'
 import { printedBuyer } from './orders/printed-buyer.js'
 import { shipToOf } from './orders/ship-to.js'
-import { bolloOf, DEFAULT_VAT, drawPaper, drawUnkeptPaper, paperOf, reasonsOf, stampOf } from './fiscal-paper.js'
+import { bolloOf, DEFAULT_VAT, drawnInvoice, drawPaper, drawUnkeptPaper, paperOf, reasonsOf, stampOf } from './fiscal-paper.js'
 import { invoiceVat } from './fiscal-place.js'
 import { foreignVat } from './customers/tax-data.js'
 import { ebayBuyerOf, shownName } from './messages/thread-rules.js'
@@ -83,6 +83,8 @@ function fmtItDate(d: Date | string | null): string {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+    // The same day as in the XML (fiscal-paper.ts printedDay), on every machine.
+    timeZone: 'UTC',
   })
 }
 
@@ -142,7 +144,7 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   // VAT 22 % on Italian orders when a line has no rate (legacy); prices hold the VAT.
   const usualVat = kind === 'DRAFT' ? 0 : DEFAULT_VAT
   const sums = inv ? inv.sums : (await paperRule()).on ? paperOf(order, usualVat) : null
-  const paper = sums ? drawPaper(sums) : drawUnkeptPaper(order, inv?.issuedAt ?? new Date(), { usualVat })
+  const paper = inv ? drawnInvoice(inv, order, usualVat) : sums ? drawPaper(sums) : drawUnkeptPaper(order, new Date(), { usualVat })
   // In the money the buyer paid. A paper that says the goods only always said €.
   const money = moneyIn(sums?.currency ?? 'EUR')
   const lines = paper.lines
@@ -183,7 +185,7 @@ ${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un 
   <div>
     <h2>Cliente</h2>
     <div><strong>${escapeHtml(buyer.name ?? 'Nome del cliente non noto')}</strong></div>
-    <div>${escapeHtml(buyer.street)}</div>
+    <div>${escapeHtml(was ? was.street : streetOf(words!.buyer))}</div>
     <div>${town}</div>
     ${order.codiceFiscale ? `<div>C.F.: ${escapeHtml(order.codiceFiscale)}</div>` : ''}
     ${order.partitaIva ? `<div>${!was && foreignVat(order.partitaIva) ? 'Partita IVA / VAT' : 'P. IVA'}: ${escapeHtml(order.partitaIva)}</div>` : ''}
@@ -353,7 +355,7 @@ export async function safeRender(
       error: err instanceof Error ? err.message : String(err),
     })
     return `<!doctype html><html><body style="font-family:sans-serif;padding:24px">
-      <h1>Errore di rendering</h1>
+      <h1>This paper could not be made</h1>
       <p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>
     </body></html>`
   }

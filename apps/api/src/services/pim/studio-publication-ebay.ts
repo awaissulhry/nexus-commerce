@@ -615,13 +615,16 @@ export function descriptionSources(shared: { pictureUrls?: string[]; variationPi
 }
 
 /** Images rebuild P2c — the plan's eBay layout, checked, as the Trading/Inventory input's pictures (screen order = payload order). */
-async function ebayPicturesFromPlan(facts: PublicationFacts, shared: Awaited<ReturnType<typeof buildEbayListingInput>>['shared'], channelValues: MediaChannelValues | undefined, problems: EbayProblems) {
+async function ebayPicturesFromPlan(facts: PublicationFacts, shared: Awaited<ReturnType<typeof buildEbayListingInput>>['shared'], channelValues: MediaChannelValues | undefined, problems: EbayProblems, live: boolean) {
   const { scope, parent, products } = facts
   const media = await mediaLayoutFor({ productId: parent.id, channel: 'EBAY', marketplace: scope.marketplace, accountId: scope.accountId, aliasKey: facts.destination.aliasKey ?? '',
     includedIds: products.map(p => p.id), channelValues })
   if (!media || media.layout.channel !== 'EBAY') throw new Error('This product\'s photo plan changed while publishing. Review again.')
   const layout = media.layout as EbayMediaLayout & { channel: 'EBAY' }
   const errors = layout.checks.filter(c => c.severity === 'error')
+  // A listing eBay holds and a product without any photo in Nexus: there is nothing to send, so eBay keeps its photos and
+  // the rest of the publish (a price, a text) goes, as for a product that is not on the plan.
+  if (live && !layout.gallery.length && layout.sets.every(set => !set.items.length)) { shared.pictureUrls = []; shared.variationPictures = undefined; return }
   // Each of the plan's own checks is one problem (audit P1): they were joined into one sentence.
   if (errors.length) { for (const check of errors) problems.add(check.message, { field: 'pictures' }); return }
   shared.pictureUrls = layout.gallery.map(media.url)
@@ -771,7 +774,7 @@ async function finishEbayListingInput(facts: PublicationFacts, built: Awaited<Re
     else problems.note(`${ebayFieldLabel('itemPostalCode')} is not set on the main row, and Nexus has not read this eBay account's location yet. When sending is on, Nexus reads it from eBay.`)
   }
   if (built.media) {
-    try { await ebayPicturesFromPlan(facts, shared, built.media.channelValues, problems) }
+    try { await ebayPicturesFromPlan(facts, shared, built.media.channelValues, problems, !!itemId) }
     catch (error) { problems.add(error instanceof Error ? error.message : String(error), { field: 'pictures' }) }
   }
   else {

@@ -507,6 +507,9 @@ describe('the API’s command receipts', () => {
       '/api/stock/holds',
       '/api/stock/holds/:id/release',
       '/api/stock/holds/:id/write-off',
+      // Stock › Valuation — cost layers put right for the ticked products, and taken back (_valuation/LayerCheck.tsx).
+      '/api/stock/layer-check/match',
+      '/api/stock/layer-check/undo',
       // Outbound v2 MCF orders — Cancel at Amazon, one key per order (fulfillment/outbound/mcf/_mcf/McfClient.tsx
       // `confirmCancel`, through sendCommand).
       '/api/stock/mcf/:id/cancel',

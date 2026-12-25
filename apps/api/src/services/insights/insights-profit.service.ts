@@ -146,6 +146,7 @@ export async function computeProfitReport(filters: InsightsFilters): Promise<Pro
       step('cogs', 'Product cost', a.cogs, 'sub'),
       step('fees', 'Channel fees', euro(now.fees.eur), 'sub'),
       step('shipping', 'Shipping', euro(now.shipping.eur), 'sub'),
+      ...(now.returnLabels.eur ? [step('returnLabels', 'Return labels', euro(now.returnLabels.eur), 'sub')] : []),
       step('ads', 'Ads', a.adSpend, 'sub'),
       step('refunds', 'Refunds', a.refunds, 'sub'),
       ...(now.notCounted ? [step('notCounted', 'Not counted (no cost)', euro(now.notCounted), 'sub')] : []),

@@ -24,7 +24,7 @@ interface Kept { id: string; name: string; tiers: Tier[] }
 interface Offer { id: string; name: string; marketplace: string; tiers: Tier[]; skus: string[] | null; startDate: string | null; endDate: string | null }
 const PATH = '/ebay/volume-promotions'
 
-export function BuyMoreWindow({ row, products: first, onClose, onSent, kinds }: { row?: SaleRow; products?: PickedProduct[]; onClose: () => void; onSent: () => void; kinds?: ReactNode }) {
+export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSent, kinds }: { row?: SaleRow; products?: PickedProduct[]; onProducts?: (products: PickedProduct[]) => void; onClose: () => void; onSent: () => void; kinds?: ReactNode }) {
   const narrow = useNarrow(), offer = useOffer(), problem = useProblem()
   const read = usePriceRows(0, true)
   const data = read.data
@@ -35,6 +35,7 @@ export function BuyMoreWindow({ row, products: first, onClose, onSent, kinds }: 
   const [firstDay, setFirstDay] = useState(row?.firstDay ?? '')
   const [lastDay, setLastDay] = useState(row?.lastDay ?? '')
   const [products, setProducts] = useState<PickedProduct[] | null>(row ? null : first ?? [])
+  useEffect(() => { if (products) onProducts?.(products) }, [products, onProducts])
   const [picking, setPicking] = useState(false)
   const [lowToo, setLowToo] = useState(false)
   const [kept, setKept] = useState<Kept[]>([])

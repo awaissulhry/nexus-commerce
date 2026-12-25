@@ -6,9 +6,11 @@ import { seasonOf, sheetPages, shopPrice, type SheetAsk } from './sheet-pages.js
 
 const ASK: SheetAsk = { kind: 'LIST', who: 'SHOPS', lang: 'it', photo: true, price: true, codes: true, papers: true, percent: 40, paper: 'A4', title: '', until: null, minOrder: '', delivery: '' }
 const measure = (t: string, z: number, b: boolean) => t.length * z * (b ? 0.6 : 0.55), qr = () => ({ n: 21, bits: '1'.repeat(441) })
-const product = (id: string, colours: number, sizes: number): SheetProduct => ({ id, name: { it: `Giacca ${id} con un nome molto lungo per la strada e per il viaggio`, en: `Jacket ${id}` }, sku: `T-${id}`, kind: { it: 'Giacca', en: 'Jacket' }, photo: 'https://x.example/a.jpg', priceCents: 16_990, costCents: 5_000, vat: 22, ce: 'CE EN 17092-3, AA', url: 'https://x.example/p',
-  colours: Array.from({ length: colours }, (_, c) => ({ name: { it: `Colore${c}`, en: `Colour${c}` }, photo: null, sizes: Array.from({ length: sizes }, (_, z) => ({ size: `${z + 40}`, sku: `T-${id}-${c}-${z}`, code: '4006381333931', here: 3 })) })),
-  lead: { it: 'Una giacca.', en: 'A jacket.' }, bullets: { it: ['Uno', 'Due'], en: ['One', 'Two'] }, boxes: [{ head: { it: 'Classe AA', en: 'Class AA' }, sub: { it: 'EN 17092-3', en: 'EN 17092-3' } }], lacks: [] })
+/** Every language says it its own way: a page in one language shows no word of another. */
+const all = (it: string, en: string) => ({ it, en, de: `DE ${en}`, fr: `FR ${en}`, es: `ES ${en}` })
+const product = (id: string, colours: number, sizes: number): SheetProduct => ({ id, name: all(`Giacca ${id} con un nome molto lungo per la strada e per il viaggio`, `Jacket ${id}`), sku: `T-${id}`, kind: all('Giacca', 'Jacket'), photo: 'https://x.example/a.jpg', priceCents: 16_990, costCents: 5_000, vat: 22, ce: 'CE EN 17092-3, AA', url: 'https://x.example/p',
+  colours: Array.from({ length: colours }, (_, c) => ({ name: all(`Colore${c}`, `Colour${c}`), photo: null, sizes: Array.from({ length: sizes }, (_, z) => ({ size: `${z + 40}`, sku: `T-${id}-${c}-${z}`, code: '4006381333931', here: 3, priceCents: null })) })),
+  lead: all('Una giacca.', 'A jacket.'), bullets: { it: ['Uno', 'Due'], en: ['One', 'Two'], de: ['Eins'], fr: ['Un'], es: ['Uno'] }, boxes: [{ head: all('Classe AA', 'Class AA'), sub: { it: 'EN 17092-3', en: 'EN 17092-3', de: 'EN 17092-3', fr: 'EN 17092-3', es: 'EN 17092-3' } }], lacks: [] })
 const draw = (products: SheetProduct[], more: Partial<SheetAsk> = {}) => sheetPages(products, { ...ASK, ...more }, { name: 'Testa', mail: 'a@b.example', logo: null }, measure, qr, new Date('2026-12-24T10:00:00Z'))
 
 describe('the pages', () => {
@@ -28,10 +30,19 @@ describe('the pages', () => {
     expect(both[1].marks.some((m) => m.k === 'text' && m.t === 'Colore0: 40 · 41 · 42')).toBe(true)
     expect(draw([product('a', 1, 3)], { paper: 'A5' })[0]).toMatchObject({ w: 419.53, h: 595.28 })
   })
+  it('🔴 a shop in Germany, France or Spain reads its own language: labels, money, days and season; nothing falls off the paper', () => {
+    const said = { de: ['Preisliste für Händler', 'Winter 2027', '1.200,00 €', '14. Februar 2027', 'Größe'], fr: ['Tarif pour les magasins', 'Hiver 2027', '1 200,00 €', '14 février 2027', 'taille'], es: ['Lista de precios para tiendas', 'Invierno 2027', '1.200,00 €', '14 de febrero de 2027', 'talla'] }
+    for (const lang of ['de', 'fr', 'es'] as const) for (const kind of ['LIST', 'SHEET'] as const) {
+      const pages = draw([{ ...product('a', 1, 3), priceCents: 244_000 }], { lang, kind, until: '2027-02-14', percent: 40 }), text = pages.flatMap((p) => p.marks.flatMap((m) => (m.k === 'text' ? [m.t] : []))).join(' ') // a wide title stands on two lines
+      for (const words of kind === 'LIST' ? said[lang] : [said[lang][2]]) expect(text, `${lang} ${words}`).toContain(words)
+      expect(text).not.toMatch(/Giacca|Colore|consigliato|Price|Page 1|undefined/)
+      for (const p of pages) { expect(p.lang).toBe(lang); for (const m of p.marks) expect(m.x >= 0 && m.y >= 0 && m.y <= p.h + 0.01).toBe(true) }
+    }
+  })
   it('🔴 the price for the shop: without VAT, less 40 %, to 10 cents', () => expect([shopPrice(16_990, 22, 40), shopPrice(10_990, 22, 40), shopPrice(12_200, 22, 0)]).toEqual([8_360, 5_400, 10_000]))
   it('seasons, colours, kinds, first words', () => {
     expect([seasonOf(new Date('2026-12-24'), 'it'), seasonOf(new Date('2027-02-01'), 'en'), seasonOf(new Date('2027-07-01'), 'en')]).toEqual(['Inverno 2027', 'Winter 2027', 'Summer 2027'])
-    expect([colourIn('Nero/Rosso').en, colourIn('Black').it, colourIn('Petrolio').en, kindIn('GLOVES')?.it, kindIn('X')]).toEqual(['Black/Red', 'Nero', 'Petrolio', 'Guanti', null])
+    expect([colourIn('Nero/Rosso').en, colourIn('Black').it, colourIn('Petrolio').en, kindIn('GLOVES')?.it, kindIn('X'), colourIn('Orange').it, colourIn('Schwarz').fr, colourIn('Giallo fluo').de]).toEqual(['Black/Red', 'Nero', 'Petrolio', 'Guanti', null, 'Arancione', 'Noir', 'Neongelb'])
     expect(firstWords('<p>Una frase breve. Una seconda frase che è molto più lunga di quella prima.</p>', 30)).toBe('Una frase breve.')
   })
 })

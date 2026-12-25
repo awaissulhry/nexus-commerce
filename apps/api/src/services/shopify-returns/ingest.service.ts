@@ -18,6 +18,7 @@ import { logger } from '../../utils/logger.js'
 import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { lineBySku } from '../orders/change-size/changes.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
+import { handMadeReturn, joinHandMade } from '../returns/join-hand-made.js'
 import { MONEY_JOB, moneyWhere } from '../returns/return-facts.js'
 import { shopifyAdminReader, type ShopifyReadGraphql } from '../shopify/admin-client.js'
 
@@ -66,10 +67,15 @@ export async function ingestShopifyReturn(raw: ShopifyReturn, shopifyOrderId: st
   if (!lines.length) return 'no_lines'
   const first = raw.returnLineItems.nodes[0]
   const askedAt = raw.createdAt ? new Date(raw.createdAt) : new Date()
+  const reason = first?.returnReasonDefinition?.handle ?? first?.returnReasonDefinition?.name ?? null
+  const buyerComment = raw.returnLineItems.nodes.map((l) => l.customerNote?.trim() || l.returnReasonNote?.trim()).filter(Boolean).join(' ') || null
+  // A person made it by hand already: it is this one.
+  const byHand = await handMadeReturn({ channel: 'SHOPIFY', orderId: order.id, pieces: lines })
+  if (byHand) return await joinHandMade(byHand, channelReturnId, { channelState: raw.status, ...(reason ? { reason } : {}), ...(buyerComment ? { buyerComment } : {}), requestedAt: askedAt }, { source: 'shopify-returns-read', channel: 'SHOPIFY', asks: state === 'REQUESTED' }) ? 'updated' : 'same'
   const row = await prisma.return.create({
     data: {
       orderId: order.id, channel: 'SHOPIFY', marketplace: order.marketplace, channelReturnId, rmaNumber: generateRmaNumber(), status: state, channelState: raw.status, currencyCode: order.currencyCode ?? 'EUR', createdAt: askedAt, requestedAt: askedAt, ...(state === 'AUTHORIZED' ? { authorizedAt: askedAt } : {}),
-      reason: first?.returnReasonDefinition?.handle ?? first?.returnReasonDefinition?.name ?? null, buyerComment: raw.returnLineItems.nodes.map((l) => l.customerNote?.trim() || l.returnReasonNote?.trim()).filter(Boolean).join(' ') || null, items: { create: lines },
+      reason, buyerComment, items: { create: lines },
     },
     select: { id: true },
   })

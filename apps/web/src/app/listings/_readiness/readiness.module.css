@@ -196,6 +196,13 @@
   gap: var(--nds-space-4) var(--nds-space-8);
 }
 
+/* ── After a press over many listings: what is done, then the ones that stayed ── */
+.bulkResult { display: flex; flex-direction: column; gap: var(--nds-space-12); font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
+.bulkResult p { margin: 0; }
+.stayed { margin: 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+.stayed li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-8); padding: var(--nds-space-8) 0; border-top: 1px solid var(--nds-border); overflow-wrap: anywhere; }
+.stayed b { flex-basis: 100%; color: var(--nds-text); font-weight: 600; }
+
 /* ── The Set price window: the box, and what the typed price does ── */
 .setPrice { display: flex; flex-direction: column; gap: var(--nds-space-16); }
 .priceReview { display: flex; flex-direction: column; gap: var(--nds-space-8); min-height: 132px; font-size: var(--nds-font-size-base); color: var(--nds-text-2); transition: opacity 120ms ease; }

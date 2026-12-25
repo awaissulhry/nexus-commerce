@@ -48,7 +48,8 @@ function Face({ row, column }: { row: GridRow; column: PriceColumn }) {
     return (
       <div className={`${s.cell} ${s.oneLine}`} title={view.why}>
         <Button variant="quiet" inline tabIndex={-1} className={s.price} aria-label={words} onClick={open}>{price}</Button>
-        <span className={s.margin}>{view.margin === null ? api.money ? 'Not known' : '' : pct(view.margin)}</span>
+        {/* "Not known" does not fit beside a price in a narrow column: a question mark with its words. */}
+        <span className={s.margin} title={view.margin === null && api.money ? 'The margin is not known: add the cost of this size' : undefined}>{view.margin === null ? api.money ? '?' : '' : pct(view.margin)}</span>
       </div>
     )
   }

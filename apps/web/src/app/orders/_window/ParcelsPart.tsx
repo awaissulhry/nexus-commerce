@@ -67,7 +67,7 @@ export function ParcelsPart({ order, shipping, wantsLabel }: { order: OrderWindo
   return (
     <div className={s.col}>
       {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => shipping.setFlash(null)} action={flash.reload ? <Button size="sm" onClick={() => { shipping.setFlash(null); shipping.again() }}>Load the order again</Button> : undefined}>{flash.desc}</Banner>}
-      <ParcelsTab order={data as unknown as ParcelOrder} channel={row.channelName} ctl={shipping.parcels} run={shipping.run} busy={busy} onCreate={create} createHeld={null} window={data} />
+      <ParcelsTab order={data as unknown as ParcelOrder} channel={row.channelName} ctl={shipping.parcels} run={shipping.run} busy={busy} onCreate={create} createHeld={order.inTrash ? 'This order is in the trash. Put it back first.' : null} window={data} />
       <div className={s.row}>
         {parcels.length > 0 && <Button size={narrow ? 'md' : 'sm'} touch={narrow} asChild><a href={fileUrl(`/api/fulfillment/shipments/${encodeURIComponent(parcels[0].id)}/pack-slip.html`)} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden />Packing slip</a></Button>}
       </div>

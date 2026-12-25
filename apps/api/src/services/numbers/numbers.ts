@@ -1,20 +1,20 @@
 /**
  * THE one definition of profit, and the one place that adds things up.
  *
- *   profit = sales − refunds − channel fees − shipping − ads − product cost
+ *   profit = sales − refunds − channel fees − shipping − return labels − ads − product cost
  *
  * Everything in euro and without VAT. Sales and their costs stand on the day of the order; a refund on the day it was paid;
  * an ad on its own day; goods that came back into stock give their cost back on the day they went back.
  *
  * NOT KNOWN IS NEVER 0. A size without a cost has no profit. In a total it is left out as a whole (its sales, refunds, fees,
  * shipping and ads) and that amount is its own line, `notCounted`, so the lines still add up:
- *   sales − refunds − fees − shipping − ads − goods − notCounted = profit
+ *   sales − refunds − fees − shipping − returnLabels − ads − goods − notCounted = profit
  * The margin is the profit over the sales that are counted in it.
  *
  * `tally` adds up any grouping of the same book, so two tables of one page, and two pages, can never disagree.
  */
 import { readAds, type AdsReading } from './ads.js'
-import { frozenCostsOf, orderCosts, readCostBook, readGoodsBack, type GoodsBack, type How, type LineCosts } from './costs.js'
+import { frozenCostsOf, orderCosts, readCostBook, readGoodsBack, readReturnLabels, type GoodsBack, type How, type LineCosts } from './costs.js'
 import type { SaleLine } from './definition.js'
 import { dayOf, daysBetween, startOf, type Period, type Range } from './period.js'
 import { readProducts, type ProductInfo } from './products.js'
@@ -32,6 +32,8 @@ export interface Book {
   refunds: RefundLine[]
   unknownRefunds: RefundReading['unknown']
   back: GoodsBack[]
+  /** Labels of the way back that we pay, and the parcels of swaps (costs.ts readReturnLabels), in euro. */
+  returnLabels?: Array<{ day: string; channel: string; market: string; country: string | null; sku: string; productId: string | null; eur: number; how: 'REAL' | 'ESTIMATE' }>
   ads: AdsReading
   products: Map<string, ProductInfo>
   withCosts: boolean
@@ -52,16 +54,17 @@ export async function readBook(range: Range, filter: NumbersFilter, opts: { ctx?
   const now = opts.now ?? new Date()
   const costs = opts.costs !== false
   const brands = filter.brands ?? []
-  const [allLines, refundRead, costBook, backRows, ads] = await Promise.all([
+  const [allLines, refundRead, costBook, backRows, labelRows, ads] = await Promise.all([
     readSales(range, ctx, filter.channels),
     readRefunds(range, ctx, filter.channels),
     costs ? readCostBook(range, ctx) : null,
     costs ? readGoodsBack(range) : [],
+    costs ? readReturnLabels(range) : [],
     costs ? readAds({ firstDay: range.firstDay, lastDay: range.lastDay, lastDayShare: lastDayShare(range, now, ctx.place.timeZone) }, ctx, filter, now) : NO_ADS,
   ])
-  const backOrders = [...new Set(backRows.map((b) => b.orderId).filter((id): id is string => !!id))]
+  const backOrders = [...new Set([...backRows, ...labelRows].map((b) => b.orderId).filter((id): id is string => !!id))]
   const [products, ordersOfBack, frozenOfBack] = await Promise.all([
-    readProducts([...allLines, ...refundRead.lines, ...backRows, ...ads.byProduct].map((x) => x.productId).filter((id): id is string => !!id)),
+    readProducts([...allLines, ...refundRead.lines, ...backRows, ...labelRows, ...ads.byProduct].map((x) => x.productId).filter((id): id is string => !!id)),
     readOrders(backOrders, ctx),
     frozenCostsOf([...new Set(backRows.flatMap((b) => b.leftWith ?? []))]),
   ])
@@ -70,6 +73,12 @@ export async function readBook(range: Range, filter: NumbersFilter, opts: { ctx?
     const order = b.orderId ? orderOf.get(b.orderId) : undefined
     const one = frozenOfBack.get(`${b.leftWith}|${b.productId}`) ?? products.get(b.productId)?.costCents ?? null
     return { returnId: b.returnId, day: dayOf(b.at, ctx.place.timeZone), channel: b.channel, market: order?.market ?? 'OTHER', country: order?.country ?? null, sku: b.sku, productId: b.productId, pieces: b.pieces, costEur: one === null ? null : Math.round(one * b.pieces) }
+  })
+
+  const returnLabels = labelRows.flatMap((l) => {
+    const order = l.orderId ? orderOf.get(l.orderId) : undefined
+    const day = dayOf(l.at, ctx.place.timeZone), perEuro = ctx.perEuro(l.currency, day)
+    return perEuro ? [{ day, channel: l.channel, market: order?.market ?? 'OTHER', country: order?.country ?? null, sku: l.sku, productId: l.productId, eur: Math.round(l.cents / perEuro), how: l.how }] : []
   })
 
   const inMarket = (x: { market: string }) => !filter.markets.length || filter.markets.includes(x.market)
@@ -88,6 +97,7 @@ export async function readBook(range: Range, filter: NumbersFilter, opts: { ctx?
   return {
     range, lines, costs: lineCosts, refunds: refundRead.lines.filter(inFilter), unknownRefunds: refundRead.unknown,
     back: back.filter((b) => inFilter(b) && (!filter.channels.length || filter.channels.includes(b.channel))),
+    returnLabels: returnLabels.filter((l) => inFilter(l) && (!filter.channels.length || filter.channels.includes(l.channel))),
     // The cost of an ad without a product cannot be given to a brand.
     ads: brands.length ? { ...ads, lines: [], byProduct: ads.byProduct.filter((p) => inBrand(p)) } : ads,
     products, withCosts: costs,
@@ -115,6 +125,8 @@ export interface Totals {
   refundedOrders: number
   fees: Part
   shipping: Part
+  /** Never mixed into shipping: it belongs to returns, not to sales. */
+  returnLabels: Part
   ads: Part
   goods: Part
   /** What the sizes without a cost brought, before their cost: in no profit. */
@@ -122,7 +134,7 @@ export interface Totals {
   /** Sales of those sizes. */
   notCountedSales: number
   notCountedPieces: number
-  /** null: nothing in here has a known cost. */
+  /** null: nothing in here has a known cost, or a known rate for its money. */
   profit: number | null
   /** Percent of the counted sales; null without them. */
   margin: number | null
@@ -136,6 +148,7 @@ class Cell {
   counted = false; uncounted = false
   fees: Part = { eur: 0, real: 0, estimate: 0 }
   shipping: Part = { eur: 0, real: 0, estimate: 0 }
+  returnLabels: Part = { eur: 0, real: 0, estimate: 0 }
   ads: Part = { eur: 0, real: 0, estimate: 0 }
   goods: Part = { eur: 0, real: 0, estimate: 0 }
   orders = new Set<string>()
@@ -215,6 +228,12 @@ export function tally(book: Book, keyOf: (fact: Fact) => string | null, ads: 'pr
     c.counted = true
     put(c.goods, -b.costEur, 'REAL')
   }
+  for (const l of book.returnLabels ?? []) {
+    const c = at({ kind: 'BACK', day: l.day, hour: null, channel: l.channel, market: l.market, country: l.country, sku: l.sku, productId: l.productId, sentByAmazon: null })
+    if (!c) continue
+    put(c.returnLabels, l.eur, l.how)
+    if (noCost.has(skuKey(l))) { c.uncounted = true; c.notCounted -= l.eur } else c.counted = true
+  }
   if (book.withCosts) addAds(book, noCost, at, ads)
   return new Map([...cells].map(([key, c]) => [key, totalsOf(c, book.withCosts)]))
 }
@@ -258,15 +277,19 @@ function addAds(book: Book, noCost: ReadonlySet<string>, at: (fact: Fact) => Cel
 const channelOfAd = (source: string) => (source === 'AMAZON' || source === 'EBAY' ? source : null)
 
 function totalsOf(c: Cell, withCosts: boolean): Totals {
-  const profit = !withCosts || (c.uncounted && !c.counted) ? null : c.sales - c.refunds - c.fees.eur - c.shipping.eur - c.ads.eur - c.goods.eur - c.notCounted
+  // Nothing in here counted, and something in here is not known (no cost, or money without a rate): the profit is not known, never 0.
+  const profit = !withCosts || (!c.counted && (c.uncounted || c.noRate.size > 0)) ? null : c.sales - c.refunds - c.fees.eur - c.shipping.eur - c.returnLabels.eur - c.ads.eur - c.goods.eur - c.notCounted
   const base = c.sales - c.notCountedSales
   return {
     paid: c.paid, vat: c.paid - c.sales, sales: c.sales, orders: c.orders.size + c.dayOrders, pieces: c.pieces, refunds: c.refunds, refundedOrders: c.refunded.size,
-    fees: c.fees, shipping: c.shipping, ads: c.ads, goods: c.goods, notCounted: c.notCounted, notCountedSales: c.notCountedSales, notCountedPieces: c.notCountedPieces,
+    fees: c.fees, shipping: c.shipping, returnLabels: c.returnLabels, ads: c.ads, goods: c.goods, notCounted: c.notCounted, notCountedSales: c.notCountedSales, notCountedPieces: c.notCountedPieces,
     profit, margin: profit === null || base <= 0 ? null : Math.round((profit / base) * 1000) / 10,
     apart: { noPrice: c.noPrice.size, noRate: [...c.noRate].map(([currency, x]) => ({ currency, orders: x.orders.size, paidCents: x.paidCents })) },
   }
 }
+
+/** "CHF": all of this was sold in money without an exchange rate, so its euros are not known (`sales` is 0 for the sums). Else null. */
+export const noRateOf = (t: Pick<Totals, 'sales' | 'apart'>): string | null => (t.sales === 0 && t.apart.noRate.length ? t.apart.noRate.map((x) => x.currency).join(', ') : null)
 
 export const EMPTY_TOTALS: Totals = totalsOf(new Cell(), false)
 export const total = (book: Book): Totals => tally(book, () => 'all').get('all') ?? { ...EMPTY_TOTALS, profit: book.withCosts ? 0 : null }

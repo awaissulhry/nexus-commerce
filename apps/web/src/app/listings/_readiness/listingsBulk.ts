@@ -261,8 +261,8 @@ export function priceText(value: number, currency: string | null): string {
 const reachLine = (reach: ListingReach, place: string) =>
   `${plural(reach.listingIds.length, 'listing')} of ${plural(reach.products, 'product')} on ${place}.`
 
-/** The confirm before Follow master: it clears each listing's own price, so it says there is no undo. */
-export function followMasterConfirm(reach: ListingReach, place: string) {
+/** The confirm before Follow master: it takes each listing's own price and number away; Undo gives them back. `inSale`: the ones that a sale holds. */
+export function followMasterConfirm(reach: ListingReach, place: string, inSale: readonly { sku: string; where: string }[] = []) {
   return {
     level: 'confirm' as const,
     title: `Follow the master on ${plural(reach.listingIds.length, 'listing')}?`,
@@ -271,7 +271,8 @@ export function followMasterConfirm(reach: ListingReach, place: string) {
       reachLine(reach, place),
       'Each listing’s own price is cleared: its price is worked out from the master price by its rule again, and Nexus sends it after a 30-second hold.',
       'Its quantity, title, description, photos and bullet points follow the master too. An Amazon FBA quantity is never changed.',
-      'There is no undo: the listings’ own prices are not kept.',
+      ...(inSale.length ? [`${inSale.length === 1 ? `${inSale[0].sku} on ${inSale[0].where} stays as it is` : `${inSale.length.toLocaleString('en')} listings stay as they are`}: a sale runs there. End the sale first, in Pricing › Sales and offers.`] : []),
+      'Undo gives each listing its own price and quantity back.',
     ],
   }
 }
@@ -285,8 +286,11 @@ export interface BulkJob {
   processed: number
   succeeded: number
   failed: number
-  /** Failures and notes, each by listing ("Not sent: …", "Quantity not changed: …" are notes). */
-  errors?: Array<{ listingId?: string; reason?: string }>
+  /**
+   * Failures and notes, each by listing ("Not sent: …", "Quantity not changed: …" are notes). A failure names its listing (`sku`,
+   * `where`, `words`); `again`: the same change can be tried once more; `saleId`: a running sale holds the price.
+   */
+  errors?: Array<{ listingId?: string; reason?: string; sku?: string; where?: string; words?: string; again?: boolean; saleId?: string }>
   /** The listings the action changed: what its Undo puts back. */
   changed?: string[]
 }
@@ -311,25 +315,20 @@ export function jobProgress(action: BulkPriceAction, job: Pick<BulkJob, 'process
   return job ? `${RUNNING[action]}: ${job.processed.toLocaleString('en')} of ${job.total.toLocaleString('en')}` : `${RUNNING[action]}…`
 }
 
-/** What a finished job did, in one sentence, with the channel's or Nexus's first reason word for word. */
-export function jobOutcome(action: BulkPriceAction, job: BulkJob): { tone: 'success' | 'warning' | 'danger'; text: string } {
-  const entries = (job.errors ?? []).filter((e) => typeof e?.reason === 'string')
-  const notes = entries.filter((e) => NOTE.test(e.reason ?? ''))
-  const failures = entries.filter((e) => !NOTE.test(e.reason ?? ''))
-  const tone = job.failed > 0 && job.succeeded === 0 ? 'danger' : job.failed > 0 || notes.length > 0 ? 'warning' : 'success'
-  if (action === 'set-price') {
-    const set = job.changed?.length ?? job.succeeded
-    return { tone, text: [
-      set ? `Price set on ${plural(set, 'listing')}. The channels get it in about 30 seconds.` : 'No price was changed.',
-      ...(notes.length ? [`${notes.length.toLocaleString('en')} ${notes.length === 1 ? 'is' : 'are'} saved and not sent: ${notes.length === 1 ? 'this listing is paused or a draft' : 'these listings are paused or drafts'}.`] : []),
-      ...(job.failed ? [`${job.failed.toLocaleString('en')} ${job.failed === 1 ? 'keeps its price' : 'keep their price'}${failures[0]?.reason ? `: ${failures[0].reason.replace(/\.$/, '')}` : ''}.`] : []),
-    ].join(' ') }
-  }
-  const parts = [`${PAST[action]} ${plural(job.succeeded, 'listing')}`]
-  if (job.failed > 0) parts.push(`${job.failed.toLocaleString('en')} failed${failures[0]?.reason ? `: ${failures[0].reason}` : ''}`)
-  if (notes.length > 0) parts.push(`${plural(notes.length, 'note')}: ${notes[0].reason}`)
-  const sent = action !== 'unfollow-master' && job.succeeded > 0 ? ' Nexus sends the prices after a 30-second hold.' : ''
-  return { tone, text: `${parts.join(' · ')}.${sent}` }
+/** The notes of a job: saved, and something about it is worth to know. */
+export const jobNotes = (job: Pick<BulkJob, 'errors'>): string[] => (job.errors ?? []).flatMap((e) => (typeof e?.reason === 'string' && NOTE.test(e.reason) ? [e.reason] : []))
+
+/** What is done, without the listings that stayed. `changed`: the ones it changed; `succeeded`: these and the ones that were so already. */
+export function jobDone(action: BulkPriceAction, changed: number, succeeded: number, notes: readonly string[]): string {
+  const held = notes.filter((n) => n.startsWith('Not sent: ')).length
+  const saved = held ? [`${held.toLocaleString('en')} ${held === 1 ? 'is' : 'are'} saved and not sent: ${held === 1 ? 'this listing is paused or a draft' : 'these listings are paused or drafts'}.`] : []
+  if (action === 'set-price') return [changed ? `Price set on ${plural(changed, 'listing')}. The channels get it in about 30 seconds.` : 'No price was changed.', ...saved].join(' ')
+  if (!succeeded) return 'Nothing was changed.'
+  const other = notes.filter((n) => !n.startsWith('Not sent: '))
+  return [
+    `${PAST[action]} ${plural(succeeded, 'listing')}.`, ...(action === 'follow-master' ? ['The channels get the prices in about 30 seconds.'] : []), ...saved,
+    ...(other.length ? [`${other[0].replace(/\.$/, '')}${other.length > 1 ? ` (${other.length.toLocaleString('en')} listings)` : ''}.`] : []),
+  ].join(' ')
 }
 
 /**

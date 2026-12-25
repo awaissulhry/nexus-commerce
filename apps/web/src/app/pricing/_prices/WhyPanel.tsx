@@ -73,6 +73,8 @@ export function WhyPanel(p: WhyPanelProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [p])
 
+  // A limit is typed in the money of the master price: in another money it counts with the rate of the day.
+  const inOther = (cents: number | null) => (cents === null || column.currency === p.master ? '' : `: ${money(cents, p.master)} with the rate of today`)
   // Never "−0": a part that is nothing is €0.00.
   const minus = (cents: number) => (cents ? -cents / 100 : 0)
   const steps: WaterfallStep[] = keep && parts ? [
@@ -102,7 +104,7 @@ export function WhyPanel(p: WhyPanelProps) {
       <div className={s.body}>
         <div className={s.head}>
           <Thumbnail src={row.photo} alt="" size="lg" />
-          <p className={s.sentence}>{!cell ? `This size is not sold on ${place}.` : why ? <>{why.sentence}{winKeep ? ` It leaves ${pct(winKeep.margin)}.` : ''}{cell.liveCents === undefined ? '' : ` But ${place} shows ${cash(cell.liveCents)}.`}</> : read.error ? read.error : <Skeleton width="70%" height={18} />}</p>
+          <p className={s.sentence}>{!cell ? `This size is not sold on ${place}.` : why ? <>{why.sentence}{winKeep ? ` It leaves ${pct(winKeep.margin)}.` : ''}{cell.liveCents === undefined ? '' : ` But ${place} shows ${cash(cell.liveCents)}.`}{cell.needs?.includes('SALE_HIGH') && cell.normalCents !== null ? ` The sale price is not lower than the price without a sale, ${cash(cell.normalCents)}: end the sale, or change the price.` : ''}</> : read.error ? read.error : <Skeleton width="70%" height={18} />}</p>
           <span className={s.sizes} role="group" aria-label="Size">
             {row.sizes.map((z) => <Button key={z.productId} size={btn} touch={touch} variant={z === size ? 'primary' : 'secondary'} aria-pressed={z === size} className={s.size} data-lost={z !== size && z.cells[column.key]?.buyBox === 'LOST' ? '' : undefined} onClick={() => p.onSize(z.productId)}>{nameOfSize(z)}</Button>)}
           </span>
@@ -155,8 +157,8 @@ export function WhyPanel(p: WhyPanelProps) {
                 {keep ? <Waterfall label={`From the price to what you keep on ${place}`} format={(v) => cash(Math.round(v * 100))} steps={steps} />
                   : <p className={s.muted}>{!p.money ? 'You do not have the right to see money. Ask an owner.' : cell.priceCents === null ? 'There is no price yet.' : 'The cost of this product is not known. Add it to see what you keep.'}</p>}
                 <p className={s.limits}>
-                  <b>Floor {cell.floorCents === null ? 'not known' : cash(cell.floorCents)}</b> {cell.floorCents === null ? '· add the cost, then it is worked out' : cell.floorHow === 'TYPED' ? '· typed on the product' : cell.floorHow === 'MARGIN' ? `· all of the above, and ${pct(size.minMargin)} left: this product’s own rule` : `· all of the above, and ${pct(size.minMargin)} left for you`}<br />
-                  <b>Ceiling {cell.ceilingCents === null ? 'not set' : cash(cell.ceilingCents)}</b>{cell.ceilingCents === null ? '' : ' · typed on the product'}
+                  <b>Floor {cell.floorCents === null ? 'not known' : cash(cell.floorCents)}</b> {cell.floorCents === null ? (cell.noRate ? `· no rate for ${column.currency} today` : '· add the cost, then it is worked out') : cell.floorHow === 'TYPED' ? `· typed on the product${inOther(size.floorCents)}` : cell.floorHow === 'MARGIN' ? `· all of the above, and ${pct(size.minMargin)} left: this product’s own rule` : `· all of the above, and ${pct(size.minMargin)} left for you`}<br />
+                  <b>Ceiling {cell.ceilingCents === null ? (cell.noRate && size.ceilingCents !== null ? 'not known' : 'not set') : cash(cell.ceilingCents)}</b>{cell.ceilingCents === null ? '' : ` · typed on the product${inOther(size.ceilingCents)}`}
                 </p>
               </section>
             </div>

@@ -92,8 +92,8 @@ export const PriorityCell = memo(function PriorityCell(p: ICellRendererParams<Ma
   const provenance =
     f.prioritySource === 'amazonSchema' ? "From the channel's own schema."
     : f.prioritySource === 'channelSchema' ? 'From the stored field definition.'
-    : f.prioritySource === 'ruleFlag' ? 'Only the mapping rule claims this — the channel schema does not say.'
-    : 'Unknown — no schema defines this field.'
+    : f.prioritySource === 'ruleFlag' ? 'Only our rule says this, not the channel.'
+    : 'Not known: the channel does not name this field.'
   return (
     <span className={styles.priorityCell} title={p.data?.cell?.requirementReasons?.map(r => r.message).join(' ') || provenance}>
       <span className={`${styles.priorityDot} ${styles[`prio_${f.priority}`]}`} aria-hidden />

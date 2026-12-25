@@ -24,6 +24,7 @@ import { loadPoolSources, summarizePoolSources, type PoolSource } from '../stock
 import { lentUsage } from '../stock-pool/lent-usage.js'
 import { stockBuckets } from '../stock-summary.js'
 import { caseSizesOf, sealedByLevel } from './stock-cases.service.js'
+import { movedSinceCounted } from './moved-since-count.js'
 import { inTransitForRows, inTransitLinesFor, TRANSFER_HOLD_REASON, TRANSFER_HOLD_REFERENCE } from './stock-transfer.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import { channelLabel } from '@nexus/shared/channel-label'
@@ -910,6 +911,8 @@ export async function readCycleCount(id: string) {
     : []
   const levelKey = (productId: string, variationId: string | null) => `${productId}:${variationId ?? ''}`
   const onHandByKey = new Map(levels.map((l) => [levelKey(l.productId, l.variationId), l.quantity] as const))
+  // What came or left since each counted line was counted: Apply keeps it, so the page shows what Apply books.
+  const movedSince = await movedSinceCounted(prisma, count.locationId, count.items.filter((i) => i.status === 'COUNTED'))
   const movementIds = count.items.map((i) => i.reconciledMovementId).filter((id): id is string => !!id)
   const movements = movementIds.length > 0
     ? await prisma.stockMovement.findMany({ where: { id: { in: movementIds } }, select: { id: true, change: true, createdAt: true } })
@@ -965,6 +968,7 @@ export async function readCycleCount(id: string) {
       productName: nameById.get(it.productId) ?? null,
       thumbnailUrl: thumbById.get(it.productId) ?? null,
       onHandNow: onHandByKey.get(levelKey(it.productId, it.variationId)) ?? 0,
+      movedSinceCounted: movedSince.get(it.id) ?? 0,
       /** null: nothing booked (not applied, or applied when the shelf matched on hand). */
       booked: moved ? { change: moved.change, at: moved.createdAt, movementId: moved.id } : null,
       variance:

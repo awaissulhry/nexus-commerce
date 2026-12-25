@@ -54,7 +54,7 @@ export const TRANSFER_STATUSES: readonly TransferStatus[] = ['DRAFT', 'READY', '
 export const TRANSFER_HOLD_REASON = 'TRANSFER' as const
 /** The reference a transfer hold's RESERVATION_CREATED movement carries, so ship and cancel find the line's hold. */
 export const TRANSFER_HOLD_REFERENCE = 'StockTransferLine'
-/** A transfer hold never expires on its own (the sweep releases PENDING_ORDER only); the column is not null. */
+/** A transfer hold never expires on its own (the sweep never takes this reason); the column is not null. */
 const TRANSFER_HOLD_TTL_MS = 365 * 24 * 60 * 60 * 1000
 const MAX_LINES = 500
 

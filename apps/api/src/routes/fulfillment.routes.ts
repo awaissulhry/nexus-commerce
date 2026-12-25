@@ -57,7 +57,7 @@ import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../serv
 import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
-import { changeSupplier, dayIn, editHead, editLines, mergeOrders, type HeadInput } from '../services/buying/edit-draft.js'
+import { changeSupplier, dayExists, dayIn, editHead, editLines, mergeOrders, type HeadInput } from '../services/buying/edit-draft.js'
 import { makeOrder } from '../services/buying/make-order.js'
 import { approveByLink, askNewLink, confirmOrder, declineByLink, declineOrder, markOpened, publicPdf, readApproverOrder, readPublicOrder } from '../services/buying/public-order.js'
 import { orderFromList } from '../services/buying/repeat-orders.js'
@@ -66,7 +66,7 @@ import { inTheirMoney, sanitizeSupplierProductInput, supplierFields, unwirePrima
 import { createPurchaseOrder, type CreatePurchaseOrderInput } from '../services/supply/purchase-order.service.js'
 import {
   scheduleAutoCount,
-  findDueForCount,
+  dueForCount,
   getCadenceConfig,
 } from '../services/cycle-count-scheduler.service.js'
 import { applyStockMovement, listStockMovements, ProtectedLocationError } from '../services/stock-movement.service.js'
@@ -162,6 +162,7 @@ import {
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
 import { readSlowMoverPlaces, readSlowMovers } from '../services/replenishment/slow-movers.service.js'
+import { SUGGESTION_EURO_CENTS, suggestionEuroCents } from '../services/replenishment/landed-cost.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -613,7 +614,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         reason: 'MANUAL_ADJUSTMENT',
         warehouseId: body.warehouseId,
         notes: body.notes,
-        actor: 'manual-adjust',
+        actor: sessionActor(request) ?? 'manual-adjust',
       })
       return { ok: true, movement }
     } catch (error: any) {
@@ -675,8 +676,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(404).send({ error: `Location ${code} not found` })
       }
       const cadence = getCadenceConfig()
-      const due = await findDueForCount({ locationId: location.id, cadence, limit })
-      return { success: true, locationCode: code, cadenceDays: cadence, due, count: due.length }
+      const due = await dueForCount({ locationId: location.id, cadence, limit })
+      // `count`: every product that is due, also when the list shows fewer.
+      return { success: true, locationCode: code, cadenceDays: cadence, due: due.rows, count: due.total }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       fastify.log.error({ err }, '[cycle-counts/due] failed')
@@ -751,7 +753,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       try {
         const { id } = request.params
-        const updated = await startCycleCount(id, request.body?.userId)
+        const updated = await startCycleCount(id, sessionActor(request) ?? request.body?.userId)
         return reply.send({ success: true, count: updated })
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -764,7 +766,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.patch<{
     Params: { id: string; itemId: string }
-    Body: { countedQuantity?: number; notes?: string; userId?: string }
+    Body: { countedQuantity?: number; countedAt?: string; notes?: string; userId?: string }
   }>('/fulfillment/cycle-counts/:id/items/:itemId', async (request, reply) => {
     try {
       const { itemId } = request.params
@@ -775,7 +777,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const updated = await recordCount({
         itemId,
         countedQuantity: b.countedQuantity,
-        countedByUserId: b.userId,
+        countedAt: typeof b.countedAt === 'string' ? new Date(b.countedAt) : undefined,
+        countedByUserId: sessionActor(request) ?? b.userId,
         notes: b.notes,
       })
       return reply.send({ success: true, item: updated })
@@ -797,7 +800,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const { itemId } = request.params
       const updated = await reconcileItem({
         itemId,
-        reconciledByUserId: request.body?.userId,
+        reconciledByUserId: sessionActor(request) ?? request.body?.userId,
       })
       return reply.send({ success: true, item: updated })
     } catch (err) {
@@ -844,7 +847,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       try {
         const { id } = request.params
-        const updated = await completeCycleCount(id, request.body?.userId)
+        const updated = await completeCycleCount(id, sessionActor(request) ?? request.body?.userId)
         return reply.send({ success: true, count: updated })
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -9443,8 +9446,8 @@ Return ONLY valid JSON, no prose:
   //     ACTIVE recommendations not yet acted-on
   //   stockoutRisk7d: { count }
   //     ACTIVE recs with daysOfStockLeft < 7
-  //   workingCapital: { totalCents }
-  //     SUM(effectiveStock × unitCostCents) across active SKUs
+  //   workingCapital: { totalCents, withoutCost }
+  //     SUM(totalAvailable × cost in euro) across active SKUs; withoutCost = SKUs here with no cost in euro
   //   forecastAccuracy: { avgPercentError, withinBandRate, sampleCount }
   //     30d MAPE summary
   fastify.get(
@@ -9477,7 +9480,7 @@ Return ONLY valid JSON, no prose:
             SELECT
               urgency,
               count(*)::bigint AS count,
-              SUM(COALESCE("landedCostPerUnitCents", "unitCostCents", 0) * "reorderQuantity")::bigint AS total_cents
+              SUM(COALESCE(${SUGGESTION_EURO_CENTS}, 0) * "reorderQuantity")::bigint AS total_cents
             FROM "ReplenishmentRecommendation"
             WHERE status = 'ACTIVE' AND "needsReorder" = true
             GROUP BY urgency`,
@@ -9501,11 +9504,17 @@ Return ONLY valid JSON, no prose:
               count(*) FILTER (WHERE "withinBand" = true)::bigint AS within
             FROM "ForecastAccuracy"
             WHERE day >= ${day30dAgo}::date`,
-          prisma.$queryRaw<Array<{ total_cents: bigint | null }>>`
-            SELECT
-              SUM(rec."effectiveStock" * COALESCE(rec."landedCostPerUnitCents", rec."unitCostCents", 0))::bigint AS total_cents
-            FROM "ReplenishmentRecommendation" rec
-            WHERE rec.status = 'ACTIVE'`,
+          // Only pieces that are here (own and Amazon): goods on the way are not stock yet. A product holds one row per
+          // channel scope, so its newest row alone counts. Without a cost in euro it is named, not added.
+          prisma.$queryRaw<Array<{ total_cents: bigint | null; without_cost: bigint }>>`
+            WITH newest AS (
+              SELECT DISTINCT ON ("productId") "totalAvailable" AS units, ${SUGGESTION_EURO_CENTS} AS cents
+              FROM "ReplenishmentRecommendation"
+              WHERE status = 'ACTIVE'
+              ORDER BY "productId", "generatedAt" DESC
+            )
+            SELECT SUM(units * cents)::bigint AS total_cents, count(*) FILTER (WHERE cents IS NULL)::bigint AS without_cost
+            FROM newest WHERE units > 0`,
         ])
 
       const openPos = openPosRows[0]
@@ -9546,6 +9555,7 @@ Return ONLY valid JSON, no prose:
         },
         workingCapital: {
           totalCents: Number(workingCapAgg[0]?.total_cents ?? 0),
+          withoutCost: Number(workingCapAgg[0]?.without_cost ?? 0),
         },
         forecastAccuracy: {
           avgPercentError: acc?.avg_pct ?? null,
@@ -10313,6 +10323,8 @@ Return ONLY valid JSON, no prose:
           sku: true,
           reorderQuantity: true,
           unitCostCents: true,
+          unitCostCurrency: true,
+          fxRateUsed: true,
           landedCostPerUnitCents: true,
           preferredSupplierId: true,
           isManufactured: true,
@@ -10336,7 +10348,7 @@ Return ONLY valid JSON, no prose:
           productId: r.productId,
           sku: r.sku,
           unitsRecommended: r.reorderQuantity,
-          landedCostPerUnitCentsEur: r.landedCostPerUnitCents ?? r.unitCostCents ?? 0,
+          landedCostPerUnitCentsEur: suggestionEuroCents(r) ?? 0,
           preferredSupplierId: r.preferredSupplierId,
           supplierName: meta?.name ?? null,
           paymentTerms: meta?.paymentTerms ?? null,

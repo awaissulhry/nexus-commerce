@@ -17,13 +17,13 @@ import type { GridApi } from '@/design-system/grid'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 
-import { UNDO_MS, inParts, selectionWords, statusSentence, statusUndo, tagUndo, tagsSentence, type CatalogStatus, type StatusChange, type TagChange, type TagsSaved } from './quickChangeModel'
+import { UNDO_MS, copiedWords, inParts, selectionWords, serverWords, statusSentence, statusUndo, tagUndo, tagsSentence, type CatalogStatus, type StatusChange, type TagChange, type TagsSaved } from './quickChangeModel'
 import type { ProductsDatasource } from './productsDatasource'
 import { UndoMessage } from './UndoMessage'
 
 /** What the bulk endpoints report back. Every one answers HTTP 200 for a PARTIAL failure: the body is where the truth is. */
 interface BulkResult {
-  updated?: number; created?: number; changed?: number; skipped?: number; touched?: number
+  updated?: number; created?: number; withoutFamily?: number; changed?: number; skipped?: number; touched?: number
   changes?: unknown
   products?: Array<{ id: string; sku: string }>
   restored?: string[]
@@ -34,9 +34,10 @@ interface BulkResult {
 
 /** One write. Its answer, or the sentence of what went wrong. */
 export async function sendBulk(path: string, body: Record<string, unknown>): Promise<BulkResult> {
-  const res = await fetch(`${getBackendUrl()}/api/products/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(`${getBackendUrl()}/api/products/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+  if (!res) throw new Error(serverWords(null, undefined))
   const answer = (await res.json().catch(() => ({}))) as BulkResult
-  if (!res.ok) throw new Error(answer.error ?? (res.status === 403 ? 'You do not have permission for this.' : `HTTP ${res.status}`))
+  if (!res.ok) throw new Error(serverWords(res.status, answer.error))
   return answer
 }
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -100,7 +101,7 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
     const answer = await sendBulk('bulk-duplicate', { productIds: rows.map((r) => r.id), includeChildren: true })
     const copies = answer.products ?? []
     tell(copies.map((c) => c.id), 'bulk-duplicate', 'product.created')
-    undoable(`Copied ${selectionWords(rows)}. The copy is a draft: ${copies[0]?.sku ?? ''}.`, async () => {
+    undoable(copiedWords(selectionWords(rows), copies, answer.withoutFamily ?? 0), async () => {
       await sendBulk('bulk-soft-delete', { productIds: copies.map((c) => c.id), includeChildren: false })
       tell(copies.map((c) => c.id), 'undo-duplicate', 'product.deleted')
       onDeleted()
@@ -109,8 +110,10 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
   }), [runBulk, tell, undoable, onConsumed, onDeleted])
 
   const deleteBulk = useCallback((rows: readonly ProductRow[]) => runBulk(rows, async () => {
-    const ids = rows.map((r) => r.id)
-    const answer = await inParts(ids, (productIds) => sendBulk('bulk-soft-delete', { productIds, includeChildren: true }))
+    // Main products first: a family and its sizes go in ONE request, with one time, so that they also come back together.
+    const ids = [...rows.filter((r) => r.parentId === null), ...rows.filter((r) => r.parentId !== null)].map((r) => r.id)
+    const sizesOf = new Map(rows.map((r) => [r.id, 1 + (r.childCount ?? 0)]))
+    const answer = await inParts(ids, (productIds) => sendBulk('bulk-soft-delete', { productIds, includeChildren: true }), (id) => sizesOf.get(id) ?? 1)
     tell(ids, 'bulk-soft-delete', 'product.deleted')
     onDeleted()
     if ((answer.changed ?? 0) === 0) toast('Nothing changed: deleted already.', 'neutral')
@@ -118,7 +121,7 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
       const notDone = new Set(answer.errors?.map((e) => e.id))
       const gone = rows.filter((r) => !notDone.has(r.id))
       undoable(`Deleted ${selectionWords(gone)}. You find ${gone.length === 1 ? 'it' : 'them'} under Deleted.${failures(answer)}`, async () => {
-        const back = await inParts(ids.filter((id) => !notDone.has(id)), (productIds) => sendBulk('bulk-restore', { productIds, withSizes: true }))
+        const back = await inParts(ids.filter((id) => !notDone.has(id)), (productIds) => sendBulk('bulk-restore', { productIds, withSizes: true }), (id) => sizesOf.get(id) ?? 1)
         tell(ids, 'undo-delete', 'product.created')
         onDeleted()
         if (back.refused?.length) throw new Error(back.refused[0].reason)

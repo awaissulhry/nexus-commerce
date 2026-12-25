@@ -208,7 +208,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        # Three since 2026-12-25: part 2 of two needed 14:55 of its 15 minutes.
+        part: [1, 2, 3]
     services:
       postgres:
         image: pgvector/pgvector:pg17

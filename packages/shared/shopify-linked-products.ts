@@ -174,6 +174,8 @@ export interface ShopifySheetGallery {
   value: string[]; variantValue?: string[]; affectedVariants?: MediaOrderEdit['affectedVariants']
   /** Gallery photos that already are files of this store (photo id → file id): sent as those files, never uploaded again. */
   storeFiles?: Record<string, string>
+  /** Media of the product that stay in its gallery after these photos ("Publish photos" leaves what Nexus does not know). */
+  keep?: string[]
 }
 export interface ShopifyLinkedDiscovery {
   draft: ShopifyLinkedDraft | null; candidates: { namespace: string; key: string; name: string; linkedProducts: number }[]; reasons: string[]

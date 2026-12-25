@@ -66,7 +66,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
     >
       <div className={s.ask}>
         {problem && <Banner tone="danger" title="It did not go through">{problem}</Banner>}
-        {act === 'decline' && !results && <Field label="Why, in your words"><Input value={reason} data-autofocus maxLength={500} onChange={(e) => setReason(e.target.value)} /></Field>}
+        {act === 'decline' && !results && <Field label="Why" hint="Every buyer reads these words as you write them. For a reason in their own language, say no one by one."><Input value={reason} data-autofocus maxLength={500} onChange={(e) => setReason(e.target.value)} /></Field>}
         <div className={s.box}>
           {rows.map((row) => {
             const one = line.get(row.id), piece = row.pieces[0], result = byId.get(row.id)

@@ -89,7 +89,7 @@ const matches = (where: Record<string, unknown>, row: Record<string, unknown>) =
 // ── The rows: every state the senders and the scheduler leave ───────────────────────────────────────────────────
 function rows(): Array<Record<string, unknown>> {
   const out: Array<Record<string, unknown>> = []
-  const codes = [null, 'OUTSIDE_WINDOW', 'ALREADY_SOLICITED', 'NOT_IMPLEMENTED', 'UNKNOWN_MARKETPLACE', 'SUPPRESSED', 'DIVERTED_NEGATIVE', 'NO_RESPONSE_NO_FALLBACK', 'SKIPPED_BY_HAND', 'EMAIL_OFF', 'EBAY_ASKS', 'HTTP_403', 'HTTP_429', 'HTTP_500', 'EXCEPTION']
+  const codes = [null, 'OUTSIDE_WINDOW', 'ALREADY_SOLICITED', 'NOT_IMPLEMENTED', 'UNKNOWN_MARKETPLACE', 'SUPPRESSED', 'DIVERTED_NEGATIVE', 'CHAT_OPEN', 'NO_RESPONSE_NO_FALLBACK', 'SKIPPED_BY_HAND', 'EMAIL_OFF', 'EBAY_ASKS', 'HTTP_403', 'HTTP_429', 'HTTP_500', 'EXCEPTION']
   const reasons = [null, 'has refund', 'active return', 'not delivered', 'Outside Amazon 4-30d window (34d)', 'Order refunded in Nexus — no review is asked for', 'No customer email on order', 'No channelOrderId for Amazon solicitation', 'non-Amazon — track-only', 'rule_exclusion:has_refund', 'rule_exclusion:has_active_return', 'rule_exclusion:is_cancelled', 'rule_exclusion:asked_buyer_90d', 'rule_exclusion:other', 'Suppressed: suppressed (BOUNCE_HARD)', 'something else']
   const errors = [null, 'RESEND_API_KEY not set', 'Invalid `to` field', 'sentiment_email: boom', 'This business has no identity for buyers yet', 'boom']
   const checks = [null, { sentimentEmailSentAt: daysAgo(1), response: 'NONE' }, { sentimentEmailSentAt: null, response: 'NONE' }, { sentimentEmailSentAt: daysAgo(3), response: 'POSITIVE' }]

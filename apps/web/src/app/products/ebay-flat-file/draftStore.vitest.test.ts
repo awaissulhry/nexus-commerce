@@ -9,14 +9,14 @@ const server = (o: Partial<BaseRow> & { _rowId: string }): BaseRow => ({
   ...o,
 }) as BaseRow
 
-describe('draftKey', () => {
+describe('draftKey (the business and the person are put in front by keptLong)', () => {
   it('is market-scoped', () => {
-    expect(draftKey('IT')).toBe('ff-ebay-draft-IT')
-    expect(draftKey('DE')).toBe('ff-ebay-draft-DE')
+    expect(draftKey('IT')).toBe('unsaved:ebay-file:IT')
+    expect(draftKey('DE')).toBe('unsaved:ebay-file:DE')
   })
   it('is family-scoped when familyId present', () => {
-    expect(draftKey('IT', 'fam1')).toBe('ff-ebay-draft-IT-family-fam1')
-    expect(draftKey('IT', null)).toBe('ff-ebay-draft-IT')
+    expect(draftKey('IT', 'fam1')).toBe('unsaved:ebay-file:IT-family-fam1')
+    expect(draftKey('IT', null)).toBe('unsaved:ebay-file:IT')
   })
 })
 
@@ -108,7 +108,9 @@ describe('round-trip integrity — _shared rows are draft-protected', () => {
       setItem: (k: string, v: string) => { store[k] = v },
       removeItem: (k: string) => { delete store[k] },
     } as never
+    vi.stubGlobal('window', { localStorage: globalThis.localStorage })
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it('dirty _shared rows persist to the draft; plain _readonly rows still excluded', () => {
     writeDraft('k', [
@@ -129,7 +131,9 @@ describe('removeRowsFromDraft — deletion purges draft twins', () => {
       setItem: (k: string, v: string) => { store[k] = v },
       removeItem: (k: string) => { delete store[k] },
     } as never
+    vi.stubGlobal('window', { localStorage: globalThis.localStorage })
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it('removes by sku and rowId; empty draft is deleted entirely', () => {
     writeDraft('k', [

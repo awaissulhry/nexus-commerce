@@ -81,6 +81,6 @@ export interface PublishLine { id: string; place: string; key: string; channel: 
 export interface PublishRun { id: string; status: 'WAITING' | 'WORKING' | 'DONE' | 'STOPPED'; startedAt: string; finishedAt: string | null; total: number; counts: Record<LineStatus, number>; lines: PublishLine[]; refused?: Array<{ key: string; place: string; reason: string }> }
 export const listRuns = async (id: string) => (await must(apiGet<{ runs: PublishRun[] }>(at(id, 'publish')))).runs
 export const getRun = (id: string, runId: string) => must(apiGet<PublishRun>(at(id, `publish/${encodeURIComponent(runId)}`)))
-export const startRun = (id: string, requestKey: string, places: Array<{ key: string; seen: string | null }>) => must(apiSend<PublishRun>(at(id, 'publish'), 'POST', { requestKey, places }))
+export const startRun = (id: string, requestKey: string, places: Array<{ key: string; seen: string | null; takeOff?: boolean }>) => must(apiSend<PublishRun>(at(id, 'publish'), 'POST', { requestKey, places }))
 export const stopRun = (id: string, runId: string) => must(apiSend<PublishRun>(at(id, `publish/${encodeURIComponent(runId)}/stop`), 'POST'))
 export const retryRun = (id: string, runId: string, lineIds?: string[]) => must(apiSend<PublishRun>(at(id, `publish/${encodeURIComponent(runId)}/retry`), 'POST', lineIds ? { lineIds } : {}))

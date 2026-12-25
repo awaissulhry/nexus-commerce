@@ -8,8 +8,12 @@ export type How = 'REAL' | 'ESTIMATE' | 'PARTLY' | 'NONE'
 export interface AboutView {
   cancelledOrders: number; notPaidYetOrders: number; ordersWithoutPrice: number
   withoutExchangeRate: { currency: string; orders: number; paidCents: number }[]
+  /** Orders from before the first stored rate of their money: that later rate stands in. */
+  laterRates: { currency: string; firstDay: string; orders: number }[]
   vatEstimateOrders: number; exchangeRates: { currency: string; perEuro: number | null; day: string | null }[]
   refundsWithoutAmount: number; dayTotalsUntil: string | null
+  /** The last day of the other side is not compared: a channel gave only the total of the whole day. */
+  notComparedDay: string | null
   parts?: Record<'fees' | 'shipping' | 'ads' | 'goods', How>
   ordersWithoutShippingCost?: number; sizesWithoutCost?: number
   ads?: { through: string | null; missingDays: string[]; leftOut: string[]; failed: string[] }
@@ -26,8 +30,10 @@ export interface LookLine {
   to: { place: 'SALES' | 'PROFIT' | 'SIZES' | 'PURCHASE_ORDER' | 'REPLENISHMENT'; channel?: string; market?: string; show?: 'LOSS' | 'NO_COST'; groupId?: string; productId?: string; id?: string; sku?: string }
 }
 export interface Face { key: string; name: string; sub: string | null; sku: string | null; photo: string | null; productId: string | null; groupId: string | null }
-export interface MarketRow { market: string; name: string; own: { currency: string; cents: number } | null; sales: number; change: number | null; orders: number; profit?: number | null; margin?: number | null }
-export interface BestRow extends Face { pieces: number; sales: number; profit?: number | null; line: number[] }
+/** "CHF": all of it was sold in money without an exchange rate. Its euros are not known; `sales` is 0 only for the sums. */
+export type NoRate = string | null
+export interface MarketRow { market: string; name: string; own: { currency: string; cents: number } | null; sales: number; noRate: NoRate; change: number | null; orders: number; profit?: number | null; margin?: number | null }
+export interface BestRow extends Face { pieces: number; sales: number; noRate: NoRate; profit?: number | null; line: number[] }
 export interface OverviewAnswer extends Tab {
   money: boolean
   tiles: { sales: Tile; orders: Tile; pieces: Tile; refunds: Tile; ads?: Tile; profit?: Tile; margin?: { now: number | null; before: number | null; points: number | null } }
@@ -39,13 +45,13 @@ export interface OverviewAnswer extends Tab {
 export const SALES_GROUPS = ['product', 'size', 'channel', 'market', 'brand', 'type', 'day', 'hour', 'sentby'] as const
 export type SalesGroup = (typeof SALES_GROUPS)[number]
 export interface SalesRow extends Face {
-  sales: number; change: number | null; orders: number; pieces: number; perPiece: number | null; share: number
+  sales: number; noRate: NoRate; change: number | null; orders: number; pieces: number; perPiece: number | null; share: number
   stock: number | null; stockDays: number | null; soonGone: string[]; sentBackPercent: number | null; together: { name: string; orders: number }[]; line: number[]
 }
 export interface NotSoldRow { productId: string; groupId: string; name: string; size: string | null; sku: string; photo: string | null; stock: number; asleep?: number | null; soldIn90Days: number }
 export interface SalesAnswer extends Tab {
   by: SalesGroup
-  totals: { sales: number; orders: number; pieces: number; perOrder: number | null; sentBackPercent: number | null; change: number | null }
+  totals: { sales: number; noRate: NoRate; orders: number; pieces: number; perOrder: number | null; sentBackPercent: number | null; change: number | null }
   rows: SalesRow[]; notSold: NotSoldRow[]
   when: { by: 'DAY' | 'WEEKDAY'; rows: { key: string; hours: number[] }[] }
   channels: { channel: string; channelName: string; market: string; marketName: string; sales: number; orders: number }[]
@@ -60,12 +66,13 @@ export interface SizeRow { groupId: string; name: string; colour: string | null;
 export interface SizesAnswer { today: string; soldDays: number; backDays: number; scales: { sizes: string[]; groupIds: string[] }[]; rows: SizeRow[] }
 
 // Profit
-export interface ProfitNumbers { pieces: number; orders: number; sales: number; refunds: number; fees: number; shipping: number; ads: number; goods: number | null; profit: number | null; margin: number | null; why: string | null }
+/** `returnLabels`: the way back that we pay, and the parcels of swaps. */
+export interface ProfitNumbers { pieces: number; orders: number; sales: number; noRate: NoRate; refunds: number; fees: number; shipping: number; returnLabels: number; ads: number; goods: number | null; profit: number | null; margin: number | null; why: string | null }
 export interface ProfitSize extends ProfitNumbers { key: string; productId: string | null; size: string | null; sku: string }
 export interface ProfitProduct extends Face, ProfitNumbers { sizesWithoutCost: number; notCounted: number; withoutCostIds: string[]; sizes: ProfitSize[] }
-export type StepKey = 'PAID' | 'VAT' | 'SALES' | 'REFUNDS' | 'FEES' | 'SHIPPING' | 'ADS' | 'GOODS' | 'NOT_COUNTED' | 'PROFIT'
+export type StepKey = 'PAID' | 'VAT' | 'SALES' | 'REFUNDS' | 'FEES' | 'SHIPPING' | 'RETURN_LABELS' | 'ADS' | 'GOODS' | 'NOT_COUNTED' | 'PROFIT'
 export interface ProfitAnswer extends Tab {
-  totals: ProfitNumbers & { notCounted: number; notCountedSales: number; change: number | null; marginBefore: number | null }
+  totals: ProfitNumbers & { notCounted: number; notCountedSales: number; notCountedPieces: number; change: number | null; marginBefore: number | null }
   steps: { key: StepKey; eur: number; how: How; channels: { channel: string | null; name: string; eur: number; how: How }[] }[]
   channels: { channel: string | null; name: string; sales: number; profit: number | null; margin: number | null }[]
   counts: { all: number; loss: number; noCost: number; under30: number }
@@ -76,14 +83,20 @@ export interface ProfitAnswer extends Tab {
 export type TaxGroup = 'HOME' | 'EU' | 'COMPANY' | 'UK' | 'OUTSIDE' | 'NO_COUNTRY'
 export interface TaxRow { group: TaxGroup; country: string | null; area: string | null; name: string; ratePercent: number | null; orders: number; sales: number; refunds: number; vat: number | null; vatOwn: { currency: string; cents: number } | null; paidBy: 'US' | 'CHANNEL' | 'COMPANY' | 'NOBODY' }
 export interface TaxOrder { id: string; number: string; day: string; channel: string; country: string | null; currency: string; paid: number | null }
-export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS' | 'WRONG_PAPERS'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
+export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS' | 'WRONG_PAPERS' | 'LATER_RATE'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
 /** Cents with VAT; by rate without it. `sum`: what the day counts; `buyersPaid`: with shipping and less discounts, always. */
 export interface DaySums { orders: number; sum: number; buyersPaid: number; byRate: { rate: number; net: number; vat: number }[] }
+/** Why an order is not in the takings (services/corrispettivi.service.ts takingsPlaceOf). */
+export type TakingsWhy = 'BIN' | 'PAID_BACK' | 'COMPANY' | 'ABROAD' | 'AREA' | 'NO_COUNTRY' | 'OTHER_MONEY'
+export interface TakingsOrder { id: string; number: string; paid: number | null; currency: string }
 export interface TakingsAnswer {
   /** Do new takings count what the buyers paid? */
   on: boolean
   /** `goodsOnly`: this day counts the goods only, without shipping and discounts. */
-  days: { day: string; goodsOnly: boolean; file: DaySums & { toCheck: number }; ebay: DaySums & { withInvoice: { orders: number; sum: number }; paidBack: number; toCheck: string[] } }[]
+  days: { day: string; goodsOnly: boolean; 
+    /** `notMarked`: inside, but nobody marked the buyer. `before`: what the day said by the rule until 25 December 2026; null = the same. */
+    file: DaySums & { toCheck: number; notMarked: TakingsOrder[]; outside: { why: TakingsWhy; orders: TakingsOrder[] }[]; before: { orders: number; sum: number } | null }
+    ebay: DaySums & { withInvoice: { orders: number; sum: number }; paidBack: number; toCheck: string[] } }[]
   apart: { companies: number; abroad: number }
   fileHeld: string | null
 }
@@ -106,12 +119,16 @@ export interface RuleExample { id: string; number: string; channel: string; day:
 export interface RuleLook { on: boolean; takingsFrom: string | null; nextDay: string; example: RuleExample | null; canChange: boolean }
 export interface TaxAnswer extends Tab {
   period: PeriodView & { over: boolean; dueDay: string | null }
+  /** The channel and market chosen on this tab, in words; null = everything. A part is not what the accountant needs. */
+  part: string | null
   rows: TaxRow[]; totals: { orders: number; sales: number; refunds: number; vatToPay: number; paid: number; refundedPaid: number }
   notInVat: string[]; fix: TaxFix[]; months: { month: string; orders: number; sales: number; refunds: number }[]
   papers: { file: string | null; name: string; what: string; state: string; ready: boolean }[]
   invoices: { id: string; number: string; day: string; orderId: string; company: string | null; country: string | null; vatId: string | null; net: number; vat: number; currency: string; state: string }[]
   creditNotes: { id: string; number: string; day: string; orderId: string | null; orderNo: string | null; why: string | null; net: number; currency: string; state: string }[]
-  rates: { country: string; area: string | null; name: string; percent: number | null; from: string | null; usualPercent: number | null; otherPercent: number | null }[]
+  rates: { country: string; area: string | null; name: string; percent: number | null; from: string | null; usualPercent: number | null; otherPercent: number | null; /** The first day of the rate a person set here. */ fromDay: string | null }[]
+  /** Paid back before Nexus could prove it, without a credit note number. `amazonCents` can be without the VAT: never subtract the two. */
+  paidBefore: { refundId: string; rmaNumber: string | null; orderId: string | null; orderNumber: string | null; channel: string; day: string; amountCents: number; currencyCode: string; amazonCents: number | null }[]
   newPapers: { on: boolean; takingsFrom: string | null; goodsOnly: number }
   mail: { on: boolean; why: string | null }
 }

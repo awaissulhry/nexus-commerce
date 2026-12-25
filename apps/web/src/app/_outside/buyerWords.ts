@@ -1,7 +1,8 @@
 /**
  * The words of the pages a buyer opens from our mail, in five languages: the parcel, thank you, what went wrong, no more review
- * mails. Polite in each (lei, Sie, vous, usted), as in every other text for a buyer. `{…}` is filled in by the page. The reasons and wishes are also what the chat shows: the server holds the same words
- * (apps/api/src/services/outside/answer-words.ts), and a test holds the two together. Pure.
+ * mails. Polite in each (lei, Sie, vous, usted), as in every other text for a buyer. `{…}` is filled in by the page. The reasons
+ * and wishes are also what the chat shows: the server holds the same words (apps/api/src/services/outside/answer-words.ts), and a
+ * test holds the two together. Pure.
  */
 import type { Lang } from './languages'
 

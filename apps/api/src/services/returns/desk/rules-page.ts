@@ -26,7 +26,7 @@ import { isKnownWord, reasonKey, reasonOf, reasonWord } from './reasons.js'
 import { returnTabs } from './read.js'
 import { deskContext } from './facts.js'
 import { cash, dayWords } from './steps.js'
-import { daysOfRequest, feeOf, gradeRules, LAW_DAYS, ruleBook, whyNotByItself, type RuleBook } from './rules.js'
+import { daysOfRequest, feeAllowed, feeOf, gradeRules, LAW_DAYS, ruleBook, whyNotByItself, type RuleBook } from './rules.js'
 
 const DAY = 86_400_000
 const CHANNEL_OF: Record<RuleColumn, string> = { AMAZON: 'AMAZON', AMAZON_SHIPS: 'AMAZON', EBAY: 'EBAY', SHOPIFY: 'SHOPIFY', ETSY: 'ETSY' }
@@ -72,7 +72,8 @@ const OFF_WORDS = 'Your rules here are switched off.'
 const policyWords = (p: { windowDays: number; restockingFeePct: unknown }) => `${p.windowDays} days${Number(p.restockingFeePct) ? ` · ${Number(p.restockingFeePct)} % fee` : ''}`
 function cellOf(line: RuleLine, column: RuleColumn, book: RuleBook): RuleCell {
   const lock = LOCKS[line][column]
-  if (lock || line === 'ourFault') return { lock: lock ?? 'We pay' }
+  const unused = line === 'fee' && column !== 'AMAZON_SHIPS' ? book.unusedFees[CHANNEL_OF[column]] : undefined
+  if (lock || line === 'ourFault') return { lock: `${lock ?? 'We pay'}${unused ? `, so the ${unused} % of the old page are not taken` : ''}` }
   const value = FIELD[line].read(book.base(CHANNEL_OF[column]))
   const choices = CHOICES[line]
   const held = book.off.some((p) => p.channel === CHANNEL_OF[column]) ? OFF_WORDS : heldCell(line, column)
@@ -99,7 +100,15 @@ export function exceptionWords(e: Exception): string {
     e.channels.length ? e.channels.map((c) => canOf(c).page).join(', ') : 'every channel but Amazon',
   ].filter(Boolean).join(' · ')
 }
-const viewOf = (e: Exception): ReturnRules['exceptions'][number] => ({ id: e.id, name: e.name, on: e.isActive, says: exceptionWords(e), channels: e.channels, countries: e.countries, productTypes: e.productTypes, boughtFrom: iso(e.boughtFrom), boughtTo: iso(e.boughtTo), companies: e.companies, windowDays: e.windowDays, backUntil: iso(e.backUntil), askFirst: e.askFirst, feePercent: e.feePercent, notTaken: e.notTaken })
+const FEE_CHANNELS = COLUMNS.filter((c) => c !== 'AMAZON_SHIPS').map((c) => String(c))
+/** A fee in a row where the channel allows none is never taken (rules.ts): the row says so, and a person can take it out. */
+export function feeWarn(feePercent: unknown, channels: readonly string[]): string | null {
+  if (!Number(feePercent)) return null
+  // An exception never counts for Amazon, so one "for every channel" speaks of the others.
+  const without = (channels.length ? channels.map((c) => c.toUpperCase()) : FEE_CHANNELS.filter((c) => c !== 'AMAZON')).filter((c) => !feeAllowed(c)).map((c) => canOf(c).page.replace('Seller Central', 'Amazon'))
+  return without.length ? `The fee is not taken on ${without.join(' and ')}: no fee is allowed there.` : null
+}
+const viewOf = (e: Exception): ReturnRules['exceptions'][number] => ({ id: e.id, name: e.name, on: e.isActive, says: exceptionWords(e), channels: e.channels, countries: e.countries, productTypes: e.productTypes, boughtFrom: iso(e.boughtFrom), boughtTo: iso(e.boughtTo), companies: e.companies, windowDays: e.windowDays, backUntil: iso(e.backUntil), askFirst: e.askFirst, feePercent: e.feePercent, notTaken: e.notTaken, warn: feeWarn(e.feePercent, e.channels) })
 
 const textBag = (book: Pick<RuleBook, 'texts'>, kind: ReturnTextKind) => (book.texts[kind] ?? {}) as Record<string, string>
 const changedAt = (book: Pick<RuleBook, 'texts'>, kind: ReturnTextKind) => ((book.texts[kind] as unknown as { at?: Record<string, string> } | undefined)?.at ?? {}) as Record<string, string>
@@ -133,7 +142,7 @@ export async function rulesView(viewer: Viewer, now = new Date()): Promise<Retur
     exceptions: [
       ...book.exceptions.map(viewOf),
       // Rows of the old page Policies with a market or a type: they still count, and can be seen and switched off.
-      ...book.old.map((p) => ({ id: `old:${p.id}`, name: [canOf(p.channel).page, p.marketplace, p.productType].filter(Boolean).join(' '), on: p.isActive, says: `${policyWords(p)} · from the old page Policies`, channels: [p.channel], countries: p.marketplace ? [p.marketplace] : [], productTypes: p.productType ? [p.productType] : [], boughtFrom: null, boughtTo: null, companies: false, windowDays: p.windowDays, backUntil: null, askFirst: false, feePercent: p.restockingFeePct === null ? null : Number(p.restockingFeePct), notTaken: false })),
+      ...book.old.map((p) => ({ id: `old:${p.id}`, name: [canOf(p.channel).page, p.marketplace, p.productType].filter(Boolean).join(' '), on: p.isActive, says: `${policyWords(p)} · from the old page Policies`, channels: [p.channel], countries: p.marketplace ? [p.marketplace] : [], productTypes: p.productType ? [p.productType] : [], boughtFrom: null, boughtTo: null, companies: false, windowDays: p.windowDays, backUntil: null, askFirst: false, feePercent: p.restockingFeePct === null ? null : Number(p.restockingFeePct), notTaken: false, warn: feeWarn(p.restockingFeePct, [p.channel]) })),
     ],
     grades: book.grades, reasons: REASON_IDS.filter((id) => id !== 'none' || pieces.get('none')).map((id) => ({ id, name: REASONS[id], amazon: USUAL[id][0], ebay: USUAL[id][1], shopify: USUAL[id][2], pieces: pieces.get(id) ?? 0 })), words: [...words.values()].sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || b.pieces - a.pieces).slice(0, 60),
     addresses: (await addressList(settings?.addresses)).map((a) => ({ ...a, countryName: a.country === '*' ? 'All others' : countryName(a.country === 'GB' ? 'UK' : a.country), says: a.lines.join(', ') })),

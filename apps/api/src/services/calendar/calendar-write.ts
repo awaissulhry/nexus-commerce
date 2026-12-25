@@ -6,8 +6,8 @@ import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { addDays, businessPlace, dayOf, daysBetween, isDay, startOf } from '../numbers/period.js'
 import { changePlanned } from '../pricing/sales/planned-prices.js'
-import { SaleAskError, type SaleAsk } from '../pricing/sales/sale-plan.js'
-import { changeSale } from '../pricing/sales/sale-write.js'
+import { SaleAskError } from '../pricing/sales/sale-plan.js'
+import { moveSale as moveSaleDays } from '../pricing/sales/sale-write.js'
 import { salesList, type SaleRow } from '../pricing/sales/sales-read.js'
 import { RetailEventEditError, updateRetailEvent } from '../replenishment/retail-events.service.js'
 import { askOf, CalendarError } from './calendar.js'
@@ -115,11 +115,11 @@ async function moveSale(viewer: Viewer, ask: MoveAsk, id: string, by: string | n
     const by = row.where.filter((k) => k.startsWith('ETSY:')).length
     return { moved: false, question: { title: `Move “${row.name}”?`, yes: 'Yes, move it', warnings, words: [
       runs ? `It runs since ${longDay(firstDay)}: only its last day moves, from ${longDay(lastDay)} to ${longDay(until)}.` : `From ${span(firstDay, lastDay)} to ${span(from, until)}.`,
-      `${many(row.where.length - by, 'market')} ${row.where.length - by === 1 ? 'gets' : 'get'} the new days: ${row.whereNames.join(', ')}.${by ? ' Etsy you change by hand.' : ''}`,
+      'The prices stay as they are.', `${many(row.where.length - by, 'market')} ${row.where.length - by === 1 ? 'gets' : 'get'} the new days: ${row.whereNames.join(', ')}.${by ? ' Etsy you change by hand.' : ''}`,
       ...(row.stock && row.stock.needed <= row.stock.here ? [`Stock is enough: ${row.stock.here}.`] : []),
     ] } }
   }
-  const changed = await changeSale(id, { ...(row.ask as SaleAsk), firstDay: from, lastDay: until }, { by, lowToo: true, now })
+  const changed = await moveSaleDays(id, { firstDay: from, lastDay: until }, { by, now })
   if (!changed) throw new CalendarError(GONE, 404)
   if (!changed.saleId) throw new CalendarError(changed.question ?? changed.refused[0]?.words ?? changed.left[0]?.words ?? 'The sale could not be moved.')
   // A size that is not on sale there was not in it before either.

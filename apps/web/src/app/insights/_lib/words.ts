@@ -9,6 +9,8 @@ const minus = (text: string) => text.replace(/^-/, '−')
 
 /** What nobody can know is never 0 and never a dash. */
 export const NOT_KNOWN = 'Not known'
+export const NO_RATE = 'no rate known'
+export const noRateWhy = (currency: string) => `Nexus has no exchange rate for ${currency}. This money is in no sum.`
 export const euros = (cents: number) => minus(EUR.format(cents / 100))
 export const euros0 = (cents: number) => minus(EUR0.format(cents / 100))
 /** Money of its own country: £66.29. An unknown code stays readable. */
@@ -19,8 +21,8 @@ export const count = (n: number) => WHOLE.format(n)
 export const pct = (v: number) => `${minus(TENTH.format(v))} %`
 /** A rate as people write it: 22 %, 8.5 %. */
 export const ratePct = (v: number) => `${RATE.format(v)} %`
-/** "+9.0 %", "−4.1 %", "same". */
-export const signed = (v: number) => (Math.abs(v) < 0.05 ? 'same' : `${v > 0 ? '+' : ''}${pct(v)}`)
+/** "+9.0 %", "−4.1 %", "same"; from 1,000 on without a tenth, "+1,101 %": a long one was cut in its column. */
+export const signed = (v: number) => (Math.abs(v) < 0.05 ? 'same' : `${v > 0 ? '+' : ''}${Math.abs(v) >= 1_000 ? `${minus(WHOLE.format(v))} %` : pct(v)}`)
 export const plural = (n: number, one: string, many = `${one}s`) => `${WHOLE.format(n)} ${n === 1 ? one : many}`
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

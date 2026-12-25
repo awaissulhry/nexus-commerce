@@ -334,13 +334,9 @@ function loadCachedManifest(mp: string, pt: string): Manifest | null {
 }
 
 function saveCachedManifest(mp: string, pt: string, manifest: Manifest): void {
-  const write = () => keptLong.set(manifestLsKey(mp, pt), JSON.stringify({ v: MANIFEST_LS_VERSION, savedAt: Date.now(), manifest }))
-  if (!write()) {
-    // Quota — evict this business's other cached manifests and retry once; on failure the
-    // background refresh path still works, we just lose the instant paint.
-    for (const k of keptLong.names('ff-manifest-')) if (k !== manifestLsKey(mp, pt)) keptLong.drop(k)
-    write()
-  }
+  // A full store gives up the other cached manifests first (kept.ts); on failure the
+  // background refresh path still works, we just lose the instant paint.
+  keptLong.set(manifestLsKey(mp, pt), JSON.stringify({ v: MANIFEST_LS_VERSION, savedAt: Date.now(), manifest }))
 }
 const _prefetchInFlight = new Set<string>()
 

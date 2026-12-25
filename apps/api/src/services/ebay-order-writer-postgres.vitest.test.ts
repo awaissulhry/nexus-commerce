@@ -602,7 +602,7 @@ describe.skipIf(!serverUrl)('transactional eBay order writer on real PostgreSQL'
   })
 
   it('an inactive business records nothing (the database refuses every write there) and says so', async () => {
-    const b = await business('inactive', [{ code: 'I-MAIN', isDefault: true }], 'suspended')
+    const b = await business('inactive', [{ code: 'I-MAIN', isDefault: true }], 'archived')
     const p = await b.product('INACTIVE')
     await expect(b.ingest(ebayOrder('INACTIVE-1', [{ sku: p.sku, quantity: 1 }]))).rejects.toMatchObject({ name: 'EbayOrderBusinessInactive' })
     expect(await orderRows('INACTIVE-1')).toEqual([])

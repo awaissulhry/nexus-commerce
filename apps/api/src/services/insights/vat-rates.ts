@@ -4,7 +4,7 @@ import prisma from '../../db.js'
 import { isDay, PeriodError } from '../numbers/period.js'
 import { countryName, isArea, isEu, readVatRates, vatPercentOn, type VatPercent } from '../numbers/vat.js'
 
-export async function setVatPercent(input: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown }, who: string | null): Promise<VatPercent & { country: string; area: string | null; name: string; fromDay: string }> {
+export async function setVatPercent(input: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown }, who: string | null): Promise<VatPercent & { country: string; area: string | null; name: string; fromDay: string; /** The rate that stood for the same first day; Undo writes it back. null = there was none. */ before: number | null }> {
   const country = typeof input.country === 'string' ? input.country.trim().toUpperCase().replace(/^GB$/, 'UK') : ''
   const area = typeof input.area === 'string' ? input.area.trim().toUpperCase() : ''
   const { percent, fromDay } = input
@@ -15,8 +15,9 @@ export async function setVatPercent(input: { country?: unknown; area?: unknown; 
   if (typeof fromDay !== 'string' || !isDay(fromDay)) throw new PeriodError('Give the first day of the rate, for example 2026-01-01.')
   const ratePercent = Math.round(percent * 100) / 100
   const key = { country, area, fromDay: new Date(`${fromDay}T00:00:00Z`) }
+  const stood = await prisma.vatRate.findUnique({ where: { country_area_fromDay: workspaceKey(key) }, select: { ratePercent: true } })
   await prisma.vatRate.upsert({ where: { country_area_fromDay: workspaceKey(key) }, create: { ...key, ratePercent, setBy: who }, update: { ratePercent, setBy: who } })
-  return { country, area: area || null, name: countryName(country), fromDay, ...vatPercentOn(await readVatRates(), country, area || null, fromDay) }
+  return { country, area: area || null, name: countryName(country), fromDay, before: stood ? Number(stood.ratePercent) : null, ...vatPercentOn(await readVatRates(), country, area || null, fromDay) }
 }
 
 /** Takes a rate that a person set away again (Undo). False: there is none. */

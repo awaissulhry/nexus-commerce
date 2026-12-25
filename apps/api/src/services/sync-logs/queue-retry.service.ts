@@ -21,6 +21,7 @@ import { outboundSyncQueue, adsSyncQueue, addJobSafely } from '../../lib/queue.j
 import { adsSyncJobId, safeJobId } from '../../lib/job-id.js'
 import { logger } from '../../utils/logger.js'
 import { isHeldPriceRow, REPLACED_PRICE_MESSAGE } from '../pim/follower-price.js'
+import { overtakenTextRows } from '../pim/newest-text.js'
 import { withOutboundPriority } from '../sync-priority.js'
 import { outboundQueueWhere, type OutboundQueueQuery } from './sync-activity.service.js'
 
@@ -80,7 +81,9 @@ const target = (row: Prisma.Sql) => Prisma.sql`COALESCE(${row}.payload->>'entity
 
 /** Of these rows, the ids that a newer row for the same place and field has overtaken. `forSending`: a newer price that was cancelled counts too. */
 export async function overtakenRows(rows: ReadonlyArray<Pick<Row, 'id' | 'channelListingId'>>, forSending = false): Promise<Set<string>> {
-  const named = rows.filter((r) => r.channelListingId).map((r) => r.id)
+  // Texts are compared field by field: a newer description says nothing about an older title (`pim/newest-text.ts`).
+  const { texts, overtaken } = await overtakenTextRows(rows.filter((r) => r.channelListingId).map((r) => r.id), forSending)
+  const named = rows.filter((r) => r.channelListingId && !texts.has(r.id)).map((r) => r.id)
   const others = rows.filter((r) => !r.channelListingId).map((r) => r.id)
   const [byListing, byTarget] = await Promise.all([
     named.length === 0 ? [] : prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
@@ -92,7 +95,7 @@ export async function overtakenRows(rows: ReadonlyArray<Pick<Row, 'id' | 'channe
         SELECT 1 FROM "OutboundSyncQueue" n WHERE ${target(Prisma.sql`n`)} = ${target(Prisma.sql`o`)} AND n."syncType" = o."syncType"
           AND n."channelListingId" IS NULL AND ${newerThan})`),
   ])
-  return new Set([...byListing, ...byTarget].map((r) => r.id))
+  return new Set([...overtaken, ...[...byListing, ...byTarget].map((r) => r.id)])
 }
 
 async function sortRows(request: QueueRetryRequest): Promise<{ rows: Row[]; stays: Array<{ id: string; reason: LeftOutReason }>; plan: QueueRetryPlan }> {

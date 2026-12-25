@@ -40,7 +40,7 @@ export function WhatIf({ a }: { a: ProfitAnswer }) {
   const [picked, setPicked] = useState('')
   const known = a.products.filter((p) => p.profit !== null && p.sizesWithoutCost === 0)
   const one = known.find((p) => p.key === who)
-  const base = one ? { ...one, notCounted: 0, notCountedSales: 0 } : a.totals
+  const base = one ? { ...one, notCounted: 0, notCountedSales: 0, notCountedPieces: 0 } : a.totals
   const now = whatIf(base, NO_CHANGE), then = whatIf(base, v)
   const changed = LEVERS.some(({ key }) => v[key] !== 0)
   const diff = now && then ? then.profit - now.profit : 0

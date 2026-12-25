@@ -278,6 +278,17 @@ describe('another size for one of two things (09-2, 09-6)', () => {
     await post(`/${id}/check`, { pieces: [{ itemId: items[0], grade: 'NEW' }] })
     expect((await get<ReturnWindow>(`/${id}`)).row.money.words).toBe('Swapped')
   })
+  it('🔴 Undo of the yes brings the two things together again: the buyer asked once', async () => {
+    const { id, items, order } = await parcel('SHOPIFY', [M, GLOVES], {}, { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })
+    const asked = await get<{ happens: Array<{ words: string }> }>(`/${id}/swap?itemId=${items[0]}&toProductId=jacket-L`)
+    expect(asked.happens[0].words).toBe('The other thing gets a return of its own')
+    const swap = await post(`/${id}/swap`, { itemId: items[0], toProductId: 'jacket-L', leaves: 'HERE' })
+    expect(await inside(() => shop.db.return.count({ where: { orderId: order.id } }))).toBe(2)
+    const undone = await post(`/${id}/swap/stop`)
+    expect([swap.status, undone.status, undone.body.error]).toEqual([200, 200, undefined])
+    const all = await inside(() => shop.db.return.findMany({ where: { orderId: order.id }, include: { items: true } }))
+    expect(all.map((r) => [r.id, r.status, r.items.length])).toEqual([[id, 'REQUESTED', 2]])
+  })
   it('🔴 goods that are in stock already are not taken apart: the swap says so', async () => {
     const { id, items } = await parcel('SHOPIFY', [M, GLOVES], {}, GRADED, NEW)
     const swap = await post(`/${id}/swap`, { itemId: items[0], toProductId: 'jacket-L', leaves: 'NOW', label: false, note: false })

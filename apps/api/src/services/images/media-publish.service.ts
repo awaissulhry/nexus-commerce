@@ -9,8 +9,8 @@ import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 import { assertPublishAllowed } from '@nexus/shared/push-lock'
 import { listingShopifyProductId } from '../shopify/product-owner-row.js'
 import { getShopifyPublishMode } from '../shopify-publish-gate.service.js'
-import { digestOf, familyPrints, liveReadOf, readLivePlace, refreshLivePlace } from './media-live.service.js'
-import { matchSlot, type MyPhoto } from './live-photo-match.js'
+import { digestOf, familyPrints, knownShopifyMedia, liveReadOf, readLivePlace, refreshLivePlace, type LiveRow } from './media-live.service.js'
+import { matchSlot, notMine, type MyPhoto } from './live-photo-match.js'
 import { placeRows, type PlaceRow } from './media-place-rows.js'
 import { familyRoot, loadMediaContext, projectDestination, type Destination, type MediaContext } from './media-plan.service.js'
 import { ebayOutcome, sendAmazonLine, sendEbayLine, sendShopifyLine, type LineOutcome, type SendLine, type ShopifyTarget } from './media-publish-channels.js'
@@ -86,7 +86,8 @@ async function plannedLines(ctx: MediaContext, d: Destination): Promise<{ lines:
   return { lines: [{ lineKey: d.key, sku: ctx.root.sku, marketplace: d.marketplace, photos: photosOf(ctx, rows, true) }], reason: null }
 }
 
-export interface PublishPress { requestKey: string; places: Array<{ key: string; /** The live read the person looked at (its `digest`). */ seen?: string | null }> }
+export interface PublishPress { requestKey: string; places: Array<{ key: string; /** The live read the person looked at (its `digest`). */ seen?: string | null
+  /** "Take them off": photos the channel has and the plan does not know go too. Without it they stay. */ takeOff?: boolean }> }
 
 export async function startPhotoPublish(productId: string, press: PublishPress, actorId: string | null): Promise<PublishRunView> {
   const rootId = await familyRoot(productId)
@@ -97,7 +98,7 @@ export async function startPhotoPublish(productId: string, press: PublishPress, 
     return viewOf(again, await linesOf(again.id), names)
   }
   if (!ctx.byKey.has('SHARED')) throw new WorkspaceScopeError('This product does not use the photo plan yet.', 409)
-  const refused: NonNullable<PublishRunView['refused']> = [], rows: Array<Planned & { d: Destination; seen: string | null }> = []
+  const refused: NonNullable<PublishRunView['refused']> = [], rows: Array<Planned & { d: Destination; seen: string | null; takeOff: boolean }> = []
   for (const place of press.places) {
     const d = ctx.destinations.find(x => x.key === place.key)
     if (!d) { refused.push({ key: place.key, place: 'A place', reason: 'This place is not one of the product\'s places any more. Reload the page.' }); continue }
@@ -111,7 +112,7 @@ export async function startPhotoPublish(productId: string, press: PublishPress, 
     }
     const { lines, reason } = await plannedLines(ctx, d)
     if (reason) { refuse(reason); continue }
-    rows.push(...lines.map(l => ({ ...l, d, seen: place.seen ?? null })))
+    rows.push(...lines.map(l => ({ ...l, d, seen: place.seen ?? null, takeOff: !!place.takeOff })))
   }
   if (!rows.length) throw Object.assign(new WorkspaceScopeError(refused.map(r => `${r.place}: ${r.reason}`).join('\n') || 'Choose a place first.', 422), { refused })
   const runId = randomUUID()
@@ -119,7 +120,7 @@ export async function startPhotoPublish(productId: string, press: PublishPress, 
     await prisma.$transaction(async tx => {
       await tx.mediaPublishRun.create({ data: { id: runId, productId: rootId, requestKey: press.requestKey, actorId } })
       await tx.mediaPublishLine.createMany({ skipDuplicates: true, data: rows.map(r => ({ runId, productId: rootId, placeKey: r.d.key, channel: r.d.channel, marketplace: r.marketplace, accountId: r.d.accountId, aliasKey: r.d.alias?.id ?? '', lineKey: r.lineKey, sku: r.sku,
-        photos: json(r.photos), openKey: `${rootId}|${r.d.key}|${r.lineKey}`, ...(r.seen ? { reference: json({ seen: r.seen }) } : {}) })) })
+        photos: json(r.photos), openKey: `${rootId}|${r.d.key}|${r.lineKey}`, ...(r.seen || r.takeOff ? { reference: json({ ...(r.seen ? { seen: r.seen } : {}), ...(r.takeOff ? { takeOff: true } : {}) }) } : {}) })) })
       // Every listing asked for is being sent already: this press starts nothing.
       if (!(await tx.mediaPublishLine.count({ where: { runId } }))) throw new AlreadySending()
     })
@@ -178,7 +179,7 @@ export async function retryPhotoPublish(productId: string, runId: string, input:
     if (!planned) { reason = 'This listing has no photos to send any more.'; continue }
     // eBay and Shopify remember what a lost try did; a send that was refused starts clean.
     const kept = (line.reference ?? {}) as Record<string, unknown>, live = d.channel === 'SHOPIFY' ? liveReadOf(await prisma.mediaLiveRead.findFirst({ where: { productId: rootId, placeKey: d.key, market: '' } })) : null
-    const reference = d.channel === 'SHOPIFY' ? { ...(live?.digest ? { seen: live.digest } : {}), ...(samePhotos(line.photos, planned.photos) && kept.shopify ? { shopify: kept.shopify } : {}) } : {}
+    const reference = { ...(kept.takeOff ? { takeOff: true } : {}), ...(d.channel === 'SHOPIFY' ? { ...(live?.digest ? { seen: live.digest } : {}), ...(samePhotos(line.photos, planned.photos) && kept.shopify ? { shopify: kept.shopify } : {}) } : {}) }
     try { started += (await prisma.mediaPublishLine.updateMany({ where: { id: line.id, status: line.status }, data: { status: 'WAITING', message: null, photos: json(planned.photos), lineKey: planned.lineKey, marketplace: planned.marketplace, reference: json(reference), sentAt: null, checkedAt: null, openKey: `${rootId}|${d.key}|${planned.lineKey}` } })).count } catch (error) {
       if ((error as { code?: string }).code !== 'P2002') throw error
       reason = 'This listing is being sent already.'
@@ -221,6 +222,18 @@ async function shopifyTargets(ctx: MediaContext, d: Destination): Promise<Shopif
   })
 }
 
+/** Photos on sale that are none of the family's own, as far as Nexus can prove. */
+function unknownPhotos(ctx: MediaContext, rows: readonly LiveRow[], prints: Record<string, string>, known: ReadonlySet<string>) {
+  const library = ctx.library.filter(p => (p.mediaType ?? 'IMAGE') === 'IMAGE') as MyPhoto[]
+  return rows.filter(r => !r.row.startsWith('sku:')).flatMap(r => r.slots.filter(photo => !(photo.id && known.has(photo.id)) && notMine(photo, library, prints)).map(photo => ({ row: r.row, photo })))
+}
+/** The place read from its channel now, with the prints of every photo, and kept for the page. */
+async function freshRead(ctx: MediaContext, d: Destination) {
+  const where = { productId: ctx.root.id, placeKey: d.key, market: '' }
+  if (!(await prisma.mediaLiveRead.updateMany({ where, data: { state: 'READING', askedAt: new Date() } })).count) await prisma.mediaLiveRead.create({ data: { ...where, state: 'READING', askedAt: new Date() } }).catch(() => undefined)
+  return refreshLivePlace(ctx.root.id, d.key, '')
+}
+
 async function sendOne(run: Run, line: Line, ctx: MediaContext): Promise<LineOutcome> {
   const d = ctx.destinations.find(x => x.key === line.placeKey)
   if (!d) return { status: 'FAILED', message: 'This place is not one of the product\'s places any more.' }
@@ -233,14 +246,31 @@ async function sendOne(run: Run, line: Line, ctx: MediaContext): Promise<LineOut
   const keep = async (extra: Record<string, unknown>, sentAt?: Date) => { Object.assign(reference, extra); await prisma.mediaPublishLine.update({ where: { id: line.id }, data: { reference: json(reference), ...(sentAt ? { sentAt } : {}) } }) }
   const context = { actorId: run.actorId, beforeWrite: (extra?: Record<string, unknown>) => keep(extra ?? {}, new Date()), checkpoint: (extra: Record<string, unknown>) => keep(extra) }
   if (d.channel === 'AMAZON') return sendAmazonLine(send, context)
-  if (d.channel === 'EBAY') return sendEbayLine(send, context)
+  // eBay takes one whole list: a photo there that Nexus does not know would be gone with the send. So it is read first, and a
+  // person says it: bring it in, or take it off.
+  if (d.channel === 'EBAY') {
+    if (!reference.takeOff && !reference.reviewId) {
+      const live = await freshRead(ctx, d)
+      if (live.state !== 'OK') return { status: 'FAILED', message: `eBay could not be read before the send, so nothing was sent: ${live.error ?? 'no answer came.'}` }
+      const strange = unknownPhotos(ctx, live.rows, await familyPrints(ctx.root.id), new Set()).length
+      if (strange) return { status: 'FAILED', message: `eBay shows ${strange} photo${strange === 1 ? '' : 's'} that Nexus does not know, and this send would take ${strange === 1 ? 'it' : 'them'} off. Nothing was sent. Bring ${strange === 1 ? 'it' : 'them'} in from eBay, or tick "Take ${strange === 1 ? 'it' : 'them'} off" and publish again.` }
+    }
+    return sendEbayLine(send, context)
+  }
   // Shopify: what is in the shop at this moment must be what the person saw, unless this very send has started to change it.
+  let shop: LiveRow[] = []
   if (!reference.shopify) {
     const rows = await readLivePlace(ctx, d, '').catch((error: Error) => error)
     if (rows instanceof Error) return { status: 'FAILED', message: `Shopify could not be read before the send: ${rows.message}` }
     if (digestOf(rows) !== reference.seen) return { status: 'FAILED', message: 'The photos in the shop changed after you looked, so nothing was sent. Press "Read again", look, then try again.' }
+    shop = rows
   }
   const targets = await shopifyTargets(ctx, d)
+  // What the shop has and Nexus does not know stays after the plan's photos, unless the person took it off.
+  if (!reference.takeOff && !reference.shopify) {
+    const strange = unknownPhotos(ctx, shop, await familyPrints(ctx.root.id), await knownShopifyMedia(ctx, d))
+    for (const target of targets.filter(t => !t.variantGid)) target.keep = strange.filter(x => x.row === target.row && x.photo.id).map(x => x.photo.id!)
+  }
   return targets.length ? sendShopifyLine(send, targets, context) : { status: 'FAILED', message: 'Nexus has no Shopify id for this product yet.' }
 }
 

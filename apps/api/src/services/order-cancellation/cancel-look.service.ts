@@ -12,7 +12,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { raiseChannelAlert } from '../cx/channel-alerts.service.js'
 import { lookAtTry, notSureAnswer } from './cancel-ask.js'
-import { cancelHere, channelWords } from './cancel-order.service.js'
+import { cancelHere, type CancelledHere, channelWords } from './cancel-order.service.js'
 import { ASKING_DEAD_MS, CLOSED_FOR_CANCEL, closeTry, noteTry, TRY_SELECT, type CancelAnswer, type CancelChannel } from './cancel-tries.js'
 import { doorOf } from './channel-cancel.js'
 
@@ -48,11 +48,11 @@ export async function lookAtOpenCancels(now = new Date()): Promise<LookSummary> 
       const about = { entityType: 'Order', entityId: order.id, href: `/orders/${order.id}`, meta: { channel: open.channel, channelOrderId: order.channelOrderId } }
       if (answer.state === 'CANCELLED') {
         const ack = { ok: true, channel: open.channel as CancelChannel, channelOrderId: order.channelOrderId, ackRef: answer.ref, dryRun: false, state: 'CANCELLED' as const }
-        const done = CLOSED_FOR_CANCEL.includes(order.status) ? { ok: false as const, stop: undefined } : await cancelHere(order.id, order.status, { reason: open.reason, channel: open.channel, channelAck: ack, actor: open.askedBy })
+        const done: CancelledHere = CLOSED_FOR_CANCEL.includes(order.status) ? { ok: false, status: order.status } : await cancelHere(order.id, order.status, { reason: open.reason, channel: open.channel, channelAck: ack, actor: open.askedBy })
         if (done.ok) { sum.cancelled++; continue }
         const status = (await prisma.order.findUnique({ where: { id: order.id }, select: { status: true } }))?.status
         // It moved while it was read: the next look, a minute later, sees it as it is.
-        if (!done.stop && status && !CLOSED_FOR_CANCEL.includes(status)) continue
+        if (!(done.ok === false && done.stop) && status && !CLOSED_FOR_CANCEL.includes(status)) continue
         await closeTry(order.id, now)
         await raiseChannelAlert({ kind: 'channel-cancel-answer', severity: 'danger', title: `${name} cancelled order ${order.channelOrderId}, but its parcel has left`, body: 'Stop the parcel at the carrier, or wait until it comes back. Nexus changed nothing.', ...about })
       } else if (answer.state === 'REFUSED') {

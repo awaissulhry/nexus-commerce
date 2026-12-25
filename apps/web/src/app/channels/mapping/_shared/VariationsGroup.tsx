@@ -157,7 +157,7 @@ export function VariationsGroup({ channel, market, category, fixtureKey }: Props
         )}
         {view && (
           <Button asChild size="sm">
-            <a href={variationMappingListHref(view)} title="Opens the catalogue filtered to the families this line counts — derived, follows rule, overridden.">
+            <a href={variationMappingListHref(view)} title="Opens the products that are counted here.">
               {VARIATIONS_COPY.list}
             </a>
           </Button>

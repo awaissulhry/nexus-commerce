@@ -280,7 +280,7 @@ describe('scrap', () => {
     const move = await inside(() => database.client.stockMovement.findFirstOrThrow({ where: { id: r.body.taken[0].stockMovementId } }))
     expect(move).toMatchObject({ change: -1, reason: 'WRITE_OFF' })
     // Two units sold meanwhile: only one is still on the shelf.
-    await inside(() => database.client.stockLevel.updateMany({ where: { productId: s.productId, locationId: ids.location }, data: { quantity: 1 } }))
+    await inside(() => database.client.stockLevel.updateMany({ where: { productId: s.productId, locationId: ids.location }, data: { quantity: 1, available: 1 } }))
     const gone = await scrap(s.id, s.itemId, { from: 'PASSED', quantity: 3 })
     expect(gone.status).toBe(409)
     expect(gone.body).toMatchObject({ code: 'STOCK_GONE', current: 1 })
@@ -318,10 +318,10 @@ describe('the migration fill (20261209i_inbound_qc_quantities, part 4)', () => {
       const db = database.client
       if (o.noProduct) await db.inboundShipmentItem.update({ where: { id: s.itemId }, data: { productId: null } })
       for (const r of o.receipts) {
-        const m = r.moved ? await db.stockMovement.create({ data: { productId: s.productId, change: r.q, balanceAfter: 0, reason: 'SUPPLIER_DELIVERY', referenceType: 'InboundShipment', referenceId: s.id } }) : null
+        const m = r.moved ? await db.stockMovement.create({ data: { productId: s.productId, locationId: ids.location, change: r.q, balanceAfter: 0, reason: 'SUPPLIER_DELIVERY', referenceType: 'InboundShipment', referenceId: s.id } }) : null
         await db.inboundReceipt.create({ data: { inboundShipmentItemId: s.itemId, quantity: r.q, qcStatus: r.qc, stockMovementId: m?.id ?? null } })
       }
-      if (o.released) await db.stockMovement.create({ data: { productId: s.productId, change: o.released, balanceAfter: 0, reason: 'INBOUND_RECEIVED', referenceType: 'InboundShipment', referenceId: s.id, notes: `QC release: ${o.released} units from HOLD hold` } })
+      if (o.released) await db.stockMovement.create({ data: { productId: s.productId, locationId: ids.location, change: o.released, balanceAfter: 0, reason: 'INBOUND_RECEIVED', referenceType: 'InboundShipment', referenceId: s.id, notes: `QC release: ${o.released} units from HOLD hold` } })
     })
     return s
   }

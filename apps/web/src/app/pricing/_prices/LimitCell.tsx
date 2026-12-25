@@ -3,13 +3,15 @@
 /**
  * Cost, floor and ceiling of a product, typed where they stand. A product row changes all its sizes; a size row stays empty while
  * it is like its product, and can have its own. The floor on the screen is the one of the first market: each market has its own.
+ * A floor and a ceiling must leave room between them; a new master price asks what a price of one market asks (`_lib/master.ts`).
  */
 import { useRef, useState, type KeyboardEvent } from 'react'
 import type { ICellRendererParams } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import type { PriceSize } from '../_lib/answers'
-import { most, rowWords, sizesOf, type GridRow } from '../_lib/model'
-import { amountProblem, money, signOf, toType, typedCents } from '../_lib/words'
+import { checkMaster, crossed } from '../_lib/master'
+import { limitIn, most, placeName, rowWords, sizesOf, type GridRow } from '../_lib/model'
+import { amountProblem, money, pct, signOf, toType, typedCents } from '../_lib/words'
 import { usePrices, useTypingAt, type Limit } from './ctx'
 import { Under, useBoxFocus } from './PriceBox'
 import s from './prices.module.css'
@@ -34,7 +36,7 @@ export function LimitCell({ data, colDef }: ICellRendererParams<GridRow>) {
   const mine = sizesOf(data).map((z) => valueOf(z, what, first))
   const cents = data.kind === 'size' ? mine[0].cents : most(mine.map((m) => m.cents)) ?? null
   const held = what === 'cost' ? api.heldCosts ?? (api.money ? null : 'You do not have the right to see costs. Ask an owner.') : api.heldEdit
-  if (text !== undefined) return <LimitBox row={data} what={what} start={text} now={most(mine.map((m) => m.typed)) ?? null} shown={cents} />
+  if (text !== undefined) return <LimitBox row={data} what={what} start={text} now={most(mine.map((m) => m.typed)) ?? null} all={mine.map((m) => m.typed)} shown={cents} />
   const like = data.kind === 'size' && cents === (most(all) ?? null)
   const others = data.kind === 'family' ? mine.filter((m) => m.cents !== cents).length : 0
   const open = () => { if (!held) api.typing.start(data.id, what) }
@@ -49,25 +51,46 @@ export function LimitCell({ data, colDef }: ICellRendererParams<GridRow>) {
   )
 }
 
-function LimitBox({ row, what, start, now, shown }: { row: GridRow; what: Limit; start: string | null; now: number | null; shown: number | null }) {
+function LimitBox({ row, what, start, now, all, shown }: { row: GridRow; what: Limit; start: string | null; now: number | null; /** What each size has: a product with one other size is changed too. */ all: ReadonlyArray<number | null>; shown: number | null }) {
   const api = usePrices()
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useState(() => start ?? toType(now))
   useBoxFocus(box, start)
-  const empty = text.trim() === '', cents = typedCents(text), wrong = !empty && cents === null, problem = amountProblem(text, NAME[what] === 'Master price' ? 'A price' : `A ${what}`)
+  const [armed, setArmed] = useState(false)
+  // Enter on a box where nothing was typed changes nothing, also when one size has another number.
+  const [touched, setTouched] = useState(start !== null)
+  const sizesHere = sizesOf(row), sizes = sizesHere.length
+  const empty = text.trim() === '', cents = typedCents(text), same = all.every((v) => v === (empty ? null : cents))
+  const master = what === 'master' && cents !== null && !same ? checkMaster(sizesHere.map((size) => ({ size, cents })), { columns: [...api.columns.values()], parts: api.parts, master: api.master }) : null
+  const problem = amountProblem(text, what === 'master' ? 'A price' : `A ${what}`) ?? crossed(sizesHere, what, empty ? null : cents, api.master) ?? [...(master?.no.values() ?? [])][0] ?? null
+  const wrong = (!empty && cents === null) || problem !== null, asks = wrong ? [] : master?.asks ?? []
   const stop = () => { api.typing.stop(); api.focus(row.id, what) }
-  const save = () => { if (wrong || (empty && what === 'master')) return; stop(); if ((empty ? null : cents) !== now) api.saveLimit(row, what, empty ? null : cents) }
-  const onKey = (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); stop() } if (e.key === 'Enter') { e.preventDefault(); save() } }
-  const sizes = sizesOf(row).length
+  const save = (yes = false) => {
+    if (wrong || (empty && what === 'master')) return
+    if (touched && asks.length && !yes) { setArmed(true); return }
+    stop()
+    if (touched && !same) api.saveLimit(row, what, empty ? null : cents)
+  }
+  const onKey = (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); stop() } if (e.key === 'Enter') { e.preventDefault(); save(armed) } }
+  // A number in euro counts in other money too: what it is there today stands beside it.
+  const other = what === 'floor' || what === 'ceiling' ? [...new Map([...api.columns.values()].filter((c) => c.rate !== undefined && sizesHere.some((z) => z.cells[c.key])).map((c) => [c.currency, c])).values()] : []
+  const differ = all.filter((v) => v !== now).length
+  const limit = empty ? null : cents, hard = what === 'floor' ? sizesHere.find((z) => z.marginTyped) : undefined
   return (
     <div ref={box} className={s.typing} onKeyDown={onKey} onClick={(e) => e.stopPropagation()}>
-      <Input size="xs" prefix={signOf(api.master)} inputMode="decimal" value={text} aria-label={`${NAME[what]} of ${rowWords(row)}`} aria-invalid={wrong || undefined} onChange={(e) => setText(e.target.value)} />
-      <Under box={box}>
+      <Input size="xs" prefix={signOf(api.master)} inputMode="decimal" value={text} aria-label={`${NAME[what]} of ${rowWords(row)}`} aria-invalid={wrong || undefined} onChange={(e) => { setText(e.target.value); setTouched(true); setArmed(false) }} />
+      <Under box={box} danger={wrong || asks.length > 0}>
         <div className={s.popHead}><b>{NAME[what]}</b><span>{row.kind === 'size' ? '1 size' : `${sizes} ${sizes === 1 ? 'size' : 'sizes'}`}</span></div>
         <p>{what === 'cost' ? 'What one piece costs you, without VAT. The margin and the floor are worked out at once.'
-          : what === 'floor' ? `No price goes under it, on any market.${now === null && shown !== null ? ` Now ${money(shown, api.master)}: worked out, so that 15 % is left.` : ''}` : 'No price goes over it, on any market.'}</p>
+          : what === 'floor' ? `No price goes under it, on any market.${now === null && shown !== null ? ` Now ${money(shown, api.master)}: worked out, so that 15 % is left.` : ''}` : what === 'master' ? 'Every market that follows the master price moves with it. A market with its own price keeps it.' : 'No price goes over it, on any market.'}</p>
+        {differ > 0 && <p>{differ} of {sizes} sizes {differ === 1 ? 'has' : 'have'} another {NAME[what].toLowerCase()} now. A number typed here is for all {sizes}.</p>}
+        {hard && <p>This product must also leave {pct(hard.minMargin)}: the higher one counts.</p>}
+        {other.map((c) => <p key={c.currency} className={s.popFoot}>{c.rate === null ? <>Nexus knows no rate for {c.currency} today: on {placeName(c)} it asks you before a price goes out.</> : <>In {c.currency} with the rate of today{limit === null ? '' : <>: <b>{money(limitIn(c, limit, what === 'floor' ? 'floor' : 'ceiling')!, c.currency)}</b></>}.</>}</p>)}
         {problem && <p className={s.popBad}>{problem}</p>}
-        <p className={s.popKeys}><kbd>Enter</kbd> save · <kbd>Esc</kbd> leave it{what === 'floor' || what === 'ceiling' ? ' · empty = no own number' : ''}</p>
+        {asks.map((words) => <p key={words} className={s.popBad}>{words}</p>)}
+        {asks.length > 0 && <span className={s.popButtons}><Button size="sm" onClick={() => save(true)}>Save {money(cents!, api.master)}</Button><Button size="sm" onClick={stop}>Leave it</Button></span>}
+        {asks.length > 0 ? <p className={s.popKeys} data-armed={armed || undefined}><kbd>Enter</kbd> {armed ? 'once more saves it' : 'two times saves it'} · <kbd>Esc</kbd> leave it</p>
+          : <p className={s.popKeys}><kbd>Enter</kbd> save · <kbd>Esc</kbd> leave it{what === 'floor' || what === 'ceiling' ? ' · empty = no own number' : ''}</p>}
       </Under>
     </div>
   )

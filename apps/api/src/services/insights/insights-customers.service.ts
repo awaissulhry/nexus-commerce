@@ -13,6 +13,7 @@
  */
 
 import prisma from '../../db.js'
+import { COUNTS } from '../numbers/sales.js'
 import { insightsBook } from './book.js'
 import { type InsightsFilters, resolveWindowRange } from './index.js'
 
@@ -84,6 +85,9 @@ const RFM_LABELS: Record<string, string> = {
   ONE_TIME: 'One-time',
 }
 
+/** One buyer writes their address in more than one way. */
+const keyOf = (email: string | null) => (email ?? '').trim().toLowerCase()
+
 function monthKey(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Rome',
@@ -141,13 +145,12 @@ export async function computeCustomerReport(
     }),
   ])
 
-  const customersByEmail = new Map(customers.map((c) => [c.email, c]))
   const customerStats = new Map<
     string,
     { orders: number; revenue: number; isNew: boolean; geo: string }
   >()
   for (const o of windowOrders) {
-    const key = o.customerEmail
+    const key = keyOf(o.customerEmail)
     if (!key) continue
     const slot = customerStats.get(key) ?? {
       orders: 0,
@@ -159,13 +162,12 @@ export async function computeCustomerReport(
     slot.revenue += orderValue.get(o.id)!.revenue
     customerStats.set(key, slot)
   }
-  for (const [email, stats] of customerStats.entries()) {
-    const profile = customersByEmail.get(email)
-    if (profile?.firstOrderAt && profile.firstOrderAt >= current.from) {
-      stats.isNew = true
-    }
-  }
-
+  // New = the first order of this buyer ever, on any channel, lies in these days. Asked from the orders: a buyer without a
+  // customer card, or whose card has no first day, counted as "returning" until 25 December 2026.
+  const firsts = customerStats.size ? await prisma.$queryRaw<Array<{ email: string; first: Date }>>`
+    SELECT LOWER(TRIM(o."customerEmail")) AS email, MIN(COALESCE(o."purchaseDate", o."createdAt")) AS first
+      FROM "Order" o WHERE ${COUNTS} AND LOWER(TRIM(o."customerEmail")) = ANY(${[...customerStats.keys()]}::text[]) GROUP BY 1` : []
+  for (const { email, first } of firsts) if (first >= current.from) customerStats.get(email)!.isNew = true
   const rfmCounts = new Map<string, RfmSegment>()
   for (const c of customers) {
     if (!c.rfmLabel) continue

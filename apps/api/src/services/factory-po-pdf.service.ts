@@ -331,7 +331,7 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
   )
 
   // ── Letterhead ───────────────────────────────────────────────────
-  await renderLetterhead(doc, input.brand, logoBuffer)
+  await renderLetterhead(doc, input.brand, logoBuffer, input)
 
   // ── PO meta (number, date, supplier, expected) ──────────────────
   doc.moveDown(1.5)
@@ -412,6 +412,7 @@ async function renderLetterhead(
   doc: PDFKit.PDFDocument,
   brand: FactoryPoBrand,
   logoBuffer: Buffer | null,
+  input: FactoryPoInput,
 ): Promise<void> {
   const startY = doc.y
   const pageWidth = doc.page.width - PAGE_MARGIN * 2
@@ -448,12 +449,12 @@ async function renderLetterhead(
   // are populated; otherwise fall back to the legacy taxId line.
   if (brand.piva || brand.codiceFiscale) {
     const fiscalParts: string[] = []
-    if (brand.piva) fiscalParts.push(`P.IVA ${brand.piva}`)
-    if (brand.codiceFiscale) fiscalParts.push(`C.F. ${brand.codiceFiscale}`)
+    if (brand.piva) fiscalParts.push(`${poLabel(input, 'pivaLabel')} ${brand.piva}`)
+    if (brand.codiceFiscale) fiscalParts.push(`${poLabel(input, 'codiceFiscaleLabel')} ${brand.codiceFiscale}`)
     if (brand.sdiCode) fiscalParts.push(`SDI ${brand.sdiCode}`)
     doc.text(fiscalParts.join(' · '), { width: textWidth, align: 'right' })
   } else if (brand.taxId) {
-    doc.text(`Tax ID: ${brand.taxId}`, { width: textWidth, align: 'right' })
+    doc.text(`${poLabel(input, 'pivaLabel')} ${brand.taxId}`, { width: textWidth, align: 'right' })
   }
   const contact: string[] = []
   if (brand.contactEmail) contact.push(brand.contactEmail)

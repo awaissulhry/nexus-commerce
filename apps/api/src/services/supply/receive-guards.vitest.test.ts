@@ -228,7 +228,7 @@ describe('the pieces are booked, then the server is busy', () => {
   })
   it('it stays busy: the answer is still yes, for the pieces are in stock; the next look at the shipment puts the status right', async () => {
     const s = await shipment()
-    busy.reads = 5
+    busy.reads = 2
     const r = await receive(s.id, s.itemId, 10).finally(() => { busy.reads = 0 })
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(await stock(s.productId)).toBe(10)

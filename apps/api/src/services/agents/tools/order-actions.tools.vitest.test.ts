@@ -106,6 +106,16 @@ describe('cancel-order (07 O10)', () => {
     }
   })
 
+  it('🔴 refused when a parcel has left, also when the order still says "to ship": in the preview, and in the run', async () => {
+    const id = await order()
+    const preview = await dryRun('cancel-order', { orderId: id, reason: 'Test: buyer asked' })
+    expect(preview.ok, preview.error).toBe(true)
+    await inside(() => database.client.shipment.create({ data: { orderId: id, carrierCode: 'MANUAL', status: 'SHIPPED' } as never }))
+    expect(await dryRun('cancel-order', { orderId: id, reason: 'Test: buyer asked' })).toMatchObject({ ok: false, error: expect.stringMatching(/has left.*Nothing was queued/) })
+    expect((await run('cancel-order', { orderId: id, reason: 'Test: buyer asked' }, preview.preview)).ok).toBe(false)
+    expect([await statusOf(id), channel.calls]).toEqual(['PROCESSING', []])
+  })
+
   it('stale refused: the channel cancel went live after the approval, so nothing is cancelled', async () => {
     const id = await order()
     const args = { orderId: id, reason: 'Buyer asked to cancel' }

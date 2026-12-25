@@ -1,9 +1,15 @@
 /**
  * Reads the orders of some days and turns them into sale lines (definition.ts). One query for any number of products.
  *
- * Days from before the first order Nexus holds of a channel and market come from the channel's own day totals
- * (`DailySalesAggregate`), so that a comparison with last year works. Such a line knows pieces and money per SKU, but no
- * order, no hour and no cost.
+ * A day that Nexus did not read the orders of comes from the channel's own day totals (`DailySalesAggregate`), so that a
+ * comparison with last year works. Such a line knows pieces and money per SKU, but no order, no hour and no cost.
+ *
+ * WHICH DAYS, for each channel and market alone (`dayTotals`):
+ *   - a day whose orders came in as they were bought (Nexus saw one within two days) is read: the orders alone count. So is a
+ *     day between two of these that lie at most two weeks away, and the newest two weeks after one
+ *   - any other day has its day total, less every single order that Nexus holds of it, cancelled ones too: an old order that
+ *     comes in late stands beside the rest of its day, and a cancelled piece of the total is not sold
+ * Until 25 December 2026 the totals ended at the FIRST order of the market: one late old order took months away.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -105,7 +111,7 @@ export async function readRates(): Promise<{ perEuro: SalesContext['perEuro']; r
   }
 }
 
-export type Reading = SalesContext & { place: BusinessPlace }
+export type Reading = SalesContext & { place: BusinessPlace; /** Currency → the day of its first stored rate. An older order takes that one: `perEuro` has nothing better, so the page must say it. */ firstRateDay?: ReadonlyMap<string, string> }
 
 /** What every read needs: the place of the business, the VAT rates and the currency rates. */
 export async function readingContext(): Promise<Reading> {
@@ -113,7 +119,9 @@ export async function readingContext(): Promise<Reading> {
     businessPlace(), readVatRates(), readRates(),
     prisma.$queryRaw<Array<{ yes: boolean }>>`SELECT EXISTS (SELECT 1 FROM "FinancialTransaction" WHERE "transactionType" = 'Order' AND jsonb_typeof("amazonMetadata"->'tax') = 'number' AND ("amazonMetadata"->>'tax')::numeric > 0) AS yes`,
   ])
-  return { place, home: place.country, rates, perEuro: fx.perEuro, channelSplitsVat: !!split[0]?.yes }
+  const firstRateDay = new Map<string, string>()
+  for (const r of fx.rows) if (!firstRateDay.has(r.currency)) firstRateDay.set(r.currency, r.day)
+  return { place, home: place.country, rates, perEuro: fx.perEuro, firstRateDay, channelSplitsVat: !!split[0]?.yes }
 }
 
 const channelIn = (channels: readonly string[]) => (channels.length ? Prisma.sql`AND o.channel::text IN (${Prisma.join([...channels])})` : Prisma.empty)
@@ -132,23 +140,49 @@ export async function readOrders(ids: readonly string[], ctx: Reading): Promise<
   return (await orderRows(Prisma.sql`o.id IN (${Prisma.join([...ids])})`, ctx.place.timeZone)).flatMap((order) => saleLines(order, ctx))
 }
 
+/** Days around an order that was read as it came: between two of them nothing is missing. */
+const READ_AROUND = 14
+interface DayTotalRow { channel: string; marketplace: string; day: string; sku: string; productId: string | null; pieces: number; paid: number; orders: number; currency: string | null
+  /** What Nexus holds of this SKU on this day, and of all SKUs of the total and of the orders. */
+  heldPieces: number; heldOrders: number; dayPieces: number; heldDayPieces: number }
+
+/** What is left of a day total beside the single orders of its day. Pure. */
+export function lessHeld<R extends Pick<DayTotalRow, 'pieces' | 'paid' | 'orders' | 'heldPieces' | 'heldOrders' | 'dayPieces' | 'heldDayPieces'>>(row: R): R | null {
+  if (row.heldDayPieces > 0 && row.heldDayPieces >= row.dayPieces) return null
+  if (!row.heldPieces) return row
+  const pieces = row.pieces - row.heldPieces
+  return pieces <= 0 ? null : { ...row, pieces, paid: Math.round((row.paid * pieces) / row.pieces), orders: Math.max(1, row.orders - row.heldOrders) }
+}
+
 async function dayTotals(span: Span, ctx: Reading, channels: readonly string[]): Promise<SaleLine[]> {
   const zone = ctx.place.timeZone
-  const rows = await prisma.$queryRaw<Array<{ channel: string; marketplace: string; day: string; sku: string; productId: string | null; pieces: number; paid: number; orders: number; currency: string | null }>>`
-    WITH first_order AS (
-      SELECT o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace,
-             (MIN(COALESCE(o."purchaseDate", o."createdAt")) AT TIME ZONE 'UTC' AT TIME ZONE ${zone})::date AS day
-        FROM "Order" o GROUP BY 1, 2
+  const localDay = (at: Prisma.Sql) => Prisma.sql`(${at} AT TIME ZONE 'UTC' AT TIME ZONE ${zone})::date`
+  const wide = { from: new Date(span.from.getTime() - (READ_AROUND + 2) * 86_400_000), to: new Date(span.to.getTime() + (READ_AROUND + 2) * 86_400_000) }
+  const found = await prisma.$queryRaw<DayTotalRow[]>`
+    WITH held AS MATERIALIZED (
+      SELECT o.id, o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace, ${localDay(Prisma.sql`COALESCE(o."purchaseDate", o."createdAt")`)} AS day,
+             o."createdAt" <= COALESCE(o."purchaseDate", o."createdAt") + interval '2 days' AND o.status <> 'CANCELLED' AND o."deletedAt" IS NULL AS "asItCame"
+        FROM "Order" o WHERE o."replacesReturnId" IS NULL AND ${orderedIn(wide)} ${channelIn(channels)}
+    ), read_days AS (SELECT DISTINCT channel, marketplace, day FROM held WHERE "asItCame"),
+    pieces AS (
+      SELECT h.channel, h.marketplace, h.day, i.sku, SUM(i.quantity)::int AS pieces, COUNT(DISTINCT h.id)::int AS orders FROM held h JOIN "OrderItem" i ON i."orderId" = h.id GROUP BY 1, 2, 3, 4
     )
     SELECT d.channel, d.marketplace, to_char(d.day, 'YYYY-MM-DD') AS day, d.sku, p.id AS "productId", d."unitsSold" AS pieces,
-           ROUND(d."grossRevenue" * 100)::float8 AS paid, d."ordersCount" AS orders, m.currency
+           ROUND(d."grossRevenue" * 100)::float8 AS paid, d."ordersCount" AS orders, m.currency,
+           COALESCE(own.pieces, 0) AS "heldPieces", COALESCE(own.orders, 0) AS "heldOrders", (SUM(d."unitsSold") OVER (PARTITION BY d.channel, d.marketplace, d.day))::int AS "dayPieces",
+           COALESCE((SELECT SUM(x.pieces) FROM pieces x WHERE x.channel = d.channel AND x.marketplace = d.marketplace AND x.day = d.day), 0)::int AS "heldDayPieces"
       FROM "DailySalesAggregate" d
-      LEFT JOIN first_order f ON f.channel = d.channel AND f.marketplace = d.marketplace
+      LEFT JOIN pieces own ON own.channel = d.channel AND own.marketplace = d.marketplace AND own.day = d.day AND own.sku = d.sku
       LEFT JOIN "Product" p ON p.sku = d.sku AND p."deletedAt" IS NULL
       LEFT JOIN "Marketplace" m ON m.channel = d.channel AND m.code = d.marketplace
-     WHERE d.day >= (${span.from}::timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${zone})::date AND d.day < (${span.to}::timestamp AT TIME ZONE 'UTC' AT TIME ZONE ${zone})::date
-       AND (f.day IS NULL OR d.day < f.day) AND (d."unitsSold" > 0 OR d."grossRevenue" > 0)
+     WHERE d.day >= ${localDay(Prisma.sql`${span.from}::timestamp`)} AND d.day < ${localDay(Prisma.sql`${span.to}::timestamp`)}
+       AND (d."unitsSold" > 0 OR d."grossRevenue" > 0)
+       AND NOT EXISTS (
+         SELECT 1 FROM read_days r WHERE r.channel = d.channel AND r.marketplace = d.marketplace AND r.day >= d.day - ${READ_AROUND}::int AND r.day <= d.day
+            AND (r.day = d.day OR d.day > ${localDay(Prisma.sql`${new Date()}::timestamp`)} - ${READ_AROUND}::int
+                 OR EXISTS (SELECT 1 FROM read_days n WHERE n.channel = d.channel AND n.marketplace = d.marketplace AND n.day > d.day AND n.day <= d.day + ${READ_AROUND}::int)))
        ${channels.length ? Prisma.sql`AND d.channel IN (${Prisma.join([...channels])})` : Prisma.empty}`
+  const rows = found.flatMap((r) => lessHeld(r) ?? [])
   return rows.map((r): SaleLine => {
     const country = /^[A-Z]{2}$/.test(r.marketplace) ? r.marketplace : null
     const vat = vatOf({ day: r.day, company: false, vatId: null, channelVat: null, country, area: null }, null, ctx)

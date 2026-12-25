@@ -49,6 +49,7 @@ import { publishOrderEvent } from "./order-events.service.js";
 import { productEventService } from "./product-event.service.js";
 import { recordListingSyncOutcome } from "./listing-sync-outcome.js";
 import { PRICE_REPLACED_CODE, priceToSend } from './pim/newest-price.js'
+import { TEXT_REPLACED_CODE, textToSend } from './pim/newest-text.js'
 import { PERSON_STOCK_SOURCES } from "./stock-push-sources.js";
 import {
   buildReviseInventoryStatusXml,
@@ -637,7 +638,7 @@ interface SyncResult {
   dryRun?: boolean;
   /** CX (review 2026-09-26) — report-only work to start AFTER the row is written (`startAfterAnswer`). */
   afterAnswer?: () => Promise<unknown>;
-  /** What really went, when it is not what the row held at its claim: an older price row that left with the newer price. */
+  /** What really went, when it is not what the row held at its claim: an older price row with the newer price, a text row without its old texts. */
   sentPayload?: Record<string, unknown>;
 }
 
@@ -987,14 +988,15 @@ export class OutboundSyncService {
   }
 
   private async dispatchSync(row: any): Promise<SyncResult> {
-    // The newest price only (24 December 2026). Every lane passes here: the job of one row, the drain, the retry after a
-    // failure or a sign-in, a row the janitor put back.
-    const price = await priceToSend(row);
-    if ('replaced' in price) {
-      return { success: true, queueId: row.id, channel: row.targetChannel, status: "SKIPPED", message: price.replaced, errorCode: PRICE_REPLACED_CODE };
+    // The newest price and the newest text only (24 December 2026). Every lane passes here: the job of one row, the drain, the
+    // retry after a failure or a sign-in, a row the janitor put back.
+    const isPrice = row.syncType === 'PRICE_UPDATE';
+    const now = isPrice ? await priceToSend(row) : await textToSend(row);
+    if ('replaced' in now) {
+      return { success: true, queueId: row.id, channel: row.targetChannel, status: "SKIPPED", message: now.replaced, errorCode: isPrice ? PRICE_REPLACED_CODE : TEXT_REPLACED_CODE };
     }
-    const result = await this.dispatchRow(price.row);
-    return price.row === row ? result : { ...result, sentPayload: price.row.payload };
+    const result = await this.dispatchRow(now.row);
+    return now.row === row ? result : { ...result, sentPayload: now.row.payload };
   }
 
   private async dispatchRow(item: any): Promise<SyncResult> {

@@ -130,11 +130,10 @@ export function scalesOf(rows: readonly SizeRow[]): SizeMap['scales'] {
   return scales.map((s) => ({ sizes: [...s.keys.values()].sort(compareSizes), groupIds: s.groupIds }))
 }
 
-/** The market of the order it belongs to, by the rule of the sales; without an order what the return itself says. */
-function marketOfReturn(back: { marketplace: string | null; order: { marketplace: string | null; shippingAddress: unknown; shippingAddressOverride: unknown } | null }): string {
-  if (!back.order) return marketOf(back.marketplace, null)
-  const country = shipToOf(back.order).countryCode
-  return marketOf(back.order.marketplace, country === 'GB' ? 'UK' : country)
+/** The market of an order by the rule of the sales: the marketplace, else the country of the buyer. */
+export function marketOfOrder(order: { marketplace: string | null; shippingAddress: unknown; shippingAddressOverride: unknown }): string {
+  const country = shipToOf(order).countryCode
+  return marketOf(order.marketplace, country === 'GB' ? 'UK' : country)
 }
 
 /** Every product that can be sold (a size, or a product without sizes), with its last 90 days. */
@@ -154,7 +153,7 @@ export async function readSizeMap(opts: { ctx?: Reading; filter?: { channels: re
   ])
   const lines = filter.markets.length ? all.filter((l) => filter.markets.includes(l.market)) : all
   // Sold and sent back must be of the same market: else a small market gets the returns of all (266.7 % for the UK, 25 December 2026).
-  const backs = filter.markets.length ? items.filter((i) => filter.markets.includes(marketOfReturn(i.return))) : items
+  const backs = filter.markets.length ? items.filter((i) => filter.markets.includes(i.return.order ? marketOfOrder(i.return.order) : marketOf(i.return.marketplace, null))) : items
   const ids = [...new Set([...sellable.map((p) => p.id), ...lines.map((l) => l.productId).filter((id): id is string => !!id)])]
   const [products, atp] = await Promise.all([readProducts(ids), resolveAtp({ products: sellable })])
   const wanted = new Set(ids)

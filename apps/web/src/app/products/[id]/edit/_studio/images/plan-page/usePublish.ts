@@ -40,7 +40,7 @@ export function usePublish(productId: string, onEnd: (run: PublishRun) => void) 
 
   return {
     runs, error, open, reload: load,
-    start: async (requestKey: string, places: Array<{ key: string; seen: string | null }>) => { const run = await startRun(productId, requestKey, places); wasOpen.current.add(run.id); keep(run); return run },
+    start: async (requestKey: string, places: Array<{ key: string; seen: string | null; takeOff?: boolean }>) => { const run = await startRun(productId, requestKey, places); wasOpen.current.add(run.id); keep(run); return run },
     stop: async (id: string) => { const run = await stopRun(productId, id); keep(run); return run },
     retry: async (id: string, lineIds?: string[]) => { const run = await retryRun(productId, id, lineIds); wasOpen.current.add(run.id); keep(run); return run },
   }

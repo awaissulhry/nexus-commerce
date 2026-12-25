@@ -69,7 +69,7 @@ describe("column filters — AG's filterModel", () => {
       productType: { filterType: 'set', values: ['COAT'] },
       tags: { filterType: 'set', values: ['Bestseller', 'Ghost'] },
     } } })
-    expect(query).toMatchObject({ status: 'ACTIVE,DRAFT', listedChannels: 'AMAZON', brands: 'XAVIA', productTypes: 'COAT', tags: 'tag_1' })
+    expect(query).toMatchObject({ status: 'ACTIVE,DRAFT', listedChannels: 'AMAZON', brands: ['XAVIA'], productTypes: ['COAT'], tags: 'tag_1' })
     expect(unsupported).toEqual(['tag:Ghost'])
   })
   it('number filters become min/max in every form AG can send', () => {
@@ -87,6 +87,9 @@ describe("column filters — AG's filterModel", () => {
     expect(q({ context: { tile: 'active' } }).query.status).toBe('ACTIVE')
     expect(q({ context: { tile: 'active' }, request: { filterModel: { status: { filterType: 'set', values: ['DRAFT'] } } } }).query.status).toBe('__none__')
     expect(q({ context: { tile: 'out-of-stock' } }).query.stockLevels).toBe('out')
+    // 🔴 The chip said 0 and showed 33 products without stock while the filter still said "In stock" (2026-12-25).
+    const with_ = (stock: string[]) => q({ context: { tile: 'out-of-stock', filters: { ...CTX_EMPTY, stock } as never } }).query.stockLevels
+    expect([with_(['in']), with_(['low', 'in']), with_(['in', 'out'])]).toEqual(['__none__', '__none__', 'out'])
     expect(q({ context: { tile: 'attention' } }).query.photos).toBe('none')
   })
 })
@@ -117,16 +120,16 @@ describe('row grouping — groupKeys is a group path, the server answers a level
   })
   it('an opened group narrows the list to its key, and the next column groups inside it', () => {
     const { query, grouping } = q({ request: { rowGroupCols: groupBy(['brand', 'productType']), groupKeys: ['XAVIA'] } })
-    expect(query.brands).toBe('XAVIA'); expect(grouping?.groupColId).toBe('productType')
+    expect(query.brands).toEqual(['XAVIA']); expect(grouping?.groupColId).toBe('productType')
   })
   it('the deepest level is plain rows: every key applied, no grouping', () => {
     const { query, grouping } = q({ request: { rowGroupCols: groupBy(['brand', 'productType']), groupKeys: ['XAVIA', 'COAT'], filterModel: { status: { filterType: 'set', values: ['ACTIVE'] } } } })
-    expect(grouping).toBeUndefined(); expect(query).toMatchObject({ brands: 'XAVIA', productTypes: 'COAT', status: 'ACTIVE', page: '1', limit: '100' })
+    expect(grouping).toBeUndefined(); expect(query).toMatchObject({ brands: ['XAVIA'], productTypes: ['COAT'], status: 'ACTIVE', page: '1', limit: '100' })
     expect(query.parentId).toBeUndefined()
   })
   it('a "no brand" group opens as the null literal, never as a family', () => {
     const { query, grouping } = q({ request: { rowGroupCols: groupBy(['brand']), groupKeys: ['__null__'] } })
-    expect(query.brands).toBe('__null__'); expect(grouping).toBeUndefined(); expect(query.parentId).toBeUndefined()
+    expect(query.brands).toEqual(['__null__']); expect(grouping).toBeUndefined(); expect(query.parentId).toBeUndefined()
   })
   it('sorts group rows by their key, or by an aggregate the level carries', () => {
     expect(q({ request: { rowGroupCols: groupBy(['brand']), sortModel: [{ colId: 'product', sort: 'desc' }] } }).grouping?.sort).toEqual({ by: 'key', dir: 'desc' })

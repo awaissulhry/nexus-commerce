@@ -22,7 +22,7 @@ describe('a note of a return', () => {
 
   it('🔴 "yes" without a label says where to send it and who pays; what nobody knows is not said', () => {
     const text = note('yes', 'de', { to: HOME, pays: 'BUYER' })
-    expect(text).toBe('Guten Tag Hans, Sie können den Artikel der Bestellung #1042 zurückschicken. Bitte senden Sie ihn an: Rivano Moto, Via Prova 1, 36100 Vicenza, Italien. Die Kosten der Rücksendung tragen Sie. Sobald das Paket bei uns ist, prüfen wir es und erstatten Ihnen den Betrag.')
+    expect(text).toBe('Guten Tag Hans, Sie können den Artikel der Bestellung #1042 zurückschicken. Bitte schicken Sie die Rücksendung an: Rivano Moto, Via Prova 1, 36100 Vicenza, Italien. Die Kosten der Rücksendung tragen Sie. Sobald das Paket bei uns ist, prüfen wir es und erstatten Ihnen den Betrag.')
     // The label carries the address; eBay shows it in the return.
     expect(note('yes', 'it', { to: HOME, pays: 'US', labelUrl: 'https://x.test/l' })).toMatch(/Ecco l’etichetta: https:\/\/x\.test\/l Il reso per lei è gratuito\. Appena/)
     expect(note('yes', 'it', { to: HOME }, 'kurvenblick_88', 'EBAY')).not.toContain('Vicenza')

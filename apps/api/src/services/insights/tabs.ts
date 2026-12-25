@@ -8,15 +8,16 @@ import prisma from '../../db.js'
 import { WorkspaceCache } from '../../lib/workspace-cache.js'
 import { marketOf } from '../numbers/definition.js'
 import { channelName, lookAt, shortName } from '../numbers/look-at.js'
-import { change, EMPTY_TOTALS, NO_ROW, readBook, readPair, skuKey, tally, total, withoutCost, type Book, type Fact, type NumbersFilter, type Part, type Totals } from '../numbers/numbers.js'
-import { addDays, businessPlace, COMPARES, daysBetween, daysOf, periodOf, PeriodError, PERIODS, rangeOfDays, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
+import { noRateOf, change, EMPTY_TOTALS, NO_ROW, readBook, readPair, skuKey, tally, total, withoutCost, type Book, type Fact, type NumbersFilter, type Part, type Totals } from '../numbers/numbers.js'
+import { addDays, businessPlace, COMPARES, dayOf, daysBetween, daysOf, periodOf, PeriodError, PERIODS, rangeOfDays, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
 import { compareSizes } from '../reviews/review-fit.js'
 import { sharedSku, type ProductInfo } from '../numbers/products.js'
 import { orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
-import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
+import { marketOfOrder, readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
 import { paperRule } from '../paper-rule.js'
+import { refundsPaidBefore } from '../refunds/paid-before.js'
 import { forgetWrongPapers, papersFix, wrongPapers } from './wrong-papers.js'
 
 // ── what is asked ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -73,30 +74,60 @@ const periodView = (p: Period) => ({
 })
 const marketName = (market: string) => (market === 'OTHER' ? 'Not known' : countryName(market))
 
+/** The chosen channels, markets and brands in words: "eBay, Germany". null = everything. */
+export const partOf = ({ channels, markets, brands = [] }: NumbersFilter): string | null => [...channels.map(channelName), ...markets.map(marketName), ...brands].join(', ') || null
+/** The same in the name of a file, so that nobody takes a part for the whole: "_only-ebay-germany". */
+export const partInName = (filter: NumbersFilter): string => { const part = partOf(filter); return part ? `_only-${part.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}` : '' }
+
 // ── what is in the numbers ──────────────────────────────────────────────────────────────────────────────────────
 
 const howOf = (p: Part) => (p.real === 0 && p.estimate === 0 ? 'NONE' : p.estimate === 0 ? 'REAL' : p.real === 0 ? 'ESTIMATE' : 'PARTLY')
 
+/** Orders in another money from before its first stored rate. They took that first one, which is of a later day. */
+function laterRates(book: Pick<Book, 'lines'>, ctx: Reading): Array<{ currency: string; firstDay: string; ids: string[] }> {
+  const out = new Map<string, Set<string>>()
+  for (const l of book.lines) { const first = ctx.firstRateDay?.get(l.currency); if (first && l.orderId && !l.apart && l.day < first) out.set(l.currency, (out.get(l.currency) ?? new Set<string>()).add(l.orderId)) }
+  return [...out].map(([currency, ids]) => ({ currency, firstDay: ctx.firstRateDay!.get(currency)!, ids: [...ids] }))
+}
+
+/**
+ * The last day of the other side, when it is cut at the hour of now and a channel has only a day total of it: nobody knows how much
+ * of that total was sold by this hour, so it is not compared (`dayTotals`). Without a word "today" against a year ago said 0.
+ */
+async function notCompared({ period, filter }: Asked): Promise<string | null> {
+  if (!period.until || !period.compare) return null
+  const day = period.compare.lastDay, whole = rangeOfDays(day, day, period.timeZone)
+  const rows = await prisma.$queryRaw<Array<{ marketplace: string }>>`
+    SELECT DISTINCT d.marketplace FROM "DailySalesAggregate" d
+     WHERE d.day = ${day}::date AND (d."unitsSold" > 0 OR d."grossRevenue" > 0) ${filter.channels.length ? Prisma.sql`AND d.channel IN (${Prisma.join([...filter.channels])})` : Prisma.empty}
+       AND NOT EXISTS (SELECT 1 FROM "Order" o WHERE o.channel::text = d.channel AND COALESCE(o.marketplace, 'GLOBAL') = d.marketplace AND ${orderedIn(whole)})`
+  return rows.some((r) => !filter.markets.length || filter.markets.includes(marketOf(r.marketplace, null))) ? day : null
+}
+
 async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
   const t = total(book)
   const inChannels = ask.filter.channels.length ? Prisma.sql`AND o.channel::text IN (${Prisma.join([...ask.filter.channels])})` : Prisma.empty
-  const [cancelled, rates] = await Promise.all([
-    prisma.$queryRaw<Array<{ orders: number }>>`SELECT COUNT(*)::int AS orders FROM "Order" o WHERE o.status = 'CANCELLED' AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
+  const [cancelled, notComparedDay, rates] = await Promise.all([
+    prisma.$queryRaw<Array<Parameters<typeof marketOfOrder>[0]>>`SELECT o.marketplace, o."shippingAddress", o."shippingAddressOverride" FROM "Order" o WHERE o.status = 'CANCELLED' AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
+    notCompared(ask),
     readRates(),
   ])
   const orders = (of: (l: Book['lines'][number], i: number) => boolean) => new Set(book.lines.filter((l, i) => l.orderId && of(l, i)).map((l) => l.orderId)).size
   const currencies = [...new Set(book.lines.map((l) => l.currency))].filter((c) => c !== 'EUR')
   return {
-    cancelledOrders: cancelled[0]?.orders ?? 0,
+    cancelledOrders: cancelled.filter((o) => !ask.filter.markets.length || ask.filter.markets.includes(marketOfOrder(o))).length,
     notPaidYetOrders: orders((l) => l.status === 'PENDING' || l.status === 'AWAITING_PAYMENT'),
     ordersWithoutPrice: t.apart.noPrice,
     withoutExchangeRate: t.apart.noRate,
     /** Orders whose VAT was worked out with a usual rate, because nobody set the real one. */
     vatEstimateOrders: orders((l) => !l.apart && l.vatFrom === 'ESTIMATE'),
+    /** Orders from before the first stored rate of their money: a later rate stands in. */
+    laterRates: laterRates(book, ctx).map(({ currency, firstDay, ids }) => ({ currency, firstDay, orders: ids.length })),
     exchangeRates: currencies.map((currency) => ({ currency, perEuro: ctx.perEuro(currency, ask.period.lastDay), day: rates.rows.filter((r) => r.currency === currency && r.day <= ask.period.lastDay).at(-1)?.day ?? null })),
     refundsWithoutAmount: book.unknownRefunds.length,
     /** The last day that comes from the channels' day totals: Nexus holds no orders of it. */
     dayTotalsUntil: book.lines.filter((l) => l.source === 'DAY_TOTAL').map((l) => l.day).sort().at(-1) ?? null,
+    notComparedDay,
     ...(money ? {
       parts: { fees: howOf(t.fees), shipping: howOf(t.shipping), ads: howOf(t.ads), goods: howOf(t.goods) },
       ordersWithoutShippingCost: orders((l, i) => !l.apart && book.costs[i].shippingHow === 'NOT_KNOWN'),
@@ -210,7 +241,7 @@ export async function overviewTab(ask: Asked, money: boolean) {
   return {
     period: periodView(ask.period), updatedAt: new Date().toISOString(), money,
     tiles: {
-      sales: tile(now.sales, then?.sales), orders: tile(now.orders, then?.orders), pieces: tile(now.pieces, then?.pieces), refunds: tile(now.refunds, then?.refunds),
+      sales: tile(noRateOf(now) ? null : now.sales, then?.sales), orders: tile(now.orders, then?.orders), pieces: tile(now.pieces, then?.pieces), refunds: tile(now.refunds, then?.refunds),
       ...(money ? { ads: tile(now.ads.eur, then?.ads.eur), profit: tile(now.profit, then?.profit), margin: { now: now.margin, before: then?.margin ?? null, points: now.margin !== null && then?.margin != null ? Math.round((now.margin - then.margin) * 10) / 10 : null } } : {}),
     },
     days: [
@@ -223,11 +254,11 @@ export async function overviewTab(ask: Asked, money: boolean) {
       const native = [...(own.get(market) ?? [])]
       return {
         market, name: marketName(market), own: native.length === 1 && native[0][0] !== 'EUR' ? { currency: native[0][0], cents: native[0][1] } : null,
-        sales: t.sales, change: change(t.sales, marketsBefore.get(market)?.sales), orders: t.orders, ...(money ? { profit: t.profit, margin: t.margin } : {}),
+        sales: t.sales, noRate: noRateOf(t), change: noRateOf(t) ? null : change(t.sales, marketsBefore.get(market)?.sales), orders: t.orders, ...(money ? { profit: t.profit, margin: t.margin } : {}),
       }
     }).sort((a, b) => b.sales - a.sales),
     best: [...best].filter(([, t]) => t.pieces > 0).sort((a, b) => b[1].sales - a[1].sales).slice(0, 6).map(([key, t]) => ({
-      key, ...faceOf('product', key, pair, bySize), pieces: t.pieces, sales: t.sales, ...(money ? { profit: t.profit } : {}), line: lineOf(periodDays, (d) => bestDays.get(`${key}|${d}`)?.sales ?? 0),
+      key, ...faceOf('product', key, pair, bySize), pieces: t.pieces, sales: t.sales, noRate: noRateOf(t), ...(money ? { profit: t.profit } : {}), line: lineOf(periodDays, (d) => bestDays.get(`${key}|${d}`)?.sales ?? 0),
     })),
     channels: [...channels].filter(([, t]) => t.sales > 0).map(([channel, t]) => ({ channel, name: channelName(channel), sales: t.sales, share: percent(t.sales, now.sales) })).sort((a, b) => b.sales - a.sales),
     about: await aboutOf(ask, current, ctx, money),
@@ -269,9 +300,9 @@ export async function salesTab(ask: Asked, by: SalesGroup) {
 
   return {
     period: periodView(ask.period), updatedAt: new Date().toISOString(), by,
-    totals: { sales: all.sales, orders: all.orders, pieces: all.pieces, perOrder: perOrder(all), sentBackPercent: long.sold ? percent(long.back, long.sold) : null, change: change(all.sales, then?.sales) },
+    totals: { sales: all.sales, noRate: noRateOf(all), orders: all.orders, pieces: all.pieces, perOrder: perOrder(all), sentBackPercent: long.sold ? percent(long.back, long.sold) : null, change: change(all.sales, then?.sales) },
     rows: [...rows].map(([k, t]) => ({
-      key: k, ...faceOf(by, k, pair, bySize), sales: t.sales, change: change(t.sales, rowsBefore.get(k)?.sales), orders: t.orders, pieces: t.pieces, perPiece: t.pieces && t.sales ? Math.round(t.sales / t.pieces) : null,
+      key: k, ...faceOf(by, k, pair, bySize), sales: t.sales, noRate: noRateOf(t), change: noRateOf(t) ? null : change(t.sales, rowsBefore.get(k)?.sales), orders: t.orders, pieces: t.pieces, perPiece: t.pieces && t.sales ? Math.round(t.sales / t.pieces) : null,
       share: percent(t.sales, all.sales), ...stockOf(k), together: togetherOf(k), line: inTime ? [] : lineOf(days, (d) => perDay.get(`${k}|${d}`)?.sales ?? 0),
     })).sort((a, b) => (inTime ? a.key.localeCompare(b.key) : b.sales - a.sales || a.name.localeCompare(b.name))),
     notSold: sizes.rows.flatMap((r) => r.cells.filter((c) => c.sold === 0 && c.stock > 0).map((c) => ({ productId: c.productId, groupId: r.groupId, name: shortName(r.name, r.colour), size: c.size, sku: c.sku, photo: r.photo, stock: c.stock, asleep: c.stockEur, soldIn90Days: c.soldLong })))
@@ -310,19 +341,19 @@ export const withoutCosts = <T extends { notSold: Array<{ asleep: number | null 
 // ── Profit ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Why a product loses money, in few words; null when it does not. */
-export function lossWhy(t: Pick<Totals, 'profit' | 'sales' | 'refunds' | 'refundedOrders' | 'orders' | 'ads' | 'goods' | 'fees' | 'shipping'>): string | null {
+export function lossWhy(t: Pick<Totals, 'profit' | 'sales' | 'refunds' | 'refundedOrders' | 'orders' | 'ads' | 'goods' | 'fees' | 'shipping' | 'returnLabels'>): string | null {
   if (t.profit === null || t.profit >= 0) return null
   if (!t.sales) return t.refunds ? 'Loss: only refunds in these days' : 'Loss: only ads in these days'
   const share = (eur: number) => Math.round((eur / t.sales) * 100)
   if (t.refunds && t.profit + t.refunds >= 0) return `Loss: ${t.refundedOrders} of ${t.orders} back`
   if (t.ads.eur && t.profit + t.ads.eur >= 0) return `Loss: ads take ${share(t.ads.eur)} %`
-  const parts: Array<[string, number]> = [['the cost takes', t.goods.eur], ['fees and post take', t.fees.eur + t.shipping.eur], ['refunds take', t.refunds], ['ads take', t.ads.eur]]
+  const parts: Array<[string, number]> = [['the cost takes', t.goods.eur], ['fees and post take', t.fees.eur + t.shipping.eur + t.returnLabels.eur], ['refunds take', t.refunds], ['ads take', t.ads.eur]]
   const [words, eur] = parts.sort((a, b) => b[1] - a[1])[0]
   return `Loss: ${words} ${share(eur)} %`
 }
 
 const profitRow = (t: Totals, known: boolean) => ({
-  pieces: t.pieces, orders: t.orders, sales: t.sales, refunds: t.refunds, fees: t.fees.eur, shipping: t.shipping.eur, ads: t.ads.eur,
+  pieces: t.pieces, orders: t.orders, sales: t.sales, noRate: noRateOf(t), refunds: t.refunds, fees: t.fees.eur, shipping: t.shipping.eur, returnLabels: t.returnLabels.eur, ads: t.ads.eur,
   /** null = not known, never 0. */
   goods: known ? t.goods.eur : null, profit: known ? t.profit : null, margin: known ? t.margin : null, why: known ? lossWhy(t) : null,
 })
@@ -356,7 +387,7 @@ export async function profitTab(ask: Asked) {
   products.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.profit! - b.profit! : b.sales - a.sales))
   return {
     period: periodView(ask.period), updatedAt: new Date().toISOString(),
-    totals: { ...profitRow(t, true), notCounted: t.notCounted, notCountedSales: t.notCountedSales, change: change(t.profit, then?.profit), marginBefore: then?.margin ?? null },
+    totals: { ...profitRow(t, true), notCounted: t.notCounted, notCountedSales: t.notCountedSales, notCountedPieces: t.notCountedPieces, change: change(t.profit, then?.profit), marginBefore: then?.margin ?? null },
     steps: [
       { key: 'PAID', eur: t.paid, how: 'REAL', channels: byChannel((x) => x.paid) },
       { key: 'VAT', eur: -t.vat, how: current.lines.some((l) => !l.apart && l.vatFrom === 'ESTIMATE') ? 'PARTLY' : 'REAL', channels: byChannel((x) => x.vat) },
@@ -364,6 +395,7 @@ export async function profitTab(ask: Asked) {
       { key: 'REFUNDS', eur: -t.refunds, how: current.unknownRefunds.length ? 'PARTLY' : 'REAL', channels: byChannel((x) => x.refunds) },
       { key: 'FEES', eur: -t.fees.eur, how: howOf(t.fees), channels: byChannel((x) => x.fees) },
       { key: 'SHIPPING', eur: -t.shipping.eur, how: howOf(t.shipping), channels: byChannel((x) => x.shipping) },
+      ...(t.returnLabels.eur ? [{ key: 'RETURN_LABELS', eur: -t.returnLabels.eur, how: howOf(t.returnLabels), channels: byChannel((x) => x.returnLabels) }] : []),
       { key: 'ADS', eur: -t.ads.eur, how: howOf(t.ads), channels: byChannel((x) => x.ads) },
       { key: 'GOODS', eur: -t.goods.eur, how: howOf(t.goods), channels: byChannel((x) => x.goods) },
       { key: 'NOT_COUNTED', eur: -t.notCounted, how: 'REAL', channels: byChannel((x) => x.notCounted) },
@@ -380,13 +412,22 @@ export async function profitTab(ask: Asked) {
 
 // ── Tax ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders', 'takings', 'wrong-papers'] as const
+export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders', 'takings', 'wrong-papers', 'paid-before'] as const
 export type TaxFile = (typeof TAX_FILES)[number]
 
+/**
+ * Everything of the Tax tab. A channel or market that a person chose HERE gives a part, and every answer and file says so
+ * (`part`): the VAT return needs the whole. Takings and wrong papers are always of the whole business.
+ */
 export async function taxTab(ask: Asked) {
   const { current, ctx } = await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)
   const tax = taxRead(current, ctx)
-  const [papers, wrong, rule] = await Promise.all([taxPapers(ask.period, (ids) => readOrders(ids, ctx)), wrongPapers(), paperRule()])
+  const [all, wrong, rule, before] = await Promise.all([taxPapers(ask.period), wrongPapers(), paperRule(), refundsPaidBefore(ask.period)])
+  const part = partOf(ask.filter)
+  const has = part ? await ordersInPart(ask.filter, [...all.invoices, ...all.creditNotes, ...before].flatMap((p) => p.orderId ?? []), ctx) : null
+  const inPart = <T extends { orderId: string | null }>(rows: T[]) => (has ? rows.filter((r) => r.orderId && has.has(r.orderId)) : rows)
+  const papers = { invoices: inPart(all.invoices), creditNotes: inPart(all.creditNotes) }
+  const paidBefore = inPart(before).map(({ paidAt, ...r }) => ({ ...r, day: dayOf(paidAt, ask.period.timeZone), channel: channelName(r.channel) }))
   // Papers of any day that say another sum: first of all, whatever period is chosen.
   const alarm = papersFix(wrong)
   const missing = [...new Set(tax.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
@@ -402,29 +443,47 @@ export async function taxTab(ask: Asked) {
   const state = (names: string[], guess: number) => (!names.length ? (guess ? `${count(guess, 'order')} to check` : 'Ready') : names.length > 2 ? `${names.length} rates missing` : `${names.join(', ')} missing`)
   const toCheck = papers.invoices.filter((i) => i.state === 'Refused' || i.state === 'Not sent').length
   const paper = (file: TaxFile | null, name: string, what: string, words: string, ready: boolean) => ({ file, name, what, state: words, ready })
+  /** A part is never "Ready": the accountant needs all of it. */
+  const ofPart = (file: TaxFile, name: string, what: string, words: string, ready: boolean) => paper(file, name, what, part && ready ? `Only ${part}` : words, ready && !part)
   const orderOf = new Map<string, { id: string; number: string; day: string; channel: string; country: string | null; paid: number | null; currency: string }>()
   for (const l of current.lines) if (l.orderId) { const o = orderOf.get(l.orderId); orderOf.set(l.orderId, { id: l.orderId, number: l.orderNo, day: l.day, channel: channelName(l.channel), country: l.country, currency: l.currency, paid: l.paidCents === null ? null : (o?.paid ?? 0) + l.paidCents }) }
   const places = new Map(current.lines.filter((l) => l.country && !l.apart).map((l) => [`${l.country}|${l.area ?? ''}`, { country: l.country!, area: l.area }]))
+  /** The later rate that stands in for a missing one: the accountant must know it. */
+  const later = laterRates(current, ctx).map(({ currency, firstDay, ids }) => ({
+    kind: 'LATER_RATE' as const, country: null, area: null, orders: ids.length, paid: 0, usualPercent: null, rates: null, title: `${count(ids.length, 'order')} in ${currency} ${ids.length === 1 ? 'takes' : 'take'} a later rate`,
+    detail: `Nexus has no rate of ${currency} before ${firstDay.split('-').reverse().join('/')}: that one stands in. Ask your accountant which rate counts.`, list: ids.slice(0, 200).flatMap((id) => orderOf.get(id) ?? []),
+  }))
   return {
-    period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(),
-    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: [...(alarm ? [alarm] : []), ...tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) }))], months: tax.months,
+    period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(), part,
+    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: [...(alarm ? [alarm] : []), ...tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) })), ...later], months: tax.months,
     papers: [
-      paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
-      paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
-      paper('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
-      paper('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
-      paper('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums} only as day sums` : 'Ready', !daySums),
+      ofPart('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
+      ofPart('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
+      ofPart('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
+      ofPart('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
+      ofPart('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums} only as day sums` : 'Ready', !daySums),
       // eBay is never in the takings; the window behind this line has its sums, to add by hand.
       paper('takings', 'Takings by day', 'shop, typed in', ebayAtHome ? 'eBay is not inside' : 'Ready', !ebayAtHome),
+      ...(paidBefore.length ? [paper('paid-before', 'Paid back before, no number', count(paidBefore.length, 'refund'), 'Your accountant decides', false)] : []),
       paper(null, 'Amazon VAT report', 'Not in Nexus', 'Get it in Seller Central', false),
     ],
     invoices: papers.invoices, creditNotes: papers.creditNotes,
+    /** Money that went back before Nexus could prove it, without a credit note number (refunds/paid-before.ts). `amazon` can be without the VAT: never subtract the two. */
+    paidBefore,
     /** What new invoices and takings count now (paper-rule.ts), and how many papers of any day say the goods only. */
     newPapers: { on: rule.on, takingsFrom: rule.takingsFrom, goodsOnly: wrong.goodsOnly.length },
     /** Every rate that is used and where it comes from; `otherPercent` = prices and invoices use another one. */
-    rates: [...places.values()].map((p) => ({ ...p, name: countryName(p.country), ...vatPercentOn(ctx.rates, p.country, p.area, ask.period.lastDay) })),
+    rates: [...places.values()].map((p) => ({ ...p, name: countryName(p.country), ...vatPercentOn(ctx.rates, p.country, p.area, ask.period.lastDay),
+      /** The first day of the rate that a person set here and that counts now; null = nobody set one. */
+      fromDay: ctx.rates.set.find((r) => r.country === p.country && r.area === (p.area ?? '') && r.fromDay <= ask.period.lastDay)?.fromDay ?? null })),
     about: await aboutOf(ask, current, ctx, false),
   }
+}
+
+/** Which of these orders belong to the chosen part. */
+async function ordersInPart(filter: NumbersFilter, ids: string[], ctx: Reading): Promise<Set<string>> {
+  const lines = await readOrders([...new Set(ids)], ctx)
+  return new Set(lines.filter((l) => (!filter.channels.length || filter.channels.includes(l.channel)) && (!filter.markets.length || filter.markets.includes(l.market))).map((l) => l.orderId))
 }
 
 /** The lines behind the tax tab, for its files. */

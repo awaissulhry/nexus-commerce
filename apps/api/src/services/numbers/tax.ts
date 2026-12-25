@@ -10,6 +10,7 @@ import prisma from '../../db.js'
 import type { SaleLine } from './definition.js'
 import { addMonths, addDays, type Range } from './period.js'
 import type { Book } from './numbers.js'
+import { drawnCreditNote, drawnInvoice, keptSums, PAPER_ORDER_SELECT, printedDay } from '../fiscal-paper.js'
 import { keptWords } from '../orders/paper-buyer.js'
 import { shipToOf } from '../orders/ship-to.js'
 import type { Reading } from './sales.js'
@@ -189,24 +190,31 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
 const INVOICE_STATE: Record<string, string> = { PENDING: 'Waiting', SENT: 'Sent', ACCEPTED: 'Accepted', REJECTED: 'Refused', NOT_APPLICABLE: 'Not needed' }
 const stateOf = (status: string | null) => (status ? INVOICE_STATE[status] ?? status : 'Not sent')
 
-/** Business invoices and credit notes of the days, newest first, with their amounts without VAT. */
-export async function taxPapers(range: Range, readOrders: (ids: string[]) => Promise<SaleLine[]>) {
-  const within = { gte: range.from, lt: range.to }
+/**
+ * Business invoices and credit notes of the days, newest first, with what stands ON THE PAPER: its amounts are drawn by the function
+ * that draws the invoice and its XML (fiscal-paper.ts), and it belongs to the day that is printed on it.
+ */
+export async function taxPapers({ firstDay, lastDay }: Pick<Range, 'firstDay' | 'lastDay'>) {
+  const within = { gte: new Date(`${firstDay}T00:00:00Z`), lt: new Date(`${addDays(lastDay, 1)}T00:00:00Z`) }
+  const order = { select: { ...PAPER_ORDER_SELECT, customerName: true, shippingAddress: true, partitaIva: true } } as const
   const [invoices, notes] = await Promise.all([
-    prisma.fiscalInvoice.findMany({ where: { issuedAt: within, order: { fiscalKind: 'B2B' } }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, words: true, order: { select: { customerName: true, shippingAddress: true, partitaIva: true } } } }),
-    prisma.creditNote.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, creditNoteNumber: true, issuedAt: true, sdiStatus: true, amountCents: true, currencyCode: true, causale: true, refund: { select: { reason: true, return: { select: { reason: true, orderId: true, order: { select: { channelOrderId: true } } } } } } } }),
+    prisma.fiscalInvoice.findMany({ where: { issuedAt: within, order: { fiscalKind: 'B2B' } }, orderBy: { issuedAt: 'desc' }, select: { id: true, invoiceNumber: true, issuedAt: true, sdiStatus: true, orderId: true, sums: true, words: true, order } }),
+    prisma.creditNote.findMany({ where: { issuedAt: within }, orderBy: { issuedAt: 'desc' }, select: { id: true, creditNoteNumber: true, issuedAt: true, sdiStatus: true, amountCents: true, currencyCode: true, causale: true, sums: true, refund: { select: { reason: true, return: { select: { reason: true, orderId: true, order } } } } } }),
   ])
-  const lines = new Map<string, SaleLine[]>()
-  for (const l of await readOrders([...new Set([...invoices.map((i) => i.orderId), ...notes.map((n) => n.refund.return.orderId).filter((id): id is string => !!id)])])) lines.set(l.orderId, [...(lines.get(l.orderId) ?? []), l])
-  const sum = (id: string, of: (l: SaleLine) => number | null) => (lines.get(id) ?? []).reduce((s, l) => s + (of(l) ?? 0), 0)
+  const cents = (euros: number) => Math.round(euros * 100)
   return {
-    invoices: invoices.map((i) => ({
-      id: i.id, number: i.invoiceNumber, day: i.issuedAt.toISOString().slice(0, 10), orderId: i.orderId, company: keptWords(i.words)?.buyer.name ?? shipToOf({ shippingAddress: i.order.shippingAddress }).company ?? i.order.customerName, country: lines.get(i.orderId)?.[0]?.country ?? null, vatId: i.order.partitaIva,
-      net: sum(i.orderId, (l) => l.netCents), vat: sum(i.orderId, (l) => (l.paidCents === null ? null : l.paidCents - l.netCents!)), currency: lines.get(i.orderId)?.[0]?.currency ?? 'EUR', state: stateOf(i.sdiStatus),
-    })),
+    invoices: invoices.map((i) => {
+      const [drawn, buyer, sent] = [drawnInvoice(i, i.order), keptWords(i.words)?.buyer, shipToOf({ shippingAddress: i.order.shippingAddress })]
+      const country = buyer?.country ?? sent.countryCode
+      return {
+        id: i.id, number: i.invoiceNumber, day: printedDay(i.issuedAt), orderId: i.orderId, company: buyer?.name ?? sent.company ?? i.order.customerName, country: country === 'GB' ? 'UK' : country, vatId: i.order.partitaIva,
+        // A number without kept sums always says euro.
+        net: cents(drawn.net), vat: cents(drawn.vat), currency: keptSums(i.sums)?.currency ?? 'EUR', state: stateOf(i.sdiStatus),
+      }
+    }),
     creditNotes: notes.map((n) => {
       const ret = n.refund.return
-      return { id: n.id, number: n.creditNoteNumber, day: n.issuedAt.toISOString().slice(0, 10), orderId: ret.orderId, orderNo: ret.order?.channelOrderId ?? null, why: ret.reason ?? n.refund.reason ?? n.causale, net: Math.round(n.amountCents * (1 - ((ret.orderId && lines.get(ret.orderId)?.[0]?.vatShare) || 0))), currency: n.currencyCode, state: stateOf(n.sdiStatus) }
+      return { id: n.id, number: n.creditNoteNumber, day: printedDay(n.issuedAt), orderId: ret.orderId, orderNo: ret.order?.channelOrderId ?? null, why: ret.reason ?? n.refund.reason ?? n.causale, net: ret.order ? cents(drawnCreditNote(n, ret.order).net) : n.amountCents, currency: n.currencyCode, state: stateOf(n.sdiStatus) }
     }),
   }
 }

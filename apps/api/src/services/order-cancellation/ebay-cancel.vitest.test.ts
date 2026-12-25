@@ -176,7 +176,7 @@ describe('what Nexus does with the answer', () => {
   it('a label is being bought at this moment: eBay is not asked', async () => {
     const id = await order()
     await inside(() => database.client.shipment.create({ data: { orderId: id, status: 'PACKED', labelAttemptId: 'try-1', labelAttemptAt: new Date() } as never }))
-    expect(await press(id)).toMatchObject({ status: 409, body: { code: 'EBAY_REFUSED', error: expect.stringMatching(/label is being bought/) } })
+    expect(await press(id)).toMatchObject({ status: 409, body: { code: 'LABEL_BUYING', error: expect.stringMatching(/label is being bought/) } })
     expect([posts(), await tries(id)]).toEqual([[], []])
     await untouched(id)
   })

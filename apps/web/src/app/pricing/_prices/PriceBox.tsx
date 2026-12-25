@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { Button, Input } from '@/design-system/primitives'
 import type { PriceColumn, Yes } from '../_lib/answers'
 import { listingsOf, most, nameOfSize, newPrice, placeName, rowWords, sizesOf, type GridRow, type NewPrice } from '../_lib/model'
-import { amountProblem, money, pct, shortDay, signOf, toType, typedCents } from '../_lib/words'
+import { amountProblem, many, money, pct, shortDay, signOf, toType, typedCents } from '../_lib/words'
 import { usePrices } from './ctx'
 import s from './prices.module.css'
 
@@ -19,13 +19,14 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
   const sale = list.find((l) => l.cell.why === 'SALE')?.cell.sale
   const size = touch ? undefined : 'sm' as const
   if (view.state === 'WALL' || view.state === 'OVER' || view.state === 'LOW') {
-    const loss = view.keepNew !== null && view.keepNew < 0
+    const loss = view.keepNew !== null && view.keepNew < 0, held = list.find((l) => l.cell.noRate)?.size
     return (
       <>
-        <p className={s.popBad}>{view.state === 'OVER' ? 'Over the ceiling. Not saved.' : view.state === 'WALL' ? 'Under the floor. Not saved.' : loss ? 'You lose money with this price.' : 'Under the floor.'}</p>
-        <p>{view.state === 'OVER' ? <>The highest price here is <b>{say(view.useCents)}</b>.</> : <>{say(cents)} leaves {view.marginNew === null ? 'a margin that is not known' : `${pct(view.marginNew)} (${say(view.keepNew)})`}. The lowest price here is <b>{say(view.useCents)}</b>.</>}</p>
+        <p className={s.popBad}>{view.state === 'OVER' ? 'Over the ceiling. Not saved.' : view.state === 'WALL' ? 'Under the floor. Not saved.' : view.noRate ? `No rate for ${column.currency} today.` : loss ? 'You lose money with this price.' : 'Under the floor.'}</p>
+        <p>{view.state === 'OVER' ? <>The highest price here is <b>{say(view.useCents)}</b>.</> : view.noRate ? `Nexus cannot look at the ${held?.floorCents === null ? 'ceiling' : 'floor'} of this product here. Look at the price yourself.` : loss && view.useCents === null ? <>{say(cents)} loses {say(-view.keepNew!)} for each piece. No price on this market covers the costs.</> : <>{say(cents)} leaves {view.marginNew === null ? 'a margin that is not known' : `${pct(view.marginNew)} (${say(view.keepNew)})`}. {view.state === 'LOW' && loss && view.useCents !== view.floorCents ? 'All costs are covered from' : 'The lowest price here is'} <b>{say(view.useCents)}</b>.</>}</p>
+        {view.unknown > 0 && <p className={s.popFoot}>{many(view.unknown, 'size has', 'sizes have')} no cost: not in this sum.</p>}
         <span className={s.popButtons}>
-          <Button size={size} touch={touch} variant={view.state === 'LOW' ? 'primary' : undefined} onClick={() => onUse(view.useCents!)}>Use {say(view.useCents)}</Button>
+          {view.useCents !== null && <Button size={size} touch={touch} variant={view.state === 'LOW' ? 'primary' : undefined} onClick={() => onUse(view.useCents!)}>Use {say(view.useCents)}</Button>}
           {view.state === 'LOW' && <Button size={size} touch={touch} onClick={onSend}>Send {say(cents)}</Button>}
         </span>
         {view.state === 'LOW' && !touch && <p className={s.popKeys} data-armed={armed || undefined}><kbd>Enter</kbd> {armed ? 'once more sends it' : 'two times sends it'} · <kbd>Esc</kbd> leave it</p>}
@@ -42,7 +43,7 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
         {view.box && <><dt>Buy Box</dt><dd>{view.box === 'LOST' ? 'Lost' : 'Won'}</dd><dd><b data-tone={view.boxNew === 'STILL_LOST' ? 'bad' : 'good'}>{view.boxNew === null ? '' : view.boxNew === 'WON' ? 'Won' : view.boxNew === 'SHOULD_WIN' ? 'Should win' : 'Still lost'}</b></dd></>}
       </dl>
       {sale && <p className={s.popNote}>A sale runs{sale.until ? ` until ${shortDay(sale.until)}` : ''}. Buyers pay this price after it.</p>}
-      <p className={s.popFoot}>Floor {view.floorCents === null ? 'not known' : say(view.floorCents)}{view.ceilingCents === null ? '' : ` · ceiling ${say(view.ceilingCents)}`}. {view.keepNow === null && view.keepNew === null ? 'Add the cost to see what you keep.' : 'After VAT, fees, shipping and returns.'}</p>
+      <p className={s.popFoot}>Floor {view.floorCents === null ? 'not known' : say(view.floorCents)}{view.ceilingCents === null ? '' : ` · ceiling ${say(view.ceilingCents)}`}. {view.keepNow === null && view.keepNew === null ? 'Add the cost to see what you keep.' : 'After VAT, fees, shipping and returns.'}{view.unknown > 0 && <> <b>{many(view.unknown, 'size has', 'sizes have')} no cost</b>: not in this sum.</>}</p>
       {!touch && <p className={s.popKeys}><kbd>Enter</kbd> save and send · <kbd>Esc</kbd> leave it</p>}
     </>
   )

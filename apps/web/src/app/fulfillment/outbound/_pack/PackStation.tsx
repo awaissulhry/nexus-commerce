@@ -38,12 +38,14 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { fileUrl } from '@/lib/file-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { emitInvalidation } from '@/lib/sync/invalidation-channel'
+import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { usePageKeys } from '@/lib/page-keys'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
+import { useScanGuard } from '../_lib/useScanGuard'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { refusalWords, type ShipmentRefusalBody } from '../_lib/shipmentAnswer'
@@ -60,7 +62,7 @@ import { stationHref } from './PackHomeParts'
 import { PackPhone } from './PackPhone'
 import {
   BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
-  SOUND_KEY, addExtra, canSplit, countScan, holdReasonText, holdToast, leftWords, linesWords, logLine, packBody, packOnlyHeld, packedToast,
+  PARCEL_CHANGED, SOUND_KEY, addExtra, canSplit, changedLinesNotice, countScan, holdReasonText, holdToast, leftWords, linesChanged, linesWords, logLine, packBody, packOnlyHeld, packedToast,
   measureError, notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, ringView, scanFlash, scanNotice, soundOn, splitPlan,
   splitToast, startForm, statusBlock, printWord, stepMove, whoWords,
   type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts, type ScanExtras,
@@ -146,17 +148,45 @@ function Station({ shipmentId }: { shipmentId: string }) {
     setRateAt(new Date())
   }, [shipmentId])
 
-  /** `fresh`: the box fields start again from what the parcel stores (first read, after a split). */
-  const load = useCallback(async (fresh: boolean) => {
+  // The parcel on the screen, for a read that comes back later: the ticks were made on its lines.
+  const shown = useRef<PackShipment | null>(null)
+  const [changed, setChanged] = useState<Notice | null>(null)
+  const soundNow = useRef(true)
+
+  /**
+   * Reads the parcel alone. `fresh`: the box fields start again from what the parcel stores (first read, after a split).
+   * Other goods than before take the ticks and the weight away and say so loudly: the packer has the old goods in the hand.
+   */
+  const readParcel = useCallback(async (fresh: boolean): Promise<{ parcel: PackShipment; changed: boolean } | null> => {
     const r = await readJson<PackShipment & ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}`)
     if (!r.ok || !r.body) {
       setReadError({ words: r.status == null ? 'No answer from Nexus.' : refusalWords(r.status, r.body, 'open the pack station'), missing: r.status === 404 })
-      return
+      return null
     }
     const next: PackShipment = { ...r.body, items: Array.isArray(r.body.items) ? r.body.items : [] }
+    const before = shown.current
+    const other = !fresh && before !== null && linesChanged(before.items, next.items)
+    shown.current = next
     setReadError(null)
     setShipment(next)
-    if (fresh) setForm(startForm(next))
+    if (fresh || other) setForm(startForm(next))
+    if (fresh) setChanged(null)
+    if (other) {
+      setChanged(changedLinesNotice(before.items, next.items))
+      setCounts({})
+      setExtras({})
+      setLast(null)
+      setNotice(null)
+      setMoves({})
+      confirmFeedback('error', { muted: !soundNow.current, haptics: true })
+    }
+    return { parcel: next, changed: other }
+  }, [shipmentId])
+
+  const load = useCallback(async (fresh: boolean) => {
+    const read = await readParcel(fresh)
+    if (!read) return
+    const next = read.parcel
     const [orderRead, batchRead, customsRead] = await Promise.all([
       next.orderId ? readJson<PackOrder>(`/fulfillment/outbound/orders/${encodeURIComponent(next.orderId)}`) : Promise.resolve(null),
       next.pickBatchId ? readJson<{ batch?: { code?: string } }>(`/fulfillment/pick-batches/${encodeURIComponent(next.pickBatchId)}`) : Promise.resolve(null),
@@ -167,7 +197,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     setBatch(batchRead?.ok ? batchRead.body?.batch?.code ?? null : null)
     if (customsRead.ok && customsRead.body) { setCustoms(customsRead.body); setCustomsError(null) }
     else { setCustoms(null); setCustomsError(customsRead.status == null ? 'No answer from Nexus.' : readFailWords(customsRead.status, customsRead.body, 'the customs check')) }
-  }, [shipmentId, readRate])
+  }, [shipmentId, readParcel, readRate])
   useEffect(() => { void load(true) }, [load])
 
   const items = useMemo(() => shipment?.items ?? [], [shipment])
@@ -186,6 +216,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const [flash, setFlash] = useState<'good' | 'bad' | null>(null)
   const [said, setSaid] = useState('')
   const [sound, setSound] = useState(true)
+  soundNow.current = sound
   useEffect(() => { try { setSound(soundOn(window.localStorage.getItem(SOUND_KEY))) } catch { /* no storage: sound stays on */ } }, [])
   const toggleSound = useCallback((on: boolean) => {
     setSound(on)
@@ -217,7 +248,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     scanRef.current?.focus()
   }, [items, counts, ref, sound])
   const onCount = useCallback(() => countCode(code), [countCode, code])
-  const restart = useCallback(() => { setCounts({}); setExtras({}); setLast(null); setNotice(null); setSaid(''); setLog([]); scanRef.current?.focus() }, [])
+  const restart = useCallback(() => { setCounts({}); setExtras({}); setLast(null); setNotice(null); setSaid(''); setLog([]); setChanged(null); scanRef.current?.focus() }, [])
   const left = leftWords(items, counts)
 
   // ── Split ──
@@ -243,13 +274,22 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const printHeld = shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
 
   const pack = useCallback(async (): Promise<boolean> => {
-    const res = await readJson<ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack`, {
-      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(packBody(form, items)),
+    const send = (version?: number) => readJson<ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack`, {
+      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(packBody(form, items, version)),
     })
-    if (res.ok) return true
+    let res = await send(shown.current?.version)
+    if (res.status === 409 && res.body?.code === PARCEL_CHANGED) {
+      const now = await readParcel(false)
+      if (!now) return false
+      // Other goods: the loud line stands already, and the prices and the customs check are read again.
+      if (now.changed) { void load(false); return false }
+      // Only something beside the goods changed (picked, another carrier): the ticks are still right.
+      res = await send(now.parcel.version)
+    }
+    if (res.ok) { setChanged(null); return true }
     setResult({ tone: 'danger', title: 'Not packed', desc: res.status == null ? 'No answer from Nexus: reload to see whether it was packed.' : refusalWords(res.status, res.body, 'pack') })
     return false
-  }, [shipmentId, form, items])
+  }, [shipmentId, form, items, readParcel, load])
 
   const packOnly = useCallback(async () => {
     if (packHeld) return
@@ -264,6 +304,25 @@ function Station({ shipmentId }: { shipmentId: string }) {
       setBusy(null)
     }
   }, [packHeld, pack, toast, ref, shipmentId, load])
+
+  // Somebody changes the order in the office while the box is open here: the station hears it, and looks when it comes back
+  // to the front. Only a newer parcel reads the rest again (a price is asked at the carrier).
+  useOutboundEvents()
+  const working = useRef(false)
+  working.current = busy !== null
+  const look = useCallback(async () => {
+    const seen = shown.current?.version
+    if (seen === undefined || working.current) return
+    const r = await readJson<PackShipment>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}`)
+    if (working.current || (r.ok ? r.body?.version === shown.current?.version : r.status !== 404)) return
+    await load(false)
+  }, [shipmentId, load])
+  useInvalidationChannel(['shipment.updated', 'shipment.deleted'], (event) => { if (!event.id || event.id === shipmentId) void look() })
+  useEffect(() => {
+    const onFocus = () => { void look() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [look])
 
   // ── The end after Pack + print label (O15b) ──
   const [end, setEnd] = useState<PackEnd | null>(null)
@@ -448,12 +507,23 @@ function Station({ shipmentId }: { shipmentId: string }) {
 
   // ── Keys (the ONE key hint sits in the lines' footer) ──
   const hostRef = useRef<HTMLDivElement>(null)
+  // A scan while the scan box has no focus is a scan: no letter of it is a key (the "P" of a code bought a label, 06-11).
+  // The phone's scan box listens to the whole page itself.
+  const alone = useScanGuard({
+    enabled: !!shipment && !narrow,
+    onScan: (scanned) => {
+      if (end) { toast(`${ref} is done. Open the next parcel, then scan ${scanned} again.`, 'warning'); return }
+      if (mode !== 'scan') setMode('scan')
+      countCode(scanned)
+      window.setTimeout(() => scanRef.current?.focus(), 0)
+    },
+  })
   const shortcuts: GridShortcut[] = [
-    { key: '/', label: KEYS.scan, run: () => { if (mode !== 'scan') toMode('scan'); scanRef.current?.focus() } },
-    { key: 's', label: KEYS.mode, run: () => toMode(mode === 'scan' ? 'split' : 'scan') },
-    { key: 'p', label: KEYS.print, run: () => void packAndPrint(), disabled: printHeld ?? false },
-    { key: 'm', label: KEYS.pack, run: () => void packOnly(), disabled: packHeld ?? false },
-    { key: 'h', label: KEYS.problem, run: openHold, disabled: holdHeld ?? false },
+    { key: '/', label: KEYS.scan, run: alone(() => { if (mode !== 'scan') toMode('scan'); scanRef.current?.focus() }) },
+    { key: 's', label: KEYS.mode, run: alone(() => toMode(mode === 'scan' ? 'split' : 'scan')) },
+    { key: 'p', label: KEYS.print, run: alone(() => void packAndPrint()), disabled: printHeld ?? false },
+    { key: 'm', label: KEYS.pack, run: alone(() => void packOnly()), disabled: packHeld ?? false },
+    { key: 'h', label: KEYS.problem, run: alone(openHold), disabled: holdHeld ?? false },
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !!shipment, fromPage: true })
   const keyHints = useMemo(() => [SCANNER_HINT, ...keyHintWords(hints).map((h) => ({ ...h, disabled: false }))], [hints])
@@ -578,6 +648,9 @@ function Station({ shipmentId }: { shipmentId: string }) {
       )}
       {!blocked && !end && status === 'PACKED' && !result && (
         <Banner tone="info" title="Packed before">Packing again stores the new weight and size.</Banner>
+      )}
+      {changed && !end && (
+        <Banner tone={changed.tone} title={changed.title} onDismiss={() => setChanged(null)}>{changed.detail}</Banner>
       )}
       {result && (
         <Banner tone={result.tone} title={result.title} onDismiss={() => setResult(null)}>

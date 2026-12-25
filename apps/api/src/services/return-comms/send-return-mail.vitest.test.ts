@@ -67,7 +67,7 @@ it('🔴 "label ready" needs a real label, carries its link and sets "Emailed" w
   expect(mail.sent).toEqual([])
   await http.send('POST', `/fulfillment/returns/${id}/label`, { url: 'https://label.example.test/2.pdf', trackingNumber: 'REAL1' })
   expect((await send(id, { kind: 'label_ready' })).body.sent).toBe(true)
-  expect(mail.sent[0].text).toContain('Apri la tua etichetta: https://label.example.test/2.pdf')
+  expect(mail.sent[0].text).toContain('Apra la sua etichetta: https://label.example.test/2.pdf')
   expect(mail.sent[0].html).toContain('href="https://label.example.test/2.pdf"')
   expect(await shop.row(id)).toMatchObject({ returnLabelEmailedAt: expect.any(Date), returnLabelIsTest: false })
 })

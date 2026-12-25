@@ -88,6 +88,9 @@ async function keep(found: Found): Promise<'new' | 'changed' | 'same'> {
   return 'changed'
 }
 
+/** The ground is gone (graded again, or paid with less): what nobody sent goes too. */
+const dropGroundless = async (returnIds: readonly string[]) => (returnIds.length ? (await prisma.returnClaim.deleteMany({ where: { returnId: { in: [...returnIds] }, sentAt: null, result: null, cause: { not: 'BY_HAND' }, sourceKey: { startsWith: 'SAFET:' }, ...NOT_AGAIN } })).count : 0)
+
 /** After a check, a payment or a scan: the claims of one return. Never throws. */
 export async function claimForReturn(returnId: string, context?: DeskContext): Promise<{ found: boolean; words: string | null }> {
   try {
@@ -96,8 +99,7 @@ export async function claimForReturn(returnId: string, context?: DeskContext): P
     if (!desk) return { found: false, words: null }
     const claim = claimOfReturn(desk, ctx.now)
     if (claim) { const kept = await keep(claim); return { found: true, words: kept === 'new' ? `A claim is made ready: ${claimTitle(claim.cause).toLowerCase()}.` : null } }
-    // The ground is gone (graded again, or paid with less): what nobody sent goes too.
-    await prisma.returnClaim.deleteMany({ where: { returnId, sentAt: null, result: null, cause: { not: 'BY_HAND' }, sourceKey: { startsWith: 'SAFET:' }, ...NOT_AGAIN } })
+    await dropGroundless([returnId])
     return { found: false, words: null }
   } catch (error) {
     logger.error('returns: the claims of a return could not be looked for', { returnId, error: error instanceof Error ? error.message : String(error) })
@@ -170,6 +172,9 @@ export async function findClaims(now = new Date()): Promise<{ looked: number; ne
     if (claim.cause === 'BROKEN_AT_AMAZON') { const cost = d.row.pieces.map((p) => (p.productId ? products.get(p.productId)?.costCents ?? null : null)); return [{ ...claim, currencyCode: 'EUR', amountCents: cost.some((c) => c === null) ? null : d.row.pieces.reduce((n, p, i) => n + cost[i]! * p.quantity, 0) }] }
     return [claim]
   })
+  // A payment on the channel, or in Nexus, took the ground away since the last look.
+  const standing = new Set(found.flatMap((f) => f.returnId ?? []))
+  await dropGroundless(desks.flatMap((d) => (d.row.channel === 'AMAZON' && d.row.ships === 'US' && !standing.has(d.ret.id) ? [d.ret.id] : [])))
   found.push(...(await neverCame(context)))
   const sum = { looked: desks.length, new: 0, changed: 0, answered: 0, over: 0 }
   for (const claim of found) { const kept = await keep(claim); if (kept === 'new') sum.new++; else if (kept === 'changed') sum.changed++ }

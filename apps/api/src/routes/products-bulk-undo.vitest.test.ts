@@ -82,4 +82,30 @@ describe('the copy of a family', () => {
     // This source still had its values in the retired bag only: the copy has them where every reader looks first.
     expect(copies[2]).toMatchObject({ parentId: copies[0].id, categoryAttributes: { variations: { Colour: 'Red', Size: 'L' } }, variantAttributes: null })
   })
+  it('🔴 a family ticked together with its sizes: one new family; the old one is as it was', async () => {
+    const before = await inside(() => db().product.count({ where: { parentId: 'u-1' } }))
+    for (const includeChildren of [true, false]) {
+      const { body } = await post('bulk-duplicate', { productIds: ['u-1a', 'u-1', 'u-1b'], includeChildren })
+      expect(body).toMatchObject({ created: 3, withoutFamily: 0 })
+      const copies: any[] = await inside(() => db().product.findMany({ where: { id: { in: body.products.map((p: any) => p.id) } } })), main = copies.find((p) => p.parentId === null)
+      expect(copies.filter((p) => p.parentId === main.id).map((p) => p.sku.split('-COPY-')[0]).sort()).toEqual(['U-1A', 'U-1B'])
+    }
+    expect(await inside(() => db().product.count({ where: { parentId: 'u-1' } }))).toBe(before)
+  })
+  it('🔴 one size alone: a copy without a family, and the answer says so; it keeps its own colour and size', async () => {
+    const { body } = await post('bulk-duplicate', { productIds: ['u-1a'], includeChildren: true })
+    expect(body).toMatchObject({ created: 1, withoutFamily: 1 })
+    expect(await inside(() => db().product.findUnique({ where: { id: body.products[0].id } }))).toMatchObject({ parentId: null, isParent: false, name: 'u-1a (copy)', categoryAttributes: { variations: { size: 'M', color: 'Black' } } })
+  })
+  it('🔴 a family of 60 sizes is copied whole; more than 200 products are refused in words, and nothing is written', async () => {
+    await inside(async () => {
+      await db().product.create({ data: { id: 'big', sku: 'BIG', name: 'big', basePrice: '10.00', isParent: true } })
+      await db().product.createMany({ data: Array.from({ length: 60 }, (_, i) => ({ id: `big-${i}`, sku: `BIG-${i}`, name: `big ${i}`, basePrice: '10.00', parentId: 'big' })) })
+    })
+    expect((await post('bulk-duplicate', { productIds: ['big'], includeChildren: true })).body.created).toBe(61)
+    await inside(() => db().product.createMany({ data: Array.from({ length: 140 }, (_, i) => ({ id: `big-x${i}`, sku: `BIG-X${i}`, name: `big x${i}`, basePrice: '10.00', parentId: 'big' })) }))
+    const count = await inside(() => db().product.count())
+    expect(await post('bulk-duplicate', { productIds: ['big'], includeChildren: true })).toEqual({ status: 400, body: { error: 'That is 201 products with all sizes. Nexus copies up to 200 at once: take fewer.' } })
+    expect(await inside(() => db().product.count())).toBe(count)
+  })
 })

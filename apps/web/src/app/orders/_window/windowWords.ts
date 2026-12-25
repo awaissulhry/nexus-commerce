@@ -2,6 +2,7 @@
 import type { Need } from '@nexus/shared/order-needs'
 import type { OrderMoney, OrderWindowData, WindowActionId } from '@nexus/shared/orders'
 import { ratePct } from '../../insights/_lib/words'
+import { moneyWords } from '../../fulfillment/_lib/money'
 import { minusEuros, NOT_KNOWN } from '../_lib/words'
 import { euros } from '../../insights/_lib/words'
 
@@ -17,10 +18,29 @@ export function moneyLines(money: OrderMoney, channelName: string, carrier: stri
       ...(money.refunds ? [{ label: 'Paid back, without VAT', value: minus(money.refunds) }] : []),
       { label: `${channelName} fee${about(money.feesSure)}`, value: minus(money.fees) },
       ...(money.byAmazon ? [] : [{ label: `${carrier ? `Label ${carrier}` : 'Label'}${about(money.shippingSure)}`, value: minus(money.shipping) }]),
+      ...(money.returnLabels ? [{ label: 'Return labels', value: minus(money.returnLabels) }] : []),
       { label: `Cost of the product${about(money.goodsSure)}`, value: minus(money.goods) },
     ],
     profit: { label: 'Profit', value: money.profit === null ? NOT_KNOWN : euros(money.profit), ...(money.why.length ? { why: `${money.why.join('. ')}.` } : {}) },
   }
+}
+
+/** Lines of 200 and a total of 195: "Less €20.00 discount, plus €15.00 shipping." null = the lines are the total. */
+export function betweenWords({ between, row }: Pick<OrderWindowData, 'between' | 'row'>): string | null {
+  if (!between) return null
+  const sum = (cents: number) => moneyWords(cents / 100, row.total.currency)
+  const parts = [between.discount > 0 && `less ${sum(between.discount)} discount`, between.shipping > 0 && `plus ${sum(between.shipping)} shipping`, between.other > 0 && `plus ${sum(between.other)} the channel does not name`].filter((x): x is string => !!x)
+  if (!parts.length) return null
+  const words = parts.join(', ')
+  return `${words[0].toUpperCase()}${words.slice(1)}. The buyer paid ${sum(Math.round(row.total.amount * 100))}.`
+}
+
+/** Why no profit can be worked out for an order. */
+export function noMoneyWords(row: Pick<OrderWindowData['row'], 'state' | 'channel' | 'total'>): string {
+  if (row.state === 'CANCELLED') return 'The order is cancelled: it brought nothing.'
+  if (row.total.amount === 0 && row.channel !== 'AMAZON') return 'The buyer paid nothing for it: a swap or a gift.'
+  if (row.total.amount > 0 && row.total.currency !== 'EUR') return `Nexus has no exchange rate for ${row.total.currency} on that day yet, so it cannot work out the profit.`
+  return 'The channel has not said the final price yet.'
 }
 
 /** "1 order, no returns", "First order", "Amazon hides it". */

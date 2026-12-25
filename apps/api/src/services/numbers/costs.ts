@@ -7,14 +7,16 @@
  *             days (per channel, market and FBA), else the channel's list price: ESTIMATE.
  *   shipping  the label of the parcel: REAL (ESTIMATE when the label shop only quoted it). No label cost yet: the average
  *             label of the last 90 days to that country: ESTIMATE. No label cost was ever stored: NOT_KNOWN, counted and
- *             named, and the profit is too high by it. An FBA parcel is in the fees.
+ *             named, and the profit is too high by it. An FBA parcel is in the fees. A parcel in the recycle bin costs nothing.
+ *   return    labels of the way back that WE pay, and the parcel of a swap (`readReturnLabels`). A part of its own, on the day of
+ *   labels    the label: it belongs to a return, never to the shipping of a sale.
  *
  * Goods that come back into stock give their cost back, on the day they went back (`readGoodsBack`). The piece that left for a
  * swap is the other way round: a minus, on the day its parcel was made.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { notForStock } from '../returns/return-facts.js'
+import { labelIsTest, notForStock } from '../returns/return-facts.js'
 import { share, type SaleLine } from './definition.js'
 import { dayOf } from './period.js'
 import type { ProductInfo } from './products.js'
@@ -47,6 +49,10 @@ const MIN_ORDERS = 5
 const DAY = 86_400_000
 
 const FEES = Prisma.sql`(ABS(f."amazonFee") + ABS(f."fbaFee") + ABS(f."paymentServicesFee") + ABS(f."ebayFee") + ABS(f."paypalFee") + ABS(f."otherFees"))`
+/** A parcel that is there: a draft in the recycle bin made the real label price of its order "missing" until 25 December 2026. */
+const PARCEL = Prisma.sql`s."cancelledAt" IS NULL AND s."deletedAt" IS NULL AND s.status::text <> 'CANCELLED'`
+/** The day the label of a parcel was made. */
+const LABEL_DAY = Prisma.sql`COALESCE(s."labelPrintedAt", s."shippedAt", s."createdAt")`
 const FBA = Prisma.sql`COALESCE(o."fulfillmentMethod" IN ('FBA', 'AFN'), false)`
 const COUNTRY = Prisma.sql`UPPER(COALESCE(o."shippingAddress"->>'countryCode', o."shippingAddress"->>'CountryCode', o."shippingAddress"->>'country_code', o."shippingAddress"->>'country', o.marketplace, ''))`
 
@@ -79,7 +85,7 @@ export async function readCostBook(span: Span, ctx: Reading, orderIds?: readonly
       SELECT s."orderId", MIN(COALESCE(s."shippedAt", s."createdAt")) AS day, SUM(s."costCents")::float8 AS cents, COALESCE(MAX(s."currencyCode"), 'EUR') AS currency,
              BOOL_OR(s."costCents" IS NULL) AS missing, BOOL_OR(COALESCE(s."costSource", '') = 'SENDCLOUD_ESTIMATE') AS quoted
         FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
-       WHERE s."cancelledAt" IS NULL AND s.status::text <> 'CANCELLED' AND ${these}
+       WHERE ${PARCEL} AND ${these}
        GROUP BY 1`,
     prisma.$queryRaw<Array<{ channel: string; marketplace: string; fba: boolean; orders: number; fees: number; paid: number }>>`
       SELECT x.channel, x.marketplace, x.fba, COUNT(*)::int AS orders, SUM(x.fees)::float8 AS fees, SUM(x.paid)::float8 AS paid FROM (
@@ -91,7 +97,7 @@ export async function readCostBook(span: Span, ctx: Reading, orderIds?: readonly
     prisma.$queryRaw<Array<{ country: string; parcels: number; cents: number }>>`
       SELECT ${COUNTRY} AS country, COUNT(DISTINCT o.id)::int AS parcels, SUM(s."costCents")::float8 AS cents
         FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
-       WHERE s."cancelledAt" IS NULL AND s."costCents" > 0 AND COALESCE(s."currencyCode", 'EUR') = 'EUR' AND ${orderedIn(last90)}
+       WHERE ${PARCEL} AND s."costCents" > 0 AND COALESCE(s."currencyCode", 'EUR') = 'EUR' AND ${orderedIn(last90)}
        GROUP BY 1`,
   ])
 
@@ -180,4 +186,45 @@ export async function frozenCostsOf(orderIds: readonly string[]): Promise<Map<st
   if (!orderIds.length) return new Map()
   const rows = await prisma.stockMovement.groupBy({ by: ['orderId', 'productId'], where: { orderId: { in: [...orderIds] }, reason: { in: [...LEFT_REASONS] }, change: { lt: 0 }, cogsCents: { gt: 0 } }, _sum: { change: true, cogsCents: true } })
   return new Map(rows.map((r) => [`${r.orderId}|${r.productId}`, (r._sum.cogsCents ?? 0) / Math.max(1, -(r._sum.change ?? 0))]))
+}
+
+export interface ReturnLabel { returnId: string; orderId: string | null; at: Date; channel: string; sku: string; productId: string | null; /** Cents in its own money. */ cents: number; currency: string; how: 'REAL' | 'ESTIMATE' }
+
+/**
+ * What returns cost us in labels: the way back, when we pay it, and the parcel with the other size of a swap. Its order is no sale
+ * (`COUNTS` leaves it out), so without this its label would be counted nowhere. On the day the label was made, shared over the
+ * pieces of the return. Asked by its price: while a label is being bought the return has a date already and no price yet. The row
+ * "The rest of the money" of a refund never has a label.
+ */
+export async function readReturnLabels(span: Span, orderIds?: readonly string[]): Promise<ReturnLabel[]> {
+  const ofOrders = orderIds ? { orderId: { in: [...orderIds] } } : {}
+  const pieces = { select: { sku: true, productId: true, quantity: true }, orderBy: { id: 'asc' } } as const
+  const wide = { gte: span.from, lt: span.to }
+  const [back, parcels] = await Promise.all([
+    prisma.return.findMany({
+      where: {
+        ...ofOrders, labelCostCents: { gt: 0 }, AND: [
+          // Nobody wrote who pays: we bought it, so it counts. `not: 'BUYER'` alone skips an empty field.
+          { OR: [{ labelPaidBy: null }, { labelPaidBy: { not: 'BUYER' } }] },
+          { OR: [{ returnLabelGeneratedAt: wide }, { returnLabelGeneratedAt: null, authorizedAt: wide }, { returnLabelGeneratedAt: null, authorizedAt: null, createdAt: wide }] },
+        ],
+      },
+      select: { id: true, orderId: true, channel: true, labelCostCents: true, returnLabelIsTest: true, returnTrackingNumber: true, returnLabelGeneratedAt: true, authorizedAt: true, createdAt: true, items: pieces },
+    }),
+    prisma.$queryRaw<Array<{ returnId: string; at: Date; cents: number; currency: string; quoted: boolean }>>`
+      SELECT o."replacesReturnId" AS "returnId", ${LABEL_DAY} AS at, s."costCents"::float8 AS cents, COALESCE(s."currencyCode", 'EUR') AS currency, COALESCE(s."costSource", '') = 'SENDCLOUD_ESTIMATE' AS quoted
+        FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
+       WHERE o."replacesReturnId" IS NOT NULL AND ${PARCEL} AND s."costCents" > 0 AND ${LABEL_DAY} >= ${span.from} AND ${LABEL_DAY} < ${span.to}`,
+  ])
+  const swapped = parcels.length ? await prisma.return.findMany({ where: { ...ofOrders, id: { in: [...new Set(parcels.map((p) => p.returnId))] } }, select: { id: true, orderId: true, channel: true, items: pieces } }) : []
+  const returnOf = new Map(swapped.map((r) => [r.id, r]))
+  const over = (ret: { id: string; orderId: string | null; channel: string; items: Array<{ sku: string; productId: string | null; quantity: number }> }, label: Pick<ReturnLabel, 'at' | 'cents' | 'currency' | 'how'>): ReturnLabel[] => {
+    const items = ret.items.length ? ret.items : [{ sku: '', productId: null, quantity: 1 }]
+    const parts = share(label.cents, items.map((i) => i.quantity))
+    return items.map((i, n) => ({ ...label, returnId: ret.id, orderId: ret.orderId, channel: ret.channel, sku: i.sku, productId: i.productId, cents: parts[n] })).filter((l) => l.cents > 0)
+  }
+  return [
+    ...back.filter((r) => !labelIsTest(r)).flatMap((r) => over(r, { at: r.returnLabelGeneratedAt ?? r.authorizedAt ?? r.createdAt, cents: r.labelCostCents!, currency: 'EUR', how: 'REAL' })),
+    ...parcels.flatMap((p) => { const ret = returnOf.get(p.returnId); return ret ? over(ret, { at: p.at, cents: p.cents, currency: p.currency, how: p.quoted ? 'ESTIMATE' : 'REAL' }) : [] }),
+  ]
 }

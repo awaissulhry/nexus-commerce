@@ -16,15 +16,24 @@ export type ParcelAnswer = { status: number; body: any }
 
 const positive = (value: unknown): value is number => typeof value === 'number' && value > 0
 
-/** `options.where`: an extra condition of the write (Claude's tool: only while no label is bought). */
+/** The packer ticked the goods of an older parcel (another size, a line moved out): read it again, scan again. */
+export const PARCEL_CHANGED = 'PARCEL_CHANGED'
+const parcelChanged = { status: 409, body: { code: PARCEL_CHANGED, error: 'This parcel changed while it was open. Read it again and compare the goods.' } }
+
+/**
+ * `options.where`: an extra condition of the write (Claude's tool: only while no label is bought).
+ * `body.version`: the parcel that the packer had on the screen. A newer one is refused, also when it changes in this moment.
+ */
 export async function packShipment(
   id: string,
-  body: { weightGrams?: number; lengthCm?: number; widthCm?: number; heightCm?: number; notes?: string },
+  body: { version?: number; weightGrams?: number; lengthCm?: number; widthCm?: number; heightCm?: number; notes?: string },
   packedBy: string,
   options: { where?: Record<string, unknown> } = {},
 ): Promise<ParcelAnswer> {
   const shipment = await prisma.shipment.findUnique({ where: { id } })
   if (!shipment) return { status: 404, body: { error: 'Shipment not found' } }
+  const seen = typeof body.version === 'number' ? body.version : null
+  if (seen !== null && seen !== shipment.version) return parcelChanged
 
   // Allow re-packing PACKED shipments (operator updates measurements
   // after weighing again) but reject post-LABEL_PRINTED — once a
@@ -36,8 +45,9 @@ export async function packShipment(
   const data: Record<string, unknown> = { packedAt: shipment.packedAt ?? new Date(), packedBy, version: { increment: 1 } }
   for (const key of ['weightGrams', 'lengthCm', 'widthCm', 'heightCm'] as const) if (positive(body[key])) data[key] = body[key]
   if (body.notes != null) data.notes = body.notes
-  const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data, where: options.where })
-  return moved.ok ? { status: 200, body: moved.row } : { status: 409, body: moved.refusal }
+  const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data, where: { ...options.where, ...(seen !== null ? { version: seen } : {}) } })
+  if (!moved.ok) return seen !== null ? parcelChanged : { status: 409, body: moved.refusal }
+  return { status: 200, body: moved.row }
 }
 
 export async function splitShipment(

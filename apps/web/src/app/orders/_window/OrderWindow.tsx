@@ -24,7 +24,7 @@ import { orderListRow, useOrderList } from '../../fulfillment/outbound/_lib/orde
 import type { ParcelOrder } from '../../fulfillment/outbound/_order/ParcelsTab'
 import { copyWords } from '../../messages/_lib/clipboard'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
-import { boughtWords, totalWords } from '../_lib/words'
+import { boughtWords, totalInWindow } from '../_lib/words'
 import { DueWords, StatePill } from '../_parts/cells'
 import { HistoryPart } from './HistoryPart'
 import { MessagesTab } from './MessagesTab'
@@ -114,7 +114,7 @@ export function OrderWindow(props: OrderWindowProps) {
   const title = row?.number ?? known?.ref ?? (error ? 'Order' : <Skeleton width={220} height={18} />)
   const meta = row && (
     <>
-      <StatePill row={row} /><ChannelMark channel={row.channel} market={row.market} /><Tag tone="neutral">{row.ships === 'US' ? 'We ship' : 'Amazon ships'}</Tag>
+      <StatePill row={row} /><ChannelMark channel={row.channel} market={row.market} /><Tag tone="neutral">{row.ships === 'US' ? 'We ship' : 'Amazon ships'}</Tag>{row.prime && <Tag tone="info">Prime</Tag>}
       {row.shipBy && <span className={s.due}>Ship by <DueWords row={row} now={now} /></span>}
       {row.tags.map((tag) => <Tag key={tag.id} tone="info">{tag.name}</Tag>)}
       <Button size="xs" variant="quiet" touch={narrow} aria-label="Tag this order" title="Tag this order" onClick={() => acts.run('tag', row)}><TagIcon size={12} aria-hidden />{row.tags.length ? '' : 'Tag'}</Button>
@@ -162,7 +162,7 @@ export function OrderWindow(props: OrderWindowProps) {
       <DetailModal
         open onClose={onClose} fixedHeight
         title={typeof title === 'string' ? <span className={s.title}>{title}</span> : title}
-        subtitle={row ? `${row.buyer ?? 'Buyer not known'} · ordered ${boughtWords(row.boughtAt, now).replace(/^Today/, 'today')} · ${totalWords(row)}` : known?.who ?? null}
+        subtitle={row ? `${row.buyer ?? 'Buyer not known'} · ordered ${boughtWords(row.boughtAt, now).replace(/^Today/, 'today')} · ${totalInWindow(row)}` : known?.who ?? null}
         meta={meta} actions={actions} lead={lead}
         nav={ids.length < 2 ? undefined : { ids, current: id, onGo: go, noun: 'order', listLabel: list?.name, offset: list?.offset, total: list?.total }}
         tabs={ORDER_TABS.map((one) => ({ id: one, label: names[one].label, count: names[one].count ?? null }))} activeTab={tab} onTabChange={(next) => show(next as OrderTab)} tabsLabel="Order sections"

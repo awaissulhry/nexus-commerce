@@ -13,10 +13,10 @@ import { tabPath } from '../_lib/api'
 import { askedFor, versusWords } from '../_lib/choice'
 import { changeTone, lookTarget } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, euros, euros0, NOT_KNOWN, ownMoney, pct, plural, rangeWords, signed } from '../_lib/words'
+import { count, euros, euros0, noRateWhy, NOT_KNOWN, ownMoney, pct, plural, rangeWords, signed } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
-import { Box, Change, ProductLine, productHref, Unknown } from '../_parts/parts'
+import { Box, Change, Euros, ProductLine, productHref, Unknown } from '../_parts/parts'
 import { useAddress, useInsights } from '../_shell/InsightsShell'
 import { DayChart } from './DayChart'
 import { DayInShort } from './DayInShort'
@@ -81,16 +81,16 @@ const known = (v: number | null | undefined, write: (n: number) => string) => (v
 function Markets({ o, narrow }: { o: OverviewAnswer; narrow: boolean }) {
   const { money, tiles } = o
   const compare = !!o.period.compare
-  const own = o.markets.some((m) => m.own)
+  const own = o.markets.some((m) => m.own), noRate = o.markets.some((m) => m.noRate)
   type Col = { head: string; width?: string; align: 'left' | 'right'; cell: (m: MarketRow) => React.ReactNode; all: React.ReactNode }
   const cols: Col[] = [
-    { head: 'Market', width: narrow ? '34%' : '78px', align: 'left', cell: (m) => (m.market === 'UK' ? 'UK' : m.name), all: 'All, in euro' },
-    { head: 'Sales', width: narrow ? undefined : '82px', align: 'right', cell: (m) => num(m.own ? ownMoney(m.own.cents, m.own.currency) : euros(m.sales)), all: num(euros(tiles.sales.now ?? 0)) },
-    ...(narrow ? [] : [{ head: '', align: 'left' as const, cell: (m: MarketRow) => (m.own ? <span className={`${f.num} ${f.small}`}>= {euros(m.sales)}</span> : ''), all: '' }]),
-    ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: '62px', align: 'right' as const, cell: (m: MarketRow) => <Change value={m.change} />, all: <Change value={tiles.sales.change} /> }]),
+    { head: 'Market', width: narrow ? '34%' : '96px', align: 'left', cell: (m) => (m.market === 'UK' ? 'UK' : m.name), all: noRate ? <span title="Money without an exchange rate is not in this sum">All with a rate, in euro</span> : 'All, in euro' },
+    { head: 'Sales', width: narrow ? undefined : '82px', align: 'right', cell: (m) => num(m.own ? <span title={m.noRate ? noRateWhy(m.noRate) : `= ${euros(m.sales)}`}>{ownMoney(m.own.cents, m.own.currency)}</span> : <Euros cents={m.sales} noRate={m.noRate} />), all: tiles.sales.now === null ? <Unknown why="Nexus has no exchange rate for this money" /> : num(euros(tiles.sales.now)) },
+    ...(narrow ? [] : [{ head: '', align: 'left' as const, cell: (m: MarketRow) => (m.own ? <span className={f.small}>{m.noRate ? '' : '= '}<Euros cents={m.sales} noRate={m.noRate} /></span> : ''), all: '' }]),
+    ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: '62px', align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : <Change value={m.change} />), all: <Change value={tiles.sales.change} /> }]),
     ...(narrow && money ? [] : [{ head: 'Orders', width: '56px', align: 'right' as const, cell: (m: MarketRow) => num(count(m.orders)), all: num(count(tiles.orders.now ?? 0)) }]),
-    ...(money ? [{ head: 'Profit', width: narrow ? undefined : '78px', align: 'right' as const, cell: (m: MarketRow) => known(m.profit, euros), all: known(tiles.profit?.now, euros) }] : []),
-    ...(money && !narrow ? [{ head: 'Margin', width: '56px', align: 'right' as const, cell: (m: MarketRow) => known(m.margin, pct), all: known(tiles.margin?.now, pct) }] : []),
+    ...(money ? [{ head: 'Profit', width: narrow ? undefined : '78px', align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? <Euros cents={0} noRate={m.noRate} /> : known(m.profit, euros)), all: known(tiles.profit?.now, euros) }] : []),
+    ...(money && !narrow ? [{ head: 'Margin', width: '56px', align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : known(m.margin, pct)), all: known(tiles.margin?.now, pct) }] : []),
   ]
   // Without foreign money the empty column only takes room.
   const shown = own || narrow ? cols : cols.filter((c) => c.head !== '')
@@ -107,7 +107,7 @@ function Best({ rows, money, narrow }: { rows: readonly BestRow[]; money: boolea
         <li key={r.key} className={s.bestRow}>
           <ProductLine photo={r.photo} name={r.name} sub={[r.sub, plural(r.pieces, 'piece')].filter(Boolean).join(' · ')} href={productHref(r.productId)} />
           {!narrow && r.line.length > 1 && <Sparkline values={r.line} label={`${r.name}, sales`} shape="line" width={64} height={20} domain={[0, null]} format={euros0} />}
-          <span className={s.bestMoney}><b className={f.num}>{euros(r.sales)}</b>{money && <span className={f.small}>{r.profit == null ? 'no cost' : `${euros(r.profit)} profit`}</span>}</span>
+          <span className={s.bestMoney}><b><Euros cents={r.sales} noRate={r.noRate} /></b>{money && !r.noRate && <span className={f.small}>{r.profit == null ? 'no cost' : `${euros(r.profit)} profit`}</span>}</span>
         </li>
       ))}
     </ol>
@@ -136,9 +136,9 @@ export function OverviewClient() {
               <Box className={s.lookBox} title="What to look at" sub="the most money first" pad={false}>
                 {o.lookAt.length
                   ? <ul className={s.looks}>{o.lookAt.map((line) => <LookRow key={`${line.kind}${line.title}`} line={line} />)}</ul>
-                  : <div className={s.nothing}><EmptyState title={never ? 'No orders yet' : 'Nothing to look at'} description={never ? 'The first one shows here.' : 'Good. No market falls, no size runs out, no product loses money.'} /></div>}
+                  : <div className={s.nothing}><EmptyState title={never ? 'No orders yet' : 'Nothing to look at'} description={never ? 'The first one shows here.' : o.money ? 'Good. No market falls, no size runs out, no product loses money.' : 'Good. No market falls and no size runs out.'} /></div>}
               </Box>
-              <Box className={`${s.markets} ${choice.market ? '' : s.fillRows} ${f.tight}`} title="Markets" sub="each in its own money">
+              <Box className={`${s.markets} ${choice.market ? '' : s.fillRows} ${o.markets.some((m) => m.own) ? s.twoMoneys : ''} ${f.tight}`} title="Markets" sub="each in its own money">
                 {o.markets.length ? <Markets o={o} narrow={narrow} /> : <p className={f.quiet}>No sale in these days.</p>}
               </Box>
               <Box className={s.bestBox} title="Best products" action={<Button size="sm" variant="link" asChild><Link href="/insights/sales">All products</Link></Button>}>

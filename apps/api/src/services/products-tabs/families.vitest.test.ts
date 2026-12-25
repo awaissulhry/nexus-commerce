@@ -55,6 +55,10 @@ describe('colour and size of a product', () => {
     [{ name: 'Fern Trousers – Verde, 48', sku: 'A-1' }, 'Verde', '48', 'Fern Trousers'],
     [{ name: 'Care Kit 2 x 150 ml', sku: 'T-KIT' }, null, null, 'Care Kit 2 x 150 ml'],
     [{ name: 'Moss Jacket', sku: 'T-MOSS-XL' }, null, 'XL', 'Moss Jacket'],
+    // A bracket of the name stays whole; one that a size left behind goes.
+    [{ name: 'Moss Jacket (copy)', sku: 'A-1' }, null, null, 'Moss Jacket (copy)'],
+    [{ name: 'Moss Jacket Rosso S (copy)', sku: 'A-1', categoryAttributes: { variations: { Colore: 'Rosso', Taglia: 'S' } } }, 'Rosso', 'S', 'Moss Jacket Rosso S (copy)'],
+    [{ name: 'Moss Jacket (XL)', sku: 'A-1' }, null, 'XL', 'Moss Jacket'],
     [{ name: 'Moss Jacket Nero opaco M', sku: 'A-1', categoryAttributes: { variations: { Colore: 'Nero opaco', Taglia: 'M' } } }, 'Nero opaco', 'M', 'Moss Jacket'],
   ])('%o', (product, colour, z, root) => { expect(colourSizeOf(product)).toMatchObject({ colour, size: z, root }) })
 })
@@ -114,6 +118,16 @@ describe('Do it', () => {
     await make('T-OTHER', 'Other', { isParent: true })
     expect((await call('POST', '/do', { moves: [into('T-OTHER', 'T-MOSS', 'Rosso', 'S')] })).body.error).toContain('is a parent')
     expect((await call('POST', '/do', { moves: [into('T-KIT', 'new:x', '', 'S')], makes: [{ key: 'x', sku: 'T-MOSS', name: 'X' }] })).body.error).toContain('exists already')
+  })
+  it('🔴 a size whose main product lies under Deleted stands without a family: it can be moved, and Undo takes it out again', async () => {
+    await prisma.product.update({ where: { id: 'T-MOSS' }, data: { deletedAt: new Date() } })
+    await make('T-OTHER', 'Other', { isParent: true, variationAxes: ['Colore', 'Taglia'] })
+    expect((await page()).loose.flatMap((l) => l.sizes.map((z) => z.id))).toContain('T-MOSS-NE-S')
+    const done = await call('POST', '/do', { moves: [into('T-MOSS-NE-S', 'T-OTHER', 'Nero', 'S'), into('T-MOSS-NE-M', 'new:x', 'Nero', 'M')], makes: [{ key: 'x', sku: 'T-NEW', name: 'New' }] })
+    expect(done).toMatchObject({ status: 200, body: { done: 2 } })
+    expect([await parentOf('T-MOSS-NE-S'), await parentOf('T-MOSS-NE-M')]).toEqual(['T-OTHER', done.body.made[0].id])
+    expect((await call('POST', `/done/${done.body.sessionId}/undo`)).body).toEqual({ undone: 2, stays: [] })
+    expect([await parentOf('T-MOSS-NE-S'), await parentOf('T-MOSS-NE-M')]).toEqual([null, null])
   })
   it('one change alone goes back; what a person moved again stays', async () => {
     await make('T-OTHER', 'Other', { isParent: true })

@@ -40,8 +40,8 @@ import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { getCreditNoteForRefund } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
-import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, reasonWithoutVat, stampOf, type Drawn } from './fiscal-paper.js'
-import { keptWords, latin, listWords, partsMissing, vatIdOf, type PaperBuyer, type PaperWords } from './orders/paper-buyer.js'
+import { bolloOf, drawnCreditNote, drawnInvoice, PaperRefused, pieceDecimals, printedDay, reasonWithoutVat, stampOf, type Drawn } from './fiscal-paper.js'
+import { keptWords, latin, listWords, partsMissing, streetOf, vatIdOf, type PaperBuyer, type PaperWords } from './orders/paper-buyer.js'
 import { printedBuyer, type PrintedOrder } from './orders/printed-buyer.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
@@ -86,11 +86,6 @@ function requireEuro(currency: string | undefined): void {
   if ((currency ?? 'EUR') !== 'EUR') throw new PaperRefused(`The buyer paid in ${currency}, and an electronic invoice must be in euro. Nexus does not choose the exchange rate: your accountant makes this one.`)
 }
 
-function fmtDate(d: Date): string {
-  // YYYY-MM-DD
-  return d.toISOString().slice(0, 10)
-}
-
 function vatBare(vat: string): string {
   // Strip an "IT" prefix if present — IdPaese carries the country
   // code separately.
@@ -104,13 +99,15 @@ const inFile = (words: string, most: number): string => (latin(words) ?? '').sli
 function buyerBlock(buyer: PaperBuyer): { name: string; address: string } {
   const missing = partsMissing(buyer)
   if (missing.length) throw new PaperRefused(`The ${listWords(missing)} of the buyer ${missing.length > 1 ? 'are' : 'is'} not on this paper, and the tax office takes no electronic invoice without. Your accountant makes this one.`)
-  if ([buyer.name, buyer.street, buyer.city].some((words) => latin(words!) === null)) throw new PaperRefused('The tax office takes only Latin letters, and this buyer is written in other ones. Your accountant makes this one.')
+  if ([buyer.name, streetOf(buyer), buyer.city].some((words) => latin(words!) === null)) throw new PaperRefused('The tax office takes only Latin letters, and this buyer is written in other ones. Your accountant makes this one.')
   // Outside Italy the postcode is five zeros, and the real one stands with the street (rule of the tax office).
   const italy = buyer.country === 'IT'
+  // 60 signs at most: the second line only when both fit (the printed page has both).
+  const [line1, whole] = [buyer.street!, streetOf(buyer)].map((street) => latin(italy ? street : `${buyer.postalCode} ${street}`)!)
   return {
     name: inFile(buyer.name!, 80),
     address: [
-      `<Indirizzo>${escapeXml(inFile(italy ? buyer.street! : `${buyer.postalCode} ${buyer.street}`, 60))}</Indirizzo>`, `<CAP>${escapeXml(italy ? buyer.postalCode : '00000')}</CAP>`, `<Comune>${escapeXml(inFile(buyer.city!, 60))}</Comune>`,
+      `<Indirizzo>${escapeXml(inFile(whole.length <= 60 ? whole : line1, 60))}</Indirizzo>`, `<CAP>${escapeXml(italy ? buyer.postalCode : '00000')}</CAP>`, `<Comune>${escapeXml(inFile(buyer.city!, 60))}</Comune>`,
       ...(buyer.province ? [`<Provincia>${escapeXml(buyer.province)}</Provincia>`] : []), `<Nazione>${escapeXml(buyer.country)}</Nazione>`,
     ].join('\n        '),
   }
@@ -136,14 +133,14 @@ function requireXmlBuyer(order: XmlOrder, words: PaperWords | null): void {
   if (!order.partitaIva) throw new PaperRefused('This company has no VAT number (partita IVA). Open the order and press “Add tax data”: the tax code alone is not enough for a company.')
 }
 
-/** The same for a number from before: as its file always said it, with "N/A" for what was not found. */
+/** The same for a number from before: as its file said it, with "N/A" for what was not found (printed-buyer.ts). */
 function buyerBlockAsPrinted(order: PrintedOrder, issuedAt: Date): { name: string; address: string } {
-  const was = printedBuyer(order, issuedAt)
+  const { xml: was } = printedBuyer(order, issuedAt)
   return {
     name: was.name,
     address: [
-      `<Indirizzo>${escapeXml(was.street || 'N/A')}</Indirizzo>`, `<CAP>${escapeXml(was.postalCode || '00000')}</CAP>`, `<Comune>${escapeXml(was.city || 'N/A')}</Comune>`,
-      `<Provincia>${escapeXml(was.province ?? 'XX')}</Provincia>`, `<Nazione>${escapeXml(was.countryCode ?? 'IT')}</Nazione>`,
+      `<Indirizzo>${escapeXml(was.street)}</Indirizzo>`, `<CAP>${escapeXml(was.postalCode)}</CAP>`, `<Comune>${escapeXml(was.city)}</Comune>`,
+      ...(was.province === null ? [] : [`<Provincia>${escapeXml(was.province)}</Provincia>`]), `<Nazione>${escapeXml(was.country)}</Nazione>`,
     ].join('\n        '),
   }
 }
@@ -195,7 +192,7 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const buyer = words ? buyerBlock(words.buyer) : buyerBlockAsPrinted(order, inv.issuedAt)
 
   // The amounts: kept with the number; without kept sums the goods only, by the rule of its moment (fiscal-paper.ts).
-  const paper = inv.sums ? drawPaper(inv.sums) : drawUnkeptPaper(order, inv.issuedAt)
+  const paper = drawnInvoice(inv, order)
   const { lines, rates, total } = xmlAmounts(paper, !!inv.sums)
 
   // Stamp duty: the block DatiBollo. The buyer never paid it, so it does not raise the total; on a number from before it did.
@@ -260,7 +257,7 @@ ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)
       <DatiGeneraliDocumento>
         <TipoDocumento>TD01</TipoDocumento>
         <Divisa>EUR</Divisa>
-        <Data>${escapeXml(fmtDate(issuedAt))}</Data>
+        <Data>${escapeXml(printedDay(issuedAt))}</Data>
         <Numero>${escapeXml(inv.invoiceNumber)}</Numero>
 ${bolloApplies ? `        <DatiBollo>
           <BolloVirtuale>SI</BolloVirtuale>
@@ -447,7 +444,7 @@ export async function generateCreditNoteXml(
 
   // The credit note is the refunded amount, shared over the lines as they were paid; kept with its number. Without kept sums:
   // the refund's part of the full price of each line, by the rule of its moment.
-  const paper = cn.sums ? drawPaper(cn.sums) : drawUnkeptPaper(order, cn.issuedAt, { paidBackCents: cn.amountCents })
+  const paper = drawnCreditNote(cn, order)
   const { lines, rates, total: grandTotal } = xmlAmounts(paper, !!cn.sums)
 
   const issuedAt = cn.issuedAt
@@ -510,13 +507,13 @@ ${order.codiceFiscale ? `        <CodiceFiscale>${escapeXml(order.codiceFiscale)
       <DatiGeneraliDocumento>
         <TipoDocumento>TD04</TipoDocumento>
         <Divisa>EUR</Divisa>
-        <Data>${escapeXml(fmtDate(issuedAt))}</Data>
+        <Data>${escapeXml(printedDay(issuedAt))}</Data>
         <Numero>${escapeXml(sdiNumero)}</Numero>
         <ImportoTotaleDocumento>${fmtDecimal(grandTotal)}</ImportoTotaleDocumento>
-${cn.causale ? `        <Causale>${escapeXml(cn.causale)}</Causale>\n` : ''}      </DatiGeneraliDocumento>
+${cn.causale ? `        <Causale>${escapeXml(words ? inFile(cn.causale, 200) : cn.causale)}</Causale>\n` : ''}      </DatiGeneraliDocumento>
       <DatiFattureCollegate>
         <IdDocumento>${escapeXml(originalInvoice.invoiceNumber)}</IdDocumento>
-        <Data>${escapeXml(fmtDate(originalInvoice.issuedAt))}</Data>
+        <Data>${escapeXml(printedDay(originalInvoice.issuedAt))}</Data>
       </DatiFattureCollegate>
     </DatiGenerali>
     <DatiBeniServizi>

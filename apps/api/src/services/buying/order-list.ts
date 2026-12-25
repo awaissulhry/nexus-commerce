@@ -167,19 +167,26 @@ export async function listOrders(query: ListQuery, options: { mayMoney: boolean;
   const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize)) || 50))
   const page = Math.min(Math.max(1, Math.floor(Number(query.page)) || 1), Math.max(1, Math.ceil(found.length / pageSize)))
   return {
-    rows: await rowsOf(found.slice((page - 1) * pageSize, page * pageSize), rates),
-    total: found.length, page, pageSize, view, counts: { ...countViews(entries), repeat: await prisma.poTemplate.count({ where: { deletedAt: null } }) }, numbers: { ...numbers(entries, rates, now), costNotSure: { orders: entries.filter((e) => notSure.has(e.po.id)).length, pieces: [...notSure.values()].reduce((a, b) => a + b, 0) } },
+    rows: await rowsOf(found.slice((page - 1) * pageSize, page * pageSize), rates, notSure),
+    total: found.length, page, pageSize, view, counts: { ...countViews(entries), repeat: await prisma.poTemplate.count({ where: { deletedAt: null } }) }, numbers: { ...numbers(entries, rates, now), costNotSure: notSureNumbers(entries, notSure) },
     rates: [...rates].filter(([code]) => code !== 'EUR').map(([currency, perEuro]) => ({ currency, perEuro })), readAt: now,
   }
 }
 
+type NotSure = Awaited<ReturnType<typeof ordersWithUnsureCost>>
+/** `earlier`: of these pieces, those that came in before Nexus could say so. Only a person's press sets their cost. */
+const notSureNumbers = (entries: readonly Entry[], notSure: NotSure) => {
+  const mine = entries.flatMap((e) => notSure.get(e.po.id) ?? [])
+  return { orders: mine.length, pieces: mine.reduce((n, x) => n + x.pieces, 0), earlier: mine.reduce((n, x) => n + x.earlier, 0) }
+}
+
 /** The rows of one page, with products and photos. */
-export async function rowsOf(entries: readonly Entry[], rates: ReadonlyMap<string, number | null>) {
+export async function rowsOf(entries: readonly Entry[], rates: ReadonlyMap<string, number | null>, known?: NotSure) {
   const ids = entries.map((e) => e.po.id)
   const [items, deleted, names, notSure] = await Promise.all([
     prisma.purchaseOrderItem.findMany({ where: { purchaseOrderId: { in: ids } }, orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }], select: { purchaseOrderId: true, productId: true, sku: true } }),
     entries.some((e) => e.po.deletedAt) ? prisma.auditLog.findMany({ where: { entityType: 'PurchaseOrder', entityId: { in: ids }, action: 'soft-delete' }, orderBy: { createdAt: 'desc' }, select: { entityId: true, userId: true } }) : [],
-    userNames(entries.map((e) => e.po.createdBy)), ordersWithUnsureCost(),
+    userNames(entries.map((e) => e.po.createdBy)), known ?? ordersWithUnsureCost(),
   ])
   const [families, binners] = await Promise.all([familyRows(items.flatMap((i) => (i.productId ? [i.productId] : []))), userNames(deleted.map((d) => d.userId))])
   const rowOf = new Map(families.flatMap((f) => f.sizes.map((s) => [s.productId, f] as const)))
@@ -195,7 +202,7 @@ export async function rowsOf(entries: readonly Entry[], rates: ReadonlyMap<strin
       /** null: a price is not known, so nobody knows the total. */
       totalCents: pieces.unpricedLines ? null : po.totalCents, currency: po.currencyCode, euroCents: pieces.unpricedLines ? null : inEuro(po.totalCents, po.currencyCode, rates), unpricedLines: pieces.unpricedLines,
       /** Pieces that are here and count at an estimate: put the rate or the price in. */
-      costNotSure: notSure.get(po.id) ?? 0,
+      costNotSure: notSure.get(po.id)?.pieces ?? 0,
       made: { at: po.createdAt, source: po.source ?? (po.createdBy === 'auto-replenishment' ? 'ROBOT' : po.createdBy?.startsWith('automation:') ? 'RULE' : null), by: po.createdBy ? names.get(po.createdBy) ?? null : null },
       deleted: po.deletedAt ? { at: po.deletedAt, by: who ? binners.get(who) ?? null : null } : null,
     }

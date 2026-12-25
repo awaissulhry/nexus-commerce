@@ -29,6 +29,7 @@ import { allMarketCurrencyRows } from '../pim/market-currency.js'
 import { writeChannelPrices } from '../pim/channel-price-write.service.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { translateProductCopy } from '../ai/translate.service.js'
+import { takeOlderTextsAway } from '../pim/newest-text.js'
 
 const GRACE_MS = 5 * 60 * 1000 // 5-minute undo window before the worker pushes
 
@@ -276,6 +277,7 @@ ACTION_HANDLERS.cascade_translate_content = async (action, context, meta): Promi
 
   if (rows.length > 0) {
     await createOutboundRows(prisma, { data: rows as never, skipDuplicates: true })
+    await takeOlderTextsAway(prisma, rows.map((r) => r.channelListingId))
   }
   logger.info('[listing-automation] cascade_translate enqueued', { ruleId: meta.ruleId, productId, count: rows.length, langCalls })
   return { type: action.type, ok: true, output: { enqueued: rows.length, languages: plan, budgetHit } }

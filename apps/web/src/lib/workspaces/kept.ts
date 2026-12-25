@@ -13,32 +13,41 @@
  * A value from before has no business in its name. A choice may be read from there once (`before`): it can do no harm. Unsaved
  * rows never: they are offered with words (`OldDrafts.tsx`).
  */
-import { browserPerson } from './browser-identity'
+import { browserPerson, forgetBrowserPerson } from './browser-identity'
 import { browserWorkspaceId } from './paths'
 
 const KEPT = 'nexus.of:'
 
+const business = (): string => { try { return browserWorkspaceId() ?? '-' } catch { return '-' } }
 /** `nexus.of:<business>:<person>:<name>` */
-export const keptName = (name: string): string => `${KEPT}${browserWorkspaceId() ?? '-'}:${browserPerson() ?? '-'}:${name}`
+export const keptName = (name: string): string => `${KEPT}${business()}:${browserPerson() ?? '-'}:${name}`
 
 type Which = 'localStorage' | 'sessionStorage'
 /** Reading the store itself throws where the browser blocks site data. */
 const storeOf = (which: Which): Storage | null => { try { return typeof window === 'undefined' ? null : window[which] } catch { return null } }
+
+/** Only copies of what the server has. A full store gives them up, in every business, before anything a person typed is lost. */
+const COPIES = ['ff-manifest-', 'ff-images-cache', 'ff-asin-cache-'] as const
+const isCopy = (name: string): boolean => { const own = name.startsWith(KEPT) ? name.split(':').slice(3).join(':') : name; return COPIES.some((start) => own.startsWith(start)) }
+function put(store: Storage, name: string, value: string): boolean {
+  try { store.setItem(name, value); return true } catch { /* full */ }
+  try { for (const copy of namesIn(store, '')) if (isCopy(copy)) store.removeItem(copy); store.setItem(name, value); return true } catch { return false }
+}
 
 export interface Kept {
   /** `before`: the name of the same CHOICE from the time without a business, read while this business has none of its own. */
   get(name: string, before?: string): string | null
   /** False when it was not kept (a full or a closed store). */
   set(name: string, value: string): boolean
-  drop(name: string): void
+  drop(name: string): boolean
   /** The names of this business and person that begin with `start`, without the business. */
   names(start: string): string[]
 }
 
 const keptIn = (which: Which): Kept => ({
   get: (name, before) => { try { const store = storeOf(which); return store?.getItem(keptName(name)) ?? (before ? store?.getItem(before) ?? null : null) } catch { return null } },
-  set: (name, value) => { try { const store = storeOf(which); if (!store) return false; store.setItem(keptName(name), value); return true } catch { return false } },
-  drop: (name) => { try { storeOf(which)?.removeItem(keptName(name)) } catch { /* nothing was kept */ } },
+  set: (name, value) => { const store = storeOf(which); return !!store && put(store, keptName(name), value) },
+  drop: (name) => { try { const store = storeOf(which); store?.removeItem(keptName(name)); return !!store } catch { return false } },
   names: (start) => namesIn(storeOf(which), keptName(start)).map((name) => name.slice(keptName('').length)),
 })
 export const keptLong: Kept = keptIn('localStorage')
@@ -61,15 +70,16 @@ export const OLD_UNSAVED = ['ff-ebay-draft-', 'ff-rows-'] as const
 const holdsWork = (value: string | null): boolean => !!value && (!value.startsWith('[') || /"_(?:dirty|isNew)":true/.test(value))
 /** How many drafts this person would lose by signing out, in all their businesses. */
 export function unsavedDrafts(): number {
-  const store = storeOf('localStorage'), mine = `:${browserPerson() ?? '-'}:${UNSAVED}`
-  return [...namesIn(store, KEPT).filter((name) => name.includes(mine)), ...OLD_UNSAVED.flatMap((start) => namesIn(store, start))].filter((name) => { try { return holdsWork(store?.getItem(name) ?? null) } catch { return false } }).length
+  const mine = `:${browserPerson() ?? '-'}:${UNSAVED}`
+  return [storeOf('localStorage'), storeOf('sessionStorage')].flatMap((store) => [...namesIn(store, KEPT).filter((name) => name.includes(mine)), ...OLD_UNSAVED.flatMap((start) => namesIn(store, start))]
+    .filter((name) => { try { return holdsWork(store?.getItem(name) ?? null) } catch { return false } })).length
 }
 
 /** The names from before the business stood in them that hold content. Signing out takes them too; a choice of taste is not here. */
 const BEFORE = [
   ...OLD_UNSAVED, 'ff-opmigr1-', 'ff-sheettypes-', 'ff-manifest-', 'ff-images-cache', 'ff-asin-cache-', 'ff-submissions-', 'ff-versions-', 'ff-amazon-', 'ff-ff-amazon-', 'ff-eff-', 'ff-saved-views-v1', 'ff-import-presets', 'ff-ebay-last-market',
   'efx-added-families', 'nexus_recent', 'nexus.stockImport.', 'fnsku-label-', 'nexus-shopify-draft:', 'nexus.studio.images.v1', 'nexus.outbound.', 'fba-send-weight:', 'nexus:messages:start:', 'nexus.account.health.', 'nexus:insights:choice:', 'nexus:insights:accountant:',
-  'nexus.signInTold', 'nexus.dlq.dismissedDepth', 'psie:running-import:', 'nexus-sale-where', 'nexus:not-listed-place',
+  'nexus.signInTold', 'nexus.dlq.dismissedDepth', 'psie:running-import:', 'nexus-sale-where', 'nexus:not-listed-place', 'naf-wf-draft-',
 ] as const
 /** What a list keeps by itself (packages/ui, useGridState): beside the widths it holds the filters, and they name buyers and products. */
 const LISTS = 'nds-grid:'
@@ -81,4 +91,5 @@ export function forgetKept(): void {
     const gone = [...namesIn(store, KEPT).filter((name) => name.includes(mine)), ...[...BEFORE, LISTS].flatMap((start) => namesIn(store, start))]
     for (const name of gone) { try { store?.removeItem(name) } catch { /* closed meanwhile */ } }
   }
+  forgetBrowserPerson()
 }

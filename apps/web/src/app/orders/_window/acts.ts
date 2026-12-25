@@ -40,8 +40,12 @@ export const createParcel = async (id: string): Promise<Problem> => {
 }
 
 export const answerCancel = async (id: string, cancelled: boolean): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer`, { cancelled })).error
-/** Cancelled in Nexus, but the channel says it shipped: a person saw it there. `back` = the pieces that came back into stock at the cancel. */
-export const sayItShipped = (id: string) => send<{ back?: number }>('POST', `/orders/${at(id)}/cancel/answer`, { cancelled: false })
+/** Cancelled in Nexus, but the channel says it shipped. `pieces` came back on sale at the cancel; `shared`: more of them, in stock two businesses share. */
+export interface Went { part: boolean; pieces: number; shared: number }
+export const readWent = (id: string) => get<{ went: Went | null }>(`/orders/${at(id)}/cancel`)
+/** A person saw it there. `took` left the stock now; `look` = pieces nobody but a person can count. */
+export const sayItShipped = (id: string, takePieces: boolean) => send<{ part: boolean; took: number; look: number }>('POST', `/orders/${at(id)}/cancel/answer`, { cancelled: false, takePieces })
+export const putPiecesBack = async (id: string): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer/undo`)).error
 export const lookAtChange = (id: string) => send<{ state: string; words: string }>('POST', `/orders/${at(id)}/change-size/look`)
 export interface SizePress { lineId: string; toProductId: string; fromProductId: string | null; way: string | null; tookOut?: boolean }
 export interface SizeAnswer { state: 'DONE' | 'NOT_SURE'; changeId: string; words: string }

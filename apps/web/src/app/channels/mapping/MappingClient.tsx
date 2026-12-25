@@ -670,7 +670,7 @@ function MappingWorkspace() {
                 title={allRows.length === 0 ? 'No fields for this category yet' : 'No field matches those filters'}
                 description={
                   allRows.length === 0
-                    ? catalogue?.schema.note ?? 'Sync this channel’s schema to see its fields.'
+                    ? catalogue?.schema.note ?? 'Read the fields of this channel first.'
                     : 'Widen the filters to see the rest of the field set.'
                 }
                 action={filtersActive ? <Button size="sm" variant="ghost" onClick={clearFilters}>Clear filters</Button> : undefined}
@@ -684,7 +684,7 @@ function MappingWorkspace() {
                       right={
                         catalogue?.schema.fetchedAt ? (
                           <span className={styles.contextSub}>
-                            Schema cached {catalogue.schema.ageDays === 0 ? 'today' : `${catalogue.schema.ageDays}d ago`}
+                            Fields read {catalogue.schema.ageDays === 0 ? 'today' : `${catalogue.schema.ageDays} ${catalogue.schema.ageDays === 1 ? 'day' : 'days'} ago`}
                           </span>
                         ) : null
                       }

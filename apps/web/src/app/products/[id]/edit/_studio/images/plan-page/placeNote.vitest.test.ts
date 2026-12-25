@@ -40,7 +40,16 @@ describe('a place that opens', () => {
 describe('the cards of Publish photos', () => {
   it('a shop is never sent before somebody saw what is there', () => {
     expect(cardState(at(SHOP, null, 'unknown', { readAt: null }), null, null)).toMatchObject({ can: false, act: 'read' })
-    expect(cardState(at(SHOP, null, 'changed', {}, 2), seen(SHOP, '2026-12-24T08:52:00Z'), null)).toMatchObject({ can: true, changed: 2, words: expect.stringContaining('replaces all photos') })
+    expect(cardState(at(SHOP, null, 'changed', {}, 2), seen(SHOP, '2026-12-24T08:52:00Z'), null)).toMatchObject({ can: true, changed: 2, words: expect.stringContaining('replaces the photos of Nexus') })
+  })
+  it('what the channel has and the plan does not know is named and stays, until a person takes it off (03-3)', () => {
+    const has = (key: string, slots: string[]) => { const place = seen(key, '2026-12-24T08:52:00Z')!; return { ...place, live: { ...place.live, rows: [{ row: 'gallery', label: 'x', value: null, error: null, slots: slots.map(slot => ({ slot, url: 'u', match: 'EXTRA' as const, words: 'Only on sale', extra: true as const })) }] } } }
+    expect(cardState(at(AMAZON, null, 'live'), has(AMAZON, ['SWCH']), null)).toMatchObject({ can: false, extras: { words: 'Amazon has a colour swatch here, your plan has none. It stays on sale.', tick: 'Take it off' } })
+    expect(cardState(at(AMAZON, null, 'live'), has(AMAZON, ['SWCH', 'PT05']), null, true)).toMatchObject({ can: true, extras: { words: 'Amazon has a photo in slot 5 and a colour swatch here, your plan has none. They go.' } })
+    expect(cardState(at(SHOP, null, 'changed', {}, 2), has(SHOP, ['4']), null)).toMatchObject({ can: true, extras: { words: 'The shop has a photo that Nexus does not know. It stays after your photos.' } })
+    // eBay takes one whole list: nothing goes until a person says it.
+    expect(cardState(at(EBAY, null, 'changed', {}, 1), has(EBAY, ['4', '5']), null)).toMatchObject({ can: false, changed: 1 })
+    expect(cardState(at(EBAY, null, 'changed', {}, 1), has(EBAY, ['4', '5']), null, true).can).toBe(true)
   })
   it('one market of Amazon is never sent: it is the ZIP', () => expect(cardState(at(AMAZON, 'DE', 'changed', { ownPhotos: true, canSend: false }, 8), null, null)).toMatchObject({ can: false, act: 'zip' }))
   it('what can go stands before what is right', () => {

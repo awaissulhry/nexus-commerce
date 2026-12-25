@@ -64,7 +64,7 @@ export function validateCodiceFiscale(cf: string): string | null {
   }
   const expected = String.fromCharCode('A'.charCodeAt(0) + (sum % 26))
   if (cf[15] !== expected) {
-    return `Codice Fiscale checksum failed (expected control char "${expected}", got "${cf[15]}")`
+    return 'One letter or digit of this Codice Fiscale is wrong. Look at it again.'
   }
   return null
 }
@@ -94,7 +94,7 @@ export function validatePartitaIva(piva: string): string | null {
   const control = (10 - (sum % 10)) % 10
   const last = piva.charCodeAt(10) - 48
   if (control !== last) {
-    return `Partita IVA checksum failed (expected control digit ${control}, got ${last})`
+    return 'One digit of this Partita IVA is wrong. Look at it again.'
   }
   return null
 }

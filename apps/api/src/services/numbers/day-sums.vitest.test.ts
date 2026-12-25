@@ -12,7 +12,7 @@ import { formulaDatabase } from '../../test-support/formula-database.js'
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, property) => Reflect.get(database.client, property) }) }))
 const { rangeOfDays } = await import('./period.js')
-const { readSales, readingContext } = await import('./sales.js')
+const { lessHeld, readSales, readingContext } = await import('./sales.js')
 
 const inside = <T>(work: () => Promise<T>): Promise<T> => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 const db = () => database.client as any
@@ -107,5 +107,17 @@ describe('days that Nexus reads as they come', () => {
   it('another market of the same channel is asked for itself', async () => {
     await inside(async () => { await db().marketplace.upsert({ where: { id: 'test-de' }, update: {}, create: { id: 'test-de', channel: 'AMAZON', code: 'DE', name: 'Amazon DE', region: 'EU', currency: 'EUR', language: 'de', vatRate: 22 } }); await report('2026-09-05', 1, { marketplace: 'DE' }) })
     expect((await days('2026-09-05', '2026-09-05'))['2026-09-05']).toMatchObject({ sales: 200, from: 'order+sum' })
+  })
+})
+
+describe('what is left of a day total (pure)', () => {
+  const row = { pieces: 4, paid: 48_800, orders: 3, heldPieces: 0, heldOrders: 0, dayPieces: 6, heldDayPieces: 0 }
+  it('takes off what is held, to the cent, and never less than nothing', () => {
+    expect(lessHeld(row)).toBe(row)
+    expect(lessHeld({ ...row, heldPieces: 1, heldOrders: 1, heldDayPieces: 1 })).toMatchObject({ pieces: 3, paid: 36_600, orders: 2 })
+    expect(lessHeld({ ...row, heldPieces: 5, heldOrders: 2, heldDayPieces: 5 })).toBeNull()
+  })
+  it('is nothing when the orders hold as many pieces as the whole day, also under other SKUs', () => {
+    expect(lessHeld({ ...row, heldDayPieces: 6 })).toBeNull()
   })
 })

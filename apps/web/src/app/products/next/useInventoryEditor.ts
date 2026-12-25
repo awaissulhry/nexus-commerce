@@ -70,8 +70,9 @@ export function useInventoryEditor(row: InventoryEditorTarget | null) {
   const mode = row ? editorModeForRow(row) : 'list'
 
   /** `quiet`: a live re-read keeps the grid on screen (no "Loading…"), and an error keeps the last model. */
-  const load = useCallback(async (opts: { quiet?: boolean } = {}) => {
-    if (!productId || !row) { setState(EMPTY); return }
+  /** Answers whether the numbers on the screen are the server's now. */
+  const load = useCallback(async (opts: { quiet?: boolean } = {}): Promise<boolean> => {
+    if (!productId || !row) { setState(EMPTY); return true }
     const my = ++reqId.current
     if (!opts.quiet) setState((s) => ({ ...s, loading: true, error: null }))
     try {
@@ -100,10 +101,12 @@ export function useInventoryEditor(row: InventoryEditorTarget | null) {
         )
         if (my === reqId.current) setState({ loading: false, error: null, model })
       }
+      return true
     } catch (e: unknown) {
-      if (my !== reqId.current) return
+      if (my !== reqId.current) return true
       if (opts.quiet) setState((s) => ({ ...s, loading: false }))
       else setState({ loading: false, error: e instanceof Error ? e.message : 'Failed to load', model: null })
+      return false
     }
     // `row` is read for its identity fields only; the id is the dependency that matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,7 +141,8 @@ export function useInventoryEditor(row: InventoryEditorTarget | null) {
         if (results.some((r) => r.ok && !r.noop)) {
           emitInvalidation({ type: 'stock.adjusted', meta: { productId: productId ?? undefined, source: SOURCE } })
         }
-        await load()
+        // Quietly: the grid stays, and with it a count that somebody is typing now. No answer: the page says so, never the old numbers.
+        if (!(await load({ quiet: true }))) await load()
         return { ok: true, results }
       } catch (e: unknown) {
         return { ok: false, error: e instanceof Error ? e.message : 'Apply failed' }

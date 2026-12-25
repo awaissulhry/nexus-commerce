@@ -30,7 +30,7 @@ export function HistoryDrawer({ channel, market, token, onClose, onApplied }: {
   return <Drawer open title={`Mapping history · ${channel} · ${market}`} onClose={onClose} width={960}>
     {error && <Banner tone="danger">{error}</Banner>}
     {job ? <ImpactReview jobId={job} onApplied={onApplied} /> : <div className="flex flex-col gap-4">
-      <p>Resume one of your recent reviews or preview restoring a saved revision. Restoration uses the current product data and channel schemas and requires activation.</p>
+      <p>Go on with a check from before, or look what an older version would change. It uses the products and fields of today, and nothing changes until you switch it on.</p>
       {!history && <p role="status">Loading history…</p>}
       {history && <>
         <DataGrid ariaLabel="Recent mapping reviews" rows={history.reviews} rowKey={r => r.id} columns={[

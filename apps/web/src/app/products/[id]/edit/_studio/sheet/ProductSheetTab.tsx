@@ -3,7 +3,7 @@
 /** One studio entry point. Scope changes select a data adapter and preserve destination boundaries. */
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { useAuth, usePermission } from '@/lib/auth/AuthProvider'
+import { usePermission } from '@/lib/auth/AuthProvider'
 import { Banner } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { useLiveShopifySchema } from '../shopify/useLiveShopifySchema'
@@ -15,6 +15,7 @@ import Link from '@/lib/workspaces/Link'
 import { ProductSheet } from './ProductSheet'
 import type { ChannelScopeChannel } from './channel/types'
 import type { ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
+import { keptTab, UNSAVED } from '@/lib/workspaces/kept'
 
 export interface ProductSheetTabProps {
   /** Override the frame's product — only a lab or a test passes this. */
@@ -31,12 +32,10 @@ export function ProductSheetTab({ productId: override, shopifySchema }: ProductS
   const canEdit = usePermission('products.edit')
   const path = scope === 'SHOPIFY' && accountId ? `/api/products/${encodeURIComponent(productId)}/shopify-linked?${new URLSearchParams({ accountId, market: 'GLOBAL', ...(listingId ? { listingId } : {}), ...(locale ? { locale } : {}) })}` : null
   const capabilities = useLiveShopifySchema(path, canEdit)
-  const { user } = useAuth()
-  const recoveryKey = path ? `nexus-shopify-draft:${user?.id ?? 'session'}:${path}` : null
+  const recoveryKey = path ? `${UNSAVED}shopify:${path}` : null
   const [recoveryAt, setRecoveryAt] = useState<string | null>(null)
   useEffect(() => {
-    try { setRecoveryAt(recoveryKey && sessionStorage.getItem(recoveryKey) ? recoveryKey : null) }
-    catch { setRecoveryAt(null) }
+    setRecoveryAt(recoveryKey && keptTab.get(recoveryKey) ? recoveryKey : null)
   }, [recoveryKey])
   const schema = shopifySchema ?? capabilities.schema
   useEffect(() => { if (schema && accountId) registerShopifyLocales?.(accountId, schema.locales) }, [schema, accountId, registerShopifyLocales])

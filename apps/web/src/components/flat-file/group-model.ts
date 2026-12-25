@@ -1,10 +1,11 @@
-import { keptLong } from '@/lib/workspaces/kept'
 // group-model.ts — shared, channel-agnostic logic + persistence for the
 // flat-file custom SKU groups (used by the shared FlatFileGrid: eBay, bulk-ops).
 // View-only: nothing here touches row DATA, feeds, or variation structure.
 // Groups hold item_sku strings (stable across sessions). Generalized from the
 // Amazon page's group-model.ts; storage is keyed by an opaque `scope` string
 // (e.g. "ebay-IT") so each channel+market keeps its own groups.
+
+import { keptLong } from '@/lib/workspaces/kept'
 
 /** The shared grid's grouping modes (user choice: Family/Custom/None, plus the
  *  opt-in consumer 'bucket' auto-section mode — UFX P3, e.g. Amazon FBA/FBM). */

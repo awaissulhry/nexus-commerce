@@ -102,6 +102,7 @@ export function ValuationScreen() {
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
+  const canCosts = authStatus !== 'authed' || has('financials.costs.view')
   const writeHeld = authStatus === 'loading' ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'recompute costs or save a year-end snapshot')
 
@@ -123,12 +124,12 @@ export function ValuationScreen() {
 
   // ── Reads ──
   const { connected } = useInboundEvents()
-  const own = useOwnLevels(canView)
+  const own = useOwnLevels(canView && canCosts)
   const kpis = useAreaLive<{ fbaOnHand: number }>({ url: canView ? KPIS_URL : null, stream: 'none', invalidationTypes: INVALIDATE, intervalMs: 120_000 })
-  const t365 = useAreaLive<TurnoverAnswer>({ url: canView ? turnoverUrl(365) : null, stream: 'none', intervalMs: 300_000 })
-  const tDays = useAreaLive<TurnoverAnswer>({ url: canView && group === 'value' && state.days !== 365 ? turnoverUrl(state.days) : null, stream: 'none', intervalMs: 300_000 })
+  const t365 = useAreaLive<TurnoverAnswer>({ url: canView && canCosts ? turnoverUrl(365) : null, stream: 'none', intervalMs: 300_000 })
+  const tDays = useAreaLive<TurnoverAnswer>({ url: canView && canCosts && group === 'value' && state.days !== 365 ? turnoverUrl(state.days) : null, stream: 'none', intervalMs: 300_000 })
   const turnover = state.days === 365 ? t365 : tDays
-  const lastYear = useAreaLive<unknown>({ url: canView && phone && view === 'now' ? yearEndUrl(currentYear - 1) : null, stream: 'none', intervalMs: 0 })
+  const lastYear = useAreaLive<unknown>({ url: canView && canCosts && phone && view === 'now' ? yearEndUrl(currentYear - 1) : null, stream: 'none', intervalMs: 0 })
   const refreshAll = useCallback(() => { own.refresh(); kpis.refresh(); t365.refresh(); tDays.refresh() }, [own, kpis, t365, tDays])
   const reading = own.loading || t365.loading
 
@@ -363,6 +364,17 @@ export function ValuationScreen() {
     return (
       <StockFrame kind="page" title="Valuation" subtitle={phone ? undefined : SUBTITLE}>
         <div className={s.emptyCentre}><EmptyState title="You cannot see stock values" description={needsPermission('See stock', 'see stock values')} /></div>
+      </StockFrame>
+    )
+  }
+
+  // Everything here is what the stock cost. Without the right the server hides each cost, and "no cost yet" or €0 would be untrue.
+  if (!canCosts) {
+    return (
+      <StockFrame kind="page" title="Valuation" subtitle={phone ? undefined : SUBTITLE}>
+        <div className={s.emptyCentre}>
+          <EmptyState icon={<Lock size={20} aria-hidden />} title="Costs are hidden" description={`${needsPermission('Costs view', 'see what the stock is worth')} How many pieces lie where is in Stock and in Movements.`} />
+        </div>
       </StockFrame>
     )
   }

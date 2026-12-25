@@ -3,7 +3,7 @@
 /** Insights › Tax: what is missing first, then the numbers, then one place for the accountant. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Copy, Download, FileSpreadsheet, FileText, Send, TriangleAlert } from 'lucide-react'
-import { EmptyState, SummaryTable, useToast } from '@/design-system/components'
+import { Banner, EmptyState, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Pill, type PillProps } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
@@ -17,6 +17,7 @@ import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, Unknown } from '../_parts/parts'
 import { useAddress, useInsights } from '../_shell/InsightsShell'
 import { OrdersWindow } from './OrdersWindow'
+import { PaidBeforeWindow } from './PaidBeforeWindow'
 import { PapersWindow } from './PapersWindow'
 import { RateWindow, type RateFor } from './RateWindow'
 import { RuleWindow } from './RuleWindow'
@@ -45,9 +46,11 @@ function whereItGoes(group: Group, rows: readonly TaxRow[], a: TaxAnswer): strin
 
 function VatTable({ a, narrow, onRate }: { a: TaxAnswer; narrow: boolean; onRate: (r: RateFor) => void }) {
   const vatWords = (r: TaxRow) => (r.vat === null ? <Unknown why="No VAT rate for this country" /> : r.vatOwn ? ownMoney(r.vatOwn.cents, r.vatOwn.currency) : r.paidBy === 'COMPANY' || r.paidBy === 'NOBODY' || (r.vat === 0 && r.ratePercent === 0) ? '—' : euros(r.vat))
-  const rate = (r: TaxRow) => (r.ratePercent !== null ? num(ratePct(r.ratePercent)) : r.country ? <Button size="xs" touch={narrow} aria-label={`Set the VAT rate of ${r.name}`} onClick={() => onRate({ country: r.country!, area: r.area, name: r.name, orders: r.orders, usual: a.fix.find((x) => x.kind === 'NO_RATE' && x.country === r.country && (x.area ?? null) === r.area)?.usualPercent ?? null })}>Set rate</Button> : '—')
+  /** The rate that a person set here and that this row takes: it can be changed, and taken away. */
+  const setRate = (r: TaxRow) => { const mine = setOf(a, r.country, r.area); return mine?.percent === r.ratePercent && mine && <Button variant="link" size="sm" inline aria-label={`Change the VAT rate of ${r.name}, ${ratePct(r.ratePercent!)}`} title="You set this rate. Press to change it" onClick={() => onRate({ country: r.country!, area: r.area, name: r.name, orders: r.orders, usual: a.rates.find((x) => x.country === r.country && x.area === r.area)?.usualPercent ?? null, set: mine })}>{num(ratePct(r.ratePercent!))}</Button> }
+  const rate = (r: TaxRow) => (r.ratePercent !== null ? setRate(r) || num(ratePct(r.ratePercent)) : r.country ? <Button size="xs" touch={narrow} aria-label={`Set the VAT rate of ${r.name}`} onClick={() => onRate({ country: r.country!, area: r.area, name: r.name, orders: r.orders, usual: a.fix.find((x) => x.kind === 'NO_RATE' && x.country === r.country && (x.area ?? null) === r.area)?.usualPercent ?? null })}>Set rate</Button> : '—')
   const line = (r: TaxRow, name: ReactNode, goes: ReactNode) => (narrow
-    ? [<span key="n">{name}{r.ratePercent !== null && <span className={f.small}> {ratePct(r.ratePercent)}</span>}</span>, num(euros(r.sales)), r.vat === null && r.country ? rate(r) : num(vatWords(r))]
+    ? [<span key="n">{name}{r.ratePercent !== null && <span className={f.small}> {setRate(r) || ratePct(r.ratePercent)}</span>}</span>, num(euros(r.sales)), r.vat === null && r.country ? rate(r) : num(vatWords(r))]
     : [name, rate(r), num(count(r.orders)), num(euros(r.sales)), num(minus(r.refunds)), num(vatWords(r)), goes])
   const rows = GROUPS.flatMap((g) => {
     const own = a.rows.filter((r) => r.group === g.id)
@@ -67,11 +70,14 @@ function VatTable({ a, narrow, onRate }: { a: TaxAnswer; narrow: boolean; onRate
   const star = a.rows.some((r) => r.vat === null) ? '*' : ''
   return (
     <SummaryTable label="VAT by country and rate" columns={narrow ? ['Country', 'Sales', 'VAT'] : ['Country', 'Rate', 'Orders', 'Sales', 'Refunds', 'VAT', 'Where it goes']} widths={narrow ? ['42%'] : [undefined, '78px', '60px', '104px', '100px', '104px', '176px']} align={narrow ? ['left', 'right', 'right'] : ['left', 'right', 'right', 'right', 'right', 'right', 'left']}
-      rows={[...rows, { id: 'all', tone: 'total' as const, cells: narrow ? [<b key="a">All</b>, num(<b>{euros(t.sales)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>)] : [<b key="a">All</b>, '', num(<b>{count(t.orders)}</b>), num(<b>{euros(t.sales)}</b>), num(<b>{minus(t.refunds)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>), <span key="w" className={f.small}>you pay this</span>] }]} />
+      rows={[...rows, { id: 'all', tone: 'total' as const, cells: narrow ? [<b key="a">All</b>, num(<b>{euros(t.sales)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>)] : [<b key="a">All</b>, '', num(<b>{count(t.orders)}</b>), num(<b>{euros(t.sales)}</b>), num(<b>{minus(t.refunds)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>), <span key="w" className={f.small}>{a.part ? `only ${a.part}` : 'you pay this'}</span>] }]} />
   )
 }
 
 // ── fix first ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The rate that a person set for a place and that counts in these days. */
+const setOf = (a: TaxAnswer, country: string | null, area: string | null) => { const r = a.rates.find((x) => x.country === country && x.area === area && x.fromDay !== null && x.percent !== null); return r && { percent: r.percent!, fromDay: r.fromDay! } }
 
 const BAD: TaxFix['kind'][] = ['WRONG_PAPERS', 'NO_RATE', 'NO_COUNTRY', 'NO_PRICE', 'NO_FX']
 
@@ -103,6 +109,7 @@ export function TaxClient() {
   const [takings, setTakings] = useState(false)
   const [rule, setRule] = useState(false)
   const [goodsOnly, setGoodsOnly] = useState(false)
+  const [paidBefore, setPaidBefore] = useState(false)
   const [zipping, setZipping] = useState(false)
   useAddress({})
   const mayExport = has('reports.export')
@@ -116,9 +123,9 @@ export function TaxClient() {
   }
   const one = async (file: string) => { const problem = await saveFile(tabPath(`/tax/export/${file}`, query), `insights-tax-${file}.csv`); if (problem) toast(problem, 'danger') }
   const copyOss = async (a: TaxAnswer) => {
-    const rows = a.rows.filter((r) => r.group === 'EU' && r.vat !== null)
+    const rows = a.rows.filter((r) => r.group === 'EU' && r.vat !== null), out = a.rows.filter((r) => r.group === 'EU' && r.vat === null).map((r) => r.name)
     const text = [['Country', 'VAT %', 'Without VAT', 'VAT'], ...rows.map((r) => [r.name, String(r.ratePercent), ((r.sales - r.refunds) / 100).toFixed(2), (r.vat! / 100).toFixed(2)])].map((c) => c.join('\t')).join('\n')
-    try { await navigator.clipboard.writeText(text); toast(`OSS table copied: ${plural(rows.length, 'country', 'countries')}.`, 'success') } catch { toast('Your browser did not let Nexus copy. Use Export.', 'warning') }
+    try { await navigator.clipboard.writeText(text); toast(`OSS table copied${a.part ? `, only ${a.part}` : ''}: ${plural(rows.length, 'country', 'countries')}.${out.length ? ` Not in it: ${out.join(', ')}, no rate yet.` : ''}`, out.length ? 'warning' : 'success') } catch { toast('Your browser did not let Nexus copy. Use Export.', 'warning') }
   }
 
   return (
@@ -143,7 +150,7 @@ export function TaxClient() {
           <div className={s.left}>
             <Box title="Fix first" sub={open ? `${open} open` : know ? `nothing to fix, ${plural(know, 'thing')} to know` : 'all is ready'} pad={false}>
               <ul className={s.fixes}>
-                {a.fix.map((x) => <FixRow key={`${x.kind}${x.country}${x.area}${x.title}`} fix={x} touch={narrow} onSee={() => setSeen(x)} onRate={() => setRate({ country: x.country!, area: x.area, name: x.title.split(':')[0], orders: x.orders, usual: x.rates?.counts ?? x.usualPercent, rates: x.rates })} />)}
+                {a.fix.map((x) => <FixRow key={`${x.kind}${x.country}${x.area}${x.title}`} fix={x} touch={narrow} onSee={() => setSeen(x)} onRate={() => setRate({ country: x.country!, area: x.area, name: x.title.split(':')[0], orders: x.orders, usual: x.usualPercent, rates: x.rates, set: setOf(a, x.country, x.area) })} />)}
                 {a.fix.length === 0 && <li><CircleCheck size={16} className={s.good} aria-hidden /> Nothing to fix.</li>}
               </ul>
             </Box>
@@ -161,12 +168,12 @@ export function TaxClient() {
                 </li>
               </ul>
             </Box>
-            <Box className={s.send} title="For the accountant" sub={rangeWords(a.period.firstDay, a.period.lastDay, { long: true })}>
+            <Box className={s.send} title="For the accountant" sub={`${rangeWords(a.period.firstDay, a.period.lastDay, { long: true })}${a.part ? `, only ${a.part}` : ''}`}>
               <ul className={s.files}>
                 {a.papers.map((p) => (
                   <li key={p.name}>
                     {p.file === 'invoices' || p.file === 'credit-notes' ? <FileText size={15} aria-hidden className={f.quiet} /> : <FileSpreadsheet size={15} aria-hidden className={f.quiet} />}
-                    {p.file === 'takings' ? <Button variant="link" size="sm" className={s.fileName} aria-label="Open Takings by day" onClick={() => setTakings(true)}>{p.name}</Button> : p.file ? <Button variant="link" size="sm" className={s.fileName} heldReason={heldExport} aria-label={`Download ${p.name}`} onClick={() => void one(p.file!)}>{p.name}</Button> : <span className={s.fileName}>{p.name}</span>}
+                    {p.file === 'takings' || p.file === 'paid-before' ? <Button variant="link" size="sm" className={s.fileName} aria-label={`Open ${p.name}`} onClick={() => (p.file === 'takings' ? setTakings(true) : setPaidBefore(true))}>{p.name}</Button> : p.file ? <Button variant="link" size="sm" className={s.fileName} heldReason={heldExport} aria-label={`Download ${p.name}`} onClick={() => void one(p.file!)}>{p.name}</Button> : <span className={s.fileName}>{p.name}</span>}
                     <span className={f.small}>{p.what}</span><span className={s.state} data-ok={p.ready || undefined}>{p.state}</span>
                   </li>
                 ))}
@@ -181,12 +188,13 @@ export function TaxClient() {
         )
         return (
           <>
+            {a.part && <Banner tone="warning" title={`Only ${a.part}: not the whole business`} action={<Button size="sm" touch={narrow} onClick={() => set({ channel: '', market: '' })}>Show everything</Button>}>The tax office and your accountant need everything. Each file and the ZIP have this choice in their name.</Banner>}
             {!over && (
               <div className={s.gridOne}>
                 {table}
                 <div className={s.left}>
                   <Box className={s.next} title="This period is not over" sub="the numbers still change">
-                    <p>The tax office wants whole quarters. The last quarter is over: its numbers do not change any more.</p>
+                    <p>The tax office wants whole quarters. The last quarter is over. Only a late order, a cancelled one or a new VAT rate can still change it.</p>
                     <Button variant="primary" touch={narrow} onClick={() => set({ period: 'last_quarter', first: null, last: null })}>Show last quarter</Button>
                   </Box>
                   {side}
@@ -217,6 +225,7 @@ export function TaxClient() {
             {seen && (seen.kind === 'WRONG_PAPERS' ? <PapersWindow show="WRONG" title={seen.title} detail={seen.detail} heldExport={heldExport} onClose={() => setSeen(null)} /> : <OrdersWindow fix={seen} onClose={() => setSeen(null)} />)}
             {goodsOnly && <PapersWindow show="GOODS_ONLY" title={`${plural(a.newPapers.goodsOnly, 'paper')} without shipping and discounts`} detail="Invoices, credit notes and days of takings, of any day" heldExport={heldExport} onClose={() => setGoodsOnly(false)} />}
             {rule && <RuleWindow onClose={() => setRule(false)} onChanged={refresh} />}
+            {paidBefore && <PaidBeforeWindow rows={a.paidBefore} words={words} query={query} heldExport={heldExport} onClose={() => setPaidBefore(false)} />}
             {takings && <TakingsWindow query={query} words={words} heldExport={heldExport} onClose={() => setTakings(false)} />}
             {sending && <SendWindow a={a} query={query} words={words} onClose={() => setSending(false)} onZip={() => { setSending(false); void zip() }} />}
           </>

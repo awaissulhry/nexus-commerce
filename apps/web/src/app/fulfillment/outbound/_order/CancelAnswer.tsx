@@ -4,8 +4,9 @@
  * "Not sure if the channel took the cancel": a person looks at the order there and says what they saw. Nexus asks no channel a
  * second time, so without this answer the parcel would stand still for ever (POST /api/orders/:id/cancel/answer).
  */
+import { useState } from 'react'
 import { Banner, Modal } from '@/design-system/components'
-import { Button } from '@/design-system/primitives'
+import { Button, Checkbox } from '@/design-system/primitives'
 
 export function CancelAnswer({ number, channel, open, busy, onClose, onAnswer }: { number: string; channel: string; open: boolean; busy: boolean; onClose: () => void; onAnswer: (cancelled: boolean) => void }) {
   const held = busy ? 'Working…' : null
@@ -23,16 +24,35 @@ export function CancelAnswer({ number, channel, open, busy, onClose, onAnswer }:
   )
 }
 
+const pieces = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`
+/** What stands under the question, and the words of the tick; `tick` null = there is nothing to take out. Pure. */
+export function wentQuestion(went: { part: boolean; pieces: number; shared: number }): { tick: string | null; note: string | null } {
+  if (went.part) return { tick: null, note: 'Only a part of it shipped. The order is open again, and Nexus keeps its pieces as for every order.' }
+  return {
+    tick: went.pieces ? `${pieces(went.pieces)} came back into stock at the cancel. Take ${went.pieces === 1 ? 'it' : 'them'} out again?` : null,
+    note: went.shared ? `${pieces(went.shared)} ${went.shared === 1 ? 'stands' : 'stand'} in stock you share with another business. Count ${went.shared === 1 ? 'it' : 'them'} by hand.` : null,
+  }
+}
+/** The words after the answer. */
+export function wentWords(answer: { part: boolean; took: number; look: number }): string {
+  return [
+    answer.part ? 'The order is partly shipped now.' : 'The order is shipped now.', answer.took > 0 && `${pieces(answer.took)} left the stock.`, answer.look > 0 && `Count ${pieces(answer.look)} by hand.`,
+  ].filter(Boolean).join(' ')
+}
+
 /** Cancelled in Nexus, but the channel says it shipped: a person looks there, and one answer ends it (cancelled-but-shipped.ts). */
-export function ShippedAnswer({ number, channel, busy, onClose, onShipped }: { number: string; channel: string; busy: boolean; onClose: () => void; onShipped: () => void }) {
+export function ShippedAnswer({ number, channel, went, busy, onClose, onShipped }: { number: string; channel: string; went: { part: boolean; pieces: number; shared: number }; busy: boolean; onClose: () => void; onShipped: (takePieces: boolean) => void }) {
+  const [take, setTake] = useState(false)
+  const { tick, note } = wentQuestion(went)
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" title={`Did order ${number} ship?`} subtitle={`Nexus cancelled it, but ${channel} says that it shipped. Look at the order on ${channel} first.`}
       footer={<>
         <Button data-autofocus heldReason={busy ? 'Working…' : null} onClick={onClose}>I look first</Button>
-        <Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={onShipped}>Yes, it shipped</Button>
+        <Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={() => onShipped(take)}>Yes, it shipped</Button>
       </>}>
+      {tick && <Checkbox label={tick} checked={take} onChange={() => setTake(!take)} />}
       <Banner tone="info" title="What happens then">
-        The order is shipped in Nexus too, and its sale counts again. Pieces that came back into stock at the cancel stay in stock until you count them. If it did not ship, correct it on {channel}: Nexus reads it again by itself.
+        The order is shipped in Nexus too, and its sale counts again. {tick && 'Without the tick the stock stays as it is. '}{note && `${note} `}If it did not ship, correct it on {channel}: Nexus reads it again by itself.
       </Banner>
     </Modal>
   )

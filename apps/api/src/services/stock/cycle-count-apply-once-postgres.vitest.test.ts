@@ -3,9 +3,9 @@
  * PostgreSQL.
  *
  * reconcileItem claims the item COUNTED → RECONCILED by a compare-and-swap in the transaction that books the movement
- * (counted − live on hand, under the product stock lock). The second apply waits on the item row, then matches nothing
- * and is refused (CycleCountConflictError, 409). A sale racing the apply is never booked twice: whichever comes
- * first, the shelf ends at counted minus the sales that landed after the apply, and the ledger adds up.
+ * (counted + what moved since the count − live on hand, under the product stock lock). The second apply waits on the item
+ * row, then matches nothing and is refused (CycleCountConflictError, 409). A sale racing the apply is taken once: whichever
+ * comes first, the shelf ends at counted minus the sales after the count, and the ledger adds up.
  *
  * 🔴 Needs a MULTI-CONNECTION PostgreSQL (NEXUS_TEST_CONCURRENT_PG_URL; scripts/run-real-postgres-tests.mjs supplies
  * one). PGlite serialises every transaction, so nothing could race there. Without a server the suite SKIPS with that
@@ -55,7 +55,7 @@ describe.skipIf(!serverUrl)(`Stock breach #13 — a count applied once under con
     const countId = randomUUID()
     await q(`INSERT INTO "CycleCount" (id, "workspaceId", "locationId", status, "updatedAt") VALUES ($1,$2,$3,'IN_PROGRESS',now())`, [countId, WS, location])
     const itemId = randomUUID()
-    await q(`INSERT INTO "CycleCountItem" (id, "workspaceId", "cycleCountId", "productId", sku, "expectedQuantity", "countedQuantity", status, "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,'COUNTED',now())`, [itemId, WS, countId, productId, sku, onHand, counted])
+    await q(`INSERT INTO "CycleCountItem" (id, "workspaceId", "cycleCountId", "productId", sku, "expectedQuantity", "countedQuantity", "countedAt", status, "updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,now() - interval '1 second','COUNTED',now())`, [itemId, WS, countId, productId, sku, onHand, counted])
     return { productId, itemId }
   }
 
@@ -111,7 +111,7 @@ describe.skipIf(!serverUrl)(`Stock breach #13 — a count applied once under con
     }
   }, 120_000)
 
-  it('R2 — an apply while 4 sales land: no sale is booked twice, the shelf ends at counted − the sales after the apply', async () => {
+  it('R2 — an apply while 4 sales land after the count: each sale is taken once, before or after the apply, and the shelf ends at counted − 4', async () => {
     const { productId, itemId } = await seed(20, 15)
     const sales = (async () => { for (let i = 0; i < 4; i++) await sell(productId) })()
     await Promise.all([sales, apply(itemId)])
@@ -122,13 +122,8 @@ describe.skipIf(!serverUrl)(`Stock breach #13 — a count applied once under con
     // The ledger adds up: start − sold + the count's change = on hand.
     expect(20 - after.sold + after.counted).toBe(after.onHand)
     expect(after.totalStock).toBe(after.onHand)
-    // counted is the truth at the apply: the sales that landed after it are the only units below 15.
-    expect(after.onHand).toBeGreaterThanOrEqual(15 - 4)
-    expect(after.onHand).toBeLessThanOrEqual(15)
-    // The count's change is counted − on hand at its moment (20 − sales before), never counted − the snapshot plus a sale again.
-    const salesBefore = after.counted + 5 // change = 15 − (20 − before) ⇒ before = change + 5
-    expect(salesBefore).toBeGreaterThanOrEqual(0)
-    expect(salesBefore).toBeLessThanOrEqual(4)
-    expect(after.onHand).toBe(15 - (4 - salesBefore))
+    // Counted 15, then four pieces left: 11 lie there, whichever of the sales the apply saw. The count books the 5 that were missing.
+    expect(after.counted).toBe(-5)
+    expect(after.onHand).toBe(11)
   }, 120_000)
 })

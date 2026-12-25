@@ -10,6 +10,7 @@ import { Banner } from '@/design-system/components'
 import { Button, Spinner } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { unsavedDrafts } from '@/lib/workspaces/kept'
 import { workspaceHref } from '@/lib/workspaces/paths'
 import { TEAM_LANGS, type TeamLang } from './languages'
 import { Hero, OutsideFrame } from './OutsideFrame'
@@ -26,7 +27,7 @@ export function NoRight({ lang: first, business, page, inside }: { lang: TeamLan
   const { status, user } = useAuth()
   const [look, setLook] = useState<Look | null>(null)
   const [state, setState] = useState<'idle' | 'busy' | 'asked' | 'failed'>('idle')
-  const [leaving, setLeaving] = useState<'busy' | 'failed' | null>(null)
+  const [leaving, setLeaving] = useState<'busy' | 'failed' | 'unsaved' | null>(null)
   const pressed = useRef(false)
   const right = rightOf(page)
   const base = business ? `${getBackendUrl()}/api/workspaces/${encodeURIComponent(business)}` : null
@@ -47,7 +48,7 @@ export function NoRight({ lang: first, business, page, inside }: { lang: TeamLan
     setState('asked')
     if (((await answer.json()) as { state: string }).state === 'HAS') void read()
   }
-  const other = async () => { setLeaving('busy'); if (await signOut()) window.location.assign('/login'); else setLeaving('failed') }
+  const other = async () => { if (leaving !== 'unsaved' && unsavedDrafts() > 0) { setLeaving('unsaved'); return } setLeaving('busy'); if (await signOut()) window.location.assign('/login'); else setLeaving('failed') }
 
   const name = pageName(page, lang), need = right ? rightWords(right, lang) : null
   const who = look?.who.length ? look.who.join(` ${w.right.or} `) : w.right.owner
@@ -71,7 +72,8 @@ export function NoRight({ lang: first, business, page, inside }: { lang: TeamLan
       {state === 'failed' && <Banner tone="danger">{w.right.failed}</Banner>}
       <Button asChild size="lg" touch className={s.big}><a href={workspaceHref(business, first_)}>{first_ === '/fulfillment/outbound' ? <Truck size={16} aria-hidden /> : <ArrowRight size={16} aria-hidden />} {firstName ? fill(w.right.go, { page: firstName }) : w.missing.home}</a></Button>
       {leaving === 'failed' && <Banner tone="danger">{w.otherFailed}</Banner>}
-      {!inside && <Button variant="link" touch className={s.link} heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void other()}>{w.other}</Button>}
+      {leaving === 'unsaved' && <Banner tone="warning">{fill(w.otherUnsaved, { n: unsavedDrafts() })}</Banner>}
+      {!inside && <Button variant="link" touch className={s.link} heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void other()}>{leaving === 'unsaved' ? w.otherAnyway : w.other}</Button>}
     </div>
   )
   if (inside) return <div className={s.inside} lang={lang}><Hero {...hero} />{body}</div>

@@ -3,8 +3,9 @@ import { cancelScheduledChange, createScheduledChange, listScheduledChanges, res
 import { OPERATIONAL_IMPACT_TARGET_CAP, parseOperationalImpact, readHardDeletePreflight, readOperationalImpact } from '../services/products/operational-impact.service.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import prisma from '../db.js'
-import { sizesLeftBehind } from '../services/products/purge-products.service.js'
+import { onStockTransfers, sizesLeftBehind } from '../services/products/purge-products.service.js'
 import { DeleteProductsError, moveProductsToDeleted } from '../services/products/soft-delete-products.service.js'
+import { DuplicateProductsError, duplicateProducts } from '../services/products/duplicate-products.service.js'
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from '../services/master-price.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { BULK_FULFILMENT_REFUSAL } from '../lib/amazon-fulfillment.js'
@@ -18,7 +19,6 @@ import { TtlCache } from '../utils/ttl-cache.js'
 import { ServerTiming } from '../utils/server-timing.js'
 import { computeLocaleCompleteness } from '../services/translation-completeness.service.js'
 import { deriveSyncStatus, ACTIVE_CHANNELS } from '../services/sync-status.service.js'
-import { variationBag, variationValueRefusal } from '../services/pim/shared-variation-values.js'
 import { productReadCacheService } from '../services/product-read-cache.service.js'
 import { logger } from '../utils/logger.js'
 import { allowApiKeyScope } from '../lib/api-key-hook.js'
@@ -977,81 +977,18 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // Copies of products (what is copied, and where it goes: duplicate-products.service.ts).
   fastify.post('/products/bulk-duplicate', async (request, reply) => {
     try {
       const body = request.body as { productIds?: string[]; includeChildren?: boolean }
       const productIds = Array.isArray(body.productIds) ? body.productIds : []
       if (productIds.length === 0) return reply.code(400).send({ error: 'productIds[] required' })
-
-      const sources = await prisma.product.findMany({ where: { id: { in: productIds } } })
-      // Children of the selected PARENTS, so a family can be cloned as a family. Fetched up
-      // front so the cap below counts what will actually be written, not what was selected.
-      const kids = body.includeChildren
-        ? await prisma.product.findMany({
-            where: { parentId: { in: sources.filter((p) => p.parentId === null).map((p) => p.id) }, deletedAt: null },
-          })
-        : []
-      if (sources.length + kids.length > 50) {
-        return reply.code(400).send({
-          error: `that would create ${sources.length + kids.length} products — max 50 per call`,
-        })
-      }
-
-      const stampFor = () => `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 4)}`
-      // A size's own values go into the ONE store (`categoryAttributes.variations`), also when the source still has some of
-      // them in the retired bag only: the copy never carries that bag.
-      const copiedAttributes = (src: typeof sources[number]): any => {
-        const values = Object.entries(variationBag(src)).filter(([axis, value]) => variationValueRefusal(axis, value) === null)
-        return values.length ? { ...(src.categoryAttributes as object | null), variations: Object.fromEntries(values) } : src.categoryAttributes ?? null
-      }
-      // One shape for both passes, so a clone of a variation and a clone of a parent cannot
-      // drift apart in what they carry.
-      const cloneData = (src: typeof sources[number], parentId: string | null) => ({
-        sku: `${src.sku}-COPY-${stampFor()}`,
-        name: `${src.name} (copy)`,
-        basePrice: src.basePrice,
-        totalStock: 0,
-        status: 'DRAFT' as const,
-        brand: src.brand,
-        productType: src.productType,
-        fulfillmentMethod: src.fulfillmentMethod,
-        description: src.description,
-        bulletPoints: src.bulletPoints,
-        keywords: src.keywords,
-        categoryAttributes: copiedAttributes(src),
-        // Both were dropped before, so duplicating a parent produced a standalone product that
-        // was not even flagged as a parent — the copy could never hold variations, and a copied
-        // VARIATION was silently promoted out of its family.
-        isParent: src.isParent,
-        parentId,
-        // What makes the copy of a family a family: its axes, each size's own values, its product family. Without them the
-        // copy had sizes that nobody could tell apart (2026-12-24).
-        variationTheme: src.variationTheme,
-        variationAxes: src.variationAxes,
-        variationAxisCodes: src.variationAxisCodes,
-        variationValueOrder: (src.variationValueOrder as any) ?? undefined,
-        familyId: src.familyId,
-      })
-
-      const cloned = []
-      const newIdBySourceParent = new Map<string, string>()
-      // Parents first: a child clone needs its new parent's id to point at.
-      for (const src of sources) {
-        const row = await prisma.product.create({ data: cloneData(src, src.parentId) })
-        if (src.parentId === null) newIdBySourceParent.set(src.id, row.id)
-        cloned.push(row)
-      }
-      for (const kid of kids) {
-        const newParent = newIdBySourceParent.get(kid.parentId as string)
-        if (!newParent) continue
-        cloned.push(await prisma.product.create({ data: cloneData(kid, newParent) }))
-      }
-      // F.1 — keep ProductReadCache in sync so the new rows appear
-      // on /products immediately. Without this the create commits but
-      // the grid (which reads from cache) keeps showing the old list.
-      await refreshCacheRows(cloned.map((c) => c.id))
-      return { ok: true, created: cloned.length, products: cloned.map((c) => ({ id: c.id, sku: c.sku })) }
+      const { products, withoutFamily } = await duplicateProducts(productIds, body.includeChildren === true)
+      // F.1 — keep ProductReadCache in sync so the new rows appear on /products immediately: the grid reads the cache.
+      await refreshCacheRows(products.map((p) => p.id))
+      return { ok: true, created: products.length, products, withoutFamily }
     } catch (err: any) {
+      if (err instanceof DuplicateProductsError) return reply.code(400).send({ error: err.message })
       fastify.log.error({ err }, '[bulk-duplicate] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
@@ -1782,6 +1719,9 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             }),
           })
         }
+
+        // A product on a transfer between warehouses stays: the stock history needs it, and the database refuses its delete.
+        for (const [productId, reason] of await onStockTransfers(eligibleIds, tx)) orphanWould.push({ productId, reason })
 
         const refusedReasons = new Map<string, string[]>()
         // Deleting a main product deletes its sizes too (the key cascades): one with sizes that are not going stays.

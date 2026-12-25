@@ -28,6 +28,7 @@ import { matchInboundSku } from '../listings/channel-sku-inbound.js'
 import { lineBySku } from '../orders/change-size/changes.js'
 import { recordChannelRefund } from '../refunds/settle-refund.service.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
+import { handMadeReturn, joinHandMade } from '../returns/join-hand-made.js'
 import { readReportLine, whyDropped, type AmazonReturnRow, type ReportLine } from './report-row.js'
 
 export type { AmazonReturnRow } from './report-row.js'
@@ -100,6 +101,15 @@ export async function ingestAmazonReturnRow(
   const orderLine = lineBySku(order?.items ?? [], sku, 'CHANNEL') ?? null
   // Amazon names the size that was ordered; when we sent another one, that one comes back (orders/change-size/).
   const sent = orderLine?.orderedSku && orderLine.productId ? orderLine : null
+
+  // A person made it by hand already: it is this one. Amazon tells the lines of a parcel one by one.
+  const byHand = opts.isFba || step === 'REJECTED' ? null : await handMadeReturn({ channel: 'AMAZON', orderId: order?.id ?? null, pieces: [{ orderItemId: orderLine?.id ?? null, sku: sent?.sku ?? sku }], oneByOne: true })
+  if (byHand?.joined) return { outcome: 'duplicate', returnId: byHand.id, channelReturnId: keys[0] }
+  if (byHand) {
+    const joined = await joinHandMade(byHand, keys[0], { channelState: line.status, ...(line.reason ? { reason: line.reason.replace(/_/g, ' ').toLowerCase() } : {}), ...(line.comment ? { buyerComment: line.comment } : {}), ...(line.date ? { requestedAt: line.date } : {}), ...(extra ? { channelData: extra } : {}) }, { source: 'amazon-fbm-returns-report', channel: 'AMAZON', asks: step === 'REQUESTED' })
+    if (joined && line.refundedCents) await paid(byHand.id, line, paidDay(line))
+    return { outcome: joined ? 'updated' : 'duplicate', returnId: byHand.id, channelReturnId: keys[0] }
+  }
 
   const told = line.date ?? new Date()
   const arrived = step === 'RECEIVED' ? line.deliveredAt ?? told : null

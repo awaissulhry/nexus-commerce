@@ -98,3 +98,15 @@ describe('numbers that were made up', () => {
     expect(pairs).toEqual([{ skuA: 'TEST-ALFA-M', skuB: 'TEST-BETA-L', count: 1, revenue: 200 }])
   })
 })
+
+describe('new and returning buyers', () => {
+  it('🔴 a buyer without a customer card is new when their first order lies in these days, whatever the letters of the address', async () => {
+    const again = (id: string, customerEmail: string, at: string) => inShop(() => (database.client as any).order.create({ data: { id, channel: 'SHOPIFY', channelOrderId: `TEST-${id}`, purchaseDate: new Date(at), totalPrice: '122.00', currencyCode: 'EUR', status: 'DELIVERED', customerName: 'Test Buyer', customerEmail, shippingAddress: { countryCode: 'IT' }, items: { create: [{ sku: 'TEST-ALFA-M', quantity: 1, price: '122.00' }] } } }))
+    // The buyer of A1 bought before; nobody has a card in this shop.
+    await again('OLD', 'A1@Example.test', '2026-03-01T10:00:00Z')
+    try {
+      const { totals } = await inShop(() => computeCustomerReport(october()))
+      expect(totals).toMatchObject({ activeCustomers: 7, newCustomers: 6, returningCustomers: 1, revenueReturning: 100 })
+    } finally { await inShop(() => (database.client as any).order.delete({ where: { id: 'OLD' } })) }
+  })
+})

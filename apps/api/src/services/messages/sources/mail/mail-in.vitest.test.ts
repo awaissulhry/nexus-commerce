@@ -378,7 +378,7 @@ describe('Messages › Settings: the accounts', () => {
       await db().userProfile.create({ data: { id, email: `${id}@example.test`, displayName: id === 'ada' ? 'Ada' : '', status: 'active' } as never })
       await inside(async () => { await db().workspaceMembership.create({ data: { userId: id, workspaceId, status } as never }) }, workspaceId)
     }
-    await member('bea', LEGACY_WORKSPACE_ID); await member('ada', LEGACY_WORKSPACE_ID); await member('gone', LEGACY_WORKSPACE_ID, 'suspended'); await member('other', SECOND)
+    await member('bea', LEGACY_WORKSPACE_ID); await member('ada', LEGACY_WORKSPACE_ID); await member('gone', LEGACY_WORKSPACE_ID, 'revoked'); await member('other', SECOND)
     expect((await app.inject({ url: '/api/messages/people' })).json()).toEqual({ people: [{ id: 'ada', name: 'Ada' }, { id: 'bea', name: 'bea' }] })
   })
 

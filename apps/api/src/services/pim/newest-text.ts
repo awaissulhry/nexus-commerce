@@ -96,7 +96,8 @@ export async function overtakenTextRows(rowIds: readonly string[], cancelledToo:
   const rows = rowIds.length === 0 ? [] : (await prisma.outboundSyncQueue.findMany({ where: { id: { in: [...rowIds] }, syncType: { in: TEXT_ROWS }, targetChannel: { in: [...SENDS_ITS_OWN_TEXT] } }, select: SELECT })).filter(isTextRow)
   const overtaken = new Set<string>()
   if (rows.length) {
-    const all = await prisma.outboundSyncQueue.findMany({ where: speaking([...new Set(rows.map((row) => row.channelListingId!))], cancelledToo), select: SELECT })
+    const oldest = new Date(Math.min(...rows.map((row) => row.createdAt.getTime())))
+    const all = await prisma.outboundSyncQueue.findMany({ where: { ...speaking([...new Set(rows.map((row) => row.channelListingId!))], cancelledToo), createdAt: { gt: oldest } }, select: SELECT })
     for (const row of rows) if (nothingLeft(row, await overtakenTexts(row, all))) overtaken.add(row.id)
   }
   return { texts: new Set(rows.map((row) => row.id)), overtaken }

@@ -16,7 +16,7 @@ import { askedFor, versusWords } from '../_lib/choice'
 import { matches } from '../_lib/model'
 import { SALES_PICKS, type SalesPick, type SalesView } from '../_lib/savedView'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, euros, NOT_KNOWN, pct, plural, zoneWords } from '../_lib/words'
+import { count, euros, noRateWhy, NOT_KNOWN, pct, plural, zoneWords } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box } from '../_parts/parts'
@@ -68,7 +68,7 @@ export function SalesClient() {
   const rows = useMemo(() => {
     const found = all.filter((r) => matches(typed, rowName(r, shownBy), r.name, r.sku, r.sub))
     if (pick === 'best') return [...found].sort((a, b) => b.sales - a.sales).slice(0, 5)
-    if (pick === 'worst') return [...found].filter((r) => r.pieces > 0).sort((a, b) => a.sales - b.sales).slice(0, 5)
+    if (pick === 'worst') return [...found].filter((r) => r.pieces > 0 && !r.noRate).sort((a, b) => a.sales - b.sales).slice(0, 5)
     return found
   }, [all, typed, pick, shownBy])
   const columns = useMemo(() => salesColumns(shownBy, read.data && shownBy !== 'day' ? versusWords(read.data.period.compare) : ''), [shownBy, read.data])
@@ -80,7 +80,7 @@ export function SalesClient() {
     const lines = rows.map((r) => r.line)
     return [{
       key: '__all', name: whole ? 'All' : rows.length === 1 ? 'This one' : `These ${rows.length}`, sub: null, sku: null, photo: null, productId: null, groupId: null, total: true, most: 1,
-      sales, pieces, orders: whole ? read.data.totals.orders : add((r) => r.orders), change: whole ? read.data.totals.change : null, perPiece: pieces && sales ? Math.round(sales / pieces) : null,
+      sales, noRate: whole ? read.data.totals.noRate : rows.length > 0 && rows.every((r) => r.noRate) ? rows[0].noRate : null, pieces, orders: whole ? read.data.totals.orders : add((r) => r.orders), change: whole ? read.data.totals.change : null, perPiece: pieces && sales ? Math.round(sales / pieces) : null,
       share: whole ? 100 : add((r) => r.share), stock: null, stockDays: null, soonGone: [], together: [], sentBackPercent: whole ? read.data.totals.sentBackPercent : null,
       line: (lines[0] ?? []).map((_, i) => lines.reduce((sum, l) => sum + (l[i] ?? 0), 0)),
     }]
@@ -100,7 +100,7 @@ export function SalesClient() {
     <InsightsPage read={read} name="Sales" file={{ path: tabPath('/export', { tab: 'sales', by, ...query }), name: `insights-sales-by-${by}.csv`, make: pick === 'none' ? saveNotSold : undefined }}>
       {(a) => {
         const strip: Metric[] = [
-          { label: 'Sales', value: euros(a.totals.sales) }, { label: 'Orders', value: count(a.totals.orders) }, { label: 'Pieces', value: count(a.totals.pieces) },
+          { label: 'Sales', value: a.totals.noRate ? NOT_KNOWN : euros(a.totals.sales), title: a.totals.noRate ? noRateWhy(a.totals.noRate) : undefined }, { label: 'Orders', value: count(a.totals.orders) }, { label: 'Pieces', value: count(a.totals.pieces) },
           { label: 'Per order', value: a.totals.perOrder === null ? '—' : euros(a.totals.perOrder) }, { label: 'Sent back', value: a.totals.sentBackPercent === null ? NOT_KNOWN : pct(a.totals.sentBackPercent), title: 'Pieces sent back of the pieces sold in the last 90 days' },
         ]
         const chips = (

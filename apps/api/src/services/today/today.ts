@@ -6,6 +6,7 @@
  * there. A line with nothing to do leaves the list and stands in "All good". A person without the right for an area sees the
  * line without its number. READ ONLY.
  */
+import { WENT_CHIP } from '@nexus/shared/order-needs'
 import type { OrderRow } from '@nexus/shared/orders'
 import type { TodayExample, TodayLayout, TodayLine, TodayLineId, TodayPart, TodayView } from '@nexus/shared/today'
 import { TODAY_LINES, TODAY_PARTS } from '@nexus/shared/today'
@@ -27,6 +28,8 @@ import { reviewsNeedReplyCount } from '../reviews/review-counts.service.js'
 
 const LINE_MS = 6_000
 const WAITING_SHOWN = 5
+/** An order for a person, one by one. The old ones that shipped after a cancel here are one thing to do: counted once, shown in Orders. */
+const forToday = (row: OrderRow): boolean => row.need?.turn === 'YOU' && row.need.chip !== WENT_CHIP
 const FIRST_LABELS = 2
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
@@ -84,9 +87,9 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     },
     async waits() {
       const view = (await orders)!
-      const mine = view.rows.filter((r) => r.need?.turn === 'YOU')
+      const mine = view.rows.filter(forToday)
       const euros = mine.every((r) => r.total.currency === 'EUR') ? mine.reduce((sum, r) => sum + r.total.amount, 0) : 0
-      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: mine.map((r) => r.need!.tone).sort((a, b) => RANK[a] - RANK[b])[0] ?? 'neutral', words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
+      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: mine.map((r) => r.need!.tone).sort((a, b) => RANK[a] - RANK[b])[0] ?? (view.went ? 'warning' : 'neutral'), words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
     },
     async messages() {
       const { counts, rows } = await listThreads({ view: 'answer', sort: 'urgent' }, now)
@@ -157,7 +160,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
   const open = read.filter((l) => l.state === 'OPEN' && l.count! > 0)
   // The order of the list within one colour is the order of TODAY_LINES: parcels first, then people, then goods.
   const lines = [...open.sort((a, b) => RANK[a.tone] - RANK[b.tone] || TODAY_LINES.indexOf(a.id) - TODAY_LINES.indexOf(b.id)), ...read.filter((l) => l.state === 'NOT_READ'), ...read.filter((l) => l.state === 'NO_RIGHT')]
-  const waiting = orders && may('waits') ? await orders.then((view): OrderRow[] => view.rows.filter((r) => r.need?.turn === 'YOU').slice(0, WAITING_SHOWN), () => null) : null
+  const waiting = orders && may('waits') ? await orders.then((view): OrderRow[] => view.rows.filter(forToday).slice(0, WAITING_SHOWN), () => null) : null
   const print = orders && may('ship') && may('waits') ? await orders.then((view) => view.top.canGo && { orders: view.top.canGo.orders, first: view.first ?? [] }, () => null) : null
   return { readAt: now.toISOString(), lines, allGood: read.filter((l) => l.state === 'OPEN' && l.count === 0).map((l) => NAMES[l.id].good), waiting, print }
 }

@@ -29,6 +29,8 @@ export interface OrderRow {
   stateWords: string
   stateTone: Tone
   ships: 'US' | 'AMAZON'
+  /** Amazon Prime: a late parcel counts double there. */
+  prime?: boolean
   /** The first lines; `moreLines` = how many are not here. */
   lines: OrderLine[]
   moreLines: number
@@ -52,8 +54,10 @@ export interface TopBar {
 }
 export interface NeedsYouView {
   readAt: string
-  /** Orders that wait for a person: the number in the menu. */
+  /** Orders that wait for a person: the number in the menu. All of `went` together count as one. */
   count: number
+  /** Cancelled in Nexus while their channel says that they shipped: one group, at the end of `rows`, the newest cancel first. */
+  went: number
   /** Orders that wait for the buyer, the channel or a time. */
   others: number
   chips: Array<{ id: string; label: string; count: number }>
@@ -86,6 +90,8 @@ export interface OrderMoney {
   goods: number | null
   /** false = today's cost of the product, not the one of that day. */
   goodsSure: boolean
+  /** Labels of the way back that we pay, and the parcel of a swap: a part of its own, as in Insights. 0 = none. */
+  returnLabels: number
   profit: number | null
   margin: number | null
   why: string[]
@@ -233,6 +239,8 @@ export interface OrderWindowData {
   row: AllOrdersRow
   /** Every line, not only the first three. */
   lines: OrderLine[]
+  /** What stands between the lines and the total, in cents of the order's money; null = the channel sent no total. */
+  between: { discount: number; shipping: number; other: number } | null
   /** Every reason it waits, the most important first; empty = nothing stops it. */
   needs: Need[]
   steps: WindowStep[]

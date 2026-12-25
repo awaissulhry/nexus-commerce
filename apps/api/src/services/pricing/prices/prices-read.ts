@@ -14,6 +14,7 @@ import { masterCurrency } from '../../fx-rate.service.js'
 import { countryName } from '../../numbers/vat.js'
 import { readProducts, sharedSku, type ProductInfo } from '../../numbers/products.js'
 import { HELD_PRICE_CODES, listingMarketCurrency } from '../../pim/follower-price.js'
+import { PRICE_REPLACED_CODE } from '../../pim/newest-price.js'
 import { saleWindowColumnsExist } from '../../pim/sale-window.js'
 import { compareSizes } from '../../reviews/review-fit.js'
 import { saleWhen, todayIn } from '../sale-days.js'
@@ -92,7 +93,7 @@ export interface PriceSize {
   cells: Record<string, PriceCell>
 }
 export interface PriceRow { key: string; familyId: string; name: string; colour: string | null; sku: string; photo: string | null; type: string | null; brand: string | null; sold: number; sizes: PriceSize[] }
-export interface PriceColumn { key: string; channel: string; channelName: string; market: string; name: string; currency: string; account: string | null }
+export interface PriceColumn { key: string; channel: string; channelName: string; market: string; name: string; currency: string; account: string | null; /** Only where it sells in other money than the master price: how much of it one euro is today; null = no rate. */ rate?: number | null }
 export interface PartsRow extends PriceParts { how: PartsHow }
 export interface PriceTable { /** The money of the master price, the floor and the ceiling. */ master: string; columns: PriceColumn[]; parts: PartsRow[]; rows: PriceRow[]; counts: PriceCounts; types: string[]; at: string; returnsKnown: boolean }
 export interface PriceCounts { families: number; sizes: number; prices: number; onSale: number; costKnown: number; needs: Record<Need, number>; buyBox: { won: number; seen: number } }
@@ -133,7 +134,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
       SELECT DISTINCT ON (q."channelListingId") q."channelListingId" AS "listingId", q."syncStatus"::text AS status, q."errorCode" AS code, q."errorMessage" AS words,
              CASE WHEN jsonb_typeof(q.payload->'price') = 'number' THEN (q.payload->>'price')::float8 END AS price, q."holdUntil" AS hold, q."createdAt" AS at, q."syncedAt" AS "sentAt", q."nextRetryAt" AS again, q."isDead" AS dead
         FROM "OutboundSyncQueue" q
-       WHERE q."syncType" = 'PRICE_UPDATE' AND q."syncStatus"::text <> 'CANCELLED' AND q."channelListingId" IS NOT NULL AND q."createdAt" > ${new Date(now.getTime() - 90 * 86_400_000)}
+       WHERE q."syncType" = 'PRICE_UPDATE' AND q."syncStatus"::text <> 'CANCELLED' AND q."errorCode" IS DISTINCT FROM ${PRICE_REPLACED_CODE} AND q."channelListingId" IS NOT NULL AND q."createdAt" > ${new Date(now.getTime() - 90 * 86_400_000)}
        ORDER BY q."channelListingId", q."createdAt" DESC`,
     prisma.$queryRaw<Array<{ productId: string; marketplace: string; ours: boolean; box: number | null; lowest: number | null }>>`
       SELECT DISTINCT ON (b."productId", b.marketplace) b."productId", b.marketplace, b."isOurOffer" AS ours, b."buyBoxPrice"::float8 AS box, b."lowestCompetitorPrice"::float8 AS lowest
@@ -169,6 +170,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
   const master = masterCurrency()
 
   const { columns, columnOf } = columnsOf(listings, markets, accounts, book.ctx.home)
+  for (const c of columns) if (c.currency !== master) c.rate = perMaster(book, master, c.currency)
   const parts: PartsRow[] = []
   const partIndex = new Map<string, number>()
   const partsIn = (row: PartsRow): number => {

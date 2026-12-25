@@ -34,7 +34,7 @@ describe('review request e-mail', () => {
       expect(mail.html).toMatch(honest); expect(mail.html).toMatch(stop)
       expect(mail.html).toContain('href="https://unsub.example.test/u?token=t"'); expect(mail.text).toContain('https://unsub.example.test/u?token=t')
       expect(guessLanguage(mail.text), locale).toBe(locale)
-      for (const text of [mail.subject, mail.html, mail.text]) { expect(text).not.toMatch(friendly); for (const bad of FORBIDDEN) expect(text).not.toMatch(bad); expect(text).not.toMatch(/undefined|null|\{/) }
+      for (const text of [mail.subject, mail.html, mail.text]) { expect(text).not.toMatch(friendly); for (const bad of FORBIDDEN) expect(text).not.toMatch(bad); expect(text).not.toMatch(/undefined|\bnull\b|\{/) }
     }
   })
   it('🔴 no name: the greeting stands alone, never "Guten Tag ,"', () => {

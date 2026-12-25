@@ -22,7 +22,8 @@ import { endOther, undoOther } from './sale-other.js'
 import { changePlanned, dropPlanned, planPrices, putBackPlanned } from './planned-prices.js'
 import { adoptMarkdowns, followMarkdown } from './sale-records.js'
 import { salesList, type SaleRow } from './sales-read.js'
-import { makeSale, undoEnd } from './sale-write.js'
+import { savePrices } from '../prices/price-change.js'
+import { endSale, makeSale, undoEnd } from './sale-write.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const NOW = new Date()
@@ -55,6 +56,17 @@ describe('the one list of sales', () => {
     expect(await row('Etsy only')).toMatchObject({ when: 'PLANNED', day: 3, state: { code: 'BY_HAND' }, actions: ['BY_HAND', 'CHANGE', 'END'] })
     // Who may not see costs reads no margin.
     expect((await list(false)).rows.find((r) => r.name === 'January')!.lowest).toBeNull()
+  }))
+  it('🔴 the channel refused the sale price: not "Live", and its words; one that it took before stays live', () => scoped(async () => {
+    const made = await makeSale({ name: 'Refused', how: 'PERCENT', value: 20, firstDay: day(0), lastDay: day(9), productIds: ['gloves'], where: ['AMAZON:IT', 'AMAZON:DE'] }, { by: 'u' })
+    const [it_, de] = [ids['gloves-AMAZON-IT'], ids['gloves-AMAZON-DE']]
+    const say = (channelListingId: string, syncStatus: 'SUCCESS' | 'FAILED') => prisma.outboundSyncQueue.updateMany({ where: { channelListingId, syncStatus: 'PENDING' }, data: { syncStatus, ...(syncStatus === 'FAILED' ? { isDead: true, errorMessage: 'Amazon: price error' } : {}) } })
+    await say(it_, 'FAILED'); await say(de, 'SUCCESS')
+    expect(await row('Refused')).toMatchObject({ state: { code: 'LIVE', words: 'Live on 1. 1 price was not taken' }, problems: [{ sku: 'GLOVES', words: 'Amazon: price error' }] })
+    // Germany took the sale; a later price of it is refused: the sale still runs there.
+    await savePrices([{ listingId: de, priceCents: 9500 }], { by: 'u', yes: ['LOW'] }); await say(de, 'FAILED')
+    expect((await row('Refused')).state.words).toBe('Live on 1. 1 price was not taken')
+    await endSale(made.saleId!, 'u')
   }))
   it('🔴 a sale typed on listings: one row; "End now" makes it a sale of the list, so Undo works', () => scoped(async () => {
     const id = ids['boots-AMAZON-IT']
@@ -105,6 +117,22 @@ describe('the one list of sales', () => {
       await undoOther(id, 'u'); expect(await on()).toEqual([10])
     }
     await prisma.retailEvent.delete({ where: { id: event.id } })
+  }))
+  it('🔴 sizes with different planned prices: the list says from and to, and another day keeps each price', () => scoped(async () => {
+    const family = await prisma.product.create({ data: { id: 'cap', sku: 'CAP', name: 'cap', basePrice: 50, status: 'ACTIVE', isParent: true } as never })
+    const lines = [{ productId: 'cap-S', priceCents: 6000 }, { productId: 'cap-M', priceCents: 6600 }]
+    for (const size of ['S', 'M']) { await prisma.product.create({ data: { id: `cap-${size}`, sku: `CAP-${size}`, name: 'cap', parentId: family.id, basePrice: 50, costPrice: 5, status: 'ACTIVE', variantAttributes: { size } } as never }); await prisma.channelListing.create({ data: { productId: `cap-${size}`, channel: 'AMAZON', marketplace: 'IT', region: 'IT', channelMarket: 'AMAZON_IT', channelConnectionId: accounts.AMAZON, listingStatus: 'ACTIVE', isPublished: true, externalListingId: `X-cap-${size}`, price: 50, followMasterPrice: true } as never }) }
+    const made = await planPrices({ day: day(4), lines }, 'u')
+    const cap = async () => (await list()).rows.find((r) => r.kind === 'PRICE_CHANGE' && r.name === 'cap')!
+    expect(await cap()).toMatchObject({ how: { fromCents: 5000, toCents: 6000, toMost: 6600 }, toCents: [6000, 6600] })
+    await changePlanned(made.ids, { day: day(5) })
+    expect(await cap()).toMatchObject({ firstDay: day(5), toCents: [6000, 6600] })
+    await dropPlanned(made.ids)
+  }))
+  it('🔴 a planned price outside the floor of the product is refused now, not on its day', () => scoped(async () => {
+    await prisma.product.update({ where: { id: 'jacket' }, data: { minPrice: 50 } })
+    await expect(planPrices({ day: day(4), lines: [{ productId: 'jacket', priceCents: 4000 }] }, 'u')).rejects.toThrow('Nothing is planned. JACKET: 40.00 is below its pricing floor of 50.00.')
+    await prisma.product.update({ where: { id: 'jacket' }, data: { minPrice: null } })
   }))
   it('🔴 a new price on a later day for all sizes is one row; it moves with Undo, and is taken back with Undo', () => scoped(async () => {
     await expect(planPrices({ day: day(0), lines: [{ productId: 'boots', priceCents: 12000 }] }, 'u')).rejects.toThrow('after today')

@@ -13,9 +13,11 @@ import type { Viewer } from '../../../lib/auth/viewer.js'
 import type { ReturnWho } from '../return-actions.service.js'
 import { returnLabelsHeld } from '../return-label.service.js'
 import { MONEY_JOB, statusAfterGoods } from '../return-facts.js'
-import { addStep, canTell, doneByHand, startStep, takeBack, type StepPayload, type StepRow } from './channel-steps.js'
+import { addStep, canTell, doneByHand, startStep, takeBack, UNDO_MS, type StepPayload, type StepRow } from './channel-steps.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
-import { noteState, noteText } from './note.js'
+import { returnAddressFor } from './address.js'
+import { noteState, noteText, type NoteFacts } from './note.js'
+import { refusalIn } from './refusals.js'
 import { payPage } from './pay.js'
 import { cash } from './steps.js'
 import { whyNotByItself } from './rules.js'
@@ -79,9 +81,10 @@ const audit = (tx: Prisma.TransactionClient, who: ReturnWho, returnId: string, a
 const lock = (tx: Prisma.TransactionClient, id: string) => tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
 
 /** The note that goes with a decision, or null when none can go. */
-export async function noteFor(desk: Desk, context: DeskContext, kind: ReturnTextKind, facts: { reason?: string | null; size?: string | null }, label: boolean): Promise<StepPayload['note']> {
+export async function noteFor(desk: Desk, context: DeskContext, kind: ReturnTextKind, asked: Pick<NoteFacts, 'reason' | 'size' | 'pays' | 'leaves'>, label: boolean): Promise<StepPayload['note']> {
   const state = await noteState(desk)
   if (state.mode !== 'SEND') return null
+  const facts: NoteFacts = { ...asked, ...(asked.reason ? { reason: refusalIn(asked.reason, state.language) } : {}), to: await returnAddressFor(desk.country ?? '') }
   const text = noteText(kind, state.language, context.book, desk, facts)
   // eBay refuses links to other sites; its label stands on eBay.
   return { text, language: state.language, ...(label && desk.row.channel !== 'EBAY' ? { withLabel: noteText(kind, state.language, context.book, desk, { ...facts, labelUrl: '{label}' }) } : {}) }
@@ -101,9 +104,11 @@ export async function approve(id: string, body: ApproveBody, who: ReturnWho, opt
     if (row.channel === 'EBAY' || canOf(row.channel).pay !== true) return no('THERE', `Do this in ${canOf(row.channel).page}.`)
     if (!Number.isInteger(body.keep.cents) || body.keep.cents <= 0 || (row.paid && body.keep.cents > row.paid.cents)) return no('BAD_AMOUNT', 'Say how much of the money goes back, not more than the buyer paid.', 400)
   }
-  const wantsLabel = !body.keep && body.label !== false && labelHeld(desk) === null
+  // "I have done it" on the page of the channel: only the word is noted, and no label goes out.
+  const saidThere = !!body.done && typeof tell === 'string'
+  const wantsLabel = !body.keep && !saidThere && body.label !== false && labelHeld(desk) === null
   const wayBack = body.wayBack === 'US' || body.wayBack === 'BUYER' ? body.wayBack : desk.start.wayBack
-  const note = body.keep || body.note === false || body.done ? null : await noteFor(desk, context, 'yes', {}, wantsLabel)
+  const note = body.keep || body.note === false || body.done ? null : await noteFor(desk, context, 'yes', { pays: wayBack }, wantsLabel)
   const now = new Date()
   const done = await prisma.$transaction(async (tx) => {
     await lock(tx, id)
@@ -153,13 +158,16 @@ export async function undoDecision(id: string, stepId: string | null, who: Retur
   if (withSwap) return withSwap
   return prisma.$transaction(async (tx) => {
     await lock(tx, id)
-    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, buyerKeeps: true, inTransitAt: true, receivedAt: true, returnLabelUrl: true, refunds: { select: { id: true } }, swaps: { where: { state: { in: ['KEPT', 'SENT'] } }, select: { id: true } }, channelSteps: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, state: true } } } })
+    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, buyerKeeps: true, inTransitAt: true, receivedAt: true, returnLabelUrl: true, refunds: { select: { id: true } }, swaps: { where: { state: { in: ['KEPT', 'SENT'] } }, select: { id: true } }, channelSteps: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, state: true, payload: true, doneAt: true, doneBy: true } } } })
     if (!ret) return NOT_HERE
     if (ret.swaps.length) return no('HELD', 'A new size is kept for this buyer. Stop the swap first.')
     if (!['AUTHORIZED', 'REJECTED'].includes(ret.status) || ret.inTransitAt || ret.receivedAt || ret.refunds.length || ret.returnLabelUrl) return no('TOO_LATE', 'This return went on already. It cannot be taken back.')
     const last = ret.channelSteps[0]
     if (last && stepId && last.id !== stepId) return no('CHANGED', 'Somebody changed this return a moment ago. Look again.')
-    if (last && !['TAKEN_BACK'].includes(last.state) && !(await takeBack(tx, last.id))) return no('TOO_LATE', 'The channel has heard it already. It cannot be taken back.')
+    // "I have said yes" was only noted here, a moment ago, and nothing went out with it: the note goes back too (Undo stands 10 seconds).
+    const justNoted = last?.state === 'DONE' && !!last.doneBy && last.payload === null && !!last.doneAt && Date.now() - last.doneAt.getTime() < UNDO_MS + 2_000
+    if (last && justNoted) await tx.returnChannelStep.update({ where: { id: last.id }, data: { state: 'TAKEN_BACK' } })
+    else if (last && !['TAKEN_BACK'].includes(last.state) && !(await takeBack(tx, last.id))) return no('TOO_LATE', 'The channel has heard it already. It cannot be taken back.')
     await tx.return.update({ where: { id }, data: { status: 'REQUESTED', authorizedAt: null, ...(ret.buyerKeeps ? { buyerKeeps: false, offPercent: null, refundCents: null } : {}), version: { increment: 1 } } })
     await audit(tx, who, id, 'decision-undo', { from: ret.status })
     return { ok: true, body: { id } } as Answer
@@ -208,7 +216,17 @@ export async function closeReturn(id: string, body: { why?: string }, who: Retur
 }
 export async function reopenReturn(id: string, who: ReturnWho): Promise<Answer> {
   return prisma.$transaction(async (tx) => {
-    const ret = await tx.return.findFirst({ where: { id, closedAt: { not: null } }, select: { status: true, authorizedAt: true, inTransitAt: true, receivedAt: true, inspectedAt: true } })
+    const ret = await tx.return.findFirst({ where: { id, closedAt: { not: null } }, select: { status: true, authorizedAt: true, inTransitAt: true, receivedAt: true, inspectedAt: true, items: { select: { orderItemId: true, quantity: true } } } })
+    // Nothing had come, so its pieces were free again. When they are in another return by now, this one would count them two times.
+    if (ret?.status === 'REJECTED') {
+      const lines = ret.items.flatMap((i) => i.orderItemId ?? [])
+      const [sold, taken] = await Promise.all([
+        tx.orderItem.findMany({ where: { id: { in: lines } }, select: { id: true, quantity: true } }),
+        tx.returnItem.findMany({ where: { orderItemId: { in: lines }, returnId: { not: id }, return: { status: { not: 'REJECTED' } } }, select: { orderItemId: true, quantity: true, return: { select: { rmaNumber: true } } } }),
+      ])
+      const full = sold.find((l) => { const of = (rows: Array<{ orderItemId: string | null; quantity: number }>) => rows.filter((i) => i.orderItemId === l.id).reduce((n, i) => n + i.quantity, 0); return of(taken) + of(ret.items) > l.quantity })
+      if (full) { const number = taken.find((t) => t.orderItemId === full.id)?.return.rmaNumber; return no('IN_ANOTHER', `Its pieces are in another return already${number ? `: ${number}` : ''}. Go on there.`) }
+    }
     const status = ret?.status !== 'REJECTED' ? ret?.status : ret.inspectedAt ? 'INSPECTING' : ret.receivedAt ? 'RECEIVED' : ret.inTransitAt ? 'IN_TRANSIT' : ret.authorizedAt ? 'AUTHORIZED' : 'REQUESTED'
     const { count } = await tx.return.updateMany({ where: { id, closedAt: { not: null } }, data: { status, closedAt: null, closedBy: null, closedWhy: null, version: { increment: 1 } } })
     if (!count) return no('CHANGED', 'This return is open already.')

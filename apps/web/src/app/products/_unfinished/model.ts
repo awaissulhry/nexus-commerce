@@ -5,7 +5,7 @@ export const FACTS: readonly { id: FactId; label: string; verb: string }[] = [
   { id: 'text', label: 'Text', verb: 'Write' }, { id: 'price', label: 'Price', verb: 'Type' }, { id: 'code', label: 'Bar code', verb: 'Type' },
 ]
 export interface UnfinishedRow {
-  id: string; kind: 'family' | 'loose'; name: string; sku: string; photo: string | null; colours: string[]; sizes: number; ids: string[]; miss: FactId[]; percent: number
+  id: string; kind: 'family' | 'loose'; name: string; sku: string; photo: string | null; colours: string[]; sizes: number; ids: string[]; /** Those that say "Draft". */ drafts: string[]; miss: FactId[]; percent: number
   noCode: Array<{ id: string; sku: string; label: string }>; noPrice: number; live: Array<{ channel: string; market: string }>
   madeAt: string; madeBy: string | null; madeByMe: boolean; brand: string | null; type: string | null; costCents: number | null
   suggest: { type?: string; photos?: Array<{ id: string; url: string }> }; wizard: { id: string; step: number; at: string } | null
@@ -27,6 +27,16 @@ export function shownRows(page: UnfinishedPage, by: { job: Job | null; chip: Chi
   const from = by.chip === 'started' ? [...page.rows.filter((r) => r.wizard), ...page.started] : page.rows
   return from.filter((r) => (!by.job || inJob(r, by.job)) && (!by.chip || inChip(r, by.chip)) && matches(r, by.q))
 }
+/** What Delete names: a family by its main product, the sizes go along; of loose sizes with one name only the drafts. */
+export const deletes = (r: Pick<UnfinishedRow, 'kind' | 'id' | 'drafts'>): string[] => (r.kind === 'family' ? [r.id] : r.drafts)
+/** The finished sizes that share a row with a draft: they stay where they are, and the words say so. */
+const stays = (rows: ReadonlyArray<Pick<UnfinishedRow, 'kind' | 'ids' | 'drafts'>>) => rows.reduce((n, r) => n + (r.kind === 'loose' ? r.ids.length - r.drafts.length : 0), 0)
+export function deletedWords(rows: ReadonlyArray<Pick<UnfinishedRow, 'kind' | 'ids' | 'drafts' | 'name' | 'sku'>>): string {
+  const n = stays(rows), [r] = rows, more = n ? ` ${n} finished ${n === 1 ? 'size stays' : 'sizes stay'}.` : ''
+  if (rows.length > 1) return `${rows.length} products in “Deleted”.${more}`
+  return n ? `${r.drafts.length === 1 ? '1 size' : `${r.drafts.length} sizes`} of ${r.name || r.sku} in “Deleted”.${more}` : `${r.name || r.sku} is in “Deleted”.`
+}
+
 /** A row without one of its facts: the page shows a saved fact at once. */
 export const without = (r: UnfinishedRow, fact: FactId): UnfinishedRow => { const miss = r.miss.filter((m) => m !== fact); return { ...r, miss, percent: Math.round(((7 - miss.length) / 7) * 100), ...(fact === 'code' ? { noCode: [] } : {}) } }
 

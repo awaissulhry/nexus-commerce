@@ -1,6 +1,6 @@
 /** The choice on top of Insights: what an address says, what it asks from the server, and which comparisons make sense. */
 import { describe, expect, it } from 'vitest'
-import { askedFor, compareOf, comparesFor, daysHint, daysOfPeriod, readChoice, START, todayIn, versusWords, writeChoice, type Choice } from './choice'
+import { askedFor, changed, compareOf, comparesFor, daysHint, daysOfPeriod, isTax, opened, readChoice, seenOn, START, todayIn, versusWords, WHOLE, writeChoice, type Choice, type Chosen } from './choice'
 
 const read = (query: string) => readChoice(new URLSearchParams(query))
 const choice = (over: Partial<Choice>): Choice => ({ ...START, ...over })
@@ -20,6 +20,39 @@ describe('the address', () => {
     expect(read('period=never&compare=x&first=2026-13-1')).toEqual({})
     expect(read('period=custom')).toEqual({})
     expect(read('first=2026-10-31&last=2026-10-01')).toEqual({})
+  })
+})
+
+describe('a page opens', () => {
+  const ebay: Chosen = { choice: choice({ period: 'last_month', channel: 'EBAY', market: 'DE' }), taxPart: WHOLE }
+  const [tax, page] = [{ tax: true, keep: true }, { tax: false, keep: true }]
+  it('🔴 Tax never takes the channel or the market of another tab: the accountant gets everything', () => {
+    const now = opened(ebay, {}, tax)
+    expect(seenOn(now, true)).toEqual(choice({ period: 'last_month' }))
+    expect(askedFor(seenOn(now, true), true)).toEqual({ period: 'last_month', compare: 'none' })
+    // Back on Sales the choice is still there.
+    expect(seenOn(opened(now, {}, page), false)).toEqual(ebay.choice)
+  })
+  it('🔴 its own channel stays on Tax, in its address too, and goes when the tab is opened again', () => {
+    const own = changed(opened(ebay, {}, tax), { channel: 'SHOPIFY' }, true)
+    expect(seenOn(own, true)).toMatchObject({ channel: 'SHOPIFY', market: '' })
+    expect(own.choice).toEqual(ebay.choice)
+    expect(seenOn(opened({ choice: START, taxPart: WHOLE }, read(new URLSearchParams(writeChoice(seenOn(own, true))).toString()), tax), true)).toMatchObject({ period: 'last_month', channel: 'SHOPIFY' })
+    expect(opened(opened(own, {}, page), {}, tax).taxPart).toEqual(WHOLE)
+  })
+  it('a new period on Tax is the period of every tab', () => {
+    expect(changed(ebay, { period: 'last_quarter', first: null, last: null }, true).choice).toMatchObject({ period: 'last_quarter', channel: 'EBAY' })
+  })
+  it('🔴 an address that names a period shows that period of everything, not of the channel chosen before', () => {
+    expect(opened(ebay, read('period=yesterday'), page).choice).toEqual(choice({ period: 'yesterday' }))
+    expect(opened(ebay, read('channel=ETSY'), page).choice).toEqual(choice({ channel: 'ETSY' }))
+  })
+  it('a plain link keeps the choice, and Back to an address without one shows the first visit', () => {
+    expect(opened(ebay, {}, page).choice).toEqual(ebay.choice)
+    expect(opened(ebay, {}, { tax: false, keep: false }).choice).toEqual(START)
+  })
+  it('knows the page of Tax', () => {
+    expect(['/w/x/insights/tax', '/insights/tax/', '/insights', '/insights/sales', null].map(isTax)).toEqual([true, true, false, false, false])
   })
 })
 

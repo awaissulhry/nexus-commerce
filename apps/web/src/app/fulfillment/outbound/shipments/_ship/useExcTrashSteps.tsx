@@ -18,6 +18,7 @@
  */
 import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
+import { webAddress } from '@/lib/web-address'
 import { CountConfirm } from '../../_ui/CountConfirm'
 import { openOrder } from '../../../../orders/_window/orderDoor'
 import { DELETE_WORDS, EXC_WORDS, canRelease, canRetry, contactDraft, releaseAnswer, retryAnswer, trackWords, trashAnswer, type RetryOutcome } from './exceptionsModel'
@@ -111,10 +112,11 @@ export function useExcTrashSteps(input: ExcTrashStepsInput) {
 
   // ── Track: the tab opens inside the press, so the browser lets it through ──
   const track = useCallback((row: ShipRow) => {
-    if (!row.trackingUrl) return
+    const page = webAddress(row.trackingUrl)
+    if (!page) return
     // Not window.open(url, '_blank', 'noopener'): that always answers null, so a blocked tab could not be told apart.
     const w = window.open('', '_blank')
-    if (w) { w.opener = null; w.location.href = row.trackingUrl }
+    if (w) { w.opener = null; w.location.href = page }
     setNotice(trackWords(row, !!w))
   }, [setNotice])
 

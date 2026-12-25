@@ -74,7 +74,7 @@ import { StepResultModal } from './StepResultModal'
 import { usePrintedSteps } from './usePrintedSteps'
 import { useExcTrashSteps } from './useExcTrashSteps'
 import { ShipmentCards } from './ShipmentCards'
-import { cardsShown, phoneBulkTabs, phoneTicks } from './phoneModel'
+import { cardsShown, phoneBulkTabs } from './phoneModel'
 import { isShipReason, reasonSegments, reasonSummary } from './stageModel'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
@@ -887,7 +887,8 @@ export default function ShipmentsScreen() {
       onSort={(sort) => setState((q) => ({ ...q, sort }))}
       state={cardState}
       selected={[...ticked]}
-      onSelect={(ids) => setTicked((prev) => new Set(phoneTicks([...prev], ids, cardRows.map((r) => r.id), rows.map((r) => r.id))))}
+      loaded={rows.length}
+      onSelect={(ids) => setTicked(new Set(ids))}
       actions={phoneBulk}
       more={cards.more ? { label: cards.more, onMore: () => setAllCards(true) } : null}
     />

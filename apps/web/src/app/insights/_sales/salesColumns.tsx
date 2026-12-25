@@ -7,7 +7,7 @@ import { IdentityCell, numericColumn, SkuTag, type ColDef, type ICellRendererPar
 import Link from '@/lib/workspaces/Link'
 import type { SalesGroup, SalesRow } from '../_lib/answers'
 import { count, dayWithName, dayWords, euros, euros0, NOT_KNOWN, pct, plural, shortTitle } from '../_lib/words'
-import { Change, ChannelName, productHref } from '../_parts/parts'
+import { Change, ChannelName, Euros, productHref } from '../_parts/parts'
 import f from '../_parts/insights.module.css'
 import s from './sales.module.css'
 
@@ -55,9 +55,9 @@ export function salesColumns(by: SalesGroup, versus: string): ColDef<TableRow>[]
     },
     {
       colId: 'sales', headerName: 'Sales', width: 142, valueGetter: (p) => p.data?.sales, ...right, cellRenderer: (p: P) => (
-        <span className={s.barCell}>{!p.data!.total && <span className={s.barTrack} aria-hidden><span className={s.bar} style={{ width: p.data!.sales > 0 ? `${Math.max(2, (p.data!.sales / p.data!.most) * 100)}%` : 0 }} /></span>}<b className={f.num}>{euros(p.data!.sales)}</b></span>),
+        <span className={s.barCell}>{!p.data!.total && <span className={s.barTrack} aria-hidden><span className={s.bar} style={{ width: p.data!.sales > 0 ? `${Math.max(2, (p.data!.sales / p.data!.most) * 100)}%` : 0 }} /></span>}<b><Euros cents={p.data!.sales} noRate={p.data!.noRate} /></b></span>),
     },
-    ...(versus ? [{ colId: 'change', headerName: versus, width: 82, valueGetter: (p: { data?: TableRow }) => p.data?.change ?? null, ...right, cellRenderer: (p: P) => (p.data!.sales === 0 && p.data!.change === null ? <span className={f.quiet}>—</span> : p.data!.total && p.data!.change === null ? '' : <Change value={p.data!.change} />) }] : []),
+    ...(versus ? [{ colId: 'change', headerName: versus, width: 96, valueGetter: (p: { data?: TableRow }) => p.data?.change ?? null, ...right, cellRenderer: (p: P) => (p.data!.noRate || (p.data!.sales === 0 && p.data!.change === null) ? <span className={f.quiet}>—</span> : p.data!.total && p.data!.change === null ? '' : <Change value={p.data!.change} />) }] : []),
     ...(photo ? [] : [{ colId: 'orders', headerName: 'Orders', width: 70, valueGetter: (p: { data?: TableRow }) => p.data?.orders, valueFormatter: (p: { value?: unknown }) => count(Number(p.value ?? 0)), ...right }]),
     { colId: 'pieces', headerName: 'Pieces', width: 64, valueGetter: (p) => p.data?.pieces, valueFormatter: (p) => count(Number(p.value ?? 0)), ...right },
     { colId: 'avg', headerName: 'Per piece', width: 82, valueGetter: (p) => p.data?.perPiece, valueFormatter: (p) => (p.value == null ? '—' : euros(p.value as number)), ...right },

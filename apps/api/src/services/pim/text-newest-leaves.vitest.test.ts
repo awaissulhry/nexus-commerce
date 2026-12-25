@@ -79,7 +79,7 @@ describe('the door: a newer text takes away the older ones that wait', () => {
 
   it('the shared text: two titles while eBay does not answer: the newest one only', () => scoped(async () => {
     const l = await seed('text-shared')
-    const write = async (title: string) => { await prisma.product.update({ where: { id: l.productId }, data: { name: title } }); await masterContentService.update(l.productId, { title }, { masterAlreadyWritten: true, actor: 'test' }) }
+    const write = (title: string) => masterContentService.update(l.productId, { title }, { address: { tier: 'source' }, actor: 'test' })
     await write('First title')
     channel.down = true; await tick(l.id); channel.down = false
     await write('Second title')

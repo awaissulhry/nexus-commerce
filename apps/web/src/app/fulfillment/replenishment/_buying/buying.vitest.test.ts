@@ -1,7 +1,7 @@
 /** Buying — the sums, words and files of the Order window. All names are invented. */
 import { describe, expect, it } from 'vitest'
 import { amount, answerLines, currencyName, dueLine, inEuroWords, invoiceWords, longDay, madeWords, mailLines, openBoxes, relativeDay, sideBySide, toEuro } from './buyingWords'
-import { blockOf, linesOfSheet, needsYes, placeBody, rateWords, whyNot, type OrderBlock } from './orderModel'
+import { blockOf, linesOfSheet, needsYes, placeBody, rateWords, whyNot as whyNotAt, type OrderBlock } from './orderModel'
 import { readCsv } from './sheetFile'
 import { addPieces, isShort, piecesToMinimum, putInto, roundUp, rowDays, rowTotal, sizeGroups, sizesUnderMinimum, splitBySold, totalOf, typeCost, typeSizeCost, typeTotal } from './sizeModel'
 import { typedCents } from '@/lib/typed-money'
@@ -10,6 +10,7 @@ import type { OrderRow, Plan, PlanBlock, SizeCell, SizeRow } from './types'
 const cell = (label: string, over: Partial<SizeCell> = {}): SizeCell => ({ productId: `p-${label}`, sku: `T-${label}`, label, quantity: 0, unitCostCents: 1000, sold: 0, here: 0, way: 0, ...over })
 const row = (cells: SizeCell[], over: Partial<SizeRow> = {}): SizeRow => ({ key: 'r1', name: 'Test jacket', colour: 'Black', sku: 'T', photoUrl: null, unitCostCents: 1000, cells, ...over })
 const NOW = new Date('2027-01-07T08:00:00Z')
+const whyNot = (blocks: readonly OrderBlock[], action: 'send' | 'draft') => whyNotAt(blocks, action, NOW)
 
 describe('the size table', () => {
   it('a total is split by what sold, in whole pieces that add up', () => {

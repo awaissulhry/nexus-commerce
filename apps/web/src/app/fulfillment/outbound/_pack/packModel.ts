@@ -52,6 +52,8 @@ export interface PackShipment {
   heightCm: number | string | null
   items: PackItem[]
   suggestedWeightGrams?: number | null
+  /** Goes up with every change of the parcel; the pack step says which one the packer saw. */
+  version?: number
   /** The parcel waits (the buyer was asked, or somebody holds the order): it may be packed, but it gets no label. */
   /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
   wait?: StandsStill
@@ -171,6 +173,27 @@ export function leftWords(items: readonly PackItem[], counts: ScanCounts): { tex
   return left > 0 ? { text: `${units(left)} to scan`, tone: 'warning' } : { text: 'Every unit is scanned', tone: 'success' }
 }
 
+// ── The parcel changed elsewhere ────────────────────────────────────────────────────────────────────────────────
+
+/** The API's answer to a pack step made on an older parcel (services/fulfillment/parcel-change.service.ts). */
+export const PARCEL_CHANGED = 'PARCEL_CHANGED'
+
+/** Other goods than the ticks were made on: a line more or less, another product on a line, another number of pieces. */
+export function linesChanged(before: readonly PackItem[], after: readonly PackItem[]): boolean {
+  const word = (items: readonly PackItem[]) => items.map((it) => JSON.stringify([it.id, it.productId, it.sku, it.quantity])).sort().join()
+  return word(before) !== word(after)
+}
+
+/** The loud line when they did (06-10): the packer has the old goods in the hand. */
+export function changedLinesNotice(before: readonly PackItem[], after: readonly PackItem[]): Notice {
+  const list = (items: readonly PackItem[]) => items.map((it) => `${it.quantity} × ${it.sku}`).join(', ') || 'nothing'
+  return {
+    tone: 'danger',
+    title: 'Stop: the goods of this parcel changed',
+    detail: `It was ${list(before)}. Now it is ${list(after)}. Take the old goods out of the box and scan again: the ticks are gone.`,
+  }
+}
+
 // ── Box ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A measurement as typed ("30,5" and "30.5" are the same): a positive number, else undefined. */
@@ -213,9 +236,13 @@ export function startForm(s: PackShipment): PackForm {
   return { weight: startWeight(s), length: measureText(s.lengthCm), width: measureText(s.widthCm), height: measureText(s.heightCm) }
 }
 
-/** What POST /fulfillment/shipments/:id/pack gets. No `packedBy`: the API reads the signed-in person (Outbound T3). */
-export function packBody(form: PackForm, items: readonly PackItem[]) {
+/**
+ * What POST /fulfillment/shipments/:id/pack gets. No `packedBy`: the API reads the signed-in person (Outbound T3).
+ * `version` is the parcel the ticks were made on: the API refuses with PARCEL_CHANGED when it is newer.
+ */
+export function packBody(form: PackForm, items: readonly PackItem[], version?: number) {
   return {
+    ...(version !== undefined ? { version } : {}),
     weightGrams: measure(form.weight) !== undefined ? Math.round(measure(form.weight)!) : undefined,
     lengthCm: measure(form.length),
     widthCm: measure(form.width),

@@ -56,8 +56,9 @@ export function axisWords(axes: readonly string[], usual: readonly string[]): { 
   const find = (kind: string) => axes.find((a) => canonicalVariantAxis(a) === kind) ?? usual.find((a) => canonicalVariantAxis(a) === kind)
   return { colour: find('color') ?? 'Color', size: find('size') ?? 'Size' }
 }
-async function usualAxes(tx: Prisma.TransactionClient): Promise<string[]> {
-  const rows = await tx.$queryRaw<Array<{ axis: string }>>`SELECT axis FROM "Product" p, unnest(p."variationAxes") axis WHERE p."parentId" IS NULL AND p."deletedAt" IS NULL GROUP BY axis ORDER BY count(*) DESC, axis`
+/** Reads every main product, so it stands outside of the transaction: inside, any product write of the shop would take a move back. */
+async function usualAxes(): Promise<string[]> {
+  const rows = await prisma.$queryRaw<Array<{ axis: string }>>`SELECT axis FROM "Product" p, unnest(p."variationAxes") axis WHERE p."parentId" IS NULL AND p."deletedAt" IS NULL GROUP BY axis ORDER BY count(*) DESC, axis`
   return rows.map((r) => r.axis)
 }
 
@@ -85,9 +86,9 @@ export async function doFamilyMoves(input: { moves: readonly FamilyMove[]; makes
   if (moves.length > MAX_MOVES) throw new FamilyMovesError(`At most ${MAX_MOVES} products at once.`, [], 400)
   if (new Set(moves.map((m) => m.productId)).size !== moves.length) throw new FamilyMovesError('A product stands two times in the list.', [], 400)
   const undoUntil = new Date(Date.now() + UNDO_HOURS * 3_600_000)
+  const usual = await usualAxes()
   return relationshipTransaction(async (tx) => {
     const problems: MoveProblem[] = []
-    const usual = await usualAxes(tx)
     const session = await tx.catalogOrganizeSession.create({ data: { status: 'PUBLISHED', undoExpiresAt: undoUntil, createdById: actor.id, createdByName: actor.name } })
     const made: Array<{ key: string; id: string; sku: string }> = []
     const touched = new Set<string>()
@@ -116,16 +117,18 @@ export async function doFamilyMoves(input: { moves: readonly FamilyMove[]; makes
 
     for (const move of moves) {
       try {
-        const product = await tx.product.findUnique({ where: { id: move.productId }, select: { sku: true, parentId: true, variantAttributes: true, categoryAttributes: true } })
+        const product = await tx.product.findUnique({ where: { id: move.productId }, select: { sku: true, parentId: true, parent: { select: { deletedAt: true } }, variantAttributes: true, categoryAttributes: true } })
         if (!product) throw new ProductRelationshipError('This product is gone.', 404)
-        if (product.parentId !== move.seenParentId) throw new ProductRelationshipError(`${product.sku} was moved by somebody else meanwhile. Look at the page again.`)
+        // A main product under Deleted is no family a person can open: the page shows the size without one (`units.ts`).
+        const from = product.parent?.deletedAt ? null : product.parentId
+        if (from !== move.seenParentId) throw new ProductRelationshipError(`${product.sku} was moved by somebody else meanwhile. Look at the page again.`)
         const before = valuesBefore(product)
         if (move.kind === 'OUT') {
-          if (!product.parentId) throw new ProductRelationshipError(`${product.sku} is in no family.`)
-          await unlinkProducts(tx, [move.productId], product.parentId)
-          await tx.catalogOrganizeChange.create({ data: { sessionId: session.id, productId: move.productId, kind: 'OUT', toParentId: '', fromParentId: product.parentId, fromVariantAttributes: before as never } })
-          await audit(tx, actor, move.productId, 'FAMILY_OUT', { parentId: product.parentId }, { parentId: null }, session.id)
-          touched.add(product.parentId)
+          if (!from) throw new ProductRelationshipError(`${product.sku} is in no family.`)
+          await unlinkProducts(tx, [move.productId], from)
+          await tx.catalogOrganizeChange.create({ data: { sessionId: session.id, productId: move.productId, kind: 'OUT', toParentId: '', fromParentId: from, fromVariantAttributes: before as never } })
+          await audit(tx, actor, move.productId, 'FAMILY_OUT', { parentId: from }, { parentId: null }, session.id)
+          touched.add(from)
           continue
         }
         const key = move.to?.startsWith('new:') ? move.to.slice(4) : null
@@ -143,10 +146,10 @@ export async function doFamilyMoves(input: { moves: readonly FamilyMove[]; makes
         const twin = twins.find((t) => { const bag = variationBag(t as never) as Record<string, unknown>; return same(bag, 'color') === text(move.colour).toLowerCase() && same(bag, 'size') === text(move.size).toLowerCase() })
         if (twin) throw new ProductRelationshipError(`${[text(move.colour), text(move.size)].filter(Boolean).join(', ') || 'A product without a colour and size'} is in this family already (${twin.sku}). Change the colour or the size.`)
         const attributes = await writeValues(tx, move.productId, product, words, move)
-        await tx.catalogOrganizeChange.create({ data: { sessionId: session.id, productId: move.productId, kind: 'IN', toParentId, fromParentId: product.parentId, fromVariantAttributes: before as never, attributes } })
-        await audit(tx, actor, move.productId, 'FAMILY_IN', { parentId: product.parentId }, { parentId: toParentId, ...attributes }, session.id)
+        await tx.catalogOrganizeChange.create({ data: { sessionId: session.id, productId: move.productId, kind: 'IN', toParentId, fromParentId: from, fromVariantAttributes: before as never, attributes } })
+        await audit(tx, actor, move.productId, 'FAMILY_IN', { parentId: from }, { parentId: toParentId, ...attributes }, session.id)
         touched.add(toParentId)
-        if (product.parentId) touched.add(product.parentId)
+        if (from) touched.add(from)
       } catch (error) {
         if (!(error instanceof ProductRelationshipError)) throw error
         problems.push({ productId: move.productId, words: plain(error.message) })

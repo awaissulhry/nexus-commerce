@@ -59,10 +59,10 @@ const ids = (body: unknown, name = 'listingIds'): string[] => {
 const UNDER = 'This price does not cover all costs and 15 %.'
 /** Who may not see costs reads that a price is too low, never what it leaves. */
 const plainLine = <T extends Partial<PriceCheck> | SalePlanLine>(l: T): T => ({
-  ...l, ...('keepNow' in l ? { keepNow: null, keepNext: null, marginNow: null, marginNext: null } : { keepCents: null, margin: null }), ...(l.ask ? { ask: UNDER, useCents: undefined } : {}), ...(l.no === 'FLOOR' ? { words: ('plain' in l && l.plain) || 'It is under the lowest price of this product.', useCents: undefined } : {}),
+  ...l, ...('keepNow' in l ? { keepNow: null, keepNext: null, marginNow: null, marginNext: null } : { keepCents: null, margin: null }), ...(l.ask && !l.noRate ? { ask: UNDER, useCents: undefined } : {}), ...(l.no === 'FLOOR' ? { words: ('plain' in l && l.plain) || 'It is under the lowest price of this product.', useCents: undefined } : {}),
 })
 const plainQuestion = (count: number) => `${count === 1 ? UNDER : `${count} prices do not cover all costs and 15 %.`} Send ${count === 1 ? 'it' : 'them'}?`
-const plainAnswer = <T extends PriceAnswer>(a: T): T => ({ ...a, refused: a.refused.map(plainLine), low: a.low.map(plainLine), ...(a.question?.kind === 'LOW' ? { question: { ...a.question, words: plainQuestion(a.low.length) } } : {}) })
+const plainAnswer = <T extends PriceAnswer>(a: T): T => ({ ...a, refused: a.refused.map(plainLine), low: a.low.map(plainLine), ...(a.question?.kind === 'LOW' && !a.low.every((l) => l.noRate) ? { question: { ...a.question, words: plainQuestion(a.low.length) } } : {}) })
 const plainSale = (a: SaleAnswer): SaleAnswer => ({ ...a, left: a.left.map(plainLine), low: a.low.map(plainLine), ...(a.question ? { question: plainQuestion(a.low.length) } : {}) })
 const plainPlan = (p: SalePlan): SalePlan => ({ ...p, lowest: null, lines: p.lines.map(plainLine) })
 

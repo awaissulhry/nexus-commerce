@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_VALUATION_PARAMS, NO_BRAND, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse, channelWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
+  DEFAULT_VALUATION_PARAMS, NO_BRAND, amazonOthers, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse, channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
   serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, yearEnd, yearEndState, type ApiStockLevel, type TurnoverProduct, worthWords,
 } from './valuationModel'
 
@@ -118,6 +118,21 @@ describe('as of, layers, year-end', () => {
     expect(yearEndState(live, 2026, 2026)).toBe('live')
     expect(yearEndState({ ...live!, year: 2024 }, 2024, 2026)).toBe('missing')
     expect(yearEnd(null)).toBeNull()
+  })
+  it('names what is not inside the value, and that the layers do not fit the shelves; a missing sum is not €0', () => {
+    const v = yearEnd({
+      year: 2026, asOf: '2026-12-31T23:59:59Z', source: 'live', total: { units: 121 }, byLocation: [{ locationCode: 'IT-MAIN', units: 121 }], byMethod: {}, byCurrency: [], vatTreatment: {},
+      onTopEurCents: 750, layerCheck: { tooMany: { products: 1, units: 100, valueEurCents: 463636 }, missing: { products: 2, units: 7, valueEurCents: 5000, withoutCost: { products: 1, units: 3 } } },
+      amazonFba: { units: 9, valueEurCents: 21000, withoutCost: { products: 1, units: 2 }, otherConditions: [{ condition: 'UNFULFILLABLE', units: 1 }, { condition: 'INBOUND', units: 0 }] },
+    })!
+    expect([v.valueCents, v.byLocation[0].valueCents, v.onTopCents]).toEqual([null, null, 750])
+    expect(checkWords(v.check)).toBe('The layers hold 100 units too many (€4,636.36) and miss 7 units (€50.00; for 3 units nobody knows a cost).')
+    expect(v.amazon).toEqual({ units: 9, valueCents: 21000, unitsWithoutCost: 2, others: [{ condition: 'UNFULFILLABLE', units: 1 }] })
+    expect(amazonOthers(v.amazon!.others)).toBe('1 damaged')
+    // A year saved before: nothing was kept, and the layers that agree say nothing.
+    const old = yearEnd({ year: 2024, total: { units: 1, valueEurCents: 100 } })!
+    expect([old.onTopCents, old.check, old.amazon, checkWords(old.check)]).toEqual([null, null, null, null])
+    expect(checkWords({ tooMany: 0, tooManyCents: 0, missing: 0, missingCents: 0, withoutCost: 0 })).toBeNull()
   })
 })
 

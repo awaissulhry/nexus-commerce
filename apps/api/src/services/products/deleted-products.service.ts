@@ -9,8 +9,13 @@ import prisma from '../../db.js'
 import { sellingRisk } from '@nexus/shared/listing-risk'
 import { productReadCacheService } from '../product-read-cache.service.js'
 
-/** Rows of one delete carry (nearly) one time: a size deleted within this of its main product went with it. */
-const TOGETHER_MS = 60_000
+/**
+ * One delete gives a main product and the sizes it takes along ONE time, to the millisecond (all four places that delete, now and
+ * in the past). So a size with another time was deleted by itself: it stays deleted when its main product comes back, and the list
+ * shows it as a row of its own. (2026-12-25: "within a minute" also brought back a size that a person had deleted on purpose a
+ * moment before its family.)
+ */
+const together = (main: { deletedAt: Date | null }, size: { deletedAt: Date | null }) => size.deletedAt?.getTime() === main.deletedAt?.getTime()
 /** A product joined with another one is emptied, not deleted: its SKU says so (`identity/tombstone-sku.ts`). */
 const MERGED_MARK = '~merged-'
 export const DELETED_PAGE_MAX = 100
@@ -60,7 +65,6 @@ export async function listDeletedProducts(input: { q?: string; page?: number; pa
   ])
   if (roots.length === 0) return { rows: [], total, page, pageSize }
 
-  const together = (root: { deletedAt: Date | null }, size: { deletedAt: Date | null }) => Math.abs(size.deletedAt!.getTime() - root.deletedAt!.getTime()) <= TOGETHER_MS
   const members = new Map(roots.map((r) => [r.id, [r.id, ...r.children.filter((c) => together(r, c)).map((c) => c.id)]]))
   const rootOf = new Map([...members].flatMap(([root, ids]) => ids.map((id) => [id, root] as const)))
   const ids = [...rootOf.keys()]
@@ -145,8 +149,7 @@ export async function restoreProducts(productIds: readonly string[], options: { 
     if (options.withSizes && back.size > 0) {
       const sizes = await tx.product.findMany({ where: { parentId: { in: [...back.keys()] }, deletedAt: { not: null } }, select })
       for (const size of sizes) {
-        const main = back.get(size.parentId!)!
-        if (Math.abs(size.deletedAt!.getTime() - main.deletedAt!.getTime()) <= TOGETHER_MS) back.set(size.id, size)
+        if (together(back.get(size.parentId!)!, size)) back.set(size.id, size)
       }
     }
     const missing = [...new Set([...back.values()].map((r) => r.parentId).filter((id): id is string => !!id && !back.has(id)))]

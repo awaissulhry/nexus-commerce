@@ -34,13 +34,27 @@ const WORDS: Record<string, readonly string[]> = {
 }
 const SETS = Object.entries(WORDS).map(([lang, words]) => ({ lang, set: new Set(words) }))
 
+const tokensOf = (text: string | null | undefined) => (text ?? '').toLowerCase().match(/[\p{L}]+/gu) ?? []
+/** The language most of these words belong to, and how many; `next` = the same for the second one. */
+function scoresOf(tokens: readonly string[]): { lang: string; score: number; next: number } {
+  const [best, second] = SETS.map(({ lang, set }) => ({ lang, score: tokens.filter((t) => set.has(t)).length })).sort((a, b) => b.score - a.score)
+  return { ...best, next: second.score }
+}
+
 /** The language a text is most likely in ('en', 'it', 'de', 'fr', 'es'), or null when the words do not say. Pure. */
 export function guessLanguage(text: string | null | undefined): string | null {
-  const tokens = (text ?? '').toLowerCase().match(/[\p{L}]+/gu) ?? []
-  if (tokens.length === 0) return null
-  const [best, next] = SETS.map(({ lang, set }) => ({ lang, score: tokens.filter((t) => set.has(t)).length })).sort((a, b) => b.score - a.score)
-  if (!best || best.score < 2 || best.score <= (next?.score ?? 0)) return null
-  return best.lang
+  const { lang, score, next } = scoresOf(tokensOf(text))
+  return score >= 2 && score > next ? lang : null
+}
+
+/**
+ * The language of a whole sentence, or null. "No, la L" is Italian, and by its three short words Spanish: one or two words
+ * may never turn a chat around. So: five words or more, three of them known, and two more than of any other language.
+ */
+export function sentenceLanguage(text: string | null | undefined): string | null {
+  const tokens = tokensOf(text)
+  const { lang, score, next } = scoresOf(tokens)
+  return tokens.length >= 5 && score >= 3 && score >= next + 2 ? lang : null
 }
 
 const LANGUAGE_OF_PLACE: Record<string, MessageLanguage> = {
@@ -48,11 +62,24 @@ const LANGUAGE_OF_PLACE: Record<string, MessageLanguage> = {
   UK: 'en', GB: 'en', IE: 'en', US: 'en', AU: 'en', CA: 'en', NZ: 'en', MT: 'en',
 }
 
+const codeOf = (market: string | null | undefined) => (market ?? '').trim().toUpperCase().split(/[^A-Z]+/).filter((part) => part.length === 2).pop() ?? ''
+/** The one language of a market ("IT", "EBAY_DE"); null for "EBAY-GLOBAL", an own shop, and markets with several languages. */
+export const marketLanguage = (market: string | null | undefined): MessageLanguage | null => LANGUAGE_OF_PLACE[codeOf(market)] ?? null
+
+/**
+ * The language of a chat after a message of the buyer. The market of the order decides, whatever the message says. Without
+ * one (own shop, eBay) the chat keeps the language it has, and only a whole sentence changes it. A new chat starts with its
+ * first sentence, else with the country of the parcel, else with a guess.
+ */
+export function chatLanguage(input: { words: string; chat: string | null; market: string | null | undefined; country?: string | null }): string | null {
+  const known = input.chat && input.chat !== 'und' ? input.chat : null
+  return marketLanguage(input.market) ?? sentenceLanguage(input.words) ?? known ?? marketLanguage(input.country) ?? guessLanguage(input.words)
+}
+
 /**
  * The language a buyer is written to: the market's ("DE", "EBAY_DE", "AMAZON.DE"), else the country the parcel goes to,
  * else English. Belgium and Switzerland speak several, so they answer English.
  */
 export function languageOfPlace(market: string | null | undefined, country?: string | null): MessageLanguage {
-  const code = (market ?? '').trim().toUpperCase().split(/[^A-Z]+/).filter((part) => part.length === 2).pop()
-  return (code && LANGUAGE_OF_PLACE[code]) || LANGUAGE_OF_PLACE[(country ?? '').trim().toUpperCase()] || 'en'
+  return marketLanguage(market) || LANGUAGE_OF_PLACE[(country ?? '').trim().toUpperCase()] || 'en'
 }

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 /** Images server — "Publish photos" as a job, on the real schema. Every channel is a stand-in at its client: no request
  *  leaves this machine (a real fetch fails the file). */
 const f = vi.hoisted(() => ({ db: null as any, amazon: {} as Record<string, { slots: Record<string, string>; answer?: any; throws?: Error; test?: any }>, sent: [] as Array<{ sku: string; patches: any[] }>, during: null as null | ((sku: string) => Promise<void>),
-  preview: vi.fn(), select: vi.fn(), submit: vi.fn(), result: vi.fn(), shopify: { media: [] as Array<{ id: string; url: string; alt: string }>, mode: 'live', uploads: 0, writes: [] as string[], variants: {} as Record<string, string[]> } }))
+  ebay: '', preview: vi.fn(), select: vi.fn(), submit: vi.fn(), result: vi.fn(), shopify: { media: [] as Array<{ id: string; url: string; alt: string }>, mode: 'live', uploads: 0, writes: [] as string[], variants: {} as Record<string, string[]> } }))
 vi.mock('@nexus/database', async () => {
   const { concurrentDatabase, concurrentDatabaseUrl } = await import('../../test-support/concurrent-database.js')
   const { formulaDatabase } = await import('../../test-support/formula-database.js')
@@ -27,6 +27,7 @@ vi.mock('./amazon-media-client.js', async original => ({ ...await original<objec
     return own.answer ?? { status: 'ACCEPTED', submissionId: `sub-${sku}`, issues: [] }
   } }) }))
 vi.mock('../pim/studio-publication.service.js', () => ({ previewStudioPublication: f.preview, previewStudioPublicationSelection: f.select, submitStudioPublication: f.submit, studioPublicationResult: f.result }))
+vi.mock('../pim/studio-publication-ebay.js', () => ({ requestLiveItem: async () => ({ ack: 'Success', raw: f.ebay }) }))
 vi.mock('../pim/channel-specs/shopify.js', () => ({ readShopifyMappingSchema: async () => ({ locales: [{ locale: 'it', primary: true }, { locale: 'de', primary: false }], native: { scopes: ['write_products', 'write_files', 'write_translations'] } }) }))
 vi.mock('../shopify/admin-client.js', async original => ({ ...await original<object>(), shopifyAdmin: async () => ({ graphql: async (query: string, v: any = {}) => {
   const page = (nodes: any[]) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } }), name = query.match(/(?:query|mutation)\s+(\w+)/)![1]
@@ -62,7 +63,7 @@ const p: Record<string, string> = {}
 const web = vi.fn(async () => { throw new Error('a real request was made') })
 const amazon = () => `LISTING:AMAZON:GLOBAL:${ids.amazon}:`, ebay = () => `LISTING:EBAY:IT:${ids.ebay}:`, shopify = () => `LISTING:SHOPIFY:GLOBAL:${ids.shopify}:`
 let n = 0
-const press = (places: Array<string | { key: string; seen?: string }>, requestKey = `press-${++n}`) => scoped(() => startPhotoPublish(ids.root, { requestKey, places: places.map(x => typeof x === 'string' ? { key: x } : x) }, 'user-1'))
+const press = (places: Array<string | { key: string; seen?: string; takeOff?: boolean }>, requestKey = `press-${++n}`) => scoped(() => startPhotoPublish(ids.root, { requestKey, places: places.map(x => typeof x === 'string' ? { key: x } : x) }, 'user-1'))
 const work = () => scoped(() => processPhotoPublishes())
 const read = (id: string) => scoped(() => readPhotoPublish(ids.root, id))
 const by = (run: Awaited<ReturnType<typeof read>>) => Object.fromEntries(run.lines.map(l => [l.sku, l.status]))
@@ -76,8 +77,10 @@ beforeAll(async () => {
     await applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'insert', set: 'common', assetIds: [p.cover] }, { op: 'insert', set: 'value:color:black', assetIds: [p.black] }, { op: 'insert', set: 'value:color:yellow', assetIds: [p.yellow] }] }, null)
   })
 }, 120_000)
+/** eBay's answer to a read: its gallery, by the seller's own addresses. */
+const ebayShows = (...names: string[]) => { f.ebay = `<?xml version="1.0"?><GetItemResponse><Ack>Success</Ack><Item><ItemID>110000000001</ItemID><PictureDetails>${names.map((n, i) => `<PictureURL>https://i.ebayimg.example/${i}.jpg</PictureURL>`).join('')}${names.map(n => `<ExternalPictureURL>${url(n)}</ExternalPictureURL>`).join('')}</PictureDetails></Item></GetItemResponse>` }
 beforeEach(async () => {
-  f.amazon = {}; f.sent.length = 0; f.during = null; f.shopify.writes.length = 0
+  ebayShows('cover'); f.amazon = {}; f.sent.length = 0; f.during = null; f.shopify.writes.length = 0
   for (const mock of [f.preview, f.select, f.submit, f.result]) mock.mockReset()
   await scoped(async () => { await prisma.mediaPublishLine.deleteMany({}); await prisma.mediaPublishRun.deleteMany({}); await prisma.channelListing.updateMany({ data: { syncPaused: false, offerClosedAt: null, listingStatus: 'ACTIVE' } as never }) })
 })
@@ -186,6 +189,34 @@ describe('Amazon', () => {
   })
 })
 
+describe('photos that a channel has and the plan does not know (03-3)', () => {
+  const held = (sku: string) => { f.amazon[sku] = { slots: { MAIN: url('old'), PT02: url('by-hand'), SWCH: url('dot') } } }
+  const took = () => f.sent.flatMap(s => s.patches.filter(p => p.op === 'delete').map(p => p.path.split('/').pop()))
+  it('Amazon: a swatch and a photo in a slot my plan leaves empty stay, and the line names them', async () => {
+    held('TEST-STORM-BK-M')
+    const run = await press([amazon()]); await work()
+    const line = (await read(run.id)).lines.find(l => l.sku === 'TEST-STORM-BK-M')!
+    expect(took()).toEqual([])
+    expect(line).toMatchObject({ status: 'SENT', message: expect.stringContaining('Amazon has a photo in slot 2 and a colour swatch here, your plan has none. They stay on sale.') })
+  })
+  it('Amazon: they go when a person ticks "Take them off", also when nothing else is new', async () => {
+    held('TEST-STORM-BK-M')
+    await press([{ key: amazon(), takeOff: true }]); await work()
+    expect(took().sort()).toEqual(['other_product_image_locator_2', 'swatch_product_image_locator'])
+  })
+  it('eBay: nothing is sent while eBay shows a photo Nexus does not know; with the tick it goes', async () => {
+    ebayShows('cover', 'by-hand')
+    f.preview.mockResolvedValue({ id: 'review-9', issues: [], changes: [{ id: JSON.stringify(['parent', 'pictures']), field: 'pictures', label: 'Gallery', status: 'CHANGED', selectable: true }], scope: {}, rows: [] })
+    f.select.mockResolvedValue({ token: 'tok' }); f.submit.mockResolvedValue({ status: 'ACCEPTED', results: [] })
+    const run = await press([ebay()]); await work()
+    expect((await read(run.id)).lines[0]).toMatchObject({ status: 'FAILED', message: expect.stringContaining('eBay shows 1 photo that Nexus does not know') })
+    expect(f.submit).not.toHaveBeenCalled()
+    const again = await press([{ key: ebay(), takeOff: true }]); await work()
+    expect((await read(again.id)).lines[0].status).toBe('SENT')
+    expect(f.submit).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('eBay', () => {
   const photoId = (field: string) => JSON.stringify(['parent', field])
   const change = (field: string, status: string, extra = {}) => ({ id: photoId(field), field: 'pictures', label: 'Gallery', status, selectable: status !== 'SAME', ...extra })
@@ -226,22 +257,25 @@ describe('Shopify', () => {
   it('puts the plan\'s gallery in the shop, in its order, with the alt text of the shop\'s language', async () => {
     await scoped(() => prisma.productImage.update({ where: { id: p.cover }, data: { altByLanguage: { it: 'Giacca da moto' } } }))
     const digest = await seen(), run = await press([{ key: shopify(), seen: digest }]); await work()
-    expect((await read(run.id)).lines[0]).toMatchObject({ status: 'SENT', message: null })
-    // Common first, then each colour in the family's order; the old photo of the shop is gone, as the person saw before.
-    expect(f.shopify.media.map(m => m.url)).toEqual([url('cover'), url('black'), url('yellow')])
-    expect(f.shopify.media).toHaveLength(3) // each photo once, although three variants show one of them
+    expect((await read(run.id)).lines[0]).toMatchObject({ status: 'SENT', message: 'The shop has 1 photo that Nexus does not know. It stays after your photos.' })
+    // Common first, then each colour in the family's order; a photo that somebody put in the shop by hand stays behind them.
+    expect(f.shopify.media.map(m => m.url)).toEqual([url('cover'), url('black'), url('yellow'), 'https://cdn.shopify.example/old.jpg'])
+    expect(f.shopify.media).toHaveLength(4) // each photo once, although three variants show one of them
     // Each variant shows its own colour: never the photo of another one.
     const shown = (variant: number) => f.shopify.variants[`gid://shopify/ProductVariant/${variant}`].map(id => f.shopify.media.find(m => m.id === id)!.url)
     expect([shown(9102), shown(9103), shown(9104)]).toEqual([[url('black')], [url('black')], [url('yellow')]])
     expect(f.shopify.media[0]).toMatchObject({ url: url('cover'), alt: 'Giacca da moto' })
-    expect(f.shopify.media.some(m => m.url.includes('old.jpg'))).toBe(false)
+    // "Take it off": the photo that Nexus does not know goes.
+    const off = await press([{ key: shopify(), seen: await seen(), takeOff: true }]); await work()
+    expect((await read(off.id)).lines[0]).toMatchObject({ status: 'SENT', message: null })
+    expect(f.shopify.media.map(m => m.url)).toEqual([url('cover'), url('black'), url('yellow')])
   })
   it('sent a second time, it uploads no photo again and the gallery stays as it is', async () => {
     const first = await press([{ key: shopify(), seen: await seen() }]); await work()
     expect((await read(first.id)).lines[0].status).toBe('SENT')
     const gallery = f.shopify.media.map(m => m.id), uploads = f.shopify.uploads
     const second = await press([{ key: shopify(), seen: await seen() }]); await work()
-    expect((await read(second.id)).lines[0]).toMatchObject({ status: 'SENT', message: null })
+    expect((await read(second.id)).lines[0]).toMatchObject({ status: 'SENT' })
     expect(f.shopify.uploads).toBe(uploads)
     expect(f.shopify.media.map(m => m.id)).toEqual(gallery)
   })

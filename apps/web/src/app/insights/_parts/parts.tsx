@@ -5,13 +5,16 @@ import type { ReactNode } from 'react'
 import { Thumbnail } from '@/design-system/components'
 import Link from '@/lib/workspaces/Link'
 import { changeTone } from '../_lib/model'
-import { NOT_KNOWN, shortTitle, signed } from '../_lib/words'
+import { euros, NO_RATE, noRateWhy, NOT_KNOWN, shortTitle, signed } from '../_lib/words'
 import f from './insights.module.css'
 
 /** The channel's colour (always the same one) beside its word. */
 export function ChannelDot({ channel }: { channel: string | null }) { return <span className={f.dot} data-channel={channel ?? undefined} aria-hidden /> }
 export function ChannelName({ channel, name }: { channel: string | null; name: string }) { return <span className={f.channel}><ChannelDot channel={channel} />{name}</span> }
 export const Unknown = ({ why }: { why?: string }) => <span className={f.unknown} title={why}>{NOT_KNOWN}</span>
+
+/** Euros, or "no rate known" for money without an exchange rate: that is never €0.00. */
+export const Euros = ({ cents, noRate }: { cents: number; noRate: string | null }) => (noRate ? <span className={f.unknown} title={noRateWhy(noRate)}>{NO_RATE}</span> : <span className={f.num} title={euros(cents)}>{euros(cents)}</span>)
 
 /** "+9.0 %" with its colour; `good` says which way is good. Null: there was nothing before to compare with. */
 export function Change({ value, good = 'up' }: { value: number | null; good?: 'up' | 'down' | null }) {

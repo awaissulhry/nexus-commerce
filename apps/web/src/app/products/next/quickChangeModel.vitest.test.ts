@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inParts, selectionWords, statusSentence, statusUndo, tagUndo, tagsSentence } from './quickChangeModel'
+import { copiedWords, inParts, selectionWords, serverWords, statusSentence, statusUndo, tagUndo, tagsSentence } from './quickChangeModel'
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({ id, sku: id.toUpperCase(), parentId: null, childCount: 0, coverage: null, ...over }) as never
 
@@ -32,6 +32,20 @@ describe('the words', () => {
     expect(selectionWords([row('a', { childCount: 3 }), row('a1', { parentId: 'a' })])).toBe('A with 3 variations')
     expect(selectionWords([row('a1', { parentId: 'a' })])).toBe('A1')
   })
+  it('🔴 a copy: what it is, and that a size alone stands without a family now', () => {
+    expect(copiedWords('A-S', [{ sku: 'A-S-COPY-1' }], 1)).toBe('Copied A-S. The copy is a draft without a family: A-S-COPY-1.')
+    expect(copiedWords('A', [{ sku: 'A-COPY-1' }], 0)).toBe('Copied A. The copy is a draft: A-COPY-1.')
+    expect(copiedWords('A with 2 variations', [{ sku: 'A-COPY-1' }, { sku: 'x' }, { sku: 'y' }], 0)).toBe('Copied A with 2 variations. The 3 copies are drafts: A-COPY-1 is the first.')
+    expect(copiedWords('2 products', [{ sku: 'x' }, { sku: 'y' }], 2)).toBe('Copied 2 products. The 2 copies are drafts without a family.')
+    expect(copiedWords('2 products', [{ sku: 'A-COPY-1' }, { sku: 'x' }], 1)).toBe('Copied 2 products. The 2 copies are drafts: A-COPY-1 is the first. 1 of them is a size without a family.')
+  })
+  it('🔴 the words of a database never reach a person; a reason that Nexus gives does', () => {
+    const raw = 'Transaction API error: Unable to start a transaction in the given time.'
+    expect(serverWords(500, raw)).toBe('Nexus could not do that now. Look whether something has changed, then try again.')
+    expect(serverWords(null, undefined)).toContain('Nexus did not answer')
+    expect(serverWords(400, 'That is 201 products with all sizes. Nexus copies up to 200 at once: take fewer.')).toContain('201 products')
+    expect(serverWords(403, undefined)).toBe('You do not have permission for this.')
+  })
   it('a status that was there already changes nothing, and says so', () => {
     expect(statusSentence('A', false, 'DRAFT', 13)).toBe('A is Draft now')
     expect(statusSentence('2 products', true, 'ACTIVE', 0)).toBe('Nothing changed: 2 products are Active already')
@@ -46,6 +60,11 @@ describe('more products than one request takes', () => {
     expect(sent).toEqual([200, 200, 50])
     expect(answer).toMatchObject({ ok: true, updated: 450 })
     expect(answer.changes).toHaveLength(450)
+  })
+  it('🔴 families are counted with their sizes: 1,000 in one request, or the server takes none of them', async () => {
+    const parts: string[][] = []
+    await inParts(['a', 'b', 'c', 'd'], async (ids) => { parts.push(ids); return {} }, (id) => ({ a: 400, b: 600, c: 1, d: 2_000 })[id]!)
+    expect(parts).toEqual([['a', 'b'], ['c'], ['d']])
   })
   it('a part that fails stops there: what was done stands, the rest is named', async () => {
     let n = 0

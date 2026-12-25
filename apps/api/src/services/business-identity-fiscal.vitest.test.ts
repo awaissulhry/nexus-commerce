@@ -24,6 +24,7 @@ vi.mock('../db.js', () => ({
     brandSettings: { findFirst: vi.fn(async () => h.brand) },
     order: { findMany: vi.fn(async () => h.orders) },
     workspace: { findUnique: vi.fn(async () => null) },
+    accountSettings: { findFirst: vi.fn(async () => null) },
     shipment: { findUnique: vi.fn(async () => h.shipment) },
   },
 }))

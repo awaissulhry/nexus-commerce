@@ -22,6 +22,7 @@ import { signOut } from '../_outside/signIn'
 import { fill, type TeamWords } from '../_outside/teamWords'
 import { useTeamLang } from '../_outside/useTeamLang'
 import s from '../_outside/outside.module.css'
+import { unsavedDrafts } from '@/lib/workspaces/kept'
 
 export interface Invited {
   email: string
@@ -99,7 +100,10 @@ export function Invitation({ lang: first, kind }: { lang: TeamLang; kind: 'busin
     } catch { setProblem({ words: w.down }) }
     pressed.current = false; setBusy(false)
   }
+  const [askedUnsaved, setAskedUnsaved] = useState(false)
   const switchLogin = async () => {
+    const drafts = unsavedDrafts()
+    if (drafts > 0 && !askedUnsaved) { setAskedUnsaved(true); setProblem({ words: fill(w.otherUnsaved, { n: drafts }) }); return }
     setBusy(true); setProblem(null)
     if (await signOut()) { window.location.assign('/accept-workspace-invite'); return }
     setBusy(false); setProblem({ words: w.otherFailed })
@@ -125,7 +129,7 @@ export function Invitation({ lang: first, kind }: { lang: TeamLang; kind: 'busin
         <WillBe invited={invited} w={w} />
         {problem && !problem.field && <Banner tone="danger">{problem.words}</Banner>}
         {otherLogin ? (
-          <><p className={s.quiet}>{fill(w.invite.otherS, { mail: invited.email, me: user?.email ?? '' })}</p><Button variant="primary" size="lg" touch className={s.big} heldReason={busy ? w.invite.joining : null} onClick={() => void switchLogin()}>{busy && <Spinner size={16} />}{fill(w.invite.switch, { mail: invited.email })}</Button></>
+          <><p className={s.quiet}>{fill(w.invite.otherS, { mail: invited.email, me: user?.email ?? '' })}</p><Button variant="primary" size="lg" touch className={s.big} heldReason={busy ? w.invite.joining : null} onClick={() => void switchLogin()}>{busy && <Spinner size={16} />}{askedUnsaved ? w.otherAnyway : fill(w.invite.switch, { mail: invited.email })}</Button></>
         ) : mustSignIn ? (
           <><p className={s.quiet}>{fill(w.invite.haveS, { mail: invited.email, shop: to })}</p><Button asChild variant="primary" size="lg" touch className={s.big}><a href="/login?next=%2Faccept-workspace-invite"><LogIn size={16} aria-hidden /> {w.invite.signIn}</a></Button></>
         ) : matching ? button(fill(w.invite.join, { shop: to })) : (

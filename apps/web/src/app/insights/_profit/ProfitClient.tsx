@@ -43,8 +43,9 @@ const HAS_KIDS = (r: ProfitRow) => (r.kids?.length ?? 0) > 0
 const KIDS = (r: ProfitRow) => r.kids
 
 type Step = ProfitAnswer['steps'][number]
-const LABEL: Record<Step['key'], string> = { PAID: 'Buyers paid', VAT: 'VAT', SALES: 'Sales', REFUNDS: 'Refunds', FEES: 'Channel fees', SHIPPING: 'Shipping', ADS: 'Ads', GOODS: 'Product cost', NOT_COUNTED: 'Not counted', PROFIT: 'Profit' }
+const LABEL: Record<Step['key'], string> = { PAID: 'Buyers paid', VAT: 'VAT', SALES: 'Sales', REFUNDS: 'Refunds', FEES: 'Channel fees', SHIPPING: 'Shipping', RETURN_LABELS: 'Return labels', ADS: 'Ads', GOODS: 'Product cost', NOT_COUNTED: 'Not counted', PROFIT: 'Profit' }
 const MORE: Partial<Record<Step['key'], string>> = {
+  RETURN_LABELS: 'Labels of the way back that you paid, and the parcels with another size. On the day the label was made.',
   REFUNDS: 'Money that went back in these days, without VAT.', SHIPPING: 'The labels you bought. What Amazon takes to send your parcels stands in its fees.',
   GOODS: 'What the sold pieces cost you: the cost that the order kept, else the cost of today. Pieces that came back into stock are taken off.', ADS: 'Ads of Google and Meta belong to no channel: they stand in a line of their own.',
 }
@@ -109,7 +110,8 @@ export function ProfitClient() {
     linesWords: (r) => plural(r.kids?.length ?? 0, 'size'), nameOf: (r) => [shortTitle(r.product.name), r.product.sub].filter(Boolean).join(', '),
   })
   const prices = has('pricing.edit'), costs = has('pricing.costs.edit')
-  const columns = useMemo(() => profitColumns({ tree: tree.control, low: LOW, onCost: setCost, heldPrice: prices ? null : 'You do not have the right to change prices. Ask an owner.', heldCost: costs ? null : 'You do not have the right to change costs. Ask an owner.' }), [tree.control, prices, costs])
+  const labels = !!read.data?.totals.returnLabels
+  const columns = useMemo(() => profitColumns({ tree: tree.control, low: LOW, labels, onCost: setCost, heldPrice: prices ? null : 'You do not have the right to change prices. Ask an owner.', heldCost: costs ? null : 'You do not have the right to change costs. Ask an owner.' }), [tree.control, labels, prices, costs])
 
   return (
     <InsightsPage read={read} name="Profit" file={{ path: tabPath('/profit/export', query), name: 'insights-profit.csv' }} className={f.fixed}>
@@ -120,7 +122,7 @@ export function ProfitClient() {
         const some = { sales: sum((r) => r.numbers.sales), profit: counted.length ? sum((r) => r.numbers.profit) : null }
         const total: ProfitRow[] = [{
           id: '__all', product: a.products[0], total: whole ? 'All' : rows.length === 1 ? 'This one' : `These ${rows.length}`,
-          numbers: whole ? a.totals : { pieces: sum((r) => r.numbers.pieces), orders: 0, sales: some.sales, refunds: sum((r) => r.numbers.refunds), fees: sum((r) => r.numbers.fees), shipping: sum((r) => r.numbers.shipping), ads: sum((r) => r.numbers.ads), goods: sum((r) => r.numbers.goods), profit: some.profit, margin: null, why: null },
+          numbers: whole ? a.totals : { pieces: sum((r) => r.numbers.pieces), orders: 0, sales: some.sales, noRate: null, refunds: sum((r) => r.numbers.refunds), fees: sum((r) => r.numbers.fees), shipping: sum((r) => r.numbers.shipping), returnLabels: sum((r) => r.numbers.returnLabels), ads: sum((r) => r.numbers.ads), goods: sum((r) => r.numbers.goods), profit: some.profit, margin: null, why: null },
         }]
         const chips = (
           <>

@@ -26,6 +26,7 @@
 .cell .price:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cell[data-off] .price { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); }
 .oneLine { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.oneLine .margin { flex: none; }
 .oneLine .price { color: var(--nds-text-2); font-size: inherit; font-weight: var(--nds-font-weight-regular); }
 .margin { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
 .margin[data-tone='bad'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }

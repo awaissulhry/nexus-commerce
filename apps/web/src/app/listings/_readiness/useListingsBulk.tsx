@@ -9,12 +9,15 @@
  *   Set price…             `SetPriceWindow.tsx`: says what the typed price does while it is typed, then `POST
  *                          /api/listings/bulk-action` `set-price` — a store or market page, one currency; each price waits
  *                          30 s in the price queue, and Undo gives every listing back what it had
- *   Follow master          `follow-master` — its confirm says there is no undo (it clears each listing's own price)
+ *   Follow master          `follow-master` — its confirm names the listings that a running sale holds; Undo gives the own
+ *                          prices and quantities back
  *   ⋯ Stop following master  `unfollow-master`, with the 30-second Undo the legacy page has (`../bulk-undo.ts`)
  *   ⋯ Translate selected…  the Translate window on these products, in the Language filter's language (Nexus only)
  *
  * The decisions and words are `listingsBulk.ts`'s. The reach is the API's (`POST …/readiness/listing-ids`), asked
- * whenever the selection or the scope changes and again on the click, so the confirm counts what is really sent. The
+ * whenever the selection or the scope changes and again on the click, so the confirm counts what is really sent. Each
+ * listing is its own unit: when some stay as they were, a window names them, with "Try again" and one Undo for all that is
+ * done (`BulkResultWindow.tsx`). The
  * API's own refusal (403 permission, 409, a limit) is shown as it is. No bulk Resync and no "Refresh from channel"
  * (see the plan). The same Publish window serves the row menu (`publish`).
  */
@@ -32,18 +35,23 @@ import { TranslateDialog } from '@/app/products/next/TranslateDialog'
 import { UndoMessage } from '@/app/products/next/UndoMessage'
 import { ProductsPublishDialog } from '@/app/products/_publication/dialog/ProductsPublishDialog'
 
-import { bulkUndoBody, bulkUndoTargets } from '../bulk-undo'
+import type { PriceCheck } from '@/app/pricing/_lib/answers'
+
+import { bulkUndoBody } from '../bulk-undo'
 import { listingCall, listingCommand } from './listingCall'
 import { errorText, refusalText } from './listingDialogModel'
 import { SetPriceWindow } from './SetPriceWindow'
+import { BulkResultWindow } from './BulkResultWindow'
+import { againIds, backWords, doneWords, pressResult, type PressResult } from './bulkResult'
 import {
   BULK_REACH_MAX,
+  BUSY_REASON,
   PUBLISH_PERMISSION_REASON,
   TRANSLATE_PERMISSION_REASON,
   followHeld,
   followMasterConfirm,
   jobFinished,
-  jobOutcome,
+  jobNotes,
   jobProgress,
   jobStillRunning,
   placeWords,
@@ -63,6 +71,7 @@ import {
   type ListingReach,
   type ReachState,
 } from './listingsBulk'
+import { plural } from './marketChips'
 import type { ReadinessLock } from './readinessScope'
 import styles from './readiness.module.css'
 
@@ -83,6 +92,12 @@ async function readReach(body: ReturnType<typeof reachBody>, signal?: AbortSigna
   } catch (error) {
     return { kind: 'failed', error: message(error) }
   }
+}
+
+/** The listings that a running sale of Nexus holds: Follow master leaves them as they are. No answer = nobody is named here, and the server still leaves them. */
+async function heldBySale(listingIds: readonly string[]): Promise<PriceCheck[]> {
+  const answer = await listingCall<{ lines?: PriceCheck[] }>('pricing/prices/check', { body: { lines: listingIds.map((listingId) => ({ listingId, priceCents: null })) } }).catch(() => null)
+  return answer?.ok && Array.isArray(answer.json.lines) ? answer.json.lines.filter((l) => l.no === 'SALE') : []
 }
 
 export interface ListingsBulkInput {
@@ -164,60 +179,91 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
     return last
   }, [])
 
-  /** The Undo of a job: only what that job changed, each price or follow flag back to what it was. */
-  const undo = useCallback(async (action: BulkPriceAction, jobId: string, ids: string[]): Promise<ReturnType<typeof undoProblem>> => {
-    const answer = await listingCommand<{ jobId?: string }>('listings/bulk-action', bulkUndoBody(jobId, ids)).catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } }))
-    if (!answer.ok) return refusal(answer)
-    const backId = (answer.json as { jobId?: unknown }).jobId
-    const back = typeof backId === 'string' ? await watch(action, backId, false) : null
-    emitInvalidation({ type: 'listing.updated', meta: { action: 'undo', count: ids.length, listingIds: ids, source: 'listings-bulk-undo' } })
-    emitInvalidation({ type: 'bulk-job.completed', meta: { action: 'undo', listingIds: ids } })
-    return undoProblem(back)
+  /** The Undo of one press: only what its jobs changed, each price or follow flag back to what it was. */
+  const undo = useCallback(async ({ action, jobs }: PressResult): Promise<ReturnType<typeof undoProblem>> => {
+    const said: string[] = []
+    for (const { jobId, changed } of jobs) {
+      const answer = await listingCommand<{ jobId?: string }>('listings/bulk-action', bulkUndoBody(jobId, changed)).catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } }))
+      // A job goes back once: the second press of a press with two jobs finds the first one back already.
+      if (!answer.ok && answer.status === 409 && jobs.length > 1) { said.push(refusal(answer)); continue }
+      if (!answer.ok) return refusal(answer)
+      const backId = (answer.json as { jobId?: unknown }).jobId
+      const problem = undoProblem(typeof backId === 'string' ? await watch(action, backId, false) : null)
+      emitInvalidation({ type: 'listing.updated', meta: { action: 'undo', count: changed.length, listingIds: changed, source: 'listings-bulk-undo' } })
+      emitInvalidation({ type: 'bulk-job.completed', meta: { action: 'undo', listingIds: changed } })
+      if (typeof problem === 'string') return problem
+      if (problem) said.push(problem.said)
+    }
+    return said.length ? { said: said.join(' ') } : null
   }, [watch])
 
-  /** One bulk change: the reach read again, its hold, its confirm, the existing route, its job, its outcome. */
-  const run = useCallback(async (action: BulkPriceAction, payload?: { price: number }) => {
-    if (busyRef.current) return
+  const [pricing, setPricing] = useState(false)
+  const [result, setResult] = useState<PressResult | null>(null)
+  /** One job on exactly these listings, and what it did. Answers why it did not start; null = it ran (or still runs). */
+  const send = useCallback(async (action: BulkPriceAction, listingIds: readonly string[], payload?: { price: number }, before?: PressResult): Promise<string | null> => {
+    setBusy({ action, job: null })
+    const sent = await listingCommand<{ jobId?: string }>('listings/bulk-action', { action, listingIds, ...(payload ? { payload } : {}) })
+      .catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } as unknown as { jobId?: string } }))
+    if (!sent.ok || !sent.json.jobId) return refusal(sent)
+    const jobId = sent.json.jobId
+    const job = await watch(action, jobId)
+    // Other open pages (and this grid) read the listings again.
+    emitInvalidation({ type: 'listing.updated', meta: { action, count: listingIds.length, listingIds: [...listingIds], source: 'listings-bulk' } })
+    emitInvalidation({ type: 'bulk-job.completed', meta: { action, listingIds: [...listingIds] } })
+    if (!alive.current) return null
+    if (!job || !jobFinished(job)) { toast(jobStillRunning(action, job), 'info', { duration: 10_000 }); return null }
+    const now = pressResult(action, jobId, job, payload, before)
+    if (now.stayed.length) setResult(now)
+    else {
+      setResult(null)
+      const words = doneWords(now)
+      toast(
+        now.jobs.length ? <span className={styles.toastLine}><UndoMessage words={words} done={backWords(now)} onUndo={() => undo(now)} /></span> : words,
+        jobNotes(job).length ? 'warning' : 'success',
+        now.jobs.length ? { duration: UNDO_MS } : undefined,
+      )
+    }
+    clear()
+    return null
+  }, [toast, watch, undo, clear])
+
+  /** One at a time. */
+  const alone = useCallback(async (work: () => Promise<string | null>): Promise<string | null> => {
+    if (busyRef.current) return BUSY_REASON
     busyRef.current = true
-    try {
-      const { selection: chosen, stores: here } = latest.current
-      const fresh = await readReach(reachBody(chosen, here))
-      const input = { state: fresh, destinations: here, canEditPrice, busy: false }
-      const held = action === 'set-price' ? setPriceHeld({ ...input, lock }) : followHeld(input)
-      if (held || fresh.kind !== 'counted') { toast(held ?? 'The listings could not be counted.', 'warning', { duration: 10_000 }); return }
-      const place = placeWords(here)
-      if (action === 'follow-master' && !(await confirm.ask(followMasterConfirm(fresh.reach, place)))) return
-      const listingIds = fresh.reach.listingIds
-      setBusy({ action, job: null })
-      const sent = await listingCommand<{ jobId?: string }>('listings/bulk-action', { action, listingIds, ...(payload ? { payload } : {}) })
-        .catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } as unknown as { jobId?: string } }))
-      if (!sent.ok || !sent.json.jobId) { toast(refusal(sent), 'danger', { duration: 10_000 }); return }
-      const jobId = sent.json.jobId
-      const job = await watch(action, jobId)
-      // Other open pages (and this grid) read the listings again.
-      emitInvalidation({ type: 'listing.updated', meta: { action, count: listingIds.length, listingIds, source: 'listings-bulk' } })
-      emitInvalidation({ type: 'bulk-job.completed', meta: { action, listingIds } })
-      if (!alive.current) return
-      if (!job || !jobFinished(job)) { toast(jobStillRunning(action, job), 'info', { duration: 10_000 }); return }
-      const outcome = jobOutcome(action, job)
-      const undoIds = bulkUndoTargets(action, job)
-      if (undoIds) {
-        toast(
-          <span className={styles.toastLine}><UndoMessage words={outcome.text} done={action === 'set-price' ? `The old ${undoIds.length === 1 ? 'price is' : 'prices are'} back.` : `${undoIds.length === 1 ? 'It is' : 'They are'} back as before.`} onUndo={() => undo(action, jobId, undoIds)} /></span>,
-          outcome.tone,
-          { duration: UNDO_MS },
-        )
-      } else {
-        toast(outcome.text, outcome.tone, outcome.tone === 'success' ? undefined : { duration: 10_000 })
-      }
-      clear()
-    } finally {
+    try { return await work() } finally {
       busyRef.current = false
       if (alive.current) setBusy(null)
     }
-  }, [canEditPrice, lock, confirm, toast, watch, undo, clear])
+  }, [])
 
-  const [pricing, setPricing] = useState(false)
+  /** Follow master and Stop following master: the reach read again, its hold, its confirm, then the job. */
+  const run = useCallback(async (action: 'follow-master' | 'unfollow-master') => {
+    const problem = await alone(async () => {
+      const { selection: chosen, stores: here } = latest.current
+      const fresh = await readReach(reachBody(chosen, here))
+      const held = followHeld({ state: fresh, destinations: here, canEditPrice, busy: false })
+      if (held || fresh.kind !== 'counted') return held ?? 'The listings could not be counted.'
+      const { listingIds } = fresh.reach
+      if (action === 'follow-master') {
+        const inSale = await heldBySale(listingIds)
+        if (inSale.length === listingIds.length) return `${inSale[0].sku} on ${inSale[0].where}${inSale.length > 1 ? ` and ${plural(inSale.length - 1, 'more listing')}` : ''}: ${inSale[0].words ?? 'A sale runs here. End the sale first.'}`
+        if (!(await confirm.ask(followMasterConfirm(fresh.reach, placeWords(here), inSale)))) return null
+      }
+      return send(action, listingIds)
+    })
+    if (problem) toast(problem, 'warning', { duration: 10_000 })
+  }, [alone, canEditPrice, confirm, send, toast])
+  const setPrice = useCallback(async (price: number, listingIds: readonly string[]) => {
+    const problem = await alone(() => send('set-price', listingIds, { price }))
+    if (!problem) setPricing(false)
+    return problem
+  }, [alone, send])
+  const again = useCallback(async (from: PressResult) => {
+    const problem = await alone(() => send(from.action, againIds(from), from.payload, from))
+    if (problem) toast(problem, 'danger', { duration: 10_000 })
+  }, [alone, send, toast])
+
   // ── The windows ──
   const [publishing, setPublishing] = useState<{ ids: string[]; families: number; keys: readonly string[] } | null>(null)
   const publish = useCallback((productIds: string[], families: number, keys: readonly string[]) => setPublishing({ ids: productIds, families, keys }), [])
@@ -289,8 +335,18 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
           place={place}
           currency={currency}
           held={priceHeld}
+          running={busy ? jobProgress(busy.action, busy.job) : null}
           onClose={() => setPricing(false)}
-          onSet={(price) => { setPricing(false); void run('set-price', { price }) }}
+          onSet={setPrice}
+        />
+      )}
+      {result && !pricing && (
+        <BulkResultWindow
+          result={result}
+          busy={busy ? jobProgress(busy.action, busy.job) : null}
+          onAgain={() => void again(result)}
+          onUndo={() => undo(result)}
+          onClose={() => setResult(null)}
         />
       )}
       {publishing && (

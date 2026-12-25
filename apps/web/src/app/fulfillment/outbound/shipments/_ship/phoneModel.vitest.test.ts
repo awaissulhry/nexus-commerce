@@ -3,7 +3,7 @@
  * cards and "Show n more", and the tabs with Select.
  */
 import { describe, expect, it } from 'vitest'
-import { CARD_SORT_CHOICES, PHONE_FIRST, cardAction, cardCarrierLine, cardLineWords, cardSortOf, cardsShown, phoneBulkTabs, phoneTicks, shipSortOf } from './phoneModel'
+import { CARD_SORT_CHOICES, PHONE_FIRST, cardAction, cardCarrierLine, cardLineWords, cardSortOf, cardsShown, phoneBulkTabs, tickedWords, shipSortOf } from './phoneModel'
 import type { RateRead } from './shipmentsModel'
 
 const READ: RateRead = { state: 'read', rate: { id: 's1', priceEur: 6.2, carrier: 'GLS', serviceName: 'GLS Business Parcel 0-2 kg', source: 'SENDCLOUD' } }
@@ -63,18 +63,13 @@ describe('cardsShown', () => {
   })
 })
 
-describe('phoneTicks', () => {
-  const all = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
-  const shown = all.slice(0, 5)
-  it('select-all on the five shown ticks all seven; again unticks all seven', () => {
-    expect(phoneTicks([], shown, shown, all)).toEqual(all)
-    expect(phoneTicks(['c'], shown, shown, all)).toEqual(all)
-    expect(phoneTicks(all, ['f', 'g'], shown, all)).toEqual([])
+describe('tickedWords', () => {
+  it('🔴 the box takes the five cards on the screen, and says that there are more', () => {
+    expect(tickedWords(5, 5, 7)).toBe('5 selected. Show more to take more')
+    expect(tickedWords(7, 7, 7)).toBe('7 selected')
   })
-  it('one card ticked or unticked stays one; no cut → the list’s own answer', () => {
-    expect(phoneTicks([], ['a'], shown, all)).toEqual(['a'])
-    expect(phoneTicks(['a', 'b'], ['b'], shown, all)).toEqual(['b'])
-    expect(phoneTicks([], ['a', 'b'], ['a', 'b'], ['a', 'b'])).toEqual(['a', 'b'])
+  it('one card, or none: only the number', () => {
+    expect([tickedWords(1, 5, 7), tickedWords(0, 5, 7), tickedWords(0, 0, 0)]).toEqual(['1 selected', '0 selected', '0 selected'])
   })
 })
 

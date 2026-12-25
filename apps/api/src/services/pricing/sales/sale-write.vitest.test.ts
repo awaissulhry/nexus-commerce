@@ -32,7 +32,7 @@ import { resetSaleWindowColumnCache } from '../../pim/sale-window.js'
 import { forgetPrices, readPriceTable } from '../prices/prices-read.js'
 import { downTo90, ebayCut, salePriceOf, type SaleAsk } from './sale-plan.js'
 import { dayWords } from '../days-words.js'
-import { changeSale, checkSale, endSale, makeSale, putBack, tickSales, undoEnd } from './sale-write.js'
+import { changeSale, checkSale, endSale, makeSale, moveSale, putBack, tickSales, undoEnd } from './sale-write.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const NOW = new Date()
@@ -210,7 +210,127 @@ describe('the clock', () => {
   }))
 })
 
+describe('🔴 two sales that touch on one Shopify price', () => {
+  const shop = async (id: string, saleOne: Partial<SaleAsk>, saleTwo: Partial<SaleAsk>) => {
+    await product(id); const s = await listing(id, 'SHOPIFY'), where = ['SHOPIFY:GLOBAL']
+    return { s, one: (await makeSale(ask([id], where, saleOne), who)).saleId!, two: (await makeSale(ask([id], where, saleTwo), who)).saleId! }
+  }
+  const january = { name: 'January', value: 30, firstDay: day(3), lastDay: day(5) }, christmas = { name: 'Christmas', value: 20, firstDay: day(0), lastDay: day(2) }
+  it('the later one was made first: after both the price of before them is back, and the listing follows the master', () => scoped(async () => {
+    const { s, one, two } = await shop('sl-touch', january, christmas)
+    expect((await now(s)).price).toBe(80)
+    await tickSales(at(3)); expect((await now(s)).price).toBe(70)
+    expect((await prisma.priceSaleLine.findFirstOrThrow({ where: { saleId: one } })).putBack).toEqual({ follow: true, priceCents: 10000, compareAt: null })
+    await tickSales(at(6))
+    expect(await now(s)).toEqual({ price: 100, sale: null, follow: true })
+    expect([await lines(one), await lines(two)]).toEqual([['SHOPIFY ENDED'], ['SHOPIFY ENDED']])
+  }))
+  it('the first one was changed after the second was made: the same', () => scoped(async () => {
+    const { s, one } = await shop('sl-touch-b', { ...christmas, lastDay: day(1) }, january)
+    await changeSale(one, ask(['sl-touch-b'], ['SHOPIFY:GLOBAL'], christmas), who)
+    for (const d of [3, 6]) await tickSales(at(d))
+    expect(await now(s)).toEqual({ price: 100, sale: null, follow: true })
+  }))
+  it('the first one could not be put back: the second waits, and does not take the sale price for the old one', () => scoped(async () => {
+    const { s, one, two } = await shop('sl-touch-c', christmas, january)
+    // Somebody raised the floor over the old price: the price door does not put 100 in.
+    await prisma.product.update({ where: { id: 'sl-touch-c' }, data: { minPrice: 110 } })
+    await tickSales(at(3))
+    expect([await lines(one), await lines(two), (await now(s)).price]).toEqual([['SHOPIFY NOT_BACK'], ['SHOPIFY PLANNED'], 80])
+    await prisma.product.update({ where: { id: 'sl-touch-c' }, data: { minPrice: null } })
+    expect(await putBack(one, 'user-1')).toEqual({ ended: true, failed: [] })
+    await tickSales(at(4)); await tickSales(at(6))
+    expect(await now(s)).toEqual({ price: 100, sale: null, follow: true })
+  }))
+})
+
+describe('🔴 the old price a buyer sees beside the sale price (EU rule)', () => {
+  const was = (productId: string, days: number, oldPrice: number, newPrice: number) => prisma.priceChangeEvent.create({ data: { productId, sku: productId, channel: 'SHOPIFY', marketplace: 'GLOBAL', oldPrice, newPrice, currency: 'EUR', source: 'MANUAL_OVERRIDE', reason: 'test', changedAt: at(-days) } as never })
+  it('Shopify strikes through the lowest price of the 30 days before, not the price of yesterday', () => scoped(async () => {
+    await product('sl-old'); const s = await listing('sl-old', 'SHOPIFY'); await was('sl-old', 12, 100, 70); await was('sl-old', 9, 70, 100)
+    const a = ask(['sl-old'], ['SHOPIFY:GLOBAL'], { value: 40 })
+    expect((await look(a)).lines[0]).toMatchObject({ oldCents: 7000, saleCents: 6000 })
+    await makeSale(a, who)
+    expect(await waiting(s)).toEqual([expect.objectContaining({ price: 60, compareAtPrice: 70 })])
+  }))
+  it('a sale that waited looks again on its day: the price fell meanwhile', () => scoped(async () => {
+    await product('sl-old-b'); const s = await listing('sl-old-b', 'SHOPIFY', { followMasterPrice: false, price: 100, priceOverride: 100 })
+    const made = await makeSale(ask(['sl-old-b'], ['SHOPIFY:GLOBAL'], { value: 40, firstDay: day(2), lastDay: day(4) }), who)
+    await prisma.channelListing.update({ where: { id: s }, data: { price: 90, priceOverride: 90 } }); await was('sl-old-b', 0.01, 100, 90)
+    await tickSales(at(2))
+    expect(await waiting(s)).toEqual([expect.objectContaining({ price: 60, compareAtPrice: 90 })])
+    expect(Number((await prisma.priceSaleLine.findFirstOrThrow({ where: { saleId: made.saleId! } })).wasPrice)).toBe(90)
+  }))
+})
+
+describe('🔴 what the Prices page says of a sale', () => {
+  const cells = async (id: string) => { forgetPrices(); return (await readPriceTable()).rows.flatMap((r) => r.sizes).filter((z) => z.productId.startsWith(id)).flatMap((z) => Object.values(z.cells)) }
+  it('eBay discounts all sizes of a listing: the ones that go along show the price buyers pay, and count as in a sale', () => scoped(async () => {
+    await product('sl-mates', { isParent: true })
+    for (const size of ['S', 'M']) { await product(`sl-mates-${size}`, { parentId: 'sl-mates', variantAttributes: { Size: size } }); await listing(`sl-mates-${size}`, 'EBAY', { externalListingId: 'ITEM-MATES' }) }
+    await makeSale(ask(['sl-mates-S'], ['EBAY:IT']), who)
+    expect((await cells('sl-mates-')).map((c) => [c.priceCents, c.why])).toEqual([[8000, 'SALE'], [8000, 'SALE']])
+    expect((await look(ask(['sl-mates-M'], ['EBAY:IT'], { value: 30 }))).lines[0]).toMatchObject({ ok: false, no: 'OTHER_SALE' })
+  }))
+  it('the master price falls under a sale that runs: it is named, and the sale stays', () => scoped(async () => {
+    await product('sl-high'); const a = await listing('sl-high', 'AMAZON')
+    await makeSale(ask(['sl-high'], ['AMAZON:IT']), who)
+    expect((await cells('sl-high'))[0].needs).toBeUndefined()
+    await prisma.channelListing.update({ where: { id: a }, data: { price: 70 } }); await prisma.product.update({ where: { id: 'sl-high' }, data: { basePrice: 70 } })
+    expect((await cells('sl-high'))[0]).toMatchObject({ priceCents: 8000, normalCents: 7000, needs: ['SALE_HIGH'] })
+    expect((await now(a)).sale).toBe(80)
+  }))
+})
+
+describe('🔴 "End now" that Amazon refuses', () => {
+  const refuse = (id: string) => prisma.outboundSyncQueue.updateMany({ where: { channelListingId: id, syncStatus: 'PENDING' }, data: { syncStatus: 'FAILED', isDead: true, errorMessage: 'Amazon: 99022' } })
+  it('is "not back" with the words of Amazon; "Put it back" asks again; after the last day it is over by itself', () => scoped(async () => {
+    await product('sl-stay'); const a = await listing('sl-stay', 'AMAZON')
+    const made = await makeSale(ask(['sl-stay'], ['AMAZON:IT']), who)
+    await prisma.outboundSyncQueue.updateMany({ where: { channelListingId: a }, data: { syncStatus: 'SUCCESS' } })
+    await endSale(made.saleId!, 'user-1'); await refuse(a)
+    expect((await tickSales()).notBack).toBe(1)
+    const line = () => prisma.priceSaleLine.findFirstOrThrow({ where: { saleId: made.saleId! } })
+    expect(await line()).toMatchObject({ state: 'NOT_BACK', words: 'Amazon: 99022' })
+    expect(await putBack(made.saleId!, 'user-1')).toEqual({ ended: true, failed: [] })
+    expect(await waiting(a)).toEqual([expect.objectContaining({ salePrice: null, saleRemoved: true })])
+    // Amazon says no again.
+    await refuse(a); await tickSales()
+    expect((await line()).state).toBe('NOT_BACK')
+    await tickSales(at(7))
+    expect(await line()).toMatchObject({ state: 'ENDED', words: null })
+  }))
+  it('a sale that is over by itself is not called back for a refused clean-up', () => scoped(async () => {
+    await product('sl-over'); const a = await listing('sl-over', 'AMAZON')
+    const made = await makeSale(ask(['sl-over'], ['AMAZON:IT'], { lastDay: day(1) }), who)
+    await tickSales(at(3)); await refuse(a)
+    expect((await tickSales(at(3))).notBack).toBe(0)
+    expect(await lines(made.saleId!)).toEqual(['AMAZON ENDED'])
+  }))
+})
+
 describe('change a sale', () => {
+  it('🔴 other days change no price: a typed one stays, and a line that was left out stays out', () => scoped(async () => {
+    await product('sl-days'); await listing('sl-days', 'AMAZON')
+    await product('sl-days-b', { costPrice: 52 }); const b = await listing('sl-days-b', 'AMAZON', { followMasterPrice: false, price: 110, priceOverride: 110 }); await listing('sl-days-b', 'SHOPIFY')
+    const a = ask(['sl-days', 'sl-days-b'], ['AMAZON:IT', 'SHOPIFY:GLOBAL'], { value: 25, firstDay: day(3), lastDay: day(6), own: { [b]: 9520 } })
+    const made = await makeSale(a, who), prices = async () => (await prisma.priceSaleLine.findMany({ where: { saleId: made.saleId! }, orderBy: { sku: 'asc' } })).map((l) => `${l.sku} ${l.channel} ${Number(l.salePrice)}`)
+    expect(made).toMatchObject({ count: 2, low: [{ sku: 'SL-DAYS-B', column: 'SHOPIFY:GLOBAL' }] })
+    expect(await prices()).toEqual(['SL-DAYS AMAZON 75', 'SL-DAYS-B AMAZON 95.2'])
+    expect(await moveSale(made.saleId!, { firstDay: day(4), lastDay: day(7) }, { by: 'user-1' })).toMatchObject({ count: 2, left: [], refused: [] })
+    expect(await prices()).toEqual(['SL-DAYS AMAZON 75', 'SL-DAYS-B AMAZON 95.2'])
+    expect(await waiting(b)).toEqual([expect.objectContaining({ salePrice: 95.2, salePriceStart: day(4), salePriceEnd: day(7) })])
+  }))
+  it('🔴 eBay keeps its one discount on other days', () => scoped(async () => {
+    await product('sl-days-e', { basePrice: 49.9 }); await listing('sl-days-e', 'EBAY', { price: 49.9 })
+    const made = await makeSale(ask(['sl-days-e'], ['EBAY:IT'], { value: 13, firstDay: day(3), lastDay: day(6) }), who)
+    await moveSale(made.saleId!, { firstDay: day(4), lastDay: day(7) }, { by: 'user-1' })
+    expect(state.ebay.filter((c) => c.startsWith('POST'))).toEqual(Array(2).fill('POST /item_price_markdown {"percentageOffItem":"13"}'))
+  }))
+  it('no sale begins before today', () => scoped(async () => {
+    await product('sl-past'); await listing('sl-past', 'AMAZON')
+    await expect(makeSale(ask(['sl-past'], ['AMAZON:IT'], { firstDay: day(-3) }), who)).rejects.toThrow('A sale cannot begin before today.')
+  }))
   it('🔴 a planned one can move: the new days go out, and the channel sees only those', () => scoped(async () => {
     await product('sl-move'); const a = await listing('sl-move', 'AMAZON')
     const made = await makeSale(ask(['sl-move'], ['AMAZON:IT'], { firstDay: day(3), lastDay: day(6) }), who)

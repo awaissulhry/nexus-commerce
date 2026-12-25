@@ -171,7 +171,7 @@ export async function advanceSheetGallery(gql: ShopifyGraphql, gallery: ShopifyS
     const mediaIds = await publishContentImages(gql, content, async patch => save({ mediaIds: patch.mediaIds as Record<string, string> }), gallery.listingId, gallery.storeFiles)
     const ids = gallery.assets.map(a => mediaIds[a.id])
     if (new Set(ids).size !== ids.length) throw new WorkspaceScopeError('Two selected library files resolve to one Shopify file. Keep one copy in the gallery.', 422)
-    const nextValue = gallery.variantId ? [...gallery.value, ...ids.filter(id => !gallery.value.includes(id))] : ids
+    const nextValue = gallery.variantId ? [...gallery.value, ...ids.filter(id => !gallery.value.includes(id))] : [...ids, ...(gallery.keep ?? []).filter(id => gallery.value.includes(id) && !ids.includes(id))]
     const added = gallery.assets.filter(a => !gallery.value.includes(mediaIds[a.id])).map(a => ({ id: mediaIds[a.id], alt: a.alt, type: a.type ?? 'IMAGE', status: 'READY', url: a.url, preview: a.url }))
     await save({ mediaIds, edit: { productId: gallery.productId, ownerLabel: gallery.ownerLabel, value: gallery.value, nextValue, membershipChanged: true, added, affectedVariants: gallery.affectedVariants ?? [] } })
   }

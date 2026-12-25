@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NOT_AN_AMOUNT } from '@/lib/typed-money'
 import { tiersOf } from '../_sales/buyMore'
 import type { PriceCell, PriceRow, PriceSize } from './answers'
-import { cellOf, newPrice, openEdits, pastOf, rowsOf, withEdit, withEdits } from './model'
+import { cellOf, limitIn, newPrice, openEdits, pastOf, rowsOf, withEdit, withEdits, withLimits } from './model'
 import { amountProblem, lessWords, minus, momentWords, money, pct, placeLines, typedCents, typedNumber } from './words'
 
 const cell = (over: Partial<PriceCell> = {}): PriceCell => ({ listingId: 'l', v: 1, priceCents: 16990, why: 'MASTER', normalCents: 16990, whyNormal: 'MASTER', follows: true, keepCents: 3820, margin: 27.4, parts: 0, floorCents: 13640, floorHow: 'COSTS', ceilingCents: null, ...over })
@@ -30,6 +30,7 @@ describe('one cell', () => {
     const one = (c: PriceCell) => cellOf([size('S', { [IT]: c })], IT, false, true)
     expect(one(cell({ margin: 11, needs: ['UNDER'] }))).toMatchObject({ tone: 'danger', marginTone: 'bad', end: { words: 'under', tone: 'bad' } })
     expect(one(cell({ margin: 18, needs: ['LOW'], why: 'SALE', sale: { priceCents: 1, from: null, until: '2027-01-31', name: null, saleId: null } }))).toMatchObject({ tone: 'warning', why: 'Sale 31 Jan', end: { words: 'low' } })
+    expect(one(cell({ needs: ['SALE_HIGH'], why: 'SALE', normalCents: 7000 }))).toMatchObject({ tone: 'warning', end: { does: 'why', words: 'sale too high' } })
     expect(one(cell({ needs: ['WRONG'], liveCents: 15990 })).end).toMatchObject({ does: 'send', words: 'Shows 159.90' })
     expect(cellOf([size('S', {})], IT, false, true).priceCents).toBeNull()
     expect(one(cell({ off: 'PAUSED', needs: ['LOST'] }))).toMatchObject({ why: 'Paused', tone: undefined, end: null })
@@ -41,6 +42,9 @@ describe('one cell', () => {
     expect(typed(16490)).toMatchObject({ priceCents: 16490, why: 'Own', tone: undefined, end: { words: 'Sending…' } })
     expect(withEdit(lost, { priceCents: 16490, at: 0 }, parts).needs).toBeUndefined()
     expect(withEdit(lost, { priceCents: 16900, at: 0 }, parts).needs).toEqual(['LOST'])
+    // A normal price that falls under the sale that runs says so at once.
+    const inSale = cell({ why: 'SALE', priceCents: 14000, sale: { priceCents: 14000, from: null, until: null, name: null, saleId: null } })
+    expect([withEdit(inSale, { priceCents: 14000, at: 0 }, parts).needs, withEdit(inSale, { priceCents: 14100, at: 0 }, parts).needs]).toEqual([['SALE_HIGH'], undefined])
     // In a sale the buyer keeps paying the sale price.
     expect(withEdit(cell({ why: 'SALE', priceCents: 14000 }), { priceCents: 16490, at: 0 }, parts)).toMatchObject({ priceCents: 14000, normalCents: 16490 })
   })
@@ -76,6 +80,33 @@ describe('typing', () => {
     expect(newPrice([cell({ ceilingCents: 19990 })], 20000, parts)).toMatchObject({ state: 'OVER', useCents: 19990 })
     expect(newPrice([cell()], 16990, parts).state).toBe('SAME')
     expect(newPrice([cell({ parts: null, floorCents: null, floorHow: null })], 5, parts)).toMatchObject({ state: 'OK', keepNew: null })
+  })
+  it('🔴 a price under all costs is asked about, also over a typed floor; the button says from where the costs are covered', () => {
+    const low = cell({ floorHow: 'TYPED', floorCents: 5000 })
+    const view = newPrice([low], 8000, parts)
+    expect(view).toMatchObject({ state: 'LOW', noRate: false })
+    expect(view.keepNew!).toBeLessThan(0)
+    expect(newPrice([low], view.useCents!, parts)).toMatchObject({ state: 'OK' })
+    expect(newPrice([low], view.useCents! - 10, parts).keepNew!).toBeLessThan(0)
+    expect(newPrice([low], 4900, parts)).toMatchObject({ state: 'WALL', useCents: 5000 })
+  })
+  it('🔴 one size without a cost does not hide that the others lose money', () => {
+    const all = [cell(), cell({ parts: null, floorCents: null, floorHow: null, margin: null, keepCents: null })]
+    const view = newPrice(all, 6000, parts)
+    expect(view).toMatchObject({ state: 'LOW', unknown: 1 })
+    expect(view.keepNew!).toBeLessThan(0)
+    expect(newPrice([all[1]], 6000, parts)).toMatchObject({ state: 'OK', unknown: 0, keepNew: null })
+  })
+  it('🔴 no rate for this money: asked once, with no price to use', () => {
+    expect(newPrice([cell({ noRate: true, floorCents: null, floorHow: null })], 20000, parts)).toMatchObject({ state: 'LOW', noRate: true, useCents: null })
+  })
+  it('🔴 a floor in euro counts in pounds with the rate of the day; the smallest margin of a product stays the higher wall', () => {
+    const uk = { rate: 0.8 }
+    expect([limitIn(uk, 4999, 'floor'), limitIn(uk, 4999, 'ceiling'), limitIn({}, 4999, 'floor'), limitIn({ rate: null }, 4999, 'floor')]).toEqual([4000, 3999, 4999, null])
+    const UK = 'AMAZON:UK', rows: PriceRow[] = [{ key: 'a', familyId: 'a', name: 'a', colour: null, sku: 'a', photo: null, type: null, brand: null, sold: 0, sizes: [size('S', { [IT]: cell({ floorHow: 'MARGIN', floorCents: 9000 }), [UK]: cell({ floorHow: 'COSTS', floorCents: 100 }) })] }]
+    const shown = rowsOf({ rows, columns: [] }, { search: '', channels: [], types: [], why: [], need: null })
+    const [row] = withLimits(shown, { 'p-S': { floor: 5000, at: 0 } }, [{ key: IT }, { key: UK, rate: 0.8 }] as never)
+    expect([row.sizes[0].cells[IT].floorCents, row.sizes[0].cells[UK]]).toMatchObject([9000, { floorCents: 4000, floorHow: 'TYPED' }])
   })
   it('an edit shows only in its row and ends when the server says the same', () => {
     const rows: PriceRow[] = ['a', 'b'].map((key) => ({ key, familyId: key, name: key, colour: null, sku: key, photo: null, type: null, brand: null, sold: 0, sizes: [size('S', { [IT]: cell({ listingId: key }) })] }))

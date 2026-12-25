@@ -51,7 +51,7 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
 beforeEach(() => scoped(async () => {
   await prisma.listingWizard.deleteMany({}); await prisma.channelListing.deleteMany({}); await prisma.productImage.deleteMany({})
-  await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany({}); await prisma.auditLog.deleteMany({})
+  await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany({}); await state.db.db.exec('TRUNCATE "AuditLog"')
 }))
 
 describe('Drafts › Delete', () => {

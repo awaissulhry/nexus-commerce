@@ -49,6 +49,12 @@ export function browserWorkspaceId(): string | null {
   return typeof window === 'undefined' ? null : workspaceFromPath(window.location.pathname)
 }
 
+/** Another business is always a new page: what the pages of this one hold in memory (rows, lists, the open window) stays behind. */
+export function leavesBusiness(href: string, here = browserWorkspaceId()): boolean {
+  const there = workspaceFromPath(href.split(/[?#]/)[0])
+  return !!here && !!there && here !== there
+}
+
 /** Preserve a section when switching, while leaving record IDs and account filters behind. */
 export function workspaceSwitchPath(path: string): string {
   const current = withoutWorkspace(path).split(/[?#]/)[0]

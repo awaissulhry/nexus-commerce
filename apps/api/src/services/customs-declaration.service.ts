@@ -167,7 +167,7 @@ export async function customsDeclarationHtml(
   const category: CustomsCategory = opts.category ?? 'COMMERCIAL'
 
   // The customs office reads English and French: the kind of goods, and the product's English title when somebody wrote one.
-  const names = await pieceNames(prisma, parcelItems.map((it) => it.productId), 'en')
+  const names = await pieceNames(prisma, parcelItems.map((it) => it.productId), 'en', { plain: true })
   const lines = parcelItems.map((it, i) => ({
     sku: it.product?.sku ?? it.sku,
     kind: goodsWords(it.product?.productType ?? it.product?.parent?.productType),

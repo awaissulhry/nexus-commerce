@@ -20,8 +20,11 @@ const RATIO = 0.03
 export interface MyPhoto { id: string; url: string; label: string; width?: number | null; height?: number | null; versionGroupId?: string | null; languageTag?: string | null }
 export interface LivePhoto { slot: string; url: string; width: number | null; height: number | null
   /** The seller's own address, when the channel still names it. */
-  source?: string | null }
-export type MatchState = 'SAME' | 'DIFFERENT' | 'NOT_KNOWN'
+  source?: string | null
+  /** The channel's own id of the photo (Shopify). */
+  id?: string }
+/** `EXTRA`: the channel has a photo here and my plan has none. A publish leaves it there unless a person takes it off. */
+export type MatchState = 'SAME' | 'DIFFERENT' | 'NOT_KNOWN' | 'EXTRA'
 export interface SlotMatch { state: MatchState; reason: string }
 /** Address → print. A photo without one was never read: it is not known. */
 export type Prints = Readonly<Record<string, string>>
@@ -50,6 +53,9 @@ export function printDistance(a: string, b: string): { worst: number; mean: numb
 const address = (url: string) => normalizeAmazonImageUrl(url.trim()).split('?')[0]
 const LANGUAGE = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
 const languageName = (tag: string | null | undefined) => tag && tag !== 'zxx' && tag !== 'mul' ? LANGUAGE.of(tag) ?? tag.toUpperCase() : null
+
+/** A photo on sale that is proved to be none of the family's own: somebody put it there by hand, or Nexus cannot tell. */
+export const notMine = (live: LivePhoto, library: readonly MyPhoto[], prints: Prints) => !library.some(p => against(live, p, prints) === 'SAME')
 
 function against(live: LivePhoto, mine: MyPhoto, prints: Prints): MatchState {
   if (address(live.url) === address(mine.url) || (live.source && address(live.source) === address(mine.url))) return 'SAME'

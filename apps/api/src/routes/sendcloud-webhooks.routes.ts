@@ -41,9 +41,12 @@ import { registerRawJsonParser } from '../utils/webhook.js'
 import type { RawBodyRequest } from '../utils/webhook.js'
 import { publishOutboundEvent } from '../services/outbound-events.service.js'
 import { enqueueTrackingUpload } from '../services/fulfillment/tracking-upload.service.js'
-import { resolveTrackingCarrierKey } from '@nexus/shared/tracking-carriers'
+import { resolveTrackingCarrierKey, trackingCarrierByKey } from '@nexus/shared/tracking-carriers'
 import { canTransition, moveShipment } from '../services/fulfillment/shipment-state.js'
 import { shipShipment } from '../services/fulfillment/ship-shipment.service.js'
+
+/** "brt" is "BRT" for a buyer: the carrier's own name, without our notes in brackets. */
+const carrierNameFor = (code: string): string => trackingCarrierByKey(resolveTrackingCarrierKey(code))?.label.replace(/ \(.*\)$/, '') ?? code
 
 /** K5 — the statuses that say a parcel left; the first scan into one of them is the shipment's "shipped". */
 const LEFT_BY_SCAN: readonly string[] = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
@@ -408,7 +411,7 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
                   orderChannelId: fullOrder.channelOrderId,
                   trackingNumber,
                   trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
-                  carrier: parcel.carrier?.code ?? shipment.carrierCode,
+                  carrier: carrierNameFor(parcel.carrier?.code ?? shipment.carrierCode),
                   estimatedDelivery: fullOrder.latestDeliveryDate
                     ? fullOrder.latestDeliveryDate.toISOString()
                     : null,
@@ -416,8 +419,7 @@ export async function handleSendcloudMessage(payload: unknown, _context?: unknow
                   // Our own page: the business, the buyer's language, and the proof that shows the goods. It finds the parcel by
                   // the number the shipment holds.
                   brandedTrackingUrl: parcelPageUrl(shipment.trackingNumber ?? trackingNumber, language),
-                  // The mail itself has two languages: Italian, and English for everybody else.
-                  locale: language === 'it' ? 'it' : 'en',
+                  locale: language,
                 })
               } catch (err) {
                 log.warn({ err }, '[sendcloud-webhook] customer email failed (non-fatal)')

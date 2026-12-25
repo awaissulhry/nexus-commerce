@@ -38,7 +38,7 @@ export interface Board {
   numbers: {
     open: CurrencySum[]; onTheWay: { orders: number; pieces: number; next: string | null }; late: { orders: number; longestDays: number; longest: { id: string; number: string } | null }
     receivedThisMonth: { orders: number; byCurrency: CurrencySum[]; lastMonth: number }; invoices: { missing: number; differ: number }
-    openNotPriced: number; costNotSure: { orders: number; pieces: number }
+    openNotPriced: number; costNotSure: { orders: number; pieces: number; /** Of the pieces: those that came in before Nexus could say so. */ earlier: number }
   }
   rates: Rate[]; readAt: string
 }
@@ -90,6 +90,8 @@ export interface OrderCosts {
   extrasEuroCents?: { shipping: number; customs: number; duties: number; insurance: number }; pieces: number; counted: 'ordered' | 'received'; piecesHere: number
   /** Lines without a price: the real cost is not known. */
   noPrice: string[]; piecesNotSure: number; notSure: string[]
+  /** Goods that came in without a rate before Nexus could say so. Their cost changes only by a person's press. newCents null: no rate for the day they came. */
+  earlier: { pieces: number; left: number; cameAt: string; /** The delivery has a rate by now. */ rated: boolean; nowCents?: Cents; newCents?: Cents } | null
   piece?: { goods: number; shipping: number; customs: number; duties: number; insurance: number; total: number } | null
   changes: Array<{ key: string; name: string; colour: string | null; photoUrl: string | null; pieces: number; nowCents?: Cents; newCents?: Cents; differenceCents?: Cents; priceCents: number | null; profitNowCents?: Cents; profitNewCents?: Cents }>
   usedAt: string | null; piecesAtOldCost: number

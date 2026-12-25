@@ -10,83 +10,35 @@
  * for tables nobody is allowed to ship. This is `contenteditable` plus the six marks that survive
  * a marketplace, and a source view for the operators who would rather type the tags.
  *
- * TWO invariants:
+ * THREE invariants:
  *
- * 1. **Sanitise on the way OUT, always.** Pasting into a contenteditable brings whatever was on
- *    the clipboard — Word spans, tracking pixels, `<script>`, `onerror=`. `sanitize()` below is an
- *    ALLOWLIST: unknown elements are unwrapped (their text survives), every attribute except a
- *    tiny set is dropped, and an `href` that is not http/https/mailto is removed. Nothing reaches
- *    the server that did not pass it, in either mode.
+ * 1. **Clean on the way IN and on the way OUT, always.** Pasting into a contenteditable brings whatever
+ *    was on the clipboard, and a stored text can come from a sheet, a file or a channel. `cleanHtml()`
+ *    (lib/clean-html.ts) is an ALLOWLIST: unknown elements are unwrapped (their text survives), every
+ *    attribute except a tiny set is dropped, and an `href` that is not http/https/mailto is removed.
+ *    Nothing stands in the field and nothing reaches the server that did not pass it, in either mode.
  *
  * 2. **Never write into the DOM while the caret is in it.** A controlled contenteditable that
  *    re-renders on its own value puts the caret back at position zero on every keystroke. So the
  *    element is uncontrolled while focused and re-synced only when the value changed elsewhere —
  *    a copy-across from the compare pane, a 409 repaint — and the operator is not typing.
+ *
+ * 3. **Nothing goes out of a text without a word.** Nobody typed: nothing is saved, whatever was clicked. A stored text with
+ *    something that the cleaner takes out (a picture, a table, a style) is shown without it, and the field is locked and
+ *    says so until the person presses "Take them out and edit" (2026-12-25: a click in and out dropped a table, and a look
+ *    at the HTML source emptied the text).
  */
 
-import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react'
 import { Bold, Code, Italic, Link2, List, ListOrdered, RemoveFormatting } from 'lucide-react'
 import { Button } from '@/design-system/primitives/Button'
 import { Textarea } from '@/design-system/primitives/Textarea'
 import { Input } from '@/design-system/primitives/Input'
 import { ToolbarButton } from '@/design-system/primitives/ToolbarButton'
 import { longTextState } from '@/design-system/grid/renderers/longTextState'
+import { SAFE_HREF, cleanHtml, takenOut } from '@/lib/clean-html'
 import { overCapNote } from '../format'
 import styles from '../drawer.module.css'
-
-/** Elements a marketplace description may carry. Anything else is unwrapped, not deleted. */
-const ALLOWED = new Set([
-  'P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'UL', 'OL', 'LI', 'A', 'H3', 'H4', 'H5', 'SPAN', 'DIV',
-])
-/** The only attributes that survive, per element. */
-const ALLOWED_ATTRS: Record<string, Set<string>> = {
-  A: new Set(['href', 'title', 'target', 'rel']),
-}
-const SAFE_HREF = /^(https?:|mailto:)/i
-
-/**
- * Allowlist sanitiser. Runs in the browser (DOMParser); on the server it returns the input
- * unchanged, which is safe because nothing server-side writes through this field — but the value
- * is sanitised again on every commit path below, so no unsanitised string can reach a write.
- */
-export function sanitize(html: string): string {
-  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') return html
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
-
-  const walk = (node: Element) => {
-    // Snapshot the children: unwrapping mutates the live list underneath the loop.
-    for (const child of Array.from(node.children)) walk(child)
-
-    if (!ALLOWED.has(node.tagName)) {
-      // Unwrap rather than remove — the operator's TEXT is not the thing being rejected, the
-      // markup around it is. Deleting the node would silently eat a paragraph of copy.
-      const parent = node.parentNode
-      if (parent) {
-        while (node.firstChild) parent.insertBefore(node.firstChild, node)
-        parent.removeChild(node)
-      }
-      return
-    }
-
-    const allowed = ALLOWED_ATTRS[node.tagName]
-    for (const attr of Array.from(node.attributes)) {
-      if (!allowed?.has(attr.name.toLowerCase())) {
-        // This is what drops every `on*` handler and every `style` — by not being on the list,
-        // not by being recognised as dangerous. An allowlist cannot be out-guessed.
-        node.removeAttribute(attr.name)
-      }
-    }
-    if (node.tagName === 'A') {
-      const href = node.getAttribute('href') ?? ''
-      if (!SAFE_HREF.test(href)) node.removeAttribute('href')
-      // An external link opened by the operator must not hand the opener to the target.
-      if (node.getAttribute('target') === '_blank') node.setAttribute('rel', 'noopener noreferrer')
-    }
-  }
-
-  for (const child of Array.from(doc.body.children)) walk(child)
-  return doc.body.innerHTML
-}
 
 export interface HtmlFieldProps {
   value: string
@@ -127,49 +79,69 @@ export function HtmlField({
   const [liveText, setLiveText] = useState<string | null>(null)
   const id = useId()
   /**
-   * The markup as the browser shows the stored value. It is not always the stored text letter by letter (`<br/>` reads
+   * The markup as it stands in the field. It is not always the stored text letter by letter (it is cleaned, and `<br/>` reads
    * back as `<br>`), so a click into the field and out again looked like an edit and was saved (2026-12-24).
    */
   const shown = useRef('')
+  /** What of the stored text this field cannot keep; locked until the person says that it may go. */
+  const loses = useMemo(() => takenOut(value), [value])
+  const [mayGo, setMayGo] = useState(false)
+  const locked = !!loses && !mayGo && !disabled
+  const held = disabled || locked
+  /** What the cleaner took out of the HTML that was just typed in the source view. */
+  const [dropped, setDropped] = useState<ReturnType<typeof takenOut>>(null)
 
   // Re-sync from the prop only when the operator is not in the field. See invariant 2.
   useEffect(() => {
     setDraft(value)
     // A new value from outside supersedes anything typed — re-derive rather than keep a stale count.
     setLiveText(null)
+    setMayGo(false)
+  }, [value])
+
+  // Also when the HTML source closes: that makes a new, empty field.
+  useEffect(() => {
     const el = area.current
     if (!el || document.activeElement === el) return
-    if (el.innerHTML !== value) el.innerHTML = value
+    const clean = cleanHtml(value)
+    if (el.innerHTML !== clean) el.innerHTML = clean
     shown.current = el.innerHTML
-  }, [value])
+  }, [value, source])
 
   const commit = useCallback(
     (html: string) => {
-      const clean = sanitize(html)
+      // Nobody changed a letter (the HTML source was only looked at): nothing to save.
+      if (html === value) return
+      const clean = cleanHtml(html)
       setDraft(clean)
       if (clean !== value) onCommit(clean)
     },
     [onCommit, value],
   )
 
+  const commitSource = () => {
+    if (draft !== value) setDropped(takenOut(draft))
+    commit(draft)
+  }
+
   /**
    * `document.execCommand` is formally deprecated and has no replacement that works on a plain
    * contenteditable — every editor framework that claims otherwise ships its own model. It is
-   * implemented in every browser this app supports, and the output is sanitised on commit
+   * implemented in every browser this app supports, and the output is cleaned on commit
    * regardless of what any engine produces.
    */
   const exec = useCallback(
     (cmd: string, arg?: string) => {
       const el = area.current
-      if (!el || disabled) return
+      if (!el || held) return
       el.focus()
       document.execCommand(cmd, false, arg)
       commit(el.innerHTML)
     },
-    [commit, disabled],
+    [commit, held],
   )
 
-  // Paste as PLAIN TEXT. The sanitiser would strip a Word paste to nothing recognisable anyway,
+  // Paste as PLAIN TEXT. The cleaner would strip a Word paste to nothing recognisable anyway,
   // and doing it here means the operator sees what they will get at the moment they paste,
   // rather than after a save round-trip changed it under them.
   const onPaste = useCallback(
@@ -223,20 +195,20 @@ export function HtmlField({
   return (
     <div className={styles.rt}>
       <div className={styles.rtBar} role="toolbar" aria-label="Formatting" aria-controls={id}>
-        <ToolbarButton icon={<Bold size={13} />} label="Bold" onClick={() => exec('bold')} disabled={disabled || source} />
-        <ToolbarButton icon={<Italic size={13} />} label="Italic" onClick={() => exec('italic')} disabled={disabled || source} />
-        <ToolbarButton icon={<List size={13} />} label="Bulleted list" onClick={() => exec('insertUnorderedList')} disabled={disabled || source} />
-        <ToolbarButton icon={<ListOrdered size={13} />} label="Numbered list" onClick={() => exec('insertOrderedList')} disabled={disabled || source} />
-        <ToolbarButton icon={<Link2 size={13} />} label="Add link" onClick={openLink} disabled={disabled || source} aria-expanded={linking} />
-        <ToolbarButton icon={<RemoveFormatting size={13} />} label="Clear formatting" onClick={() => exec('removeFormat')} disabled={disabled || source} />
+        <ToolbarButton icon={<Bold size={13} />} label="Bold" onClick={() => exec('bold')} disabled={held || source} />
+        <ToolbarButton icon={<Italic size={13} />} label="Italic" onClick={() => exec('italic')} disabled={held || source} />
+        <ToolbarButton icon={<List size={13} />} label="Bulleted list" onClick={() => exec('insertUnorderedList')} disabled={held || source} />
+        <ToolbarButton icon={<ListOrdered size={13} />} label="Numbered list" onClick={() => exec('insertOrderedList')} disabled={held || source} />
+        <ToolbarButton icon={<Link2 size={13} />} label="Add link" onClick={openLink} disabled={held || source} aria-expanded={linking} />
+        <ToolbarButton icon={<RemoveFormatting size={13} />} label="Clear formatting" onClick={() => exec('removeFormat')} disabled={held || source} />
         <span className={styles.rtSpacer} />
         <ToolbarButton
           icon={<Code size={13} />}
-          label={source ? 'Back to visual editing' : 'Edit the HTML source'}
+          label={source ? (locked ? 'Back to the text' : 'Back to visual editing') : locked ? 'See the HTML source' : 'Edit the HTML source'}
           active={source}
           onClick={() => {
             // Leaving source view commits what is in the box, so the two views never disagree.
-            if (source) commit(draft)
+            if (source) commitSource()
             setSource((s) => !s)
           }}
           disabled={disabled}
@@ -287,8 +259,9 @@ export function HtmlField({
           value={draft}
           disabled={disabled}
           aria-label={ariaLabel ? `${ariaLabel} — HTML source` : 'HTML source'}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => commit(draft)}
+          readOnly={locked}
+          onChange={(e) => { setDraft(e.target.value); setDropped(null) }}
+          onBlur={commitSource}
           spellCheck={false}
         />
       ) : (
@@ -296,7 +269,8 @@ export function HtmlField({
           id={id}
           ref={area}
           className={styles.rtArea}
-          contentEditable={!disabled}
+          contentEditable={!held}
+          aria-readonly={held || undefined}
           suppressContentEditableWarning
           role="textbox"
           aria-multiline="true"
@@ -323,6 +297,21 @@ export function HtmlField({
             commit(html)
           }}
         />
+      )}
+
+      {loses && (
+        <div className={`${styles.note} ${styles.noteInfo}`}>
+          <span>
+            This text has {loses.words}.{' '}
+            {disabled ? `This field does not show ${loses.one ? 'it' : 'them'}.`
+              : mayGo ? `Your next change saves the text without ${loses.one ? 'it' : 'them'}.`
+              : `This field cannot keep ${loses.one ? 'it' : 'them'}, so it is locked. To keep ${loses.one ? 'it' : 'them'}, change the text in its cell in the sheet: the cell holds the HTML as it is.`}
+          </span>
+          {locked && <Button size="xs" onClick={() => setMayGo(true)}>{loses.one ? 'Take it out and edit' : 'Take them out and edit'}</Button>}
+        </div>
+      )}
+      {!loses && dropped && (
+        <div className={`${styles.note} ${styles.noteWarn}`} role="status">Taken out of what you typed: {dropped.words}. This field cannot keep {dropped.one ? 'it' : 'them'}.</div>
       )}
 
       {reading.cap != null && (

@@ -5446,6 +5446,8 @@ CREATE TABLE "YearEndSnapshot" (
     "byCurrency" JSONB NOT NULL,
     "vatTreatment" JSONB NOT NULL,
     "notes" TEXT,
+    "layerCheck" JSONB,
+    "amazonFba" JSONB,
 
     CONSTRAINT "YearEndSnapshot_pkey" PRIMARY KEY ("id")
 );

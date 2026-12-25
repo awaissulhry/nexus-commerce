@@ -4,6 +4,6 @@
  */
 export function typeName(type: string): string {
   if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(type)) return type
-  const words = type.toLowerCase().replaceAll('_', ' ')
+  const words = type.toLowerCase().replace(/_/g, ' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }

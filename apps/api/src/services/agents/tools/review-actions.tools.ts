@@ -68,7 +68,7 @@ async function previewRequest(a: RequestArgs): Promise<ToolResult> {
       earlier: existing ? existing.status : null,
       request: amazon
         ? 'Amazon\'s "Request a Review" e-mail (product review and seller feedback), written and sent by Amazon in the buyer\'s language'
-        : 'Nexus\'s review e-mail (the review rules\' text: Italian for Italy, English for every other market), asking for an honest review',
+        : 'Nexus\'s review e-mail (the review rules\' text, in the language of the buyer: Italian, German, French, Spanish, else English), asking for an honest review',
       ...(asked.rule ? { rule: asked.rule.name } : {}),
       ...(check ? { check } : {}),
       mode: amazon

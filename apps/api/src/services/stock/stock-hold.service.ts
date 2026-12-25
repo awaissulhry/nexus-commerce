@@ -22,7 +22,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { lockProductStock } from '../stock-lock.js'
 import { afterRecascadeCommit, afterStockMovementCommit, ProtectedLocationError, recascadeProductInTx, type StockMovementTxResult } from '../stock-movement.service.js'
-import { releaseReservationFromStockPage, releaseReservationInTx, reserveStockInTx, writeOffHeldUnitsInTx, type ReserveStockArgs } from '../stock-level.service.js'
+import { endWasAsked, releaseReservationFromStockPage, releaseReservationInTx, reserveStockInTx, writeOffHeldUnitsInTx, type ReserveStockArgs } from '../stock-level.service.js'
 
 /** Units on the shelf that may not be sold. */
 export const NON_SELLABLE_HOLD_REASONS = ['QUARANTINE', 'DAMAGED', 'QC_HOLD'] as const
@@ -130,7 +130,7 @@ async function lockedOpenHold(tx: Prisma.TransactionClient, reservationId: strin
 
 type OpenHold = Awaited<ReturnType<typeof lockedOpenHold>>
 
-/** Hold the rest of a split hold again: same reason, kind, order and expiry. */
+/** Hold the rest of a split hold again: same reason, kind, order and end; without an end when nobody gave it one. */
 async function holdRest(tx: Prisma.TransactionClient, hold: OpenHold, rest: number, actor: string, note: string) {
   return reserveStockInTx(tx, {
     productId: hold.stockLevel.productId,
@@ -140,7 +140,7 @@ async function holdRest(tx: Prisma.TransactionClient, hold: OpenHold, rest: numb
     orderId: hold.orderId ?? undefined,
     reason: hold.reason as ReserveStockArgs['reason'],
     kind: hold.kind === 'SOFT' ? 'SOFT' : 'HARD',
-    ttlMs: Math.max(1000, hold.expiresAt.getTime() - Date.now()),
+    ttlMs: endWasAsked(hold) ? Math.max(1000, hold.expiresAt.getTime() - Date.now()) : NO_END_TTL_MS,
     actor,
     note,
   })

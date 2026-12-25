@@ -56,6 +56,8 @@ beforeAll(async () => {
     await order('w-amazon', { channel: 'AMAZON', fulfillmentMethod: 'FBA', customerEmail: 'abc@marketplace.amazon.it', customerId: 'c1' })
     await order('w-company', { fiscalKind: 'B2B' })
     await order('w-off', { status: 'CANCELLED', cancelledAt: at(-1) })
+    await order('w-trash', { deletedAt: at(-1) })
+    await order('w-parts', { totalPrice: '117', shopifyMetadata: { shipping_lines: [{ price: '15.00' }], line_items: [] } })
   })
 }, 240_000)
 afterAll(async () => { await database?.close() })
@@ -79,8 +81,19 @@ describe('the order window', () => {
     expect(before.actions).toMatchObject({ hold: { held: null }, cancel: { held: null }, change_size: { held: expect.stringContaining('switched off') }, refund: { held: 'When the parcel has left.' }, ship_anyway: { held: 'Nobody blocked this buyer.' } })
     expect(after.actions).toMatchObject({ hold: { held: 'The parcel has left.' }, cancel: { held: 'The parcel has left.' }, refund: { held: null }, return: { held: null } })
     expect(amazon.actions).toMatchObject({ cancel: { held: 'Amazon ships this order. Only the buyer can cancel it.' }, change_size: { held: expect.stringContaining('Amazon ships') } })
+    const back = 'Amazon ships this order, takes it back and pays its buyer itself.'
+    expect(amazon.actions, 'a return made here could never be checked or paid').toMatchObject({ refund: { held: back }, return: { held: back } })
     expect(amazon.row.shipBy, "Amazon's clock is not ours").toBeNull()
     expect(amazon.buyer, 'Amazon hides who the buyer is: no other order can be called theirs').toMatchObject({ id: null, email: null, otherOrders: null, otherReturns: null })
+  })
+  it('🔴 an order in the trash says so, and nothing can be done with it before it is put back', async () => {
+    const view = await open('w-trash')
+    expect([view.inTrash, view.needs, (await open('w-open')).inTrash]).toEqual([true, [], false])
+    expect([...new Set(Object.values(view.actions).map((one) => one.held))]).toEqual(['This order is in the trash. Put it back first.'])
+  })
+  it('what stands between the lines and the total: the discount and the shipping', async () => {
+    expect((await open('w-parts')).between).toEqual({ discount: 2_000, shipping: 1_500, other: 0 })
+    expect((await open('w-open')).between).toEqual({ discount: 0, shipping: 0, other: 0 })
   })
   it('🔴 a blocked buyer: who and when, "Ship anyway" and nothing else ships; after it the window is free', async () => {
     await inside(() => setManualReviewState('c1', 'REJECTED', 'user-1'))

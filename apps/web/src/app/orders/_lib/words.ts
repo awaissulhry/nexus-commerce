@@ -44,8 +44,10 @@ export function keptWords(kept: readonly Kept[] | undefined): string | null {
 }
 
 /** What the buyer paid. Amazon holds the price of a new order back, and no order is worth nothing there: 0 = nobody knows it yet. */
-export const totalWords = (row: Pick<OrderRow, 'total'> & Partial<Pick<OrderRow, 'channel' | 'state'>>) =>
-  row.total.amount === 0 && (row.channel === 'AMAZON' || row.state === 'NOT_PAID') ? (row.state === 'CANCELLED' ? 'No price' : 'No price yet') : moneyWords(row.total.amount, row.total.currency)
+export const totalWords = (row: Pick<OrderRow, 'total'> & Partial<Pick<OrderRow, 'channel' | 'state'>>, notYet = 'No price yet') =>
+  row.total.amount === 0 && (row.channel === 'AMAZON' || row.state === 'NOT_PAID') ? (row.state === 'CANCELLED' ? 'No price' : notYet) : moneyWords(row.total.amount, row.total.currency)
+/** The same in the window of the order, where there is room for the reason. */
+export const totalInWindow = (row: Parameters<typeof totalWords>[0]) => totalWords(row, 'Awaiting payment')
 
 /** "€41.60"; "Not known" with why; null = nobody asked, or this person may not see it. */
 export function profitOf(money: OrderMoney | null | undefined): { words: string; why: string | null; minus: boolean } | null {

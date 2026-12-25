@@ -65,12 +65,13 @@ export async function returnCosts(desks: readonly Desk[], context: DeskContext, 
     /** What we kept of the price, without VAT, in euro. */
     const vat = parts.find(Boolean)?.line.vatShare ?? 0
     const perEuro = row.paid ? ctx.perEuro(row.paid.currency, dayOf(now, ctx.place.timeZone)) : null
-    const kept = (offPercent: number) => {
-      const cents = facts.money === 'paid' && row.back && row.paid ? row.paid.cents - row.back.cents : row.paid ? Math.round((row.paid.cents * offPercent) / 100) : 0
+    const kept = (off: number | null) => {
+      // null = two grades: what is taken off each piece together (amount.ts).
+      const cents = facts.money === 'paid' && row.back && row.paid ? row.paid.cents - row.back.cents : off === null ? desk.amount.offCents : row.paid ? Math.round((row.paid.cents * off) / 100) : 0
       return perEuro ? Math.max(0, Math.round((cents * (1 - vat)) / perEuro)) : 0
     }
     const goods = (p: NonNullable<(typeof parts)[number]>) => (p.cost.goodsEur === null ? null : Math.round(p.cost.goodsEur * p.share))
-    const lostOf = (share: (item: (typeof ret.items)[number]) => number, offPercent: number): number | null => { const worth = sum((p) => { const s = share(p.item); return s === 0 ? 0 : goods(p) === null ? null : Math.round(goods(p)! * s) }); return worth === null ? null : Math.max(0, worth - kept(offPercent)) }
+    const lostOf = (share: (item: (typeof ret.items)[number]) => number, offPercent: number | null): number | null => { const worth = sum((p) => { const s = share(p.item); return s === 0 ? 0 : goods(p) === null ? null : Math.round(goods(p)! * s) }); return worth === null ? null : Math.max(0, worth - kept(offPercent)) }
     const shareOf = (place: string | null, grade: string | null) => (place === 'SCRAP' ? 1 : !place || place === 'SELLABLE' ? 0 : (grade ? book.grade(grade as never).offPercent : 50) / 100)
     const judged = ['graded', 'in_stock', 'written_off'].includes(facts.goods)
     const lost = amazon ? (ret.channelDisposition === null ? null : ret.channelDisposition === 'SELLABLE' ? 0 : lostOf(() => 1, 0))

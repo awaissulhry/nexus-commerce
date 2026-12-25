@@ -34,8 +34,16 @@ export function undoLeft({ back, left }: Pick<UndoAnswer, 'back' | 'left'>): str
   const first = `${left[0].sku} on ${left[0].where}: ${left[0].words}`
   return back === 0 && left.length === 1 ? left[0].words : `${left.length} of ${back + left.length} ${left.length === 1 ? 'stays as it is' : 'stay as they are'}. ${first}${left.length > 1 ? ` And ${left.length - 1} more.` : ''}`
 }
-/** A fact of the product itself (floor, ceiling), in the money of the master price. */
-export const saveLimits = (changes: Array<{ id: string; field: 'minPrice' | 'maxPrice' | 'basePrice'; value: number | null }>): Promise<Answer<{ errors?: Array<{ error?: string; message?: string }>; updated?: number }>> => send('PATCH', '/products/bulk', { changes })
+export interface LimitsSaved { /** Products that stayed as they were, with the reason. */ refused: Array<{ id: string; words: string }> }
+/** A fact of the product itself (floor, ceiling, master price), in the money of the master price. The answer is 200 also when a product was refused: its words are read here. */
+export async function saveLimits(changes: Array<{ id: string; field: 'minPrice' | 'maxPrice' | 'basePrice'; value: number | null }>): Promise<Answer<LimitsSaved>> {
+  const answer = await send<{ errors?: Array<{ id?: string; error?: string; message?: string }> }>('PATCH', '/products/bulk', { changes })
+  if (answer.data === null) return answer
+  const said = new Map((answer.data.errors ?? []).map((e) => [e.id ?? '', e.error ?? e.message ?? 'It was not changed.']))
+  // An error that names no product is about all of them.
+  const refused = changes.flatMap(({ id }) => { const words = said.get(id) ?? said.get(''); return words ? [{ id, words }] : [] })
+  return { ...answer, data: { refused } }
+}
 export const saveCosts = (updates: Array<{ productId: string; costPrice: number | null }>): Promise<Answer<{ updated: number; skipped: number }>> => send('PATCH', '/products/costs', { updates })
 export type { Answer as PricingAnswer }
 export const read = get

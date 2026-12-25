@@ -293,6 +293,8 @@ export async function readPurchaseOrderMatch(id: string) {
   let totalReceivedCents = 0
   let ppvFlags = 0
   let overReceipts = 0
+  // Each line by itself: ten too many of one size do not fill the gap of another. Units closed short will not come.
+  let shortfallUnits = 0
   let underReceipts = 0
 
   const lines = po.items.map((it) => {
@@ -328,6 +330,7 @@ export async function readPurchaseOrderMatch(id: string) {
 
     totalOrdered += it.quantityOrdered
     totalReceived += receivedQty
+    shortfallUnits += Math.max(0, it.quantityOrdered - receivedQty - (it.quantityCancelled ?? 0))
     totalOrderedCents += orderedSubtotal
     totalReceivedCents += receivedSubtotal
 
@@ -374,8 +377,7 @@ export async function readPurchaseOrderMatch(id: string) {
   })
 
   const totalCostVarianceCents = totalReceivedCents - totalOrderedCents
-  const shortfallUnits = totalOrdered - totalReceived
-  const withinTolerance = shortfallUnits >= 0 && shortfallUnits <= tolerance
+  const withinTolerance = overReceipts === 0 && shortfallUnits <= tolerance
   const linkedShipmentCount = po.inboundShipments.length
 
   // PO.11 — total landed cost in EUR = goods + overhead.

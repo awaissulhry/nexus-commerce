@@ -9,6 +9,8 @@ import type { Viewer } from '../../../lib/auth/viewer.js'
 import { logger } from '../../../utils/logger.js'
 import { userNames } from '../../supply/inbound-user-names.js'
 import { labelIsTest } from '../return-facts.js'
+import { restOf as restPaidOf, restOfId, type RestPaid } from '../rest-of-refund.js'
+import { channelLabel } from '../../pim/matrix-cells.js'
 import { stepWords } from './channel-steps.js'
 import { checkHeld } from './check.js'
 import { claimState } from './claims-count.js'
@@ -17,7 +19,7 @@ import { returnCosts } from './costs.js'
 import { approveHeld, declineHeld, labelHeld } from './decide.js'
 import { englishSoon } from './english.js'
 import { carrierOf, deskById, type Desk } from './facts.js'
-import { NO_REFUND_RIGHT, payHeld } from './pay.js'
+import { NO_REFUND_RIGHT, payHeld, payPage, restOf } from './pay.js'
 import { forViewer } from './read.js'
 import { cash, dayWords, isOdd } from './steps.js'
 import { swapHeld } from './swap.js'
@@ -88,7 +90,7 @@ function wayOf(desk: Desk): ReturnWindow['way'] {
   ]
 }
 
-function moneyOf(desk: Desk): Pick<ReturnWindow['money'], 'lines' | 'total' | 'note'> {
+function moneyOf(desk: Desk, rest: readonly RestPaid[], timeZone: string): Pick<ReturnWindow['money'], 'lines' | 'total' | 'more' | 'note'> {
   const { row, facts, amount, start, left } = desk
   const currency = row.paid?.currency ?? row.back?.currency ?? desk.ret.currencyCode
   const money = (cents: number) => cash({ cents, currency })
@@ -98,14 +100,20 @@ function moneyOf(desk: Desk): Pick<ReturnWindow['money'], 'lines' | 'total' | 'n
   const paid = facts.money === 'paid'
   const waits = ['open', 'failed', 'to_be_paid', 'unknown'].includes(facts.money) && !facts.closed && row.ships === 'US'
   if (waits) {
-    if (amount.offCents) lines.push({ words: `Off for wear, ${start.offPercent} %`, amount: `−${money(amount.offCents)}` })
+    if (amount.offCents) lines.push({ words: start.offPercent === null ? 'Off for wear, by each grade' : `Off for wear, ${start.offPercent} %`, amount: `−${money(amount.offCents)}` })
+    if (start.paidThereCents) lines.push({ words: `Went back already, says ${row.channelName}`, amount: `−${money(start.paidThereCents)}` })
     if (amount.firstShippingCents) lines.push({ words: 'With the first shipping', amount: money(amount.firstShippingCents) })
     if (amount.feeCents) lines.push({ words: `Fee, ${start.feePercent} %`, amount: `−${money(amount.feeCents)}` })
     lines.push({ words: 'Way back', amount: amount.wayBackCents ? `−${money(amount.wayBackCents)}` : start.wayBack === 'US' ? 'we pay' : 'the buyer pays' })
   }
   const page = canOf(row.channel).page
+  // Paid later on the page of the channel: a payment of its own day (returns/rest-of-refund.ts).
+  for (const r of rest) lines.push({ words: `More, paid on ${channelLabel(r.channel)} on ${dayWords(r.at, timeZone)}`, amount: cash({ cents: r.amountCents, currency: r.currencyCode }) })
+  const more = row.ships === 'US' ? restOf(desk) : null
+  const there = more ? payPage(desk) : null
   return {
-    lines, total: waits ? { words: JUDGED.includes(facts.goods) || facts.buyerKeeps ? 'To pay now' : 'To pay after the check', amount: facts.toPay ? cash(facts.toPay) : amount.cents === null ? 'Not known' : money(amount.cents) } : paid && row.back ? { words: 'Paid back', amount: cash(row.back) } : null,
+    lines, more: more && { words: `${cash(more)} is left. Pay it ${page === 'Seller Central' ? 'in Seller Central' : `on ${page}`}${row.channel === 'SHOPIFY' ? ', it comes back here by itself' : ''}.`, page: there && { url: there.url, words: there.words } },
+    total: waits ? { words: JUDGED.includes(facts.goods) || facts.buyerKeeps ? 'To pay now' : 'To pay after the check', amount: facts.toPay ? cash(facts.toPay) : amount.cents === null ? 'Not known' : money(amount.cents) } : paid && row.back ? { words: 'Paid back', amount: cash(row.back) } : null,
     note: row.ships === 'AMAZON' ? 'Amazon pays its buyer itself.' : facts.notProven ? `You said that it is paid, but the money list of ${row.channelName} does not show it.` : row.channel === 'AMAZON' ? '“Paid back” is proven when Amazon’s money list shows it. Until then it says “You said: paid”.' : row.channel === 'ETSY' ? 'You say it here, when you paid on Etsy.' : `“Paid back” stands here only when ${page} says yes.`,
   }
 }
@@ -120,6 +128,9 @@ const quiet = async <T,>(what: string, notRead: string[], work: Promise<T>): Pro
 
 /** GET /api/returns/desk/:id */
 export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWindow | null> {
+  // The rest of a refund is money of the first return: its address leads there.
+  const first = restOfId((await prisma.return.findUnique({ where: { id }, select: { channelData: true } })) ?? {})
+  if (first && first !== id) return returnWindow(first, viewer)
   const read = await deskById(id)
   if (!read) return null
   const { desk, context } = read
@@ -130,7 +141,7 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
   const customerId = ret.order?.customerId ?? null
   // Amazon hides who the buyer is: two orders of one name are no proof of one person.
   const knownBuyer = !!customerId && row.channel !== 'AMAZON'
-  const [thread, orders, returns, claims, notes, steps, refunds, invoice, swapOrder, costs] = await Promise.all([
+  const [thread, orders, returns, claims, notes, steps, refunds, invoice, swapOrder, costs, rest] = await Promise.all([
     row.order && viewer.can('messages.view') ? quiet('the chat', notRead, prisma.buyerThread.findFirst({ where: { orderId: row.order.id, deletedAt: null }, orderBy: [{ lastAt: 'desc' }, { id: 'desc' }], select: { id: true, _count: { select: { messages: true } } } })) : null,
     knownBuyer ? quiet('the buyer', notRead, prisma.order.count({ where: { customerId, deletedAt: null, status: { not: 'CANCELLED' }, replacesReturnId: null } })) : null,
     knownBuyer ? quiet('the buyer', notRead, prisma.return.count({ where: { order: { customerId }, status: { not: 'REJECTED' } } })) : null,
@@ -140,10 +151,11 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
     prisma.refund.findMany({ where: { returnId: id }, orderBy: { createdAt: 'desc' }, include: { creditNote: { select: { creditNoteNumber: true } }, attempts: { orderBy: { attemptedAt: 'desc' }, select: { outcome: true, attemptedAt: true, errorMessage: true } } } }),
     row.order ? prisma.fiscalInvoice.count({ where: { orderId: row.order.id } }) : 0,
     ret.swaps[0]?.newOrderId ? prisma.order.findFirst({ where: { id: ret.swaps[0].newOrderId }, select: { id: true, channelOrderId: true, status: true } }) : null,
-    viewer.seesMoney ? quiet('the costs', notRead, returnCosts([desk], context)) : null,
+    viewer.seesMoney ? quiet('the costs', notRead, returnCosts([desk], context)) : null, quiet('the money that came later', notRead, restPaidOf([id])),
   ])
   const names = await userNames([...notes.map((n) => n.authorUserId), ...refunds.flatMap((r) => [r.actor, r.confirmedBy])])
   const nameOf = (userId: string | null) => (userId && names.get(userId)) || null
+  const creditNote = refunds.find((r) => r.creditNote)?.creditNote?.creditNoteNumber ?? null
   const swap = ret.swaps[0]
   const swapNow = swap && (swap.state === 'KEPT' || swap.state === 'SENT') ? swap : null
   const test = labelIsTest(ret)
@@ -152,7 +164,7 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
   return {
     readAt: context.now.toISOString(), row: forViewer(row, viewer), next: nextOf(desk), acts: actsOf(desk, viewer), way: wayOf(desk), link,
     money: {
-      ...moneyOf(desk),
+      ...moneyOf(desk, rest?.get(id) ?? [], timeZone),
       history: refunds.map((r) => {
         const outcome = OUTCOME[r.channelStatus] ?? { words: r.channelStatus.toLowerCase(), tone: 'neutral' as Tone }
         const kind = r.kind === 'STORE_CREDIT' ? ' as store credit' : r.kind === 'EXCHANGE' ? ' as an exchange' : ''
@@ -161,7 +173,7 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
       }),
     },
     label: ret.returnLabelUrl || ret.returnTrackingNumber || ret.returnLabelCarrier ? { carrier: carrierOf(ret), tracking: test ? null : ret.returnTrackingNumber, url: ret.returnLabelUrl, test, paidBy: ret.labelPaidBy as 'US' | 'BUYER' | null, costEur: test ? null : ret.labelCostCents, sentAt: ret.returnLabelEmailedAt?.toISOString() ?? null, lastScanAt: ret.lastScanAt?.toISOString() ?? null } : null,
-    papers: { barcode: row.number, withdrawalForm: !!row.order, creditNoteNeeded: invoice ? null : 'There is no invoice for this order, so no credit note is needed.' },
+    papers: { barcode: row.number, withdrawalForm: !!row.order, creditNoteNeeded: invoice ? null : creditNote ? `The credit note number ${creditNote} is taken. There is no invoice for this order, so its electronic file cannot be made.` : 'There is no invoice for this order. A payment takes a credit note number all the same.' },
     guarantee: { type: (ret.returnType === 'WARRANTY' || ret.returnType === 'DEFECT' ? ret.returnType : 'STANDARD'), status: ret.warrantyStatus, result: ret.warrantyResolution, makerNumber: ret.manufacturerRef },
     swap: swapNow ? { id: swapNow.id, state: swapNow.state, words: swapNow.state === 'SENT' ? `Size ${swapNow.toSize ?? swapNow.toSku} is in Outbound since ${swapNow.sentAt ? dayWords(swapNow.sentAt, timeZone) : 'now'}.` : `One ${swapNow.toSize ?? swapNow.toSku} is kept${ret.receivedAt || ret.inspectedAt ? `: ${swapNow.fromSize ?? 'the old one'} is here` : ret.inTransitAt ? `: ${swapNow.fromSize ?? 'the old one'} is on its way` : ` until ${dayWords(swapNow.keptUntil, timeZone)}`}.`, order: swapOrder ? { id: swapOrder.id, number: swapOrder.channelOrderId } : null, canStop: !viewer.can('returns.process') ? RIGHT : swapNow.state === 'KEPT' || !swapOrder || swapOrder.status === 'CANCELLED' ? null : `Its parcel is in Outbound. Cancel the order ${swapOrder.channelOrderId} first.` } : swap && swap.state === 'OVER' ? { id: swap.id, state: 'OVER', words: swap.sentAt ? `The ${swap.toSize ?? swap.toSku} came back too. The swap is over.` : `The swap to ${swap.toSize ?? swap.toSku} is over: the old one was not posted in time.`, order: null, canStop: 'It is over already.' } : null,
     told: steps.map((s) => { const said = stepWords(s, row.channelName); return { id: s.id, kind: s.kind, words: said.words, tone: said.tone, at: (s.doneAt ?? s.createdAt).toISOString(), undoUntil: s.state === 'WAITS' && s.sendAfter && s.sendAfter.getTime() > now ? s.sendAfter.toISOString() : null } }),
@@ -176,6 +188,8 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
 type Bag = Record<string, unknown>
 const bag = (v: unknown): Bag => (v && typeof v === 'object' && !Array.isArray(v) ? v as Bag : {})
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+/** "3 March 2026": a line of the history can be old. */
+const longDay = (at: unknown) => (typeof at === 'string' ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(at)) : 'a day nobody knows')
 const KIND: Record<string, string> = { YES: 'Yes, send it back', NO: 'No', HERE: 'It is here', KEEP: 'The buyer may keep it' }
 
 /** One step of the log in our words. Money without the right to see it: no amounts are in the log of others, so nothing is hidden here. */
@@ -186,7 +200,7 @@ export function eventWords(action: string, before: Bag, after: Bag, meta: Bag): 
     return more.told ? { words: more.state === 'DONE' ? `The channel heard: “${kind}”` : `The channel did not take: “${kind}”`, sub: text(more.words), tone: more.state === 'DONE' ? 'success' : 'danger' } : { words: more.label ? 'The label was made' : `“${kind}” is noted`, sub: text(more.words), tone: 'info' }
   }
   switch (action) {
-    case 'create': return { words: more.source === 'parcel-without-paper' ? 'A parcel came without a paper' : more.source ? 'The channel told us about this return' : 'The return was made', tone: 'info' }
+    case 'create': return { words: more.source === 'swap' ? `Taken out of return ${text(more.number) ?? ''}: the other thing is swapped`.replace('  ', ' ') : more.source === 'parcel-without-paper' ? 'A parcel came without a paper' : more.source ? 'The channel told us about this return' : 'The return was made', tone: 'info' }
     case 'approve': case 'bulk-approve': case 'auto-approve': return { words: more.by === 'RULE' || action === 'auto-approve' ? 'Agreed by a rule' : 'Agreed: send it back', sub: more.label ? 'with a label' : null, tone: 'success' }
     case 'approve-keep': return { words: 'The buyer may keep the goods', tone: 'success' }
     case 'decline': case 'deny': case 'bulk-deny': return { words: 'Not taken back', sub: text(more.reason), tone: 'neutral' }
@@ -202,11 +216,12 @@ export function eventWords(action: string, before: Bag, after: Bag, meta: Bag): 
     case 'check-undo': return { words: 'The check was taken back', sub: more.takenOut ? 'the pieces are out of stock again' : null, tone: 'neutral' }
     case 'restock': return { words: 'Back in stock', sub: Array.isArray(more.restockedItems) ? ((n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`)((more.restockedItems as Array<{ qty?: number }>).reduce((n, i) => n + (i.qty ?? 0), 0)) : null, tone: 'success' }
     case 'scrap': return { words: 'Written off', tone: 'neutral' }
-    case 'refund-confirmed': return { words: 'A person said: the money is paid', tone: 'success' }
+    case 'join-channel': return { words: 'The channel told us of this return too', sub: text(more.channelReturnId), tone: 'info' }
+    case 'refund-confirmed': return more.how === 'AMAZON_RECORD' ? { words: `Closed: Amazon paid ${cash({ cents: Number(more.amountCents ?? 0), currency: text(more.currencyCode) ?? 'EUR' })} on ${longDay(more.paidAt)}`, sub: 'as Amazon’s money list says', tone: 'success' } : { words: !more.how || more.how === 'PERSON' ? 'A person said: the money is paid' : 'The channel shows it: the money is paid', tone: 'success' }
     case 'refund-sure': return { words: 'Said again: the money is paid', tone: 'success' }
     case 'swap': return { words: `Swap: ${text(more.from) ?? 'the old size'} for ${text(more.to) ?? 'another size'}`, tone: 'success' }
     case 'swap-sent': return { words: `Size ${text(more.size) ?? ''} went to Outbound`.replace('  ', ' '), sub: text(more.number), tone: 'success' }
-    case 'swap-stop': return { words: 'The swap was stopped', tone: 'neutral' }
+    case 'swap-stop': return { words: 'The swap was stopped', sub: more.why === 'Its parcel was cancelled' ? 'its parcel was cancelled' : null, tone: 'neutral' }
     case 'swap-back': return { words: 'The new size came back too: the money waits again', tone: 'warning' }
     case 'swap-over': return { words: 'The swap is over: the old size was not posted in time', tone: 'warning' }
     case 'close': return { words: 'Closed without money', sub: text(more.why), tone: 'neutral' }
@@ -245,7 +260,8 @@ export async function returnHistory(id: string): Promise<{ events: ReturnEvent[]
     ...refunds.flatMap((r): ReturnEvent[] => {
       const amount = cash({ cents: r.amountCents, currency: r.currencyCode })
       if (!r.attempts.length) return [{ id: r.id, at: r.createdAt.toISOString(), who: who(r.actor), words: r.channelStatus === 'POSTED' ? `${amount} paid back` : `${amount} to be paid back`, sub: r.notes, tone: r.channelStatus === 'POSTED' ? 'success' : 'warning' }]
-      return r.attempts.map((a) => ({ id: a.id, at: a.attemptedAt.toISOString(), who: who(r.actor), words: a.outcome === 'OK' ? `${amount} paid back` : a.outcome === 'UNKNOWN' ? `${amount}: no clear answer` : a.outcome === 'DRY_RUN' ? `${amount}: test only, no money left` : `${amount}: not paid`, sub: a.errorMessage?.slice(0, 200) ?? null, tone: (a.outcome === 'OK' ? 'success' : a.outcome === 'UNKNOWN' ? 'danger' : 'warning') as Tone }))
+      // CONFIRMED has its own line in the log (refund-confirmed). SKIPPED: a person noted it, and nothing was sent from here.
+      return r.attempts.filter((a) => a.outcome !== 'CONFIRMED').map((a) => ({ id: a.id, at: a.attemptedAt.toISOString(), who: who(r.actor), words: a.outcome === 'OK' ? `${amount} paid back` : a.outcome === 'UNKNOWN' ? `${amount}: no clear answer` : a.outcome === 'DRY_RUN' ? `${amount}: test only, no money left` : a.outcome === 'SKIPPED' ? `${amount}: noted here, nothing was sent` : a.outcome === 'OK_MANUAL_REQUIRED' || a.outcome === 'NOT_IMPLEMENTED' ? `${amount}: a person pays it on the channel` : `${amount}: not paid`, sub: a.errorMessage?.slice(0, 200) ?? null, tone: (a.outcome === 'OK' ? 'success' : a.outcome === 'UNKNOWN' ? 'danger' : 'warning') as Tone }))
     }),
     { id: `${id}:asked`, at: (ret.requestedAt ?? ret.createdAt).toISOString(), who: null, words: ret.channel === 'UNKNOWN' ? 'A parcel without a paper' : 'The buyer asked for the return', sub: null, tone: 'info' },
     ...(ret.receivedAt && (ret.arrivalFrom === 'CARRIER' || ret.arrivalFrom === 'CHANNEL') ? [{ id: `${id}:here`, at: ret.receivedAt.toISOString(), who: null, words: 'Delivered', sub: ret.arrivalFrom === 'CARRIER' ? 'says the carrier' : 'says the channel', tone: 'info' as Tone }] : []),

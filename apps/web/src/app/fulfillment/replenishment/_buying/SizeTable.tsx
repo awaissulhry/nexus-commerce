@@ -14,7 +14,7 @@ import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { amount, HIDDEN_WHY } from './buyingWords'
-import { awayFromLast, costOf, isFree, isShort, isUnderMinimum, needsPrice, roundUp, rowDays, rowNeedsPrice, rowPieces, rowTotal, setFree, settleRow, sizeGroups, sizesUnderMinimum, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText } from './sizeModel'
+import { awayFromLast, cartonOf, costOf, isFree, isShort, isUnderMinimum, needsPrice, roundUp, rowDays, rowNeedsPrice, rowPieces, rowTotal, setFree, settleRow, sizeGroups, sizesUnderMinimum, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText } from './sizeModel'
 import type { SizeRow } from './types'
 import s from './sizeTable.module.css'
 
@@ -72,25 +72,26 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                           <span className={s.sub} title={row.sku}>{row.colour ? <>{row.colour} · </> : null}<span className={s.sku}>{row.sku}</span></span>
                         </span>
                       </span>
-                      {row.cells.map((c, i) => (
+                      {row.cells.map((c, i) => { const carton = readOnly ? null : cartonOf(c); return (
                         <span role="cell" key={c.productId ?? c.sku} className={s.cell} data-short={(!readOnly && isShort(c)) || undefined} data-zero={c.quantity === 0 || undefined}>
                           <span className={s.size} aria-hidden>{c.label}</span>
                           {readOnly ? <b className={s.fixed}>{c.quantity || '–'}</b> : (
                             <Input
                               size="sm" inputMode="numeric" touch={narrow} value={c.typed ?? String(c.quantity)} data-cell={`${at}:${i}`} className={s.input} aria-invalid={notWhole(c.typed) || undefined} title={notWhole(c.typed) ? NOT_WHOLE : undefined}
-                              aria-label={`${nameOf(row)}, ${c.label}, pieces. Sold ${c.sold ?? 0} in 30 days, ${c.here ?? 0} in stock, ${c.way ?? 0} on the way`}
+                              aria-label={`${nameOf(row)}, ${c.label}, pieces. Sold ${c.sold ?? 0} in 30 days, ${c.here ?? 0} in stock, ${c.way ?? 0} on the way${carton ? `. ${carton.words}` : ''}`}
                               onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, i)} onChange={(e) => set(at, typeQuantityText(row, i, e.target.value))} onBlur={() => c.typed !== undefined && set(at, settleRow(row))}
                             />
                           )}
                           {came ? <span className={s.stat}>{c.quantity ? <>came <b data-bad={(c.received ?? 0) < c.quantity - (c.closedShort ?? 0) || undefined}>{c.received ?? 0}</b></> : ' '}</span> : (
                             <>
                               <span className={s.stat}>sold <b>{c.sold ?? 0}</b></span>
+                              {carton && <span className={s.stat} title={carton.words}>carton <b data-low={!carton.whole || undefined}>{carton.size}</b></span>}
                               {!readOnly && isUnderMinimum(c) && <span className={s.stat}><b data-low>min {c.minimum}</b></span>}
                               <span className={s.stat} title={c.fba ? `${c.own ?? 0} own, ${c.fba} at Amazon FBA${c.toFba ? `, ${c.toFba} between us and Amazon` : ''}` : undefined}><b data-bad={(c.here ?? 0) <= 0 || undefined}>{c.here ?? 0}</b> here{c.way ? <> +<b>{c.way}</b></> : ''}</span>
                             </>
                           )}
                         </span>
-                      ))}
+                      ) })}
                       {pad.map((i) => <span key={i} role="cell" aria-hidden className={s.blank} />)}
                       <span role="cell" className={`${s.cell} ${s.pieces}`}>
                         <span className={s.size} aria-hidden>Pieces</span>

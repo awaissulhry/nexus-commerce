@@ -4,7 +4,7 @@
  * A product row speaks for its sizes: the price most of them have, the lowest margin, and how many need a person. A size
  * row speaks for itself.
  */
-import { keepOf, LOW_MARGIN } from '@nexus/shared/price-keep'
+import { keepOf, LOW_MARGIN, lowestPriceFor } from '@nexus/shared/price-keep'
 import type { Need, PartsRow, PriceCell, PriceColumn, PriceRow, PriceSize, PricesAnswer } from './answers'
 import { pct, shortDay, shortTitle } from './words'
 
@@ -24,9 +24,10 @@ export function withEdit(cell: PriceCell, edit: Typed | undefined, parts: PartsR
   if (!edit) return cell
   const keep = parts ? keepOf(edit.priceCents, parts) : null
   const onSale = cell.why === 'SALE'
-  const needs = cell.needs?.filter((n) => n === 'SALE_ENDED' || (n === 'LOST' && cell.winCents !== undefined && cell.winCents !== null && edit.priceCents > cell.winCents))
+  const offer = cell.sale ?? cell.next
+  const needs = [...(cell.needs ?? []).filter((n) => n === 'SALE_ENDED' || (n === 'LOST' && cell.winCents !== undefined && cell.winCents !== null && edit.priceCents > cell.winCents)), ...(offer && offer.priceCents >= edit.priceCents ? ['SALE_HIGH' as const] : [])]
   return {
-    ...cell, normalCents: edit.priceCents, whyNormal: 'OWN', follows: false, liveCents: undefined, suggestion: undefined, needs: needs?.length ? needs : undefined,
+    ...cell, normalCents: edit.priceCents, whyNormal: 'OWN', follows: false, liveCents: undefined, suggestion: undefined, needs: needs.length ? needs : undefined,
     ...(onSale ? {} : { priceCents: edit.priceCents, why: 'OWN' as const, keepCents: keep?.keepCents ?? null, margin: keep?.margin ?? null }),
     send: { state: 'WAITS', priceCents: edit.priceCents, at: new Date(edit.at + 30_000).toISOString(), words: null },
   }
@@ -87,7 +88,7 @@ export function cellOf(sizes: readonly PriceSize[], key: string, family: boolean
   const known = money ? cells.flatMap((c) => (c.margin === null ? [] : [c.margin])) : []
   const margin = known.length ? Math.min(...known) : null
   const having = (need: Need) => cells.filter((c) => c.needs?.includes(need))
-  const [lost, under, wrong, ended, refused] = [having('LOST'), having('UNDER'), having('WRONG'), having('SALE_ENDED'), having('REFUSED')]
+  const [lost, under, wrong, ended, high, refused] = [having('LOST'), having('UNDER'), having('WRONG'), having('SALE_ENDED'), having('SALE_HIGH'), having('REFUSED')]
   const thin = margin !== null && margin < LOW_MARGIN
   const count = (n: number, word: string) => (family && n < cells.length ? `${n} ${word}` : word)
   const sending = cells.filter((c) => c.send && ['WAITS', 'SENDING', 'AGAIN'].includes(c.send.state))
@@ -106,11 +107,12 @@ export function cellOf(sizes: readonly PriceSize[], key: string, family: boolean
     end = family ? { kind: 'ACT', does: 'show', words: count(wrong.length, 'wrong'), title: `${wrong.length === 1 ? 'One size shows' : `${wrong.length} sizes show`} another price on the channel` }
       : { kind: 'ACT', does: 'send', words: `Shows ${small(wrong[0].liveCents!)}`, title: `The channel shows ${small(wrong[0].liveCents!)}. Press to send ${small(main)} again.` }
   } else if (ended.length) end = { kind: 'ACT', does: family ? 'show' : 'why', words: count(ended.length, 'ended'), title: 'The sale is over and the price of before is not back' }
-  else if (under.length) end = { kind: 'WORD', words: count(under.length, 'under'), tone: 'bad', title: 'Under the lowest price' }
+  else if (high.length) end = { kind: 'ACT', does: family ? 'show' : 'why', words: count(high.length, 'sale too high'), title: `The sale price is not lower than the price without a sale${high[0].normalCents === null ? '' : `, ${small(high[0].normalCents)}`}. End the sale, or change the price.` }
+  else if (under.length) end = { kind: 'WORD', words: count(under.length, 'under'), tone: 'bad', title: margin !== null && margin < 0 ? 'You lose money with this price' : 'Under the lowest price' }
   else if (thin) end = { kind: 'WORD', words: 'low', tone: 'warn', title: `Leaves less than ${LOW_MARGIN} %` }
   else if (first.buyBox === 'WON') end = { kind: 'WORD', words: 'Won', tone: 'good', title: 'The Buy Box is yours' }
 
-  const tone: CellTone = off || sending.length ? undefined : lost.length || under.length || wrong.length || refused.length ? 'danger' : ended.length || thin ? 'warning' : undefined
+  const tone: CellTone = off || sending.length ? undefined : lost.length || under.length || wrong.length || refused.length ? 'danger' : ended.length || high.length || thin ? 'warning' : undefined
   return {
     priceCents: main, others: prices.filter((p) => p !== main).length, cells, off, margin, tone, end,
     marginTone: under.length ? 'bad' : thin ? 'warn' : undefined,
@@ -165,16 +167,26 @@ export function withEdits(rows: FamilyRow[], edits: Edits, parts: readonly Parts
     return changed ? { ...family, sizes, under: family.under.map((u, i) => (sizes[i] === u.size ? u : { ...u, size: sizes[i] })) } : family
   })
 }
+/** A floor or a ceiling of the product in the money of one market, as the server works it out; null = no rate today. */
+export const limitIn = (column: Pick<PriceColumn, 'rate'> | undefined, cents: number, what: 'floor' | 'ceiling'): number | null =>
+  column?.rate === undefined ? cents : column.rate === null ? null : what === 'floor' ? Math.ceil(cents * column.rate - 1e-6) : Math.floor(cents * column.rate + 1e-6)
 /** Cost, floor, ceiling or master that was just typed for a size: it shows before the server has worked out the rest. */
 export interface TypedLimit { cost?: number | null; floor?: number | null; ceiling?: number | null; master?: number | null; at: number }
-export function withLimits(rows: FamilyRow[], typed: Readonly<Record<string, TypedLimit>>): FamilyRow[] {
+/** `columns`: a floor typed in euro counts in pounds with the rate of the day. */
+export function withLimits(rows: FamilyRow[], typed: Readonly<Record<string, TypedLimit>>, columns: readonly PriceColumn[] = []): FamilyRow[] {
   if (!Object.keys(typed).length) return rows
+  const column = new Map(columns.map((c) => [c.key, c]))
+  const floorIn = (key: string, c: PriceCell, floor: number): PriceCell => {
+    const here = limitIn(column.get(key), floor, 'floor')
+    // The smallest margin of the product stays a wall: the higher of the two counts.
+    return here === null || (c.floorHow === 'MARGIN' && c.floorCents !== null && c.floorCents > here) ? c : { ...c, floorCents: here, floorHow: 'TYPED' as const }
+  }
   return rows.map((family) => {
     if (!family.sizes.some((z) => typed[z.productId])) return family
     const sizes = family.sizes.map((z): PriceSize => {
       const t = typed[z.productId]
       if (!t) return z
-      const cells = t.floor === undefined || t.floor === null ? z.cells : Object.fromEntries(Object.entries(z.cells).map(([k, c]) => [k, { ...c, floorCents: t.floor!, floorHow: 'TYPED' as const }]))
+      const cells = t.floor === undefined || t.floor === null ? z.cells : Object.fromEntries(Object.entries(z.cells).map(([k, c]) => [k, floorIn(k, c, t.floor!)]))
       return { ...z, cells, ...(t.cost === undefined ? {} : { costCents: t.cost }), ...(t.floor === undefined ? {} : { floorCents: t.floor }), ...(t.ceiling === undefined ? {} : { ceilingCents: t.ceiling }), ...(t.master === undefined ? {} : { masterCents: t.master }) }
     })
     return { ...family, sizes, under: family.under.map((u, i) => (sizes[i] === u.size ? u : { ...u, size: sizes[i] })) }
@@ -203,8 +215,13 @@ export interface NewPrice {
   /** The Buy Box with this price; null = no other seller asks for it. */
   box: 'WON' | 'LOST' | null
   boxNew: 'SHOULD_WIN' | 'STILL_LOST' | 'WON' | null
+  /** Sizes without a cost: they are not in what you keep. 0 when nothing is known at all. */
+  unknown: number
+  /** Asked once because nobody can look at the floor: no rate for this money today. */
+  noRate: boolean
 }
-const least = (values: Array<number | null>) => (values.some((v) => v === null) || !values.length ? null : Math.min(...(values as number[])))
+/** The lowest of what is known; null = nothing is known. */
+const least = (values: Array<number | null>) => { const known = values.filter((v): v is number => v !== null); return known.length ? Math.min(...known) : null }
 /** What a typed price does, for all the sizes it is for: the size that is left the least speaks. */
 export function newPrice(cells: readonly PriceCell[], cents: number | null, parts: readonly PartsRow[]): NewPrice {
   const of = (c: PriceCell, price: number | null) => (price === null || c.parts === null ? null : keepOf(price, parts[c.parts]))
@@ -217,12 +234,17 @@ export function newPrice(cells: readonly PriceCell[], cents: number | null, part
   const ceiling = ceilings.length ? Math.min(...ceilings) : null
   const lost = cells.filter((c) => c.buyBox === 'LOST')
   const win = lost.flatMap((c) => (c.winCents ? [c.winCents] : []))
-  const state = cents === null ? 'EMPTY' : cells.every((c) => c.normalCents === cents) ? 'SAME' : wall !== null && cents < wall ? 'WALL' : ceiling !== null && cents > ceiling ? 'OVER' : soft !== null && cents < soft ? 'LOW' : 'OK'
+  // A price under all costs is asked about once, also over a typed floor; so is one whose floor nobody can look at.
+  const loss = next.some((k) => k !== null && k.keepCents < 0), under = soft !== null && cents !== null && cents < soft
+  const noRate = !loss && !under && cents !== null && cells.some((c) => c.noRate)
+  const state = cents === null ? 'EMPTY' : cells.every((c) => c.normalCents === cents) ? 'SAME' : wall !== null && cents < wall ? 'WALL' : ceiling !== null && cents > ceiling ? 'OVER' : under || loss || noRate ? 'LOW' : 'OK'
+  const even = state === 'LOW' && loss && !under ? cells.flatMap((c) => (c.parts === null ? [] : lowestPriceFor(parts[c.parts], 0) ?? [])) : []
+  const unknown = cells.filter((c) => c.parts === null || parts[c.parts].costCents === null).length
   return {
     state, ceilingCents: ceiling, floorCents: wall === null ? soft : soft === null ? wall : Math.max(wall, soft),
     keepNow: least(now.map((k) => k?.keepCents ?? null)), keepNew: least(next.map((k) => k?.keepCents ?? null)),
     marginNow: least(now.map((k) => k?.margin ?? null)), marginNew: least(next.map((k) => k?.margin ?? null)),
-    useCents: state === 'WALL' ? wall : state === 'OVER' ? ceiling : state === 'LOW' ? soft : null,
+    useCents: state === 'WALL' ? wall : state === 'OVER' ? ceiling : state === 'LOW' ? (under ? soft : even.length ? Math.max(...even) : null) : null, noRate: state === 'LOW' && noRate, unknown: unknown === cells.length ? 0 : unknown,
     box: lost.length ? 'LOST' : cells.some((c) => c.buyBox === 'WON') ? 'WON' : null,
     boxNew: cents === null ? null : lost.length ? (win.length === lost.length && cents <= Math.min(...win) ? 'SHOULD_WIN' : 'STILL_LOST') : cells.some((c) => c.buyBox === 'WON') ? 'WON' : null,
   }

@@ -39,11 +39,12 @@ export function SendWindow({ a, query, words, onClose, onZip }: { a: TaxAnswer; 
     offer(`Sent to ${to.trim()}.`)
   }
   return (
-    <Modal open onClose={onClose} size="md" sheet title="Send to accountant" subtitle={`${words}: one ZIP with all papers`}
+    <Modal open onClose={onClose} size="md" sheet title="Send to accountant" subtitle={a.part ? `${words}: one ZIP, only ${a.part}` : `${words}: one ZIP with all papers`}
       footer={<><Button onClick={onClose}>Cancel</Button>{!a.mail.on && <Button onClick={onZip}>Download ZIP</Button>}<Button variant="primary" heldReason={held} onClick={() => void go()}>Send now</Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
         {!a.mail.on && <Banner tone="info" title="Mail is switched off">{a.mail.why}</Banner>}
+        {a.part && <Banner tone="warning" title={`Only ${a.part}: not the whole business`}>The name of the ZIP and its first lines say so too.</Banner>}
         {!a.period.over && <Banner tone="warning" title="This period is not over">The numbers still change.</Banner>}
         {missing > 0 && <Banner tone="warning" title={`${plural(missing, 'paper')} not complete`}>You can send now. A text in the ZIP says what is missing.</Banner>}
         <Field label="To"><Input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@accountant.example" autoComplete="off" data-autofocus /></Field>

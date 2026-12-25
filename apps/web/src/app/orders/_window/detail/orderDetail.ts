@@ -345,7 +345,8 @@ export function feedbackView(o: DetailOrder) {
   const link = o.channel === 'AMAZON' && o.marketplace
     ? { href: amazonFeedback(o.marketplace, o.channelOrderId), words: 'Open in Seller Central' }
     : o.channel === 'EBAY'
-      ? { href: `https://www.ebay.${o.marketplace?.toLowerCase() === 'uk' ? 'co.uk' : (o.marketplace?.toLowerCase() ?? 'com')}/fdbk/feedback_left_for_others`, words: 'Open in eBay Feedback' }
+      // Every eBay order has the market "EBAY-GLOBAL": no country to ask for. eBay leads its seller on from .com, as for the order itself.
+      ? { href: 'https://www.ebay.com/fdbk/feedback_left_for_others', words: 'Open in eBay Feedback' }
       : null
   return {
     words: fb ? null : f?.words ?? 'Nexus cannot say whether this buyer left feedback.',

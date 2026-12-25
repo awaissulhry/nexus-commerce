@@ -3,8 +3,9 @@
  * writes through Pricing's one door, so the preview shows what is left of each price and what the server would refuse.
  */
 import type { BulkEditSource, BulkFieldSpec, BulkLine, BulkModeSpec, BulkPreview, BulkRequest, BulkResult } from '../../products/[id]/edit/_studio/matrix/bulk/types'
-import type { PlanAnswer, PriceCell, PriceCheck, PriceColumn, PriceLineAsk, SaleAsk, SaleSaved, EndAnswer } from '../_lib/answers'
+import type { PartsRow, PlanAnswer, PriceCell, PriceCheck, PriceColumn, PriceLineAsk, SaleAsk, SaleSaved, EndAnswer } from '../_lib/answers'
 import { at, command, saveLimits, savePrices, send, undoChange } from '../_lib/api'
+import { checkMaster } from '../_lib/master'
 import { nameOfSize, placeName, sizesOf, type GridRow } from '../_lib/model'
 import { many, money, pct, shortTitle } from '../_lib/words'
 
@@ -30,7 +31,7 @@ export function adjust(cents: number, input: BulkRequest['input']): number {
 }
 
 interface Place { row: GridRow; productId: string; sku: string; name: string; cell: PriceCell; column: PriceColumn }
-export function editSource({ rows, columns, master, today, refresh }: { rows: readonly GridRow[]; columns: readonly PriceColumn[]; master: string; today: string; refresh: () => void }): BulkEditSource {
+export function editSource({ rows, columns, parts, master, today, refresh }: { rows: readonly GridRow[]; columns: readonly PriceColumn[]; parts: readonly PartsRow[]; master: string; today: string; refresh: () => void }): BulkEditSource {
   // A product and one of its sizes can both be ticked: each size counts once.
   const sizes = [...new Map(rows.flatMap((row) => sizesOf(row).map((size) => [size.productId, { row, size }] as const))).values()]
   const nameOf = ({ row, size }: (typeof sizes)[number]) => `${shortTitle(row.row.name)}${row.row.colour ? `, ${row.row.colour}` : ''} · ${nameOfSize(size)}`
@@ -58,10 +59,12 @@ export function editSource({ rows, columns, master, today, refresh }: { rows: re
     const { input, field, mode } = request, keys = request.coordinateKeys as readonly string[]
     const done = (lines: BulkLine[], payload: unknown, notices: BulkPreview['notices'] = []): BulkPreview => ({ request, lines, changes: lines.filter((l) => !l.skipped).length, skipped: lines.filter((l) => l.skipped).length, notices, confirmWord: null, undoable: true, payload })
     if (field === 'basePrice') {
-      const next = (cents: number) => adjust(cents, input)
-      const lines = mode === 'set' ? masterLines().map((l) => ({ ...l, next: money(Math.round(input.amount! * 100), master), skipped: null })) : masterLines(next)
-      const changes = sizes.flatMap(({ size }) => (mode === 'set' ? [{ id: size.productId, field: 'basePrice' as const, value: input.amount!, was: size.masterCents }] : size.masterCents === null ? [] : [{ id: size.productId, field: 'basePrice' as const, value: next(size.masterCents) / 100, was: size.masterCents }]))
-      return done(lines, changes)
+      const set = mode === 'set' ? Math.round(input.amount! * 100) : null
+      const asks = sizes.flatMap(({ size }) => { const cents = set ?? (size.masterCents === null ? null : adjust(size.masterCents, input)); return cents === null ? [] : [{ size, cents }] })
+      const { no, asks: words, askOf } = checkMaster(asks, { columns, parts, master })
+      const lines = (set === null ? masterLines((cents) => adjust(cents, input)) : masterLines().map((l) => ({ ...l, next: money(set, master), skipped: null }))).map((l) => ({ ...l, skipped: l.skipped ?? no.get(l.id) ?? null, note: no.has(l.id) ? null : askOf.get(l.id) ?? null }))
+      const changes = asks.filter(({ size }) => !no.has(size.productId)).map(({ size, cents }) => ({ id: size.productId, field: 'basePrice' as const, value: cents / 100, was: size.masterCents }))
+      return done(lines, changes, words.map((text) => ({ tone: 'warning' as const, text })))
     }
     const places = placesOf(keys)
     if (field === 'salePrice') {
@@ -75,12 +78,15 @@ export function editSource({ rows, columns, master, today, refresh }: { rows: re
     const answer = await send<{ lines: PriceCheck[] }>('POST', at('/prices/check'), { lines: asks })
     if (answer.data === null) throw new Error(answer.error)
     const checks = new Map(answer.data.lines.map((l) => [l.listingId, l]))
-    const low = answer.data.lines.filter((l) => l.ok && l.ask).length
+    const asked = answer.data.lines.filter((l) => l.ok && l.ask), blind = asked.filter((l) => l.noRate)
+    const loss = asked.filter((l) => l.keepNext !== null && l.keepNext < 0).length, low = asked.length - blind.length - loss
     // The comma in the wrong place: "159" typed as "1590".
     const far = answer.data.lines.filter((l) => l.ok && l.nowCents && l.nextCents && (l.nextCents >= l.nowCents * 3 || l.nextCents * 3 <= l.nowCents)).length
     const notices: BulkPreview['notices'] = [
       ...(far ? [{ tone: 'warning' as const, text: `${many(far, 'price')} would be three times as high or as low. Is the comma in the right place?` }] : []),
-      ...(low ? [{ tone: 'warning' as const, text: `${many(low, 'price')} leave less than 15 %. Apply sends them too.` }] : []),
+      ...(loss ? [{ tone: 'warning' as const, text: `You lose money with ${many(loss, 'price')}. Apply sends ${loss === 1 ? 'it' : 'them'} too.` }] : []),
+      ...(low ? [{ tone: 'warning' as const, text: `${many(low, 'price leaves', 'prices leave')} less than 15 %. Apply sends ${low === 1 ? 'it' : 'them'} too.` }] : []),
+      ...(blind.length ? [{ tone: 'warning' as const, text: `No rate for ${[...new Set(blind.map((l) => l.currency))].join(', ')} today: nobody looked at the floor of ${many(blind.length, 'price')}. Apply sends ${blind.length === 1 ? 'it' : 'them'} too.` }] : []),
     ]
     return done(places.map((p) => ofCheck(lineOf(p), checks.get(p.cell.listingId))), asks.filter((a) => { const c = checks.get(a.listingId); return c?.ok && !c.same }), notices)
   }
@@ -91,8 +97,10 @@ export function editSource({ rows, columns, master, today, refresh }: { rows: re
       const answer = await saveLimits(changes.map(({ id, field: f, value }) => ({ id, field: f, value })))
       if (answer.data === null) throw new Error(answer.error)
       refresh()
-      return { applied: changes.length, skipped: p.skipped, tone: 'success', sentence: `${many(changes.length, 'master price')} saved. The markets that follow it get theirs in about 30 seconds.`,
-        undo: async () => { const back = await saveLimits(changes.map(({ id, field: f, was }) => ({ id, field: f, value: was === null ? null : was / 100 }))); refresh(); return back.data === null ? `Could not undo: ${back.error}` : 'The old master prices are back.' } }
+      const no = new Map(answer.data.refused.map((r) => [r.id, r.words])), saved = changes.filter((c) => !no.has(c.id))
+      return { applied: saved.length, skipped: p.skipped + no.size, tone: saved.length ? 'success' : 'warning', lines: p.lines.map((l) => (no.has(l.id) ? { ...l, skipped: no.get(l.id)! } : l)),
+        sentence: saved.length ? `${many(saved.length, 'master price')} saved. The markets that follow ${saved.length === 1 ? 'it' : 'them'} get theirs in about 30 seconds.` : [...no.values()][0] ?? 'No master price was changed.',
+        undo: saved.length ? async () => { const back = await saveLimits(saved.map(({ id, field: f, was }) => ({ id, field: f, value: was === null ? null : was / 100 }))); refresh(); const wrong = back.data === null ? back.error : back.data.refused[0]?.words; return wrong ? `Could not undo${back.data === null ? '' : ` ${many(back.data.refused.length, 'price')}`}: ${wrong}` : 'The old master prices are back.' } : null }
     }
     if (field === 'salePrice') {
       const answer = await command<SaleSaved>('POST', at('/sales'), { ...(p.payload as SaleAsk), yes: true })

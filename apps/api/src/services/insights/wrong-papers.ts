@@ -21,8 +21,8 @@ import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { WorkspaceCache } from '../../lib/workspace-cache.js'
 import { MissingBusinessIdentityError, requireCompanyIdentity } from '../business-identity.service.js'
-import { oldTakingsOf, takingsDay, takingsOf, TAKINGS_ORDERS, TAKINGS_SELECT, type TakingsOrder } from '../corrispettivi.service.js'
-import { bolloOf, creditSums, drawPaper, drawUnkeptPaper, goodsOf, keptSums, PAPER_ORDER_SELECT, paperOf, type Drawn, type PaperOrder } from '../fiscal-paper.js'
+import { oldTakingsOf, takingsDay, takingsOf, takingsPlaceOf, TAKINGS_ORDERS, TAKINGS_SELECT, type TakingsOrder } from '../corrispettivi.service.js'
+import { bolloOf, creditSums, drawPaper, drawUnkeptPaper, goodsOf, keptSums, PAPER_ORDER_SELECT, paperOf, printedDay, type Drawn, type PaperOrder } from '../fiscal-paper.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
 import { oldLineAmount, paidOf, unkeptLine, valuesOf } from '../orders/line-money.js'
 import { countsWhatWasPaid, paperRule, type PaperRule } from '../paper-rule.js'
@@ -118,14 +118,14 @@ async function invoices(timeZone: string, rule: PaperRule): Promise<Found[]> {
     const withBollo = (paper: Drawn) => ({ gross: paper.gross + (before.has(inv.id) ? bolloOf(paper) : 0), vat: paper.vat })
     const paid = paperOf(order)
     return judge(
-      { kind: 'INVOICE', number: inv.invoiceNumber, day: dayOf(inv.issuedAt, timeZone), order: orderOf(order), currency: order.currencyCode ?? 'EUR', saleDay: order.channel === 'EBAY' ? dayOf(order.purchaseDate ?? order.createdAt, timeZone) : null },
+      { kind: 'INVOICE', number: inv.invoiceNumber, day: printedDay(inv.issuedAt), order: orderOf(order), currency: order.currencyCode ?? 'EUR', saleDay: order.channel === 'EBAY' ? dayOf(order.purchaseDate ?? order.createdAt, timeZone) : null },
       withBollo(drawUnkeptPaper(order, inv.issuedAt)), { goods: withBollo(drawPaper(goodsOf(order))), paid: paid.notes.includes('NO_TOTAL') ? null : withBollo(drawPaper(paid)) },
       mistakesOf(order, inv.issuedAt), besideGoods(order), rule)
   })
 }
 
 /** Only a company gets one as a paper. Its sum is what was paid back and is right; its VAT was shared by the lines of then. */
-async function creditNotes(timeZone: string, rule: PaperRule): Promise<Found[]> {
+async function creditNotes(rule: PaperRule): Promise<Found[]> {
   const rows = await prisma.creditNote.findMany({
     where: { sums: { equals: Prisma.DbNull }, refund: { return: { order: { fiscalKind: 'B2B' } } } }, orderBy: [{ issuedAt: 'asc' }, { sequenceNumber: 'asc' }],
     select: { creditNoteNumber: true, issuedAt: true, amountCents: true, originalInvoice: { select: { sums: true } }, refund: { select: { return: { select: { order: { select: ORDER } } } } } },
@@ -136,7 +136,7 @@ async function creditNotes(timeZone: string, rule: PaperRule): Promise<Found[]> 
     const [on, goods, paid] = [drawUnkeptPaper(order, note.issuedAt, { paidBackCents: note.amountCents }), drawPaper(creditSums(goodsOf(order), note.amountCents)), drawPaper(creditSums(keptSums(note.originalInvoice?.sums) ?? paperOf(order), note.amountCents))]
     const pounds = (order.currencyCode ?? 'EUR') !== 'EUR' ? [`the buyer paid in ${order.currencyCode}, the paper says €`] : []
     return judge(
-      { kind: 'CREDIT_NOTE', number: note.creditNoteNumber, day: dayOf(note.issuedAt, timeZone), order: orderOf(order), currency: order.currencyCode ?? 'EUR', saleDay: null },
+      { kind: 'CREDIT_NOTE', number: note.creditNoteNumber, day: printedDay(note.issuedAt), order: orderOf(order), currency: order.currencyCode ?? 'EUR', saleDay: null },
       on, { goods, paid }, [...(same(on, goods) ? [] : ['the VAT was shared over the lines by their wrong sums']), ...pounds], same(on, goods) ? ['the VAT is shared over the lines without shipping and discount'] : [], rule)
   })
 }
@@ -144,10 +144,13 @@ async function creditNotes(timeZone: string, rule: PaperRule): Promise<Found[]> 
 /** Days of takings that are over and count the goods only. A business without a VAT number could never make such a file. */
 async function days(rule: PaperRule, now: Date): Promise<Found[]> {
   try { await requireCompanyIdentity(['vat'], 'the daily corrispettivi') } catch (error) { if (error instanceof MissingBusinessIdentityError) return []; throw error }
+  const { country } = await businessPlace()
   const byDay = new Map<string, TakingsOrder[]>()
   for (let after: string | undefined; ;) {
     const orders = await prisma.order.findMany({ where: TAKINGS_ORDERS, orderBy: { id: 'asc' }, take: STEP, ...(after ? { cursor: { id: after }, skip: 1 } : {}), select: TAKINGS_SELECT })
     for (const o of orders) {
+      // Only what the file of the day holds.
+      if (takingsPlaceOf(o, country)) continue
       const day = utcDay(o.purchaseDate ?? o.createdAt)
       if (takingsDay(day).end < now && !countsWhatWasPaid(rule, day)) byDay.set(day, [...(byDay.get(day) ?? []), o])
     }
@@ -195,7 +198,7 @@ export async function wrongPapers(now: Date = new Date()): Promise<WrongPapers> 
   const known = held.get('papers')
   if (known && known.rule === stamp && Date.now() - known.at < 10 * 60_000) return known.answer
   const { timeZone } = await businessPlace()
-  const [[inv, notes, takings], ebayOrders] = await Promise.all([Promise.all([invoices(timeZone, rule), creditNotes(timeZone, rule), days(rule, now)]), ebayOrdersShown(timeZone)])
+  const [[inv, notes, takings], ebayOrders] = await Promise.all([Promise.all([invoices(timeZone, rule), creditNotes(rule), days(rule, now)]), ebayOrdersShown(timeZone)])
   const wrong = (found: Found[]) => found.flatMap((f) => f.wrong ?? []), goods = (found: Found[]) => found.flatMap((f) => f.goodsOnly ?? [])
   const papers = [...wrong(inv), ...wrong(notes)]
   const sure = papers.filter((p) => p.currency === 'EUR' && p.right !== null)

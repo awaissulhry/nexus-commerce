@@ -1062,7 +1062,7 @@ function VersionsTab({
           <div key={v.id} className="px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 flex items-center gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                {v.old && <span className="text-[10px] text-amber-700 dark:text-amber-300">business not known</span>}
+                {v.old && <Pill tone="warning">business not known</Pill>}
                 {i === 0 && !v.old && (
                   <span className="text-[10px] bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-300 px-1.5 py-0.5 rounded font-medium">latest</span>
                 )}

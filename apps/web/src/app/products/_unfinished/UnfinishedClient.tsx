@@ -20,7 +20,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { usePageKeys } from '@/lib/page-keys'
 import { whenWords } from '../../catalog/organize/_families/model'
 import { NewProductDialog } from '../next/NewProductDialog'
-import { statusUndo, type StatusChange } from '../next/quickChangeModel'
+import { copiedWords, inParts, statusUndo, type StatusChange } from '../next/quickChangeModel'
 import { sendBulk } from '../next/useProductChanges'
 import { read, send } from '../_tabs/api'
 import { ChannelMark } from '../_tabs/ChannelMark'
@@ -33,7 +33,7 @@ import { useSay } from '../_tabs/useUndoBar'
 import { openPrintSheets } from '../_print/printSheets'
 import { AskAmazon } from './AskAmazon'
 import { FactButton, type SaveFact } from './FactButton'
-import { FACTS, inChip, inJob, kindWord, shownRows, without, type Chip, type Job, type UnfinishedPage, type UnfinishedRow } from './model'
+import { FACTS, deletedWords, deletes, inChip, inJob, kindWord, shownRows, without, type Chip, type Job, type UnfinishedPage, type UnfinishedRow } from './model'
 import s from '../_tabs/lists.module.css'
 import u from './unfinished.module.css'
 
@@ -82,7 +82,7 @@ export function UnfinishedClient() {
   }, [patch, say, load])
 
   const activate = useCallback(async (rows: readonly UnfinishedRow[]) => {
-    const ids = rows.flatMap((r) => r.ids)
+    const ids = rows.flatMap((r) => r.drafts)
     setPage((p) => p && { ...p, rows: p.rows.filter((r) => !rows.some((x) => x.id === r.id)) })
     try {
       const changes: StatusChange[] = []
@@ -93,11 +93,13 @@ export function UnfinishedClient() {
     grid.current?.deselectAll()
   }, [say, load])
   const remove = useCallback(async (rows: readonly UnfinishedRow[]) => {
-    const ids = rows.flatMap((r) => r.ids)
+    const ids = rows.flatMap(deletes), sizesOf = new Map(rows.map((r) => [r.id, r.kind === 'family' ? r.ids.length : 1])), weight = (id: string) => sizesOf.get(id) ?? 1
     setDeleting(null); setPage((p) => p && { ...p, rows: p.rows.filter((r) => !rows.some((x) => x.id === r.id)) })
     try {
-      await sendBulk('bulk-soft-delete', { productIds: ids, includeChildren: true }); tell(ids, 'product.deleted')
-      say.done(rows.length === 1 ? `${rows[0].name || rows[0].sku} is in “Deleted”.` : `${plural(rows.length, 'product')} in “Deleted”.`, async () => { try { const back = await sendBulk('bulk-restore', { productIds: ids, withSizes: true }); tell(ids, 'product.created'); return back.refused?.length ? back.refused[0].reason : null } catch (e) { return e instanceof Error ? e.message : String(e) } finally { void load() } })
+      const answer = await inParts(ids, (productIds) => sendBulk('bulk-soft-delete', { productIds, includeChildren: true }), weight), failed = new Set(answer.errors?.map((e) => e.id)), gone = ids.filter((id) => !failed.has(id))
+      tell(gone, 'product.deleted')
+      const words = failed.size ? `${plural(rows.filter((r) => !deletes(r).some((id) => failed.has(id))).length, 'product')} in “Deleted”. The others stay: ${answer.errors![0].error}` : deletedWords(rows)
+      say.done(words, async () => { try { const back = await inParts(gone, (productIds) => sendBulk('bulk-restore', { productIds, withSizes: true }), weight); tell(gone, 'product.created'); return back.refused?.length ? back.refused[0].reason : null } catch (e) { return e instanceof Error ? e.message : String(e) } finally { void load() } })
     } catch (e) { say.failed(e instanceof Error ? e.message : String(e)); void load() }
     grid.current?.deselectAll()
   }, [say, load])
@@ -105,7 +107,7 @@ export function UnfinishedClient() {
     try {
       const a = await sendBulk('bulk-duplicate', { productIds: [row.kind === 'family' ? row.id : row.ids[0]], includeChildren: true }), copies = (a.products ?? []).map((p) => p.id)
       tell(copies, 'product.created')
-      say.done(`Copied ${row.name || row.sku}. The copy is a draft: ${a.products?.[0]?.sku ?? ''}.`, async () => { try { await sendBulk('bulk-soft-delete', { productIds: copies, includeChildren: false }); tell(copies, 'product.deleted'); return null } catch (e) { return e instanceof Error ? e.message : String(e) } })
+      say.done(copiedWords(row.name || row.sku, a.products ?? [], a.withoutFamily ?? 0), async () => { try { await sendBulk('bulk-soft-delete', { productIds: copies, includeChildren: false }); tell(copies, 'product.deleted'); return null } catch (e) { return e instanceof Error ? e.message : String(e) } })
     } catch (e) { say.failed(e instanceof Error ? e.message : String(e)) }
   }, [say])
   const dropWizard = useCallback(async (row: UnfinishedRow) => {

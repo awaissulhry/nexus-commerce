@@ -42,6 +42,7 @@ import { ImportOrders } from './ImportOrders'
 import { useOldViewsOnce } from './oldViews'
 import { CARD_COLUMNS, COLUMN_SPECS, DEFAULT_COLUMNS, orderColumns, type OrderVerbs } from './orderColumns'
 import { boardUrl, clearFilters, EMPTY, filterCount, MAIL_CHOICES, ordersQuery, parseOrders, PO_PAGE, STATE_CHOICES, windowOf, withPo, type OrdersState, type OrdersView, type PoTab } from './ordersParams'
+import { notSureWords } from './poWindowModel'
 import { PoWindow } from './PoWindow'
 import { PriceCheck } from './PriceCheck'
 import { RepeatOrders } from './RepeatOrders'
@@ -300,8 +301,8 @@ function Orders() {
           {read.refreshFailed && <RefreshFailedBanner thing="the purchase orders" error={read.error} at={read.updatedAt} onRetry={refresh} reading={read.loading} />}
           {authed && <PriceCheck onOpen={open} held={held} />}
           {!!n?.costNotSure.orders && (
-            <Banner tone="warning" title={`${plural(n.costNotSure.pieces, 'piece')} came in, and their cost is not sure`} action={<Button size="sm" touch={narrow} onClick={() => setState((x) => (x.cost ? { ...x, cost: '', page: 1 } : { ...clearFilters(x), view: 'all', cost: 'not_sure', page: 1 }))}>{state.cost ? 'Show all orders' : `Show ${plural(n.costNotSure.orders, 'order')}`}</Button>}>
-              No rate or no price was known when they came. Open the order, tab "Arrivals and costs", and put it in. Then Nexus sets their cost right.
+            <Banner tone="warning" title={notSureWords(n.costNotSure).title} action={<Button size="sm" touch={narrow} onClick={() => setState((x) => (x.cost ? { ...x, cost: '', page: 1 } : { ...clearFilters(x), view: 'all', cost: 'not_sure', page: 1 }))}>{state.cost ? 'Show all orders' : `Show ${plural(n.costNotSure.orders, 'order')}`}</Button>}>
+              {notSureWords(n.costNotSure).why}
             </Banner>
           )}
           {state.view === 'trash' && !!counts?.trash && <Banner tone="info" title="Deleted drafts">Restore puts one back in To send. Delete for good cannot be undone.</Banner>}

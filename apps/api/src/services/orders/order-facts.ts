@@ -64,6 +64,9 @@ const LEFT_PARCEL = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
 const LEFT_ORDER = ['SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED']
 const CLOSED_ORDER = ['CANCELLED', 'REFUNDED', 'RETURNED', 'AWAITING_PAYMENT']
 
+/** Where an order comes from, as the lists say it: "Amazon"; one a person wrote in Nexus is our own. */
+export const channelWords = (channel: string): string => (channel === 'MANUAL' ? 'Own order' : channelLabel(channel))
+
 export interface OrderFact { order: FactOrderRow; facts: NeedFacts }
 export interface FactsAnswer { facts: Map<string, OrderFact>; /** Ids of the Ship queue whose goods are here; null = the stock could not be read. */ readyIds: string[] | null; notRead: string[]; timeZone: string }
 export interface FactsOptions { now?: Date; /** This person may read the chats; without it a message is no reason. */ chats?: boolean }
@@ -168,7 +171,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
     facts.set(order.id, {
       order,
       facts: {
-        channel: order.channel, channelName: channelLabel(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: statusSeen(order), shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
+        channel: order.channel, channelName: channelWords(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: statusSeen(order), shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
         change: changeOf(order) && { state: changeOf(order)!.state },
         cancelledButShipped: wentAnyway.has(order.id),
         cancel: cancel && { state: cancel.state, since: order.channelCancels[0]?.askedAt ?? null },

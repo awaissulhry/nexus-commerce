@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   fulfillmentBucket, groupIdForSku, assignSkusToGroup, removeSkusFromGroups, makeGroupId,
   loadGroups, saveGroups, loadGroupMode, saveGroupMode, loadCollapsedGroups, saveCollapsedGroups,
@@ -14,7 +14,10 @@ beforeEach(() => {
     removeItem: (k: string) => void store.delete(k),
     clear: () => store.clear(),
   }
+  at('business_a')
 })
+/** The same browser, another business in the address. */
+const at = (business: string) => vi.stubGlobal('window', { location: { pathname: `/w/${business}/products/amazon-flat-file` }, localStorage: globalThis.localStorage })
 
 const g = (id: string, memberSkus: string[], order = 0): FlatFileGroup =>
   ({ id, name: id, color: 'blue', order, memberSkus })
@@ -117,6 +120,14 @@ describe('persistence round-trips + safe defaults', () => {
     saveCollapsedGroups('IT', new Set(['g1', 'g2']))
     expect(loadCollapsedGroups('IT')).toEqual(new Set(['g1', 'g2']))
     expect(loadCollapsedGroups('FR')).toEqual(new Set())
+  })
+  it('the groups of one business are not those of the next one', () => {
+    saveGroups('IT', [g('g1', ['A'])])
+    at('business_b')
+    expect(loadGroups('IT')).toEqual([])
+    saveGroups('IT', [g('g1', ['B'])])
+    at('business_a')
+    expect(loadGroups('IT')[0].memberSkus).toEqual(['A'])
   })
   it('per-market isolation', () => {
     saveGroups('IT', [g('g1', ['A'])])

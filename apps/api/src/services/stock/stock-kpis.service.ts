@@ -16,7 +16,7 @@ import { inTransitTotals } from './stock-transfer.service.js'
 export async function readStockKpis() {
   const [buyables, shelves] = await Promise.all([
     prisma.product.findMany({
-      where: { isParent: false },
+      where: { isParent: false, deletedAt: null },
       select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true },
     }),
     prisma.stockLevel.groupBy({ by: ['productId'], where: { location: { type: 'WAREHOUSE' } }, _sum: { quantity: true, reserved: true, available: true } }),

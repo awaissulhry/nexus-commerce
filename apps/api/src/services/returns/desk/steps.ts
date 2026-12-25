@@ -50,7 +50,7 @@ export interface StepFacts {
   reason: ReasonId
   /** The size the buyer asked for, when a person or the reader said it and it can be swapped. */
   wants: string | null
-  swap: { state: string; toSize: string; fromSize: string | null; leaves: SwapLeaves } | null
+  swap: { state: string; toSize: string; fromSize: string | null; leaves: SwapLeaves; /** Its parcel left the house. */ gone?: boolean } | null
   refund: { /** PERSON · AMAZON (Amazon paid by itself) · CHANNEL; null = not paid. */ how: string | null; confirmedAt: Date | null; amount: Money | null; error: string | null; clearNo: boolean; paidAt: Date | null } | null
   /** A person said "paid", and Amazon's list, which is newer, does not show it. */
   notProven: boolean
@@ -60,7 +60,8 @@ export interface StepFacts {
   inspectedAt: Date | null
   paid: Money | null
   toPay: Money | null
-  offPercent: number
+  /** null = the grades differ: each piece loses its own percent. */
+  offPercent: number | null
   withShipping: boolean
 }
 
@@ -160,7 +161,7 @@ const half = (percent: number) => (percent === 50 ? 'half off' : `${percent} % o
 export function moneyFact(f: StepFacts): ReturnFact {
   const is = (code: string, words: string, sub: string | null, tone: ReturnFact['tone']): ReturnFact => ({ code, words, sub, tone })
   const name = channelLabel(f.channel)
-  if (f.swap && f.swap.state === 'SENT') return is('swapped', 'Swapped', `size ${f.swap.toSize} sent`, 'success')
+  if (f.swap && f.swap.state === 'SENT') return is('swapped', 'Swapped', f.swap.gone ? `size ${f.swap.toSize} sent` : `size ${f.swap.toSize} is in Outbound`, 'success')
   if (f.swap && f.swap.state === 'KEPT') return is('swap_kept', `Swap: ${f.swap.toSize} is kept`, `leaves when ${f.swap.fromSize ?? 'the old one'} is ${f.swap.leaves === 'HERE' ? 'here' : 'posted'}`, 'info')
   if (f.closed) return is('closed', 'Closed, not paid', f.closedWhy, 'neutral')
   if (!f.hasOrder && f.ships === 'US') return is('no_order', 'Not known', 'no order yet', 'warning')
@@ -179,7 +180,7 @@ export function moneyFact(f: StepFacts): ReturnFact {
     case 'none': return f.ships === 'AMAZON' ? is('amazon_pays', 'Amazon pays', 'nothing to do for us', 'neutral') : is('none', 'Nothing to pay', null, 'neutral')
     default: {
       const checked = ['graded', 'in_stock', 'written_off'].includes(f.goods) || f.buyerKeeps
-      if (checked && f.toPay) return is('open', 'Not paid back', `${cash(f.toPay)} ${f.offPercent ? `to pay, ${half(f.offPercent)}` : f.withShipping ? 'with shipping' : 'to pay'}`, 'neutral')
+      if (checked && f.toPay) return is('open', 'Not paid back', `${cash(f.toPay)} ${f.offPercent === null ? 'to pay, by each grade' : f.offPercent ? `to pay, ${half(f.offPercent)}` : f.withShipping ? 'with shipping' : 'to pay'}`, 'neutral')
       return is('open', 'Not paid back', f.paid ? `${cash(f.paid)} was paid` : null, 'neutral')
     }
   }

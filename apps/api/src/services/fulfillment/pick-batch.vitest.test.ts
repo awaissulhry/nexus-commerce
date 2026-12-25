@@ -277,7 +277,7 @@ describe('pick batches (Outbound B1)', () => {
       await c().userProfile.create({ data: { id: 'test-user-bruno', displayName: '  ', email: 'bruno@example.test' } })
       await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-bruno', status: 'active' } })
       await c().userProfile.create({ data: { id: 'test-user-gone', displayName: 'Gone Picker', email: 'gone@example.test' } })
-      await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-gone', status: 'suspended' } })
+      await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-gone', status: 'revoked' } })
     })
     const res = await call('GET', '/fulfillment/pick-batches/pickers')
     expect(res.statusCode, res.body).toBe(200)

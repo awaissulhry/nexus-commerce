@@ -16,16 +16,18 @@
  *   cancel() at any non-terminal state → CANCELLED
  *
  * Snapshot vs. live (Stock breach #13): expectedQuantity is the snapshot
- * taken when the count was created, kept for the report. Reconciling moves
- * the shelf by counted − LIVE on hand, read under the product stock lock:
- * the counted number is the truth at apply time, and every movement between
- * snapshot and apply stays in the ledger exactly once (see reconcileItem).
+ * taken when the count was created, kept for the report. The counted number
+ * is the truth at the moment the line was COUNTED: reconciling sets on hand
+ * to counted + what came or left since then, against LIVE on hand, both read
+ * under the product stock lock. Every movement stays in the ledger exactly
+ * once (see reconcileItem).
  */
 
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { afterStockMovementCommit, applyStockMovementInTx } from './stock-movement.service.js'
 import { lockProductStock } from './stock-lock.js'
+import { movedSinceCounted, shelfAfterCount } from './stock/moved-since-count.js'
 
 export interface CreateCycleCountInput {
   locationId: string
@@ -121,9 +123,25 @@ export async function startCycleCount(
   })
 }
 
+/** A count that arrives this much later than it was typed waited somewhere (no signal, a failed save). */
+const WAITED_MS = 60_000
+
+/**
+ * When the shelf was counted. A phone without signal sends its counts later, and a sale in between is after the count, not
+ * before it. The time the page sends is believed only for a count that waited, from the start of the session until now;
+ * otherwise the server's own clock counts.
+ */
+function countedAtOf(sent: Date | undefined, startedAt: Date | null, now: Date): Date {
+  if (!sent || Number.isNaN(sent.getTime()) || !startedAt) return now
+  const waited = now.getTime() - sent.getTime()
+  return waited >= WAITED_MS && sent >= startedAt ? sent : now
+}
+
 export async function recordCount(args: {
   itemId: string
   countedQuantity: number
+  /** When it was typed, as the page says. */
+  countedAt?: Date
   countedByUserId?: string
   notes?: string
 }) {
@@ -133,7 +151,7 @@ export async function recordCount(args: {
   const item = await prisma.cycleCountItem.findUnique({
     where: { id: args.itemId },
     include: {
-      cycleCount: { select: { status: true } },
+      cycleCount: { select: { status: true, startedAt: true } },
     },
   })
   if (!item) throw new Error(`Cycle count item not found: ${args.itemId}`)
@@ -149,7 +167,7 @@ export async function recordCount(args: {
     where: { id: args.itemId },
     data: {
       countedQuantity: args.countedQuantity,
-      countedAt: new Date(),
+      countedAt: countedAtOf(args.countedAt, item.cycleCount.startedAt, new Date()),
       countedByUserId: args.countedByUserId ?? null,
       notes: args.notes ?? item.notes,
       status: 'COUNTED',
@@ -171,15 +189,14 @@ export class CycleCountConflictError extends Error {
 }
 
 /**
- * Apply one counted item: the shelf becomes what was counted.
+ * Apply one counted item: the shelf becomes what was counted, with what came and left since.
  *
- * Stock breach #13 — the rule: **the counted number is the truth at the moment the count is applied.** The item is
- * moved by counted − LIVE on hand, read under the product's stock lock (the lock every stock writer takes first), not
- * by counted − the snapshot taken when the count was created. With the snapshot, a sale between the snapshot and the
- * apply was booked twice (once by the sale, once again inside the variance) and a receive was undone. With the live
- * number every movement between snapshot and apply stays in the ledger exactly once, and the count's movement is only
- * the difference still left. The snapshot (`expectedQuantity`) stays on the item for the report; it never decides
- * how many units move.
+ * Stock breach #13 — the rule: **the counted number is the truth at the moment the line was counted.** On hand becomes
+ * counted + the pieces that came or left since `countedAt` (stock/moved-since-count.ts), never under 0; the count's
+ * movement is the difference to LIVE on hand. Both are read under the product's stock lock (the lock every stock writer
+ * takes first), so a sale lands wholly before or wholly after. Not counted − the snapshot of the start: a sale after it was
+ * booked twice. And not counted alone: a piece that left between counting and Apply came back, and was sold again.
+ * The snapshot (`expectedQuantity`) stays on the item for the report; it never decides how many units move.
  *
  * Exactly once: the item is claimed COUNTED → RECONCILED by a compare-and-swap inside the same transaction as the
  * movement. A second apply of the same item (at once or later) finds it no longer COUNTED and is refused with
@@ -232,9 +249,10 @@ export async function reconcileItem(args: {
       select: { quantity: true },
     })
     const live = level?.quantity ?? 0
-    const change = counted - live
+    const moved = (await movedSinceCounted(tx, locationId, [item])).get(item.id) ?? 0
+    const change = shelfAfterCount(counted, moved) - live
     if (change === 0) {
-      logger.debug('Cycle count item: counted equals on hand, no StockMovement', { itemId: item.id, productId: item.productId })
+      logger.debug('Cycle count item: the count agrees with on hand, no StockMovement', { itemId: item.id, productId: item.productId })
       return { result: null, movementId: null as string | null }
     }
     const result = await applyStockMovementInTx(tx, {
@@ -246,7 +264,7 @@ export async function reconcileItem(args: {
       referenceType: 'CycleCount',
       referenceId: item.cycleCount.id,
       actor: args.reconciledByUserId ?? 'cycle-count',
-      notes: `Cycle count: counted=${counted} on hand=${live} (snapshot at count start=${item.expectedQuantity})`,
+      notes: `Cycle count: counted=${counted}${moved === 0 ? '' : ` moved since=${moved > 0 ? '+' : ''}${moved}`} on hand=${live} (snapshot at count start=${item.expectedQuantity})`,
     })
     await tx.cycleCountItem.update({ where: { id: item.id }, data: { reconciledMovementId: result.movement.id } })
     return { result, movementId: result.movement.id as string }

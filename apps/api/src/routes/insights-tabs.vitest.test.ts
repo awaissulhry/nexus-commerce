@@ -142,6 +142,108 @@ describe('Tax', () => {
   })
 })
 
+describe('a part is never taken for the whole', () => {
+  const EBAY = `${OCTOBER}&channel=EBAY`
+  it('🔴 a chosen channel stands in the answer, in the names of the files and on top of the read-me, and nothing is called ready', async () => {
+    const t = await get(`/tax?${EBAY}`)
+    expect(t.part).toBe('eBay')
+    expect(t.papers.filter((p: any) => ['vat', 'oss', 'invoices', 'credit-notes', 'orders'].includes(p.file)).map((p: any) => [p.state, p.ready])).toEqual(Array(5).fill(['Only eBay', false]))
+    expect((await call('GET', `/tax/export/oss?${EBAY}`)).headers['content-disposition']).toContain('insights-tax-oss_2026-10-01_2026-10-31_only-ebay.csv')
+    const r = await app.inject({ method: 'GET', url: `/api/insights/tabs/tax/export/zip?${EBAY}&market=IT` })
+    expect(r.headers['content-disposition']).toContain('tax_2026-10-01_2026-10-31_only-ebay-italy.zip')
+    const zip = await JSZip.loadAsync(r.rawPayload)
+    expect((await zip.file('read-me.txt')!.async('string')).split('\r\n')[0]).toContain('ONLY eBay, Italy, not the whole business.')
+    // The takings are always of the whole business: they do not lie among the papers of a part.
+    expect(Object.keys(zip.files).some((f) => f.startsWith('takings'))).toBe(false)
+  })
+  it('🔴 everything has no such words', async () => {
+    const t = await get(`/tax?${OCTOBER}`)
+    expect(t.part).toBeNull()
+    expect(JSON.stringify(t.papers)).not.toContain('Only')
+  })
+  it('🔴 an invoice of another channel is not in the part', async () => {
+    const make = (orderId: string, n: number) => inShop(() => (database.client as any).fiscalInvoice.create({ data: { orderId, fiscalYear: 2026, sequenceNumber: 700 + n, invoiceNumber: `0070${n}/2026`, issuedAt: new Date('2026-10-15T10:00:00Z') } }))
+    await inShop(() => (database.client as any).order.updateMany({ where: { id: { in: ['E1', 'A3'] } }, data: { fiscalKind: 'B2B' } }))
+    await make('E1', 1); await make('A3', 2)
+    try {
+      const numbers = async (url: string) => (await get(url)).invoices.map((i: any) => i.number).sort()
+      expect(await numbers(`/tax?${OCTOBER}&fresh=1`)).toEqual(['00701/2026', '00702/2026'])
+      expect(await numbers(`/tax?${EBAY}&fresh=1`)).toEqual(['00701/2026'])
+    } finally {
+      await inShop(async () => { await (database.client as any).fiscalInvoice.deleteMany({ where: { fiscalYear: 2026, sequenceNumber: { gte: 700, lte: 709 } } }); await (database.client as any).order.updateMany({ where: { id: { in: ['E1', 'A3'] } }, data: { fiscalKind: null } }) })
+    }
+  })
+})
+
+describe('small things that were wrong', () => {
+  it('🔴 a rate typed twice for one day gives the first one back', async () => {
+    const put = async (percent: number) => (await call('PUT', '/tax/rate', { country: 'LU', percent, fromDay: '2026-01-01' })).body
+    expect(await put(17)).toMatchObject({ before: null })
+    expect(await put(16)).toMatchObject({ percent: 16, before: 17 })
+    expect(await put(17)).toMatchObject({ percent: 17, before: 16 })
+    await call('DELETE', '/tax/rate?country=LU&fromDay=2026-01-01')
+  })
+  it('🔴 the page knows from which day a rate of a person counts, so that it can be changed or taken away', async () => {
+    await call('PUT', '/tax/rate', { country: 'DE', percent: 7, fromDay: '2026-10-01' })
+    try { expect((await get(`/tax?${OCTOBER}&fresh=1`)).rates.map((r: any) => [r.country, r.percent, r.fromDay])).toEqual(expect.arrayContaining([['DE', 7, '2026-10-01'], ['IT', 22, null]])) } finally { await call('DELETE', '/tax/rate?country=DE&fromDay=2026-10-01') }
+  })
+  it('🔴 with a market chosen, sold and sent back are of that market', async () => {
+    // 90 days hold October until the end of December 2026 only: the clock stands still here.
+    vi.useFakeTimers({ now: new Date('2026-11-15T10:00:00Z'), toFake: ['Date'] })
+    try {
+      const percent = async (more: string) => (await get(`/sales?${OCTOBER}${more}&fresh=1`)).totals.sentBackPercent
+      // Germany: 1 sold and 1 sent back. The UK: 1 sold, none came back. Before, both had the 3 of all markets.
+      expect([await percent('&market=DE'), await percent('&market=UK')]).toEqual([100, 0])
+      expect((await get(`/overview?${OCTOBER}&market=DE&fresh=1`)).about.cancelledOrders).toBe(0)
+      expect((await get(`/overview?${OCTOBER}&market=IT&fresh=1`)).about.cancelledOrders).toBe(1)
+    } finally { vi.useRealTimers() }
+  })
+  it('🔴 an order from before the first stored rate says that it takes a later one', async () => {
+    const AUGUST = 'period=custom&first=2026-08-01&last=2026-08-31&fresh=1'
+    await inShop(() => (database.client as any).order.create({ data: { id: 'A9', channel: 'AMAZON', channelOrderId: 'TEST-A9', marketplace: 'UK', purchaseDate: new Date('2026-08-20T10:00:00Z'), totalPrice: '96.00', currencyCode: 'GBP', status: 'DELIVERED', customerName: 'Test Buyer', customerEmail: 'a9@example.test', shippingAddress: { countryCode: 'GB' }, items: { create: [{ sku: 'TEST-ALFA-M', quantity: 1, price: '96.00' }] } } }))
+    try {
+      const t = await get(`/tax?${AUGUST}`)
+      expect(t.fix.find((f: any) => f.kind === 'LATER_RATE')).toMatchObject({ orders: 1, title: '1 order in GBP takes a later rate', detail: 'Nexus has no rate of GBP before 01/09/2026: that one stands in. Ask your accountant which rate counts.', list: [{ number: 'TEST-A9' }] })
+      expect(t.about.laterRates).toEqual([{ currency: 'GBP', firstDay: '2026-09-01', orders: 1 }])
+      expect((await get(`/tax?${OCTOBER}`)).about.laterRates).toEqual([])
+    } finally { await inShop(() => (database.client as any).order.delete({ where: { id: 'A9' } })) }
+  })
+  it('🔴 money without an exchange rate is never €0.00: sales and profit of that market, that product and in the file are not known', async () => {
+    const MAY = 'period=custom&first=2026-05-01&last=2026-05-31&fresh=1'
+    await inShop(() => (database.client as any).order.create({ data: { id: 'CH1', channel: 'SHOPIFY', channelOrderId: 'TEST-CH1', purchaseDate: new Date('2026-05-20T10:00:00Z'), totalPrice: '150.00', currencyCode: 'CHF', status: 'SHIPPED', customerName: 'Test Buyer', customerEmail: 'ch1@example.test', shippingAddress: { countryCode: 'CH' }, fulfillmentMethod: 'MFN', items: { create: [{ id: 'CH1-1', productId: 'alfa', sku: 'TEST-ALFA-M', quantity: 1, price: '150.00' }] } } }))
+    try {
+      const o = await get(`/overview?${MAY}`)
+      expect(o.markets).toEqual([expect.objectContaining({ market: 'CH', own: expect.objectContaining({ currency: 'CHF' }), noRate: 'CHF', profit: null, margin: null })])
+      expect(o.tiles).toMatchObject({ sales: { now: null }, profit: { now: null }, orders: { now: 1 } })
+      expect((await get(`/sales?${MAY}&by=product`)).rows).toEqual([expect.objectContaining({ noRate: 'CHF', pieces: 1 })])
+      const p = await get(`/profit?${MAY}`)
+      expect(p.products).toEqual([expect.objectContaining({ noRate: 'CHF', profit: null, sizesWithoutCost: 0 })])
+      expect(p.counts).toMatchObject({ all: 1, loss: 0, noCost: 0 })
+      const csv = (await app.inject({ method: 'GET', url: `/api/insights/tabs/export?tab=sales&${MAY}&by=product` })).body
+      expect(csv).toContain('no exchange rate for CHF')
+      // October has a rate for each money: nothing changes there.
+      expect((await get(`/overview?${OCTOBER}&fresh=1`)).markets.every((m: any) => m.noRate === null)).toBe(true)
+    } finally { await inShop(() => (database.client as any).order.delete({ where: { id: 'CH1' } })) }
+  })
+  it('🔴 "today" against a year ago says that the day total of then is not compared', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-15T10:00:00Z'), toFake: ['Date'] })
+    const day = (id: string) => (database.client as any).dailySalesAggregate.create({ data: { id, sku: 'TEST-ALFA-M', channel: 'AMAZON', marketplace: 'IT', day: new Date('2025-11-15T00:00:00Z'), unitsSold: 2, grossRevenue: '244.00', ordersCount: 2 } })
+    try {
+      await inShop(() => day('year-ago'))
+      const about = async (more: string) => (await get(`/overview?period=today&compare=year&fresh=1${more}`)).about.notComparedDay
+      expect(await about('')).toBe('2025-11-15')
+      expect([await about('&channel=EBAY'), await about('&market=DE'), (await get('/overview?period=yesterday&compare=year&fresh=1')).about.notComparedDay]).toEqual([null, null, null])
+    } finally { vi.useRealTimers(); await inShop(() => (database.client as any).dailySalesAggregate.delete({ where: { id: 'year-ago' } })) }
+  })
+  it('🔴 the value of the stock is closed to a person who may not see money: over its pieces it is our cost', async () => {
+    rights = new Set()
+    expect((await app.inject({ method: 'GET', url: '/api/insights/inventory' })).statusCode).toBe(403)
+  })
+  it('the pieces without a cost are named, so that "for one piece" is shared over the others', async () => {
+    expect((await get(`/profit?${OCTOBER}`)).totals).toMatchObject({ pieces: 9, notCountedPieces: 1 })
+  })
+})
+
 describe('what new invoices and takings count', () => {
   const RULE = '/tax/paper-rule'
   const turn = (body: object) => call('PUT', RULE, body)

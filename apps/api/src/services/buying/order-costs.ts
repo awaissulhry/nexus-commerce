@@ -22,6 +22,7 @@ import { recomputeWacInTx } from '../cost-layers.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { normalizeWeightToGrams } from '../container-pack.service.js'
 import { InboundEditError } from '../supply/inbound-edit.js'
+import { earlierCosts, earlierGoods, settleLayerCosts, withSetLater } from '../supply/goods-cost.js'
 import { setInboundCosts } from '../supply/inbound-shipment.service.js'
 import { BuyingError } from './buying-error.js'
 import { dayIn } from './edit-draft.js'
@@ -114,6 +115,8 @@ export async function readOrderCosts(orderId: string) {
     /** Pieces of this order that are here and count at another cost than this one: "Use the new cost" has work to do. */
     piecesAtOldCost: costs ? layers.filter((l) => { const c = costs.find((x) => x.productId === l.productId); return !!c && Math.abs(layerCents(l) - c.total) >= 1 }).reduce((n, l) => n + l.unitsRemaining, 0) : 0,
     /** Pieces that came in while the rate or the price was not known: they count at the product's old cost until it is typed. */
+    /** Goods that came in without a rate before Nexus could say so. Nothing changes them but the press "Set their cost" (or "Use the new cost"). */
+    earlier: await earlierCosts(orderId),
     piecesNotSure: unsure.reduce((n, l) => n + l.unitsReceived, 0), notSure: [...new Set(unsure.map((l) => l.costUnsure!))],
     arrivals: po.inboundShipments.map((s) => ({ id: s.id, reference: s.reference, status: s.status, version: s.version, expectedAt: s.expectedAt, arrivedAt: s.arrivedAt, carrier: s.carrierCode, tracking: s.trackingNumber, trackingUrl: s.trackingUrl, expected: s.items.reduce((n, i) => n + i.quantityExpected, 0), received: s.items.reduce((n, i) => n + i.quantityReceived, 0) })),
     pieceCosts: costs,
@@ -123,7 +126,7 @@ export async function readOrderCosts(orderId: string) {
 async function layersOf(db: Pick<Prisma.TransactionClient, 'stockMovement' | 'stockCostLayer'>, shipmentIds: string[]) {
   if (!shipmentIds.length) return []
   const moves = await db.stockMovement.findMany({ where: { referenceType: 'InboundShipment', referenceId: { in: shipmentIds }, change: { gt: 0 } }, select: { id: true } })
-  return db.stockCostLayer.findMany({ where: { OR: [{ stockMovementId: { in: moves.map((m) => m.id) } }, { inboundShipmentId: { in: shipmentIds } }] }, select: { id: true, productId: true, unitsReceived: true, unitsRemaining: true, unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true, costUnsure: true } })
+  return db.stockCostLayer.findMany({ where: { OR: [{ stockMovementId: { in: moves.map((m) => m.id) } }, { inboundShipmentId: { in: shipmentIds } }] }, select: { id: true, productId: true, unitsReceived: true, unitsRemaining: true, unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true, costUnsure: true, notes: true } })
 }
 const layerCents = (l: { unitCost: unknown; freightCents: number | null; dutyCents: number | null; insuranceCents: number | null; brokerCents: number | null }) => Number(l.unitCost) * 100 + (l.freightCents ?? 0) + (l.dutyCents ?? 0) + (l.insuranceCents ?? 0) + (l.brokerCents ?? 0)
 const gramsOf = (p: { weightValue: unknown; weightUnit: string | null } | undefined) => (p?.weightValue == null ? null : normalizeWeightToGrams({ value: Number(p.weightValue), unit: p.weightUnit }))
@@ -142,6 +145,8 @@ export interface SaveCosts {
   split?: CostSplit
   /** Give the real cost to Profit, Pricing and Replenishment. */
   use?: boolean
+  /** A person's press: the goods that came in earlier without a rate get their cost, with the rate of the day they came (or the typed one). */
+  earlier?: boolean
 }
 
 export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: string | null) {
@@ -194,6 +199,15 @@ export async function saveOrderCosts(orderId: string, input: SaveCosts, actor: s
     }
   }
   if (input.split) await prisma.purchaseOrder.update({ where: { id: orderId }, data: { costSplit: input.split, version: { increment: 1 } } })
+  if (input.earlier) {
+    const goods = await earlierGoods(orderId)
+    // A typed rate is for every delivery that has none and brought such goods, not only the newest one.
+    if (input.perEuro && code !== 'EUR') for (const s of po.inboundShipments) {
+      if (s.exchangeRate == null && s.id !== po.inboundShipments[0].id && (s.currencyCode ?? code).toUpperCase() === code && goods.some((g) => g.shipmentId === s.id)) await setInboundCosts(s.id, { exchangeRate: Math.round((1 / input.perEuro) * 1_000_000) / 1_000_000 }, { actor, source: 'page' })
+    }
+    const done = await settleLayerCosts({ shipmentIds: po.inboundShipments.map((s) => s.id), earlierOf: orderId }, { actor, source: 'earlier-goods' })
+    if (goods.length && !done.layers) throw new BuyingError('NO_RATE', 'Their cost is still not known: the rate of the day they came, or the price of a line, is missing. Type it first.')
+  }
   const used = input.use ? await useCosts(orderId, actor) : null
   publishPoEvent({ type: 'po.updated', poId: orderId, reason: used ? 'costs-used' : 'costs', ts: Date.now() })
   return { costs: await readOrderCosts(orderId), used }
@@ -231,10 +245,10 @@ async function useCosts(orderId: string, actor: string | null) {
       }
       // The open suggestion too: a new cost alone does not write it again (replenishment/landed-cost.ts reads it next time).
       if (!l.free) await tx.replenishmentRecommendation.updateMany({ where: { productId: l.productId, status: 'ACTIVE', preferredSupplierId: po.supplierId }, data: { landedCostPerUnitCents: cents } })
-      const mine = layers.filter((x) => x.productId === l.productId).map((x) => x.id)
+      const mine = layers.filter((x) => x.productId === l.productId)
       if (mine.length) {
         // The price too: without a rate at the door a layer was booked at the product's old cost, which has transport in it.
-        await tx.stockCostLayer.updateMany({ where: { id: { in: mine } }, data: { unitCost: (l.goods / 100).toFixed(4), costUnsure: null, freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) } })
+        for (const x of mine) await tx.stockCostLayer.update({ where: { id: x.id }, data: { notes: withSetLater(x.notes), unitCost: (l.goods / 100).toFixed(4), costUnsure: null, freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) } })
         await recomputeWacInTx(tx, l.productId)
       }
     }

@@ -24,6 +24,7 @@ import { createBin, deactivateBin, moveStockBetweenBins, updateBin } from '../..
 import { createStockLocation, deactivateStockLocation, LOCATION_CODE, LocationWriteError, updateStockLocation } from '../../stock/location-write.service.js'
 import { transferStock } from '../../stock-level.service.js'
 import { cancelCycleCount, completeCycleCount, createCycleCount, ignoreItem, reconcileItem, recordCount, startCycleCount } from '../../cycle-count.service.js'
+import { movedSinceCounted, shelfAfterCount } from '../../stock/moved-since-count.js'
 import { isProtectedStockLocation } from '../../default-stock-location.js'
 import { pooledNow } from '../../stock-pool/pool-guard.js'
 import { previewSwitch, switchProducts } from '../../stock-pool/pool-links.service.js'
@@ -728,20 +729,21 @@ async function planReconcile(args: Record<string, unknown>): Promise<{ countId: 
   const items = await prisma.cycleCountItem.findMany({
     where: { cycleCountId: count.id, ...(named ? { productId: { in: named } } : { status: 'COUNTED' }) },
     orderBy: { sku: 'asc' },
-    select: { id: true, productId: true, variationId: true, sku: true, expectedQuantity: true, countedQuantity: true, status: true },
+    select: { id: true, productId: true, variationId: true, sku: true, expectedQuantity: true, countedQuantity: true, countedAt: true, status: true },
   })
   if (named && named.some((id) => !items.some((i) => i.productId === id))) return { error: 'A product named is not on this count' }
   if (!items.length) return { error: 'No counted item waits to be reconciled on this count.' }
+  const movedSince = await movedSinceCounted(prisma, location.id, items)
   const lines: ReconcileLine[] = []
   const problems: string[] = []
   for (const item of items) {
     if (item.status !== 'COUNTED' || item.countedQuantity == null) { problems.push(`${item.sku} is ${item.status === 'PENDING' ? 'not counted yet' : item.status}`); continue }
     if (item.variationId) { problems.push(`${item.sku} is a variation row: reconcile it in Nexus`); continue }
-    // Stock breach #13 — the counted number is the truth when the count is applied: the item moves by counted − on hand
-    // now (reconcileItem reads it again under the stock lock), never by counted − the snapshot.
+    // Stock breach #13 — the counted number is the truth when the line was counted: stock becomes counted + what came or left
+    // since (reconcileItem reads both again under the stock lock), never counted − the snapshot.
     const stockNow = (await levelOf(item.productId, location.id)).quantity
-    const variance = item.countedQuantity - stockNow
-    lines.push({ itemId: item.id, productId: item.productId, sku: item.sku, expected: item.expectedQuantity, counted: item.countedQuantity, variance, stockNow, after: item.countedQuantity })
+    const after = shelfAfterCount(item.countedQuantity, movedSince.get(item.id) ?? 0)
+    lines.push({ itemId: item.id, productId: item.productId, sku: item.sku, expected: item.expectedQuantity, counted: item.countedQuantity, variance: after - stockNow, stockNow, after })
   }
   if (problems.length) return { error: `Not reconciled: ${listed(problems)}` }
   return { countId: count.id, location, lines }
@@ -779,8 +781,8 @@ const reconcileStockCount: AgentTool = {
   withinLimits: reconcileWithinLimits,
   undo: RECONCILE_UNDO,
   description:
-    'Apply a count: for each counted item, stock at the count\'s warehouse moves by counted − on hand now (one audited '
-    + 'movement), and the listings that follow stock show the new number. The preview shows each item\'s stock now and '
+    'Apply a count: for each counted item, stock at the count\'s warehouse becomes the counted number plus what came or '
+    + 'left since it was counted (one audited movement), and the listings that follow stock show the new number. The preview shows each item\'s stock now and '
     + 'after; a sale between the approval and the run stops it (ask again). Undo sets the old numbers back; the items '
     + 'stay reconciled. Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s authenticator code when the business set it so.',
   async handler(args): Promise<ToolResult> {
@@ -798,7 +800,7 @@ const reconcileStockCount: AgentTool = {
         ...(plan.lines.length > PREVIEW_LINES ? { moreItems: plan.lines.length - PREVIEW_LINES } : {}),
         totals: { items: plan.lines.length, unitsUp: up, unitsDown: down },
         basis: basisOf(plan.lines.map((l) => [l.itemId, l.counted, l.expected, l.stockNow])),
-        note: `${NOT_YET} Each item moves by counted − on hand now: the counted number becomes the stock. Units sold or received since the count was created are already in on hand, so they are never booked twice.`,
+        note: `${NOT_YET} Stock becomes the counted number plus what came or left since the item was counted: a sale after the count stays sold and is never booked twice.`,
       },
     }
   },

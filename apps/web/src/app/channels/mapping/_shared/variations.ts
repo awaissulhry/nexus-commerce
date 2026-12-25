@@ -30,7 +30,7 @@ export const VARIATIONS_COPY = {
   rowAxisNames: 'Axis names',
   rowPreviewSku: 'Preview SKU',
   list: 'List',
-  derived: 'derived',
+  derived: 'automatic',
   openValueMaps: 'Open value maps',
   previewPayload: 'Look first',
   previewHint: 'see what the channel would get; nothing is sent',
@@ -62,7 +62,7 @@ export const SPLIT_ORDER: ListingSplitMode[] = ['one', 'per-axis']
 
 /**
  * The Rule line. Appendix A fixes the no-rule sentence verbatim:
- * `No rule — <n> families follow the derived theme`. With a rule, the server's own `ruleLabel` is
+ * `No rule: <n> families use the automatic theme` (small words since 25 December 2026). With a rule, the server's own `ruleLabel` is
  * printed through the `Follows rule <label>` frame Appendix A also fixes — the page never composes
  * a rule name of its own.
  */
@@ -70,7 +70,7 @@ export function ruleLineText(view: VariationRuleView): string {
   if (view.source === 'rule') {
     return view.ruleLabel ? `Follows rule ${view.ruleLabel}` : 'Follows rule'
   }
-  return `No rule — ${view.counts.follow} families follow the derived theme`
+  return `No rule: ${view.counts.follow} ${view.counts.follow === 1 ? 'family uses' : 'families use'} the automatic theme`
 }
 
 /** `Write a rule for <category>` (Appendix A frame + the server's category label). */
@@ -79,15 +79,15 @@ export function writeRuleLabel(view: VariationRuleView): string {
 }
 
 /**
- * The header's count line — `38 follow · 3 override · 0 collide` (canvas artboard 6; VX Appendix C
+ * The header's count line — `38 use it · 3 have their own · 0 clash` (canvas artboard 6; VX Appendix C
  * fixes the first two words). Returned as parts so the numbers can be bold without the component
  * re-splitting a sentence.
  */
 export function headerCounts(view: VariationRuleView): Array<{ n: number; word: string }> {
   return [
-    { n: view.counts.follow, word: 'follow' },
-    { n: view.counts.override, word: 'override' },
-    { n: view.counts.collide, word: 'collide' },
+    { n: view.counts.follow, word: 'use it' },
+    { n: view.counts.override, word: 'have their own' },
+    { n: view.counts.collide, word: 'clash' },
   ]
 }
 
@@ -128,8 +128,8 @@ export function themeHintText(view: VariationRuleView): string | null {
 export function themeOptionLabel(option: VariationThemeOption): string {
   const label = option.label && option.label !== option.code ? ` · ${option.label}` : ''
   const flags = [
-    option.coversAll ? null : option.drops.length ? `drops ${option.drops.join(', ')}` : null,
-    option.deprecated ? 'deprecated' : null,
+    option.coversAll ? null : option.drops.length ? `leaves out ${option.drops.join(', ')}` : null,
+    option.deprecated ? 'old, not for new products' : null,
   ].filter(Boolean)
   return `${option.code}${label}${flags.length ? ` — ${flags.join(' · ')}` : ''}`
 }
@@ -184,7 +184,7 @@ export function variationMappingListHref(view: VariationRuleView): string {
 /**
  * The three tiers the button lists, in design §3.7's own order and spelling
  * (`variation-mapping:derived|rule|overridden`). Not narrowed to this line's `source`: the header
- * beside the button counts all three (`38 follow · 3 override · 0 collide`), so listing only one of
+ * beside the button counts all three (`38 use it · 3 have their own · 0 clash`), so listing only one of
  * them would answer a question the button does not ask.
  *
  * 🔴 Measured 2026-09-13 06:22Z, correcting an earlier reading of mine: `/products/next` DOES read
@@ -217,7 +217,7 @@ export function resolverAvailability(
 ): { available: boolean; reason: string | null } {
   const stated = view.collisions.resolvers.find((r) => r.kind === kind)
   if (stated) return { available: stated.available, reason: stated.reason }
-  return { available: false, reason: 'This resolver was not offered for this coordinate.' }
+  return { available: false, reason: 'Not possible here.' }
 }
 
 /**

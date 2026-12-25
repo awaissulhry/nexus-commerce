@@ -16,6 +16,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { assertListingContentReviewed } from './pim/publish-review-gate.js'
 import { NOT_STORE_PHOTO } from './images/store-photos.js'
+import { takeOlderTextsAway } from './pim/newest-text.js'
 
 /**
  * For each listing in `listingIds` that has _autoPublishContent=true,
@@ -100,6 +101,8 @@ export async function enqueueContentSyncIfEnabled(listingIds: string[]): Promise
         source: 'CONTENT_AUTO_PUBLISH',
         skipDuplicates: true,
       })
+      // Only the newest text leaves: an older row that waits would bring the old one back.
+      await takeOlderTextsAway(prisma, rows.map((r) => r.channelListingId))
       logger.info('[content-auto-publish] enqueued FULL_SYNC (instant lane)', { count: rows.length })
     }
   } catch (err) {

@@ -46,6 +46,8 @@
  *   · `pricing/sales/sale-race-postgres.vitest.test.ts` (Prices, 2026-12-25) — the clock and an Undo pressed by several at once: a
  *     price is sent by one hand, the price to put back is never the sale price, one discount goes to eBay.
  *   · `change-history/undo-once-postgres.vitest.test.ts` (Settings, 2026-12-25) — eight Undos of one stock step take it back once.
+ *   · `pim/family-moves-race-postgres.vitest.test.ts` (Products › Families, 2026-12-25) — five persons put sizes into five families at
+ *     once and all are done; two who want the same size: one gets it, the other one reads why not.
  *   · `fulfillment/part-ship-race-postgres.vitest.test.ts` (part shipments, 2026-12-10) — "Ship what we have" clicked twice or
  *     five times at once splits the order once; an Amazon partial read never takes the held parcel's holds.
  *   · `fulfillment/outbound-events-postgres.vitest.test.ts` (Outbound T7, 2026-12-09) — shipment.created from the one creator and
@@ -287,7 +289,7 @@ const args = process.argv.slice(2)
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Shopify colour sync (durable debounce, rollback, claims and stale completion)', file: 'src/services/shopify/colour-products/sync-postgres.vitest.test.ts', expect: 11 },
-  { name: 'disposable database teardown (autovacuum retried, a leaked connection fails at once)', file: 'src/test-support/concurrent-database.vitest.test.ts', expect: 3 },
+  { name: 'disposable database teardown (autovacuum retried, a leaked connection fails at once)', file: 'src/test-support/concurrent-database.vitest.test.ts', expect: 4 },
   { name: 'saved listing issues (account and profile isolation, live keyset pages)', file: 'src/services/cx/listing-issues-postgres.vitest.test.ts', expect: 7 },
   { name: 'inbound receipt identity (simultaneous delivery and profile isolation)', file: 'src/services/cx/ingress/receipt-postgres.vitest.test.ts', expect: 8 },
   { name: 'retained inbound history (archive/replay races and database deletion guards)', file: 'src/services/cx/ingress/archive-postgres.vitest.test.ts', expect: 14 },
@@ -319,9 +321,10 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'a stock count reconciled by Claude while sales land (08 S6: the variance once, every sale counted, never below zero)', file: 'src/services/stock/stock-reconcile-concurrency.vitest.test.ts', expect: 3 },
   { name: 'a stock count applied once (Stock breach #13: counted − live on hand under the stock lock; two applies of one item at once book once, the second refused; a sale racing the apply never booked twice)', file: 'src/services/stock/cycle-count-apply-once-postgres.vitest.test.ts', expect: 3 },
   { name: 'set-stock-source end to end (08 S8: preview per listing, a non-owner refused, the owner switches to the lent stock and undo switches back, other business not found)', file: 'src/services/stock/stock-source-tool-postgres.vitest.test.ts', expect: 4 },
-  { name: 'Buying at the same moment (2026-12-24: one press one order, one mail, one turn of the repeat clock)', file: 'src/services/buying/buying-race-postgres.vitest.test.ts', expect: 4 },
+  { name: 'Buying at the same moment (2026-12-24: one press one order, one mail, one turn of the repeat clock)', file: 'src/services/buying/buying-race-postgres.vitest.test.ts', expect: 6 },
   { name: 'Sales at the same moment (six clocks on the first day note the old price once; six Undos of End now make one discount at eBay)', file: 'src/services/pricing/sales/sale-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a stock step taken back once (eight Undos of one step at once, two steps of one product at once, pieces that are sold)', file: 'src/services/change-history/undo-once-postgres.vitest.test.ts', expect: 3 },
+  { name: 'family moves at the same moment (five moves into five families all go; one size wanted by two goes once)', file: 'src/services/pim/family-moves-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a purchase order moves once (08 S9: five sends at once, one e-mail; a send racing a cancel, one wins)', file: 'src/services/supply/po-transition-concurrency.vitest.test.ts', expect: 3 },
   { name: 'the create_po rule action drafts once (Replenishment PR 2: five runs on one recommendation at once, one DRAFT)', file: 'src/services/replenishment/automation-create-po-postgres.vitest.test.ts', expect: 2 },
   { name: 'replenishment draft once per supplier (ISR v2 RP-1a: five presses at once, one DRAFT, the line once; a later product joins it; five raises at once set the line once; a raise never changes a sent PO)', file: 'src/services/replenishment/draft-po-postgres.vitest.test.ts', expect: 4 },
@@ -367,16 +370,16 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'eBay ORDER_CONFIRMATION execution (held until switched on; seller checked; one read, own account, atomic receipt)', file: 'src/services/cx/ingress/ebay-order-processing-postgres.vitest.test.ts', expect: 20 },
   { name: 'an eBay order notice racing the poll on one order (own and pool stock, both arrival orders, one notice per line): one order, each line once, stock once', file: 'src/services/cx/ingress/ebay-order-notice-race-postgres.vitest.test.ts', expect: 5 },
   { name: 'eBay order notice run now (a kick and the minute sweep at once: one claim, one read, one write; holds, other business, a job through runWorkspaceJob under row security, sweep fallback)', file: 'src/workers/ebay-order-notice-postgres.vitest.test.ts', expect: 6 },
-  { name: 'order cancellation gives back what the order took at ingest, never shipped units (eBay, Amazon FBM/FBA, Shopify; markers, races, re-run, owner notice)', file: 'src/services/order-cancellation/order-cancellation-postgres.vitest.test.ts', expect: 17 },
+  { name: 'order cancellation gives back what the order took at ingest, never shipped units (eBay, Amazon FBM/FBA, Shopify; markers, races, re-run, owner notice)', file: 'src/services/order-cancellation/order-cancellation-postgres.vitest.test.ts', expect: 18 },
   { name: 'invoice and credit-note numbers (counter conflict key; sequential, and a forced race gives 1…N with no duplicate or gap; two businesses each number their own series)', file: 'src/services/fiscal-numbering-postgres.vitest.test.ts', expect: 6 },
   { name: 'refund cap under a forced race (two returns of one order: what was paid is never exceeded)', file: 'src/services/refunds/refund-cap-postgres.vitest.test.ts', expect: 4 },
   { name: 'Amazon money records under a forced race (two reads at once: each record once)', file: 'src/services/amazon-money-records-race-postgres.vitest.test.ts', expect: 1 },
   { name: 'live product sync (AE.4: capture, worker, overrides, images, SKU, variations, listener)', file: 'src/services/assortment/sync.vitest.test.ts', expect: 17 },
   { name: 'shared copy into a business with no marketplace (AE.3)', file: 'src/services/assortment/copy-unknown-market.vitest.test.ts', expect: 3 },
   { name: 'Link copy: variations inherit an attribute with no column in the receiving business (AE.3)', file: 'src/services/assortment/copy-inherited-attribute.vitest.test.ts', expect: 3 },
-  { name: 'one photo everywhere (images server: the same file from two windows is one photo, delete and replace with their way back)', file: 'src/services/images/media-library-edit.service.vitest.test.ts', expect: 15 },
-  { name: 'publish photos as a job (images server: the same press at the same moment sends once, stop, retry, lost answers)', file: 'src/services/images/media-publish.service.vitest.test.ts', expect: 16 },
-  { name: 'media plan layers (images rebuild P1: edits to one layer, compare-and-swap retry under a real race, account, alias and Amazon market checks)', file: 'src/services/images/media-plan.service.vitest.test.ts', expect: 22 },
+  { name: 'one photo everywhere (images server: the same file from two windows is one photo, delete and replace with their way back)', file: 'src/services/images/media-library-edit.service.vitest.test.ts', expect: 16 },
+  { name: 'publish photos as a job (images server: the same press at the same moment sends once, stop, retry, lost answers)', file: 'src/services/images/media-publish.service.vitest.test.ts', expect: 19 },
+  { name: 'media plan layers (images rebuild P1: edits to one layer, compare-and-swap retry under a real race, account, alias and Amazon market checks)', file: 'src/services/images/media-plan.service.vitest.test.ts', expect: 23 },
   { name: 'product media pop-up save (Lane C: one save bound by expect; two pop-ups on one set or one list, one wins; a gallery save is announced)', file: 'src/services/images/media-popup-save.vitest.test.ts', expect: 4 },
   { name: 'price door race (product sheet Step 2.2 Gate 2, A-17 retry)', file: 'src/services/pim/price-door-concurrency.vitest.test.ts', expect: 14 },
   { name: 'draft listings race (product sheet create path step 2: two concurrent first saves create one set)', file: 'src/services/pim/draft-listing-postgres.vitest.test.ts', expect: 2 },
@@ -391,7 +394,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'transaction commit conflict (real adapter error, fresh snapshot and committed effects)', file: 'src/lib/database-context-postgres.vitest.test.ts', expect: 1 },
   { name: 'one sheet operation = one transaction (250 rows, one readiness rebuild, row savepoints, RLS, two operations at once)', file: 'src/services/products/bulk-save-postgres.vitest.test.ts', expect: 5 },
   { name: 'one bulk save locks its products once, in order, briefly (SAFE-4: a 25-product price part next to a stock writer — no deadlock; next to 5 sales — every sale lands, the save runs once; one family of 60 is one part; 26 products in two families refused whole)', file: 'src/services/products/bulk-save-lock-order-postgres.vitest.test.ts', expect: 4 },
-  { name: 'platform batch saves (SQL budget, per-unit receipts, rollback, content, formulas, runtime RLS and same-token race)', file: 'src/services/products/bulk-save-platform.vitest.test.ts', expect: 14 },
+  { name: 'platform batch saves (SQL budget, per-unit receipts, rollback, content, formulas, runtime RLS and same-token race)', file: 'src/services/products/bulk-save-platform.vitest.test.ts', expect: 15 },
   { name: 'qualified content receipts (final pairs after the real producer, producer failure, restarted attempts, a Name B race, unit rollback)', file: 'src/services/pim/content-version-receipts-postgres.vitest.test.ts', expect: 5 },
   { name: 'eBay family clear (21 and 105 rows within 15 statements a row, a forced sibling race, savepoint and attempt rollback, runtime RLS)', file: 'src/services/products/ebay-family-clear-postgres.vitest.test.ts', expect: 5 },
   { name: 'product cache batch writes (exact values, parents, deletion, full rollback, runtime RLS and retry races)', file: 'src/services/product-read-cache-batch.vitest.test.ts', expect: 7 },

@@ -211,7 +211,10 @@ export function projectAmazon(stack: MediaPlanStack, family: MediaFamily, assets
     if (swatch) item.slots.SWCH = swatch
     items.push(item)
   }
-  const parent = common.length || !family.variants.length ? layout(family.productId, family.variants.length ? 'Parent' : 'Product', common, 'common') : null
+  // The main product shows the Common photos, or a set of its own (the move keeps one where the main product had other photos than the sizes).
+  const main = resolveSet(stack, `sku:${family.productId}`)
+  const parentIds = main.source !== null ? pickAll(ctx, main.items, `sku:${family.productId}`) : common
+  const parent = parentIds.length || !family.variants.length ? layout(family.productId, family.variants.length ? 'Parent' : 'Product', parentIds, main.source !== null ? `sku:${family.productId}` : 'common') : null
   const safety = pickAll(ctx, resolveSet(stack, 'safety').items, 'safety')
   if (safety.length > MEDIA_LIMITS.AMAZON.safety) ctx.checks.push({ severity: 'error', code: 'over-limit', set: 'safety', message: `Safety has ${safety.length} photos; Amazon allows ${MEDIA_LIMITS.AMAZON.safety} (PS01–PS06).` })
   const shown = new Set([...items, ...(parent ? [parent] : [])].flatMap(i => Object.values(i.slots)))

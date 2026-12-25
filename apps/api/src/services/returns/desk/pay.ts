@@ -13,7 +13,7 @@
  */
 import { orderOnChannel, sellerCentral } from '@nexus/shared/channel-links'
 import { languageName } from '@nexus/shared/message-language'
-import { canOf, OUR_FAULT, type Happens, type PayHow, type PayQuestion, type PayRequest } from '@nexus/shared/returns'
+import { canOf, OUR_FAULT, type Happens, type Money, type PayHow, type PayQuestion, type PayRequest } from '@nexus/shared/returns'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../../db.js'
 import { AnswerReply, type RouteAnswer, type RouteLog } from '../../../lib/route-answer.js'
@@ -23,6 +23,7 @@ import { refundDryRunMessage } from '../../refunds/refund-publisher.service.js'
 import { confirmRefundPaid } from '../../refunds/settle-refund.service.js'
 import type { ReturnWho } from '../return-actions.service.js'
 import { agreedAmount, workOut, type Amount } from './amount.js'
+import { claimForReturn } from './claims.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
 import { noteLanguage, type NoteLanguage } from './note.js'
 import { cash, isOdd } from './steps.js'
@@ -31,6 +32,21 @@ export const NO_REFUND_RIGHT = 'You need the right: refunds.'
 const OFF_CHOICES = [0, 10, 20, 30, 50, 75, 100]
 const HOWS: Record<PayHow, string> = { CARD: 'Same way they paid', STORE_CREDIT: 'Store credit', BANK: 'By bank' }
 
+/**
+ * Paid once, and not all of it: what is left. `dueCents` was written down with the payment: what was to pay after the wear, the fee and
+ * the way back. Never more than is left on the ORDER, where every payment counts, ours and the channel's: more can have gone since.
+ * null = nothing is left, or nobody knows.
+ */
+export function restOf({ row, facts, left, ret, amount }: Pick<Desk, 'row' | 'facts' | 'left' | 'ret' | 'amount'>): Money | null {
+  const back = facts.refund?.amount
+  if (facts.money !== 'paid' || !row.paid || !back || back.currency !== row.paid.currency || !left) return null
+  const { dueCents } = (ret.refunds.find((r) => r.channelStatus === 'POSTED')?.breakdown ?? {}) as { dueCents?: number }
+  // Not written down, and something can come off: the lower sum was most likely meant so.
+  const due = dueCents ?? (amount.offCents || amount.feeCents || amount.wayBackCents || ret.offPercent ? 0 : row.paid.cents)
+  const cents = Math.min(due - back.cents - (left.later.get(ret.id) ?? 0), left.leftCents)
+  return cents > 0 ? { cents, currency: row.paid.currency } : null
+}
+
 /** Why no money can be paid for this return now; null = it can. */
 export function payHeld(desk: Desk): string | null {
   const { facts, row } = desk
@@ -38,17 +54,18 @@ export function payHeld(desk: Desk): string | null {
   if (!row.order) return 'Nobody knows whose parcel this is. Find the order first.'
   if (facts.closed) return 'This return was closed without a payment. Open it again first.'
   switch (facts.money) {
-    case 'paid': return facts.notProven ? null : 'It is paid back already.'
+    case 'paid': { const rest = restOf(desk); return facts.notProven ? null : `It is paid back already.${rest ? ` ${cash(rest)} is left. Pay it ${canOf(row.channel).page === 'Seller Central' ? 'in Seller Central' : `on ${canOf(row.channel).page}`}.` : ''}` }
     case 'swapped': return 'Another size goes to this buyer. Stop the swap first, then you can pay.'
     case 'unknown': return `${row.channelName} did not answer the last time. Compare first, so that nobody pays two times.`
     case 'none': return 'Nothing is to pay here.'
     default:
       if (desk.left && !desk.left.paidCents) return `${row.channelName} sent no total of this order, so nobody knows what is left. Pay it in ${canOf(row.channel).page}, then close this return with a note.`
+      if (desk.start.paidThereCents > 0 && desk.amount.cents === 0) return `It is paid back already: the money list of ${row.channelName} shows ${cash({ cents: desk.start.paidThereCents, currency: row.paid?.currency ?? 'EUR' })}. ${row.channel === 'AMAZON' ? 'Nexus closes this return by itself soon.' : ''}`.trim()
       return desk.left && desk.left.leftCents <= 0 && facts.money === 'open' ? `The whole order is paid back already: ${cash({ cents: desk.left.refundedCents, currency: row.paid?.currency ?? 'EUR' })}.` : null
   }
 }
 
-interface Chosen { offPercent: number; firstShipping: boolean; wayBack: 'US' | 'BUYER'; how: PayHow; typed: Map<string, number> }
+interface Chosen { /** null = each piece by its own grade. */ offPercent: number | null; firstShipping: boolean; wayBack: 'US' | 'BUYER'; how: PayHow; typed: Map<string, number> }
 const chosenOf = (desk: Desk, body: Partial<PayRequest>): Chosen => ({
   offPercent: Number.isInteger(body.offPercent) && body.offPercent! >= 0 && body.offPercent! <= 100 ? body.offPercent! : desk.start.offPercent, firstShipping: typeof body.firstShipping === 'boolean' ? body.firstShipping : desk.start.firstShipping,
   wayBack: body.wayBack === 'US' || body.wayBack === 'BUYER' ? body.wayBack : desk.start.wayBack, how: body.how === 'BANK' || body.how === 'STORE_CREDIT' ? body.how : 'CARD',
@@ -61,8 +78,10 @@ export function amountFor(desk: Desk, c: Chosen): Amount {
   // "Keep it for €20": that amount, until a person chooses another one here.
   const agreed = desk.ret.buyerKeeps && !c.typed.size && c.offPercent === desk.start.offPercent ? desk.ret.refundCents : null
   return agreedAmount(workOut({
-    pieces: desk.row.pieces.map((p) => ({ itemId: p.id, paidCents: p.odd ? 0 : p.paid?.cents ?? null, typedCents: c.typed.get(p.id) ?? null })), offPercent: c.offPercent,
-    firstShipping: { cents: desk.start.firstShippingCents, on: c.firstShipping }, wayBack: { cents: desk.start.wayBackCents, by: c.wayBack }, feePercent: desk.start.feePercent, leftCents,
+    pieces: desk.row.pieces.map((p, i) => ({ itemId: p.id, paidCents: p.odd ? 0 : p.paid?.cents ?? null, typedCents: c.typed.get(p.id) ?? null, offPercent: c.offPercent === null ? desk.start.offEach?.[i] : null })), offPercent: c.offPercent ?? 0,
+    firstShipping: { cents: desk.start.firstShippingCents, on: c.firstShipping }, wayBack: { cents: desk.start.wayBackCents, by: c.wayBack }, feePercent: desk.start.feePercent,
+    // A sum that a person types is what leaves now; what went back already is only taken off what Nexus works out.
+    paidThereCents: c.typed.size ? 0 : desk.start.paidThereCents, leftCents: leftCents === null || c.typed.size ? leftCents : leftCents + desk.start.paidThereCents,
   }), agreed, leftCents)
 }
 
@@ -73,11 +92,12 @@ const GRADE_WORDS: Record<NoteLanguage, Record<string, string>> = {
 }
 const ODD_WORDS: Record<NoteLanguage, string> = { en: 'another item in the parcel', it: 'un altro articolo nel pacco', de: 'ein anderer Artikel im Paket', fr: 'un autre article dans le colis', es: 'otro artículo en el paquete' }
 /** What a person pastes on the page of the channel: number, amount, how much less and why, in the language of that page. */
-export function factsToCopy(desk: Desk, amount: Amount, offPercent: number, language: NoteLanguage): string {
+export function factsToCopy(desk: Desk, amount: Amount, offPercent: number | null, language: NoteLanguage): string {
   const { row } = desk
   const currency = row.paid?.currency ?? desk.ret.currencyCode
-  const grade = row.pieces.find((p) => p.grade)?.grade
-  const why = isOdd(desk.facts) ? ODD_WORDS[language] : grade ? GRADE_WORDS[language][grade] : null
+  // Two pieces, two grades: both are named.
+  const grades = [...new Set(row.pieces.flatMap((p) => (p.grade ? [GRADE_WORDS[language][p.grade]] : [])))]
+  const why = isOdd(desk.facts) ? ODD_WORDS[language] : grades.join(', ') || null
   const note = row.pieces.find((p) => p.note?.trim())?.note?.trim()
   return [row.order?.number, amount.cents === null ? null : new Intl.NumberFormat(language === 'en' ? 'en-IE' : language, { style: 'currency', currency }).format(amount.cents / 100), offPercent && amount.offCents ? `−${offPercent} %` : null, why, note].filter(Boolean).join(' · ')
 }
@@ -106,6 +126,11 @@ function happensOf(desk: Desk, where: 'HERE' | 'THERE', how: PayHow, test: strin
   return out
 }
 
+/** More was paid than the pieces, the whole order is back, and nobody knows for what: the sum and the law, for a person to decide. */
+export function namelessWords(desk: Pick<Desk, 'start' | 'row' | 'ret'>): string | null {
+  const { start, row, ret } = desk
+  return start.firstShippingSure || !start.firstShippingCents ? null : `${cash({ cents: start.firstShippingCents, currency: row.paid?.currency ?? ret.currencyCode })} more was paid for this order, and ${row.channelName} does not say for what.`
+}
 export async function payQuestionOf(desk: Desk, viewer: Viewer, body: Partial<PayRequest> = {}): Promise<PayQuestion> {
   const { row, facts, ret } = desk
   const can = canOf(row.channel)
@@ -124,10 +149,10 @@ export async function payQuestionOf(desk: Desk, viewer: Viewer, body: Partial<Pa
   const money = (cents: number) => cash({ cents, currency })
   const ship = desk.start.firstShippingCents
   return {
-    returnId: row.id, where, held, currency, page: payPage(desk), failed: facts.money === 'failed' ? facts.refund?.error?.replace(/^eBay rejected refund: /, '').slice(0, 300) || `${row.channelName} said no.` : null, warn: [amount.capped ? `Only ${money(amount.cents ?? 0)} is left on this order: more cannot go back.` : null, earlyWords(desk)].filter(Boolean).join(' ') || null, title: where === 'HERE' ? `Pay ${money(now)} back to ${row.buyer ?? 'the buyer'}?` : `Pay ${money(now)} back in ${can.page}`,
-    pieces: row.pieces.map((p, i) => ({ itemId: p.id, name: p.name, size: p.size, image: p.image, quantity: p.quantity, grade: p.grade, paid: p.paid, to: { cents: amount.pieces[i].cents, currency } })),
+    returnId: row.id, where, held, currency, page: payPage(desk), failed: facts.money === 'failed' ? facts.refund?.error?.replace(/^eBay rejected refund: /, '').slice(0, 300) || `${row.channelName} said no.` : null, warn: [amount.capped ? `Only ${money(amount.cents ?? 0)} is left on this order: more cannot go back.` : null, desk.start.paidThereCents ? `${money(desk.start.paidThereCents)} went back already: the money list of ${row.channelName} shows it.` : null, earlyWords(desk)].filter(Boolean).join(' ') || null, title: where === 'HERE' ? `Pay ${money(now)} back to ${row.buyer ?? 'the buyer'}?` : `Pay ${money(now)} back in ${can.page}`,
+    pieces: row.pieces.map((p, i) => ({ itemId: p.id, name: p.name, size: p.size, image: p.image, quantity: p.quantity, grade: p.grade, paid: p.paid, offPercent: c.offPercent ?? desk.start.offEach?.[i] ?? 0, to: { cents: amount.pieces[i].cents, currency } })),
     offPercent: c.offPercent, offChoices: OFF_CHOICES.filter((n) => n <= can.offMax), offWords: OUR_FAULT.includes(desk.reason) ? 'The goods were not right: nothing is taken off by itself.' : can.offWords,
-    firstShipping: { cents: ship, on: c.firstShipping && !!ship, words: ship === null ? `${row.channelName} does not say what the shipping cost.` : ship === 0 ? 'The buyer paid no shipping.' : desk.start.firstShipping ? 'The law: the cheapest shipping goes back too.' : 'Only a part of the order comes back.' },
+    firstShipping: { cents: ship, on: c.firstShipping && !!ship, sure: desk.start.firstShippingSure, words: !desk.start.firstShippingSure ? `${namelessWords(desk)} The law: the cheapest shipping goes back too when the whole order comes back.` : ship === null ? `${row.channelName} does not say what the shipping cost.` : ship === 0 ? 'The buyer paid no shipping.' : desk.start.firstShipping ? 'The law: the cheapest shipping goes back too.' : 'Only a part of the order comes back.' },
     wayBack: { cents: desk.start.wayBackCents, by: c.wayBack, words: OUR_FAULT.includes(desk.reason) ? 'The goods were not right: we pay.' : ret.labelPaidBy ? (ret.labelPaidBy === 'US' ? 'We said that we pay.' : 'We said that the buyer pays.') : `Your rule says: ${desk.start.wayBack === 'US' ? 'we pay' : 'the buyer pays'}.` },
     feeCents: amount.feeCents, now, paid: desk.left?.paidCents || null, already, left: desk.left ? Math.max(0, desk.left.leftCents + waitingCents(desk) - now) : null,
     hows: (['CARD', 'STORE_CREDIT', 'BANK'] as PayHow[]).filter((h) => where === 'HERE' && (h !== 'STORE_CREDIT' || row.channel === 'SHOPIFY')).map((id) => ({ id, name: HOWS[id], held: null })),
@@ -151,14 +176,15 @@ function checkAmount(desk: Desk, body: PayRequest, reply: AnswerReply): { answer
   const amount = amountFor(desk, chosen)
   if (amount.cents === null) return refuse(409, 'Nexus does not know what the buyer paid for this. Type the amount. Nothing was paid.', 'NO_PRICE')
   const max = canOf(desk.row.channel).offMax
-  if (chosen.offPercent > max) return refuse(409, `${canOf(desk.row.channel).offWords} Nothing was paid.`, 'TOO_MUCH_OFF')
+  if (Math.max(chosen.offPercent ?? 0, ...(chosen.offPercent === null ? desk.start.offEach ?? [] : [])) > max) return refuse(409, `${canOf(desk.row.channel).offWords} Nothing was paid.`, 'TOO_MUCH_OFF')
   if (amount.cents !== body.expect) return refuse(409, `The amount is ${cash({ cents: amount.cents, currency: desk.row.paid?.currency ?? desk.ret.currencyCode })} now. Look again, then press once more. Nothing was paid.`, 'AMOUNT_CHANGED', { now: amount.cents })
   return { cents: amount.cents, chosen, amount }
 }
-const breakdownOf = (chosen: Chosen, amount: Amount) => ({ offPercent: chosen.offPercent, offCents: amount.offCents, firstShippingCents: amount.firstShippingCents, wayBackCents: amount.wayBackCents, feeCents: amount.feeCents, how: chosen.how }) as Prisma.InputJsonValue
-async function rememberChoice(id: string, chosen: Chosen, amount: Amount, refundId: unknown): Promise<void> {
-  await prisma.return.updateMany({ where: { id }, data: { offPercent: chosen.offPercent } })
-  if (typeof refundId === 'string') await prisma.refund.updateMany({ where: { id: refundId }, data: { breakdown: breakdownOf(chosen, amount) } })
+/** `dueCents`: what Nexus worked out for this choice, whatever a person typed (`restOf`). */
+const breakdownOf = (desk: Desk, chosen: Chosen, amount: Amount) => ({ offPercent: chosen.offPercent, dueCents: amountFor(desk, { ...chosen, typed: new Map() }).cents ?? undefined, offCents: amount.offCents, firstShippingCents: amount.firstShippingCents, wayBackCents: amount.wayBackCents, feeCents: amount.feeCents, how: chosen.how }) as Prisma.InputJsonValue
+async function rememberChoice(desk: Desk, chosen: Chosen, amount: Amount, refundId: unknown): Promise<void> {
+  await prisma.return.updateMany({ where: { id: desk.row.id }, data: { offPercent: chosen.offPercent } })
+  if (typeof refundId === 'string') await prisma.refund.updateMany({ where: { id: refundId }, data: { breakdown: breakdownOf(desk, chosen, amount) } })
 }
 /** Amounts per piece go along only when they are the whole sum: never a line that disagrees with the total. */
 const perLine = (amount: Amount): Pick<RefundBody, 'perLineAmounts'> => {
@@ -179,7 +205,8 @@ export async function payReturn(id: string, body: PayRequest, who: ReturnWho, lo
   const outside = chosen.how !== 'CARD'
   if (!outside && canOf(desk.row.channel).pay !== true) return reply.code(409).send({ error: `${canOf(desk.row.channel).pay as string} Nothing was paid.`, code: 'PAY_THERE' })
   const answer = await issueRefund(id, { refundCents: cents, kind: chosen.how === 'STORE_CREDIT' ? 'STORE_CREDIT' : 'CASH', skipChannelPush: outside, ...perLine(amount), ...(outside ? {} : { reason: undefined }) }, who.userId, who, log)
-  await rememberChoice(id, chosen, amount, (answer.body as { refundId?: unknown } | null)?.refundId)
+  await rememberChoice(desk, chosen, amount, (answer.body as { refundId?: unknown } | null)?.refundId)
+  if (answer.ok) await claimForReturn(id)
   return answer
 }
 
@@ -187,7 +214,7 @@ export async function payReturn(id: string, body: PayRequest, who: ReturnWho, lo
  * "It was paid somewhere else" and "I have paid it": a person says so, with the amount and the day. The refund that waits is
  * closed; none waits: one is written, so that the cap of the order counts it.
  */
-export async function paidOutside(id: string, body: { cents?: number; paidAt?: string; reference?: string; offPercent?: number }, who: ReturnWho, log: RouteLog): Promise<RouteAnswer> {
+export async function paidOutside(id: string, body: { cents?: number; paidAt?: string; reference?: string; offPercent?: number; firstShipping?: boolean }, who: ReturnWho, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   const read = await deskById(id)
   if (!read) return reply.code(404).send(NO_SUCH)
@@ -209,6 +236,11 @@ export async function paidOutside(id: string, body: { cents?: number; paidAt?: s
     if (!waits && at && !Number.isNaN(at.getTime()) && at.getTime() <= Date.now()) await prisma.refund.updateMany({ where: { id: refundId }, data: { channelPostedAt: at } })
     if (!waits && body.reference?.trim()) await prisma.refund.updateMany({ where: { id: refundId, channelRefundId: null }, data: { channelRefundId: body.reference.trim().slice(0, 100) } })
     if (Number.isInteger(body.offPercent) && body.offPercent! >= 0 && body.offPercent! <= 100) await prisma.return.updateMany({ where: { id }, data: { offPercent: body.offPercent } })
+    // What was to pay, so that a smaller sum shows what is left.
+    const chosen = chosenOf(desk, { offPercent: body.offPercent, firstShipping: body.firstShipping })
+    if (!desk.ret.refunds.find((r) => r.id === refundId)?.breakdown) await prisma.refund.updateMany({ where: { id: refundId }, data: { breakdown: breakdownOf(desk, chosen, amountFor(desk, chosen)) } })
+    // Paid with less: there is nothing to claim any more.
+    await claimForReturn(id)
   }
   return answer
 }

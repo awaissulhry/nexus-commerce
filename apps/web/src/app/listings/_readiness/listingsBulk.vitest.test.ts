@@ -3,7 +3,7 @@ import type { ReadinessChip, ReadinessDestination, ReadinessFamilyRow, Readiness
 import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import {
   BULK_LISTINGS_MAX, BUSY_REASON, PRICE_PERMISSION_REASON, bulkSelection, chipLinks, destinationsInScope, followHeld, followMasterConfirm,
-  isSelectableRow, jobFinished, jobOutcome, undoProblem, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, priceText, publishHeld,
+  isSelectableRow, jobDone, jobFinished, jobNotes, undoProblem, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, priceText, publishHeld,
   publishKeys, reachBody, reachCurrency, reachWords, rowMenuItems, selectionKey, setPriceHeld, translateSelectedScope,
   type ListingReach, type ReachState,
 } from './listingsBulk'
@@ -197,7 +197,11 @@ describe('the confirm of Follow master says what it reaches and that there is no
     expect(impact.title).toBe('Follow the master on 1 listing?')
     expect(impact.consequences[0]).toBe('1 listing of 1 product on eBay IT.')
     expect(impact.consequences.join(' ')).toContain('FBA quantity is never changed')
-    expect(impact.consequences.at(-1)).toMatch(/^There is no undo/)
+    expect(impact.consequences.at(-1)).toBe('Undo gives each listing its own price and quantity back.')
+    expect(impact.consequences.join(' ')).not.toContain('sale')
+    // 🔴 A running sale holds its listing: said before the press.
+    expect(followMasterConfirm(reach({ listingIds: ['l1', 'l2'], products: 2 }), 'Shopify', [{ sku: 'RV-1', where: 'Shopify' }]).consequences)
+      .toContain('RV-1 on Shopify stays as it is: a sale runs there. End the sale first, in Pricing › Sales and offers.')
     expect(canConfirmAction(impact, '', false)).toBe(true)
   })
   it('a price in its currency, or the bare number', () => {
@@ -218,31 +222,24 @@ describe('the job, as the bar reports it', () => {
     expect(jobProgress('unfollow-master', null)).toBe('Stopping following the master…')
     expect(jobStillRunning('follow-master', { processed: 3, total: 9 })).toBe('Following the master: 3 of 9 — still running after a minute. The page updates when it finishes.')
   })
-  it('one sentence: what it did, the first failure word for word, the first note', () => {
-    const job = { status: 'COMPLETED', total: 3, processed: 3, succeeded: 3, failed: 0, errors: [] }
-    expect(jobOutcome('set-price', job)).toEqual({ tone: 'success', text: 'Price set on 3 listings. The channels get it in about 30 seconds.' })
-    // Counted: what it changed, not the ones that had the price already. The reasons stood in the window before the press.
-    expect(jobOutcome('set-price', { ...job, status: 'PARTIALLY_COMPLETED', total: 5, succeeded: 3, failed: 2, changed: ['l1'], errors: [{ listingId: 'l4', reason: 'RV-4: It is over the ceiling of this product, €12.00.' }] }))
-      .toEqual({ tone: 'warning', text: 'Price set on 1 listing. The channels get it in about 30 seconds. 2 keep their price: RV-4: It is over the ceiling of this product, €12.00.' })
-    expect(jobOutcome('set-price', { ...job, changed: ['l1', 'l2', 'l3'], errors: [{ listingId: 'l1', reason: 'Not sent: The price 15.00 is saved in Nexus. Nothing was sent: this listing\'s sync is paused.' }] }))
-      .toEqual({ tone: 'warning', text: 'Price set on 3 listings. The channels get it in about 30 seconds. 1 is saved and not sent: this listing is paused or a draft.' })
-    expect(jobOutcome('unfollow-master', job)).toEqual({ tone: 'success', text: 'Stopped following the master on 3 listings.' })
+  it('one sentence: what it did, and the first note', () => {
+    const job = { status: 'COMPLETED', total: 3, processed: 3, succeeded: 3, failed: 0 }
+    expect(jobDone('set-price', 3, 3, [])).toBe('Price set on 3 listings. The channels get it in about 30 seconds.')
+    // Counted: what it changed, not the ones that had the price already.
+    expect(jobDone('set-price', 1, 3, [])).toBe('Price set on 1 listing. The channels get it in about 30 seconds.')
+    expect(jobDone('set-price', 0, 3, [])).toBe('No price was changed.')
+    const notes = jobNotes({ errors: [{ listingId: 'l1', reason: 'Not sent: The price 15.00 is saved in Nexus. Nothing was sent: this listing\'s sync is paused.' }, { listingId: 'l2', reason: 'It is over the ceiling of this product, €12.00.' }] })
+    expect(notes).toHaveLength(1)
+    expect(jobDone('set-price', 3, 3, notes)).toBe('Price set on 3 listings. The channels get it in about 30 seconds. 1 is saved and not sent: this listing is paused or a draft.')
+    expect(jobDone('unfollow-master', 3, 3, [])).toBe('Stopped following the master on 3 listings.')
+    expect(jobDone('follow-master', 3, 3, ['Quantity not changed: Amazon manages this quantity (FBA)']))
+      .toBe('Following the master on 3 listings. The channels get the prices in about 30 seconds. Quantity not changed: Amazon manages this quantity (FBA).')
     // The Undo of it: silent when all is back, else how many are not and why.
     expect(undoProblem(job)).toBeNull()
     expect(undoProblem({ ...job, status: 'PARTIALLY_COMPLETED', succeeded: 2, failed: 1, errors: [{ listingId: 'l1', reason: 'Listing not found' }] })).toEqual({ said: '2 of 3 are back. 1 stays as it is: Listing not found.' })
     // Nothing went back: that is a refusal, with the reason; two and more are named.
     expect(undoProblem({ ...job, status: 'FAILED', succeeded: 0, failed: 3, errors: [{ reason: 'A' }, { reason: 'B.' }, { reason: 'C' }] })).toEqual({ said: 'Nothing went back. 3 stay as they are: A. B. And 1 more.' })
     expect(undoProblem(null)).toBe('No answer yet. Look at the listings in a minute.')
-    const mixed = {
-      status: 'PARTIALLY_COMPLETED', total: 3, processed: 3, succeeded: 2, failed: 1,
-      errors: [{ listingId: 'l3', reason: 'Below the floor price (20.00)' }, { listingId: 'l2', reason: 'Quantity not changed: Amazon manages this quantity (FBA)' }],
-    }
-    expect(jobOutcome('follow-master', mixed)).toEqual({
-      tone: 'warning',
-      text: 'Following the master on 2 listings · 1 failed: Below the floor price (20.00) · 1 note: Quantity not changed: Amazon manages this quantity (FBA). Nexus sends the prices after a 30-second hold.',
-    })
-    expect(jobOutcome('set-price', { status: 'FAILED', total: 1, processed: 1, succeeded: 0, failed: 1, errors: [{ listingId: 'l1', reason: 'Listing not found' }] }))
-      .toEqual({ tone: 'danger', text: 'No price was changed. 1 keeps its price: Listing not found.' })
   })
 })
 

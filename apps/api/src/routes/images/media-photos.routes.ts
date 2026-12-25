@@ -25,7 +25,7 @@ const id = z.string().min(1).max(64), key = z.string().min(1).max(600), market =
 const address = z.object({ layer: z.enum(MEDIA_LAYERS), channel: z.string().max(32).optional(), marketplace: z.string().max(16).optional(), accountId: z.string().max(256).optional(), aliasKey: z.string().max(256).optional(), marketOnly: z.boolean().optional() }).strict()
 const target = z.object({ address: address.nullish(), set: setRefSchema.nullish(), position: z.number().int().min(1).max(250).nullish(), language: z.string().regex(MEDIA_LANGUAGE).nullish(), swatch: z.boolean().optional() }).strict()
 const layerUndo = z.object({ layer: z.enum(MEDIA_LAYERS), channel: z.string().max(40), marketplace: z.string().max(40), accountId: z.string().max(256), aliasKey: z.string().max(256), ops: z.array(mediaOpSchema).max(400) }).strict()
-const press = z.object({ requestKey: z.string().min(8).max(100), places: z.array(z.object({ key, seen: z.string().max(100).nullish() }).strict()).min(1).max(100) }).strict()
+const press = z.object({ requestKey: z.string().min(8).max(100), places: z.array(z.object({ key, seen: z.string().max(100).nullish(), takeOff: z.boolean().optional() }).strict()).min(1).max(100) }).strict()
 
 type Request = FastifyRequest<{ Params: { productId: string; id: string }; Querystring: Record<string, string | undefined>; Body: unknown }>
 /** One route: never cached, its refusals in words, everything else logged and said plainly. */

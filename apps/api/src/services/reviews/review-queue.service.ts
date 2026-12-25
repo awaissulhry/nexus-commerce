@@ -22,6 +22,7 @@ import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import {
   CODE_REASON,
   ANSWERED_CODE,
+  CHAT_OPEN_CODE,
   EBAY_ASKS_CODE,
   EBAY_RULE_WORDS,
   MAX_TRIES,
@@ -126,7 +127,7 @@ export function parseQueueQuery(raw: Record<string, unknown>): QueueQuery {
   }
 }
 
-const NOT_TOO_EARLY = { OR: [{ status: 'ELIGIBLE' }, { scheduledFor: null }, { providerResponseCode: null }, { providerResponseCode: { not: 'OUTSIDE_WINDOW' } }] }
+const NOT_TOO_EARLY = { OR: [{ status: 'ELIGIBLE' }, { scheduledFor: null }, { providerResponseCode: null }, { providerResponseCode: { notIn: ['OUTSIDE_WINDOW', CHAT_OPEN_CODE] } }] }
 const NOT_DUE = { OR: [{ status: 'ELIGIBLE' }, { scheduledFor: null }] }
 const CHECK_WAITING = { sentimentCheck: { is: { sentimentEmailSentAt: { not: null }, response: 'NONE' } } }
 const NO_CHECK_WAITING = { OR: [{ sentimentCheck: { is: null } }, { sentimentCheck: { is: { sentimentEmailSentAt: null } } }, { sentimentCheck: { is: { response: { not: 'NONE' } } } }] }
@@ -186,6 +187,7 @@ const NOT_SET_UP = noMessageOrNot({ OR: [em('RESEND_API_KEY'), em('api key')] })
 const REASON_WHERE: Record<Exclude<ReasonKey, 'not_asked_other'>, (now: Date) => Record<string, unknown>> = {
   due_now: (now) => ({ status: 'SCHEDULED', scheduledFor: { lte: now } }),
   amazon_too_early: (now) => ({ status: 'SCHEDULED', scheduledFor: { gt: now }, providerResponseCode: 'OUTSIDE_WINDOW' }),
+  chat_open: (now) => ({ OR: [{ status: 'SCHEDULED', scheduledFor: { gt: now }, providerResponseCode: CHAT_OPEN_CODE }, { ...NOT_ASKED, providerResponseCode: CHAT_OPEN_CODE }] }),
   check_sent: (now) => ({ AND: [{ status: { in: ['SCHEDULED', 'ELIGIBLE'] } }, { OR: [NOT_DUE, { scheduledFor: { gt: now } }] }, NOT_TOO_EARLY, CHECK_WAITING] }),
   first_try_waits: (now) => ({ AND: [{ status: { in: ['SCHEDULED', 'ELIGIBLE'] } }, { OR: [NOT_DUE, { scheduledFor: { gt: now } }] }, NOT_TOO_EARLY, NO_CHECK_WAITING] }),
   check_email_failed: () => ({ status: 'FAILED', errorMessage: { startsWith: 'sentiment_email:' } }),
@@ -694,7 +696,7 @@ function manualSummary(r: { sent: number; failed: number; skipped: number; tooEa
  * POST /review-queue/run — the ONE sender, now. Held (nothing runs) while sending is paused or a run is going on.
  * Recorded like the hourly run (CronRun, "manual"), so "Last run" shows it.
  */
-export async function runReviewQueueNow(opts: { onlyIds?: string[] } = {}, now = new Date()) {
+export async function runReviewQueueNow(opts: { onlyIds?: string[]; afterALook?: boolean } = {}, now = new Date()) {
   const state = await findReviewMailerState()
   if (state?.isPaused) return { held: PAUSED_HELD } as const
   if (await runningNow(now)) return { held: RUNNING_HELD } as const
@@ -784,13 +786,8 @@ const HELD_SELECT = {
 
 export async function bulkReviewQueue(body: unknown, now = new Date()) {
   const { ids, action, days } = parseQueueBulk(body)
-  const found = await prisma.reviewRequest.findMany({ where: { id: { in: ids } }, select: HELD_SELECT })
-  const rows = found.map((r) => ({
-    id: r.id, status: r.status, channel: r.channel, marketplace: r.marketplace ?? r.order.marketplace,
-    scheduledFor: r.scheduledFor, sentAt: r.sentAt, providerResponseCode: r.providerResponseCode, errorMessage: r.errorMessage,
-    suppressedReason: r.suppressedReason, attemptCount: r.attemptCount, lastAttemptAt: r.lastAttemptAt, nextRetryAt: r.nextRetryAt,
-    deliveredAt: r.order.deliveredAt, customerEmail: r.order.customerEmail, sentimentCheck: r.sentimentCheck,
-  }))
+  const found = await prisma.reviewRequest.findMany({ where: { id: { in: ids } }, select: AGAIN_SELECT })
+  const rows = found.map((r) => ({ id: r.id, ...againFactsOf(r) }))
   let heldAll: string | null = null
   if (action === 'send-now') {
     const state = await findReviewMailerState()
@@ -825,7 +822,8 @@ export async function bulkReviewQueue(body: unknown, now = new Date()) {
     where: { id: { in: plan.apply }, status: { in: ['SCHEDULED', 'ELIGIBLE', 'FAILED'] } },
     data: { status: 'SCHEDULED', scheduledFor: now, nextRetryAt: null },
   })
-  const ran = await runReviewQueueNow({ onlyIds: plan.apply }, now)
+  // One row = a person looked at it (its window says why it waits). Many ticked rows: nobody read every chat.
+  const ran = await runReviewQueueNow({ onlyIds: plan.apply, afterALook: ids.length === 1 }, now)
   if ('held' in ran) return { changed: 0, held: [...plan.held, ...plan.apply.map((id) => ({ id, words: ran.held }))] }
   return { changed: due.count, held: plan.held, result: ran.result }
 }

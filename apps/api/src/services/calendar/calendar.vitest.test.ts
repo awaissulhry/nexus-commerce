@@ -22,7 +22,7 @@ import { planPrices } from '../pricing/sales/planned-prices.js'
 import { forgetPrices } from '../pricing/prices/prices-read.js'
 import { makeSale } from '../pricing/sales/sale-write.js'
 import { addOwn, changeOwn, move, putBackOwn, removeOwn } from './calendar-write.js'
-import { calendar, everyDay } from './calendar.js'
+import { calendar, everyDay, needsOf } from './calendar.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const NOW = new Date()
@@ -82,6 +82,12 @@ describe('what stands on the days', () => {
       expect(view.entries.some((e) => e.kind === 'sale')).toBe(true)
     } finally { state.broken = false }
   }))
+  it('🔴 "You have no sale" is said only when the sales were read', () => {
+    const season = { id: 'public:sales-IT-winter-2027', kind: 'event', from: '2027-01-05', until: null, text: 'Sales start: Italy', title: 'Winter sales start in Italy', detail: '', facts: [], owner: null, lock: 'x', tone: null, source: null } as never
+    const ask = { today: '2026-12-25', viewer: owner as never }
+    expect(needsOf([season], ask).map((n) => n.id)).toEqual(['season-IT'])
+    expect(needsOf([season], ask, ['sale', 'price'])).toEqual([])
+  })
   it('🔴 no right for prices = no sale and no price date; the kind is not offered', () => scoped(async () => {
     const view = await read(only('pages.marketing', 'po.view'))
     expect(view.entries.filter((e) => e.kind === 'sale' || e.kind === 'price' || e.kind === 'tax')).toEqual([])
@@ -98,7 +104,7 @@ describe('moving a date', () => {
   it('🔴 a sale: one question that says what happens, then the owner moves it, and Undo puts it back', () => scoped(async () => {
     const id = `sale:${sale}`
     const asked = await move(owner, { id, from: day(12) }, 'u')
-    expect(asked).toMatchObject({ moved: false, question: { title: 'Move “Gloves week”?', words: [expect.stringContaining('From '), '1 market gets the new days: Amazon IT.', expect.stringContaining('Stock is enough: ')] } })
+    expect(asked).toMatchObject({ moved: false, question: { title: 'Move “Gloves week”?', words: [expect.stringContaining('From '), 'The prices stay as they are.', '1 market gets the new days: Amazon IT.', expect.stringContaining('Stock is enough: ')] } })
     expect((await find('Gloves week'))!.from).toBe(day(5))
     const done = await move(owner, { id, from: day(12), yes: true }, 'u')
     expect(done).toMatchObject({ moved: true, undo: { id, from: day(5), until: day(9) } })

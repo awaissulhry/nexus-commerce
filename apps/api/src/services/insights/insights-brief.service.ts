@@ -171,7 +171,7 @@ export async function computeExecutiveBrief(
   const prompt = buildPrompt(
     {
       summary, breakdown, whatChanged, anomalies, business: settings?.businessName?.trim() || 'an online shop',
-      profit: !money ? null : { sales: euro(t.sales), refunds: euro(t.refunds), fees: euro(t.fees.eur), shipping: euro(t.shipping.eur), ads: euro(t.ads.eur), productCost: euro(t.goods.eur), notCountedNoCost: euro(t.notCounted), profit: t.profit === null ? null : euro(t.profit), marginPct: t.margin },
+      profit: !money ? null : { sales: euro(t.sales), refunds: euro(t.refunds), fees: euro(t.fees.eur), shipping: euro(t.shipping.eur), ...(t.returnLabels.eur ? { returnLabels: euro(t.returnLabels.eur) } : {}), ads: euro(t.ads.eur), productCost: euro(t.goods.eur), notCountedNoCost: euro(t.notCounted), profit: t.profit === null ? null : euro(t.profit), marginPct: t.margin },
     },
     language,
   )

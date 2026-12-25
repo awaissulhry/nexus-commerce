@@ -5,6 +5,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { installAuthFetch } from '@/lib/auth/install-fetch'
 import { setCsrfToken } from '@/lib/auth/csrf-store'
+import { forgetKept } from '@/lib/workspaces/kept'
 
 export type SignInAnswer = 'in' | 'code' | 'wrong' | 'wrongCode' | 'network' | 'off' | 'page' | 'down' | 'failed'
 export interface SignInInput { email: string; password: string; code?: string; remember?: boolean }
@@ -34,13 +35,18 @@ export async function signIn(input: SignInInput): Promise<SignInAnswer> {
   } catch { return 'down' }
 }
 
-/** The way out: true when the session is really over. */
-export async function signOut(): Promise<boolean> {
+/**
+ * The way out: true when the session is really over. What this browser kept of the businesses goes with it, for the next person at
+ * this computer; ask first when something is unsaved (`unsavedDrafts`). `samePerson`: they only sign in again, so it stays.
+ */
+export async function signOut({ samePerson = false } = {}): Promise<boolean> {
   installAuthFetch()
   try {
     const csrf = await fetch(`${getBackendUrl()}/api/auth/csrf`, { credentials: 'include' }).then((r) => r.json())
     setCsrfToken(csrf.csrfToken)
-    return (await fetch(`${getBackendUrl()}/api/auth/logout`, { method: 'POST', credentials: 'include', headers: { 'x-nexus-csrf': csrf.csrfToken } })).ok
+    const over = (await fetch(`${getBackendUrl()}/api/auth/logout`, { method: 'POST', credentials: 'include', headers: { 'x-nexus-csrf': csrf.csrfToken } })).ok
+    if (over && !samePerson) forgetKept()
+    return over
   } catch { return false }
 }
 

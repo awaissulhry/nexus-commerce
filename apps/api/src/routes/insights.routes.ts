@@ -253,6 +253,8 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/inventory',
+    // The value of the stock over its pieces is what a piece costs us.
+    { preHandler: moneyOnly },
     async (request, reply) => {
       const filters = await insightsFilters(request)
       try {

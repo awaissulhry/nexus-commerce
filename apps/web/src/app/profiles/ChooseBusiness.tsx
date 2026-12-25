@@ -8,6 +8,7 @@ import { Banner, Menu } from '@/design-system/components'
 import type { MenuItemDef } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { unsavedDrafts } from '@/lib/workspaces/kept'
 import { profileEntryHref, WORKSPACES_ENABLED } from '@/lib/workspaces/paths'
 import { useProfileDirectory } from '@/lib/workspaces/profile-directory'
 import { TEAM_LANGS, type TeamLang } from '../_outside/languages'
@@ -34,7 +35,7 @@ export function ChooseBusiness({ lang: first }: { lang: TeamLang }) {
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState<BusinessProfile | null>(null)
   const [changing, setChanging] = useState<BusinessProfile | null>(null)
-  const [leaving, setLeaving] = useState<'busy' | 'failed' | null>(null)
+  const [leaving, setLeaving] = useState<'busy' | 'failed' | 'unsaved' | null>(null)
   const directory = useProfileDirectory({ q: query, status: archived ? 'archived' : 'active' })
   const { profiles, error, loading } = directory
   const refresh = async () => { await Promise.all([directory.refresh(), refreshScope()]) }
@@ -48,7 +49,10 @@ export function ChooseBusiness({ lang: first }: { lang: TeamLang }) {
   const only = next !== null && !search.has('unavailable') && !search.has('create') && !step && !loading && !error && !archived && !typed && directory.page === 1 && !directory.nextCursor && profiles.length === 1 ? profiles[0] : null
   useEffect(() => { if (only) window.location.replace(profileEntryHref(only.id, next)) }, [only, next])
 
-  const again = async (next: string) => { setLeaving('busy'); if (await signOut()) window.location.assign(next); else setLeaving('failed') }
+  const again = async (next: string, samePerson: boolean) => {
+    if (!samePerson && leaving !== 'unsaved' && unsavedDrafts() > 0) { setLeaving('unsaved'); return }
+    setLeaving('busy'); if (await signOut({ samePerson })) window.location.assign(next); else setLeaving('failed')
+  }
   const frame = { who: 'nexus' as const, wide: true, lang, langs: TEAM_LANGS, onLang: setLang, icon: <Building2 size={24} />, foot: user ? fill(w.signedInAs, { mail: user.email }) : w.nexus }
   if (!WORKSPACES_ENABLED) return <OutsideFrame {...frame} title={c.prepared} sub={c.preparedS}><Button asChild variant="primary" size="lg" touch className={s.big}><a href="/">{c.today}</a></Button></OutsideFrame>
 
@@ -84,7 +88,7 @@ export function ChooseBusiness({ lang: first }: { lang: TeamLang }) {
   return (
     <OutsideFrame {...frame} title={c.title} sub={c.sub}>
       {search.get('unavailable') === '1' && <Banner tone="warning" title={c.gone}>{c.goneS}</Banner>}
-      {step === 'sign-in-again' && <Banner tone="warning" title={c.factorAgain} action={<Button variant="primary" touch heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void again('/login?next=%2Fprofiles')}>{c.factorAgainB}</Button>}>{c.factorAgainS}</Banner>}
+      {step === 'sign-in-again' && <Banner tone="warning" title={c.factorAgain} action={<Button variant="primary" touch heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void again('/login?next=%2Fprofiles', true)}>{c.factorAgainB}</Button>}>{c.factorAgainS}</Banner>}
       {step === 'set-up' && <Banner tone="warning" title={c.factorSet} action={<Button asChild variant="primary" touch><a href="/settings/profile">{c.factorSet}</a></Button>}>{c.factorSetS}</Banner>}
       {error && !step && <Banner tone="danger" title={c.failed} action={<Button touch onClick={() => void refresh()}>{w.again}</Button>}>{error}</Banner>}
       {many && <Input touch value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} leadingIcon={<Search size={15} aria-hidden />} aria-label={c.search} placeholder={c.search} />}
@@ -103,9 +107,10 @@ export function ChooseBusiness({ lang: first }: { lang: TeamLang }) {
       <div className={s.row}>
         <Button variant="link" touch onClick={() => { setArchived(!archived); setQuery('') }}>{archived ? c.active : c.archived}</Button>
         <Button asChild variant="link" touch><a href="/settings/profile">{c.mine}</a></Button>
-        <Button variant="link" touch heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void again('/login')}>{w.other}</Button>
+        <Button variant="link" touch heldReason={leaving === 'busy' ? w.loading : null} onClick={() => void again('/login', false)}>{leaving === 'unsaved' ? w.otherAnyway : w.other}</Button>
       </div>
       {leaving === 'failed' && <Banner tone="danger">{w.otherFailed}</Banner>}
+      {leaving === 'unsaved' && <Banner tone="warning">{fill(w.otherUnsaved, { n: unsavedDrafts() })}</Banner>}
       {creating && <CreateProfile w={c} lang={lang} onClose={() => setCreating(false)} />}
       {renaming && <RenameProfile w={c} profile={renaming} onClose={() => setRenaming(null)} onSaved={refresh} />}
       {changing && <ChangeProfileStatus w={c} profile={changing} onClose={() => setChanging(null)} onSaved={refresh} />}

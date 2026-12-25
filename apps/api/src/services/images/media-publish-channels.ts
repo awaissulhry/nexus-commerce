@@ -1,5 +1,5 @@
 import { blockedChanges, isPhotoChangeId, leftOutReason, type StudioPublishResult, type StudioPublishScope } from '@nexus/shared/studio-publication'
-import { buildImagePatches } from '@nexus/shared/amazon-media'
+import { amazonImageSlots, buildImagePatches } from '@nexus/shared/amazon-media'
 import { assertPushAllowed, isStillDraftListing } from '@nexus/shared/push-lock'
 import type { ShopifySheetGallery } from '@nexus/shared/shopify-linked-products'
 import prisma from '../../db.js'
@@ -15,6 +15,7 @@ import { readAltTexts, altTextFor } from './media-library-edit.service.js'
  */
 
 export interface LineOutcome { status: 'SENT' | 'SAME' | 'FAILED' | 'UNKNOWN'; message: string | null; reference?: Record<string, unknown> }
+/** `reference.takeOff`: the person ticked "Take them off" for the photos the channel has and the plan does not. */
 export interface SendLine { id: string; productId: string; placeKey: string; marketplace: string; accountId: string; aliasKey: string; lineKey: string; sku: string; photos: Record<string, string>; reference: Record<string, unknown> }
 export interface SendContext { actorId: string | null; beforeWrite(reference?: Record<string, unknown>): Promise<void>; checkpoint(reference: Record<string, unknown>): Promise<void> }
 
@@ -32,6 +33,10 @@ async function listingRefusal(id: string, channel: string): Promise<string | nul
   // Drafts are out already, so the strict lock is the publish lock here.
   return assertPushAllowed(listing)?.sentence ?? null
 }
+
+const listed = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+/** "Publish photos" takes nothing off that the plan does not know: it names it, and it stays (a person can tick it off). */
+export const staysThere = (slots: readonly string[]) => slots.length ? `Amazon has ${listed(slots.map(slot => slot === 'SWCH' ? 'a colour swatch' : `a photo in slot ${Number(slot.slice(2)) || 'MAIN'}`))} here, your plan has none. ${slots.length === 1 ? 'It stays' : 'They stay'} on sale.` : null
 
 // ── Amazon ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -58,8 +63,9 @@ export async function sendAmazonLine(line: SendLine, ctx: SendContext): Promise<
     const seen = await sendWithRateRetry(() => client.observe(item))
     const unsupported = Object.keys(line.photos).filter(slot => !seen.supported.includes(slot))
     if (unsupported.length) return failed(`Amazon does not take these photo slots for this product type: ${unsupported.join(', ')}.`)
-    const { patches } = buildImagePatches(line.photos, seen.slots, seen.supported, client.marketplaceId)
-    if (!patches.length) return { status: 'SAME', message: 'Amazon has these photos already. Nothing was sent.' }
+    const left = line.reference.takeOff ? [] : amazonImageSlots.map(s => s.code as string).filter(slot => seen.slots[slot] && !line.photos[slot] && seen.supported.includes(slot)), stays = staysThere(left)
+    const { patches } = buildImagePatches(line.photos, seen.slots, seen.supported.filter(slot => !left.includes(slot)), client.marketplaceId)
+    if (!patches.length) return { status: 'SAME', message: ['Amazon has these photos already. Nothing was sent.', stays].filter(Boolean).join(' ') }
     const said = (answer: { issues?: Array<{ severity: string; message: string }> }, only?: string) => (answer.issues ?? []).filter(i => !only || i.severity === only).map(i => i.message).join(' ')
     const test = await sendWithRateRetry(() => client.patch(item.sku, seen.productType!, patches, true))
     if (test.status !== 'VALID' || said(test as never, 'ERROR')) return failed(said(test as never, 'ERROR') || 'Amazon did not accept these photos in its test.')
@@ -68,7 +74,7 @@ export async function sendAmazonLine(line: SendLine, ctx: SendContext): Promise<
     // A rate refusal of the gateway left nothing: the same request may go later. Any other error after this point is unknown.
     const answer = await sendWithRateRetry(() => client.patch(item.sku, seen.productType!, patches, false))
     const reference = typeof answer.submissionId === 'string' ? { submissionId: answer.submissionId } : undefined
-    if (answer.status === 'ACCEPTED') return { status: 'SENT', message: said(answer as never) || null, reference }
+    if (answer.status === 'ACCEPTED') return { status: 'SENT', message: [said(answer as never), stays].filter(Boolean).join(' ') || null, reference }
     if (answer.status === 'INVALID') return { ...failed(said(answer as never) || 'Amazon refused these photos.'), reference }
     return { status: 'UNKNOWN', message: 'Amazon gave no clear answer. Read again to see what is on sale.', reference }
   } catch (error) {
@@ -120,7 +126,9 @@ export async function sendEbayLine(line: SendLine, ctx: SendContext): Promise<Li
 
 // ── Shopify ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface ShopifyTarget { /** `gallery`, `value:<key>` (a colour's own product) or `sku:<product id>`. */ row: string; label: string; listingId: string; nexusProductId: string; productGid: string; variantGid?: string; assetIds: string[] }
+export interface ShopifyTarget { /** `gallery`, `value:<key>` (a colour's own product) or `sku:<product id>`. */ row: string; label: string; listingId: string; nexusProductId: string; productGid: string; variantGid?: string; assetIds: string[]
+  /** Photos of the shop that are none of the family's own (Shopify media ids): they stay, after the plan's photos. */
+  keep?: string[] }
 
 /** The reviewed gallery sync of the product sheet, for this place's galleries: photos, their order and their alt texts. */
 export async function sendShopifyLine(line: SendLine, targets: ShopifyTarget[], ctx: SendContext): Promise<LineOutcome> {
@@ -153,7 +161,7 @@ export async function sendShopifyLine(line: SendLine, targets: ShopifyTarget[], 
       })
       let gallery = done[target.row]?.gallery
       if (!gallery) {
-        const wanted: ShopifySheetGallery = { listingId: target.listingId, nexusProductId: target.nexusProductId, productId: target.productGid, ...(target.variantGid ? { variantId: target.variantGid } : {}), ownerLabel: target.label, locale, assets, signature: '', value: [],
+        const wanted: ShopifySheetGallery = { listingId: target.listingId, nexusProductId: target.nexusProductId, productId: target.productGid, ...(target.variantGid ? { variantId: target.variantGid } : {}), ownerLabel: target.label, locale, assets, signature: '', value: [], ...(target.keep?.length ? { keep: target.keep } : {}),
           storeFiles: Object.fromEntries(target.assetIds.flatMap(id => inGallery[id] ?? stored[id] ? [[id, inGallery[id] ?? stored[id]]] : [])) }
         gallery = (await reviewSheetGalleries(graphql, [wanted], schema))[0]
       }
@@ -171,7 +179,8 @@ export async function sendShopifyLine(line: SendLine, targets: ShopifyTarget[], 
       done[target.row] = { ok: true, mediaIds: progress?.mediaIds ?? {} }
       await ctx.checkpoint({ shopify: done })
     }
-    return { status: 'SENT', message: null }
+    const kept = targets.reduce((n, t) => n + (t.keep?.length ?? 0), 0)
+    return { status: 'SENT', message: kept ? `The shop has ${kept} photo${kept === 1 ? '' : 's'} that Nexus does not know. ${kept === 1 ? 'It stays' : 'They stay'} after your photos.` : null }
   } catch (error) {
     // Shopify's edits are named and checked one by one: a second try goes on from what was done.
     return failed(`${words(error)}${written ? ' A part may be sent already. Try again: it goes on from there.' : ''}`)

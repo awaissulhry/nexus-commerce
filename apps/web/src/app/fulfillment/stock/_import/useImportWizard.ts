@@ -17,14 +17,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import * as api from './importApi'
 import {
-  MAX_BYTES, TERMINAL, WIZARD_SESSION_KEY, aliasEntries, applyRows, autoMapHeaders, buildRowsFromParsed, jobSettings,
-  loadSavedMapping, previewPayload, qtyFromText, retryRows, rowsForPreview, saveMapping,
+  MAX_BYTES, TERMINAL, aliasEntries, applyRows, autoMapHeaders, buildRowsFromParsed, jobSettings,
+  loadSavedMapping, mappingStore, previewPayload, qtyFromText, retryRows, rowsForPreview, saveMapping, wizardSession,
   type ApplyProgress, type FileRow, type ImportJob, type ImportMode, type ImportTarget, type ParsedFileResult,
   type PreviewRow, type ResolvedRow, type WizardStep,
 } from './importModel'
-import { keptLong, keptTab } from '@/lib/workspaces/kept'
-
-const store = () => (typeof window === 'undefined' ? null : window.localStorage)
 
 export interface WizardNotice { tone: 'success' | 'danger' | 'warning'; words: string }
 
@@ -122,7 +119,7 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
     if (restored.current) return
     restored.current = true
     try {
-      const raw = keptTab.get(WIZARD_SESSION_KEY)
+      const raw = wizardSession.read()
       if (!raw) return
       const s = JSON.parse(raw) as Partial<Snapshot>
       if (s.applyJobId) {
@@ -144,7 +141,7 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
   const applyJobId = step === 'APPLY' && progress && !TERMINAL.has(progress.status) ? progress.jobId : null
   useEffect(() => {
     if (applyJobId) {
-      keptTab.set(WIZARD_SESSION_KEY, JSON.stringify({ applyJobId }))
+      wizardSession.keep(JSON.stringify({ applyJobId }))
       return
     }
     if (step === 'UPLOAD' || step === 'APPLY' || !parsedFile) return
@@ -152,12 +149,12 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
       try {
         const snap: Snapshot = { step: step === 'PREVIEW' ? 'RESOLVE' : step, parsedFile, colMap, mode, target, locationCode, pinOverride, resolvedRows: resolved }
         const text = JSON.stringify(snap)
-        if (text.length < 3_500_000) keptTab.set(WIZARD_SESSION_KEY, text)
+        if (text.length < 3_500_000) wizardSession.keep(text)
       } catch { /* quota: skip */ }
     }, 800)
     return () => clearTimeout(t)
   }, [step, parsedFile, colMap, mode, target, locationCode, pinOverride, resolved, applyJobId])
-  const forgetSession = () => keptTab.drop(WIZARD_SESSION_KEY)
+  const forgetSession = () => wizardSession.drop()
 
   // ── Upload ──
   const takeFile = useCallback(async (file: File) => {
@@ -170,7 +167,7 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
     setBusy(false)
     if (!a.ok) { setUploadError(a.error); return }
     setParsedFile(a.value)
-    const saved = loadSavedMapping(a.value.headers, store())
+    const saved = loadSavedMapping(a.value.headers, mappingStore)
     setColMap(saved ?? autoMapHeaders(a.value.headers))
     if (saved) setNotice({ tone: 'success', words: 'The column mapping you used for these headers is back.' })
     setStep('MAP')
@@ -184,7 +181,7 @@ export function useImportWizard(defaultLocation: string | null): ImportWizard {
   // ── Map → Resolve ──
   const toResolve = useCallback(async () => {
     if (!parsedFile || built.rows.length === 0) return
-    saveMapping(parsedFile.headers, colMap, parsedFile.filename, store())
+    saveMapping(parsedFile.headers, colMap, parsedFile.filename, mappingStore)
     setBusy(true)
     const a = await api.resolve(built.rows)
     setBusy(false)

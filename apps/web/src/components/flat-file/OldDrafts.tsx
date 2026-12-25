@@ -40,14 +40,14 @@ export function OldDrafts({ draft, skuId, skip, sheet, label, onPut, onChanged }
       <Banner tone="warning" onDismiss={() => setLater(true)} title="Unsaved rows of before" action={<Button size="sm" onClick={() => setRows(compareOld(draft.rows, sheet(), skuId, skip))}>Look at them</Button>}>
         {rowsWords(draft.rows.length)}, {from}. Nexus does not know of which business they are, so they are not in this sheet.
       </Banner>
-      {rows && <Look rows={rows} from={from} label={label} onClose={() => setRows(null)}
+      {rows && <Look rows={rows} total={draft.rows.length} from={from} label={label} onClose={() => setRows(null)}
         onPut={(chosen) => { onPut(putIn(sheet(), chosen, skip)); forgetOld(draft, chosen); setRows(null); onChanged() }}
         onThrow={() => { forgetOld(draft, null); setRows(null); onChanged() }} />}
     </>
   )
 }
 
-function Look({ rows, from, label, onClose, onPut, onThrow }: { rows: OldRow[]; from: string; label: (id: string) => string; onClose: () => void; onPut: (rows: OldRow[]) => void; onThrow: () => void }) {
+function Look({ rows, total, from, label, onClose, onPut, onThrow }: { rows: OldRow[]; /** Also those that say the same as the sheet. */ total: number; from: string; label: (id: string) => string; onClose: () => void; onPut: (rows: OldRow[]) => void; onThrow: () => void }) {
   const business = useProfileScope().activeProfile?.name ?? 'this business'
   // A SKU that this business does not have is the sign of another one: such a row is ticked only by hand.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
@@ -59,7 +59,7 @@ function Look({ rows, from, label, onClose, onPut, onThrow }: { rows: OldRow[]; 
   return (
     <Modal open onClose={onClose} size="xl" title="Unsaved rows of before" subtitle={`${from.charAt(0).toUpperCase()}${from.slice(1)}. You are in ${business}. Tick only the rows of this business.`}
       footer={sure ? (
-        <><span className={s.sure}>Throw {rowsWords(rows.length)} away? They cannot come back.</span><Button onClick={() => setSure(false)}>No, keep them</Button><Button variant="danger" onClick={onThrow}>Throw them away</Button></>
+        <><span className={s.sure}>Throw {rowsWords(total)} away? They cannot come back.</span><Button onClick={() => setSure(false)}>No, keep them</Button><Button variant="danger" onClick={onThrow}>Throw them away</Button></>
       ) : (
         <><Button variant="danger-outline" onClick={() => setSure(true)}>Throw all away</Button><Button onClick={onClose}>Not now</Button><Button variant="primary" heldReason={chosen.length ? null : 'Tick a row first'} onClick={() => onPut(chosen)}>Put {chosen.length ? rowsWords(chosen.length) : 'rows'} into the sheet</Button></>
       )}>

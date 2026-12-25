@@ -17,9 +17,8 @@ import { BLOCKED, hiddenWhere, notHiddenWhere, SHIP_BY_MARGIN_HOURS } from '../f
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
 import { countryName } from '../numbers/vat.js'
-import { channelLabel } from '../pim/matrix-cells.js'
 import { lineProducts } from '../supply/inbound-line-product.js'
-import { readFacts, type OrderFact } from './order-facts.js'
+import { channelWords, readFacts, type OrderFact } from './order-facts.js'
 import { ordersMoney } from './order-money.js'
 import { NO_INVOICE_WHERE, orderFilters, safeNum, csvParam } from './order-scope.js'
 import { linesOfOrder, orderRow, ROW_LINES } from './needs-you.js'
@@ -150,7 +149,7 @@ export async function orderChoices(): Promise<OrderChoices> {
   const byCode = new Map<string, number>()
   for (const { code, count } of countries) { const id = code === 'GB' ? 'UK' : code; byCode.set(id, (byCode.get(id) ?? 0) + count) }
   return {
-    channels: channels.map((c) => ({ id: c.channel, label: channelLabel(c.channel), count: c._count })).sort((a, b) => b.count - a.count), countries: [...byCode].map(([id, count]) => ({ id, label: countryName(id), count })),
+    channels: channels.map((c) => ({ id: c.channel, label: channelWords(c.channel), count: c._count })).sort((a, b) => b.count - a.count), countries: [...byCode].map(([id, count]) => ({ id, label: countryName(id), count })),
     tags: tags.map((t) => ({ id: t.id, label: t.name, colour: t.color, count: t._count.orders })),
   }
 }

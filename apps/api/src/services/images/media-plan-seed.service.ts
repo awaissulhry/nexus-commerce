@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import prisma from '../../db.js'
 import { mediaLayerKey, mediaPlanSchema, planAssetIds, type MediaLayer, type MediaPlan, type MediaPlanStack } from '@nexus/shared/media-plan'
-import { projectMediaDestination, type MediaAsset } from '@nexus/shared/media-plan-channels'
+import { projectMediaDestination, type ChannelMediaLayout, type MediaAsset } from '@nexus/shared/media-plan-channels'
 import { parseMediaFileName } from '@nexus/shared/media-plan-files'
 import { canonicalVariantAxis } from '../pim/variant-attribute-keys.js'
 import { axisSynonymKey } from '../ebay-theme-axes.js'
@@ -10,13 +10,14 @@ import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 import { fetchCatalogSource } from '../pim/catalog-source-fetch.js'
 import { publishListingEvent } from '../listing-events.service.js'
 import { aHashBuffer, dHash256Buffer, sha256Buffer } from './image-hash.service.js'
-import { familyRoot, loadDestinations, loadFamily, loadLibrary, planValueKey } from './media-plan.service.js'
+import { familyRoot, loadDestinations, loadFamily, loadLibrary, planValueKey, withColourProducts, type Destination } from './media-plan.service.js'
 import { libraryEntries } from './media-library-identity.js'
 import { normalizeAmazonImageUrl } from './normalize-amazon-image-url.js'
 import { ebayListingPhotos, legacyImageUrls } from './listing-photos.pure.js'
 import { EBAY_PHOTOS_PER_VALUE, rowHasOwnPhotos } from '../pim/ebay-variation-photos.js'
 import { readExcludedListingIds } from '../pim/variation-excluded.js'
 import { mediaObject, readMediaCollection } from '@nexus/shared/product-media'
+import { photosToday, plansLikeToday, sameAsToday, type PhotoChange, type PlaceToday } from './media-plan-today.service.js'
 
 /**
  * Images rebuild P3a (docs/images-studio-rebuild/P3-PLAN.md) — move ONE family onto the media plan, explicitly.
@@ -25,17 +26,33 @@ import { mediaObject, readMediaCollection } from '@nexus/shared/product-media'
  * eBay media draft of the primary listing, else the library order. Every adopted shell alias (and any other listing with
  * its own draft) gets a Listing layer holding exactly its photos, their URLs imported into the family library. An eBay
  * alias or main listing with neither keeps its own Product media (or its old Image URLs list) the same way (Owner 2026-10-05).
+ *
+ * The one rule (2026-12-25): what each place and each size gets after the move is what it gets today. So every place is
+ * compared with today (media-plan-today.service.ts); one that the Shared photos would change gets a layer of its own that
+ * shows its photos of today, and what no layer can keep is named (`decide`): that family does not move by itself.
  * `previewMediaSwitch` writes nothing; `switchToMediaPlan` writes only when the preview's revision still holds. Nothing
  * is sent to any channel — publishing stays its own click.
  */
 
-type Source = 'old eBay builder' | 'eBay media draft' | 'library' | 'Product media' | 'Amazon photo tool'
+type Source = 'old eBay builder' | 'eBay media draft' | 'library' | 'Product media' | 'its photos of today'
 /** `common` null = the layer owns no Common set (it follows). A value's `key` is its plan key when it is known already.
  *  `noAxis`: the layer shows one gallery for every variation (plan `axis: null`), as eBay does when no axis fits. */
 interface Curation { source: Source; axisLabel: string | null; common: string[] | null; values: Array<{ text: string; urls: string[]; key?: string }>; noAxis?: true }
 interface SeedLayer { address: { layer: MediaLayer; channel: string; marketplace: string; accountId: string; aliasKey: string }; plan: MediaPlan; source: Source; label: string }
 const obj = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
 const unique = (list: string[]) => [...new Set(list)]
+const CHANNEL_NAME: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
+/** A place the move would change, whatever its own row holds: old → new photos, what would stop a publish, what cannot be read. */
+export interface PlaceToDecide { key: string; changes: PhotoChange[]; stops: string[]; notes: string[] }
+
+/** The plan's errors that would stop a publish which nothing stops today. */
+function newErrors(places: PlaceToday[], layout: ChannelMediaLayout): string[] {
+  const photos = places.flatMap(p => [p.today.gallery ?? [], ...Object.values(p.today.rows).map(r => r ?? []), ...Object.values(p.products?.today ?? {})])
+  // No photo at all today: the channel refuses a new listing then as now.
+  if (!places.some(p => p.stoppedByErrors) || !photos.some(list => list.length)) return []
+  const many = (n: number) => photos.some(list => list.length > n)
+  return unique(layout.checks.filter(c => c.severity === 'error' && !(c.code === 'over-limit' && many('gallery' in layout ? 24 : 50))).map(c => c.message))
+}
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 /** The previous edit page's eBay builder rows of one product (the family root or an old shell). */
@@ -94,52 +111,11 @@ function ownPhotoUrls(platformAttributes: unknown, language: string, urlOf: Read
   return collection.items.length && !urls.length ? { dropped } : { urls, dropped }
 }
 
-/**
- * The galleries a person saved in the older Amazon photo tool (`_amazonMediaWorkspace`), per account: each SKU gets exactly its
- * photos, in slot order. Amazon keeps one photo set per ASIN, so the market with the most saved galleries is taken and another
- * market that differs is named. `Common` holds only what every SKU shows: the plan adds Common after a SKU's own photos.
- */
-async function amazonToolLayers(rootId: string, ids: string[], assetFor: (url: string) => string, report: string[]): Promise<SeedLayer[]> {
-  const listings = await prisma.channelListing.findMany({ where: { productId: rootId, channel: 'AMAZON', aliasKey: '', channelConnectionId: { not: null } }, orderBy: { marketplace: 'asc' }, select: { id: true, marketplace: true, channelConnectionId: true, platformAttributes: true } })
-  const saved = listings.filter(l => mediaObject(l.platformAttributes)._amazonMediaWorkspace)
-  if (!saved.length) return []
-  const [{ amazonMediaDestination, readAmazonMedia }, { effectiveImageSlots }] = await Promise.all([import('./amazon-media-workspace.service.js'), import('@nexus/shared/amazon-media')])
-  const out: SeedLayer[] = []
-  for (const accountId of new Set(saved.map(l => l.channelConnectionId!))) {
-    const markets: Array<{ market: string; skus: Map<string, { photos: string[]; safety: string[] }> }> = []
-    for (const listing of saved.filter(l => l.channelConnectionId === accountId)) {
-      const workspace = await amazonMediaDestination({ productId: rootId, accountId, market: listing.marketplace, listingId: listing.id }).then(d => readAmazonMedia(d)).catch(() => null)
-      if (!workspace) { report.push(`Amazon ${listing.marketplace}: its saved photos could not be read and were left out.`); continue }
-      const url = new Map<string, string>(workspace.assets.map((a): [string, string] => [a.id, a.url])), skus = new Map<string, { photos: string[]; safety: string[] }>()
-      for (const item of workspace.items.filter(i => ids.includes(i.productId))) {
-        const slots = effectiveImageSlots(workspace.draft, item.id)
-        const at = (code: string) => { const a = slots[code as keyof typeof slots]; return a && url.has(a.assetId) ? [assetFor(url.get(a.assetId)!)] : [] }
-        const photos = ['MAIN', ...Array.from({ length: 8 }, (_, i) => `PT0${i + 1}`)].flatMap(at)
-        if (photos.length) skus.set(item.productId, { photos: unique(photos), safety: Array.from({ length: 6 }, (_, i) => `PS0${i + 1}`).flatMap(at) })
-      }
-      if (skus.size) markets.push({ market: listing.marketplace, skus })
-    }
-    const [chosen, ...others] = markets.sort((a, b) => b.skus.size - a.skus.size || a.market.localeCompare(b.market))
-    if (!chosen) continue
-    const text = (m: typeof chosen) => JSON.stringify([...m.skus].sort(([a], [b]) => a.localeCompare(b)))
-    for (const other of others) if (text(other) !== text(chosen)) report.push(`Amazon ${other.market} had other saved photos than Amazon ${chosen.market}. Amazon shows one photo set in every market, so the ones of ${chosen.market} are taken.`)
-    const variants = [...chosen.skus].filter(([id]) => id !== rootId), lists = (variants.length ? variants : [...chosen.skus]).map(([, v]) => v.photos)
-    const parent = chosen.skus.get(rootId)?.photos ?? lists[0]
-    const common = lists[0].filter(id => lists.every(list => list.includes(id)))
-    const lost = parent.filter(id => !lists.some(list => list.includes(id)))
-    if (lost.length) report.push(`Amazon ${chosen.market}: ${lost.length} photo${lost.length > 1 ? 's' : ''} of the main product alone ${lost.length > 1 ? 'are' : 'is'} not on any SKU; ${lost.length > 1 ? 'they stay' : 'it stays'} in the library.`)
-    const item = (list: string[]) => list.map(assetId => ({ assetId })), safety = unique([...chosen.skus.values()].flatMap(v => v.safety)).slice(0, 6)
-    out.push({ address: { layer: 'LISTING', channel: 'AMAZON', marketplace: 'GLOBAL', accountId, aliasKey: '' }, source: 'Amazon photo tool', label: 'Amazon', plan: mediaPlanSchema.parse({ version: 1, sets: {
-      common: item(common), ...(variants.length ? { skus: Object.fromEntries(variants.map(([id, v]) => [id, item(v.photos)])) } : {}), ...(safety.length ? { safety: item(safety) } : {}) } }) })
-  }
-  return out
-}
-
 export async function buildMediaSeed(productId: string) {
   const rootId = await familyRoot(productId)
   const fam = await loadFamily(rootId)
   const ids = [rootId, ...fam.root.children.map(c => c.id)]
-  const [library, { destinations, mainLanguage }, switched, root, aliases, ebayRoots] = await Promise.all([
+  const [library, { destinations: loaded, mainLanguage }, switched, root, aliases, ebayRoots] = await Promise.all([
     loadLibrary(ids), loadDestinations(ids),
     prisma.productMediaPlan.count({ where: { productId: rootId, layer: 'SHARED' } }),
     prisma.product.findUniqueOrThrow({ where: { id: rootId }, select: { imageAxisPreference: true } }),
@@ -148,17 +124,17 @@ export async function buildMediaSeed(productId: string) {
     prisma.channelListing.findMany({ where: { productId: rootId, channel: 'EBAY' }, orderBy: { id: 'asc' },
       select: { marketplace: true, channelConnectionId: true, aliasKey: true, platformAttributes: true } }),
   ])
+  const destinations = await withColourProducts(rootId, fam.family, loaded)
   // Owner 2026-10-05 — every eBay row of the family (each listing's main row and its variations): their own Product media is
   // kept. With it, what #355's Publish reads for a variation row's own photos: its product's saved list and files (by sortOrder
   // then id, as `readPublicationFacts` reads them), and which rows the listing leaves out.
-  const anyEbay = ebayRoots.length > 0 || aliases.some(a => a.channel === 'EBAY')
-  const [ebayRows, contents, files] = anyEbay ? await Promise.all([
+  const [ebayRows, contents, files] = await Promise.all([
     prisma.channelListing.findMany({ where: { productId: { in: ids }, channel: 'EBAY' }, orderBy: { id: 'asc' },
-      select: { id: true, productId: true, marketplace: true, channelConnectionId: true, aliasKey: true, platformAttributes: true } }),
+      select: { id: true, productId: true, marketplace: true, channelConnectionId: true, aliasKey: true, externalListingId: true, platformAttributes: true } }),
     prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, localizedContent: true } }),
     prisma.productImage.findMany({ where: { productId: { in: ids } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true, productId: true, url: true, mediaType: true } }),
-  ]) : [[], [], []]
-  const excluded = await readExcludedListingIds(ebayRows.map(l => l.id))
+  ])
+  const excluded = await readExcludedListingIds((await prisma.channelListing.findMany({ where: { productId: { in: ids } }, select: { id: true } })).map(l => l.id))
   const contentOf = new Map(contents.map(p => [p.id, p.localizedContent]))
   const report: string[] = []
   // One picture stored on several SKUs is one photo: the plan points at its library card (the root's own row first).
@@ -217,7 +193,8 @@ export async function buildMediaSeed(productId: string) {
     const mainFound = mainRow ? ownPhotoUrls(mainRow.platformAttributes, language, urlOf) : undefined
     dropped += mainFound?.dropped ?? 0; if (mainFound?.unreadable) unreadable++
     const mainOwn = mainFound?.urls
-    const gallery = mainOwn ?? sharedCommon
+    // Without a list of its own the main row shows the Shared product's photos, whatever the plan's Common row holds.
+    const gallery = mainOwn ?? ebayListingPhotos({ listingAttributes: {}, locale: language, product: { id: rootId, localizedContent: contentOf.get(rootId) }, files })?.urls ?? sharedCommon
     /** #355's own photos of a variation row: `rowHasOwnPhotos`, then the list Publish resolves; undefined = it shows the gallery. */
     const variationOwn = (row: (typeof rows)[number]): string[] | undefined => {
       try {
@@ -238,7 +215,7 @@ export async function buildMediaSeed(productId: string) {
     if (dropped) report.push(`${listing.label}: ${dropped} saved item${dropped > 1 ? 's' : ''} of its Product media ${dropped > 1 ? 'are' : 'is'} not a photo in the library and ${dropped > 1 ? 'were' : 'was'} left out.`)
     if (unreadable) report.push(`${listing.label}: ${unreadable} saved Product media list${unreadable > 1 ? 's' : ''} could not be read and ${unreadable > 1 ? 'were' : 'was'} left out; ${unreadable > 1 ? 'those rows show' : 'that row shows'} the listing's photos.`)
     if (mainOwn === undefined && !variants.some(v => v.own)) return null
-    const common = mainOwn ?? null
+    const common = mainOwn ?? (sameList(gallery, sharedCommon) ? null : gallery)
     const oneGallery: Curation = { source: 'Product media', axisLabel: null, common, values: [], noAxis: true }
     if (variants.every(v => sameList(v.shown, gallery))) return oneGallery
     const chosenText = [mediaObject(mainRow?.platformAttributes)._imageAxis, root.imageAxisPreference].find((a): a is string => typeof a === 'string' && !!a.trim())?.trim() ?? null
@@ -338,11 +315,46 @@ export async function buildMediaSeed(productId: string) {
     const curation = draftCuration(listing.platformAttributes) ?? productMediaCuration({ marketplace: listing.marketplace, accountId: listing.channelConnectionId, aliasKey: '', label }, sharedCommon)
     if (curation) add({ channel: 'EBAY', marketplace: listing.marketplace, accountId: listing.channelConnectionId, aliasKey: '' }, curation, label)
   }
-  for (const layer of await amazonToolLayers(rootId, ids, assetFor, report)) layers.push(layer)
-  return { rootId, switched: switched > 0, fam, library, destinations, mainLanguage, layers, imports: [...imports].map(([url, id]) => ({ url, id })), report }
+
+  // The one rule: each place next to today. A place whose own row or the Shared photos would change it gets its photos of today.
+  const assets = () => new Map<string, MediaAsset>([
+    ...library.map(a => [a.id, { id: a.id, url: a.url, mediaType: a.mediaType, width: a.width, height: a.height, mimeType: a.mimeType, fileSize: a.fileSize, languageTag: a.languageTag, versionGroupId: a.versionGroupId, label: a.label }] as const),
+    ...[...imports].map(([url, id]) => [id, { id, url, mediaType: 'IMAGE', width: null, height: null, mimeType: null, fileSize: null, languageTag: 'zxx', versionGroupId: null, label: decodeURIComponent(url.split('/').pop()?.split('?')[0] ?? 'Photo') }] as const),
+  ])
+  const pictureAt = (url: string) => byUrl.get(normalizeAmazonImageUrl(url)) ?? url
+  const today = await photosToday({ rootId, fam, destinations, files, contentOf, imageAxis: root.imageAxisPreference, ebayRows, excluded, pictureAt,
+    pictureOf: id => card.get(id) ?? [...imports].find(([, given]) => given === id)?.[0] ?? id })
+  const keyOf = (layer: SeedLayer) => mediaLayerKey({ ...layer.address })
+  const project = (d: Destination, listing: MediaPlan | null) => projectMediaDestination({ stack: { shared: layers[0].plan, channel: null, listing }, family: fam.family, axes: fam.axes, assets: assets(), target: d, mainLanguage })
+  const decide: PlaceToDecide[] = []
+  for (const d of destinations) {
+    const places = today.get(d.key)
+    if (!places?.length) continue
+    const held = layers.find(l => keyOf(l) === d.key)
+    const judge = (plan: MediaPlan | null) => { const layout = project(d, plan); return { plan, changes: places.flatMap(p => sameAsToday(p, layout)), stops: newErrors(places, layout) } }
+    let best = judge(held?.plan ?? null)
+    // Photos arranged on the older eBay photo page were sent from there: they are the listing's, and Publish sends others today. A person says which.
+    const arranged = d.channel === 'EBAY' && (held ? held.source : sharedCuration.source) === 'old eBay builder'
+    if (!arranged && (best.changes.length || best.stops.length)) for (const plan of plansLikeToday({ places, channel: d.channel, fam, rootId, assetFor: picture => library.some(a => a.id === picture) ? picture : assetFor(picture) })) {
+      const next = judge(plan)
+      if (next.changes.length + next.stops.length < best.changes.length + best.stops.length) best = next
+      if (!best.changes.length && !best.stops.length) break
+    }
+    if (best.plan && best.plan !== held?.plan) {
+      const layer: SeedLayer = { address: { layer: 'LISTING', channel: d.channel, marketplace: d.marketplace, accountId: d.accountId, aliasKey: d.alias?.id ?? '' }, plan: best.plan, source: 'its photos of today',
+        label: d.alias?.label ?? `${CHANNEL_NAME[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}` }
+      if (held) layers[layers.indexOf(held)] = layer; else layers.push(layer)
+    }
+    const notes = unique(places.flatMap(p => p.note ? [p.note] : []))
+    if (best.changes.length || best.stops.length || notes.length) decide.push({ key: d.key, changes: best.changes, stops: best.stops, notes })
+  }
+  // Only what a layer shows is added to the library.
+  const placedNow = new Set(layers.flatMap(l => planAssetIds(l.plan)))
+  for (const [url, id] of [...imports]) if (!placedNow.has(id)) imports.delete(url)
+  return { decide, rootId, switched: switched > 0, fam, library, destinations, mainLanguage, layers, imports: [...imports].map(([url, id]) => ({ url, id })), report }
 }
 
-const revisionOf = (seed: Awaited<ReturnType<typeof buildMediaSeed>>) => sha({ layers: seed.layers.map(l => [l.address, l.plan]), imports: seed.imports })
+const revisionOf = (seed: Awaited<ReturnType<typeof buildMediaSeed>>) => sha({ layers: seed.layers.map(l => [l.address, l.plan]), imports: seed.imports, decide: seed.decide })
 
 /** What each destination would send once the family is on the plan, next to where its photos come from today. Writes nothing. */
 export async function previewMediaSwitch(productId: string) {
@@ -362,6 +374,21 @@ export async function previewMediaSwitch(productId: string) {
     return { key: d.key, channel: d.channel, marketplace: d.marketplace, markets: d.markets, accountLabel: d.accountLabel, alias: d.alias,
       source: own ? `${own.source} (${own.label})` : `${shared.source} (Shared)`, layout, checks }
   })
+  // Old → new, for the person who decides: which place, which sizes, the photos of today and the ones it would get.
+  const { variants, valueLabels, defaultAxis } = seed.fam.family
+  const who = (change: PhotoChange) => {
+    if (change.product) return valueLabels[change.product] ?? change.product
+    if (!change.productIds) return null
+    const of = variants.filter(v => change.productIds!.includes(v.productId))
+    if (of.length === variants.length) return null
+    const values = unique(of.map(v => (defaultAxis && v.values[defaultAxis]) || ''))
+    const whole = values.every(value => value && variants.every(v => v.values[defaultAxis!] !== value || of.includes(v)))
+    return whole ? values.map(v => valueLabels[v] ?? v).join(', ') : `${of.slice(0, 3).map(v => v.sku).join(', ')}${of.length > 3 ? ` +${of.length - 3}` : ''}`
+  }
+  const decide = seed.decide.map(place => ({ key: place.key, stops: place.stops, notes: place.notes,
+    changes: place.changes.map(c => ({ market: c.market, who: who(c), whole: !c.productIds && !c.product, kind: c.kind, before: c.before, after: c.after })) }))
+  for (const url of decide.flatMap(p => p.changes.flatMap(c => [...c.before, ...c.after]))) if (!assets.has(url)) assets.set(url, { id: url, url, mediaType: 'IMAGE', width: null, height: null, mimeType: null, fileSize: null, languageTag: 'zxx', versionGroupId: null, label: 'Photo' })
+  const undone = await prisma.mediaPlanMove.count({ where: { productId: seed.rootId, state: 'UNDONE' } }) > 0
   // What a person asks before the move: is every photo in a place? A picture on several SKUs counts once.
   const placed = new Set(seed.layers.flatMap(l => planAssetIds(l.plan)))
   const cards = libraryEntries(seed.library, seed.rootId, placed)
@@ -372,7 +399,9 @@ export async function previewMediaSwitch(productId: string) {
   return { rootId: seed.rootId, switched: false as const, revision: revisionOf(seed), sharedSource: shared.source, numbers,
     notPlaced: unplaced.map(c => ({ id: c.id, label: c.label, url: c.url, mediaType: c.mediaType })),
     layers: seed.layers.map(l => ({ key: mediaLayerKey({ ...l.address }), label: l.label, source: l.source, plan: l.plan })),
-    imports: seed.imports.length, report: seed.report, destinations, assets: Object.fromEntries(assets) }
+    imports: seed.imports.length, report: seed.report,
+    /** Places the move would change (a person decides); `undone`: a person put this family back, so it does not start again by itself. */
+    decide, undone, destinations, assets: Object.fromEntries(assets) }
 }
 
 /** A photo URL as a library photo of the family: reused by URL or by exact bytes, otherwise added (the URL is kept). */

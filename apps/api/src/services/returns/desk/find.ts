@@ -18,6 +18,7 @@ import { readProducts } from '../../numbers/products.js'
 import { channelLabel } from '../../pim/matrix-cells.js'
 import { amazonKeepsReturn, createReturn, generateRmaNumber, type ReturnWho } from '../return-actions.service.js'
 import { findReturnOrder, moreThanSold, resolveReturnLines, type ReturnLine } from '../resolve-return-lines.js'
+import { REAL_RETURN } from '../rest-of-refund.js'
 import { goodsWhere, statusAfterGoods } from '../return-facts.js'
 import { no, NOT_HERE, type Answer } from './decide.js'
 import { buyerName, deskContext, readDesk, type DeskContext } from './facts.js'
@@ -45,7 +46,7 @@ async function productsOf(code: string): Promise<string[]> {
   // A 12-digit UPC is the EAN with a 0 before it.
   const codes = [...new Set([digits, ...(/^\d{12}$/.test(digits) ? [`0${digits}`] : /^0\d{12}$/.test(digits) ? [digits.slice(1)] : [])])]
   const [direct, alias] = await Promise.all([
-    prisma.product.findMany({ where: { deletedAt: null, OR: [{ sku: { equals: code, mode: 'insensitive' } }, { ean: { in: codes } }, { gtin: { in: codes } }, { upc: { in: codes } }] }, select: { id: true }, take: 5 }),
+    prisma.product.findMany({ where: { deletedAt: null, OR: [{ sku: { equals: likeEscaped(code), mode: 'insensitive' } }, { ean: { in: codes } }, { gtin: { in: codes } }, { upc: { in: codes } }] }, select: { id: true }, take: 5 }),
     prisma.skuAlias.findFirst({ where: { alias: code.toLowerCase() }, select: { productId: true } }),
   ])
   return [...new Set([...direct.map((p) => p.id), ...(alias?.productId ? [alias.productId] : [])])]
@@ -80,8 +81,10 @@ export async function findByCode(raw: unknown, viewer: Viewer, now = new Date())
   const answer: FindAnswer = { code, returns: [], orders: [], product: null, words: '' }
   if (code.length < 3) return { ...answer, words: 'Scan or type a number: of the return, the order, the tracking, the EAN or the SKU.' }
   const context = await deskContext(now)
-  const same = { equals: code, mode: 'insensitive' as const }
-  const rows = async (where: Prisma.ReturnWhereInput, take = MANY) => (await readDesk(where, { context, take })).desks.map((d) => forViewer(d.row, viewer))
+  // Prisma asks with ILIKE here, so "_" and "%" of a code must stand for themselves: ZZ_1 is not ZZ-1.
+  const same = { equals: likeEscaped(code), mode: 'insensitive' as const }
+  // The rest of a refund (rest-of-refund.ts) is money, no return: nobody can check it in.
+  const rows = async (where: Prisma.ReturnWhereInput, take = MANY) => (await readDesk({ AND: [where, REAL_RETURN] }, { context, take })).desks.map((d) => forViewer(d.row, viewer))
   /** Not finished first, then the newest. */
   const sorted = (list: FindAnswer['returns']) => list.sort((a, b) => Number(a.step === 'done') - Number(b.step === 'done') || b.askedAt.localeCompare(a.askedAt))
 

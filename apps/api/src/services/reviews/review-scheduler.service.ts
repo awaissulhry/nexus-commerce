@@ -502,7 +502,8 @@ export async function schedulePendingOrders(): Promise<ScheduleResult> {
         totalPrice: order.totalPrice as any,
         fulfillmentMethod: order.fulfillmentMethod,
         hasActiveReturn: order.returns.some(r => (ACTIVE_RETURN_STATUSES as readonly string[]).includes(r.status)),
-        hasRefund: order.financialTransactions.length > 0,
+        // Wherever it was made: a money record of the channel, or a return that is paid back (a refund on Shopify).
+        hasRefund: order.financialTransactions.length > 0 || order.returns.some((r) => r.status === 'REFUNDED'),
         productType,
         isCancelled: order.status === 'CANCELLED' || order.cancelledAt != null,
         askedBuyerRecently: buyerIn(askedBefore, buyer) || buyerIn(askedNow, buyer),

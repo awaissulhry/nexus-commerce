@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byUrgency, chipOf, momentWords, NEED_CHIPS, needsOf, orderStateOf, ORDER_STATE_WORDS, VERB_RIGHT, type NeedFacts, type NeedKind } from './order-needs.js'
+import { byUrgency, chipOf, momentWords, NEED_CHIPS, needsOf, orderStateOf, ORDER_STATE_WORDS, VERB_RIGHT, WENT_CHIP, type NeedFacts, type NeedKind } from './order-needs.js'
 import { FEATURES } from './permissions.js'
 
 const NOW = new Date('2026-12-24T09:00:00.000Z') // 10:00 in Rome
@@ -32,9 +32,9 @@ describe('why an order waits', () => {
     expect(first({ cancel: { state: 'NOT_SURE', since: null } })).toMatchObject({ tone: 'danger', verbs: [{ id: 'answer_cancel' }, { id: 'look_channel', label: 'Open on Shopify' }] })
     expect(first({ cancel: { state: 'ASKED', since: at(-1) } })).toMatchObject({ kind: 'CANCEL_ASKED', turn: 'OTHERS', short: 'Asked 60 min ago. Do not ship it. Nexus reads the answer'.replace('60 min', '1 h'), verbs: [] })
   })
-  it('🔴 cancelled in Nexus but shipped for the channel: one red reason, also when the order is closed, and nothing beside it', () => {
+  it('🔴 cancelled in Nexus but shipped for the channel: one reason with a chip of its own, also when the order is closed, and nothing beside it', () => {
     const over = { status: 'CANCELLED', closed: true, cancelledButShipped: true, taxMissing: true, stock: { short: [line()], part: false, mcf: false } }
-    expect(needsOf(f(over), NOW)).toMatchObject([{ kind: 'CANCELLED_BUT_SHIPPED', chip: 'cancel', turn: 'YOU', tone: 'danger', title: 'Cancelled in Nexus, but Shopify says it shipped', verbs: [{ id: 'answer_cancel' }, { id: 'look_channel' }] }])
+    expect(needsOf(f(over), NOW)).toMatchObject([{ kind: 'CANCELLED_BUT_SHIPPED', chip: WENT_CHIP, turn: 'YOU', tone: 'warning', by: null, title: 'Cancelled in Nexus, but Shopify says it shipped', verbs: [{ id: 'answer_cancel' }, { id: 'look_channel' }] }])
     expect(kinds({ ...over, status: 'DELIVERED', left: true, closed: false }), 'eBay calls it finished').toEqual(['CANCELLED_BUT_SHIPPED'])
     expect(kinds({ ...over, cancelledButShipped: false })).toEqual([])
   })

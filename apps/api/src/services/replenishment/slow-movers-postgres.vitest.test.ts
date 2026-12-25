@@ -22,6 +22,7 @@ const flagBefore = process.env.NEXUS_WORKSPACES_ENABLED
 
 describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_PG_ENV})`, () => {
   let service: typeof import('./slow-movers.service.js')
+  const place = randomUUID()
   const q = async (sql: string, params: unknown[] = []) => (await database.pool.query(sql, params)).rows
   const read = (o: Partial<Parameters<typeof service.readSlowMovers>[0]> = {}) =>
     withWorkspace({ workspaceId: WS, actorUserId: null, membershipId: null, roleKeys: [] }, () => service.readSlowMovers({ bucket: 'ALL', limit: 100, ...o }))
@@ -32,7 +33,7 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     const id = randomUUID()
     await q(`INSERT INTO "Product" (id,"workspaceId",sku,name,"basePrice","totalStock","weightedAvgCostCents","costPrice",status,"updatedAt") VALUES ($1,$2,$3,$3,10,$4,$5,$6,'ACTIVE',now())`,
       [id, WS, sku, o.units ?? 2, o.average ?? null, o.price ?? null])
-    if (o.days != null) await q(`INSERT INTO "StockMovement" (id,"workspaceId","productId",change,"balanceAfter",reason,"createdAt") VALUES ($1,$2,$3,1,1,'MANUAL_ADJUSTMENT',now() - make_interval(days => $4))`, [randomUUID(), WS, id, o.days])
+    if (o.days != null) await q(`INSERT INTO "StockMovement" (id,"workspaceId","productId",change,"balanceAfter",reason,"locationId","createdAt") VALUES ($1,$2,$3,1,1,'MANUAL_ADJUSTMENT',$5,now() - make_interval(days => $4))`, [randomUUID(), WS, id, o.days, place])
     if (o.suggestion != null) {
       await q(`INSERT INTO "ReplenishmentRecommendation" (id,"workspaceId","productId",sku,status,velocity,"velocitySource","leadTimeDays","leadTimeSource","safetyDays","totalAvailable","inboundWithinLeadTime","effectiveStock","reorderPoint","reorderQuantity",urgency,"needsReorder","unitCostCents")
                VALUES ($1,$2,$3,$4,'ACTIVE',0,'TRAILING_VELOCITY',14,'FALLBACK',7,2,0,2,0,0,'LOW',false,$5)`, [randomUUID(), WS, id, sku, o.suggestion])
@@ -43,6 +44,7 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 4 })
     service = await import('./slow-movers.service.js')
+    await q(`INSERT INTO "StockLocation" (id,"workspaceId",type,code,name,"updatedAt") VALUES ($1,$2,'WAREHOUSE','SLOW-MAIN','Main',now())`, [place, WS])
     await product('PRICE', { days: 200, price: '98.00', average: 12000 })
     await product('PRICE-AND-SUGGESTION', { days: 200, price: '98.00', average: 12000, suggestion: 15000 })
     await product('AVERAGE-ONLY', { days: 120, average: 2555 })

@@ -46,7 +46,7 @@ import { computeAvailableToPublish } from '../available-to-publish.service.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { getPendingMcfReservedByProduct } from '../amazon-mcf.service.js'
 import { primaryConnectionIds } from '../connection-resolver.service.js'
-import { sizeSearch } from './size-search.js'
+import { productSearch, sizeSearch } from './size-search.js'
 import { loadPoolSources, summarizePoolSources, type PoolSourceSummary } from '../stock-pool/pool-sources.js'
 import { lineValueSql } from '../orders/line-money.js'
 import {
@@ -111,8 +111,9 @@ export interface ProductListQuery {
   // pasted a stale URL).
   sorts?: string
   // C.2 — new filters
-  productTypes?: string
-  brands?: string
+  /** Names. From a URL one text with commas; from the grid a list, because a name can hold a comma ("Rossi, Figli"). */
+  productTypes?: string | string[]
+  brands?: string | string[]
   // eBay LISTING SHELLS (2026-07-18) — shared-family parents that are
   // extra eBay listings OF an existing product. Hidden by default;
   // pass listingShells=1 (or select the EBAY_LISTING_SHELL type) to show.
@@ -167,7 +168,7 @@ export interface ProductListQuery {
   // a filter the /products/next page used to apply in the browser over a 200-row page and
   // can no longer, because the grid now asks the server for blocks.
   //   stockLevels  comma-separated subset of out|low|in. Multi-select OR of the same three
-  //                clauses `stockLevel=` applies singly ("low" is 0 < stock <= 5 — flat).
+  //                clauses `stockLevel=` applies singly ("low": up to the product's own limit).
   //   priceMin/priceMax   inclusive bounds on basePrice.
   //   stockMin/stockMax   inclusive bounds on totalStock.
   //   photos=none  products with no photos (the "Needs attention" tile).
@@ -262,22 +263,70 @@ export interface StockPredicate {
   min?: number
   max?: number
 }
-export const stockMatches = (qty: number, p: StockPredicate): boolean => {
+/** "Low" is the limit of each product (`Product.lowStockThreshold`), as the row, the stock pages and Replenishment say it; 5 where there is none. */
+export const LOW_STOCK_WITHOUT_LIMIT = 5
+export const stockMatches = (qty: number, p: StockPredicate, limit: number | null | undefined): boolean => {
   if (p.min !== undefined && qty < p.min) return false
   if (p.max !== undefined && qty > p.max) return false
   if (p.levels.length === 0) return true
-  return (p.levels.includes('in') && qty > 0) || (p.levels.includes('low') && qty > 0 && qty <= 5) || (p.levels.includes('out') && qty <= 0)
+  return (p.levels.includes('in') && qty > 0) || (p.levels.includes('low') && qty > 0 && qty <= (limit ?? LOW_STOCK_WITHOUT_LIMIT)) || (p.levels.includes('out') && qty <= 0)
 }
 
 /** Restrict `where` to the ids the roll-up admits. Candidates come from the base scope first. */
 async function restrictToStock(where: any, cacheWhere: any, useCache: boolean, p: StockPredicate): Promise<void> {
-  const candidates: Array<{ id: string }> = useCache
-    ? await prisma.productReadCache.findMany({ where: cacheWhere, select: { id: true } })
-    : await prisma.product.findMany({ where, select: { id: true } })
+  const select = { id: true, lowStockThreshold: true } as const
+  const candidates: Array<{ id: string; lowStockThreshold: number | null }> = useCache
+    ? await prisma.productReadCache.findMany({ where: cacheWhere, select })
+    : await prisma.product.findMany({ where, select })
   const qty = await stockRollup(candidates.map((c) => c.id))
-  const kept = candidates.map((c) => c.id).filter((id) => stockMatches(qty.get(id) ?? 0, p))
+  keepOnly(where, cacheWhere, candidates.filter((c) => stockMatches(qty.get(c.id) ?? 0, p, c.lowStockThreshold)).map((c) => c.id))
+}
+function keepOnly(where: any, cacheWhere: any, kept: string[]): void {
   where.AND = [...((where.AND as any[]) ?? []), { id: { in: kept } }]
   cacheWhere.AND = [...((cacheWhere.AND as any[]) ?? []), { id: { in: kept } }]
+}
+
+/**
+ * The Fulfilment filter finds what the ROW says (`deriveFulfillmentMethod`: live offers, then stock, then the stored word), not the
+ * stored word alone: a product made in Nexus has none, and a family with stock at Amazon and at home is "FBA" and "FBM".
+ */
+async function restrictToFulfilment(where: any, cacheWhere: any, useCache: boolean, asked: readonly string[]): Promise<void> {
+  const select = { id: true, fulfillmentMethod: true } as const
+  const candidates: Array<{ id: string; fulfillmentMethod: string | null }> = useCache
+    ? await prisma.productReadCache.findMany({ where: cacheWhere, select })
+    : await prisma.product.findMany({ where, select })
+  const ids = candidates.map((c) => c.id)
+  if (ids.length === 0) return
+  const [offers, stock] = await Promise.all([
+    prisma.$queryRaw<Array<{ id: string; method: 'FBA' | 'FBM' }>>`
+      SELECT DISTINCT cl."productId" AS id, o."fulfillmentMethod"::text AS method
+      FROM "Offer" o JOIN "ChannelListing" cl ON cl.id = o."channelListingId"
+      WHERE o."isActive" AND cl."productId" = ANY(${ids}::text[])`,
+    prisma.$queryRaw<Array<{ id: string; fba: number; non: number }>>`
+      SELECT own.id, COALESCE(SUM(sl.available) FILTER (WHERE l.type = 'AMAZON_FBA'), 0)::float AS fba,
+             COALESCE(SUM(sl.available) FILTER (WHERE l.type <> 'AMAZON_FBA'), 0)::float AS non
+      FROM unnest(${ids}::text[]) AS own(id)
+      JOIN "Product" c ON c.id = own.id OR (c."parentId" = own.id AND c."deletedAt" IS NULL)
+      JOIN "StockLevel" sl ON sl."productId" = c.id
+      JOIN "StockLocation" l ON l.id = sl."locationId"
+      GROUP BY own.id`,
+  ])
+  const methods = new Map<string, Set<'FBA' | 'FBM'>>()
+  for (const offer of offers) methods.set(offer.id, (methods.get(offer.id) ?? new Set()).add(offer.method))
+  const pieces = new Map(stock.map((s) => [s.id, { fba: Number(s.fba), non: Number(s.non) }]))
+  keepOnly(where, cacheWhere, candidates.filter((c) => {
+    const says = deriveFulfillmentMethod({ offerMethods: methods.get(c.id), stock: pieces.get(c.id), fallback: c.fulfillmentMethod as 'FBA' | 'FBM' | null })
+    return says !== null && (asked.includes(says) || (says === 'BOTH' && (asked.includes('FBA') || asked.includes('FBM'))))
+  }).map((c) => c.id))
+}
+
+/** `field IN (ids)`, where the word 'null' among them means "has none". */
+function applyIdsOrNone(target: any, field: string, list: readonly string[]): void {
+  if (list.length === 0) return
+  const ids = list.filter((id) => id !== 'null')
+  if (ids.length === list.length) target[field] = { in: ids }
+  else if (ids.length === 0) target[field] = null
+  else target.AND = [...(target.AND ?? []), { OR: [{ [field]: null }, { [field]: { in: ids } }] }]
 }
 
 /**
@@ -415,17 +464,14 @@ export async function resolveProductsScope(q: ProductListQuery) {
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean)
   const listedChannels = (q.listedChannels ?? '').split(',').map(value => value.trim().toUpperCase()).filter(Boolean)
-  const productTypeList = (q.productTypes ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const brandList = (q.brands ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  // W2.12 — family filter. 'null' literal means "products with no
-  // family attached"; otherwise comma-separated family ids.
+  const names = (value: string | string[] | undefined) => (Array.isArray(value) ? value : (value ?? '').split(',').map((s) => s.trim())).filter(Boolean)
+  const productTypeList = names(q.productTypes)
+  const brandList = names(q.brands)
+  // W2.12 — family filter: comma-separated family ids. The literal 'null' among them means "products with no family
+  // attached", alone or beside others ("No family" and "Jackets" are both ticked).
   const familiesRaw = (q.families ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const familyFilterUnattached = familiesRaw.length === 1 && familiesRaw[0] === 'null'
-  const familyIdList = familyFilterUnattached ? [] : familiesRaw
   // W3.9 — workflow-stage filter. Same 'null' convention.
   const wfStagesRaw = (q.workflowStages ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-  const wfStageFilterUnattached = wfStagesRaw.length === 1 && wfStagesRaw[0] === 'null'
-  const wfStageIdList = wfStageFilterUnattached ? [] : wfStagesRaw
   const tagIdList = (q.tags ?? '').split(',').map((s) => s.trim()).filter(Boolean)
   const fulfillmentList = (q.fulfillment ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
   const marketplaceList = (q.marketplaces ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
@@ -445,10 +491,7 @@ export async function resolveProductsScope(q: ProductListQuery) {
   const where: any = q.parentId ? { parentId: q.parentId } : { parentId: null }
   if (search) {
     where.OR = [
-      { sku: { contains: search, mode: 'insensitive' } },
-      { name: { contains: search, mode: 'insensitive' } },
-      { brand: { contains: search, mode: 'insensitive' } },
-      { gtin: { contains: search } },
+      productSearch(search),
       ...(q.searchSizes === '1' && !q.parentId ? [{ children: { some: sizeSearch(search) } }] : []),
     ]
   }
@@ -471,14 +514,10 @@ export async function resolveProductsScope(q: ProductListQuery) {
   if (!includeListingShells) {
     where.AND = [...(where.AND ?? []), { OR: [{ productType: null }, { productType: { not: 'EBAY_LISTING_SHELL' } }] }]
   }
-  // W2.12 — family filter. families=null means "no family attached";
-  // otherwise filter by familyId in the list.
-  if (familyFilterUnattached) where.familyId = null
-  else if (familyIdList.length > 0) where.familyId = { in: familyIdList }
+  // W2.12 — family filter.
+  applyIdsOrNone(where, 'familyId', familiesRaw)
   // W3.9 — workflow-stage filter, same shape.
-  if (wfStageFilterUnattached) where.workflowStageId = null
-  else if (wfStageIdList.length > 0) where.workflowStageId = { in: wfStageIdList }
-  if (fulfillmentList.length > 0) where.fulfillmentMethod = { in: fulfillmentList }
+  applyIdsOrNone(where, 'workflowStageId', wfStagesRaw)
   if (marketplaceList.length > 0) {
     where.channelListings = { some: { marketplace: { in: marketplaceList } } }
   }
@@ -553,7 +592,8 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // `stockLevels=` takes precedence over the single `stockLevel=` — the newer caller.
   const stockLevels = (q.stockLevels ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
   const stockPredicate: StockPredicate = {
-    levels: stockLevels.length ? stockLevels.filter((l) => l === 'in' || l === 'low' || l === 'out') : ['in', 'low', 'out'].includes(stockLevel) ? [stockLevel] : [],
+    // A word that is no level admits nothing, and is not left out: without it the filter would be off and show everything.
+    levels: stockLevels.length ? stockLevels : ['in', 'low', 'out'].includes(stockLevel) ? [stockLevel] : [],
   }
   // PN.1 — inclusive ranges. A non-numeric bound is ignored rather than 400'd — the page
   // holds these as free text and an operator mid-keystroke must not lose the grid.
@@ -601,11 +641,8 @@ export async function resolveProductsScope(q: ProductListQuery) {
     if (!includeListingShells) {
       cacheWhere.AND = [...(cacheWhere.AND ?? []), { OR: [{ productType: null }, { productType: { not: 'EBAY_LISTING_SHELL' } }] }]
     }
-    if (familyFilterUnattached) cacheWhere.familyId = null
-    else if (familyIdList.length > 0) cacheWhere.familyId = { in: familyIdList }
-    if (wfStageFilterUnattached) cacheWhere.workflowStageId = null
-    else if (wfStageIdList.length > 0) cacheWhere.workflowStageId = { in: wfStageIdList }
-    if (fulfillmentList.length > 0) cacheWhere.fulfillmentMethod = { in: fulfillmentList }
+    applyIdsOrNone(cacheWhere, 'familyId', familiesRaw)
+    applyIdsOrNone(cacheWhere, 'workflowStageId', wfStagesRaw)
     // Tag filter produces an id-list subquery above; reuse the result.
     if (tagIdList.length > 0 && where.id) cacheWhere.id = where.id
     // Hygiene flags — direct booleans in cache (no sub-clause needed).
@@ -689,6 +726,7 @@ export async function resolveProductsScope(q: ProductListQuery) {
   // The roll-up predicates last, over everything the scope already admits.
   const stockActive = stockPredicate.levels.length > 0 || stockPredicate.min !== undefined || stockPredicate.max !== undefined
   if (stockActive) await restrictToStock(where, cacheWhere, useCache, stockPredicate)
+  if (fulfillmentList.length > 0) await restrictToFulfilment(where, cacheWhere, useCache, fulfillmentList)
 
   const languageIds = await restrictCatalogLanguage(q, where)
   if (languageIds !== null) {

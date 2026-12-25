@@ -26,8 +26,6 @@ import { businessPlace } from '../numbers/period.js'
 import { OPEN_RETURN, orderListScope, PAID_BACK_WHERE } from './order-scope.js'
 import { linePrices } from './line-money.js'
 import { withVariant } from './piece-names.js'
-import { variationBag } from '../pim/shared-variation-values.js'
-import { variantLabel } from '../supply/inbound-line-product.js'
 import { REAL_RETURN } from '../returns/rest-of-refund.js'
 
 /** One page of the order list, exactly as GET /api/orders answers it. */

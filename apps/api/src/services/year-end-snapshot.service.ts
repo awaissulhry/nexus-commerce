@@ -21,14 +21,17 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * Same shape either way so the UI doesn't branch.
  */
 
-import { layerCents } from './cost-layers.service.js'
 import prisma from '../db.js'
+import { saveYearEndNotes, yearEndSummary, yearEndSummaryNow, type AmazonGoods, type LayerCheck, type YearEndSummary } from './year-end-check.js'
 
 export interface YearEndValuation {
   year: number
   asOf: string
   scope: { locationId: string } | { all: true }
   total: { units: number; valueEurCents: number }
+  /** What came on top of the price of these pieces (transport, duty, insurance, broker). NOT in the sum: the accountant decides.
+   *  null = a year saved before it was kept. */
+  onTopEurCents: number | null
   byLocation: Array<{
     locationId: string | null
     locationCode: string
@@ -91,6 +94,7 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
   })
 
   let totalValueEurCents = 0
+  let onTopEurCents = 0
   let totalUnits = 0
   const byLocation = new Map<string, {
     locationId: string | null
@@ -112,8 +116,10 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
   }
 
   for (const layer of layers) {
-    // With what came on top (transport, duty), as the average cost of the stock counts it.
-    const unitCostNum = layerCents(layer) / 100
+    // The price only, as every year saved so far. The cost of a product, the margins and the price floor count what came on top
+    // as well (cost-layers.service.ts layerCents); whether the year-end does is for the accountant to say.
+    const unitCostNum = Number(layer.unitCost)
+    onTopEurCents += layer.unitsRemaining * ((layer.freightCents ?? 0) + (layer.dutyCents ?? 0) + (layer.insuranceCents ?? 0) + (layer.brokerCents ?? 0))
     const valueEurNum = unitCostNum * layer.unitsRemaining
     const valueEurCents = Math.round(valueEurNum * 100)
     totalUnits += layer.unitsRemaining
@@ -164,6 +170,7 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
     asOf: asOf.toISOString(),
     scope: locationId ? { locationId } : { all: true },
     total: { units: totalUnits, valueEurCents: totalValueEurCents },
+    onTopEurCents,
     byLocation: Array.from(byLocation.values()).sort((a, b) => b.valueEurCents - a.valueEurCents),
     byMethod,
     byCurrency: Array.from(byCurrency.entries()).map(([currency, v]) => ({ currency, ...v })),
@@ -218,8 +225,20 @@ export async function snapshotYearEndValuation(
       notes: opts.notes ?? null,
     },
   })
+  // Beside the sum, never instead of it: whether the layers are what lies on the shelves, and the goods at Amazon.
+  await saveYearEndNotes(year)
 
   return { ...computed, source: 'snapshot', notes: opts.notes ?? null }
+}
+
+/**
+ * What stands beside the sum on the page: the layers against the shelves, and the goods at Amazon. Of a saved year what was kept
+ * with it (null when nothing was); of the year that runs, this moment.
+ */
+export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEndSummary> {
+  if (valuation.source === 'live') return yearEndSummaryNow()
+  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year: valuation.year }) }, select: { layerCheck: true, amazonFba: true } })
+  return yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as AmazonGoods | null })
 }
 
 /**
@@ -235,6 +254,7 @@ export async function readYearEndSnapshot(year: number): Promise<YearEndValuatio
     asOf: row.asOf.toISOString(),
     scope: { all: true },
     total: { units: row.totalUnits, valueEurCents: row.totalValueEurCents },
+    onTopEurCents: (row.layerCheck as LayerCheck | null)?.onTopEurCents ?? null,
     byLocation: row.byLocation as YearEndValuation['byLocation'],
     byMethod: row.byMethod as YearEndValuation['byMethod'],
     byCurrency: row.byCurrency as YearEndValuation['byCurrency'],

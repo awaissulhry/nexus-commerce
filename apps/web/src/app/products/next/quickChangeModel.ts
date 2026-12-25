@@ -13,10 +13,32 @@ export const BULK_MAX = 200
 /** How long an Undo stays on screen (Owner rule for a delete; the quick changes keep the same time). */
 export const UNDO_MS = 10_000
 
-const chunks = <T,>(list: readonly T[], size = BULK_MAX): T[][] => {
+/** What a bulk endpoint takes in one go once the sizes of the named products are counted too. */
+export const FAMILY_MAX = 1_000
+
+const chunks = <T,>(list: readonly T[], size = BULK_MAX, weightOf: (one: T) => number = () => 1): T[][] => {
   const out: T[][] = []
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
+  let weight = 0
+  for (const one of list) {
+    const last = out.at(-1), more = weightOf(one)
+    if (last && last.length < size && weight + more <= FAMILY_MAX) { last.push(one); weight += more } else { out.push([one]); weight = more }
+  }
   return out
+}
+
+/** What a person reads when the server gave no reason of its own: never the words of a database ("Transaction API error: …"). */
+export function serverWords(status: number | null, said: string | undefined): string {
+  if (status === null) return 'Nexus did not answer. Look whether something has changed, then try again.'
+  if (status >= 500) return 'Nexus could not do that now. Look whether something has changed, then try again.'
+  return said ?? (status === 403 ? 'You do not have permission for this.' : `Nexus did not take it (${status}). Reload the page and try again.`)
+}
+
+/** After "Duplicate": what was copied, and that a size alone is a product without a family now. */
+export function copiedWords(what: string, copies: ReadonlyArray<{ sku: string }>, withoutFamily: number): string {
+  const first = copies[0]?.sku ?? ''
+  if (copies.length === 1) return `Copied ${what}. The copy is a draft${withoutFamily ? ' without a family' : ''}: ${first}.`
+  if (withoutFamily === copies.length) return `Copied ${what}. The ${copies.length} copies are drafts without a family.`
+  return `Copied ${what}. The ${copies.length} copies are drafts: ${first} is the first.${withoutFamily ? ` ${withoutFamily} of them ${withoutFamily === 1 ? 'is a size' : 'are sizes'} without a family.` : ''}`
 }
 
 /** Several answers of one bulk endpoint as one: numbers are added up, lists put behind each other. */
@@ -33,8 +55,8 @@ function together<A extends object>(answers: readonly A[]): A {
  * More products than one request takes go in parts, one after the other, and count as one change. A part that fails stops there:
  * what was done stands (and has its Undo), and its products and the ones after it are reported as not done.
  */
-export async function inParts<A extends { errors?: Array<{ id: string; error: string }> }>(ids: readonly string[], send: (ids: string[]) => Promise<A>): Promise<A> {
-  const parts = chunks(ids)
+export async function inParts<A extends { errors?: Array<{ id: string; error: string }> }>(ids: readonly string[], send: (ids: string[]) => Promise<A>, /** How many products one name stands for: a main product and its sizes. */ weightOf?: (id: string) => number): Promise<A> {
+  const parts = chunks(ids, BULK_MAX, weightOf)
   const answers: A[] = []
   for (const [at, part] of parts.entries()) {
     try { answers.push(await send(part)) } catch (error) {

@@ -24,7 +24,7 @@ import { amazonFulfilledRefusal } from '../fulfillment/amazon-fulfilled-order.js
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { cancelAtChannel, cancelIsOn, cancelSwitchOf, isCancelChannel, type ChannelCancelResult } from './channel-cancel.js'
 import { lockOrderAndParcels } from '../fulfillment/order-lock.js'
-import { takeAsShipped } from './cancelled-but-shipped.js'
+import { putPiecesBack, StepRefused, takeAsShipped, wentView, type WentView } from './cancelled-but-shipped.js'
 import { CLOSED_FOR_CANCEL, closeTry, LIVE_PARCELS, noteTry, openTry, PARCEL_STOP_WORDS, parcelStop, triesOf, type CancelTry, type ParcelStop } from './cancel-tries.js'
 
 const CHANNEL_WORDS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
@@ -66,9 +66,9 @@ export function tryView(row: CancelTry): CancelTryView {
 }
 
 /** GET /api/orders/:id/cancel; null = no such order. */
-export async function cancelInfo(id: string): Promise<(CancelInfo & { tries: CancelTryView[] }) | null> {
-  const [order, tries] = await Promise.all([prisma.order.findUnique({ where: { id }, select: { channel: true } }), triesOf(id)])
-  return order && { ...cancelInfoOf(String(order.channel)), tries: tries.map(tryView) }
+export async function cancelInfo(id: string): Promise<(CancelInfo & { tries: CancelTryView[]; /** Cancelled here, but the channel says it shipped: what the question asks. */ went: WentView | null }) | null> {
+  const [order, tries, went] = await Promise.all([prisma.order.findUnique({ where: { id }, select: { channel: true } }), triesOf(id), wentView(id)])
+  return order && { ...cancelInfoOf(String(order.channel)), tries: tries.map(tryView), went }
 }
 
 export type CancelledHere = { ok: true; order: unknown; cleanup: Awaited<ReturnType<typeof import('./index.js').handleOrderCancelled>> } | { ok: false; status: string | null; /** A parcel stops it: nothing was written. */ stop?: ParcelStop }
@@ -196,17 +196,23 @@ export async function cancelOrder(id: string, reasonText: string | undefined, _l
 /**
  * POST /api/orders/:id/cancel/answer — "not sure" ends with what a person saw on the channel. Yes: the order is cancelled
  * there, so Nexus cancels it too. No: it is not, so the try is over, the parcel may go, and the order may be cancelled again.
- * With no try open, "no" is about an order cancelled here that the channel calls shipped: it becomes shipped (cancelled-but-shipped.ts).
+ * With no try open, "no" is about an order cancelled here that the channel calls shipped: it becomes shipped, and with
+ * `takePieces` the pieces that came back at the cancel leave the stock again (cancelled-but-shipped.ts).
  */
-export async function answerNotSure(id: string, cancelled: unknown, actor: string | null): Promise<RouteAnswer> {
+export async function answerNotSure(id: string, cancelled: unknown, actor: string | null, takePieces = false): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
     if (typeof cancelled !== 'boolean') return reply.status(400).send({ error: 'Say what the channel shows: is the order cancelled there? Yes or no.', code: 'BAD_INPUT' })
     const [order, open] = await Promise.all([prisma.order.findUnique({ where: { id }, select: { status: true, channel: true, channelOrderId: true } }), openTry(id)])
     if (!order) return reply.status(404).send({ error: 'Order not found' })
     if (!open && !cancelled) {
-      const taken = await takeAsShipped(id, actor)
-      if (taken) return { ok: true, cancelled: false, shipped: true, back: taken.back }
+      try {
+        const went = await takeAsShipped(id, actor, takePieces)
+        if (went) return { ok: true, cancelled: false, shipped: true, ...went }
+      } catch (error) {
+        if (error instanceof StepRefused) return reply.status(409).send({ error: error.words, code: error.code })
+        throw error
+      }
     }
     if (!open) return reply.status(409).send({ error: 'No cancel of this order is open any more. Load it again.', code: 'NOT_OPEN' })
     if (open.state !== 'NOT_SURE') return reply.status(409).send({ error: `${channelWords(open.channel)} has the cancel, and Nexus still reads its answer. Wait for it.`, code: 'STILL_ASKED' })
@@ -226,5 +232,16 @@ export async function answerNotSure(id: string, cancelled: unknown, actor: strin
       return reply.status(409).send({ error: 'A parcel of this order has left. The order stays as it is. Stop the parcel, or wait for the return.', code: 'ORDER_TOO_FAR' })
     }
     return done.ok === true ? { ok: true, cancelled: true, cleanup: done.cleanup } : reply.status(409).send({ error: 'The order changed at the same moment. Load it again and look.', code: 'ORDER_CHANGED' })
+  })())
+}
+
+/** POST /api/orders/:id/cancel/answer/undo — the pieces that `takePieces` took out are on the shelf after all: they go back, once. */
+export async function undoTakenPieces(id: string, actor: string | null): Promise<RouteAnswer> {
+  const reply = new AnswerReply()
+  return answered(await (async () => {
+    try { return { ok: true, ...(await putPiecesBack(id, actor)) } } catch (error) {
+      if (error instanceof StepRefused) return reply.status(409).send({ error: error.words, code: error.code })
+      throw error
+    }
   })())
 }

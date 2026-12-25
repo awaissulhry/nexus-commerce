@@ -34,6 +34,8 @@
 .noteList { border-top: 1px solid var(--nds-border-subtle); }
 .noteList li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-8); min-height: 34px; border-bottom: 1px solid var(--nds-border-subtle); }
 
+/* on a laptop the third column ("= €447.82") would push the margin out of its box: the tip on the sales says it */
+@media (min-width: 1181px) and (max-width: 1400px) { .twoMoneys :is(col, th, td):nth-child(3) { display: none; } }
 @media (max-width: 1180px) {
   .grid { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'chart chart' 'look look' 'markets markets' 'best side'; }
 }

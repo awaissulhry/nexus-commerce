@@ -27,8 +27,8 @@ import {
 
 describe('Variations group copy — verbatim from the design’s Appendix A / VX Appendix C', () => {
   it('prints the no-rule sentence exactly, with the wire’s follow count', () => {
-    expect(ruleLineText(CANVAS_AMAZON_DE_OUTERWEAR)).toBe('No rule — 38 families follow the derived theme')
-    expect(ruleLineText(MEASURED_AMAZON_DE_OUTERWEAR)).toBe('No rule — 7 families follow the derived theme')
+    expect(ruleLineText(CANVAS_AMAZON_DE_OUTERWEAR)).toBe('No rule: 38 families use the automatic theme')
+    expect(ruleLineText(MEASURED_AMAZON_DE_OUTERWEAR)).toBe('No rule: 7 families use the automatic theme')
   })
 
   it('prints the rule’s own label through the Appendix A frame and never invents one', () => {
@@ -69,11 +69,11 @@ describe('Variations group copy — verbatim from the design’s Appendix A / VX
 describe('no count is computed on the page', () => {
   it('reads follow · override · collide straight off the wire, in the canvas’s order', () => {
     expect(headerCounts(CANVAS_AMAZON_DE_OUTERWEAR)).toEqual([
-      { n: 38, word: 'follow' }, { n: 3, word: 'override' }, { n: 0, word: 'collide' },
+      { n: 38, word: 'use it' }, { n: 3, word: 'have their own' }, { n: 0, word: 'clash' },
     ])
     // Positive control that these are READ, not derived: the measured fixture differs on the same shape.
     expect(headerCounts(MEASURED_AMAZON_DE_OUTERWEAR)).toEqual([
-      { n: 7, word: 'follow' }, { n: 0, word: 'override' }, { n: 0, word: 'collide' },
+      { n: 7, word: 'use it' }, { n: 0, word: 'have their own' }, { n: 0, word: 'clash' },
     ])
   })
 
@@ -240,9 +240,9 @@ describe('the theme candidate list is the cached schema’s, derived not typed',
     expect(themeOptionLabel({ code: 'COLOR/SIZE', label: 'Farbe / Größe', coversAll: true, drops: [], deprecated: false }))
       .toBe('COLOR/SIZE · Farbe / Größe')
     expect(themeOptionLabel({ code: 'COLOR_NAME/SIZE_NAME', label: 'Farbe / Größe', coversAll: true, drops: [], deprecated: true }))
-      .toBe('COLOR_NAME/SIZE_NAME · Farbe / Größe — deprecated')
+      .toBe('COLOR_NAME/SIZE_NAME · Farbe / Größe — old, not for new products')
     expect(themeOptionLabel({ code: 'SIZE', label: 'Größe', coversAll: false, drops: ['color'], deprecated: false }))
-      .toBe('SIZE · Größe — drops color')
+      .toBe('SIZE · Größe — leaves out color')
   })
 
   it('keeps a segment that binds to no property as its raw segment (T15’s unbound case)', () => {

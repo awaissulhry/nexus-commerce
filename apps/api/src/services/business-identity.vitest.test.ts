@@ -80,6 +80,7 @@ vi.mock('pdfkit', () => ({
         get: (target, key, receiver) => {
           if (key === 'on') return (event: string, fn: (chunk?: unknown) => void) => { target.handlers[event] = fn; return receiver }
           if (key === 'text') return (value: unknown) => { h.pdf.push(value); return receiver }
+          if (key === 'heightOfString') return () => 12
           if (key === 'end') return () => { target.handlers.data?.(Buffer.from('pdf')); target.handlers.end?.() }
           if (key === 'y' || key === 'x') return 100
           if (key === 'page') return { width: 595, height: 842, margins: { left: 56, right: 56, top: 56, bottom: 56 } }
@@ -191,6 +192,8 @@ beforeEach(() => {
   }
 })
 
+// 25 December 2026: the words of these mails changed on purpose (polite in every language, no "Made in Italy", no promise in hours, a
+// stop link that a person sees). The snapshot holds the new words, written by hand; the identity in them is unchanged.
 describe('O3 — Xavia: every buyer-facing output is byte-identical to before', () => {
   it('send-customer-message', async () => {
     const result = await xavia(() => sendCustomerMessage().execute!({ orderId: ORDER.id, message: 'Your parcel ships today.' }, toolContext))

@@ -447,7 +447,7 @@ export function verifyImportDiff(body: unknown): string[] {
       .map((c) => String(c?.key ?? '?'))
     if (missing.length > 0) {
       problems.push(
-        `${missing.length === 1 ? '1 column does' : `${missing.length} columns do`} not state where they write (${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}) — the diff cannot tell a master column from one that writes a live listing.`,
+        `${missing.length === 1 ? '1 column does not state where it writes' : `${missing.length} columns do not state where they write`} (${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}) — the diff cannot tell a master column from one that writes a live listing.`,
       )
     }
   }

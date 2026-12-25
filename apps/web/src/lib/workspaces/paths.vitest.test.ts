@@ -49,3 +49,9 @@ it('signs in to a same-site `next` without `_rsc`, and to Today otherwise', () =
     expect(paths.afterSignInPath(unsafe)).toBe('/')
   }
 })
+
+it('a link into another business is a new page, so that no page keeps the rows of the last one in memory', () => {
+  expect(paths.leavesBusiness('/w/business_b/orders?x=1', 'business_a')).toBe(true)
+  for (const href of ['/w/business_a/orders', '/orders', '/profiles', '#top']) expect(paths.leavesBusiness(href, 'business_a')).toBe(false)
+  expect(paths.leavesBusiness('/w/business_b/orders', null)).toBe(false)
+})

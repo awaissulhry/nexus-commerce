@@ -341,7 +341,7 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
       expect((await get('/fulfillment/shipments?tab=label_to_buy')).json().items[0]).not.toHaveProperty('deletedByName')
     } finally {
       await inside(async () => {
-        await db.auditLog.deleteMany({ where: { entityId: 's-binned' } })
+        await database.db.exec('TRUNCATE "AuditLog"') // a row of it cannot be deleted (audit_log_no_delete)
         await db.userProfile.delete({ where: { id: 'test-user-bin' } })
       })
     }

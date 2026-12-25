@@ -20,7 +20,7 @@ import { generateCreditNoteXml, generateFatturaPaXml } from '../fattura-pa.servi
 import { invoiceHtml } from '../fiscal-pdf.service.js'
 import { PeriodError } from '../numbers/period.js'
 import { taxFile, vatWorkbook } from './tab-files.js'
-import { taxTab, type Asked } from './tabs.js'
+import { partInName, partOf, taxTab, type Asked } from './tabs.js'
 
 export const ACCOUNTANT_MAIL_SWITCH = 'NEXUS_ENABLE_ACCOUNTANT_MAIL'
 export const accountantMailOn = () => envEnabled(ACCOUNTANT_MAIL_SWITCH) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
@@ -39,11 +39,14 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
   const files: string[] = []
   const add = (path: string, content: string | Buffer) => { zip.file(path, content); files.push(path) }
   const tax = await taxTab(ask)
-  const days = `${ask.period.firstDay}_${ask.period.lastDay}`
+  const days = `${ask.period.firstDay}_${ask.period.lastDay}${partInName(ask.filter)}`
   const missing = tax.fix.map((f) => `${f.title}. ${f.detail}`)
 
   add(`vat-by-country_${days}.xlsx`, await vatWorkbook(tax))
-  for (const [file, name] of [['oss', 'oss'], ['invoices', 'business-invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders'], ['takings', 'takings-by-day']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
+  for (const [file, name] of [['oss', 'oss'], ['invoices', 'business-invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
+  // Takings are always of the whole business: in a ZIP of one channel they would be taken for its part.
+  if (!tax.part) { const takings = await taxFile(ask, 'takings'); add(takings.name, takings.body) }
+  if (tax.paidBefore.length) add(`paid-back-before_${days}.csv`, (await taxFile(ask, 'paid-before')).body)
   if (tax.fix.some((f) => f.kind === 'WRONG_PAPERS') || tax.newPapers.goodsOnly) { const list = await taxFile(ask, 'wrong-papers'); add(list.name, list.body) }
 
   const documents = tax.invoices.length + tax.creditNotes.length
@@ -62,9 +65,11 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
   }
   if (tax.newPapers.goodsOnly) missing.push(`${tax.newPapers.goodsOnly} papers say the goods at their full price, without shipping and discounts. The list papers-to-check.csv has what the buyers paid.${tax.newPapers.on ? '' : ' New papers say it like this too, until the business turns the new way on.'}`)
   missing.push('The VAT report of Amazon is not in Nexus. Get it in Seller Central: Reports, Tax Document Library.')
+  if (tax.paidBefore.length) missing.push(`${tax.paidBefore.length} refunds were paid back before Nexus could prove it. They have no credit note number: see paid-back-before_${days}.csv and decide.`)
+  if (tax.part) missing.unshift(`ONLY ${tax.part.toUpperCase()}: these are not the numbers of the whole business. The takings by day are not here.`)
   if (!tax.period.over) missing.unshift('The period is not over: these numbers still change.')
   zip.file('read-me.txt', [
-    `Numbers for the accountant, ${ask.period.firstDay} to ${ask.period.lastDay}.`, 'Amounts are euro without VAT, when the head of a column says nothing else.', 'The accountant must check them. Nexus sends nothing to the tax office.', '',
+    `Numbers for the accountant, ${ask.period.firstDay} to ${ask.period.lastDay}.${tax.part ? ` ONLY ${tax.part}, not the whole business.` : ''}`, 'Amounts are euro without VAT, when the head of a column says nothing else.', 'The accountant must check them. Nexus sends nothing to the tax office.', '',
     'In this ZIP:', ...files.map((f) => `- ${f}`), '', 'Missing, or to check:', ...missing.map((m) => `- ${m}`), '',
   ].join('\r\n'))
   return { name: `tax_${days}.zip`, content: await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }), files: [...files, 'read-me.txt'], missing }
@@ -91,10 +96,10 @@ export async function sendTaxPack(ask: Asked, input: { to?: unknown; message?: u
   const { brandName, emailFrom } = identity.identity
   const settings = await prisma.brandSettings.findFirst({ select: { contactEmail: true } })
   const result = await sendEmail({
-    to, from: emailFrom, subject: `${brandName}: VAT ${ask.period.firstDay} – ${ask.period.lastDay}`, text: message, tag: 'accountant-pack',
+    to, from: emailFrom, subject: `${brandName}: VAT ${ask.period.firstDay} – ${ask.period.lastDay}${partOf(ask.filter) ? ` (only ${partOf(ask.filter)})` : ''}`, text: message, tag: 'accountant-pack',
     ...(settings?.contactEmail?.trim() ? { replyTo: settings.contactEmail.trim() } : {}),
     // The same words with the same ZIP to the same person: the mail service sends them once.
-    idempotencyKey: `accountant-${createHash('sha256').update(JSON.stringify([brandName, to, message, ask.period.firstDay, ask.period.lastDay, new Date().toISOString().slice(0, 13)])).digest('hex').slice(0, 40)}`,
+    idempotencyKey: `accountant-${createHash('sha256').update(JSON.stringify([brandName, to, message, ask.period.firstDay, ask.period.lastDay, partInName(ask.filter), new Date().toISOString().slice(0, 13)])).digest('hex').slice(0, 40)}`,
     attachments: [{ filename: pack.name, content: pack.content, contentType: 'application/zip' }],
   })
   const state = result.dryRun ? 'OFF' : result.ok ? 'SENT' : 'FAILED'

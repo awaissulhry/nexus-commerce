@@ -15,6 +15,7 @@ vi.mock('../db.js', async () => {
 import { inside, NOT_MARKED, numbers, paperShop, TEST_ISSUER, words, type TestLine } from '../test-support/paper-shop.js'
 import { assignCreditNoteNumber } from './credit-note.service.js'
 import { taxMissing, readTaxData } from './customers/tax-data.js'
+import { taxPapers } from './numbers/tax.js'
 
 const db = () => database.client as any
 const { order, refund, htmlOf, xmlOf, creditOf, invoicesOf, make } = paperShop(db)
@@ -113,7 +114,10 @@ describe('the electronic invoice of a buyer in another country', () => {
     expect(buyerOf((await xmlOf(id)).xml)).toEqual(right)
     const back = (await refund(id, 10000)).id
     await inside(() => assignCreditNoteNumber(back))
-    expect(buyerOf((await creditOf(back)).xml)).toEqual(right)
+    const credit = (await creditOf(back)).xml
+    expect(buyerOf(credit)).toEqual(right)
+    // The file knows only the letters of Western Europe.
+    expect(credit.replace(/^<\?xml[^>]*>/, '')).toMatch(/^[\n\x20-\x7e\xa0-\xff]*$/)
   })
   it('🔴 a private buyer abroad: seven zeros; a private buyer in Italy is refused in words', async () => {
     const abroad = await order('SHOPIFY', '122.00', [{ quantity: 1, price: '122.00', itVatRatePct: '22' }], { ...seat('FR'), fiscalKind: 'B2C', partitaIva: null })
@@ -130,10 +134,52 @@ describe('the electronic invoice of a buyer in another country', () => {
     expect(buyerOf((await xmlOf(pec.id)).xml)).toMatchObject({ sdi: ['0000000'], pec: ['prova@pec.example.test'], country: ['IT'], code: ['01234567890'], cap: ['50667'], province: ['NW'] })
     expect(buyerOf((await xmlOf(code.id)).xml)).toMatchObject({ sdi: ['ABC1234'], pec: [] })
   })
+  it('🔴 the limits of the file: street 60 (the second line only when both fit), name 80, town 60, a province of two letters', async () => {
+    const long = (n: number) => 'Via Prova Lunga '.repeat(10).slice(0, n - 1) + '1'
+    const fileOf = async (address: object) => {
+      const { id } = await order('SHOPIFY', '122.00', LINE, { shippingAddress: { fullName: 'Prova Uno', addressLine1: 'Via Prova 1', city: 'Testville', postalCode: '10000', countryCode: 'IT', ...address } })
+      await make(id)
+      const [{ xml }, { html }] = [await xmlOf(id), await htmlOf(id)]
+      return { ...buyerOf(xml), name: words(xml, 'Denominazione').at(-1), town: words(xml, 'Comune').at(-1), html }
+    }
+    expect((await fileOf({ addressLine1: long(50), addressLine2: 'Scala B', stateOrProvince: 'ts' }))).toMatchObject({ street: [`${long(50)}, Scala B`], province: ['TS'] })
+    const cut = await fileOf({ addressLine1: long(50), addressLine2: 'Scala B, 3rd floor', stateOrProvince: 'Napoli', company: long(90), city: long(70) })
+    expect(cut).toMatchObject({ street: [long(50)], province: [], name: long(90).slice(0, 80).trim(), town: long(70).slice(0, 60).trim() })
+    expect(cut.html).toContain(`${long(50)}, Scala B, 3rd floor`)
+    expect((await fileOf({ addressLine1: long(70) })).street[0]).toHaveLength(60)
+  })
   it('🔴 its VAT number can be typed, and it needs no Italian address', () => {
     expect(readTaxData({ fiscalKind: 'B2B', partitaIva: 'de 123456789' })).toMatchObject({ partitaIva: 'DE123456789' })
     expect(taxMissing({ partitaIva: 'DE123456789' }, true)).toEqual([])
     expect(taxMissing({ partitaIva: 'IT01234567890' }, true)).toEqual(['invoiceAddress'])
     expect(readTaxData({ partitaIva: 'IT123' })).toMatchObject({ field: 'partitaIva' })
+  })
+})
+
+describe('the list for the accountant says what stands on the paper', () => {
+  const listed = (firstDay: string, lastDay = firstDay) => inside(() => taxPapers({ firstDay, lastDay }))
+  const numbered = (orderId: string, sequenceNumber: number, at: string) => inside(() => db().fiscalInvoice.create({ data: { orderId, fiscalYear: 2026, sequenceNumber, invoiceNumber: `00${sequenceNumber}/2026`, issuedAt: new Date(at) } }))
+  it('🔴 goods of 100 with 22 paid for shipping, and a company abroad: the sums of the invoice, not of the sale', async () => {
+    const home = await order('EBAY', '122.00', [{ quantity: 1, price: '100.00' }])
+    const abroad = await order('SHOPIFY', '122.00', LINE, seat('DE', { partitaIva: 'DE123456789' }))
+    await numbered(home.id, 980, '2026-10-05T10:00:00Z')
+    await numbered(abroad.id, 981, '2026-10-05T10:00:00Z')
+    const { invoices } = await listed('2026-10-05')
+    for (const [id, net, vat] of [[home.id, 8197, 1803], [abroad.id, 10000, 2200]] as const) {
+      expect(invoices.find((i) => i.orderId === id)).toMatchObject({ net, vat, currency: 'EUR' })
+      const xml = (await xmlOf(id)).xml
+      expect([numbers(xml, 'ImponibileImporto')[0], numbers(xml, 'Imposta')[0]]).toEqual([net / 100, vat / 100])
+    }
+    const back = (await refund(home.id, 5000)).id
+    await inside(() => assignCreditNoteNumber(back, { at: new Date('2026-10-06T10:00:00Z') }))
+    expect((await listed('2026-10-06')).creditNotes).toMatchObject([{ net: 4098 }])
+  })
+  it('🔴 late in the evening: the list has the invoice on the day that is printed on it', async () => {
+    const { id } = await order('SHOPIFY', '122.00', LINE)
+    await numbered(id, 982, '2026-03-31T22:30:00Z')
+    expect((await listed('2026-01-01', '2026-03-31')).invoices).toMatchObject([{ number: '00982/2026', day: '2026-03-31' }])
+    expect((await listed('2026-04-01', '2026-06-30')).invoices).toEqual([])
+    expect((await htmlOf(id)).html).toContain('31/03/2026')
+    expect(words((await xmlOf(id)).xml, 'Data')).toEqual(['2026-03-31'])
   })
 })

@@ -30,8 +30,9 @@ import { userNames } from '../supply/inbound-user-names.js'
 import { amazonShipsOrder, hasLeftOrder, type FactOrderRow, statusSeen } from './order-facts.js'
 import { rowsOf } from './all-orders.js'
 import { sizeChangeView } from './change-size/change-size.service.js'
+import { paidOf } from './line-money.js'
 import { linesOfOrder, verbsFor } from './needs-you.js'
-import { buyerGap, keptWords, noNameWords, paperBuyerOf } from './paper-buyer.js'
+import { buyerGap, keptWords, noNameWords, paperBuyerOf, streetOf } from './paper-buyer.js'
 import { shipToOf } from './ship-to.js'
 import { REAL_RETURN, restOfId } from '../returns/rest-of-refund.js'
 
@@ -99,6 +100,12 @@ function buttons(input: { panel: ReturnType<typeof actionsOf>; order: FactOrderR
   }
 }
 
+/** The lines say 200, the total 195: what the buyer got off, and what they paid for shipping. */
+function betweenOf(more: More): OrderWindowData['between'] {
+  const { discount, shipping, other, notes } = paidOf(more)
+  return notes.includes('NO_TOTAL') ? null : { discount, shipping, other }
+}
+
 /** In the trash nothing can be done with it, only "Put back". */
 function trashed(inTrash: boolean, input: Parameters<typeof buttons>[0]): WindowActions {
   const all = buttons(input)
@@ -138,7 +145,7 @@ const returnOf = (r: More['returns'][number], all: More['returns']): WindowRetur
 /** The buyer on the invoice as it would be now, for the person who types what is missing. */
 function invoiceBuyerOf(more: More): WindowPapers['buyer'] {
   const buyer = paperBuyerOf(more)
-  return { start: { name: buyer.name ?? '', street: buyer.street ?? '', postalCode: buyer.postalCode ?? '', city: buyer.city ?? '', country: buyer.country ?? '' }, typed: more.invoiceBuyer !== null, missing: buyerGap(more) !== null, hint: buyer.name ? null : noNameWords(more.channel) }
+  return { start: { name: buyer.name ?? '', street: streetOf(buyer), postalCode: buyer.postalCode ?? '', city: buyer.city ?? '', country: buyer.country ?? '' }, typed: more.invoiceBuyer !== null, missing: buyerGap(more) !== null, hint: buyer.name ? null : noNameWords(more.channel) }
 }
 
 async function papersOf(order: FactOrderRow, more: More, viewer: Viewer): Promise<WindowPapers> {
@@ -178,7 +185,7 @@ export async function orderWindow(orderId: string, viewer: Viewer, now = new Dat
   ])
   const papers = await papersOf(order, more, viewer)
   return {
-    readAt: now.toISOString(), row, lines: linesOfOrder(order, photos), needs: more.deletedAt ? [] : needs, inTrash: !!more.deletedAt, steps: stepsOf(order, more, wantedSize(needs)), actions: trashed(!!more.deletedAt, { panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0, sizeHeld: change!.held }), buyer,
+    readAt: now.toISOString(), row, lines: linesOfOrder(order, photos), between: betweenOf(more), needs: more.deletedAt ? [] : needs, inTrash: !!more.deletedAt, steps: stepsOf(order, more, wantedSize(needs)), actions: trashed(!!more.deletedAt, { panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0, sizeHeld: change!.held }), buyer,
     chats: viewer.can('messages.view') ? order.buyerThreads.map((t) => ({ id: t.id, ...(t.hasFailed ? { words: 'An answer did not go out', tone: 'danger' as Tone } : t.state === 'TO_ANSWER' ? { words: 'To answer', tone: 'warning' as Tone } : t.state === 'WAITING' ? { words: 'We wait for the buyer', tone: 'neutral' as Tone } : { words: 'Done', tone: 'neutral' as Tone }), lastAt: t.lastAt.toISOString() })) : null,
     parcels: more.shipments.map((s) => parcelOf(s, viewer.seesMoney)), sizes, sizeChange: change!, papers, returns: more.returns.filter((r) => !restOfId(r)).map((r) => returnOf(r, more.returns)),
     notes: more.notes.map((n) => ({ id: n.id, text: n.body, pinned: n.pinned, by: (n.authorUserId && names.get(n.authorUserId)) || null, at: n.createdAt.toISOString() })), notRead: [...found.notRead, ...notRead],

@@ -100,7 +100,7 @@ describe('Outbound v2 — Contact buyer saves a draft', () => {
     const { status, body } = await call('POST', `/api/orders/${ids.shopify}/buyer-messages/draft`, { template: 'delay-apology', message: 'Two more days.' })
     expect(status, JSON.stringify(body)).toBe(200)
     expect(body).toMatchObject({ id: expect.any(String), status: 'DRAFT', route: 'EMAIL', language: 'it', template: 'delay-apology', to: { firstName: 'Testa' } })
-    expect(body.body).toMatch(/^Ci scusiamo: il tuo ordine TEST-DRAFT-\d+ partirà[\s\S]*\n\nTwo more days\.$/)
+    expect(body.body).toMatch(/^Ci scusiamo: il suo ordine TEST-DRAFT-\d+ partirà[\s\S]*\n\nTwo more days\.$/)
     expect(body.internal).toBeUndefined()
     expect(JSON.stringify(body)).not.toMatch(/Persona|testa\.persona/)
     expect(await rowsOf(ids.shopify)).toEqual([expect.objectContaining({ id: body.id, status: 'DRAFT', via: 'app', sentByUserId: null, sentAt: null, route: 'EMAIL', channel: 'SHOPIFY' })])

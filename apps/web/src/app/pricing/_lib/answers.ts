@@ -2,7 +2,7 @@
 import type { PriceParts } from '@nexus/shared/price-keep'
 
 export type Why = 'SALE' | 'OWN' | 'AUTO' | 'RULE' | 'AMAZON' | 'MASTER' | 'NONE'
-export type Need = 'LOST' | 'UNDER' | 'LOW' | 'WRONG' | 'NO_COST' | 'SALE_ENDED' | 'REFUSED'
+export type Need = 'LOST' | 'UNDER' | 'LOW' | 'WRONG' | 'NO_COST' | 'SALE_ENDED' | 'SALE_HIGH' | 'REFUSED'
 export interface PriceSend { state: 'WAITS' | 'SENDING' | 'AGAIN' | 'REFUSED' | 'HELD'; priceCents: number | null; at: string; words: string | null }
 export interface PriceCell {
   listingId: string
@@ -22,6 +22,8 @@ export interface PriceCell {
   floorCents: number | null
   floorHow: 'TYPED' | 'MARGIN' | 'COSTS' | null
   ceilingCents: number | null
+  /** The floor of the product cannot be looked at here: no rate for the money of this market today. */
+  noRate?: true
   buyBox?: 'WON' | 'LOST'
   sellerCents?: number
   winCents?: number | null
@@ -46,7 +48,7 @@ export interface PriceSize {
   cells: Record<string, PriceCell>
 }
 export interface PriceRow { key: string; familyId: string; name: string; colour: string | null; sku: string; photo: string | null; type: string | null; brand: string | null; sold: number; sizes: PriceSize[] }
-export interface PriceColumn { key: string; channel: string; channelName: string; market: string; name: string; currency: string; account: string | null }
+export interface PriceColumn { key: string; channel: string; channelName: string; market: string; name: string; currency: string; account: string | null; /** Only where the money is not that of the master price: how much of it 1 of the master is today; null = no rate. */ rate?: number | null }
 export type PartsRow = PriceParts & { how: { fee: 'CHANNEL' | 'MEASURED' | 'LIST'; vat: 'KNOWN' | 'ESTIMATE' } }
 export interface PriceCounts { families: number; sizes: number; prices: number; onSale: number; costKnown: number; needs: Record<Need, number>; buyBox: { won: number; seen: number } }
 export interface PricesAnswer { master: string; columns: PriceColumn[]; parts: PartsRow[]; rows: PriceRow[]; counts: PriceCounts; types: string[]; at: string; returnsKnown: boolean; found: number; from: number; money: boolean }
@@ -71,6 +73,8 @@ export interface PriceCheck {
   words?: string
   useCents?: number
   ask?: string
+  /** `ask` is about a floor that nobody could look at: no rate for this money today. */
+  noRate?: true
 }
 export type Yes = 'MANY' | 'COMMA' | 'LOW'
 export interface PriceSaved {
@@ -113,7 +117,7 @@ export interface SaleRow {
   products: Array<{ key: string; name: string; colour: string | null; photo: string | null }>
   productCount: number
   sizes: number
-  how: { type: SaleHow | 'TIERS' | 'FROM_TO'; value: number | null; currency: string | null; fromCents?: number | null; toCents?: number | null; tiers?: Tier[] }
+  how: { type: SaleHow | 'TIERS' | 'FROM_TO'; value: number | null; currency: string | null; /** FROM_TO: the lowest of its sizes; `…Most`: the highest, when they differ. */ fromCents?: number | null; toCents?: number | null; fromMost?: number; toMost?: number; tiers?: Tier[] }
   where: string[]
   whereNames: string[]
   firstDay: string | null
@@ -132,6 +136,8 @@ export interface SaleRow {
   /** PRICE_CHANGE: every size it is for. */
   changeIds?: string[]
   productIds?: string[]
+  /** PRICE_CHANGE: the planned price of each product, in the order of `productIds`. */
+  toCents?: Array<number | null>
 }
 export interface PlannedAnswer { ids: string[]; count: number; day: string; fromDay?: string }
 export interface SalesAnswer {
@@ -163,6 +169,7 @@ export interface PlanLine {
   words?: string
   useCents?: number
   ask?: string
+  noRate?: true
 }
 export interface PlanAnswer {
   lines: PlanLine[]

@@ -93,6 +93,16 @@ describe('🔴 not lower than the last 30 days is no sale', () => {
     await make('nl-stood'); await changed('nl-stood', 3, 64.9, 9.5); await changed('nl-stood', 3, 9.5, 64.9, 'AMAZON', 60_000)
     expect((await look(ask(['nl-stood'], ['AMAZON:IT']))).lines[0]).toMatchObject({ ok: false, oldCents: 950 })
   }))
+  it('🔴 a lower price in the second eBay account is not a price of the main one', () => scoped(async () => {
+    await make('nl-two', 'EBAY', { basePrice: 100 })
+    const outlet = (await prisma.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'Outlet', externalAccountId: 'outlet', isActive: true } })).id
+    const id = await make('nl-two', 'EBAY', { basePrice: 100 }, { channelConnectionId: outlet, externalListingId: 'ITEM-OUTLET' })
+    await writeChannelPrices({ targets: [{ listingId: id, price: 70, unguardedReason: 'listing-patch-unversioned' }], actor: 'user-1', source: 'MANUAL_OVERRIDE' })
+    await prisma.$executeRaw`UPDATE "PriceChangeEvent" SET "changedAt" = "changedAt" - interval '2 days' WHERE "productId" = 'nl-two'`
+    await prisma.$executeRaw`UPDATE "ChannelListingOverride" SET "createdAt" = "createdAt" - interval '2 days' WHERE "channelListingId" = ${id}`
+    expect((await look(ask(['nl-two'], ['EBAY:IT'], { value: 20, endsIn90: false }))).lines).toMatchObject([{ ok: true, oldCents: 10000 }])
+    expect((await whyThisPrice(id, null))!.lowest30Cents).toBe(7000)
+  }))
   it('"Do again" with the same price; a sale that is planned before this one counts too', () => scoped(async () => {
     await make('nl-again', 'SHOPIFY')
     const first = await makeSale(ask(['nl-again'], ['SHOPIFY:GLOBAL'], { firstDay: day(2), lastDay: day(4) }), who)

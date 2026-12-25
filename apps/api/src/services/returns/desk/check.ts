@@ -27,7 +27,7 @@ import { returnCosts } from './costs.js'
 import { no, NOT_HERE, type Answer } from './decide.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
 import { noteLanguage, noteState, noteText, sendNote } from './note.js'
-import { factsToCopy, NO_REFUND_RIGHT, payHeld, payPage, payReturn } from './pay.js'
+import { factsToCopy, namelessWords, NO_REFUND_RIGHT, payHeld, payPage, payReturn } from './pay.js'
 import { cash } from './steps.js'
 import { newSizeCameBack, swapMoves } from './swap.js'
 
@@ -41,13 +41,14 @@ export function checkHeld(desk: Desk): string | null {
   const { facts, row } = desk
   if (row.ships === 'AMAZON') return 'Amazon checks this return.'
   if (!row.order) return 'Nobody knows whose parcel this is. Find the order first.'
-  return gradingClosed(desk.ret)?.error ?? null
+  const closed = gradingClosed(desk.ret)
+  return closed && facts.goods === 'in_stock' ? 'These goods are in stock already, so their grade no longer changes here. Is it the wrong grade? Take the piece out in Stock.' : closed?.error ?? null
 }
 
 const amountWith = (desk: Desk, percent: number): Money | null => {
   const { row, start, left } = desk
   const off = offOf(desk.reason, percent)
-  const sum = workOut({ pieces: row.pieces.map((p) => ({ itemId: p.id, paidCents: p.odd ? 0 : p.paid?.cents ?? null })), offPercent: off, firstShipping: { cents: start.firstShippingCents, on: start.firstShipping }, wayBack: { cents: start.wayBackCents, by: start.wayBack }, feePercent: start.feePercent, leftCents: left?.leftCents ?? null })
+  const sum = workOut({ pieces: row.pieces.map((p) => ({ itemId: p.id, paidCents: p.odd ? 0 : p.paid?.cents ?? null })), offPercent: off, firstShipping: { cents: start.firstShippingCents, on: start.firstShipping }, wayBack: { cents: start.wayBackCents, by: start.wayBack }, feePercent: start.feePercent, paidThereCents: start.paidThereCents, leftCents: left ? left.leftCents + start.paidThereCents : null })
   return sum.cents === null || !row.paid ? null : { cents: sum.cents, currency: row.paid.currency }
 }
 
@@ -65,7 +66,7 @@ function payMode(desk: Desk, viewer: Viewer): PayMode {
   const can = canOf(row.channel)
   const say = (mode: PayMode['mode'], words: string, held: string | null = null, picked = false): PayMode => ({ mode, picked, held, words })
   if (facts.swap?.state === 'KEPT') return say('SWAP', `Size ${facts.swap.toSize} leaves${facts.swap.leaves === 'POSTED' ? ' now' : ' today'}. No money goes back.`)
-  if (facts.swap) return say('SWAP', `Size ${facts.swap.toSize} is sent already. No money goes back.`)
+  if (facts.swap) return say('SWAP', `Size ${facts.swap.toSize} is ${facts.swap.gone ? 'sent' : 'in Outbound'} already. No money goes back.`)
   if (facts.money === 'paid') return say('PAID', facts.refund?.how === 'AMAZON' ? 'Amazon paid the buyer already.' : 'The money is paid back already.')
   const held = payHeld(desk)
   if (facts.money === 'none' || facts.closed) return say('NONE', 'No money goes back.', held)
@@ -102,13 +103,14 @@ export async function stationView(id: string, viewer: Viewer): Promise<StationVi
   const grades = context.book.grades
   const costs = viewer.seesMoney ? (await returnCosts([desk], context, { grades })).get(row.id)?.byGrade ?? null : null
   const name = row.buyer?.split(' ')[0] ?? 'the buyer'
+  const nameless = namelessWords(desk)
   const channelLine: Happens = row.channel === 'EBAY' ? (canTell({ channel: 'EBAY', channelReturnId: desk.ret.channelReturnId, orderKnown: true }, 'HERE') === true ? { icon: 'clock', words: 'eBay hears: it is here', sub: 'The clock stops when the money is paid' } : { icon: 'clock', words: 'eBay does not hear it from Nexus', sub: 'It sees the scan of the carrier' }) : { icon: 'clock', words: `${row.channelName} has no “it is here”`, sub: 'We note the time and the photos' }
   const effect = (rule: { grade: GradeId; place: PlaceId; offPercent: number }, i: number): GradeEffect => {
     const toPay = pay.mode === 'NOW' || pay.mode === 'THERE' ? amountWith(desk, rule.offPercent) : null
     const off = offOf(desk.reason, rule.offPercent)
     const less = row.paid && toPay ? row.paid.cents - toPay.cents : 0
     const money: Happens = pay.mode === 'SWAP' ? { icon: 'truck', words: pay.words, sub: 'It was kept for this buyer' } : pay.mode === 'PAID' || pay.mode === 'NONE' ? { icon: 'money', words: pay.words, sub: 'Nothing to pay' }
-      : { icon: pay.mode === 'THERE' ? 'open' : 'money', words: pay.mode === 'THERE' ? `Pay ${name} ${toPay ? cash(toPay) : ''} in ${canOf(row.channel).page}?` : `Pay ${name} ${toPay ? cash(toPay) : ''} back now?`, sub: `${!toPay ? 'Nexus does not know the price. Type the amount.' : off && less > 0 ? `${off} % off for wear: ${cash({ cents: less, currency: toPay.currency })}.` : 'All of it: nothing is taken off.'} ${pay.words}` }
+      : { icon: pay.mode === 'THERE' ? 'open' : 'money', words: pay.mode === 'THERE' ? `Pay ${name} ${toPay ? cash(toPay) : ''} in ${canOf(row.channel).page}?` : `Pay ${name} ${toPay ? cash(toPay) : ''} back now?`, sub: `${!toPay ? 'Nexus does not know the price. Type the amount.' : off && less > 0 ? `${off} % off for wear: ${cash({ cents: less, currency: toPay.currency })}.` : 'All of it: nothing is taken off.'} ${toPay && nameless ? `${nameless} Is it the shipping? Then pay later, in the return.` : pay.words}` }
     const done = pay.mode === 'NOW' && toPay ? `Done, pay ${cash(toPay)}` : pay.mode === 'THERE' ? `Done, open ${canOf(row.channel).page}` : 'Done'
     return { grade: rule.grade, place: rule.place, offPercent: rule.offPercent, photoNeeded: PHOTO_FROM.includes(rule.grade), toPay, ...(costs ? { costEur: costs[i].total, costWords: costs[i].words } : {}), happens: [goodsHappens(desk, rule.place, stock, listed), money, channelLine], done }
   }
@@ -292,7 +294,7 @@ export async function undoCheck(id: string, checkId: string, who: ReturnWho, now
       const ret = await tx.return.findUnique({ where: { id }, include: { items: true, refunds: { select: { channelStatus: true } }, swaps: { select: { state: true } } } })
       if (!ret) return NOT_HERE
       if (!ret.inspectedAt || ret.inspectedAt.toISOString() !== checkId) return no('CHANGED', 'This return was checked again, or taken back already. Look again.')
-      if (now.getTime() - ret.inspectedAt.getTime() > UNDO_FOR_MS) return no('TOO_LATE', 'It is too late to take this back. Press “Check again” in the return.')
+      if (now.getTime() - ret.inspectedAt.getTime() > UNDO_FOR_MS) return no('TOO_LATE', goodsOf(ret) === 'in_stock' ? 'It is too late to take this back. Is a piece wrong in stock? Take it out in Stock.' : 'It is too late to take this back. Press “Check again” in the return.')
       if (ret.swaps.some((s) => s.state === 'SENT')) return no('HELD', 'The new size is in Outbound already. Look at the return.')
       if (goodsOf(ret) === 'in_stock') {
         const booked = await tx.stockMovement.groupBy({ by: ['productId', 'locationId'], where: { referenceType: 'Return', referenceId: id, reason: 'RETURN_RESTOCKED' }, _sum: { change: true } })

@@ -53,7 +53,8 @@ async function readAmazon(ctx: MediaContext, d: Destination, market: string): Pr
     try {
       const seen = await sendWithRateRetry(() => client.observe(item), { retries: 4 })
       if (seen.catalogError) return { ...row, slots: [], error: seen.catalogError }
-      return { ...row, slots: seen.catalog.map(p => ({ slot: p.slot, url: p.url, width: p.width || null, height: p.height || null })) }
+      // The swatch is not among the photos Amazon shows; it stands in what the seller gave, so a page can name it.
+      return { ...row, slots: [...seen.catalog.filter(p => p.slot !== 'SWCH').map(p => ({ slot: p.slot, url: p.url, width: p.width || null, height: p.height || null })), ...(seen.slots?.SWCH ? [{ slot: 'SWCH', url: seen.slots.SWCH, width: null, height: null }] : [])] }
     } catch (error) { return { ...row, slots: [], error: words(error) } }
   })
 }
@@ -97,7 +98,7 @@ async function readShopify(ctx: MediaContext, d: Destination, family: string[]):
     do {
       const { product }: any = await graphql(`query NexusLivePhotos($id:ID!,$after:String) { product(id:$id) { media(first:100,after:$after) { nodes { id mediaContentType preview { image { url width height } } ... on MediaImage { image { url width height } } } pageInfo { hasNextPage endCursor } } } }`, { id: target.gid, after })
       if (!product) throw new WorkspaceScopeError('This product is not in the Shopify store any more.', 404)
-      for (const m of product.media.nodes) { const image = m.image ?? m.preview?.image; slots.push({ slot: String(slots.length + 1), url: image?.url ?? '', width: image?.width ?? null, height: image?.height ?? null }) }
+      for (const m of product.media.nodes) { const image = m.image ?? m.preview?.image; slots.push({ slot: String(slots.length + 1), url: image?.url ?? '', width: image?.width ?? null, height: image?.height ?? null, id: m.id }) }
       after = product.media.pageInfo.hasNextPage ? product.media.pageInfo.endCursor : null
     } while (after)
     rows.push({ row: target.row, label: target.label, productId: null, sku: null, slots })
@@ -132,6 +133,19 @@ export async function readLivePlace(ctx: MediaContext, d: Destination, market: s
   if (d.channel === 'EBAY') return readEbay(ctx, d, family)
   if (d.channel === 'SHOPIFY') return readShopify(ctx, d, family)
   return readEtsy(d, family)
+}
+
+/** The shop's own ids of the media that Nexus put there or that are files of the family: they are known, also a video, whose picture cannot be compared. */
+export async function knownShopifyMedia(ctx: Pick<MediaContext, 'root' | 'library'>, d: Pick<Destination, 'accountId' | 'key'>): Promise<Set<string>> {
+  const { shopifyStoreFiles } = await import('../shopify/store-files.js')
+  const [lines, root, files] = await Promise.all([
+    prisma.mediaPublishLine.findMany({ where: { productId: ctx.root.id, placeKey: d.key, channel: 'SHOPIFY' }, orderBy: { createdAt: 'desc' }, take: 50, select: { reference: true } }),
+    prisma.channelListing.findMany({ where: { productId: ctx.root.id, channel: 'SHOPIFY', channelConnectionId: d.accountId }, select: { platformAttributes: true } }),
+    shopifyStoreFiles(prisma, d.accountId, ctx.library.map(p => p.id)),
+  ])
+  const ids = (value: unknown) => Object.values((value ?? {}) as Record<string, unknown>).filter((id): id is string => typeof id === 'string')
+  return new Set([...ids(files), ...root.flatMap(l => ids(((l.platformAttributes as { _nexusContentPublish?: { mediaIds?: unknown } } | null)?._nexusContentPublish)?.mediaIds)),
+    ...lines.flatMap(l => Object.values(((l.reference as { shopify?: Record<string, { mediaIds?: unknown; progress?: { mediaIds?: unknown } }> } | null)?.shopify) ?? {}).flatMap(row => [...ids(row.mediaIds), ...ids(row.progress?.mediaIds)]))])
 }
 
 // ── Prints ──────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -85,6 +85,7 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
         const queueIds: string[] = []
 
         await relationshipTransaction(async (tx) => {
+          queueIds.length = 0 // a second run: the rows of the first one were taken back
           const product = await tx.product.findUnique({
             where: { id: productId },
             select: { sku: true, variantAttributes: true, categoryAttributes: true, channelListings: { select: { id: true, channel: true, marketplace: true } } },
@@ -273,6 +274,7 @@ const catalogOrganizeRoutes: FastifyPluginAsync = async (fastify) => {
     const before = readOrganizeBefore(change.fromVariantAttributes)
     // The same family rules on the way back: a product that moved again since stays where a person put it.
     await relationshipTransaction(async (tx) => {
+      undoQueueIds.length = 0 // a second run: the rows of the first one were taken back
       const now = await relationshipProduct(tx, change.productId)
       if (now.parentId !== change.toParentId) throw new ProductRelationshipError(`${now.sku} moved to another place after this change. It stays there.`)
       if (change.fromParentId === null) await unlinkProducts(tx, [change.productId], change.toParentId)

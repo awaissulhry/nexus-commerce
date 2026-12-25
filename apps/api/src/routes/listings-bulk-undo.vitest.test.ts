@@ -184,7 +184,7 @@ describe('POST /api/listings/bulk-action — the Undo of "unfollow-master"', () 
     expect(await flags(b.id)).toEqual(ALL_FOLLOW)
   })
 
-  it('refused: nothing changed, a follow-master job, an unknown job', async () => {
+  it('refused: nothing changed, a job of another kind, an unknown job', async () => {
     const already = await scoped(() => seed('undo-nothing', { price: { own: 15 }, quantity: { own: 3 }, texts: false }))
     const noop = await run({ action: 'unfollow-master', listingIds: [already.id] })
     expect(noop.job.status).toBe('COMPLETED')
@@ -195,10 +195,10 @@ describe('POST /api/listings/bulk-action — the Undo of "unfollow-master"', () 
     expect(nothing.statusCode).toBe(409)
     expect(nothing.json().error).toBe('Nothing to undo: the action changed no listing.')
 
-    const follow = await run({ action: 'follow-master', listingIds: [already.id] })
-    const notUnfollow = await post({ action: 'undo', payload: { jobId: follow.job.id } })
-    expect(notUnfollow.statusCode).toBe(409)
-    expect(notUnfollow.json().error).toBe('Only a bulk Set price or Stop following master can be undone.')
+    const rule = await run({ action: 'set-pricing-rule', listingIds: [already.id], payload: { pricingRule: 'FIXED' } })
+    const other = await post({ action: 'undo', payload: { jobId: rule.job.id } })
+    expect(other.statusCode).toBe(409)
+    expect(other.json().error).toBe('Only Set price, Follow master and Stop following master can be undone.')
 
     const unknown = await post({ action: 'undo', payload: { jobId: 'no-such-job' } })
     expect(unknown.statusCode).toBe(404)
@@ -219,7 +219,7 @@ describe('POST /api/listings/bulk-action — the Undo of "set-price"', () => {
     const set = await run({ action: 'set-price', listingIds: [follower.id, own.id, same.id, wall.id], payload: { price: 20 } })
     expect(set.job).toMatchObject({ status: 'PARTIALLY_COMPLETED', processedItems: 3, failedItems: 1 })
     expect(set.answer.changed).toEqual([follower.id, own.id])
-    expect(set.answer.errors).toEqual([{ listingId: wall.id, reason: 'TEST-PRICE-WALL: It is over the ceiling of this product, €12.00.' }])
+    expect(set.answer.errors).toEqual([{ listingId: wall.id, sku: 'TEST-PRICE-WALL', where: 'eBay Germany', words: 'It is over the ceiling of this product, €12.00.', reason: 'TEST-PRICE-WALL on eBay Germany: It is over the ceiling of this product, €12.00.' }])
     expect([await price(follower.id), await price(own.id)]).toEqual([{ price: 20, own: 20, follow: false }, { price: 20, own: 20, follow: false }])
 
     const quantities = async () => [(await listing(follower.id)).quantity, (await listing(own.id)).quantity, (await flags(follower.id)).followMasterQuantity]
@@ -240,7 +240,7 @@ describe('POST /api/listings/bulk-action — the Undo of "set-price"', () => {
     await run({ action: 'set-price', listingIds: [b.id], payload: { price: 22 } })
     const undo = await run({ action: 'undo', payload: { jobId: set.job.id } })
     expect(undo.job).toMatchObject({ status: 'PARTIALLY_COMPLETED', processedItems: 1, failedItems: 1 })
-    expect(undo.answer.errors).toEqual([{ listingId: b.id, reason: 'TEST-PRICE-LATER-B on eBay Germany: It is €22.00 now: somebody changed it after you.' }])
+    expect(undo.answer.errors).toMatchObject([{ listingId: b.id, reason: 'TEST-PRICE-LATER-B on eBay Germany: It is €22.00 now: somebody changed it after you.' }])
     expect([(await price(a.id)).price, (await price(b.id)).price]).toEqual([10, 22])
   })
 
@@ -262,6 +262,81 @@ describe('POST /api/listings/bulk-action — the Undo of "set-price"', () => {
     expect((await run({ action: 'undo', payload: { jobId: set.job.id } })).job).toMatchObject({ status: 'COMPLETED', processedItems: 53 })
     expect((await price(all[52])).follow).toBe(true)
   }, 120_000)
+})
+
+describe('🔴 one listing of many breaks', () => {
+  const brokenOn = async <T>(id: string, work: () => Promise<T>): Promise<T> => {
+    await state.db.db.exec(`CREATE FUNCTION no_one() RETURNS trigger AS $$ BEGIN IF NEW.id = '${id}' THEN RAISE EXCEPTION 'broken'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql; CREATE TRIGGER no_one BEFORE UPDATE ON "ChannelListing" FOR EACH ROW EXECUTE FUNCTION no_one();`)
+    try { return await work() } finally { await state.db.db.exec('DROP TRIGGER no_one ON "ChannelListing"; DROP FUNCTION no_one();') }
+  }
+  const priceOf = async (id: string) => Number((await listing(id)).price)
+  it.each(['set-price', 'follow-master'] as const)('%s: the others are done, counted, in Change history and go back with one Undo; the broken one is named and can be tried again', async (action) => {
+    const [a, b, c] = await scoped(async () => [await seed(`broken-${action}-a`, { price: { own: 15 } }), await seed(`broken-${action}-b`, { price: { own: 15 } }), await seed(`broken-${action}-c`, { price: { own: 15 } })])
+    const to = action === 'set-price' ? 20 : 10, payload = action === 'set-price' ? { price: 20 } : undefined
+    const done = await brokenOn(b.id, () => run({ action, listingIds: [a.id, b.id, c.id], payload }))
+    expect(done.answer).toMatchObject({ status: 'PARTIALLY_COMPLETED', succeeded: 2, failed: 1, changed: [a.id, c.id] })
+    expect(done.answer.errors).toEqual([expect.objectContaining({ listingId: b.id, sku: `TEST-BROKEN-${action.toUpperCase()}-B`, where: 'eBay Germany', again: true })])
+    // No word of the database reaches the person.
+    expect(done.answer.errors[0].words).toMatch(/could not .*Try it again/)
+    expect([await priceOf(a.id), await priceOf(b.id), await priceOf(c.id)]).toEqual([to, 15, to])
+    const { planUndo } = await import('../services/pricing/prices/price-change.js')
+    expect((await scoped(() => planUndo(done.job.id)))!.goes.map((l) => l.listingId).sort()).toEqual([a.id, c.id].sort())
+    expect((await run({ action: 'undo', payload: { jobId: done.job.id } })).job).toMatchObject({ status: 'COMPLETED', processedItems: 2 })
+    expect([await priceOf(a.id), await priceOf(b.id), await priceOf(c.id)]).toEqual([15, 15, 15])
+    // Settings › Change history says "undone" too: nothing goes back twice.
+    expect((await scoped(() => planUndo(done.job.id)))!.goes).toEqual([])
+    expect((await run({ action, listingIds: [b.id], payload })).answer).toMatchObject({ succeeded: 1, failed: 0 })
+  })
+})
+
+describe('🔴 the Undo of "follow-master" gives the own price and the own number back', () => {
+  it('each listing gets exactly what it had; one that followed already is not touched', async () => {
+    const [own, texts, follower] = await scoped(async () => [
+      await seed('follow-own', { price: { own: 15 }, quantity: { own: 3 }, texts: false }), await seed('follow-texts', { texts: false }), await seed('follow-already'),
+    ])
+    const untouched = await listing(follower.id)
+    const follow = await run({ action: 'follow-master', listingIds: [own.id, texts.id, follower.id] })
+    expect(follow.answer).toMatchObject({ status: 'COMPLETED', changed: [own.id, texts.id] })
+    expect(await listing(own.id)).toMatchObject({ ...ALL_FOLLOW, priceOverride: null, quantity: STOCK })
+    const undo = await run({ action: 'undo', payload: { jobId: follow.job.id } })
+    expect(undo.job).toMatchObject({ status: 'COMPLETED', processedItems: 2, failedItems: 0 })
+    const back = await listing(own.id)
+    expect([Number(back.price), Number(back.priceOverride), back.quantity, back.quantityOverride]).toEqual([15, 15, 3, 3])
+    expect(await flags(own.id)).toEqual(Object.fromEntries(Object.keys(ALL_FOLLOW).map((flag) => [flag, false])))
+    expect(await flags(texts.id)).toEqual({ ...ALL_FOLLOW, followMasterTitle: false, followMasterDescription: false, followMasterImages: false, followMasterBulletPoints: false })
+    // What waits for the channel is the old price and the old number, once each.
+    expect((await queued(own.id)).map((r) => [r.syncType, (r.payload as { price?: number; quantity?: number }).price ?? (r.payload as { quantity?: number }).quantity]).sort()).toEqual([['PRICE_UPDATE', 15], ['QUANTITY_UPDATE', 3]])
+    expect((await listing(follower.id)).version).toBe(untouched.version)
+  })
+  it('an own price that somebody typed since stays, the whole listing with it, and is named', async () => {
+    const l = await scoped(() => seed('follow-later', { price: { own: 15 } }))
+    const follow = await run({ action: 'follow-master', listingIds: [l.id] })
+    await run({ action: 'set-price', listingIds: [l.id], payload: { price: 22 } })
+    const undo = await run({ action: 'undo', payload: { jobId: follow.job.id } })
+    expect(undo.answer).toMatchObject({ status: 'FAILED', errors: [{ sku: 'TEST-FOLLOW-LATER', words: 'Its own price is 22.00 now: somebody changed it after you.' }] })
+    expect(Number((await listing(l.id)).price)).toBe(22)
+  })
+  it('a job from before that kept no own prices is refused with the reason', async () => {
+    const old = await scoped(() => prisma.bulkActionJob.create({ data: { jobName: 'old', actionType: 'LISTING_BULK_ACTION', status: 'COMPLETED', actionPayload: { action: 'follow-master', listingIds: ['x'] }, rollbackData: { followFlagsBefore: [{ listingId: 'x', before: { followMasterPrice: false } }] }, totalItems: 1 } as never }))
+    const answer = await post({ action: 'undo', payload: { jobId: old.id } })
+    expect([answer.statusCode, answer.json().error]).toEqual([409, 'The own prices of before were not kept, so this cannot be undone.'])
+  })
+})
+
+describe('🔴 a sale of Nexus runs on Shopify', () => {
+  it('Follow master leaves that listing as it is, in the words of Set price and with its sale; the others follow', async () => {
+    const { sold, free, saleId } = await scoped(async () => {
+      await prisma.marketplace.create({ data: { channel: 'SHOPIFY', code: 'GLOBAL', name: 'Shopify', currency: 'EUR', region: 'EU', language: 'en', languages: ['en'] } })
+      const shop = (await prisma.channelConnection.create({ data: { channelType: 'SHOPIFY', accountLabel: 'bulk-undo-shop', isActive: true, isPrimary: true } as never })).id
+      const make = async (id: string) => { const l = await seed(id, { price: { own: 8 } }); return prisma.channelListing.update({ where: { id: l.id }, data: { channel: 'SHOPIFY', marketplace: 'GLOBAL', channelMarket: 'SHOPIFY_GLOBAL', region: 'GLOBAL', channelConnectionId: shop } }) }
+      const sold = await make('sale-on'), free = await make('sale-none')
+      const sale = await prisma.priceSale.create({ data: { name: 'Winter', how: 'PERCENT', value: 20, firstDay: new Date('2026-12-24'), lastDay: new Date('2026-12-28'), lines: { create: [{ channelListingId: sold.id, productId: 'sale-on', sku: 'TEST-SALE-ON', channel: 'SHOPIFY', marketplace: 'GLOBAL', currency: 'EUR', way: 'SHOPIFY', wasPrice: 10, salePrice: 8, state: 'ON' }] } } as never })
+      return { sold, free, saleId: sale.id }
+    })
+    const follow = await run({ action: 'follow-master', listingIds: [sold.id, free.id] })
+    expect(follow.answer).toMatchObject({ succeeded: 1, failed: 1, changed: [free.id], errors: [{ listingId: sold.id, sku: 'TEST-SALE-ON', where: 'Shopify', words: 'A sale runs here until 28 Dec. End the sale first.', saleId }] })
+    expect([Number((await listing(sold.id)).price), (await queued(sold.id)).length]).toEqual([8, 0])
+  })
 })
 
 describe('restoreBulkFollowFlags — one listing', () => {

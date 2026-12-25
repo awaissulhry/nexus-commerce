@@ -18,7 +18,10 @@ export function howWords({ how }: Pick<SaleRow, 'how'>): string {
     case 'AMOUNT': return minus(cash(how.value, how.currency))
     case 'PRICE': return cash(how.value, how.currency)
     case 'TIERS': return how.tiers?.length ? how.tiers.map((t) => `${minus(`${t.percentOff} %`)} for ${t.minQty}+`).join(', ') : 'Not known'
-    case 'FROM_TO': { const say = (c?: number | null) => (c === null || c === undefined ? 'Not known' : money(c, how.currency ?? 'EUR')); return `${say(how.fromCents)} → ${say(how.toCents)}` }
+    case 'FROM_TO': {
+      const say = (c?: number | null, most?: number) => (c === null || c === undefined ? 'Not known' : `${money(c, how.currency ?? 'EUR')}${most === undefined ? '' : `–${money(most, how.currency ?? 'EUR')}`}`)
+      return `${say(how.fromCents, how.fromMost)} → ${say(how.toCents, how.toMost)}`
+    }
   }
 }
 /** Two lines: the days, and where we stand in them. */

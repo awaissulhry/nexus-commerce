@@ -1,6 +1,7 @@
 /** The files of Insights: the table a person sees, and the lists for the accountant. Amounts in euro with a dot, one line a row. */
 import type { Asked, SalesGroup, TaxFile } from './tabs.js'
-import { overviewTab, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
+import type { TakingsWhy } from '../corrispettivi.service.js'
+import { overviewTab, partInName, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
 import { takingsByDay, type DaySums } from './takings.js'
 import { wrongPapers, type WrongPaper } from './wrong-papers.js'
 
@@ -16,7 +17,12 @@ const cell = (value: Cell): string => {
 }
 // The mark at the start lets Excel read é, ü and € right.
 const table = (head: string[], rows: Cell[][]) => `\uFEFF${[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
-const days = (ask: Asked) => `${ask.period.firstDay}_${ask.period.lastDay}`
+/** The days, and the chosen part when it is not everything: `2026-11-01_2026-11-30_only-ebay`. */
+const days = (ask: Asked) => `${ask.period.firstDay}_${ask.period.lastDay}${partInName(ask.filter)}`
+const wholeDays = (ask: Asked) => `${ask.period.firstDay}_${ask.period.lastDay}`
+
+/** Money without a rate is not 0.00 in a file either. */
+const salesCell = (r: { sales: number; noRate: string | null }): Cell => (r.noRate ? `no exchange rate for ${r.noRate}` : euro(r.sales))
 
 export async function overviewFile(ask: Asked, money: boolean): Promise<TabFile> {
   const { days: points } = await overviewTab(ask, money)
@@ -32,27 +38,32 @@ export async function salesFile(ask: Asked, by: SalesGroup): Promise<TabFile> {
   return {
     name: `insights-sales-by-${by}_${days(ask)}.csv`,
     body: table(['Name', 'Kind', 'SKU', 'Sales without VAT', 'Change %', 'Orders', 'Pieces', 'Per piece', 'Share %', 'Sent back % (90 days)', 'Stock', 'Stock for days'], [
-      ...rows.map((r) => [r.name, r.sub, r.sku, euro(r.sales), r.change, r.orders, r.pieces, r.perPiece === null ? '' : euro(r.perPiece), r.share, r.sentBackPercent, r.stock, r.stockDays]),
-      ['All', '', '', euro(totals.sales), totals.change, totals.orders, totals.pieces, '', 100, totals.sentBackPercent, '', ''],
+      ...rows.map((r) => [r.name, r.sub, r.sku, salesCell(r), r.change, r.orders, r.pieces, r.perPiece === null ? '' : euro(r.perPiece), r.share, r.sentBackPercent, r.stock, r.stockDays]),
+      ['All', '', '', salesCell(totals), totals.change, totals.orders, totals.pieces, '', 100, totals.sentBackPercent, '', ''],
     ]),
   }
 }
 
 export async function profitFile(ask: Asked): Promise<TabFile> {
   const { products, totals, adsWithoutProduct } = await profitTab(ask)
-  const row = (name: string, sub: Cell, sku: Cell, r: { pieces: number; sales: number; refunds: number; fees: number; shipping: number; ads: number; goods: number | null; profit: number | null; margin: number | null; why: string | null }): Cell[] =>
-    [name, sub, sku, r.pieces, euro(r.sales), euro(r.refunds), euro(r.fees), euro(r.shipping), euro(r.ads), euro(r.goods), euro(r.profit), r.margin, r.why]
+  /** Only when we paid one in these days: else the file looks as it always did. */
+  const labels = (cents: number): Cell[] => (totals.returnLabels ? [euro(cents)] : []), noLabels: Cell[] = totals.returnLabels ? [''] : []
+  const row = (name: string, sub: Cell, sku: Cell, r: { pieces: number; sales: number; noRate: string | null; refunds: number; fees: number; shipping: number; returnLabels: number; ads: number; goods: number | null; profit: number | null; margin: number | null; why: string | null }): Cell[] =>
+    [name, sub, sku, r.pieces, salesCell(r), euro(r.refunds), euro(r.fees), euro(r.shipping), ...labels(r.returnLabels), euro(r.ads), euro(r.goods), euro(r.profit), r.margin, r.why]
   return {
     name: `insights-profit_${days(ask)}.csv`,
-    body: table(['Name', 'Colour or size', 'SKU', 'Pieces', 'Sales without VAT', 'Refunds', 'Channel fees', 'Shipping', 'Ads', 'Product cost', 'Profit', 'Margin %', 'Why'], [
+    body: table(['Name', 'Colour or size', 'SKU', 'Pieces', 'Sales without VAT', 'Refunds', 'Channel fees', 'Shipping', ...(totals.returnLabels ? ['Return labels'] : []), 'Ads', 'Product cost', 'Profit', 'Margin %', 'Why'], [
       ...products.flatMap((p) => [row(p.name, p.sub, p.sku, p), ...p.sizes.map((s) => row(p.name, s.size, s.sku, s))]),
-      ['Ads without a product', '', '', '', '', '', '', '', euro(adsWithoutProduct), '', euro(-adsWithoutProduct), '', ''],
-      ['Not counted: sizes without a cost', '', '', '', euro(totals.notCountedSales), '', '', '', '', '', euro(totals.notCounted), '', ''],
+      ['Ads without a product', '', '', '', '', '', '', '', ...noLabels, euro(adsWithoutProduct), '', euro(-adsWithoutProduct), '', ''],
+      ['Not counted: sizes without a cost', '', '', '', euro(totals.notCountedSales), '', '', '', ...noLabels, '', '', euro(totals.notCounted), '', ''],
       row('All', '', '', totals),
     ]),
   }
 }
 
+const OUTSIDE: Record<TakingsWhy, string> = {
+  NO_COUNTRY: 'no country known', OTHER_MONEY: 'paid in another money', AREA: 'goes to Livigno or Campione', ABROAD: 'goes to another country', COMPANY: 'a company', PAID_BACK: 'paid back whole', BIN: 'in the recycle bin',
+}
 const GROUPS: Record<string, string> = { HOME: 'Home country', EU: 'EU buyers (OSS)', COMPANY: 'EU companies', UK: 'United Kingdom', OUTSIDE: 'Outside EU VAT', NO_COUNTRY: 'No country' }
 const PAYS: Record<string, string> = { US: 'you', CHANNEL: 'the channel', COMPANY: 'the buying company', NOBODY: 'no VAT' }
 
@@ -65,7 +76,7 @@ export const vatRows = (rows: Tax['rows']): Cell[][] => rows.map((r) => [GROUPS[
 export async function vatWorkbook(tax: Tax): Promise<Buffer> {
   const { default: ExcelJS } = await import('exceljs')
   const book = new ExcelJS.Workbook()
-  const sheet = book.addWorksheet('VAT by country', { views: [{ state: 'frozen', ySplit: 1 }] })
+  const sheet = book.addWorksheet(tax.part ? `Only ${tax.part}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) : 'VAT by country', { views: [{ state: 'frozen', ySplit: 1 }] })
   sheet.addRow(VAT_HEAD).font = { bold: true }
   for (const row of vatRows(tax.rows)) sheet.addRow(row as Array<string | number>)
   sheet.addRow(['All', '', '', tax.totals.orders, tax.totals.sales / 100, tax.totals.refunds / 100, tax.totals.vatToPay / 100, 'you, without the countries that have no rate']).font = { bold: true }
@@ -102,15 +113,24 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
   if (file === 'takings') {
     const { days: perDay } = await takingsByDay(ask.period)
     const byRate = (day: string, what: string, sums: DaySums, note: string): Cell[][] => sums.byRate.map((r) => [day, what, sums.orders, r.rate, euro(r.net), euro(r.vat), euro(r.net + r.vat), note])
-    return { name: `takings-by-day_${days(ask)}.csv`, body: table(['Day', 'What', 'Orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT', 'Note'], perDay.flatMap((d) => [
-      ...byRate(d.day, 'In the file of the day', d.file, [d.goodsOnly && d.file.sum !== d.file.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.file.buyersPaid)}`, d.file.toCheck && `${d.file.toCheck} orders without a total`].filter(Boolean).join('; ')),
-      ...byRate(d.day, 'Not inside: eBay', d.ebay, [d.goodsOnly && d.ebay.sum !== d.ebay.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.ebay.buyersPaid)}`, d.ebay.withInvoice.orders && `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.sum)}`].filter(Boolean).join('; ')),
-      ...(d.ebay.paidBack ? [[d.day, 'eBay, paid back on this day', '', '', '', '', euro(-d.ebay.paidBack), 'not taken off above']] : []),
-      ...d.ebay.toCheck.map((order) => [d.day, 'eBay, look at this order', 1, '', '', '', 'not known', `${order}: no total, no country, or not paid in euro. It is in no sum`]),
-    ])) }
+    const joined = (words: Array<string | false | 0 | null | undefined>) => words.filter(Boolean).join('; ')
+    // Always of the whole business, whatever was chosen on the page.
+    return { name: `takings-by-day_${wholeDays(ask)}.csv`, body: table(['Day', 'What', 'Orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT', 'Note'], [
+      ['', 'Rule of this list', '', '', '', '', '', 'Shop and typed in, to private buyers at home, in euro. A buyer without a VAT number and without a company name is private, also when nobody marked them. What is left out has a line of its own'],
+      ...perDay.flatMap((d) => [
+        ...byRate(d.day, 'In the file of the day', d.file, joined([d.goodsOnly && d.file.sum !== d.file.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.file.buyersPaid)}`, d.file.toCheck && `${d.file.toCheck} orders without a total`,
+          d.file.notMarked.length && `${d.file.notMarked.length} of them: nobody marked this buyer (${d.file.notMarked.map((o) => o.number).join(', ')})`, d.file.before && `by the earlier rule this day said ${euro(d.file.before.sum)} from ${d.file.before.orders} orders`])),
+        ...(!d.file.byRate.length && d.file.before ? [[d.day, 'In the file of the day', 0, '', '', '', '0.00', `by the earlier rule this day said ${euro(d.file.before.sum)} from ${d.file.before.orders} orders`]] : []),
+        ...d.file.outside.flatMap((o) => o.orders.map((x): Cell[] => [d.day, `Not in the file: ${OUTSIDE[o.why]}`, 1, '', '', '', x.currency === 'EUR' ? euro(x.paid) : '', `${x.number}: ${euro(x.paid)} ${x.currency}`])),
+        ...byRate(d.day, 'Not inside: eBay', d.ebay, joined([d.goodsOnly && d.ebay.sum !== d.ebay.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.ebay.buyersPaid)}`, d.ebay.withInvoice.orders && `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.sum)}`])),
+        ...(d.ebay.paidBack ? [[d.day, 'eBay, paid back on this day', '', '', '', '', euro(-d.ebay.paidBack), 'not taken off above']] : []),
+        ...d.ebay.toCheck.map((order) => [d.day, 'eBay, look at this order', 1, '', '', '', 'not known', `${order}: no total, no country, Livigno or Campione, or not paid in euro. It is in no sum`]),
+      ]),
+    ]) }
   }
   const tax = await taxTab(ask)
   if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Company', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State'], tax.invoices.map((i) => [i.number, i.day, i.company, i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state])) }
+  if (file === 'paid-before') return { name, body: table(['Day of the money', 'Return', 'Order', 'Channel', 'Market', 'Currency', 'What a person wrote', "What Amazon's record says (can be without VAT)"], tax.paidBefore.map((b) => [b.day, b.rmaNumber, b.orderNumber, b.channel, b.market, b.currencyCode, euro(b.amountCents), b.amazonCents === null ? '' : euro(b.amazonCents)])) }
   if (file === 'credit-notes') return { name, body: table(['Number', 'Day', 'Order', 'Why', 'Currency', 'Without VAT', 'State'], tax.creditNotes.map((n) => [n.number, n.day, n.orderNo, n.why, n.currency, euro(n.net), n.state])) }
   const rows = file === 'oss' ? tax.rows.filter((r) => r.group === 'EU') : tax.rows
   return { name, body: table(VAT_HEAD, rows.map((r) => [GROUPS[r.group], r.name, r.ratePercent ?? 'not known', r.orders, euro(r.sales), euro(r.refunds), euro(r.vat), PAYS[r.paidBy]])) }

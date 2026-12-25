@@ -5,12 +5,14 @@ import prisma from '../../db.js'
 import { publishListingEvent } from '../listing-events.service.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 import { previewMediaSwitch, switchToMediaPlan } from './media-plan-seed.service.js'
+import { familyRoot } from './media-plan.service.js'
 
 /**
  * Images server (2026-12-24) — all products to the photo plan (the Owner's choice). A few families per call: it can be looked
  * at first (`previewPlanMove` writes nothing), it goes on where it stopped (a family is a row: MOVED, FAILED or UNDONE), it
  * is counted, and each family can be put back. The move writes the plan and adds missing addresses to the library. It sends
- * nothing to a channel and changes no live photo; a later Publish of that family sends the plan's photos.
+ * nothing to a channel and changes no live photo; a later Publish of that family sends the photos that place shows today
+ * (media-plan-today.service.ts). A family where that is not possible is not moved here: a person looks at it on its Images page.
  */
 
 export const MOVE_AT_ONCE = 25
@@ -37,16 +39,20 @@ async function nextFamilies(input: { after?: string; limit: number; ids?: string
 }
 
 export interface PlanMoveRow { productId: string; sku: string; name: string; ok: boolean; error: string | null; source: string | null
-  numbers: { photos: number; videos: number; added: number; placed: number; notPlaced: number; layers: number; places: number; placesWithProblem: number } | null; notPlaced: Array<{ id: string; label: string; url: string }>; report: string[] }
+  numbers: { photos: number; videos: number; added: number; placed: number; notPlaced: number; layers: number; places: number; placesWithProblem: number } | null; notPlaced: Array<{ id: string; label: string; url: string }>; report: string[]
+  /** Places that would get other photos than today: the family stays where it is until a person decides on its Images page. */
+  decide: string[] }
 
+const PLACE: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
 async function look(family: { id: string; sku: string; name: string }): Promise<PlanMoveRow & { revision: string | null }> {
   const row = { productId: family.id, sku: family.sku, name: family.name }
   try {
     const seen = await previewMediaSwitch(family.id)
-    if (seen.switched) return { ...row, ok: false, error: 'It uses the photo plan already.', source: null, numbers: null, notPlaced: [], report: [], revision: null }
-    return { ...row, ok: true, error: null, source: seen.sharedSource, numbers: seen.numbers, notPlaced: seen.notPlaced.filter(p => p.mediaType === 'IMAGE').map(({ id, label, url }) => ({ id, label, url })), report: seen.report, revision: seen.revision }
+    if (seen.switched) return { ...row, ok: false, error: 'It uses the photo plan already.', source: null, numbers: null, notPlaced: [], report: [], decide: [], revision: null }
+    return { ...row, ok: true, error: null, source: seen.sharedSource, numbers: seen.numbers, notPlaced: seen.notPlaced.filter(p => p.mediaType === 'IMAGE').map(({ id, label, url }) => ({ id, label, url })), report: seen.report, revision: seen.revision,
+      decide: seen.decide.map(p => { const d = seen.destinations.find(x => x.key === p.key); return d ? `${PLACE[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}${d.alias ? ` · ${d.alias.label}` : ''}` : p.key }) }
   } catch (error) {
-    return { ...row, ok: false, error: error instanceof Error ? error.message : String(error), source: null, numbers: null, notPlaced: [], report: [], revision: null }
+    return { ...row, ok: false, error: error instanceof Error ? error.message : String(error), source: null, numbers: null, notPlaced: [], report: [], decide: [], revision: null }
   }
 }
 
@@ -57,12 +63,27 @@ export async function previewPlanMove(input: { after?: string; limit?: number; i
   for (const family of families) { const { revision: _revision, ...row } = await look(family); rows.push(row) }
   const sum = (key: 'photos' | 'placed' | 'notPlaced' | 'added' | 'placesWithProblem') => rows.reduce((n, r) => n + (r.numbers?.[key] ?? 0), 0)
   return { rows, next: families.length === Math.min(input.limit ?? MOVE_AT_ONCE, MOVE_AT_ONCE) ? families.at(-1)!.id : null,
-    totals: { families: rows.length, ready: rows.filter(r => r.ok).length, withError: rows.filter(r => !r.ok).length, photos: sum('photos'), placed: sum('placed'), notPlaced: sum('notPlaced'), added: sum('added'), placesWithProblem: sum('placesWithProblem') } }
+    totals: { families: rows.length, ready: rows.filter(r => r.ok && !r.decide.length).length, toDecide: rows.filter(r => r.ok && r.decide.length).length, withError: rows.filter(r => !r.ok).length, photos: sum('photos'), placed: sum('placed'), notPlaced: sum('notPlaced'), added: sum('added'), placesWithProblem: sum('placesWithProblem') } }
 }
 
 async function record(productId: string, data: Prisma.MediaPlanMoveUncheckedUpdateInput & { state: string }) {
   if (!(await prisma.mediaPlanMove.updateMany({ where: { productId }, data: data as Prisma.MediaPlanMoveUncheckedUpdateManyInput })).count)
     await prisma.mediaPlanMove.create({ data: { productId, ...data } as Prisma.MediaPlanMoveUncheckedCreateInput })
+}
+
+/**
+ * Moves ONE family and writes down what it was, so that it can be put back (`undoPlanMove`): the way of the Images page
+ * and of the move of all families.
+ */
+export async function startMediaPlan(productId: string, input: { revision: string }, actorId: string | null, seen?: Pick<PlanMoveRow, 'numbers' | 'source' | 'report' | 'notPlaced'>) {
+  const rootId = await familyRoot(productId), familyWhere = { product: { OR: [{ id: rootId }, { parentId: rootId }] } }
+  const before = new Set((await prisma.productImage.findMany({ where: familyWhere, select: { id: true } })).map(r => r.id))
+  const done = await switchToMediaPlan(rootId, input, actorId)
+  const [after, layers] = await Promise.all([prisma.productImage.findMany({ where: familyWhere, select: { id: true } }), prisma.productMediaPlan.findMany({ where: { productId: rootId } })])
+  await record(rootId, { state: 'MOVED', error: null, actorId, movedAt: new Date(), undoneAt: null, ...(seen?.numbers ? { numbers: seen.numbers as unknown as Prisma.InputJsonValue } : {}),
+    report: { source: seen?.source ?? null, notes: done.report, notPlaced: seen?.notPlaced ?? [] } as unknown as Prisma.InputJsonValue,
+    layers: Object.fromEntries(layers.map(l => [mediaLayerKey({ layer: l.layer as MediaLayer, channel: l.channel, marketplace: l.marketplace, accountId: l.channelConnectionId, aliasKey: l.aliasKey }), digest(l.plan)])), importedIds: after.map(r => r.id).filter(id => !before.has(id)) })
+  return done
 }
 
 /** Moves the next families (or the named ones). Each is a transaction of its own: one that fails is written down and the others go on. */
@@ -72,13 +93,12 @@ export async function runPlanMove(input: { limit?: number; ids?: string[]; faile
   for (const family of families) {
     const { revision, ...seen } = await look(family)
     if (!seen.ok || !revision) { await record(family.id, { state: 'FAILED', error: seen.error, actorId }); rows.push(seen); continue }
+    if (seen.decide.length) {
+      const error = `${seen.decide.join(', ')} would get other photos than today. Look at it on the Images page of this product and decide there.`
+      await record(family.id, { state: 'FAILED', error, actorId }); rows.push({ ...seen, ok: false, error }); continue
+    }
     try {
-      const familyWhere = { product: { OR: [{ id: family.id }, { parentId: family.id }] } }
-      const before = new Set((await prisma.productImage.findMany({ where: familyWhere, select: { id: true } })).map(r => r.id))
-      await switchToMediaPlan(family.id, { revision }, actorId)
-      const [after, layers] = await Promise.all([prisma.productImage.findMany({ where: familyWhere, select: { id: true } }), prisma.productMediaPlan.findMany({ where: { productId: family.id } })])
-      await record(family.id, { state: 'MOVED', error: null, actorId, movedAt: new Date(), undoneAt: null, numbers: seen.numbers as unknown as Prisma.InputJsonValue, report: { source: seen.source, notes: seen.report, notPlaced: seen.notPlaced } as unknown as Prisma.InputJsonValue,
-        layers: Object.fromEntries(layers.map(l => [mediaLayerKey({ layer: l.layer as MediaLayer, channel: l.channel, marketplace: l.marketplace, accountId: l.channelConnectionId, aliasKey: l.aliasKey }), digest(l.plan)])), importedIds: after.map(r => r.id).filter(id => !before.has(id)) })
+      await startMediaPlan(family.id, { revision }, actorId, seen)
       rows.push(seen)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

@@ -6,7 +6,7 @@
  * In euro cents. Only for a person who may see money (viewer.seesMoney): the caller asks, this never runs for others. READ ONLY.
  */
 import type { OrderMoney } from '@nexus/shared/orders'
-import { frozenCostsOf, orderCosts, readCostBook, readGoodsBack, type LineCosts } from '../numbers/costs.js'
+import { frozenCostsOf, orderCosts, readCostBook, readGoodsBack, readReturnLabels, type LineCosts } from '../numbers/costs.js'
 import type { SaleLine } from '../numbers/definition.js'
 import { total, withoutCost, type Book } from '../numbers/numbers.js'
 import { dayOf, rangeOfDays } from '../numbers/period.js'
@@ -26,9 +26,9 @@ export async function ordersMoney(ids: readonly string[], now = new Date()): Pro
   if (!ids.length) return new Map()
   const ctx = await readingContext()
   const ever = { from: new Date(0), to: new Date(now.getTime() + 60_000) }
-  const [lines, refunds, costs, backRows] = await Promise.all([readOrders(ids, ctx), readRefunds(ever, ctx, [], ids), readCostBook(ever, ctx, ids), readGoodsBack(ever, ids)])
+  const [lines, refunds, costs, backRows, labels] = await Promise.all([readOrders(ids, ctx), readRefunds(ever, ctx, [], ids), readCostBook(ever, ctx, ids), readGoodsBack(ever, ids), readReturnLabels(ever, ids)])
   const [products, frozen] = await Promise.all([readProducts([...lines, ...refunds.lines, ...backRows].flatMap((x) => x.productId ?? [])), frozenCostsOf([...new Set(backRows.flatMap((b) => b.leftWith ?? []))])])
-  const [linesOf, refundsOf, backOf] = [groupBy(lines, (l) => l.orderId), groupBy(refunds.lines, (r) => r.orderId), groupBy(backRows, (b) => b.orderId)]
+  const [linesOf, refundsOf, backOf, labelsOf] = [groupBy(lines, (l) => l.orderId), groupBy(refunds.lines, (r) => r.orderId), groupBy(backRows, (b) => b.orderId), groupBy(labels, (l) => l.orderId)]
   const today = dayOf(now, ctx.place.timeZone)
   const range = rangeOfDays(today, today, ctx.place.timeZone)
   const out = new Map<string, OrderMoney>()
@@ -38,6 +38,7 @@ export async function ordersMoney(ids: readonly string[], now = new Date()): Pro
     const book: Book = {
       range, lines: own, costs: lineCosts, refunds: refundsOf.get(orderId) ?? [], unknownRefunds: [], ads: NO_ADS as Book['ads'], products, withCosts: true,
       back: (backOf.get(orderId) ?? []).map((b) => { const one = frozen.get(`${b.leftWith}|${b.productId}`) ?? products.get(b.productId)?.costCents ?? null; return { returnId: b.returnId, day: today, channel: b.channel, market: own[0].market, country: own[0].country, sku: b.sku, productId: b.productId, pieces: b.pieces, costEur: one === null ? null : Math.round(one * b.pieces) } }),
+      returnLabels: (labelsOf.get(orderId) ?? []).flatMap((l) => { const perEuro = ctx.perEuro(l.currency, dayOf(l.at, ctx.place.timeZone)); return perEuro ? [{ day: today, channel: l.channel, market: own[0].market, country: own[0].country, sku: l.sku, productId: l.productId, eur: Math.round(l.cents / perEuro), how: l.how }] : [] }),
     }
     out.set(orderId, moneyOf(own, book, refunds.unknown.some((u) => u.orderId === orderId)))
   }
@@ -53,8 +54,8 @@ function moneyOf(lines: readonly SaleLine[], book: Book, refundUnknown: boolean)
   // One piece without a cost: the profit of the whole order is not known. A sum over the rest would look like a real one.
   const known = missing.length === 0 && shippingHow !== 'NOT_KNOWN' && !refundUnknown && !lines.some((l) => l.apart)
   return {
-    paid: sum.paid, vat: sum.vat, vatPercent: lines[0].vatPercent, sales: sum.sales, refunds: sum.refunds, paidBack, fees: sum.fees.eur, feesSure: sum.fees.estimate === 0, shipping: shippingHow === 'NOT_KNOWN' ? null : sum.shipping.eur, shippingSure: shippingHow === null || shippingHow === 'REAL',
-    goods: missing.length ? null : sum.goods.eur, goodsSure: book.costs.every((c) => c.goodsHow === 'REAL'), profit: known ? sum.profit : null, margin: known ? sum.margin : null,
+    paid: sum.paid, vat: sum.vat, vatPercent: lines.every((l) => l.vatPercent === lines[0].vatPercent) ? lines[0].vatPercent : null, sales: sum.sales, refunds: sum.refunds, paidBack, fees: sum.fees.eur, feesSure: sum.fees.estimate === 0, shipping: shippingHow === 'NOT_KNOWN' ? null : sum.shipping.eur, shippingSure: shippingHow === null || shippingHow === 'REAL',
+    goods: missing.length ? null : sum.goods.eur, goodsSure: book.costs.every((c) => c.goodsHow === 'REAL'), returnLabels: sum.returnLabels.eur, profit: known ? sum.profit : null, margin: known ? sum.margin : null,
     why: [...(missing.length ? [`Nobody wrote the cost of ${missing.slice(0, 3).join(', ')}`] : []), ...(shippingHow === 'NOT_KNOWN' ? ['No label cost was ever stored'] : []), ...(refundUnknown ? ['Money went back, but nobody noted how much'] : [])],
     byAmazon: lines[0].sentByAmazon,
   }

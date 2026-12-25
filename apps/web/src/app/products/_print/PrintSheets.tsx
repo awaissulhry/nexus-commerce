@@ -16,7 +16,7 @@ import { failureWords, UNREACHABLE } from '../../insights/_lib/api'
 import { send } from '../_tabs/api'
 import { plural, textsFor } from '../_tabs/places'
 import { useSay } from '../_tabs/useUndoBar'
-import { bodyOf, FIRST, FOOT_WORDS, pageOf, pagesWords, percentOf, WHO_WORDS, type Choice, type SheetsView, type Who } from './model'
+import { bodyOf, FIRST, FOOT_WORDS, LANGS, pageOf, pagesWords, percentOf, WHO_WORDS, type Choice, type SheetsView, type Who } from './model'
 import { PaperPage } from './PaperPage'
 import type { PrintAsk } from './printSheets'
 import s from './print.module.css'
@@ -81,7 +81,7 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
         <div className={s.set}>
           <div><h3>What</h3><SegmentedControl size={size} ariaLabel="What to print" value={c.kind} onChange={(v) => set('kind', v as Choice['kind'])} options={[{ value: 'LIST', label: 'Price list' }, { value: 'SHEET', label: 'One sheet each' }]} /></div>
           <div><h3>For whom</h3><SegmentedControl size={size} ariaLabel="For whom" value={c.who} onChange={(v) => set('who', v as Who)} options={[{ value: 'SHOPS', label: 'Shops' }, ...(money ? [{ value: 'INSIDE', label: 'Inside' }] : []), { value: 'PUBLIC', label: 'Everybody' }]} /><p className={s.quiet}>{WHO_WORDS[c.who]}{!money && ' “Inside” shows your cost: it needs the right to see all money.'}</p></div>
-          <div><h3>Language</h3><SegmentedControl size={size} ariaLabel="Language" value={c.lang} onChange={(v) => set('lang', v as Choice['lang'])} options={[{ value: 'it', label: 'Italiano' }, { value: 'en', label: 'English' }, { value: 'both', label: 'Both' }]} /></div>
+          <Field label="Language"><Select size={size} touch={narrow} value={c.lang} onChange={(e) => set('lang', e.target.value as Choice['lang'])}>{Object.entries(LANGS).map(([id, l]) => <option key={id} value={id}>{l.own}</option>)}<option value="both">Italiano + English</option></Select></Field>
           <div><h3>On the page</h3><div className={s.ticks}>{tick('photo', 'Photo')}{tick('price', 'Price')}{tick('codes', 'Sizes, bar codes')}{tick('papers', 'CE and class')}</div>{c.codes && c.paper === 'A5' && <p className={s.quiet}>On A5 the bar codes are small: not every scanner reads them.</p>}</div>
           {c.who === 'SHOPS' && c.price && <Field label="Price for the shop" error={percentOf(c.percent) === null ? 'A number from 0 to 99.' : undefined}><Input size={size} touch={narrow} inputMode="decimal" value={c.percent} onChange={(e) => set('percent', e.target.value)} suffix="% less than buyers, without VAT" /></Field>}
           <Field label="Paper"><Select size={size} touch={narrow} value={c.paper} onChange={(e) => set('paper', e.target.value as Choice['paper'])}><option value="A4">A4</option><option value="LETTER">US Letter</option><option value="A5">A5, small</option></Select></Field>
@@ -92,8 +92,8 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
               <div className={s.pair}><Field label="Smallest order"><Input size={size} touch={narrow} placeholder="not on the page" value={c.minOrder} maxLength={30} onChange={(e) => set('minOrder', e.target.value)} /></Field><Field label="Delivery"><Input size={size} touch={narrow} placeholder="not on the page" value={c.delivery} maxLength={30} onChange={(e) => set('delivery', e.target.value)} /></Field></div>
             </>
           ) : (view?.products.length ?? 0) > 1 && <Field label="Sheet of"><Select size={size} touch={narrow} value={view!.pages[at]?.label ?? ''} onChange={(e) => setAt(pageOf(view!, e.target.value))}>{view!.products.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}</Select></Field>}
-          {lacks.map((l) => <p className={s.quiet} key={l.lang}>{plural(l.ids.length, 'product')} {l.ids.length === 1 ? 'has' : 'have'} no full {l.lang === 'it' ? 'Italian' : 'English'} text: the other language stands there. <Button variant="link" inline onClick={() => { onClose(); router.push(textsFor(l.ids)) }}>Write it</Button></p>)}
-          {!!view?.noCode && c.codes && <p className={s.quiet}>{plural(view.noCode, 'size')} {view.noCode === 1 ? 'has' : 'have'} no bar code: “{c.lang === 'en' ? 'missing' : 'manca'}” stands there.</p>}
+          {lacks.map((l) => <p className={s.quiet} key={l.lang}>{plural(l.ids.length, 'product')} {l.ids.length === 1 ? 'has' : 'have'} no full {LANGS[l.lang].name} text: another language stands there. <Button variant="link" inline onClick={() => { onClose(); router.push(textsFor(l.ids)) }}>Write it</Button></p>)}
+          {!!view?.noCode && c.codes && <p className={s.quiet}>{plural(view.noCode, 'size')} {view.noCode === 1 ? 'has' : 'have'} no bar code: “{LANGS[c.lang === 'both' ? 'it' : c.lang].missing}” stands there.</p>}
         </div>
         <div className={s.view} aria-label="The pages" aria-busy={drawing}>
           <div className={s.viewHead}>

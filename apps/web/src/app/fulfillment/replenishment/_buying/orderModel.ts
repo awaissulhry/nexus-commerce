@@ -1,5 +1,5 @@
 /** Buying — the Order window without its drawing: what is typed, why a button is grey, what goes to the server. Pure. */
-import { amount, currencyName, plural, shortDay, toEuro } from './buyingWords'
+import { amount, currencyName, daysFromToday, plural, shortDay, toEuro } from './buyingWords'
 import { typedCents, typedWhole } from '@/lib/typed-money'
 import { costOf, noPriceWords, piecesOf, totalOf, unreadWords } from './sizeModel'
 import type { Cents, Plan, PlanBlock, Rate, SizeRow } from './types'
@@ -38,8 +38,11 @@ export function yesWords(b: OrderBlock, limit: Plan['limit'], rates: readonly Ra
 }
 export const personWords = (address: string | null) => address || 'a person with that right'
 
+/** "We want it by" is a day that is over: no supplier can keep it. null: fine, or no day at all. */
+export const dayIsOver = (date: string | null | undefined, now = new Date()): string | null => (date && daysFromToday(date, now) < 0 ? `"We want it by" says ${shortDay(date, now)}, and that day is over. Set a new day first` : null)
+
 /** Why nothing can be ordered yet; null: go. */
-export function whyNot(blocks: readonly OrderBlock[], action: 'send' | 'draft'): string | null {
+export function whyNot(blocks: readonly OrderBlock[], action: 'send' | 'draft', now = new Date()): string | null {
   if (!blocks.length) return 'Pick a supplier and a product first'
   const empty = blocks.find((b) => !blockPieces(b))
   if (empty) return blocks.length === 1 ? 'Type how many pieces first' : `${empty.supplier.name} has no pieces: type them, or leave it out`
@@ -53,6 +56,8 @@ export function whyNot(blocks: readonly OrderBlock[], action: 'send' | 'draft'):
   if (action === 'draft') return null
   const date = blocks.find((b) => !b.date)
   if (date) return blocks.length === 1 ? 'Set the day first' : `Set the day for ${date.supplier.name} first`
+  const over = blocks.find((b) => dayIsOver(b.date, now))
+  if (over) return blocks.length === 1 ? dayIsOver(over.date, now) : `${over.supplier.name}: ${dayIsOver(over.date, now)}`
   return blocks.map((b) => noPriceWords(b.rows) ?? looseWords(b)).find(Boolean) ?? null
 }
 const looseWords = (b: OrderBlock) => { const l = b.loose.find((x) => x.noPrice); return l ? (b.order ? `${l.sku} has no price yet. Open the order and type it` : `Type the price of ${l.sku} first, or take it out`) : null }

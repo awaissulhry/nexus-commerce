@@ -11,7 +11,7 @@
  * The Owner's picks of 24 December 2026: in a refund the BUYER pays the way back, a swap is free, and the new size leaves when the
  * old one is POSTED. What starts something by itself (yes, label, money, note) starts OFF.
  */
-import { GRADES, PLACES, type GradeId, type GradeRule, type PlaceId, type ReasonId, OUR_FAULT, type SwapLeaves } from '@nexus/shared/returns'
+import { canOf, GRADES, PLACES, type GradeId, type GradeRule, type PlaceId, type ReasonId, OUR_FAULT, type SwapLeaves } from '@nexus/shared/returns'
 import type { ReturnException, ReturnPolicy } from '@prisma/client'
 import prisma from '../../../db.js'
 import { normalizeMarketplaceCode } from '../../../utils/marketplace-code.js'
@@ -31,6 +31,8 @@ export const START_GRADES: Record<GradeId, { place: PlaceId; offPercent: number 
 export interface RuleFacts { channel: string; marketplace: string | null; country: string | null; productTypes: readonly string[]; boughtAt: Date | null; company: boolean }
 export interface AppliedRule extends ChannelRule { /** Back until this day, when an exception says so. */ backUntil: Date | null; askFirst: boolean; notTaken: boolean; exceptions: string[] }
 
+/** Does this channel allow a fee at all? Where it does not, none is ever taken: not from the table, an exception, or a row of the old page. */
+export const feeAllowed = (channel: string): boolean => canOf(channel).fee === true
 export function channelRule(channel: string, row: Partial<ReturnPolicy> | null | undefined): ChannelRule {
   const start = channel === 'AMAZON' ? { ...START, windowDays: AMAZON_DAYS } : START
   if (!row) return start
@@ -39,7 +41,7 @@ export function channelRule(channel: string, row: Partial<ReturnPolicy> | null |
     windowDays: channel === 'AMAZON' ? AMAZON_DAYS : one(row.windowDays, start.windowDays), refundDays: one(row.refundDeadlineDays, start.refundDays),
     whoPaysBack: row.whoPaysBack === 'US' || row.whoPaysBack === 'BUYER' ? row.whoPaysBack : start.whoPaysBack,
     autoYes: one(row.autoYes, false), autoLabel: one(row.autoLabel, false), keepItMaxCents: one(row.keepItMaxCents, 0), payAfterCheck: row.payAfterCheck === 'SELF' ? 'SELF' : 'ASK',
-    feePercent: row.restockingFeePct == null ? 0 : Number(row.restockingFeePct), noteOnArrival: one(row.noteOnArrival, false), swapFree: one(row.swapFree, true),
+    feePercent: row.restockingFeePct == null || !feeAllowed(channel) ? 0 : Number(row.restockingFeePct), noteOnArrival: one(row.noteOnArrival, false), swapFree: one(row.swapFree, true),
     swapLeaves: row.swapLeaves === 'NOW' || row.swapLeaves === 'HERE' ? row.swapLeaves : 'POSTED', highValueCents: row.highValueThresholdCents ?? null,
   }
 }
@@ -68,6 +70,8 @@ export interface RuleBook {
   old: ReturnPolicy[]
   /** The row of a whole channel that a person switched off on the old page: the start rules count in its place. */
   off: ReturnPolicy[]
+  /** A fee in the row of a channel that allows none, by channel: kept in the row, never taken. The page says so. */
+  unusedFees: Record<string, number>
   version: number
 }
 
@@ -92,7 +96,7 @@ export async function ruleBook(): Promise<RuleBook> {
   const base = (channel: string) => channelRule(channel.toUpperCase(), bases.get(channel.toUpperCase()))
   const grades = gradeRules(settings?.grades)
   return {
-    base, grades, exceptions, old, off, version: settings?.version ?? 0,
+    base, grades, exceptions, old, off, unusedFees: Object.fromEntries([...bases].flatMap(([channel, p]) => (Number(p.restockingFeePct) && !feeAllowed(channel) ? [[channel, Number(p.restockingFeePct)]] : []))), version: settings?.version ?? 0,
     grade: (id) => { const rule = grades.find((g) => g.grade === id)!; return { place: rule.place, offPercent: rule.offPercent } },
     reasonWords: bag(settings?.reasonWords) as Record<string, string>, texts: bag(settings?.texts) as Record<string, Record<string, string>>, addresses: Array.isArray(settings?.addresses) ? settings.addresses : [],
     for(facts) {
@@ -108,7 +112,7 @@ export async function ruleBook(): Promise<RuleBook> {
       if (days.length) rule.windowDays = Math.max(...days)
       const untils = fits.flatMap((e) => e.backUntil?.getTime() ?? [])
       if (untils.length) rule.backUntil = new Date(Math.max(...untils))
-      const fees = fits.flatMap((e) => e.feePercent ?? [])
+      const fees = feeAllowed(channel) ? fits.flatMap((e) => e.feePercent ?? []) : []
       if (fees.length) rule.feePercent = Math.max(...fees)
       rule.askFirst = fits.some((e) => e.askFirst)
       rule.notTaken = fits.some((e) => e.notTaken)

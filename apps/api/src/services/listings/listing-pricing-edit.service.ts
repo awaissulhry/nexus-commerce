@@ -98,7 +98,7 @@ export function pricingTarget(
 function refusalOf(outcome: PriceWriteOutcome | undefined): ListingPricingError | null {
   if (!outcome) return new ListingPricingError(500, 'The price write returned no outcome for this listing.')
   if (outcome.outcome === 'conflict') return new ListingPricingError(409, 'Version conflict — another tab edited this listing. Refresh and retry.', { currentVersion: outcome.version })
-  if (outcome.outcome === 'refused') return new ListingPricingError(outcome.reason === 'No listing with this id' ? 404 : 400, outcome.reason ?? 'The price was not changed.', { code: 'PRICE_REFUSED' })
+  if (outcome.outcome === 'refused') return new ListingPricingError(outcome.reason === 'No listing with this id' ? 404 : 400, outcome.reason ?? 'The price was not changed.', { code: 'PRICE_REFUSED', ...(outcome.saleId ? { saleId: outcome.saleId } : {}) })
   return null
 }
 
@@ -181,15 +181,24 @@ const BULK_FOLLOW_FLAGS = ['followMasterPrice', 'followMasterQuantity', ...FOLLO
 export type BulkFollowFlag = (typeof BULK_FOLLOW_FLAGS)[number]
 /** A listing's follow flags as they were before a bulk follow / unfollow master: only the ones it changed. */
 export type BulkFollowFlagsBefore = Partial<Record<BulkFollowFlag, boolean>>
+/** The own numbers that "Follow master" takes away: its Undo gives them back. */
+export interface BulkFollowOwn { price?: number; quantity?: number }
 /** One listing a bulk follow / unfollow master changed, as its job keeps it (`rollbackData`) for the Undo. */
-export interface BulkFollowChange { listingId: string; before: BulkFollowFlagsBefore }
+export interface BulkFollowChange { listingId: string; before: BulkFollowFlagsBefore; own?: BulkFollowOwn }
 
 const FOLLOW_FLAG_SELECT = {
   followMasterPrice: true, followMasterQuantity: true, followMasterTitle: true, followMasterDescription: true, followMasterImages: true, followMasterBulletPoints: true,
 } as const satisfies Record<BulkFollowFlag, true>
 
 const followFlagsOf = (listingId: string) =>
-  (activeDatabaseTransaction() ?? prisma).channelListing.findUnique({ where: { id: listingId }, select: FOLLOW_FLAG_SELECT })
+  (activeDatabaseTransaction() ?? prisma).channelListing.findUnique({ where: { id: listingId }, select: { ...FOLLOW_FLAG_SELECT, price: true, priceOverride: true, quantity: true, quantityOverride: true } })
+type FollowState = NonNullable<Awaited<ReturnType<typeof followFlagsOf>>>
+/** The listing's own price and its own number of pieces, where it does not follow the master. */
+function ownOf(l: FollowState): BulkFollowOwn {
+  const price = l.followMasterPrice === false ? l.priceOverride ?? l.price : null
+  const quantity = l.followMasterQuantity === false ? l.quantityOverride ?? l.quantity : null
+  return { ...(price !== null ? { price: Number(price) } : {}), ...(quantity !== null ? { quantity } : {}) }
+}
 
 /** The flags that differ between two reads of one listing, each with its value in the first read. */
 function changedFlags(first: Record<BulkFollowFlag, boolean>, second: Record<BulkFollowFlag, boolean> | null): BulkFollowFlagsBefore {
@@ -207,7 +216,9 @@ export function bulkFollowChangesOf(rollbackData: unknown): BulkFollowChange[] {
     if (!entry || typeof entry !== 'object' || typeof entry.listingId !== 'string' || !entry.before || typeof entry.before !== 'object') continue
     const before: BulkFollowFlagsBefore = {}
     for (const flag of BULK_FOLLOW_FLAGS) if (typeof entry.before[flag] === 'boolean') before[flag] = entry.before[flag]
-    if (Object.keys(before).length) changes.push({ listingId: entry.listingId, before })
+    const kept = (entry.own ?? {}) as Record<string, unknown>
+    const own: BulkFollowOwn = { ...(typeof kept.price === 'number' ? { price: kept.price } : {}), ...(typeof kept.quantity === 'number' ? { quantity: kept.quantity } : {}) }
+    if (Object.keys(before).length) changes.push({ listingId: entry.listingId, before, ...(Object.keys(own).length ? { own } : {}) })
   }
   return changes
 }
@@ -216,14 +227,15 @@ export function bulkFollowChangesOf(rollbackData: unknown): BulkFollowChange[] {
  * `POST /api/listings/bulk-action` for one listing. A selection carries no version per row, so the door is told why
  * (`listings-bulk-action`). A refusal throws its sentence (the job records it against the listing) and writes nothing.
  * Follow / unfollow master move every follow flag: the price through the door, the others in the same transaction;
- * the answer names the flags it changed, with what they were (`changed`), so the job's Undo puts back only those.
+ * the answer names the flags it changed, with what they were (`changed`), and the own numbers that following the master
+ * took away (`own`), so the job's Undo puts back exactly those.
  */
 export async function applyListingBulkPricing(input: {
   action: ListingBulkPricingAction
   listingId: string
   actor: string
   payload?: { pricingRule?: unknown; priceAdjustmentPercent?: unknown }
-}): Promise<{ outcome: PriceWriteOutcome['outcome']; notSent?: string; quantitySkipped?: string; changed?: BulkFollowFlagsBefore }> {
+}): Promise<{ outcome: PriceWriteOutcome['outcome']; notSent?: string; quantitySkipped?: string; changed?: BulkFollowFlagsBefore; own?: BulkFollowOwn }> {
   const { action, listingId } = input
   const edit: ListingPricingEdit =
     action === 'set-pricing-rule' ? {
@@ -255,32 +267,40 @@ export async function applyListingBulkPricing(input: {
       quantitySkipped = (await setListingQuantityFollow({ listingId, follow: follows, actor: input.actor, onFba: 'skip' })).skipped
     }
     const changed = before ? changedFlags(before, await followFlagsOf(listingId)) : {}
+    const had = before && action === 'follow-master' ? ownOf(before) : {}
+    const own: BulkFollowOwn = { ...(changed.followMasterPrice === false && had.price !== undefined ? { price: had.price } : {}), ...(changed.followMasterQuantity === false && had.quantity !== undefined ? { quantity: had.quantity } : {}) }
     return {
       outcome: outcome.outcome, ...(outcome.notSent ? { notSent: outcome.notSent } : {}), ...(quantitySkipped ? { quantitySkipped } : {}),
-      ...(Object.keys(changed).length ? { changed } : {}),
+      ...(Object.keys(changed).length ? { changed } : {}), ...(Object.keys(own).length ? { own } : {}),
     }
   })
 }
 
+/** What an Undo says when the listing moved on since. */
+const movedOn = (what: string) => new ListingPricingError(409, `${what} now: somebody changed it after you.`)
+
 /**
- * The Undo of a listings bulk unfollow master, on one listing the action changed: each flag it changed goes back to
- * what it was — the price through the door (following again: recomputed by its rule and sent), the quantity through
- * the matrix's Mode write, the others in the same transaction. A flag the action did not change is not in `before`,
- * so it is never touched; a flag already back where it was (changed again since) is left alone. The answer names the
- * flags it put back.
+ * The Undo of a listings bulk follow / unfollow master, on one listing the action changed: each flag it changed goes back
+ * to what it was — the price through the door (following again: recomputed by its rule and sent; its own price again: that
+ * price), the quantity through the matrix's own write, the others in the same transaction. A flag the action did not
+ * change is not in `before`, so it is never touched; a flag already back where it was (changed again since) is left alone.
+ * An own price or an own number that somebody typed since stays, and the whole listing with it: it is named. The answer
+ * names the flags it put back.
  */
-export async function restoreBulkFollowFlags(input: { listingId: string; before: BulkFollowFlagsBefore; actor: string }): Promise<{ restored: BulkFollowFlag[]; notSent?: string; quantitySkipped?: string }> {
-  const { listingId, before, actor } = input
+export async function restoreBulkFollowFlags(input: { listingId: string; before: BulkFollowFlagsBefore; own?: BulkFollowOwn; actor: string }): Promise<{ restored: BulkFollowFlag[]; notSent?: string; quantitySkipped?: string }> {
+  const { listingId, before, own, actor } = input
   return inDatabaseTransaction(prisma, async () => {
     const now = await followFlagsOf(listingId)
-    if (!now) throw new ListingPricingError(404, 'Listing not found')
+    if (!now) throw new ListingPricingError(404, 'This listing is not here any more.')
+    const holds = ownOf(now)
+    if (own?.price !== undefined && holds.price !== undefined && holds.price !== own.price) throw movedOn(`Its own price is ${holds.price.toFixed(2)}`)
+    if (own?.quantity !== undefined && holds.quantity !== undefined && holds.quantity !== own.quantity) throw movedOn(`Its own number is ${holds.quantity}`)
     const due = BULK_FOLLOW_FLAGS.filter((flag) => before[flag] !== undefined && now[flag] !== before[flag])
     let notSent: string | undefined
     if (due.includes('followMasterPrice')) {
-      const written = await writeChannelPrices({
-        targets: [{ listingId, follow: before.followMasterPrice === true, unguardedReason: 'listings-bulk-action' }],
-        actor, source: 'BULK_OVERRIDE', reason: 'Listings bulk undo',
-      })
+      const target: PriceWriteTarget = before.followMasterPrice === false && own?.price !== undefined
+        ? { listingId, price: own.price, unguardedReason: 'listings-bulk-action' } : { listingId, follow: before.followMasterPrice === true, unguardedReason: 'listings-bulk-action' }
+      const written = await writeChannelPrices({ targets: [target], actor, source: 'BULK_OVERRIDE', reason: 'Listings bulk undo' })
       const refusal = refusalOf(written.results[0])
       if (refusal) throw refusal
       notSent = written.results[0].notSent
@@ -292,8 +312,9 @@ export async function restoreBulkFollowFlags(input: { listingId: string; before:
     }
     let quantitySkipped: string | undefined
     if (due.includes('followMasterQuantity')) {
-      const { setListingQuantityFollow } = await import('./listing-matrix-cell.service.js')
-      quantitySkipped = (await setListingQuantityFollow({ listingId, follow: before.followMasterQuantity === true, actor, onFba: 'skip' })).skipped
+      const { setListingQuantityFollow, writeListingCellThroughMatrix } = await import('./listing-matrix-cell.service.js')
+      if (before.followMasterQuantity === false && own?.quantity !== undefined) await writeListingCellThroughMatrix({ listingId, write: { cell: 'syncQty', value: own.quantity }, actor, can: () => true })
+      else quantitySkipped = (await setListingQuantityFollow({ listingId, follow: before.followMasterQuantity === true, actor, onFba: 'skip' })).skipped
     }
     const restored = Object.keys(changedFlags(now, await followFlagsOf(listingId))) as BulkFollowFlag[]
     return { restored, ...(notSent ? { notSent } : {}), ...(quantitySkipped ? { quantitySkipped } : {}) }

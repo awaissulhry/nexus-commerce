@@ -133,6 +133,14 @@ export function piecesToMinimum(rows: readonly SizeRow[], minimum: Cents): { gap
   return { gapCents: minimum - total, pieces: cost ? Math.ceil((minimum - total) / cost) : 0 }
 }
 
+/** How the supplier packs a size, beside the pieces a person types. null: not known, or one by one. */
+export function cartonOf(c: SizeCell): { size: number; whole: boolean; words: string } | null {
+  const size = c.casePack ?? 0
+  if (size <= 1) return null
+  const [full, rest] = [Math.floor(c.quantity / size), c.quantity % size]
+  const cartons = `${full} ${full === 1 ? 'carton' : 'cartons'}`
+  return { size, whole: rest === 0, words: `${size} pieces in one carton${c.quantity > 0 ? `. ${c.quantity} are ${!rest ? cartons : full ? `${cartons} and ${rest} more` : 'less than one carton'}` : ''}` }
+}
 /** A size with pieces, but fewer than the supplier makes at once. */
 export const isUnderMinimum = (c: SizeCell) => c.quantity > 0 && !!c.minimum && c.quantity < c.minimum
 export const sizesUnderMinimum = (rows: readonly SizeRow[]) => add(rows.map((r) => r.cells.filter(isUnderMinimum).length))

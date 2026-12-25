@@ -49,7 +49,14 @@ function FactForm({ row, fact, page, touch, held, onSave, onAmazon, close }: { r
   )
   return (
     <div className={s.pop}>
-      {fact === 'code' && (
+      {fact === 'code' && !row.noCode.length && (
+        <>
+          <h3>It has no sizes yet</h3>
+          <p>A bar code belongs to a size. Make the sizes first, then type their codes here.</p>
+          <span className={s.popBtns}><Button asChild size={size} touch={touch} variant="primary"><Link href={`${studio(row.id)}?tab=variants`}><Plus size={13} aria-hidden /> Make the sizes</Link></Button></span>
+        </>
+      )}
+      {fact === 'code' && row.noCode.length > 0 && (
         <form className={u.form} onSubmit={(e) => { e.preventDefault(); if (typed.length && !bad && !busy && !held) void save({ codes: Object.fromEntries(typed) }) }}>
           <h3>{row.noCode.length < row.sizes ? `Bar code for ${row.noCode.length} of ${row.sizes} sizes` : row.sizes === 1 ? 'Bar code' : `Bar code for ${row.sizes} sizes`}</h3>
           <div className={u.codes}>

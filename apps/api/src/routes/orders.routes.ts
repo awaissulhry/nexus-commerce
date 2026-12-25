@@ -22,7 +22,7 @@ import { exportOrders, orderFacets, orderStats } from '../services/orders/order-
 import { buyerProfile } from '../services/orders/buyer-profile.js'
 import { markOrdersShipped } from '../services/orders/mark-shipped.js'
 import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
-import { answerNotSure, cancelInfo, cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
+import { answerNotSure, cancelInfo, cancelOrder, undoTakenPieces } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 import { setLineVat } from '../services/orders/line-vat.js'
 import { moneyOnly } from '../lib/auth/sees-money.js'
@@ -344,9 +344,14 @@ export async function ordersRoutes(app: FastifyInstance) {
     },
   )
 
-  // POST /api/orders/:id/cancel/answer { cancelled } — "not sure if the channel took the cancel": what a person saw there.
-  app.post<{ Params: { id: string }; Body: { cancelled?: unknown } }>('/api/orders/:id/cancel/answer', async (request, reply) => {
-    const answer = await answerNotSure(request.params.id, request.body?.cancelled, request.authUser?.id ?? null)
+  // POST /api/orders/:id/cancel/answer { cancelled, takePieces? } — "not sure if the channel took the cancel": what a person saw there.
+  // `takePieces`: it shipped all the same, and the pieces that came back at the cancel leave the stock again. /undo puts them back.
+  app.post<{ Params: { id: string }; Body: { cancelled?: unknown; takePieces?: unknown } }>('/api/orders/:id/cancel/answer', async (request, reply) => {
+    const answer = await answerNotSure(request.params.id, request.body?.cancelled, request.authUser?.id ?? null, request.body?.takePieces === true)
+    return reply.status(answer.status).send(answer.body)
+  })
+  app.post<{ Params: { id: string } }>('/api/orders/:id/cancel/answer/undo', async (request, reply) => {
+    const answer = await undoTakenPieces(request.params.id, request.authUser?.id ?? null)
     return reply.status(answer.status).send(answer.body)
   })
 

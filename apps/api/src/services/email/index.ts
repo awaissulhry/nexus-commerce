@@ -16,7 +16,9 @@
  *   NEXUS_BRANDED_TRACKING_BASE_URL            link template
  */
 
+import type { MessageLanguage } from '@nexus/shared/message-language'
 import { resolveTrackingUrl } from '../carriers.service.js'
+import { firstNameOf } from '../messages/automation/rule-text.js'
 import { sendEmail, __test as transportTest, type SendResult } from './transport.js'
 import { resolveBusinessIdentity, xaviaIdentity, type BusinessIdentity } from '../business-identity.service.js'
 
@@ -34,8 +36,8 @@ export interface ShipmentEmailContext {
   destinationCity: string | null
   /** App-side branded tracking URL (with /track/[number] route). */
   brandedTrackingUrl: string | null
-  /** Locale: 'it' | 'en'. Defaults to 'it' (Xavia is IT-first). */
-  locale?: 'it' | 'en'
+  /** The language of the buyer (`buyerLanguageOf`). */
+  locale?: MessageLanguage
 }
 
 export type { SendResult } from './transport.js'
@@ -51,21 +53,62 @@ export class EmailError extends Error {
   }
 }
 
-/**
- * Render the email subject + HTML body for a given kind + context.
- * Italian first; English fallback. Plain HTML, inline styles since
- * many email clients still don't load external stylesheets.
- */
 const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-/** O3 — rendered as `identity`, the business the order belongs to (Xavia's copy is unchanged). */
+interface MailWords {
+  locale: string
+  /** `name` comes with its space, or is empty. */
+  greet: (name: string) => string
+  subject: Record<EmailKind, (brand: string, order: string) => string>
+  /** `place` = the town, or empty. */
+  body: Record<EmailKind, (place: string, carrier: string) => string>
+  follow: string
+  day: string
+  about: (order: string) => string
+  ask: string
+}
+/** Polite in every language (lei, Sie, vous, usted), like all our texts for a buyer. No promise about a day that nobody knows. */
+const WORDS: Record<MessageLanguage, MailWords> = {
+  it: {
+    locale: 'it-IT', greet: (n) => `Buongiorno${n},`,
+    subject: { shipped: (b, o) => `Il suo ordine ${b} è in viaggio · ${o}`, delivered: (b, o) => `Il suo ordine ${b} è stato consegnato · ${o}`, exception: (_b, o) => `Aggiornamento sulla consegna del suo ordine · ${o}` },
+    body: { shipped: (p, c) => `Buone notizie: il suo ordine è stato spedito${p && ` a ${p}`} con ${c}.`, delivered: (p) => `Il suo ordine è stato consegnato${p && ` a ${p}`}. Speriamo che le piaccia!`, exception: () => 'C’è un problema con la consegna del suo ordine. Stiamo verificando e la informiamo appena ne sappiamo di più.' },
+    follow: 'Segua il pacco', day: 'Consegna prevista', about: (o) => `Questa e-mail riguarda il suo ordine ${o}.`, ask: 'Domande? Scriva a',
+  },
+  de: {
+    locale: 'de-DE', greet: (n) => `Guten Tag${n},`,
+    subject: { shipped: (b, o) => `Ihre Bestellung bei ${b} ist unterwegs · ${o}`, delivered: (b, o) => `Ihre Bestellung bei ${b} wurde zugestellt · ${o}`, exception: (_b, o) => `Neues zur Lieferung Ihrer Bestellung · ${o}` },
+    body: { shipped: (p, c) => `gute Nachricht: Ihre Bestellung ist mit ${c} unterwegs${p && ` nach ${p}`}.`, delivered: (p) => `Ihre Bestellung wurde${p && ` in ${p}`} zugestellt. Wir hoffen, dass sie Ihnen gefällt!`, exception: () => 'bei der Lieferung Ihrer Bestellung gibt es ein Problem. Wir prüfen es und melden uns, sobald wir mehr wissen.' },
+    follow: 'Paket verfolgen', day: 'Voraussichtliche Lieferung', about: (o) => `Diese E-Mail gehört zu Ihrer Bestellung ${o}.`, ask: 'Fragen? Schreiben Sie an',
+  },
+  fr: {
+    locale: 'fr-FR', greet: (n) => `Bonjour${n},`,
+    subject: { shipped: (b, o) => `Votre commande ${b} est en route · ${o}`, delivered: (b, o) => `Votre commande ${b} a été livrée · ${o}`, exception: (_b, o) => `Des nouvelles de la livraison de votre commande · ${o}` },
+    body: { shipped: (p, c) => `Bonne nouvelle : votre commande est en route${p && ` vers ${p}`} avec ${c}.`, delivered: (p) => `Votre commande a été livrée${p && ` à ${p}`}. Nous espérons qu’elle vous plaira !`, exception: () => 'Il y a un problème avec la livraison de votre commande. Nous vérifions et nous vous informons dès que nous en savons plus.' },
+    follow: 'Suivre le colis', day: 'Livraison prévue', about: (o) => `Cet e-mail concerne votre commande ${o}.`, ask: 'Une question ? Écrivez à',
+  },
+  es: {
+    locale: 'es-ES', greet: (n) => `Hola${n}:`,
+    subject: { shipped: (b, o) => `Su pedido de ${b} está en camino · ${o}`, delivered: (b, o) => `Su pedido de ${b} se ha entregado · ${o}`, exception: (_b, o) => `Novedades sobre la entrega de su pedido · ${o}` },
+    body: { shipped: (p, c) => `Buenas noticias: su pedido está en camino${p && ` a ${p}`} con ${c}.`, delivered: (p) => `Su pedido se ha entregado${p && ` en ${p}`}. ¡Esperamos que le guste!`, exception: () => 'Hay un problema con la entrega de su pedido. Lo estamos comprobando y le informaremos en cuanto sepamos más.' },
+    follow: 'Seguir el paquete', day: 'Entrega prevista', about: (o) => `Este correo es sobre su pedido ${o}.`, ask: '¿Alguna pregunta? Escriba a',
+  },
+  en: {
+    locale: 'en-GB', greet: (n) => `Hello${n},`,
+    subject: { shipped: (b, o) => `Your ${b} order is on its way · ${o}`, delivered: (b, o) => `Your ${b} order has been delivered · ${o}`, exception: (b, o) => `Update on your ${b} order delivery · ${o}` },
+    body: { shipped: (p, c) => `Good news: your order is on its way${p && ` to ${p}`} with ${c}.`, delivered: (p) => `Your order has been delivered${p && ` in ${p}`}. We hope you like it!`, exception: () => 'There is a problem with the delivery of your order. We are looking into it and will tell you as soon as we know more.' },
+    follow: 'Track your parcel', day: 'Expected delivery', about: (o) => `This e-mail is about your order ${o}.`, ask: 'Questions? Write to',
+  },
+}
+
+/** O3 — rendered as `identity`, the business the order belongs to. What a buyer or a carrier wrote is escaped. */
 function render(
   kind: EmailKind,
   ctx: ShipmentEmailContext,
   identity: BusinessIdentity,
 ): { subject: string; html: string; text: string } {
-  const it = (ctx.locale ?? 'it') === 'it'
+  const language = ctx.locale ?? 'it', w = WORDS[language]
   const brandName = identity.brandName
   const brand = escapeHtml(identity.brandName)
   const support = escapeHtml(identity.supportEmail)
@@ -73,63 +116,35 @@ function render(
     ctx.brandedTrackingUrl
     ?? ctx.trackingUrl
     ?? (ctx.trackingNumber ? resolveTrackingUrl(ctx.carrier, ctx.trackingNumber) : null)
-
-  const greet = it ? `Ciao ${ctx.customerName || 'cliente'},` : `Hi ${ctx.customerName || 'there'},`
-
-  const subject = it
-    ? kind === 'shipped'
-      ? `Il tuo ordine ${brandName} è in viaggio · ${ctx.orderChannelId}`
-      : kind === 'delivered'
-      ? `Il tuo ordine ${brandName} è stato consegnato · ${ctx.orderChannelId}`
-      : `Aggiornamento sulla consegna del tuo ordine · ${ctx.orderChannelId}`
-    : kind === 'shipped'
-    ? `Your ${brandName} order is on its way · ${ctx.orderChannelId}`
-    : kind === 'delivered'
-    ? `Your ${brandName} order has been delivered · ${ctx.orderChannelId}`
-    : `Update on your ${brandName} order delivery · ${ctx.orderChannelId}`
-
-  const body = it
-    ? kind === 'shipped'
-      ? `Buone notizie — il tuo ordine è stato spedito${ctx.destinationCity ? ` verso ${ctx.destinationCity}` : ''} con ${ctx.carrier}.`
-      : kind === 'delivered'
-      ? `Il tuo ordine è stato consegnato${ctx.destinationCity ? ` a ${ctx.destinationCity}` : ''}. Speriamo ti piaccia!`
-      : `Stiamo verificando un'anomalia con la consegna del tuo ordine. Ti aggiorneremo a breve.`
-    : kind === 'shipped'
-    ? `Good news — your order is on its way${ctx.destinationCity ? ` to ${ctx.destinationCity}` : ''} with ${ctx.carrier}.`
-    : kind === 'delivered'
-    ? `Your order has arrived${ctx.destinationCity ? ` at ${ctx.destinationCity}` : ''}. We hope you love it!`
-    : `We're investigating a delivery exception on your order and will update you shortly.`
+  const first = firstNameOf(ctx.customerName)
+  const greet = w.greet(first && ` ${first}`)
+  const subject = w.subject[kind](brandName, ctx.orderChannelId)
+  const body = w.body[kind](ctx.destinationCity?.trim() ?? '', ctx.carrier)
 
   const cta = trackUrl
-    ? it
-      ? `<a href="${trackUrl}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Traccia il tuo pacco</a>`
-      : `<a href="${trackUrl}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">Track your package</a>`
+    ? `<a href="${escapeHtml(trackUrl)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-family:Inter,-apple-system,sans-serif;">${w.follow}</a>`
     : ''
 
   const eta =
     ctx.estimatedDelivery && kind === 'shipped'
-      ? it
-        ? `<p style="font-size:14px;color:#475569;">Consegna stimata: ${new Date(ctx.estimatedDelivery).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>`
-        : `<p style="font-size:14px;color:#475569;">Estimated delivery: ${new Date(ctx.estimatedDelivery).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>`
+      ? `<p style="font-size:14px;color:#475569;">${w.day}: ${new Date(ctx.estimatedDelivery).toLocaleDateString(w.locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Rome' })}</p>`
       : ''
 
   const tracking = ctx.trackingNumber
-    ? `<p style="font-size:13px;color:#64748b;font-family:monospace;">${ctx.carrier} · ${ctx.trackingNumber}</p>`
+    ? `<p style="font-size:13px;color:#64748b;font-family:monospace;">${escapeHtml(ctx.carrier)} · ${escapeHtml(ctx.trackingNumber)}</p>`
     : ''
 
-  const unsubFooter = it
-    ? `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Questa email è stata inviata per il tuo ordine ${ctx.orderChannelId}. Per dubbi, scrivi a <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
-    : `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">This email was sent for your order ${ctx.orderChannelId}. Questions? Reach us at <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
+  const unsubFooter = `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">${escapeHtml(w.about(ctx.orderChannelId))} ${w.ask} <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
 
   const html = `<!doctype html>
-<html><body style="margin:0;padding:0;background:#f8fafc;">
+<html lang="${language}"><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
   <tr><td align="center">
     <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">${brand}</div>
-        <p style="font-size:16px;margin:0 0 12px 0;">${greet}</p>
-        <p style="font-size:16px;margin:0 0 20px 0;">${body}</p>
+        <p style="font-size:16px;margin:0 0 12px 0;">${escapeHtml(greet)}</p>
+        <p style="font-size:16px;margin:0 0 20px 0;">${escapeHtml(body)}</p>
         ${eta}
         ${tracking}
         <div style="margin:24px 0;">${cta}</div>
@@ -171,5 +186,5 @@ export async function sendShipmentEmail(
 export const __test = {
   isReal: transportTest.isReal,
   /** The legacy runner renders as Xavia. */
-  render: (kind: EmailKind, ctx: ShipmentEmailContext) => render(kind, ctx, xaviaIdentity()),
+  render: (kind: EmailKind, ctx: ShipmentEmailContext, identity: BusinessIdentity = xaviaIdentity()) => render(kind, ctx, identity),
 }

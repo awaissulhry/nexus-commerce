@@ -13,6 +13,7 @@ import {
   allowAgainHeldFor,
   amazonAnswerWords,
   buyerShort,
+  chatIsOpen,
   dayWords,
   failuresWords,
   queueStatusOf,
@@ -21,6 +22,7 @@ import {
   sendNowHeldFor,
   skipHeldFor,
   snoozeHeldFor,
+  stopBeforeSend,
   type RequestFacts,
 } from './review-queue-words.js'
 
@@ -244,5 +246,33 @@ describe('review queue words', () => {
     expect(dayWords(daysAgo(33), NOW, { status: 'FAILED', lastAttemptAt: daysAgo(28) })).toBe('last try on day 5')
     expect(dayWords(daysAgo(33), NOW, { status: 'SENT', sentAt: daysAgo(29) })).toBe('sent on day 4')
     expect(dayWords(daysAgo(0.2), NOW, { status: 'SCHEDULED', plannedAt: new Date(NOW.getTime() + 4 * 86_400_000) })).toBe('goes on day 4')
+  })
+})
+
+describe('what stops a request right before the send', () => {
+  const fine = { status: 'DELIVERED', cancelledAt: null, returns: [], financialTransactions: [] }
+  it('a return, a refund wherever it was made, a cancel', () => {
+    expect(stopBeforeSend(fine)).toBeNull()
+    expect(stopBeforeSend({ ...fine, returns: [{ status: 'REJECTED', refundStatus: 'PENDING' }] })).toBeNull()
+    for (const status of ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING']) expect(stopBeforeSend({ ...fine, returns: [{ status, refundStatus: 'PENDING' }] }), status).toBe('has_active_return')
+    expect(stopBeforeSend({ ...fine, returns: [{ status: 'SCRAPPED', refundStatus: 'REFUNDED' }] })).toBe('has_refund')
+    expect(stopBeforeSend({ ...fine, financialTransactions: [{ id: 't' }] })).toBe('has_refund')
+    expect(stopBeforeSend({ ...fine, status: 'CANCELLED' })).toBe('is_cancelled')
+  })
+  it('an open chat about a problem, a return or the size waits; a chat that is done holds nobody', () => {
+    for (const topic of ['PROBLEM', 'RETURN', 'SIZE']) {
+      for (const state of ['TO_ANSWER', 'WAITING']) expect(chatIsOpen([{ topic, state }]), topic).toBe(true)
+      expect(chatIsOpen([{ topic, state: 'DONE' }]), topic).toBe(false)
+    }
+    expect(chatIsOpen([{ topic: 'DELIVERY', state: 'TO_ANSWER' }, { topic: null, state: 'WAITING' }])).toBe(false)
+  })
+  it('"Send now" says it before the press, and the queue says why a request waits', () => {
+    const due = { status: 'SCHEDULED', channel: 'SHOPIFY', scheduledFor: inDays(1), customerEmail: 'a@example.com', deliveredAt: daysAgo(9) }
+    expect(sendNowHeldFor(due as never, NOW)).toBeNull()
+    expect(sendNowHeldFor({ ...due, hasOpenReturn: true } as never, NOW)).toMatch(/return is still open/)
+    expect(sendNowHeldFor({ ...due, hasRefund: true } as never, NOW)).toMatch(/refunded/)
+    expect(sendNowHeldFor({ ...due, isCancelled: true } as never, NOW)).toMatch(/cancelled/)
+    expect(reasonOf({ ...due, providerResponseCode: 'CHAT_OPEN' } as never, NOW).words).toBe('The buyer’s chat is open — waits until it is done')
+    expect(reasonOf({ ...due, channel: 'AMAZON', status: 'SUPPRESSED', providerResponseCode: 'CHAT_OPEN' } as never, NOW).words).toMatch(/too late to ask/)
   })
 })

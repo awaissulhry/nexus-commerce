@@ -4,29 +4,78 @@ import { validateImpact } from '@/design-system/grid/actions/registry'
 import { typedCents } from '@/lib/typed-money'
 import { canMake, dayOrderOf, readDay, toServerCsv } from '../_orders/importModel'
 import { boardUrl, filterCount, parseOrders } from '../_orders/ordersParams'
-import { changeBody, draftOf, heroOf, isChanged } from '../_orders/poWindowModel'
+import { changeBody, draftOf, earlierWords, heroOf as heroAt, isChanged, notSureWords } from '../_orders/poWindowModel'
 import { compareList, parsePriceList, readyRows } from '../_suppliers/priceList'
 import { changedRows, settle, textOf, toCostRows, typeText, unreadEdit } from '../_suppliers/supplierProductModel'
 import type { SupplierProductRow, SupplierSize } from '../_suppliers/supplierTypes'
 import { mailLines, nextButton } from './buyingWords'
-import { blockOf, blockTotal, leftOut, linesOf, linesOfSheet, needsYes, placeBody, typeLooseCost, whyNot, yesWords, type OrderBlock } from './orderModel'
+import { blockOf, blockTotal, dayIsOver, leftOut, linesOf, linesOfSheet, needsYes, placeBody, typeLooseCost, whyNot as whyNotAt, yesWords, type OrderBlock } from './orderModel'
 import { afterMail, pdfLocale } from './OrderResult'
 import { deleteOrdersQuestion, deleteSupplierQuestion, leaveQuestion } from './questions'
 import { readCsv } from './sheetFile'
-import { awayFromLast, isFree, noPriceWords, rowTotal, setFree, settleRow, typeCost, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText, unreadWords } from './sizeModel'
-import type { MailResult, OrderRow, OrderWindow, Plan, PlanBlock, SendResult, SizeCell, SizeRow } from './types'
+import { awayFromLast, cartonOf, isFree, noPriceWords, rowTotal, setFree, settleRow, typeCost, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText, unreadWords } from './sizeModel'
+import type { MailResult, OrderCosts, OrderRow, OrderWindow, Plan, PlanBlock, SendResult, SizeCell, SizeRow } from './types'
 
 const cell = (label: string, over: Partial<SizeCell> = {}): SizeCell => ({ productId: `p-${label}`, sku: `T-${label}`, label, quantity: 0, unitCostCents: 1000, sold: 0, here: 0, way: 0, ...over })
 const row = (cells: SizeCell[], over: Partial<SizeRow> = {}): SizeRow => ({ key: 'r1', name: 'Test jacket', colour: 'Black', sku: 'T', photoUrl: null, unitCostCents: 1000, cells, ...over })
 const limit: Plan['limit'] = { always: false, euroCents: 800_000, askedPerson: 'Test person', mayApprove: false }
 const block = (over: Partial<PlanBlock> = {}): OrderBlock => blockOf({ key: 's1', order: null, supplier: { id: 's1', name: 'Test factory', country: null, contact: null, active: true, days: 30 }, currency: 'EUR', warehouseId: 'w', date: '2027-02-01', emailTo: 'a@factory.test', language: 'en', notes: null, shipToAddress: null, loose: [], rows: [row([cell('S'), cell('M', { quantity: 40 })])], waiting: [], suggestions: [], more: [], ...over })
 const unknown = { unitCostCents: null }
+/** The day these tests stand on: before every day in them. */
+const NOW = new Date('2027-01-08T10:00:00Z')
+const whyNot = (blocks: readonly OrderBlock[], action: 'send' | 'draft', now = NOW) => whyNotAt(blocks, action, now)
+const heroOf = (w: OrderWindow, now = NOW) => heroAt(w, now)
 const win = (over: Record<string, unknown>) => ({
   id: 'x', number: 'PO-1', version: 4, kind: 'STANDARD', supplier: { name: 'Test factory' }, supplierCard: { contact: 'Lea' }, state: 'draft', group: 'to-send', next: 'send', sentAt: null, pieces: 40, received: 0, totalCents: 40_000, currency: 'EUR', deleted: null, sentBackReason: null, newLinkAsked: null, mailOn: true,
   made: { at: '2027-01-06T10:00:00Z', by: null, source: null }, mail: { word: 'ready', at: null, days: null, reason: null }, answer: { word: 'not_asked', at: null, date: null, reason: null, by: null }, due: { date: '2027-02-01', lateDays: 0, cameLateDays: null, cameAt: null }, invoice: null,
   details: { emailTo: 'a@factory.test', date: '2027-02-01', warehouseId: 'w', language: 'en', paymentTerms: '30 days', notes: null, minOrderCents: null }, yes: { needed: false, reason: null, limitCents: null, mayApprove: true, askedPerson: null },
   rows: [row([cell('M', { quantity: 40 })])], ...over,
 }) as unknown as OrderWindow
+
+describe('🔴 a day that is over', () => {
+  const late = new Date('2027-02-02T10:00:00Z')
+  it('holds the order and says the day; today itself is fine, and a draft may wait', () => {
+    const words = '"We want it by" says 1 Feb, and that day is over. Set a new day first'
+    expect(whyNot([block()], 'send', late)).toBe(words)
+    expect(whyNot([block(), block({ key: 's2', supplier: { ...block().supplier, id: 's2', name: 'Other factory' }, date: '2027-03-01' })], 'send', late)).toBe(`Test factory: ${words}`)
+    expect([whyNot([block()], 'draft', late), whyNot([block()], 'send', new Date('2027-02-01T22:00:00Z')), dayIsOver(null, late)]).toEqual([null, null, null])
+  })
+  it('in the window of an order that waited too long: the title says it', () => {
+    expect(heroOf(win({}), late)).toMatchObject({ tone: 'warning', title: 'The day is over', why: expect.stringContaining('Set a new day first') })
+    expect(heroOf(win({})).title).toBe('Ready to send')
+  })
+})
+
+describe('🔴 the carton of the supplier, while pieces are typed', () => {
+  it('says how big it is and what does not fill one', () => {
+    const of = (quantity: number, casePack: number | null) => cartonOf(cell('M', { quantity, casePack }))
+    expect(of(24, 12)).toEqual({ size: 12, whole: true, words: '12 pieces in one carton. 24 are 2 cartons' })
+    expect(of(40, 12)).toEqual({ size: 12, whole: false, words: '12 pieces in one carton. 40 are 3 cartons and 4 more' })
+    expect(of(5, 12)).toMatchObject({ whole: false, words: '12 pieces in one carton. 5 are less than one carton' })
+    expect(of(0, 12)).toMatchObject({ whole: true, words: '12 pieces in one carton' })
+    expect([of(40, null), of(40, 1)]).toEqual([null, null])
+  })
+})
+
+describe('🔴 goods that came in earlier without a rate', () => {
+  const costs = (earlier: Partial<NonNullable<OrderCosts['earlier']>>, noPrice: string[] = []) => ({ noPrice, earlier: { pieces: 6, left: 6, cameAt: '2026-06-10T10:00:00Z', rated: false, nowCents: 500, newCents: 625, ...earlier } })
+  it('the list says that nothing changes by itself', () => {
+    expect(notSureWords({ orders: 1, pieces: 6, earlier: 0 }).why).not.toContain('by itself')
+    expect(notSureWords({ orders: 1, pieces: 6, earlier: 6 }).why).toMatch(/^They came in without a rate some time ago\. Nothing changes by itself/)
+    expect(notSureWords({ orders: 2, pieces: 6, earlier: 1 })).toMatchObject({ title: '6 pieces came in, and their cost is not sure', why: expect.stringContaining('1 piece of them came in') })
+  })
+  it('the order says from what to what before the press, and what is missing when it is grey', () => {
+    expect(earlierWords(costs({}), false, NOW)).toMatchObject({ title: '6 pieces came in earlier without a rate', why: expect.stringMatching(/count at €5\.00 each.*10 Jun.*it is €6\.25\. Nothing changes until you press/), held: null })
+    expect(earlierWords(costs({ rated: true, left: 1 }), false, NOW)!.why).toMatch(/rate of their delivery.* 1 is still here; sold pieces keep/)
+    expect(earlierWords(costs({ newCents: null }), false, NOW)!.held).toBe('Type the rate of the day they came first')
+    expect(earlierWords(costs({ newCents: null }), true, NOW)!.held).toBeNull()
+    expect(earlierWords(costs({ newCents: null }, ['T-M']), true, NOW)).toMatchObject({ why: expect.stringContaining('no price for T-M'), held: 'Type the price first' })
+    // Without the right to see costs: no amount, and no button.
+    const hidden = earlierWords(costs({ nowCents: undefined, newCents: undefined }), false, NOW)!
+    expect([hidden.why.includes('€'), hidden.held]).toEqual([false, 'You need the right to see what we pay suppliers.'])
+    expect(earlierWords({ noPrice: [], earlier: null }, false)).toBeNull()
+  })
+})
 
 describe('🔴 a price nobody knows', () => {
   const rows = [row([cell('S', unknown), cell('M', { quantity: 5, ...unknown })], unknown)]

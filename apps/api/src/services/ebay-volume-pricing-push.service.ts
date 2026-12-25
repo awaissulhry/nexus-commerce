@@ -185,7 +185,9 @@ export async function pushVolumePromotion(
     }
   }
 
-  const payload = volumePayload(promo, tiers, skus)
+  // Its first day has begun already (or it has none): from a minute from now. eBay takes no moment that is over when the call arrives.
+  const soon = endsNow(new Date())
+  const payload = volumePayload({ ...promo, startDate: promo.startDate && promo.startDate > soon ? promo.startDate : soon }, tiers, skus)
 
   if (!liveMode) {
     logger.info('VP.2 eBay volume-pricing dry-run: would push', {

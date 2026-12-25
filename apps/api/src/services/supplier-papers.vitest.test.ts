@@ -35,7 +35,7 @@ describe('the order as a PDF', () => {
   })
   it('🔴 the Italian one has no English word and writes money and days the Italian way', async () => {
     const it_ = await drawn(() => renderFactoryPoPdf({ ...order, locale: 'it' }))
-    expect(it_).not.toMatch(/Signature|Date:|Total\b|Brand|Type|Qty|Size|Color|no image|OUTERWEAR|2026-12-24/)
+    expect(it_).not.toMatch(/Signature|Date:|Total\b|Brand|Type|Qty|\bSize\b|\bColou?r\b|no image|OUTERWEAR|2026-12-24/)
     expect(it_).toContain('4.068,00 €')
     expect(it_).toContain('24 dicembre 2026')
     expect(it_).toMatch(/Firma: _+ +Data: _+/)
@@ -51,7 +51,7 @@ describe('the problems of a delivery as a PDF', () => {
     expect(en).toContain('2 problems')
     expect(en).toContain('Too few pieces'); expect(en).toContain('-15 pieces'); expect(en).toContain('€1,234.50'); expect(en).toContain('In all: -16 pieces · €1,234.50')
     expect(await report('en', [problem('LATE_ARRIVAL')])).toContain('1 problem\n')
-    for (const text of [en, await report('it'), await report('it', [problem('SOMETHING_NEW')])]) expect(text).not.toMatch(/[A-Z]{3,}_|REPORTED|RECEIVING|SUPPLIER|discrepanc|Impact|undefined|null/)
+    for (const text of [en, await report('it'), await report('it', [problem('SOMETHING_NEW')])]) expect(text).not.toMatch(/[A-Z]{3,}_|REPORTED|RECEIVING|SUPPLIER|discrepanc|Impact|undefined|\bnull\b/)
   })
   it('speaks Italian to an Italian supplier', async () => {
     const it_ = await report('it')

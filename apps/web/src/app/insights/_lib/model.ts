@@ -1,5 +1,5 @@
 /** Insights — the sums and places that the pages work out themselves, as pure functions. The numbers come from the API; nothing here makes a second truth. */
-import type { DayNote, DayPoint, LookLine, ProfitNumbers, RuleExample } from './answers'
+import type { DayNote, DayPoint, LookLine, ProfitNumbers, RuleExample, TakingsAnswer, TakingsWhy } from './answers'
 import { writeChoice, type Choice } from './choice'
 import { dayWords, weekday } from './words'
 
@@ -80,18 +80,19 @@ export function lookTarget(to: LookLine['to'], now: Choice): string {
 
 export interface WhatIfInput { price: number; pieces: number; ads: number; cost: number }
 export const NO_CHANGE: WhatIfInput = { price: 0, pieces: 0, ads: 0, cost: 0 }
-export interface WhatIfBase extends Pick<ProfitNumbers, 'pieces' | 'sales' | 'refunds' | 'fees' | 'shipping' | 'ads' | 'goods' | 'profit' | 'margin'> { notCounted: number; notCountedSales: number }
+export interface WhatIfBase extends Pick<ProfitNumbers, 'pieces' | 'sales' | 'refunds' | 'fees' | 'shipping' | 'returnLabels' | 'ads' | 'goods' | 'profit' | 'margin'> { notCounted: number; notCountedSales: number; notCountedPieces: number }
 
 /**
- * The same profit with other prices, pieces, ads and costs, in percent. Fees and refunds follow the money; labels and goods
- * follow the pieces. What is not counted today (sizes without a cost) stays out. Null: the profit is not known.
+ * The same profit with other prices, pieces, ads and costs, in percent. Fees and refunds follow the money; all labels and goods
+ * follow the pieces. What is not counted today (sizes without a cost) stays out, its pieces too: their profit is not in the
+ * sum, so "for one piece" is shared over the others. Null: the profit is not known.
  */
 export function whatIf(base: WhatIfBase, v: WhatIfInput): { profit: number; margin: number | null; perPiece: number | null } | null {
   if (base.profit === null || base.goods === null) return null
   const pieces = 1 + v.pieces / 100, money = (1 + v.price / 100) * pieces
-  const profit = Math.round((base.sales - base.refunds - base.fees - base.notCounted) * money - base.shipping * pieces - base.ads * (1 + v.ads / 100) - base.goods * (1 + v.cost / 100) * pieces)
-  const counted = (base.sales - base.notCountedSales) * money
-  return { profit, margin: counted > 0 ? Math.round((profit / counted) * 1000) / 10 : null, perPiece: base.pieces * pieces > 0 ? Math.round(profit / (base.pieces * pieces)) : null }
+  const profit = Math.round((base.sales - base.refunds - base.fees - base.notCounted) * money - (base.shipping + base.returnLabels) * pieces - base.ads * (1 + v.ads / 100) - base.goods * (1 + v.cost / 100) * pieces)
+  const counted = (base.sales - base.notCountedSales) * money, own = (base.pieces - base.notCountedPieces) * pieces
+  return { profit, margin: counted > 0 ? Math.round((profit / counted) * 1000) / 10 : null, perPiece: own > 0 ? Math.round(profit / own) : null }
 }
 
 // ── small things ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -114,6 +115,20 @@ export function ruleRows({ lines, goods, paid }: RuleExample, on: boolean): { id
   const row = (id: string, name: string, bare: number | null, full: number) => ({ id, name, today: on ? full : bare, then: on ? bare : full })
   const NAME = { SHIPPING: 'Shipping', OTHER: 'Shipping and other amounts' }
   return [...lines.map((l, i) => row(String(i), l.kind === 'ITEM' ? `${l.pieces} × ${l.name}` : NAME[l.kind], l.goods, l.paid)), row('all', 'All', goods, paid)]
+}
+
+/** Why an order is not in the takings, as a line of a list and in the middle of a sentence. */
+export const OUTSIDE: Record<TakingsWhy, { line: string; words: string }> = {
+  NO_COUNTRY: { line: 'No country known', words: 'without a country' }, OTHER_MONEY: { line: 'Paid in another money', words: 'in another money' }, AREA: { line: 'Goes to Livigno or Campione', words: 'to Livigno or Campione' },
+  ABROAD: { line: 'Goes to another country', words: 'to another country' }, COMPANY: { line: 'A company: it gets an invoice', words: 'of companies' }, PAID_BACK: { line: 'Paid back whole', words: 'paid back whole' }, BIN: { line: 'In the recycle bin', words: 'in the recycle bin' },
+}
+type FileSide = TakingsAnswer['days'][number]['file']
+/** "3 orders: 2 to another country, 1 in the recycle bin"; null when nothing stands outside. */
+export function outsideWords(sides: readonly Pick<FileSide, 'outside'>[]): string | null {
+  const by = new Map<TakingsWhy, number>()
+  for (const side of sides) for (const o of side.outside) by.set(o.why, (by.get(o.why) ?? 0) + o.orders.length)
+  const all = [...by.values()].reduce((a, b) => a + b, 0)
+  return all ? `${all} ${all === 1 ? 'order' : 'orders'}: ${[...by].map(([why, n]) => `${n} ${OUTSIDE[why].words}`).join(', ')}` : null
 }
 
 /** The eBay sums of each day for a spreadsheet: one line for a day and a VAT rate, with a dot in the numbers. */

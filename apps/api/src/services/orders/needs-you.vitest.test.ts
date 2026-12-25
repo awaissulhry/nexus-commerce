@@ -80,6 +80,7 @@ beforeAll(async () => {
     await order('GONE-1', 'boots-44', { status: 'SHIPPED', shipByDate: at(-5) })
     await order('BIN-1', 'boots-44', { deletedAt: NOW })
     await order('WENT-1', 'boots-44', { status: 'CANCELLED', cancelledAt: at(-9), shopifyMetadata: { fulfillment_status: 'fulfilled', cancelled_at: null } })
+    await order('WENT-2', 'boots-44', { status: 'CANCELLED', cancelledAt: at(-90), shopifyMetadata: { fulfillment_status: 'fulfilled', cancelled_at: null } })
     await order('OFF-1', 'boots-44', { status: 'CANCELLED', cancelledAt: at(-9), shopifyMetadata: { fulfillment_status: 'fulfilled', cancelled_at: '2026-12-24T01:00:00Z' } })
   })
 }, 240_000)
@@ -91,13 +92,14 @@ describe('Needs you', () => {
     expect(view.notRead).toEqual([])
     expect(reasons(view)).toEqual({
       'SHORT-1': 'NO_STOCK', 'LATE-1': 'NO_STOCK', 'NOLINK-1': 'NO_PRODUCT', 'WROTE-1': 'BUYER_WROTE', 'SIZE-1': 'WANTS_SIZE', 'RISK-1': 'RISKY_BUYER', 'OLD-1': 'OLD_MARK', 'BLOCK-1': 'BLOCKED_BUYER', 'TAX-1': 'TAX_CODE', 'ADDRESS-1': 'ADDRESS', 'SWISS-1': 'CUSTOMS',
-      'CANCEL-1': 'BUYER_CANCELS', 'CANCEL-2': 'BUYER_CANCELS', 'UNSURE-1': 'CANCEL_NOT_SURE', 'WENT-1': 'CANCELLED_BUT_SHIPPED', 'HOLD-1': 'HELD_UNTIL',
+      'CANCEL-1': 'BUYER_CANCELS', 'CANCEL-2': 'BUYER_CANCELS', 'UNSURE-1': 'CANCEL_NOT_SURE', 'WENT-1': 'CANCELLED_BUT_SHIPPED', 'WENT-2': 'CANCELLED_BUT_SHIPPED', 'HOLD-1': 'HELD_UNTIL',
     })
     expect(view.rows[0].number, 'the latest order first').toBe('LATE-1')
-    expect(view.count + view.others).toBe(view.rows.length)
+    expect(view.rows.slice(-2).map((r) => r.number), 'one group at the end, the oldest cancel last').toEqual(['WENT-1', 'WENT-2'])
+    expect([view.went, view.count - 1 + view.others], 'two old ones are one thing to do').toEqual([2, view.rows.length - 2])
     expect(await inside(() => needsYouCount(NOW)), 'the number in the menu').toBe(view.count)
     expect(view.chips.reduce((n, chip) => n + chip.count, 0), 'the chips add up').toBe(view.rows.length)
-    expect(view.rows.at(-1)!.need!.turn, 'what others decide stands last').toBe('OTHERS')
+    expect(view.rows.at(-3)!.need!.turn, 'what others decide stands last, before that group').toBe('OTHERS')
   })
   it('🔴 a blocked buyer is red with who and when; an old mark is amber and its parcel stays in the ship queue', async () => {
     const rows = (await read({ chip: 'risk' })).rows

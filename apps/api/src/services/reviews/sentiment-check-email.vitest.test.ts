@@ -41,6 +41,15 @@ describe('"How was it?" e-mail', () => {
     const friendly: Record<SentimentEmailLocale, RegExp> = { it: /\b(?:tuo|tua|ti|puoi|ciao)\b/i, de: /\b(?:du|dein\w*|dir|dich)\b/i, fr: /\b(?:tu|ton|tes|toi)\b/i, es: /\b(?:tú|tus|tu|puedes)\b/i, en: /\0/ }
     for (const locale of LOCALES) for (const text of [render(locale).html, render(locale).text]) { expect(text, locale).not.toMatch(friendly[locale]); expect(text).not.toMatch(/made in italy|undefined|\{/i) }
   })
+  it('🔴 the buyer of another business reads the name of the shop where they bought, in every language', () => {
+    const other = { ...xaviaIdentity(), xavia: false, workspaceId: 'b', brandName: 'Test Moto', brandMark: 'TEST MOTO', supportEmail: 'help@testmoto.example', unsubscribeEmail: 'help@testmoto.example' }
+    for (const locale of LOCALES) {
+      const mail = renderSentimentCheckEmail({ to: 'buyer@example.test', customerName: 'Test Buyer', productName: 'Test Jacket', baseUrl: 'https://nexus.example.test/r/TOKEN', channelOrderId: 'TEST-1', locale }, other)
+      expect(mail.subject, locale).toMatch(/ — Test Moto$/)
+      for (const text of [mail.html, mail.text]) expect(text, locale).toContain('Test Moto')
+      for (const text of [mail.subject, mail.html, mail.text]) expect(text, locale).not.toMatch(/xavia/i)
+    }
+  })
   it('🔴 a review is not promised or offered to the happy buyer alone: the mail speaks of none, both pages show the same link', () => {
     for (const locale of LOCALES) expect(render(locale).html).not.toMatch(/review invitation|public review/i)
   })

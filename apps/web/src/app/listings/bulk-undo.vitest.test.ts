@@ -34,8 +34,12 @@ describe('bulkUndoTargets — which listings the Undo puts back', () => {
     expect(bulkUndoTargets('set-price', { status: 'PARTIALLY_COMPLETED', changed: ['listing-a'] })).toEqual(['listing-a'])
   })
 
-  it('Follow master, a pricing rule and Resync offer no Undo', () => {
-    for (const action of ['follow-master', 'set-pricing-rule', 'resync']) {
+  it('🔴 Follow master: the listings whose own price or quantity it took away', () => {
+    expect(bulkUndoTargets('follow-master', { status: 'PARTIALLY_COMPLETED', changed: ['listing-a'] })).toEqual(['listing-a'])
+  })
+
+  it('a pricing rule and Resync offer no Undo', () => {
+    for (const action of ['set-pricing-rule', 'resync']) {
       expect(bulkUndoTargets(action, { status: 'COMPLETED', changed: ['listing-a'] })).toBeNull()
     }
   })

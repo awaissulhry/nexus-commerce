@@ -94,6 +94,7 @@ export const CODE_REASON: Record<string, ReasonKey> = {
   SUPPRESSED: 'do_not_email',
   DIVERTED_NEGATIVE: 'unhappy_check',
   ANSWERED_ON_PAGE: 'answered_check',
+  CHAT_OPEN: 'chat_open',
   NO_RESPONSE_NO_FALLBACK: 'no_check_answer',
   // PR J — the holdout group of a timing test (review-scheduler.service.ts): not asked on purpose.
   TIMING_TEST_HOLDOUT: 'holdout',
@@ -108,9 +109,41 @@ export const EXCLUSION_REASON: Record<string, ReasonKey> = {
   asked_buyer_90d: 'asked_recently',
 }
 
+/** A return in one of these states is not settled yet. */
+const OPEN_RETURN: readonly string[] = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING']
+/** What the sender reads of an order right before the send. */
+export interface OrderBeforeSend {
+  status: string
+  cancelledAt: Date | null
+  returns: readonly { status: string; refundStatus: string }[]
+  /** The refunds the channel's money records show. */
+  financialTransactions: readonly unknown[]
+}
+/**
+ * Why this buyer is not asked any more, or null. A request is planned on the day of the delivery and goes out days later:
+ * in between the buyer may have opened a return or got the money back, or the order was cancelled. A refund counts
+ * wherever it was made: a money record of the channel, or a return that is paid back.
+ */
+export function stopBeforeSend(order: OrderBeforeSend): 'has_refund' | 'has_active_return' | 'is_cancelled' | null {
+  if (order.status === 'CANCELLED' || order.cancelledAt != null) return 'is_cancelled'
+  if (order.status === 'REFUNDED' || order.financialTransactions.length > 0 || order.returns.some((r) => r.status === 'REFUNDED' || r.refundStatus === 'REFUNDED')) return 'has_refund'
+  return order.status === 'RETURNED' || order.returns.some((r) => OPEN_RETURN.includes(r.status)) ? 'has_active_return' : null
+}
+
+/** The buyer's chats about the order (Messages): what they are about and whether they are done. */
+export interface ChatBeforeSend { topic: string | null; state: string }
+/** A waiting request whose buyer has an open chat; the same code when Amazon's last day passed meanwhile. */
+export const CHAT_OPEN_CODE = 'CHAT_OPEN'
+/**
+ * While a chat about a problem, a return or the size is open, the request waits. When the chat is done the buyer is asked
+ * like every buyer: nobody is left out because of what they wrote (never only the happy buyers are asked).
+ */
+export const chatIsOpen = (chats: readonly ChatBeforeSend[]): boolean =>
+  chats.some((chat) => ['PROBLEM', 'RETURN', 'SIZE'].includes(chat.topic ?? '') && chat.state !== 'DONE')
+
 export type ReasonKey =
   // waiting for a try
-  | 'first_try_waits' | 'due_now' | 'check_sent' | 'amazon_too_early'
+  | 'first_try_waits' | 'due_now' | 'check_sent' | 'amazon_too_early' | 'chat_open'
   // failed (retrying or not)
   | 'amazon_no_answer' | 'amazon_refused' | 'check_email_failed' | 'email_bounced' | 'email_not_set_up' | 'sender_missing' | 'email_failed'
   // sent
@@ -126,6 +159,7 @@ export const REASON_FACET_WORDS: Record<ReasonKey, string> = {
   due_now: 'Goes at the next run',
   check_sent: '“How was it?” sent — waits for the answer',
   amazon_too_early: 'Amazon: too early — tries again tomorrow',
+  chat_open: 'The buyer’s chat is open',
   amazon_no_answer: 'Amazon did not answer',
   amazon_refused: 'Amazon refused the request',
   check_email_failed: 'The “How was it?” email could not be sent',
@@ -217,6 +251,7 @@ export function reasonKeyOf(r: RequestFacts, now: Date): ReasonKey {
       const at = r.scheduledFor ?? null
       if (r.status === 'SCHEDULED' && at && at.getTime() <= now.getTime()) return 'due_now'
       if (r.status === 'SCHEDULED' && at && r.providerResponseCode === 'OUTSIDE_WINDOW') return 'amazon_too_early'
+      if (r.status === 'SCHEDULED' && at && r.providerResponseCode === CHAT_OPEN_CODE) return 'chat_open'
       if (r.sentimentCheck?.sentimentEmailSentAt && r.sentimentCheck.response === 'NONE') return 'check_sent'
       return 'first_try_waits'
     }
@@ -261,6 +296,7 @@ function reasonWords(key: ReasonKey, r: RequestFacts): string {
     case 'window_closed': return 'Past Amazon’s day 30 — too late to ask'
     case 'do_not_email': return doNotEmailWords(r.suppressedReason)
     case 'answered_check': return ANSWERED_WORDS
+    case 'chat_open': return r.status === 'SCHEDULED' ? 'The buyer’s chat is open — waits until it is done' : 'The buyer’s chat was open until Amazon’s day 30 — too late to ask'
     case 'unhappy_check': return 'The buyer answered “How was it?” unhappily — passed to support, not asked'
     case 'no_check_answer': return 'No answer to “How was it?” in 5 days — the rule does not ask then'
     case 'refunded': return /in Nexus/i.test(r.suppressedReason ?? '') ? 'Refunded in Nexus — refunded buyers are not asked' : 'Refunded — the rule skips refunds'
@@ -393,6 +429,10 @@ export function sendNowHeldFor(r: HeldFacts, now: Date): string | null {
   if (isHoldout(r)) return HOLDOUT_HELD
   if (isEbay(r.channel)) return EBAY_ASKS_WORDS
   if (status === 'SKIPPED' || status === 'SUPPRESSED') return 'Not in the queue — use Allow again first'
+  // The sender refuses these too, also by hand (stopBeforeSend).
+  if (r.isCancelled) return 'The order is cancelled'
+  if (r.hasRefund) return 'The order was refunded — refunded buyers are not asked'
+  if (r.hasOpenReturn) return 'The return is still open — no review is asked for'
   if (status === 'SCHEDULED' && r.sentimentCheck?.sentimentEmailSentAt && r.sentimentCheck.response === 'NONE') {
     return 'Waits for the buyer’s answer to “How was it?” (up to 5 days) — the rule asks after that'
   }

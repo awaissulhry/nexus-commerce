@@ -39,7 +39,7 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     case 'ORDER_WAITS':
       return { tone: 'warning', title: 'The parcel waits', desc: body?.error || 'Release it first, or let the wait end by itself.', reload: true }
     // A cancel asks the channel first; the server's sentence says what the channel did.
-    case 'EBAY_REFUSED': case 'AMAZON_REFUSED': case 'SHOPIFY_REFUSED':
+    case 'EBAY_REFUSED': case 'AMAZON_REFUSED': case 'SHOPIFY_REFUSED': case 'ORDER_TOO_FAR': case 'LABEL_BUYING':
       return { tone: 'warning', title: 'The order is not cancelled', desc: body?.error || `${channel} did not take the cancel. Nothing was cancelled.` }
     case 'EBAY_NOT_SURE': case 'AMAZON_NOT_SURE': case 'SHOPIFY_NOT_SURE':
       return { tone: 'danger', title: `Not sure whether ${channel} cancelled it`, desc: body?.error || `Look at the order on ${channel} before you do anything else.`, reload: true }
