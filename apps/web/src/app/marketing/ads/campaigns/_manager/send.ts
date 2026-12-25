@@ -6,17 +6,18 @@
  *   saved        it is written in Nexus, and that is where it ends
  *   waits        it goes past a limit the person set: nothing was written
  *   refused      the server or the shop said no, with its reason
+ *   not_sent     it goes past a limit of the person, and they said "Do not send it"
  *   nothing      the server did it and nothing moved (the bids were low already)
  *   failed       no answer: nobody knows, look again
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { reasonText } from '../../_shared/adsWrite'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
+import { limitsWords, plainWords, serverWords, type Told } from '../../_shared/serverWords'
 import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
 import { stopAtOf } from './wait'
 
-export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
+export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'not_sent' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
 export interface Outcome { step: Step; state: Happened; why?: string; /** The waiting row of the change. */ queueId?: string; /** Until when it can be stopped, by this browser's clock; none: it went at once. */ stopAt?: number; /** Its line in the change log: it can be taken back. */ logId?: string; limits?: string[] }
 /** The page's rows changed when one of these happened. */
 export const wrote = (o: Outcome): boolean => o.state === 'on_its_way' || o.state === 'saved' || o.state === 'back'
@@ -41,24 +42,27 @@ const wayOf = (r: { outboundQueueId?: unknown; stopUntil?: unknown }, now: numbe
   return typeof r.outboundQueueId === 'string' ? { queueId: r.outboundQueueId, ...(stopAt ? { stopAt } : {}) } : {}
 }
 
+/** The words of the server are never shown as they are: `serverWords`. */
+const told = (s: Step): Told => ({ currency: s.line.currency, shop: s.line.channel === 'EBAY' ? 'eBay' : 'Amazon' })
+
 /** What an answer says about each step of its request. Pure. */
 export function readAnswer(job: Job, status: number, body: Answer, now = Date.now()): Outcome[] {
   const okay = status >= 200 && status < 300
   const done = (step: Step): Happened => (step.to === 'shop' ? 'on_its_way' : 'saved')
   const waiting = readNeedsConfirmation(status, body)
-  if (waiting) return job.steps.map((step) => ({ step, state: 'waits', limits: waiting.map((l) => l.reason), why: waiting.map((l) => l.reason).join('; ') }))
-  const reason = reasonText(body.reason ?? (body.refusal as { reason?: unknown } | undefined)?.reason ?? body.message ?? body.error, status)
+  if (waiting) return job.steps.map((step) => ({ step, state: 'waits', limits: waiting.map((l) => l.reason), why: limitsWords(waiting.map((l) => l.reason), told(step)) }))
+  const reason = (step: Step) => serverWords(body.reason ?? (body.refusal as { reason?: unknown } | undefined)?.reason ?? body.message ?? body.error, { ...told(step), status })
   if (Array.isArray(body.outcomes) && okay) {
     // Many bids: one answer for each, in the order they were asked, without the ones that wait for the person.
     const held = new Map((Array.isArray(body.needsConfirmation) ? body.needsConfirmation : []).map((x) => [x.adTargetId, x.limits.map((l) => l.reason)]))
     const asked = job.steps.length === body.outcomes.length ? job.steps : job.steps.filter((s) => !held.has(s.line.id))
     return job.steps.map((step): Outcome => {
       const limits = held.get(step.line.id)
-      if (limits) return { step, state: 'waits', limits, why: limits.join('; ') }
+      if (limits) return { step, state: 'waits', limits, why: limitsWords(limits, told(step)) }
       const r = body.outcomes![asked.indexOf(step)]
       if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
       if (r.ok && r.keptForAfterStop) return { step, state: 'saved', why: AFTER_STOP, ...(r.actionLogId ? { logId: r.actionLogId } : {}) }
-      return r.ok ? { step, state: r.outboundQueueId ? 'on_its_way' : 'saved', ...wayOf(r, now), ...(r.actionLogId ? { logId: r.actionLogId } : {}) } : { step, state: 'refused', why: reasonText(r.error) }
+      return r.ok ? { step, state: r.outboundQueueId ? 'on_its_way' : 'saved', ...wayOf(r, now), ...(r.actionLogId ? { logId: r.actionLogId } : {}) } : { step, state: 'refused', why: serverWords(r.error, told(step)) }
     })
   }
   if (Array.isArray(body.results) && okay) {
@@ -66,17 +70,17 @@ export function readAnswer(job: Job, status: number, body: Answer, now = Date.no
       // eBay answers for each listing; one step can carry all listings of a campaign.
       if (!step.many && body.results!.length && body.results!.every((x) => x.entityId === undefined)) {
         const bad = body.results!.filter((x) => !x.ok), some = bad.length < body.results!.length
-        return { step, state: some ? done(step) : 'refused', ...(bad.length ? { why: `${bad.length} of ${body.results!.length} listings refused: ${reasonText(bad[0]!.blocked ?? bad[0]!.error)}` } : {}) }
+        return { step, state: some ? done(step) : 'refused', ...(bad.length ? { why: `${bad.length} of ${body.results!.length} listings refused: ${serverWords(bad[0]!.blocked ?? bad[0]!.error, told(step))}` } : {}) }
       }
       const r = body.results!.find((x) => x.entityId === step.line.id || x.key === step.line.id) ?? (step.many?.startsWith('ebay:') ? body.results![i] : undefined)
       if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
-      if (r.needsConfirmation) { const limits = (r.needsConfirmation.limits ?? []).map((l) => l.reason); return { step, state: 'waits', limits, why: limits.join('; ') } }
-      if (!r.ok) return { step, state: 'refused', why: reasonText(r.blocked ?? r.error) }
+      if (r.needsConfirmation) { const limits = (r.needsConfirmation.limits ?? []).map((l) => l.reason); return { step, state: 'waits', limits, why: limitsWords(limits, told(step)) } }
+      if (!r.ok) return { step, state: 'refused', why: serverWords(r.blocked ?? r.error, told(step)) }
       if (/^0 /.test(r.detail ?? '')) return { step, state: 'nothing', why: step.many === 'suppress' ? NOTHING_LOW : NOTHING_BACK }
-      return r.warning ? { step, state: /already/.test(r.warning) ? 'nothing' : done(step), why: r.warning, ...wayOf(r, now) } : { step, state: done(step), ...wayOf(r, now) }
+      return r.warning ? { step, state: /already/.test(r.warning) ? 'nothing' : done(step), why: plainWords(r.warning, told(step)) || undefined, ...wayOf(r, now) } : { step, state: done(step), ...wayOf(r, now) }
     })
   }
-  if (!okay || body.ok === false) return job.steps.map((step) => ({ step, state: status >= 500 && !body.reason && !body.error ? 'failed' : 'refused', why: reason }))
+  if (!okay || body.ok === false) return job.steps.map((step) => ({ step, state: status >= 500 && !body.reason && !body.error ? 'failed' : 'refused', why: reason(step) }))
   const logId = typeof body.actionLogId === 'string' ? body.actionLogId : undefined
   if (body.keptForAfterStop) return job.steps.map((step) => ({ step, state: 'saved', why: AFTER_STOP, ...(logId ? { logId } : {}) }))
   return job.steps.map((step) => ({ step, state: done(step), ...wayOf(body, now), ...(logId ? { logId } : {}) }))
@@ -116,7 +120,7 @@ const NO_ANSWER = 'No answer from Nexus. Look at it again.'
 export async function stopRow(queueId: string, send: Post = post): Promise<string | null> {
   try {
     const { status, body } = await send({ method: 'DELETE', path: `/api/advertising/mutations/${encodeURIComponent(queueId)}` })
-    return status < 300 && body.ok !== false ? null : typeof body.reason === 'string' ? body.reason : 'It has left already. Take it back instead.'
+    return status < 300 && body.ok !== false ? null : plainWords(body.reason) || 'It has left already. Take it back instead'
   } catch { return NO_ANSWER }
 }
 
@@ -139,7 +143,7 @@ export async function takeBack(outcomes: readonly Outcome[], send: Post = post):
     Promise.all(outcomes.filter((o) => wrote(o) && o.logId).map(async (o): Promise<Outcome> => {
       try {
         const { status, body } = await send({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(o.logId!)}/undo`, body: { reason: 'taken back in the Ad Manager' } })
-        return status < 300 && body.ok !== false ? { ...o, state: 'back' } : { ...o, why: reasonText(body.reason ?? body.error, status) }
+        return status < 300 && body.ok !== false ? { ...o, state: 'back' } : { ...o, why: serverWords(body.reason ?? body.error, { ...told(o.step), status }) }
       } catch { return { ...o, why: 'No answer from Nexus. Look at it again.' } }
     })),
   ])

@@ -86,7 +86,7 @@ export function ProductWindow({ id, tab: t0, view, query, answer, onClose, onOpe
 export function GoalWindow({ products, onClose }: { products: AdsManagerProductLine[]; onClose: () => void }) {
   const n = products.reduce((a, p) => a + Object.values(p.campaigns).reduce((x, y) => x + y, 0), 0)
   return (
-    <Modal open onClose={onClose} size="lg" title={products.length === 1 ? `Goal and mode of ${products[0]!.name}` : `Goal and mode of ${products.length} products`} subtitle={`For all their ${count(n)} campaigns, on every channel.`} footer={<><span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
+    <Modal className="am-win" open onClose={onClose} size="lg" title={products.length === 1 ? `Goal and mode of ${products[0]!.name}` : `Goal and mode of ${products.length} products`} subtitle={`For all their ${count(n)} campaigns, on every channel.`} footer={<><span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="am-col am-gap">
         <GoalPart />
         <SummaryTable label="Products" density="roomy" stackOnPhone columns={['Product', 'Target ACoS now', 'Loses money over']} align={[undefined, 'right', 'right']} rows={products.map((p) => ({ id: p.id, cells: [<b key="b">{p.name}</b>, p.goals.length ? p.goals.map((g) => `${g.market} ${percent(g.targetAcosPct, 0)}`).join(' · ') : 'None', percent(p.profit[0]?.losesOverPct, 0)] }))} />

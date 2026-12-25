@@ -47,7 +47,8 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
-    setOutcomes(all); setPhase('done'); onChanged(all)
+    // A limit that only the server knew: the same question, now, before the person looks at what happened.
+    setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
   }
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
   const waits = outcomes.filter((o) => o.state === 'waits')
@@ -61,11 +62,11 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
         if (over) void run(waits.map((o) => o.step), true, rest)
-        else setPhase('done')
+        else { setOutcomes([...rest, ...waits.map((o): Outcome => ({ ...o, state: 'not_sent' }))]); setPhase('done') }
         return
       }
       const past = new Set(pastOf(asked).map((s) => s.id)), inside = asked.filter((s) => !past.has(s.id))
-      const left = asked.filter((s) => past.has(s.id)).map((step): Outcome => ({ step, state: 'refused', why: 'Not sent: past your own limit' }))
+      const left = asked.filter((s) => past.has(s.id)).map((step): Outcome => ({ step, state: 'not_sent', why: step.past }))
       if (over) void run(asked, true, [])
       else if (inside.length) void run(inside, false, left)
       else setPhase('look')
@@ -77,7 +78,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
 }
 
 const WORDS: Record<Happened, { word: string; tone: 'positive' | 'neutral' | 'info' | 'warning' | 'danger' }> = {
-  on_its_way: { word: 'On its way', tone: 'positive' }, saved: { word: 'Saved', tone: 'positive' }, waits: { word: 'Waits for you', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' },
+  on_its_way: { word: 'On its way', tone: 'positive' }, saved: { word: 'Saved', tone: 'positive' }, waits: { word: 'Waits for you', tone: 'warning' }, refused: { word: 'Refused', tone: 'danger' }, not_sent: { word: 'Not sent', tone: 'neutral' },
   nothing: { word: 'Nothing moved', tone: 'neutral' }, failed: { word: 'No answer', tone: 'danger' }, tested: { word: 'Would change', tone: 'info' }, stopped: { word: 'Stopped', tone: 'neutral' }, back: { word: 'Taken back', tone: 'neutral' },
 }
 const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
@@ -85,9 +86,9 @@ const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many
 export function outcomeWords(o: readonly Outcome[]): string {
   const at = (s: Happened) => o.filter((x) => x.state === s).length
   if (at('tested')) return `${at('tested')} would change, nothing was sent`
-  return [at('on_its_way') && n(at('on_its_way'), 'on its way', 'on their way'), at('saved') && `${at('saved')} saved`, at('back') && `${at('back')} taken back`, at('stopped') && `${at('stopped')} stopped`, at('waits') && n(at('waits'), 'waits for you', 'wait for you'), at('nothing') && n(at('nothing'), 'did not move', 'did not move'), at('refused') && `${at('refused')} refused`, at('failed') && `${at('failed')} without an answer`].filter(Boolean).join(', ') || 'Nothing to change'
+  return [at('on_its_way') && n(at('on_its_way'), 'on its way', 'on their way'), at('saved') && `${at('saved')} saved`, at('back') && `${at('back')} taken back`, at('stopped') && `${at('stopped')} stopped`, at('waits') && n(at('waits'), 'waits for you', 'wait for you'), at('nothing') && n(at('nothing'), 'did not move', 'did not move'), at('refused') && `${at('refused')} refused`, at('not_sent') && `${at('not_sent')} not sent`, at('failed') && `${at('failed')} without an answer`].filter(Boolean).join(', ') || 'Nothing to change'
 }
-export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing' || x.state === 'tested')
+export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing' || x.state === 'not_sent' || x.state === 'tested')
 
 /** After the click: how long it can still be stopped, or that it went. '' when nothing goes to a shop. Pure. */
 export function stopLine(outcomes: readonly Outcome[], now: number): string {
@@ -110,7 +111,7 @@ export function useStopClock(outcomes: readonly { stopAt?: number }[]): number {
 
 export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcome[]; noun?: string }) {
   // What went wrong stands first: it is what a person must read.
-  const order: Happened[] = ['failed', 'refused', 'waits', 'nothing', 'on_its_way', 'saved', 'tested', 'stopped', 'back']
+  const order: Happened[] = ['failed', 'refused', 'waits', 'not_sent', 'nothing', 'on_its_way', 'saved', 'tested', 'stopped', 'back']
   const sorted = [...outcomes].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
   return (
     <>
@@ -145,7 +146,7 @@ export function PastLimits({ flow }: { flow: Flow }) {
   if (flow.phase !== 'ask') return null
   const { past, others } = flow, one = past.length === 1
   return (
-    <Modal open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
+    <Modal className="am-win" open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
       footer={<><span className="am-grow" /><Button onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" onClick={() => flow.answer(true)}>Send anyway</Button></>}>
       <div className="am-col am-gap">
         <ul className="am-past">{past.slice(0, 12).map((p) => <li key={p.id}><TriangleAlert size={15} aria-hidden /><span>{p.says}</span></li>)}{past.length > 12 && <li><span>and {past.length - 12} more</span></li>}</ul>
@@ -160,7 +161,7 @@ export function Ask({ title, sub, flow, steps, out = [], yes, danger, noun, to, 
   const done = flow.phase === 'done'
   return (
     <>
-      <Modal open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
+      <Modal className="am-win" open onClose={onClose} size={steps.length + out.length > 1 ? 'lg' : 'md'} title={done ? outcomeWords(flow.outcomes) : title} subtitle={done ? undefined : sub}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesWhere to={test ? 'Nexus' : to} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={held ?? (steps.length ? null : 'Nothing here can be changed')} onClick={() => flow.start(steps)}>{yes}</Go></>}>
         <div className="am-col am-gap">
           {done ? <Results outcomes={flow.outcomes} noun={noun} /> : <>

@@ -178,6 +178,12 @@ export function splitDays(s: AdsPlacesSummary): { rows: Array<Record<string, str
   }
 }
 
+/** An axis has room for five digits: money over that is drawn in thousands, and the label says so. */
+export function moneyOnAxis<R extends Record<string, string | number>>(rows: readonly R[]): { rows: R[]; per: number } {
+  const per = rows.some((r) => Number(r.spend ?? 0) >= 100_000) ? 1000 : 1
+  return { per, rows: per === 1 ? [...rows] : rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k.startsWith('spend') ? Number(v) / per : v])) as R) }
+}
+
 // ── how old the numbers are ─────────────────────────────────────────────────────────────────────────────────────────
 
 /**

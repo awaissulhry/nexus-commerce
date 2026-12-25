@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AdsManagerAdLine, AdsManagerCampaignLine, AdsManagerGroupLine } from '@nexus/shared/ads-manager'
-import type { AdsOneBlocked, AdsOneChange } from '@nexus/shared/ads-one'
+import { ADS_ONE_KINDS, type AdsOneBlocked, type AdsOneChange } from '@nexus/shared/ads-one'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { backFor, fits, fromTo, whatWords, whoWords } from './history'
@@ -150,7 +150,7 @@ describe('add keywords, aim at products, block', () => {
     expect(wrong({ word: 'one two three four five', match: 'phrase', bid: '' }, 'block', false, 'EUR')).toBe('A blocked phrase has at most 4 words')
   })
   it('sends each kind to its own route, a block for the campaign or for one ad group', () => {
-    expect(requestOf({ word: 'boots', match: 'broad', bid: '0,47' }, 'keywords', into)).toEqual({ path: '/api/advertising/keywords/create', body: { adGroupId: 'g1', keywordText: 'boots', matchType: 'BROAD', bidEur: 0.47 } })
+    expect(requestOf({ word: 'boots', match: 'broad', bid: '0,47' }, 'keywords', into)).toEqual({ add: 'keyword', body: { adGroupId: 'g1', keywordText: 'boots', matchType: 'BROAD', bidEur: 0.47 } })
     expect(requestOf({ word: 'kids', match: 'exact', bid: '' }, 'block', { ...into, group: null }).body).toEqual({ externalCampaignId: '900', keywordText: 'kids', matchType: 'NEGATIVE_EXACT', scope: 'CAMPAIGN', marketplace: 'IT' })
     expect(requestOf({ word: 'kids', match: 'phrase', bid: '' }, 'block', into).body).toMatchObject({ externalAdGroupId: '77', scope: 'AD_GROUP', matchType: 'NEGATIVE_PHRASE' })
     expect(ebayRequest([{ word: 'boots', match: 'exact', bid: '0.30' }], 'keywords', { ...into, ebay: true })).toEqual({ path: '/api/ebay-ads/campaigns/c1/keywords', body: { adGroupId: 'g1', keywords: [{ text: 'boots', matchType: 'EXACT', bidCents: 30 }] } })
@@ -193,7 +193,16 @@ describe('the history', () => {
     expect(whatWords(c({ what: 'bid', count: 31 }))).toBe('31 bids')
     expect(whatWords(c({ what: 'block', about: 'kids' }))).toBe('Blocked “kids”')
     expect(fromTo(c({ what: 'bidding_type', unit: 'word', before: 'MANUAL', after: 'LEGACY_FOR_SALES' }))).toBe('Fixed → Down only')
-    expect(whatWords(c({ what: 'some_new_kind' }))).toBe('Some new kind')
+    // Every kind the server can say has words of a person: no code, no line under.
+    for (const what of ADS_ONE_KINDS) for (const about of [null, 'kids']) expect(whatWords(c({ what, about }))).toMatch(/^[A-Z“][^_{}]*$/)
+    expect(whatWords(c({ what: 'new_from_the_server' as never }))).toBe('Another setting')
+  })
+  it('locks, limits and days', () => {
+    const of = (what: AdsOneChange['what'], unit: AdsOneChange['unit'], before: string | null, after: string | null) => { const x = c({ what, unit, before, after }); return [whatWords(x), fromTo(x)] }
+    expect(of('locks', 'word', null, 'bids')).toEqual(['Locked the bids', '–'])
+    expect(of('locks', 'word', 'bids,places', 'budget')).toEqual(['Locked the budget, unlocked the bids and the places', '–'])
+    expect(of('limits_bid', 'range', '|180', '12|190')).toEqual(['Your lowest and highest bid', 'up to €1.80 → €0.12 to €1.90'])
+    expect(of('last_day', 'word', null, '2027-01-15T00:00:00.000Z')).toEqual(['Last day', '→ 15 Jan 2027'])
   })
   it('the way back ends, a rule of eBay keeps it, and a refusal can be sent again', () => {
     expect(backFor(c({}), Date.parse('2026-12-30T00:00:00Z'))).toBe('back')
@@ -261,6 +270,6 @@ describe('what the guard of page one saw', () => {
     expect([seen(' below target 40%'), seen(' below target 40% but the family daily cap is spent'), seen(' below target but at the 90¢ ceiling'), seen(' holds target 20% — decaying to find the floor'), seen(': holding target at the floor bid'), seen(': already stepped on this week; the next share step waits for a newer Brand Analytics week')])
       .toEqual(['Seen 21.5%, you want 40%', 'Seen 21.5%, you want 40%, but the money of the day is used', 'Seen 21.5%, and the highest bid is reached', 'Seen 21.5%: enough. It tries a lower bid', 'Seen 21.5%: enough, at the lowest bid', 'Seen 21.5%. One step a week: it waits for the next report'])
     expect([guardWords('ACOS 88% over the family cap 30% (30 days)'), guardWords('Coverage engine: €64 in 30d with no sales'), guardWords('no target share set for this term'), guardWords('share unmeasured — no row'), guardWords(null), guardWords('something new')])
-      .toEqual(['ACoS 88%, over your 30%', '€64 in 30 days and no sale', 'You did not say how much you want', 'Amazon did not measure it this week', '–', 'something new'])
+      .toEqual(['ACoS 88%, over your 30%', '€64 in 30 days and no sale', 'You did not say how much you want', 'Amazon did not measure it this week', '–', 'Something new'])
   })
 })
