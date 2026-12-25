@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BidRuleRow } from './bidRulesModel'
+import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import {
   BULK_MAX, DEFAULT_EXPIRE_MS, approveChanges, askUndoResults, routeMissing, approveHeld, approveLabel, askChange, askOf, askReason, chunks, decideCounts,
   decideResults, expiryWindowMs, gateOf, keepSelected, matchWord, parseCents, rejectChanges, rejectHeld, rejectLabel, ruleApproveHeld, waitingOf,

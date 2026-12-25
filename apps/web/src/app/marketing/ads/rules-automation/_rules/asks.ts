@@ -6,9 +6,9 @@
  * to Auto). A question on a campaign of the Brain is an idea for the Brain. A line that cannot get a yes says why; a no
  * always can.
  */
-import { currencyOf, money, relWords } from '../_shared/format'
-import { plainText } from '../_shared/plain'
-import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bids/bidsModel'
+import { currencyOf, money, relWords } from '../bid/_shared/format'
+import { plainText } from '../bid/_shared/plain'
+import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bid/bids/bidsModel'
 import { GATE_MEANS, type WaitingAsk } from './waitingModel'
 import type { EbayProposal } from './ebayRules'
 

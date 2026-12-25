@@ -7,15 +7,15 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
-import type { BidMode, BidRulesAnswer } from './bidRulesModel'
-import { LEVEL_OF_MODE } from './bidRulesModel'
+import type { BidMode, BidRulesAnswer } from '../bid/rules/bidRulesModel'
+import { LEVEL_OF_MODE } from '../bid/rules/bidRulesModel'
 import { modeSteps, refusalWords, withBelt } from './ruleChanges'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from './brainStop'
 import { askUndoResults, chunks, routeMissing, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
-import { HELD } from '../../../_parts/stopTime'
-import { addApiParams, type ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
+import { HELD } from '../../_parts/stopTime'
+import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
 import type { ReviewResult } from '@/design-system/patterns'
 
 const api = (path: string) => `${getBackendUrl()}/api/advertising${path}`

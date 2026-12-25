@@ -9,7 +9,7 @@
  * (POST /advertising/changes/:id/undo) and a rule card's restore (POST /advertising/suggestions/:id/restore).
  */
 import { getBackendUrl } from '@/lib/backend-url'
-import { refusalWords } from '../../bid/rules/ruleChanges'
+import { refusalWords } from '../../_rules/ruleChanges'
 import type { BidMode } from '../../bid/rules/bidRulesModel'
 import type { ArchiveAnswer, WaitingRow, WasteHistory, WastePreview, WasteRulesAnswer } from './wasteRulesModel'
 

@@ -2,7 +2,7 @@
  * The Rules list of the Bids page: what each cell says about a rule. Pure, over the rows of GET /advertising/bid-rules
  * (`bidRulesModel.ts` holds the row and the rules of its modes).
  */
-import { reasonSaid, holdsOf, isBrain, last7Text, noEffectWords, plural, worksOn, MODE_WORD, type BidRuleRow, type Effect } from './bidRulesModel'
+import { reasonSaid, holdsOf, isBrain, last7Text, noEffectWords, plural, worksOn, MODE_WORD, type BidRuleRow, type Effect } from '../bid/rules/bidRulesModel'
 
 /** The place of each rule when two want the same bid: 1 goes first (the evaluator's own order: the number, then the older). */
 export function placesOf(rows: readonly BidRuleRow[]): Map<string, number> {

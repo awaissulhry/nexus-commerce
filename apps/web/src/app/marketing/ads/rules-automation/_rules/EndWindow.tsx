@@ -4,7 +4,7 @@
 import { Archive, ArchiveRestore } from 'lucide-react'
 import { Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
-import { plural, type BidRuleRow } from './bidRulesModel'
+import { plural, type BidRuleRow } from '../bid/rules/bidRulesModel'
 
 type Rule = Pick<BidRuleRow, 'name' | 'waiting' | 'last7d'>
 export type Ending = { rows: BidRuleRow[]; to: 'archive' | 'list' }

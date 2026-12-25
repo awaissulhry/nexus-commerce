@@ -6,10 +6,10 @@ import { Check, Undo2, Zap } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Skeleton } from '@/design-system/primitives'
-import { useStopClock } from '../../../_parts/stopChange'
+import { useStopClock } from '../../_parts/stopChange'
 import { AskSaid, AskTable, DecidedSaid, queueOf, useAsks, type Asks } from './AskTable'
 import type { AskLine } from './asks'
-import { heldStep, type BidRuleRow } from './bidRulesModel'
+import { heldStep, type BidRuleRow } from '../bid/rules/bidRulesModel'
 import type { Waiting } from './useWaiting'
 
 export function AskFoot({ shown, a, held, onClose, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; onClose: () => void; more?: React.ReactNode }) {

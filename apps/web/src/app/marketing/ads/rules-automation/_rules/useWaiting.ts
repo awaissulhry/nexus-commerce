@@ -3,9 +3,9 @@
  * bids of their campaigns once, and how long each rule's questions live. eBay's come with its rules (`useEbayRules`).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useAdsSync } from '../../_shared/adsBus'
+import { useAdsSync } from '../_shared/adsBus'
 import { amazonLine, ebayAsksBid, ebayLine, type AskLine } from './asks'
-import type { BidRuleRow } from './bidRulesModel'
+import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import { EBAY_ID, isEbay, type EbayProposal } from './ebayRules'
 import { fetchOwners, fetchStoredRule, fetchSuggestions, SUGGESTIONS_LIMIT } from './ruleApi'
 import { askOf, expiryWindowMs, ruleApproveHeld, waitingOf, type BidOwnerInfo, type WaitingSuggestion } from './waitingModel'

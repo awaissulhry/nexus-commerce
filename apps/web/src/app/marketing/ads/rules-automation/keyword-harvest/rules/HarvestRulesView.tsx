@@ -42,7 +42,7 @@ import type { ScopeView } from '../../_shared/scopeFilter/useScopeFilter'
 import {
   archivable, archiveLabel, archiveReviewChanges, modeConflicts, restoreLabel, restoreReviewChanges,
   type ModeDraft,
-} from '../../bid/rules/ruleChanges'
+} from '../../_rules/ruleChanges'
 import { RuleDetailPending } from '../../bid/rules/RulePanel'
 import { archiveHarvestRule, readHarvestRules, unarchiveHarvestRule } from '../_shared/harvestApi'
 import type { HistoryRow } from '../_shared/types'

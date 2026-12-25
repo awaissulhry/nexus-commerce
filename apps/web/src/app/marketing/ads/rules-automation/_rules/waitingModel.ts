@@ -15,10 +15,10 @@
  *   · a campaign the Brain owns → stored as the Brain's input for 7 days, not written (BB-9) — said on the row;
  *   · the Brain's bids stopped there (the Owner's kill switch) → nothing would change: Approve is held, Reject stays.
  */
-import { stopAtOf, type Queued } from '../../../_parts/stopTime'
+import { stopAtOf, type Queued } from '../../_parts/stopTime'
 import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
-import { periodWord, relWords } from '../_shared/format'
-import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from './bidRulesModel'
+import { periodWord, relWords } from '../bid/_shared/format'
+import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from '../bid/rules/bidRulesModel'
 
 // ── the API's shapes ────────────────────────────────────────────────────────────────────────────────────────────────
 

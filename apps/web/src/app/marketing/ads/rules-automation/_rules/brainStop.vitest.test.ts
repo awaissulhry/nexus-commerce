@@ -3,7 +3,7 @@
  * confirm's words, the request bodies and the answers in words. Made-up names and numbers only (public repo).
  */
 import { describe, expect, it } from 'vitest'
-import { BRAIN_ID, type BidRuleRow, type BrainStop } from './bidRulesModel'
+import { BRAIN_ID, type BidRuleRow, type BrainStop } from '../bid/rules/bidRulesModel'
 import {
   BRAIN_STOP_LEVER, START_WHY, STOP_HELD, STOP_WHY, brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody,
   stopConfirmWords, stopNotice,

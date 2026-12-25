@@ -16,7 +16,7 @@ import type { ReviewChange, ReviewConflict } from '@/design-system/patterns'
 import {
   LEVEL_OF_MODE, MODE_WORD, heldStep, holdWord, isBrain, modeRank, plural,
   type BidMode, type BidRuleRow, type RuleLevel,
-} from './bidRulesModel'
+} from '../bid/rules/bidRulesModel'
 
 // ── the mode draft ──────────────────────────────────────────────────────────────────────────────────────────────────
 

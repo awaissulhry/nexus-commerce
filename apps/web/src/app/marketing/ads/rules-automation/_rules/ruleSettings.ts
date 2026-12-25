@@ -8,7 +8,7 @@
  * rule the way the table's line does: "If ACoS > 35 % and clicks ≥ 10 → bid −15 %".
  */
 import { ruleLookback } from '@nexus/shared/ads-rule-window'
-import { currencySymbol, dayWords, money, periodWord } from '../_shared/format'
+import { currencySymbol, dayWords, money, periodWord } from '../bid/_shared/format'
 
 // ── the words of a rule ─────────────────────────────────────────────────────────────────────────────────────────────
 

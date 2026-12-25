@@ -24,7 +24,7 @@ import {
   LAST_WEEK, MODES, MODE_WORD, REF_HEADER, autoLockOf, holdReason, holdsOf, isBrain, nextRunView, plural, readError,
   type BidMode, type BidRuleRow, type RefKind,
 } from '../../bid/rules/bidRulesModel'
-import { RefLinks } from '../../bid/rules/RulesTable'
+import { RefLinks } from '../../_rules/RefLinks'
 import { previewHarvestRule, readCandidates, readRuleHistory } from '../_shared/harvestApi'
 import type { HarvestCandidateRow, HistoryRow, RulePreviewAnswer } from '../_shared/types'
 import { ReviewDialogs, approveHeld, decideButtonWords, decideHeld as rowDecideHeld, statusOf, useTermsReview, waitingDecision } from '../terms'

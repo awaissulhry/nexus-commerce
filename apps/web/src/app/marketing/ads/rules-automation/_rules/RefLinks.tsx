@@ -8,7 +8,7 @@
 import { Tag, Tooltip } from '@/design-system/primitives'
 import { EntityLinks, type EntityLinkComponent } from '@/design-system/components'
 import Link from '@/lib/workspaces/Link'
-import { REF_NOUN, allAdGroups, isBrain, worksOn, type BidRuleRow, type RefKind } from './bidRulesModel'
+import { REF_NOUN, allAdGroups, isBrain, worksOn, type BidRuleRow, type RefKind } from '../bid/rules/bidRulesModel'
 
 const WorkspaceLink = Link as unknown as EntityLinkComponent
 

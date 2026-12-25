@@ -26,8 +26,8 @@ import { isEbayRow } from './ebayKeywords'
 import { GOAL_KEYS, GOAL_LABEL, goalBody, goalChanges, goalHeld, goalRaises, goalValueWords, type GoalValues, type InheritedGoal } from './goalModel'
 import type { HistoryLine } from './historyModel'
 import type { SuggestedCell } from './suggestedModel'
-import { withdrawApproval } from '../rules/ruleApi'
-import type { Said } from '../rules/useRuleTasks'
+import { withdrawApproval } from '../../_rules/ruleApi'
+import type { Said } from '../../_rules/useRuleTasks'
 
 export type Task =
   | { kind: 'change'; rows: BidGridRow[]; how?: ChangeHow }

@@ -6,7 +6,7 @@
  * Campaigns that were picked one by one in the maker stay with the rule whatever is chosen here: only the maker changes them.
  */
 import type { ReviewChange } from '@/design-system/patterns'
-import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterModel'
+import type { ScopeOptionsAnswer } from '../_shared/scopeFilter/scopeFilterModel'
 import type { ScopeValue } from './ruleApi'
 import type { StoredRule } from './ruleSettings'
 

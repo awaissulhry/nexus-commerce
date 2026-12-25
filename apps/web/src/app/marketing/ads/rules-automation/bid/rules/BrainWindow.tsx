@@ -16,11 +16,11 @@ import type { BrainTab } from '../address'
 import { dayWords } from '../_shared/format'
 import { whenSaid } from '../_shared/plain'
 import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, reasonSaid, holdsOf, MODE_WORD, plural, worksOn, type BidRuleRow, type BrainStep, type RuleHistory as HistoryAnswer } from './bidRulesModel'
-import { checksOf } from './checks'
-import type { BrainDiffDay } from './ruleApi'
-import { RuleHistory } from './RuleParts'
-import { Help } from './RuleWindow'
-import type { RuleTasks } from './useRuleTasks'
+import { checksOf } from '../../_rules/checks'
+import type { BrainDiffDay } from '../../_rules/ruleApi'
+import { RuleHistory } from '../../_rules/RuleParts'
+import { Help } from '../../_rules/RuleWindow'
+import type { RuleTasks } from '../../_rules/useRuleTasks'
 
 export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, news, onClose, returnFocusTo }: {
   row: BidRuleRow; tab: BrainTab; onTab: (t: BrainTab) => void; nav: DetailNav; market: string

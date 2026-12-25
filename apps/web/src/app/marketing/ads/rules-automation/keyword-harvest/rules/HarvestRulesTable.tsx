@@ -25,7 +25,7 @@ import Link from '@/lib/workspaces/Link'
 import type { EntityLinkComponent } from '@/design-system/components'
 import { relWords } from '../../bid/_shared/format'
 import { LAST_WEEK, MODE_WORD, REF_HEADER, REF_NOUN, holdReason, holdWord, isBrain, modeLock, type BidRuleMode, type BidRuleRow, type RefKind } from '../../bid/rules/bidRulesModel'
-import { RefLinks } from '../../bid/rules/RulesTable'
+import { RefLinks } from '../../_rules/RefLinks'
 import {
   BRAIN_HARVEST_LOCK, effectParts, effectScore, effectText, harvestHeldStep, harvestLast7Parts, harvestLast7Tab, harvestLast7Text, harvestSteps, keywords7d, plainHold, ruleLine, shieldHolds,
   type RuleEffect,

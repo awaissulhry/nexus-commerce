@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RuleChange } from './bidRulesModel'
+import type { RuleChange } from '../bid/rules/bidRulesModel'
 import { backOf, checkSaid, checksOf, refusedOf, wayBack } from './checks'
 import type { RunRow } from './ruleSettings'
 

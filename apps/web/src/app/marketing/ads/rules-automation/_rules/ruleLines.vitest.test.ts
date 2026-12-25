@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BidRuleRow } from './bidRulesModel'
+import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import { changesCell, helpedCell, inMarkets, modeNote, modesSaid, placesOf, prioritiesFor, wayToAuto } from './ruleLines'
 import { ebayModeBody, ebayRow, ebaySays, setsABid, type EbayRule } from './ebayRules'
 

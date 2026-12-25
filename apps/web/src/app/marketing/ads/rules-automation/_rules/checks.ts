@@ -5,8 +5,8 @@
  * The evaluator looks every 15 minutes and writes one line for each keyword it matched, so lines of the same quarter of an
  * hour are one check. A change you said yes to carries you as its author and stands apart from what the rule did alone.
  */
-import { undoView, type UndoView } from '../_shared/delivery'
-import type { RuleChange } from './bidRulesModel'
+import { undoView, type UndoView } from '../bid/_shared/delivery'
+import type { RuleChange } from '../bid/rules/bidRulesModel'
 import type { RunRow } from './ruleSettings'
 
 const TICK = 15 * 60_000

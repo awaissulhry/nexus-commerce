@@ -5,7 +5,7 @@
  * Watch. A rule acts no higher than eBay's switch (the state's mode) allows. eBay keeps no numbers of a week per rule, so the
  * row says "not known" there, never 0.
  */
-import { MODES, type BidMode, type BidRuleRow, type Hold } from './bidRulesModel'
+import { MODES, type BidMode, type BidRuleRow, type Hold } from '../bid/rules/bidRulesModel'
 
 export interface EbayCheck { metric: string; windowDays: number; op: string; threshold?: number; benchmark?: string; multiplier?: number }
 export interface EbayRule {
