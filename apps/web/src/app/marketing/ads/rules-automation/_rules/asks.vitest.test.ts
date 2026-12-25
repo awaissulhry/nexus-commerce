@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bidOf, boxProblem, boxText, countAsks, ebayLine, isOwn, means, type AskLine } from './asks'
+import { bidOf, boxProblem, boxText, countAsks, ebayLine, isOwn, means, ownSaid, type AskBox, type AskLine } from './asks'
 
 const line = (id: string, over: Partial<AskLine> = {}): AskLine => ({ id, target: null, group: 'r1', ebay: false, name: 'rain jacket', match: 'Exact', campaign: null, adGroup: null, why: '', age: '', now: '€0.72', next: '€0.61', nowCents: 72, nextCents: 61, currency: 'EUR', own: true, brain: false, held: null, ...over })
 
@@ -10,6 +10,13 @@ describe('a number of your own', () => {
     expect([bidOf(l, { a: '0,65' }), isOwn(l, { a: '0,65' }), means(l, { a: '0,65' })]).toEqual([65, true, '€0.07 less a click'])
     expect([isOwn(l, { a: '0.61' }), means(l, { a: '0.80' })]).toEqual([false, '€0.08 more a click'])
     expect([bidOf(l, { a: '0.01' }), boxProblem(l, { a: '0.01' }), bidOf(l, { a: 'x' })]).toEqual([null, 'From €0.05 to €1,000.00', null])
+  })
+})
+describe('a number that is no bid', () => {
+  const box: AskBox = { what: 'New %', after: '%', most: 4, text: String, say: (v) => `${v}%`, read: (t) => (t.trim() ? Number(t) : null), wrong: (v) => (v == null || Number.isNaN(v) ? 'Type a number' : v > 900 ? 'Too much' : null), means: (a, b) => `${a} to ${b}` }, l = line('a', { box, nowCents: 30, nextCents: 45, next: '45%' })
+  it('is written, read and checked in its own way', () => {
+    expect([boxText(l, {}), bidOf(l, { a: '60' }), isOwn(l, { a: '60' }), isOwn(l, { a: '45' }), ownSaid(l, { a: '60' }), means(l, { a: '60' })]).toEqual(['45', 60, true, false, '60%', '30 to 60'])
+    expect([boxProblem(l, {}), boxProblem(l, { a: '' }), boxProblem(l, { a: '950' }), bidOf(l, { a: '950' })]).toEqual([null, 'Type a number', 'Too much', null])
   })
 })
 describe('what a yes does', () => {

@@ -108,10 +108,11 @@ export function modeConflicts(draft: ModeDraft, before: ReadonlyMap<string, BidR
 
 export type Belt = 'manual' | 'automate'
 
-/** Whether a stored rule is a bid-builder rule (its belt lives in `actions[0].control`). */
+/** Whether a stored rule was made in a rule maker that keeps the belt in `actions[0].control`: bids, budgets, places. */
+const BELTED = new Set<unknown>(['bid', 'budget', 'placement'])
 export function isBuilderRule(actions: unknown): boolean {
   const a0 = Array.isArray(actions) ? (actions[0] as { type?: unknown } | undefined) : undefined
-  return a0?.type === 'bid'
+  return BELTED.has(a0?.type)
 }
 
 export function storedBelt(actions: unknown): Belt | null {

@@ -1,48 +1,68 @@
 /**
- * The way back of a change that a person just sent, line by line: while it waits it is stopped, and after that the old value
- * is sent again. How long a change waits is said in one place for all ads pages; an answer that names the time itself
- * (`stopUntil`) is believed first.
+ * One press of a person on a money page and its way back, line by line. The press, its answer and the stop are the ones of
+ * all ads pages (`_parts/press.ts`, `_parts/stopTime.ts`); here every line of an answer gets what "Stop" and "Take back" need.
  */
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
 import { call } from '../../rules-automation/dayparting/_data/api'
+import { newPress, pressIn, queuedIn, sendPress, stopAll } from '../press'
+import { secondsLeft, waitWords, type Queued } from '../stopTime'
 import type { Line } from './parts'
-import { stopRefused, type StopSaid } from './press'
 import type { Results } from './Review'
 
-/** How long a change of a person waits (the server's `stop-window.ts`). */
-export const PERSON_SECONDS = 20
-/** "20 seconds": how long there is to stop these; the server's own time counts first. Pure. */
-export function waitSaid(lines: ReadonlyArray<Pick<Line, 'stopUntil'>> = [], now = Date.now()): string {
-  const until = lines.flatMap((l) => (l.stopUntil ? [Date.parse(l.stopUntil)] : [])).filter(Number.isFinite), s = until.length ? Math.max(0, Math.round((Math.min(...until) - now) / 1000)) : PERSON_SECONDS
-  // The two clocks may differ: longer than the wait is never true.
-  return `${Math.min(s, PERSON_SECONDS)} seconds`
-}
 /** Before the click. */
-export const WAITS_SHORT = `It waits ${PERSON_SECONDS} seconds before it goes to Amazon`
+export const WAITS_SHORT = `It waits ${waitWords()} before it goes to Amazon`
+/** After it: "Goes in 20 seconds", or what the server says itself; `gone` when nothing waits. */
+export const wentWords = (l: Pick<Line, 'queue' | 'note'>, gone: string, now = Date.now()): string => l.note ?? (l.queue ? `Goes in ${waitWords(secondsLeft(l.queue.stopAt, now))}` : gone)
 
-type Way = Pick<Line, 'queueId' | 'actionLogId' | 'pressId'>
-/** These presses could not be stopped any more: pressed once more, their old values are sent. */
-const late = new Set<string>()
-export async function wayBack(ways: Readonly<Record<string, Way | undefined>>, event: Parameters<typeof emitAdsChange>[0], send: typeof call = call): Promise<Results> {
-  const out: Results = {}
-  // Several lines can be one write (three places of one campaign): it goes back once, and all its lines say the same.
-  const done = new Map<string, Promise<Results[string]>>()
-  const stops = new Map<string, ReturnType<typeof send<StopSaid>>>()
-  const one = async (w: Way): Promise<Results[string]> => {
-    if (w.pressId && !late.has(w.pressId)) {
-      const id = w.pressId; if (!stops.has(id)) stops.set(id, send<StopSaid>('POST', 'mutations/stop', { pressId: id }))
-      const r = await stops.get(id)!
-      if (r.ok) return { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }
-      if (r.body?.error === 'one_has_left' || r.body?.error === 'nothing_to_stop') late.add(id)
-      // Not too late, only no yes (not saved, not found yet): "Stop" can be pressed again.
-      return { ok: false, words: stopRefused(r.body, w.queueId, r.error), ...(late.has(id) ? {} : { verb: 'again' }) }
-    }
-    if (!w.pressId && w.queueId && (await send<{ ok?: boolean }>('DELETE', `mutations/${encodeURIComponent(w.queueId)}`)).ok) return { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }
-    if (!w.actionLogId) return { ok: false, words: 'It has gone already. Take it back in the change log' }
-    const r = await send<{ reversed?: number; skipped?: number; reason?: string }>('POST', `changes/${encodeURIComponent(w.actionLogId)}/undo`, {})
+/** The lines of an answer. A press that was stopped while it was being sent sent nothing, and says who stopped it. Pure. */
+export function linesIn<L extends Line>(body: unknown, now = Date.now()): L[] | null {
+  const lines = (body as { lines?: readonly L[] } | null)?.lines, press = pressIn(body, now)
+  if (!Array.isArray(lines)) return null
+  return lines.map((l: L): L => {
+    if (!l.ok || l.same) return l
+    if (press?.stopped) return { ...l, ok: false, error: press.why }
+    // Some writes wait without a place of their own in the queue: the press names them.
+    const queue = queuedIn(press, { outboundQueueId: l.queueId, stopUntil: l.stopUntil }, now) ?? (press?.stopAt ? { queueId: `press:${press.pressId}`, pressId: press.pressId, stopAt: press.stopAt } : null)
+    return { ...l, ...(queue ? { queue } : {}), ...(press?.note ? { note: press.note } : {}) }
+  })
+}
+/** Sends one press. No lines: every line of it gets `all` (it was refused as a whole, or the server had this press already). */
+export async function sendLines<L extends Line>(path: string, body: Record<string, unknown>): Promise<{ lines: L[] | null; all: { ok: boolean; words: string; queue?: Queued } }> {
+  const no = 'Nexus did not answer. Look at the change log before you send it again.'
+  try {
+    const a = await sendPress(`/api/advertising/${path}`, body, newPress()), b = a.body as { error?: string; message?: string } | null
+    if (a.known) return { lines: null, all: a.known }
+    return { lines: a.status < 400 ? linesIn<L>(a.body) : null, all: { ok: false, words: b?.message?.trim() || b?.error?.trim() || (a.status === 403 ? 'You may not do this. Ask the owner of the business.' : no) } }
+  } catch { return { lines: null, all: { ok: false, words: no } } }
+}
+
+type Way = Pick<Line, 'queue' | 'actionLogId'>
+export type Ways = Readonly<Record<string, Way | undefined>>
+/** What of these can still be stopped. */
+export const queued = (ways: Ways): Queued[] => Object.values(ways).flatMap((w) => w?.queue ?? [])
+export const waysOf = (lines: readonly Line[]): Record<string, Way> => Object.fromEntries(lines.filter((l) => l.ok && !l.same && (l.queue || l.actionLogId)).map((l) => [l.id, l]))
+
+/**
+ * `stop`: only the stop is asked, and a refusal says why. Else the old value is sent again; what still waits is stopped
+ * first, so nothing goes out only to come back. A write with many lines (three places of one campaign) goes back once.
+ */
+export async function wayBack(ways: Ways, event: Parameters<typeof emitAdsChange>[0], stop: boolean): Promise<Results> {
+  const out: Results = {}, stops = await stopAll(queued(ways)), undone = new Map<string, Promise<Results[string]>>()
+  const undo = async (id: string | null | undefined): Promise<Results[string]> => {
+    if (!id) return { ok: false, words: 'It has gone already. Take it back in the change log' }
+    const r = await call<{ reversed?: number; skipped?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, {})
     return r.ok && r.body?.reversed && !r.body.skipped ? { ok: true, words: 'Taken back, on its way', verb: 'taken back' } : { ok: false, words: r.body?.reversed ? `Only a part went back${r.body.reason ? `: ${r.body.reason}` : ''}` : r.body?.reason || r.error || 'It was not taken back' }
   }
-  await Promise.all(Object.entries(ways).map(async ([key, w]) => { if (!w) return; const id = w.queueId ?? w.actionLogId ?? key; if (!done.has(id)) done.set(id, one(w)); out[key] = await done.get(id)! }))
+  await Promise.all(Object.entries(ways).map(async ([key, w]) => {
+    if (!w) return
+    const s = w.queue ? stops.get(w.queue.queueId) : undefined
+    // Not too late, only no yes (not saved, no answer): the same button can be pressed again.
+    if (s?.ok) { out[key] = { ok: true, words: 'Stopped: nothing changed', verb: 'stopped' }; return }
+    if (s && (stop || s.again)) { out[key] = { ok: false, words: s.words, ...(s.again ? { verb: 'again' } : {}) }; return }
+    const id = w.actionLogId ?? key
+    if (!undone.has(id)) undone.set(id, undo(w.actionLogId))
+    out[key] = await undone.get(id)!
+  }))
   emitAdsChange(event)
   return out
 }
