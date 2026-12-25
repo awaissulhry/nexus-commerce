@@ -96,7 +96,7 @@ export function ReportOne({ reportId }: { reportId: string }) {
       {win === 'versions' && active && <VersionsWindow saved={active} onClose={shut} onBack={(r) => { setSaved((all) => all?.map((x) => (x.id === r.id ? r : x)) ?? all); show(r) }} />}
       {win === 'rename' && active && <RenameWindow saved={active} onClose={shut} onSaved={() => { shut(); void readSaved() }} />}
       {win === 'save' && <SaveWindow query={query} taken={(saved ?? []).map((r) => r.name)} start={active ? `${active.name}, copy` : ''} days={`${dayWords(days.from)} to ${dayWords(days.to)}`} onClose={shut} onSaved={(r) => { setSaved((all) => [r, ...(all ?? [])]); opened.current = r.id; put({ win: null, saved: r.id, ...(r.query.from ? {} : { from: null, to: null }) }); setNote({ bad: false, words: `“${r.name}” is saved.` }) }} />}
-      {win === 'delete' && active && <DeleteWindow names={[active.name]} readyName={said.name} mails={mail ? [mail] : []} links={links} onClose={shut} onYes={async () => { await archiveSaved(active.id); router.push(`${HOME}?tab=reports`) }} />}
+      {win === 'delete' && active && <DeleteWindow names={[active.name]} readyName={said.name} mails={mails.filter((m) => m.savedReportId === active.id)} links={links} onClose={shut} onYes={async () => { await archiveSaved(active.id); router.push(`${HOME}?tab=reports`) }} />}
     </AdsPage>
   )
 }

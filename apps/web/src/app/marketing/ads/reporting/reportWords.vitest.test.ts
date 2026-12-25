@@ -1,7 +1,9 @@
 /** The reports in words. Every number, name and day is made up. */
 import { describe, expect, it } from 'vitest'
 import type { ReportingCoverage } from './coverage'
-import { columnSaid, dateSaid, mailState, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid } from './reportWords'
+import type { SavedReport } from './saved-api'
+import type { Schedule } from './schedules-api'
+import { columnSaid, dateSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid } from './reportWords'
 
 const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
 const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
@@ -34,6 +36,10 @@ describe('mails', () => {
   it('the next one', () => {
     expect([nextMail(week, FRIDAY), nextMail({ ...week, dayOfWeek: 5 }, FRIDAY), nextMail({ ...week, dayOfWeek: 5, hourLocal: 20 }, FRIDAY), nextMail({ ...week, frequency: 'monthly', dayOfMonth: 1 }, FRIDAY), nextMail({ ...week, frequency: 'daily' }, FRIDAY)]).toEqual(['2026-12-28', '2027-01-01', '2026-12-25', '2027-01-01', '2026-12-26'])
     expect([planTitle(week), planTitle({ ...week, frequency: 'monthly', dayOfMonth: 2 }), dateSaid('2026-12-28')]).toEqual(['Every Monday at 08:00', 'On the 2nd of each month at 08:00', 'Mon 28 Dec'])
+  })
+  it('a report with two mails has two lines: no mail goes out that nobody sees', () => {
+    const r = (id: string) => ({ id, name: id }) as SavedReport, m = (id: string, savedReportId: string) => ({ id, savedReportId }) as Schedule
+    expect(mineOf([r('a'), r('b')], [m('1', 'a'), m('2', 'a')]).map((x) => [x.id, x.mail?.id ?? null])).toEqual([['a', '1'], ['a:2', '2'], ['b', null]])
   })
   it('made and not sent is not "sent"', () => { expect(['SENT', 'DRY_RUN', 'FAILED', null].map(mailState)).toEqual(['Sent', 'Mails are off', 'Not sent', null]) })
 })

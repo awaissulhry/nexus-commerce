@@ -6,6 +6,7 @@ import { deriveState, REPORT_CATALOGUE, type ReportEntry, type ReportState } fro
 import type { ReportingCoverage } from './coverage'
 import type { ColumnFormat, ColumnMeta } from './report-api'
 import { RUNNABLE_REPORT_IDS } from './runnable'
+import type { SavedReport } from './saved-api'
 import type { Schedule } from './schedules-api'
 
 export const ABOUT = ['Ads', 'Words', 'Market', 'Money', 'Nexus'] as const
@@ -130,6 +131,9 @@ export function nextMail(p: Plan, now = new Date()): string {
 const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** "Mon 28 Dec" */
 export const dateSaid = (day: string): string => `${SHORT[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]} ${dayWords(day)}`
+export interface Mine { id: string; r: SavedReport; mail: Schedule | null }
+/** One line for each report, and one more for each further mail of it: no mail may go out that nobody sees. */
+export const mineOf = (saved: readonly SavedReport[], mails: readonly Schedule[]): Mine[] => saved.flatMap((r): Mine[] => { const own = mails.filter((m) => m.savedReportId === r.id); return own.length ? own.map((mail, i) => ({ id: i ? `${r.id}:${mail.id}` : r.id, r, mail })) : [{ id: r.id, r, mail: null }] })
 export const DAYS_IN = [{ value: 'last7', label: 'The last 7 days' }, { value: 'last30', label: 'The last 30 days' }, { value: 'last90', label: 'The last 90 days' }, { value: 'prevWeek', label: 'The week before' }, { value: 'prevMonth', label: 'The month before' }, { value: 'monthToDate', label: 'This month until now' }, { value: 'saved', label: 'The same days each time' }]
 export const people = (recipients: string): string[] => recipients.split(',').map((x) => x.trim()).filter(Boolean)
 export const isMail = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
