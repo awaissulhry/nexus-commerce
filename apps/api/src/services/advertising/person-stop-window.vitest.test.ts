@@ -4,6 +4,7 @@
  * reaches Amazon, and Nexus holds what it held before. The real services, queue rows and worker on PGlite; Amazon is a map
  * (test-support/low-bid-world.ts). Only the clock is moved.
  */
+import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
@@ -249,5 +250,53 @@ describe('a stop, a lift and an hour with its own bids', () => {
     await cancel(r.outboundQueueId)
     await inside(() => stops.revertBaseBidDelta('c', { actor: RANK })); at(400); await drain()
     expect(atAmazon().t1).toBe(35); expect([(await nexus()).t1, (await bases()).t1]).toEqual([[35, null], null])
+  })
+})
+
+describe('the routes', () => {
+  let app: FastifyInstance
+  beforeAll(async () => {
+    const { default: routes } = await import('../../routes/advertising.routes.js')
+    app = Fastify()
+    app.addHook('preHandler', (request, _reply, done) => { (request as unknown as { authUser: { id: string } }).authUser = { id: 'u-1' }; done() })
+    app.addHook('preHandler', (_request, _reply, done) => { void inside(async () => done()) })
+    await app.register(routes, { prefix: '/api' }); await app.ready()
+  }, 180_000)
+  afterAll(async () => { await app?.close() })
+  const send = async (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const r = await app.inject({ method, url: `/api/advertising${url}`, ...(payload ? { payload } : {}) }); return { status: r.statusCode, body: r.json() as Record<string, any> } }
+
+  it('`stopWindow: "person"` in the body, `stopUntil` in the answer; another word is as if nothing was asked', async () => {
+    const window = { stopWindow: 'person' }
+    expect((await send('PATCH', '/ad-targets/t1', { bidCents: 41, ...window })).body).toMatchObject({ ok: true, stopUntil: isoAt(20) })
+    expect((await send('PATCH', '/ad-groups/g', { defaultBidCents: 41, ...window })).body).toMatchObject({ ok: true, stopUntil: isoAt(20) })
+    expect((await send('PATCH', '/campaigns/c', { dailyBudget: 22, ...window })).body).toMatchObject({ ok: true, stopUntil: isoAt(20) })
+    expect((await send('PATCH', '/campaigns/c', { status: 'PAUSED', ...window })).body).toMatchObject({ ok: true, stopUntil: null })
+    const bulk = await send('POST', '/ad-targets/bulk-bid', { entries: [{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 62 }], ...window })
+    expect(bulk.body.outcomes.map((o: { stopUntil: string }) => o.stopUntil)).toEqual([isoAt(20), isoAt(20)])
+    const plan = await send('POST', '/budget-manager/scenario/commit', { ...window, changes: [{ entityType: 'target', entityId: 't2', kind: 'targetBid', bidCents: 63 }, { entityType: 'campaign', entityId: 'c', kind: 'suppress' }] })
+    expect(plan.body.results).toMatchObject([{ ok: true, outboundQueueId: expect.any(String), stopUntil: isoAt(20) }, { ok: true }])
+    expect((await send('PATCH', '/ad-groups/g', { name: 'Another name', stopWindow: 'short' })).body).toMatchObject({ ok: true, stopUntil: isoAt(300) })
+  })
+
+  it('a sheet: every row says its own time, an archive in it goes at once; a budget moved between campaigns says both', async () => {
+    const { applyPlan } = await import('./bulksheet/apply.js')
+    const row = (rowIndex: number, targetId: string, more: object) => ({ rowIndex, entity: 'Keyword', targetId, label: targetId, diffs: [], ...more })
+    const out = await inside(() => applyPlan(db() as never, 'job-1', [row(0, 't1', { status: 'UPDATE', diffs: [{ field: 'Bid', current: '0.35', next: '0.42' }] }), row(1, 't2', { status: 'ARCHIVE' })] as never, { applyImmediately: false, stopWindow: 'person', strict: false, conflicts: 'skip', actor: PERSON, manual: true }))
+    expect(out.results).toMatchObject([{ outcome: 'APPLIED', outboundQueueId: expect.any(String), stopUntil: isoAt(20) }, { outcome: 'APPLIED', stopUntil: null }])
+    await inside(() => db().campaign.create({ data: { id: 'c2', name: 'Second campaign', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c2', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never }))
+    const moved = await send('POST', '/budget-transfer', { fromId: 'c', toId: 'c2', cents: 500 })
+    expect(moved.body).toMatchObject({ ok: true, from: { outboundQueueId: expect.any(String), stopUntil: isoAt(300) }, to: { outboundQueueId: expect.any(String), stopUntil: isoAt(300) } })
+  })
+
+  it('stop it in time, and too late with the reason', async () => {
+    const one = (await send('PATCH', '/ad-targets/t1', { bidCents: 41, stopWindow: 'person' })).body
+    expect(await send('DELETE', `/mutations/${one.outboundQueueId}`)).toMatchObject({ status: 200, body: { ok: true, restored: ['bid'] } })
+    expect(await send('DELETE', `/mutations/${one.outboundQueueId}`)).toMatchObject({ status: 409, body: { ok: false, alreadySent: false, reason: expect.stringMatching(/stopped already/) } })
+    const two = (await send('PATCH', '/ad-targets/t1', { bidCents: 43, stopWindow: 'person' })).body
+    at(21)
+    expect(await send('DELETE', `/mutations/${two.outboundQueueId}`)).toMatchObject({ status: 409, body: { ok: false, error: 'grace_expired', alreadySent: false, reason: expect.stringMatching(/^Too late/) } })
+    await drain()
+    expect(await send('DELETE', `/mutations/${two.outboundQueueId}`)).toMatchObject({ status: 409, body: { ok: false, error: 'not_pending:SUCCESS', alreadySent: true, reason: expect.stringMatching(/^Already sent/) } })
+    expect((await send('DELETE', '/mutations/none')).status).toBe(404)
   })
 })

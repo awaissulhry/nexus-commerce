@@ -2928,3 +2928,18 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
     .catch(() => { /* audit-update failure must not fail the cancel */ })
   return { ok: true, error: null, restored: put.restored, kept: put.kept }
 }
+
+/** Why a change cannot be stopped any more, as it is: sent, leaving now, stopped before, replaced, or never taken. */
+export async function tooLateToStop(outboundQueueId: string): Promise<{ alreadySent: boolean; reason: string }> {
+  const row = await prisma.outboundSyncQueue.findUnique({ where: { id: outboundQueueId }, select: { syncStatus: true, errorCode: true } })
+  switch (row?.syncStatus as string | undefined) {
+    case undefined: return { alreadySent: false, reason: 'Nexus does not know this change.' }
+    case 'SUCCESS': return { alreadySent: true, reason: 'Already sent: Amazon has it. Take it back instead.' }
+    case 'IN_PROGRESS': return { alreadySent: true, reason: 'Already sent: it is on its way to Amazon now. Take it back instead.' }
+    case 'PENDING': return { alreadySent: false, reason: 'Too late: the time to stop it is over, and it leaves for Amazon now. Take it back instead.' }
+    case 'CANCELLED': return row!.errorCode === 'ADS_SUPERSEDED'
+      ? { alreadySent: false, reason: 'Nothing to stop: a newer change replaced it before it was sent.' }
+      : { alreadySent: false, reason: 'It was stopped already. Nothing was sent.' }
+    default: return { alreadySent: false, reason: 'Nothing to stop: it was not taken by Amazon, or a limit refused it.' }
+  }
+}
