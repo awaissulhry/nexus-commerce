@@ -42,6 +42,7 @@
  * in scope are the page's, narrowed by its Channel, Market and Store filters (`listingsBulk.ts`). A right-click on a row
  * opens the row's ⋯ menu — on the chip under the pointer — with AG's own copy items after a rule.
  */
+import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { AlertTriangle, ChevronDown, Download, History, Search, SlidersHorizontal } from 'lucide-react'
 import { READINESS_DESTINATION_SORTS, READINESS_EXPORT_MAX_ROWS, type ReadinessDestination, type ReadinessFamiliesPage } from '@nexus/shared/listing-readiness'
@@ -66,7 +67,6 @@ import {
   GridPager,
   GridSearchSlot,
   GridViewsMenu,
-  LoadedRowsSelectionHeader,
   NexusGrid,
   columnStateToPrefs,
   gridDensity,
@@ -839,7 +839,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     }),
     [],
   )
-  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader }), [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: PageRowsSelectionHeader }), [])
   /** Right-click a row: its ⋯ menu (on the chip under the pointer), then AG's own items (copy, export) below a rule. */
   const getContextMenuItems = useCallback((p: GetContextMenuItemsParams<ReadinessGridRow>) => {
     const defaults = (p.defaultItems ?? []) as (DefaultMenuItem | AgMenuItemDef<ReadinessGridRow>)[]

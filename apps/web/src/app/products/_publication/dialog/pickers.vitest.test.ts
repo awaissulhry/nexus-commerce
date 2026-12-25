@@ -27,6 +27,14 @@ describe('pickers', () => {
 
   it('opens with no market chosen when nothing is asked for, and with the only destination when there is one', () => {
     expect(initialChoice(options, [])).toEqual({ channel: 'AMAZON', accountId: 'a1', keys: [] })
+    // The Listings overview hands over every market it shows: that is a place to start, not a wish. All of them started chosen,
+    // and with "New listings start as" Active the products would be listed in every market where they are not sold.
+    const all = options.map(o => o.key)
+    expect(initialChoice(options, all)).toEqual({ channel: 'AMAZON', accountId: 'a1', keys: [] })
+    expect(initialChoice(options, all, new Set([amazonDE.key]))).toEqual({ channel: 'AMAZON', accountId: 'a1', keys: [amazonDE.key] })
+    // Listed on eBay only: the window starts there; listed nowhere: nothing is chosen.
+    expect(initialChoice(options, all, new Set([ebayIT.key]))).toEqual({ channel: 'EBAY', accountId: 'e1', keys: [ebayIT.key] })
+    expect(initialChoice(options, all, new Set())).toEqual({ channel: 'AMAZON', accountId: 'a1', keys: [] })
     expect(initialChoice([ebayDE], [])).toEqual({ channel: 'EBAY', accountId: 'e1', keys: [ebayDE.key] })
     expect(initialChoice([], [])).toEqual({ channel: null, accountId: null, keys: [] })
   })

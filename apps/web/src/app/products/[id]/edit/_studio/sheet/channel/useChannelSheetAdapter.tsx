@@ -40,6 +40,7 @@ import { acknowledgePendingEdits, expandSlotListKeys, queuePendingEdit, revertPe
 import { CellSaveTracker, IdentityBand, ProvenanceMark, SheetWriter, bandColSpan, landOnCell, type ColDef, type ICellRendererParams, type FormulaCandidate, type FormulaWiring } from '@/design-system/grid';
 import { Button } from '@/design-system/primitives';
 import { Banner, Modal, useToast, type MenuItemDef } from '@/design-system/components';
+import { refusedCells } from '@/lib/refused-cells';
 import { refusalWords } from '@/design-system/grid/editors/refusalWords';
 import { AliasBandCell, BandExpander } from './AliasBandCell';
 import { SCOPE_PROGRESS_COLUMN, isProgressColumn, listingsHref, progressColumn, progressSheetColumn, refreshProgressItem, rowProgressValue, sheetFieldAction, type ColumnPresence } from '../progressColumns';
@@ -144,6 +145,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, search, setSearch, showRefusedOnly, setShowRefusedOnly, lastDataCell, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown, onSelectionChanged, clearSelection, rowSelection, selectedRows: selected, setSelectedRows: setSelected, announceRefusals } = useProductSheetInteraction<ChannelSheetRow>('channel');
     const savedAtRef = useRef<(at: string) => void>(() => undefined);
     const { toast } = useToast();
+    const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast]);
     const languageScope = useStudioScope();
     const { accounts, destination, setListing, registerScopeChangeGuard } = languageScope;
     const alternateAccount = !studioAccountAccess(accounts, accountId).supportsPrimaryTools;
@@ -867,8 +869,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const menuWithNewRows = useMemo(() => newRowsContextMenu(newRows.store, contextMenu), [newRows.store, contextMenu]);
     const columnDefs = useMemo(() => control.decorate(buildSheetColumns('channel', {
         data: scopePage, gridColumns, formulaWiring, accountId, productLevelOnly, aliasLabelOf,
-        refusedReasonFor, tracker, activeCellsRef, viewCtx, mediaEditor, shopifyEditor, shopifySchema, auth: authLive,
-    })), [scopePage, gridColumns, formulaWiring, accountId, aliasLabelOf, productLevelOnly, refusedReasonFor,
+        refusedReasonFor, onValueRefused, tracker, activeCellsRef, viewCtx, mediaEditor, shopifyEditor, shopifySchema, auth: authLive,
+    })), [scopePage, gridColumns, formulaWiring, accountId, aliasLabelOf, productLevelOnly, refusedReasonFor, onValueRefused,
         tracker, viewCtx, mediaEditor.open, mediaEditor.actions, shopifyEditor.open, shopifySchema, authLive, control.decorate]);
     /**
      * The scope's PROGRESS COLUMN (2026-09-26) — the bar left the Product cell. The same builder as master

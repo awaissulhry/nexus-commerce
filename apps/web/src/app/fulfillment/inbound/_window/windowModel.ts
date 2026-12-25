@@ -42,6 +42,8 @@ export interface WindowReceipt {
   lotNumber?: string | null
   expiresAt?: string | null
   binCode?: string | null
+  /** The save it came from: `<save>:pass`, `<save>:hold`, `<save>:fail`. */
+  idempotencyKey?: string | null
 }
 
 export interface WindowLine extends ArrivalLine {
@@ -484,7 +486,10 @@ export function receiptRows(s: WindowShipment, now: number = Date.now()): Receip
 }
 
 export interface UndoView {
+  /** The newest receipt. */
   receipt: WindowReceipt
+  /** Everything its save booked on this line: good, held, failed. One press undoes them all. */
+  parts: WindowReceipt[]
   line: WindowLine
   /** Why it cannot be undone here; null = it can. */
   held: string | null
@@ -494,34 +499,50 @@ export interface UndoView {
   words: string
 }
 
-/** "Undo last receipt…": the newest receipt, booked back as a lower total through the same receive route (409-safe). */
+const UNDO_ORDER: Record<QcBucket, number> = { good: 0, held: 1, failed: 2, correction: 3 }
+/** `rcv-1:hold` → `rcv-1`: the save a receipt belongs to; null without a key of a split save. */
+const saveOf = (r: WindowReceipt): string | null => /^(.+):(?:pass|hold|fail)$/.exec(r.idempotencyKey ?? '')?.[1] ?? null
+
+/** "Undo last receipt…": the newest save (one receipt, or its good, held and failed parts), booked back as a lower total through the same receive route (409-safe). */
 export function undoOf(s: WindowShipment, now: number = Date.now()): UndoView | null {
   const all = sortedReceipts(s)
   const last = all[0]
   if (!last) return null
   const { r, line } = last
   const bucket = bucketOf(r)
-  const after = Math.max(0, line.quantityReceived - r.quantity)
-  const words = `${whenWords(r.receivedAt, { ...WHEN, now })} · ${r.receivedBy?.trim() || 'Not recorded'} · ${line.sku} ${r.quantity > 0 ? '+' : ''}${r.quantity} ${QC_TAG[bucket].word.toLowerCase()}`
+  const save = saveOf(r)
+  const parts = bucket === 'correction' ? [r] : all
+    .filter((x) => x.line.id === line.id && x.r.quantity > 0 && (x.r.id === r.id || (save ? saveOf(x.r) === save : x.r.receivedAt === r.receivedAt)))
+    .map((x) => x.r).sort((a, b) => UNDO_ORDER[bucketOf(a)] - UNDO_ORDER[bucketOf(b)])
+  const unitsIn = (b: QcBucket) => parts.reduce((n, p) => n + (bucketOf(p) === b ? p.quantity : 0), 0)
+  const after = Math.max(0, line.quantityReceived - parts.reduce((n, p) => n + p.quantity, 0))
+  const words = `${whenWords(r.receivedAt, { ...WHEN, now })} · ${r.receivedBy?.trim() || 'Not recorded'} · ${line.sku} ${r.quantity > 0 ? '+' : ''}${parts.map((p) => `${p.quantity} ${QC_TAG[bucketOf(p)].word.toLowerCase()}`).join(' · ')}`
   let held: string | null = null
   if (!canReceive(s)) held = s.deletedAt ? 'In Trash. Restore it first.' : "Closed shipments can't be changed."
   else if (bucket === 'correction') held = 'The last receipt is already a correction.'
-  else if (all.some((x) => x.r.id !== r.id && x.line.id === line.id && x.r.receivedAt === r.receivedAt)) {
-    held = 'Coming later: a receipt that was split into good + held cannot be undone here yet.'
-  } else if (bucket === 'held' && (line.quantityHeld ?? 0) < r.quantity) held = `Only ${line.quantityHeld ?? 0} of these units are still held: decide them in Quality check.`
-  else if (bucket === 'failed' && (line.quantityFailed ?? 0) < r.quantity) held = `Only ${line.quantityFailed ?? 0} of these units are still failed: decide them in Quality check.`
-  return { receipt: r, line, held, after, words }
+  else if ((line.quantityHeld ?? 0) < unitsIn('held')) held = `Only ${line.quantityHeld ?? 0} of these units are still held: decide them in Quality check.`
+  else if ((line.quantityFailed ?? 0) < unitsIn('failed')) held = `Only ${line.quantityFailed ?? 0} of these units are still failed: decide them in Quality check.`
+  return { receipt: r, parts, line, held, after, words }
 }
 
-/** The receive body of an undo: the line back to its total before the receipt, from the total the screen saw. */
+/**
+ * The receive body of an undo: the line back to its total before the save, from the total the screen saw. A split save
+ * goes back part by part, each a running total under the one before. Good goes first: it is the only part the server can
+ * refuse (the units left the shelf), and then nothing of the save is undone.
+ */
 export function undoBody(u: UndoView): { items: Array<Record<string, unknown>> } {
+  let at = u.line.quantityReceived
   return {
-    items: [{
-      ...receiveLine(u.line.id, u.line.quantityReceived, u.after),
-      qcStatus: u.receipt.qcStatus ?? 'PASS',
-      idempotencyKey: `undo:${u.receipt.id}`,
-      notes: `Undo of the receipt of ${whenWords(u.receipt.receivedAt, WHEN)}`,
-    }],
+    items: u.parts.map((part) => {
+      const seen = at
+      at = Math.max(0, at - part.quantity)
+      return {
+        ...receiveLine(u.line.id, seen, at),
+        qcStatus: part.qcStatus ?? 'PASS',
+        idempotencyKey: `undo:${part.id}`,
+        notes: `Undo of the receipt of ${whenWords(part.receivedAt, WHEN)}`,
+      }
+    }),
   }
 }
 

@@ -172,6 +172,40 @@ describe('Stock W2-1 — non-sellable holds', () => {
     expect(await post('/api/stock/holds/nope/write-off')).toMatchObject({ status: 404, body: { code: 'NOT_FOUND' } })
   })
 
+  it('a hold by hand or for a promotion stays until a person releases it: without an end it is not over after a day', async () => {
+    const p = await aProduct(5)
+    for (const reason of ['MANUAL_HOLD', 'PROMOTION']) {
+      const held = await post('/api/stock/holds', { productId: p.productId, locationId: loc.main, quantity: 1, reason })
+      expect(held.status, JSON.stringify(held.body)).toBe(201)
+      expect(new Date(held.body.reservation.expiresAt).getTime()).toBeGreaterThan(Date.now() + 300 * 24 * 3600_000)
+    }
+    // An end the person typed is kept.
+    const { placeHold } = await import('./stock-hold.service.js')
+    const short = await inside(() => placeHold({ productId: p.productId, locationId: loc.main, quantity: 1, reason: 'MANUAL_HOLD', ttlMs: 3600_000, actor: 'test' }))
+    expect(short.expiresAt.getTime()).toBeLessThan(Date.now() + 2 * 3600_000)
+  })
+
+  it('a hold for an order: found by the number on the order, kept until the order ships (the sweep never takes it after a day)', async () => {
+    const { placeHold } = await import('./stock-hold.service.js')
+    const { sweepExpiredReservations } = await import('../stock-level.service.js')
+    const p = await aProduct(6)
+    const order = (over: object) => inside(() => db().order.create({ data: { channel: 'EBAY', marketplace: 'IT', status: 'PENDING', totalPrice: '10', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: {}, purchaseDate: new Date(), ...over } as never }))
+    const open = await order({ channelOrderId: 'TEST-W21-100' })
+    const shop = await order({ channel: 'SHOPIFY', channelOrderId: '9900000099', shopifyMetadata: { name: '#1599' } })
+    await order({ channelOrderId: 'TEST-W21-101', status: 'SHIPPED' })
+    const hold = (orderId: string) => inside(() => placeHold({ productId: p.productId, locationId: loc.main, quantity: 1, reason: 'PENDING_ORDER', orderId, actor: 'test' }))
+
+    for (const [typed, id] of [['test-w21-100', open.id], ['#1599', shop.id], ['1599', shop.id], [open.id, open.id]] as const) expect((await hold(typed)).orderId, typed).toBe(id)
+    await expect(hold('TEST-NOBODY')).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND', status: 404 })
+    await expect(hold('TEST-W21-101')).rejects.toMatchObject({ code: 'ORDER_CLOSED', status: 409 })
+    expect(await level(p.productId)).toEqual({ quantity: 6, reserved: 4, available: 2 })
+
+    const later = Date.now() + 26 * 3600_000
+    vi.useFakeTimers({ now: later, toFake: ['Date'] })
+    try { expect(await inside(() => sweepExpiredReservations())).toBe(0) } finally { vi.useRealTimers() }
+    expect(await level(p.productId)).toEqual({ quantity: 6, reserved: 4, available: 2 })
+  })
+
   it('every hold command honours an Idempotency-Key (COMMAND_SCOPES)', async () => {
     const { COMMAND_SCOPE_ROUTES } = await import('../../lib/command-idempotency.js')
     expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['/api/stock/holds', '/api/stock/holds/:id/release', '/api/stock/holds/:id/write-off']))
