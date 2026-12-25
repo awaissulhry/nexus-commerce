@@ -3,12 +3,12 @@
 /** One budget or placement rule with everything about it: what it does and how it runs, what waits for a yes, a test on the numbers of today, what it changed, and whether it helped. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, Pencil, RotateCw, ShieldAlert, ShieldCheck } from 'lucide-react'
-import { Banner, Card, KeyValue, SummaryTable, type Metric } from '@/design-system/components'
+import { Banner, Card, KeyValue, type Metric } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
-import { Graph, Tiles } from '../../_parts/money/Fit'
+import { Graph, Table, Tiles } from '../../_parts/money/Fit'
 import { Changes } from '../../_parts/money/ChangeTable'
 import { euro, euro0, many } from '../../_parts/money/format'
 import { MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
@@ -89,8 +89,8 @@ function Try({ kind, l, edit }: { kind: MoneyKind; l: RuleLine; edit: string }) 
   return (
     <div className="ads-col ads-gap"><Tiles size="sm" metrics={tiles} />
       <div className="ads-row"><span className="ads-sub ads-grow">A test with the real numbers of today. Nothing is changed.{t.more > 0 && ` ${t.more} more fit than stand here.`}</span><Button size="sm" onClick={again}><RotateCw size={13} aria-hidden /> Test again</Button></div>
-      {go.length ? <SummaryTable label="Would change" density="roomy" stackOnPhone columns={['Campaign', 'Now', 'New', 'Why']} widths={['36%', '12%', '12%', '40%']} align={[undefined, 'right', 'right', undefined]} rows={go.map((r) => { const tag = tagSaid(r); return { id: `${r.id} ${r.place ?? ''}`, cells: [what(r), value(r, false), <b key="t">{value(r, true)}</b>, <span key="w" className="ads-row tight ads-m-wrapall">{lineWhy(k, r, checks(r.part), l.sign)}{tag && <Tag tone={tag.tone}>{tag.words}</Tag>}</span>] } })} /> : <p className="ads-sub">It would change nothing today.</p>}
-      {stay.length > 0 && <Card header="Found, but it stays as it is" headingLevel={3}><SummaryTable label="Stays as it is" density="roomy" stackOnPhone columns={['Campaign', 'Why not']} widths={['46%', '54%']} rows={stay.map((r) => ({ id: `${r.id} ${r.place ?? ''}`, cells: [what(r), staySaid(k, r)] }))} /></Card>}
+      {go.length ? <Table label="Would change" density="roomy" stackOnPhone columns={['Campaign', 'Now', 'New', 'Why']} widths={['36%', '12%', '12%', '40%']} align={[undefined, 'right', 'right', undefined]} rows={go.map((r) => { const tag = tagSaid(r); return { id: `${r.id} ${r.place ?? ''}`, cells: [what(r), value(r, false), <b key="t">{value(r, true)}</b>, <span key="w" className="ads-row tight ads-m-wrapall">{lineWhy(k, r, checks(r.part), l.sign)}{tag && <Tag tone={tag.tone}>{tag.words}</Tag>}</span>] } })} /> : <p className="ads-sub">It would change nothing today.</p>}
+      {stay.length > 0 && <Card header="Found, but it stays as it is" headingLevel={3}><Table label="Stays as it is" density="roomy" stackOnPhone columns={['Campaign', 'Why not']} widths={['46%', '54%']} rows={stay.map((r) => ({ id: `${r.id} ${r.place ?? ''}`, cells: [what(r), staySaid(k, r)] }))} /></Card>}
     </div>
   )
 }

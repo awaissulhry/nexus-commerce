@@ -14,6 +14,9 @@
 .ads-num { font-variant-numeric: tabular-nums; }
 .ads-link { color: var(--nds-text-link); text-align: left; }
 .ads-link:hover { text-decoration: underline; }
+.ads-count { display: inline-grid; white-space: nowrap; }
+.ads-count > * { grid-area: 1 / 1; }
+.ads-count > [aria-hidden] { visibility: hidden; }
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-two-line b, .ads-two-line em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line em { font-style: normal; font-weight: var(--nds-font-weight-regular, 400); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }

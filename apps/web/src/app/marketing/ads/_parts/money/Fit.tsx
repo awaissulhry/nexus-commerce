@@ -6,7 +6,7 @@
  * would not fit beside it, and a column is as wide as its longest number.
  */
 import type { ComponentProps, CSSProperties } from 'react'
-import { MetricStrip, PerformanceGraph, type ChartSeries } from '@/design-system/components'
+import { MetricStrip, PerformanceGraph, SummaryTable, type ChartSeries } from '@/design-system/components'
 import { AdsLink } from '../../_frame'
 import { FullName } from '../../rules-automation/bid/_shared/FullName'
 import { thousands, widthIn } from './room'
@@ -17,6 +17,8 @@ export function Name({ full, href, cell, className }: { full: string; href?: str
 }
 /** A button whose words change while it works: it is as wide as the longer ones, so nothing beside it moves. */
 export const Swap = ({ words, busy, now }: { words: string; /** What it says while it works. */ busy: string; now: boolean }) => <span className="ads-m-swap"><span aria-hidden={now || undefined} data-off={now || undefined}>{words}</span><span aria-hidden={!now || undefined} data-off={!now || undefined}>{busy}</span></span>
+/** A small table whose numbers are never broken: a column with a big number takes the room it needs, the names give it. */
+export const Table = ({ widths, ...p }: ComponentProps<typeof SummaryTable>) => <div className="ads-m-table"><SummaryTable {...p} widths={widths ?? p.columns.map(() => `${(100 / p.columns.length).toFixed(2)}%`)} /></div>
 export const Fig = ({ children }: { children: string }) => <span className="ads-m-fig" style={{ '--n': widthIn(children).toFixed(1) } as CSSProperties}>{children}</span>
 export function Tiles({ metrics, ...rest }: ComponentProps<typeof MetricStrip>) {
   return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'string' || typeof m.value === 'number' ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>

@@ -172,6 +172,11 @@
 .ads-m-line { overflow-wrap: anywhere; }
 .ads-m-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-mr-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
+@media (min-width: 761px) {
+  .ads-m-table > table { table-layout: auto; }
+  .ads-m-table td[data-align='right'] { overflow-wrap: normal; }
+  .ads-m-table .ads-m-name { contain: inline-size; }
+}
 .ads-m-swap { display: inline-grid; justify-items: center; }
 .ads-m-swap > * { grid-area: 1 / 1; }
 .ads-m-swap > [data-off] { visibility: hidden; }

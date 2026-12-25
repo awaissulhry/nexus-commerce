@@ -2,7 +2,7 @@
 
 /** Budgets on eBay: only keyword campaigns have one. The numbers are typed here and go to eBay when a person saves; the month of all eBay ads stands beside them. */
 import { useMemo, useState } from 'react'
-import { Banner, BurnDownChart, EmptyState, SummaryTable, type BurnDownPoint } from '@/design-system/components'
+import { Banner, BurnDownChart, EmptyState, type BurnDownPoint } from '@/design-system/components'
 import { EditModeBar } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, marketName, type Where } from '../../../_frame'
@@ -12,6 +12,7 @@ import { EditNum, useLeave } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
 import { NotRead, ReadingLines } from '../../../_parts/states'
 import { call, useRead } from '../../dayparting/_data/api'
+import { Table } from '../../../_parts/money/Fit'
 
 interface Row { id: string; name: string; marketplace: string; fundingModel: string; status: string; dailyBudgetCents: number | null; budgetCurrency: string; budgetUpdatesToday: number; metrics: { adFeesCents?: number | null; acosPct?: number | null } }
 interface Rows { campaigns: Row[] }
@@ -33,7 +34,7 @@ export function EbayBudgets({ where, held }: { where: Where; held: string | null
       <Card title="eBay keyword campaigns" sub="Change the number. It goes to eBay when you save.">
         {!read.data ? (read.error ? <NotRead what="The eBay campaigns" onRetry={() => void read.again()} /> : <ReadingLines rows={4} label="the eBay campaigns" />)
           : !rows.length ? <EmptyState title="No keyword campaign on eBay" description="Only keyword campaigns have a budget a day." action={<Button asChild><AdsLink href="/marketing/ads/ebay/campaigns/new">New eBay campaign</AdsLink></Button>} />
-          : <SummaryTable label="eBay keyword campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Budget a day', 'Used yesterday', 'ACoS 30 d', 'Changes left today']} align={[undefined, 'right', 'right', 'right', 'right']}
+          : <Table label="eBay keyword campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Budget a day', 'Used yesterday', 'ACoS 30 d', 'Changes left today']} align={[undefined, 'right', 'right', 'right', 'right']}
               rows={rows.map((r) => { const y = used.get(r.id), now = r.dailyBudgetCents; return { id: r.id, cells: [<span key="n" className="ads-lv ads-m-wrap"><ChannelMark channel="ebay" size={15} /><span className="ads-two-line"><b><AdsLink className="ads-link" href={`/marketing/ads/ebay/campaigns/${r.id}`}>{r.name}</AdsLink></b><em>{marketName(code(r.marketplace))}</em></span></span>, <EditNum key="b" value={r.id in v ? v[r.id]! : now} was={now} unit="€" currency={r.budgetCurrency} held={held ?? (left(r) ? null : `eBay takes ${A_DAY} changes a day, and they are used up`)} bad={r.id in v ? budgetFault(v[r.id]) : null} label={`Budget of ${r.name}`} onChange={(x) => setV({ ...v, [r.id]: x })} />, y == null || !now ? <span key="y" title={sent || !day.data ? undefined : 'eBay has not sent the numbers of yesterday yet'}>–</span> : pct((y / now) * 100), pct(r.metrics.acosPct), `${left(r)} of ${A_DAY}`] } })} />}
         <p className="ads-sub">Rules for eBay budgets: planned. Until then you change them here.</p>
       </Card>

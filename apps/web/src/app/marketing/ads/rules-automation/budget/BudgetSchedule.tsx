@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CalendarOff, Check, Copy, Eraser, LayoutTemplate, PaintBucket, Plus, Redo2, Sparkles, Trash2, Undo2 } from 'lucide-react'
 import { SelectableCard } from '@/design-system/components/SelectableCard'
-import { Banner, DateField, EmptyState, Field, Listbox, Menu, Modal, SummaryTable } from '@/design-system/components'
+import { Banner, DateField, EmptyState, Field, Listbox, Menu, Modal } from '@/design-system/components'
 import { Button, Input, RadioCard, SegmentedControl, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
@@ -37,6 +37,7 @@ import { levelOf, MoneyList, MoneyPainter, MoneyPalette, MoneyWeek } from './_pa
 import { AllLevels, LevelBox, overCount, type LevelKit } from './_parts/LevelBox'
 import { ScheduleLive } from './_parts/ScheduleLive'
 import { TwoNumbers } from './_parts/TwoNumbers'
+import { Table } from '../../_parts/money/Fit'
 import '../dayparting/hours.css'
 import '../_maker/maker.css'
 import '../../_parts/money/money.css'
@@ -245,7 +246,7 @@ function History({ id }: { id: string }) {
   const said = (v: Version) => { if (v.what === 'made') return 'Schedule made'; const only = v.fields.length === 1 && v.fields[0] === 'enabled', words = [...new Set(v.fields.map((f) => FIELD[f] ?? f).filter(Boolean))]; return only ? (v.on ? 'Switched to Auto' : 'Switched off') : words.length >= 6 ? 'Saved from this page: the week, campaigns, dates or name' : `Changed ${words.join(', ') || 'its page settings'}` }
   return (
     <Card title="History" sub="Who changed this schedule. Money it moved stands in its window, under “What it did”.">
-      {!items ? read.error ? <NotRead what="The history" onRetry={() => void read.again()} /> : <ReadingLines rows={2} label="the history" /> : items.length ? <SummaryTable label="Versions" density="roomy" stackOnPhone columns={['When', 'Who', 'What changed', '']} widths={['20%', '18%', '40%', '22%']} rows={items.map((v, i) => ({ id: v.id, cells: [whenSaid(v.at), v.name ?? (v.by === 'you' ? 'You' : v.by), said(v), i ? <span key="b" className="ads-row tight"><Button size="sm" heldReason="Planned: the old weeks are not kept yet">Go back to this…</Button><Planned why="The old weeks are not kept yet" /></span> : <Tag key="n" tone="info">Now</Tag>] }))} /> : <p className="ads-sub">No change is written down yet.</p>}
+      {!items ? read.error ? <NotRead what="The history" onRetry={() => void read.again()} /> : <ReadingLines rows={2} label="the history" /> : items.length ? <Table label="Versions" density="roomy" stackOnPhone columns={['When', 'Who', 'What changed', '']} widths={['20%', '18%', '40%', '22%']} rows={items.map((v, i) => ({ id: v.id, cells: [whenSaid(v.at), v.name ?? (v.by === 'you' ? 'You' : v.by), said(v), i ? <span key="b" className="ads-row tight"><Button size="sm" heldReason="Planned: the old weeks are not kept yet">Go back to this…</Button><Planned why="The old weeks are not kept yet" /></span> : <Tag key="n" tone="info">Now</Tag>] }))} /> : <p className="ads-sub">No change is written down yet.</p>}
     </Card>
   )
 }

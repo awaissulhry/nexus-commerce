@@ -1,10 +1,12 @@
 /* The rules of the pages Budgets and Placements: the cells of their list, the questions that wait, what a rule works on. Tokens only. */
 .ads-mr-n { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; }
-.ads-mr-n > .ads-two-line { min-width: 0; }
+.ads-mr-n > .ads-two-line { min-width: 0; padding-block: var(--nds-space-5); }
+.ads-mr-n > .ads-two-line em { white-space: normal; }
 .ads-mr-mode { display: flex; flex-direction: column; width: 100%; line-height: 1.3; }
 .ads-mr-mode em { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow: hidden; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); text-overflow: ellipsis; white-space: nowrap; }
 .ads-mr-mode em[data-low] { color: var(--nds-warning-strong, var(--nds-text)); }
 .ads-mr-mode em svg { flex: none; }
+.ads-mr-mode em > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ads-mr-chg { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ads-mr-chg em { display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .ads-mr-chg em[data-good='true'] { color: var(--nds-success-strong, var(--nds-success)); }

@@ -3,7 +3,6 @@
 /** What a rule, a schedule or a person changed: one line each, the changes of one check together, and the way back for one or for a whole check. */
 import { useMemo, useState } from 'react'
 import { Undo2 } from 'lucide-react'
-import { SummaryTable } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import { emitAdsChange } from '../../rules-automation/_shared/adsBus'
@@ -14,6 +13,7 @@ import { checksOf, moneyChanges, STATE_SAID, type ChangeRow, type MoneyChange } 
 import { many } from './format'
 import { WhoTag } from './parts'
 import { Review, type Results } from './Review'
+import { Table } from './Fit'
 
 const MOST = 500, DAY = 86_400_000
 /** `ask`: whose changes ("originKind=rule&originId=…", "campaignId=…"). `days`: the choices; the first is the start. */
@@ -34,7 +34,7 @@ export function Changes({ ask, days, currencyOf, held, empty, why = true, places
     <div className="ads-col ads-gap">
       <div className="ads-row">{days.length > 1 && <SegmentedControl size="sm" ariaLabel="Days" value={String(n)} onChange={(v) => { setN(Number(v)); setAll(false) }} options={days.map((d) => ({ value: String(d), label: `${d} days` }))} />}{list && <span className="ads-sub ads-grow"><b>{list.length.toLocaleString('en-GB')}</b> {list.length === 1 ? 'change' : 'changes'} in {n} days{read.data!.items.length >= MOST && `, the newest ${MOST} are shown`}</span>}</div>
       {read.error && !list ? <NotRead what="The changes" onRetry={() => void read.again()}>They may still be there.</NotRead> : !list ? <ReadingLines rows={4} label="the changes" /> : !list.length ? <p className="ads-sub">{empty}</p> : (
-        <SummaryTable label="Changes" density="roomy" stackOnPhone columns={one ? ['When', 'Place', 'From → to', 'Who', 'Why', 'At Amazon', ''] : ['When', 'Campaign', 'From → to', ...(why ? ['Why'] : []), 'At Amazon', '']} widths={one ? ['13%', '15%', '14%', '16%', '17%', '11%', '14%'] : why ? ['14%', '26%', '18%', '18%', '10%', '14%'] : ['16%', '34%', '22%', '12%', '16%']} align={one ? [undefined, undefined, undefined, undefined, undefined, undefined, 'right'] : [undefined, undefined, undefined, ...(why ? [undefined] : []), undefined, 'right']}
+        <Table label="Changes" density="roomy" stackOnPhone columns={one ? ['When', 'Place', 'From → to', 'Who', 'Why', 'At Amazon', ''] : ['When', 'Campaign', 'From → to', ...(why ? ['Why'] : []), 'At Amazon', '']} widths={one ? ['13%', '15%', '14%', '16%', '17%', '11%', '14%'] : why ? ['14%', '26%', '18%', '18%', '10%', '14%'] : ['16%', '34%', '22%', '12%', '16%']} align={one ? [undefined, undefined, undefined, undefined, undefined, undefined, 'right'] : [undefined, undefined, undefined, ...(why ? [undefined] : []), undefined, 'right']}
           rows={shown.flatMap((k) => {
             const together = k.changes.length > 1, open = k.changes.filter((c) => c.back)
             return [

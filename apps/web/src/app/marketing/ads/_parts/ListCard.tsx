@@ -108,7 +108,9 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
-  const count = <><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')}` : p.total.toLocaleString('en-GB')}</b> {!narrowed && p.total === 1 ? p.one ?? p.noun.replace(/s$/, '') : p.noun}</>
+  const whole = p.total.toLocaleString('en-GB')
+  // It keeps the room of "7 of 7 rules": what stands beside it does not move while somebody searches.
+  const count = <span className="ads-count"><span><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${whole}` : whole}</b> {!narrowed && p.total === 1 ? p.one ?? p.noun.replace(/s$/, '') : p.noun}</span><span aria-hidden><b>{whole} of {whole}</b> {p.noun}</span></span>
 
   const sums = useMemo(() => (p.totals && shown.length > 1 ? [p.totals(shown)] : undefined), [p.totals, shown])
   const selection = useMemo(() => gridSelection<T>(), [])

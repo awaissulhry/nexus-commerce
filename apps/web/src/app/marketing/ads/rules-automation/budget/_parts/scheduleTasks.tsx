@@ -2,7 +2,7 @@
 
 /** What a person changes about budget schedules from the list and their window: on and off, deleted, a new name, a campaign set again. A window says first what each one does to the budgets. */
 import { useState, type ReactNode } from 'react'
-import { Field, Modal, SummaryTable } from '@/design-system/components'
+import { Field, Modal } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { euro, many } from '../../../_parts/money/format'
 import { Review, type Results } from '../../../_parts/money/Review'
@@ -12,6 +12,7 @@ import { call } from '../../dayparting/_data/api'
 import { ownOf, type Plan } from '../_data/board'
 import { backWords, heldBy, switchSay, takerWords, type GiveBack } from '../_model/words'
 import { SetBudgets } from './RunsOut'
+import { Table } from '../../../_parts/money/Fit'
 
 type Task = { kind: 'modes'; draft: Readonly<Record<string, boolean>> } | { kind: 'delete'; ids: string[] } | { kind: 'rename'; id: string } | { kind: 'again'; id: string; camps: string[] }
 type Answer = { restore?: GiveBack | null; error?: string }
@@ -73,7 +74,7 @@ function DeleteWindow({ plans, onClose, onDone, onOff }: { plans: readonly Plan[
     <Modal open onClose={onClose} size="lg" title={plans.length === 1 ? `Delete “${plans[0]!.name}”?` : `Delete ${many(plans.length, 'schedule')}?`} subtitle="First Nexus gives the budgets back, then the schedule goes away. A deleted schedule cannot be brought back."
       footer={<>{on.length > 0 && <Button variant="link" onClick={() => onOff(on.map((p) => p.id))}>Only stop {on.length === 1 ? 'it' : 'them'}? Set {on.length === 1 ? 'it' : 'them'} to Off</Button>}<span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="danger" heldReason={busy ? 'Deleting' : null} onClick={() => void remove()}>{back ? `Delete, give ${back} back` : 'Delete'}</Button></>}>
       <div className="ads-col">{error && <p className="ads-m-bad" role="alert">{error}</p>}
-        {rows.length ? <SummaryTable label="What goes back" density="roomy" stackOnPhone columns={['Campaign', 'Now', 'After', 'Note']} widths={['42%', '12%', '12%', '34%']} align={[undefined, 'right', 'right', undefined]} rows={rows.map(({ p, c, x, give }) => ({ id: `${p.id} ${c.id}`, cells: [<b key="b">{c.name}</b>, euro(c.budgetCents, c.currency), <b key="a">{euro(give ? x!.beforeCents ?? ownOf(c) : c.budgetCents, c.currency)}</b>, give ? 'Its own budget again' : <Tag key="t" tone="warning">Stays: {x!.word === 'refused' || x!.word === 'missed' ? 'it never got the budget of the schedule' : `${takerWords(x!)} changed it later`}</Tag>] }))} />
+        {rows.length ? <Table label="What goes back" density="roomy" stackOnPhone columns={['Campaign', 'Now', 'After', 'Note']} widths={['42%', '12%', '12%', '34%']} align={[undefined, 'right', 'right', undefined]} rows={rows.map(({ p, c, x, give }) => ({ id: `${p.id} ${c.id}`, cells: [<b key="b">{c.name}</b>, euro(c.budgetCents, c.currency), <b key="a">{euro(give ? x!.beforeCents ?? ownOf(c) : c.budgetCents, c.currency)}</b>, give ? 'Its own budget again' : <Tag key="t" tone="warning">Stays: {x!.word === 'refused' || x!.word === 'missed' ? 'it never got the budget of the schedule' : `${takerWords(x!)} changed it later`}</Tag>] }))} />
           : <p className="ads-sub">{plans.length === 1 ? 'It holds' : 'They hold'} no budget now, so nothing has to go back. {many(plans.reduce((a, p) => a + p.size, 0), 'campaign')} {plans.length === 1 ? 'keeps' : 'keep'} the budget of now.</p>}</div>
     </Modal>
   )

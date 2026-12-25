@@ -3,11 +3,11 @@
 /** One budget schedule with everything about it: its week, the next 24 hours, what it did, its campaigns and what each has now, and whether it helped. */
 import { useMemo, type ReactNode } from 'react'
 import { Copy, Pencil } from 'lucide-react'
-import { Banner, EmptyState, PerformanceGraph, Sparkline, SummaryTable } from '@/design-system/components'
+import { Banner, EmptyState, PerformanceGraph, Sparkline } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
-import { Tiles } from '../../../_parts/money/Fit'
+import { Table, Tiles } from '../../../_parts/money/Fit'
 import { Changes } from '../../../_parts/money/ChangeTable'
 import { acosOf, euro, euro0, many, pct } from '../../../_parts/money/format'
 import { NotRead, ReadingLines } from '../../../_parts/states'
@@ -77,7 +77,7 @@ function Next({ p }: { p: Plan }) {
     <div className="ads-col ads-gap">
       {!on && <p className="ads-sub">{p.phase === 'off' ? 'It is off: every campaign keeps its own budget.' : p.phase === 'over' ? 'It has ended: every campaign keeps its own budget.' : p.phase === 'waits' ? `It starts on ${dateWords(p.stored.startDate)}: until then every campaign keeps its own budget.` : 'Today is left out: every campaign keeps its own budget.'}</p>}
       {seen && <Sparkline values={day.map((x) => sumAt(p, levelIn(p, x.k)))} label="Budget of all campaigns, next 24 hours" shape="step" format={(v) => euro(v, c)} fluid height={64} domain={[0, null]} />}
-      <SummaryTable label="Next 24 hours" density="roomy" stackOnPhone columns={['From', 'To', 'Level', 'All campaigns', big ? 'Example: the biggest campaign' : '']} align={[undefined, undefined, undefined, 'right', 'right']} rows={parts.map((r, i) => { const l = levelIn(p, r.k); return { id: String(i), cells: [i === 0 ? <b key="n">Now</b> : hh(r.from), hh(r.to), <Lvl key="l" level={l} />, seen ? <b key="v">{euro(i === 0 && on ? sumNow(p) : sumAt(p, l), c)} a day</b> : '–', big ? l ? `${euro(ownOf(big), big.currency)} → ${euro(budgetAt(l, ownOf(big)!), big.currency)}` : euro(ownOf(big), big.currency) : ''] } })} />
+      <Table label="Next 24 hours" density="roomy" stackOnPhone columns={['From', 'To', 'Level', 'All campaigns', big ? 'Example: the biggest campaign' : '']} align={[undefined, undefined, undefined, 'right', 'right']} rows={parts.map((r, i) => { const l = levelIn(p, r.k); return { id: String(i), cells: [i === 0 ? <b key="n">Now</b> : hh(r.from), hh(r.to), <Lvl key="l" level={l} />, seen ? <b key="v">{euro(i === 0 && on ? sumNow(p) : sumAt(p, l), c)} a day</b> : '–', big ? l ? `${euro(ownOf(big), big.currency)} → ${euro(budgetAt(l, ownOf(big)!), big.currency)}` : euro(ownOf(big), big.currency) : ''] } })} />
       <p className="ads-sub">Amazon counts a budget for the whole day. When the lower budget comes back and more is already spent, the ads stop until midnight.</p>
     </div>
   )
@@ -89,7 +89,7 @@ function Camps({ p }: { p: Plan }) {
   if (!p.camps.length && !p.gone.length) return <EmptyState title="It has no campaign" description="So it sets nothing. Add some with “Change the schedule”." />
   return (
     <div className="ads-col ads-gap">
-      <SummaryTable label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Own budget', 'Now', 'Highest', 'Spend 30 d', 'ACoS', 'At Amazon']} align={[undefined, 'right', 'right', 'right', 'right', 'right', undefined]} widths={['33%', '11%', '10%', '10%', '12%', '9%', '15%']}
+      <Table label="Campaigns" density="roomy" stackOnPhone columns={['Campaign', 'Own budget', 'Now', 'Highest', 'Spend 30 d', 'ACoS', 'At Amazon']} align={[undefined, 'right', 'right', 'right', 'right', 'right', undefined]} widths={['33%', '11%', '10%', '10%', '12%', '9%', '15%']}
         rows={[...p.camps.map((x) => ({ id: x.id, cells: [<AdsLink key="a" className="ads-link" href={`/marketing/ads/campaigns/${x.id}`}>{x.name}</AdsLink>, euro(ownOf(x), x.currency), <b key="n">{euro(x.budgetCents, x.currency)}</b>, euro(most(x), x.currency), euro0(x.spendCents, x.currency), pct(acosOf(x.spendCents, x.salesCents)), word(x)] })),
           ...(p.camps.length > 1 && c && p.owns.length ? [{ id: 'sum', tone: 'total' as const, cells: ['Together', euro(total(p.owns), c), <b key="n">{euro(sumNow(p), c)}</b>, euro(p.camps.reduce((a, x) => a + (most(x) ?? 0), 0), c), spend ? euro0(p.camps.reduce((a, x) => a + (x.spendCents ?? 0), 0), c) : '–', '', ''] }] : [])]} />
       {p.gone.length > 0 && <p className="ads-sub">{many(p.gone.length, 'campaign')} of this schedule {p.gone.length === 1 ? 'is' : 'are'} archived or gone, so nothing is set there: {p.gone.join(', ')}.</p>}

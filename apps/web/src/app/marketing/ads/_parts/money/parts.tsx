@@ -44,7 +44,7 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").
   useEffect(() => { setT((now) => { const own = readOf(now, unit); return own === value || (Number.isNaN(own) && value !== null && Number.isNaN(value)) ? now : textOf(value, unit) }) }, [value, unit])
   // The box is as wide as its number: 1234567.89 is read whole.
-  const wide = w ? { '--w': `max(${w}px, ${t.length + 1}ch + 44px)` } as CSSProperties : undefined
+  const wide = w ? { '--w': `max(${w}px, ${t.length + 1}ch + 50px)` } as CSSProperties : undefined
   const show = (v: number | null) => (v == null ? none : unit === '€' ? euro(v, currency) : `+${v}%`), changed = was !== undefined && was !== value
   if (held) return <span className="ads-m-held" role="note" style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined} title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
   return (

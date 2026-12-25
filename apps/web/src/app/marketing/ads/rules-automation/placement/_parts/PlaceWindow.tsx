@@ -3,11 +3,11 @@
 /** One campaign with its three places: what each costs and brings, its % to change, paying less where it loses money, and who changed what. */
 import { useMemo, useState } from 'react'
 import { Clock, LockKeyhole } from 'lucide-react'
-import { Banner, SummaryTable } from '@/design-system/components'
+import { Banner } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, NumberStepper, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../../_frame'
-import { Graph, Tiles } from '../../../_parts/money/Fit'
+import { Graph, Table, Tiles } from '../../../_parts/money/Fit'
 import { Changes } from '../../../_parts/money/ChangeTable'
 import { euro, euro0, int, pct } from '../../../_parts/money/format'
 import { WhoTag } from '../../../_parts/money/parts'
@@ -46,7 +46,7 @@ export function PlaceWindow({ c, b, portfolio, tab: asked, onTab, nav, held, onL
               {range ? <span className="set"><Clock size={14} aria-hidden /><b>+{n.pct}%</b><span className="ads-sub">the plan sets it, {range.from === range.to ? `always +${range.to}%` : `${range.from} to ${range.to}%`}</span></span>
                 : shut ? <span className="set">{locked && <LockKeyhole size={14} aria-hidden />}<b>+{n.pct}%</b><span className="ads-sub">{locked ? 'locked' : read ? 'only read' : c.brain ? 'the Brain sets it' : 'closed'}</span></span>
                 : <div className="set"><NumberStepper size="sm" value={value(p.key)} min={0} max={900} step={5} suffix="%" aria-label={`${p.name}, percent`} onChange={(x) => setV({ ...v, [keyOf(c.id, p.key)]: Math.round(Math.min(900, Math.max(0, Number(x) || 0))) })} />{cost != null && <span className="ads-sub">a click up to <b>{euro(cost, c.currency)}</b></span>}</div>}
-              <SummaryTable label={p.name} columns={[`${b.days} days`, ' ']} align={[undefined, 'right']} rows={[
+              <Table label={p.name} columns={[`${b.days} days`, ' ']} align={[undefined, 'right']} rows={[
                 ...(n.spendCents === undefined ? [] : [{ id: 'a', cells: ['ACoS', <b key="b">{a == null ? (n.clicks ? 'No sale' : '–') : pct(a)}</b>] }, { id: 's', cells: ['Spend', euro0(n.spendCents, c.currency)] }, { id: 'v', cells: ['Sales', euro0(n.salesCents, c.currency)] }]), { id: 'c', cells: ['Clicks', int(n.clicks)] },
                 ...(n.spendCents === undefined ? [] : [{ id: 'p', cells: ['Price of a click', n.clicks ? euro(Math.round(n.spendCents / n.clicks), c.currency) : '–'] }]), { id: 'o', cells: ['Orders', int(n.orders)] }, { id: 'r', cells: ['Orders per 100 clicks', n.clicks ? pct((n.orders / n.clicks) * 100, 1) : '–'] }, { id: 'w', cells: ['Views', int(n.views)] }, { id: 't', cells: ['Clicks per 100 views', n.views ? pct((n.clicks / n.views) * 100, 1) : '–'] },
                 { id: 'e', cells: ['Seen at the top', p.key !== 'top' ? <span key="e" className="ads-muted">Only for the top</span> : c.seenPct == null ? <span key="e" title="Not measured is not 0: Amazon has too few searches">Not measured</span> : <b key="e" title="Amazon’s own number">{Math.round(c.seenPct)} of 100 searches</b>] },

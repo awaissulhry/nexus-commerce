@@ -3,9 +3,8 @@
 /** The questions that wait, one line each: a tick, the campaign, why, the number now, the new one in a small box, and what it means. After a yes or a no the last column says what became of each line. */
 import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, LockKeyhole, Undo2 } from 'lucide-react'
-import { SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
-import { Name, Swap } from '../../_parts/money/Fit'
+import { Name, Swap, Table } from '../../_parts/money/Fit'
 import { signOf } from '../../_parts/money/format'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
@@ -49,7 +48,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
   const done = a.decided, open = lines.filter((l) => !l.held), all = open.length > 0 && open.every((l) => !a.no.has(l.id))
   return (<>
     {!done && lines.length > 1 && <div className="ads-row"><Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = !all && open.some((l) => !a.no.has(l.id)) }} onChange={(e) => a.flip(lines.map((l) => l.id), e.target.checked)} label={all ? `All ${lines.length} picked` : `Pick all ${lines.length}`} /></div>}
-    <SummaryTable label={label} density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']} widths={['52px', '29%', '25%', '10%', '14%', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
+    <Table label={label} density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']} widths={['52px', '29%', '25%', '10%', '14%', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
       rows={lines.map((l) => {
         const r = done?.results[l.id], bad = faultOf(l, a.typed), own = isOwn(l, a.typed), pick = <Checkbox key="c" checked={!a.no.has(l.id)} disabled={!!done} aria-label={l.held ? `Pick ${l.name} for a no: ${l.held}` : `Pick ${l.name}`} onChange={(e) => a.flip([l.id], e.target.checked)} />
         return { id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [
