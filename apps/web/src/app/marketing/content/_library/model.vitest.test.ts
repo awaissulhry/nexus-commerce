@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressOf, askOf, EVERYTHING, filtersOf, folderTree, markOf, tickTo, type Folder } from './model'
+import { addressOf, askOf, backWords, EVERYTHING, filtersOf, folderTree, markOf, tickTo, type Folder } from './model'
 
 describe('the address of the library', () => {
   it('keeps what a person looks at, and only that', () => {
@@ -16,3 +16,7 @@ it('folders stand under their folder; one whose folder is gone stands at the top
 })
 it('ticks one, or with Shift everything between', () => { const ids = ['a', 'b', 'c', 'd']; expect(tickTo(ids, [], 'b', null, false)).toEqual(['b']); expect(tickTo(ids, ['b'], 'd', 'b', true)).toEqual(['b', 'c', 'd']); expect(tickTo(ids, ['b'], 'b', null, false)).toEqual([]) })
 it('a tile says the one thing to repair', () => { expect(markOf({ problems: ['small', 'twin'], width: 480, height: 300 })).toBe('480 px, too small'); expect(markOf({ problems: ['unused'], width: 1, height: 1 })).toBeNull() })
+it('🔴 out of the bin: it says "its place" only when it is true, and what did not come back', () => {
+  expect(backWords({ restored: 1, placesLeft: 0, words: null })).toBe('1 file back in its place.')
+  expect(backWords({ restored: 2, placesLeft: 1, words: '1 photo set was changed after the delete.' })).toBe('2 files back in the library. 1 photo set was changed after the delete.')
+})

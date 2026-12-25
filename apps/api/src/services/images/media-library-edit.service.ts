@@ -30,20 +30,24 @@ async function editLayers(tx: Tx, rootId: string, actorId: string | null, change
   return undo
 }
 
-/** Puts the layers back; refused (nothing changes) when a set was changed after the edit. */
-async function undoLayers(tx: Tx, rootId: string, layers: SamePhotoLayerUndo[], same: (a: string, b: string) => boolean, refused: string) {
+/**
+ * Puts the layers back. With `refused`: refused in these words (nothing changes) when a set was changed after the edit. Without it: a
+ * set that was changed stays as it is now, the others go back; the answer is how many stayed.
+ */
+async function undoLayers(tx: Tx, rootId: string, layers: SamePhotoLayerUndo[], same: (a: string, b: string) => boolean, refused?: string): Promise<number> {
   const rows = await tx.productMediaPlan.findMany({ where: { productId: rootId } })
+  let left = 0
   for (const step of layers) {
     const row = rows.find(r => r.layer === step.layer && r.channel === step.channel && r.marketplace === step.marketplace && r.channelConnectionId === step.accountId && r.aliasKey === step.aliasKey)
-    if (!row) throw new WorkspaceScopeError(refused, 409)
-    let next: MediaPlan
-    try { next = applyMediaOps(stackOf(rows, row), step.layer, step.ops, same) } catch (error) {
-      if (error instanceof MediaPlanEditError) throw new WorkspaceScopeError(refused, 409)
-      throw error
+    let next: MediaPlan | null = null
+    if (row) try { next = applyMediaOps(stackOf(rows, row), step.layer, step.ops, same) } catch (error) {
+      if (!(error instanceof MediaPlanEditError)) throw error
     }
+    if (!row || !next) { if (refused) throw new WorkspaceScopeError(refused, 409); left++; continue }
     const saved = await tx.productMediaPlan.updateMany({ where: { id: row.id, revision: row.revision }, data: { plan: next as Prisma.InputJsonValue, revision: { increment: 1 } } })
     if (!saved.count) throw conflict()
   }
+  return left
 }
 
 // ── Replace everywhere ──────────────────────────────────────────────────────────────────────────────────────────
@@ -131,30 +135,44 @@ export async function removePhotos(productId: string, input: { ids: string[]; ta
   return { rootId, removalId: removal.id, removed: wanted.length, layersChanged: removal.layers }
 }
 
-/** The way back from `removePhotos`: the photos, their marks and their places, exactly as they were. */
+/** What a photo could not get back, in words; null = everything is as it was. */
+export function backWords({ placesLeft, notMain }: { placesLeft: number; notMain: number }): string | null {
+  return [
+    placesLeft ? `${placesLeft} photo ${placesLeft === 1 ? 'set was' : 'sets were'} changed after the delete: put the photo in there yourself.` : '',
+    notMain ? `Another photo is the main one now, so ${notMain === 1 ? 'this one is' : `${notMain} are`} back as an ordinary photo.` : '',
+  ].filter(Boolean).join(' ') || null
+}
+
+/**
+ * The way back from `removePhotos`: the photos, their marks and their places. A photo always comes back into the library. What somebody
+ * did after the delete stays theirs: a photo set they changed (`placesLeft`), another main photo they chose (`notMain`; a product has
+ * one, the database holds that rule). `words` says it.
+ */
 export async function restorePhotos(productId: string, removalId: string) {
   const rootId = await familyRoot(productId)
   const removal = await prisma.mediaPhotoRemoval.findFirst({ where: { id: removalId, productId: rootId } })
   if (!removal) throw new WorkspaceScopeError('This delete cannot be undone any more.', 404)
   if (removal.restoredAt) throw new WorkspaceScopeError('These photos are back already.', 409)
-  const { rows, marks } = removal.photo as unknown as { rows: Array<Record<string, unknown> & { id: string; sameAsImageId: string | null; derivedFromImageId: string | null }>; marks: Array<{ id: string; sameAsImageId: string | null; derivedFromImageId: string | null }> }
-  await prisma.$transaction(async tx => {
+  const { rows, marks } = removal.photo as unknown as { rows: Array<Record<string, unknown> & { id: string; productId: string; isPrimary?: boolean; sameAsImageId: string | null; derivedFromImageId: string | null }>; marks: Array<{ id: string; sameAsImageId: string | null; derivedFromImageId: string | null }> }
+  const left = await prisma.$transaction(async tx => {
     const claimed = await tx.mediaPhotoRemoval.updateMany({ where: { id: removalId, restoredAt: null }, data: { restoredAt: new Date() } })
     if (!claimed.count) throw new WorkspaceScopeError('These photos are back already.', 409)
     // First every row without its links, then the links: a photo may point at another one of the same delete.
+    const main = new Set((await tx.productImage.findMany({ where: { productId: { in: rows.map(r => r.productId) }, isPrimary: true }, select: { productId: true } })).map(r => r.productId))
+    const notMain = rows.filter(r => r.isPrimary && main.has(r.productId)).length
     for (const { workspaceId: _workspace, sameAsImageId: _same, derivedFromImageId: _from, ...row } of rows)
-      await tx.productImage.create({ data: { ...row, aiNotes: row.aiNotes ?? undefined, altByLanguage: row.altByLanguage ?? undefined } as never })
+      await tx.productImage.create({ data: { ...row, isPrimary: !!row.isPrimary && !main.has(row.productId), aiNotes: row.aiNotes ?? undefined, altByLanguage: row.altByLanguage ?? undefined } as never })
     const present = new Set((await tx.productImage.findMany({ where: { id: { in: [...rows, ...marks].flatMap(r => [r.id, r.sameAsImageId, r.derivedFromImageId]).filter((id): id is string => !!id) } }, select: { id: true } })).map(r => r.id))
     for (const link of [...rows, ...marks]) if (present.has(link.id) && (link.sameAsImageId || link.derivedFromImageId)) await tx.productImage.update({ where: { id: link.id }, data: {
       ...(link.sameAsImageId && present.has(link.sameAsImageId) ? { sameAsImageId: link.sameAsImageId } : {}), ...(link.derivedFromImageId && present.has(link.derivedFromImageId) ? { derivedFromImageId: link.derivedFromImageId } : {}) } })
     const family = await tx.productImage.findMany({ where: { product: { OR: [{ id: rootId }, { parentId: rootId }] } }, select: { id: true, productId: true, url: true, contentHash: true, versionGroupId: true, sameAsImageId: true } })
-    await undoLayers(tx, rootId, removal.layers as unknown as SamePhotoLayerUndo[], samePhoto(family), 'A photo set changed after the delete, so its places cannot be put back. Add the photo again from your files.')
+    return { placesLeft: await undoLayers(tx, rootId, removal.layers as unknown as SamePhotoLayerUndo[], samePhoto(family)), notMain }
   }).catch(error => {
     if ((error as { code?: string }).code === 'P2002') throw new WorkspaceScopeError('This photo was added again after the delete. It is in the library already.', 409)
     throw error
   })
   libraryChanged(rootId, rootId, 'restore', { photos: rows.length })
-  return { rootId, restored: rows.length }
+  return { rootId, restored: rows.length, ...left, words: backWords(left) }
 }
 
 // ── Alt text per language ───────────────────────────────────────────────────────────────────────────────────────

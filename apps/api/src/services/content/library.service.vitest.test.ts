@@ -20,6 +20,7 @@ import { applyMediaPlanOps } from '../images/media-plan.service.js'
 import { photoUse } from '../images/photo-use.service.js'
 import { readLibrary, sameLooking, type LibraryQuery } from './library-read.js'
 import { addToProduct, changeFile, deleteFiles, deleteFolder, deleteForGood, fileView, keepOne, moveFiles, proposeAlts, readBin, replaceFile, restoreFolder, restoreFromBin, saveAlts, saveFolder, tagFiles, undoLibrary } from './library-edit.service.js'
+import { cleanUpUnreferencedMedia } from '../images/media-file-cleanup.service.js'
 import { drawVersion, saveVersion, storeFile, storeZip } from './library-store.service.js'
 import { brandKit, brands, deleteWord, followsKit, restoreWord, saveKit, saveWord } from './brand-kit.service.js'
 
@@ -113,6 +114,31 @@ describe('new files, products, doubles, bin', () => {
     const file = await scoped(async () => storeFile({ buffer: await picture(33), name: 'Old.jpg' })); await scoped(() => tagFiles([file.id], ['Old'])); await scoped(() => deleteFiles([file.id], null))
     const [item] = (await scoped(() => readBin())).items; expect(item).toMatchObject({ name: 'Old.jpg', kind: 'photo' }); await scoped(() => restoreFromBin([{ id: item.id }])); expect((await scoped(() => fileView(file.id))).tags).toEqual(['Old'])
     await scoped(() => deleteFiles([file.id], null)); const [again] = (await scoped(() => readBin())).items; expect(await scoped(() => deleteForGood([{ id: again.id }]))).toEqual({ deleted: 1 }); expect(f.dropped).toHaveLength(1); expect((await read()).bin).toBe(0)
+  })
+  it('🔴 out of the bin after somebody changed the photo set: every photo comes back, only that place stays empty, and it is said', async () => {
+    const spare = (await scoped(() => prisma.productImage.create({ data: { productId: ids.root, url: 'https://cdn.example/spare.jpg', type: 'ALT' } }))).id
+    const before = await slots(b); await scoped(() => deleteFiles([pi(b)], null)); await scoped(() => deleteFiles([pi(lonely)], null))
+    await scoped(() => applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'insert', set: 'common', assetIds: [spare] }] }, null))
+    const { items } = await scoped(() => readBin()); expect(items).toHaveLength(2)
+    expect(await scoped(() => restoreFromBin(items.map(i => ({ id: i.id, productId: i.productId }))))).toEqual({ restored: 2, placesLeft: 1, words: '1 photo set was changed after the delete: put the photo in there yourself.' })
+    expect((await read()).bin).toBe(0); expect(await slots(b)).toEqual([]); for (const id of [b, lonely]) expect((await scoped(() => fileView(pi(id)))).id).toBe(pi(id))
+    // One that is back already does not stop another one.
+    await scoped(() => deleteFiles([pi(lonely)], null)); const [again] = (await scoped(() => readBin())).items
+    expect(await scoped(() => restoreFromBin([{ id: items[0].id, productId: items[0].productId }, { id: again.id, productId: again.productId }]))).toMatchObject({ restored: 1, words: expect.stringContaining('back already') })
+    await scoped(() => applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'remove', set: 'common', assetId: spare }, { op: 'insert', set: 'common', assetIds: [b] }] }, null)); expect(await slots(b)).toEqual(before)
+    await scoped(() => prisma.productImage.delete({ where: { id: spare } }))
+  })
+  it('🔴 Undo of a folder leaves the alt text and the tag that somebody else wrote meanwhile; a name that was changed after stays, and it says so', async () => {
+    const folder = await scoped(() => saveFolder({ name: 'Undo' })) as { id: string }, card = () => scoped(() => fileView(pi(lonely)))
+    const start = await card(), moved = await scoped(() => moveFiles([pi(lonely)], folder.id)); await scoped(() => changeFile(pi(lonely), { alt: { it: 'Di un altro' } })); await scoped(() => tagFiles([pi(lonely)], ['Theirs']))
+    await scoped(() => undoLibrary(moved.undo)); expect(await card()).toMatchObject({ folderId: start.folderId, alt: { it: 'Di un altro' }, tags: ['Theirs'] })
+    const mine = await scoped(() => changeFile(pi(lonely), { name: 'Mine' })); await scoped(() => changeFile(pi(lonely), { name: 'Theirs' }))
+    expect((await scoped(() => undoLibrary(mine.undo))).words).toContain('after you'); expect(JSON.stringify([(await card()).name, (await card()).label])).toContain('Theirs')
+  })
+  it('🔴 a file that a photo in the bin still needs stays at the photo store, whoever deletes its copy', async () => {
+    const file = await scoped(async () => storeFile({ buffer: await picture(44), name: 'Needed.jpg' })), asset = await scoped(() => prisma.digitalAsset.findFirstOrThrow({ where: { label: 'Needed.jpg' } })), bytes = { publicId: asset.storageId, url: asset.url, mediaType: 'IMAGE' }
+    await scoped(() => deleteFiles([file.id], null)); expect(await scoped(() => cleanUpUnreferencedMedia(bytes))).toBe(false); expect(f.dropped).toEqual([])
+    const [item] = (await scoped(() => readBin())).items; await scoped(() => deleteForGood([{ id: item.id }])); expect(f.dropped).toHaveLength(1)
   })
   it('"Keep one": the kept photo takes the places, the other goes to the bin, and Undo is one press', async () => {
     const before = await slots(b), done = await scoped(() => keepOne(pi(lonely), pi(b), null)); expect(await slots(lonely)).toEqual(before); expect((await read()).bin).toBe(1)

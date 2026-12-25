@@ -8,6 +8,7 @@ import { Button, Checkbox, Skeleton } from '@/design-system/primitives'
 import { PURGE_HELD, PURGE_PERMISSION } from '@/app/fulfillment/_lib/heldWords'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { get, send } from '../_lib/api'
+import { backWords, type Back } from './model'
 import { dayWords, plural } from '../_lib/words'
 import { Picture } from '../_parts/Press'
 import s from './library.module.css'
@@ -18,7 +19,7 @@ export function BinView({ turn, narrow, onChanged, onFailed }: { turn: number; n
   const { status, has } = useAuth()
   useEffect(() => { let on = true; void get<{ items: Item[] }>('/library/bin').then(a => { if (!on) return; if (a.data) { setItems(a.data.items); setPicked(p => p.filter(id => a.data!.items.some(i => i.id === id))) } setError(a.error) }); return () => { on = false } }, [turn])
   const bodyOf = (list: Item[]) => ({ items: list.map(i => ({ id: i.id, productId: i.productId })) })
-  const back = async (list: Item[]) => { setBusy(true); const a = await send('POST', '/library/bin/restore', bodyOf(list)); setBusy(false); if (a.error !== null) onFailed(a.error); else onChanged(`${plural(list.length, 'file')} back in ${list.length === 1 ? 'its place' : 'their places'}.`) }
+  const back = async (list: Item[]) => { setBusy(true); const a = await send<Back>('POST', '/library/bin/restore', bodyOf(list)); setBusy(false); if (a.error !== null) onFailed(a.error); else onChanged(backWords(a.data)) }
   const drop = async (list: Item[]) => { setBusy(true); const a = await send<{ deleted: number }>('POST', '/library/bin/delete-for-good', bodyOf(list)); setBusy(false); setAsk(null); if (a.error !== null) onFailed(a.error); else onChanged(`${plural(a.data.deleted, 'file')} deleted for good.`) }
   if (error) return <Banner tone="danger" title="The bin could not be read.">{error}</Banner>
   if (!items) return <Skeleton height={200} radius={10} />

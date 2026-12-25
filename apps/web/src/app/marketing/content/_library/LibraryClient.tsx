@@ -67,7 +67,7 @@ export function LibraryClient() {
 
   /** Every change: said with its Undo, then the list is read again. */
   const changed = useCallback((words: string, undo?: Undo | null) => {
-    done(words, undo ? async () => { const back = await send('POST', '/library/undo', { undo }); reload(); return back.error } : undefined)
+    done(words, undo ? async () => { const back = await send<{ words: string | null }>('POST', '/library/undo', { undo }); reload(); return back.error ?? (back.data?.words ? { said: back.data.words } : null) } : undefined)
     setPicked([]); reload()
   }, [done, reload])
   const move = useCallback(async (ids: string[], folderId: string | null, name: string) => { const a = await send<{ changed: number; undo: Undo }>('POST', '/library/move', { ids, folderId }); if (a.error !== null) failed(a.error); else changed(`${plural(a.data.changed, 'file')} moved to ${name}.`, a.data.undo) }, [changed, failed])

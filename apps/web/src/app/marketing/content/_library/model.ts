@@ -15,6 +15,9 @@ export interface FileView {
   usedIn: Array<{ productId: string; name: string; photo: string | null; photoId: string | null; channels: string[] }>; alsoIn: Array<{ productId: string; name: string }>; documents: Array<{ id: string; name: string; market: string; kind: 'APLUS' | 'BRAND_STORY' }>; logo: boolean
   twins: Array<{ id: string; name: string; url: string; width: number | null; height: number | null; used: string }>; strips: Array<{ locale: string; text: string; position: string; color: string; bgColor: string | null; enabled: boolean }>
 }
+/** What came back out of the bin. `placesLeft`: photo sets that somebody changed after the delete; `words`: what is not as it was. */
+export interface Back { restored: number; placesLeft: number; words: string | null }
+export const backWords = ({ restored, placesLeft, words }: Back) => [`${restored} ${restored === 1 ? 'file' : 'files'} back in ${placesLeft ? 'the library' : restored === 1 ? 'its place' : 'their places'}.`, words].filter(Boolean).join(' ')
 /** What a dragged tile carries to a folder: the ids. */
 export const FILE_DRAG = 'application/x-nexus-library-files'
 export type Undo = Record<string, unknown> & { kind: string }

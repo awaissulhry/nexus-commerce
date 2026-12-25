@@ -15,7 +15,11 @@ import s from './mediaPage.module.css'
 
 /** A step on the server with its way back, for the page's Undo and Redo. */
 export function reversible(label: string, back: () => Promise<unknown>, again: () => Promise<unknown>): ActionEntry {
-  return { label, run: async () => { await back(); return { label, run: async () => { await again(); return reversible(label, back, again) } } } }
+  const noticeOf = (answer: unknown) => (answer as { words?: string | null } | null | undefined)?.words ?? null
+  return { label, run: async () => {
+    const notice = noticeOf(await back())
+    return { label, notice, run: async () => { const said = noticeOf(await again()); return { ...reversible(label, back, again), notice: said } } }
+  } }
 }
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 

@@ -23,7 +23,7 @@ export interface OpsResult { rootId: string; key: string; plan: MediaPlan | null
  * A library action in the page's Undo/Redo (W4a/W4b: "same photo", "language versions", "not the same"): `run` does the
  * step on the server and returns the entry that reverses it (or null). Plan edits are ops entries; both share one stack.
  */
-export interface ActionEntry { label: string; run(): Promise<ActionEntry | null> }
+export interface ActionEntry { label: string; run(): Promise<ActionEntry | null>; /** On the answer of `run`: what is not as it was, because somebody changed it meanwhile. */ notice?: string | null }
 export type OpsEntry = { view: LayerView; ops: MediaOp[]; label: string }
 type HistoryEntry = OpsEntry | ActionEntry
 const isAction = (entry: HistoryEntry): entry is ActionEntry => 'run' in entry
@@ -151,6 +151,7 @@ export function useMediaPlan(productId: string) {
     try {
       const reverse = await entry.run()
       if (reverse) setHistory(h => putEntry<HistoryEntry>(h, from, reverse))
+      if (reverse?.notice) setNotice(reverse.notice)
     } catch (error) {
       setWriteError({ message: error instanceof Error ? error.message : String(error) })
     }

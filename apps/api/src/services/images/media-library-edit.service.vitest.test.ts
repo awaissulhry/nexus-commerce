@@ -104,14 +104,34 @@ describe('delete', () => {
     expect(await scoped(() => prisma.productImage.findFirst({ where: { id: p.black1 }, select: { url: true, width: true } }))).toEqual({ url: 'https://cdn.example/black1.jpg', width: 1600 })
     await expect(scoped(() => restorePhotos(ids.root, gone.removalId))).rejects.toThrow(/back already/)
   })
-  it('does not put a photo back over a later edit', async () => {
+  it('🔴 a later edit is never overwritten, and the photo comes back all the same: only that place stays empty, and it is said', async () => {
     const gone = await scoped(() => removePhotos(ids.root, { ids: [p.black2], takeOut: true }, null))
     await scoped(() => applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'insert', set: 'value:color:black', assetIds: [p.spare] }] }, null))
-    await expect(scoped(() => restorePhotos(ids.root, gone.removalId))).rejects.toThrow(/changed after the delete/)
-    expect(await scoped(() => prisma.productImage.count({ where: { id: p.black2 } }))).toBe(0)
-    await scoped(() => applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'remove', set: 'value:color:black', assetId: p.spare }] }, null))
-    await scoped(() => restorePhotos(ids.root, gone.removalId))
+    const now = await setOf('black')
+    expect(await scoped(() => restorePhotos(ids.root, gone.removalId))).toMatchObject({ restored: 1, placesLeft: 1, notMain: 0, words: '1 photo set was changed after the delete: put the photo in there yourself.' })
+    expect(await scoped(() => prisma.productImage.count({ where: { id: p.black2 } }))).toBe(1)
+    expect(await setOf('black')).toEqual(now)
+    // As it was, for the tests after this one.
+    await scoped(() => applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'remove', set: 'value:color:black', assetId: p.spare }, { op: 'insert', set: 'value:color:black', assetIds: [p.black2] }] }, null))
     expect(await setOf('black')).toEqual([p.black1, p.black2])
+  })
+})
+
+describe('one main photo for one product', () => {
+  // A lock that only live's migrations make: the schema of the tests does not have it.
+  beforeAll(async () => { await state.db.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS "ProductImage_productId_isPrimary_unique_true" ON "ProductImage"("productId") WHERE "isPrimary" = true') })
+  it('🔴 the main photo is deleted, another one is chosen, Undo: it comes back as an ordinary photo, and it is said', async () => {
+    const [was, next] = await scoped(async () => [await photo('main-was', { isPrimary: true }), await photo('main-next')])
+    const main = async () => (await scoped(() => prisma.productImage.findMany({ where: { productId: ids.root, isPrimary: true }, select: { id: true } }))).map(r => r.id)
+    const gone = await scoped(() => removePhotos(ids.root, { ids: [was], takeOut: true }, null))
+    await scoped(() => prisma.productImage.update({ where: { id: next }, data: { isPrimary: true } }))
+    expect(await scoped(() => restorePhotos(ids.root, gone.removalId))).toMatchObject({ restored: 1, notMain: 1, words: 'Another photo is the main one now, so this one is back as an ordinary photo.' })
+    expect(await main()).toEqual([next])
+    // Nobody chose another one: it is the main photo again.
+    const again = await scoped(() => removePhotos(ids.root, { ids: [next], takeOut: true }, null))
+    expect(await scoped(() => restorePhotos(ids.root, again.removalId))).toMatchObject({ notMain: 0, words: null })
+    expect(await main()).toEqual([next])
+    await scoped(() => prisma.productImage.deleteMany({ where: { id: { in: [was, next] } } }))
   })
 })
 

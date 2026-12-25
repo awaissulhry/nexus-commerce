@@ -8,7 +8,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
-import { ALT_TEXT_MAX, readAltTexts, removePhotos, replacePhotoEverywhere, restorePhotos, undoReplacePhoto, type ReplaceUndo } from '../images/media-library-edit.service.js'
+import { ALT_TEXT_MAX, backWords, readAltTexts, removePhotos, replacePhotoEverywhere, restorePhotos, undoReplacePhoto, type ReplaceUndo } from '../images/media-library-edit.service.js'
 import { applyMediaPlanOps } from '../images/media-plan.service.js'
 import { libraryChanged } from '../images/photo-store.service.js'
 import { cleanUpUnreferencedMedia } from '../images/media-file-cleanup.service.js'
@@ -47,7 +47,12 @@ export async function fileView(id: string) {
 // ── Name, folder, tags, alt text ────────────────────────────────────────────────────────────────────
 
 export interface FileChange { name?: string; folderId?: string | null; tags?: string[]; alt?: Record<string, string | null> }
-interface RowBefore { photo?: { id: string; fileName: string | null; folderId: string | null; tagIds: string[]; altByLanguage: Record<string, string> | null }; asset?: { id: string; label: string; folderId: string | null; tagIds: string[]; altByLanguage: Record<string, string> | null } }
+/**
+ * The way back of one row: only what the press changed, each with the value it wrote. Undo touches a value only while it still is that
+ * one: what somebody else wrote meanwhile, in the same field or in another one, is theirs.
+ */
+interface RowBefore { photo?: string; asset?: string; name?: Was; folderId?: Was; tags?: { added: string[]; removed: string[] }; alt?: Record<string, Was> }
+interface Was { was: string | null; now: string | null }
 export type LibraryUndo =
   | { kind: 'files'; rows: RowBefore[] }
   | { kind: 'delete'; removals: Array<{ productId?: string; removalId: string }> }
@@ -71,8 +76,16 @@ async function changeCards(cards: readonly Card[], change: { name?: string; fold
   const photoIds = cards.flatMap(c => c.photos.map(p => p.id)), assetIds = cards.flatMap(c => (c.assetId ? [c.assetId] : []))
   const [photos, assets] = await Promise.all([prisma.productImage.findMany({ where: { id: { in: photoIds } }, select: { id: true, fileName: true, folderId: true, tagIds: true, altByLanguage: true } }), prisma.digitalAsset.findMany({ where: { id: { in: assetIds } }, select: { id: true, label: true, folderId: true, altByLanguage: true, tags: { select: { tagId: true } } } })])
   const altOf = (now: unknown) => { const next = { ...readAltTexts(now) }; for (const [l, text] of Object.entries(change.alt ?? {})) { if (text?.trim()) next[l] = text.trim(); else delete next[l] } return next }
-  const rows: RowBefore[] = [...photos.map((p): RowBefore => ({ photo: { id: p.id, fileName: p.fileName, folderId: p.folderId, tagIds: p.tagIds, altByLanguage: p.altByLanguage ? readAltTexts(p.altByLanguage) : null } })), ...assets.map((a): RowBefore => ({ asset: { id: a.id, label: a.label, folderId: a.folderId, tagIds: a.tags.map(t => t.tagId), altByLanguage: a.altByLanguage ? readAltTexts(a.altByLanguage) : null } }))]
   const cardOf = new Map(cards.flatMap(c => [...c.photos.map(p => [p.id, c] as const), ...(c.assetId ? [[c.assetId, c] as const] : [])]))
+  const wayBack = (id: string, row: { name: string | null; folderId: string | null; tagIds: string[]; alt: unknown }): Omit<RowBefore, 'photo' | 'asset'> => {
+    const card = cardOf.get(id)!, tags = change.tagIds?.(card.tagIds), was = readAltTexts(row.alt), now = change.alt ? altOf({ ...card.alt }) : was
+    return {
+      ...(change.name !== undefined ? { name: { was: row.name, now: change.name } } : {}), ...(change.folderId !== undefined ? { folderId: { was: row.folderId, now: change.folderId } } : {}),
+      ...(tags ? { tags: { added: tags.filter(t => !row.tagIds.includes(t)), removed: row.tagIds.filter(t => !tags.includes(t)) } } : {}),
+      ...(change.alt ? { alt: Object.fromEntries([...new Set([...Object.keys(was), ...Object.keys(now)])].filter(l => was[l] !== now[l]).map(l => [l, { was: was[l] ?? null, now: now[l] ?? null }])) } : {}),
+    }
+  }
+  const rows: RowBefore[] = [...photos.map((p): RowBefore => ({ photo: p.id, ...wayBack(p.id, { name: p.fileName, folderId: p.folderId, tagIds: p.tagIds, alt: p.altByLanguage }) })), ...assets.map((a): RowBefore => ({ asset: a.id, ...wayBack(a.id, { name: a.label, folderId: a.folderId, tagIds: a.tags.map(t => t.tagId), alt: a.altByLanguage }) }))]
   await prisma.$transaction(async tx => {
     for (const p of photos) { const card = cardOf.get(p.id)!; await tx.productImage.update({ where: { id: p.id }, data: { ...(change.name !== undefined ? { fileName: change.name } : {}), ...(change.folderId !== undefined ? { folderId: change.folderId } : {}), ...(change.tagIds ? { tagIds: change.tagIds(card.tagIds) } : {}), ...(change.alt ? { altByLanguage: altOf({ ...card.alt }) } : {}) } }) }
     for (const a of assets) {
@@ -85,16 +98,38 @@ async function changeCards(cards: readonly Card[], change: { name?: string; fold
   if (change.alt) for (const root of new Set(cards.flatMap(c => c.photos.map(p => p.rootId)))) libraryChanged(root, root, 'alt-text')
   return { kind: 'files', rows }
 }
-async function backToRows(rows: readonly RowBefore[]) {
+/** True when something stayed because somebody changed it after the press. */
+async function backToRows(rows: readonly RowBefore[]): Promise<boolean> {
+  let left = false
+  const back = (row: RowBefore, has: { name: string | null; folderId: string | null; tagIds: string[]; alt: unknown }) => {
+    const mine = (value: Was | undefined, now: string | null) => { if (!value || value.was === now) return false; if (value.now === now) return true; left = true; return false }
+    const alt = readAltTexts(has.alt); let words = false
+    for (const [language, text] of Object.entries(row.alt ?? {})) if (mine(text, alt[language] ?? null)) { words = true; if (text.was) alt[language] = text.was; else delete alt[language] }
+    const tags = row.tags && [...new Set([...has.tagIds.filter(t => !row.tags!.added.includes(t)), ...row.tags.removed])]
+    return { name: mine(row.name, has.name), folderId: mine(row.folderId, has.folderId), alt: words ? alt : null, tags }
+  }
   await prisma.$transaction(async tx => {
-    for (const { photo, asset } of rows) {
-      if (photo) await tx.productImage.updateMany({ where: { id: photo.id }, data: { fileName: photo.fileName, folderId: photo.folderId, tagIds: photo.tagIds, altByLanguage: photo.altByLanguage ? json(photo.altByLanguage) : {} } })
-      if (asset && (await tx.digitalAsset.updateMany({ where: { id: asset.id }, data: { label: asset.label, folderId: asset.folderId, altByLanguage: asset.altByLanguage ? json(asset.altByLanguage) : {}, updatedAt: new Date() } })).count) {
-        await tx.assetTag.deleteMany({ where: { assetId: asset.id } }); const there = await tx.tag.findMany({ where: { id: { in: asset.tagIds } }, select: { id: true } })
-        if (there.length) await tx.assetTag.createMany({ data: there.map(t => ({ assetId: asset.id, tagId: t.id })) })
+    const [photos, assets] = await Promise.all([
+      tx.productImage.findMany({ where: { id: { in: rows.flatMap(r => r.photo ?? []) } }, select: { id: true, fileName: true, folderId: true, tagIds: true, altByLanguage: true } }),
+      tx.digitalAsset.findMany({ where: { id: { in: rows.flatMap(r => r.asset ?? []) } }, select: { id: true, label: true, folderId: true, altByLanguage: true, tags: { select: { tagId: true } } } }),
+    ])
+    for (const row of rows) {
+      const photo = photos.find(p => p.id === row.photo), asset = assets.find(a => a.id === row.asset)
+      if (photo) {
+        const b = back(row, { name: photo.fileName, folderId: photo.folderId, tagIds: photo.tagIds, alt: photo.altByLanguage })
+        await tx.productImage.updateMany({ where: { id: photo.id }, data: { ...(b.name ? { fileName: row.name!.was } : {}), ...(b.folderId ? { folderId: row.folderId!.was } : {}), ...(b.tags ? { tagIds: b.tags } : {}), ...(b.alt ? { altByLanguage: json(b.alt) } : {}) } })
+      }
+      if (asset) {
+        const b = back(row, { name: asset.label, folderId: asset.folderId, tagIds: asset.tags.map(t => t.tagId), alt: asset.altByLanguage })
+        await tx.digitalAsset.updateMany({ where: { id: asset.id }, data: { updatedAt: new Date(), ...(b.name ? { label: row.name!.was ?? '' } : {}), ...(b.folderId ? { folderId: row.folderId!.was } : {}), ...(b.alt ? { altByLanguage: json(b.alt) } : {}) } })
+        if (b.tags) {
+          await tx.assetTag.deleteMany({ where: { assetId: asset.id } }); const there = await tx.tag.findMany({ where: { id: { in: b.tags } }, select: { id: true } })
+          if (there.length) await tx.assetTag.createMany({ data: there.map(t => ({ assetId: asset.id, tagId: t.id })) })
+        }
       }
     }
   }, { timeout: 30_000 })
+  return left
 }
 
 export async function changeFile(id: string, change: FileChange) {
@@ -264,8 +299,18 @@ async function restoreAsset(removalId: string) {
     const tags = await tx.tag.findMany({ where: { id: { in: row.tagIds } }, select: { id: true } }); if (tags.length) await tx.assetTag.createMany({ data: tags.map(t => ({ assetId: asset.id as string, tagId: t.id })), skipDuplicates: true })
   }).catch(error => { if ((error as { code?: string }).code === 'P2002') refuse('This file was added again after the delete. It is in the library already.'); throw error })
 }
+/** One file that cannot come back does not stop the others: what was refused is told after them. */
 async function restoreRemovals(removals: ReadonlyArray<{ productId?: string; removalId: string }>) {
-  for (const r of [...removals].reverse()) { if (r.productId) await restorePhotos(r.productId, r.removalId); else await restoreAsset(r.removalId) }
+  const refused: WorkspaceScopeError[] = [], left = { placesLeft: 0, notMain: 0 }; let restored = 0
+  for (const r of [...removals].reverse()) try {
+    if (r.productId) { const back = await restorePhotos(r.productId, r.removalId); left.placesLeft += back.placesLeft; left.notMain += back.notMain } else await restoreAsset(r.removalId)
+    restored++
+  } catch (error) { if (!(error instanceof WorkspaceScopeError)) throw error; refused.push(error) }
+  forgetLibrary()
+  if (!restored && refused.length) refuse(refused[0].message, refused[0].statusCode)
+  /** What is not as it was, for the page to say; null = everything is. */
+  const words = [backWords(left), refused.length ? `${refused.length} did not come back: ${refused[0].message}` : null].filter(Boolean).join(' ') || null
+  return { restored, placesLeft: left.placesLeft, words }
 }
 
 export async function readBin() {
@@ -277,10 +322,7 @@ export async function readBin() {
     ...photos.map(p => { const rows = (p.photo as { rows?: Array<Record<string, unknown>> }).rows ?? [], row = rows.find(r => r.id === p.photoId) ?? rows[0] ?? {}; return { id: p.id, name: String(row.fileName ?? last(row.url)), url: row.mediaType === 'VIDEO' ? (row.posterUrl as string | null) ?? null : String(row.url ?? ''), kind: row.mediaType === 'VIDEO' ? 'video' : 'photo', from: names.get(p.productId)?.name ?? 'A deleted product', deletedAt: p.createdAt.toISOString(), productId: p.productId } }),
   ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)) }
 }
-export async function restoreFromBin(items: ReadonlyArray<{ id: string; productId?: string | null }>) {
-  await restoreRemovals(items.map(i => ({ removalId: i.id, ...(i.productId ? { productId: i.productId } : {}) }))); forgetLibrary()
-  return { restored: items.length }
-}
+export const restoreFromBin = (items: ReadonlyArray<{ id: string; productId?: string | null }>) => restoreRemovals(items.map(i => ({ removalId: i.id, ...(i.productId ? { productId: i.productId } : {}) })))
 /** "Delete for good": the row goes, and the file at our own photo store when nothing else shows it. No way back. */
 export async function deleteForGood(items: ReadonlyArray<{ id: string; productId?: string | null }>) {
   let done = 0
@@ -295,25 +337,23 @@ export async function deleteForGood(items: ReadonlyArray<{ id: string; productId
       const a = row.asset as Record<string, unknown>; if (a.storageProvider === 'cloudinary') files.push({ publicId: String(a.storageId), url: String(a.url), mediaType: a.type === 'video' ? 'VIDEO' : a.type === 'image' ? 'IMAGE' : 'FILE' })
       done += (await prisma.libraryRemoval.deleteMany({ where: { id: row.id, restoredAt: null } })).count
     }
-    for (const file of files) {
-      // Another file in the bin may still need these bytes.
-      const inBin = await prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM (SELECT 1 FROM "MediaPhotoRemoval" WHERE "restoredAt" IS NULL AND strpos(photo::text, ${file.publicId}) > 0 UNION ALL SELECT 1 FROM "LibraryRemoval" WHERE "restoredAt" IS NULL AND strpos(asset::text, ${file.publicId}) > 0) x`
-      if (Number(inBin[0]?.n ?? 0) === 0) await cleanUpUnreferencedMedia(file).catch(() => false)
-    }
+    // Not while another photo, or another file in the bin, still needs these bytes.
+    for (const file of files) await cleanUpUnreferencedMedia(file).catch(() => false)
   }
   return { deleted: done }
 }
 
-/** Takes one change back. */
+/** Takes one change back. `words`: what is not as it was, because somebody changed it meanwhile. */
 export async function undoLibrary(undo: LibraryUndo) {
+  let words: string | null = null
   const unplace = async (ids: readonly string[]) => { for (const id of ids) { const row = await prisma.productImage.findFirst({ where: { id }, select: { id: true, productId: true, sourceAssetId: true, product: { select: { id: true, parentId: true } } } }); if (!row) continue; const { removalId } = await removePhotos(row.product.parentId ?? row.product.id, { ids: [id] }, null); await prisma.mediaPhotoRemoval.deleteMany({ where: { id: removalId } }); if (row.sourceAssetId) await prisma.assetUsage.deleteMany({ where: { assetId: row.sourceAssetId, productId: row.productId, scope: 'product' } }) } }
   switch (undo.kind) {
-    case 'files': await backToRows(undo.rows); break
-    case 'delete': await restoreRemovals(undo.removals); break
+    case 'files': if (await backToRows(undo.rows)) words = 'Somebody changed the name, the folder or a text of these files after you. Theirs stays, the rest is as it was.'; break
+    case 'delete': words = (await restoreRemovals(undo.removals)).words; break
     case 'replace': for (const s of undo.steps) await undoReplacePhoto(s.productId, s.undo); await unplace(undo.added); break
     case 'add': await unplace(undo.photos); break
-    case 'keep-one': await restoreRemovals(undo.removals); for (const s of undo.replace) await undoReplacePhoto(s.productId, s.undo); await unplace(undo.added); break
+    case 'keep-one': words = (await restoreRemovals(undo.removals)).words; for (const s of undo.replace) await undoReplacePhoto(s.productId, s.undo); await unplace(undo.added); break
   }
   forgetLibrary()
-  return { ok: true }
+  return { ok: true, words }
 }

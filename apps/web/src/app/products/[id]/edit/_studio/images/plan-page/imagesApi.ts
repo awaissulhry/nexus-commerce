@@ -68,7 +68,7 @@ export interface ReplaceUndo { from: string; to: string; layers: SamePhotoUndo['
 export const replaceEverywhere = (id: string, from: string, to: string) => must(apiSend<{ layersChanged: number; undo: ReplaceUndo }>(at(id, 'photos/replace'), 'POST', { action: 'replace', from, to }))
 export const undoReplace = (id: string, undo: ReplaceUndo) => must(apiSend<unknown>(at(id, 'photos/replace'), 'POST', { action: 'undo', undo }))
 export const removePhotos = (id: string, ids: string[]) => must(apiSend<{ removalId: string; removed: number; layersChanged: number }>(at(id, 'photos/remove'), 'POST', { ids, takeOut: true }))
-export const restorePhotos = (id: string, removalId: string) => must(apiSend<{ restored: number }>(at(id, 'photos/restore'), 'POST', { removalId }))
+export const restorePhotos = (id: string, removalId: string) => must(apiSend<{ restored: number; words: string | null }>(at(id, 'photos/restore'), 'POST', { removalId }))
 export interface PhotoChange { crop?: { x: number; y: number; width: number; height: number }; rotate?: number; flipH?: boolean; flipV?: boolean; square?: boolean }
 export const changePhoto = (ownerId: string, photoId: string, change: PhotoChange) => must(apiSend<{ id: string }>(`/api/products/${encodeURIComponent(ownerId)}/images/${encodeURIComponent(photoId)}/derive`, 'POST', change))
 export const editPhoto = (ownerId: string, photoId: string, change: { alt?: string | null; type?: string }) => must(apiSend<{ id: string }>(`/api/products/${encodeURIComponent(ownerId)}/images/${encodeURIComponent(photoId)}`, 'PATCH', change))
