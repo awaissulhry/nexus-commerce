@@ -10,7 +10,7 @@ import type { FilterDimension } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { isEbay, shopHeldWhy } from '../_manager/changes'
 import { build, type Col } from '../_manager/columns'
-import { act, attrs, h, muted, tag, type Draw } from '../_manager/dom'
+import { act, attrs, h, muted, tag, type Draw, nameWords } from '../_manager/dom'
 import { DASH, count, dayWords, money } from '../_manager/format'
 import { MATCH_WORDS, SETTER_WORDS } from '../_manager/levels'
 import { ManagerList } from '../_manager/ManagerList'
@@ -29,7 +29,7 @@ const value = (f: (b: AdsOneBlocked) => string | number | null) => (r: Row) => (
 const whoOf = (b: AdsOneBlocked): string => (!b.by ? DASH : b.by === 'claude' ? 'Claude' : SETTER_WORDS[b.by])
 function columns(phone: boolean, inGroup: boolean, ebay: boolean): Col[] {
   return build([
-    { id: 'name', head: 'Word or product', width: 260, flex: true, value: value((b) => `${b.word}|${b.status}`), draw: of((b) => h('span', 'am-lv', h('b', '', b.word), b.status === 'paused' && tag('warning', 'Block is paused'), b.status === 'archived' && tag('neutral', 'Shows again'))) },
+    { id: 'name', head: 'Word or product', width: 260, flex: true, value: value((b) => `${b.word}|${b.status}`), draw: of((b) => h('span', 'am-lv', nameWords(b.word), b.status === 'paused' && tag('warning', 'Block is paused'), b.status === 'archived' && tag('neutral', 'Shows again'))) },
     { id: 'match', head: 'Match', width: 100, value: value((b) => MATCH_WORDS[b.match] ?? b.match), draw: of((b) => MATCH_WORDS[b.match] ?? b.match) },
     { id: 'where', head: 'Where', width: 170, hide: inGroup, value: value((b) => b.where.name), draw: of((b) => (b.where.kind === 'campaign' ? 'Whole campaign' : attrs(h('span', '', b.where.name), { title: b.where.name }))) },
     { id: 'who', head: 'Blocked by', width: 130, value: value(whoOf), draw: of((b) => (b.by ? tag(b.by === 'person' ? 'neutral' : 'info', whoOf(b)) : muted(DASH, 'Nexus does not know: it came from the shop'))) },

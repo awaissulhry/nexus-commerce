@@ -142,7 +142,7 @@
 .am-dock .grip { color: var(--nds-text-3); }
 .am-dock .t { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .am-dock .t b { font-size: var(--nds-font-size-sm-plus); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.am-dock .t em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-dock .t em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .am-dock .b { grid-column: 2 / -1; display: flex; gap: var(--nds-space-6); }
 .am-docked .am-dock-edge { height: auto; white-space: nowrap; display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-12) 0; width: 44px; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); color: var(--nds-text-2); }
 .am-docked .am-dock-edge:hover { border-color: var(--nds-primary); color: var(--nds-primary); }
@@ -352,6 +352,7 @@
 @media (max-width: 760px) {
   .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .am-phone .am-lv { flex-wrap: wrap; }
+  .am-phone .am-cell > .nds-tag { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .am-phone .nds-cardlist-search { flex: 1 1 100%; }
   .am-phone .am-lv b, .am-phone .am-two b, .am-phone .am-two em { white-space: normal; overflow-wrap: anywhere; }
 }
@@ -365,3 +366,9 @@
 .am-col .nds-summary-table .am-two b, .am-col .nds-summary-table .am-two em { white-space: normal; }
 /* A window can be about a thing with a long name. */
 .nds-modal-hl > * { overflow-wrap: anywhere; }
+.am-rn em.am-subwords { display: flex; align-items: center; gap: var(--nds-space-4); overflow: visible; }
+.am-subwords > :not(.am-dots) { flex: none; }
+@media (min-width: 761px) {
+  .am-cell > .am-lv { min-width: 0; max-width: 100%; }
+  .am-cell > .am-lv > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

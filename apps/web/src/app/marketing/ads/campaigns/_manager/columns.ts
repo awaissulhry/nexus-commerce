@@ -50,6 +50,8 @@ export interface ColumnIn { id: string; head: string; width: number; value: (r: 
 /** The column that shows an order: for the sort list of the phone. */
 export const SORT_COLUMN: Partial<Record<AdsManagerSort, string>> = { name: 'name', spend: 'spend', sales: 'sales', acos: 'acos', roas: 'roas', orders: 'orders', clicks: 'clicks', views: 'views', cpc: 'cpc', ctr: 'ctr', cvr: 'cvr', cpa: 'cpa', aov: 'aov', budget: 'budget', bid: 'bid', status: 'on', market: 'place', tacos: 'tacos', profit: 'profit', stock: 'stock' }
 
+/** Columns of fixed words and pairs of numbers: they get the room of their longest one too (`room.ts`). Names keep their dots. */
+const FIT = new Set(['on', 'bids', 'limits', 'places', 'type', 'may', 'shop', 'last', 'match', 'state', 'made'])
 /** Builds the grid's columns; the server sorts, so the grid only shows the arrow. */
 export function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' }): Col[] {
   return list.map((c) => ({
@@ -59,7 +61,7 @@ export function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: A
     valueGetter: (p) => (!p.data ? null : phone && c.id === 'name' ? keywordWords(p.data.name) : c.value(p.data)), cellRenderer: phone ? reactCell(c.draw) : domCell(c.draw),
     ...(c.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
     suppressHeaderMenuButton: true, sortable: !!c.sort, comparator: () => 0, sortingOrder: c.sort === 'name' ? ['asc', 'desc'] : ['desc', 'asc'],
-    sort: c.sort && c.sort === sort.sort ? sort.dir : null, context: { sort: c.sort, value: c.value, draw: c.draw, right: c.right },
+    sort: c.sort && c.sort === sort.sort ? sort.dir : null, context: { sort: c.sort, value: c.value, draw: c.draw, right: c.right || FIT.has(c.id) },
   }))
 }
 
@@ -134,9 +136,11 @@ const SHOWS = new Set(['shows', 'paused', 'ended', 'unknown'])
 /** The name, what it is, and only what needs a look beside it. */
 export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { inside?: string } = {}): HTMLElement {
   const warn = l.delivery && !SHOWS.has(l.delivery.shop) ? SHOP_WORDS[l.delivery.shop] : null
-  const sub = h('em', '', kindWords(l), l.status === 'archived' || l.status === 'ended' || l.status === 'draft' ? ` · ${STATUS_WORDS[l.status]}` : null)
-  if (warn) sub.append(' · ', h('span', 'am-warnword', icon('warn'), ` ${warn}`))
-  if (l.low) sub.append(' · ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
+  const kind = `${kindWords(l)}${l.status === 'archived' || l.status === 'ended' || l.status === 'draft' ? ` · ${STATUS_WORDS[l.status]}` : ''}`
+  // What needs a look keeps its place; what kind it is gives way.
+  const sub = h('em', 'am-subwords', attrs(h('span', 'am-dots', kind), { title: kind }))
+  if (warn) sub.append(h('span', 'am-warnword', '· ', icon('warn'), ` ${warn}`))
+  if (l.low) sub.append('· ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
 }
 

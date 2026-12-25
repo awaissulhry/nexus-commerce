@@ -10,7 +10,7 @@
 .am-fact, .am-factbar .am-fact.nds-btn { display: flex; align-items: center; justify-content: flex-start; gap: var(--nds-space-8); height: auto; min-height: 44px; padding: var(--nds-space-10) var(--nds-space-16); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-normal, 400); color: var(--nds-text); border: 0; border-right: 1px solid var(--nds-border-subtle); border-radius: 0; background: transparent; text-align: left; }
 .am-factbar .am-tagbtn.nds-btn { height: auto; min-height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .am-fact em { font-style: normal; color: var(--nds-text-2); }
-.am-fact b { color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
+.am-fact b { color: var(--nds-text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .am-factbar .am-fact.nds-btn:hover { background: var(--nds-surface-hover); }
 .am-factbar .am-fact.nds-btn b { color: var(--nds-text-link); }
 .am-factbar .am-fact.nds-btn[aria-disabled='true'] b { color: var(--nds-text-2); }
@@ -50,6 +50,8 @@
 .am-wrap.nds-btn { white-space: normal; text-align: left; }
 .am-w90 { display: inline-flex; width: 90px; }
 .am-w420 { display: inline-flex; width: 420px; max-width: 100%; }
+.am-w110 { display: inline-flex; width: 110px; }
+.am-w110 > * { width: 100%; min-width: 0; }
 .am-w210 { display: inline-flex; width: 210px; max-width: 100%; }
 .am-w240 { display: inline-flex; width: 240px; max-width: 100%; }
 .am-w210 > *, .am-w240 > * { min-width: 0; }
@@ -71,7 +73,8 @@
 @media (max-width: 760px) {
   .am-only-phone { display: block; overflow-wrap: anywhere; }
   .am-title > .am-dots { white-space: nowrap; }
-  .am-factbar { display: grid; grid-template-columns: 1fr 1fr; }
+  .am-factbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .am-factbar > * { min-width: 0; }
   .am-fact, .am-factbar .am-fact.nds-btn { flex-wrap: wrap; align-content: center; gap: 2px var(--nds-space-6); border-bottom: 1px solid var(--nds-border-subtle); padding: var(--nds-space-10) var(--nds-space-12); white-space: normal; }
   .am-fact.am-last, .am-fact.am-wide { grid-column: 1 / -1; margin: 0; min-width: 0; }
   .am-setrow { grid-template-columns: 1fr auto; }

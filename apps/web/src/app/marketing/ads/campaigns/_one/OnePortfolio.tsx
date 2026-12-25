@@ -104,7 +104,7 @@ export function OnePortfolio({ id }: { id: string }) {
     { id: 'sep', separator: true } as MenuItemDef, { id: 'a', label: 'Archive…', onSelect: () => open({ kind: 'archive', lines: [line] }), ...(line.portfolio?.state === 'archived' ? { disabled: true, description: 'It is archived already' } : off) },
   ] : []
   const headButtons = <>
-    <Listbox size="sm" searchable width={190} ariaLabel="Portfolio" value={own} onChange={(to) => { if (to !== own) router.push(`${ADS}/portfolios/${to}${tab === 'campaigns' ? '' : `?tab=${tab}`}`) }} options={all.length ? all.map((p) => ({ value: p.id, label: p.name })) : [{ value: own, label: name }]} />
+    <span className="am-w190" title={name}><Listbox size="sm" searchable width="100%" ariaLabel="Portfolio" value={own} onChange={(to) => { if (to !== own) router.push(`${ADS}/portfolios/${to}${tab === 'campaigns' ? '' : `?tab=${tab}`}`) }} options={all.length ? all.map((p) => ({ value: p.id, label: p.name })) : [{ value: own, label: name }]} /></span>
     <DateRangePicker value={range} onChange={(a, b) => { const usual = lastCompleteDays(30); set({ days: ymd(a) === ymd(usual.start) && ymd(b) === ymd(usual.end) ? null : { from: ymd(a), to: ymd(b) } }) }} />
     <Menu align="right" label="More" triggerProps={{ className: 'nds-btn sm' }} items={menu} />
   </>
@@ -161,7 +161,7 @@ function Products({ id, days, product, onEarn }: { id: string; days: ManagerView
   if (!d) return <Reading rows={6} label="the products" />
   return (
     <Card title="Products in these ads" sub={`${count(d.products.length)} variations. A variation without stock stays in: Amazon does not show it, and it starts again by itself.`} right={product && <Button size="sm" onClick={() => onEarn(product)}>Do I earn with it?</Button>}>
-      {!d.products.length ? <EmptyState title="No product has an ad here" description="Put campaigns in, or add products to its campaigns." /> : <Table min={680} label="Products" density="roomy" stackOnPhone columns={['Product', 'In campaigns', 'Spend', 'Sales', 'ACoS', 'Stock']} widths={['38%', '13%', '13%', '13%', '12%', '11%']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={d.products.slice(0, most).map((p) => ({ id: p.id, cells: [
+      {!d.products.length ? <EmptyState title="No product has an ad here" description="Put campaigns in, or add products to its campaigns." /> : <Table min={820} label="Products" density="roomy" stackOnPhone columns={['Product', 'In campaigns', 'Spend', 'Sales', 'ACoS', 'Stock']} widths={[undefined, '110px', '126px', '126px', '96px', '90px']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={d.products.slice(0, most).map((p) => ({ id: p.id, cells: [
         <span key="p" className="am-prod4"><Thumbnail src={p.imageUrl} alt="" /><span className="am-two"><b title={p.name}>{p.name}</b><em>{[p.sku, p.shopItem].filter(Boolean).join(' · ')}</em></span></span>, `${p.campaigns} of ${d.campaigns}`, money(p.spendCents, d.currency), money(p.salesCents, d.currency),
         p.acos == null ? <span key="a" className="am-muted">{p.spendCents ? 'No sale' : '–'}</span> : <span key="a" className={p.losesOverPct != null && p.acos > p.losesOverPct ? 'am-over' : undefined} title={p.losesOverPct != null ? `Loses money over ${percent(p.losesOverPct, 0)}` : undefined}>{percent(p.acos)}</span>, p.stock == null ? <span key="s" className="am-muted">–</span> : p.stock > 0 ? count(p.stock) : <Tag key="s" tone="warning">None</Tag>,
       ] }))} />}
