@@ -38,7 +38,7 @@ export function cutUnder(at: HTMLElement): HTMLElement | null {
 }
 /** `at` has the keyboard: the first cut name in it, else around it, else in its line. */
 export function cutFor(at: HTMLElement): HTMLElement | null {
-  if (at.matches('input, textarea, select')) return null
+  if (at.matches('input:not([type="checkbox"], [type="radio"]), textarea, select')) return null
   // The grid says the cut words of its own cells, but not those of a button in a cell, and not of a cell that has a hint already.
   if (at.matches('.ag-cell')) { const el = [...at.querySelectorAll<HTMLElement>('*')].find((x) => endsInDots(boxOf(x))); return el && (el.closest('button') || at.matches(HINT) || at.querySelector(HINT)) ? el : null }
   const line = at.closest<HTMLElement>(LINE)

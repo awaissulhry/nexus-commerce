@@ -64,16 +64,16 @@
 
 /* ── the paths: from where to where ── */
 .ads-map { display: flex; flex-direction: column; gap: var(--nds-space-10); padding-top: var(--nds-space-4); }
-.ads-r-paths { overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.ads-r-paths { overflow: clip; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-r-path + .ads-r-path { border-top: 1px solid var(--nds-border-subtle); }
 .ads-r-path > .ph { min-height: 44px; gap: var(--nds-space-10); padding: var(--nds-space-6) var(--nds-space-8) var(--nds-space-6) var(--nds-space-12); border: 0; border-radius: 0; }
 .ads-r-path[data-open='true'] > .ph { background: var(--nds-surface-sunken); }
 .ads-r-path > .ph:hover { background: var(--nds-surface-hover); }
 .ads-r-path .nds-prow-leading { color: var(--nds-text-3); transition: transform var(--nds-duration-panel); }
 .ads-r-path[data-open='true'] .nds-prow-leading { transform: rotate(90deg); }
-.ads-r-path .nds-prow-action { flex: 0 1 auto; min-width: 64px; font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
+.ads-r-path .nds-prow-action { flex: 0 1 auto; min-width: 64px; overflow-wrap: anywhere; font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-r-path .nds-prow-body { flex: 1; }
-.ads-r-path .go { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-6); min-width: 0; }
+.ads-r-path .go { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-6); min-width: 0; overflow-wrap: anywhere; }
 .ads-r-path .go svg { color: var(--nds-text-3); }
 .ads-r-path .go strong { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
 .ads-r-ags { display: flex; flex-direction: column; }
@@ -180,7 +180,7 @@
   .ads-r-num2 > :first-child { flex: 1 1 100%; }
   .ads-r-head .ads-sub { flex: 1 1 100%; order: 1; }
   .ads-r-suggest { order: 2; }
-  .ads-r-path > .ph { flex-wrap: wrap; row-gap: 0; }
+  .ads-r-path > .ph { flex-wrap: wrap; row-gap: 0; min-height: 49px; }
   .ads-r-path .nds-prow-action { flex: 1; }
   .ads-r-path .nds-prow-body { order: 1; flex: 1 1 100%; padding-left: 25px; }
   .ads-r-ag { position: relative; display: flex; flex-wrap: wrap; gap: var(--nds-space-8) var(--nds-space-14); padding: var(--nds-space-10) var(--nds-space-12); }
