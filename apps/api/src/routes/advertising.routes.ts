@@ -5126,9 +5126,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     reply.status(410)
     return {
       error: 'endpoint_retired',
-      message: 'This apply path has been retired because it wrote to the ad account with no preview, no blast-radius check and no undo. Upload the file at /marketing/ads/bulk instead — same sheet, but you see exactly what it would do first, and the whole upload can be reverted in one click.',
+      message: 'This apply path has been retired because it wrote to the ad account with no preview, no blast-radius check and no undo. Upload the file at /marketing/ads/create?tab=excel instead — same sheet, but you see exactly what it would do first, and the whole upload can be reverted in one click.',
       replacement: 'POST /api/advertising/bulk/upload → /bulk/import/:id/preview → /bulk/import/:id/apply',
-      ui: '/marketing/ads/bulk',
+      ui: '/marketing/ads/create?tab=excel',
     }
   })
 
