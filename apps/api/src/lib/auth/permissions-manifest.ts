@@ -462,7 +462,7 @@ export const ENTRIES: Entry[] = [
   // Bid page (2026-10-10) — the bid rules (routes/advertising-bid-rules.routes.ts): the list, a rule's history and the preview
   // of a rule body (a POST that writes nothing) are reads (ads.view); archive and unarchive change a rule
   // (ads.automation.manage). Named on their own so the /bid rule below can never hand them ads.bids.edit.
-  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/history)?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
+  P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/(history|days))?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bid-rules\/[^/]+\/(archive|unarchive)$/.test(p)),
   // Keyword Harvest page (2026-10-10, lane HCORE) — the harvest engine (routes/advertising-harvest.routes.ts): its reads and
   // the two previews (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
@@ -504,7 +504,7 @@ export const ENTRIES: Entry[] = [
   P(F.adsView, (m, p) => (isRead(m) && p === '/api/advertising/rule-maker/places') || (m.toUpperCase() === 'POST' && p === '/api/advertising/rule-maker/try')),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.
-  P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/[^/]+\/mode$/.test(p)),
+  P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/([^/]+\/mode|modes)$/.test(p)),
   P(F.adsView, (m, p) => isRead(m) && pfx('/api/advertising')(m, p)),
   // Ads wave 4a — which Amazon Ads accounts Nexus reads is part of connecting the account (ads.connect, as the
   // /api/amazon-ads/auth sign-in): named on its own so it never falls through to ads.campaigns.manage below.

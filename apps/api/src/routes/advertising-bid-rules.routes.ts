@@ -12,6 +12,9 @@
  *                                                          one rule's (or the brain's) changes, newest first, each with its
  *                                                          keyword, ad group, campaign, portfolio, from → to, who, delivery and
  *                                                          `changeId` for POST /api/advertising/changes/:changeId/undo
+ *   GET  /api/advertising/bid-rules/:id/days?days=28&market=
+ *                                                          by day: how many bids it changed, and the ACoS of the keywords it
+ *                                                          changed (services/advertising/bid-days.service.ts)
  *   POST /api/advertising/bid-rules/preview                what a rule body (saved — `ruleId` — or not) would change now:
  *                                                          { wouldChange, brainInputs, locked, holds, sample: [{ target,
  *                                                          adGroup, campaign, fromCents, toCents, held, heldBy }], … }.
@@ -35,15 +38,16 @@ import { z } from 'zod'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
-import { BID_RULES_MONEY, bidRuleHistory, listBidRules } from '../services/advertising/bid-rules/read.js'
+import { BID_RULES_MONEY, bidRuleHistory, listBidRules, normMarket } from '../services/advertising/bid-rules/read.js'
 import { previewBidRuleBody, type PreviewBody } from '../services/advertising/bid-rules/preview.js'
 import { setBidRuleArchived } from '../services/advertising/bid-rules/write.js'
+import { bidRuleDays } from '../services/advertising/bid-days.service.js'
 import { undoApprovedAsks } from '../services/advertising/bid-rules/ask-undo.js'
 import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
 
 const MARKET = z.string().trim().min(2).max(20).optional()
-// The filter bar's lists (ads-scope-lists.ts): they narrow the clash count only (listBidRules).
-const LIST_QUERY = z.object({ market: MARKET, portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
+// The filter bar's lists (ads-scope-lists.ts): they narrow the clash count only; `markets` (IT,DE) what waits (listBidRules).
+const LIST_QUERY = z.object({ market: MARKET, markets: ID_LIST.optional(), portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
 const HISTORY_QUERY = z.object({
   market: MARKET,
   days: z.coerce.number().int().min(1).max(90).default(7),
@@ -98,6 +102,16 @@ const advertisingBidRulesRoutes: FastifyPluginAsync = async (fastify) => {
     const out = await bidRuleHistory(id, { days: parsed.data.days, limit: parsed.data.limit, market: parsed.data.market ?? null })
     if ('error' in out) return reply.code(out.status).send({ error: out.error })
     return withoutHiddenMoney(request, out.data)
+  })
+
+  fastify.get('/advertising/bid-rules/:id/days', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const { id } = request.params as { id: string }
+    const parsed = z.object({ market: MARKET, days: z.coerce.number().int().min(7).max(90).default(28) }).safeParse(request.query ?? {})
+    if (!parsed.success) return reply.code(400).send({ error: problemOf(parsed.error) })
+    const out = await bidRuleDays(id, parsed.data.days, normMarket(parsed.data.market))
+    if ('error' in out) return reply.code(out.status).send({ error: out.error })
+    return withoutHiddenMoney(request, { days: out.days, keywords: out.keywords })
   })
 
   fastify.post('/advertising/bid-rules/preview', async (request, reply) => {
