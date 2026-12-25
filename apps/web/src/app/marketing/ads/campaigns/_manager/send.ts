@@ -111,14 +111,21 @@ export async function sendSteps(steps: readonly Step[], o: { /** The person said
   return steps.map((s) => at.get(s.id)).filter((x): x is Outcome => !!x)
 }
 
+const NO_ANSWER = 'No answer from Nexus. Look at it again.'
+/** THE ONE WAY to stop a change that waits, by the row of its answer: null when it is stopped, else why not, in the server's words. */
+export async function stopRow(queueId: string, send: Post = post): Promise<string | null> {
+  try {
+    const { status, body } = await send({ method: 'DELETE', path: `/api/advertising/mutations/${encodeURIComponent(queueId)}` })
+    return status < 300 && body.ok !== false ? null : typeof body.reason === 'string' ? body.reason : 'It has left already. Take it back instead.'
+  } catch { return NO_ANSWER }
+}
+
 /** Stop what still waits. One that has left meanwhile stays "on its way" and says why, in the server's words. */
 export async function stopWaiting(outcomes: readonly Outcome[], send: Post = post): Promise<Outcome[]> {
   const out = await Promise.all(outcomes.map(async (o): Promise<Outcome> => {
     if (o.state !== 'on_its_way' || !o.queueId || !o.stopAt) return o
-    try {
-      const { status, body } = await send({ method: 'DELETE', path: `/api/advertising/mutations/${encodeURIComponent(o.queueId)}` })
-      return status < 300 && body.ok !== false ? { ...o, state: 'stopped' } : { ...o, stopAt: undefined, why: typeof body.reason === 'string' ? body.reason : 'It has left already. Take it back instead.' }
-    } catch { return { ...o, why: 'No answer from Nexus. Look at it again.' } }
+    const why = await stopRow(o.queueId, send)
+    return why === null ? { ...o, state: 'stopped' } : { ...o, ...(why === NO_ANSWER ? {} : { stopAt: undefined }), why } // without an answer it can be tried once more
   }))
   noteChange()
   return out

@@ -6,7 +6,7 @@ import { Banner } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { Card, Go, Table } from '../_manager/parts'
 import { noteChange } from '../_manager/read'
-import { post } from '../_manager/send'
+import { post, stopRow } from '../_manager/send'
 import { RULE_WAIT_SECONDS, stopSays } from '../_manager/wait'
 import type { Ask_ } from './waiting'
 
@@ -33,7 +33,7 @@ export async function answer(a: Ask_, yes: boolean, test: boolean): Promise<Answ
   if (why) return { said: 'bad', words: wordsOf(why) }
   if (!yes) return { said: 'no', words: 'No', back: () => only(tell('POST', `/advertising/suggestions/${encodeURIComponent(a.id)}/restore`)) }
   const queue = (body.result as { output?: { outboundQueueId?: string } } | undefined)?.output?.outboundQueueId
-  return { said: 'yes', words: test ? 'Saved' : 'On its way', ...(queue && !test ? { back: () => only(tell('DELETE', `/advertising/mutations/${encodeURIComponent(queue)}`)) } : {}) }
+  return { said: 'yes', words: test ? 'Saved' : 'On its way', ...(queue && !test ? { back: async () => { const why = await stopRow(queue); noteChange(); return why } } : {}) }
 }
 
 export function Waiting({ asks, all, of, test, held, more, under, onChanged }: { asks: Ask_[]; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
