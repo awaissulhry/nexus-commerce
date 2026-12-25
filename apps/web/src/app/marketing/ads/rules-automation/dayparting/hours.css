@@ -106,6 +106,8 @@
 .ads-lset .off { height: 28px; display: inline-flex; align-items: center; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-3); } .ads-lset em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); } .ads-lset em b { color: var(--nds-text-strong); }
 .ads-lset em[data-warn] { color: var(--nds-warning-strong, var(--nds-warning)); }
 .ads-ownv { align-items: baseline; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+/* On a phone the chip, the words and the button have a line each, so a longer number moves none of them. */
+@container ads-level (max-width: 420px) { .ads-ownv { flex-direction: column; align-items: flex-start; } }
 .ads-back { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: var(--nds-space-24); }
 .ads-back li { position: relative; display: flex; flex-direction: column; gap: 2px; padding-top: var(--nds-space-10); border-top: 4px solid var(--nds-viz-good); } .ads-back li[data-low='true'] { border-top-color: var(--lv, var(--nds-viz-warn)); }
 .ads-back li + li::before { content: '→'; position: absolute; left: -19px; top: 14px; color: var(--nds-text-3); } .ads-back b { font-size: var(--nds-font-size-base); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; } .ads-back em { font-style: normal; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
