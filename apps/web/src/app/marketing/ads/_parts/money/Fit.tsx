@@ -22,7 +22,7 @@ export function Table({ widths, rows, ...p }: ComponentProps<typeof SummaryTable
   // A column of words keeps room for a few letters in a line: its big neighbours may not press it flat. A width in px is that of a tick box.
   const first = p.columns.findIndex((_, i) => !/px$/.test(widths?.[i] ?? '')), words = p.columns.map((_, i) => !/px$/.test(widths?.[i] ?? '') && p.align?.[i] !== 'right')
   return <div className="ads-m-table"><SummaryTable {...p} widths={widths ?? p.columns.map(() => `${(100 / p.columns.length).toFixed(2)}%`)}
-    rows={rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (words[i] ? <div key={i} className="ads-m-cell" style={{ '--least': i === first ? '150px' : '88px' } as CSSProperties}>{c}</div> : c)) }))} /></div>
+    rows={rows.map((r) => ({ ...r, cells: r.cells.map((c, i) => (words[i] ? <div key={i} className="ads-m-cell" style={{ '--least': p.columns.length < 3 ? '64px' : i === first ? '150px' : '88px' } as CSSProperties}>{c}</div> : c)) }))} /></div>
 }
 /** "18:00–23:00" stays on one line: the line may break before it and after it, not inside. */
 export const joined = (text: string): string => text.replace(/(\d)–(?=\d)/g, '$1\u2060–\u2060')

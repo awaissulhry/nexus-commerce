@@ -15,7 +15,9 @@
 .ads-mr-why em { flex-basis: 100%; font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 /* The room for a long number is there from the start: the columns beside it do not move while somebody types. */
 .ads-mr-new { display: inline-flex; flex-direction: column; align-items: flex-end; min-width: 132px; }
-.ads-mr-new > :first-child { width: max(92px, calc(var(--w, 0px) + 56px)); min-width: 0; }
+.ads-mr-new > :first-child { width: max(92px, calc(var(--w, 0px) + 60px)); min-width: 0; }
+/* "Nexus: €12" stands in the room under the box that is always there: the row does not grow when a person types a number of their own. */
+@media (min-width: 761px) { .ads-mr-new { position: relative; margin-block: var(--nds-space-10); } .ads-mr-new > em { position: absolute; top: calc(100% + 1px); right: 0; line-height: 1.2; white-space: nowrap; } }
 .ads-mr-new > * > input { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-mr-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-mr-new em[data-bad] { color: var(--nds-danger-strong, var(--nds-danger)); }
@@ -27,4 +29,4 @@
 .ads-mr-camps { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--nds-space-4) var(--nds-space-16); margin: 0; padding: 0; list-style: none; font-size: var(--nds-font-size-sm-plus); }
 .ads-mr-camps li { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .ads-mr-camps em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }
-@media (max-width: 760px) {  .ads-mr-new > :first-child { width: max(110px, calc(var(--w, 0px) + 56px)); } .ads-mr-why { justify-content: flex-start; } }
+@media (max-width: 760px) {  .ads-mr-new > :first-child { width: max(110px, calc(var(--w, 0px) + 60px)); } .ads-mr-why { justify-content: flex-start; } }

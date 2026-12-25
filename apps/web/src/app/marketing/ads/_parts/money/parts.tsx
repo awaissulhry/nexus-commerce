@@ -47,7 +47,7 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   // The box is as wide as its number: 1234567.89 is read whole.
   const show = (v: number | null) => (v == null ? none : unit === '€' ? euro(v, currency) : `+${v}%`), changed = was !== undefined && was !== value
   // In a table it keeps the room of a long number and of "was …" from the start, so nothing beside it moves while somebody types.
-  const wide = { '--w': `max(${w ?? 78}px, ${(t || none).length + 1}ch + 56px)`, '--room': `${132 + (quiet || was === undefined ? 0 : roomFor(0, [`was ${show(was)}`], 12, 8))}px` } as CSSProperties
+  const long = (t || none).length, wide = { '--w': `${Math.max(w ?? 78, long > 2 ? Math.ceil(long * 7.2 + 63) : 0)}px`, '--room': `${132 + (quiet || was === undefined ? 0 : roomFor(0, [`was ${show(was)}`], 12, 8))}px` } as CSSProperties
   if (held) return <span className="ads-m-held" role="note" style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined} title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
   return (
     <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={wide}>
