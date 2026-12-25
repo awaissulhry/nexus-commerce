@@ -1,10 +1,8 @@
-/** AX-IE.8 — Bulk operations: the bulksheet round trip on the current console. */
-import type { Metadata } from 'next'
-import { BulkClient } from './BulkClient'
+/** The files of Excel stand under “New campaign & Excel” now; a link to one file (`job`) opens that file. */
+import { movedTo, type OldQuery } from '../_shared/movedTo'
 
-export const metadata: Metadata = { title: 'Bulk operations | Ads' }
 export const dynamic = 'force-dynamic'
 
-export default function Page() {
-  return <BulkClient />
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/create?tab=excel', searchParams)
 }

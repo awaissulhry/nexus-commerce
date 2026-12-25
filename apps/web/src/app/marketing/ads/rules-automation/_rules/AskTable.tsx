@@ -105,7 +105,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
   return (<>
     {!done && lines.length > 1 && <div className="ads-row"><Checkbox checked={all} ref={(el) => { if (el) el.indeterminate = some && !all }} onChange={(e) => a.flip(lines.map((l) => l.id), e.target.checked)} label={all ? `All ${lines.length} picked` : `Pick all ${lines.length}`} /></div>}
     <Grid label={label} density="roomy" stackOnPhone columns={['Pick', a.noun, 'Why', 'Now', 'New', done ? 'What happened' : 'What it means']}
-      widths={box ? ['52px', '29%', '27%', '9%', '14%', '17%'] : ['52px', '31%', '24%', '10%', '10%', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
+      widths={box ? ['52px', '29%', '27%', '9%', '14%', '17%'] : ['52px', undefined, '24%', '108px', '108px', '19%']} align={[undefined, undefined, undefined, 'right', 'right', undefined]}
       rows={lines.flatMap((l) => {
         const r = done?.results[l.id], bad = boxProblem(l, a.text), shows = !!l.also && opened.has(l.id)
         return [{ id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [

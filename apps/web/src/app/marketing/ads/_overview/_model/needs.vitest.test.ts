@@ -15,10 +15,11 @@ const all = () => true, ids = (n: ReturnType<typeof needsOf>) => n.map((x) => x.
 
 describe('the things to do', () => {
   it('money that runs out first, then what loses money, then what waits, and what earns more last', () => {
-    const n = needsOf({ month: month(row()), gaps: gaps({ rates: { over: 2, worst: { name: 'Lamp', ratePct: 12, earnsPct: 8 }, highest: null } as never }), empty: 1, alerts: 4, waste: { n: 7, spendCents: 9_900, currency: 'EUR', days: 60, first: { text: 'free lamp', clicks: 31 } } }, all)
+    const n = needsOf({ month: month(row()), gaps: gaps({ rates: { over: 2, worst: { name: 'Lamp', ratePct: 12, earnsPct: 8 }, highest: null } as never }), empty: 1, alerts: 4, waste: { n: 7, money: '€99', ready: 5, days: 60, first: { text: 'free lamp', clicks: 31 } } }, all)
     expect(ids(n)).toEqual(['month-amazon-IT', 'rates', 'empty', 'waste', 'alerts', 'cost', 'no_ad'])
     expect(n[0]).toMatchObject({ tone: 'warning', title: 'Amazon Italy goes over its month budget', text: 'Nothing stops it there.', money: '€240', under: 'over', yes: { href: '/marketing/ads/budget-manager?open=amazon-IT' } })
     expect(n[3]).toMatchObject({ title: '7 searches and keywords brought clicks and no sale', text: 'Like “free lamp”: 31 clicks, nobody bought.', money: '€99', yes: { win: 'block' } })
+    expect(needsOf({ waste: { n: 1, money: null, ready: 0, days: 60, first: null } }, all)[0]).toMatchObject({ title: '1 search or keyword brought clicks and no sale', under: null, yes: { label: 'Look at them', href: '/marketing/ads/rules-automation/negative-targeting?show=wasting' } })
     expect(n[2]!.title).toBe('1 campaign has no money left today'); expect(n.at(-1)!.yes).toEqual({ label: 'Start their ads…', win: 'gap-no_ad' })
   })
   it('a market that stops says on which day, and what happens then', () => {

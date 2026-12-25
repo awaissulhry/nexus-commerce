@@ -21,7 +21,7 @@ import { relWords } from '../bid/_shared/format'
 import { whenSaid } from '../bid/_shared/plain'
 import { MODE_WORD, reasonSaid, holdsOf, plural, type BidMode, type BidRuleRow } from '../bid/rules/bidRulesModel'
 import { nowWords } from './ruleLines'
-import type { RulePage } from './page'
+import { makerOf, type RulePage } from './page'
 import type { StoredRule } from './ruleSettings'
 import { Refs, RuleModes, RuleWhere } from './RuleParts'
 import type { RuleTasks } from './useRuleTasks'
@@ -59,7 +59,7 @@ export function RuleFrame(p: RuleFrameProps) {
     const place = moved && was && where && options.data ? { id: r.id, name: r.name, was: scopeOf(was), next: scopeOf(where), lines: whereChanges(r.id, r.name, was, where, options.data, marketName) } : null
     void p.tasks.askModes(next ? { [r.id]: next } : {}, place)
   }
-  const less = r.mode.acts !== r.mode.set, camps = r.scope.counts.campaigns, change = makerHref(page.maker, { ruleId: r.id })
+  const less = r.mode.acts !== r.mode.set, camps = r.scope.counts.campaigns, change = makerHref(makerOf(page, r), { ruleId: r.id })
   const why = p.held ?? (!n ? 'Nothing changed' : where && whereOpen(where) ? 'Pick where it may act first' : null)
   const note = page.note(r), holds = holdsOf(r.mode)
   const x = what ? p.what({ stored: stored.data?.rule ?? null, answer: stored.data as unknown as StoredAnswer | null, storedError: stored.error, again: () => void stored.again(), mode: mode ?? set }) : null

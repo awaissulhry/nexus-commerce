@@ -464,6 +464,9 @@ export const ENTRIES: Entry[] = [
   // (ads.automation.manage). Named on their own so the /bid rule below can never hand them ads.bids.edit.
   P(F.adsView, (m, p) => (isRead(m) && /^\/api\/advertising\/bid-rules(\/[^/]+\/(history|days))?$/.test(p)) || (m.toUpperCase() === 'POST' && p === '/api/advertising/bid-rules/preview')),
   P(F.adsAutomationManage, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bid-rules\/[^/]+\/(archive|unarchive)$/.test(p)),
+  // The page Rank & share (routes/advertising-rank-share.routes.ts): twelve weeks of every search, one search, the markets, words
+  // for a list, the numbers of its rules. Reads, ads.view; money keys stripped without financials.adspend.view. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-share\/(weeks|term|markets|words|rules)$/.test(p)),
   // Keyword Harvest page (2026-10-10, lane HCORE) — the harvest engine (routes/advertising-harvest.routes.ts): its reads and
   // the two previews and the numbers of a few terms (POSTs that write nothing) need ads.view; a harvest change set, its undo, a skip and a decision on a
   // waiting harvest need ads.campaigns.manage (the gate checks the apply-harvest tool's own permissions again); rules and
@@ -490,12 +493,18 @@ export const ENTRIES: Entry[] = [
   // Negative Targeting, Words view (step 4, 2026-10-25): the words, every id that matches, one word. Reads, ads.view; money
   // keys stripped without financials.adspend.view. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/waste\/(words(\/ids)?|word\/[^/]+)$/.test(p)),
+  // The same page, window "Protected words": the words, who set them and what was added or removed. A read, ads.view; no money.
+  P(F.adsView, (m, p) => isRead(m) && p === '/api/advertising/waste/protected-words'),
   // The places of the advertising pages and the numbers of a choice of them (routes/advertising-places.routes.ts): reads,
   // ads.view; money keys stripped without the financials permissions. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/places(\/summary)?$/.test(p)),
   // A person's own quick picks of the bar "Where" (routes/advertising-place-picks.routes.ts): their own rows and nobody else's, so
   // seeing the ads is enough to keep one and to take it away, as for the saved views of Reporting.
   P(F.adsView, (m, p) => /^\/api\/advertising\/places\/picks(\/[^/]+)?$/.test(p)),
+  // The page "New campaign" (routes/advertising-makers.routes.ts): the starts of the business and a person's own drafts are
+  // reads, ads.view, money keys stripped; keeping a draft and the parts of a start belong to who may make campaigns.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/makers\/((drafts|starts)(\/[^/]+){0,2}|earns)$/.test(p)),
+  P(F.adsCampaignsManage, (m, p) => !isRead(m) && /^\/api\/advertising\/makers\/(drafts(\/[^/]+)?|starts\/[^/]+\/parts)$/.test(p)),
   // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
   // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
   P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),

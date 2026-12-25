@@ -55,7 +55,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
  * 🔴 The design-system stylesheets are imported PER PAGE in this app — there is no global load, and
  * `rules-automation/layout.tsx` brings in `rules-automation.css` only. This page is the first in the
  * Rules & Automation subtree to compose from the DS (`EmptyState`, `ProgressBar`), so it imports
- * them the way `/marketing/ads/reporting` and `/marketing/ads/bulk` already do. Without these three
+ * them the way `/marketing/ads/reporting` already does. Without these three
  * the DS components render completely unstyled — and nothing would fail: not tsc, not the tests,
  * not the DS ratchet, not the build.
  */

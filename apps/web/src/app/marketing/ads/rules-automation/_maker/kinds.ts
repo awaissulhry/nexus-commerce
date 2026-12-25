@@ -178,7 +178,7 @@ export const KINDS: Record<RuleKind, Kind> = {
     ],
   },
   sov: {
-    kind: 'sov', list: 'share-of-voice', title: 'New share rule', sub: 'Bid more where buyers do not see us, and less where we already lead.', thing: 'keyword', things: 'keywords', moves: 'bid', groups: false,
+    kind: 'sov', list: 'keyword-tracker?view=rules', title: 'New share rule', sub: 'Bid more where buyers do not see us, and less where we already lead.', thing: 'keyword', things: 'keywords', moves: 'bid', groups: false,
     metrics: [M.share, M.best, M.acos, M.spend, M.sales, M.orders], acts: BID_ACTS, days: null, name: 'Be seen more', low: 'Lowest bid', high: 'Highest bid',
     floor: { chips: ['the keyword runs', 'Amazon gave a share for it'], note: 'No number is not a zero. Nexus leaves such a keyword alone.', none: 'have a share from Amazon', out: 'without a share from Amazon' },
     starters: [
@@ -187,7 +187,7 @@ export const KINDS: Record<RuleKind, Kind> = {
     ],
   },
   'keyword-tracker': {
-    kind: 'keyword-tracker', list: 'keyword-tracker', title: 'New search rule', sub: 'Change bids when more or fewer people search for a word.', thing: 'keyword', things: 'keywords', moves: 'bid', groups: false,
+    kind: 'keyword-tracker', list: 'keyword-tracker?view=rules', title: 'New search rule', sub: 'Change bids when more or fewer people search for a word.', thing: 'keyword', things: 'keywords', moves: 'bid', groups: false,
     metrics: [M.volume, M.organic, M.sponsored, M.moved, M.acos, M.spend], acts: BID_ACTS, days: null, name: 'Follow the season', low: 'Lowest bid', high: 'Highest bid',
     floor: { chips: ['the keyword runs', 'its number is not older than 14 days'], note: 'No number is not a zero. Nexus leaves such a keyword alone.', none: 'have search numbers', out: 'without search numbers' },
     starters: [{ name: 'Season starts', says: '2,000 searches a week and ACoS under 25%: bid up 10%', checks: [c('Search Volume', 'gte', '2000'), c('ACOS', 'lt', '25')], act: { op: 'incPct', value: '10' } }],

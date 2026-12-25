@@ -1,0 +1,51 @@
+/* The page Negative targeting: what only it draws. Layout and tokens; every control is the design system's. Words are never in a
+   box of a fixed size: a box grows, or its words go to the next line. */
+.ads-h-q .t > em > .ads-n-kind { flex: none; }
+.ads-h-q .t > em > .ads-n-kind::after { content: ','; }
+.ads-n-state { height: 100%; justify-content: center; align-items: flex-start; gap: 2px; }
+.ads-n-state > em[data-bad='true'], .ads-n-follow { color: var(--nds-danger-strong); }
+.ads-n-follow { display: block; font-style: normal; }
+.ads-n-clip { display: block; overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.ads-n-ex { display: flex; gap: var(--nds-space-4); min-width: 0; white-space: nowrap; }
+.ads-n-ex > i { flex: 0 1 auto; overflow: hidden; min-width: 0; font-style: normal; text-overflow: ellipsis; }
+.ads-n-ex > span { flex: none; }
+.ads-n-rule.nds-btn { max-width: 100%; padding-inline: 0; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-n-saved { font-variant-numeric: tabular-nums; }
+.ads-n-saved[data-tone='good'], .ads-n-sum > div > b[data-tone='good'] { color: var(--nds-success-strong); }
+.ads-n-saved[data-tone='warn'], .ads-n-sum > div > b[data-tone='warn'] { color: var(--nds-warning-text); }
+.ads-n-saved[data-tone='none'] { color: var(--nds-text-2); }
+
+/* The sum: what it cost, what one sale may cost, what that was enough for. On a phone two parts stand beside each other. */
+.ads-n-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10) var(--nds-space-16); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.ads-n-sum > div { display: flex; flex-direction: column; min-width: 0; }
+.ads-n-sum > div > span:first-child { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
+.ads-n-sum > div > b { font-size: var(--nds-font-size-xl); font-weight: var(--nds-font-weight-bold); line-height: 1.25; overflow-wrap: anywhere; color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
+.ads-n-sum > div > em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.ads-n-sum > i { font-style: normal; font-size: var(--nds-font-size-xl); color: var(--nds-text-3); }
+@media (max-width: 760px) {
+  .ads-n-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .ads-n-sum > i { display: none; }
+}
+
+.ads-n-steps { display: grid; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.ads-n-steps > li { display: flex; align-items: flex-start; gap: var(--nds-space-8); min-width: 0; font-size: var(--nds-font-size-sm-plus); }
+.ads-n-steps > li > svg { flex: none; margin-top: 3px; color: var(--nds-success-strong); }
+.ads-n-steps > li > span { min-width: 0; overflow-wrap: anywhere; }
+.ads-n-after { display: inline-flex; align-items: flex-start; gap: var(--nds-space-6); min-width: 0; }
+.ads-n-after > svg { flex: none; margin-top: 3px; }
+.ads-n-after > b { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.ads-n-under { margin-top: var(--nds-space-10); }
+.ads-n-picks { gap: var(--nds-space-10) var(--nds-space-20); }
+.ads-n-right { justify-content: flex-end; }
+.ads-choices[data-n='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .ads-choices[data-n='2'] { grid-template-columns: minmax(0, 1fr); }
+  .ads-n-right { justify-content: flex-start; }
+}
+
+/* A new protected word: its fields go to the next line when there is no room beside each other. */
+.ads-n-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.ads-n-add > * { flex: 1 1 168px; min-width: 0; }
+.ads-n-add > :first-child { flex: 2 1 240px; }
+.ads-n-add > .ads-n-go { display: grid; flex: 0 0 auto; }
+@media (max-width: 760px) { .ads-n-add > *, .ads-n-add > :first-child, .ads-n-add > .ads-n-go { flex: 1 1 100%; } }

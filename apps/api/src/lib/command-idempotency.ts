@@ -85,6 +85,12 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/advertising/negative-targets/create': 'ads-negative-target-create',
   '/api/advertising/negative-keywords': 'ads-negative-keyword-create',
   '/api/advertising/sb-creatives/create': 'ads-sb-creative-create',
+  // The plan of Nexus for the campaigns of one start: asked for again after a lost answer, it is not made twice.
+  '/api/advertising/autopilot-plans': 'ads-autopilot-plan-create',
+  // eBay ads — one press, one new campaign (eBay bills it from the start); one file, one run of its lines. Both write at eBay
+  // inside the request, so an answer that is lost on the way is asked for again with the same key.
+  '/api/ebay-ads/builder/launch': 'ebay-ads-launch',
+  '/api/ebay-ads/import': 'ebay-ads-import',
   // Step 4 Send to FBA — one "Add to draft" press, one change of the draft; one "Send to Amazon" press, one plan and one
   // set of holds; one pick confirmed at Amazon; one cancel, one "Try again", one "Mark shipped" (one stock movement) per
   // press, even when the answer is lost.

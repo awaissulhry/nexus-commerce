@@ -12,25 +12,26 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink } from '../_frame'
 import { euro0, many } from '../_parts/money/format'
 import { useRead, type Read } from '../rules-automation/dayparting/_data/api'
-import type { RowsAnswer } from '../rules-automation/negative-targeting/waste/wasteTypes'
+import { nameOf } from '../rules-automation/negative-targeting/waste/rows'
 import { needsOf, planHead, type Need, type NeedIcon } from './_model/needs'
 import { costWords, profitOf } from './_model/numbers'
 import { asked, shopsOf, type PartProps } from './parts'
 import { Helped, Today } from './Today'
+import type { WasteNow } from './useWaste'
 
 const ICON: Record<NeedIcon, typeof Check> = { money: HandCoins, low: Moon, block: ShieldBan, rate: TrendingUp, cost: Receipt, ad: PackagePlus, alert: BellRing, empty: CircleAlert }, MOST = 5
-export interface PlanReads { month: Read<AdsMonthAnswer>; gaps: Read<AdsOverviewGaps>; waste: Read<RowsAnswer>; bar: Read<AdsTopBar> }
+export interface PlanReads { month: Read<AdsMonthAnswer>; gaps: Read<AdsOverviewGaps>; bar: Read<AdsTopBar> }
 
-export function Plan(p: PartProps & { reads: PlanReads; /** Only their markets: searches of Amazon in one market, or in all. */ wasteAsked: boolean; held: string | null }) {
+export function Plan(p: PartProps & { reads: PlanReads; waste: WasteNow; held: string | null }) {
   const { where, summary, go, put, reads, held } = p, router = useRouter(), s = shopsOf(where), sum = summary.data
   const empty = useRead<AdsManagerAnswer>(go && (s.amazon || s.ebay) ? `manager/lines?${asked(where, null, { level: 'campaigns', shop: 'budget_used_up', status: 'on', size: '25' })}` : null), /* Alerts and questions are counted for all places together. */ all = where.choice.channels === null && where.choice.markets === null && where.choice.places === null
-  const w = reads.waste.data, val = <T, V>(r: Read<T>, f: (d: T) => V): V | null | undefined => (r.data ? f(r.data) : r.error ? null : undefined)
+  const w = p.waste, val = <T, V>(r: Read<T>, f: (d: T) => V): V | null | undefined => (r.data ? f(r.data) : r.error ? null : undefined)
   const needs = useMemo(() => needsOf({
     month: s.amazon || s.ebay ? reads.month.data : undefined, gaps: s.ebay || s.amazon ? reads.gaps.data : undefined, empty: empty.data?.page.lines,
-    waste: w && p.wasteAsked ? { n: w.totals.wasting, spendCents: w.totals.wastingSpendCents ?? null, currency: w.totals.currency ?? null, days: w.totals.wastingWindows?.at(-1) ?? w.criteria.windowDays, first: w.rows[0] ? { text: w.rows[0].text, clicks: w.rows[0].d?.clicks ?? 0 } : null } : undefined,
+    waste: w.rows ? { n: w.rows.length, money: w.money, days: w.days, ready: w.ready.length, first: w.rows[0] ? { text: nameOf(w.rows[0].w), clicks: w.rows[0].w.d?.clicks ?? 0 } : null } : undefined,
     alerts: all ? reads.bar.data?.alertsOpen : undefined,
-  }, where.has), [reads.month.data, reads.gaps.data, empty.data, w, reads.bar.data, where, p.wasteAsked, all, s.amazon, s.ebay])
-  const parts: Array<[string, unknown]> = s.amazon || s.ebay ? [['the month budgets', val(reads.month, () => 1)], ['what is not set up', val(reads.gaps, () => 1)], ['the campaigns without money', val(empty, () => 1)], ...(p.wasteAsked ? [['the searches without a sale', val(reads.waste, () => 1)] as [string, unknown]] : []), ...(all ? [['the alerts', val(reads.bar, (b) => b.alertsOpen ?? null)] as [string, unknown]] : [])] : []
+  }, where.has), [reads.month.data, reads.gaps.data, empty.data, w, reads.bar.data, where, all, s.amazon, s.ebay])
+  const parts: Array<[string, unknown]> = s.amazon || s.ebay ? [['the month budgets', val(reads.month, () => 1)], ['what is not set up', val(reads.gaps, () => 1)], ['the campaigns without money', val(empty, () => 1)], ...(w.asked ? [['the searches without a sale', w.rows ? 1 : w.read.error ? null : undefined] as [string, unknown]] : []), ...(all ? [['the alerts', val(reads.bar, (b) => b.alertsOpen ?? null)] as [string, unknown]] : [])] : []
   const unread = parts.filter(([, v]) => v === null).map(([n]) => n), reading = parts.some(([, v]) => v === undefined), shown = needs.slice(0, MOST), profit = sum ? profitOf(sum) : null, earns = profit ? profit.every((x) => x.cents > 0) : null
   const questions = all ? reads.bar.data?.questions?.pending : undefined, press = (n: Need) => (n.yes.win ? put({ win: n.yes.win }) : router.push(n.yes.href!)), writes = (n: Need) => !!n.yes.win
   const words: ReactNode = !sum ? summary.error ? 'The numbers could not be read.' : 'Reading the numbers.' : !sum.total.numbers.cost.length ? <>{where.words}: no ads cost was read in these days.</> : <>{all ? 'They' : `${where.words}: the ads`} cost <b>{costWords(sum.total.numbers.cost)}</b> in {many(sum.window.days, 'day')}.{profit && <> After all costs <b>{profit.map((x) => euro0(x.cents, x.currency)).join(' · ')}</b> stay with you{s.google || s.meta || (s.ebay && sum.shop.profit.leftOut.length) ? ' on Amazon' : ''}.</>}</>

@@ -44,6 +44,8 @@ export interface SingleLaunchOptions {
    * itself is created ENABLED, as every SP launch is (never paused): the floor is what keeps it from spending.
    */
   bornSuppressed?: { floorCents: number; by: AdsActor }
+  /** The person chose "Paused" for the start. Never by itself. */
+  startPaused?: boolean
   /** The campaign's own currency (`Campaign.dailyBudgetCurrency`); the route leaves the schema default. */
   currency?: string
   /**
@@ -97,7 +99,7 @@ export async function singleLaunch(b: SingleLaunchBody, userId: AdsActor, opts: 
   const remember = (adTargetId: string, eur: number) => prisma.adTarget.update({ where: { id: adTargetId }, data: { suppressedFromBidCents: cents(eur) } })
   let camp: Awaited<ReturnType<typeof createCampaignLocal>>
   try {
-    camp = await createCampaignLocal({ name, type: 'SP', marketplace: market, targetingType: 'MANUAL', dailyBudgetEur: budgetEur, biddingStrategy, portfolioId: b.portfolioId, userId })
+    camp = await createCampaignLocal({ name, type: 'SP', marketplace: market, targetingType: 'MANUAL', dailyBudgetEur: budgetEur, biddingStrategy, portfolioId: b.portfolioId, userId, ...(opts.startPaused ? { startEnabled: false } : {}) })
     rec.campaign(camp)
   } catch (e) {
     // W2-A (CC-2) — nothing was written: the answer says so, with the reason, instead of a bare 500.

@@ -12,7 +12,7 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileSpreadsheet, FileText, FlaskConical, Gauge, HandCoins, History, 
+  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, 
   LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
   Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
 } from 'lucide-react'
@@ -32,6 +32,8 @@ export interface AdsRow {
   label: string
   href: string
   icon: LucideIcon
+  /** Only the addresses themselves, not what lies under them: the one of the Overview is the start of every page. */
+  exact?: true
   /** Other addresses that belong to this row (besides its own and what lies under it). */
   also?: readonly string[]
   count?: CountKey
@@ -50,19 +52,13 @@ export interface AdsPart extends AdsRow {
 const old = (rows: AdsRow[]): AdsRowGroup => ({ id: 'today', label: 'Also here today', rows })
 
 export const PARTS: readonly AdsPart[] = [
-  { id: 'overview', label: 'Overview', href: ADS_ROOT, icon: Gauge, where: true, also: [`${ADS_ROOT}/dashboard`, `${ADS_ROOT}/account-overview`, `${ADS_ROOT}/ebay`] },
+  { id: 'overview', label: 'Overview', href: ADS_ROOT, icon: Gauge, where: true, exact: true, also: [`${ADS_ROOT}/dashboard`, `${ADS_ROOT}/account-overview`, `${ADS_ROOT}/ebay`] },
   { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
   { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', also: [`${ADS_ROOT}/recommendations`] },
   { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
   // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
-  { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, groups: [
-    { id: 'create', label: 'New campaign & Excel', hideLabel: true, rows: [
-      { id: 'create-amazon', label: 'New Amazon campaign', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, also: [`${ADS_ROOT}/blueprints`] },
-      { id: 'create-ebay', label: 'New eBay campaign', href: `${ADS_ROOT}/ebay/campaigns/new`, icon: SquarePlus },
-      { id: 'excel', label: 'Excel', href: `${ADS_ROOT}/bulk`, icon: FileSpreadsheet },
-    ] },
-  ] },
+  { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/create`, icon: SquarePlus, where: true, also: [`${ADS_ROOT}/campaign-builder`, `${ADS_ROOT}/blueprints`, `${ADS_ROOT}/ebay/campaigns/new`, `${ADS_ROOT}/bulk`] },
   { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins, where: true },
   { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, planned: true },
   { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, also: [RULES], listsItself: true, groups: [
@@ -73,13 +69,12 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, also: [`${RULES}/budget-schedules`] },
       { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement', where: true },
       { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords', where: true },
-      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives' },
-      { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar },
+      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives', where: true },
+      { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar, where: true, also: [`${RULES}/share-of-voice`] },
     ] },
     old([
       { id: 'apply', label: 'Apply rules', href: `${RULES}/apply-rules`, icon: Workflow },
       { id: 'automations', label: 'All automations', href: `${RULES}/automations`, icon: WandSparkles, also: [`${RULES}/builder`] },
-      { id: 'share', label: 'Share of voice', href: `${RULES}/share-of-voice`, icon: PieChart },
       { id: 'map', label: 'Map of the account', href: `${ADS_ROOT}/autopilot`, icon: MapIcon },
       { id: 'ebay-rules', label: 'eBay rules', href: `${ADS_ROOT}/ebay/automation`, icon: ShoppingBag },
       { id: 'fleet', label: 'Agent Fleet', href: '/fleet', icon: Bot, commerce: true, also: [`${RULES}/fleet`] },
@@ -129,8 +124,7 @@ const bare = (href: string) => href.split(/[?#]/)[0] ?? href
 const claims = (row: AdsRow, path: string): number => {
   let best = -1
   if (row.href.includes('?')) return best // a view of another row's page: never "where am I" by itself
-  // The address of the Overview is the start of every other one: it is only itself.
-  for (const at of [row.href, ...(row.also ?? [])]) if ((path === at || (at !== ADS_ROOT && path.startsWith(`${at}/`))) && at.length > best) best = at.length
+  for (const at of [row.href, ...(row.also ?? [])]) if ((path === at || (!row.exact && path.startsWith(`${at}/`))) && at.length > best) best = at.length
   return best
 }
 
@@ -239,9 +233,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
 export const TRAIL_ONLY: readonly RegExp[] = [
   /^\/marketing\/ads\/amc(\/audiences)?$/,
   /^\/marketing\/ads\/autopilot$/,
-  /^\/marketing\/ads\/ai-advertising\/new-goal$/,
-  /^\/marketing\/ads\/campaign-builder(\/|$)/,
-  /^\/marketing\/ads\/ebay\/campaigns\/new(\/|$)/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,
   /^\/marketing\/ads\/rules-automation\/fleet(\/|$)/,

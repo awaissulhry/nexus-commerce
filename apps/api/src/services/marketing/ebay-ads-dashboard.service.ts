@@ -112,7 +112,7 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
       samples: [],
       cta: coverageProposal
         ? { label: 'Review enrollment suggestion', href: '/marketing/ads/ebay/automation' }
-        : { label: 'Start a catch-all campaign', href: '/marketing/ads/ebay/campaigns/new/general' },
+        : { label: 'Start a catch-all campaign', href: '/marketing/ads/create/ebay-general' },
     },
     {
       type: 'campaigns_without_rules', count: withoutRules.length,

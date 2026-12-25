@@ -296,7 +296,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     if (l.level === 'products') return [
       { id: 'o', label: 'Do I earn?', onSelect: () => open({ kind: 'product', id: l.id, tab: 'money' }) }, { id: 'g', label: 'Goal and mode…', onSelect: () => open({ kind: 'product', id: l.id, tab: 'goal' }) }, { id: 'c', label: 'See its campaigns', onSelect: () => campaignsOf(l) },
       { id: 'b', label: 'Budgets of all its campaigns…', onSelect: () => open({ kind: 'change', products: [l.id], what: 'budget' }) }, { id: 's', label: 'Sleep or pause all…', onSelect: () => open({ kind: 'change', products: [l.id], what: 'onoff' }) },
-      { id: 'n', label: 'New campaign for it…', href: inBusiness(`${ADS}/campaign-builder`) }, sep, { id: 'p', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.id}/edit`), target: '_blank' },
+      { id: 'n', label: 'New campaign for it…', href: inBusiness(`${ADS}/create`) }, sep, { id: 'p', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.id}/edit`), target: '_blank' },
     ]
     if (l.level === 'portfolios') {
       const see: MenuItemDef = { id: 's', label: 'See its campaigns', onSelect: () => set({ level: 'campaigns', filters: { portfolio: [l.id] }, ranges: {} }) }
@@ -309,7 +309,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
       return [
         { id: 'o', label: 'Open', href: inBusiness(world.current.campaignHref(l)) }, { id: 'c', label: 'Change…', onSelect: () => openChange([l], eb && l.kind === 'ebay_general' ? 'rate' : 'budget'), ...held }, { id: 'p', label: eb ? 'Pause or start…' : 'Sleep or pause…', onSelect: () => openChange([l], 'onoff'), ...held },
         { id: 'a', label: 'At the shop: why, and my last change…', onSelect: () => open({ kind: 'shop', line: l }) }, ...(eb ? [] : [{ id: 'r', label: 'Rules…', onSelect: () => openChange([l], 'rule'), ...held }]), { id: 'h', label: 'History', href: inBusiness(eb ? `${world.current.campaignHref(l)}?tab=activity` : `${ADS}/changelog?campaignId=${l.id}`) },
-        eb ? { id: 'd', label: 'Copy the campaign…', onSelect: () => open({ kind: 'copy', line: l }), ...held } : { id: 'd', label: 'Copy the campaign…', href: inBusiness(`${ADS}/campaign-builder/replicate`) },
+        eb ? { id: 'd', label: 'Copy the campaign…', onSelect: () => open({ kind: 'copy', line: l }), ...held } : { id: 'd', label: 'Copy the campaign…', href: inBusiness(`${ADS}/create/replicate?campaigns=${encodeURIComponent(l.id)}${l.market ? `&market=${l.market}` : ''}`) },
         ...(eb || !l.shopId ? [] : [{ id: 'f', label: 'Give to a Claude worker…', href: inBusiness(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId)}&targetLabel=${encodeURIComponent(l.name)}`) }]), sep,
         { id: 'x', label: eb ? 'End for ever…' : 'Archive for ever…', onSelect: () => open({ kind: 'change', ids: [l.id], what: 'onoff', start: 'archive' }), ...held },
       ]
@@ -334,7 +334,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     {level === 'campaigns' && !scope && <Listbox size="sm" width={148} ariaLabel="Columns" value={view.set} onChange={(v) => (v === 'own' ? set({ set: 'own', cols: ownCols ?? view.cols ?? [...SETS.money.cols] }) : set({ set: v as SetId }))} options={[...Object.entries(SETS).map(([value, s]) => ({ value, label: s.label })), ...(view.set === 'own' || ownCols ? [{ value: 'own', label: 'My columns' }] : [])]} />}
     {viewsMenu}
     <ToolbarButton icon={<Columns3 size={14} />} label="Columns" onClick={() => setColumnsOpen(true)} />
-    <ToolbarButton icon={<Download size={14} />} label="Export or change in Excel" onClick={() => open({ kind: 'export' })} />
+    <ToolbarButton icon={<Download size={14} />} label="Export or change in Excel" onClick={() => open({ kind: 'export', picked: of<Line>('campaigns').filter((l) => l.channel === 'AMAZON').map((l) => l.id) })} />
     {actions}
     {level === 'portfolios' && <><Button size="sm" onClick={() => open({ kind: 'syncPortfolios' })}><RefreshCw size={13} aria-hidden /> Read from Amazon</Button><Button size="sm" onClick={() => open({ kind: 'cap', line: null })}><Plus size={13} aria-hidden /> New portfolio</Button></>}
   </>

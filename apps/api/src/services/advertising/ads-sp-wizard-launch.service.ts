@@ -68,6 +68,8 @@ export interface SpwLaunchOptions {
    * ENABLED, never paused: the floor is what keeps it from spending; `restoreCampaignBids` puts the planned bids back.
    */
   bornSuppressed?: { floorCents: number; by: AdsActor }
+  /** The person chose "Paused" for the start: each campaign is made paused, with everything in it. Never by itself. */
+  startPaused?: boolean
   /** The approval it runs for: every AdvertisingActionLog row it writes carries it (executionId). */
   changeSetId?: string | null
   /** Before each campaign and once at the end; best-effort (a failed progress write never stops a launch). */
@@ -138,7 +140,7 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
     const biddingStrategy = c.biddingStrategy === 'AUTO_FOR_SALES' ? 'autoForSales' : c.biddingStrategy === 'MANUAL' ? 'manual' : 'legacyForSales'
     let camp: Awaited<ReturnType<typeof createCampaignLocal>>
     try {
-      camp = await createCampaignLocal({ name: c.name, type: c.adProduct ?? 'SP', marketplace: market, targetingType: c.kind === 'auto' ? 'AUTO' : 'MANUAL', dailyBudgetEur: budgetEur, biddingStrategy, portfolioId: b.portfolioId, userId, ...cs })
+      camp = await createCampaignLocal({ name: c.name, type: c.adProduct ?? 'SP', marketplace: market, targetingType: c.kind === 'auto' ? 'AUTO' : 'MANUAL', dailyBudgetEur: budgetEur, biddingStrategy, portfolioId: b.portfolioId, userId, ...(opts.startPaused ? { startEnabled: false } : {}), ...cs })
       rec.campaign(camp)
     } catch (e) {
       rec.campaignThrew(e)

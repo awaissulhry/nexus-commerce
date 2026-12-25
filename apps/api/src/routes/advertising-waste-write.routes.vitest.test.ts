@@ -452,7 +452,9 @@ describe('step 4 — the reach check in every negative review, the same for Clau
     expect(body.steps[0]).toMatchObject({ refusal: null, reach: { windowDays: 60, currency: 'EUR', terms: 1, spendCents: 300, clicks: 6, orders: 0, salesCents: 0, sold: [] } })
     // The phrase blocks three of the four (not "gloves made up": its words out of order), one of them sold — the warning.
     // The tool keeps its own hold (a term that converts where it lands): a warning here, never a new refusal.
-    expect(body.steps[1].reach).toEqual({ windowDays: 60, currency: 'EUR', terms: 3, spendCents: 900, clicks: 18, orders: 2, salesCents: 8000, sold: [{ text: 'made up gloves', orders: 2 }] })
+    expect(body.steps[1].reach).toEqual({ windowDays: 60, currency: 'EUR', terms: 3, spendCents: 900, clicks: 18, orders: 2, salesCents: 8000, sold: [{ text: 'made up gloves', orders: 2 }],
+      // By name, each in its ad group: the one that sold first, then the most money. Never the one that the phrase leaves alone.
+      named: [{ text: 'made up gloves', adGroup: 'group broad', spendCents: 400, orders: 2 }, { text: 'made up gloves cheap', adGroup: 'group broad', spendCents: 300, orders: 0 }, { text: 'cheap made up gloves', adGroup: 'group broad', spendCents: 200, orders: 0 }] })
     expect(body.steps[1].refusal).toMatchObject({ code: 'refused' })
     expect(body.steps[2]).not.toHaveProperty('reach')
     // Together: the steps that are sent.
@@ -466,7 +468,7 @@ describe('step 4 — the reach check in every negative review, the same for Clau
   it('a person who may not see ad spend reads the counts, never the money', async () => {
     permissions = new Set(OWNER.filter((p) => p !== FIELDS.financialsAdspendView))
     const body = (await post('/preview', { items: [EXACT] })).json()
-    expect(body.steps[0].reach).toEqual({ windowDays: 60, currency: 'EUR', terms: 1, clicks: 6, orders: 0, sold: [] })
+    expect(body.steps[0].reach).toEqual({ windowDays: 60, currency: 'EUR', terms: 1, clicks: 6, orders: 0, sold: [], named: [{ text: 'made up gloves cheap', adGroup: 'group broad', orders: 0 }] })
     expect(JSON.stringify(body)).not.toMatch(/spendCents|salesCents/)
   })
 

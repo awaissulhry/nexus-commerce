@@ -56,11 +56,12 @@ export const marketQuery = (market: string) => (market && market !== 'all' ? `ma
 
 /**
  * The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself).
- * `markets`: several at once; the server then counts what waits inside them.
+ * `markets`: several at once; the server then counts what waits inside them. `family`: the rules of the page Rank & share.
  */
-export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
+export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null, family?: 'rank'): Promise<BidRulesAnswer> {
   const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
   if (markets?.length) p.set('markets', markets.join(','))
+  if (family) p.set('family', family)
   const q = p.toString()
   return readJson(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
 }

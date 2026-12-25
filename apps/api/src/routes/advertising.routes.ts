@@ -153,6 +153,12 @@ function actorFromHeaders(headers: Record<string, unknown>): AdsActor {
   return 'user:anonymous' as AdsActor
 }
 
+/** The key of a press (lib/command-idempotency.ts), under which its launch says how far it is. */
+const pressKey = (request: { headers: unknown }): string | null => {
+  const raw = (request.headers as Record<string, unknown>)['idempotency-key']
+  return typeof raw === 'string' && raw ? raw.slice(0, 200) : null
+}
+
 /**
  * CC-28 — who a person's create is from: the signed-in user (auth sets `authUser`, as the brake routes read it), the
  * `x-actor-id` header only when there is none. The web never sends that header, so every campaign created from the
@@ -989,8 +995,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // the Ad Manager grid on success. dryRun returns the plan without writing.
   // PB-5a — the launch lives in ads-sp-wizard-launch.service.ts (moved unchanged), shared with the ads playbook's build.
   fastify.post('/advertising/campaign-builder/sp-super-wizard/launch', async (request, reply) => {
-    const { spWizardLaunch } = await import('../services/advertising/ads-sp-wizard-launch.service.js')
-    const out = await spWizardLaunch(request.body as import('../services/advertising/ads-sp-wizard-launch.service.js').SpwLaunchBody, personActor(request)) // CC-28
+    // Down only, the person's own choice of how it starts, and one record of the press: services/advertising/makers/launch.ts.
+    const { launchCampaigns } = await import('../services/advertising/makers/launch.js')
+    const out = await launchCampaigns((request.body ?? {}) as Parameters<typeof launchCampaigns>[0], personActor(request), pressKey(request)) // CC-28
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -1000,10 +1007,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // an optional Target-ACoS / strategy bid rule, and an optional inline Negative-Targeting
   // rule. Same gated local-first create path (no Amazon push unless the write gate is open).
   fastify.post('/advertising/campaign-builder/single/launch', async (request, reply) => {
-    const { singleLaunch } = await import('../services/advertising/ads-single-launch.service.js')
-    // CC-7 — a screen launch puts its new campaign on the live-write allowlist at birth, as SP Super Wizard, Quick,
-    // Guided, AI Goal and Replicate do; Claude's create-ad-campaign (the same service) still creates it off the list.
-    const out = await singleLaunch(request.body as import('../services/advertising/ads-single-launch.service.js').SingleLaunchBody, personActor(request), { allowlistAtBirth: true }) // CC-28
+    const { launchSingle } = await import('../services/advertising/makers/launch.js')
+    const out = await launchSingle((request.body ?? {}) as Parameters<typeof launchSingle>[0], personActor(request), pressKey(request)) // CC-28
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -1225,6 +1230,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           budgetPolicy: b.budgetPolicy,
         },
         edits: b.edits as never,
+        downOnly: true,
       })
     } catch (e) { reply.code(400); return { error: (e as Error).message } }
   })
@@ -1254,6 +1260,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       edits?: Record<string, unknown>
       launchMode?: 'live' | 'floor'
       dryRun?: boolean
+      /** The saved set its campaigns were picked by. */
+      setId?: string
     }
     if (!b?.source) { reply.code(400); return { error: 'source is required' } }
     if (!b?.sourceProductToken) { reply.code(400); return { error: 'sourceProductToken is required' } }
@@ -1281,8 +1289,11 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // Defaults to the floor. Spending real money has to be the thing you
       // opt IN to, not the thing you forget to opt out of.
       launchMode: b.launchMode === 'live' ? 'live' as const : 'floor' as const,
+      // A copy takes everything of its source but the way of bidding: a new campaign of a screen bids down only.
+      downOnly: true,
+      ...(typeof b.setId === 'string' ? { setId: b.setId.slice(0, 60) } : {}),
       dryRun: b.dryRun !== false,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
     }
     try {
       if (req.dryRun === false) {
@@ -1379,6 +1390,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       },
       // AX3.0 — the portfolio the replicated campaigns join.
       portfolioId: b.portfolioId,
+      downOnly: true,
       dryRun: b.dryRun !== false,
       actor: actorFromHeaders(request.headers as Record<string, unknown>),
     }
@@ -1452,7 +1464,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // B-3 — nor is a one-off SP Super Wizard set Claude asked for (options.source 'sp-wizard'): it is undone with
     // archive-ads buildRunId. Left out here, not in the query: a JSON path test is NULL for a run whose options hold no
     // source, and NOT NULL would drop Replicate's own runs too.
-    const rows = found.filter((r) => (r.options as { source?: unknown } | null)?.source !== 'sp-wizard').map(({ options: _options, ...r }) => r)
+    // The starts of the other makers (makers/starts.ts) are not copies either: the page "Started before" lists them all.
+    const rows = found.filter((r) => !['sp-wizard', 'maker'].includes(String((r.options as { source?: unknown } | null)?.source))).map(({ options: _options, ...r }) => r)
     // How many of each run's campaigns are still live — a run whose campaigns
     // were archived elsewhere should not offer a rollback that does nothing.
     const ids = rows.flatMap((r) => r.createdCampaignIds)
@@ -4521,7 +4534,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           onError: 'skip',
           status: 'PROCESSING',
           startedAt: new Date(),
-          createdBy: actorFromHeaders(request.headers as Record<string, unknown>),
+          createdBy: personActor(request),
         },
         select: { id: true },
       })
@@ -4626,6 +4639,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (job.status === 'FAILED' && !job.totalRows) { reply.status(422); return { error: 'file_rejected', message: job.errorSummary } }
 
     const { buildPreview } = await import('../services/advertising/bulksheet/preview.js')
+    const { fileLook } = await import('../services/advertising/bulksheet/look.js')
     const preview = await buildPreview(prisma, id)
 
     await prisma.importJob.update({
@@ -4653,6 +4667,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // believe they just edited one.
       rows: preview.rows.filter((r) => r.diffs.length || r.note || r.status !== 'UNCHANGED').slice(0, take),
       rowsReturned: Math.min(take, preview.rows.length),
+      // Over the whole file: campaigns that would leave "down only", pauses of campaigns, budgets and the money of the lines.
+      ...(await fileLook(preview.rows)),
       apply: `POST /api/advertising/bulk/import/${id}/apply with planToken`,
     }
   })
@@ -4679,6 +4695,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // 3A — the review step's "Send anyway for these rows": the rows he confirmed, and only those rows run.
       confirmOwnLimitsRows?: number[]
       onlyRows?: number[]
+      /** Lines that take a campaign away from "down only": each needs this yes of its own, else the line stays (bulksheet/look.ts). */
+      confirmBiddingRows?: number[]
     }
     const job = await prisma.importJob.findUnique({ where: { id } })
     if (!job || job.targetEntity !== 'adsBulksheet') { reply.status(404); return { error: 'not_found' } }
@@ -4760,11 +4778,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const { applyPlan } = await import('../services/advertising/bulksheet/apply.js')
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const { releaseStopped, splitBidding } = await import('../services/advertising/bulksheet/look.js')
+    const bidding = splitBidding(plan.rows, b.confirmBiddingRows)
+    const actor = personActor(request)
     const started = Date.now()
     let result: Awaited<ReturnType<typeof applyPlan>>
     try {
-      result = await applyPlan(prisma, id, plan.rows, {
+      if (job.successRows > 0) await releaseStopped(id) // stopped before they left: they may go now
+      result = await applyPlan(prisma, id, bidding.rows, {
         actor,
         manual: true, // 1e — a person's own upload (isPersonEdit)
         // Default is NOT live: the row is queued through the gate. Going live is an
@@ -4786,12 +4807,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       throw e
     }
 
+    const failedRows = result.failed + (b.onlyRows ? job.failedRows : 0)
     await prisma.importJob.update({
       where: { id },
       data: {
-        status: result.failed > 0 ? 'FAILED_PARTIAL' : 'COMPLETED',
-        successRows: result.applied,
-        failedRows: result.failed,
+        // Counted from the lines: a second press ("Send anyway") adds to the first one.
+        status: failedRows > 0 ? 'FAILED_PARTIAL' : 'COMPLETED',
+        successRows: await prisma.importJobRow.count({ where: { jobId: id, status: 'SUCCESS' } }),
+        failedRows,
         completedAt: new Date(),
       },
     })
@@ -4805,6 +4828,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       // 3A — rows past his own limits, nothing written: the review step lists them with "Send anyway for these rows".
       needsConfirmation: result.needsConfirmation,
       needsConfirmationRows: result.results.filter((r) => r.outcome === 'NEEDS_CONFIRMATION'),
+      needsBiddingYes: bidding.held,
+      // Every change that waits, so that all of them can be stopped together (POST /advertising/mutations/stop).
+      queued: result.results.flatMap((r) => (r.outboundQueueId && r.stopUntil ? [{ outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil }] : [])),
       aborted: result.aborted,
       applyImmediately: b.applyImmediately === true,
       elapsedMs: Date.now() - started,
@@ -4825,7 +4851,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { rollbackByChangeSetId, rollbackSummary } = await import('../services/advertising/rollback.service.js')
     const outcome = await rollbackByChangeSetId({
       changeSetId: `import:${id}`,
-      actor: actorFromHeaders(request.headers as Record<string, unknown>),
+      actor: personActor(request),
       reason: b.reason ?? `rollback of bulksheet import ${id}`,
       manual: true, // 1e — undoing an upload is a person's click (isPersonEdit)
       // Editing correctness (group 3) — never over a newer write: per entity, what changed since is refused ("Changed
@@ -5014,8 +5040,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         createdAt: true, completedAt: true, planSummary: true, planComputedAt: true,
       },
     })
-    reply.header('Cache-Control', 'private, max-age=5')
-    return { items: jobs, count: jobs.length }
+    const { broughtBy, waysOf } = await import('../services/advertising/bulksheet/look.js')
+    const [ways, by] = await Promise.all([waysOf(jobs.filter((j) => j.successRows > 0).map((j) => j.id)), broughtBy(jobs, personActor(request))])
+    reply.header('Cache-Control', 'private, no-store')
+    return { items: jobs.map(({ createdBy, ...j }) => ({ ...j, createdBy, by: by.get(j.id) ?? null, way: ways.get(j.id) ?? null })), count: jobs.length }
   })
 
   // ── GET /advertising/bulk/import/:id/annotated — AX-IE.7 ──────────
@@ -5057,10 +5085,17 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       orderBy: { rowIndex: 'asc' }, take, skip,
     })
     const byStatus = await prisma.importJobRow.groupBy({ by: ['status'], where: { jobId: id }, _count: true })
+    const { linesOf, moneyOfLines, waysOf } = await import('../services/advertising/bulksheet/look.js')
+    const [way, went] = job.successRows > 0 ? await Promise.all([waysOf([id]).then((w) => w.get(id) ?? null), linesOf(id)]) : [null, null]
     return {
-      job: { id: job.id, filename: job.filename, status: job.status, totalRows: job.totalRows, failedRows: job.failedRows, skippedRows: job.skippedRows, errorSummary: job.errorSummary, createdAt: job.createdAt },
+      job: { id: job.id, filename: job.filename, status: job.status, totalRows: job.totalRows, successRows: job.successRows, failedRows: job.failedRows, skippedRows: job.skippedRows, errorSummary: job.errorSummary, createdAt: job.createdAt, completedAt: job.completedAt, way },
+      // Every change of this file that waits: a page opened again can still stop them (POST /advertising/mutations/stop).
+      waiting: went?.waiting ?? [],
       counts: Object.fromEntries(byStatus.map((b) => [b.status, b._count])),
-      rows: rows.map((r) => ({ rowIndex: r.rowIndex, status: r.status, errorMessage: r.errorMessage, ...(r.parsedValues as object) })),
+      // The money of the market of each line that is shown (asked for with `status`: the lines that were sent).
+      money: q.status ? Object.fromEntries(await moneyOfLines(rows.map((r) => ({ rowIndex: r.rowIndex, entity: (r.parsedValues as { entity?: string }).entity ?? '', targetId: r.targetId, parentId: null })))) : {},
+      // `before`/`after`: what the person was shown and approved, kept when the line was sent.
+      rows: rows.map((r) => ({ rowIndex: r.rowIndex, status: r.status, errorMessage: r.errorMessage, before: r.beforeState, after: r.afterState, went: (r.targetId && r.status === 'SUCCESS' && went?.lines.get(r.targetId)) || null, ...(r.parsedValues as object) })),
       page: { take, skip, returned: rows.length },
     }
   })
@@ -5092,9 +5127,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     reply.status(410)
     return {
       error: 'endpoint_retired',
-      message: 'This apply path has been retired because it wrote to the ad account with no preview, no blast-radius check and no undo. Upload the file at /marketing/ads/bulk instead — same sheet, but you see exactly what it would do first, and the whole upload can be reverted in one click.',
+      message: 'This apply path has been retired because it wrote to the ad account with no preview, no blast-radius check and no undo. Upload the file at /marketing/ads/create?tab=excel instead — same sheet, but you see exactly what it would do first, and the whole upload can be reverted in one click.',
       replacement: 'POST /api/advertising/bulk/upload → /bulk/import/:id/preview → /bulk/import/:id/apply',
-      ui: '/marketing/ads/bulk',
+      ui: '/marketing/ads/create?tab=excel',
     }
   })
 
@@ -5741,8 +5776,9 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/campaigns/create', async (request, reply) => {
     const b = request.body as Record<string, unknown>
     if (!b?.name || !b?.type || !b?.marketplace || b?.dailyBudgetEur == null) { reply.status(400); return { error: 'name, type, marketplace, dailyBudgetEur required' } }
-    const { createCampaignLocal } = await import('../services/advertising/ads-create.service.js')
-    try { return await createCampaignLocal({ ...(b as object), userId: personActor(request) } as never) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    const { createFirstPart } = await import('../services/advertising/makers/launch.js')
+    // Bids down only, and the first part of a campaign that its page makes piece by piece keeps the record of that start.
+    try { return await createFirstPart(b, personActor(request), pressKey(request)) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
   // CM-8 — these four are a person's adds from the campaign screens: `requireAmazon` (nothing kept unless Amazon took
   // it), answered by personAddReply — 200 only when Amazon holds it.
@@ -9161,13 +9197,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R13 — add / remove live in ads-guardrail.service.ts, shared with Claude's set-ad-guardrail; answers unchanged.
   fastify.post('/advertising/keyword-protections', async (request, reply) => {
     const { addKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await addKeywordProtection(request.body as KeywordProtectionInput, personActor(request)))
   })
 
   fastify.delete('/advertising/keyword-protections/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { removeKeywordProtection } = await import('../services/advertising/ads-guardrail.service.js')
-    return answer(reply, await removeKeywordProtection(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await removeKeywordProtection(id, personActor(request)))
   })
 
   fastify.patch('/advertising/ad-groups/:id', async (request, reply) => {

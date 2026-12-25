@@ -111,12 +111,14 @@ import advertisingStrategyRoutes from "./routes/advertising-strategy.routes.js";
 import advertisingPlaybookRoutes from "./routes/advertising-playbook.routes.js";
 import advertisingBrainRoutes from "./routes/advertising-brain.routes.js";
 import advertisingBidRulesRoutes from "./routes/advertising-bid-rules.routes.js";
+import advertisingRankShareRoutes from "./routes/advertising-rank-share.routes.js";
 import advertisingHarvestRoutes from "./routes/advertising-harvest.routes.js";
 import advertisingBidsRoutes from "./routes/advertising-bids.routes.js";
 import advertisingWasteRoutes from "./routes/advertising-waste.routes.js";
 import advertisingBidModeRoutes from "./routes/advertising-bid-mode.routes.js";
 import advertisingPlacesRoutes from "./routes/advertising-places.routes.js";
 import advertisingPlacePicksRoutes from "./routes/advertising-place-picks.routes.js";
+import advertisingMakersRoutes from "./routes/advertising-makers.routes.js";
 import advertisingTopBarRoutes from "./routes/advertising-top-bar.routes.js";
 import advertisingHourlyPlansRoutes from "./routes/advertising-hourly-plans.routes.js";
 import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
@@ -735,12 +737,14 @@ app.register(advertisingStrategyRoutes, { prefix: '/api' });
 app.register(advertisingPlaybookRoutes, { prefix: '/api' });
 app.register(advertisingBrainRoutes, { prefix: '/api' }); // ads brain page A1 — the brain's read views (same code as Claude's ads-brain / bid-brain)
 app.register(advertisingBidRulesRoutes, { prefix: '/api' }); // Bid page — bid rules with their honest mode, history, preview of an unsaved rule, archive
+app.register(advertisingRankShareRoutes, { prefix: '/api' }); // Rank & share — twelve weeks, one search, the markets, words for a list, the numbers of its rules
 app.register(advertisingHarvestRoutes, { prefix: '/api' }); // Keyword Harvest page — the one harvest engine: candidates, destinations, preview, apply (one approval), skip, history, undo, rules, sources
 app.register(advertisingBidsRoutes, { prefix: '/api' }); // Bid page — every bid with its one owner (GET /advertising/bids)
 app.register(advertisingWasteRoutes, { prefix: '/api' }); // Negative Targeting page — /advertising/waste (reads, writes through the MCP tools, rules)
 app.register(advertisingBidModeRoutes, { prefix: '/api' }); // Bid page — one keyword's Auto / Manual (POST /advertising/bids/:targetId/mode)
 app.register(advertisingPlacesRoutes, { prefix: '/api' }); // Every ads page — the places (a channel in a market) and the numbers of any choice of them
 app.register(advertisingPlacePicksRoutes, { prefix: '/api' }); // Every ads page — a person's own quick picks of the bar "Where"
+app.register(advertisingMakersRoutes, { prefix: '/api' }); // New campaign — a person's drafts, and what was started before with every maker
 app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page — the bar on top: is Nexus on, changes today, alerts, questions, what did not arrive
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingPressRoutes, { prefix: '/api' }); // Ad Manager — many changes as one press, stopped as one
