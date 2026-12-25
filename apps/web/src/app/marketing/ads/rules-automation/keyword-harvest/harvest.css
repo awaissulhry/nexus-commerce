@@ -16,7 +16,9 @@
 .ads-h-q .t > em > i { font-style: normal; }
 .ads-h-q .t > em > :not(i) { flex: none; }
 /* On a phone a row is a card, and its name is read to its end. */
-.ads-h-card { white-space: normal; overflow-wrap: anywhere; }
+.ads-h-card { display: flex; align-items: flex-start; gap: var(--nds-space-8); white-space: normal; overflow-wrap: anywhere; }
+.ads-h-card > :first-child { flex: none; margin-top: 1px; }
+.ads-h-card > :last-child { min-width: 0; }
 .ads-h-prod { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; height: 100%; }
 /* The design system's picture is 40 px in a list; beside two lines of words it stands at 28. */
 .ads-h-prod > .pic { flex: none; line-height: 0; zoom: 0.7; }

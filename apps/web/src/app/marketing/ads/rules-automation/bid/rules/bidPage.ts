@@ -9,7 +9,7 @@ import { MODE_WORD, heldStep, modeLock } from './bidRulesModel'
 export const bidPage: RulePage = {
   maker: 'bid',
   list: { surface: 'ads-bid-rules:2', views: 'ads-bid-rules', file: 'bid-rules', before: { hidden: ['nextRun'], all: ['rule', 'mode', 'portfolios', 'campaigns', 'adGroups', 'last7', 'effect', 'lastRun', 'nextRun', 'market'] }, order: true, last: false },
-  brainSays: 'Sets the bid that fits your goal, keyword by keyword. No rule needed.',
+  brainSays: 'Sets the bid that fits your goal',
   says: (r) => r.words?.line ?? r.sentence,
   modes: { OFF: 'Does nothing.', WATCH: 'Notes what it would do. Changes nothing.', ASK: 'Shows you each change. You say yes or no.', AUTO: 'Changes bids by itself, inside your limits.' },
   closed: heldStep, locked: modeLock, shown: shownMode, pick: pickMode, many: bulkModeOptions, note: modeNote,

@@ -128,7 +128,7 @@ function About(p: ViewProps) {
     { label: 'Who bids on it now', value: past ? 'Its own keyword' : `${plural(c.sources.length, 'wide place')}, no own bid` },
     { label: 'Shop', value: <span className="ads-row tight"><ChannelMark channel="amazon" size={15} />Amazon {marketName(c.market)}</span> },
     ...(mine.length > 1 ? [{ label: 'In this question', value: searches(mine.length), hint: 'One answer decides them all, with their blocks' }] : []),
-    { label: past ? 'Harvested by' : 'Asked by', value: past ? `${makerOf(c, p.ruleName)}, ${harvestedAt(c)}` : by ? (by.kind === 'RULE' && by.id ? <Button variant="link" size="xs" inline wrap onClick={() => p.onRule(by.id!)}>{asker(c)}</Button> : asker(c)) : 'Nobody', hint: past || by ? undefined : 'You can still harvest it by hand' },
+    { label: past ? 'Harvested by' : 'Asked by', value: past ? `${makerOf(c, p.ruleName).replace(/^./, (x) => x.toUpperCase())}, ${harvestedAt(c)}` : by ? (by.kind === 'RULE' && by.id ? <Button variant="link" size="xs" inline wrap onClick={() => p.onRule(by.id!)}>{asker(c)}</Button> : asker(c)) : 'Nobody', hint: past || by ? undefined : 'You can still harvest it by hand' },
   ]
   return (
     <div className="ads-col ads-gap">

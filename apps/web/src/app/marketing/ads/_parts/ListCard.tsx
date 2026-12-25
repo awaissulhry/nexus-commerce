@@ -182,6 +182,17 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       onPaginationChanged: (e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())); tellSeen(e.api) },
       onModelUpdated: (e) => tellSeen(e.api),
       onColumnResized: (e) => { const c = e.api.getColumn('actions'); if (c) buttonsWidth.current = c.getActualWidth() },
+      // The first list of a page is drawn a moment before its style is there: the buttons measured a cell without its edges, and the last one was cut. Drawn again with the edges they measure the true width.
+      onFirstDataRendered: (e) => {
+        let turns = 60
+        const look = () => {
+          if (e.api.isDestroyed()) return
+          const cell = document.querySelector('.ag-cell[col-id="actions"]')
+          if (cell && turns-- > 0 && parseFloat(getComputedStyle(cell).paddingLeft) === 0) { requestAnimationFrame(look); return }
+          e.api.refreshCells({ columns: ['actions'], force: true })
+        }
+        requestAnimationFrame(look)
+      },
       onSelectionChanged: (e) => setPicked(e.api.getSelectedRows()),
       // The list of a cell closed and left the keyboard on the page: back to its cell. What was opened from it keeps its place.
       onCellEditingStopped: (e) => { window.setTimeout(() => { if (document.activeElement === document.body && !e.api.isDestroyed() && e.node.rowIndex !== null) e.api.setFocusedCell(e.node.rowIndex, e.column, e.rowPinned) }, 0) },

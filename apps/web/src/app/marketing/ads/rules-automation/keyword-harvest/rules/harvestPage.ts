@@ -16,7 +16,7 @@ const NEXT_SAYS = { OFF: 'It does nothing', WATCH: 'It only writes down what it 
 export const harvestPage: RulePage = {
   maker: 'keyword-harvesting',
   list: { surface: 'ads-harvest-rules:2', views: 'ads-harvest-rules', file: 'harvest-rules', before: { hidden: ['lastRun', 'nextRun', 'market'], all: ['rule', 'mode', 'portfolios', 'campaigns', 'adGroups', 'last7', 'effect', 'lastRun', 'nextRun', 'market'] }, order: false, last: true },
-  brainSays: 'Makes a keyword of what sold, for the products it looks after. No rule needed.',
+  brainSays: 'Harvests for its own products',
   says: (r) => ruleLine(r.sentence),
   modes: { OFF: 'Does nothing.', WATCH: 'Notes what it would harvest. Makes nothing.', ASK: 'Shows you each search. You say yes or no.', AUTO: 'Makes keywords by itself, inside its limits of a day.' },
   closed: harvestHeldStep, locked: (r) => (r.kind === 'brain' ? BRAIN_HARVEST_LOCK : r.archived ? 'Archived: bring it back first' : null),
