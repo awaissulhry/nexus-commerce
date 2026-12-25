@@ -114,7 +114,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
         <div className="am-setbox">
           <Field label="Ad group" hint={block && onlyGroup ? 'A block goes into one ad group' : undefined}><span className="am-w210" title={at?.name}><Listbox size="sm" width="100%" value={group} disabled={!!own} emptyIsPlaceholder placeholder={groups ? 'Pick one' : 'Reading…'} onChange={setGroup} options={[...(!onlyGroup ? [{ value: 'all', label: 'The whole campaign' }] : []), ...(groups ?? (own ? [own] : [])).map((g) => ({ value: g.id, label: g.name }))]} /></span></Field>
           {!prod && <Field label="Match" hint="Tick more than one: each makes a line"><span className="am-row am-tight">{matchesOf(kind).map((m) => <Checkbox key={m} checked={matches.includes(m)} onChange={() => setMatches((x) => (x.includes(m) ? (x.length > 1 ? x.filter((y) => y !== m) : x) : [...x, m]))} label={MATCH_WORDS[m]} />)}</span></Field>}
-          {!block && <Field label="Bid" hint={ebay ? `At least ${money(5, line.currency)}` : '0,47 and 0.47 both work'}><span className="am-w120"><Input size="sm" prefix={sign} inputMode="decimal" value={bid} onChange={(e) => { setBid(e.target.value); setTypedBid(true) }} aria-label="Bid of new lines" /></span></Field>}
+          {!block && <Field label="Bid" hint={ebay ? `At least ${money(5, line.currency)}` : '0,47 and 0.47 both work'}><span className="am-w136"><Input size="sm" prefix={sign} inputMode="decimal" value={bid} onChange={(e) => { setBid(e.target.value); setTypedBid(true) }} aria-label="Bid of new lines" /></span></Field>}
         </div>
         <div className="am-pick">
           <div className="am-pick-l">

@@ -109,8 +109,8 @@
 .am-chw .what .am-what[aria-selected='true'] svg { color: var(--nds-primary); }
 .am-chw .how { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
 .am-chw .set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
-.am-w120 { display: inline-flex; width: 120px; }
-.am-w120 > * { width: 100%; min-width: 0; }
+.am-w136 { display: inline-flex; width: 136px; }
+.am-w136 > * { width: 100%; min-width: 0; }
 @media (max-width: 760px) {
   .am-chw { grid-template-columns: 1fr; min-height: 0; }
   .am-chw .what { flex-direction: row; overflow-x: auto; border-right: 0; padding: 0 0 var(--nds-space-6); }
@@ -372,3 +372,7 @@
   .am-cell > .am-lv { min-width: 0; max-width: 100%; }
   .am-cell > .am-lv > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+.nds-summary-table .am-lv { min-width: 0; max-width: 100%; white-space: normal; }
+.nds-summary-table .am-lv > b { min-width: 0; overflow-wrap: anywhere; }
+.nds-summary-table .am-lv > svg { flex: none; }
+.am-fact .am-low { white-space: normal; }
