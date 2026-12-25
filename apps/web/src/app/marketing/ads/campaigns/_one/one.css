@@ -51,7 +51,8 @@
 .am-w90 { display: inline-flex; width: 90px; }
 .am-w420 { display: inline-flex; width: 420px; max-width: 100%; }
 .am-w110 { display: inline-flex; width: 110px; }
-.am-w110 > * { width: 100%; min-width: 0; }
+.am-w140 { display: inline-flex; width: 140px; }
+.am-w110 > *, .am-w140 > * { width: 100%; min-width: 0; }
 .am-w210 { display: inline-flex; width: 210px; max-width: 100%; }
 .am-w240 { display: inline-flex; width: 240px; max-width: 100%; }
 .am-w210 > *, .am-w240 > * { min-width: 0; }
