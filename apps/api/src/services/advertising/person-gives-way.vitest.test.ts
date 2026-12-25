@@ -386,6 +386,21 @@ describe('a bid that is refused, after it had taken the place of one that never 
     await send('PATCH', '/ad-targets/t1', { bidCents: 92, ...WINDOW }); at(1); await send('PATCH', '/ad-targets/t1', { bidCents: 21, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
     expect(await bid('t1')).toEqual({ bidCents: 42, suppressedFromBidCents: null, baseBidFromCents: 35 })
   })
+  it.each(['refused', 'stopped'])('in an hour that is raised they went back to the bid the screen showed, and that is %s: the bid stays, and the normal bid is the one from before both', async (how) => {
+    await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 42, baseBidFromCents: 35 } })); world.amazon.set('X-t1', 42)
+    await send('PATCH', '/ad-targets/t1', { bidCents: 30, ...WINDOW }); at(5); const { body } = await send('PATCH', '/ad-targets/t1', { bidCents: 42, ...WINDOW })
+    expect((await bid('t1')).baseBidFromCents).toBe(42)
+    if (how === 'refused') { world.gate = () => denied('campaign_allowlist'); at(30); await drain() } else { at(21); await drain(); at(22); await stop({ ids: [body.outboundQueueId] }) }
+    expect(await bid('t1')).toEqual({ bidCents: 42, suppressedFromBidCents: null, baseBidFromCents: 35 })
+  })
+  it.each(['refused', 'stopped'])('long after that Amazon has another bid, and a new wish is %s: Nexus shows what Amazon has, not the bid of long ago', async (how) => {
+    await send('PATCH', '/ad-targets/t1', { bidCents: 92, ...WINDOW }); at(1); await send('PATCH', '/ad-targets/t1', { bidCents: 21, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
+    expect((await bid('t1')).bidCents).toBe(35)
+    at(5_000); world.gate = () => OPEN; world.amazon.set('X-t1', 45); await inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 45 } }))
+    const { body } = await send('PATCH', '/ad-targets/t1', { bidCents: 60, ...WINDOW })
+    if (how === 'refused') { world.gate = () => denied('campaign_allowlist'); at(5_030); await drain() } else { at(5_005); await stop({ ids: [body.outboundQueueId] }) }
+    expect([(await bid('t1')).bidCents, atAmazon().t1]).toEqual([45, 45])
+  })
   it('a budget: the same', async () => {
     await send('PATCH', '/campaigns/c', { dailyBudget: 40, ...WINDOW }); at(1); await send('PATCH', '/campaigns/c', { dailyBudget: 12, ...WINDOW }); world.gate = () => denied('campaign_allowlist'); at(25); await drain()
     expect(await budget('c')).toBe(20)

@@ -3,7 +3,7 @@
 /** Small shared pieces of the Ad Manager: a card with a head, the four states of a read, where a change goes. */
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
-import { Banner } from '@/design-system/components'
+import { Banner, useToast } from '@/design-system/components'
 import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
 import { Table as PartsTable } from '../../_parts/Table'
 
@@ -47,6 +47,11 @@ export function Steady({ wide, className, children }: { wide?: boolean; classNam
     if (most.current.size) el.style[side] = `${most.current.size}px`
   })
   return <span ref={at} className={`am-steady${className ? ` ${className}` : ''}`}>{children}</span>
+}
+/** Copies, and says it: a browser may refuse it, and then nothing was copied. `what`: "The link". */
+export function useCopy(): (text: string, what: string) => void {
+  const { toast } = useToast()
+  return (text, what) => void (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('none'))).then(() => toast(`${what} is copied`, 'success'), () => toast('Not copied: your browser does not allow it here', 'warning'))
 }
 /** In the foot that comes after sending: the button that was pressed is gone, so the keyboard goes on at the last one, never out of the window. */
 export function KeepFocus() {

@@ -6,6 +6,7 @@
  *   …/bid/new-bid              a new rule; `?market=IT` starts it in that market
  *   …/bid/new-bid?ruleId=<id>  the same page with a stored rule
  *   …/bid/new-bid?copy=<id>    a new rule that starts as a copy of a stored one
+ *   …/budget/new-budget?campaigns=<id>,<id>   a new rule with these campaigns
  *
  * A stored rule that cannot be read is never shown as an empty page: a save would then write over it.
  */
@@ -51,5 +52,5 @@ export function RuleMakerPage({ kind }: { kind: RuleKind }) {
   )
   if ((id && (!stored.data || elsewhere)) || (!id && !where.ready)) return <AdsPage crumb={ruleId ? 'Change rule' : 'New rule'} title={ruleId ? 'Change rule' : k.title} subtitle={k.sub}><ReadingLines rows={7} label="the rule" /></AdsPage>
   // Its own key for each: "Copy this rule" keeps the address of the page, and must not keep the rule that was open.
-  return ruleId ? <RuleMaker key={`rule ${ruleId}`} kind={kind} stored={stored.data!} /> : <RuleMaker key={`new ${copy ?? ''}`} kind={kind} copy={copy ? stored.data! : undefined} market={market} />
+  return ruleId ? <RuleMaker key={`rule ${ruleId}`} kind={kind} stored={stored.data!} /> : <RuleMaker key={`new ${copy ?? ''}`} kind={kind} copy={copy ? stored.data! : undefined} market={market} pick={(q.get('campaigns') ?? '').split(',').filter(Boolean)} />
 }

@@ -18,8 +18,9 @@ import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
 import { getJson } from '../read'
 import type { Outcome } from '../send'
+import { underLowest } from '../lowest'
 import { goesSays } from '../wait'
-import { DoneFoot, LeftOut, PastLimits, Results, outcomeWords, useFlow } from './flow'
+import { DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import { RulesPart, useBudgetRules } from './RulesPart'
 
 const WHATS: Array<{ id: Kind; label: string; icon: ReactNode }> = [
@@ -100,7 +101,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const pair = (x: Array<string | null>) => ({ min: x[0] == null ? null : readNumber(x[0]), max: x[1] == null ? null : readNumber(x[1]) })
   const badOf = (k: Kind): string | null => {
     const n = readNumber(amount), positive = 'Type a number over 0 first'
-    if (k === 'budget') return n == null || n <= 0 ? positive : null
+    if (k === 'budget') return n == null || n <= 0 ? positive : how === 'set' ? underLowest(first, 'budget', Math.round(n * 100)) : null
     if (k === 'rate') { const r = readNumber(rate); return r == null || r <= 0 ? positive : listings.error ? 'The listings could not be read' : !listings.rows ? 'Reading the listings' : null }
     if (k === 'acos') { const a = acos == null ? 1 : readNumber(acos); return a == null || a <= 0 ? positive : null }
     if (k === 'bids' || k === 'limits' || k === 'rates') { const x = k === 'bids' ? bids : k === 'limits' ? limits : rates, v = pair(x); return (x[0] != null && v.min == null) || (x[1] != null && v.max == null) ? 'One of the two is no number' : v.min != null && v.max != null && v.min > v.max ? 'The lowest is over the highest' : null }
@@ -131,7 +132,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
     <>
       <Modal className="am-win" open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} />
-          : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{more > 0 && <span className="am-sub">Up to <b>{money(more, cur)}</b> more a day</span>}{flow.phase === 'sending' && <span className="am-sub" role="status">{flow.done} of {steps.length} sent</span>}<span className="am-grow am-newline" /><Button onClick={onClose}>Cancel</Button>
+          : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{more > 0 && <span className="am-sub">Up to <b>{money(more, cur)}</b> more a day</span>}<OnTheWay flow={flow} all={steps.length} /><span className="am-grow am-newline" /><Leave flow={flow} onClose={onClose} />
             <Go room={eb ? 'End for ever' : 'Archive for ever'} data-none={what === 'agent' || undefined} variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={bad ?? (out.length === lines.length ? 'Nothing here can be changed from Nexus' : moved ? null : 'This is how it is now: nothing to save')} onClick={() => (trial ? flow.trial(steps) : flow.start(steps))}>{trial ? `Test ${moved}` : yes}</Go></>}>
         {done ? <Results outcomes={flow.outcomes} noun="Campaign" /> : (
           <div className="am-chw">
@@ -140,7 +141,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
               {touched.length > 0 && <div className="am-row am-tight"><span className="am-small am-sub">You change:</span>{touched.map((k) => <TokenChip key={k} onRemove={() => setTouched((t) => t.filter((x) => x !== k))} removeLabel={`Leave ${labelOf(k)} as it is`}>{labelOf(k)}</TokenChip>)}</div>}
               {out.length > 0 && <LeftOut out={out} all={out.length === lines.length} />}
 
-              {what === 'budget' && <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={how} onChange={(v) => { if ((v === 'set') !== (how === 'set')) setAmount(v === 'set' ? '' : '20'); put(setHow, 'budget')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: `Set to ${sign}` } : h))} /></Field><Field label={how === 'set' ? 'New budget' : 'How much'} error={badOf('budget') ? 'A number over 0' : undefined}><span className="am-w136"><Input size="sm" value={amount} onChange={(e) => put(setAmount, 'budget')(e.target.value)} prefix={how === 'set' ? sign : undefined} suffix={how === 'set' ? undefined : '%'} inputMode="decimal" aria-label={how === 'set' ? 'New budget' : 'How much'} /></span></Field><span className="am-sub">Never under {sign}1.00. Past your own limits you get a question first.{eb && ' eBay takes 15 changes a day for each campaign.'}</span></div>}
+              {what === 'budget' && <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={how} onChange={(v) => { if ((v === 'set') !== (how === 'set')) setAmount(v === 'set' ? '' : '20'); put(setHow, 'budget')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: `Set to ${sign}` } : h))} /></Field><Field label={how === 'set' ? 'New budget' : 'How much'} error={badOf('budget') ?? undefined}><span className="am-w136"><Input size="sm" value={amount} onChange={(e) => put(setAmount, 'budget')(e.target.value)} prefix={how === 'set' ? sign : undefined} suffix={how === 'set' ? undefined : '%'} inputMode="decimal" aria-label={how === 'set' ? 'New budget' : 'How much'} /></span></Field><span className="am-sub">Never under {sign}1.00. Past your own limits you get a question first.{eb && ' eBay takes 15 changes a day for each campaign.'}</span></div>}
               {what === 'budget' && past.length > 0 && <Banner tone="warning" title={`${past.length} of ${moved} ${past.length === 1 ? 'goes' : 'go'} past your own limits`}>{past.slice(0, 3).map((x) => `${x.line.name}: ${x.past}`).join(' · ')}{past.length > 3 && ` · and ${past.length - 3} more`}. You are asked before they are sent.</Banner>}
 
               {what === 'rate' && <>
