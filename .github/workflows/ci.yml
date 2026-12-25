@@ -128,7 +128,7 @@ jobs:
   api:
     name: API tests (${{ matrix.shard }}/${{ strategy.job-total }}, profiles OFF + ON)
     runs-on: ubuntu-latest
-    timeout-minutes: 50 # both passes run now, also when the first one is red
+    timeout-minutes: 75 # both passes run now, also when the first one is red; a slow runner needs up to an hour for them
     strategy:
       fail-fast: false
       matrix:
