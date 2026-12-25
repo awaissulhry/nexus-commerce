@@ -57,8 +57,9 @@ export function groupSteps(g: AdsManagerGroupLine, f: Form): Step[] {
   const bad = wrongIn(f)
   return [f.name !== undefined && !bad.name && namePlan(g, f.name), f.start !== undefined && !bad.start && bidPlan(g, Math.round(readNumber(f.start)! * 100))].flatMap((p) => (p && p.state === 'change' ? [{ ...p.step, what: p.step.kind === 'bid' ? 'Start bid' : 'Name' }] : []))
 }
-/** The page of the thing at its shop: where the change is made that Nexus cannot make. */
-export function atShop(l: Pick<Line, 'channel' | 'market' | 'shopId'>): string {
+/** Opens the page of the thing at its shop: where the change is made that Nexus cannot make. */
+export function openShop(l: Pick<Line, 'channel' | 'market'>): void {
   const EBAY: Record<string, string> = { IT: 'it', DE: 'de', FR: 'fr', ES: 'es', UK: 'co.uk', GB: 'co.uk', US: 'com' }, AMZ: Record<string, string> = { IT: 'it', DE: 'de', FR: 'fr', ES: 'es', UK: 'co.uk', GB: 'co.uk', US: 'com', NL: 'nl', BE: 'com.be', SE: 'se', PL: 'pl', IE: 'ie' }
-  return isEbay(l) ? `https://www.ebay.${EBAY[l.market ?? ''] ?? 'com'}/sh/mktg/campaigns` : `https://advertising.amazon.${AMZ[l.market ?? ''] ?? 'com'}/cm/campaigns`
+  if (isEbay(l)) window.open(`https://www.ebay.${EBAY[l.market ?? ''] ?? 'com'}/sh/mktg/campaigns`, '_blank', 'noopener')
+  else window.open(`https://advertising.amazon.${AMZ[l.market ?? ''] ?? 'com'}/cm/campaigns`, '_blank', 'noopener')
 }

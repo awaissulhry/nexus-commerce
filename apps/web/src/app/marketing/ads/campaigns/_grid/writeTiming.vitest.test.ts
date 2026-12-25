@@ -2,11 +2,11 @@
  * CM-27 — the same edit reaches Amazon with the same timing from every campaign-manager screen.
  *
  * The Campaigns grid and the campaign Details tab send a person's edit now (`applyImmediately: true`; the ads drain
- * picks it up within a minute). The Ad Groups, Targets, Negatives and Ads tabs, and their bulk buttons, sent theirs
- * with `applyImmediately: false`: a 5-minute grace window that no tray on those pages could cancel. So a status or bid
- * change took a minute from one page and five from the next. Every screen now uses `SEND_NOW`.
+ * picks it up within a minute). Other screens sent theirs with `applyImmediately: false`: a grace window that nothing on
+ * those pages could cancel. So a change took a minute from one page and five from the next. A screen without a "Stop" uses
+ * `SEND_NOW`.
  *
- * The Ad Manager (`_manager/`) is the one screen with a button that stops a change: there an edit waits, the window says how
+ * The Ad Manager (`_manager/`, and `_one/`: the pages of one campaign, ad group and portfolio) has a button that stops a change: there an edit waits, the window says how
  * long, and "Stop" takes it out of the queue. The time and what a write asks stand in one file (`_manager/wait.ts`). A stop
  * (sleep, pause, archive) still goes at once.
  *
@@ -48,21 +48,13 @@ describe('CM-27 — one timing for a person\'s edit', () => {
     expect(waitWords(20)).toBe('20 seconds')
     expect(stopSays()).toBe(`You can stop it for ${waitWords(WAIT_SECONDS)}.`)
     // No other file of the Ad Manager writes the time out by itself.
-    const alone = sources(join(ADS, 'campaigns', '_manager')).filter((p) => !p.endsWith('wait.ts') && /(5|five) minutes(?! keeps| the API)|20 seconds/.test(readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')))
+    const alone = [...sources(join(ADS, 'campaigns', '_manager')), ...sources(join(ADS, 'campaigns', '_one'))].filter((p) => !p.endsWith('wait.ts') && /(5|five) minutes(?! keeps| the API)|20 seconds/.test(readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')))
     expect(alone.map((p) => p.slice(ADS.length + 1))).toEqual([])
   })
 
-  it('the bulk buttons (Enable / Pause / Archive / Adjust Bid) send now', () => {
-    const src = readFileSync(join(ADS, 'campaigns', '_grid', 'bulkActions.tsx'), 'utf8')
-    expect(src).toMatch(/adsWriteEach\(base, ids, \{ \.\.\.body, \.\.\.SEND_NOW \}\)/)
-  })
-
-  it('every inline edit on the detail and ad-group tabs sends now', () => {
-    const tabs = [
-      'campaigns/[id]/tabs/AdGroupsTab.tsx', 'campaigns/[id]/tabs/AdsTab.tsx', 'campaigns/[id]/tabs/NegativeTargetsTab.tsx',
-      'campaigns/[id]/ad-groups/[agId]/tabs/TargetsTab.tsx', 'campaigns/[id]/ad-groups/[agId]/tabs/AgAdsTab.tsx',
-      'campaigns/[id]/ad-groups/[agId]/tabs/AgNegativesTab.tsx',
-    ]
-    for (const t of tabs) expect(readFileSync(join(ADS, t), 'utf8'), t).toContain('...SEND_NOW')
+  it('the pages of one campaign, ad group and portfolio ask for the wait only through that file', () => {
+    const alone = sources(join(ADS, 'campaigns', '_one')).filter((p) => /applyImmediately/.test(readFileSync(p, 'utf8')))
+    expect(alone).toEqual([])
+    expect(readFileSync(join(ADS, 'campaigns', '_one', 'plans.ts'), 'utf8')).toMatch(/import \{ AT_ONCE, HELD \} from '\.\.\/_manager\/wait'/)
   })
 })

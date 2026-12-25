@@ -36,13 +36,16 @@ export async function answer(a: Ask_, yes: boolean, test: boolean): Promise<Answ
   return { said: 'yes', words: test ? 'Saved' : 'On its way', ...(queue && !test ? { back: () => only(tell('DELETE', `/advertising/mutations/${encodeURIComponent(queue)}`)) } : {}) }
 }
 
-export function Waiting({ asks, all, of, test, held, more, onChanged }: { asks: Ask_[]; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
+export function Waiting({ asks, all, of, test, held, more, under, onChanged }: { asks: Ask_[]; /** Under the list: the way to the others. */ under?: React.ReactNode; /** How many there are in all. */ all: number; /** "this campaign" */ of: string; test: boolean; held: string | null; more?: React.ReactNode; onChanged: () => void }) {
   const [said, setSaid] = useState<Record<string, Answered | undefined>>({}), [note, setNote] = useState<string | null>(null)
   const go = async (a: Ask_, yes: boolean) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const got = await answer(a, yes, test); setSaid((s) => ({ ...s, [a.id]: got })); if (got.said !== 'bad') onChanged() }
   const undo = async (a: Ask_, back: () => Promise<string | null>) => { setSaid((s) => ({ ...s, [a.id]: { said: 'wait' } })); const why = await back(); setNote(why); setSaid((s) => ({ ...s, [a.id]: undefined })); onChanged() }
+  // One press for all that stand here and have no answer yet; each one keeps its own way back.
+  const open = asks.filter((a) => !said[a.id] || said[a.id]!.said === 'bad'), [allBusy, setAllBusy] = useState(false)
+  const yesToAll = async () => { setAllBusy(true); for (const a of open) await go(a, true); setAllBusy(false) }
   const where = asks.some((a) => a.where) && of !== 'this campaign'
   return (
-    <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from === 'rule' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : ''}` : undefined} right={more}>
+    <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from === 'rule' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : ''}` : undefined} right={<span className="am-row am-tight">{asks.length > 1 && <Go size="sm" variant="tonal" busy={allBusy} heldReason={held ?? (open.length ? null : 'All have an answer')} onClick={() => void yesToAll()}>Yes to {open.length === all ? 'all ' : 'these '}{open.length || ''}</Go>}{more}</span>}>
       {note && <Banner tone="danger" title="It could not go back">{note}</Banner>}
       {!asks.length ? <p className="am-sub">Nothing waits: no rule asks you something about {of} now.</p> : (
         <SummaryTable label="Waiting for you" density="roomy" stackOnPhone columns={['What', 'Why', 'Now', 'New', '']} widths={['26%', '32%', '11%', '12%', '19%']} align={[undefined, 'left', 'right', 'right', 'right']}
@@ -54,6 +57,7 @@ export function Waiting({ asks, all, of, test, held, more, onChanged }: { asks: 
               : <span key="a" className="am-ends"><Go size="sm" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, false)} aria-label={`No: ${a.what}`}>No</Go><Go size="sm" variant="tonal" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, true)} aria-label={`Yes: ${a.what}`}>Yes</Go></span>,
           ] } })} />
       )}
+      {under && <div className="am-row">{under}</div>}
     </Card>
   )
 }

@@ -6,7 +6,7 @@ import { AlertTriangle, Copy, Info } from 'lucide-react'
 import type { AdsManagerAdLine, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import type { AdsOneAbout, AdsOneCampaign, AdsOneGroup } from '@nexus/shared/ads-one'
-import { Banner, DateField, Listbox, Thumbnail, ToolbarButton } from '@/design-system/components'
+import { Banner, DateField, Listbox, SummaryTable, Thumbnail, ToolbarButton } from '@/design-system/components'
 import { EditModeBar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, NumberStepper, SegmentedControl, Tag, Toggle } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -19,7 +19,7 @@ import { useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
 import { WhoTag, rateSpan } from './FactBar'
-import { CODE, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
+import { CODE, openShop, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
 
 type Setter = AdsManagerCampaignLine['setBy']
 const YOU: Setter = { kind: 'person', name: null, id: null, also: [] }
@@ -74,7 +74,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
         {!off && <Line name="Name" to={shop}><span className="am-w420"><Input size="sm" defaultValue={l.name} aria-label="Name" maxLength={128} onChange={(x) => put({ name: x.target.value })} /></span><Bad why={bad.name} /></Line>}
         {!ebay && <Folder line={l} value={form.portfolio === undefined ? l.portfolio : form.portfolio} onPick={(portfolio) => put({ portfolio })} onNew={onNewPortfolio} />}
         {!off && <Line name="Days" sub={s.starts ? `Started ${dayFull(s.starts)}` : undefined} to={shop}><SegmentedControl size="sm" ariaLabel="Ends" value={ends == null ? 'never' : 'date'} onChange={(v) => put({ ends: v === 'never' ? null : s.ends ?? '' })} options={[{ value: 'never', label: 'Never ends' }, { value: 'date', label: 'Ends on' }]} />{ends != null && <span className="am-w190"><DateField value={ends} onChange={(d) => put({ ends: d })} aria-label="Last day" /></span>}<Bad why={bad.ends} /></Line>}
-        <Line name={`${shop} number`} sub={ebay ? (e?.madeInNexus ? 'Made in Nexus' : 'Made at eBay') : undefined}><span className="am-num">{l.shopId ?? 'It is not at the shop yet'}</span>{l.shopId && <ToolbarButton icon={<Copy size={13} />} label={`Copy the ${shop} number`} onClick={() => void navigator.clipboard?.writeText(l.shopId!)} />}</Line>
+        <Line name={`${shop} number`} sub={ebay ? (e?.madeInNexus ? 'Made in Nexus' : 'Made at eBay') : undefined}><span className="am-num">{l.shopId ?? 'It is not at the shop yet'}</span>{l.shopId && <ToolbarButton icon={<Copy size={13} />} label={`Copy the ${shop} number`} onClick={() => void navigator.clipboard?.writeText(l.shopId!)} />}{l.shopId && <Button size="sm" variant="quiet" onClick={() => openShop(l)}>{ebay ? 'Open in Seller Hub' : 'Open Amazon'}</Button>}</Line>
       </div></Card>
 
       {general ? <Card title="Rate" sub="You pay a part of the price, only when the ad brings a sale."><div>
@@ -126,6 +126,8 @@ function Products({ line: l, total, onAll }: { line: AdsManagerCampaignLine; tot
   )
 }
 
+/** eBay's numbers for the state of a thing. */
+const CONDITION: Record<string, string> = { '1000': 'New', '1500': 'New, other', '1750': 'New with defects', '2000': 'Refurbished', '2500': 'Refurbished by the seller', '3000': 'Used', '7000': 'For parts' }
 /** eBay: the rule that picks the listings, and which ones fit it now. */
 function Picks({ head, onCopy }: { head: AdsOneCampaign; onCopy: () => void }) {
   const l = head.line, rules = head.ebay?.picksBy ?? [], [got, setGot] = useState<{ count: number; totalLive: number; sample: Array<{ itemId: string; title: string | null; priceCents: number | null }>; note: string | null } | null>(null), [error, setError] = useState<string | null>(null), [open, setOpen] = useState(false)
@@ -133,7 +135,7 @@ function Picks({ head, onCopy }: { head: AdsOneCampaign; onCopy: () => void }) {
   const price = (r: (typeof rules)[number]) => (r.minPrice == null && r.maxPrice == null ? null : `${r.minPrice == null ? 'up to' : money(Math.round(r.minPrice * 100), l.currency)}${r.minPrice != null && r.maxPrice != null ? ' to ' : r.minPrice != null ? ' and more' : ' '}${r.maxPrice == null ? '' : money(Math.round(r.maxPrice * 100), l.currency)}`)
   return (
     <div className="am-col">
-      {rules.length ? rules.map((r, i) => <span key={i} className="am-row am-tight"><Tag tone="info">Rule {i + 1}</Tag><span>{[r.brands.length && `Brand ${r.brands.join(' or ')}`, r.categories.length && `category ${r.categories.join(', ')}`, r.conditions.length && `condition ${r.conditions.join(', ')}`, price(r)].filter(Boolean).join(' · ') || 'Every listing'}</span></span>) : <span className="am-sub">eBay keeps the rule of this campaign itself: Nexus did not get it.</span>}
+      {rules.length ? <SummaryTable label="The rule" density="roomy" stackOnPhone columns={['Rule', 'Brand', 'Kind (eBay number)', 'Price', 'Condition']} align={[undefined, undefined, undefined, undefined, 'left']} rows={rules.map((r, i) => ({ id: String(i), cells: [i ? `or ${i + 1}` : '1', r.brands.join(', ') || 'All', r.categories.join(', ') || 'All', price(r) ?? 'All', r.conditions.map((c) => CONDITION[c] ?? c).join(', ') || 'All'] }))} /> : <span className="am-sub">eBay keeps the rule of this campaign itself: Nexus did not get it.</span>}
       <span className="am-sub">{head.ebay?.picksNew ? 'New listings that fit come in by themselves, and leave when they do not fit any more.' : 'New listings do not come in by themselves.'}</span>
       {error ? <span className="am-small am-warnword">Which listings fit now could not be read. {error}</span> : got && <span className="am-row am-tight"><span><b className="am-num">{count(got.count)}</b> of {count(got.totalLive)} listings in {l.market ? adsMarketName(l.market) : 'this market'} fit now.</span>{got.sample.length > 0 && <Button size="xs" onClick={() => setOpen(!open)}>{open ? 'Hide them' : 'See some'}</Button>}</span>}
       {open && got && <ul className="am-list-dots">{got.sample.map((x) => <li key={x.itemId}>{x.title ?? x.itemId}{x.priceCents != null && ` · ${money(x.priceCents, l.currency)}`}</li>)}</ul>}

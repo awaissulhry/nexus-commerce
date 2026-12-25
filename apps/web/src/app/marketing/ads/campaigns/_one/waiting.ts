@@ -11,9 +11,10 @@ const LANE: Record<string, string> = { PLACEMENT_TOP: 'Top of search', PLACEMENT
 const cents = (eur: number | null | undefined, cur: string | null) => (eur == null ? '–' : money(Math.round(eur * 100), cur))
 /** Only what the rule looked at: its own numbers are in points or in parts of one. */
 function whyOf(s: Suggestion, cur: string | null): string {
-  const m = s.metrics ?? (s.proposedAction as { metrics?: Suggestion['metrics'] } | null)?.metrics
+  // The rule's own numbers of its own days; else the last 30 days, and then it says so.
+  const own = (s.proposedAction as { metrics?: Suggestion['metrics'] } | null)?.metrics, m = own ?? s.metrics, days = own ? '' : ' in 30 days'
   const said = (s.proposedAction as { reason?: string } | null)?.reason ?? s.ruleCriteria ?? null
-  const numbers = m ? [m.acos != null ? `ACoS ${percent(m.acos * 100, 0)}` : m.clicks ? 'no sale' : null, m.clicks != null ? `${count(m.clicks)} clicks` : null, m.spendCents ? `${money(m.spendCents, cur)} spent` : null].filter(Boolean).join(', ') : ''
+  const numbers = m ? [m.acos != null ? `ACoS ${percent(m.acos * 100, 0)}` : m.clicks ? 'no sale' : null, m.clicks != null ? `${count(m.clicks)} clicks` : null, m.spendCents ? `${money(m.spendCents, cur)} spent` : null].filter(Boolean).join(', ') + days : ''
   return [said, numbers].filter(Boolean).join(' · ') || (s.ruleName ?? 'A rule asks')
 }
 export function ruleAsk(s: Suggestion, cur: string | null): Ask_ {

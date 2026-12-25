@@ -140,6 +140,8 @@ export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { insid
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
 }
 
+/** The page of a portfolio has the rules beside its list: the same columns, a little narrower. */
+const BESIDE_RULES: Record<string, number> = { on: 98, budget: 112, spend: 86, sales: 90, acos: 86, who: 116, bids: 122, may: 130 }
 /** The columns of the campaign list as the person chose them. */
 export function campaignColumns(set: SetId | 'own', own: readonly string[] | null, onlyEbay: boolean, world: World, o: { phone: boolean; sort: { sort: AdsManagerSort; dir: 'asc' | 'desc' } }): Col[] {
   const S = (f: (s: NonNullable<AdsManagerCampaignLine['settings']>, l: AdsManagerCampaignLine) => Drawn) => camp((l) => (l.settings ? f(l.settings, l) : null))
@@ -235,11 +237,11 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
     nO: extra('new', 'orders', (v) => count(v)), nOp: extra('new', 'ordersPct', (v) => percent(v)), nR: extra('new', 'per100Clicks', (v) => percent(v, 2)), nS: extra('new', 'salesCents', whole), nSp: extra('new', 'salesPct', (v) => percent(v)), nU: extra('new', 'units', (v) => count(v)), nUp: extra('new', 'unitsPct', (v) => percent(v)),
     ...Object.fromEntries(MORE().map((c) => [c.id, c])),
   }
-  const ids = columnsOf(set, own, onlyEbay), wide = ids.length > 12
+  const ids = columnsOf(set, own, onlyEbay), wide = ids.length > 12, beside = world.current.inside === 'portfolio' ? BESIDE_RULES : null
   const list = ids.map((id): ColumnIn => {
     const f = COLUMN.get(id)!, l = look[id]!
     const head = onlyEbay ? ({ budget: 'Rate or budget', used: 'Budget used yesterday', spend: 'Ad fees' } as Record<string, string>)[id] ?? f.label : f.label
-    return { ...l, id, head, width: id === 'budget' && onlyEbay ? 156 : id === 'used' && onlyEbay ? 170 : id === 'spend' && onlyEbay ? 104 : f.width, sort: f.sort, hint: f.hint, hide: false, ...(id === 'name' ? (wide ? { pin: 'left' as const, width: 290 } : { flex: true, width: 250 }) : {}) }
+    return { ...l, id, head, width: id === 'budget' && onlyEbay ? 156 : id === 'used' && onlyEbay ? 170 : id === 'spend' && onlyEbay ? 104 : beside?.[id] ?? f.width, sort: f.sort, hint: f.hint, hide: false, ...(id === 'name' ? (wide ? { pin: 'left' as const, width: 290 } : { flex: true, width: 250 }) : {}) }
   })
   const cols = build([...list, menuCol], o.phone, o.sort)
   if (!wide || o.phone) return cols

@@ -251,7 +251,6 @@ export const TRAIL_ONLY: readonly RegExp[] = [
   /^\/marketing\/ads\/campaign-builder(\/|$)/,
   /^\/marketing\/ads\/ebay\/campaigns\/new(\/|$)/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
-  /^\/marketing\/ads\/portfolios\/[^/]+$/,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,
   /^\/marketing\/ads\/rules-automation\/fleet(\/|$)/,
 ]

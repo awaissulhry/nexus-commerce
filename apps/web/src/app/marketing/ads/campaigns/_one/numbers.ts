@@ -34,7 +34,9 @@ export function oneTiles({ n, currency, summary: s, ebay, about, whole, goal, of
     { key: 'cpc', label: 'Price of a click', value: money(n.cpcCents, currency), hint: `${count(n.clicks)} clicks`, change: change(d?.cpc, false), graph: true },
     { key: 'views', label: 'Views', value: count(n.views), hint: n.ctr == null ? 'nobody saw it' : `${percent(n.ctr, 2)} clicked`, change: change(d?.views, true), graph: true },
   ]
-  return tiles.map((x) => ({ ...x, values: [] }))
+  // No day was read: nothing is known, so no 0 stands there.
+  const none = s.total.read.days === 0
+  return tiles.map((x) => ({ ...x, values: [], ...(none ? { value: DASH, hint: 'not read yet', change: null } : {}) }))
 }
 /** "Same as at Amazon, 12 min ago". */
 export function agoWords(iso: string | null, now = Date.now()): string | null {

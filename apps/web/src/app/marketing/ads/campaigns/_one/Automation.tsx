@@ -2,12 +2,12 @@
 
 /** What may change this campaign and what works on it: Nexus' switch, the locks, the plans and rules from strong to weak, and what waits. */
 import { useMemo, useState, type ReactNode } from 'react'
-import { Bot, Workflow } from 'lucide-react'
+import { Bot, Info, Workflow } from 'lucide-react'
 import type { AdsOneAutomation, AdsOneWorker } from '@nexus/shared/ads-one'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import type { AdsManagerAdLine, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
-import { Banner, EmptyState, Field, Listbox, SummaryTable } from '@/design-system/components'
-import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
+import { Banner, EmptyState, Field, SummaryTable } from '@/design-system/components'
+import { Button, Input, RadioCard, SegmentedControl, Tag, Toggle } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
@@ -35,40 +35,45 @@ export function placeOf(w: AdsOneWorker): string {
     case 'campaign': return 'This campaign'
     case 'portfolio': return p.name ? `Portfolio ${p.name}` : w.all != null ? `${w.all} campaigns` : 'This portfolio'
     case 'product': return p.name ? `Product ${p.name}` : 'One product'
-    default: return w.all != null ? `${w.all} ${w.all === 1 ? 'campaign' : 'campaigns'}` : 'The campaigns picked in it'
+    default: return w.all != null ? `${w.all} ${w.all === 1 ? 'campaign' : 'campaigns'}` : 'Picked campaigns'
   }
 }
 const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/autopilot` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
 
-/** What works here, from strong to weak. `modes`: the mode can be changed here (the page of a portfolio). */
+const questions = (of: 'campaign' | 'portfolio', id: string) => `/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`
+/** What works here, from strong to weak. `modes`: the mode can be changed here, and each rule says how many questions wait (the page of a portfolio). */
 export function Workers({ of, id, modes, right, onOpen, sub, title = 'What works on it' }: { of: 'campaign' | 'portfolio'; id: string; modes?: boolean; right?: ReactNode; onOpen: (o: Opening) => void; sub?: string; title?: string }) {
-  const router = useRouter(), read = useRead<AdsOneAutomation>(`/advertising/one/automation?${new URLSearchParams({ [of]: id })}`), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
+  const router = useRouter(), read = useRead<AdsOneAutomation>(`/advertising/one/automation?${new URLSearchParams({ [of]: id })}`), asked = useRead<{ items: Suggestion[] }>(modes ? questions(of, id) : null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
   if (read.error && !read.data) return <NotRead what="What works on it" why={read.error} again={() => read.again()} />
   if (!read.data) return <Reading label="the rules" rows={4} />
-  const list = read.data.workers, many = of === 'portfolio'
+  const list = read.data.workers, waits = (rule: string) => (asked.data?.items ?? []).filter((s) => s.ruleId === rule).length
   const mode = async (w: AdsOneWorker, level: string) => { setBusy(w.id); const why = await setMode(w.id, level); noteChange(); setBusy(null); setError(why); read.again() }
+  const door = (w: AdsOneWorker) => (w.kind === 'rule' && w.place.kind !== 'picked' ? <Button key="o" size="sm" onClick={() => onOpen({ kind: 'where', rule: w.id })} aria-label={`Where ${w.name} works`}>Its place…</Button> : <Button key="o" size="sm" onClick={() => router.push(hrefOf(w))} aria-label={`Open ${w.name}`}>Open</Button>)
+  const does = (w: AdsOneWorker) => (w.kind === 'plan' ? 'Bids by hour' : CHANGES[w.changes])
   return (
     <Card title={title} sub={sub ?? 'From strong to weak. The first in the list wins.'} right={right}>
       {error && <Banner tone="danger" title="The mode was not changed">{error}</Banner>}
-      {!list.length ? <EmptyState title="Nothing works on it" description="No plan and no rule can change it. Only you do." /> : (
-        <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', 'Good to know', '']} widths={modes ? ['19%', '6%', '15%', '9%', '13%', '10%', '7%', '12%', '9%'] : ['19%', '6%', '8%', '10%', '14%', '10%', '8%', '15%', '10%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'left', 'right']}
+      {!list.length ? <EmptyState title="Nothing works on it" description="No plan and no rule can change it. Only you do." /> : modes ? <>
+        <SummaryTable label="What works on these campaigns" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Works on', 'Waiting', 'Changes 7 d', '']} widths={['28%', '8%', '21%', '16%', '8%', '8%', '11%']} align={[undefined, undefined, undefined, undefined, 'right', 'right', 'right']}
           rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [
-            <b key="n">{w.name}</b>, KIND[w.kind], modes && w.kind === 'rule' ? <Listbox key="m" size="xs" width={112} ariaLabel={`Mode of ${w.name}`} value={w.level} disabled={busy === w.id} onChange={(v) => void mode(w, v)} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
-            w.kind === 'plan' ? 'Bids by hour' : CHANGES[w.changes], <span key="p" className="am-two"><span>{placeOf(w)}</span>{many && w.campaigns > 0 && <em>{w.campaigns} here</em>}</span>, whenCap(w.lastAt), w.changes7d == null ? '–' : count(w.changes7d), <span key="g" className="am-sub">{w.note ? NOTE[w.note] : '–'}</span>,
-            w.kind === 'rule' && w.place.kind !== 'picked' ? <Button key="o" size="sm" onClick={() => onOpen({ kind: 'where', rule: w.id })} aria-label={`Where ${w.name} works`}>Its place…</Button> : <Button key="o" size="sm" onClick={() => router.push(hrefOf(w))} aria-label={`Open ${w.name}`}>Open</Button>,
+            <span key="n" className="am-two"><b>{w.name}</b><em>{does(w)}{w.note ? ` · ${NOTE[w.note]}` : ''}</em></span>, KIND[w.kind], w.kind === 'rule' ? <SegmentedControl key="m" size="sm" overflow="scroll" ariaLabel={`Mode of ${w.name}`} value={w.level} onChange={(v) => { if (busy !== w.id) void mode(w, v) }} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
+            <span key="p" className="am-two"><span>{placeOf(w)}</span>{w.campaigns > 0 && w.place.kind !== 'portfolio' && <em>{w.campaigns} of them here</em>}</span>, waits(w.id) ? <Tag key="w" tone="warning">{waits(w.id)}</Tag> : w.kind === 'rule' ? 0 : '–', w.changes7d == null ? '–' : count(w.changes7d), door(w),
           ] }))} />
-      )}
+        <p className="am-help"><Info size={14} aria-hidden /><span>A rule for the whole account or a market cannot be taken out only here. A rule has one place: give it one portfolio, or copy it.</span></p></>
+        : <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', 'Good to know', '']} widths={['19%', '6%', '8%', '10%', '14%', '10%', '8%', '15%', '10%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'left', 'right']}
+          rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [<b key="n">{w.name}</b>, KIND[w.kind], <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>, does(w), placeOf(w), whenCap(w.lastAt), w.changes7d == null ? '–' : count(w.changes7d), <span key="g" className="am-sub">{w.note ? NOTE[w.note] : '–'}</span>, door(w)] }))} />}
     </Card>
   )
 }
 
 /** The questions of Amazon's rules for a campaign or a portfolio. */
 export function RuleQuestions({ of, id, currency, test, held, more, onChanged }: { of: 'campaign' | 'portfolio'; id: string; currency: string | null; test: boolean; held: string | null; more?: ReactNode; onChanged: () => void }) {
-  const read = useRead<{ items: Suggestion[]; count: number }>(`/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`, { strict: true })
-  const [first] = useState(20), asks = useMemo(() => (read.data?.items ?? []).slice(0, first).map((s) => ruleAsk(s, currency)), [read.data, currency, first])
+  const read = useRead<{ items: Suggestion[]; count: number }>(questions(of, id), { strict: true }), [most, setMost] = useState(20)
+  const asks = useMemo(() => (read.data?.items ?? []).slice(0, most).map((s) => ruleAsk(s, currency)), [read.data, currency, most])
   if (read.error && !read.data) return <NotRead what="What waits for you" why={read.error} again={() => read.again()} />
   if (!read.data) return <Reading label="what waits for you" rows={3} />
-  return <Waiting asks={asks} all={read.data.count} of={of === 'campaign' ? 'this campaign' : 'these campaigns'} test={test} held={held} onChanged={onChanged} more={more} />
+  const left = read.data.items.length - asks.length
+  return <Waiting asks={asks} all={read.data.count} of={of === 'campaign' ? 'this campaign' : 'these campaigns'} test={test} held={held} onChanged={onChanged} more={more} under={left > 0 && <Button size="sm" onClick={() => setMost(most + 40)}>See {Math.min(40, left)} more</Button>} />
 }
 
 const PARTS: Array<[Part, string, string]> = [['bids', 'Bids', 'No rule, plan or Claude changes them'], ['places', 'Places', 'Top of search, rest of search, product pages'], ['budget', 'Budget', 'The budget a day']]

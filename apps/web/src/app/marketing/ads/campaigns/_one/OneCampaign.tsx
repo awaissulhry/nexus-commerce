@@ -37,7 +37,7 @@ import { FactBar } from './FactBar'
 import { listingOf } from './listings'
 import { oneTiles } from './numbers'
 import { readWords } from './unread'
-import { atShop } from './settings'
+import { openShop } from './settings'
 import { KIND_LONG, LEVEL_OF, TAB_WORDS, campaignTabs, groupTabs, isId, type Tab } from './tabs'
 import { useRecord } from './useRecord'
 import type { WordsKind } from './windows/words'
@@ -183,7 +183,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
       { id: 'n', label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => show({ kind: 'rename' }), ...(off ? { disabled: true, description: off } : {}) },
     ] : []),
     ...(group ? [{ id: 'n', label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => open({ kind: 'groupName', line: group }), ...(off || ebay ? { disabled: true, description: off ?? 'Nexus cannot change this of eBay yet' } : {}) }] : []),
-    ...(line ? [{ id: 'l', label: `See it at ${shop}`, icon: <ExternalLink size={14} />, href: atShop(line), target: '_blank' as const }] : []),
+    ...(line ? [{ id: 'l', label: `See it at ${shop}`, icon: <ExternalLink size={14} />, onSelect: () => openShop(line) }] : []),
     ...(line && !inGroup ? [{ id: 's', separator: true } as MenuItemDef, { id: 'x', label: ebay ? 'End for ever…' : 'Archive for ever…', onSelect: () => open({ kind: 'change', ids: [line.id], what: 'onoff', start: 'archive' }), ...(off ? { disabled: true, description: off } : {}) }] : []),
   ]
   const headButtons = <>
@@ -219,7 +219,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   }
   const held = line ? heldWhy(line) : null
   return page(<>
-    {line && isBrand(line) && !held && <Banner tone="info" title={`${KIND_LONG[line.kind]}: Nexus changes only Sponsored Products for now`} action={<Button size="sm" onClick={() => window.open(atShop(line), '_blank', 'noopener')}><ExternalLink size={13} aria-hidden /> Open Amazon</Button>}>You see all numbers here. On and off, budget, places, words and products you change at Amazon. Target ACoS, limits and “Nexus may write” stay in Nexus: those you can change.</Banner>}
+    {line && isBrand(line) && !held && <Banner tone="info" title={`${KIND_LONG[line.kind]}: Nexus changes only Sponsored Products for now`} action={<Button size="sm" onClick={() => openShop(line)}><ExternalLink size={13} aria-hidden /> Open Amazon</Button>}>You see all numbers here. On and off, budget, places, words and products you change at Amazon. Target ACoS, limits and “Nexus may write” stay in Nexus: those you can change.</Banner>}
     {line && held && <Banner tone="info" title={`Nexus only reads ${shop}${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes, rules and plans wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}. {held}</Banner>}
     {line && isTest(line) && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops">You can try every button. Changes stay in Nexus.</Banner>}
     {line && over && <Banner tone="info" title={line.status === 'archived' ? 'This campaign is archived for ever' : 'This campaign has ended for ever'}>You see its numbers and its history. Nothing of it can change any more.</Banner>}
