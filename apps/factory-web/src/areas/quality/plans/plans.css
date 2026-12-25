@@ -507,3 +507,14 @@
     padding-inline-start: calc(1.5em + var(--nds-space-10));
   }
 }
+
+/* A long customer in "applies to": the chip is never wider than its card, its name goes on a second line. */
+.fw-qp-chips {
+  max-width: 100%;
+}
+
+.fw-qp-chips .nds-token > .t {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
