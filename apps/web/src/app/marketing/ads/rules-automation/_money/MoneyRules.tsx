@@ -5,7 +5,9 @@
  * list and the windows are the shared ones (`_rules/`); this joins them with the reads of the page and its address.
  */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { EmptyState } from '@/design-system/components'
 import type { FilterDimension } from '@/design-system/patterns'
+import { Button } from '@/design-system/primitives'
 import type { BidMode, BidRuleRow } from '../bid/rules/bidRulesModel'
 import { listHref, makerHref } from '../_maker/kinds'
 import type { AskLine } from '../_rules/asks'
@@ -37,18 +39,23 @@ export function useRulePart({ kind, rules, say, after }: { kind: MoneyKind; rule
 export type RulePart = ReturnType<typeof useRulePart>
 
 /** The list. `put` writes the address of the page, where its filters stand (`f.mode`, `waits`, `archived`). */
-export function MoneyRulesList({ part, rows, total, archivedCount, archived, modes, waits, words, views, chips, held, open, put, clear }: {
+export function MoneyRulesList({ part, rows, total, archivedCount, archived, modes, waits, views, chips, held, open, put, clear }: {
   part: RulePart
   /** After the filters; null: still read. */
-  rows: MoneyRow[] | null; total: number; archivedCount: number; archived: boolean; modes: string[]; waits: boolean; words: string
+  rows: MoneyRow[] | null; total: number; archivedCount: number; archived: boolean; modes: string[]; waits: boolean
   views: { views: { value: string; label: string }[]; view: string; onView: (v: string) => void }
   chips: { filters: FilterDimension[]; more: FilterDimension[] }; held: string | null
   open: (id: string, tab?: string) => void; put: (next: Record<string, string | null>) => void; clear: () => void
 }) {
   const { kind, draft } = part, page = moneyPage[kind], lines = useMemo(() => rows?.map((r) => lineOf(page, r, draft, null, null)) ?? null, [rows, page, draft])
-  const write = (next: Record<string, string | null>) => put(Object.fromEntries(Object.entries(next).map(([k, v]) => (k === 'mode' ? ['f.mode', v] : k === 'show' ? ['waits', v?.split(',').includes('waiting') ? '1' : null] : [k, v]))))
-  return <RulesList page={page} brainMenu={NO_MENU} lines={lines} brain={null} unread={false} total={total} archivedCount={archivedCount} viewSwitch={views} modes={modes as BidMode[]} shows={waits ? ['waiting'] : []} archived={archived} q={words} put={write} clearAll={clear}
-    chips={chips} draft={draft} setDraft={part.setDraft} tasks={part.tasks} held={held} newHeld={held} newHref={makerHref(kind)} open={open} hrefOf={(id) => listHref(kind, { rule: id })} order={part.order} onDelete={part.askDelete} />
+  const [words, setWords] = useState('')
+  const write = ({ q, ...next }: Record<string, string | null>) => {
+    if (q !== undefined) setWords(q ?? '')
+    if (Object.keys(next).length) put(Object.fromEntries(Object.entries(next).map(([k, v]) => (k === 'mode' ? ['f.mode', v] : k === 'show' ? ['waits', v?.split(',').includes('waiting') ? '1' : null] : [k, v]))))
+  }
+  return <RulesList page={page} brainMenu={NO_MENU} lines={lines} brain={null} unread={false} total={total} archivedCount={archivedCount} viewSwitch={views} modes={modes as BidMode[]} shows={waits ? ['waiting'] : []} archived={archived} q={words} put={write} clearAll={() => { setWords(''); clear() }}
+    chips={chips} draft={draft} setDraft={part.setDraft} tasks={part.tasks} held={held} newHeld={held} newHref={makerHref(kind)} nothing={archived ? <EmptyState title="The archive is empty" description="A rule you archive waits here." action={<Button size="sm" onClick={() => put({ archived: null })}>Back to the rules</Button>} /> : undefined}
+    open={open} hrefOf={(id) => listHref(kind, { rule: id })} order={part.order} onDelete={part.askDelete} />
 }
 
 /** The window of the rule in the address, and the window of everything that waits (`asks`: its tab). */

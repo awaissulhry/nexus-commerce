@@ -10,6 +10,7 @@ import { queued, sendLines, WAITS_SHORT, wayBack, waysOf, wentWords, type Ways }
 import { euro, many, pct } from '../../../_parts/money/format'
 import type { Line } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
+import { waitWords } from '../../../_parts/stopTime'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { acosAt, at, clickAt, keepBest, lowerBid, placeName, PLACES, weakOf, type PlaceCamp, type PlaceKey } from '../_data/places'
 import { costSay, manyOf, requestOf, type Edit, type How } from '../_model/draft'
@@ -60,7 +61,7 @@ export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
     <div className="ads-col ads-gap"><div className="ads-row"><span>In the weak places pay</span><SegmentedControl size="sm" ariaLabel="How much less" value={String(s.less)} onChange={(v) => s.setLess(Number(v))} options={STEPS.map((v) => ({ value: String(v), label: `${v}% less` }))} /><span className="ads-sub">All bids of the campaign go down. The % of the best place goes up by as much, so a click there costs the same.</span></div>
       <Table label="Pay less in the weak places" density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Best place', 'Middle bid', 'Best place, %', 'A click there', 'Elsewhere']} widths={['52px', '29%', '15%', '15%', '15%', '12%', '10%']}
         rows={s.list.map((o) => ({ id: o.c.id, tone: o.next == null ? 'muted' as const : undefined, cells: [<Checkbox key="c" checked={o.next != null && !s.no.has(o.c.id)} disabled={o.next == null} aria-label={`Pick ${o.c.name}`} onChange={(e) => s.flip(o.c.id, e.target.checked)} />, <b key="n">{o.c.name}</b>, <span key="w" className="ads-two-line"><span>{placeName(o.best)}</span><em>ACoS {pct(acosAt(o.c, o.best))}</em></span>, <span key="b" className="ads-ba">{euro(o.c.middleBidCents, o.c.currency)} <ArrowRight size={11} aria-label="to" /> <b>{euro(o.bid, o.c.currency)}</b></span>, o.next == null ? <span key="p">Not possible: it would need more than +900%</span> : <span key="p" className="ads-ba">+{o.now}% <ArrowRight size={11} aria-label="to" /> <b>+{o.next}%</b></span>, <span key="s">{euro(clickAt(o.c, o.now), o.c.currency)}, same</span>, <b key="l" className="ads-m-good">{s.less}% less</b>] }))} />
-      <span className="ads-check ok"><Check size={14} aria-hidden /><span>The % goes up only when Nexus took every lower bid. The bids and the % wait 20 seconds and go together, so you can stop all of it with one press. Then you can take it back together for 24 hours.</span></span></div>
+      <span className="ads-check ok"><Check size={14} aria-hidden /><span>The % goes up only when Nexus took every lower bid. The bids and the % wait {waitWords()} and go together, so you can stop all of it with one press. Then you can take it back together for 24 hours.</span></span></div>
   )
 }
 export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {

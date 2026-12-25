@@ -41,7 +41,7 @@ export interface RuleFrameProps {
   body?: ReactNode; foot?: ReactNode
   /** "What it does": in plain words, what is true now, all settings (`stored`: the rule as it is saved). */
   what: (x: { stored: StoredRule | null; /** The whole answer, with what the maker reads in it. */ answer: StoredAnswer | null; storedError: string | null; again: () => void; mode: BidMode }) => { plain: ReactNode; now: ReactNode; settings: ReactNode; /** What it works on, when the page says it in its own way: then nothing is picked here. */ where?: ReactNode }
-  /** The page says itself what a rule works on (`what().where`): the lists of campaigns are not read. */
+  /** The page has the whole rule already and says itself what it works on (`what().where`): nothing more is read here. */
   ownWhere?: boolean
   /** A rule that is changed elsewhere (eBay): the button in place of "Change the rule", and in place of "Archive…". */
   elsewhere?: { change: ReactNode; list: ReactNode }
@@ -51,7 +51,7 @@ export interface RuleFrameProps {
 
 export function RuleFrame(p: RuleFrameProps) {
   const { rule: r, page, tab, elsewhere } = p, here = !elsewhere, what = tab === 'what'
-  const stored = useRead<{ rule: StoredRule }>(here ? `automation-rules/${encodeURIComponent(r.id)}` : null, { keep: false }), options = useRead<ScopeOptionsAnswer>(here && what && !p.ownWhere ? 'scope-options' : null)
+  const stored = useRead<{ rule: StoredRule }>(here && !p.ownWhere ? `automation-rules/${encodeURIComponent(r.id)}` : null, { keep: false }), options = useRead<ScopeOptionsAnswer>(here && what && !p.ownWhere ? 'scope-options' : null)
   const [mode, setMode] = useState<BidMode | null>(null), [where, setWhere] = useState<WhereDraft | null>(null)
   const was = useMemo(() => (stored.data && options.data ? whereOf(stored.data.rule, options.data) : null), [stored.data, options.data])
   const set = page.shown(r, {}).set, moved = !!(was && where && !sameWhere(was, where)), next = mode && mode !== set ? mode : null, n = (next ? 1 : 0) + (moved ? 1 : 0)

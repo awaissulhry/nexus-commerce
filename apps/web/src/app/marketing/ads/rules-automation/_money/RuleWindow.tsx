@@ -47,7 +47,7 @@ export function RuleWindow({ kind, row: l, w, campaigns, held, tasks, tab: asked
     <RuleFrame page={moneyPage[kind]} rule={l} tab={tab} onTab={(t) => { a.clear(); onTab(t as RuleTab) }} nav={nav} tasks={tasks} held={held} news={news} onClose={onClose} saved={null} onSavedSeen={DONE} ownWhere
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: mine?.length || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       what={({ mode }) => whatOf(kind, l, mode, held, campaigns)}
-      foot={tab === 'waiting' && (mine?.length || a.decided) ? <AskFoot shown={mine ?? []} a={a} held={held} onClose={onClose} /> : undefined}
+      foot={tab === 'waiting' && (mine?.length || a.decided) ? <AskFoot shown={mine ?? []} a={a} held={held} onClose={a.clear} /> : undefined}
       body={<>
         {tab === 'waiting' && <AskBody label="Waiting" w={{ ...w, lines: mine }} lines={mine ?? []} a={a} nothing={nothing} />}
         {tab === 'try' && <Try kind={kind} l={l} edit={makerHref(kind, { ruleId: l.id })} />}

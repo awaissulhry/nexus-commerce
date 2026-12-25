@@ -51,7 +51,7 @@ export function AskWindow({ page, calls, title, subtitle, note, rules, w, tab, o
   return (
     <DetailModal open fixedHeight onClose={onClose} title={title(n)} subtitle={subtitle ?? 'Take a tick away where you do not agree. A no changes nothing at the shop.'} activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
       tabs={[{ id: 'all', label: 'All', count: w.lines ? lines.length : undefined }, ...groups.map((g) => ({ id: g.id, label: g.name, count: w.lines ? lines.filter((l) => l.group === g.id).length : g.waiting }))]}
-      footer={lines.length || a.decided ? <AskFoot shown={shown} a={a} held={held} onClose={onClose} more={rule && <Button heldReason={auto} onClick={() => onAuto(rule)}><Zap size={13} aria-hidden /> Always do this alone…</Button>} /> : undefined}>
+      footer={lines.length || a.decided ? <AskFoot shown={shown} a={a} held={held} onClose={onClose} more={rule && <Button heldReason={held ?? auto} onClick={() => onAuto(rule)}><Zap size={13} aria-hidden /> Always do this alone…</Button>} /> : undefined}>
       {news && <div className="ads-b-news">{news}</div>}
       {note && <p className="ads-sub ads-b-news">{note}</p>}
       <AskBody label={title(n)} w={w} lines={shown} a={a} nothing="Nothing waits here. New questions come with the next check of a rule." />
