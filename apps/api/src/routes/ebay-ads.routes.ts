@@ -12,7 +12,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * priorRange comparisons).
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import type { EbayRuleCreateInput, EbayRuleUpdateInput } from '../services/marketing/ebay-ads-rule-crud.service.js'
 import { answer } from '../services/automation/service-outcome.js'
@@ -32,7 +32,7 @@ import {
   type Sums,
   type WindowQuery as ReadWindowQuery,
 } from '../services/marketing/ebay-ads-read.service.js'
-import { keepEbayStart } from '../services/advertising/makers/starts.js'
+import { EbayLaunchRefused, finishEbay, launchEbay, type EbayLaunchAnswer, type EbayLaunchBody } from '../services/marketing/ebay-launch.service.js'
 import { ebayListingLinks } from '../services/marketing/ebay-ad-listing-links.service.js'
 import * as writes from '../services/marketing/ebay-ads-write.service.js'
 import { exportAdsCsv, parseAdsOpsCsv, diffOps, applyOps } from '../services/marketing/ebay-ads-csv.service.js'
@@ -708,25 +708,32 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     return value
   })
 
-  app.post<{ Body: {
-    goal: string; name: string; marketplace: string
-    ratePct?: number; dailyBudgetCents?: number; maxCpcCents?: number; targetingType?: 'MANUAL' | 'SMART'
-    endDate?: string | null
-    startDate?: string | null // EV3 — scheduled start (YYYY-MM-DD); omit/blank = launch now
-    attachAdGroupName?: string // EV3 — MANUAL Priority: which ad group receives the staged listings (default: first created)
-    items: Array<{ listingId: string; ratePct?: number; resolution?: 'include' | 'skip' | 'move' }>
-    keywords?: Array<{ text: string; matchType: string; bidCents?: number }>
-    // ER2 additive fields (SPEC §6.1)
-    criterion?: { autoSelectFutureInventory?: boolean; selectionRules: unknown[] }
-    adRateStrategy?: 'FIXED' | 'DYNAMIC'
-    dynamicCapPct?: number
-    adGroups?: Array<{ name: string; defaultBidCents?: number; keywords: Array<{ text: string; matchType: string; bidCents?: number }>; negatives?: Array<{ text: string; matchType: 'EXACT' | 'PHRASE' }> }>
-    rateDiscovery?: { floorPct: number; capPct: number; stepPct: number; dwellDays: number }
-    rulePacks?: string[]
-    override?: { reason: string }
-  } }>('/ebay-ads/builder/launch', async (req, reply) => {
-    const b = req.body
-    const def = GOAL_DEFS[b.goal]
+  // One new campaign, step by step and written down (services/marketing/ebay-launch.service.ts). The answer is 200 as soon as the
+  // campaign stands, and says what is missing. A refusal carries `sure`: false when nobody knows yet whether it was made.
+  const launched = async (req: FastifyRequest, reply: FastifyReply, work: () => Promise<EbayLaunchAnswer>, b?: EbayLaunchBody) => {
+    try {
+      const a = await work()
+      return {
+        ...a,
+        timeline: b ? [
+          ...(b.startDate ? [`Campaign is SCHEDULED — eBay activates it on ${b.startDate} (editable or endable before then)`] : []),
+          'eBay reviews and starts serving ads (typically within hours)',
+          GOAL_DEFS[b.goal]!.strategy === 'CPS' ? 'Any-click attribution: fees appear on sales within 30 days of any ad click' : 'CPC clicks bill immediately; budget edits take effect next day',
+          ...(b.criterion?.selectionRules?.length ? ['Rules-based selection: eBay re-evaluates matching listings daily' + (b.criterion.autoSelectFutureInventory ? ' — future listings enroll automatically' : '')] : []),
+          ...(a.rateDiscoveryArmed ? [`Rate Discovery armed: ${b.rateDiscovery!.floorPct}% → ${b.rateDiscovery!.capPct}% in ${b.rateDiscovery!.stepPct}% steps, ${b.rateDiscovery!.dwellDays}-day windows — each step arrives as a proposal`] : []),
+          `Rule packs (${a.rulePacksBound.length}) evaluate daily at ~07:45 and PROPOSE changes for your approval`,
+          'Check back in 7 days: impressions per listing, eBay ACOS vs break-even, stale ads',
+        ] : [],
+      }
+    } catch (e) {
+      if (!(e instanceof EbayLaunchRefused)) throw e
+      return reply.code(e.status).send({ error: e.message, sure: e.sure, ...(e.startId ? { startId: e.startId } : {}) })
+    }
+  }
+  const pressKey = (req: FastifyRequest): string | null => { const k = req.headers['idempotency-key']; return typeof k === 'string' && k ? k.slice(0, 200) : null }
+
+  app.post<{ Body: EbayLaunchBody }>('/ebay-ads/builder/launch', MONEY, async (req, reply) => {
+    const b = req.body, def = GOAL_DEFS[b.goal]
     if (!def) return reply.code(400).send({ error: 'unknown goal' })
     if (b.rateDiscovery) {
       const d = b.rateDiscovery
@@ -735,184 +742,15 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       }
       if (def.strategy !== 'CPS' || b.criterion) return reply.code(400).send({ error: 'rate discovery applies to key-based General campaigns' })
     }
-    const ctx = actor(req)
-    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    const writesSvc = writes
+    const maker = def.strategy === 'CPS' ? 'ebay-general' as const : b.targetingType === 'SMART' ? 'ebay-smart' as const : 'ebay-priority' as const
+    return launched(req, reply, () => launchEbay(b, { strategy: def.strategy, fallbackRatePct: def.fallbackRatePct }, { ctx: actor(req), key: pressKey(req), maker }), b)
+  })
 
-    // 1. create the campaign (ER2: rules-based criterion + DYNAMIC supported)
-    const created = await writesSvc.createCampaign(ctx, {
-      name: b.name,
-      marketplace: b.marketplace,
-      fundingModel: def.strategy === 'CPS' ? 'COST_PER_SALE' : 'COST_PER_CLICK',
-      ...(b.startDate ? { startDate: b.startDate } : {}), // EV3 — scheduled start
-      ...(def.strategy === 'CPS'
-        ? (b.adRateStrategy === 'DYNAMIC'
-          ? { adRateStrategy: 'DYNAMIC' as const, dynamicCapPct: b.dynamicCapPct ?? 10, ratePct: b.ratePct ?? def.fallbackRatePct }
-          : { adRateStrategy: 'FIXED' as const, ratePct: b.ratePct ?? def.fallbackRatePct })
-        : { targetingType: b.targetingType ?? 'MANUAL', dailyBudgetCents: b.dailyBudgetCents ?? 500, ...(b.targetingType === 'SMART' ? { maxCpcCents: b.maxCpcCents ?? 40 } : {}) }),
-      ...(b.criterion?.selectionRules?.length ? { selectionRules: b.criterion.selectionRules, autoSelectFutureInventory: b.criterion.autoSelectFutureInventory ?? false } : {}),
-    })
-
-    // ER2 finding-fix: v1 accepted endDate but never sent it — createCampaign
-    // has no schedule field; set it post-create via identification.
-    let endDateError: string | null = null
-    if (b.endDate) {
-      await writesSvc.updateCampaignIdentification(ctx, created.campaignId, { endDate: b.endDate }).catch((e: unknown) => {
-        // Best-effort at launch, and said in the answer: a campaign without its last day runs (and costs) on.
-        endDateError = (e as Error).message || 'eBay did not take it'
-      })
-    }
-
-    // 2. resolve collisions (move = remove from the old campaign first)
-    const include = b.items.filter((i) => i.resolution !== 'skip')
-    const moves = b.items.filter((i) => i.resolution === 'move')
-    const moveResults: Array<{ listingId: string; ok: boolean; error?: string | null }> = []
-    for (const m of moves) {
-      const old = await prisma.ebayAd.findFirst({ where: { listingId: m.listingId, status: { notIn: ['STALE'] }, campaignId: { not: created.campaignId }, campaign: { fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] } } }, select: { campaignId: true } })
-      if (!old) { moveResults.push({ listingId: m.listingId, ok: true }); continue }
-      try {
-        const r = await writesSvc.removeAds(ctx, old.campaignId, [m.listingId])
-        moveResults.push({ listingId: m.listingId, ok: !!r.results[0]?.ok, error: r.results[0]?.error })
-      } catch (e) { moveResults.push({ listingId: m.listingId, ok: false, error: (e as Error).message }) }
-    }
-
-    // 3. promote (CPS) — CPC campaigns attach listings via their own flows
-    let promoteResults: unknown[] = []
-    if (def.strategy === 'CPS' && include.length) {
-      const out = await writesSvc.promoteListings(ctx, {
-        campaignId: created.campaignId,
-        items: include.map((i) => ({ listingId: i.listingId, ratePct: i.ratePct })),
-        defaultRatePct: b.ratePct ?? def.fallbackRatePct,
-        override: b.override,
-      })
-      promoteResults = out.results
-    }
-
-    // 3b. CPC structure — ER2: explicit ad groups (name + default bid +
-    // keywords + negatives each); legacy single-list `keywords` still lands
-    // in a Default group.
-    let keywordResults: unknown[] = []
-    const groupResults: Array<{ name: string; adGroupId?: string; keywords: number; negatives: number; error?: string }> = []
-    if (def.strategy === 'CPC' && b.adGroups?.length) {
-      for (const g of b.adGroups) {
-        try {
-          const grp = await writesSvc.createAdGroup(ctx, created.campaignId, g.name, g.defaultBidCents)
-          let kwOk = 0, negOk = 0
-          if (g.keywords.length) {
-            const out = await writesSvc.addKeywords(ctx, created.campaignId, grp.adGroupId, g.keywords)
-            kwOk = out.results.filter((r) => r.ok).length
-            keywordResults = [...keywordResults, ...out.results]
-          }
-          if (g.negatives?.length) {
-            const out = await writesSvc.addNegatives(ctx, created.campaignId, grp.adGroupId, g.negatives)
-            negOk = out.results.filter((r) => r.ok).length
-          }
-          groupResults.push({ name: g.name, adGroupId: grp.adGroupId, keywords: kwOk, negatives: negOk })
-        } catch (e) { groupResults.push({ name: g.name, keywords: 0, negatives: 0, error: (e as Error).message }) }
-      }
-    } else if (def.strategy === 'CPC' && b.keywords?.length) {
-      const kws = b.keywords
-      const grp = await writesSvc.createAdGroup(ctx, created.campaignId, 'Default', undefined)
-      groupResults.push({ name: 'Default', adGroupId: grp.adGroupId, keywords: 0, negatives: 0 })
-      const out = await writesSvc.addKeywords(ctx, created.campaignId, grp.adGroupId, kws)
-      keywordResults = out.results
-    }
-
-    // 3b'. ER4 E4 — PRI listing-attach: included listings become ads. Smart
-    // Priority attaches at campaign level; MANUAL attaches into the chosen
-    // ad group (EV3: attachAdGroupName from the Review step; fallback = the
-    // first created group). No group ⇒ honest error in the results instead
-    // of silently dropping the listings.
-    if (def.strategy === 'CPC' && include.length) {
-      try {
-        const campRow = await prisma.ebayCampaign.findUniqueOrThrow({ where: { id: created.campaignId }, select: { campaignTargetingType: true } })
-        const firstGroupId = (b.attachAdGroupName ? groupResults.find((g) => g.adGroupId && g.name === b.attachAdGroupName)?.adGroupId : undefined)
-          ?? groupResults.find((g) => g.adGroupId)?.adGroupId
-        const out = await writesSvc.promoteListings(ctx, {
-          campaignId: created.campaignId,
-          items: include.map((i) => ({ listingId: i.listingId })),
-          ...(campRow.campaignTargetingType === 'SMART' ? {} : { adGroupId: firstGroupId }),
-        })
-        promoteResults = out.results
-      } catch (e) {
-        promoteResults = include.map((i) => ({ key: i.listingId, ok: false, mode: 'skipped', error: (e as Error).message }))
-      }
-    }
-
-    // 3c. ER2 — arm Rate Discovery (bounded ladder; evaluator walks it and
-    // PROPOSEs each step; cap is additionally clamped per listing to
-    // break-even at apply time).
-    let rateDiscoveryArmed = false
-    if (b.rateDiscovery && def.strategy === 'CPS') {
-      await prisma.ebayRateDiscoveryPlan.create({
-        data: {
-          campaignId: created.campaignId,
-          floorPct: b.rateDiscovery.floorPct.toFixed(1),
-          capPct: b.rateDiscovery.capPct.toFixed(1),
-          stepPct: b.rateDiscovery.stepPct.toFixed(1),
-          dwellDays: Math.round(b.rateDiscovery.dwellDays),
-        },
-      })
-      rateDiscoveryArmed = true
-    }
-
-    // 4. bind scoped rule packs (PROPOSE, disabled→enabled per pack)
-    const bound: string[] = []
-    for (const packName of b.rulePacks ?? []) {
-      const starter = auto.STARTER_RULES.find((r) => r.name === packName)
-      if (!starter) continue
-      await prisma.ebayAdsRule.create({
-        data: {
-          name: `${packName} — ${b.name}`,
-          enabled: true,
-          mode: 'PROPOSE',
-          marketplace: b.marketplace,
-          scope: { campaignIds: [created.campaignId] } as object,
-          trigger: starter.trigger as object,
-          action: starter.action as object,
-          guardrails: starter.guardrails as object,
-          cooldownHours: starter.cooldownHours,
-        },
-      })
-      bound.push(packName)
-    }
-
-    // The press stands beside the starts of the other makers ("Started before"): what arrived, and what did not and why.
-    const startId = await keepEbayStart({
-      maker: def.strategy === 'CPS' ? 'ebay-general' : b.targetingType === 'SMART' ? 'ebay-smart' : 'ebay-priority',
-      name: b.name, market: b.marketplace, userId: (req as { authUser?: { id?: string } }).authUser?.id ?? null, campaignId: created.campaignId, live: created.mode === 'live',
-      problems: [
-        ...(endDateError ? [`Last day ${b.endDate}: ${endDateError}`] : []),
-        ...moveResults.filter((m) => !m.ok).map((m) => `${m.listingId}: ${m.error ?? 'it could not leave its old campaign'}`),
-        ...groupResults.filter((g) => g.error).map((g) => `${g.name}: ${g.error}`),
-        ...(promoteResults as Array<{ key?: string; ok?: boolean; blocked?: string; error?: string }>).filter((r) => r.ok === false).map((r) => `${r.key}: ${r.blocked ?? r.error ?? 'eBay did not take it'}`),
-        ...(keywordResults as Array<{ key?: string; ok?: boolean; error?: string }>).filter((r) => r.ok === false).map((r) => `${r.key}: ${r.error ?? 'eBay did not take it'}`),
-      ],
-    })
-
-    return {
-      ok: true,
-      mode: created.mode,
-      campaignId: created.campaignId,
-      externalCampaignId: created.externalCampaignId,
-      ...(startId ? { startId } : {}),
-      endDateError,
-      moveResults,
-      promoteResults,
-      keywordResults,
-      groupResults,
-      rateDiscoveryArmed,
-      rulePacksBound: bound,
-      timeline: [
-        ...(b.startDate ? [`Campaign is SCHEDULED — eBay activates it on ${b.startDate} (editable or endable before then)`] : []),
-        'eBay reviews and starts serving ads (typically within hours)',
-        def.strategy === 'CPS' ? 'Any-click attribution: fees appear on sales within 30 days of any ad click' : 'CPC clicks bill immediately; budget edits take effect next day',
-        ...(b.criterion?.selectionRules?.length ? ['Rules-based selection: eBay re-evaluates matching listings daily' + (b.criterion.autoSelectFutureInventory ? ' — future listings enroll automatically' : '')] : []),
-        ...(rateDiscoveryArmed ? [`Rate Discovery armed: ${b.rateDiscovery!.floorPct}% → ${b.rateDiscovery!.capPct}% in ${b.rateDiscovery!.stepPct}% steps, ${b.rateDiscovery!.dwellDays}-day windows — each step arrives as a proposal`] : []),
-        `Rule packs (${bound.length}) evaluate daily at ~07:45 and PROPOSE changes for your approval`,
-        'Check back in 7 days: impressions per listing, eBay ACOS vs break-even, stale ads',
-      ],
-    }
+  // "Finish it": a start that broke off, or that lacks something, goes on where it stopped. Nexus looks at eBay first.
+  app.post<{ Body: { startId?: string } }>('/ebay-ads/builder/finish', MONEY, async (req, reply) => {
+    const id = req.body?.startId
+    if (typeof id !== 'string' || !id) return reply.code(400).send({ error: 'startId is required' })
+    return launched(req, reply, () => finishEbay(id, actor(req)))
   })
 
   // Audit trail for the console's activity panels (immutable event log —

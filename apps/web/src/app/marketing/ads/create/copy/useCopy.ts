@@ -70,7 +70,7 @@ export function useCopyRun(): LaunchRun<CopyDone> & { start: (body: unknown, set
     setAnswer({ made: { ...made, readBack: back }, other: !!out.body.alreadyRunning, set }); setPhase('done')
   }, [key, keepSet])
   return {
-    phase, progress, answer, words, press: () => undefined, again: useCallback(() => void run(), [run]), keepSet,
+    phase, progress, answer, words, sure: true, press: () => undefined, again: useCallback(() => void run(), [run]), keepSet,
     start: useCallback((body: unknown, set: CopySet | null) => { if (!sent.current) { sent.current = { body, set }; setProgress(null) } void run() }, [run]),
     close: useCallback(() => setPhase((p) => (p === 'building' ? p : 'idle')), []),
   }

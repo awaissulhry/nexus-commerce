@@ -10,7 +10,7 @@ import type { BuilderSection } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { ADS_ROOT } from '../../_frame/menu'
-import { AdsPage } from '../../_frame'
+import { AdsLink, AdsPage } from '../../_frame'
 import { MakerPage } from '../../_parts/MakerPage'
 import { ReadingLines } from '../../_parts/states'
 import { BuildingWindow, shopOf, StartWindow } from './LaunchWindow'
@@ -68,7 +68,7 @@ export function MakerShell<T, A>({ crumb, title, subtitle, form, sections, aside
         notice={<>
           {form.gone && !seen && <Banner tone="info" title="This draft is not there any more" onDismiss={() => setSeen(true)}>It was built or deleted. This is a new form.</Banner>}
           {note && <Banner tone="warning" title="The market changed" onDismiss={onNote}>{note}</Banner>}
-          {run.words && <Banner tone="danger" title="Nothing was built">{run.words}</Banner>}
+          {run.words && (run.sure ? <Banner tone="danger" title="Nothing was built">{run.words}</Banner> : <Banner tone="warning" title="Not finished yet" action={<Button size="sm" asChild><AdsLink href={`${CREATE}?tab=before`}>Started before</AdsLink></Button>}>{run.words}</Banner>)}
           {lost && (hidden || windows !== undefined) && <Banner tone="warning" title="No answer yet" action={<Button size="sm" onClick={() => { setHidden(false); run.again() }}>Ask again</Button>}>The start may still run. Asking again waits for the same start: nothing is built twice.</Banner>}
           {notice}
         </>} />

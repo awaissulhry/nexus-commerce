@@ -287,6 +287,8 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // Started before — "Finish it" for a start at eBay (the same place).
+      '/api/ebay-ads/builder/finish',
       // New campaign — an eBay campaign (create/ebay, sendLaunch) and a file of eBay (create/excel, sendLaunch).
       '/api/ebay-ads/builder/launch',
       '/api/ebay-ads/import',

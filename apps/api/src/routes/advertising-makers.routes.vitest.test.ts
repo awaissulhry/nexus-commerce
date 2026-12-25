@@ -240,7 +240,7 @@ describe('one press, one campaign', () => {
     const { body } = await call('POST', '/ebay-ads/builder/launch', { goal: 'clearance', name: 'eBay part', marketplace: 'EBAY_DE', endDate: '2030-01-01', items: [{ listingId: '1001' }, { listingId: '1002' }] })
     expect(body).toMatchObject({ ok: true, endDateError: 'eBay is busy', startId: expect.any(String) })
     const one: AdsStartDetail = (await call('GET', `/advertising/makers/starts/${body.startId}`)).body
-    expect(one).toMatchObject({ maker: 'ebay-general', channel: 'ebay', market: 'DE', name: 'eBay part', state: 'none', problems: ['Last day 2030-01-01: eBay is busy', '1002: not a fixed price'] })
+    expect(one).toMatchObject({ maker: 'ebay-general', channel: 'ebay', market: 'DE', name: 'eBay part', state: 'none', problems: ['Listing 1002: not a fixed price', 'Last day 2030-01-01: eBay is busy'] })
   })
 })
 
