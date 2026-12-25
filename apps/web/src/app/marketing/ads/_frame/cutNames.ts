@@ -42,7 +42,7 @@ export function cutsFor(at: HTMLElement): HTMLElement[] {
   const all = (root: HTMLElement, hint = '.nds-tooltip') => [...root.querySelectorAll<HTMLElement>('*')].filter((x) => endsInDots(boxOf(x)) && !x.closest(hint))
   // The grid says the cut words of its own cells, but not those of a button in a cell, and not of a cell that has a hint already.
   // A name with a hint of its own counts too: that hint opens on the name, and the keyboard stands on the cell.
-  if (at.matches('.ag-cell')) { const cuts = all(at, '.tip'); return at.matches(HINT) || at.querySelector(HINT) ? cuts : cuts.filter((x) => x.closest('button')) }
+  if (at.matches('.ag-cell')) { const cuts = all(at, '.tip'); return at.matches(HINT) || at.querySelector(`${HINT}, .nds-tooltip`) ? cuts : cuts.filter((x) => x.closest('button')) }
   const first = cutFor(at), line = first && at.closest<HTMLElement>(LINE)
   return !first ? [] : !line || at.contains(first) || first.contains(at) ? [first] : all(line)
 }
