@@ -124,7 +124,9 @@ describe('where am I', () => {
     ['/marketing/ads/reporting/brand-metrics', 'reports', 'reports'],
     ['/marketing/ads/ebay/change-log', 'log', 'log'],
     ['/marketing/ads/ebay/digest', 'log', 'log'],
-    ['/marketing/ads/trust', 'settings', 'trust'],
+    // One page with parts: an address without its part is the first one.
+    ['/marketing/ads/trust', 'settings', 'settings'],
+    ['/marketing/ads/settings', 'settings', 'settings'],
     ['/marketing/ads/suggestions', 'suggestions', 'suggestions'],
   ])('%s is %s › %s', (p, part, row) => { expect(at(p)).toEqual([part, row]) })
   it('an address of nobody is nowhere', () => { expect(at('/marketing/ads/xyz')).toBeNull(); expect(at('/marketing/adsx')).toBeNull() })

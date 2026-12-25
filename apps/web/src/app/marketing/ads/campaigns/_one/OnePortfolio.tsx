@@ -134,7 +134,7 @@ export function OnePortfolio({ id }: { id: string }) {
     }
   }
   return page(<>
-    {line && held && !test && <Banner tone="info" title={`Nexus only reads Amazon${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes and rules wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}.</Banner>}
+    {line && held && !test && <Banner tone="info" title={`Nexus only reads Amazon${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/marketing/ads/settings?tab=connections')}>Let Nexus write</Button>}>You see all numbers. Changes and rules wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}.</Banner>}
     {test && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops">You can try every button. Changes stay in Nexus.</Banner>}
     {read.error && <NotRead what="The newest numbers" why={`You see the numbers of before. ${read.error}`} again={() => read.again()} />}
     <p className="am-only-phone am-sub"><b>{name}</b><br />{sub}</p>

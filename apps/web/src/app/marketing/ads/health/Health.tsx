@@ -34,7 +34,7 @@ import { healthOf, healthWords, HOLD, inAll, nextWords, stockWords, titleOf, TRO
 import { AlertSettings, AlertWindow, HoldWindow, RepairAll, ScoreWindow, type Mark } from './windows'
 
 const RULES = '/marketing/ads/rules-automation', SHOWN = 10
-const HELPER_HREF: Readonly<Record<string, string>> = { rules: `${RULES}/automations`, hourly: `${RULES}/dayparting`, brain: `${RULES}/bid`, budget: '/marketing/ads/budget-manager', ebay: '/marketing/ads/ebay/automation', goals: '/marketing/ads/ai-advertising', judge: '/marketing/ads/suggestions?view=alone', brake: `${RULES}/control-room?tab=limits`, send: '/marketing/ads/changelog?went=bad' }
+const HELPER_HREF: Readonly<Record<string, string>> = { rules: `${RULES}/automations`, hourly: `${RULES}/dayparting`, brain: `${RULES}/bid`, budget: '/marketing/ads/budget-manager', ebay: '/marketing/ads/ebay/automation', goals: '/marketing/ads/ai-advertising', judge: '/marketing/ads/suggestions?view=alone', brake: '/marketing/ads/settings?tab=limits', send: '/marketing/ads/changelog?went=bad' }
 const HELPER_SAYS: Readonly<Record<string, string>> = { rules: 'Bids, budgets, places, words', hourly: 'Every 15 minutes', brain: 'Bids of its own campaigns', budget: 'Every 30 minutes', ebay: 'Once a day', goals: 'Every 15 minutes', judge: 'Did a change help? Once a day', brake: 'Stops all when changes or spend jump', send: 'Every minute' }
 /** What is wrong with a helper, in words; null: nothing. */
 export function troubleWords(h: Pick<AdsTodayHelper, 'trouble'>): string | null {
