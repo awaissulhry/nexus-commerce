@@ -5,6 +5,8 @@
  * is English and meant for logs; a screen shows its own words for the kind, in the person's language.
  */
 
+import { pageLanguage, plainShape } from './shape-sentence'
+
 export type ApiErrorKind =
   /** 401: no session, or it ended. The office goes to sign-in. */
   | 'signed_out'
@@ -36,7 +38,17 @@ export interface ApiIssue {
   label?: string
   /** The message in both languages, where the API has it in both. */
   words?: { readonly en: string; readonly it: string }
+  /** The checker's own sentence, when `message` is the one a person reads instead of it (./shape-sentence). */
+  raw?: string
 }
+
+/** What the server says of a shape it does not take, in small words; every other issue as it came. */
+function readable(issue: ApiIssue): ApiIssue {
+  const plain = issue.message ? plainShape(issue.message) : null
+  return plain ? { ...issue, message: plain[pageLanguage()], words: issue.words ?? plain, raw: issue.message } : issue
+}
+/** The sentence over the issues when only a shape was refused: it says nothing, so the first issue speaks. */
+const NOT_VALID = 'The request is not valid.'
 
 /** An issue's path as one dotted string, whichever shape it came in (`''` without one). */
 export function issuePath(issue: ApiIssue): string {
@@ -103,9 +115,10 @@ export function errorKindFor(status: number, issues: readonly ApiIssue[] = []): 
 export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Headers, 'get'> | null): ApiError {
   const error = typeof body === 'object' && body !== null && 'error' in body ? (body as { error: unknown }).error : null
   const fields = typeof error === 'object' && error !== null ? (error as Record<string, unknown>) : {}
-  const issues = Array.isArray(fields.issues) ? (fields.issues as ApiIssue[]) : []
+  const issues = Array.isArray(fields.issues) ? (fields.issues as ApiIssue[]).map(readable) : []
   const code = typeof fields.code === 'string' ? fields.code : `http_${status}`
-  const message = typeof fields.message === 'string' ? fields.message : `The factory API answered ${status}.`
+  const sent = typeof fields.message === 'string' ? fields.message : `The factory API answered ${status}.`
+  const message = sent === NOT_VALID ? (issues.find((issue) => issue.raw)?.message ?? sent) : (plainShape(sent)?.[pageLanguage()] ?? sent)
   const requestId = typeof fields.requestId === 'string' ? fields.requestId : null
   return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')))
 }
