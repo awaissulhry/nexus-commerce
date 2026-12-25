@@ -144,6 +144,21 @@ p.fw-sh-hint[role='status'] {
   color: var(--nds-text-strong);
 }
 
+.fw-sh-cutoff-left {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "The cut-off at 17:00 has passed: it leaves the next working day" goes onto a second line inside its card,
+   and in a row's card on a phone. */
+.fw-sh-cutoff-time .nds-countdown,
+.nds-cardlist-card .fw-sh-cutoff-left .nds-countdown {
+  white-space: normal;
+}
+
 .fw-sh-cutoff-counts {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
