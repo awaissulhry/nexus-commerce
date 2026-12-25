@@ -200,6 +200,8 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
           const cell = document.querySelector('.ag-cell[col-id="actions"]')
           if (cell && turns-- > 0 && parseFloat(getComputedStyle(cell).paddingLeft) === 0) { requestAnimationFrame(look); return }
           e.api.refreshCells({ columns: ['actions'], force: true })
+          // On a busy machine the first measure can still come too early: a row whose buttons are cut is measured once more.
+          setTimeout(() => { if (!e.api.isDestroyed() && [...document.querySelectorAll('.ag-cell[col-id="actions"] .nds-cell-actions')].some((x) => x.scrollWidth - x.clientWidth > 1)) e.api.refreshCells({ columns: ['actions'], force: true }) }, 1200)
         }
         requestAnimationFrame(look)
       },

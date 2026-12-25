@@ -85,4 +85,5 @@
 .ads-b-alsolist { font-size: var(--nds-font-size-xs-plus); display: flex; flex-direction: column; gap: 2px; margin: var(--nds-space-4) 0 0; padding-left: var(--nds-space-14); list-style: disc; color: var(--nds-text-2); line-height: 1.4; }
 /* On a phone the name of a rule or a keyword is read to its end. */
 .ads-phone-list .ads-b-rn { height: auto; align-items: flex-start; }
+.ads-phone-list .ads-b-ba { flex-wrap: wrap; }
 .ads-phone-list .ads-b-rn b, .ads-phone-list .ads-b-rn em { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
