@@ -30,6 +30,9 @@
 .ads-steady { display: inline-block; font-variant-numeric: tabular-nums; text-align: left; }
 /* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
 .ads-long-words { overflow-wrap: break-word; }
+/* Ask AI starts under the top bar. The panel is shared (`components/AiCopilot.tsx`) and starts at the edge of the window, where
+   the bar lies over its head: the button that closes it could not be pressed. This goes away when the panel does it itself. */
+.ads-long-words [role="dialog"][aria-label$=" copilot"] { top: var(--nds-topbar-h); }
 /* The filters on a phone: a choice with a long name takes the lines it needs. */
 .ads-long-words .nds-fbar-sheet-fields .nds-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 /* On a phone the words in the foot of a window have a line of their own: the buttons under them stay where they are when the words change. */
