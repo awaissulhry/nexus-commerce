@@ -9,7 +9,7 @@ import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import type { Step } from '../_manager/changes'
 import { dayWords, whenCap } from '../_manager/format'
-import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
+import { Card, Codes, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
@@ -56,7 +56,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
         <Table min={1000} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'From → to', 'Why', 'At the shop', '']} widths={['12%', '11%', '19%', '15%', '17%', '9%', '17%']} align={[undefined, undefined, undefined, 'left', 'left', undefined, 'right']}
           rows={list.map((c) => ({ id: c.id, cells: [
             whenCap(c.at), <Tag key="w" tone={c.who.kind === 'person' || c.who.kind === 'shop' ? 'neutral' : 'info'} title={c.who.name ?? undefined}>{c.who.kind === 'shop' ? (ebay ? 'At eBay' : 'At Amazon') : whoWords(c)}</Tag>,
-            <span key="x" className="am-two"><b>{whatWords(c)}</b>{of === 'portfolio' && c.campaign && <em>{c.campaign.name}</em>}</span>, fromTo(c), <span key="y" className="am-sub">{c.why || (c.who.name ?? '–')}</span>,
+            <span key="x" className="am-two"><b><Codes>{whatWords(c)}</Codes></b>{of === 'portfolio' && c.campaign && <em>{c.campaign.name}</em>}</span>, fromTo(c), <span key="y" className="am-sub">{c.why || (c.who.name ?? '–')}</span>,
             <span key="s" title={c.error ?? undefined}><Tag tone={SHOP_SAYS[c.shop].tone}>{SHOP_SAYS[c.shop].word}</Tag>{c.error && <span className="am-small am-sub"> {c.error}</span>}</span>, <span key="b">{wayBack(c)}</span>,
           ] }))} />
       )}

@@ -376,3 +376,5 @@
 .nds-summary-table .am-lv > b { min-width: 0; overflow-wrap: anywhere; }
 .nds-summary-table .am-lv > svg { flex: none; }
 .am-fact .am-low { white-space: normal; }
+.am-fullname { position: fixed; z-index: var(--nds-z-tooltip); max-width: 368px; padding: var(--nds-space-6) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text); box-shadow: var(--nds-shadow-pop); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
+.am-nowrap { white-space: nowrap; }

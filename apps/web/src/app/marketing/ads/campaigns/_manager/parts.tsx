@@ -48,5 +48,16 @@ export const Figure = ({ children }: { children: ReactNode }) => (typeof childre
 /** A table that keeps room for its words and buttons: under `min` px its card is slid sideways, nothing in it is cut. On the phone each line is a small card. */
 export const Table = ({ min, ...rest }: ComponentProps<typeof SummaryTable> & { min: number }) => <div className="am-tablebox" style={{ '--am-min': `${min}px` } as CSSProperties}><SummaryTable {...rest} /></div>
 /** A name that may be longer than its place: dots at the end, the whole name on the pointer. */
-export const Name = ({ children }: { children: string }) => <span className="am-dots" title={children}>{children}</span>
+export function Name({ children }: { children: string }) {
+  const at = useRef<HTMLSpanElement>(null)
+  // Alone (in no button and no cell) it can be reached by the keyboard when it is cut, to read it whole (`FullNames.tsx`).
+  useEffect(() => {
+    const look = () => { const el = at.current; if (!el) return; if (el.scrollWidth > el.clientWidth + 1 && !el.closest('button, a, [role=gridcell]')) el.tabIndex = 0; else el.removeAttribute('tabindex') }
+    look(); window.addEventListener('resize', look)
+    return () => window.removeEventListener('resize', look)
+  }, [children])
+  return <span ref={at} className="am-dots" title={children}>{children}</span>
+}
+/** Words with a product code in them: a code is not broken at its line. */
+export const Codes = ({ children }: { children: string }) => <>{children.split(/(\S*-\S*\d\S*)/).map((x, i) => (i % 2 && x.length <= 26 ? <span key={i} className="am-nowrap">{x}</span> : x))}</>
 export const Planned = () => <Tag>Planned</Tag>

@@ -1,0 +1,35 @@
+'use client'
+
+/**
+ * The whole name for the keyboard. A name that is longer than its place ends in dots; the pointer reads it whole from `title`.
+ * This says the same when the keyboard comes to the cell, the button or the line of that name. One listener for the page:
+ * the cells of the lists are plain elements and have no component of their own.
+ */
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+
+const isCut = (el: Element): boolean => el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).textOverflow === 'ellipsis'
+/** The cut name that belongs to what has the focus: in it, around it, or on its line. */
+export function wholeName(el: Element): { text: string; at: DOMRect } | null {
+  const line = el.closest('li, tr'), near = el.closest('[title]')
+  for (const x of [el, ...el.querySelectorAll('[title]'), ...(near ? [near] : []), ...(line ? line.querySelectorAll('[title]') : [])]) {
+    const text = x.getAttribute('title')
+    if (text && (isCut(x) || [...x.querySelectorAll('*')].some(isCut))) return { text, at: x.getBoundingClientRect() }
+  }
+  return null
+}
+
+export function FullNames() {
+  const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null)
+  useEffect(() => {
+    const show = (e: FocusEvent) => {
+      const el = e.target as Element
+      const name = el.matches(':focus-visible') ? wholeName(el) : null
+      setTip(name && { text: name.text, left: Math.max(8, Math.min(name.at.left, window.innerWidth - 376)), top: name.at.bottom + 4 })
+    }
+    const hide = () => setTip(null), key = (e: KeyboardEvent) => { if (e.key === 'Escape') setTip(null) }
+    document.addEventListener('focusin', show); document.addEventListener('focusout', hide); document.addEventListener('pointerdown', hide); window.addEventListener('scroll', hide, true); document.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener('focusin', show); document.removeEventListener('focusout', hide); document.removeEventListener('pointerdown', hide); window.removeEventListener('scroll', hide, true); document.removeEventListener('keydown', key, true) }
+  }, [])
+  return tip && createPortal(<div className="am-fullname nds-theme-responsive" role="tooltip" style={{ left: tip.left, top: tip.top }}>{tip.text}</div>, document.body)
+}
