@@ -28,11 +28,11 @@ export function CutNames() {
     const onKey = (e: KeyboardEvent) => { keys = true; if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') setName(null) }
     const off = () => { keys = false; setName(null) }, gone = () => setName(null)
     document.addEventListener('pointerover', onOver); document.addEventListener('focusin', onFocus); document.addEventListener('focusout', gone)
-    document.addEventListener('keydown', onKey, true); document.addEventListener('pointerdown', off, true); window.addEventListener('scroll', gone, { capture: true, passive: true })
+    document.addEventListener('keydown', onKey, true); document.addEventListener('pointerdown', off, true)
     return () => {
       untitle()
       document.removeEventListener('pointerover', onOver); document.removeEventListener('focusin', onFocus); document.removeEventListener('focusout', gone)
-      document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', off, true); window.removeEventListener('scroll', gone, { capture: true })
+      document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', off, true)
     }
   }, [])
   return name ? <Bubble key={name.words} {...name} /> : null
@@ -41,13 +41,20 @@ export function CutNames() {
 function Bubble({ words, at }: { words: string; at: HTMLElement }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [place, setPlace] = useState<ReturnType<typeof bubbleAt> | null>(null)
+  // The keyboard brings a control into sight by scrolling the page: the bubble goes with its name, and away when the name is out of sight.
+  const [seen, setSeen] = useState(true)
   useLayoutEffect(() => {
-    const box = ref.current?.getBoundingClientRect()
-    if (box) setPlace(bubbleAt(at.getBoundingClientRect(), box, { width: document.documentElement.clientWidth, height: window.innerHeight }))
+    const put = () => {
+      const box = ref.current?.getBoundingClientRect()
+      if (box) setPlace(bubbleAt(at.getBoundingClientRect(), box, { width: document.documentElement.clientWidth, height: window.innerHeight }))
+    }
+    const sight = new IntersectionObserver((all) => setSeen(all[all.length - 1]!.isIntersecting))
+    put(); sight.observe(at); window.addEventListener('scroll', put, { capture: true, passive: true })
+    return () => { sight.disconnect(); window.removeEventListener('scroll', put, { capture: true }) }
   }, [at, words])
   return createPortal(
     <span className="nds-tooltip nds-tooltip--portal" aria-hidden data-placement={place?.below ? 'bottom' : 'top'}
-      style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden', '--nds-tooltip-arrow-x': `${place?.arrow ?? 0}px` } as CSSProperties}>
+      style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place && seen ? 'visible' : 'hidden', '--nds-tooltip-arrow-x': `${place?.arrow ?? 0}px` } as CSSProperties}>
       <span ref={ref} className="tip">{words}</span>
     </span>, document.body)
 }

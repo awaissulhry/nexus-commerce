@@ -26,8 +26,8 @@ const wordsOf = (el: HTMLElement) => (el.innerText ?? '').replace(/\s+/g, ' ').t
 const told = (el: HTMLElement) => !!el.closest('.nds-tooltip') || [el, ...ancestors(el, 4)].some((x) => x.title && x.title.replace(/\s+/g, ' ').includes(wordsOf(el)))
 function ancestors(el: HTMLElement, most: number): HTMLElement[] { const out: HTMLElement[] = []; for (let p = el.parentElement; p && out.length < most; p = p.parentElement) out.push(p); return out }
 
-/** What stands around a control and names it: a line of a list. Its own row of buttons does not name anything. */
-const LINE = 'li, [role="row"], [role="radio"], [role="option"], .ads-picked-line'
+/** What stands around a control and names it: a line of a list, or the save bar, whose button saves the thing it names. */
+const LINE = 'li, [role="row"], [role="radio"], [role="option"], .ads-picked-line, .nds-actionbar'
 
 /** The pointer is on `at`: the box there that cuts its words, when nobody says them whole. */
 export function cutUnder(at: HTMLElement): HTMLElement | null {

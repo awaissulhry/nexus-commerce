@@ -101,10 +101,15 @@
   .ads-maker .nds-builder-aside[data-more] { mask-image: linear-gradient(to top, transparent, black var(--nds-space-32)); }
 }
 
-/* What is saved, in one line: a long name ends in "…", and the buttons beside it stay where they are. */
-.ads-said { display: flex; min-width: 0; white-space: pre; }
-.ads-said > b { flex: 0 1000 auto; min-width: 6em; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
-.ads-said > span { min-width: 0; white-space: pre-wrap; }
+/* What is saved, in one line. No room for all of it: the name takes the first line and the rest stands under it, and the two lines
+   are not higher than the buttons beside them, which stay where they are. The dot between the two stands in the room after the
+   name, so a second line does not start with it. */
+.ads-said { display: flex; flex-wrap: wrap; min-width: 0; overflow: hidden; line-height: 15px; }
+.ads-said > b { flex: 0 1 auto; max-width: 100%; margin-right: .851em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-said > span { position: relative; min-width: 0; }
+.ads-said > span > i { position: absolute; right: 100%; width: .851em; font-style: normal; text-align: center; }
+/* On a phone the buttons stand under it, so the name may take the lines it needs. */
+@media (max-width: 760px) { .ads-said > b { white-space: normal; overflow-wrap: anywhere; } }
 
 /* ── the picker of campaigns: two halves while there is room for two, and each half asks how much IT has ── */
 .ads-pick-room, .ads-pick-l { container-type: inline-size; }
@@ -138,7 +143,7 @@
 .ads-pick-r .rh { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .ads-picked-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
 .ads-picked-line > svg { color: var(--nds-success); }
-.ads-picked-line .nds-tag { background: var(--nds-surface); border: 1px solid var(--nds-border); }
+.ads-picked-line .nds-tag { max-width: 100%; background: var(--nds-surface); border: 1px solid var(--nds-border); white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 700px) {
   .ads-pick { grid-template-columns: 1fr; }
   .ads-pick-l { border-right: 0; border-bottom: 1px solid var(--nds-border); }

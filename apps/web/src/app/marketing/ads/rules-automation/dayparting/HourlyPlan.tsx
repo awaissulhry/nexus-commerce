@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarPlus, Check, Copy, Eraser, LayoutTemplate, PaintBucket, Redo2, Trash2, Undo2, WandSparkles } from 'lucide-react'
-import { Banner, DateField, Field, Listbox, Menu, SummaryTable } from '@/design-system/components'
+import { Banner, DateField, Field, Listbox, Menu } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Select, Skeleton, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
@@ -378,7 +378,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
     <>
       <MakerPage crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
         save={edit ? 'Save changes' : auto ? 'Create and start' : 'Create plan'} held={edit && !changed && !held ? 'Nothing is changed yet' : held} onSave={() => void save()}
-        message={<span className="ads-said"><b>{d.name.trim() || 'No name yet'}</b><span> · {plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</span></span>}
+        message={<span className="ads-said"><b>{d.name.trim() || 'No name yet'}</b><span><i aria-hidden>·</i>{plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</span></span>}
         notice={error ? <Banner tone="danger" title="Not saved" onDismiss={() => setError('')}>{error}</Banner> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}
         aside={<PlanLive week={d.week} rest={d.rest} levels={levels} prices={prices} now={now} auto={auto} campaigns={ids.length} touch={touch} writes={writes} engine={engine} />}
         sections={[
