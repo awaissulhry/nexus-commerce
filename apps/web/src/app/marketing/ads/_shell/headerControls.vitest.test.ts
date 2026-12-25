@@ -122,12 +122,14 @@ describe('AM-26 — a market picker with nothing to filter says "not by market y
     expect(read('trust/TrustClient.tsx')).not.toMatch(/markets=\{\['All markets'\]\}/)
   })
 
-  it('the report runner’s header picker is the report’s own market filter', () => {
-    const [tag] = headerTags(read('reporting/ReportRunner.tsx'))
-    expect(tag).toMatch(/markets=\{result\?\.options\.marketplaces \?\? \[\]\}/)
-    expect(tag).toMatch(/marketValues=\{params\.marketplaces\}/)
-    expect(tag).toMatch(/onMarketValuesChange=\{\(codes\) => patch\(\{ marketplaces: codes \}\)\}/)
-    expect(tag).not.toMatch(/onMarketChange=\{\(\) => \{\}\}/)
+  it('a report follows the bar "Where" in its head, and its own market filter is the same fact', () => {
+    const src = read('reporting/ReportOne.tsx')
+    expect(src).toMatch(/<AdsPage where /)
+    // What is asked is the pick of the report, else what "Where" says: never a picker that does nothing.
+    expect(src).toMatch(/const markets = own\.markets \?\? amazon\.markets \?\? \[\]/)
+    expect(src).toMatch(/marketplaces: markets/)
+    expect(src).toMatch(/key: 'market', label: 'Market', kind: 'multiselect' as const, value: own\.markets \?\? \[\], onChange: \(v: string\[\]\) => onChange\(\{ markets: v\.length \? v : null \}\)/)
+    expect(src).not.toContain('marketNotYet')
   })
 
   it('the Ad Manager has no "Learn More" that links nowhere', () => {

@@ -265,6 +265,8 @@ describe('the API’s command receipts', () => {
       // Keyword Harvest page — a harvest change set and its undo (keyword-harvest/_shared/harvestApi.ts `send` with a slot).
       '/api/advertising/harvest/apply',
       '/api/advertising/harvest/undo',
+      // Ads Analytics › Our own ads — "Stop the second" (analytics/useClashActs.ts `send` with a name).
+      '/api/advertising/insight/clashes/stop',
       '/api/advertising/keywords/create',
       '/api/advertising/negative-keywords',
       '/api/advertising/negative-targets/create',
