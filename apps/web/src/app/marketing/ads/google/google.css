@@ -51,6 +51,11 @@
   gap: var(--nds-space-6);
 }
 
+/* In a cell the words of a change take a second line; they are not cut. */
+.am-look-cell .gads-status {
+  white-space: normal;
+}
+
 .gads-dim {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
