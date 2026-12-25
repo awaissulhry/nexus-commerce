@@ -33,6 +33,8 @@
 .ads-rule .conds[data-many] > .cond:first-child { padding-left: 38px; }
 .ads-r-where { display: contents; }
 .ads-val { display: inline-flex; width: 96px; }
+/* A number that is longer than its field makes the field longer, so it can be read whole. */
+@supports (field-sizing: content) { .ads-val { width: fit-content; min-width: 96px; max-width: 176px; } .ads-val input { field-sizing: content; } }
 .ads-val > * { width: 100%; min-width: 0; }
 .ads-r-always { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-6); min-height: 24px; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-r-always .chip { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
@@ -103,7 +105,7 @@
 .ads-r-lim > * { min-width: 0; }
 .ads-r-num2 { display: flex; align-items: center; gap: var(--nds-space-8); }
 .ads-r-num2 > :first-child { flex: 1; min-width: 0; }
-.ads-r-num2 .ads-val { flex: none; width: 104px; }
+.ads-r-num2 .ads-val { flex: none; min-width: 104px; }
 .ads-when { padding: var(--nds-space-10) var(--nds-space-12); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-base); }
 .ads-when > svg { color: var(--nds-text-3); }
 .ads-r-days2 { display: inline-flex; width: 58px; }
