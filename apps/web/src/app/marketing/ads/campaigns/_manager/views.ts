@@ -8,6 +8,7 @@ import { withWhere, type WhereChoice } from '../../_where/whereModel'
 import { columnsFromOld } from './columnSets'
 import { START_VIEW, isRange, viewFromAddress, withView, type ManagerView } from './view'
 import { serverWords } from '../../_shared/serverWords'
+import { NO_LINE } from './read'
 
 const SURFACE = 'ads-manager'
 const START_KEY = 'nexus.ads.manager.start'
@@ -16,7 +17,7 @@ const OLD_PRESETS = 'h10-am-preset-lib', OLD_COLUMNS = 'h10-am-columns-v5'
 export interface SavedView { id: string; name: string; query: string; /** What it shows, in a few words. */ says: string; /** From the old list, only in this browser. */ old?: true }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${getBackendUrl()}/api/saved-views${path}`, { cache: 'no-store', ...init, ...(init?.body ? { headers: { 'Content-Type': 'application/json' } } : {}) })
+  const r = await fetch(`${getBackendUrl()}/api/saved-views${path}`, { cache: 'no-store', ...init, ...(init?.body ? { headers: { 'Content-Type': 'application/json' } } : {}) }).catch(() => { throw new Error(NO_LINE) })
   const body = (await r.json().catch(() => null)) as { error?: string } | null
   if (!r.ok) throw new Error(serverWords(body?.error, { status: r.status }))
   return body as T

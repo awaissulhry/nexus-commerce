@@ -22,8 +22,10 @@ import { linesQuery, type Days, type ManagerView } from './view'
 
 export class ReadError extends Error { constructor(message: string, readonly status: number) { super(message) } }
 
+export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(`${getBackendUrl()}/api${path}`, { cache: 'no-store', signal })
+  // The browser's own words for "no line" ("Failed to fetch") say nothing to a person. A read that the page stopped itself stays what it is.
+  const r = await fetch(`${getBackendUrl()}/api${path}`, { cache: 'no-store', signal }).catch((e: unknown) => { throw signal?.aborted ? e : new ReadError(NO_LINE, 0) })
   const body = (await r.json().catch(() => null)) as (T & { error?: unknown }) | null
   if (!r.ok || body === null) throw new ReadError(r.status === 403 ? 'You may not see this' : r.ok ? 'Nexus gave no answer that can be read' : serverWords(body?.error, { status: r.status }), r.status)
   return body
