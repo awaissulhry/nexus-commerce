@@ -331,7 +331,10 @@ describe('yes, no, and a swap', () => {
     const a = await jacketReturn('SHOPIFY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })
     expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
     expect((await stockOf('L')).free).toBe(before.free - 1)
-    expect(await inside(() => swapsTick(new Date(Date.now() + 20 * 86_400_000)))).toMatchObject({ over: 1 })
+    expect((await get<ReturnWindow>(`/${a.id}`)).swap!.words).toContain('is kept until')
+    // 30 days: the 14 of the buyer, and the way back.
+    expect(await inside(() => swapsTick(new Date(Date.now() + 20 * 86_400_000)))).toMatchObject({ over: 0 })
+    expect(await inside(() => swapsTick(new Date(Date.now() + 31 * 86_400_000)))).toMatchObject({ over: 1 })
     expect(await stockOf('L')).toEqual(before)
     expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
     expect((await post(`/${a.id}/swap/stop`, {}, null)).status).toBe(200)
@@ -339,6 +342,69 @@ describe('yes, no, and a swap', () => {
     expect((await get<ReturnWindow>(`/${a.id}`)).swap).toBeNull()
     // The free way back went with the swap: a refund follows the rule again.
     expect((await shop.row(a.id)).labelPaidBy).toBeNull()
+  })
+  const ASKED = { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null }
+  const stop = (id: string) => post(`/${id}/swap/stop`, {}, null)
+  it('🔴 "when it is here": a buyer who posted in time keeps the new size, however long the way takes; the sweep of old holds leaves it alone', async () => {
+    const before = await stockOf('L')
+    const a = await jacketReturn('SHOPIFY', ASKED)
+    expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L', leaves: 'HERE' })).status).toBe(200)
+    expect((await post(`/${a.id}/posted`, { tracking: 'TEST-1' })).status).toBe(200)
+    expect((await get<ReturnWindow>(`/${a.id}`)).swap!.words).toBe('One L is kept: M is on its way.')
+    expect(await inside(() => swapsTick(new Date(Date.now() + 45 * 86_400_000)))).toMatchObject({ over: 0 })
+    const [hold] = await inside(() => shop.db.stockReservation.findMany({ where: { releasedAt: null, consumedAt: null, stockLevel: { productId: 'jacket-L' } } }))
+    expect(hold.expiresAt.getTime()).toBeGreaterThan(Date.now() + 200 * 86_400_000)
+    expect((await stockOf('L')).free).toBe(before.free - 1)
+    expect((await stop(a.id)).status).toBe(200)
+    expect(await stockOf('L')).toEqual(before)
+    // The parcel is on its way: the yes is true and stays.
+    expect((await shop.row(a.id)).status).toBe('IN_TRANSIT')
+  })
+  it('🔴 Undo of a swap takes its yes back too, while nobody heard it: the question is open again', async () => {
+    const a = await jacketReturn('EBAY', { ...ASKED, channelReturnId: '5101' })
+    expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+    expect((await shop.row(a.id)).status).toBe('AUTHORIZED')
+    expect((await stop(a.id)).body.words).toBe('Size L can be sold again. The buyer waits for your answer again.')
+    expect(await shop.row(a.id)).toMatchObject({ status: 'REQUESTED', authorizedAt: null })
+    const window = await get<ReturnWindow>(`/${a.id}`)
+    expect([window.row.step, window.told]).toEqual(['answer', []])
+    // Agreed before the swap: that yes is not the swap's, and stays.
+    const b = await jacketReturn('SHOPIFY', { ...ASKED, status: 'AUTHORIZED', authorizedAt: hours(20) })
+    expect((await post(`/${b.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+    expect((await stop(b.id)).body.words).toBe('Size L can be sold again.')
+    expect((await shop.row(b.id)).status).toBe('AUTHORIZED')
+    // Yes, and at once a swap: the Undo of that first yes does not leave a kept piece behind.
+    const c = await jacketReturn('SHOPIFY', ASKED)
+    const yes = await post(`/${c.id}/approve`, { note: false })
+    expect((await post(`/${c.id}/swap`, { toProductId: 'jacket-L', note: false, label: false })).status).toBe(200)
+    expect(await post(`/${c.id}/decision/undo`, { stepId: yes.body.stepId }, null)).toMatchObject({ status: 409, body: { error: expect.stringContaining('Stop the swap first') } })
+    expect((await stop(c.id)).status).toBe(200)
+  })
+  it('🔴 Undo of a swap in its 10 seconds: eBay hears no yes; after them the yes stays, and the words say it', async () => {
+    process.env.NEXUS_ENABLE_EBAY_RETURN_ACTIONS = 'true'
+    try {
+      const later = new Date(Date.now() + 60_000)
+      const stepOf = async (id: string) => (await inside(() => shop.db.returnChannelStep.findFirstOrThrow({ where: { returnId: id }, orderBy: { createdAt: 'desc' } })))
+      const a = await jacketReturn('EBAY', { ...ASKED, channelReturnId: '5102' })
+      expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+      expect((await stop(a.id)).status).toBe(200)
+      expect(await inside(async () => deliverStep((await stepOf(a.id)).id, later))).toBe('not-mine')
+      expect(ebay.returns).toEqual([])
+      expect((await shop.row(a.id)).status).toBe('REQUESTED')
+      // The Undo beside the yes in the window: the same, and no piece stays kept.
+      const before = await stockOf('L')
+      expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+      expect((await post(`/${a.id}/decision/undo`, { stepId: (await stepOf(a.id)).id }, null)).status).toBe(200)
+      expect(await stockOf('L')).toEqual(before)
+      expect((await get<ReturnWindow>(`/${a.id}`)).swap).toBeNull()
+      // eBay has heard it: the piece is free, the yes stays.
+      expect((await post(`/${a.id}/swap`, { toProductId: 'jacket-L' })).status).toBe(200)
+      expect(await inside(async () => deliverStep((await stepOf(a.id)).id, later))).toBe('done')
+      expect(ebay.returns).toHaveLength(1)
+      expect((await stop(a.id)).body.words).toContain('The yes stays: it went out already.')
+      expect((await shop.row(a.id)).status).toBe('AUTHORIZED')
+      expect(await stockOf('L')).toEqual(before)
+    } finally { delete process.env.NEXUS_ENABLE_EBAY_RETURN_ACTIONS }
   })
   it('Amazon has no swap, another product is no size', async () => {
     const a = await jacketReturn('AMAZON', { status: 'REQUESTED', receivedAt: null, authorizedAt: null }, { fulfillmentMethod: 'MFN' })
@@ -381,6 +447,39 @@ describe('a scan, and a parcel without a paper', () => {
 })
 
 describe('claims, rules, reasons, several at once', () => {
+  it('🔴 "Ask again" after a no: the claim stays open with its own last day; the old no in Amazon\'s list is no answer, money is', async () => {
+    const paidAt = hours(24 * 65)
+    const { id } = await jacketReturn('AMAZON', { status: 'REFUNDED', refundStatus: 'REFUNDED', refundedAt: paidAt, receivedAt: hours(24 * 66), inspectedAt: hours(24 * 66), authorizedAt: hours(24 * 70) }, {}, { conditionGrade: 'DAMAGED', disposition: 'QUARANTINE' })
+    await inside(() => shop.db.refund.create({ data: { returnId: id, amountCents: 10000, currencyCode: 'EUR', kind: 'CASH', channel: 'AMAZON', channelStatus: 'POSTED', channelPostedAt: paidAt, notes: 'Refunded at the channel, not from Nexus', confirmedHow: 'AMAZON_RECORD', confirmedAt: paidAt } as never }))
+    await inside(() => findClaims(hours(24 * 60)))
+    const claim = () => inside(() => shop.db.returnClaim.findFirstOrThrow({ where: { returnId: id } }))
+    const { id: claimId } = await claim()
+    const list = (data: Record<string, unknown>) => inside(() => shop.db.return.update({ where: { id }, data: { channelData: data as never } }))
+    // Amazon's list says no.
+    await list({ safeTClaimId: 'T-1', safeTClaimState: 'Denied', safeTReason: 'No photo' })
+    await inside(() => shop.db.returnClaim.update({ where: { id: claimId }, data: { sentAt: hours(24 * 10) } }))
+    await inside(() => findClaims(hours(24 * 2)))
+    expect(await claim()).toMatchObject({ result: 'NO', resultWhy: 'No photo' })
+    const again = await post(`/claims/${claimId}`, { act: 'again' }, null)
+    expect(again.status).toBe(200)
+    const { lastDay } = await claim()
+    expect(lastDay!.getTime()).toBeGreaterThan(Date.now() + 80 * 86_400_000)
+    // The daily look, and a check of the goods, change nothing: not the last day, not "sent", not the no.
+    await inside(() => findClaims(new Date()))
+    expect(await claim()).toMatchObject({ result: null, sentAt: null, lastDay })
+    // Undo puts the no back; asked again and sent again, the old no still is no answer.
+    expect((await post(`/claims/${claimId}/undo`, { before: again.body.undo }, null)).status).toBe(200)
+    // The same Undo again, or one that comes after a newer answer, changes nothing.
+    expect((await post(`/claims/${claimId}/undo`, { before: again.body.undo }, null))).toMatchObject({ status: 409, body: { code: 'CHANGED' } })
+    expect(await claim()).toMatchObject({ result: 'NO' })
+    await post(`/claims/${claimId}`, { act: 'again' }, null)
+    expect((await post(`/claims/${claimId}`, { act: 'sent', caseNumber: 'T-2' }, null)).status).toBe(200)
+    await inside(() => findClaims(new Date()))
+    expect(await claim()).toMatchObject({ result: null, caseNumber: 'T-2', sentAt: expect.any(Date) })
+    await list({ safeTClaimId: 'T-2', safeTClaimState: 'Granted', safeTReimbursement: '60.00' })
+    await inside(() => findClaims(new Date()))
+    expect(await claim()).toMatchObject({ result: 'PART', resultCents: 6000 })
+  })
   it('🔴 Amazon paid in full and it came back worn: a claim with its last day; the finder makes it once', async () => {
     const { id, itemId } = await jacketReturn('AMAZON', {}, { fulfillmentMethod: 'MFN' })
     await inside(() => shop.db.refund.create({ data: { returnId: id, amountCents: 10000, currencyCode: 'EUR', channel: 'AMAZON', channelStatus: 'POSTED', channelPostedAt: hours(48), confirmedAt: hours(48), confirmedHow: 'AMAZON_REPORT', notes: 'Refunded at the channel' } as never }))

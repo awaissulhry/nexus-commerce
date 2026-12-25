@@ -147,10 +147,15 @@ export async function decline(id: string, body: { reason?: string; note?: boolea
 
 /** Undo of yes and no, while nothing left. */
 export async function undoDecision(id: string, stepId: string | null, who: ReturnWho): Promise<Answer> {
+  // The yes of a swap goes back with its swap: else the piece stays kept for a buyer who has no answer.
+  const { undoSwapStep } = await import('./swap.js')
+  const withSwap = await undoSwapStep(id, stepId, who)
+  if (withSwap) return withSwap
   return prisma.$transaction(async (tx) => {
     await lock(tx, id)
-    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, buyerKeeps: true, inTransitAt: true, receivedAt: true, returnLabelUrl: true, refunds: { select: { id: true } }, channelSteps: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, state: true } } } })
+    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, buyerKeeps: true, inTransitAt: true, receivedAt: true, returnLabelUrl: true, refunds: { select: { id: true } }, swaps: { where: { state: { in: ['KEPT', 'SENT'] } }, select: { id: true } }, channelSteps: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, state: true } } } })
     if (!ret) return NOT_HERE
+    if (ret.swaps.length) return no('HELD', 'A new size is kept for this buyer. Stop the swap first.')
     if (!['AUTHORIZED', 'REJECTED'].includes(ret.status) || ret.inTransitAt || ret.receivedAt || ret.refunds.length || ret.returnLabelUrl) return no('TOO_LATE', 'This return went on already. It cannot be taken back.')
     const last = ret.channelSteps[0]
     if (last && stepId && last.id !== stepId) return no('CHANGED', 'Somebody changed this return a moment ago. Look again.')

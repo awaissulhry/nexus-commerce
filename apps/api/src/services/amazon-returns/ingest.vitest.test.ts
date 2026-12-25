@@ -21,6 +21,10 @@ const amazon = vi.hoisted(() => ({ asked: [] as Array<{ reportType: string; mark
 vi.mock('../sp-api-reports.service.js', () => ({ fetchSpApiReport: async (args: (typeof amazon.asked)[number]) => { amazon.asked.push(args); return { payload: amazon.report(args) } } }))
 const { ingestAmazonReturnRow, parseAmazonReturnsTsv, pollAmazonReturns } = await import('./ingest.service.js')
 const { centsOfText, dayOfText } = await import('./report-row.js')
+const { settleAmazonRefundsFromRecords } = await import('../refunds/settle-refund.service.js')
+const { readRefunds } = await import('../numbers/refunds.js')
+const { readingContext } = await import('../numbers/sales.js')
+const { findClaims } = await import('../returns/desk/claims.js')
 
 let shop: Awaited<ReturnType<typeof returnsShop>>
 let n = 0
@@ -75,6 +79,38 @@ describe('orders we ship', () => {
     await inside(() => shop.db.refund.create({ data: { returnId: returnId!, amountCents: 4500, channel: 'AMAZON', channelStatus: 'MANUAL_REQUIRED' } as never }))
     await ours({ ...line, 'Refunded Amount': '45.00' })
     expect((await load(returnId!)).refunds).toMatchObject([{ channelStatus: 'POSTED', amountCents: 4500 }])
+  })
+
+  it('🔴 the day of the payment: the nearest the report knows, then the day of Amazon\'s own record; never the day we read it', async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000)
+    const text = (days: number) => ago(days).toISOString().slice(0, 10)
+    const order = await amazonOrder()
+    const paidLine = { 'Return request date': text(38), 'Return delivery date': text(32), 'Refunded Amount': '50.00' }
+    const first = (await ours(ourLine(order.number, paidLine))).returnId!
+    const day = async (id: string) => { const r = await load(id); return [r.refunds[0].channelPostedAt!, r.refundedAt!].map((d) => d.toISOString().slice(0, 10)) }
+    expect(await day(first)).toEqual([text(32), text(32)])
+    const record = (days: number, amount: string) => inside(() => shop.db.financialTransaction.create({ data: { orderId: order.id, transactionType: 'Refund', transactionDate: ago(days), amount, currencyCode: 'EUR', grossRevenue: amount, netRevenue: amount, status: 'Completed' } as never }))
+    // Older than the request: that money is for something else.
+    await record(44, '-9.00')
+    expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ dated: 0 })
+    await record(30, '-50.00')
+    expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ dated: 1, settled: 0 })
+    expect(await day(first)).toEqual([text(30), text(30)])
+    // A second parcel of this order, paid with the same record: the same day, and it takes no record away.
+    const second = (await ours(ourLine(order.number, { ...paidLine, 'Refunded Amount': '20.00' }))).returnId!
+    expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ dated: 1 })
+    expect(await day(second)).toEqual([text(30), text(30)])
+    await record(20, '-20.00')
+    expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ dated: 1 })
+    expect([await day(first), await day(second)]).toEqual([[text(30), text(30)], [text(20), text(20)]])
+    expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ dated: 0 })
+    // It is no second try, and the numbers of the day and the last day of a claim stand on the true day.
+    expect(await inside(() => shop.db.refundAttempt.count({ where: { refund: { returnId: first } } }))).toBe(1)
+    const lines = await inside(async () => (await readRefunds({ from: ago(45), to: new Date(Date.now() + 86_400_000) }, await readingContext(), ['AMAZON'])).lines.filter((l) => l.returnId === first || l.returnId === second).map((l) => [l.day, l.paidCents]))
+    expect(lines).toEqual([[text(30), 5000], [text(20), 2000]])
+    await inside(async () => { await shop.db.return.update({ where: { id: first }, data: { inspectedAt: ago(1) } }); await shop.db.returnItem.updateMany({ where: { returnId: first }, data: { conditionGrade: 'DAMAGED', disposition: 'QUARANTINE' } }); await findClaims() })
+    const claim = await inside(() => shop.db.returnClaim.findFirstOrThrow({ where: { returnId: first } }))
+    expect(claim.lastDay!.toISOString().slice(0, 10)).toBe(text(-30))
   })
 
   it('a person\'s own step is ahead of the report', async () => {

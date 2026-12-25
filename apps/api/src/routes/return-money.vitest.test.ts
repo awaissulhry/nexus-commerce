@@ -41,6 +41,7 @@ const { GatewayNoAnswer } = await import('../services/gateway/gateway.js')
 const { EBAY_REFUND_REASONS, ebayRefundReason } = await import('../services/refunds/refund-publisher.service.js')
 const { processRetryQueue, checkUnknownRefunds } = await import('../services/refunds/retry.service.js')
 const { settleAmazonRefundsFromRecords } = await import('../services/refunds/settle-refund.service.js')
+const { refundsPaidBefore } = await import('../services/refunds/paid-before.js')
 const { listDueReturns } = await import('../services/return-policies/deadline-tracker.service.js')
 
 const paid = (refundId = '900') => new Response(JSON.stringify({ refundId, refundStatus: 'PENDING' }), { status: 200 })
@@ -260,6 +261,31 @@ describe('to be paid on the channel', () => {
     expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ settled: 0 })
     expect((await shop.row(first)).refunds).toMatchObject([{ channelStatus: 'POSTED', confirmedHow: 'AMAZON_RECORD', confirmedBy: null, amountCents: 2000 }])
     expect((await shop.row(second)).refunds).toMatchObject([{ channelStatus: 'MANUAL_REQUIRED' }])
+  })
+
+  it('🔴 a refund of before, called refunded without a proof: Amazon\'s record closes it with its day, it takes no number of today, and stands on the accountant\'s list; a new one takes its number', async () => {
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000)
+    const [oldOrder, newOrder] = [await amazon(), await amazon()]
+    // As the version before wrote it: the return REFUNDED at once, the refund still "to be paid".
+    const old = await shop.ret(oldOrder, { status: 'REFUNDED', refundStatus: 'REFUNDED', refundedAt: day(80), refundCents: 2000, requestedAt: day(90), createdAt: day(90) })
+    const { id: oldRefund } = await inside(() => shop.db.refund.create({ data: { returnId: old, amountCents: 2000, channel: 'AMAZON', channelStatus: 'MANUAL_REQUIRED', createdAt: day(80) } as never }))
+    const fresh = await shop.ret(newOrder)
+    await refund(fresh, 3000)
+    const record = (orderId: string, daysAgo: number, amount: string) => inside(() => shop.db.financialTransaction.create({ data: { orderId, transactionType: 'Refund', transactionDate: day(daysAgo), amount, currencyCode: 'EUR', grossRevenue: amount, netRevenue: amount, status: 'Completed' } as never }))
+    await record(oldOrder.id, 79, '-16.39'); await record(newOrder.id, 0, '-24.59')
+    ebay.notes.length = 0
+    expect(await inside(() => settleAmazonRefundsFromRecords())).toMatchObject({ settled: 2 })
+    const freshRefund = (await shop.row(fresh)).refunds[0].id
+    await vi.waitFor(() => expect(ebay.notes).toEqual([freshRefund]))
+    const [closed] = (await shop.row(old)).refunds
+    expect(closed).toMatchObject({ id: oldRefund, channelStatus: 'POSTED', confirmedHow: 'AMAZON_RECORD', amountCents: 2000 })
+    expect(closed.channelPostedAt!.toISOString().slice(0, 10)).toBe(day(79).toISOString().slice(0, 10))
+    const list = () => inside(() => refundsPaidBefore())
+    expect(await list()).toMatchObject([{ refundId: oldRefund, orderNumber: oldOrder.number, amountCents: 2000, amazonCents: 1639, currencyCode: 'EUR' }])
+    expect(await inside(() => refundsPaidBefore({ from: day(10), to: day(0) }))).toEqual([])
+    // A person took the number: it leaves the list.
+    await inside(() => shop.db.creditNote.create({ data: { refundId: oldRefund, issuer: 'TEST', fiscalYear: 2026, sequenceNumber: 1, creditNoteNumber: 'NC-00001/2026', amountCents: 2000, currencyCode: 'EUR' } as never }))
+    expect(await list()).toEqual([])
   })
 
   it('a return Nexus called REFUNDED without money before the repair says "to be paid" and can be closed', async () => {

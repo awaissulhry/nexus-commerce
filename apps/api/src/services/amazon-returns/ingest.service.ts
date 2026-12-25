@@ -11,7 +11,8 @@
  * Nexus has it. A line that makes no return is counted with its reason (whyDropped), never dropped in silence.
  *
  * A "refunded amount" in the report we ship is Amazon's proof that the buyer was paid: it closes the refund job here
- * (`recordChannelRefund`). Only reads: nothing changes at Amazon.
+ * (`recordChannelRefund`). The report never says the DAY of that payment: `paidDay` is the nearest one it knows, and Amazon's
+ * money record puts the true day there (settleAmazonRefundsFromRecords, right after each read). Only reads: nothing changes at Amazon.
  *
  * Idempotency: a stable `channelReturnId` per line — FBA: the license plate number, else order + SKU + day; FBM:
  * Amazon's RMA number + SKU, else order + SKU + day (the key of the lines read before 24 December 2026).
@@ -130,7 +131,7 @@ export async function ingestAmazonReturnRow(
     },
     select: { id: true },
   })
-  if (!opts.isFba && line.refundedCents) await paid(ret.id, line)
+  if (!opts.isFba && line.refundedCents) await paid(ret.id, line, paidDay(line))
 
   await note(ret.id, 'create', {
     source: opts.isFba ? 'amazon-fba-returns-report' : 'amazon-fbm-returns-report',
@@ -148,8 +149,10 @@ export async function ingestAmazonReturnRow(
   return { outcome: 'created', returnId: ret.id, channelReturnId: keys[0] }
 }
 
-const paid = (returnId: string, line: ReportLine) => recordChannelRefund(returnId, {
-  how: 'AMAZON_REPORT', at: new Date(), amountCents: line.refundedCents, currencyCode: line.currency, detail: { amazonRma: line.rma },
+/** The first read of a line that is paid already, up to 45 days late: Amazon pays around the day the parcel arrives, never before the request. */
+const paidDay = (line: ReportLine, now = new Date()) => { const day = line.deliveredAt ?? line.date; return day && day < now ? day : now }
+const paid = (returnId: string, line: ReportLine, at: Date) => recordChannelRefund(returnId, {
+  how: 'AMAZON_REPORT', at, amountCents: line.refundedCents, currencyCode: line.currency, detail: { amazonRma: line.rma },
 })
 
 type Known = NonNullable<Awaited<ReturnType<typeof readKnown>>>
@@ -186,7 +189,8 @@ async function updateKnown(known: Known, news: { line: ReportLine; step: Step; i
     if (data.status) await note(known.id, 'channel-update', { source: 'amazon-fbm-returns-report', from: known.status, to: data.status, rawStatus: line.status })
   }
   if (isFba || !line.refundedCents) return changed
-  const marked = await paid(known.id, line)
+  // The read before showed no payment (a line that was paid then is closed since): it came since then.
+  const marked = await paid(known.id, line, new Date())
   return changed || marked.result === 'confirmed' || marked.result === 'recorded'
 }
 

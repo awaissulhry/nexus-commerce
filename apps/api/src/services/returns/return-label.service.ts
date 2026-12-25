@@ -54,6 +54,7 @@ export async function removeReturnLabel(id: string, options: { onlyHere?: boolea
   return reply.send({ success: true, return: updated, cancelled })
 }
 
+const ASKING_MS = 3 * 60_000
 /** POST /fulfillment/returns/:id/generate-label — a prepaid Sendcloud label for the buyer to send the return back. */
 export async function generateReturnLabel(id: string, log: RouteLog, who: ReturnWho = { userId: null, ip: null }): Promise<RouteAnswer> {
   const reply = new AnswerReply()
@@ -147,6 +148,14 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
     const totalValue = worth.reduce((sum, w) => sum + w.all, 0)
 
     const isTest = process.env.NEXUS_ENABLE_SENDCLOUD_REAL !== 'true'
+    // Two presses at one moment buy one label: the first one marks the return before it asks the carrier, the other one hears it. A
+    // mark without a label that is older than this belongs to a process that stopped.
+    const asked = new Date()
+    const { count: mine } = await prisma.return.updateMany({
+      where: { id, returnLabelUrl: null, OR: [{ returnLabelGeneratedAt: null }, { returnLabelGeneratedAt: { lt: new Date(asked.getTime() - ASKING_MS) } }] }, data: { returnLabelGeneratedAt: asked },
+    })
+    if (!mine) return reply.code(409).send({ error: 'Somebody asked for this label a moment ago. Look at the return again.', code: 'LABEL_IN_PROGRESS' })
+    let made = false
     try {
       // The cheapest way back that carries this weight. Without one Sendcloud would take a method for the way there.
       const ways = isTest ? [] : (await sendcloud.listShippingMethods(creds, { weightKg, toCountry: ours.country, fromCountry: buyerCountry, isReturn: true })).sort((a, b) => a.price - b.price)
@@ -196,6 +205,7 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
           sendcloudParcelId: parcel.id != null ? String(parcel.id) : null,
         },
       })
+      made = true
       // Audit trail — fail-open writer so a logging failure never
       // wedges the operator workflow.
       try {
@@ -227,6 +237,8 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
         return reply.code(e.status).send({ error: e.message, code: e.code })
       }
       throw e
+    } finally {
+      if (!made) await prisma.return.updateMany({ where: { id, returnLabelUrl: null, returnLabelGeneratedAt: asked }, data: { returnLabelGeneratedAt: null } }).catch(() => undefined)
     }
   })())
 }

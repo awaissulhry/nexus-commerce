@@ -10,7 +10,9 @@
  *   EBAY_REPORT   "not as described", and it is as described: eBay gives the label back, €7.30 at most.
  *   CARRIER       our own label, and the parcel is lost. The last day stands in the contract: Nexus does not know it.
  *
- * Found once each (`sourceKey`). A claim that a person answered is never changed again by a finder. Money that comes is seen in
+ * Found once each (`sourceKey`). A claim that a person answered is never changed again by a finder; also not one that a person asks
+ * AGAIN after a no (`resultFrom` = AGAIN while it has no new result): its last day is its own, and the old no in Amazon's list is no
+ * answer to it. Only money, or a person, ends it. Money that comes is seen in
  * Amazon's returns report (SAFE-T columns) and in its list of reimbursements; for all others a person says it.
  *
  * Checked on 24 December 2026: SAFE-T columns in the returns report (Amazon's page of that report). The 60 days, the days 45 to 105
@@ -70,15 +72,19 @@ export function claimOfReturn(desk: Desk, now: Date): Found | null {
 }
 const base = ({ ret, row }: Desk) => ({ returnId: ret.id, orderId: row.order?.id ?? null, productId: row.pieces[0]?.productId ?? null, sku: row.pieces[0]?.sku ?? null, quantity: row.count || 1, channel: row.channel, marketplace: row.market, currencyCode: row.paid?.currency ?? 'EUR' })
 
+/** Asked again after a no, and not answered since. */
+const AGAIN = 'AGAIN'
+const NOT_AGAIN = { OR: [{ resultFrom: null }, { resultFrom: { not: AGAIN } }] } satisfies Prisma.ReturnClaimWhereInput
+
 async function keep(found: Found): Promise<'new' | 'changed' | 'same'> {
   const old = await prisma.returnClaim.findFirst({ where: { sourceKey: found.sourceKey } })
   if (!old) {
     try { await prisma.returnClaim.create({ data: found }); return 'new' } catch (error) { if ((error as { code?: string }).code === 'P2002') return 'same'; throw error }
   }
-  if (old.sentAt || old.result) return 'same'
+  if (old.sentAt || old.result || old.resultFrom === AGAIN) return 'same'
   const time = (d: unknown) => (d ? new Date(d as string).getTime() : null)
   if (old.amountCents === (found.amountCents ?? null) && time(old.takenAt) === time(found.takenAt) && time(old.lastDay) === time(found.lastDay) && old.cause === found.cause) return 'same'
-  await prisma.returnClaim.updateMany({ where: { id: old.id, sentAt: null, result: null }, data: { amountCents: found.amountCents ?? null, takenAt: found.takenAt ?? null, lastDay: found.lastDay ?? null, cause: found.cause, quantity: found.quantity } })
+  await prisma.returnClaim.updateMany({ where: { id: old.id, sentAt: null, result: null, ...NOT_AGAIN }, data: { amountCents: found.amountCents ?? null, takenAt: found.takenAt ?? null, lastDay: found.lastDay ?? null, cause: found.cause, quantity: found.quantity } })
   return 'changed'
 }
 
@@ -91,7 +97,7 @@ export async function claimForReturn(returnId: string, context?: DeskContext): P
     const claim = claimOfReturn(desk, ctx.now)
     if (claim) { const kept = await keep(claim); return { found: true, words: kept === 'new' ? `A claim is made ready: ${claimTitle(claim.cause).toLowerCase()}.` : null } }
     // The ground is gone (graded again, or paid with less): what nobody sent goes too.
-    await prisma.returnClaim.deleteMany({ where: { returnId, sentAt: null, result: null, cause: { not: 'BY_HAND' }, sourceKey: { startsWith: 'SAFET:' } } })
+    await prisma.returnClaim.deleteMany({ where: { returnId, sentAt: null, result: null, cause: { not: 'BY_HAND' }, sourceKey: { startsWith: 'SAFET:' }, ...NOT_AGAIN } })
     return { found: false, words: null }
   } catch (error) {
     logger.error('returns: the claims of a return could not be looked for', { returnId, error: error instanceof Error ? error.message : String(error) })
@@ -123,7 +129,7 @@ async function neverCame(context: DeskContext): Promise<Found[]> {
 
 /** Money that came, or a no, as Amazon's own lists say it. */
 async function seeAnswers(now: Date): Promise<number> {
-  const open = await prisma.returnClaim.findMany({ where: { result: null, kind: { in: ['SAFET', 'AMAZON_STOCK'] } }, select: { id: true, kind: true, orderId: true, amountCents: true, sentAt: true, return: { select: { channelData: true } } }, take: 2_000 })
+  const open = await prisma.returnClaim.findMany({ where: { result: null, kind: { in: ['SAFET', 'AMAZON_STOCK'] } }, select: { id: true, kind: true, orderId: true, amountCents: true, sentAt: true, resultFrom: true, return: { select: { channelData: true } } }, take: 2_000 })
   const orders = new Map((await prisma.order.findMany({ where: { id: { in: open.flatMap((c) => c.orderId ?? []) } }, select: { id: true, channelOrderId: true } })).map((o) => [o.id, o.channelOrderId]))
   const back = await prisma.fbaReimbursement.findMany({ where: { amazonOrderId: { in: [...orders.values()] } }, select: { amazonOrderId: true, totalAmountCents: true, approvalDate: true } })
   let seen = 0
@@ -139,6 +145,8 @@ async function seeAnswers(now: Date): Promise<number> {
     const cents = centsOfText(data.safeTReimbursement == null ? null : String(data.safeTReimbursement))
     const state = String(data.safeTClaimState ?? '')
     if (cents) seen += (await prisma.returnClaim.updateMany({ where: { id: claim.id, result: null }, data: { result: claim.amountCents !== null && cents < claim.amountCents ? 'PART' : 'PAID', resultCents: cents, resultAt: now, resultFrom: 'CHANNEL', caseNumber: String(data.safeTClaimId ?? '') || null } })).count
+    // The list still holds the no from before, and the number of the old case.
+    else if (claim.resultFrom === AGAIN) continue
     else if (/den(?:ied|y)|reject|declin/i.test(state)) seen += (await prisma.returnClaim.updateMany({ where: { id: claim.id, result: null }, data: { result: 'NO', resultAt: now, resultFrom: 'CHANNEL', resultWhy: String(data.safeTReason ?? '') || 'Amazon said no', caseNumber: String(data.safeTClaimId ?? '') || null } })).count
     else if (data.safeTClaimId && !claim.sentAt) await prisma.returnClaim.updateMany({ where: { id: claim.id, sentAt: null }, data: { sentAt: now, caseNumber: String(data.safeTClaimId) } })
   }
@@ -291,23 +299,25 @@ export async function answerClaim(id: string, body: { act?: string; caseNumber?:
     }
     case 'no': if (state !== 'sent') return no('WRONG_STATE', 'Send the claim first.'); data = { result: 'NO', resultAt: now, resultFrom: 'PERSON', resultBy: actor, resultWhy: why }; break
     case 'leave': if (state !== 'send' && state !== 'early') return no('WRONG_STATE', 'This claim is sent already.'); data = { result: 'LEFT', resultAt: now, resultFrom: 'PERSON', resultBy: actor, resultWhy: why ?? 'You do not claim this' }; break
-    case 'again': if (state !== 'no') return no('WRONG_STATE', 'Only a claim that got a no can be asked again.'); data = { result: null, resultAt: null, resultFrom: null, resultBy: null, resultWhy: null, resultCents: null, sentAt: null, sentBy: null, lastDay: claim.resultAt ? after(claim.resultAt, 90) : null }; break
+    case 'again': if (state !== 'no') return no('WRONG_STATE', 'Only a claim that got a no can be asked again.'); data = { result: null, resultAt: null, resultFrom: AGAIN, resultBy: null, resultWhy: null, resultCents: null, sentAt: null, sentBy: null, lastDay: claim.resultAt ? after(claim.resultAt, 90) : null }; break
     default: return no('BAD_INPUT', 'Say what happened with the claim.', 400)
   }
-  const { count } = await prisma.returnClaim.updateMany({ where: { id, updatedAt: claim.updatedAt }, data })
-  if (!count) return no('CHANGED', 'Somebody changed this claim a moment ago. Look again.')
+  const [saved] = await prisma.returnClaim.updateManyAndReturn({ where: { id, updatedAt: claim.updatedAt }, data, select: { updatedAt: true } })
+  if (!saved) return no('CHANGED', 'Somebody changed this claim a moment ago. Look again.')
   const { sentAt, sentBy, caseNumber: oldCase, result, resultCents, resultAt, resultFrom, resultBy, resultWhy, lastDay } = claim
   await prisma.auditLog.create({ data: { userId: actor, entityType: claim.returnId ? 'Return' : 'ReturnClaim', entityId: claim.returnId ?? claim.id, action: `claim-${body.act}`, before: { claimId: id, state }, after: { claimId: id, title: claimTitle(claim.cause), ...(data.resultCents ? { cents: data.resultCents as number } : {}), ...(caseNumber ? { caseNumber } : {}) } } })
-  return { ok: true, undo: { claimId: id, before: { sentAt, sentBy, caseNumber: oldCase, result, resultCents, resultAt, resultFrom, resultBy, resultWhy, lastDay } } }
+  return { ok: true, undo: { claimId: id, before: { sentAt, sentBy, caseNumber: oldCase, result, resultCents, resultAt, resultFrom, resultBy, resultWhy, lastDay, saved: saved.updatedAt } } }
 }
-/** Undo of the last press. Only these columns, and only of this claim. */
+/** Undo of the last press: only these columns, only of this claim, and only while nobody (and no list of Amazon) answered after it. */
 export async function undoClaim(id: string, before: Record<string, unknown>, actor: string | null): Promise<ClaimAnswer> {
   const claim = await prisma.returnClaim.findFirst({ where: { id }, select: { id: true, returnId: true } })
   if (!claim) return no('NOT_FOUND', 'This claim is not here.', 404)
   const date = (v: unknown) => { const at = typeof v === 'string' ? new Date(v) : null; return at && !Number.isNaN(at.getTime()) ? at : null }
   const word = (v: unknown) => (typeof v === 'string' ? v.slice(0, 300) : null)
   const result = ['PAID', 'PART', 'NO', 'LEFT'].includes(before.result as string) ? before.result as string : null
-  await prisma.returnClaim.update({ where: { id }, data: { sentAt: date(before.sentAt), sentBy: word(before.sentBy), caseNumber: word(before.caseNumber), result, resultCents: Number.isInteger(before.resultCents) ? before.resultCents as number : null, resultAt: date(before.resultAt), resultFrom: word(before.resultFrom), resultBy: word(before.resultBy), resultWhy: word(before.resultWhy), lastDay: date(before.lastDay) } })
+  const saved = date(before.saved)
+  const { count } = await prisma.returnClaim.updateMany({ where: { id, ...(saved ? { updatedAt: saved } : {}) }, data: { sentAt: date(before.sentAt), sentBy: word(before.sentBy), caseNumber: word(before.caseNumber), result, resultCents: Number.isInteger(before.resultCents) ? before.resultCents as number : null, resultAt: date(before.resultAt), resultFrom: word(before.resultFrom), resultBy: word(before.resultBy), resultWhy: word(before.resultWhy), lastDay: date(before.lastDay) } })
+  if (!count) return no('CHANGED', 'Somebody changed this claim after you. Look again.')
   await prisma.auditLog.create({ data: { userId: actor, entityType: claim.returnId ? 'Return' : 'ReturnClaim', entityId: claim.returnId ?? id, action: 'claim-undo', after: { claimId: id } } })
   return { ok: true, undo: { claimId: id, before: {} } }
 }

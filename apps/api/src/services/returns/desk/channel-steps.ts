@@ -61,9 +61,9 @@ export function startStep(step: StepRow | null): void {
   setTimeout(() => { void run(() => deliverStep(step.id)).catch((error: unknown) => logger.error('returns: a step for a channel failed', { stepId: step.id, error: error instanceof Error ? error.message : String(error) })) }, wait).unref()
 }
 
-/** Takes a waiting step back. false = it is on its way already. */
+/** Takes a step back that nobody heard. false = it is on its way, its label or note is with the buyer, or a person said it there (`doneAt`). */
 export async function takeBack(tx: Prisma.TransactionClient, stepId: string): Promise<boolean> {
-  return (await tx.returnChannelStep.updateMany({ where: { id: stepId, state: { in: ['WAITS', 'BY_HAND'] } }, data: { state: 'TAKEN_BACK' } })).count === 1
+  return (await tx.returnChannelStep.updateMany({ where: { id: stepId, state: { in: ['WAITS', 'BY_HAND'] }, doneAt: null }, data: { state: 'TAKEN_BACK' } })).count === 1
 }
 
 async function tellChannel(step: { channel: string; kind: string; returnId: string; payload: StepPayload }): Promise<ChannelAnswer> {
