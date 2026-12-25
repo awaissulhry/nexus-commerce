@@ -18,7 +18,9 @@ export interface RulePage {
   /** The rule maker of this page; a page with rules of two kinds says which one a rule has. */
   maker: MakerKind | ((row: BidRuleRow) => MakerKind)
   /** Where this browser and the saved views keep the columns of the list; `before`: what the page before showed. */
-  list: { surface: string; views: string; file: string; before: { hidden: string[]; all: string[] }; /** Is there an order between its rules? */ order: boolean; /** Shown from the start: when a rule looked last. */ last: boolean; widths?: Partial<Record<'last7' | 'effect', number>>; /** The name of the column that says if it helped, when that is not ACoS. */ helped?: string }
+  list: { surface: string; views: string; file: string; before: { hidden: string[]; all: string[] }; /** Is there an order between its rules? */ order: boolean; /** Shown from the start: when a rule looked last. */ last: boolean; widths?: Partial<Record<'last7' | 'effect', number>>; /** The name of the column that says if it helped, when that is not ACoS. */ helped?: string; /** More columns, hidden from the start: what the rules of this page ask for. */ more?: ReadonlyArray<{ id: string; name: string; width: number; says: (row: BidRuleRow) => string | number }>; /** Columns that say nothing about the rules of this page. */ without?: readonly string[] }
+  /** Its rules can be copied in the maker, and a person who may not change one can still look at it there. */
+  copies?: boolean; looks?: boolean
   /** The line under the name of the Brain (and of `row`, another one that stands above the rules); under the name of a rule. */
   brainSays: string | ((row: BidRuleRow) => string)
   says: (row: BidRuleRow) => string

@@ -197,7 +197,7 @@
 .ads-m-empty .nm em { white-space: normal; }
 .ads-m-line { overflow-wrap: anywhere; }
 .ads-m-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-mr-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
+.ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-b-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
 @media (min-width: 761px) {
   .ads-m-table table { table-layout: auto; }
   .ads-m-table :is(th, td[data-align='right']) { overflow-wrap: normal; }
@@ -229,9 +229,14 @@
 @media (max-width: 760px) {
   .nds-cardlist-field .ads-m-num2 :is(b, em) { overflow: visible; white-space: normal; }
 }
-.ads-m-swap { display: inline-grid; justify-items: center; }
-.ads-m-swap > * { grid-area: 1 / 1; }
-.ads-m-swap > [data-off] { visibility: hidden; }
 .ads-m-tiles .nds-metric-body, .ads-m-top .nds-review .nds-metric-body { container-type: inline-size; min-width: 0; }
 .ads-m-tiles .nds-metric .hint, .ads-m-tiles .nds-metric .lbl { min-width: 0; overflow-wrap: anywhere; }
 .ads-m-fig { font-size: min(1em, calc(100cqi / var(--n, 1))); white-space: nowrap; }
+/* ── rules and schedules: the name cell of a schedule, names in a window, what a rule works on ── */
+.ads-m-rn { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.ads-m-rn > .ads-two-line { min-width: 0; padding-block: var(--nds-space-5); }
+.ads-m-rn > .ads-two-line em { white-space: normal; }
+.ads-m-names { margin: 0; padding: 0 0 0 var(--nds-space-16); font-size: var(--nds-font-size-sm-plus); }
+.ads-m-worklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--nds-space-4) var(--nds-space-16); margin: 0; padding: 0; list-style: none; font-size: var(--nds-font-size-sm-plus); }
+.ads-m-worklist li { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.ads-m-worklist em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }

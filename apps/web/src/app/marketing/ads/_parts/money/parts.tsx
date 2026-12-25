@@ -5,6 +5,7 @@ import { roomFor } from './room'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import type { Queued } from '../stopTime'
 import type { ReviewResult } from '@/design-system/patterns'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { withoutWorkspace } from '@/lib/workspaces/paths'
@@ -86,6 +87,6 @@ export function useLeave(changes: number): { guard: (go: () => void) => void; wi
 }
 
 /** One line of the answer to a request for many campaigns. */
-export interface Line { id: string; ok: boolean; same?: true; error?: string; asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits, and until when. */ queueId?: string | null; stopUntil?: string; /** The press it belongs to: all its lines stop together. */ pressId?: string }
+export interface Line { id: string; ok: boolean; same?: true; error?: string; asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits, and until when. */ queueId?: string | null; stopUntil?: string; /** What "Stop" needs, while it can be stopped (`back.ts`). */ queue?: Queued; /** The server's own words for a line that went. */ note?: string }
 /** The answer as the review window says it; `sent`: the words of a line that went. */
-export const resultsOf = (lines: readonly Line[], sent: string): Record<string, ReviewResult> => Object.fromEntries(lines.map((l) => [l.id, l.ok ? { ok: true, words: l.same ? 'It has this value already' : sent } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }]))
+export const resultsOf = (lines: readonly Line[], sent: (l: Line) => string): Record<string, ReviewResult> => Object.fromEntries(lines.map((l) => [l.id, l.ok ? { ok: true, words: l.same ? 'It has this value already' : sent(l) } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }]))
