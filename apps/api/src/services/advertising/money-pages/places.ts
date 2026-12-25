@@ -108,8 +108,10 @@ type SetPlacement = typeof import('../ads-create.service.js')['updatePlacementBi
 async function setOne(updatePlacementBidding: SetPlacement, c: PlaceChange, actor: AdsActor, reason: string): Promise<Line> {
   const adjustments = PLACE_KEYS.flatMap((k) => (typeof c[k] === 'number' ? [{ placement: LANE_OF[k], percentage: c[k]! }] : []))
   if (!adjustments.length) return { id: c.id, ok: false, error: 'No place was given.' }
-  const r = await updatePlacementBidding({ campaignId: c.id, adjustments, partial: true, actor, reason, manual: true })
-  return r.ok ? { id: c.id, ok: true } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
+  const from = new Date(Date.now() - 2_000), r = await updatePlacementBidding({ campaignId: c.id, adjustments, partial: true, actor, reason, manual: true })
+  // The line of this write in the log, so that the page can take it back at once. Not found, or not read: the write went all the same.
+  const log = r.ok ? await prisma.advertisingActionLog.findFirst({ where: { entityId: c.id, actionType: 'update_placement_bidding', userId: actor, createdAt: { gte: from } }, orderBy: { createdAt: 'desc' }, select: { id: true } }).catch(() => null) : null
+  return r.ok ? { id: c.id, ok: true, actionLogId: log?.id ?? null } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
 }
 export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsActor; reason: string }): Promise<Line[]> {
   const { updatePlacementBidding } = await import('../ads-create.service.js')

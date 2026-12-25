@@ -46,15 +46,16 @@ export function bestOf(c: PlaceCamp): PlaceKey | null {
   return PLACES.map((p) => ({ k: p.key, a: acosAt(c, p.key), n: at(c, p.key).clicks })).filter((x): x is { k: PlaceKey; a: number; n: number } => x.a != null && x.n >= THIN).sort((a, b) => a.a - b.a)[0]?.k ?? null
 }
 /** Is this place set by the hourly plan? A lock comes first: then the plan waits. */
-export const planned = (c: PlaceCamp, k: PlaceKey) => !!c.plan && !c.lock?.places && !!c.plan.range[k]
+/** An hourly plan writes this place: not under a lock, and not where Nexus may not write. */
+export const planned = (c: PlaceCamp, k: PlaceKey) => !!c.plan && !c.noWrite && !c.lock?.places && !!c.plan.range[k]
 export type Owner = 'Hourly plan' | 'Rule' | 'Brain' | 'You' | 'Budget Manager' | 'Claude' | 'Nexus' | 'Nobody' | 'Locked' | 'Only read' | 'Closed'
 export const OWNERS: readonly Owner[] = ['Hourly plan', 'Rule', 'Brain', 'You', 'Claude', 'Nobody', 'Locked', 'Only read', 'Closed']
 export function ownerOf(c: PlaceCamp): Owner {
   if (c.noWrite?.kind === 'read') return 'Only read'
   if (c.lock?.places) return 'Locked'
+  if (c.noWrite) return 'Closed'
   if (c.plan && Object.keys(c.plan.range).length) return 'Hourly plan'
   if (c.brain) return 'Brain'
-  if (c.noWrite) return 'Closed'
   return !c.last ? 'Nobody' : ({ you: 'You', rule: 'Rule', schedule: 'Nexus', plan: 'Hourly plan', manager: 'Budget Manager', pool: 'Nexus', brain: 'Brain', claude: 'Claude', other: 'Nexus' } as const)[c.last.kind]
 }
 /** Why a number typed at this place cannot go; null: it can. */

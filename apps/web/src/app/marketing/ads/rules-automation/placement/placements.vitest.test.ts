@@ -31,6 +31,7 @@ describe('who holds a place', () => {
     expect(ownerOf(camp('a', { lock, plan: plan({ top: { from: 0, to: 50 } }) }))).toBe('Locked')
     expect(ownerOf(camp('a', { plan: plan({ top: { from: 0, to: 50 } }) }))).toBe('Hourly plan')
     expect(ownerOf(camp('a', { brain: 'It sets them.' }))).toBe('Brain')
+    expect([ownerOf(camp('a', { noWrite: { kind: 'closed', why: 'x' }, plan: plan({ top: { from: 0, to: 50 } }) })), planned(camp('a', { noWrite: { kind: 'closed', why: 'x' }, plan: plan({ top: { from: 0, to: 50 } }) }), 'top')]).toEqual(['Closed', false])
     expect([ownerOf(camp('a')), ownerOf(camp('a', { last: { kind: 'you', id: null, name: null, at: '' } }))]).toEqual(['Nobody', 'You'])
   })
   it('a planned place is closed, the others are free; under a lock the plan waits', () => {

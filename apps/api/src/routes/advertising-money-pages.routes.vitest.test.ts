@@ -13,6 +13,8 @@ const updateCampaign = vi.fn(async (a: { campaignId: string }) => (a.campaignId 
 const place = vi.fn(async (a: { campaignId: string }) => (a.campaignId === 'no' ? { ok: false, mode: 'blocked', adjustments: [], reason: 'You locked the places of this campaign.' } : { ok: true, mode: 'live', adjustments: [] }))
 const guardrails = vi.fn(async (id: string, b: { budgetBaselineCents: number | null }) => (id === 'bad' ? { ok: false, status: 400, body: { error: 'over the highest budget' } } : { ok: true, value: b }))
 vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: (a: never) => updateCampaign(a), bulkUpdateAdTargetBids: vi.fn() }))
+const log = vi.hoisted(() => vi.fn())
+vi.mock('../db.js', () => ({ default: { advertisingActionLog: { findFirst: log } } }))
 vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
 vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
 vi.mock('../services/advertising/ads-cache.js', async (all) => ({ ...(await all<object>()), flushAdsCache: vi.fn(async () => undefined) }))
@@ -61,9 +63,13 @@ describe('many campaigns in one request', () => {
     expect(guardrails).toHaveBeenCalledWith('c', { budgetBaselineCents: null })
   })
   it('places: only the ones that were changed go, and a refusal keeps the words of the gate', async () => {
+    log.mockResolvedValueOnce({ id: 'log1' })
     const r = await post('set-places', { changes: [{ id: 'a', top: 60 }, { id: 'no', rest: 0, page: 20 }] })
     expect(place).toHaveBeenCalledWith(expect.objectContaining({ campaignId: 'a', partial: true, manual: true, adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 60 }] }))
-    expect(r.json().lines).toEqual([{ id: 'a', ok: true }, { id: 'no', ok: false, error: 'You locked the places of this campaign.' }])
+    expect(r.json().lines).toEqual([{ id: 'a', ok: true, actionLogId: 'log1' }, { id: 'no', ok: false, error: 'You locked the places of this campaign.' }])
+    // The line of the log is only for "Take back": without it the write still counts as done.
+    log.mockRejectedValueOnce(new Error('no answer'))
+    expect((await post('set-places', { changes: [{ id: 'a', top: 60 }] })).json().lines).toEqual([{ id: 'a', ok: true, actionLogId: null }])
     expect((await post('set-places', { changes: [{ id: 'a', top: 950 }] })).statusCode).toBe(400)
   })
 })

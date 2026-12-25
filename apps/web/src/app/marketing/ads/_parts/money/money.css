@@ -116,6 +116,7 @@
 }
 .ads-places { display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-places .pl { display: grid; grid-template-columns: 170px 132px 1fr; align-items: center; gap: var(--nds-space-12); min-height: 46px; padding: var(--nds-space-6) var(--nds-space-14); }
+.ads-places .pl > * { justify-self: start; }
 .ads-places .pl + .pl { border-top: 1px solid var(--nds-border-subtle); }
 .ads-places .pl[data-on='false'] { grid-template-columns: 170px 1fr; }
 .ads-ba { display: inline-flex; align-items: center; gap: var(--nds-space-5); white-space: nowrap; font-variant-numeric: tabular-nums; }

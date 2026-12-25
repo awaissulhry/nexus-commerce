@@ -89,6 +89,10 @@ describe('the questions', () => {
     expect([faultOf(p, { s4: '12.5' }), faultOf(p, { s4: '250' })]).toEqual(['Type a whole number', 'The highest of this rule is 200%'])
     expect(opsOf([p], true, { s4: '10' })).toEqual([{ id: 's4', kind: 'apply', resultPlacementPct: 10 }])
   })
+  it('a place without a known new % gets no yes', () => {
+    const p = askLines('placement', [{ ...ask('s4', 'c1'), ruleId: 'p1', proposedAction: { type: 'placement_apply', placement: 'PLACEMENT_TOP' }, current: { placementPct: 30 }, suggested: {} }], linesOf('placement', [place], {}), camps, now)
+    expect([p[0]!.held, countAsks(p, new Set(), {}).can]).toEqual(['The new % is not known. The next check of the rule asks again', []])
+  })
   it('reads the words of the server when the numbers are not sent', () => expect([fromTo('€4.20 → €5.00'), fromTo('30% → 21%'), fromTo(undefined)]).toEqual([[4.2, 5], [30, 21], null]))
 })
 

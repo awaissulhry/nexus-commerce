@@ -2,7 +2,7 @@
 
 /** One budget or placement rule with everything about it: what it does and how it runs, what waits for a yes, a test on the numbers of today, what it changed, and whether it helped. */
 import { useMemo, useState, type ReactNode } from 'react'
-import { Archive, ArchiveRestore, Pencil, RotateCw, ShieldAlert } from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, RotateCw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Banner, Card, KeyValue, MetricStrip, PerformanceGraph, SummaryTable, type Metric } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
@@ -59,11 +59,12 @@ function What({ kind, l, hold, mode, onMode, readOnly, campaigns }: { kind: Mone
     <div className="ads-col ads-gap">
       {hold && <Banner tone={hold.less ? 'warning' : 'info'} icon={<ShieldAlert size={18} aria-hidden />} title={hold.title}>{hold.why}</Banner>}
       <div className="ads-live"><section><h4>In plain words</h4><RuleWords d={{ ...l.draft, mode }} sign={l.sign} /><p className="say ads-muted">{limitsSay(l)}{budget ? ' The % counts from the start value of the campaign, so it does not add up.' : r.planned ? ` In ${many(r.planned, 'campaign')} an hourly plan sets the places: there the rule leaves them alone.` : ''}{noStart > 0 && ` ${many(noStart, 'campaign')} of these ${noStart === 1 ? 'has' : 'have'} no start value: there it counts from the budget of now, and adds up day after day.`}</p></section></div>
+      {!budget && !r.archived && r.planned > 0 && r.mode.set !== 'AUTO' && <Banner tone="warning" icon={<ShieldCheck size={18} aria-hidden />} title="Auto is closed for this rule">In {r.planned} of its {many(r.campaignIds.length, 'campaign')} an hourly plan sets these places. Take {r.planned === 1 ? 'it' : `these ${r.planned}`} out of the rule, then Auto can open.</Banner>}
       <Card header="Now" headingLevel={3}><KeyValue columns={3} dense labelCase="sentence" items={[
         { label: 'Next check', value: nextCheck(r), hint: off ? undefined : r.schedule ?? undefined }, { label: 'Last check', value: r.lastRunAt ? whenSaid(r.lastRunAt) : 'Never yet' },
         { label: 'Last 7 days', value: w.runs ? `${many(w.runs, 'check')}, ${w.changed} changed` : 'No check', hint: w.runs ? [w.none ? `${w.none} found nothing` : '', w.asks ? `${w.asks} asked` : ''].filter(Boolean).join(', ') || undefined : undefined },
         { label: 'Refused, 7 days', value: w.refused, hint: w.refused ? 'History says why, line by line' : undefined }, { label: 'Hit its daily limit', value: w.capped ? many(w.capped, 'time') : 'Never', hint: r.rule.maxExecutionsPerDay ? `At most ${r.rule.maxExecutionsPerDay} campaigns a day` : 'It has no limit of campaigns' },
-        { label: 'Can still move', value: `${r.open} of ${many(r.campaignIds.length, 'campaign')}`, hint: r.open < r.campaignIds.length ? 'The others are closed for Nexus, only read, or locked by you' : undefined },
+        { label: 'Can still move', value: `${r.open} of ${many(r.campaignIds.length, 'campaign')}`, hint: r.open < r.campaignIds.length ? `The others are closed for Nexus, only read, or locked by you${r.planned ? '. An hourly plan sets some' : ''}` : undefined },
       ]} /></Card>
       {!r.archived && <><h4 className="ads-h">How it runs</h4><ModeCards mode={mode} onMode={(m) => onMode(m)} auto={autoOf(r)} fresh={false} readOnly={readOnly} /></>}
       <Card header={`Works on ${r.all ? 'every campaign' : many(r.campaignIds.length, 'campaign')}${r.all && r.market ? ` in ${marketName(r.market)}` : ''}`} headingLevel={3}>
