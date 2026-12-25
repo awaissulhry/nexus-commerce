@@ -99,6 +99,10 @@ describe('every change of one yes', () => {
     const uk = { ...waits('q2'), id: 'UK|p1|x', market: 'UK', currency: null, startBidCents: 130 }
     expect(writesOf([row({ ...waits('q1'), startBidCents: 130 }), row(uk)]).filter((w) => w.group === 'keywords').map((w) => w.change)).toEqual(['New exact keyword, €1.30', 'New exact keyword, £1.30'])
   })
+  it('a question that makes a new campaign says its budget before the yes', () => {
+    const plan = { kind: 'new' as const, how: 'new' as const, match: 'EXACT' as const, plan: { name: 'COR Harvest', adGroupName: 'COR 1', portfolio: null, dailyBudgetCents: 1250 } }
+    expect(askLines([row({ ...waits('q1'), destination: plan })], null)[0]!.also!.tag).toBe('One yes: 3 changes, 1 is a new campaign, €12.50 a day')
+  })
   it('one line for each question: how many searches and changes one yes sends; one that is out of date can only get a no', () => {
     const lines = askLines([row({ id: 'IT|p1|a', term: 'a', ...waits('q1') }), row({ id: 'IT|p1|b', term: 'b', ...waits('q1') }), row({ id: 'IT|p1|c', term: 'c', ...waits('q2', { stale: { why: 'The rule changed' } }) }), row({ ...done({ status: 'UNDO_PROPOSED' }), ...waits('u', { op: 'undo' }) })], null)
     expect(lines.map((l) => [l.id, l.name, l.group, l.also?.tag, l.effect, l.held])).toEqual([['q1', 'a and 1 more', 'r1', 'One yes: 2 searches, 4 changes', 'Exact, 2 blocks', null], ['q2', 'c', 'r1', 'One yes: 2 changes', 'Exact, 1 block', 'The rule changed']])

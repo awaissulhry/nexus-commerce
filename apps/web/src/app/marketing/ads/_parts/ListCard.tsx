@@ -93,7 +93,7 @@ function kept(name: string): Kept[] | null {
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
 /** A column is as wide as its own name with the sort arrow and the menu beside it, so that a press on it never cuts the name. */
-const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: 74, px: 12 })) } : c))
+const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: c.sortable === false ? 56 : 74, px: 12 })) } : c))
 
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const phone = useCardList()
