@@ -27,11 +27,12 @@ function did(it: Pick<HistoryItem, 'action' | 'kind' | 'why'>): string {
 const SENT: Readonly<Record<string, string>> = { WAITING: 'It waits for a yes', SENT: 'Sent to Amazon', LIVE: 'Amazon said yes', UNDONE: 'Taken back since', FAILED: 'Amazon did not take it', CANCELLED: 'Stopped before it went' }
 export function lineOf(it: HistoryItem, i: number): Line {
   const bad = it.action === 'refused' || it.delivery === 'FAILED' || it.delivery === 'REFUSED', skip = it.action === 'skipped' ? SKIP.exec((it.why ?? '').trim()) : null
-  const why = it.action === 'skipped' ? skip?.[2]?.trim() ?? null : /not turned on/i.test(it.why ?? '') ? null : it.why, place = it.campaign?.name ? `${it.campaign.name}${it.adGroup ? ` › ${it.adGroup.name}` : ''}` : null
+  // Who skipped it stands in the first line already.
+  const why = it.action === 'skipped' ? skip?.[2]?.trim().replace(/^by [^.;]+[.;]?\s*/i, '') || null : /not turned on/i.test(it.why ?? '') ? null : it.why, place = it.campaign?.name ? `${it.campaign.name}${it.adGroup ? ` › ${it.adGroup.name}` : ''}` : null
   return {
     key: `${i}:${it.changeId ?? it.changeSetId ?? it.at}`, at: it.at, label: `${who(it.by)} ${did(it)}`, item: it,
     tone: bad ? 'danger' : it.delivery === 'WAITING' ? 'warning' : it.action === 'negated' || it.action === 'paused' || it.action === 'kept' ? 'success' : it.action === 'skipped' ? 'neutral' : 'info',
-    detail: [why ? cap(said(why)) : null, bad ? null : SENT[it.delivery] ?? null, place].filter(Boolean).join('. ') || null,
+    detail: [why ? cap(said(why)) : null, bad ? null : it.action === 'skipped' ? 'Only in Nexus' : SENT[it.delivery] ?? null, place].filter(Boolean).join('. ') || null,
     held: it.undo.available ? null : it.action === 'skipped' || bad ? '' : said(it.undo.why || ''),
   }
 }

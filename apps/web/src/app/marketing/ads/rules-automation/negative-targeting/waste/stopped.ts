@@ -49,7 +49,8 @@ export function howSaid(s: StoppedRow): { a: string; b: string } {
   return { a: 'Paused', b: s.state === 'KEPT_PAUSED' ? (s.keptPaused?.until ? `until ${dayWords(s.keptPaused.until)}` : 'always') : s.state === 'TURNED_ON_ELSEWHERE' ? 'but it runs' : 'not kept' }
 }
 export const stopName = (s: Pick<StoppedRow, 'kind' | 'text' | 'match'>): string => (s.match === 'ASIN' && !isOwn(s) ? `Page ${termOf(s)}` : termOf(s))
-export const stopperOf = (s: Pick<StoppedRow, 'owner' | 'keptPaused'>): string => { const w = ownerWord(s.owner); return w === 'Nobody' ? s.keptPaused?.by.name?.trim() || 'Not known' : w }
+/** `rule`: the name of a rule as it is called now. */
+export const stopperOf = (s: Pick<StoppedRow, 'owner' | 'keptPaused'>, rule?: (id: string) => string | null): string => { const w = (s.owner.kind === 'RULE' && s.owner.id && rule?.(s.owner.id)) || ownerWord(s.owner); return w === 'Nobody' ? s.keptPaused?.by.name?.trim() || 'Not known' : w }
 export const DAY_UNKNOWN = 'day not known'
 /** How the day is known, or why it is not. */
 export const sinceWhy = (s: Pick<StoppedRow, 'since' | 'sinceWhy'>): string => (s.sinceWhy ? plainWords(s.sinceWhy).replace(/\bnegatives?\b/gi, 'block').replace(/\.\s*$/, '') : s.since ? '' : 'Nexus did not see it happen')

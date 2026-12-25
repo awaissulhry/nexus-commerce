@@ -25,7 +25,7 @@ export function askLines(rows: readonly Row[], held: string | null): AskLine[] {
     return {
       id, target: first.id, group: askerId(first), ebay: false, name: other ? words! : nameOf(w), match: null,
       campaign: { name: `${w.campaign.name}${more}`, href: w.campaign.href ?? null }, adGroup: null,
-      why: w.askOnly ? 'Look at it before you say yes' : `${plural(w.d?.clicks ?? 0, 'click')}, ${expectSaid(expectOf(w))}${expectOf(w).sales === null ? '' : ' sales'}`, age: askedSaid(w), now: w.askOnly ? '–' : cash(w, spent), next: doesSaid(first), nowCents: null, nextCents: null, currency: curOf(w),
+      why: w.askOnly ? 'Look at it before you say yes' : `${plural(w.d?.clicks ?? 0, 'click')}, ${expectSaid(expectOf(w))}${expectOf(w).sales === null || expectOf(w).orders ? '' : ' sales'}`, age: askedSaid(w), now: w.askOnly ? '–' : cash(w, spent), next: doesSaid(first), nowCents: null, nextCents: null, currency: curOf(w),
       own: false, brain: false, held: first.block ? onlyRead(w) : held, effect: less ? `About ${cash(w, less, true)} less a month` : isOwn(w) ? 'The keyword stops' : '',
       also: all > 1 || lines.length ? { tag: reachesSaid(w) ?? `One yes: ${plural(all, 'change')}`, lines: [...lines, ...(off ? [`${plural(off, 'more change')} of this question ${off === 1 ? 'stands' : 'stand'} on another page: open the row to read ${off === 1 ? 'it' : 'them'}`] : [])] } : undefined,
     }

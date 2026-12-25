@@ -22,7 +22,8 @@ import type { WasteTasks } from './useWasteTasks'
 import { readRow } from './wasteApi'
 import type { WasteRow } from './wasteTypes'
 
-export function StoppedWindow({ r, loading, onRetry, tab, onTab, nav, t, opens, held, onOpen, brainHref, onClose, returnFocusTo }: {
+export function StoppedWindow({ ruleName, r, loading, onRetry, tab, onTab, nav, t, opens, held, onOpen, brainHref, onClose, returnFocusTo }: {
+  /** The names of the rules. */ ruleName: (id: string) => string | null
   r: StoppedItem | null; loading: boolean; onRetry: () => void; tab: StopTab; onTab: (t: StopTab) => void; nav?: DetailNav; t: WasteTasks; opens: StopOpens; held: string | null
   /** Another row, in the list where it stands. */ onOpen: (id: string) => void; /** Where a person says whether the Brain may block. */ brainHref: string; onClose: () => void; returnFocusTo?: () => HTMLElement | null
 }) {
@@ -52,19 +53,19 @@ export function StoppedWindow({ r, loading, onRetry, tab, onTab, nav, t, opens, 
     <DetailModal open fixedHeight onClose={onClose} returnFocusTo={returnFocusTo} title={<Wraps>{stopName(s)}</Wraps>} subtitle={<Wraps>{`${KIND_WORD[kindOf(s)]}, ${howSaid(s).a.replace(/^./, (x) => x.toLowerCase())} in ${s.campaign.name}`}</Wraps>} nav={nav} activeTab={tab} onTabChange={(x) => onTab(x as StopTab)}
       meta={<><Tag className="ads-wraps">{productWord(s)}</Tag><Tag>Amazon {marketName(s.market)}</Tag><StateCell s={stopState(r)} act={act} /></>}
       tabs={[{ id: 'help', label: 'Did it help?' }, { id: 'where', label: 'Where it runs', count: d.a?.runsIn.length || undefined }, { id: 'history', label: 'History' }]} footer={foot}>
-      {tab === 'help' && <><News t={t} /><RecordLayout asideLabel="About it" main={<div className="ads-col ads-gap">
+      {tab === 'help' && <div className="ads-col ads-gap"><News t={t} /><RecordLayout asideLabel="About it" main={<div className="ads-col ads-gap">
         <Banner tone={answer.tone} title={<Wraps>{answer.title}</Wraps>}>{answer.text}</Banner>
         {parts && <><div className="ads-n-sum" data-n="4"><div><span>It cost a day</span><b>{cash(s, parts.perDay)}</b><em>before the stop</em></div><i aria-hidden>×</i><div><span>Days that count</span><b>{parts.days}</b><em>from {dayWords(s.since)}, until 3 days ago</em></div><i aria-hidden>−</i><div><span>It still cost</span><b>{cash(s, parts.after)}</b><em>here, since then</em></div><i aria-hidden>=</i><div><span>Saved, about</span><b className="ads-n-saved" data-tone={saved.tone}>{saved.word}</b><em>in this place only</em></div></div><p className="ads-sub">Nexus takes the days before the stop as they were. A season or a new price changes them, so it says “about”.</p></>}
         {s.stillServesIn > 0 && still && still.length > 0 && <Card header="It still runs here" headingLevel={3}><SummaryTable label="It still runs here" density="roomy" stackOnPhone columns={['Campaign', 'Spent', 'Sold', '']} widths={['46%', '16%', '14%', '24%']} align={[undefined, 'right', 'right', 'right']} rows={still.slice(0, 8).map((x, i) => ({ id: String(i), cells: [<Place key="p" campaign={x.campaign} adGroup={x.adGroup} />, x.d ? cash(s, x.d.spendCents) : '–', x.d?.orders ?? '–', <span key="a">{here(x)}</span>] }))} /></Card>}</div>}
         aside={<Card header="About it" headingLevel={3}><KeyValue dense labelCase="sentence" items={[
-          { label: own ? 'Paused by' : 'Blocked by', value: stopperOf(s), hint: s.since ? `${dayWords(s.since)}, ${days === 0 ? 'today' : `${plural(days ?? 0, 'day')} ago`}` : `${DAY_UNKNOWN}: ${sinceWhy(s).replace(/^./, (x) => x.toLowerCase())}` },
+          { label: own ? 'Paused by' : 'Blocked by', value: stopperOf(s, ruleName), hint: s.since ? `${dayWords(s.since)}, ${days === 0 ? 'today' : `${plural(days ?? 0, 'day')} ago`}` : `${DAY_UNKNOWN}: ${sinceWhy(s).replace(/^./, (x) => x.toLowerCase())}` },
           own ? { label: 'Until', value: s.state === 'KEPT_PAUSED' ? (s.keptPaused?.until ? dayWords(s.keptPaused.until) : 'Always') : 'Not kept' } : { label: 'Block', value: `${howSaid(s).a.replace('Blocked, ', '').replace(/^./, (x) => x.toUpperCase())}, ${howSaid(s).b}` },
           ...(s.keptPaused?.reason ? [{ label: 'Why', value: <span className="ads-h-wrap">{said(s.keptPaused.reason)}</span> }] : []),
           { label: 'Product', value: s.product ? <Go href={s.product.href}>{s.product.name}</Go> : 'No product' },
           { label: 'Where', value: <span className="ads-h-wrap">{s.portfolio && <><Go href={s.portfolio.href}>{s.portfolio.name}</Go> › </>}<Go href={s.campaign.href}>{s.campaign.name}</Go>{s.adGroup && <> › <Go href={s.adGroup.href}>{s.adGroup.name}</Go></>}</span> },
           { label: 'Cost before', value: cash(s, s.spendBeforeCents), hint: 'in the 30 days before' },
           ...(block && s.places > 1 ? [{ label: 'The same block', value: `in ${plural(s.places, 'place')}`, hint: 'see “Where it runs”' }] : []),
-        ]} /></Card>} /></>}
+        ]} /></Card>} /></div>}
       {tab === 'where' && <WhereTab id={r.id} w={s} detail={d.a} error={d.error} again={d.again} t={t} held={no} there={there} row={r} days={60} one="this one" title="Where it runs" onOpen={onOpen} />}
       {tab === 'history' && <HistoryTab items={d.a?.history ?? null} error={d.error} again={d.again} held={no ?? (from || brain ? end : null)} t={t} busy={going} onBack={(it) => { setGoing(it.changeId ?? it.changeSetId ?? it.at); void t.backLine(r, it) }} />}
     </DetailModal>

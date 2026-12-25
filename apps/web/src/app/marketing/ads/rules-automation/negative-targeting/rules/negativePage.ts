@@ -21,8 +21,8 @@ const asksOf = async (rule: string): Promise<string[]> => { try { const a = awai
 
 export const negativePage: RulePage = {
   maker: 'negative-targeting',
-  list: { surface: 'ads-neg-rules:2', views: 'ads-neg-rules', file: 'negative-rules', before: { hidden: ['lastRun', 'nextRun', 'market'], all: ['rule', 'mode', 'scope', 'last7', 'waiting', 'lastRun', 'nextRun', 'market'] }, order: false, last: true, helped: 'Waste a month, before → now', widths: { effect: 236 } },
-  brainSays: (r) => (r.id === HARVEST_ID ? 'Blocks a search where Harvest found it, so you never pay twice' : 'Blocks searches of its own products'),
+  list: { surface: 'ads-neg-rules:2', views: 'ads-neg-rules', file: 'negative-rules', before: { hidden: ['lastRun', 'nextRun', 'market'], all: ['rule', 'mode', 'scope', 'last7', 'waiting', 'lastRun', 'nextRun', 'market'] }, order: false, last: true, helped: 'Waste, before → now', widths: { effect: 198 } },
+  brainSays: (r) => (r.id === HARVEST_ID ? 'Blocks a search where it was found' : 'Blocks searches of its own products'),
   says: (r) => (isNeg(r) ? lineSaid(r.neg) : r.sentence),
   modes: { OFF: 'Does nothing.', WATCH: 'Notes what it would stop. Changes nothing.', ASK: 'Shows you each one. You say yes or no.', AUTO: 'Blocks and pauses by itself, inside its limits of a day.' },
   closed, locked: (r) => (r.id === HARVEST_ID ? 'Harvest is set on the page Keyword harvest' : r.kind === 'brain' ? 'Set per product: the Brain’s product settings' : r.archived ? 'Archived: bring it back first' : null),

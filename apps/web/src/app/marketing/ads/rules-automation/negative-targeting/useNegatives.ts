@@ -15,6 +15,10 @@ import { newestFirst, stoppedOf, type StoppedItem } from './waste/stopped'
 import type { RowsAnswer, StoppedAnswer } from './waste/wasteTypes'
 import type { WordsAnswer } from './words/wordsTypes'
 
+/** Words that waste stand first, then the ones that something holds; the rest by its money. */
+const NEED: Readonly<Record<WordItem['v']['state'], number>> = { WASTING: 0, PARTLY_BLOCKED: 0, HELD: 1, PROTECTED: 1, BLOCKED: 1, NOT_WASTING: 2 }
+const byNeed = (a: WordItem, b: WordItem): number => NEED[a.v.state] - NEED[b.v.state] || (b.v.d.spendCents ?? 0) - (a.v.d.spendCents ?? 0) || b.v.d.clicks - a.v.d.clicks || a.v.word.localeCompare(b.v.word)
+
 type Whole<A> = A & { cut: boolean }
 interface One<A> { a: A | null; error: string | null; reading: boolean; at: number | null; load: () => Promise<void> }
 /** One list, read when `on`; a read that a newer one passed is dropped. What was read for another choice never stands here. */
@@ -60,6 +64,6 @@ export function useNegatives({ on, market, several, filter, need, blockOf, pause
   // The rows to work on win over the same rows in "All": they are read together, and only they hold the questions.
   const rows = useMemo(() => (work.a ? [...new Map([...(all.a?.rows ?? []), ...work.a.rows].map((w) => [w.id, w])).values()].filter((w) => mine(w.market)).map((w) => rowOf(w, blockOf(w.market))).sort(bySpend) : null), [work.a, all.a, mine, blockOf])
   const halted = useMemo(() => stopped.a?.rows.filter((s) => mine(s.market)).map((s) => stoppedOf(s, blockOf(s.market))).sort(newestFirst) ?? null, [stopped.a, mine, blockOf])
-  const list = useMemo(() => words.a?.rows.filter((v) => mine(v.market)).map((v): WordItem => ({ id: v.id, v, block: blockOf(v.market) })).sort((a, b) => (b.v.d.spendCents ?? 0) - (a.v.d.spendCents ?? 0) || b.v.d.clicks - a.v.d.clicks || a.v.word.localeCompare(b.v.word)) ?? null, [words.a, mine, blockOf])
+  const list = useMemo(() => words.a?.rows.filter((v) => mine(v.market)).map((v): WordItem => ({ id: v.id, v, block: blockOf(v.market) })).sort(byNeed) ?? null, [words.a, mine, blockOf])
   return { work, all, stopped, words, rows, halted, list, total: all.a ? null : count.a, load }
 }

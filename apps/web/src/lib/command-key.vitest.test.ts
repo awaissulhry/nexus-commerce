@@ -269,8 +269,8 @@ describe('the API’s command receipts', () => {
       '/api/advertising/product-ads/create',
       '/api/advertising/sb-creatives/create',
       '/api/advertising/targets/create',
-      // Negative Targeting page — apply, skip, unskip and the waiting decisions (negative-targeting/waste/wasteApi.ts `post`
-      // with a slot).
+      // Negative Targeting page — apply, skip, unskip and the waiting decisions (negative-targeting/waste/wasteApi.ts, sent by
+      // _searches/requests.ts `send` with a slot).
       '/api/advertising/waste/apply',
       '/api/advertising/waste/skip',
       '/api/advertising/waste/unskip',

@@ -40,7 +40,7 @@ export const stopped7Said = (w: WasteRuleRow): string => [w.changed7d.negated ? 
 export function lineSaid(w: Pick<WasteRuleRow, 'sentence' | 'test' | 'kind'>): string {
   const t = w.test
   if (t) return `No sale on ${t.minClicks} clicks and ${t.cpaMultiple === 1 ? '1' : t.cpaMultiple} × what one sale may cost, ${t.windowDays} days: ${t.kind === 'PAUSE_KEYWORD' ? 'pause it and keep it paused' : 'block it'}`
-  return said(w.sentence.replace(/ · /g, ', ')).replace(/\bPPC Orders\b/gi, 'orders from ads').replace(/\bACOS\b/g, 'ACoS').replace(/ = (€|£)?0\b/g, ' none').replace(/≥/g, 'at least').replace(/≤/g, 'at most').replace(/ > /g, ' over ').replace(/ < /g, ' under ').replace(/\b(\d+) d\b/g, '$1 days')
+  return said(w.sentence.replace(/ · /g, ', ')).replace(/^./, (x) => x.toUpperCase()).replace(/\bPPC Orders\b/gi, 'orders from ads').replace(/\bACOS\b/g, 'ACoS').replace(/ = (€|£)?0\b/g, ' none').replace(/≥/g, 'at least').replace(/≤/g, 'at most').replace(/ > /g, ' over ').replace(/ < /g, ' under ').replace(/\b(\d+) d\b/g, '$1 days')
 }
 export const savedSaid = (s: RuleSaved): { from: string; to: string } => ({ from: cash(s, s.from, true), to: cash(s, s.to, true) })
 /** One small line under the mode: what holds it, in plain words. */

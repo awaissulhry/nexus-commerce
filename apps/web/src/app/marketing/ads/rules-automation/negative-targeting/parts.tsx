@@ -21,10 +21,10 @@ export function NameCell({ r, campaign, more, card }: { r: Named; campaign: stri
   return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t"><span className="n">{isPage(r) && <span className="pre">Page</span>}<b>{termOf(r)}</b>{own && <HowTag role={r.match} />}</span><em><span className="ads-n-kind">{KIND_WORD[kindOf(r)]}</span><i>{campaign}</i>{more && <span>{more}</span>}</em></span></span>
 }
 /** The state of a row: what was just done to it, or what it is, and how far one yes goes. */
-export function StateCell({ s, act, under, sent = 'now' }: { s: StateSaid; act: Act | null; under?: { words: string; bad?: true } | null; sent?: string }) {
+export function StateCell({ s, act, under, sent = 'now' }: { s: StateSaid; act: Act | null; under?: { words: string; /** All of it, for the pointer. */ whole?: string; bad?: true } | null; sent?: string }) {
   if (act) return <Two a={act.words} b={act.busy ? undefined : act.stopAt ? <Countdown to={act.stopAt} label={(t) => `goes in ${t}`} doneLabel="sent" announce={false} /> : sent} />
   const tag = <span title={s.why ?? undefined}><Tag tone={s.tone}>{s.word}</Tag></span>
-  return under ? <span className="ads-two-line ads-n-state"><span>{tag}</span><em data-bad={under.bad}>{under.words}</em></span> : tag
+  return under ? <span className="ads-two-line ads-n-state"><span>{tag}</span><em data-bad={under.bad} title={under.whole}>{under.words}</em></span> : tag
 }
 /** What this money should have brought: a row of empty places, one for each sale that did not come. */
 export function Expected({ w, size = 'sm' }: { w: Pick<WasteRow, 'd' | 'test'>; size?: 'sm' | 'md' }) {

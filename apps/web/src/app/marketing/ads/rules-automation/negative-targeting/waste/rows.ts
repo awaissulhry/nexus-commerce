@@ -52,8 +52,8 @@ export function wastedOf(rows: readonly Row[]): string | null {
 
 export { cash, curOf, howWord, plural, searches }
 const ASIN = /^b0[a-z0-9]{8}$/i
-/** A product page a buyer looked at while your ad stood there. */
-export const isPage = (w: Pick<WasteRow | StoppedRow, 'kind' | 'text' | 'match'>): boolean => (w.kind === 'TERM' ? w.match === 'ASIN' || ASIN.test(w.text.trim()) : false)
+/** A product page a buyer looked at while your ad stood there: its number stands in place of words. (`match` says how your ad came there.) */
+export const isPage = (w: Pick<WasteRow | StoppedRow, 'kind' | 'text' | 'match'>): boolean => w.kind === 'TERM' && ASIN.test(w.text.trim())
 export type Kind = 'search' | 'keyword' | 'target' | 'page'
 export const kindOf = (w: Pick<WasteRow | StoppedRow, 'kind' | 'text' | 'match'>): Kind => (w.kind === 'KEYWORD' ? 'keyword' : w.kind === 'TARGET' ? 'target' : isPage(w) ? 'page' : 'search')
 export const KIND_WORD: Readonly<Record<Kind, string>> = { search: 'Search', keyword: 'Your keyword', target: 'Your target', page: 'Product page' }
@@ -67,7 +67,7 @@ export const verbWord = (w: Pick<WasteRow, 'kind'>): 'Pause' | 'Block' => (isOwn
 export const productWord = (w: { product: Ref | null; productCount?: number }): string => ((w.productCount ?? 1) > 1 ? `${w.productCount} products` : w.product?.name ?? 'No product')
 /** Who looks after a row, or who stopped it. */
 export function ownerWord(o: Pick<Owner, 'kind' | 'name'>): string {
-  const n = o.name?.trim() ?? '', known = n && !/^(unknown|no ?one|nobody|none|—|-)$/i.test(n)
+  const n = o.name?.trim() ?? '', known = n && !/^(unknown|no ?one|nobody|none|rule|person|—|-)$/i.test(n)
   return o.kind === 'BRAIN' ? 'The Brain' : o.kind === 'CLAUDE' ? 'Claude' : o.kind === 'HARVEST' ? 'Harvest' : known ? n : o.kind === 'PERSON' ? 'You' : o.kind === 'RULE' ? 'A rule' : 'Nobody'
 }
 export const asker = (w: Pick<WasteRow, 'waiting'>): string => { const by = w.waiting?.by, n = by?.name?.trim() ?? ''; return !by ? 'Nobody' : isBrainAsk(w) ? 'The Brain' : /^claude/i.test(n) ? 'Claude' : n || 'You' }
@@ -151,10 +151,15 @@ export function reachesSaid(w: Pick<WasteRow, 'waiting' | 'verb' | 'kind'>): str
   if (a?.level === 'CAMPAIGN' || (!a && w.kind === 'TERM' && w.verb.where === 'campaign')) return 'In the whole campaign'
   return (a?.rows ?? 1) > 1 ? `One yes: ${a!.rows} ad groups` : null
 }
-/** The second line under the state: a block that waits for its protection to go, or was refused after it; else how far a yes goes. */
-export function underState(r: Row): { words: string; bad?: true } | null {
-  const f = r.w.followUp
-  if (f) return f.status === 'WAITING' ? { words: 'Blocks it when the protection is gone' } : { words: `Not stopped: ${plainWords(f.why ?? 'refused').replace(/\.\s*$/, '')}`, bad: true }
+/** A block that waits for its protection to go, or was refused after it. */
+export function followSaid(w: Pick<WasteRow, 'followUp'>): { words: string; bad?: true } | null {
+  const f = w.followUp
+  return !f ? null : f.status === 'WAITING' ? { words: 'Nexus stops it when the protection is gone' } : { words: `Not stopped: ${plainWords(f.why ?? 'refused').replace(/\.\s*$/, '')}`, bad: true }
+}
+/** The second line under the state, short: how far a yes goes, or that the last stop did not work. `whole`: all of it, for the pointer. */
+export function underState(r: Row): { words: string; whole?: string; bad?: true } | null {
+  const f = followSaid(r.w)
+  if (f) return { ...f, whole: f.words, words: f.bad ? 'Not stopped: see why' : 'Its protection goes' }
   const n = reachesSaid(r.w)
   return n && (r.group === 'waiting' || r.group === 'wasting') ? { words: n } : null
 }

@@ -27,8 +27,8 @@ export function NewsLine<R extends { id: string }, K extends string>({ t }: { t:
   if (!n) return null
   return (
     <div ref={box} className="ads-h-news"><Banner tone={n.tone} title={<Wraps>{n.words || 'Nothing was changed'}</Wraps>} onDismiss={t.dropNews} action={(t.can.length > 0 || n.back) && <span className="ads-row">
-      {t.can.length > 0 && <Button size="sm" heldReason={t.stopping ? 'One moment…' : null} onClick={() => void t.stop(t.can)}><Undo2 size={13} aria-hidden /> <Swap now={t.stopping ? 'Stopping…' : 'Stop'} all={['Stopping…']} /></Button>}
-      {n.back && <Button size="sm" heldReason={t.busy ? 'One moment…' : null} onClick={() => void t.undoSaid(Object.values<ActOf<R, K>>(t.acts).filter((a) => a.back).map((a) => a.row), n.back!)}><Undo2 size={13} aria-hidden /> <Swap now={t.busy ? 'Taking back…' : n.back.label} all={['Taking back…']} /></Button>}
+      {t.can.length > 0 && <Button size="sm" heldReason={t.stopping ? 'One moment…' : null} onClick={() => void t.stop(t.can)}><Swap icon={<Undo2 size={13} aria-hidden />} now={t.stopping ? 'Stopping…' : 'Stop'} all={['Stopping…']} /></Button>}
+      {n.back && <Button size="sm" heldReason={t.busy ? 'One moment…' : null} onClick={() => void t.undoSaid(Object.values<ActOf<R, K>>(t.acts).filter((a) => a.back).map((a) => a.row), n.back!)}><Swap icon={<Undo2 size={13} aria-hidden />} now={t.busy ? 'Taking back…' : n.back.label} all={['Taking back…']} /></Button>}
     </span>}>{t.time}{n.no.map((x) => <span key={x} className="no">{x}</span>)}</Banner></div>
   )
 }
