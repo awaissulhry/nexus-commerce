@@ -9,7 +9,7 @@
  *
  * A number of the person's own goes with its yes (`resultBidCents`, `resultBudgetEur`, `resultPlacementPct`): the server sends that one.
  */
-import type { AdsTodayAsk, AdsTodayDone } from '@nexus/shared/ads-today'
+import type { AdsTodayAsk } from '@nexus/shared/ads-today'
 import { noteChange } from '../campaigns/_manager/read'
 import { noteIn, post } from '../campaigns/_manager/send'
 import { newPress, pressIn, sendPress, STOPPED_WORDS, type Press } from '../_parts/press'
@@ -112,14 +112,6 @@ export async function answer(say: Say, asks: readonly AdsTodayAsk[], days: numbe
 /** What wakes it up: a goal is quiet for a campaign, a rule's question by its own id. */
 const wakes = (a: AdsTodayAsk): string => (a.from === 'goal' ? a.campaign?.id ?? a.ref : a.quiet!.id)
 
-/** A yes goes back: the old value returns to the shop. Null when it worked. */
-export async function takeBack(back: NonNullable<AdsTodayDone['back']>): Promise<string | null> {
-  try {
-    const { status, body } = await post({ method: 'POST', path: back.via === 'log' ? `/api/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, body: {} }), b = body as Line
-    noteChange()
-    return status < 300 && b.ok !== false ? null : serverWords(b.reason ?? b.error, { status, shop: back.via === 'ebay' ? 'eBay' : 'Amazon' })
-  } catch { return NO_ANSWER }
-}
 /** Pause a keyword, or put it to the lowest bid: a press of its own, beside the answer to the question. Null when it worked. */
 export async function keyword(id: string, change: { status: 'PAUSED'; applyImmediately: true } | { bidCents: number }): Promise<string | null> {
   try {

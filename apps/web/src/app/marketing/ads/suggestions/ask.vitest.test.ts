@@ -1,7 +1,7 @@
 /** The questions in words, their filters, their order, and what one yes sends. Made-up names and numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsTodayAsk } from '@nexus/shared/ads-today'
-import { ALL, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { ALL, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
 import { readPress, requestsOf } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
@@ -34,6 +34,11 @@ describe('a question in words', () => {
   it('one that has no yes says why', () => expect([noYesWords(ask()), noYesWords(ask({ noYes: 'only_an_idea' })), noYesWords(ask({ from: 'asked' }))]).toEqual([null, 'Only an idea: there is nothing to send. Do it by hand, or say no', 'This one is answered in Approvals']))
 })
 
+describe('searches a week', () => {
+  const of = (volume: AdsTodayAsk['volume']) => volumeOf({ volume })
+  it('say which week they are of; a real zero stays', () => expect([of({ n: 1200, week: '2026-10-04' }), of({ n: 0, week: '2026-10-04' })]).toEqual([{ n: 1200, week: '4 Oct' }, { n: 0, week: '4 Oct' }]))
+  it('nothing when the number or its week is missing: never 0', () => expect([of(null), of({ n: 1200, week: null }), of({ n: 1200, week: 'last week' })]).toEqual([null, null, null]))
+})
 describe('a number of their own', () => {
   it('is read in the unit of the question; the same number is not their own', () => {
     expect(boxStart(ask())).toBe('0.40')

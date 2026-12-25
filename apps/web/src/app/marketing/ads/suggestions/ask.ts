@@ -3,7 +3,7 @@
  * (`ask.vitest.test.ts`). The questions come from five places in one shape (@nexus/shared/ads-today).
  */
 import type { AdsTodayAsk, AdsTodayKind } from '@nexus/shared/ads-today'
-import { count, money, percent } from '../campaigns/_manager/format'
+import { count, dayWords, money, percent } from '../campaigns/_manager/format'
 import { lowestOf } from '../campaigns/_manager/lowest'
 import { plainWords, serverWords } from '../_shared/serverWords'
 import { LANE, plural, valueWords } from '../_today/values'
@@ -60,6 +60,9 @@ export function monthWords(a: AdsTodayAsk): { sum: string; under: string } | nul
   if (!m) return null
   return { sum: `${m.way === 'less' ? '−' : m.way === 'more' ? '+' : ''}${money(m.cents, a.currency, true)}`, under: m.pure ? 'pure waste' : m.way === 'move' ? 'moves with it' : m.way === 'more' ? 'at most' : m.most ? 'less, at most' : 'less spend' }
 }
+
+/** Searches a week are of one week at the market, and it says which. Without its week, or never counted: nothing, never 0. */
+export const volumeOf = (a: Pick<AdsTodayAsk, 'volume'>): { n: number; week: string } | null => (a.volume && a.volume.week && /^\d{4}-\d{2}-\d{2}/.test(a.volume.week) ? { n: a.volume.n, week: dayWords(a.volume.week.slice(0, 10)) } : null)
 
 // ── a number of one's own ───────────────────────────────────────────────────────────────────────
 

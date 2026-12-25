@@ -24,7 +24,7 @@ const RULES = `${ADS_ROOT}/rules-automation`
 const SETTINGS = `${ADS_ROOT}/settings`
 
 /** What can stand as a number on a row (`frameFacts.ts` reads them). */
-export type CountKey = 'suggestions' | 'bids' | 'budget' | 'placement' | 'new-keywords' | 'negatives'
+export type CountKey = 'suggestions' | 'alerts' | 'bids' | 'budget' | 'placement' | 'new-keywords' | 'negatives'
 export type Counts = Partial<Record<CountKey, number>>
 
 export interface AdsRow {
@@ -58,8 +58,8 @@ export const PARTS: readonly AdsPart[] = [
     ]),
   ] },
   { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
-  { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', also: [`${ADS_ROOT}/recommendations`] },
-  { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
+  { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', where: true, also: [`${ADS_ROOT}/recommendations`] },
+  { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell, count: 'alerts', where: true },
   // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
   { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, groups: [
