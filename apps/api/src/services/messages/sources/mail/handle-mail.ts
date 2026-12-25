@@ -7,14 +7,16 @@
  * understands is shown whole. A mail Nexus cannot get at all ends as a dead letter, and the account turns red.
  *
  * A MAIL GIVES NO ORDERS. Its words are text in a chat and nothing else. The one thing a mail changes besides is a "Sent" of
- * ours that Amazon did not deliver, and only when Amazon is proven as the sender.
+ * ours that Amazon did not deliver, and only when Amazon is proven as the sender. Each such mail does that once.
  */
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import prisma from '../../../../db.js'
 import { logger } from '../../../../utils/logger.js'
 import { envEnabled } from '../../../../utils/env-flag.js'
 import { InboundDeferred } from '../../../cx/ingress/ledger.js'
-import { refuseSent } from '../../send-outcome.js'
+import { threadChanged } from '../../../message-events.service.js'
+import { refuseSentIn, settleThread } from '../../send-outcome.js'
+import { NOTICE } from '../../thread-facts.js'
 import { threadKeys } from '../../thread-rules.js'
 import { upsertIncoming, type IncomingMessage } from '../../thread-store.js'
 import { mailCame } from '../source-store.js'
@@ -78,15 +80,33 @@ async function shopOrder(mail: ParsedMail): Promise<{ number: string | null; not
   return { number: null, note: other ? `This mail names an order of another e-mail address. Ask who writes before you say anything about that order.` : null }
 }
 
-/** Amazon did not deliver an answer of ours: find it by the order, and say so on it. */
-async function markRefused(source: Source, mail: ParsedMail, at: Date): Promise<void> {
-  const ours = mail.orderNumber ? await prisma.buyerMessage.findFirst({
-    where: { direction: 'OUT', channel: 'AMAZON', status: { in: ['SENT', 'UNKNOWN'] }, deletedAt: null, thread: { order: { channel: 'AMAZON', channelOrderId: mail.orderNumber } }, OR: [{ sentAt: { gte: new Date(at.getTime() - 7 * DAY), lte: at } }, { sentAt: null, sendingAt: { gte: new Date(at.getTime() - 7 * DAY), lte: at } }] },
-    orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: { id: true },
-  }) : null
-  if (ours && await refuseSent(ours.id, mail.refused!)) return
-  // No message fits: the account still shows that Amazon refused one.
-  await prisma.messageSource.update({ where: { id: source.id }, data: { lastFailureAt: at, lastFailureWords: mail.refused!.slice(0, 500) } })
+const WHICH = 'Amazon did not deliver one of your last answers about this order, and does not say which one. Look on Amazon what the buyer got, and write the missing one again.'
+/**
+ * Amazon did not deliver an answer of ours: find it by the order, and say so on it. The notice names the order, never the answer: when
+ * two of ours fit, nobody guesses (the wrong text would leave a second time), and the chat says it on top. One notice counts once, also
+ * when its mail is read again: a later read must not refuse the next answer (`actionState` of the notice, in the same transaction).
+ */
+async function markRefused(source: Source, mail: ParsedMail, at: Date, noticeId: string): Promise<void> {
+  const chats = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.buyerMessage.updateMany({ where: { id: noticeId, actionState: { equals: Prisma.DbNull } }, data: { actionState: { refusal: 'noted' } } })
+    if (!count) return []
+    const since = { gte: new Date(at.getTime() - 7 * DAY), lte: at }
+    const fits = mail.orderNumber ? await tx.buyerMessage.findMany({
+      where: { direction: 'OUT', channel: 'AMAZON', status: { in: ['SENT', 'UNKNOWN'] }, deletedAt: null, thread: { order: { channel: 'AMAZON', channelOrderId: mail.orderNumber } }, OR: [{ sentAt: since }, { sentAt: null, sendingAt: since }] },
+      orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], take: 20, select: { id: true, threadId: true, orderId: true, connectionId: true },
+    }) : []
+    const refused = fits.length === 1 ? await refuseSentIn(tx, fits[0].id, mail.refused!) : null
+    if (refused) return [refused.threadId]
+    // None fits, or more than one: the account shows that Amazon refused one.
+    await tx.messageSource.update({ where: { id: source.id }, data: { lastFailureAt: at, lastFailureWords: mail.refused!.slice(0, 500) } })
+    const open = [...new Map(fits.map((ours) => [ours.threadId, ours])).values()].filter((ours) => ours.threadId)
+    for (const { threadId, orderId, connectionId } of open) {
+      await tx.buyerMessage.create({ data: { threadId, orderId, connectionId, direction: 'IN', channel: 'AMAZON', route: 'AMAZON_MAIL', externalMessageId: `refused:${noticeId}:${threadId}`, language: 'en', body: WHICH, status: 'RECEIVED', channelAt: at, via: NOTICE } })
+      await settleThread(tx, threadId, 'FAILED', mail.refused!, at)
+    }
+    return open.map((ours) => ours.threadId)
+  })
+  for (const id of chats) if (id) threadChanged(id)
 }
 
 async function store(source: Source, received: ReceivedMail, mail: ParsedMail, now: Date): Promise<void> {
@@ -111,7 +131,8 @@ async function store(source: Source, received: ReceivedMail, mail: ParsedMail, n
   const notes = [...mail.notes, ...(order.note ? [order.note] : [])]
   // Beside the words, one moment earlier: the last words of the chat stay the buyer's.
   if (stored.isNew) for (const [i, note] of notes.entries()) await upsertIncoming({ ...message, from: 'CHANNEL', body: note, subject: null, files: [], buyerName: null, replyTo: null, orderNumber: null, at: new Date(at.getTime() - 1000), externalMessageId: `mail:${received.id}#${i + 1}` })
-  if (mail.refused && stored.isNew) await markRefused(source, placed, at)
+  // Also when the mail is known: the read before may have stopped between the two.
+  if (mail.refused) await markRefused(source, placed, at, stored.messageId)
   if (mail.kind !== 'SPAM') await mailCame(source.id, at, now)
 }
 

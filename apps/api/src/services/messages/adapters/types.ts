@@ -4,6 +4,8 @@ import type { SendResult } from '../send-outcome.js'
 
 export interface OutgoingMessage {
   id: string
+  /** The number of the try. A try whose end nobody knows keeps its number when it is sent again: a mail can then never leave twice. */
+  attempt: number
   body: string
   subject: string | null
   language: string

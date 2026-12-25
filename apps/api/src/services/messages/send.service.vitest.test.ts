@@ -60,6 +60,7 @@ import { GatewayNoAnswer } from '../gateway/gateway.js'
 import sharp from 'sharp'
 import { attachFile, detachFile, fileKind, fileName, openFile } from './message-files.js'
 import { deleteDraft, deliver, messagesTick, queueSend, saveDraft, resolveMessage, sendAgain, undoSend } from './send.service.js'
+import { refuseSent } from './send-outcome.js'
 import { threadDetail } from './thread-read.js'
 import { threadKeys } from './thread-rules.js'
 import { ensureThreadForOrder, purgeThread, upsertIncoming, type IncomingMessage } from './thread-store.js'
@@ -504,6 +505,26 @@ describe('how it can end', () => {
     expect(await row(failed.id)).toMatchObject({ status: 'SENT', attempt: 2, error: null })
     expect(await thread(chat)).toMatchObject({ state: 'WAITING', hasFailed: false })
     expect(wire.ebay).toHaveLength(2)
+  })
+
+  it('🔴 a mail Amazon threw back later: "Send again" is a new mail for the mail service; after "no answer" it stays the same one', async () => {
+    open('AMAZON_MAIL')
+    // The mail service, as it describes itself: the same key within 24 hours gives the first answer again, and no mail leaves.
+    const left = new Set<string>()
+    const keys = () => wire.mails.map((mail) => String((mail as { idempotencyKey: string }).idempotencyKey))
+    const answers: Array<() => object> = []
+    wire.mailAnswer = (() => { const next = answers.shift(); const key = keys().at(-1)!; if (next) return next(); left.add(key); return { ok: true, provider: 'resend', dryRun: false, messageId: `mail-${key}` } }) as never
+    const { threadId } = await incoming({ channel: 'AMAZON', route: 'AMAZON_MAIL', threadKey: threadKeys.mail(ids.amazonSource, 'again@marketplace.example.test', '405-0000000-0000009'), sourceId: ids.amazonSource, orderNumber: '405-0000000-0000009', externalMessageId: '<again@marketplace.example.test>', subject: 'Domanda', replyTo: 'again@marketplace.example.test', body: 'Quando parte?' })
+    const first = await sendNow(threadId, { text: 'Buongiorno, parte domani.', language: 'it' })
+    const again = async (sendKey: string) => { await inside(() => sendAgain(first.id, {}, { actor: ACTOR, sendKey, via: 'app' })); await due(first.id); await inside(() => deliver(first.id)); return (await row(first.id)).status }
+    expect(await inside(() => refuseSent(first.id, 'The sender address is not on your list.'))).toBe(true)
+    // Try 2: no answer. Nobody knows, a person says it did not go out: the same key once more.
+    answers.push(() => ({ ok: false, noAnswer: true, error: 'timed out' }))
+    expect(await again('thrown-back-1')).toBe('UNKNOWN')
+    await inside(() => resolveMessage(first.id, false, ACTOR))
+    expect(await again('thrown-back-2')).toBe('SENT')
+    expect(keys()).toEqual([`buyer-message-${first.id}`, `buyer-message-${first.id}-2`, `buyer-message-${first.id}-2`])
+    expect(left.size).toBe(2)
   })
 
   it.each([

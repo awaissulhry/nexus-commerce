@@ -230,6 +230,43 @@ describe('mails that are not from buyers', () => {
     expect((await chats())[0]).toMatchObject({ state: 'TO_ANSWER', hasFailed: true })
     expect(await source('amazon')).toMatchObject({ lastFailureAt: expect.any(Date), lastFailureWords: expect.stringContaining('permitted senders') })
   })
+
+  const answered = async (texts: string[]) => {
+    const link = await order({ channelOrderId: '405-1234567-1234567' })
+    await post(buyer('Quando arriva?', { at: new Date(Date.now() - 900_000) }))
+    const [chat] = await chats()
+    const write = (body: string, minutesAgo: number) => inside(() => db().buyerMessage.create({ data: { threadId: chat.id, orderId: link.id, direction: 'OUT', channel: 'AMAZON', route: 'AMAZON_MAIL', language: 'it', body, status: 'SENT', via: 'page', sentAt: new Date(Date.now() - minutesAgo * 60_000) } as never }))
+    for (const [i, text] of texts.entries()) await write(text, 10 - i)
+    const ours = async () => Object.fromEntries((await inside(() => db().buyerMessage.findMany({ where: { direction: 'OUT' } }))).map((m) => [m.body, m.status]))
+    return { chat, write, ours }
+  }
+  const thrownBack = (at = new Date()): Mail => ({ to: AMAZON, from: 'no-reply@amazon.it', subject: 'Your e-mail could not be delivered 405-1234567-1234567', text: 'The sender address is not on your list of permitted senders.', headers: PROVEN('amazon.it'), at })
+  const readAgain = (emailId: string) => inside(async () => (await import('./handle-mail.js')).handleInboundMail({ emailId, sourceId: 'amazon', receivedAt: new Date().toISOString() }))
+
+  it('🔴 the first read of the notice stopped half way: the second read finishes it, once, and never refuses the next answer', async () => {
+    const { ours, write } = await answered(['Domani.'])
+    // The database was away for the one moment between "the notice is stored" and "our answer did not arrive".
+    const { emailId } = await post(thrownBack(new Date(Date.now() - 300_000)))
+    await inside(async () => { await db().buyerMessage.updateMany({ where: { direction: 'OUT' }, data: { status: 'SENT', errorCode: null, error: null, sentAt: new Date(Date.now() - 600_000) } }); await db().$executeRawUnsafe(`UPDATE "BuyerMessage" SET "actionState" = NULL WHERE direction = 'IN'`) })
+    await readAgain(emailId)
+    expect(await ours()).toEqual({ 'Domani.': 'FAILED' })
+    // The person wrote it once more; the same notice is read a third time.
+    await write('Di nuovo: domani.', 8)
+    await readAgain(emailId)
+    expect(await ours()).toEqual({ 'Domani.': 'FAILED', 'Di nuovo: domani.': 'SENT' })
+  })
+
+  it('🔴 two answers fit: nobody guesses which one did not arrive; the chat is on top and says it, the account too', async () => {
+    const { chat, ours } = await answered(['Domani.', 'Il numero è 12.'])
+    await inside(() => db().buyerThread.update({ where: { id: chat.id }, data: { state: 'WAITING' } }))
+    const { emailId } = await post(thrownBack())
+    await readAgain(emailId)
+    expect(await ours()).toEqual({ 'Domani.': 'SENT', 'Il numero è 12.': 'SENT' })
+    const now = (await chats()).find((c) => c.id === chat.id)!
+    expect(now.state).toBe('TO_ANSWER')
+    expect(now.messages.filter((m) => m.via === 'notice').map((m) => m.body)).toEqual([expect.stringContaining('one of your last answers')])
+    expect(await source('amazon')).toMatchObject({ lastFailureAt: expect.any(Date) })
+  })
 })
 
 describe('no mail is lost', () => {

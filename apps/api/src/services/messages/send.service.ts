@@ -191,13 +191,13 @@ async function claim(messageId: string): Promise<Claimed | null> {
 /** Back to the box with a reason: the buyer wrote again, or the chat cannot be answered any more. Nothing was called. */
 async function handBack(message: Claimed, code: string, words: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    await tx.buyerMessage.updateMany({ where: { id: message.id, status: 'SENDING' }, data: { status: 'DRAFT', sendAfter: null, sendingAt: null, errorCode: code, error: words } })
+    await tx.buyerMessage.updateMany({ where: { id: message.id, status: 'SENDING' }, data: { status: 'DRAFT', sendAfter: null, sendingAt: null, attempt: { decrement: 1 }, errorCode: code, error: words } })
     if (message.threadId) await recount(tx, message.threadId, { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null })
   })
   if (message.threadId) threadChanged(message.threadId)
 }
 
-function outgoing(message: { id: string; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[]): OutgoingMessage {
+function outgoing(message: { id: string; attempt: number; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[]): OutgoingMessage {
   const mail = !['AMAZON', 'EBAY'].includes(thread.channel)
   return {
     ...message, connectionId: message.connectionId ?? thread.connectionId, order: order ? { number: order.channelOrderId, marketplace: order.marketplace } : null, to: mail ? usableEmail(thread.replyTo) ?? usableEmail(order?.customerEmail) : thread.replyTo,
@@ -244,7 +244,7 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     if (newest && newest.id !== message.seenMessageId) { await handBack(message, 'NEW_MESSAGE', 'The buyer wrote again. Read it, then send.'); return 'handled' }
     const [order, row] = await Promise.all([
       loadPanelOrder(thread.orderId),
-      prisma.buyerMessage.findUniqueOrThrow({ where: { id: messageId }, select: { id: true, body: true, subject: true, language: true, orderId: true, connectionId: true, sentByUserId: true } }),
+      prisma.buyerMessage.findUniqueOrThrow({ where: { id: messageId }, select: { id: true, attempt: true, body: true, subject: true, language: true, orderId: true, connectionId: true, sentByUserId: true } }),
     ])
     const composer = await composerFor(thread, order, new Date())
     if (composer.heldCode && composer.heldCode !== 'SENDING_OFF') { await finishSend(messageId, { outcome: composer.heldCode === 'OPTED_OUT' ? 'SUPPRESSED' : 'FAILED', errorCode: composer.heldCode, words: composer.held }); return 'handled' }
@@ -276,7 +276,7 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
 export async function sendAgain(messageId: string, input: { seenMessageId?: string | null }, ctx: SendContext): Promise<Queued> {
   const before = await samePress(ctx.sendKey, { messageId })
   if (before) return before
-  const message = await prisma.buyerMessage.findUnique({ where: { id: messageId }, select: { threadId: true, status: true, body: true, route: true, direction: true, action: true, actionState: true } })
+  const message = await prisma.buyerMessage.findUnique({ where: { id: messageId }, select: { threadId: true, status: true, errorCode: true, body: true, route: true, direction: true, action: true, actionState: true } })
   if (!message?.threadId || message.direction !== 'OUT') refuse('NOT_FOUND')
   if (message!.status === 'UNKNOWN' || message!.status === 'PENDING') refuse('NOT_SURE')
   if (message!.status !== 'FAILED' && message!.status !== 'DRY_RUN') refuse('NOT_FAILED')
@@ -299,8 +299,9 @@ export async function sendAgain(messageId: string, input: { seenMessageId?: stri
     const sendAfter = new Date((await databaseNow(tx)).getTime() + UNDO_SECONDS * 1000)
     const status = composer.live ? 'QUEUED' : 'DRY_RUN'
     const { count } = await tx.buyerMessage.updateMany({
-      where: { id: messageId, status: { in: ['FAILED', 'DRY_RUN'] } },
-      data: { status, route: composer.route, sendKey: ctx.sendKey, sendAfter: status === 'QUEUED' ? sendAfter : null, sendingAt: null, sentAt: null, seenMessageId: newest?.id ?? null, sentByUserId: ctx.actor, error: null, errorCode: status === 'DRY_RUN' ? 'SENDING_OFF' : null },
+      where: { id: messageId, status: { in: ['FAILED', 'DRY_RUN'] }, errorCode: message!.errorCode },
+      // Nobody but a person said that it did not go out: the same number, so a mail that did leave leaves no second time.
+      data: { ...(message!.errorCode === 'PERSON_SAID_NO' ? { attempt: { decrement: 1 } } : {}), status, route: composer.route, sendKey: ctx.sendKey, sendAfter: status === 'QUEUED' ? sendAfter : null, sendingAt: null, sentAt: null, seenMessageId: newest?.id ?? null, sentByUserId: ctx.actor, error: null, errorCode: status === 'DRY_RUN' ? 'SENDING_OFF' : null },
     })
     if (count === 0) refuse('NOT_FAILED')
     await recount(tx, threadId)

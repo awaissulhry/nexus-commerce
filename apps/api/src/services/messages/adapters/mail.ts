@@ -5,7 +5,9 @@
  *                text, the same subject, no signature: Amazon refuses a mail with a link, a logo or another sender.
  *   EMAIL        an answer to a buyer of the own shop: as the business, plain text, answers come back to our reading address.
  *
- * The mail provider gets the message's id as its idempotency key: the same message can never leave twice.
+ * The mail provider gets the message's id and the number of the try as its idempotency key. The same key = one mail, however often
+ * it is asked. A mail that surely did not arrive (refused, or thrown back later) is a new try with a new key: with the old one the
+ * provider would only repeat its old answer, and "Sent" would be wrong. After "no answer" the number stays (send.service.ts).
  */
 import { sendEmail } from '../../email/transport.js'
 import { resolveBusinessIdentity } from '../../business-identity.service.js'
@@ -24,7 +26,7 @@ async function deliver(mail: Parameters<typeof sendEmail>[0]): Promise<SendResul
   if (!sent.ok) return sent.noAnswer ? unsure(sent.error ?? 'The mail service gave no answer.') : failed('REFUSED', sent.error ?? 'The mail service refused it.')
   return { outcome: sent.dryRun ? 'DRY_RUN' : 'SENT', providerRef: sent.messageId ?? null }
 }
-const keyOf = (message: OutgoingMessage) => `buyer-message-${message.id}`
+const keyOf = (message: OutgoingMessage) => `buyer-message-${message.id}${message.attempt > 1 ? `-${message.attempt}` : ''}`
 
 export const amazonMailAdapter: ChannelAdapter = {
   route: 'AMAZON_MAIL',
