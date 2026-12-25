@@ -21,11 +21,11 @@ export function Name({ full, href, className }: { full: string; href?: string; c
 export const Swap = ({ words, busy, now }: { words: string; /** What it says while it works. */ busy: string; now: boolean }) => <span className="ads-m-swap"><span aria-hidden={now || undefined} data-off={now || undefined}>{words}</span><span aria-hidden={!now || undefined} data-off={!now || undefined}>{busy}</span></span>
 /**
  * A small table whose numbers are never broken: a column with a big number takes the room it needs, the names give it. One of
- * five columns and more is the shared table of the ads pages, which becomes one block for each row when it has no room.
+ * six columns and more is the shared table of the ads pages, which becomes one block for each row when it has no room.
  */
 export function Table({ widths, ...p }: ComponentProps<typeof SummaryTable>) {
   const say = { ...p, widths: widths ?? p.columns.map(() => `${(100 / p.columns.length).toFixed(2)}%`) }
-  return <div className="ads-m-table">{p.columns.length > 4 ? <Wide {...say} /> : <SummaryTable {...say} />}</div>
+  return <div className="ads-m-table">{p.columns.length > 5 ? <Wide {...say} /> : <SummaryTable {...say} />}</div>
 }
 /** "18:00–23:00" stays on one line: the line may break before it and after it, not inside. */
 export const joined = (text: string): string => text.replace(/(\d)–(?=\d)/g, '$1\u2060–\u2060')

@@ -100,6 +100,7 @@
 .ads-m-outname > * { width: 100%; min-width: 0; }
 .ads-m-outname > * > input { width: 100%; min-width: 0; }
 .ads-m-eur { display: flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-20); min-height: 28px; align-items: center; font-variant-numeric: tabular-nums; }
+@container ads-step (min-width: 800px) { .ads-m-lset { grid-template-columns: minmax(230px, 1fr) minmax(176px, .75fr) minmax(290px, 1.6fr); } }
 .ads-m-eur > span { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
 .ads-m-eur b { color: var(--nds-text-strong); }
 .ads-m-act { flex-wrap: nowrap; }
@@ -172,6 +173,9 @@
 /* A box with a tick is as high as one without: the rows under it stay. */
 .ads-m-table .nds-check { min-height: 22px; vertical-align: middle; }
 .ads-m-table td > :is(.nds-check, .nds-tooltip) { align-self: start; }
+.ads-m-lbox b.ads-lv { white-space: normal; overflow-wrap: anywhere; }
+.ads-m-lbox b.ads-lv > i { flex: none; }
+.ads-maker .ads-field-row { min-height: 36px; }
 .ads-m-step { container: ads-step / inline-size; }
 /* ── nothing leaves its place ── */
 .ads-m-empty .nm em { white-space: normal; }
@@ -180,7 +184,7 @@
 .ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-mr-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
 @media (min-width: 761px) {
   .ads-m-table table { table-layout: auto; }
-  .ads-m-table td[data-align='right'] { overflow-wrap: normal; }
+  .ads-m-table :is(th, td[data-align='right']) { overflow-wrap: normal; }
   .ads-m-table .ads-m-name { contain: inline-size; }
 }
 /* What the shop answered has room for a sentence; a long name gives it. */
@@ -193,7 +197,6 @@
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
 @media (max-width: 760px) { .nds-modal.ads-m-top { align-self: flex-start; } }
 .nds-modal.ads-m-top > .nds-modal-f > .nds-btn.primary { min-width: 92px; }
-@media (min-width: 761px) { .ads-m-levels .ads-levels { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); } }
 .ads-m-levels .ads-level .top b { -webkit-line-clamp: 4; }
 .nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
 .ads-m-foot b, .nds-cardlist-field .ads-wmini { max-width: 100%; }
