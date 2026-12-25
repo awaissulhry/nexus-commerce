@@ -94,8 +94,10 @@ function AmazonBudgets({ held }: { held: string | null }) {
   const live = campaigns.filter((c) => c.status === 'ENABLED'), all = () => where.set({ markets: null, places: null })
 
   // ── the evidence ──
-  const runs = useRead<Runs>('money-pages/runs-out?days=14'), marketsAsk = markets?.length ? markets.join(',') : ''
-  const hours = useRead<HoursRead>(`dayparting/heatmap?${new URLSearchParams({ scope: 'all', weeks: String(EIGHT_WEEKS), ...(marketsAsk ? { marketplace: marketsAsk } : {}) })}`), empty = useRead<EmptyHours>('money-pages/empty-hours', { body: { markets, days: EIGHT_WEEKS * 7, timezone: 'Europe/Rome' } })
+  // The list first: these two read weeks of numbers, and their cards stand under it.
+  const listed = rules.lines !== null || !!rules.error || !!board.error
+  const runs = useRead<Runs>(listed ? 'money-pages/runs-out?days=14' : null), marketsAsk = markets?.length ? markets.join(',') : ''
+  const hours = useRead<HoursRead>(listed ? `dayparting/heatmap?${new URLSearchParams({ scope: 'all', weeks: String(EIGHT_WEEKS), ...(marketsAsk ? { marketplace: marketsAsk } : {}) })}` : null), empty = useRead<EmptyHours>('money-pages/empty-hours', { body: { markets, days: EIGHT_WEEKS * 7, timezone: 'Europe/Rome' } })
   const dries = useMemo(() => driesOf(runs.data, new Map(campaigns.filter((c) => c.status === 'ENABLED').map((c) => [c.id, c]))), [runs.data, campaigns]), noMoney = !!b && b.campaigns.every((c) => c.budgetCents === undefined), mixed = oneCurrency(live.length ? live : campaigns) === null
   const hourly = useMemo(() => { if (!hours.data?.hasData) return null; const grid = hourGrid(hours.data.cells), what = noMoney || mixed ? 'Orders' as const : 'Sales' as const; return { of: what.toLowerCase(), at: HOURS.map((h) => hourCell(what, addUp(grid.map((r) => r[h]!))).v) } }, [hours.data, noMoney, mixed])
 
