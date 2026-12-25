@@ -15,7 +15,6 @@ import { post } from '../_manager/send'
 import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
 
-const DAY = 86_400_000
 export function History({ of, id, ebay, line, held, onSteps, onChanged, allHref }: { /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
   const read = useRead<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id })}`, { strict: true })
   const [older, setOlder] = useState<AdsOneChange[]>([]), [next, setNext] = useState<string | null>(null), [since, setSince] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<Record<string, string>>({})
@@ -25,8 +24,9 @@ export function History({ of, id, ebay, line, held, onSteps, onChanged, allHref 
   const first = read.data, from = since ?? first.from, all = [...first.changes, ...older], list = all.filter((c) => fits(c, who, kind)), past = all.some((c) => /past|own limit/i.test(c.why ?? ''))
   const more = async () => {
     setBusy('older')
-    const to = next ?? first.older ?? first.from, start = new Date(Date.parse(to) - 60 * DAY).toISOString()
-    try { const a = await getJson<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id, from: start, to })}`); setOlder((x) => [...x, ...a.changes.filter((c) => ![...first.changes, ...x].some((y) => y.id === c.id))]); setNext(a.older ?? a.from); setSince(a.older ?? a.from); setError({}) } catch (e) { setError({ older: e instanceof Error ? e.message : String(e) }) } finally { setBusy(null) }
+    // The API gives the 60 days before this moment.
+    const before = new Date(Date.parse(next ?? first.older ?? first.from)).toISOString()
+    try { const a = await getJson<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id, before })}`); setOlder((x) => [...x, ...a.changes.filter((c) => ![...first.changes, ...x].some((y) => y.id === c.id))]); setNext(a.older ?? a.from); setSince(a.older ?? a.from); setError({}) } catch (e) { setError({ older: e instanceof Error ? e.message : String(e) }) } finally { setBusy(null) }
   }
   const back = async (c: AdsOneChange) => {
     if (c.back.can === 'no') return
