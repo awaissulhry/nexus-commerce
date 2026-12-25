@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brainTabOf, keywordShows, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
+import { brainTabOf, keywordShows, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf, marketsOf } from './address'
 
 describe('the address of the Bids page', () => {
   it('reads the words of the page before it', () => {
@@ -21,4 +21,12 @@ describe('the address of the Bids page', () => {
     expect(modernAddress('market=IT&mks=DE')).toBe('mks=DE')
     expect(modernAddress('view=bids&show=changed7d&bid=t1&tab=history&portfolio=p1')).toBeNull()
   })
+})
+
+describe('the markets of each shop', () => {
+  const places = [{ channel: 'AMAZON', market: 'IT' }, { channel: 'EBAY', market: 'DE' }, { channel: 'EBAY', market: 'DE' }, { channel: 'GOOGLE', market: 'FR' }]
+  it('a single place of one shop never opens that market for the other', () => {
+    expect([marketsOf('amazon', false, places), marketsOf('ebay', false, places)]).toEqual([['IT'], ['DE']])
+  })
+  it('nothing chosen is every market, not none', () => { expect(marketsOf('amazon', true, places)).toBeNull() })
 })

@@ -40,7 +40,8 @@ export function WhoSets({ row, inline }: { row: BidGridRow; inline?: boolean }) 
   )
 }
 
-type Cell = { data: KeywordRow; read?: unknown; context?: { current: KeywordDoing } }
+/** `api`: the grid gives it to a cell; a card on a phone draws the same cell without it. */
+type Cell = { data: KeywordRow; api?: unknown; context?: { current: KeywordDoing } }
 const num = 'nds-ag-cell ads-b-r', no = <span className="ads-muted">–</span>
 const euro = (p: { value: unknown; data?: KeywordRow }) => (typeof p.value === 'number' && p.data ? money(p.value, p.data.currency) : '')
 
@@ -51,7 +52,7 @@ export function keywordColumns(picks: ReadonlyMap<string, boolean>): ColDef<Keyw
   const whole = (c: ColDef<KeywordRow>): ColDef<KeywordRow> => ({ equals: () => false, ...c })
   const quiet = (r: KeywordRow, what: string) => (isEbayRow(r) ? <span className="ads-muted" title={`eBay does not say ${what}`}>–</span> : null)
   return ([
-    { colId: 'keyword', headerName: 'Keyword', flex: 1, minWidth: 210, valueGetter: (p) => p.data?.text, cellRenderer: ({ data: r, read }: Cell) => <span className="ads-b-rn"><ChannelMark channel={isEbayRow(r) ? 'ebay' : 'amazon'} size={16} /><span><b title={r.text}>{r.text}</b>{typeof read === 'function' && <em>{r.text.startsWith(matchWord(r.match)) ? 'Automatic group' : matchWord(r.match)}</em>}</span></span> },
+    { colId: 'keyword', headerName: 'Keyword', flex: 1, minWidth: 210, valueGetter: (p) => p.data?.text, cellRenderer: ({ data: r, api }: Cell) => <span className="ads-b-rn"><ChannelMark channel={isEbayRow(r) ? 'ebay' : 'amazon'} size={16} /><span><b title={r.text}>{r.text}</b>{!!api && <em>{r.text.startsWith(matchWord(r.match)) ? 'Automatic group' : matchWord(r.match)}</em>}</span></span> },
     { colId: 'campaign', headerName: 'Campaign, ad group', width: 244, cellClass: 'nds-ag-cell', ...on('campaign'), valueGetter: (p) => (p.data ? `${p.data.campaign.name} · ${p.data.adGroup.name}` : ''), suppressKeyboardEvent: placeCellKeys as ColDef<KeywordRow>['suppressKeyboardEvent'], headerTooltip: 'Enter: the campaign. Shift and Enter: the ad group.', cellRenderer: ({ data: r }: Cell) => <span className="ads-two-line" onClickCapture={keepFromGrid}><AdsLink className="ads-link ads-b-cut" href={r.campaign.href ?? '#'} title={r.campaign.name}>{r.campaign.name}</AdsLink><em><AdsLink href={r.adGroup.href ?? '#'} title={r.adGroup.name}>{r.adGroup.name}</AdsLink></em></span> },
     { colId: 'owner', headerName: 'Who sets it', width: 186, cellClass: 'nds-ag-cell', ...on('owner'), valueGetter: (p) => (p.data ? [SETTER[p.data.owner.kind], setterName(p.data)].filter(Boolean).join(', ') : ''), suppressKeyboardEvent: ownerCellKeys as ColDef<KeywordRow>['suppressKeyboardEvent'], cellRenderer: ({ data: r }: Cell) => <span onClickCapture={keepFromGrid}><WhoSets row={r} /></span> },
     { ...switchColumn<KeywordRow>('autoOn', { header: 'Nexus may', label: (r) => `Nexus may set the bid of ${r.text}`, words: { on: 'Yes', off: 'Only you' }, disabledReason: (r) => r.autoLock ?? null, pending: (r) => r.pending }), colId: 'auto', width: 146, ...on('auto'), cellRendererSelector: (p) => (p.data && (p.data.auto === 'NONE' || !p.data.auto) ? { component: ({ data: r }: Cell) => <Tooltip label={noSwitchWhy(r)} portal><span className="ads-muted" tabIndex={-1}>{mayWords(r)}</span></Tooltip> } : undefined) },

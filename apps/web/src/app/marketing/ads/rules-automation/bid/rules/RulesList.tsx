@@ -34,16 +34,17 @@ import type { RuleTasks } from './useRuleTasks'
 
 export interface RuleLine { id: string; row: BidRuleRow; mode: BidRuleMode; pending: boolean; place: number | null; /** Why nothing may be changed here. */ block: string | null }
 interface Doing { open: (id: string, tab?: string) => void; menu: (l: RuleLine) => MenuItemDef[] }
-type Cell = { data: RuleLine; read?: unknown }
+/** `api`: the grid gives it to a cell; a card on a phone draws the same cell without it. */
+type Cell = { data: RuleLine; api?: unknown }
 
 const STEPS = MODES.map((m) => ({ value: m, label: MODE_WORD[m], note: MODE_SAYS[m] }))
 const no = <span className="ads-muted">–</span>
 
 /** The mode, and one small line under it when there is something to know. A phone card shows the word: the window has the choice. */
-function ModeWithNote(p: ICellRendererParams<RuleLine> & ModeCellParams<RuleLine> & { read?: unknown }) {
+function ModeWithNote(p: ICellRendererParams<RuleLine> & ModeCellParams<RuleLine>) {
   const l = p.data
   if (!l) return null
-  const card = typeof p.read !== 'function', note = l.pending ? null : l.row.archived ? { text: 'Archived', why: 'It does nothing. You can bring it back.', less: false } : modeNote(l.row)
+  const card = !p.api, note = l.pending ? null : l.row.archived ? { text: 'Archived', why: 'It does nothing. You can bring it back.', less: false } : modeNote(l.row)
   if (!note && !card) return <ModeCell {...p} />
   return <span className="ads-b-mode" data-card={card}>{card ? <span>{MODE_WORD[l.mode.set]}</span> : <ModeCell {...p} />}{note && <Tooltip label={note.why} portal><em tabIndex={-1} data-low={note.less}>{!l.row.archived && <ShieldAlert size={11} aria-hidden />} {note.text}</em></Tooltip>}</span>
 }
@@ -61,9 +62,9 @@ const columns = (x: MutableRefObject<Doing>, picks: ReadonlyMap<string, boolean>
     : <span onClickCapture={keepFromGrid}><RefLinks row={l.row} kind={kind} set="scope" listLabel={`${l.row.name} works on`} /></span>)
   // A cell says more than its value (refused changes under the count): a rule that changed is drawn again whole.
   return ([
-    { colId: 'rule', headerName: 'Rule', flex: 1, minWidth: 280, valueGetter: (p) => p.data?.row.name, cellRenderer: ({ data: l, read }: Cell) => <span className="ads-b-rn">{isBrain(l.row) ? <span className="ic"><Bot size={15} aria-hidden /></span> : <ChannelMark channel={isEbay(l.row) ? 'ebay' : 'amazon'} size={16} />}<span><b title={l.row.name}>{isBrain(l.row) ? 'Nexus Brain' : l.row.name}</b>{typeof read === 'function' && <em title={saysOf(l.row)}>{saysOf(l.row)}</em>}</span></span> },
+    { colId: 'rule', headerName: 'Rule', flex: 1, minWidth: 280, valueGetter: (p) => p.data?.row.name, cellRenderer: ({ data: l, api }: Cell) => <span className="ads-b-rn">{isBrain(l.row) ? <span className="ic"><Bot size={15} aria-hidden /></span> : <ChannelMark channel={isEbay(l.row) ? 'ebay' : 'amazon'} size={16} />}<span><b title={l.row.name}>{isBrain(l.row) ? 'Nexus Brain' : l.row.name}</b>{!!api && <em title={saysOf(l.row)}>{saysOf(l.row)}</em>}</span></span> },
     { width: 156, ...modeColumn<RuleLine>('mode', { header: 'Mode', steps: STEPS, value: (l) => l.mode, heldOption: (l, step) => (step === 'WATCH' && isEbay(l.row) ? NO_WATCH : heldStep(l.row, step)), lockReason: (l) => modeLock(l.row) ?? l.block, pending: (l) => l.pending }), cellRenderer: ModeWithNote },
-    { colId: 'waiting', headerName: 'For you', width: 112, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.row.waiting ?? 0, suppressKeyboardEvent: actionCellKeys as ColDef<RuleLine>['suppressKeyboardEvent'], cellRenderer: ({ data: l, read }: Cell) => (!l.row.waiting ? <span className="ads-muted">0</span> : typeof read === 'function' ? <span onClickCapture={keepFromGrid}><Button size="xs" variant="warning" data-cell-action="" aria-label={`${l.row.waiting} waiting for ${l.row.name}: open them`} onClick={() => x.current.open(l.id, 'waiting')}>{l.row.waiting} waiting</Button></span> : <Tag tone="warning">{l.row.waiting} waiting</Tag>) },
+    { colId: 'waiting', headerName: 'For you', width: 112, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.row.waiting ?? 0, suppressKeyboardEvent: actionCellKeys as ColDef<RuleLine>['suppressKeyboardEvent'], cellRenderer: ({ data: l, api }: Cell) => (!l.row.waiting ? <span className="ads-muted">0</span> : !!api ? <span onClickCapture={keepFromGrid}><Button size="xs" variant="warning" data-cell-action="" aria-label={`${l.row.waiting} waiting for ${l.row.name}: open them`} onClick={() => x.current.open(l.id, 'waiting')}>{l.row.waiting} waiting</Button></span> : <Tag tone="warning">{l.row.waiting} waiting</Tag>) },
     { colId: 'last7', headerName: 'Changes 7 d', width: 132, type: 'rightAligned', cellClass: 'nds-ag-cell ads-b-r', ...on('last7'), valueGetter: (p) => (p.data && !isEbay(p.data.row) ? changesCell(p.data.row).n : null), cellRenderer: ({ data: l }: Cell) => { if (isEbay(l.row)) return <span className="ads-muted" title="eBay rules keep no weekly numbers">Not known</span>; const c = changesCell(l.row); return <span className="ads-b-num" title={c.title}><span>{c.n}</span>{c.under && <em data-bad={c.bad || undefined}>{c.under}</em>}</span> } },
     { colId: 'effect', headerName: 'ACoS before → now', width: 178, cellClass: 'nds-ag-cell', ...on('effect'), valueGetter: (p) => (p.data ? helpedCell(p.data.row)?.by ?? null : null), valueFormatter: (p) => { const h = p.data ? helpedCell(p.data.row) : null; return h ? `${h.from}${h.what === 'acos' ? '%' : ''} → ${h.to}${h.what === 'acos' ? '%' : ' orders'}` : '' }, cellRenderer: ({ data: l }: Cell) => { const h = helpedCell(l.row); if (!h) return <span className="ads-muted" title={isEbay(l.row) ? 'Nobody measures an eBay rule yet' : helpedWhy(l.row)}>Not known yet</span>; const u = h.what === 'acos' ? '%' : ''; return <span className="ads-b-ba">{h.from}{u} → <b>{h.to}{u}</b> {h.by !== 0 && <Change v={h.by} good={h.good} unit={h.what === 'acos' ? ' pts' : ' orders'} />}</span> } },
     { colId: 'campaigns', headerName: 'Works on', width: 134, cellClass: 'nds-ag-cell', ...on('campaigns'), valueGetter: (p) => (p.data ? worksOn(p.data.row, 'campaigns').total : 0), suppressKeyboardEvent: ownerCellKeys as ColDef<RuleLine>['suppressKeyboardEvent'], cellRenderer: ({ data: l }: Cell) => (worksOn(l.row, 'campaigns').total || l.row.scope.all ? <span className="ads-b-works">{refs('campaigns', l)}</span> : isBrain(l.row) ? <span className="ads-muted" title="It looked at no campaign here in 7 days">0 campaigns</span> : <span className="ads-b-bad" title="Its place fits no campaign, so it can do nothing">0 campaigns</span>) },
@@ -94,6 +95,8 @@ export interface RulesListProps {
   newHref: string
   open: (id: string, tab?: string) => void; openOrder: (id: string | null) => void
   order: { current: () => string[] }
+  /** The rules could not be read and none stand here. */
+  unread: boolean
   /** Drawn when the read failed or nothing fits. */
   nothing?: ReactNode
 }
@@ -134,7 +137,7 @@ export function RulesList(p: RulesListProps) {
   const n = Object.keys(p.draft).length
   const words = useMemo(() => (l: RuleLine) => `${l.row.name} ${l.row.words?.line ?? ''} ${l.row.sentence} ${l.row.market ?? ''} ${[...l.row.scope.portfolios, ...l.row.scope.campaigns, ...l.row.scope.adGroups, ...l.row.changed7d.campaigns].map((r) => r.name).join(' ')}`, [])
   return (<>
-    <ListCard<RuleLine> key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived rules' : 'rules'} rows={p.lines} pinned={p.brain ? [p.brain] : undefined} total={p.total} cols={cols} searchIn={words} remember="bid-rules" saved={saved} kind="two-line" pager={false} order={p.order}
+    <ListCard<RuleLine> unread={p.unread} key={p.archived ? 'archived' : 'rules'} noun={p.archived ? 'archived rules' : 'rules'} rows={p.lines} pinned={p.brain ? [p.brain] : undefined} total={p.total} cols={cols} searchIn={words} remember="bid-rules" saved={saved} kind="two-line" pager={false} order={p.order}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} filters={[modeFilter, dims.portfolio, dims.product]} more={[dims.campaign, dims.adGroup, showFilter, archivedFilter]} onClear={p.clearAll}
       handlers={{ onMode: p.held ? undefined : (l: RuleLine, next: string) => { if (!l.block) p.setDraft((d) => (isEbay(l.row) && next === 'WATCH' ? d : pickMode(d, l.row, next as BidMode))) } }}
       onOpen={(l) => p.open(l.id)} rowMenu={menu} rowMenuName={(l) => `More for ${l.row.name}`} nothing={p.nothing ?? <EmptyState title="No rule here" description="Nothing fits your search and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}

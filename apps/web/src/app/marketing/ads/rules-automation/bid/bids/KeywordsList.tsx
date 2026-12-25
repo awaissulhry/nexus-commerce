@@ -49,7 +49,7 @@ export interface Keywords {
 }
 
 /** The rows of the view and all that feeds them. `on` false: nothing is read (the other view is open). */
-export function useKeywords({ on, amazon, ebay, market, markets, filter, may, openId }: { on: boolean; amazon: boolean; ebay: boolean; market: string; markets: readonly string[] | null; filter: ScopeFilter; may: Readonly<Record<string, 'AUTO' | 'MANUAL'>>; openId: string | null }): Keywords {
+export function useKeywords({ on, amazon, ebay, market, markets, ebayMarkets, filter, may, openId }: { on: boolean; amazon: boolean; ebay: boolean; market: string; markets: readonly string[] | null; ebayMarkets: readonly string[] | null; filter: ScopeFilter; may: Readonly<Record<string, 'AUTO' | 'MANUAL'>>; openId: string | null }): Keywords {
   const canBids = usePermission('ads.bids.edit'), blockOf = useWriteBlockOf()
   const scope = useMemo(() => ({ market: market !== 'all' ? market : null, markets: market === 'all' ? markets : null, lists: filter.api }), [market, markets, filter.api]), key = `${amazon}|${market}|${markets?.join() ?? ''}|${filter.key}`
   const [answer, setAnswer] = useState<BidsAnswer | null>(null), [error, setError] = useState<string | null>(null), [ebayRows, setEbay] = useState<{ rows: BidGridRow[]; more: number } | null>(null), [ebayError, setEbayError] = useState<string | null>(null), [version, setVersion] = useState(0)
@@ -65,7 +65,7 @@ export function useKeywords({ on, amazon, ebay, market, markets, filter, may, op
   }, [amazon, beginRead])
   useEffect(() => { if (on) { setAnswer(null); setError(null); void load() } }, [on, key, load])
   // eBay has no portfolio and no product line of the shared filter: with one of them picked its keywords are not in the choice.
-  const wantEbay = on && ebay && !filter.active, places = markets?.join() ?? null
+  const wantEbay = on && ebay && !filter.active, places = ebayMarkets?.join() ?? null
   const loadEbay = useCallback(async () => {
     const current = beginEbay()
     try {
@@ -154,7 +154,7 @@ export function KeywordsList(p: KeywordsListProps) {
     {k.ebayError && <NotRead what="The keywords of eBay" onRetry={() => void k.load()}>The list shows Amazon only. {k.ebayError}</NotRead>}
     {cut && <div className="ads-b-line"><span>You see the <b>5,000 highest bids</b>. Pick a market, a campaign or a product to see the rest.</span></div>}
     {k.ebayMore > 0 && <div className="ads-b-line"><span>You see 2,000 keywords of eBay, those that cost most. {k.ebayMore.toLocaleString('en-GB')} more stand in the <b>Ad Manager</b>.</span></div>}
-    <ListCard<KeywordRow> noun="keywords" rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
+    <ListCard<KeywordRow> noun="keywords" unread={!!k.error && !k.rows} rows={k.error && !k.rows ? [] : shown} total={all.length} cols={cols} searchIn={wordsOf} remember="bids" saved={saved} kind="two-line" order={p.order} onSeen={k.seen}
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} onClear={p.clearAll}
       filters={[list('who', 'Who sets it', p.who, OWNER_KINDS.filter((o) => owners.get(o) || p.who.includes(o)).map((o) => ({ value: o, label: SETTER[o], count: owners.get(o) ?? 0 }))), list('show', 'Show', p.shows, KEYWORD_SHOWS.map((s) => ({ value: s, label: SHOW_WORDS[s], count: showCounts.get(s) ?? 0 }))), dims.portfolio]}
       more={[dims.product, dims.campaign, dims.adGroup, list('match', 'Match', p.match, matches.map((m) => ({ value: m, label: m })))]}

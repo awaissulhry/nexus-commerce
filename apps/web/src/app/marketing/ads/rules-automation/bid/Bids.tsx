@@ -22,7 +22,7 @@ import { useScopeFilter } from '../_shared/scopeFilter/useScopeFilter'
 import { makerHref } from '../_maker/kinds'
 import { OpenMaker, useSavedRule, type SavedKind } from '../_maker/OpenMaker'
 import { useRead } from '../dayparting/_data/api'
-import { brainTabOf, keywordShows, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
+import { brainTabOf, keywordShows, marketsOf, matchesOf, modernAddress, modesOf, ownersOf, ruleShows, ruleTabOf, viewOf } from './address'
 import { KeywordsList, useKeywords } from './bids/KeywordsList'
 import { KeywordWindow, keywordTabOf } from './bids/KeywordWindow'
 import { useBidTasks } from './bids/useBidTasks'
@@ -70,7 +70,7 @@ function Page() {
 
   // ── where ──
   const amazon = where.has('amazon'), ebay = where.has('ebay')
-  const markets = useMemo(() => (where.choice.markets === null && where.choice.places === null ? null : [...new Set(where.places.filter((x) => x.channel.toLowerCase() !== 'google' && x.channel.toLowerCase() !== 'meta').flatMap((x) => x.market ?? []))]), [where.choice, where.places])
+  const every = where.choice.markets === null && where.choice.places === null, markets = useMemo(() => marketsOf('amazon', every, where.places), [every, where.places]), ebayMarkets = useMemo(() => marketsOf('ebay', every, where.places), [every, where.places])
   const market = markets?.length === 1 ? markets[0]! : 'all', several = markets && markets.length !== 1 ? markets : null
   const filter = useScopeFilter(market)
 
@@ -82,14 +82,14 @@ function Page() {
   useEffect(() => { const t = window.setTimeout(() => { if ((new URLSearchParams(window.location.search).get('q') ?? '') !== words) put({ q: words || null }) }, 300); return () => window.clearTimeout(t) }, [words, put])
 
   // ── the rules ──
-  const read = useBidRules(market, filter, several), eb = useEbayRules(ebay, markets)
+  const read = useBidRules(market, filter, several), eb = useEbayRules(ebay, ebayMarkets)
   const answer = useMemo(() => (read.answer && !filter.pending ? narrowBidRules(read.answer, filter.reach) : null), [read.answer, filter.pending, filter.reach])
   const rules = useMemo((): BidRuleRow[] | null => {
     if (amazon && !answer) return null
     const mine = amazon ? answer!.rules.filter((r) => !brainIdleHere(r, market) && inMarkets(r, several)) : []
     // eBay's rules know no portfolio and no product: with one of them picked they are not in the choice.
-    return [...mine, ...(filter.active ? [] : eb.rows.filter((r) => inMarkets(r, markets)))]
-  }, [amazon, answer, eb.rows, market, several, markets, filter.active])
+    return [...mine, ...(filter.active ? [] : eb.rows.filter((r) => inMarkets(r, ebayMarkets)))]
+  }, [amazon, answer, eb.rows, market, several, ebayMarkets, filter.active])
   const all = useMemo(() => rules ?? [], [rules]), byId = useMemo(() => new Map(all.map((r) => [r.id, r])), [all]), places = useMemo(() => placesOf(read.answer?.rules ?? []), [read.answer])
   const plain = useMemo(() => all.filter((r) => !isBrain(r) && !r.archived), [all]), brain = all.find(isBrain) ?? null
   const others = (answer?.totals.otherMarkets ?? 0) + (several ? (answer?.rules ?? []).filter((r) => !isBrain(r) && !r.archived && !inMarkets(r, several)).length : 0)
@@ -111,7 +111,7 @@ function Page() {
   const after = useCallback(async () => { const [fresh] = await Promise.all([amazon ? loadRules() : null, ebay ? loadEbay() : null]); if (fresh) setDraft((d) => ({ ...retidyModes(Object.fromEntries(Object.entries(d).filter(([id]) => !isEbay({ id }))), new Map(fresh.rules.map((r) => [r.id, r]))), ...Object.fromEntries(Object.entries(d).filter(([id]) => isEbay({ id }))) })) }, [amazon, ebay, loadRules, loadEbay])
   const freshRules = useCallback(async () => { try { const a = await fetchRules(market, filter.api, several); read.put(a); return a } catch { return null } }, [market, several, filter.api, read])
   const ruleTasks = useRuleTasks({ market, byId, freshRules, after, onSaid: setSaid, clearDraft: useCallback((ids: string[]) => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))), []) })
-  const k = useKeywords({ on: view === 'keywords', amazon, ebay, market, markets, filter, may, openId: bidId })
+  const k = useKeywords({ on: view === 'keywords', amazon, ebay, market, markets, ebayMarkets, filter, may, openId: bidId })
   const bidTasks = useBidTasks({ market, canGoal: canCampaigns && canAutomation, ideaOf: k.ideaOf, after: k.load, onSaid: setSaid, clearMay: useCallback((ids: string[]) => setMay((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !ids.includes(id)))), []) })
   const setPaused = read.setPaused
   useEffect(() => { setPaused(ruleTasks.busy || making) }, [setPaused, ruleTasks.busy, making])
@@ -170,7 +170,7 @@ function Page() {
       {eb.error && <NotRead what="The eBay rules" onRetry={() => void eb.load()}>The list shows Amazon only. {eb.error}</NotRead>}
       {onlyEbay && view === 'rules' && <div className="ads-b-line"><span>The rate of each listing and the rules that remove an ad stand on their own pages.</span><AdsLink className="ads-link" href="/marketing/ads/ebay/campaigns">Rates</AdsLink><AdsLink className="ads-link" href="/marketing/ads/ebay/automation">All eBay rules</AdsLink></div>}
       {view === 'rules' ? (
-        <RulesList lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
+        <RulesList unread={amazon && !!read.err && !read.answer} lines={amazon && read.err && !read.answer ? [] : lines} brain={brainLine} total={archived ? all.filter((r) => r.archived).length : plain.length} archivedCount={all.filter((r) => r.archived).length} viewSwitch={viewSwitch} filter={filter} modes={modes} shows={rShows} archived={archived} q={words} put={putList} clearAll={clearAll}
           draft={draft} setDraft={setDraft} tasks={ruleTasks} held={mayRules} newHeld={held} newHref={makerHref('bid', { market })} open={openRule} openOrder={(id) => show({ win: 'order', start: id })} order={rulesOrder}
           nothing={amazon && read.err && !read.answer ? <NotRead what="The rules" onRetry={() => void read.load()}>{read.err}</NotRead> : !all.some((r) => !isBrain(r)) && !filter.active ? <EmptyState title="No bid rule yet" description="A rule changes bids for you: for example, lower the bid of a keyword that costs too much." action={held ? undefined : <Button size="sm" variant="primary" asChild><AdsLink href={makerHref('bid', { market })}>Make a rule</AdsLink></Button>} /> : undefined} />
       ) : <KeywordsList k={k} clashes={clashIds} viewSwitch={viewSwitch} filter={filter} who={who} shows={kShows} match={match} q={words} put={putList} clearAll={clearAll} tasks={bidTasks} may={may} setMay={setMay} open={openBid} order={bidsOrder} />}
