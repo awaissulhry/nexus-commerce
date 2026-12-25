@@ -57,9 +57,7 @@
   margin: 0;
   font-size: 1.05em;
   font-weight: var(--nds-font-weight-bold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .fw-cpp-ibtn {
   flex: none;
