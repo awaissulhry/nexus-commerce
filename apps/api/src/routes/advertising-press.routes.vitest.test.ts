@@ -60,6 +60,12 @@ describe('many changes, one press', () => {
     at(30); await drain(); expect(world.sentLanes).toEqual([{ id: 'X-c3', lanes: [{ placement: TOP, percentage: 40 }] }])
     expect((await stop(uuid(1))).body).toMatchObject({ ok: false })
   })
+  it('the change log and the queue name the signed-in person, whatever the browser says of itself', async () => {
+    await send('/press', { stopWindow: 'person', pressId: uuid(9), requests: [budget('c', 25), places('c3', 40)] }, { 'x-actor-id': 'somebody-else' })
+    at(30); await drain()
+    expect((await inside(() => db().outboundSyncQueue.findMany({ select: { payload: true } }))).map((q) => (q.payload as Json).actor)).toEqual(['user:u-1', 'user:u-1'])
+    expect(new Set((await inside(() => db().advertisingActionLog.findMany({ select: { userId: true } }))).map((l) => l.userId))).toEqual(new Set(['user:u-1']))
+  })
   it('one stop takes all of them back', async () => {
     await press(2, [budget('c', 25), budget('c2', 30), places('c3', 40)])
     expect((await stop(uuid(2))).body).toMatchObject({ ok: true, count: 3 })
