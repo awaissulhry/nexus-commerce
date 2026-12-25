@@ -89,7 +89,7 @@ export function OtherMonth({ answer: m, read, q, put, held, onDirty, now }: Omit
       </Card>
     </div>
     {n > 0 && <EditModeBar message={<><b>{many(n, 'change')}</b> for {name}, not saved{wrong && <span className="ads-m-bad"> · {wrong}</span>}</>} count={n} applyLabel="Look and save…" applyHeldReason={wrong ?? undefined} onApply={() => setLook(true)} onDiscard={() => { setDraft({}); setDays({}) }} />}
-    {look && n > 0 && <MonthReview m={m} changes={() => [...reviewOf(lines, mine, m.month), ...myDays.map(([id, d]) => ({ id: `${id}:days`, where: placeWords(lines.find((l) => l.id === id)!.row), what: 'Money for each day', now: 'As before', next: d.shape ? SHAPES[d.shape] : 'By hand' }))]}
+    {look && <MonthReview m={m} changes={() => [...reviewOf(lines, mine, m.month), ...myDays.map(([id, d]) => ({ id: `${id}:days`, where: placeWords(lines.find((l) => l.id === id)!.row), what: 'Money for each day', now: 'As before', next: d.shape ? SHAPES[d.shape] : 'By hand' }))]}
       saves={() => lines.flatMap((l) => { const c = changeOf(l); return c.keys.length ? [savePlan(l.row, m.month, l.row.plan, c.change, c.keys)] : [] })}
       onSent={(keys) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !keys.includes(k)))); setDays((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !keys.includes(`${id}:days`)))); void read.again() }} onClose={() => setLook(false)} />}
   </>)

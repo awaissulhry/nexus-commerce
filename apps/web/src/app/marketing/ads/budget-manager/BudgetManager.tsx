@@ -38,7 +38,9 @@ const PATH = '/marketing/ads/budget-manager', PARTS = ['month', 'campaigns', 'po
 const OWN = ['open', 't', 'win', 'market', 'f', 'by', 'who', 'days', 'view', 'of', 'f.pace', 'f.stop', 'f.m', 'f.who', 'f.p', 'f.po', 'f.st'] as const
 
 export function BudgetManager() {
-  const where = useWhere(), params = useSearchParams(), router = useRouter(), may = usePermission('ads.budgets.edit'), held = may ? null : LOOK_ONLY
+  const where = useWhere(), params = useSearchParams(), router = useRouter(), budgets = usePermission('ads.budgets.edit'), campaigns = usePermission('ads.campaigns.manage'), held = budgets ? null : LOOK_ONLY
+  // A campaign and its bids are another right than a budget of a month; a change is taken back with the right to change the campaign.
+  const heldCamps = budgets && campaigns ? null : LOOK_ONLY
   const q = useMemo(() => new URLSearchParams(params?.toString() ?? ''), [params]), tab = PARTS.find((t) => t === q.get('tab')) ?? 'month', asked = q.get('m')
   const put = useCallback((next: Record<string, string | null>) => {
     // The bar "Where" writes its own part of the address: only these words change here.
@@ -48,7 +50,8 @@ export function BudgetManager() {
     router.replace(`${PATH}${text ? `?${text}` : ''}`, { scroll: false })
   }, [router])
   const now = useRead<AdsMonthAnswer>('money-pages/month', { every: 300_000 }), wanted = asked && isAdsMonth(asked) && asked !== now.data?.month ? asked : null, other = useRead<AdsMonthAnswer>(wanted ? `money-pages/month?month=${wanted}` : null, { keep: false }), read = wanted ? other : now, m = read.data
-  const again = useCallback(() => { void now.again(); if (wanted) void other.again() }, [now.again, other.again, wanted])
+  const pools = useRead<{ pools: Array<{ campaigns: Array<{ channel: string; market: string | null }> }> }>(m ? 'money-pages/pools' : null), counts = { campaigns: now.data ? now.data.rows.filter((r) => !r.tag && where.has(r.channel, r.market)).reduce((a, r) => a + r.withBudget, 0) : undefined, pools: pools.data?.pools.filter((p) => !p.campaigns.length || p.campaigns.some((c) => where.has(c.channel, c.market))).length }
+  const again = useCallback(() => { void now.again(); void pools.again(); if (wanted) void other.again() }, [now.again, other.again, pools.again, wanted])
   useAdsSync(['ads.budget.changed', 'ads.guardrail.changed', 'ads.bid.changed'], again)
   const [dirty, setDirty] = useState(0), leave = useLeave(dirty), [said, setSaid] = useState<Said | null>(null), [readAt, setReadAt] = useState<string | null>(null)
   useEffect(() => { if (m) setReadAt(new Date().toISOString()) }, [m])
@@ -63,16 +66,16 @@ export function BudgetManager() {
   return (
     <AdsPage title="Budget Manager" subtitle="How much your ads may cost this month, who spends it, and who moves it." where
       actions={<>{nav}<ToolbarButton size="sm" icon={<RefreshCw size={15} />} label={`Read again${readAt ? `. Last read ${hourWords(readAt)}` : ''}`} onClick={() => { again(); emitAdsChange('ads.budget.changed') }} /><Button size="sm" onClick={() => put({ win: 'help' })}><CircleHelp size={13} aria-hidden /> How it works</Button></>}>
-      <Tabs size="lg" overflow="scroll" ariaLabel="Parts of the Budget Manager" active={tab} onChange={(t) => go({ tab: t === 'month' ? null : t })} tabs={[{ id: 'month', label: wanted ? monthName(wanted, here ?? wanted) : 'This month' }, { id: 'campaigns', label: 'Campaigns' }, { id: 'pools', label: 'Shared money' }, { id: 'moves', label: 'Who moved it' }]} />
+      <Tabs size="lg" overflow="scroll" ariaLabel="Parts of the Budget Manager" active={tab} onChange={(t) => go({ tab: t === 'month' ? null : t })} tabs={[{ id: 'month', label: wanted ? monthName(wanted, here ?? wanted) : 'This month' }, { id: 'campaigns', label: 'Campaigns', count: counts.campaigns }, { id: 'pools', label: 'Shared money', count: counts.pools }, { id: 'moves', label: 'Who moved it' }]} />
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.back ? <Button size="sm" onClick={() => { const back = said.back!; setSaid(null); back() }}><Undo2 size={13} aria-hidden /> Take back</Button> : undefined}>{said.words}</Banner>}
-      {!where.ready ? <ReadingLines rows={8} label="the budgets" /> : tab === 'pools' ? <PoolsTab {...props} /> : tab === 'moves' ? <MovesTab {...props} /> : looks ? <OnlyLook /> : tab === 'campaigns' ? <CampaignsTab key={JSON.stringify(where.query)} {...props} />
+      {!where.ready ? <ReadingLines rows={8} label="the budgets" /> : tab === 'pools' ? <PoolsTab {...props} /> : tab === 'moves' ? <MovesTab {...props} held={campaigns ? null : LOOK_ONLY} /> : looks ? <OnlyLook /> : tab === 'campaigns' ? <CampaignsTab key={JSON.stringify(where.query)} {...props} held={heldCamps} />
         : read.error && !m ? <NotRead what="The budgets of the month" onRetry={again}>They are as before, and the two helpers go on.</NotRead> : !m ? <ReadingLines rows={8} label="the budgets" />
         : m.kind === 'now' ? <MonthTab answer={m} read={read} {...props} say={setSaid} /> : <OtherMonth key={m.month} answer={m} read={read} now={now} {...props} />}
       {read.error && m && tab === 'month' && <p className="ads-small ads-sub" role="status">The newest numbers could not be read. These are from {hourWords(readAt)}.</p>}
       {row && m && <MonthWindow key={`${m.month}|${row.id}`} m={m} row={row} ids={near.map((r) => r.id)} tab={q.get('t')} held={held} onGo={(id) => put({ open: id })} onTab={(t) => put({ t })} onClose={() => put({ open: null, t: null })} onSaved={(s) => { setSaid(s); put({ open: null, t: null }); again() }} />}
       {q.get('win') === 'help' && <HelpWindow onClose={() => put({ win: null })} />}
       {q.get('win') === 'msg' && <EarlyWindow onClose={() => put({ win: null })} />}
-      {q.get('win') === 'give' && m && <GiveBack rows={near.filter((r) => (q.get('market') ?? '').split(',').includes(r.id))} held={held} onChanged={again} onClose={() => put({ win: null, market: null })} />}
+      {q.get('win') === 'give' && m && <GiveBack rows={near.filter((r) => (q.get('market') ?? '').split(',').includes(r.id))} held={heldCamps} onChanged={again} onClose={() => put({ win: null, market: null })} />}
       {leave.window}
     </AdsPage>
   )

@@ -11,6 +11,7 @@ import { Button, Checkbox, Input, Tag } from '@/design-system/primitives'
 import '../../campaigns/_manager/manager.css'
 import { planOf, type Step } from '../../campaigns/_manager/changes'
 import type { Outcome } from '../../campaigns/_manager/send'
+import { keywordWords, matchOf } from '../../campaigns/_manager/levels'
 import { bidOf, bidPlan, runPlan, type RunTo, type SmallLine } from '../../campaigns/_manager/small'
 import { useRead as useList } from '../../campaigns/_manager/read'
 import { AdsLink, marketName } from '../../_frame'
@@ -88,7 +89,7 @@ export function CampaignWindow({ camp: c, ids, tab: t0, held, onTab, onGo, onCha
     tabs={[{ id: 'who', label: 'Who may move it' }, { id: 'groups', label: 'Ad groups and bids', count: groups.data?.page.lines }, { id: 'moves', label: 'Who moved it' }]} footer={foot}>
     <div className="ads-col ads-gap">
       {low && !shut && <Banner tone="warning" title={`Very low bids since ${whenSaid(low.since)}, by ${low.by}`} action={<Button size="sm" onClick={() => setWin('low')}><Undo2 size={13} aria-hidden /> Give bids back…</Button>}>Its ads almost never show. Nothing is paused, and Nexus knows the old bids.</Banner>}
-      {shut && <Banner tone="info" title="Only read" action={c.held && amazon ? <Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus write…</AdsLink></Button> : undefined}>{shut} You see all numbers.</Banner>}
+      {shut && <Banner tone="info" title="Only read" action={c.held && amazon ? <Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus write…</AdsLink></Button> : undefined}>{shut.replace(/\.$/, '')}. You see all numbers.</Banner>}
       {tab === 'who' && <Held on={!!shut}><div className="ads-m-win2">
         <div className="ads-col ads-gap"><Table label="Who may move the budget" density="roomy" stackOnPhone columns={['Who', 'What it does', 'Now']} widths={['27%', '49%', '24%']} align={[undefined, undefined, 'left']} rows={ORDER.map(([w, does]) => ({ id: w, cells: [<span key="w"><WhoTag who={w} /></span>, does, <span key="n">{nowOf(w)}</span>] }))} />
           <p className="ads-sub">When two want different money, the last one wins, and a schedule steps back. In one day a budget may move by at most −30% or +50% (or €10), all together. A change that goes further is not sent at all: the old budget stays.</p>
@@ -104,10 +105,10 @@ export function CampaignWindow({ camp: c, ids, tab: t0, held, onTab, onGo, onCha
       {tab === 'groups' && <>
         <div className="ads-row"><span className="ads-sub">{groups.data ? `${many(groups.data.page.lines, 'ad group')} and ${many(words.data?.page.lines ?? 0, 'keyword')}` : 'Reading the ad groups'}</span><Button size="sm" heldReason={shut} onClick={() => setWin('bids')}>All bids ±%…</Button><Button size="sm" heldReason={shut ?? (groups.data?.lines.length ? null : 'No ad group here')} onClick={() => setWin('run-on')}>Start all…</Button><Button size="sm" heldReason={shut ?? (groups.data?.lines.length ? null : 'No ad group here')} onClick={() => setWin('run-pause')}>Pause all…</Button><span className="ads-grow" /><AdsLink className="ads-link" href={`/marketing/ads/campaigns/${l.id}`}>All of this campaign in the Ad Manager</AdsLink></div>
         {(groups.error ?? words.error) && !groups.data ? <NotRead what="The ad groups" onRetry={again}>Their bids are as before.</NotRead> : !groups.data || !words.data ? <ReadingLines rows={6} label="the ad groups" /> : !small.length ? <p className="ads-sub">It has no ad group yet.</p> : <Table label="Ad groups and keywords" density="roomy" stackOnPhone columns={['Ad group, keyword', 'Bid', 'Spent, 30 days', 'ACoS', 'Status']} widths={['41%', '18%', '14%', '9%', '18%']} align={[undefined, 'right', 'right', 'right', undefined]}
-          rows={groups.data.lines.flatMap((g) => [{ id: g.key, tone: 'muted' as const, cells: [<b key="n">{g.name} <span className="ads-sub">ad group, {many(g.keywords, 'keyword')}</span></b>, bidBox(g), euro0(g.numbers.spendCents, cur), g.numbers.acos == null ? '–' : pct(g.numbers.acos), status(g)] }, ...words.data!.lines.filter((k) => k.group.id === g.id).map((k) => ({ id: k.key, cells: [<span key="k">{k.name} <span className="ads-sub">{MATCH[k.match] ?? k.match}</span></span>, bidBox(k), euro0(k.numbers.spendCents, cur), k.numbers.acos == null ? '–' : pct(k.numbers.acos), status(k)] }))])} />}
+          rows={groups.data.lines.flatMap((g) => [{ id: g.key, tone: 'muted' as const, cells: [<b key="n">{g.name} <span className="ads-sub">ad group, {many(g.keywords, 'keyword')}</span></b>, bidBox(g), euro0(g.numbers.spendCents, cur), g.numbers.acos == null ? '–' : pct(g.numbers.acos), status(g)] }, ...words.data!.lines.filter((k) => k.group.id === g.id).map((k) => ({ id: k.key, cells: [<span key="k">{keywordWords(k.name)} <span className="ads-sub">{matchOf(k)}</span></span>, bidBox(k), euro0(k.numbers.spendCents, cur), k.numbers.acos == null ? '–' : pct(k.numbers.acos), status(k)] }))])} />}
         {words.data && words.data.page.lines > words.data.lines.length && <p className="ads-sub">The {words.data.lines.length} keywords that cost most stand here. The others: in the Ad Manager.</p>}
       </>}
-      {tab === 'moves' && <Changes one places={false} ask={`campaignId=${encodeURIComponent(l.id)}&field=dailyBudget`} days={[30, 7, 90]} currencyOf={() => cur} held={held} empty="Nobody moved this budget in these days." onChanged={() => onChanged([])} />}
+      {tab === 'moves' && <Changes one places={false} ask={`entityType=CAMPAIGN&entityId=${encodeURIComponent(l.id)}&field=dailyBudget`} days={[30, 7, 90]} currencyOf={() => cur} held={held} empty="Nobody moved this budget in these days." onChanged={() => onChanged([])} />}
     </div>
     {steps && <StepsReview steps={steps} onSent={sent} onClose={() => setSteps(null)} />}
     {win === 'low' && <LowBids lines={[l]} first={low ? 'back' : 'low'} name={l.name} said={low ? `Low since ${whenSaid(low.since)}, by ${low.by}.` : undefined} onChanged={onChanged} onClose={() => setWin(null)} />}
@@ -116,7 +117,6 @@ export function CampaignWindow({ camp: c, ids, tab: t0, held, onTab, onGo, onCha
     {win === 'onoff' && <ChangeWindow {...WINDOW_REST} ids={[l.id]} what="onoff" onChanged={onChanged} onClose={() => setWin(null)} />}
   </DetailModal>
 }
-const MATCH: Readonly<Record<string, string>> = { exact: 'Exact', phrase: 'Phrase', broad: 'Broad', product: 'Product', auto: 'Amazon picks', audience: 'Audience', other: 'Other' }
 const bidFault = (cents: number | null): string | null => (cents == null ? 'Type a bid: an empty box changes nothing' : Number.isNaN(cents) ? 'Type a number, for example 0.45' : cents < 2 ? 'The lowest bid is 0.02' : cents > 100_000 ? 'This is too much for one click' : null)
 
 /** The bar is what it spent, the line the budget of that day. */

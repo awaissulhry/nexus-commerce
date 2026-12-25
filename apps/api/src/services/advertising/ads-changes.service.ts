@@ -20,7 +20,7 @@
  */
 
 import prisma from '../../db.js'
-import type { StoppedNote } from './stop-writes.js'
+import { STOPPED_PLACES, type StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
 
 export type ChangeSource = 'automation' | 'operator' | 'system' | 'external'
@@ -224,6 +224,15 @@ const DEDUPE_WINDOW_MS = 10_000
 const stoppedNote = (evidence: unknown): StoppedNote | null => (evidence as { stopped?: StoppedNote } | null)?.stopped ?? null
 /** The values of a log row by the names the feed gives a field. What a bid remembers of itself is no change of its own. */
 const FIELD_OF: Readonly<Record<string, string | null>> = { bidCents: 'bid', defaultBidCents: 'defaultBid', suppressedFromBidCents: null, baseBidFromCents: null, gaveBack: null, keptPaused: null }
+/**
+ * The log rows that can belong to one asked field: its own write, and the note of one that was stopped. Without this the rows
+ * of every other writer fill the feed first, and a week of day budgets shows only its last hours. null: all of them, as before.
+ */
+export function opsOfField(field: string | undefined): string[] | null {
+  if (field === 'dailyBudget') return ['AD_BUDGET_UPDATE']
+  if (field === 'bid') return ['AD_BID_UPDATE']
+  return field && /^PLACEMENT_(TOP|REST_OF_SEARCH|PRODUCT_PAGE)$/.test(field) ? ['update_placement_bidding', STOPPED_PLACES] : null
+}
 /** The line (one for each field) of a change that somebody stopped before it was sent. */
 function stoppedChange(o: { id: string; createdAt: Date; entityType: string; entityId: string; userId: string | null; payloadBefore: unknown; payloadAfter: unknown; evidence: unknown }, only: string | undefined): ChangeRow[] {
   const stopped = stoppedNote(o.evidence)
@@ -429,6 +438,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   // table would silently starve whichever one is busier.
   const fetchN = Math.min(1500, limit * 5)
 
+  const ownOps = opsOfField(opts.field)
   const [hist, logged] = await Promise.all([
     prisma.campaignBidHistory.findMany({
       where: {
@@ -445,7 +455,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
     }),
     prisma.advertisingActionLog.findMany({
       where: {
-        createdAt: { gte: from, lte: to },
+        createdAt: { gte: from, lte: to }, ...(ownOps ? { actionType: { in: ownOps } } : {}),
         ...(opts.entityType ? { entityType: opts.entityType } : {}),
         ...(opts.entityId ? { entityId: opts.entityId } : opts.entityIds?.length ? { entityId: { in: opts.entityIds } } : {}),
         ...(actorsIn ? { userId: { in: actorsIn } } : {}),

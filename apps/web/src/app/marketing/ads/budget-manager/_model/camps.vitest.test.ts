@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
+import { adsSwitchedOff } from '@nexus/shared/ads-places'
 import { campKey, campsOf, changed, daySums, earnBand, faultOf, faultsOf, loses, maySteps, reviewSteps, shortName, stepsOf, tiles, whoSets, type Camp } from './camps'
 import { changesOf, changeWords, commitOf, leftOutOf, readDrafts, ruleOf, sizeWords } from './drafts'
 
@@ -19,6 +20,8 @@ describe('a campaign on the page', () => {
   it('says who sets it, and why nothing can be changed', () => {
     expect(whoSets(line({ access: { mayWrite: 'read', why: 'only read' } }))).toEqual({ word: 'Only read', name: null }); expect(camp({ access: { mayWrite: 'read', why: 'only read' } }).held).toBeTruthy()
     expect(camp({ auto: { rules: [], locks: ['budget'], budgetSetBy: { kind: 'nobody', name: null, id: null, also: [] }, ebay: null } })).toMatchObject({ locked: true, may: false, who: { word: 'Nobody' } })
+    // In test mode the server says "read", and still every change may be tried.
+    expect(camp({ access: { mayWrite: 'read', why: adsSwitchedOff('Amazon') } })).toMatchObject({ may: true, held: null })
   })
   it('loses money, earns, or nobody knows', () => {
     expect([loses(camp()), earnBand(camp())]).toEqual([false, 1]); expect(loses(camp({ numbers: { spendCents: 9_000, acos: 41 } as never }))).toBe(true); expect(loses(camp({ numbers: { spendCents: 9_000, acos: null } as never }))).toBe(true)

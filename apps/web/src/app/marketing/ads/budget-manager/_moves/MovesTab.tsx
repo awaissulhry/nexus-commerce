@@ -15,11 +15,11 @@ import { useAdsSync } from '../../rules-automation/_shared/adsBus'
 import { useRead } from '../../rules-automation/dayparting/_data/api'
 import type { TabProps } from '../_month/MonthTab'
 
-const DAY = 86_400_000, MOST = 1000, DAYS = [{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }], TONES = ['cat-1', 'cat-3', 'cat-4', 'cat-6', 'cat-5', 'cat-2'] as const
+const DAY = 86_400_000, MOST = 500, DAYS = [{ value: '1', label: 'Today' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }], TONES = ['cat-1', 'cat-3', 'cat-4', 'cat-6', 'cat-5', 'cat-2'] as const
 export function MovesTab({ q, put, held }: Pick<TabProps, 'q' | 'put' | 'held'>) {
   const where = useWhere(), n = DAYS.some((d) => d.value === q.get('days')) ? q.get('days')! : '7', who = q.get('who'), [more, setMore] = useState(false)
   const from = useMemo(() => { const now = new Date(); if (n === '1') now.setHours(0, 0, 0, 0); return new Date(n === '1' ? now.getTime() : Math.floor(now.getTime() / 60_000) * 60_000 - Number(n) * DAY).toISOString() }, [n])
-  const read = useRead<{ items: ChangeRow[] }>(`changes?field=dailyBudget&from=${encodeURIComponent(from)}&limit=${MOST}`, { keep: false })
+  const read = useRead<{ items: ChangeRow[] }>(`changes?field=dailyBudget&from=${encodeURIComponent(from)}&entityType=CAMPAIGN&limit=${MOST}`, { keep: false })
   useAdsSync(['ads.budget.changed', 'ads.rule.changed', 'ads.schedule.changed'], () => void read.again())
   const money = useMemo(() => new Map((where.list.answer?.places ?? []).flatMap((p) => (p.channel.toUpperCase() === 'AMAZON' && p.market ? [[p.market, p.currency] as const] : []))), [where.list.answer])
   // A campaign that is gone from the list has no market any more: it stands here as long as every market is looked at.

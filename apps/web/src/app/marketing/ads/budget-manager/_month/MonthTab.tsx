@@ -162,7 +162,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
       </Card>
     </div>
     {n > 0 && <EditModeBar message={<><b>{many(n, 'change')}</b>, not saved{wrong && <span className="ads-m-bad"> · {wrong}</span>}</>} count={n} applyLabel="Look and save…" applyHeldReason={wrong ?? undefined} onApply={() => setLook(true)} onDiscard={() => setDraft({})} />}
-    {look && n > 0 && <MonthReview m={m} changes={() => reviewOf(lines, mine, m.month)} saves={() => savesOf(rows, mine, m.month)} onSent={(gone) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !gone.includes(k)))); void read.again() }} onClose={() => setLook(false)} />}
+    {look && <MonthReview m={m} changes={() => reviewOf(lines, mine, m.month)} saves={() => savesOf(rows, mine, m.month)} onSent={(gone) => { setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => !gone.includes(k)))); void read.again() }} onClose={() => setLook(false)} />}
   </>)
 }
 

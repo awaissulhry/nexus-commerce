@@ -6,7 +6,7 @@
  */
 import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import type { ReviewChange } from '@/design-system/patterns'
-import { budgetPast, heldWhy, planOf, shopHeldWhy, type Step } from '../../campaigns/_manager/changes'
+import { budgetPast, heldWhy, isTest, planOf, shopHeldWhy, type Step } from '../../campaigns/_manager/changes'
 import { budgetFault, euro } from '../../_parts/money/format'
 
 // ── a line ─────────────────────────────────────────────────────────────────────
@@ -62,7 +62,7 @@ export function campsOf(answer: Pick<AdsManagerAnswer<AdsManagerCampaignLine>, '
     return [{
       id: l.key, line: l, budget: s.budgetCents, start: amazon ? (board ? b?.startCents ?? null : undefined) : undefined, low: s.minBudgetCents, high: s.maxBudgetCents,
       used: l.delivery?.budgetUsed ? { pct: l.delivery.budgetUsed.pct, day: l.delivery.budgetUsed.day } : null, empty: b?.outNow ?? l.delivery?.shop === 'budget_used_up', earnsTo: b?.limitAcosPct ?? null,
-      who: whoSets(l), locked, may: l.access.mayWrite === 'yes' && !locked, held: shopHeldWhy(l), sleeps: low ? { since: low.since, by: low.by.name ?? ({ person: 'you', plan: 'an hourly plan', brain: 'the Brain', rule: 'a rule' } as Record<string, string>)[low.by.kind] ?? 'Nexus' } : null,
+      who: whoSets(l), locked, may: (l.access.mayWrite === 'yes' || isTest(l)) && !locked, held: shopHeldWhy(l), sleeps: low ? { since: low.since, by: low.by.name ?? ({ person: 'you', plan: 'an hourly plan', brain: 'the Brain', rule: 'a rule' } as Record<string, string>)[low.by.kind] ?? 'Nexus' } : null,
     }]
   })
 }
