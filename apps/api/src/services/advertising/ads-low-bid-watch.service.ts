@@ -44,6 +44,7 @@ import { brainOwnedCampaignIds } from './bid-brain/live.js'
 import { STOP_HOLD_KIND } from './bid-brain/facts.js'
 import { lanesWaited } from './bid-brain/stop-recipe.js'
 import { STILL_THERE, closeGiveBack, refusedBids, type RefusedBid } from './low-bid-memory.js'
+import { lastBidsAtAmazon } from './refused-wish.js'
 import { isHeldLow } from './normal-bid.js'
 import { floorOwnerWords, isRankOwnedFloor, rankHeldNow, releaseWaitWhy } from './rank-release.service.js'
 import { ruleLetGo } from './rule-low-hours.js'
@@ -233,9 +234,9 @@ async function settingsThatGaveWay(run: Run): Promise<void> {
   })
   if (!rows.length) return
   const owned = await brainOwnedCampaignIds(rows.map((c) => c.id))
-  const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
+  const { giveBackStopMemory, lanesRest } = await import('./bid-brain/stop-memory.js')
   for (const c of rows) {
-    if (owned.has(c.id) || !(lanesWaited(c.suppressedFromPlacements) || (c.suppressedFromBiddingStrategy && (await personChangedTheType(c.id, run.now))))) continue
+    if (owned.has(c.id) || !((lanesWaited(c.suppressedFromPlacements) && !lanesRest(c.suppressedFromPlacements, run.now)) || (c.suppressedFromBiddingStrategy && (await personChangedTheType(c.id, run.now))))) continue
     const why = 'the places and the bidding type from before a stop waited for a person\'s change'
     await run.step({
       campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why, actor: LOW_BID_FINISH_ACTOR,
@@ -290,7 +291,7 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   const known = new Set<string>()
   const close = async (stop: { campaignId: string } | { adGroupId: string }, c: { id: string; name: string }) => {
     const refused: RefusedBid[] = []
-    await closeGiveBack(stop, { now, refused })
+    await closeGiveBack(stop, { now, refused, older: lastBidsAtAmazon })
     for (const r of refused) if (!known.has(r.id)) { known.add(r.id); out.refused.push({ ...r, campaignId: c.id, campaign: c.name }) }
   }
   for (const g of groups) await close({ adGroupId: g.id }, g.campaign).catch(() => undefined)
@@ -299,7 +300,7 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   await tellPeople(out.findings.filter((f) => !told.has(f.campaignId)), now)
   if (out.refused.length) {
     await notice('ads_low_bids_refused', 'warn', `Amazon refuses the old bid of ${plural(out.refused.length, 'keyword')}: ${out.refused.length === 1 ? 'it stays' : 'they stay'} low`,
-      out.refused.slice(0, 10).map((r) => `${r.campaign} · ${r.name}: ${euros(r.bidCents)} now, ${euros(r.wantCents)} before. Amazon says: ${amazonSays(r.why)}`).join('\n') + (out.refused.length > 10 ? `\nand ${out.refused.length - 10} more` : ''),
+      out.refused.slice(0, 10).map((r) => `${r.campaign} · ${r.name}: ${euros(r.bidCents)} now, ${r.unknown ? `Amazon refuses ${euros(r.wantCents)}, and nobody knows an older bid: set the bid on the Bid page` : `${euros(r.wantCents)} before`}. Amazon says: ${amazonSays(r.why)}`).join('\n') + (out.refused.length > 10 ? `\nand ${out.refused.length - 10} more` : ''),
       out.refused.map((r) => r.campaignId))
   }
   return out

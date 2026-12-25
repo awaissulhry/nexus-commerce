@@ -46,7 +46,7 @@ import { checkAdsWriteGate, effectiveBidBounds, withStrategyBand, type BidBound 
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { engineForActor } from './ads-engine-actors.js'
 import { NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, liftedBy, markOf, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
-import { gateSaysNo, wishesRefused } from './refused-wish.js'
+import { gateSaysNo, wishesRefused, wishesRefusedBefore } from './refused-wish.js'
 import { isHeldLow, isLifting, isStopped } from './normal-bid.js'
 import { NO_LIMITS, bidSideWords, clampBid, clampToStrategy, limitWords, strategyBidReader, strategyWords, type BidHoldLog, type StrategyBidLimits } from './ads-strategy/bids.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
@@ -158,7 +158,9 @@ async function giveBackRows(
 ): Promise<GiveBackOut & { touched: number; written: number }> {
   const out: GiveBackOut & { touched: number; written: number } = { touched: 0, written: 0, failed: 0, waiting: 0 }
   const writes = await writesOf(rows)
+  const gone = how.dryRun ? new Set<string>() : await refusedBefore(rows)
   for (const r of rows) {
+    if (gone.has(r.id)) { out.waiting++; continue } // what it remembers has changed: the next look asks for that
     if (out.written >= (how.limit ?? Infinity)) { out.later = (out.later ?? 0) + 1; out.waiting++; continue }
     const was = { suppressedFromBidCents: r.remembered as number }
     try {
@@ -208,6 +210,16 @@ async function wishesOf(rows: ReadonlyArray<Pick<BidRow, 'entity' | 'id'>>, why:
     const ids = rows.filter((r) => r.entity === entity).map((r) => r.id)
     if (ids.length) await wishesRefused(entity, ids, why)
   }
+}
+
+/** Of these low bids: those whose memory still read a wish that was refused before this release, and went back now. */
+async function refusedBefore(rows: readonly BidRow[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const entity of ['AD_GROUP', 'AD_TARGET'] as const) {
+    const ids = rows.filter((r) => r.entity === entity && r.remembered != null && r.bid < r.remembered).map((r) => r.id)
+    if (ids.length) for (const id of await wishesRefusedBefore(entity, ids)) out.add(id)
+  }
+  return out
 }
 
 /** Refusals that are the campaign's or the account's: every bid of it would hear the same. Any other is one bid's. */

@@ -9,7 +9,8 @@
  *             when the write it was for was refused: nothing was zeroed or switched, and what was saved may be the value of a
  *             person's change that waited and that they stopped
  *   refused   the way back to a place a person set since the stop began: what comes back is that place from before the stop
- *             (lanesRefused), as with a bid (refused-wish.ts)
+ *             (lanesRefused), as with a bid (refused-wish.ts). Refused by Amazon for good without that: asked once more hours later,
+ *             then a person is told, and only a later stop's end asks again (lanesRest)
  *   wait      a give-back that gave way to a person's change of a place keeps the whole memory, and what each lane was then:
  *             one the person changed is theirs afterwards (readSavedLanes)
  *
@@ -25,14 +26,23 @@ import prisma from '../../../db.js'
 import { BRAIN_ACTOR } from './live.js'
 import { finalNo } from '../low-bid-memory.js'
 import { gateSaysNo } from '../refused-wish.js'
-import { fullLanes, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Placement } from './stop-recipe.js'
+import { fullLanes, lanesWaited, readSavedLanes, savedLanes, stopMemoryOwed, type Placement, type SavedLane } from './stop-recipe.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 
 type Lane = Placement & { before?: number }
 const plain = (lanes: readonly Lane[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage, ...(l.before == null ? {} : { before: l.before }) })) as Prisma.InputJsonArray
 /** Every managed lane (one not listed at 0), with what each was before a person set it, and with what it is now (`left`) where the way back waits. */
-const waiting = (saved: readonly Lane[], live: readonly Placement[]) =>
-  fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0 })) as unknown as Prisma.InputJsonArray
+const waiting = (saved: readonly Lane[], live: readonly Placement[], refused?: SavedLane['refused']) =>
+  fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0, ...(refused ? { refused } : {}) })) as unknown as Prisma.InputJsonArray
+
+/** As long as a bid that Amazon refused for good waits before it is asked again (low-bid-memory.ts), and as often. */
+const AFTER_REFUSAL_MS = 6 * 60 * 60_000, MOST_REFUSALS = 2
+const refusals = (raw: unknown): NonNullable<SavedLane['refused']> | null => (Array.isArray(raw) ? (raw as SavedLane[]).find((l) => l?.refused)?.refused ?? null : null)
+/** Amazon refused these saved lanes for good: 'later', hours have to pass before they are asked for again; 'over', nobody asks by himself any more. */
+export function lanesRest(raw: unknown, now: Date = new Date()): 'later' | 'over' | null {
+  const no = refusals(raw)
+  return !no ? null : now.getTime() - new Date(no.at).getTime() < AFTER_REFUSAL_MS ? 'later' : no.times >= MOST_REFUSALS ? 'over' : null
+}
 
 /** Save the lanes live when the stop began, unless a memory is kept already. True: saved now. */
 export async function rememberLanes(campaignId: string, lanes: readonly Placement[]): Promise<boolean> {
@@ -40,9 +50,13 @@ export async function rememberLanes(campaignId: string, lanes: readonly Placemen
   if (count) return true
   // A new stop over a give-back that waited for a person's change: what they set meanwhile is what comes back.
   const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
-  if (lanesWaited(raw)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedLanes(raw, lanes)!) } })
+  if (lanesWaited(raw) || refusals(raw)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedLanes(raw, lanes)!) } })
   return false
 }
+
+/** The same of a campaign, for a writer that does not hold its row. */
+export const lanesRestOf = async (campaignId: string): Promise<'later' | 'over' | null> =>
+  lanesRest((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements)
 
 /** The way back waits for a person's change of a place: the memory stays, with what each lane is now. */
 export async function lanesWait(campaignId: string, live: readonly Placement[]): Promise<void> {
@@ -53,24 +67,35 @@ export async function lanesWait(campaignId: string, live: readonly Placement[]):
 
 /**
  * The way back of the places was refused. Where a person had set one of them since the stop began, that place from before the stop
- * comes back instead, and is asked for again without anybody (`left`: ads-low-bid-watch.service.ts settingsThatGaveWay). A refusal
- * that says nothing of the places (Amazon is busy, ads are halted) changes nothing. True: a wish went.
+ * comes back instead. Else, when Amazon refused them for good, they are asked for once more, hours later; then a person is told
+ * and nobody asks any more. Both without anybody (`left`: ads-low-bid-watch.service.ts settingsThatGaveWay). A refusal that says
+ * nothing of the places (Amazon is busy, ads are halted, the campaign is closed) changes nothing. True: what is asked for, or when, has changed.
  */
-export async function lanesRefused(campaignId: string, live: readonly Placement[], answer: { mode?: string; ok?: boolean; deniedAt?: string; reason?: string; error?: string }): Promise<boolean> {
-  if (answer.mode === 'blocked' ? !gateSaysNo(answer.deniedAt) : answer.ok !== false || !finalNo(answer.error)) return false
+export async function lanesRefused(campaignId: string, live: readonly Placement[], answer: { mode?: string; ok?: boolean; deniedAt?: string; reason?: string; error?: string }, now: Date = new Date()): Promise<boolean> {
+  const byAmazon = answer.mode !== 'blocked' && answer.ok === false && finalNo(answer.error)
+  if (!byAmazon && !(answer.mode === 'blocked' && gateSaysNo(answer.deniedAt))) return false
   const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { name: true, suppressedFromPlacements: true } })
   const saved = savedLanes(c?.suppressedFromPlacements, live), theirs = saved?.filter((l) => l.before != null && l.before !== l.percentage) ?? []
-  if (!saved || !theirs.length) return false
-  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(saved.map((l) => ({ placement: l.placement, percentage: l.before ?? l.percentage })), live) } })
-  const why = (answer.reason ?? answer.error ?? 'refused').slice(0, 300)
-  const { notifyAutomation } = await import('../ads-automation-notify.service.js')
-  await notifyAutomation({
-    type: 'ads_wish_refused', severity: 'warn', title: 'A placement you set during a stop was refused: the one from before the stop comes back',
-    body: `${theirs.map((l) => `${c!.name} · ${WORDS[l.placement] ?? l.placement}: ${l.percentage} % refused, ${l.before} % comes back`).join('\n')}\nWhy: ${why}`,
-    href: '/marketing/ads/campaigns', meta: { campaignIds: [campaignId] },
-  }).catch(() => 0)
+  if (!saved || !(theirs.length || byAmazon)) return false
+  const save = (data: Prisma.InputJsonArray) => prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: data } }), why = (answer.reason ?? answer.error ?? 'refused').slice(0, 300)
+  if (theirs.length) {
+    await save(waiting(saved.map((l) => ({ placement: l.placement, percentage: l.before ?? l.percentage })), live))
+    await tell('ads_wish_refused', 'A placement set during a stop was refused: the one from before the stop comes back', `${theirs.map((l) => `${c!.name} · ${wordOf(l)}: ${l.percentage} % refused, ${l.before} % comes back`).join('\n')}\nWhy: ${why}`, campaignId)
+    return true
+  }
+  const refused = { times: (refusals(c!.suppressedFromPlacements)?.times ?? 0) + 1, at: now.toISOString() }
+  if (refused.times < MOST_REFUSALS) { await save(waiting(saved, live, refused)); return true }
+  await save(plain(saved).map((l) => ({ ...(l as object), refused })) as unknown as Prisma.InputJsonArray)
+  if (refused.times === MOST_REFUSALS) {
+    await tell('ads_places_refused', 'Amazon refuses the placements from before a stop: they stay as they are', `${c!.name}: ${saved.filter((l) => l.percentage > 0).map((l) => `${wordOf(l)} ${l.percentage} %`).join(', ')} did not come back; now ${saved.map((l) => `${wordOf(l)} ${live.find((x) => x.placement === l.placement)?.percentage ?? 0} %`).join(', ')}. Set them by hand on the page of the campaign.\nAmazon says: ${why}`, campaignId)
+  }
   return true
 }
+async function tell(type: string, title: string, body: string, campaignId: string): Promise<void> {
+  const { notifyAutomation } = await import('../ads-automation-notify.service.js')
+  await notifyAutomation({ type, severity: 'warn', title, body, href: '/marketing/ads/campaigns', meta: { campaignIds: [campaignId] } }).catch(() => 0)
+}
+const wordOf = (l: Placement): string => WORDS[l.placement] ?? l.placement
 const WORDS: Readonly<Record<string, string>> = { PLACEMENT_TOP: 'top of search', PLACEMENT_REST_OF_SEARCH: 'rest of search', PLACEMENT_PRODUCT_PAGE: 'product pages' }
 /**
  * A person set places while a stop holds the campaign's at 0 %, or their wish from before the stop arrived now: it is what comes
@@ -147,7 +172,7 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
   const owed = stopMemoryOwed({ placements: live, biddingStrategy: String(c.biddingStrategy), savedPlacements, savedStrategy })
   const reason = `${write.reason} — the stop recipe's saved settings back`.slice(0, 480)
   if (savedPlacements) {
-    if (write.lanes === 'keep') out.owed ||= owed.lanes
+    if (write.lanes === 'keep' || (owed.lanes && lanesRest(c.suppressedFromPlacements) === 'later')) out.owed ||= owed.lanes
     else if (!owed.lanes || write.lanes === false) await forgetLanes(campaignId)
     else {
       const { PERSONS_CHANGE, updatePlacementBidding } = await import('../ads-create.service.js')
@@ -155,7 +180,7 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
       // Amazon's last word: nothing went back, so the memory stays. (Busy, it is sent again by the sweep of failed writes.)
       const no = r.mode !== 'blocked' && r.ok === false && finalNo(r.error)
       if (r.deniedAt === PERSONS_CHANGE) await lanesWait(campaignId, live)
-      else if (await lanesRefused(campaignId, live, r)) { /* the places from before the stop are asked for on the next look */ }
+      else if (await lanesRefused(campaignId, live, r)) { /* asked for again by the quarter-hourly finish, or over */ }
       // Refused by a limit now: no longer one that only waits, so the next restore asks, not every quarter of an hour.
       else if (r.mode === 'blocked' && lanesWaited(c.suppressedFromPlacements)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedLanes(c.suppressedFromPlacements, live)!) } })
       if (r.mode !== 'blocked' && !no) { out.sent++; out.given.push('the placements it set to 0 %'); await forgetLanes(campaignId) } else { out.refused.push(r.reason ?? r.error ?? 'placements refused'); out.owed = true }

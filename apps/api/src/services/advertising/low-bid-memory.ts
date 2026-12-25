@@ -155,14 +155,14 @@ export const liftedBy = (by: string, at: Date = new Date()) => ({ ...NO_MARK, bi
 const NOT_LIFTING = { bidsGiveBackAt: null, bidsGiveBackBy: null }
 
 /** One bid whose old value Amazon refuses for good: which, and in Amazon's words why. */
-export interface RefusedBid { entity: BidEntity; id: string; name: string; bidCents: number; wantCents: number; why: string }
+export interface RefusedBid { entity: BidEntity; id: string; name: string; bidCents: number; wantCents: number; why: string; /** Nexus knows no older bid of it either (refused-wish.ts lastBidsAtAmazon). */ unknown?: true }
 
 /**
  * A lift is over with its last remembered bid (`stop`: a campaign's, or an ad group's own). False while a bid is still to
  * be asked for, or when nothing is being lifted. With `refused`, bids Amazon refuses for good no longer keep it open: they
  * are put there for the caller to tell a person, and keep their memory. True when it was closed now.
  */
-export async function closeGiveBack(stop: { campaignId: string } | { adGroupId: string }, opts: { now?: Date; refused?: RefusedBid[] } = {}): Promise<boolean> {
+export async function closeGiveBack(stop: { campaignId: string } | { adGroupId: string }, opts: { now?: Date; refused?: RefusedBid[]; /** Finds another bid to ask for (refused-wish.ts lastBidsAtAmazon); answers those that stay refused. */ older?: (refused: readonly RefusedBid[]) => Promise<RefusedBid[]> } = {}): Promise<boolean> {
   const own = 'adGroupId' in stop
   const lifted = own
     ? await prisma.adGroup.findUnique({ where: { id: stop.adGroupId }, select: { bidsGiveBackAt: true } })
@@ -178,7 +178,7 @@ export async function closeGiveBack(stop: { campaignId: string } | { adGroupId: 
       ...groups.map((g) => ({ entity: 'AD_GROUP' as const, id: g.id, name: `the default bid of ${g.name}`, bidCents: g.defaultBidCents, wantCents: g.suppressedFromBidCents as number })),
       ...targets.map((t) => ({ entity: 'AD_TARGET' as const, id: t.id, name: t.expressionValue, bidCents: t.bidCents, wantCents: t.suppressedFromBidCents as number })),
     ]
-    const refused = await refusedBids(left, opts.now)
+    const refused = await refusedBids(left, opts.now).then((r) => (r.length && opts.older ? opts.older(r) : r))
     if (refused.length < left.length) return false
     opts.refused.push(...refused)
   }
