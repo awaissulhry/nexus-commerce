@@ -222,6 +222,10 @@ describe('sending', () => {
     net((_, b) => ({ status: 200, body: { answers: b.requests.map(() => ({ status: 200, body: { ok: true, outboundQueueId: 'q' } })), pressId: b.pressId, stopped: true, stoppedBy: 'nexus', stoppedWhy: 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again', stopUntil: null } }))
     expect((await sendSteps([to('a'), to('b')]))[0]).toMatchObject({ state: 'stopped', why: expect.stringMatching(/^Nexus stopped it: it heard nothing of this for minutes/) })
   })
+  it('what the server adds to a press stands beside each change that is sent', async () => {
+    net((_, b) => ({ status: 200, body: { answers: [{ status: 200, body: { ok: true, outboundQueueId: 'q', stopUntil: null } }, { status: 409, body: { ok: false, error: 'the shop is closed' } }], pressId: b.pressId, stopped: false, stopUntil: null, note: 'It is sent. Look at both budgets.' } }))
+    expect((await sendSteps([to('a'), to('b')])).map((o) => [o.state, o.why, canStop(o)])).toEqual([['on_its_way', 'It is sent. Look at both budgets', false], ['refused', 'Nexus said no. The shop is closed', false]])
+  })
   it('one "Stop" for the press, however many changes it has: all of them, or none and why', async () => {
     const stopAt = Date.now() + 9000, went = ['q1', 'q2'].map((queueId): Outcome => ({ step: to(queueId), state: 'on_its_way', queueId, pressId: 'P', stopAt })), rest: Outcome[] = [{ step: to('x'), state: 'refused' }, { step: to('y'), state: 'on_its_way', queueId: 'q3' }]
     const seen = net(() => ({ status: 200, body: { ok: true, count: 2 } }))

@@ -6,7 +6,7 @@ import { Banner } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { Card, Go, Table } from '../_manager/parts'
 import { noteChange } from '../_manager/read'
-import { post } from '../_manager/send'
+import { noteIn, post } from '../_manager/send'
 import { newPress, pressIn, sendPress, stopAll, STOPPED_WORDS } from '../../_parts/press'
 import { useStopClock } from '../../_parts/stopChange'
 import { stopSays, type Queued } from '../../_parts/stopTime'
@@ -14,7 +14,7 @@ import type { Ask_ } from './waiting'
 import { askSendAnyway, confirmed, type OwnLimitLine } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords } from '../../_shared/serverWords'
 
-type Answered = { said: 'yes' | 'no'; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; back?: () => Promise<string | null> } | { said: 'wait' } | { said: 'bad'; words: string }
+type Answered = { said: 'yes' | 'no'; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; /** What the server adds. */ note?: string; back?: () => Promise<string | null> } | { said: 'wait' } | { said: 'bad'; words: string }
 type Body = Record<string, unknown>
 type Line = Body & { needsConfirmation?: { limits?: OwnLimitLine[] }; id?: string; ok?: boolean; refused?: boolean; error?: string; blocked?: string }
 const reasonOf = (status: number, b: Body) => (status < 300 && b.ok !== false && !b.refused ? null : serverWords(b.reason ?? b.blocked ?? b.error ?? b.message, { currency: 'EUR', status }))
@@ -35,7 +35,7 @@ async function yesTo(path: string, bodyOf: (ids: readonly string[]) => Body, ids
     const { status, body: b, known } = await sendPress(`/api/advertising${path}`, body, press)
     noteChange()
     if (known) return all(!known.ok ? { said: 'bad', words: known.words } : { said: 'yes', words: 'On its way', ...(known.queue ? { queued: known.queue } : {}) })
-    const said = (b ?? {}) as Body, went = pressIn(said), lines = Array.isArray(said.results) ? (said.results as Line[]) : null
+    const said = (b ?? {}) as Body, went = pressIn(said), note = noteIn(said), lines = Array.isArray(said.results) ? (said.results as Line[]) : null
     if (went?.stopped) return all({ said: 'bad', words: went.why ?? STOPPED_WORDS })
     if (!lines && ids.length > 1) return all({ said: 'bad', words: reasonOf(status, said) ?? NO })
     const lineOf = (id: string) => (lines ? lines.find((l) => l.id === id) : (said as Line)), limits = (id: string) => lineOf(id)?.needsConfirmation?.limits ?? []
@@ -46,7 +46,7 @@ async function yesTo(path: string, bodyOf: (ids: readonly string[]) => Body, ids
       if (past.includes(id)) return [id, again?.get(id) ?? { said: 'bad', words: limitsWords(limits(id).map((l) => l.reason), { currency: 'EUR' }) }]
       const line = lineOf(id), why = line ? reasonOf(lines ? 200 : status, line) : NO
       const waits = !!went?.stopAt && !test && (Array.isArray(line?.queued) ? line.queued.length > 0 : !lines)
-      return [id, why ? { said: 'bad', words: why } : { said: 'yes', words: test ? 'Saved' : 'On its way', ...(waits ? { queued: { queueId: went.pressId, pressId: went.pressId, stopAt: went.stopAt! } } : {}) }]
+      return [id, why ? { said: 'bad', words: why } : { said: 'yes', words: test ? 'Saved' : 'On its way', ...(note ? { note } : {}), ...(waits ? { queued: { queueId: went.pressId, pressId: went.pressId, stopAt: went.stopAt! } } : {}) }]
     }))
   } catch { return all({ said: 'bad', words: NO }) }
 }
@@ -100,7 +100,7 @@ export function Waiting({ asks, all, of, test, held, more, under, onChanged }: {
         <Table min={720} label="Waiting for you" density="roomy" stackOnPhone columns={['What', 'Why', 'Now', 'New', '']} widths={['26%', '32%', '11%', '12%', '19%']} align={[undefined, 'left', 'right', 'right', 'right']}
           rows={asks.map((a) => { const at = said[a.id]; return { id: a.id, cells: [
             <span key="w" className="am-two"><b>{a.what}</b>{where && a.where && <em>{a.where}</em>}</span>,
-            <span key="y" className="am-col"><span className="am-sub">{a.why}</span>{a.warn && <span className="am-small am-warnword">{a.warn}</span>}{at?.said === 'bad' && <span className="am-small am-warnword">Not done: {at.words}</span>}</span>,
+            <span key="y" className="am-col"><span className="am-sub">{a.why}</span>{a.warn && <span className="am-small am-warnword">{a.warn}</span>}{at?.said === 'yes' && at.note && <span className="am-small am-warnword">{at.note}</span>}{at?.said === 'bad' && <span className="am-small am-warnword">Not done: {at.words}</span>}</span>,
             a.now, <b key="n">{a.next}</b>,
             at && (at.said === 'yes' || at.said === 'no') ? <span key="a" className="am-ends"><Tag tone={at.said === 'yes' ? 'positive' : 'neutral'}>{at.words}</Tag>{at.back && <Button size="xs" onClick={() => void undo(a, at.back!)}>{at.said === 'no' ? 'Undo' : 'Take back'}</Button>}{at.queued && <Go size="xs" data-none={at.queued.stopAt <= now || undefined} onClick={() => void stop(at.queued!)} aria-label={`Stop: ${a.what}`}>{stopWord(waits.filter((w) => w.pressId === at.queued!.pressId).length)}</Go>}</span>
               : <span key="a" className="am-ends"><Go size="sm" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, false)} aria-label={`No: ${a.what}`}>No</Go><Go size="sm" variant="tonal" busy={at?.said === 'wait'} heldReason={held} onClick={() => void go(a, true)} aria-label={`Yes: ${a.what}`}>Yes</Go></span>,

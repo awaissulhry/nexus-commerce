@@ -58,9 +58,11 @@ const NOT_SENT = /^not sent: |^press_stopped$/
 /** The words of the server are never shown as they are: `serverWords`. */
 const told = (s: Step): Told => ({ currency: s.line.currency, shop: s.line.channel === 'EBAY' ? 'eBay' : 'Amazon' })
 
+/** What the server adds to a press: "It is sent. Look at both budgets." (it could not be taken back, though its sending broke off). */
+export const noteIn = (body: Record<string, unknown> | null | undefined): string | undefined => (typeof body?.note === 'string' && body.note.trim() ? plainWords(body.note) || body.note.trim() : undefined)
 /** What an answer says about each step of its request. `press`: said by the answer of the whole press. Pure. */
 export function readAnswer(job: Job, status: number, body: Answer, now = Date.now(), press: PressIn | null = pressIn(body, now)): Outcome[] {
-  const read = readLines(job, status, body, now, press)
+  const note = noteIn(body), read = readLines(job, status, body, now, press).map((o) => (note && o.state === 'on_its_way' ? { ...o, why: o.why ?? note } : o))
   // Somebody stopped the press while it was being sent: what was queued went back, and the rest was never queued.
   return press?.stopped ? read.map((o) => (o.state === 'on_its_way' || o.state === 'stopped' ? { step: o.step, state: 'stopped', why: press.why } : o)) : read
 }
@@ -129,8 +131,8 @@ async function ask({ jobs, press }: Bundle, send: Post, over: boolean): Promise<
     if (jobs.length === 1) { const a = await send({ ...reqs[0]!, ...(press ? { press } : {}) }); return a.known ? readKnown(steps, a.known) : readAnswer(jobs[0]!, a.status, a.body) }
     const { status, body, known } = await send({ method: 'POST', path: '/api/advertising/press', body: { requests: reqs }, press })
     if (known) return readKnown(steps, known)
-    const all = pressIn(body), answers = Array.isArray(body.answers) ? (body.answers as Array<{ status: number; body: Answer | null }>) : null
-    return jobs.flatMap((job, i) => (answers ? (answers[i] ? readAnswer(job, answers[i]!.status, answers[i]!.body ?? {}, Date.now(), all) : job.steps.map((step): Outcome => ({ step, state: 'failed', why: NO_ANSWER_YET }))) : readAnswer(job, status, body)))
+    const all = pressIn(body), note = noteIn(body), answers = Array.isArray(body.answers) ? (body.answers as Array<{ status: number; body: Answer | null }>) : null
+    return jobs.flatMap((job, i) => (answers ? (answers[i] ? readAnswer(job, answers[i]!.status, { ...(note ? { note } : {}), ...answers[i]!.body }, Date.now(), all) : job.steps.map((step): Outcome => ({ step, state: 'failed', why: NO_ANSWER_YET }))) : readAnswer(job, status, body)))
   } catch { return steps.map((step) => ({ step, state: 'failed', why: NO_ANSWER_YET })) }
 }
 interface Sending { /** The person said "Send anyway". */ over?: boolean; send?: Post; told?: (o: Outcome[]) => void; /** The presses, before the first of them is sent: "Stop" works from that moment. */ began?: (pressIds: string[]) => void }
