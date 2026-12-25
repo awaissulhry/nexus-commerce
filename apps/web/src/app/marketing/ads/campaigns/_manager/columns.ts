@@ -13,7 +13,7 @@ import { cdnSquare } from '@/design-system/lib'
 import { COLUMN, columnsOf, type SetId } from './columnSets'
 import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy, span, typeWords } from './changes'
 import { DASH, count, dayWords, money, percent, ratio, whenWords } from './format'
-import { act, attrs, button, domCell, h, icon, link, mark, muted, nameButton, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
+import { act, attrs, button, domCell, h, icon, link, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { stamp } from './stamps'
@@ -121,7 +121,7 @@ const newValue = (now: string, next: string) => h('b', 'am-num am-new', h('s', '
 const pick = (words: string | Node, what: string, label: string, held?: string | null): Drawn => (held ? attrs(h('span', 'am-muted', words), { title: held }) : button('am-edit am-start', what, `${label}. Change`, words))
 /** The ⋯ of a line. One menu is drawn, where it is pressed. */
 const menuCol: ColumnIn = {
-  id: 'actions', head: '', width: 56, pin: 'right', value: (r) => (isLine(r) || r.kind === 'channel' ? r.key : null),
+  id: 'actions', head: '', width: 60, pin: 'right', value: (r) => (isLine(r) || r.kind === 'channel' ? r.key : null),
   draw: (r) => (isLine(r) || r.kind === 'channel' ? attrs(act(stamp('more'), 'menu', `More for ${r.name}`), { 'aria-haspopup': 'menu' }) : null),
 }
 
@@ -326,7 +326,7 @@ export function searchColumns(w: World, o: { phone: boolean; sort: { sort: AdsMa
     return h('span', 'am-lv', b('Keyword', 'keyword', sold), b('Block', 'block', !sold))
   })
   return build([
-    firstCol('What buyers typed', 236, of<S>('searches', (l) => w.current.inside && w.current.inside !== 'portfolio' ? twoLines(h('b', '', l.name), l.channel === 'EBAY' ? null : `Came in by ${MATCH_WORDS[l.via] ?? l.via}`, false) : h('span', 'am-rn', mark(l.channel), h('span', '', h('b', '', l.name), h('em', '', `${MATCH_WORDS[l.via] ?? l.via} · `, campaignOf(l, w)))))),
+    firstCol('What buyers typed', 236, of<S>('searches', (l) => w.current.inside && w.current.inside !== 'portfolio' ? twoLines(nameWords(l.name), l.channel === 'EBAY' ? null : `Came in by ${MATCH_WORDS[l.via] ?? l.via}`, false) : h('span', 'am-rn', mark(l.channel), h('span', '', nameWords(l.name), h('em', '', `${MATCH_WORDS[l.via] ?? l.via} · `, campaignOf(l, w)))))),
     { id: 'state', head: 'State', width: 124, value: val<S>('searches', (l) => l.state), draw: of<S>('searches', (l) => tag(l.state === 'keyword' ? 'positive' : l.state === 'blocked' ? 'neutral' : 'info', l.state === 'keyword' ? 'Is a keyword' : l.state === 'blocked' ? 'Blocked' : 'New')) },
     MONEY.clicks(), MONEY.spend(), MONEY.orders(), MONEY.sales({}, true), acosCol(() => null, undefined, 88), ...MORE(), { id: 'act', head: 'Next step', width: 168, value: val<S>('searches', (l) => l.state), draw: next }, menuCol,
   ], o.phone, o.sort)
@@ -345,7 +345,7 @@ export function adColumns(w: World, o: { phone: boolean; onlyEbay: boolean; sort
   })
   const small = (words: string, what: string, label: string) => { const el = stamp('xs'); el.textContent = words; return attrs(act(el, what, label), {}) }
   return build([
-    firstCol(o.onlyEbay ? 'Listing' : 'Product', 250, of<A>('ads', (l) => h('span', 'am-prod', thumb(l.product?.imageUrl ?? null), twoLines(h('b', '', l.product?.name ?? l.name), [l.listing?.label, l.sku ?? l.product?.sku, l.shopItem].filter(Boolean).slice(0, 2).join(' · ') || null, false)))),
+    firstCol(o.onlyEbay ? 'Listing' : 'Product', 276, of<A>('ads', (l) => h('span', 'am-prod', thumb(l.product?.imageUrl ?? null), twoLines(nameWords(l.product?.name ?? l.name), [l.listing?.label, l.sku ?? l.product?.sku, l.shopItem].filter(Boolean).slice(0, 2).join(' · ') || null, false)))),
     ...(own ? [] : [{ id: 'camp', head: 'Campaign', width: 260, value: val<A>('ads', (l) => l.campaign.name), draw: of<A>('ads', (l) => h('span', 'am-lv', mark(l.channel), link(w.current.campaignHref({ channel: l.channel, id: l.campaign.id }), l.campaign.name, 'am-name am-small'))) } satisfies ColumnIn]),
     ...(own && w.current.inside === 'campaign' && !o.onlyEbay ? [{ id: 'g', head: 'Ad group', width: 126, hide: true, value: val<A>('ads', (l) => l.group?.name ?? null), draw: of<A>('ads', (l) => (l.group ? link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small') : muted(DASH))) } satisfies ColumnIn] : []),
     ...(rates ? [{ id: 'rate', head: 'Rate', width: own ? 106 : 92, right: true, value: val<A>('ads', (l) => `${l.listing?.ratePct ?? ''}|${by ?? ''}`), draw: rate } satisfies ColumnIn] : []),

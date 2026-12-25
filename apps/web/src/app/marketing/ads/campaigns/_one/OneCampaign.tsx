@@ -35,7 +35,7 @@ import type { EbayListing } from '../_manager/ebayListings'
 import type { ManagerView } from '../_manager/view'
 import { FactBar } from './FactBar'
 import { listingOf } from './listings'
-import { oneTiles } from './numbers'
+import { oneTiles, shortName } from './numbers'
 import { readWords } from './unread'
 import { openShop } from './settings'
 import { KIND_LONG, LEVEL_OF, TAB_WORDS, campaignTabs, groupTabs, isId, type Tab } from './tabs'
@@ -191,7 +191,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
     ...(line && !inGroup ? [{ id: 's', separator: true } as MenuItemDef, { id: 'x', label: ebay ? 'End for ever…' : 'Archive for ever…', onSelect: () => open({ kind: 'change', ids: [line.id], what: 'onoff', start: 'archive' }), ...(off ? { disabled: true, description: off } : {}) }] : []),
   ]
   const headButtons = <>
-    {!inGroup && at >= 0 && near.length > 1 && <span className="am-walk"><ToolbarButton icon={<ChevronLeft size={15} />} label="The campaign before" onClick={() => step(-1)} /><span className="am-small am-sub am-near" title={about!.product!.name}>{at + 1} of {near.length} for {about!.product!.name.split(/[ ,|]/)[0]}</span><ToolbarButton icon={<ChevronRight size={15} />} label="The next campaign" onClick={() => step(1)} /></span>}
+    {!inGroup && at >= 0 && near.length > 1 && <span className="am-walk"><ToolbarButton icon={<ChevronLeft size={15} />} label="The campaign before" onClick={() => step(-1)} /><span className="am-small am-sub am-near" title={about!.product!.name}>{at + 1} of {near.length} for {shortName(about!.product!.name)}</span><ToolbarButton icon={<ChevronRight size={15} />} label="The next campaign" onClick={() => step(1)} /></span>}
     <DateRangePicker value={range} onChange={(a, b) => { const usual = lastCompleteDays(30); set({ days: ymd(a) === ymd(usual.start) && ymd(b) === ymd(usual.end) ? null : { from: ymd(a), to: ymd(b) } }) }} />
     <Menu align="right" label="More" triggerProps={{ className: 'nds-btn sm' }} items={menu} />
   </>

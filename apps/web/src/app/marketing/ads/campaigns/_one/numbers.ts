@@ -5,7 +5,7 @@ import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { DASH, count, money, percent } from '../_manager/format'
 import { RULE_WORDS, type Tile } from '../_manager/overview'
 
-export const shortName = (name: string): string => name.split(/[ ,|]/)[0] ?? name
+export const shortName = (name: string): string => { const first = name.split(/[ ,|]/)[0] ?? name; return first.length > 16 ? 'this product' : first }
 
 const pct = (now: number | null, before: number | null): number | null => (now == null || !before ? null : ((now - before) / before) * 100)
 /** The change of a number made of two sums, on the days both sides were read. */

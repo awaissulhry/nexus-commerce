@@ -10,6 +10,7 @@
 .am-sub { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .am-num { font-variant-numeric: tabular-nums; }
 .am-search { display: inline-flex; width: 190px; flex: none; }
+.am-search[data-wide] { width: 236px; }
 .am-search > * { width: 100%; min-width: 0; }
 .am-picked { font-size: var(--nds-font-size-sm-plus); }
 .am-phone { display: flex; flex-direction: column; gap: var(--nds-space-10); }
@@ -280,8 +281,6 @@
 /* — what opens beside a cell — */
 .am-edithere { position: fixed; z-index: var(--nds-z-popover, 60); display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-md); background: var(--nds-surface); box-shadow: var(--nds-shadow-pop); }
 .am-edithere > :first-child { flex: 1; min-width: 0; }
-/* A long list has a scroll bar of its own at its right edge: the button of the menu stands beside it, not under it. */
-.am-cell > [data-act='menu'] { translate: calc(var(--nds-space-4) * -1) 0; }
 .am-menu-at { position: fixed; z-index: var(--nds-z-popover, 60); pointer-events: none; }
 .am-menu-at > * { pointer-events: auto; }
 .am-menu-btn { width: 100%; height: 100%; opacity: 0; }
@@ -293,7 +292,7 @@
 .am-reading > .am-row { flex-wrap: nowrap; gap: var(--nds-space-24); }
 .am-notes { display: flex; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); line-height: 1.5; }
 .am-notes > svg { flex: none; margin-top: 3px; }
-.am-notes > div { display: flex; flex-direction: column; }
+.am-notes > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .am-notes .am-link { display: inline; }
 .am-help svg { flex: none; }
 .am-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
@@ -353,6 +352,11 @@
 @media (max-width: 760px) {
   .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .am-phone .am-lv { flex-wrap: wrap; }
+  .am-phone .nds-cardlist-search { flex: 1 1 100%; }
   .am-phone .am-lv b, .am-phone .am-two b { white-space: normal; overflow-wrap: anywhere; }
 }
 .am-tilebox .nds-metric .hint, .am-tilebox .nds-metric .lbl { overflow-wrap: anywhere; min-width: 0; }
+@media (min-width: 761px) {
+  .am-tablebox { overflow-x: auto; }
+  .am-tablebox > table { min-width: var(--am-min); }
+}

@@ -17,7 +17,7 @@ export const LEVEL_WORDS: Record<AdsManagerLevel, { tab: string; many: string; o
 }
 /** "Listings" when only eBay is looked at: there an ad is a listing. */
 export const levelWords = (level: AdsManagerLevel, onlyEbay: boolean) =>
-  level === 'ads' && onlyEbay ? { tab: 'Listings', many: 'listings', one: 'listing', search: 'Search a title, a name or an eBay number' } : LEVEL_WORDS[level]
+  level === 'ads' && onlyEbay ? { tab: 'Listings', many: 'listings', one: 'listing', search: 'Search a title or an eBay number' } : LEVEL_WORDS[level]
 
 export const KIND_WORDS: Record<AdsManagerKind, string> = {
   sp_manual: 'Products · Manual', sp_auto: 'Products · Automatic', sb: 'Brands', sd: 'Display', tv: 'TV', ebay_general: 'General', ebay_priority: 'Priority',

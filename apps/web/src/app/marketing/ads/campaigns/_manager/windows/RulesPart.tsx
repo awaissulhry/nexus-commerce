@@ -6,7 +6,7 @@ import { SummaryTable } from '@/design-system/components'
 import { Button, Input, SegmentedControl, Tag, Toggle } from '@/design-system/primitives'
 import { AdsLink } from '../../../_frame'
 import type { Line } from '../changes'
-import { NotRead } from '../parts'
+import { NotRead, Table } from '../parts'
 import { getJson } from '../read'
 import { MODES, kindOf, modeWords, placeWords, readRules, ruleHref, type RuleOnBoard } from '../rules'
 import { WhereWindow } from './PortfolioWindows'
@@ -42,7 +42,7 @@ export function RulesPart({ lines, read, on, setOn }: { lines: readonly Line[]; 
       <h4 className="am-h">Budget rules: on or off for {lines.length === 1 ? 'this campaign' : 'these campaigns'}</h4>
       {budget.length ? <SummaryTable label="Budget rules" density="roomy" stackOnPhone columns={['On', 'Rule', 'When it acts', 'Mode']} widths={['60px', '34%', '44%', '14%']} rows={budget.map((r) => { const k = has(r.id); return { id: r.id, cells: [<Toggle key="t" checked={state(r.id)} onChange={(x) => setOn({ ...on, [r.id]: x })} aria-label={r.name} />, <AdsLink key="b" className="am-link" href={ruleHref({ id: r.id, category: 'budget' })}><b>{r.name}</b></AdsLink>, <span key="w" className="am-sub">{r.conditionsText ?? r.description ?? '–'}{r.level === 'OFF' && state(r.id) ? '. It is tied here, but the rule is off' : on[r.id] == null && k > 0 && k < lines.length ? `. On in ${k} of ${lines.length}` : ''}</span>, <Tag key="m" tone={tone(r.level)}>{modeWords(r.level)}</Tag>] } })} /> : <p className="am-sub">No budget rule fits.</p>}
       <h4 className="am-h">Other rules: each one works in one place</h4>
-      {others.length ? <SummaryTable label="Other rules" density="roomy" stackOnPhone columns={['Rule', 'Changes', 'Works on', lines.length === 1 ? 'Here?' : 'Reaches', 'Mode', '']} widths={['28%', '11%', '20%', '11%', '10%', '20%']} align={[undefined, undefined, undefined, undefined, undefined, 'right']}
+      {others.length ? <Table min={760} label="Other rules" density="roomy" stackOnPhone columns={['Rule', 'Changes', 'Works on', lines.length === 1 ? 'Here?' : 'Reaches', 'Mode', '']} widths={['28%', '11%', '20%', '11%', '10%', '20%']} align={[undefined, undefined, undefined, undefined, undefined, 'right']}
         rows={others.map((r) => { const k = here(r); return { id: r.id, cells: [<AdsLink key="b" className="am-link" href={ruleHref(r)}><b>{r.name}</b></AdsLink>, kindOf(r), placeWords(r), k ? (lines.length === 1 ? 'Yes' : `${k} of ${lines.length}`) : <span key="n" className="am-muted">No</span>, <Tag key="m" tone={tone(r.level)}>{modeWords(r.level)}</Tag>, <Button key="o" size="xs" onClick={() => setWhere(r.id)}>Change where it works…</Button>] } })} /> : <p className="am-sub">No other rule fits.</p>}
       {where && <WhereWindow ruleId={where} onClose={() => { setWhere(null); read.again() }} />}
     </>

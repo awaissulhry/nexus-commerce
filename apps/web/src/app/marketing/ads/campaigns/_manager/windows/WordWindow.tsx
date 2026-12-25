@@ -15,7 +15,7 @@ import { goesSays } from '../wait'
 import { setterWords } from '../columns'
 import { SETTER_WORDS, isGoingBack, keywordWords, matchOf } from '../levels'
 import { count, money, percent, readNumber, whenWords } from '../format'
-import { Go, NotRead, Reading } from '../parts'
+import { Go, NotRead, Reading, Table } from '../parts'
 import { getJson } from '../read'
 import { post, type Outcome } from '../send'
 import { bidPlan } from '../small'
@@ -42,7 +42,7 @@ function History({ id, currency, onChanged }: { id: string; currency: string | n
   return (
     <div className="am-col am-gap">
       {said && <Banner tone="info" title={said} onDismiss={() => setSaid(null)} />}
-      {read.data.items.length ? <SummaryTable label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'Why', '']} widths={['17%', '17%', '20%', '30%', '16%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={read.data.items.map((c) => ({ id: c.id, cells: [whenWords(c.at), c.origin.name, `${value(c, c.oldValue)} → ${value(c, c.newValue)}`, <span key="w" className="am-sub">{c.reason ?? '–'}</span>, c.undoable && c.undoActionLogId ? <Button key="u" size="sm" onClick={() => void undo(c)}>Take back</Button> : <span key="u" className="am-small am-muted" title={c.undoBlockedReason ?? undefined}>Not any more</span>] }))} /> : <p className="am-sub">Nothing was changed in the last 90 days.</p>}
+      {read.data.items.length ? <Table min={640} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'Why', '']} widths={['17%', '17%', '20%', '30%', '16%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={read.data.items.map((c) => ({ id: c.id, cells: [whenWords(c.at), c.origin.name, `${value(c, c.oldValue)} → ${value(c, c.newValue)}`, <span key="w" className="am-sub">{c.reason ?? '–'}</span>, c.undoable && c.undoActionLogId ? <Button key="u" size="sm" onClick={() => void undo(c)}>Take back</Button> : <span key="u" className="am-small am-muted" title={c.undoBlockedReason ?? undefined}>Not any more</span>] }))} /> : <p className="am-sub">Nothing was changed in the last 90 days.</p>}
     </div>
   )
 }

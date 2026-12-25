@@ -61,7 +61,7 @@
 .am-ends { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); flex-wrap: wrap; }
 @media (max-width: 1100px) { .am-setrow { grid-template-columns: 170px minmax(0, 1fr) 110px 120px; } }
 @media (max-width: 760px) {
-  .am-only-phone { display: block; }
+  .am-only-phone { display: block; overflow-wrap: anywhere; }
   .am-title > .am-dots { white-space: nowrap; }
   .am-factbar { display: grid; grid-template-columns: 1fr 1fr; }
   .am-fact, .am-factbar .am-fact.nds-btn { flex-wrap: wrap; align-content: center; gap: 2px var(--nds-space-6); border-bottom: 1px solid var(--nds-border-subtle); padding: var(--nds-space-10) var(--nds-space-12); white-space: normal; }

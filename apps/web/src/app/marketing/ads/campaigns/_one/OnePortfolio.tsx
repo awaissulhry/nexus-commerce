@@ -13,7 +13,7 @@ import { Plus, RefreshCw, ShieldCheck, Workflow } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import type { AdsOneAbout, AdsOnePortfolio, AdsOneProducts } from '@nexus/shared/ads-one'
 import { adsMarketName } from '@nexus/shared/ads-places'
-import { Banner, EmptyState, Listbox, Menu, MetricStrip, ProgressBar, SummaryTable, Tabs, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { Banner, EmptyState, Listbox, Menu, MetricStrip, ProgressBar, Tabs, Thumbnail, type MenuItemDef } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -23,7 +23,7 @@ import { heldWhy, isTest } from '../_manager/changes'
 import { count, dayWords, money, percent, ymd } from '../_manager/format'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey, type Tile } from '../_manager/overview'
-import { Card, Name, NotRead, Reading } from '../_manager/parts'
+import { Card, Name, NotRead, Reading, Table } from '../_manager/parts'
 import { onePath, useRead } from '../_manager/read'
 import { isLine, type Row } from '../_manager/rows'
 import type { Outcome } from '../_manager/send'
@@ -161,7 +161,7 @@ function Products({ id, days, product, onEarn }: { id: string; days: ManagerView
   if (!d) return <Reading rows={6} label="the products" />
   return (
     <Card title="Products in these ads" sub={`${count(d.products.length)} variations. A variation without stock stays in: Amazon does not show it, and it starts again by itself.`} right={product && <Button size="sm" onClick={() => onEarn(product)}>Do I earn with it?</Button>}>
-      {!d.products.length ? <EmptyState title="No product has an ad here" description="Put campaigns in, or add products to its campaigns." /> : <SummaryTable label="Products" density="roomy" stackOnPhone columns={['Product', 'In campaigns', 'Spend', 'Sales', 'ACoS', 'Stock']} widths={['38%', '13%', '13%', '13%', '12%', '11%']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={d.products.slice(0, most).map((p) => ({ id: p.id, cells: [
+      {!d.products.length ? <EmptyState title="No product has an ad here" description="Put campaigns in, or add products to its campaigns." /> : <Table min={680} label="Products" density="roomy" stackOnPhone columns={['Product', 'In campaigns', 'Spend', 'Sales', 'ACoS', 'Stock']} widths={['38%', '13%', '13%', '13%', '12%', '11%']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={d.products.slice(0, most).map((p) => ({ id: p.id, cells: [
         <span key="p" className="am-prod4"><Thumbnail src={p.imageUrl} alt="" /><span className="am-two"><b title={p.name}>{p.name}</b><em>{[p.sku, p.shopItem].filter(Boolean).join(' · ')}</em></span></span>, `${p.campaigns} of ${d.campaigns}`, money(p.spendCents, d.currency), money(p.salesCents, d.currency),
         p.acos == null ? <span key="a" className="am-muted">{p.spendCents ? 'No sale' : '–'}</span> : <span key="a" className={p.losesOverPct != null && p.acos > p.losesOverPct ? 'am-over' : undefined} title={p.losesOverPct != null ? `Loses money over ${percent(p.losesOverPct, 0)}` : undefined}>{percent(p.acos)}</span>, p.stock == null ? <span key="s" className="am-muted">–</span> : p.stock > 0 ? count(p.stock) : <Tag key="s" tone="warning">None</Tag>,
       ] }))} />}

@@ -6,14 +6,14 @@ import { Bot, Info, Workflow } from 'lucide-react'
 import type { AdsOneAutomation, AdsOneWorker } from '@nexus/shared/ads-one'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import type { AdsManagerAdLine, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
-import { Banner, EmptyState, Field, SummaryTable } from '@/design-system/components'
+import { Banner, EmptyState, Field } from '@/design-system/components'
 import { Button, Input, RadioCard, SegmentedControl, Tag, Toggle } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import type { Opening } from '../_manager/windows/Windows'
-import { Card, Go, NotRead, Planned, Reading } from '../_manager/parts'
+import { Card, Go, NotRead, Planned, Reading, Table } from '../_manager/parts'
 import { noteChange, useAgain, useRead } from '../_manager/read'
 import { MODES, modeWords, setMode } from '../_manager/rules'
 import { post } from '../_manager/send'
@@ -55,13 +55,13 @@ export function Workers({ stamp, of, id, modes, right, onOpen, sub, title = 'Wha
     <Card title={title} sub={sub ?? 'From strong to weak. The first in the list wins.'} right={right}>
       {error && <Banner tone="danger" title="The mode was not changed">{error}</Banner>}
       {!list.length ? <EmptyState title="Nothing works on it" description="No plan and no rule can change it. Only you do." /> : modes ? <>
-        <SummaryTable label="What works on these campaigns" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Works on', 'Waiting', 'Changes 7 d', '']} widths={['28%', '8%', '21%', '16%', '8%', '8%', '11%']} align={[undefined, undefined, undefined, undefined, 'right', 'right', 'right']}
+        <Table min={940} label="What works on these campaigns" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Works on', 'Waiting', 'Changes 7 d', '']} widths={['28%', '8%', '21%', '16%', '8%', '8%', '11%']} align={[undefined, undefined, undefined, undefined, 'right', 'right', 'right']}
           rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [
             <span key="n" className="am-two"><b>{w.name}</b><em>{does(w)}{w.note ? ` · ${NOTE[w.note]}` : ''}</em></span>, KIND[w.kind], w.kind === 'rule' ? <SegmentedControl key="m" size="sm" overflow="scroll" ariaLabel={`Mode of ${w.name}`} value={w.level} onChange={(v) => { if (busy !== w.id) void mode(w, v) }} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
             <span key="p" className="am-two"><span>{placeOf(w)}</span>{w.campaigns > 0 && w.place.kind !== 'portfolio' && <em>{w.campaigns} of them here</em>}</span>, waits(w.id) ? <Tag key="w" tone="warning">{waits(w.id)}</Tag> : w.kind === 'rule' ? 0 : '–', w.changes7d == null ? '–' : count(w.changes7d), door(w),
           ] }))} />
         <p className="am-help"><Info size={14} aria-hidden /><span>A rule for the whole account or a market cannot be taken out only here. A rule has one place: give it one portfolio, or copy it.</span></p></>
-        : <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', 'Good to know', '']} widths={['19%', '6%', '8%', '10%', '14%', '10%', '8%', '15%', '10%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'left', 'right']}
+        : <Table min={1040} label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', 'Good to know', '']} widths={['19%', '6%', '8%', '10%', '14%', '10%', '8%', '15%', '10%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'left', 'right']}
           rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [<b key="n">{w.name}</b>, KIND[w.kind], <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>, does(w), placeOf(w), whenCap(w.lastAt), w.changes7d == null ? '–' : count(w.changes7d), <span key="g" className="am-sub">{w.note ? NOTE[w.note] : '–'}</span>, door(w)] }))} />}
     </Card>
   )
@@ -134,7 +134,7 @@ export function EbayAutomation({ stamp, line: l, onSteps, onChanged }: Omit<Auto
         {general && (limitStep?.state === 'change' || bad) && <div className="am-row am-tight"><Button size="sm" variant="primary" heldReason={bad ?? undefined} onClick={() => { if (limitStep?.state === 'change') onSteps([limitStep.step]) }}>Look and save…</Button><Button size="sm" variant="quiet" onClick={() => setLimits({})}>Discard</Button></div>}
       </Card>
       <Card title="What works on it" sub="From strong to weak. The first in the list wins." right={<Button size="sm" onClick={() => router.push(`${ADS}/ebay/automation`)}><Workflow size={13} aria-hidden /> Its rules…</Button>}>
-        {!d.rules.length && !d.rateDiscovery ? <EmptyState title="Nothing works on it" description="No rule of eBay reaches this campaign. Only you change it." /> : <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', '']} widths={['28%', '8%', '10%', '13%', '14%', '12%', '8%', '7%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'right']} rows={[
+        {!d.rules.length && !d.rateDiscovery ? <EmptyState title="Nothing works on it" description="No rule of eBay reaches this campaign. Only you change it." /> : <Table min={1040} label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', '']} widths={['28%', '8%', '10%', '13%', '14%', '12%', '8%', '7%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'right']} rows={[
           ...d.rules.map((r) => ({ id: r.id, cells: [<b key="n">{r.name}</b>, 'Rule', <Tag key="m" tone={!r.enabled ? 'neutral' : RULE_MODE[r.mode] === 'Auto' ? 'positive' : 'info'}>{r.enabled ? RULE_MODE[r.mode] ?? r.mode : 'Off'}</Tag>, r.changes ? DOES[r.changes] ?? r.changes.replace(/_/g, ' ') : general ? 'Rate' : 'Bids', r.scoped ? 'This campaign' : 'All of eBay', whenCap(r.lastEvaluatedAt), week(r.id), <Button key="o" size="sm" onClick={() => router.push(`${ADS}/ebay/automation/rules/${encodeURIComponent(r.id)}`)} aria-label={`Open ${r.name}`}>Open</Button>] })),
           ...(d.rateDiscovery ? [{ id: 'finder', cells: [<b key="n">Rate finder</b>, 'Test', <Tag key="m" tone="info">Ask me</Tag>, 'Rate', 'This campaign', d.rateDiscovery.status === 'ACTIVE' ? 'Runs now' : d.rateDiscovery.status === 'COMPLETE' ? 'Ready' : 'Stopped', '–', ''] }] : []),
         ]} />}
@@ -142,7 +142,7 @@ export function EbayAutomation({ stamp, line: l, onSteps, onChanged }: Omit<Auto
       <Waiting asks={asks} all={asks.length} of="this campaign" test={test} held={held} onChanged={onChanged} />
       {d.rateDiscovery && <RateFinder f={d.rateDiscovery} currency={l.currency} />}
       {l.status !== 'ended' && <Card title="Not the same as at eBay" sub={d.drifts.length ? 'Somebody changed it at eBay. You say what is right.' : undefined}>
-        {!d.drifts.length ? <p className="am-sub">All is the same: eBay has what Nexus set last.</p> : <SummaryTable label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
+        {!d.drifts.length ? <p className="am-sub">All is the same: eBay has what Nexus set last.</p> : <Table min={660} label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
       </Card>}
     </div>
   )
@@ -154,7 +154,7 @@ function RateFinder({ f, currency }: { f: Finder; currency: string | null }) {
   return (
     <Card title={<>Rate finder <Tag tone={f.status === 'ACTIVE' ? 'positive' : 'neutral'}>{word}</Tag></>} sub={`${percent(f.floorPct, 1)} to ${percent(f.capPct, 1)} in steps of ${percent(f.stepPct, 1)}, ${f.dwellDays} days each. Every step waits for your yes, and stays under what a listing earns.`}
       right={<span className="am-row am-tight">{f.currentPct != null && <span>Now <b className="am-num">{percent(f.currentPct, 1)}</b></span>}{f.bestPct != null && <Tag tone="positive" title="The most sales a day after the fees">Best: {percent(f.bestPct, 1)}</Tag>}</span>}>
-      {!f.history.length ? <p className="am-sub">Step 1 of {steps} runs. The first numbers come after {f.dwellDays} days.</p> : <SummaryTable label="Rate finder" density="roomy" stackOnPhone columns={['Rate', 'Days', 'Ad fees', 'Sales from ads', 'Left after the fee, a day', '']} align={[undefined, undefined, 'right', 'right', 'right', 'right']} rows={f.history.map((h) => ({ id: `${h.from}${h.pct}`, cells: [<b key="p" className="am-num">{percent(h.pct, 1)}</b>, `${dayWords(h.from)} – ${dayWords(h.to)}`, money(h.adFeesCents, currency), money(h.salesCents, currency), <b key="l">{money(Math.round((h.salesCents - h.adFeesCents) / Math.max(1, h.days)), currency)}</b>, h.pct === f.bestPct ? <Tag key="t" tone="positive">Best so far</Tag> : <Tag key="t">Measured</Tag>] }))} />}
+      {!f.history.length ? <p className="am-sub">Step 1 of {steps} runs. The first numbers come after {f.dwellDays} days.</p> : <Table min={720} label="Rate finder" density="roomy" stackOnPhone columns={['Rate', 'Days', 'Ad fees', 'Sales from ads', 'Left after the fee, a day', '']} align={[undefined, undefined, 'right', 'right', 'right', 'right']} rows={f.history.map((h) => ({ id: `${h.from}${h.pct}`, cells: [<b key="p" className="am-num">{percent(h.pct, 1)}</b>, `${dayWords(h.from)} – ${dayWords(h.to)}`, money(h.adFeesCents, currency), money(h.salesCents, currency), <b key="l">{money(Math.round((h.salesCents - h.adFeesCents) / Math.max(1, h.days)), currency)}</b>, h.pct === f.bestPct ? <Tag key="t" tone="positive">Best so far</Tag> : <Tag key="t">Measured</Tag>] }))} />}
       <p className="am-sub">You set its numbers when you make a campaign. It stops at the end, or when you take a step back. To change it while it runs: <Planned /></p>
     </Card>
   )

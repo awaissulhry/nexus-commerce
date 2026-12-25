@@ -164,7 +164,7 @@ export function ManagerList(p: ManagerListProps) {
       <GridCard
         toolbar={
           <GridToolbar wrap count={pickable ? undefined : amount} right={pickable ? undefined : p.tools}>
-            {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search"><SearchBox {...p.search} /></span>{bar}</>}
+            {pickable ? <GridSelectionActions>{p.picked.bar}</GridSelectionActions> : <><span className="am-search" data-wide={p.search.words.length > 20 || undefined}><SearchBox {...p.search} /></span>{bar}</>}
           </GridToolbar>
         }
         footer={p.state || p.page.hide ? undefined : <GridPager page={p.page.number} pageCount={p.page.pages} pageSize={p.page.size} onPage={p.page.onPage} onPageSize={p.page.onSize} pageSizes={PAGE_SIZES} />}

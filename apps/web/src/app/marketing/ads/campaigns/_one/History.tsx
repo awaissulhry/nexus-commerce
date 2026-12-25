@@ -4,12 +4,12 @@
 import { useState } from 'react'
 import type { AdsManagerAccess } from '@nexus/shared/ads-manager'
 import type { AdsOneChange, AdsOneHistory } from '@nexus/shared/ads-one'
-import { EmptyState, Listbox, SummaryTable } from '@/design-system/components'
+import { EmptyState, Listbox } from '@/design-system/components'
 import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
 import type { Step } from '../_manager/changes'
 import { dayWords, whenCap } from '../_manager/format'
-import { Card, Go, NotRead, Reading } from '../_manager/parts'
+import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { getJson, noteChange, useAgain, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { resendStep } from './plans'
@@ -53,7 +53,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
       right={<span className="am-row am-tight"><Listbox size="sm" width={140} ariaLabel="Who" value={who} onChange={setWho} options={[['all', 'Everybody'], ['person', 'You'], ['rule', 'Rules'], ...(ebay ? [] : [['plan', 'Hourly plan'], ['brain', 'Brain']]), ['claude', 'Claude'], ['shop', 'At the shop']].map(([value, label]) => ({ value: value!, label: label! }))} /><Listbox size="sm" width={170} ariaLabel="What" value={kind} onChange={(v) => setKind(v as HistoryKind)} options={[{ value: 'all', label: 'All kinds' }, { value: 'no_small', label: 'Without small bids' }, { value: 'refused', label: 'Only refused' }, ...(past || kind === 'past' ? [{ value: 'past', label: 'Sent past my limits' }] : [])]} /></span>}>
       {read.error && <NotRead what="The newest changes" why={read.error} again={() => read.again()} />}
       {!list.length ? <EmptyState title={all.length ? 'No change fits this choice' : 'Nothing was changed in these days'} description={all.length ? 'Look at everybody and at all kinds.' : 'Press “Older changes” to look further back.'} /> : (
-        <SummaryTable label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'From → to', 'Why', 'At the shop', '']} widths={['12%', '11%', '20%', '16%', '19%', '9%', '13%']} align={[undefined, undefined, undefined, 'left', 'left', undefined, 'right']}
+        <Table min={1000} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'From → to', 'Why', 'At the shop', '']} widths={['12%', '11%', '20%', '16%', '19%', '9%', '13%']} align={[undefined, undefined, undefined, 'left', 'left', undefined, 'right']}
           rows={list.map((c) => ({ id: c.id, cells: [
             whenCap(c.at), <Tag key="w" tone={c.who.kind === 'person' || c.who.kind === 'shop' ? 'neutral' : 'info'} title={c.who.name ?? undefined}>{c.who.kind === 'shop' ? (ebay ? 'At eBay' : 'At Amazon') : whoWords(c)}</Tag>,
             <span key="x" className="am-two"><b>{whatWords(c)}</b>{of === 'portfolio' && c.campaign && <em>{c.campaign.name}</em>}</span>, fromTo(c), <span key="y" className="am-sub">{c.why || (c.who.name ?? '–')}</span>,

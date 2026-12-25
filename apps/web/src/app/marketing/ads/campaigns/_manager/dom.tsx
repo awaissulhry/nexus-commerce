@@ -34,10 +34,12 @@ export const act = <E extends Element>(el: E, what: string, label?: string): E =
 export const button = (cls: string, what: string, label: string | undefined, ...children: Child[]) => act(attrs(h('button', cls, ...children), { type: 'button' }), what, label)
 /** A name that opens something: dots when it is longer than its place, the whole name on the pointer. */
 export const nameButton = (what: string, label: string, words: string) => attrs(button('am-namebtn', what, label, words), { title: words })
+/** A name that is only read. */
+export const nameWords = (words: string, cls = '') => attrs(h('b', cls, words), { title: words })
 /** With the business in front, so that a new tab opens the same one. */
 export const link = (href: string, words: string, cls = 'am-name') => attrs(h('a', cls, words), { href: workspaceHref(browserWorkspaceId(), href), title: words })
 /** Two lines: the value, and a small word under it. */
-export const twoLines = (first: Child, second: Child, end = true) => h('span', `am-two${end ? ' am-end' : ''}`, first, second && h('em', '', second))
+export const twoLines = (first: Child, second: Child, end = true) => h('span', `am-two${end ? ' am-end' : ''}`, first, second && attrs(h('em', '', second), { title: typeof second === 'string' ? second : null }))
 export const muted = (words: string, title?: string) => attrs(h('span', 'am-muted', words), { title })
 
 const nodeOf = (x: Drawn): Node => (x == null ? document.createTextNode('') : typeof x === 'string' ? document.createTextNode(x) : x)
