@@ -131,6 +131,9 @@
 .ads-maker .nds-actionbar { position: static; margin: 0; }
 /* The bar stands on the edge of the window, from side to side; the floating "Ask AI" keeps its room at the right end. */
 .ads-maker .nds-builder-footer { position: sticky; bottom: calc(-1 * var(--nds-fab-reserve-block, 0px)); z-index: var(--nds-z-sticky); display: flex; flex-direction: column; gap: var(--nds-space-10); margin-inline: calc(var(--h10-gutter-x) * -1); margin-bottom: calc(-26px - var(--nds-fab-reserve-block, 0px)); }
+/* Its box is as high as the room under the page: a lower one would leave a strip under the bar at the end of the page. */
+.ads-maker .nds-builder-footer { justify-content: flex-end; min-height: var(--nds-fab-reserve-block, 0px); pointer-events: none; }
+.ads-maker .nds-builder-footer > * { pointer-events: auto; }
 .ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
 .ads-maker .nds-builder-footer > :not(.nds-actionbar) { margin-inline: var(--h10-gutter-x); box-shadow: var(--nds-shadow-card); }
 /* The page's scroll box keeps room at its top (`.h10-main`), and what sticks stands under that room, so the page would show

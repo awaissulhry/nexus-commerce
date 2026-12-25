@@ -27,7 +27,7 @@ export function LevelBox({ level: l, onChange, onNew, onAll, kit, readOnly }: { 
   const [all, setAll] = useState(false)
   return (
     <div className="ads-m-lbox" style={colour(l)}>
-      <div className="ads-row"><b className="ads-lv"><i />What “{l.name}” does</b><span className="ads-grow" /><span className="ads-sub">Change it for</span><SegmentedControl size="sm" ariaLabel="Change where" value={all ? 'all' : 'here'} onChange={(v) => setAll(v === 'all')} options={[{ value: 'here', label: 'this schedule' }, { value: 'all', label: 'all schedules' }]} />{all && <Planned why="A level belongs to one schedule today" />}
+      <div className="ads-row"><b className="ads-lv"><i />What “{l.name}” does</b><span className="ads-sub">Change it for</span><SegmentedControl size="sm" ariaLabel="Change where" value={all ? 'all' : 'here'} onChange={(v) => setAll(v === 'all')} options={[{ value: 'here', label: 'this schedule' }, { value: 'all', label: 'all schedules' }]} />{all && <Planned why="A level belongs to one schedule today" />}
         <Button size="sm" heldReason={readOnly ? 'You may look, not change' : null} onClick={onNew}><Plus size={13} aria-hidden /> New level</Button><Button size="sm" onClick={onAll}><SlidersHorizontal size={13} aria-hidden /> All levels</Button></div>
       <div className="ads-m-lset">
         <div className="c"><span className="t">The budget of each campaign</span><span className="ads-row tight ads-m-act"><Listbox size="sm" width="100%" ariaLabel="What it does" disabled={readOnly || l.dead} value={l.act} onChange={(v) => onChange(changed(l, { act: v as Act }, sign))} options={[...ACTS.map((a) => ({ value: a.act, label: a.label })), ...PLANNED_ACTS.map((a) => ({ value: a.label, label: a.label, disabled: true }))]} />

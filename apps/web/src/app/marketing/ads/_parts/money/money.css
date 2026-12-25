@@ -40,6 +40,7 @@
 .ads-m-edit .box { display: inline-flex; width: var(--w, 78px); border-radius: var(--nds-radius-md); }
 .ads-m-edit .box > * { width: 100%; min-width: 0; }
 .ads-m-edit .box > * > input { width: 100%; min-width: 0; padding-inline: var(--nds-space-5); text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .ads-m-edit .box > * > input { padding-inline: var(--nds-space-2); } }
 .ads-m-edit[data-new] .box { box-shadow: 0 0 0 2px var(--nds-primary); }
 .ads-m-edit[data-bad] .box { box-shadow: 0 0 0 2px var(--nds-danger); }
 @media (min-width: 761px) { .ads-m-table .ads-m-edit { flex-direction: row-reverse; justify-content: flex-start; min-width: var(--room); } }
@@ -182,7 +183,8 @@
 /* A box with a tick is as high as one without: the rows under it stay. */
 .ads-m-table .nds-check { min-height: 22px; vertical-align: middle; }
 .ads-m-table td > :is(.nds-check, .nds-tooltip) { align-self: start; }
-.ads-m-lbox b.ads-lv { white-space: normal; overflow-wrap: anywhere; }
+/* A long name goes on in the next line beside its buttons, so they stay where they are. */
+.ads-m-lbox b.ads-lv { flex: 1 1 200px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ads-m-lbox b.ads-lv > i { flex: none; }
 .ads-maker .ads-field-row { min-height: 36px; }
 .ads-m-step { container: ads-step / inline-size; }
