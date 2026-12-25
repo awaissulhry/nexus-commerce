@@ -3,7 +3,7 @@ import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { classificationOf } from '../../product/compliance/rules'
-import { barsNeed, careHeight, graphicWidth } from './geometry'
+import { careHeight, graphicWidth } from './geometry'
 import { designationOf, MADE_TO_MEASURE_WORDS, personOnLabel, type PersonMeasures, type PersonOnLabel } from './person'
 import {
   animalOriginText,
@@ -16,6 +16,7 @@ import {
   printedFields,
   styleProblems,
   styleWarnings,
+  usualNumber,
   type LabelContent,
   type LabelField,
   type LabelStyle,
@@ -693,16 +694,6 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   return { fit: { widthMm: mmText(width), heightMm: mmText(height), neededMm: mmText(needed), availableMm: mmText(available), charsPerLine: chars, fits: problems.length === 0 }, problems }
 }
 
-/** A serial number as the garments get it (`SN-<company>-<number>-<check>`). */
-const USUAL_SERIAL = 'SN-00-000000-0'
-/** Said on a preview, that has no number yet: on a label this narrow the bars of a serial number have no room, and a garment that gets one has no label. */
-function serialRoom(template: LabelTemplateFacts, blocks: readonly RenderedBlock[]): Issue[] {
-  const { margin } = LAYOUT_PRESETS[template.layout.preset]
-  const [inner, need] = [innerWidth(template), barsNeed(USUAL_SERIAL, margin, null)]
-  if (inner >= need || !blocks.some((block) => block.graphic?.kind === 'BARCODE')) return []
-  return [{ path: 'widthMm', message: `The bars of a serial number need ${mmText(need)} mm of width, and the label has ${mmText(inner)} mm inside its margins: garments with a serial number get no label of this width.` }]
-}
-
 /** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
 export function renderLabel(template: LabelTemplateFacts, values: LabelValues): RenderedLabel {
   const built = buildBlocks(template, values)
@@ -736,7 +727,6 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     problems.push({ path: 'fibres', message: `The label names no fibres for: ${bare.parts.map((part) => COMPONENT_WORDS[part].en).join(', ')}. The law asks for them on textile parts (Reg. (EU) 1007/2011).` })
   }
   problems.push(...built.problems, ...fit.problems)
-  if (values.sample && values.identification.value === null) warnings.push(...serialRoom(template, built.blocks))
   return {
     template: { id: template.id, code: template.code, revision: template.revision, status: template.status, name: template.name },
     sample: values.sample,
@@ -777,7 +767,7 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
     colourway: { id: style.id, code: 'XXX', name: 'Xxxxxxxxxx' },
     size: { code: '52', label: '52 (L)', scaleId: style.id, scaleCode: 'XXXXXXXX', bodyMeasures: { chest: { min: '100', max: '104', unit: 'cm' }, height: { min: '176', max: '182', unit: 'cm' } } },
     certificate: null,
-    identification: { kind: 'BATCH', value: 'XX-00000', recordType: null, recordId: null, reference: null },
+    identification: { kind: style.tracking ?? 'BATCH', value: usualNumber(style), recordType: null, recordId: null, reference: null },
     manufactured: { date, recordType: 'WorkOrder', recordId: style.id, reference: 'XX-00000' },
     date,
     sample: true,
@@ -788,10 +778,11 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
 /**
  * Every problem that keeps the template from ACTIVE: its stored data, its content, the style it is for (a shared
  * template: the checks a style needs are made when a style revision names it), and whether its content fits the label
- * with values of typical length.
+ * with values of typical length: the number as the garments of the style get it, so that no label is active that can never print one (`numberLike`:
+ * of a shared template, whose style nobody knows yet).
  */
-export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate): Issue[] {
-  const values = probeValues(style ?? PROBE_STYLE(template), date)
+export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): Issue[] {
+  const values = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
   // B-W2b-GF2: an origin claim of typical length ("Made in Italy" and a translation) takes its room in the fit check.
   const probe: LabelValues = template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
   const built = buildBlocks(template, probe)

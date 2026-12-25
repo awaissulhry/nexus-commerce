@@ -22,7 +22,7 @@ import { systemView } from '../scans/access'
 import { bundleFlowOf } from '../bundles/flow'
 import { readBundle } from '../bundles/store'
 import { readBundleScans, readOperations, type Reader } from '../scans/store'
-import { pressPrinter } from '../serials/facts'
+import { dpiOf, pressPrinter } from '../serials/facts'
 import { gatedLabel } from '../serials/labels'
 import { labelStopOf, labelWhyOf } from '../serials/stop'
 import { LABEL_HEADER } from '../serials/store'
@@ -113,7 +113,7 @@ async function labelWait(caller: CommandCaller, header: FinalHeader, cellId: str
     if (isDomainError(error)) return null
     throw error
   })
-  const stop = await labelStopOf(caller, header, { cellId, tracking: gate.facts.tracking, printer: printer?.refusal ?? null, certificateSaid: !gate.certificate.allowed })
+  const stop = await labelStopOf(caller, header, { cellId, tracking: gate.facts.tracking, printer: printer?.refusal ?? null, dpi: dpiOf(printer?.printer), certificateSaid: !gate.certificate.allowed })
   return stop ? { code: 'LABELS', message: stop.refusal.message, fix: stop.refusal.fix, label: stop.wait, ...(stop.refusal.why ? { labelWhy: stop.refusal.why } : {}) } : null
 }
 

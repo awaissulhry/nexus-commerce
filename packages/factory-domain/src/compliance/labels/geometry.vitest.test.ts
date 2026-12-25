@@ -3,7 +3,7 @@ import { code128Bars } from '../../labels/code128'
 import { LABEL_DPIS } from '../../labels/zpl'
 import { barsInPdf, barsOnPrinter, careSpots, graphicWidth } from './geometry'
 import { activationProblems, renderLabel, type LabelTemplateFacts, type LabelValues, type RenderedLabel } from './render'
-import { CARE_CATEGORIES, CARE_SYMBOLS, DEFAULT_LAYOUT, LAYOUT_PRESET_KEYS, LAYOUT_PRESETS, type LabelStyle, type LayoutPreset } from './rules'
+import { CARE_CATEGORIES, CARE_SYMBOLS, DEFAULT_LAYOUT, LAYOUT_PRESET_KEYS, LAYOUT_PRESETS, styleWarnings, type LabelStyle, type LayoutPreset } from './rules'
 import { blockPositions, garmentLabelZpl, onPrinter, qrModules } from './zpl'
 
 /**
@@ -101,10 +101,21 @@ describe('a garment label holds what stands on it', () => {
     expect(narrow).toMatchObject({ printable: false, fit: { fits: false } })
   })
 
-  it('a preview says that a serial number has no room, before a garment gets one', () => {
-    const sample = (widthMm: number) => renderLabel(template(widthMm, 'STANDARD', 5), { ...values('x'), sample: true, identification: { kind: 'BATCH', value: null, recordType: null, recordId: null, reference: null } }).warnings.filter((warning) => warning.path === 'widthMm')
-    expect([sample(50), sample(30)]).toEqual([[], []])
-    expect(sample(28)[0]!.message).toMatch(/The bars of a serial number need/)
+  it('a label is not active for garments that get a number for which it has no room: their own serial numbers, or the company’s long batch numbers', () => {
+    const problems = (widthMm: number, style: Partial<LabelStyle>) => activationProblems(template(widthMm, 'STANDARD', 5), { ...STYLE, ...style }, '2026-10-29').map((problem) => problem.path)
+    for (const [widthMm, style, stops] of [[28, {}, false], [28, { tracking: 'BATCH' }, false], [28, { tracking: 'SERIAL' }, true], [29, { tracking: 'SERIAL' }, false], [26, { numberLike: 'BT-2026-00012' }, true], [28, { numberLike: 'BT-2026-00012' }, false]] as const) {
+      expect(problems(widthMm, style), `${widthMm} ${JSON.stringify(style)}`).toEqual(stops ? ['widthMm'] : [])
+      // What activation lets through prints with such a number.
+      const number = style && 'tracking' in style && style.tracking === 'SERIAL' ? 'SN-7K-00001A-4' : 'numberLike' in style ? style.numberLike : 'BT-000012'
+      expect(renderLabel(template(widthMm, 'STANDARD', 5), values(number)).printable, `${widthMm} ${number}`).toBe(!stops)
+    }
+    // A label for many products knows no style: the company's number is handed over.
+    expect([activationProblems(template(26, 'STANDARD', 5), null, '2026-10-29'), activationProblems(template(26, 'STANDARD', 5), null, '2026-10-29', 'BT-2026-00012').map((problem) => problem.path)]).toEqual([[], ['widthMm']])
+  })
+
+  it('a label for many products says that it is too narrow for a product with serial numbers', () => {
+    const said = (widthMm: number, style: Partial<LabelStyle>, more: Partial<LabelTemplateFacts> = {}) => styleWarnings(template(widthMm, 'STANDARD', 5, more), { ...STYLE, ...style }).map((warning) => warning.path)
+    expect([said(28, { tracking: 'SERIAL' }), said(29, { tracking: 'SERIAL' }), said(28, { tracking: 'BATCH' }), said(28, { tracking: 'SERIAL', ppeCategory: 'NOT_PPE' }), said(28, { tracking: 'SERIAL' }, { kind: 'FIBRE_CARE' })]).toEqual([['widthMm'], [], [], [], []])
   })
 
   it('a QR whose squares are too small for a phone is not printed on that printer', () => {

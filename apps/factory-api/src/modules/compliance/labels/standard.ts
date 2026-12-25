@@ -11,6 +11,7 @@ import { actorOf } from '../../../core/context'
 import { bumpRevision, lockStyleRow } from '../../product/bom/store'
 import { COLOURS_DIFFER, labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelPlan } from './plan'
 import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, type TemplateRow } from './store'
+import { usualNumberOf } from './usual-number'
 
 /**
  * POST /compliance/labels/standard — "Make the standard label": the garment label of ONE product in one press, for the moment a work order
@@ -97,7 +98,7 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
         },
         select: TEMPLATE_SELECT,
       })
-      const problems = activationProblems(factsOf(row), labelStyleOf(fresh), businessDate(now))
+      const problems = activationProblems(factsOf(row), labelStyleOf(fresh, await usualNumberOf(tx, fresh)), businessDate(now))
       if (problems.length > 0) throw new DomainError('invalid_state', `The standard label of ${fresh.code} cannot be made yet: ${problems.length} problem(s) to fix first.`, problems)
       const active = await tx.labelTemplate.update({ where: { id: row.id }, data: { status: 'ACTIVE', version: { increment: 1 }, updatedAt: now }, select: { id: true, code: true, revision: true, status: true } })
       audit({ recordType: 'LabelTemplate', recordId: row.id, companyId: fresh.companyId, after: { code, revision: row.revision, styleId: fresh.id, status: active.status, languages: row.languages, makerPartyId: row.makerPartyId, makerName: row.makerName, makerAddress: row.makerAddress, composition: row.composition, animalOriginPhrase: row.animalOriginPhrase } })

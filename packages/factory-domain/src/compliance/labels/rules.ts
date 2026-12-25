@@ -1,3 +1,4 @@
+import { barsNeed } from './geometry'
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
 import type { Issue } from '../../core/errors'
@@ -415,7 +416,14 @@ export function contentProblems(content: LabelContent): Issue[] {
 export interface LabelStyle extends StyleFacts {
   readonly name: string
   readonly companyId: string | null
+  /** What its garments carry as bars: the number of their batch, or each its own serial number. */
+  readonly tracking?: 'BATCH' | 'SERIAL'
+  /** A number as its garments get it, for the room of its bars (the company's own pattern); left out: the usual one. */
+  readonly numberLike?: string
 }
+/** The numbers as they usually are: a garment's serial (`SN-<company>-<number>-<check>`), and a batch. */
+const USUAL_NUMBER = Object.freeze({ SERIAL: 'SN-00-000000-0', BATCH: 'BT-000000' })
+export const usualNumber = (style: Pick<LabelStyle, 'tracking' | 'numberLike'> | null): string => style?.numberLike ?? USUAL_NUMBER[style?.tracking ?? 'BATCH']
 
 const CATEGORY_WORDS = { NOT_PPE: 'not PPE', CATEGORY_I: 'category I PPE', CATEGORY_II: 'category II PPE', CATEGORY_III: 'category III PPE' } as const
 
@@ -474,11 +482,21 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
 }
 
 /** What is worth a look but does not stop the label (paths as above). */
-export function styleWarnings(content: Pick<LabelContent, 'makerPartyId'>, style: LabelStyle): Issue[] {
+export function styleWarnings(content: Pick<LabelContent, 'makerPartyId'> & Partial<Pick<LabelContent, 'widthMm' | 'layout' | 'kind'> & { readonly styleId: string | null }>, style: LabelStyle): Issue[] {
+  const room = serialRoom(content, style)
   if (style.brandPartyId !== null && content.makerPartyId === null) {
-    return [{ path: 'makerPartyId', message: `Style ${style.code} is made for a brand, and the label names our company as the maker: right only when the garment carries our own label, not the brand's.` }]
+    return [...room, { path: 'makerPartyId', message: `Style ${style.code} is made for a brand, and the label names our company as the maker: right only when the garment carries our own label, not the brand's.` }]
   }
-  return []
+  return room
+}
+
+/** A label for many products, given to one whose garments have serial numbers: is there room for their bars? (Its own label is asked at activation.) */
+function serialRoom(content: Partial<Pick<LabelContent, 'widthMm' | 'layout' | 'kind'> & { readonly styleId: string | null }>, style: LabelStyle): Issue[] {
+  const width = content.widthMm === undefined ? null : hundredthsOf(content.widthMm)
+  if (content.styleId || style.tracking !== 'SERIAL' || style.ppeCategory === 'NOT_PPE' || width === null || !content.layout || content.kind === 'FIBRE_CARE') return []
+  const { margin } = LAYOUT_PRESETS[content.layout.preset]
+  const [inner, need] = [width - 2 * margin, barsNeed(usualNumber(style), margin, null)]
+  return inner >= need ? [] : [{ path: 'widthMm', message: `The garments of style ${style.code} have serial numbers. Their bars need ${mmText(need)} mm of width, and the label has ${mmText(inner)} mm inside its margins: it prints no label for them. Take a wider label.` }]
 }
 
 /** The fields this label prints, in order: the layout's first, then the others it prints (PPE or not, with or without data). */

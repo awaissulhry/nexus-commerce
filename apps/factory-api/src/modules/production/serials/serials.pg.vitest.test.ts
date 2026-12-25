@@ -626,6 +626,11 @@ describe('a serial-tracked style (Q31 (b)): a serial per finished garment, each 
       expect(JSON.stringify(await press())).toMatch(/300 dpi printer.*use another printer/)
       await set('32', '250', 203, 250)
       expect((await view()).printers).toEqual([expect.objectContaining({ id: A.printer, holdsLabel: true })])
+      // Two printers hold it: the one whose dots can print it is the site's own choice, nobody is asked.
+      const coarser = newId()
+      await admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") SELECT $1, "tenantId", "companyId", "siteId", 'LBL-GB', 'Made-up second garment printer', kind, relay, 'test-second:9100', 300, "labelWidthMm", 250 FROM "Printer" WHERE id = $2`, [coarser, A.printer])
+      expect((await view()).printers.map((row: Json) => [row.code, row.holdsLabel])).toEqual([['LBL-GA', true], ['LBL-GB', false]])
+      await admin(`UPDATE "Printer" SET status = 'ARCHIVED' WHERE id = $1`, [coarser])
     } finally {
       await set(template!.w, template!.h, printer!.dpi, printer!.h)
     }

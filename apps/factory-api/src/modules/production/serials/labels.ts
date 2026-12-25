@@ -35,6 +35,7 @@ import {
   labelSize,
   labelWorkOrder,
   type ForWhom,
+  dpiOf,
   forWhomOf,
   mayLabel,
   printDay,
@@ -201,9 +202,6 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
   }
   return answers
 }
-
-/** The resolution of the printer a label goes to: its bars and QR are made of its dots; null: a PDF. */
-const dpiOf = (printer: LabelTarget): number | null => (isPdf(printer) ? null : printer.dpi)
 
 async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelTarget, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
