@@ -104,7 +104,11 @@ function uncut<T>(api: GridApi<T>, turns = 100) {
   if (api.isDestroyed()) return
   const cells = [...document.querySelectorAll<HTMLElement>('.ag-cell[col-id="actions"]')], style = cells[0] && getComputedStyle(cells[0]), edges = style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : 0
   if (turns > 0 && !edges) { setTimeout(() => uncut(api, turns - 1), 60); return }
-  if (cells.some((x) => (x.querySelector('.nds-cell-actions')?.scrollWidth ?? 0) > x.clientWidth - edges + 1)) api.refreshCells({ columns: ['actions'], force: true })
+  if (cells.some((x) => (x.querySelector('.nds-cell-actions')?.scrollWidth ?? 0) > x.clientWidth - edges + 1)) {
+    api.refreshCells({ columns: ['actions'], force: true })
+    // The column that takes the rest of the room took it before the buttons grew: it is told to take the rest again.
+    requestAnimationFrame(() => { if (!api.isDestroyed()) api.applyColumnState({ state: api.getColumnState().flatMap((c) => (c.flex ? [{ colId: c.colId, flex: c.flex }] : [])) }) })
+  }
 }
 
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
