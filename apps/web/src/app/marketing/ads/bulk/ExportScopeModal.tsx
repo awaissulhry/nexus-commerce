@@ -32,6 +32,7 @@ import { Select } from '@/design-system/primitives/Select'
 import { Input } from '@/design-system/primitives/Input'
 import { RadioCard } from '@/design-system/primitives/RadioCard'
 import { Spinner } from '@/design-system/primitives/Spinner'
+import './bulk.css' // this window opens in the Ad Manager too, where nothing else brings its styles
 
 export type ScopeMode = 'all' | 'portfolio' | 'product' | 'view' | 'selected'
 
@@ -261,7 +262,7 @@ export function ExportScopeModal({ open, onClose, api, grid, onDownloaded, onErr
         <>
           <Button variant="ghost" onClick={onClose} disabled={downloading}>Cancel</Button>
           <Button variant="primary" onClick={() => void download()} disabled={!canDownload}>
-            {downloading ? <Spinner size={14} /> : <Download size={14} />}{cta}
+            <span className="esm-go">{downloading ? <Spinner size={14} /> : <Download size={14} />}{cta}</span>
           </Button>
         </>
       }
@@ -337,7 +338,7 @@ export function ExportScopeModal({ open, onClose, api, grid, onDownloaded, onErr
             <Input
               id="esm-prod" fieldClassName="esm-field" value={product}
               onChange={(e) => setProduct(e.target.value)}
-              placeholder="XV-GALE-BLACK-M, or B0FX7F7ECD — comma-separated"
+              placeholder="One or more, with commas between"
             />
           </div>
         )}
@@ -416,7 +417,7 @@ export function ExportScopeModal({ open, onClose, api, grid, onDownloaded, onErr
           <span className="esm-est">
             {!ready ? 'Choose what to include.'
               : estimating ? <><Spinner size={12} /> Working out what that covers…</>
-                : est && est.rows > 0 ? <>Downloads as <code>{filename}</code></>
+                : est && est.rows > 0 ? <>Downloads as <code title={filename}>{filename}</code></>
                   : est ? '' : ' '}
           </span>
           <Button variant="ghost" onClick={saveScope} disabled={!ready || !est || est.rows === 0}>

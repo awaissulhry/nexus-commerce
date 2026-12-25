@@ -1,0 +1,22 @@
+/* What stands inside a window of the eBay ads pages. A file of its own: such a window opens in the Ad Manager too,
+   where ebay.css is not on the page. ebay.css brings it for the eBay pages. */
+
+/* forms inside h10 modals */
+.eb-form { display: flex; flex-direction: column; gap: 12px; padding: 10px 6px; }
+.eb-form label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--nds-text-2); margin-bottom: 4px; }
+.eb-form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+
+/* per-item write results */
+.eb-results { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow-y: auto; }
+.eb-results li { font-size: 12px; color: var(--nds-grey-800); padding: 5px 9px; border-radius: var(--nds-radius-sm); background: var(--nds-grey-25); border-left: 3px solid var(--nds-grey-200); }
+.eb-results li code { font-size: 11px; background: var(--nds-grey-100); padding: 1px 4px; border-radius: 4px; }
+.eb-results li.ok { border-left-color: var(--nds-success); }
+.eb-results li.warn { border-left-color: var(--nds-amber-600); }
+.eb-results li.err, .eb-results li.blocked { border-left-color: var(--nds-red-500); }
+
+/* sandbox banner (light, amber) */
+.eb-sandbox { border: 1px solid var(--nds-warning-border); background: var(--nds-warning-soft); color: var(--nds-warning-text); border-radius: var(--nds-radius-lg); padding: 8px 12px; font-size: 12.5px; }
+.eb-sandbox code { font-size: 11px; background: var(--nds-grey-100); padding: 1px 4px; border-radius: 4px; }
+
+/* CSV dry-run diff table (inside the import modal) */
+.eb-difftable { width: 100%; font-size: 12px; }

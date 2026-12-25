@@ -284,7 +284,9 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     if (level === 'groups') { const gs = of<AdsManagerGroupLine>('groups'); return <>{doing(`Start bid of ${gs.length}…`, () => open({ kind: 'bids', lines: gs }), { primary: true })}{run(gs)}</> }
     return <>{run(of<SmallLine>('ads'))}</>
   }
-  const pickBar = n > 0 && <><b className="am-picked">{count(n)} picked</b>{bulk()}{!picked.all && answer && level !== 'products' && answer.page.lines > n && <Go size="sm" variant="link" busy={pickingAll} onClick={() => void pickAll()}>Pick all {count(Math.min(500, answer.page.lines))}</Go>}<Button size="sm" variant="link" onClick={unpick}>Clear</Button></>
+  const pickAllOf = !picked.all && answer && level !== 'products' && answer.page.lines > n && <Go size="sm" variant="link" busy={pickingAll} onClick={() => void pickAll()}>Pick all {count(Math.min(500, answer.page.lines))}</Go>, unpickAll = <Button size="sm" variant="link" onClick={unpick}>Clear</Button>
+  // On a phone "Clear" comes first and "Pick all" last: when the words of the others change, "Clear" stays under the finger.
+  const pickBar = n > 0 && <><b className="am-picked">{count(n)} picked</b>{phone && unpickAll}{bulk()}{pickAllOf}{!phone && unpickAll}</>
 
   // ── the ⋯ of a line ──
   const menuItems = (row: Row): MenuItemDef[] => extra?.menu?.(row) ?? itemsOf(row)
