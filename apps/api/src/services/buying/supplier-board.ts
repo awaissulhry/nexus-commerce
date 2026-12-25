@@ -135,7 +135,30 @@ export async function readSupplierProducts(supplierId: string) {
 }
 
 const FIELDS = ['costCents', 'supplierSku', 'factoryName', 'factorySize', 'moq', 'casePack', 'leadTimeDaysOverride', 'productionTimeDaysOverride', 'productionUnitsPerDayOverride', 'shippingTimeDaysOverride', 'isPrimary'] as const
-export type CostRow = { productIds: string[] } & Partial<Record<(typeof FIELDS)[number], string | number | boolean | null>>
+export type CostRow = { productIds: string[] } & Partial<Record<(typeof FIELDS)[number], string | number | boolean | null>> & {
+  /** Only in an Undo: the money of the old cost (an older row can say euro at a factory that sells in dollars). */
+  currencyCode?: string | null
+  /** Only in an Undo of the star: who had it, and whom Replenishment ordered from, before the press. null = nobody. */
+  mainBefore?: { star: string | null; orders: string | null }
+}
+type Tx = Prisma.TransactionClient
+const mainOf = async (tx: Tx, productId: string): Promise<NonNullable<CostRow['mainBefore']>> => {
+  const [star, rule] = await Promise.all([tx.supplierProduct.findFirst({ where: { productId, isPrimary: true }, select: { supplierId: true } }), tx.replenishmentRule.findFirst({ where: { productId }, select: { preferredSupplierId: true } })])
+  return { star: star?.supplierId ?? null, orders: rule?.preferredSupplierId ?? null }
+}
+/** Gives the star and the orders back to the factory of before. False: somebody chose another one meanwhile, and that one stays. */
+async function putMainBack(tx: Tx, productId: string, supplierId: string, was: NonNullable<CostRow['mainBefore']>): Promise<boolean> {
+  const now = await mainOf(tx, productId)
+  if ([now.star, now.orders].some((id) => id !== null && id !== supplierId)) return false
+  // Only a factory that is still there, and still makes this product.
+  const there = async (id: string | null) => (id && await tx.supplier.count({ where: { id } }) ? id : null)
+  await tx.supplierProduct.updateMany({ where: { productId, isPrimary: true }, data: { isPrimary: false } })
+  if (was.star) await tx.supplierProduct.updateMany({ where: { productId, supplierId: was.star }, data: { isPrimary: true } })
+  await tx.replenishmentRule.updateMany({ where: { productId }, data: { preferredSupplierId: await there(was.orders) } })
+  return true
+}
+const idOrNull = (v: unknown) => (typeof v === 'string' && v ? v : null)
+
 /** "Save 1 new cost": all rows in one step. The answer holds the values from before, in the same shape: Undo sends them back. */
 export async function saveSupplierCosts(supplierId: string, rows: readonly CostRow[], actor: string | null): Promise<{ ok: true; saved: number; undo: CostRow[] }> {
   if (!Array.isArray(rows) || !rows.length || rows.length > 500) throw new BuyingError('BAD_INPUT', 'Nothing was changed.', 400)
@@ -148,16 +171,26 @@ export async function saveSupplierCosts(supplierId: string, rows: readonly CostR
       const productIds = [...new Set<string>(Array.isArray(row?.productIds) ? row.productIds : [])]
       const clean = sanitizeSupplierProductInput(Object.fromEntries(FIELDS.flatMap((k) => (row[k] === undefined ? [] : [[k, row[k]]]))))
       if ('error' in clean) throw new BuyingError('BAD_INPUT', 'One of the values is not a number. Nothing was saved.', 400, { detail: clean.error })
+      // The Undo of a cost says its money too; a typed cost never does.
+      const money = clean.data.costCents === undefined ? null : row.currencyCode === undefined ? { currencyCode } : { currencyCode: typeof row.currencyCode === 'string' && /^[A-Z]{3}$/.test(row.currencyCode) ? row.currencyCode : null }
+      const { isPrimary, ...values } = clean.data as typeof clean.data & { isPrimary?: boolean }
+      const mainBefore = isPrimary !== undefined && row.mainBefore && typeof row.mainBefore === 'object' ? { star: idOrNull(row.mainBefore.star), orders: idOrNull(row.mainBefore.orders) } : null
       const fields = Object.keys(clean.data)
       if (!productIds.length || !fields.length) throw new BuyingError('BAD_INPUT', 'Nothing was changed.', 400)
       const before = await tx.supplierProduct.findMany({ where: { supplierId, productId: { in: productIds } } })
       if (before.length !== productIds.length) throw new BuyingError('NOT_FOUND', 'A product was taken from this supplier in the meantime. Read the list again.')
       for (const o of before) {
-        undo.push({ productIds: [o.productId], ...Object.fromEntries(fields.map((k) => [k, (o as unknown as Record<string, unknown>)[k] ?? null])) } as CostRow)
+        undo.push({
+          productIds: [o.productId], ...Object.fromEntries(fields.map((k) => [k, (o as unknown as Record<string, unknown>)[k] ?? null])), ...(money ? { currencyCode: o.currencyCode } : {}),
+          ...(isPrimary !== undefined ? { mainBefore: await mainOf(tx, o.productId) } : {}),
+        } as CostRow)
         // A cost typed here is in the supplier's currency, also where an older row says euro.
-        await tx.supplierProduct.update({ where: { id: o.id }, data: { ...clean.data, ...(clean.data.costCents !== undefined ? { currencyCode } : {}) } })
-        if (clean.data.isPrimary === true) await wirePrimarySupplier(tx, o.productId, supplierId)
-        else if (clean.data.isPrimary === false) await unwirePrimarySupplier(tx, o.productId, supplierId)
+        if (Object.keys(values).length) await tx.supplierProduct.update({ where: { id: o.id }, data: { ...values, ...money } })
+        if (isPrimary === undefined) continue
+        if (mainBefore && !isPrimary) { await putMainBack(tx, o.productId, supplierId, mainBefore); continue }
+        await tx.supplierProduct.update({ where: { id: o.id }, data: { isPrimary } })
+        if (isPrimary) await wirePrimarySupplier(tx, o.productId, supplierId)
+        else await unwirePrimarySupplier(tx, o.productId, supplierId)
       }
     }
     await tx.auditLog.create({ data: { userId: actor, entityType: 'Supplier', entityId: supplierId, action: 'costs', before: undo as unknown as Prisma.InputJsonValue, after: rows as unknown as Prisma.InputJsonValue, metadata: { source: 'suppliers' } } })

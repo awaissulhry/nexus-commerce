@@ -209,6 +209,17 @@ describe('Change history and Undo', () => {
     expect((await call('POST', `/change-history/${hand.id}/undo`, { yes: true })).status).toBe(409)
   })
 
+  it('🔴 stock: two people take the same step back at one moment: it goes back once, and the second one reads why', async () => {
+    const { applyStockMovement } = await import('../stock-movement.service.js')
+    const pieces = () => scoped(async () => (await prisma.stockLevel.findFirstOrThrow({ where: { productId: product } })).quantity)
+    const before = await pieces()
+    const step = await scoped(() => applyStockMovement({ productId: product, locationId: warehouse, change: 3, reason: 'MANUAL_ADJUSTMENT', actor: 'person-1' } as never)) as { id: string }
+    const answers = await Promise.all([1, 2, 3].map(() => call('POST', `/change-history/stock:${step.id}/undo`, { yes: true })))
+    expect(await pieces()).toBe(before)
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409, 409])
+    expect(await scoped(() => prisma.auditLog.count({ where: { entityType: 'Undo', entityId: `stock:${step.id}` } }))).toBe(1)
+  })
+
   it('a setting: at once when nobody touched it, a question when somebody did; a password never', async () => {
     const change = (id: string, before: object, after: object, minutes: number) => scoped(() => prisma.auditLog.create({ data: { id, userId: 'person-2', entityType: 'Settings', entityId: 'company', action: 'update', before, after, createdAt: ago(minutes) } as never }))
     await scoped(() => prisma.brandSettings.create({ data: { companyName: 'New name', signatureBlockText: 'Later' } as never }))
@@ -228,7 +239,7 @@ describe('Change history and Undo', () => {
 
   it('a cost is hidden from people without the right to see money', async () => {
     await scoped(() => prisma.auditLog.create({ data: { id: 'cost', userId: 'person-2', entityType: 'Product', entityId: product, action: 'update', before: { field: 'costPrice', value: 11 }, after: { field: 'costPrice', value: 12 }, metadata: { source: 'bulk-patch', layer: 'master' } } as never }))
-    const read = async () => (await only('texts')).find((r: any) => r.id === 'audit:cost')
+    const read = async () => (await only('prices')).find((r: any) => r.id === 'audit:cost')
     expect((await read()).changes[0]).toMatchObject({ label: 'Cost', from: '11', to: '12' })
     state.rights.delete('financials.view')
     expect(await read()).toMatchObject({ hidden: 1, changes: [{ label: 'Changed', from: null, to: null }] })

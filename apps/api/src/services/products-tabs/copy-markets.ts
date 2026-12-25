@@ -124,7 +124,7 @@ export async function proposeWords(productId: string, list: readonly WordAsk[]):
 }
 
 export interface CopyWrite { spot: string; fact: string; productIds: string[]; value: string; was: string }
-export interface CopyUndo { places: Array<{ channel: string; market: string; accountId: string; drafts: string[]; before: Array<{ id: string; field: string; value: unknown; address: unknown }> }>; root: string }
+export interface CopyUndo { places: Array<{ channel: string; market: string; accountId: string; drafts: string[]; before: Array<{ id: string; field: string; value: unknown; address: unknown; /** The column, and what the copy wrote there: Undo touches it only while it still stands. */ fact?: string; wrote?: string }> }>; root: string }
 type Who = Actor & { ip?: string | null }
 async function save(place: CopyUndo['places'][number], changes: ReadonlyArray<{ id: string; field: string; value: unknown; address: unknown }>, actor: Who) {
   const answer = await saveEdits({
@@ -158,7 +158,7 @@ export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Wh
           const now = shown(cell.value)
           if ((labels?.[now] ?? now) !== w.was && now !== w.was) throw new CopyError(`${column.label} changed on ${spot.name} while you looked. Look again.`)
           const address = (cell as { contentAcknowledgement?: { pin?: { address?: unknown } }; contentAddress?: unknown }).contentAcknowledgement?.pin?.address ?? (cell as { contentAddress?: unknown }).contentAddress ?? null, list = (column as { shape?: string }).shape === 'list' || Array.isArray(cell.value), value = !list ? w.value : options?.includes(w.value) ? [w.value] : w.value.split(/\s*,\s*/).filter(Boolean)
-          changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: cell.pinned ? cell.value : null, address })
+          changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: cell.pinned ? cell.value : null, address, fact: column.key, wrote: shown(value) })
         }
       }
       await rebuildOnce(root, { channel: spot.channel, market: spot.market, accountId: spot.accountId }, () => save(place, changes, actor))
@@ -175,9 +175,19 @@ export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Wh
 }
 export async function copyUndo(undo: CopyUndo, actor: Who): Promise<void> {
   if (!Array.isArray(undo?.places) || typeof undo.root !== 'string' || undo.places.some((p) => !Array.isArray(p.before) || p.before.length > 5_000 || !COPYABLE.includes(p.channel))) throw new CopyError('This cannot be taken back.', 400)
+  const spots = await readSpots()
+  const plain = (t: string) => t.replace(/\s+/g, ' ').trim()
+  let kept = 0
   for (const place of undo.places) await rebuildOnce(undo.root, { channel: place.channel, market: place.market, accountId: place.accountId }, async () => {
-    if (place.drafts?.length) { const gone = await deleteTouchedDrafts(place.drafts); if (gone) return }
-    await save(place, place.before, actor)
+    const spot = spots.find((x) => x.channel === place.channel && x.market === place.market && x.accountId === place.accountId)
+    if (!spot) throw new CopyError('A place of this copy is not connected any more.')
+    // What somebody wrote there after the copy is theirs: it stays, and it is said.
+    const rows = new Map(mainRows(await sheetAt(undo.root, spot), null).map((r) => [r.id, r]))
+    const mine = place.before.filter((b) => b.fact === undefined || b.wrote === undefined || plain(shown(rows.get(b.id)?.values[b.fact]?.value)) === plain(b.wrote))
+    kept += place.before.length - mine.length
+    if (place.drafts?.length && mine.length === place.before.length && await deleteTouchedDrafts(place.drafts)) return
+    if (mine.length) await save(place, mine, actor)
   })
   forgetTexts()
+  if (kept) throw new CopyError(`${kept} ${kept === 1 ? 'value was' : 'values were'} changed after the copy. ${kept === 1 ? 'It stays' : 'They stay'}, the rest is as it was.`)
 }

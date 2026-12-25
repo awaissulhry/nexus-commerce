@@ -3,6 +3,8 @@
  * same door that made the change: prices through Pricing (floor, ceiling and "somebody was faster"), stock through the stock
  * movement (its lock; never Amazon's own stock), cells through the product sheet's save, settings through their revert, a
  * deleted product through Restore. Each Undo leaves one row (`Undo`, the id of the change), so a change goes back only once.
+ * A step of the stock ADDS up, so two presses at one moment would take it back twice: there the look, the movement and the row
+ * stand in one transaction under the stock lock of the product (`undoStock`). Every other door writes a value, not a step.
  *
  * When something changed since, nothing is written before a yes: the answer is the question (`changed: true`).
  */
@@ -17,8 +19,9 @@ import type { ProductBulkContext } from '../products/bulk-edit.service.js'
 import { applyProductBulkSave } from '../products/bulk-save.service.js'
 import { restoreProducts } from '../products/deleted-products.service.js'
 import { applySettingsRevert, settingsChangedSince } from '../settings/settings-revert.service.js'
-import { applyStockMovement } from '../stock-movement.service.js'
-import { lineProducts, productOf } from '../supply/inbound-line-product.js'
+import { lockProductStock } from '../stock-lock.js'
+import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementInput } from '../stock-movement.service.js'
+import { familyLineProducts, productOf } from '../supply/inbound-line-product.js'
 import { writeSettingsAudit, type SettingsAuditKey } from '../../utils/settings-audit.js'
 import { fieldName, valueWords } from './history-words.js'
 import { cellFacts, cellOf, undoStates, type UndoViewer } from './undo-state.js'
@@ -60,7 +63,7 @@ const refusal = (words: string | null, viewer: UndoViewer) => refuse(words?.star
 const nameOfPerson = async (id: string | null, viewer: UndoViewer) => (id && id === viewer.userId ? 'You' : (await namesOf([id])).get(id ?? '') ?? 'Nexus')
 
 async function lineOf(productId: string, place: string | null, change: { label: string; from: string | null; to: string | null; currency?: string | null }): Promise<UndoQuestion['line']> {
-  const [faces, product] = await Promise.all([lineProducts([productId]), prisma.product.findUnique({ where: { id: productId }, select: { sku: true } })])
+  const [faces, product] = await Promise.all([familyLineProducts([productId]), prisma.product.findUnique({ where: { id: productId }, select: { sku: true } })])
   const face = productOf(faces, productId)
   return { name: face.title ?? product?.sku ?? '', detail: [product?.sku, face.variant, place].filter(Boolean).join(' · '), photo: face.thumbnailUrl, currency: null, ...change }
 }
@@ -133,6 +136,26 @@ export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook
   return { ok: true, asks: false }
 }
 
+/** Takes one step of the stock back, once: whoever comes second finds the Undo of the first. */
+async function undoStock(id: string, m: Extract<Found, { source: 'stock' }>['row'], actor: string | null): Promise<UndoResult> {
+  const input = { productId: m.productId, variationId: m.variationId ?? undefined, locationId: m.locationId ?? undefined, change: -m.change, reason: 'MANUAL_ADJUSTMENT', referenceType: 'Undo', referenceId: m.id, notes: 'Undo in Change history', actor: actor ?? undefined } as StockMovementInput
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await lockProductStock(tx, [m.productId])
+      if (await tx.stockMovement.count({ where: { referenceType: 'Undo', referenceId: m.id } })) return null
+      const moved = await applyStockMovementInTx(tx, input)
+      await tx.auditLog.create({ data: { userId: actor, entityType: 'Undo', entityId: id, action: 'undo', metadata: { words: `The stock is ${moved.movement.balanceAfter} now.` } } })
+      return moved
+    })
+    if (!result) return refuse(409, 'Somebody took this step back a moment ago. The stock is right already.')
+    await afterStockMovementCommit(input, result)
+    return { ok: true, words: `The stock is ${result.movement.balanceAfter} now.` }
+  } catch (error) {
+    if (error instanceof InsufficientStockError) return refuse(409, 'The stock would fall under 0. Count it instead.')
+    throw error
+  }
+}
+
 /** `said` = the person answered the question. Without it, a change that must ask is answered with its question. */
 export async function runUndo(id: string, viewer: UndoViewer & { bulk: ProductBulkContext }, said: boolean): Promise<UndoResult> {
   const look = await lookUndo(id, viewer)
@@ -160,13 +183,7 @@ export async function runUndo(id: string, viewer: UndoViewer & { bulk: ProductBu
     if (answer.saved !== 1) return refuse(409, answer.refused[0]?.words ?? 'The price was not put back.')
     return done(answer.held.length ? `${money(p.oldPrice!.toFixed(2), p.currency)} is saved. ${answer.held[0].words}` : `${money(p.oldPrice!.toFixed(2), p.currency)} goes to ${placeName(p.channel, p.marketplace)} now.`)
   }
-  if (found.source === 'stock') {
-    const m = found.row
-    const newest = await prisma.stockMovement.findFirst({ where: { productId: m.productId, locationId: m.locationId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { balanceAfter: true } })
-    if ((newest?.balanceAfter ?? 0) - m.change < 0) return refuse(409, 'The stock would fall under 0. Count it instead.')
-    await applyStockMovement({ productId: m.productId, variationId: m.variationId ?? undefined, locationId: m.locationId ?? undefined, change: -m.change, reason: 'MANUAL_ADJUSTMENT', referenceType: 'Undo', referenceId: m.id, notes: 'Undo in Change history', actor: actor ?? undefined } as never)
-    return done(`The stock is ${(newest?.balanceAfter ?? 0) - m.change} now.`)
-  }
+  if (found.source === 'stock') return undoStock(id, found.row, actor)
   const a = found.row
   if (a.entityType === CHANGE) {
     const answer = await undoPrices(a.entityId, actor)
