@@ -1,0 +1,127 @@
+/** The questions in words, their filters, their order, and what one yes sends. Made-up names and numbers. */
+import { describe, expect, it } from 'vitest'
+import type { AdsTodayAsk } from '@nexus/shared/ads-today'
+import { ALL, alsoQuiet, boxStart, chosen, fromOld, grouped, monthWords, noYesWords, once, ownOf, proofOf, volumeOf, whereWords, whyWords, yesDoes, yesWord } from './ask'
+import { switchedOn } from './columnsBefore'
+import { readPress, requestsOf } from './send'
+
+const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
+  id: `${p.from ?? 'rule'}:${p.ref ?? 'r1'}`, from: 'rule', ref: 'r1', kind: 'bid', does: 'bid', channel: 'amazon', market: 'IT', currency: 'EUR', name: 'red lamp', match: 'EXACT', lane: null, campaign: { id: 'c1', name: 'Lamp exact' }, group: null, product: { id: 'p1', name: 'Lamp' }, portfolio: null,
+  by: { kind: 'rule', id: 'u1', name: 'Too dear' }, why: null, checks: null, over: null, now: { unit: 'money', v: 50 }, next: { unit: 'money', v: 40 }, money: { cents: 600, way: 'less' }, numbers: { days: 14, views: 900, clicks: 31, costCents: 1240, salesCents: 2400, orders: 2 }, goal: null, volume: null,
+  askedAt: '2026-03-10T06:00:00Z', seenAt: null, strong: null, atOnce: false, set: null, noYes: null, own: true, lands: [], ...p,
+})
+const land = (campaign: string) => ({ campaign, group: null, match: 'EXACT', bidCents: 40 })
+
+describe('a question in words', () => {
+  it('says its place and its proof', () => {
+    expect([whereWords(ask()), whyWords(ask())]).toEqual(['Bid in Lamp exact', 'ACoS 52%, 31 clicks, 2 orders, 14 days'])
+    expect(whyWords(ask({ numbers: { days: 30, views: null, clicks: 1, costCents: 50, salesCents: 0, orders: 0 } }))).toBe('No sale, 1 click, 30 days')
+    expect(whereWords(ask({ kind: 'new', does: 'keyword', lands: [land('A'), land('B'), land('A')] }))).toBe('New keyword in 2 campaigns')
+    expect(whereWords(ask({ kind: 'place', does: 'place', lane: 'PLACEMENT_TOP' }))).toBe('Top of search')
+  })
+  it('says what a yes does, with the number of the person', () => {
+    expect(yesDoes(ask(), 45)).toBe('You pay at most €0.45 for a click on “red lamp” instead of €0.50. You may be seen a little less.')
+    expect(yesDoes(ask(), 60)).toContain('You are seen more often.')
+    expect([yesWord(ask(), null), yesWord(ask(), 45), yesWord(ask({ does: 'pause' }), null)]).toEqual(['Yes, change to €0.40', 'Yes, change to €0.45', 'Yes, pause it'])
+  })
+  it('a month: what it saves, what it may cost, and money that brought nothing', () => {
+    expect([monthWords(ask()), monthWords(ask({ money: { cents: 3000, way: 'less', pure: true } })), monthWords(ask({ money: { cents: 3000, way: 'more', most: true } })), monthWords(ask({ money: null }))]).toEqual([{ sum: '−€6', under: 'less spend' }, { sum: '−€30', under: 'pure waste' }, { sum: '+€30', under: 'at most' }, null])
+  })
+  it('why it asks: each check of the rule beside what is true', () => {
+    expect(proofOf(ask({ checks: 'ACoS > 40% and Clicks ≥ 12', over: '14 days' }))).toEqual([{ what: 'ACoS', is: '52%', wants: 'more than 40%', ok: true }, { what: 'Clicks', is: '31', wants: 'at least 12', ok: true }, { what: 'Days it looked at', is: '14 days', wants: '', ok: null }])
+    expect(proofOf(ask({ checks: 'Clicks ≥ 15 and Orders = 0', numbers: { days: 60, views: null, clicks: 20, costCents: 900, salesCents: 0, orders: 0 } }))[1]).toEqual({ what: 'Orders', is: '0', wants: 'none', ok: true })
+    expect(proofOf(ask({ channel: 'ebay', from: 'ebay', checks: JSON.stringify([{ metric: 'clicks', op: 'gte', threshold: 10, actual: 12, met: true }]) }))).toEqual([{ what: 'Clicks', is: '12', wants: 'at least 10', ok: true }])
+  })
+  it('one that has no yes says why', () => expect([noYesWords(ask()), noYesWords(ask({ noYes: 'only_an_idea' })), noYesWords(ask({ from: 'asked' }))]).toEqual([null, 'Only an idea: there is nothing to send. Do it by hand, or say no', 'This one is answered in Approvals']))
+})
+
+describe('searches a week', () => {
+  const of = (volume: AdsTodayAsk['volume']) => volumeOf({ volume })
+  it('say which week they are of; a real zero stays', () => expect([of({ n: 1200, week: '2026-10-04' }), of({ n: 0, week: '2026-10-04' })]).toEqual([{ n: 1200, week: '4 Oct' }, { n: 0, week: '4 Oct' }]))
+  it('nothing when the number or its week is missing: never 0', () => expect([of(null), of({ n: 1200, week: null }), of({ n: 1200, week: 'last week' })]).toEqual([null, null, null]))
+})
+describe('a number of their own', () => {
+  it('is read in the unit of the question; the same number is not their own', () => {
+    expect(boxStart(ask())).toBe('0.40')
+    expect([ownOf(ask(), undefined), ownOf(ask(), '0.40'), ownOf(ask(), '0,45'), ownOf(ask(), '€0.4')]).toEqual([{ own: null, bad: null }, { own: null, bad: null }, { own: 45, bad: null }, { own: null, bad: null }])
+    expect(ownOf(ask({ kind: 'place', does: 'place', next: { unit: 'percent', v: 24 } }), '30%')).toEqual({ own: 30, bad: null })
+  })
+  it('one that cannot be sent says so', () => { for (const t of ['', 'abc', '0', '5000']) expect(ownOf(ask(), t).bad, t).not.toBeNull(); expect(ownOf(ask({ does: 'place', next: { unit: 'percent', v: 24 } }), '901').bad).toBe('At most 900%') })
+  it('nobody writes a number where the asker counts it', () => expect(ownOf(ask({ own: false }), '9')).toEqual({ own: null, bad: null }))
+})
+
+describe('the list', () => {
+  const idea = (p: Partial<AdsTodayAsk> = {}) => ask({ from: 'idea', ref: 'i1', by: { kind: 'idea', id: null, name: '' }, ...p })
+  it('one question once: the idea about the same thing stands behind the question of the rule', () => {
+    const { lines, twins } = once([ask(), idea({ name: 'Red Lamp ' }), idea({ ref: 'i2', name: 'blue lamp' }), idea({ ref: 'i3', campaign: { id: 'c2', name: 'Other' } }), idea({ ref: 'i4', does: 'look' })])
+    expect(lines.map((l) => l.id)).toEqual(['rule:r1', 'idea:i2', 'idea:i3', 'idea:i4'])
+    expect(twins.get('rule:r1')?.map((t) => t.ref)).toEqual(['i1'])
+  })
+  it('the most money first; a tie: the one that brought no sale', () => {
+    const of = (ref: string, cents: number | null, pure = false) => ask({ ref, money: cents === null ? null : { cents, way: 'less', ...(pure ? { pure: true as const } : {}) } })
+    expect(grouped([of('none', null), of('a', 100), of('b', 900), of('c', 100, true)], 'none').map((a) => a.ref)).toEqual(['b', 'c', 'a', 'none'])
+  })
+  it('groups: the one with the most money first', () => {
+    const of = (ref: string, rule: string, cents: number) => ask({ ref, by: { kind: 'rule', id: rule, name: rule }, money: { cents, way: 'less' } })
+    expect(grouped([of('a', 'One', 500), of('b', 'Two', 400), of('c', 'Two', 300)], 'rule').map((a) => a.ref)).toEqual(['b', 'c', 'a'])
+  })
+  it('the filters', () => {
+    const now = new Date('2026-03-12T06:00:00Z'), a = ask()
+    for (const yes of [{}, { product: ['Lamp'] }, { who: ['Rule'] }, { rule: ['Too dear'] }, { portfolio: ['Without a portfolio'] }, { money: { min: '5', max: '' } }, { acos: { min: '50', max: '60' } }, { age: { min: '1', max: '3' } }]) expect(chosen(a, { ...ALL, ...yes }, now), JSON.stringify(yes)).toBe(true)
+    for (const no of [{ product: ['Chair'] }, { who: ['Claude'] }, { strong: ['High'] }, { waste: true }, { cost: { min: '13', max: '' } }, { age: { min: '3', max: '' } }]) expect(chosen(a, { ...ALL, ...no }, now), JSON.stringify(no)).toBe(false)
+  })
+})
+
+describe('the columns of the table before', () => {
+  it('only what a person switched on themselves is taken over', () => {
+    const kept: Record<string, string> = { bids: JSON.stringify({ visible: ['adGroup', 'spend', 'clicks', 'tacos'] }), budget: JSON.stringify({ visible: ['spend'] }), other: 'broken' }
+    expect([...switchedOn((l) => kept[l] ?? null)]).toEqual(['clicks', 'goal'])
+    expect(switchedOn(() => null).size).toBe(0)
+  })
+})
+describe('quiet', () => {
+  it('holds the whole keyword or campaign: the other questions about it go with it', () => {
+    const a = ask({ target: 't1' }), all = [a, ask({ ref: 'r2', target: 't1', does: 'pause' }), ask({ ref: 'r3', target: 't2' }), ask({ ref: 'b1', does: 'budget', kind: 'budget' }), ask({ ref: 'p1', does: 'place', kind: 'place' }), ask({ from: 'goal', ref: 'g1' }), ask({ from: 'goal', ref: 'g2' }), ask({ from: 'ebay', ref: 'e1', channel: 'ebay' })]
+    expect(alsoQuiet([a], all).map((x) => x.ref)).toEqual(['r2'])
+    expect(alsoQuiet([all[3]!], all).map((x) => x.ref)).toEqual(['p1'])
+    expect(alsoQuiet([all[5]!], all).map((x) => x.ref)).toEqual(['g2'])
+    expect(alsoQuiet([all[7]!], all)).toEqual([])
+  })
+})
+describe('a saved link of the page before', () => {
+  const now = (q: string) => fromOld(new URLSearchParams(q)).toString()
+  it('opens the same thing', () => {
+    expect(now('view=bids')).toBe('tab=bid')
+    expect(now('view=negatives&status=applied&row=r9')).toBe('tab=block&view=you&open=r9')
+    expect(now('view=recommendations')).toBe('who=Nexus+idea')
+    expect(now('rule=u1&market=IT')).toBe('rule=u1&mks=IT')
+    expect(now('status=pending')).toBe('')
+  })
+  it('a link of today stays as it is', () => { for (const q of ['tab=budget&view=quiet', 'view=you&open=rule%3Ar1', 'tab=bid']) expect(now(q)).toBe(q) })
+})
+
+describe('one yes', () => {
+  const rule = ask(), budget = ask({ ref: 'r2', kind: 'budget', does: 'budget', next: { unit: 'money', v: 700 } }), goal = ask({ from: 'goal', ref: 'g1', does: 'goal', kind: 'ai' }), idea = ask({ from: 'idea', ref: 'i1', apply: { kind: 'bid', payload: { changes: [] } } })
+  it('is one press: the rules with the number of the person, the goals, the ideas', () => {
+    expect(requestsOf([rule, budget, goal, idea], (a) => (a.ref === 'r1' ? 45 : a.ref === 'r2' ? 650 : null))).toEqual([
+      { method: 'POST', path: '/api/advertising/suggestions/bulk', body: { ops: [{ id: 'r1', kind: 'apply', resultBidCents: 45 }, { id: 'r2', kind: 'apply', resultBudgetEur: 6.5 }] } },
+      { method: 'POST', path: '/api/advertising/ai-decisions/bulk', body: { ops: [{ id: 'g1', kind: 'approve' }] } },
+      { method: 'POST', path: '/api/advertising/today/ideas', body: { ideas: [{ id: 'i1', label: 'red lamp', kind: 'bid', payload: { changes: [] } }] } },
+    ])
+  })
+  it('more than 200 are more requests of the same press', () => expect(requestsOf(Array.from({ length: 401 }, (_, i) => ask({ ref: `r${i}` })), () => null).map((r) => (r.body.ops as unknown[]).length)).toEqual([200, 200, 1]))
+  const at = Date.parse('2026-03-10T10:00:00Z'), until = '2026-03-10T10:00:20.000Z'
+  it('says for each question what became of it, and what can be stopped', () => {
+    const { said, past } = readPress([rule, budget, goal, idea], { pressId: 'x', stopUntil: until, answers: [
+      { status: 200, body: { results: [{ id: 'r1', ok: true, queued: [{}] }, { id: 'r2', ok: false, error: 'automation_halted' }] } }, { status: 200, body: { results: [{ id: 'g1', ok: true }] } }, { status: 500, body: null },
+    ] }, at)
+    expect(said.get('rule:r1')).toEqual({ ok: true, words: 'On its way', queued: { queueId: 'x', pressId: 'x', stopAt: Date.parse(until) } })
+    expect(said.get('rule:r2')?.ok).toBe(false)
+    expect(said.get('goal:g1')).toEqual({ ok: true, words: 'Done' })
+    expect([said.get('idea:i1')?.ok, past]).toEqual([false, []])
+  })
+  it('one past a limit of their own is asked about first', () => {
+    const limits = [{ limit: 'max', reason: 'bid 200¢ exceeds the 150¢ ceiling' }]
+    expect(readPress([rule], { answers: [{ status: 200, body: { results: [{ id: 'r1', ok: false, needsConfirmation: { limits } }] } }] }, at).past).toEqual([{ ask: rule, limits }])
+  })
+})

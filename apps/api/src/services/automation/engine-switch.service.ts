@@ -107,6 +107,12 @@ export async function engineMode(key: EngineKey, envMode: AutomationLevel): Prom
 /** The engines the Control Room lists with a switch (the snapshot repricer is a pricing engine, switched by Claude's tools). */
 export const CONTROL_ROOM_ENGINES: readonly EngineKey[] = ['rank-defend', 'budget-enforce', 'auto-bid', 'tos-defense', 'coverage-engine', 'fleet-analysts']
 
+/**
+ * Every switch a page moves, with the highest step it may set there. Auto-undo (the judge of Suggestions) asks at most: at AUTO it
+ * would put changes back at the shop by itself, and that step is not opened on a page.
+ */
+export const PAGE_SWITCHES: ReadonlyMap<string, AutomationLevel> = new Map<string, AutomationLevel>([...CONTROL_ROOM_ENGINES.map((key) => [key, 'AUTO'] as const), ['auto-undo', 'PROPOSE']])
+
 export type EngineSwitchAnswer =
   | { ok: true; key: EngineKey; name: string; from: AutomationLevel; mode: AutomationLevel; env: { ceiling: AutomationLevel; reason: string | null } }
   | { ok: false; status: number; error: string }

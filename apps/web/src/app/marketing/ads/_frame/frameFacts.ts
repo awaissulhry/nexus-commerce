@@ -2,7 +2,8 @@
  * What the frame says about the platform, from reads that exist today. Pure: the words and the reads' shapes
  * (`frameFacts.vitest.test.ts`); `FrameFacts.tsx` reads them.
  *
- *   numbers   the questions that wait, for Suggestions and for each kind of rule (`/advertising/suggestions/count`)
+ *   numbers   the questions that wait at the rules, for each kind (`/advertising/suggestions/count`); all questions, as the
+ *             page Suggestions counts them, and the alerts that nobody has seen (`/advertising/top-bar`)
  *   state     the switch of the Amazon automation (`/advertising/automation/state`). eBay and Claude have switches of
  *             their own; the Stop window tells about them.
  *   trust     does Nexus hold the same as Amazon (`/advertising/trust`)
@@ -12,11 +13,14 @@
 import type { Counts } from './menu'
 
 export interface CountAnswer { pending?: number; families?: Record<string, number> }
-export function countsOf(answer: CountAnswer | null): Counts {
-  if (!answer) return {}
+/** The two numbers of the bar on top; a part that could not be read is null, and then no number stands there. */
+export interface BarAnswer { alertsOpen?: number | null; questions?: { pending: number } | null }
+export function countsOf(answer: CountAnswer | null, bar: BarAnswer | null = null): Counts {
+  const more = { ...(bar?.alertsOpen ? { alerts: bar.alertsOpen } : {}), ...(bar?.questions?.pending ? { suggestions: bar.questions.pending } : {}) }
+  if (!answer) return more
   const n = (v: unknown) => (typeof v === 'number' && v > 0 ? v : undefined)
   const f = answer.families ?? {}
-  return { suggestions: n(answer.pending), bids: n(f.bids), budget: n(f.budget), placement: n(f.placement), 'new-keywords': n(f['new-keywords']), negatives: n(f.negatives) }
+  return { suggestions: n(answer.pending), bids: n(f.bids), budget: n(f.budget), placement: n(f.placement), 'new-keywords': n(f['new-keywords']), negatives: n(f.negatives), ...more }
 }
 
 /** The part of `GET /advertising/automation/state` the frame reads. */

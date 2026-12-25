@@ -1,0 +1,136 @@
+/**
+ * Suggestions, Alerts & health and the Change log: the real routes on PGlite with the production schema. What a person says about an
+ * alert and their own limits are kept and come back; the log of both shops, its tiles, its file and its notes; who may see what. No
+ * request of these reads writes, and no mark sends anything. Every name is made up.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AdsTodayAlerts, AdsTodayHealth, AdsTodayLimit, AdsTodayLog, AdsTodayLogHead, AdsTodayRun, AdsTodayWeek } from '@nexus/shared/ads-today'
+import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_k: string, _t: number, work: () => Promise<unknown>) => work(), peekCached: async () => undefined, putCached: () => undefined, flushAdsCache: async () => undefined }))
+// The log is kept for half a minute, so that its page and its tiles read once. Here each request reads by itself.
+vi.mock('../services/advertising/today/shared-read.js', () => ({ sharedRead: async (_k: string, _s: number, work: () => Promise<unknown>) => work() }))
+const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
+const db = () => database.client
+let app: FastifyInstance, sees: string[] = []
+const ask = async <T>(method: 'GET' | 'POST' | 'PUT', path: string, payload?: object, status = 200): Promise<T> => { const r = await app.inject({ method, url: `/api/advertising/today/${path}`, ...(payload ? { payload } : {}) }); expect(r.statusCode, r.body.slice(0, 300)).toBe(status); return (r.headers['content-type']?.toString().includes('json') ? r.json() : r.body) as T }
+const MONEY = ['ads.view', 'ads.campaigns.manage', 'ads.automation.manage', 'financials.adspend.view', 'financials.revenue.view', 'financials.view']
+const day = (n: number) => { const d = new Date(Date.now() - n * 86_400_000); d.setUTCHours(0, 0, 0, 0); return d }
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  const { default: routes } = await import('./advertising-today.routes.js')
+  app = Fastify()
+  app.addHook('preHandler', (request, _reply, done) => { request.__rbacResolved = { isOwner: false, permissions: new Set(sees) } as never; void inside(async () => done()) })
+  await app.register(routes, { prefix: '/api' }); await app.ready()
+}, 180_000)
+afterAll(async () => { await app?.close(); await database?.close() })
+beforeEach(() => inside(async () => {
+  for (const t of [db().adsAlertMark, db().adsAlertLimit, db().advertisingActionLog, db().campaignBidHistory, db().campaignAction, db().amazonAdsDailyPerformance, db().campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await t.deleteMany({})
+  sees = MONEY; vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+  await db().campaign.create({ data: { id: 'c1', name: 'Lamp exact', type: 'SP', marketplace: 'IT', dailyBudget: 10, dailyBudgetCurrency: 'EUR', status: 'ENABLED', startDate: day(90), externalCampaignId: 'x1' } as never })
+  for (const n of [1, 2, 3]) await db().amazonAdsDailyPerformance.create({ data: { profileId: 'p', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', currencyCode: 'EUR', date: day(n), entityType: 'CAMPAIGN', entityId: 'x1', localEntityId: 'c1', costMicros: 8_000_000n, clicks: 10, impressions: 900, sales7dCents: 0, orders7d: 0, reportRunId: 'r1', reportedAt: new Date() } as never })
+}))
+afterEach(() => vi.unstubAllEnvs())
+
+describe('who may do what', () => {
+  it.each([['GET', 'alerts'], ['GET', 'health'], ['GET', 'limits'], ['GET', 'questions'], ['GET', 'log'], ['GET', 'log-head'], ['GET', 'log.csv'], ['GET', 'runs'], ['GET', 'run'], ['GET', 'weeks'], ['GET', 'week']] as const)('%s %s asks for ads.view', (method, path) => { expect(permissionForRoute(method, `/api/advertising/today/${path}`)).toBe('ads.view') })
+  it('a word about an alert or a question needs the right to change campaigns; the limits the right to change the automation', () => {
+    for (const path of ['marks', 'notes', 'answers', 'ideas']) expect(permissionForRoute('POST', `/api/advertising/today/${path}`), path).toBe('ads.campaigns.manage')
+    expect(permissionForRoute('PUT', '/api/advertising/today/limits')).toBe('ads.automation.manage')
+  })
+})
+
+describe('the alerts', () => {
+  const alerts = () => ask<AdsTodayAlerts>('GET', 'alerts?days=7'), mine = async () => (await alerts()).alerts.find((a) => a.trouble === 'no_sale')
+  it('money without a sale is one alert, with what it cost and the line a repair would send', async () => {
+    const a = (await mine())!
+    expect(a).toMatchObject({ id: 'no_sale|c1|EUR', serious: true, market: 'IT', currency: 'EUR', moneyCents: 2400, facts: { cost: 2400, clicks: 30, orders: 0 }, mark: null })
+    expect(a.choices[0]).toMatchObject({ repair: 'bids_low', lines: [{ id: 'c1', next: { unit: 'money', v: 2 } }] })
+  })
+  it('what a person said is kept, comes back with the alert, and can be taken back; it writes nothing else', async () => {
+    const say = (state: string, more: object = {}) => ask('POST', 'marks', { state, ...more, items: [{ key: 'no_sale|c1|EUR', trouble: 'no_sale', title: 'Lamp: no sale', moneyCents: 2400, currency: 'EUR' }] })
+    await say('quiet', { days: 7 })
+    expect((await mine())!.mark?.state).toBe('quiet')
+    expect((await alerts()).quiet).toMatchObject([{ key: 'no_sale|c1|EUR', title: 'Lamp: no sale', moneyCents: 2400 }])
+    await say('open')
+    expect([(await mine())!.mark, (await alerts()).quiet]).toEqual([null, []])
+    expect(await inside(() => Promise.all([db().advertisingActionLog.count(), db().outboundSyncQueue.count()]))).toEqual([0, 0])
+  })
+  it('a quiet that is over is no quiet any more: the alert stands in the list again', async () => {
+    await ask('POST', 'marks', { state: 'quiet', days: 1, items: [{ key: 'no_sale|c1|EUR' }] })
+    await inside(() => db().adsAlertMark.updateMany({ data: { until: new Date(Date.now() - 1000) } }))
+    expect((await mine())!.mark).toBeNull()
+  })
+  it('their own limit counts at the next look; a number equal to the one of Nexus is no wish of theirs', async () => {
+    const put = (n: number | null, on = true) => ask<{ limits: AdsTodayLimit[] }>('PUT', 'limits', { limits: [{ trouble: 'no_sale', on, n }] })
+    expect((await put(3000)).limits.find((l) => l.trouble === 'no_sale')).toEqual({ trouble: 'no_sale', on: true, n: 3000 })
+    expect(await mine()).toBeUndefined()
+    await put(1000)
+    expect(await mine()).toBeDefined()
+    expect((await inside(() => db().adsAlertLimit.findFirst()))?.number).toBeNull()
+    await put(1000, false)
+    expect(await mine()).toBeUndefined()
+  })
+  it('who may not see money sees that there is trouble, not what it costs', async () => {
+    sees = ['ads.view']
+    const a = (await mine())!
+    expect([a.moneyCents, a.chart, a.choices, a.facts]).toEqual([null, null, [], { n: 1 }])
+  })
+  it('the health: products, helpers, rules, each part on its own', async () => {
+    const h = await ask<AdsTodayHealth>('GET', 'health')
+    expect([h.unread, h.holds, h.helpers?.length, h.rules]).toEqual([[], [], 9, { steps: { OFF: 0, WATCH: 0, ASK: 0, AUTO: 0 }, looks: 0, failed: 0 }])
+  })
+})
+
+describe('the change log', () => {
+  const change = (o: object) => inside(() => db().campaignBidHistory.create({ data: { campaignId: 'c1', entityType: 'CAMPAIGN', entityId: 'c1', field: 'dailyBudget', oldValue: '10', newValue: '12', changedAt: new Date(), changedBy: 'user:u-1', ...o } as never }))
+  it('one list of both shops; the hourly plans are counted beside it, and shown when they are asked for', async () => {
+    await change({}); await change({ changedBy: 'automation:rank-defend-s1', field: 'bid', entityType: 'AD_TARGET', entityId: 't1' })
+    await inside(() => db().campaignAction.create({ data: { channel: 'EBAY', actionType: 'set_campaign_budget', entityType: 'CAMPAIGN', entityId: 'e', payloadBefore: { dailyBudgetCents: 700 }, payloadAfter: { dailyBudgetCents: 900 }, channelResponseStatus: 'SUCCESS', userId: 'user:u-1' } as never }))
+    const l = await ask<AdsTodayLog>('GET', 'log'), h = await ask<AdsTodayLogHead>('GET', 'log-head')
+    expect([l.total, l.unread, new Set(l.items.map((x) => x.channel)), h.hourly, h.makers.plan]).toEqual([2, [], new Set(['amazon', 'ebay']), 1, 0])
+    expect(l.items.find((x) => x.channel === 'amazon')).toMatchObject({ maker: 'you', what: 'budget', before: '1000', after: '1200', unit: 'money', campaign: { id: 'c1' } })
+    expect((await ask<AdsTodayLog>('GET', 'log?hourly=1')).total).toBe(3)
+  })
+  it('filters, searches and turns the pages over all of them', async () => {
+    for (let i = 0; i < 12; i++) await change({ changedAt: new Date(Date.now() - i * 60_000), reason: i === 11 ? 'Too few buyers' : null })
+    const first = await ask<AdsTodayLog>('GET', 'log?per=10'), second = await ask<AdsTodayLog>('GET', 'log?per=10&page=2')
+    expect([first.total, first.items.length, second.items.length]).toEqual([12, 10, 2])
+    expect((await ask<AdsTodayLog>('GET', 'log?per=10&q=few%20buyers')).total).toBe(1)
+    expect([(await ask<AdsTodayLog>('GET', 'log?what=bid')).total, (await ask<AdsTodayLog>('GET', 'log?campaign=c1&maker=you')).total, (await ask<AdsTodayLog>('GET', 'log?noreason=1')).total, (await ask<AdsTodayLog>('GET', 'log?channels=ebay')).total]).toEqual([0, 12, 11, 0])
+  })
+  it('the file has all lines of the choice, with money as people write it', async () => {
+    for (let i = 0; i < 12; i++) await change({ changedAt: new Date(Date.now() - i * 60_000) })
+    const lines = (await ask<string>('GET', 'log.csv?per=10')).trim().split('\r\n')
+    expect([lines.length, lines[0]!.includes('at the shop'), lines[1]!.includes(',10.00,12.00,money,EUR')]).toEqual([13, true, true])
+  })
+  it('a note of a day before stands on its day, with its first line as its name', async () => {
+    const on = day(3).toISOString().slice(0, 10)
+    await ask('POST', 'notes', { note: 'New photos', words: 'For the red ones', day: on })
+    const [n] = (await ask<AdsTodayLog>('GET', 'log')).items
+    expect([n!.went, n!.name, n!.at.slice(0, 10), n!.back.can]).toEqual(['note', 'New photos\nFor the red ones', on, 'no'])
+    await ask('POST', 'notes', { note: '  ' }, 400)
+  })
+  it('who may not see money sees no reason and no numbers a change rests on', async () => {
+    await change({ reason: 'It cost 24 and sold nothing' })
+    sees = ['ads.view']
+    const [x] = (await ask<AdsTodayLog>('GET', 'log')).items
+    expect([x!.why, x!.evidence]).toEqual([null, null])
+  })
+  it('looks and weeks answer, and a week that was never counted says so', async () => {
+    expect((await ask<{ runs: AdsTodayRun[] }>('GET', 'runs')).runs).toEqual([])
+    await ask('GET', 'run?id=amazon:none', undefined, 404)
+    const { weeks } = await ask<{ weeks: AdsTodayWeek[] }>('GET', 'weeks')
+    expect([weeks.length, weeks.at(-1)!.amazon, weeks.at(-1)!.readAt]).toEqual([12, 'not_counted', null])
+    await ask('POST', 'marks', { state: 'read', items: [{ key: `week:${weeks[1]!.monday}` }] })
+    expect((await ask<{ weeks: AdsTodayWeek[] }>('GET', 'weeks')).weeks.map((w) => !!w.readAt)).toEqual(weeks.map((_, i) => i === 1))
+    sees = ['ads.view']
+    await ask('GET', `week?monday=${weeks[0]!.monday}`, undefined, 403)
+  })
+})

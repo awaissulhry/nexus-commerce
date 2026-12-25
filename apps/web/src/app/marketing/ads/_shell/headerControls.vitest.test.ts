@@ -105,13 +105,18 @@ describe('AM-26 — a market picker with nothing to filter says "not by market y
 
   it.each([
     ['trust/TrustClient.tsx'],
-    ['changelog/ChangeLogClient.tsx'],
     ['reporting/PipelineClient.tsx'],
-    ['ebay/digest/EbayDigestClient.tsx'],
   ])('%s marks its picker instead of offering a no-op', (rel) => {
     const tags = headerTags(read(rel))
     expect(tags).toHaveLength(1)
     expect(tags[0]).toMatch(/marketNotYet="Not [^"]+"/)
+  })
+
+  it.each([['changelog/ChangeLog.tsx'], ['suggestions/Suggestions.tsx'], ['health/Health.tsx']])('%s has the bar "Where" in its head, and follows it', (rel) => {
+    const src = read(rel)
+    expect(src).toMatch(/<AdsPage where /)
+    expect(src).toMatch(/whereAsked\('ebay', where\)|useSteadyQuery\(where\)/)
+    expect(src).not.toContain('marketNotYet')
   })
 
   it('Trust no longer lists "All markets" as a market of its own (it showed twice)', () => {
@@ -148,11 +153,9 @@ describe('AM-26 — a date picker the page cannot use is kept, disabled, and say
     expect(html).not.toContain('aria-disabled')
   })
 
-  it('the eBay digest keeps its header date picker (placeholder) instead of hiding it', () => {
-    const [tag] = headerTags(read('ebay/digest/EbayDigestClient.tsx'))
-    expect(tag).not.toMatch(/showDateRange=\{false\}/)
-    expect(tag).toMatch(/dateRangeNotYet="The week chips below choose the week/)
-    expect(tag).toMatch(/dateRange=\{shownWeek \?\? undefined\}/)
+  it('the weeks have their own list to choose from, so the head shows no date picker that does nothing there', () => {
+    expect(read('changelog/ChangeLog.tsx')).toContain("{view !== 'weeks' && <Dates ")
+    expect(read('changelog/Weeks.tsx')).toContain('<nav aria-label="Weeks">')
   })
 })
 

@@ -31,7 +31,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close() })
 beforeEach(() => inside(async () => {
-  for (const t of [db().adsAutomationState, db().marketingAutomationState, db().advertisingActionLog, db().outboundSyncQueue, db().campaignAction, db().adsRuleSuggestion] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await t.deleteMany({})
+  for (const t of [db().adsAutomationState, db().marketingAutomationState, db().advertisingActionLog, db().outboundSyncQueue, db().campaignAction, db().adsRuleSuggestion, db().ebayAdsProposal, db().autopilotPlan] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await t.deleteMany({})
   asked.broken = null; sees = ['ads.view', 'financials.adspend.view']
 }))
 afterEach(() => vi.unstubAllEnvs())
@@ -56,6 +56,15 @@ describe('GET /advertising/top-bar', () => {
         ebay: { channel: 'ebay', nexus: 'asks', why: null, testMode: true, changesToday: 2, onTheirWay: 0, notArrived: 1 },
       }, alertsOpen: 0, questions: { pending: 3, kinds: { bids: 2, budget: 1 } }, unread: [],
     })
+  })
+
+  it('questions: the rules of both shops and the goals, as the page Suggestions counts them; answered ones and copies are not in it', async () => {
+    await inside(async () => {
+      await db().adsRuleSuggestion.create({ data: { id: 's1', ruleId: 'r', entityType: 'AD_TARGET', entityId: 't', proposedAction: { type: 'bid_apply' }, proposedKey: 'bid_apply:x' } as never })
+      for (const [i, status] of ['PENDING', 'PENDING', 'REJECTED'].entries()) await db().ebayAdsProposal.create({ data: { kind: 'adjust_ad_rate', status, entityRef: {}, proposedAction: {}, reasoning: {}, proposedKey: `k${i}` } as never })
+      await db().autopilotPlan.create({ data: { id: 'g', name: 'Lamps', marketplace: 'IT', decisions: { create: [{ cycle: 'slow', module: 'bid', action: 'BID_RAISE', reason: 'x', status: 'PROPOSED', source: 'autopilot' }, { cycle: 'slow', module: 'bid', action: 'BID_RAISE', reason: 'x', status: 'PROPOSED', source: 'rule-setting' }] } } as never })
+    })
+    expect((await read()).questions).toEqual({ pending: 4, kinds: { bids: 1 } })
   })
 
   it('stopped: by whom, since when; the words, which can name money, only for who may see the ad spend', async () => {

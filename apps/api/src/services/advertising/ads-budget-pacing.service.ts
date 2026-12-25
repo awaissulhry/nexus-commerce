@@ -52,20 +52,21 @@ export async function previewPacing(opts: { targetRoas?: number } = {}): Promise
   return { targetRoas, proposals }
 }
 
-export async function applyPacing(args: { changes: Array<{ campaignId: string; proposedBudgetCents: number }>; actor?: string }): Promise<{ applied: number }> {
+export async function applyPacing(args: { changes: Array<{ campaignId: string; proposedBudgetCents: number }>; actor?: string }): Promise<{ applied: number; /** Why a budget was not taken, each reason once. */ notSentReasons?: string[] }> {
   // R2 — the bare default `budget-pacing` read as a PERSON of that name in the change feed.
   const actor = adsActorOf(args.actor, 'budget-pacing')
   let applied = 0
+  const why = new Set<string>()
   for (const c of args.changes) {
     try {
       // Refused is not applied: the outcome says so, it does not throw.
       const r = await updateCampaignWithSync({ campaignId: c.campaignId, patch: { dailyBudget: c.proposedBudgetCents / 100 }, actor, reason: 'AX.10 budget pacing' })
       if (r.ok) applied++
-      else logger.warn('[AX.10] pacing not accepted', { campaignId: c.campaignId, error: r.error })
+      else { why.add(r.error ?? 'refused by the budget write'); logger.warn('[AX.10] pacing not accepted', { campaignId: c.campaignId, error: r.error }) }
     }
     catch (e) { logger.warn('[AX.10] pacing apply failed', { campaignId: c.campaignId, error: (e as Error).message }) }
   }
-  return { applied }
+  return { applied, ...(why.size ? { notSentReasons: [...why].slice(0, 3) } : {}) }
 }
 
 ACTION_HANDLERS.pace_budget = async (action, _context, meta): Promise<ActionResult> => {

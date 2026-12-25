@@ -6659,7 +6659,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       source: q.source as never, originKind: q.originKind as never, originId: q.originId,
       entityType: q.entityType, entityId: q.entityId, campaignId: q.campaignId,
       field: q.field, deliveryState: q.deliveryState,
-      limit: 10_000,
+      limit: 10_000, most: 10_000,
     })
 
     // Uses the shared csv helpers (lib/csv.ts) rather than hand-rolled escaping: a reason string

@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useWorkspaceId } from '@/lib/workspaces/useWorkspace'
-import { countsOf, type AutomationState, type CountAnswer, type TrustAnswer } from './frameFacts'
+import { countsOf, type AutomationState, type BarAnswer, type CountAnswer, type TrustAnswer } from './frameFacts'
 import type { Counts } from './menu'
 
 interface Facts { counts: Counts; state: AutomationState | null; trust: TrustAnswer | null; /** Read the state again, after a stop or a start. */ readState: () => Promise<void> }
@@ -59,7 +59,7 @@ export function FrameFactsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!mayRead) return
     const stops = [
-      whenQuiet(() => { void readState(); void read<CountAnswer>('suggestions/count').then((a) => { if (a) setCounts(countsOf(a)) }) }, 60_000),
+      whenQuiet(() => { void readState(); void Promise.all([read<CountAnswer>('suggestions/count'), read<BarAnswer>('top-bar')]).then(([a, bar]) => { if (a || bar) setCounts(countsOf(a, bar)) }) }, 60_000),
       whenQuiet(() => { void readTrust(workspace).then(setTrust) }, TRUST_MS),
     ]
     return () => stops.forEach((stop) => stop())

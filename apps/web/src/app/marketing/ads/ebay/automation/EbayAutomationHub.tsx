@@ -12,25 +12,20 @@ import '../ebay.css'
 import { postEbayAds, getEbayAds, useWriteMode, SandboxBanner } from '../_lib'
 import { PostureBand, type StatePayload } from './PostureBand'
 import { RulesTab } from './tabs/RulesTab'
-import { SuggestionsTab } from './tabs/SuggestionsTab'
-import { AppliedTab } from './tabs/AppliedTab'
 import { DriftTab } from './tabs/DriftTab'
 import { Button } from '@/design-system/primitives'
 import { Tabs } from '@/design-system/components'
+import { AdsLink } from '../../_frame'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
-  { key: 'suggestions', label: 'Suggestions' },
-  { key: 'applied', label: 'Applied' },
   { key: 'drift', label: 'Drift' },
 ]
 
 export function EbayAutomationHub() {
   const writeMode = useWriteMode()
-  // ER3.5 — digest deep links: ?tab=suggestions&highlight=<proposalId>
   const sp = useSearchParams()
   const urlTab = sp.get('tab')
-  const highlightId = sp.get('highlight')
   const [tab, setTab] = useState(TABS.some((t) => t.key === urlTab) ? urlTab! : 'rules')
   const [state, setState] = useState<StatePayload | null>(null)
   const [counts, setCounts] = useState<{ suggestions: number; drift: number }>({ suggestions: 0, drift: 0 })
@@ -88,15 +83,15 @@ export function EbayAutomationHub() {
           id: t.key,
           label: <>
             {t.label}
-            {t.key === 'suggestions' && counts.suggestions > 0 && <span className="h10-cd-new">{counts.suggestions}</span>}
             {t.key === 'drift' && counts.drift > 0 && <span className="h10-cd-new">{counts.drift}</span>}
           </>,
         }))}
       />
 
+      {/* The questions of these rules, and what became of a yes, stand with all other questions. */}
+      <p className="nds-field-hint">{counts.suggestions > 0 ? `${counts.suggestions} ${counts.suggestions === 1 ? 'question waits' : 'questions wait'} for a yes or no. ` : 'No question waits. '}<AdsLink href="/marketing/ads/suggestions?chs=ebay">Open Suggestions</AdsLink>{' · '}<AdsLink href="/marketing/ads/suggestions?chs=ebay&view=you">Done by you</AdsLink></p>
+
       {tab === 'rules' && <RulesTab busy={busy} act={act} bump={bump} />}
-      {tab === 'suggestions' && <SuggestionsTab busy={busy} act={act} bump={bump} highlightId={highlightId} />}
-      {tab === 'applied' && <AppliedTab busy={busy} act={act} bump={bump} />}
       {tab === 'drift' && <DriftTab busy={busy} act={act} bump={bump} />}
 
       {toast && <div className="h10-am-toast" role="status">{toast}</div>}

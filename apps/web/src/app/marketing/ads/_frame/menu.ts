@@ -24,7 +24,7 @@ const RULES = `${ADS_ROOT}/rules-automation`
 const SETTINGS = `${ADS_ROOT}/settings`
 
 /** What can stand as a number on a row (`frameFacts.ts` reads them). */
-export type CountKey = 'suggestions' | 'bids' | 'budget' | 'placement' | 'new-keywords' | 'negatives'
+export type CountKey = 'suggestions' | 'alerts' | 'bids' | 'budget' | 'placement' | 'new-keywords' | 'negatives'
 export type Counts = Partial<Record<CountKey, number>>
 
 export interface AdsRow {
@@ -54,8 +54,8 @@ const old = (rows: AdsRow[]): AdsRowGroup => ({ id: 'today', label: 'Also here t
 export const PARTS: readonly AdsPart[] = [
   { id: 'overview', label: 'Overview', href: ADS_ROOT, icon: Gauge, where: true, exact: true, also: [`${ADS_ROOT}/dashboard`, `${ADS_ROOT}/account-overview`, `${ADS_ROOT}/ebay`] },
   { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
-  { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', also: [`${ADS_ROOT}/recommendations`] },
-  { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
+  { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', where: true, also: [`${ADS_ROOT}/recommendations`] },
+  { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell, count: 'alerts', where: true },
   // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
   { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/create`, icon: SquarePlus, where: true, also: [`${ADS_ROOT}/campaign-builder`, `${ADS_ROOT}/blueprints`, `${ADS_ROOT}/ebay/campaigns/new`, `${ADS_ROOT}/bulk`] },
@@ -88,7 +88,6 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
     ] },
     old([
-      { id: 'ebay-digest', label: 'eBay weekly digest', href: `${ADS_ROOT}/ebay/digest`, icon: Mail },
       { id: 'amc', label: 'AMC insights', href: `${ADS_ROOT}/amc`, icon: Atom },
       { id: 'audiences', label: 'Audience insights', href: `${ADS_ROOT}/amc/audiences`, icon: Users },
     ]),
@@ -97,12 +96,8 @@ export const PARTS: readonly AdsPart[] = [
     { id: 'reports', label: 'Reporting', hideLabel: true, rows: [{ id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText }] },
     old([{ id: 'brand', label: 'Brand metrics', href: `${ADS_ROOT}/reporting/brand-metrics`, icon: PieChart }]),
   ] },
-  { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, groups: [
-    { id: 'log', label: 'Change log', hideLabel: true, rows: [
-      { id: 'amazon-log', label: 'Amazon changes', href: `${ADS_ROOT}/changelog`, icon: History },
-      { id: 'ebay-log', label: 'eBay changes', href: `${ADS_ROOT}/ebay/change-log`, icon: History },
-    ] },
-  ] },
+  // Amazon and eBay in one list, and the weeks of both: the old change log and weekly digest of eBay lead here.
+  { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, where: true, also: [`${ADS_ROOT}/ebay/change-log`, `${ADS_ROOT}/ebay/digest`] },
   { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, planned: true, also: [`${ADS_ROOT}/account-settings`], groups: [
     { id: 'settings', label: 'Ads settings', hideLabel: true, rows: [
       { id: 'settings', label: 'Start here', href: SETTINGS, icon: Settings, planned: true },

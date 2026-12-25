@@ -55,6 +55,10 @@ describe('nothing of the old menus is lost', () => {
     expect(Object.fromEntries(Object.keys(old).map((a) => [a, to(a)]))).toEqual(old)
     for (const address of Object.values(old)) expect(pageOf(ADS_ROOT + address), address).not.toBeNull()
   })
+  it('the lists of eBay that the pages of today took over send on to them, on eBay', () => {
+    const to = (a: string) => /movedTo\('([^']+)'/.exec(readFileSync(pageOf(`${ADS_ROOT}/${a}`)!, 'utf8'))?.[1]
+    expect([to('ebay/change-log'), to('ebay/digest')]).toEqual(['/marketing/ads/changelog?chs=ebay', '/marketing/ads/changelog?view=weeks&chs=ebay'])
+  })
   it('every tab of the rules pages has a place', () => {
     // A tab that became a view of another page is an address of that page's row (`also`).
     const places = new Set([...hrefs, ...rows.flatMap((r) => r.also ?? [])])
@@ -115,7 +119,8 @@ describe('where am I', () => {
     ['/marketing/ads/amc/audiences', 'analytics', 'audiences'],
     ['/marketing/ads/reporting/search-term', 'reports', 'reports'],
     ['/marketing/ads/reporting/brand-metrics', 'reports', 'brand'],
-    ['/marketing/ads/ebay/change-log', 'log', 'ebay-log'],
+    ['/marketing/ads/ebay/change-log', 'log', 'log'],
+    ['/marketing/ads/ebay/digest', 'log', 'log'],
     ['/marketing/ads/trust', 'settings', 'trust'],
     ['/marketing/ads/suggestions', 'suggestions', 'suggestions'],
   ])('%s is %s › %s', (p, part, row) => { expect(at(p)).toEqual([part, row]) })
@@ -189,7 +194,7 @@ describe('the frame and the pages fit together', () => {
   })
   it('a page that only starts like one that follows the choice does not follow it', () => {
     expect(followsWhere('/marketing/ads/ebay/campaignsx')).toBe(false)
-    expect(followsWhere('/marketing/ads/ebay/change-log')).toBe(false)
+    expect(followsWhere('/marketing/ads/ebay/automation')).toBe(false)
     expect(followsWhere('/marketing/ads/campaigns/c1')).toBe(true)
   })
   it('the search has one command for each page', () => {

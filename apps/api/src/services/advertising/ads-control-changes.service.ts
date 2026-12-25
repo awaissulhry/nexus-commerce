@@ -26,6 +26,8 @@ export interface ControlChange {
   what: string
   from: string | null
   to: string | null
+  /** A rule's level: which rule, so that it can be set back from the list. */
+  ruleId?: string
 }
 
 const LEVEL_WORD: Record<string, string> = {
@@ -54,7 +56,7 @@ export function actionLogChange(row: {
   if (row.actionType === 'set_rule_autonomy') {
     // The note is "<rule name> → <LEVEL>"; the level before is not stored on these rows.
     const name = note?.split(' → ')[0] ?? row.entityId ?? 'a rule'
-    return { ...base, kind: 'rule-level', what: `Rule: ${name}`, from: null, to: levelWord(after.level) }
+    return { ...base, kind: 'rule-level', what: `Rule: ${name}`, from: null, to: levelWord(after.level), ...(row.entityId ? { ruleId: row.entityId } : {}) }
   }
   if (row.actionType === 'set_automation_level') {
     const name = note?.split(' → ')[0] ?? row.entityId ?? 'an automation'

@@ -54,6 +54,8 @@ export interface ChangeRow {
    */
   evidence: Record<string, unknown> | null
   delivery: { state: string; attempts: number; lastError: string | null } | null
+  /** The line of the queue it waits in: a change that has not left can be stopped by it (POST /advertising/mutations/stop). */
+  queueId?: string
   /** Somebody stopped it before it was sent: who (`user:<id>`; null: Nexus itself), and when. It was never made. */
   stopped?: StoppedNote
   undoable: boolean
@@ -307,7 +309,14 @@ export interface ListChangesOpts {
   field?: string
   deliveryState?: string
   limit?: number
+  /** A reader of a whole time, not of a page (the Change log): up to this many lines, instead of 500. */
+  most?: number
+  /** `hourly`: without what the hourly plans write every 15 minutes. Left out in both queries, so it never pushes other changes out. */
+  without?: 'hourly'
 }
+
+/** The hourly plans write as these (rank-defend-<plan>, rank-plan-<family>). */
+const HOURLY = 'automation:rank-'
 
 const UNDO_WINDOW_MS = 24 * 3600 * 1000
 
@@ -433,10 +442,10 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
 
   const to = opts.to ?? new Date()
   const from = opts.from ?? new Date(to.getTime() - 30 * 24 * 3600 * 1000)
-  const limit = Math.max(1, Math.min(500, opts.limit ?? 100))
+  const limit = Math.max(1, Math.min(opts.most ?? 500, opts.limit ?? 100))
   // Over-fetch each source: dedupe and post-filtering both shrink the set, and a limit applied per
   // table would silently starve whichever one is busier.
-  const fetchN = Math.min(1500, limit * 5)
+  const fetchN = opts.most ? limit : Math.min(1500, limit * 5)
 
   const ownOps = opsOfField(opts.field)
   const [hist, logged] = await Promise.all([
@@ -448,6 +457,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
         ...(opts.campaignId ? { campaignId: opts.campaignId } : {}),
         ...(opts.field ? { field: opts.field } : {}),
         ...(actorsIn ? { changedBy: { in: actorsIn } } : {}),
+        ...(opts.without === 'hourly' ? { NOT: { changedBy: { startsWith: HOURLY } } } : {}),
       },
       orderBy: { changedAt: 'desc' },
       take: fetchN,
@@ -459,6 +469,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
         ...(opts.entityType ? { entityType: opts.entityType } : {}),
         ...(opts.entityId ? { entityId: opts.entityId } : opts.entityIds?.length ? { entityId: { in: opts.entityIds } } : {}),
         ...(actorsIn ? { userId: { in: actorsIn } } : {}),
+        ...(opts.without === 'hourly' ? { AND: [{ OR: [{ userId: null }, { NOT: { userId: { startsWith: HOURLY } } }] }] } : {}),
       },
       orderBy: { createdAt: 'desc' },
       take: fetchN,
@@ -665,7 +676,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
     try {
       const muts = await prisma.adMutation.findMany({
         where: { entityId: { in: fieldEntityIds }, createdAt: { gte: new Date(from.getTime() - 60_000) } },
-        select: { entityId: true, field: true, previousValue: true, intendedValue: true, state: true, attempts: true, lastError: true, createdAt: true },
+        select: { entityId: true, field: true, previousValue: true, intendedValue: true, state: true, attempts: true, lastError: true, createdAt: true, outboundQueueId: true },
       })
       const key = (e: string, f: string, p: string | null, n: string | null) => `${e}|${f}|${p ?? ''}|${n ?? ''}`
       const byKey = new Map<string, typeof muts>()
@@ -677,6 +688,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
         let best = cands[0], gap = Math.abs(cands[0].createdAt.getTime() - r.at.getTime())
         for (const c of cands.slice(1)) { const g = Math.abs(c.createdAt.getTime() - r.at.getTime()); if (g < gap) { gap = g; best = c } }
         r.delivery = { state: best.state, attempts: best.attempts, lastError: best.lastError }
+        if (best.state === 'PENDING' && best.outboundQueueId) r.queueId = best.outboundQueueId
       }
     } catch { /* best-effort — delivery enrichment must never blank the feed */ }
   }

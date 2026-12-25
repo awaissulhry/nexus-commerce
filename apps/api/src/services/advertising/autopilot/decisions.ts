@@ -206,7 +206,7 @@ export async function listAiMutes(): Promise<{ items: unknown[]; total: number }
  * campaign keeps running and its budget/bids are untouched; the conductor simply stops
  * proposing for it, and its currently-proposed rows leave the queue.
  */
-export async function muteAiDecision(id: string): Promise<DecideResult> {
+export async function muteAiDecision(id: string, opts: { by?: string; until?: Date | null } = {}): Promise<DecideResult> {
   const row = await prisma.autopilotDecision.findUnique({ where: { id }, include: { plan: { select: { marketplace: true } } } })
   if (!row) return { ok: false, error: 'This proposal no longer exists — the plan re-evaluated and superseded it' }
   if (!row.campaignId) return { ok: false, refused: true, error: 'This decision names no campaign to mute' }
@@ -215,9 +215,9 @@ export async function muteAiDecision(id: string): Promise<DecideResult> {
     where: { scope_entityType_entityId: workspaceKey({ scope: 'ai', entityType: 'CAMPAIGN', entityId: row.campaignId }) },
     create: {
       scope: 'ai', entityType: 'CAMPAIGN', entityId: row.campaignId, entityName: camp?.name ?? null,
-      marketplace: row.plan?.marketplace ?? null, reason: 'muted from the A.I. Bids tab', createdBy: 'operator',
+      marketplace: row.plan?.marketplace ?? null, reason: 'muted from the A.I. Bids tab', createdBy: opts.by ?? 'operator', until: opts.until ?? null,
     },
-    update: {},
+    update: { until: opts.until ?? null, ...(opts.by ? { createdBy: opts.by } : {}) },
   })
   const { count } = await prisma.autopilotDecision.updateMany({
     where: { campaignId: row.campaignId, status: 'PROPOSED', source: { not: 'rule-setting' } },
