@@ -1,4 +1,4 @@
-import { workspaceKey } from '@nexus/database/workspace-context'
+import { workspaceContext, workspaceKey } from '@nexus/database/workspace-context'
 /**
  * T.8 part 2 — Year-end inventory valuation snapshot service.
  *
@@ -190,32 +190,29 @@ export async function snapshotYearEndValuation(
   const asOf = opts.asOf ?? new Date(Date.UTC(year, 11, 31, 23, 59, 59))
   const computed = await computeYearEndValuation({ year, asOf })
 
-  await prisma.yearEndSnapshot.upsert({
-    where: { workspace_year: workspaceKey({ year: year }) },
-    create: {
-      year,
-      asOf,
-      totalUnits: computed.total.units,
-      totalValueEurCents: computed.total.valueEurCents,
-      layerCount: computed.layerCount,
-      byLocation: computed.byLocation as any,
-      byMethod: computed.byMethod as any,
-      byCurrency: computed.byCurrency as any,
-      vatTreatment: computed.vatTreatment as any,
-      notes: opts.notes ?? null,
-    },
-    update: {
-      asOf,
-      snapshotAt: new Date(),
-      totalUnits: computed.total.units,
-      totalValueEurCents: computed.total.valueEurCents,
-      layerCount: computed.layerCount,
-      byLocation: computed.byLocation as any,
-      byMethod: computed.byMethod as any,
-      byCurrency: computed.byCurrency as any,
-      vatTreatment: computed.vatTreatment as any,
-      notes: opts.notes ?? null,
-    },
+  const where = { workspace_year: workspaceKey({ year: year }) }
+  const saved = {
+    asOf,
+    totalUnits: computed.total.units,
+    totalValueEurCents: computed.total.valueEurCents,
+    layerCount: computed.layerCount,
+    byLocation: computed.byLocation as any,
+    byMethod: computed.byMethod as any,
+    byCurrency: computed.byCurrency as any,
+    vatTreatment: computed.vatTreatment as any,
+    notes: opts.notes ?? null,
+  }
+  await prisma.$transaction(async (tx) => {
+    // The layers of a past moment cannot be read again: a second save, for example in January, would lose the right numbers for
+    // good. So the row that is replaced goes into the audit log first, whole, and the two writes stand or fall together.
+    const before = await tx.yearEndSnapshot.findUnique({ where })
+    if (before) {
+      await tx.auditLog.create({ data: {
+        userId: workspaceContext()?.actorUserId ?? null, entityType: 'YearEndSnapshot', entityId: before.id, action: 'replaced',
+        before: JSON.parse(JSON.stringify(before)), after: { year, totalUnits: saved.totalUnits, totalValueEurCents: saved.totalValueEurCents, notes: saved.notes },
+      } })
+    }
+    await tx.yearEndSnapshot.upsert({ where, create: { year, ...saved }, update: { ...saved, snapshotAt: new Date() } })
   })
   // Beside the sum, never instead of it: whether the layers are what lies on the shelves, and the goods at Amazon.
   await saveYearEndNotes(year)

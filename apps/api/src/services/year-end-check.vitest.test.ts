@@ -89,4 +89,22 @@ describe('the check beside the year-end sum', () => {
     expect(answer.total.units).toBe(121)
     expect([row.totalUnits, row.layerCheck, row.amazonFba]).toEqual([121, null, null])
   })
+
+  it('🔴 a second save, for example in January, loses nothing: the year that is replaced stands whole in the audit log', async () => {
+    await save(2024)
+    const first = await kept(2024)
+    // Goods are sold in the new year, then somebody presses "Save a snapshot now" on the old year.
+    const layer = await inside(() => db().stockCostLayer.findFirstOrThrow({ where: { unitsRemaining: 100 } }))
+    await inside(() => db().stockCostLayer.update({ where: { id: layer.id }, data: { unitsRemaining: 0 } }))
+    await save(2024)
+    await inside(() => db().stockCostLayer.update({ where: { id: layer.id }, data: { unitsRemaining: 100 } }))
+    expect([first.totalUnits, (await kept(2024)).totalUnits]).toEqual([121, 21])
+
+    const rows = await inside(() => db().auditLog.findMany({ where: { entityType: 'YearEndSnapshot' } })) as Json[]
+    const of2024 = rows.filter((r) => r.before.year === 2024)
+    expect(of2024).toHaveLength(1)
+    expect(of2024[0]).toMatchObject({ action: 'replaced', after: { year: 2024, totalUnits: 21 } })
+    expect(of2024[0].before).toMatchObject({ totalUnits: 121, totalValueEurCents: first.totalValueEurCents, notes: 'test', layerCheck: first.layerCheck, amazonFba: first.amazonFba })
+    expect(of2024[0].before.byLocation).toEqual([expect.objectContaining({ units: 121 })])
+  })
 })
