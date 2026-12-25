@@ -243,7 +243,7 @@
 
 /* ── the flash after a jump (W-032): the WHOLE row, the token colour at .7, held then faded over FLASH_MS; a still tint for
    FLASH_MS with reduced motion. The row (card.css .fw-rt-msg) is positioned; the tint sits under the bubble. ── */
-.fw-rt-msg[data-flash]::before {
+.fw-rt-feed .fw-rt-msg[data-flash]::before {
   content: '';
   position: absolute;
   inset: -1px 0;
@@ -264,7 +264,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fw-rt-msg[data-flash]::before {
+  .fw-rt-feed .fw-rt-msg[data-flash]::before {
     animation-name: fw-rt-flash-still;
     animation-timing-function: step-end;
   }

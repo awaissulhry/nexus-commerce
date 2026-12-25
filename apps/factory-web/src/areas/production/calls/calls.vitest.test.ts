@@ -322,10 +322,10 @@ describe('the open calls stand first', () => {
   it('the calls before the numbers, the chart and who is called; no held button in the head', () => {
     for (const [locale, list, numbers, chart, who] of [['en', 'aria-label="Help calls"', 'aria-label="Call tiles"', 'Calls by hour ·', 'Who is called'], ['it', 'aria-label="Chiamate di aiuto"', `aria-label="${createTranslator('it', messagesFor('it', ['help-calls'])['help-calls']!)('tiles.label')}"`, 'Chiamate per ora ·', 'Chi viene chiamato']] as const) {
       const html = inbox(locale)
-      const order = [list, numbers, chart, who].map((words) => at(html.slice(html.indexOf('class="fw-cl"')), words))
+      const order = [list, numbers, chart, who].map((words) => at(html.slice(html.indexOf('class="fw-prodcall"')), words))
       expect(order, locale).toEqual([...order].sort((a, b) => a - b))
     }
-    const main = inbox('en').slice(inbox('en').indexOf('class="fw-cl"'))
+    const main = inbox('en').slice(inbox('en').indexOf('class="fw-prodcall"'))
     expect(main.slice(0, at(main, 'aria-label="Help calls"'))).not.toContain('Acknowledge')
   })
 

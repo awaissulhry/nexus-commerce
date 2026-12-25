@@ -457,7 +457,7 @@
 }
 
 .fw-qp-sheet + .fw-qp-sheet,
-.nds-printview-section + .nds-printview-section {
+.nds-printview:has(.fw-qp-sheet) .nds-printview-section + .nds-printview-section {
   break-before: page;
 }
 

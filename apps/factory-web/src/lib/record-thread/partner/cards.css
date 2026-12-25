@@ -1,12 +1,12 @@
 /* What waits for the customer's answer, at the end of its chat: a card with its buttons; what it just said yes to: one small line. */
-.fw-rtp-cards {
+.fw-rtpcard-cards {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 6px 12px 12px;
 }
 
-.fw-rtp-card {
+.fw-rtpcard-card {
   --fw-rtp-card-rule: var(--nds-border);
   box-sizing: border-box;
   width: 100%;
@@ -17,20 +17,20 @@
   background: var(--nds-surface-raised);
 }
 
-.fw-rtp-card.is-design {
+.fw-rtpcard-card.is-design {
   --fw-rtp-card-rule: var(--nds-grid-tone-pink-rule);
 }
 
-.fw-rtp-card.is-price {
+.fw-rtpcard-card.is-price {
   --fw-rtp-card-rule: var(--nds-success);
 }
 
-.fw-rtp-card.is-change,
-.fw-rtp-card.is-date {
+.fw-rtpcard-card.is-change,
+.fw-rtpcard-card.is-date {
   --fw-rtp-card-rule: var(--nds-warning-border);
 }
 
-.fw-rtp-card-h {
+.fw-rtpcard-card-h {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -39,12 +39,12 @@
   font-size: var(--nds-font-size-md);
 }
 
-.fw-rtp-card-h > svg {
+.fw-rtpcard-card-h > svg {
   flex: none;
   color: var(--nds-text-2);
 }
 
-.fw-rtp-card-pics {
+.fw-rtpcard-card-pics {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 6px;
@@ -53,7 +53,7 @@
   list-style: none;
 }
 
-.fw-rtp-card-pics > li {
+.fw-rtpcard-card-pics > li {
   position: relative;
   overflow: hidden;
   aspect-ratio: 1;
@@ -61,14 +61,14 @@
   background: var(--nds-surface-sunken);
 }
 
-.fw-rtp-card-pics img {
+.fw-rtpcard-card-pics img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.fw-rtp-card-pic {
+.fw-rtpcard-card-pic {
   display: block;
   width: 100%;
   height: 100%;
@@ -80,19 +80,19 @@
   cursor: zoom-in;
 }
 
-.fw-rtp-card-pic:focus-visible {
+.fw-rtpcard-card-pic:focus-visible {
   outline: 2px solid var(--nds-text);
   outline-offset: -2px;
 }
 
-.fw-rtp-card-nopic {
+.fw-rtpcard-card-nopic {
   display: grid;
   height: 100%;
   place-items: center;
   color: var(--nds-text-muted);
 }
 
-.fw-rtp-card-more {
+.fw-rtpcard-card-more {
   position: absolute;
   inset-block-end: 4px;
   inset-inline-end: 4px;
@@ -103,7 +103,7 @@
   font-size: var(--nds-font-size-xs);
 }
 
-.fw-rtp-card-sum {
+.fw-rtpcard-card-sum {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -114,14 +114,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.fw-rtp-card-sum > b {
+.fw-rtpcard-card-sum > b {
   color: var(--nds-text);
   font-size: 20px;
 }
 
-.fw-rtp-card-note,
-.fw-rtp-card-q,
-.fw-rtp-card-who {
+.fw-rtpcard-card-note,
+.fw-rtpcard-card-q,
+.fw-rtpcard-card-who {
   margin: 0 0 6px;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
@@ -129,51 +129,51 @@
   white-space: pre-wrap;
 }
 
-.fw-rtp-card-who {
+.fw-rtpcard-card-who {
   margin-block-end: 0;
 }
 
-.fw-rtp-card-facts {
+.fw-rtpcard-card-facts {
   display: grid;
   gap: 2px;
   margin: 0 0 6px;
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-rtp-card-facts > div {
+.fw-rtpcard-card-facts > div {
   display: flex;
   flex-wrap: wrap;
   gap: 0 8px;
 }
 
-.fw-rtp-card-facts dt {
+.fw-rtpcard-card-facts dt {
   color: var(--nds-text-muted);
 }
 
-.fw-rtp-card-facts dd {
+.fw-rtpcard-card-facts dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.fw-rtp-card-acts {
+.fw-rtpcard-card-acts {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-block-start: 10px;
 }
 
-.fw-rtp-card-acts .nds-btn {
+.fw-rtpcard-card-acts .nds-btn {
   min-height: 44px;
 }
 
-.fw-rtp-card-bad,
-.fw-rtp-said .is-bad {
+.fw-rtpcard-card-bad,
+.fw-rtpcard-said .is-bad {
   margin: 8px 0 0;
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-rtp-said {
+.fw-rtpcard-said {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -188,6 +188,6 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-rtp-said .is-bad {
+.fw-rtpcard-said .is-bad {
   margin: 0;
 }

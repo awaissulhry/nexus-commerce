@@ -155,4 +155,4 @@
    neighbour's height; one column under 900 px of the tab (the pairs' own rule). */
 .fw-pt-pairs.fw-pt-cols { align-items: start; }
 .fw-pt-pairs.fw-pt-cols > .fw-pt-sec > .nds-card { flex: 0 0 auto; }
-.fw-pt-col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.fw-pt-col { container: ptcol / inline-size; display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }

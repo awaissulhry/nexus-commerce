@@ -361,11 +361,11 @@ describe('owr-s3-13: the book\'s three windows take the frame\'s 520, the book k
   it('Payment, Pay off and Delete name `width={520}` beside their own class; book.css has no window width', () => {
     for (const file of ['view/PaymentWindow.tsx', 'view/PayOffWindow.tsx', 'view/DeleteWindow.tsx']) {
       const text = readFileSync(join(HERE, file), 'utf8')
-      expect(text, file).toMatch(/\n {6}size="md"\n {6}className="fw-bk-win"\n {6}width=\{520\} \/\/ owr-s3-13/)
+      expect(text, file).toMatch(/\n {6}size="md"\n {6}className="fw-book-win"\n {6}width=\{520\} \/\/ owr-s3-13/)
     }
     const css = readFileSync(join(HERE, 'book.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(css).not.toMatch(/\.nds-modal\.fw-bk-win \{/)
-    expect(css).not.toMatch(/\.fw-bk-win \{[^}]*width/)
+    expect(css).not.toMatch(/\.nds-modal\.fw-book-win \{/)
+    expect(css).not.toMatch(/\.fw-book-win \{[^}]*width/)
   })
 })
 
@@ -453,8 +453,8 @@ describe('L1 row 8 — Your customers: the search is the DS search slot, with th
 
   it('book.css: the slot asks the DS’s 340 px (no grow-share with the bar’s spacer), a hint too long ends in "…"; no 230 px box left', () => {
     const css = readFileSync(join(HERE, 'book.css'), 'utf8')
-    expect(css).toMatch(/\.fw-bk-card \.nds-grid-search \{\s*flex: 0 1 340px;\s*\}/)
-    expect(css).toMatch(/\.fw-bk-card \.nds-grid-search \.nds-field > input \{\s*text-overflow: ellipsis;\s*\}/)
+    expect(css).toMatch(/\.fw-book-card \.nds-grid-search \{\s*flex: 0 1 340px;\s*\}/)
+    expect(css).toMatch(/\.fw-book-card \.nds-grid-search \.nds-field > input \{\s*text-overflow: ellipsis;\s*\}/)
     expect(css).not.toContain('.fw-bk-search')
     expect(css).not.toMatch(/width: 230px/)
     // 340 is the DS's own most (220 its least); under 400 px of card the DS's three-class rule gives the search its whole line (it wins)
@@ -463,6 +463,6 @@ describe('L1 row 8 — Your customers: the search is the DS search slot, with th
     expect(grid).toContain('.nds-grid-search .nds-field { width: 100%;')
     expect(grid).toMatch(/@container \(max-width: 400px\) \{\s*\.nds-grid-card > \.nds-toolbar > \.nds-grid-search \{ flex: 1 0 100%; max-width: none; \}/)
     // the card the rule names is the grid card itself (GridCard's className)
-    expect(readFileSync(join(HERE, 'view/CustomersGrid.tsx'), 'utf8')).toContain('className="fw-bk-card"')
+    expect(readFileSync(join(HERE, 'view/CustomersGrid.tsx'), 'utf8')).toContain('className="fw-book-card"')
   })
 })

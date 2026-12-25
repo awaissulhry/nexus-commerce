@@ -98,11 +98,11 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
           </Button>
         }
       >
-        <div className="fw-dy-form" role="status">
+        <div className="fw-sdaily-form" role="status">
           <Banner tone="success" title={t('wo.done.moves', { count: done.moves })} />
-          {model.withCost && done.value && <p className="fw-dy-strong">{t('wo.done.value', { value: money(done.value.amount, done.value.currency, locale) })}</p>}
+          {model.withCost && done.value && <p className="fw-sdaily-strong">{t('wo.done.value', { value: money(done.value.amount, done.value.currency, locale) })}</p>}
           {done.photo && (
-            <p className="fw-dy-row">
+            <p className="fw-sdaily-row">
               {done.photo === 'sending' && <Spinner size={12} />}
               <span>{t(done.photo === 'sending' ? 'wo.done.photoSending' : done.photo === 'sent' ? 'wo.done.photoSent' : 'wo.done.photoFailed')}</span>
               {done.photo === 'failed' && (
@@ -113,7 +113,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
             </p>
           )}
           {done.ncr && (
-            <p className="fw-dy-row">
+            <p className="fw-sdaily-row">
               {done.ncr.state === 'sending' && <Spinner size={12} />}
               <span>
                 {done.ncr.state === 'sending'
@@ -151,7 +151,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
       subtitle={target.kind === 'quantity' ? t('wo.what', { material: `${target.item.code} · ${target.item.name}${target.lot ? ` · ${target.lot.code}` : ''}`, place: target.location.code, quantity: quantity(target.onHand, locale), unit }) : undefined}
       footer={
         <>
-          <span className="fw-dy-hint">{t('wo.keys')}</span>
+          <span className="fw-sdaily-hint">{t('wo.keys')}</span>
           <span className="grow" />
           <Button size="sm" onClick={close}>
             {s('common.cancel')}
@@ -162,19 +162,19 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
         </>
       }
     >
-      <div className="fw-dy-form">
+      <div className="fw-sdaily-form">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         {model.reasons.problem && <Banner tone="danger" title={t('wo.reasonsFailed')} />}
-        <p className="fw-dy-hint">{target.kind === 'hides' ? t('wo.introHides') : t('wo.intro')}</p>
+        <p className="fw-sdaily-hint">{target.kind === 'hides' ? t('wo.introHides') : t('wo.intro')}</p>
         {target.kind === 'hides' ? (
           <Field label={t('wo.hides')}>
-            <ul className="fw-dy-list">
+            <ul className="fw-sdaily-list">
               {hides.map((hide) => (
                 <li key={hide.id}>
-                  <span className="fw-dy-code">{hide.code}</span>
-                  <span className="fw-st-num">{`${quantity(hide.area, locale)} ${unitWord(hide.uom)}`}</span>
-                  {hide.hold && <span className="fw-dy-out">{t('wo.held.onHold', { code: hide.code })}</span>}
-                  {!hide.hold && hide.reservedFor && <span className="fw-dy-out">{t('wo.held.reserved', { code: hide.code, demand: hide.reservedFor })}</span>}
+                  <span className="fw-sdaily-code">{hide.code}</span>
+                  <span className="fw-stock-num">{`${quantity(hide.area, locale)} ${unitWord(hide.uom)}`}</span>
+                  {hide.hold && <span className="fw-sdaily-out">{t('wo.held.onHold', { code: hide.code })}</span>}
+                  {!hide.hold && hide.reservedFor && <span className="fw-sdaily-out">{t('wo.held.reserved', { code: hide.code, demand: hide.reservedFor })}</span>}
                 </li>
               ))}
             </ul>
@@ -204,7 +204,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
         </Field>
         <Field label={t('wo.photo')} hint={model.canPhoto ? t('wo.photoHint') : t('wo.photoNoRight')}>
           {draft.photo ? (
-            <span className="fw-dy-photo">
+            <span className="fw-sdaily-photo">
               <Camera size={14} aria-hidden /> <span>{t('wo.photoReady', { width: draft.photo.width, height: draft.photo.height })}</span>
               <Button size="sm" variant="quiet" onClick={() => set({ photo: null })}>
                 {t('wo.photoRemove')}
@@ -213,7 +213,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
           ) : draft.photoStep ? (
             <PhotoCapture label={t('wo.photoLabel')} words={photoWords} markup facesHint onCapture={(photo) => set({ photo, photoStep: false })} onCancel={() => set({ photoStep: false })} />
           ) : (
-            <span className="fw-dy-photo">
+            <span className="fw-sdaily-photo">
               <Button size="sm" heldReason={model.canPhoto ? null : t('wo.photoNoRight')} onClick={() => set({ photoStep: true })}>
                 <Camera size={13} aria-hidden /> {t('wo.photoAdd')}
               </Button>
@@ -223,7 +223,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
         {model.canNcr ? (
           <Checkbox checked={draft.openNcr} onChange={(event) => set({ openNcr: event.target.checked })} label={t('wo.ncr')} />
         ) : null}
-        {model.canNcr && <p className="fw-dy-hint">{t('wo.ncrHint')}</p>}
+        {model.canNcr && <p className="fw-sdaily-hint">{t('wo.ncrHint')}</p>}
         {model.canNcr && draft.openNcr && (
           <Field label={t('wo.severity')} required>
             <Select value={draft.ncrSeverity} onChange={(event) => set({ ncrSeverity: event.target.value as typeof draft.ncrSeverity })}>
@@ -236,10 +236,10 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
             </Select>
           </Field>
         )}
-        <p className="fw-dy-strong" role="status">
+        <p className="fw-sdaily-strong" role="status">
           {t('wo.leaving', { stock: leaving })}
         </p>
-        {model.withCost && <p className="fw-dy-hint">{value ? t('wo.value', { value: money(value.amount, value.currency, locale) }) : t('wo.valueUnknown')}</p>}
+        {model.withCost && <p className="fw-sdaily-hint">{value ? t('wo.value', { value: money(value.amount, value.currency, locale) }) : t('wo.valueUnknown')}</p>}
       </div>
     </Modal>
   )

@@ -91,7 +91,7 @@ export function AllocateHidesDialog({ model, can, actions }: { model: AllocModel
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(t, model.problem)} />}
         {cut?.state === 'HELD' && <Banner tone="warning" title={t('alloc.heldWorkOrder', { reason: cut.workOrder.holdReason ?? t('common.noReason') })} />}
         {cut && cut.materials.length > 1 && (
@@ -134,7 +134,7 @@ export function AllocateHidesDialog({ model, can, actions }: { model: AllocModel
             ) : undefined
           }
         />
-        <p className="fw-ct-hint">{t('alloc.hint')}</p>
+        <p className="fw-cutting-hint">{t('alloc.hint')}</p>
       </div>
     </Modal>
   )

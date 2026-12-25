@@ -3,15 +3,15 @@
  * its bars as filter buttons beside it on a wide screen, under it on a narrow one), the list's cells and the dialogs.
  * The controls are the design system's; semantic tokens only. No page max-width (Owner rule 2026-10-29).
  */
-.fw-sc {
+.fw-scrap {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
-.fw-sc-head,
-.fw-sc-card-head {
+.fw-scrap-head,
+.fw-scrap-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,8 +20,8 @@
   min-width: 0;
 }
 
-.fw-sc-actions,
-.fw-sc-inline {
+.fw-scrap-actions,
+.fw-scrap-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -29,11 +29,11 @@
   min-width: 0;
 }
 
-.fw-sc-inline {
+.fw-scrap-inline {
   gap: var(--nds-space-4);
 }
 
-.fw-sc-status {
+.fw-scrap-status {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -42,32 +42,32 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-sc-hint {
+.fw-scrap-hint {
   margin: 0;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
   line-height: 1.45;
 }
 
-p.fw-sc-hint[role='status'] {
+p.fw-scrap-hint[role='status'] {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-sc-h2 {
+.fw-scrap-h2 {
   margin: 0;
   font-size: var(--nds-font-size-md);
   font-weight: 600;
 }
 
-.fw-sc-h3 {
+.fw-scrap-h3 {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
 }
 
-.fw-sc-card {
+.fw-scrap-card {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-10);
@@ -75,7 +75,7 @@ p.fw-sc-hint[role='status'] {
 }
 
 /* The chart and its bars (each a filter button) side by side on a wide screen. */
-.fw-sc-pareto {
+.fw-scrap-pareto {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
   gap: var(--nds-space-14);
@@ -83,7 +83,7 @@ p.fw-sc-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-sc-bars {
+.fw-scrap-bars {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -93,19 +93,19 @@ p.fw-sc-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-sc-bars .nds-btn,
-.fw-sc-bars button {
+.fw-scrap-bars .nds-btn,
+.fw-scrap-bars button {
   width: 100%;
   justify-content: space-between;
 }
 
-.fw-sc-bar-label {
+.fw-scrap-bar-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fw-sc-cell {
+.fw-scrap-cell {
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -113,7 +113,7 @@ p.fw-sc-hint[role='status'] {
   line-height: 1.3;
 }
 
-.fw-sc-sub {
+.fw-scrap-sub {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-xs);
   overflow: hidden;
@@ -121,41 +121,41 @@ p.fw-sc-hint[role='status'] {
   white-space: nowrap;
 }
 
-.fw-sc-ellipsis {
+.fw-scrap-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* owr-s5-gh-visual-2 (visual review V11-P21): a cell whose words wrap and grow the row instead of being cut ("BLK 52 · whole …",
-   "Visible stitc…"). The column is `autoHeight`; `fw-sc-wrap` is a line that wraps and every second line of a `fw-sc-grow` cell
+   "Visible stitc…"). The column is `autoHeight`; `fw-scrap-wrap` is a line that wraps and every second line of a `fw-scrap-grow` cell
    wraps too. */
-.fw-sc-cell.fw-sc-grow {
+.fw-scrap-cell.fw-scrap-grow {
   padding-block: var(--nds-space-4);
 }
 
-.fw-sc-wrap,
-.fw-sc-grow > .fw-sc-sub {
+.fw-scrap-wrap,
+.fw-scrap-grow > .fw-scrap-sub {
   white-space: normal;
   overflow-wrap: break-word;
 }
 
-.fw-sc-link {
+.fw-scrap-link {
   color: var(--nds-text-link);
   font-weight: 600;
   text-decoration: none;
 }
 
-.fw-sc-link:hover,
-.fw-sc-link:focus-visible {
+.fw-scrap-link:hover,
+.fw-scrap-link:focus-visible {
   text-decoration: underline;
 }
 
-.fw-sc-num {
+.fw-scrap-num {
   font-variant-numeric: tabular-nums;
 }
 
-.fw-sc-list {
+.fw-scrap-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -164,7 +164,7 @@ p.fw-sc-hint[role='status'] {
   gap: var(--nds-space-6);
 }
 
-.fw-sc-list > li {
+.fw-scrap-list > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -172,18 +172,18 @@ p.fw-sc-hint[role='status'] {
   min-width: 0;
 }
 
-.fw-sc-dialog {
+.fw-scrap-dialog {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-sc-dialog p {
+.fw-scrap-dialog p {
   margin: 0;
 }
 
-.fw-sc-choices {
+.fw-scrap-choices {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -194,7 +194,7 @@ p.fw-sc-hint[role='status'] {
 }
 
 @media (max-width: 900px) {
-  .fw-sc-pareto {
+  .fw-scrap-pareto {
     grid-template-columns: minmax(0, 1fr);
   }
 }

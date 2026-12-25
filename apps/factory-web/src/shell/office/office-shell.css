@@ -588,3 +588,13 @@
     position: static;
   }
 }
+
+/* The office's body draws the page and the panel side by side only while the panel is beside it (BASE's body stays as it is). */
+.fw-office-body[data-chat='beside'] {
+  display: flex;
+}
+
+.fw-office-body[data-chat='beside'] > .fw-office-page {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}

@@ -16,12 +16,12 @@ type Chip = Omit<HandChip, 'state'> & { readonly state: HandChip['state'] | null
 export function PersonChips<P extends Chip>({ people, label, held, onGive }: { readonly people: readonly P[]; readonly label: string; readonly held: string | null; readonly onGive: (person: P) => void }) {
   const t = useT(HAND_NS)
   return (
-    <div className="fw-hd-people" role="group" aria-label={label}>
+    <div className="fw-handw-people" role="group" aria-label={label}>
       {people.map((person) => (
-        <Button key={person.key} size="sm" variant="secondary" className="fw-hd-person" title={person.name} aria-pressed={person.state === 'HAS'} heldReason={person.state === 'HAS' ? t('basket.has', { name: person.label }) : held} onClick={() => onGive(person)}>
+        <Button key={person.key} size="sm" variant="secondary" className="fw-handw-person" title={person.name} aria-pressed={person.state === 'HAS'} heldReason={person.state === 'HAS' ? t('basket.has', { name: person.label }) : held} onClick={() => onGive(person)}>
           <PeoplePicture source={{ name: person.name, who: 'person' }} size="sm" nameBeside />
           <bdi>{person.label}</bdi>
-          {person.state ? <span className={`fw-hd-st is-${person.state.toLowerCase()}`}>{t(`state.${person.state}`)}</span> : null}
+          {person.state ? <span className={`fw-handw-st is-${person.state.toLowerCase()}`}>{t(`state.${person.state}`)}</span> : null}
         </Button>
       ))}
     </div>

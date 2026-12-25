@@ -46,30 +46,30 @@ export function LatePanel({ model, actions }: Props) {
   const columns = useMemo<ColDef<LateRow>[]>(() => {
     const LineCell = ({ data }: ICellRendererParams<LateRow>) =>
       data ? (
-        <span className="fw-pr-cell">
-          <Link className="fw-pr-link" href={orderHref(live.current.prefix, data.purchaseOrderId, data.number)}>
+        <span className="fw-purep-cell">
+          <Link className="fw-purep-link" href={orderHref(live.current.prefix, data.purchaseOrderId, data.number)}>
             {t('late.line', { number: data.number, seq: data.seq })}
           </Link>
-          <span className="fw-pr-muted">{t(`status.${data.status}`)}</span>
+          <span className="fw-purep-muted">{t(`status.${data.status}`)}</span>
         </span>
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<LateRow>) =>
       data ? (
-        <span className="fw-pr-cell">
+        <span className="fw-purep-cell">
           <span>{`${data.item.code} · ${data.item.name}`}</span>
-          {data.colour ? <span className="fw-pr-muted">{data.colour.name}</span> : null}
+          {data.colour ? <span className="fw-purep-muted">{data.colour.name}</span> : null}
         </span>
       ) : null
     const WhenCell = ({ data }: ICellRendererParams<LateRow>) =>
       data ? (
-        <span className="fw-pr-cell">
+        <span className="fw-purep-cell">
           <span>{t('late.expected', { day: day(data.expectedDate) })}</span>
-          <span className="fw-pr-muted">{data.daysLate > 0 ? t('late.daysLate', { count: data.daysLate }) : data.confirmedLaterBy > 0 ? t('late.laterBy', { count: data.confirmedLaterBy, day: day(data.nextDelivery?.needDate ?? data.needDate) }) : t('late.needed', { day: day(data.nextDelivery?.needDate ?? data.needDate) })}</span>
+          <span className="fw-purep-muted">{data.daysLate > 0 ? t('late.daysLate', { count: data.daysLate }) : data.confirmedLaterBy > 0 ? t('late.laterBy', { count: data.confirmedLaterBy, day: day(data.nextDelivery?.needDate ?? data.needDate) }) : t('late.needed', { day: day(data.nextDelivery?.needDate ?? data.needDate) })}</span>
         </span>
       ) : null
     const WhyCell = ({ data }: ICellRendererParams<LateRow>) =>
       data ? (
-        <span className="fw-pr-tags">
+        <span className="fw-purep-tags">
           {data.reasons.map((reason) => (
             <Tag key={reason} tone={REASON_TONE[reason]}>
               {t(`reason.${reason}`)}
@@ -80,36 +80,36 @@ export function LatePanel({ model, actions }: Props) {
     const WorkCell = ({ data }: ICellRendererParams<LateRow>) => {
       if (!data) return null
       const blocked = blockedOf(data).workOrders
-      if (blocked.length === 0) return <span className="fw-pr-muted">{t('late.none')}</span>
+      if (blocked.length === 0) return <span className="fw-purep-muted">{t('late.none')}</span>
       return (
-        <span className="fw-pr-cell">
+        <span className="fw-purep-cell">
           {blocked.slice(0, 2).map((entry) => (
             <span key={entry.id}>
-              <Link className="fw-pr-link" href={recordHref(live.current.prefix, 'WorkOrder', entry.id, entry.number)}>
+              <Link className="fw-purep-link" href={recordHref(live.current.prefix, 'WorkOrder', entry.id, entry.number)}>
                 {entry.number}
               </Link>{' '}
-              <span className="fw-pr-muted">{entry.lateBy > 0 ? t('late.lateBy', { count: entry.lateBy }) : t('late.inTime')}</span>
+              <span className="fw-purep-muted">{entry.lateBy > 0 ? t('late.lateBy', { count: entry.lateBy }) : t('late.inTime')}</span>
             </span>
           ))}
-          {blocked.length > 2 ? <span className="fw-pr-muted">{t('late.more', { count: blocked.length - 2 })}</span> : null}
+          {blocked.length > 2 ? <span className="fw-purep-muted">{t('late.more', { count: blocked.length - 2 })}</span> : null}
         </span>
       )
     }
     const SalesCell = ({ data }: ICellRendererParams<LateRow>) => {
       if (!data) return null
       const blocked = blockedOf(data).salesOrders
-      if (blocked.length === 0) return <span className="fw-pr-muted">{t('late.none')}</span>
+      if (blocked.length === 0) return <span className="fw-purep-muted">{t('late.none')}</span>
       return (
-        <span className="fw-pr-cell">
+        <span className="fw-purep-cell">
           {blocked.slice(0, 2).map((entry) => (
             <span key={entry.id}>
-              <Link className="fw-pr-link" href={recordHref(live.current.prefix, 'SalesOrder', entry.id, entry.number)}>
+              <Link className="fw-purep-link" href={recordHref(live.current.prefix, 'SalesOrder', entry.id, entry.number)}>
                 {entry.number}
               </Link>{' '}
-              <span className={entry.lateBy > 0 ? 'fw-pr-danger' : 'fw-pr-muted'}>{t('late.promise', { day: day(entry.promiseDate) })}</span>
+              <span className={entry.lateBy > 0 ? 'fw-purep-danger' : 'fw-purep-muted'}>{t('late.promise', { day: day(entry.promiseDate) })}</span>
             </span>
           ))}
-          {blocked.length > 2 ? <span className="fw-pr-muted">{t('late.more', { count: blocked.length - 2 })}</span> : null}
+          {blocked.length > 2 ? <span className="fw-purep-muted">{t('late.more', { count: blocked.length - 2 })}</span> : null}
         </span>
       )
     }
@@ -153,7 +153,7 @@ export function LatePanel({ model, actions }: Props) {
   )
   if (!model.can.orders) {
     return (
-      <section className="fw-pr-panel" aria-labelledby="pr-late">
+      <section className="fw-purep-panel" aria-labelledby="pr-late">
         {head}
         <EmptyState title={t('notInRole.title')} description={t('notInRole.late')} />
       </section>
@@ -162,7 +162,7 @@ export function LatePanel({ model, actions }: Props) {
   const waiting = stateOf(read, t('late.failed'), () => actions?.onRetry?.('late'), false)
   if (waiting || !answer || !rows) {
     return (
-      <section className="fw-pr-panel" aria-labelledby="pr-late">
+      <section className="fw-purep-panel" aria-labelledby="pr-late">
         {head}
         {waiting}
       </section>
@@ -183,9 +183,9 @@ export function LatePanel({ model, actions }: Props) {
   }
   const chaseOne = chosen ? chaseHeldOf(chosen, model.can, held) : null
   return (
-    <section className="fw-pr-panel" aria-labelledby="pr-late">
+    <section className="fw-purep-panel" aria-labelledby="pr-late">
       {head}
-      <p className="fw-pr-muted">{t('late.tiles', { late: answer.tiles.late, confirmedLate: answer.tiles.confirmedLate, notConfirmed: answer.tiles.notConfirmed, salesOrders: answer.tiles.salesOrdersAtRisk })}</p>
+      <p className="fw-purep-muted">{t('late.tiles', { late: answer.tiles.late, confirmedLate: answer.tiles.confirmedLate, notConfirmed: answer.tiles.notConfirmed, salesOrders: answer.tiles.salesOrdersAtRisk })}</p>
       <ListFrame<LateRow>
         label={t('section.late')}
         title={t('section.late')}
@@ -210,11 +210,11 @@ export function LatePanel({ model, actions }: Props) {
         more={model.lateCursor ? { label: t('late.showMore'), onMore: () => actions?.onLateMore?.(), held: model.lateMoreBusy ? t('late.busy') : null } : null}
         state={rows.length === 0 ? <EmptyState title={t('late.empty')} description={reason ? t('late.emptyReason') : t('late.emptyHint')} /> : undefined}
       />
-      {!model.can.send ? <p className="fw-pr-muted">{t('late.held.send')}</p> : null}
+      {!model.can.send ? <p className="fw-purep-muted">{t('late.held.send')}</p> : null}
       {chosen ? (
-        <div className="fw-pr-chain" aria-labelledby="pr-chain">
-          <div className="fw-pr-chain-head">
-            <h3 className="fw-pr-h3" id="pr-chain">
+        <div className="fw-purep-chain" aria-labelledby="pr-chain">
+          <div className="fw-purep-chain-head">
+            <h3 className="fw-purep-h3" id="pr-chain">
               {t('chain.title', { number: chosen.number, seq: chosen.seq })}
             </h3>
             <Button size="sm" onClick={() => actions?.onChase?.([{ orderId: chosen.purchaseOrderId, number: chosen.number, supplierName: chosen.supplierName, version: chosen.version, lineIds: [], seqs: [] }])} heldReason={chaseOne}>
@@ -222,10 +222,10 @@ export function LatePanel({ model, actions }: Props) {
             </Button>
           </div>
           <Timeline label={t('chain.label', { number: chosen.number, seq: chosen.seq })} steps={chainOf(chosen, chainWords)} />
-          {chaseOne ? <p className="fw-pr-muted">{chaseOne}</p> : null}
+          {chaseOne ? <p className="fw-purep-muted">{chaseOne}</p> : null}
         </div>
       ) : null}
-      <p className="fw-pr-muted">
+      <p className="fw-purep-muted">
         {[t('late.definition'), plans.length > 0 ? t('late.plans', { at: plans.map((plan) => formatDateTime(plan.finishedAt!, { locale })).join(', ') }) : t('late.noPlan'), answer.complete ? null : t('late.incomplete')].filter(Boolean).join(' ')}
       </p>
     </section>

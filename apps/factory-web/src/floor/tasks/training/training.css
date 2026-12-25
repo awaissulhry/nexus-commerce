@@ -3,7 +3,7 @@
  * colours are semantic `--nds-*` roles. No raw colour. The one-job screen stays centred on the tablet (the frame's own column).
  */
 
-.fw-tr {
+.fw-ftrain {
   display: flex;
   flex-direction: column;
   gap: var(--nds-density-gap);
@@ -11,19 +11,19 @@
 }
 
 /* ── a session's, a person's or an item's head ──────────────────────────────────────────────────────────────────────── */
-.fw-tr-head {
+.fw-ftrain-head {
   display: flex;
   align-items: flex-start;
   gap: var(--nds-density-gap);
   min-width: 0;
 }
-.fw-tr-head-text {
+.fw-ftrain-head-text {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
-.fw-tr-head-title {
+.fw-ftrain-head-title {
   margin: 0;
   font-size: calc(var(--nds-density-font-body) * 1.35);
   font-weight: var(--nds-font-weight-bold);
@@ -32,7 +32,7 @@
 }
 
 /* ── the trainer's language check ───────────────────────────────────────────────────────────────────────────────────── */
-.fw-tr-checks {
+.fw-ftrain-checks {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -40,7 +40,7 @@
   padding: 0;
   list-style: none;
 }
-.fw-tr-check {
+.fw-ftrain-check {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -49,7 +49,7 @@
   padding: var(--nds-space-8) 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
-.fw-tr-check-name {
+.fw-ftrain-check-name {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
@@ -58,42 +58,42 @@
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
-.fw-tr-check-how {
+.fw-ftrain-check-how {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
 
 /* ── one PPE item: how many, why, size ──────────────────────────────────────────────────────────────────────────────── */
-.fw-tr-line-row {
+.fw-ftrain-line-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-density-gap) calc(var(--nds-density-gap) * 2);
 }
-.fw-tr-qty {
+.fw-ftrain-qty {
   display: flex;
   align-items: center;
   gap: var(--nds-density-gap);
 }
-.fw-tr-qty-value {
+.fw-ftrain-qty-value {
   min-width: 3ch;
   font-size: calc(var(--nds-density-font-body) * 2);
   font-weight: var(--nds-font-weight-bold);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.fw-tr-reasons {
+.fw-ftrain-reasons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
-.fw-tr-sizes,
-.fw-tr-tiles {
+.fw-ftrain-sizes,
+.fw-ftrain-tiles {
   min-width: 0;
 }
 
 /* ── what the receipt holds ─────────────────────────────────────────────────────────────────────────────────────────── */
-.fw-tr-receipt {
+.fw-ftrain-receipt {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -102,7 +102,7 @@
   list-style: none;
   font-size: var(--nds-density-font-body);
 }
-.fw-tr-receipt-line {
+.fw-ftrain-receipt-line {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
@@ -111,42 +111,42 @@
   align-items: center;
   column-gap: var(--nds-space-10);
 }
-.fw-tr-receipt-line > .fw-floor-inline-icon {
+.fw-ftrain-receipt-line > .fw-floor-inline-icon {
   grid-area: icon;
 }
-.fw-tr-receipt-name {
+.fw-ftrain-receipt-name {
   grid-area: name;
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
-.fw-tr-receipt-meta {
+.fw-ftrain-receipt-meta {
   grid-area: meta;
   color: var(--nds-text-muted);
   font-size: var(--nds-density-font-label);
   overflow-wrap: anywhere;
 }
-.fw-tr-receipt-qty {
+.fw-ftrain-receipt-qty {
   grid-area: qty;
   font-weight: var(--nds-font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
 /* ── a signature: what is signed beside the PIN (one column on a narrow screen) ─────────────────────────────────────── */
-.fw-tr-sign {
+.fw-ftrain-sign {
   display: flex;
   flex-direction: column;
   gap: var(--nds-density-gap);
   min-width: 0;
 }
-.fw-tr-sign-what,
-.fw-tr-sign-pin {
+.fw-ftrain-sign-what,
+.fw-ftrain-sign-pin {
   display: flex;
   flex-direction: column;
   gap: var(--nds-density-gap);
   min-width: 0;
 }
 @media (min-width: 900px) {
-  .fw-tr-sign {
+  .fw-ftrain-sign {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     align-items: start;

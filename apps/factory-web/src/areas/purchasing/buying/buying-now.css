@@ -335,3 +335,12 @@
     margin-inline-start: 0;
   }
 }
+
+/* the chosen row (Stock now) */
+.fw-bn-table tr[data-chosen] > * {
+  background: var(--nds-primary-soft);
+}
+
+.fw-bn-bar[hidden] {
+  display: none;
+}

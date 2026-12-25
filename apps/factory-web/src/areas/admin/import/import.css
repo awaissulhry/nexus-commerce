@@ -174,13 +174,11 @@
   overflow-wrap: anywhere;
 }
 
-.fw-adm-imp-first-rec .is-ok,
-.fw-adm-step-meta.is-ok {
+.fw-adm-imp-first-rec .is-ok {
   color: var(--nds-success);
 }
 
-.fw-adm-imp-first-rec .is-off,
-.fw-adm-step-meta.is-off {
+.fw-adm-imp-first-rec .is-off {
   color: var(--nds-danger);
 }
 

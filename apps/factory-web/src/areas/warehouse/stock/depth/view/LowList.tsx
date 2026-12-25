@@ -38,28 +38,28 @@ export function LowList({ model, actions, search, tools, filter }: { model: Stoc
   const columns = useMemo<ColDef<LowRow>[]>(() => {
     const MaterialCell = ({ data }: ICellRendererParams<LowRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-st-ellipsis" href={itemHref(data)} title={`${data.item.code} · ${data.item.name}`}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-stock-ellipsis" href={itemHref(data)} title={`${data.item.code} · ${data.item.name}`}>
             {data.item.code} · {data.item.name}
           </Link>
-          <span className="fw-st-sub">{[data.colour ? `${data.colour.code} ${data.colour.name}` : t('wd.low.allColours'), several ? data.site.code : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-stock-sub">{[data.colour ? `${data.colour.code} ${data.colour.name}` : t('wd.low.allColours'), several ? data.site.code : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const qty = (pick: (row: LowRow) => string) => ({ data }: ICellRendererParams<LowRow>) => (data ? <Qty value={pick(data)} uom={data.item.baseUom} /> : null)
     const MinimumCell = ({ data }: ICellRendererParams<LowRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <Qty value={data.minimum} uom={data.item.baseUom} />
-          <span className="fw-st-sub">{t(`wd.low.basis.${data.basis === 'MIN_MAX' || data.basis === 'REORDER_POINT' ? data.basis : 'SAFETY_STOCK'}`)}</span>
+          <span className="fw-stock-sub">{t(`wd.low.basis.${data.basis === 'MIN_MAX' || data.basis === 'REORDER_POINT' ? data.basis : 'SAFETY_STOCK'}`)}</span>
         </span>
       ) : null
     const ShortCell = ({ data }: ICellRendererParams<LowRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span className="fw-wd-short">
             <Qty value={data.short} uom={data.item.baseUom} strong />
           </span>
-          <span className="fw-st-sub">{t('wd.low.shortSub')}</span>
+          <span className="fw-stock-sub">{t('wd.low.shortSub')}</span>
         </span>
       ) : null
     return [

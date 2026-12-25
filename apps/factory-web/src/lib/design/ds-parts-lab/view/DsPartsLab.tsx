@@ -61,16 +61,16 @@ export function DsPartsLab({ model }: { model: DsPartsLabModel }) {
 
 function Section({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
   return (
-    <Card padded header={title} className="fw-dsp-card">
-      <div className={wide ? 'fw-dsp-wide' : 'fw-dsp-parts'}>{children}</div>
+    <Card padded header={title} className="fw-dpartslab-card">
+      <div className={wide ? 'fw-dpartslab-wide' : 'fw-dpartslab-parts'}>{children}</div>
     </Card>
   )
 }
 
 function Part({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="fw-dsp-part">
-      <span className="fw-dsp-label">{label}</span>
+    <div className="fw-dpartslab-part">
+      <span className="fw-dpartslab-label">{label}</span>
       {children}
     </div>
   )
@@ -86,7 +86,7 @@ function Lab({ model }: { model: DsPartsLabModel }) {
 
   if (show === 'print') return <PrintLab reading={!!model.printReading} />
   return (
-    <main id="main-content" className="fw-dsp">
+    <main id="main-content" className="fw-dpartslab">
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
       <Section title={t('section.cardList')} wide>
         <CardListLab mode={model.cardList ?? (show === 'card-list' ? 'select' : 'normal')} money={money} />
@@ -168,7 +168,7 @@ function CardListLab({ mode, money }: { mode: 'normal' | 'select' | 'reading' | 
   }, [query, sort])
   const shown = mode === 'reading' ? null : mode === 'empty' ? [] : rows
   return (
-    <div className="fw-dsp-phone">
+    <div className="fw-dpartslab-phone">
       <GridCardList<Order>
         label={t('card.label')}
         rows={shown}
@@ -196,12 +196,12 @@ function RecordNavLab({ start, paged }: { start?: string; paged: boolean }) {
   const [current, setCurrent] = useState(start ?? (paged ? 'PO-0053' : 'PO-0002'))
   return (
     <Part label={t('record.title', { code: current })}>
-      <div className="fw-dsp-band">
-        <span className="fw-dsp-band-title">{t('record.title', { code: current })}</span>
+      <div className="fw-dpartslab-band">
+        <span className="fw-dpartslab-band-title">{t('record.title', { code: current })}</span>
         <RecordNav ids={ids} current={current} hrefOf={(id) => `#${id}`} onGo={(id) => setCurrent(id)} noun={t('record.noun')}
           offset={paged ? 50 : undefined} total={paged ? 60 : undefined} labels={ds.recordNav} />
       </div>
-      <p className="fw-dsp-note">{t('record.hint')}</p>
+      <p className="fw-dpartslab-note">{t('record.hint')}</p>
     </Part>
   )
 }
@@ -228,7 +228,7 @@ function SaveLab() {
   return (
     <>
       <Part label={t('save.states')}>
-        <ul className="fw-dsp-list">
+        <ul className="fw-dpartslab-list">
           {states.map((item, index) => (
             <li key={index}>
               <SaveStatus state={item} onRetry={item.kind === 'failed' ? () => {} : undefined} formatTime={time} labels={ds.saveStatus} />
@@ -238,7 +238,7 @@ function SaveLab() {
       </Part>
       <Part label={t('save.demo')}>
         <SaveStatus state={state} onRetry={() => save(false)} formatTime={time} labels={ds.saveStatus} />
-        <div className="fw-dsp-buttons">
+        <div className="fw-dpartslab-buttons">
           <Button size="sm" onClick={() => save(false)}>{t('save.edit')}</Button>
           <Button size="sm" onClick={() => save(true)}>{t('save.fail')}</Button>
           <Button size="sm" onClick={() => setState({ kind: 'offline', count: 2 })}>{t('save.offline')}</Button>
@@ -267,9 +267,9 @@ function ChecksLab({ ready }: { ready: boolean }) {
     timer.current = setTimeout(() => setCertState('pass'), 800)
   }
   return (
-    <div className="fw-dsp-stack">
+    <div className="fw-dpartslab-stack">
       <CheckList label={t('check.label')} checks={checks} labels={ds.checkList} />
-      <div className="fw-dsp-buttons">
+      <div className="fw-dpartslab-buttons">
         <Button variant="primary" heldReason={checkListHeld(checks, ds.checkList)} onClick={() => {}}>
           {checkListButton(t('check.release'), checks, ds.checkList)}
         </Button>
@@ -303,11 +303,11 @@ function TraceLab({ reach }: { reach: boolean }) {
   ], [t, reach])
   const levels = traceLevels(roots).map((level) => ({ id: level.id, label: t('trace.count', { count: level.count + level.possible, kind: level.id }), possible: level.possible }))
   return (
-    <div className="fw-dsp-stack">
+    <div className="fw-dpartslab-stack">
       <TraceTree roots={roots} label={t('trace.label', { code: 'L-0042' })} levels={levels} defaultOpenDepth={3}
         selection={reach ? { selected, onChange: setSelected } : undefined} labels={ds.traceTree} />
       {reach && (
-        <div className="fw-dsp-buttons">
+        <div className="fw-dpartslab-buttons">
           <Button variant="primary" heldReason={selected.length === 0 ? t('trace.nothing') : null} onClick={() => {}}>{t('trace.hold', { count: selected.length })}</Button>
         </div>
       )}
@@ -347,9 +347,9 @@ function MarginsLab({ grain, money, pct }: { grain: boolean; money: (n: number) 
         <MarginMeter value={null} floor={20} allowed={grain} format={pct} label={t('margin.unknown')} labels={ds.marginMeter} />
       </Part>
       <Part label={t('margin.mini')}>
-        <ul className="fw-dsp-list">
+        <ul className="fw-dpartslab-list">
           {[12, 24, 34].map((value) => (
-            <li key={value} className="fw-dsp-mini"><MarginMeter size="mini" value={value} floor={20} target={30} allowed={grain} format={pct} labels={ds.marginMeter} /></li>
+            <li key={value} className="fw-dpartslab-mini"><MarginMeter size="mini" value={value} floor={20} target={30} allowed={grain} format={pct} labels={ds.marginMeter} /></li>
           ))}
         </ul>
       </Part>
@@ -361,7 +361,7 @@ function MarginsLab({ grain, money, pct }: { grain: boolean; money: (n: number) 
       </Part>
       <Part label={t('margin.byCustomer')}>
         <BarList items={grain ? customers : []} label={t('margin.byCustomer')} format={pct} active={customer} onPick={(id) => setCustomer(customer === id ? null : id)} labels={ds.barList} />
-        {customer && <p className="fw-dsp-note" role="status">{t('margin.picked', { name: customers.find((c) => c.id === customer)?.label ?? '' })}</p>}
+        {customer && <p className="fw-dpartslab-note" role="status">{t('margin.picked', { name: customers.find((c) => c.id === customer)?.label ?? '' })}</p>}
       </Part>
       <Part label={t('margin.overdue')}>
         <BarList
@@ -403,7 +403,7 @@ function CardsLab() {
     ),
   }))
   return (
-    <div className="fw-dsp-stack">
+    <div className="fw-dpartslab-stack">
       <SelectableCardGroup label={t('cards.label')} mode="single" clearable value={scope} onChange={setScope} options={options} labels={ds.selectableCard} />
       <SelectableCardGroup label={t('cards.multiLabel')} mode="multiple" value={inReport} onChange={setInReport} options={options} minCardWidth="12rem" labels={ds.selectableCard} />
     </div>
@@ -432,5 +432,5 @@ function PrintLab({ reading, inline }: { reading: boolean; inline?: boolean }) {
       ))}
     </PrintView>
   )
-  return inline ? body : <main id="main-content" className="fw-dsp">{body}</main>
+  return inline ? body : <main id="main-content" className="fw-dpartslab">{body}</main>
 }

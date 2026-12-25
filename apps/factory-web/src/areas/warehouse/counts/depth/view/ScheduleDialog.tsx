@@ -32,18 +32,18 @@ export function ScheduleDialog({ model, can, sites, places, timeZone, actions }:
   const columns = useMemo<ColDef<Schedule>[]>(() => {
     const NameCell = ({ data }: ICellRendererParams<Schedule>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{data.name}</span>
-          <span className="fw-st-sub">{scopeParts(data).map((part) => t(part.key, part.params)).join(' · ')}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{data.name}</span>
+          <span className="fw-stock-sub">{scopeParts(data).map((part) => t(part.key, part.params)).join(' · ')}</span>
         </span>
       ) : null
     const DueCell = ({ data }: ICellRendererParams<Schedule>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <Pill tone={DUE_TONE[data.due]}>{say(dueWords(data))}</Pill>
           </span>
-          <span className="fw-st-sub">{data.active ? formatDate(`${data.nextDueOn}T12:00:00Z`, place) : '—'}</span>
+          <span className="fw-stock-sub">{data.active ? formatDate(`${data.nextDueOn}T12:00:00Z`, place) : '—'}</span>
         </span>
       ) : null
     return [

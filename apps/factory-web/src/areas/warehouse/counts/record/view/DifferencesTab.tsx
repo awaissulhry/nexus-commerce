@@ -46,36 +46,36 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
   const columns = useMemo<ColDef<CountLine>[]>(() => {
     const LineCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell" title={`${data.location.code} · ${data.item.code} ${data.item.name}`}>
-          <span className="fw-st-ellipsis">
-            <span className="fw-st-num">{data.seq}</span> · {data.item.code} · {data.item.name}
+        <span className="fw-stock-cell" title={`${data.location.code} · ${data.item.code} ${data.item.name}`}>
+          <span className="fw-stock-ellipsis">
+            <span className="fw-stock-num">{data.seq}</span> · {data.item.code} · {data.item.name}
           </span>
-          <span className="fw-st-sub">{[data.location.code, data.colour?.name, data.hide ? t('line.hide', { code: data.hide.code }) : data.lot ? t('line.lot', { code: data.lot.code }) : null, data.owner ? t('line.owner', { name: data.owner }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-stock-sub">{[data.location.code, data.colour?.name, data.hide ? t('line.hide', { code: data.hide.code }) : data.lot ? t('line.lot', { code: data.lot.code }) : null, data.owner ? t('line.owner', { name: data.owner }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const ExpectedCell = ({ data }: ICellRendererParams<CountLine>) => (data ? <Qty value={data.expected} uom={data.item.uom} decimals={4} /> : null)
     const CountedCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <Qty value={data.final} uom={data.item.uom} decimals={4} />
-          {data.recount?.quantity && <span className="fw-st-sub">{t('diff.recounted', { count: quantity(data.counted, locale, 4) })}</span>}
+          {data.recount?.quantity && <span className="fw-stock-sub">{t('diff.recounted', { count: quantity(data.counted, locale, 4) })}</span>}
         </span>
       ) : null
     const DiffCell = ({ data }: ICellRendererParams<CountLine>) => {
       if (!data || data.difference === null) return null
       const number = Number(data.difference)
       return (
-        <span className={number < 0 ? 'fw-st-num strong fw-cn-danger' : 'fw-st-num strong'}>
+        <span className={number < 0 ? 'fw-stock-num strong fw-cn-danger' : 'fw-stock-num strong'}>
           {`${number > 0 ? '+' : number < 0 ? '−' : ''}${quantity(Math.abs(number), locale, 4)} ${t(`stock:uom.${data.item.uom}`)}`}
         </span>
       )
     }
     const PercentCell = ({ data }: ICellRendererParams<CountLine>) =>
-      data ? <span className="fw-st-num">{data.percent === null ? t('diff.noExpected') : `${Number(data.percent) > 0 ? '+' : Number(data.percent) < 0 ? '−' : ''}${quantity(Math.abs(Number(data.percent)), locale, 1)} %`}</span> : null
+      data ? <span className="fw-stock-num">{data.percent === null ? t('diff.noExpected') : `${Number(data.percent) > 0 ? '+' : Number(data.percent) < 0 ? '−' : ''}${quantity(Math.abs(Number(data.percent)), locale, 1)} %`}</span> : null
     const ValueCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
         data.differenceAmount === null || data.differenceAmount === undefined ? (
-          <span className="fw-st-sub" title={t('diff.noCostTitle')}>
+          <span className="fw-stock-sub" title={t('diff.noCostTitle')}>
             {t('diff.noCost')}
           </span>
         ) : (
@@ -87,9 +87,9 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
       const word = reasonWord(data.reasonCode, reasons)
       if (!editable || data.status === 'UNCOUNTED') {
         return (
-          <span className="fw-st-cell">
-            <span className={word ? undefined : 'fw-st-warning'}>{word ?? t('diff.noReason')}</span>
-            {data.reasonNote && <span className="fw-st-sub" title={data.reasonNote}>{data.reasonNote}</span>}
+          <span className="fw-stock-cell">
+            <span className={word ? undefined : 'fw-stock-warning'}>{word ?? t('diff.noReason')}</span>
+            {data.reasonNote && <span className="fw-stock-sub" title={data.reasonNote}>{data.reasonNote}</span>}
           </span>
         )
       }
@@ -108,15 +108,15 @@ export function DifferencesTab({ value, model, actions }: { value: CountRecord; 
       if (!data) return null
       if (data.recount) {
         return (
-          <span className="fw-st-cell">
+          <span className="fw-stock-cell">
             <span>
               <Pill tone={data.recount.quantity === null ? 'warning' : 'info'}>{t(data.recount.quantity === null ? 'diff.recountAsked' : 'diff.recountDone')}</Pill>
             </span>
-            <span className="fw-st-sub">{data.recount.at ? formatDateTime(data.recount.at, place) : formatDateTime(data.recount.requestedAt, place)}</span>
+            <span className="fw-stock-sub">{data.recount.at ? formatDateTime(data.recount.at, place) : formatDateTime(data.recount.requestedAt, place)}</span>
           </span>
         )
       }
-      return data.recountSuggested ? <Pill tone="warning">{t('diff.recountSuggested')}</Pill> : <span className="fw-st-sub">—</span>
+      return data.recountSuggested ? <Pill tone="warning">{t('diff.recountSuggested')}</Pill> : <span className="fw-stock-sub">—</span>
     }
     const cols: ColDef<CountLine>[] = [
       { colId: 'line', headerName: t('diff.col.line'), minWidth: 220, flex: 1.8, cellRenderer: LineCell },

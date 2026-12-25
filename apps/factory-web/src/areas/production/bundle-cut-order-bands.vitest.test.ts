@@ -134,7 +134,7 @@ describe('owr-b-6c — the cut order on the design band (row 39)', () => {
     // owr-b-22b (B2/B3, pin moved): none of its six chips was a state — the pill alone; no line under the band either.
     expect(chipClassesOf(chipsOf(bandOf(html)))).toHaveLength(1)
     expect(textOf(bandOf(html))).not.toContain('Work orders')
-    expect(html.slice(html.search(/class="fw-rcf[ "]/))).not.toMatch(/<p class="fw-ct-hint">Work orders/)
+    expect(html.slice(html.search(/class="fw-rcf[ "]/))).not.toMatch(/<p class="fw-cutting-hint">Work orders/)
   })
 
   it('a planned cut order: Release is the main', () => {

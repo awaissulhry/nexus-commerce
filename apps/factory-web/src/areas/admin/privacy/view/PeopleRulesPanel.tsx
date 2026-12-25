@@ -67,14 +67,14 @@ export function PeopleRulesPanel({ prefix, read, onRetry }: { prefix: string; re
             ],
           }))}
         />
-        <p className="fw-pv-muted">
+        <p className="fw-priv-muted">
           <Link href={`${prefix}/people/settings`}>{t('pv.rules.settingsLink')}</Link>
         </p>
       </>
     )
   }
   return (
-    <Card header={t('pv.rules.title')} headingLevel={2} description={t('pv.rules.intro')} className="fw-pv-card">
+    <Card header={t('pv.rules.title')} headingLevel={2} description={t('pv.rules.intro')} className="fw-priv-card">
       {body()}
     </Card>
   )

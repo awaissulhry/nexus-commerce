@@ -22,7 +22,7 @@ export function BookFailed({ onRetry }: { onRetry: () => void }) {
 export function BookReading({ children }: { children?: ReactNode }) {
   const t = useT(BOOK_NS)
   return (
-    <div className="fw-bk-reading" aria-busy="true" aria-label={t('state2.loading')}>
+    <div className="fw-book-reading" aria-busy="true" aria-label={t('state2.loading')}>
       {children}
       <Skeleton height={40} />
       <Skeleton height={46} />

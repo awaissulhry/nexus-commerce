@@ -3,14 +3,14 @@
  * fills the shell's main area (Owner rule 2026-10-29: a page sets no max-width of its own; the gutters are the shell's).
  * Layout only: colours, sizes and radii are semantic design-system tokens; the controls are the DS's own.
  */
-.fw-me {
+.fw-omine {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
   min-width: 0;
 }
 
-.fw-me-cards {
+.fw-omine-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -18,72 +18,72 @@
 }
 
 @media (min-width: 960px) {
-  .fw-me-cards {
+  .fw-omine-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 /* A hash link (`#authenticator`) scrolls the card into view below the page's top. */
-.fw-me-cards > [id] {
+.fw-omine-cards > [id] {
   scroll-margin-top: var(--nds-space-16);
 }
 
-.fw-me-stack {
+.fw-omine-stack {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-14);
 }
 
-.fw-me-actions {
+.fw-omine-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
 
-.fw-me-inline {
+.fw-omine-inline {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-me-note,
-.fw-me-step {
+.fw-omine-note,
+.fw-omine-step {
   margin: 0;
   line-height: 1.45;
 }
 
-.fw-me-note {
+.fw-omine-note {
   color: var(--nds-text-muted);
 }
 
-.fw-me-qr {
+.fw-omine-qr {
   display: flex;
   justify-content: center;
 }
 
 /* On the phone itself: the link into its app, and the key to copy; the picture to scan is for another screen. A tablet shows the picture and
    the link: the app may be on the person's phone. */
-.fw-me-onphone,
-.fw-me-touch {
+.fw-omine-onphone,
+.fw-omine-touch {
   display: none;
 }
 @media (hover: none) and (pointer: coarse) {
-  .fw-me-touch {
+  .fw-omine-touch {
     display: grid;
   }
 }
 @media (hover: none) and (pointer: coarse) and (max-width: 719px) {
-  .fw-me-onphone {
+  .fw-omine-onphone {
     display: grid;
   }
-  .fw-me-offphone,
-  .fw-me-qr-key .nds-qr-plate {
+  .fw-omine-offphone,
+  .fw-omine-qr-key .nds-qr-plate {
     display: none;
   }
 }
 
 /* The ten recovery codes: two columns of figures, read back from paper. */
-.fw-me-codes {
+.fw-omine-codes {
   margin: 0;
   padding: var(--nds-space-12) var(--nds-space-16);
   display: grid;
@@ -95,7 +95,7 @@
   background: var(--nds-surface-sunken);
 }
 
-.fw-me-codes code {
+.fw-omine-codes code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-md);
   color: var(--nds-text-strong);

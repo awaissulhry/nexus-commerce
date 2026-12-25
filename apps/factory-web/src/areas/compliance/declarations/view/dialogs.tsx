@@ -75,9 +75,9 @@ export function NewDeclarationDialog({ model, state, actions }: { model: Declara
         </>
       }
     >
-      <div className="fw-dc-form">
+      <div className="fw-decl-form">
         <Banner tone="info" title={t('new.draftNote')} />
-        <div className="fw-dc-formgrid">
+        <div className="fw-decl-formgrid">
           <Field label={t('new.style')} required hint={styles.length === 0 ? t('new.noStyles') : t('new.styleHint')}>
             <Select value={state.styleId ?? ''} onChange={(event) => actions?.onNew?.({ styleId: event.target.value || null })}>
               <option value="">{t('new.chooseStyle')}</option>
@@ -154,25 +154,25 @@ export function NewDeclarationDialog({ model, state, actions }: { model: Declara
 /** The New declaration preview: what will be filled from the records, point by point, with each value's source. */
 function PreviewPart({ model, state }: { model: DeclarationsPageModel; state: NewState }) {
   const t = useWords()
-  if (!state.styleId || state.languages.length === 0) return <p className="fw-dc-muted">{t('new.previewWaits')}</p>
+  if (!state.styleId || state.languages.length === 0) return <p className="fw-decl-muted">{t('new.previewWaits')}</p>
   if (!state.preview || state.preview.status === 'loading') return <PartLoading rows={5} height={22} />
   if (state.preview.status === 'error') return <PartFailed title={t('new.previewFailed')} problem={state.preview.problem} />
   const preview: Preview = state.preview.value
   const parts = preview.kind === 'USER_INFORMATION' ? preview.sections.map((section) => ({ id: section.key, text: section.text, source: section.source, values: section.values })) : preview.points.map((point) => ({ id: point.point, text: point.text, source: point.source, values: point.values }))
   return (
-    <section className="fw-dc-stack" aria-labelledby="fw-dc-preview">
-      <h3 id="fw-dc-preview" className="fw-dc-h3">
+    <section className="fw-decl-stack" aria-labelledby="fw-decl-preview">
+      <h3 id="fw-decl-preview" className="fw-decl-h3">
         {t('new.previewTitle', { language: preview.language.toUpperCase(), revision: preview.revision?.revision ?? '—' })}
       </h3>
       {preview.existing && (
         <Banner tone="warning" title={t(preview.existing.status === 'WITHDRAWN' ? 'refusal.WITHDRAWN' : 'refusal.EXISTS')}>
-          <Link className="fw-dc-link" href={recordHref(model.prefix, preview.existing.id)}>
+          <Link className="fw-decl-link" href={recordHref(model.prefix, preview.existing.id)}>
             {t('new.openExisting')}
           </Link>
         </Banner>
       )}
       <ProblemList problems={[...preview.blocking, ...preview.warnings]} kind={preview.kind} />
-      <dl className="fw-dc-facts">
+      <dl className="fw-decl-facts">
         <div>
           <dt>{t('new.fact.maker')}</dt>
           <dd>{preview.maker ? `${preview.maker.name} · ${preview.maker.address}` : t('new.fact.noMaker')}</dd>
@@ -190,19 +190,19 @@ function PreviewPart({ model, state }: { model: DeclarationsPageModel; state: Ne
           <dd>{preview.number ?? '—'}</dd>
         </div>
       </dl>
-      {preview.missingPhrases.length > 0 && <p className="fw-dc-muted">{t('new.missingPhrases', { count: preview.missingPhrases.length })}</p>}
-      <ol className="fw-dc-points">
+      {preview.missingPhrases.length > 0 && <p className="fw-decl-muted">{t('new.missingPhrases', { count: preview.missingPhrases.length })}</p>}
+      <ol className="fw-decl-points">
         {parts.map((part) => (
-          <li key={part.id} className="fw-dc-point">
-            <span className="fw-dc-pointhead">
+          <li key={part.id} className="fw-decl-point">
+            <span className="fw-decl-pointhead">
               <b>{preview.kind === 'USER_INFORMATION' ? t(`section.${part.id}`) : t('part.point', { id: part.id })}</b>
               <SourceTag source={part.source} prefix={model.prefix} showLabel />
             </span>
-            <span className="fw-dc-pointtext">{part.text}</span>
+            <span className="fw-decl-pointtext">{part.text}</span>
             {part.values.length > 0 && (
-              <span className="fw-dc-values">
+              <span className="fw-decl-values">
                 {part.values.map((value, index) => (
-                  <span key={`${value.field}-${index}`} className="fw-dc-value">
+                  <span key={`${value.field}-${index}`} className="fw-decl-value">
                     <SourceTag source={value.source} value={value.value} prefix={model.prefix} />
                     <span>{value.value}</span>
                   </span>
@@ -236,12 +236,12 @@ export function TranslateDialog({ state, actions }: { state: TranslateState; act
         </>
       }
     >
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('translate.body')}</p>
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('translate.body')}</p>
         <Field label={t('translate.languages')}>
           <MultiSelect ariaLabel={t('translate.languages')} options={state.options.map((tag) => ({ value: tag, label: language(tag) }))} value={[...state.languages]} onChange={(next) => actions?.onTranslate?.({ languages: next })} placeholder={t('new.none')} formatLabel={(value) => value.map((tag) => tag.toUpperCase()).join(', ')} />
         </Field>
-        <p className="fw-dc-muted">{t('translate.check')}</p>
+        <p className="fw-decl-muted">{t('translate.check')}</p>
         {state.problem && <Banner tone="danger" title={t(state.problem.key)} />}
       </div>
     </Modal>
@@ -276,8 +276,8 @@ export function LanguageCheckDialog({ model, actions }: { model: DeclarationsPag
         </>
       }
     >
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('check.body')}</p>
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('check.body')}</p>
         {model.coverage.status === 'error' ? (
           <PartFailed title={t('coverage.failed')} problem={model.coverage.problem} onRetry={() => actions?.onRetry?.('coverage')} />
         ) : !rows ? (
@@ -299,19 +299,19 @@ export function LanguageCheckDialog({ model, actions }: { model: DeclarationsPag
                 row.gaps.length === 0 ? (
                   t('check.noGaps')
                 ) : (
-                  <span key="g" className="fw-dc-cell">
+                  <span key="g" className="fw-decl-cell">
                     {row.gaps.map((tag) => {
                       const cell = row.row.cells.find((entry) => entry.language === tag)
                       return (
                         <span key={tag}>
-                          <LanguageTag tag={tag} /> <span className="fw-dc-muted">{cell && cell.markets.length > 0 ? t('check.forMarkets', { markets: cell.markets.join(', ') }) : ''}</span>
+                          <LanguageTag tag={tag} /> <span className="fw-decl-muted">{cell && cell.markets.length > 0 ? t('check.forMarkets', { markets: cell.markets.join(', ') }) : ''}</span>
                         </span>
                       )
                     })}
                   </span>
                 ),
                 row.held === 'held.noOriginal' ? (
-                  <Link key="n" className="fw-dc-link" href={`${model.prefix}/compliance/declarations?new=1&style=${encodeURIComponent(row.row.style.id)}&newKind=${row.row.kind}`} onClick={close}>
+                  <Link key="n" className="fw-decl-link" href={`${model.prefix}/compliance/declarations?new=1&style=${encodeURIComponent(row.row.style.id)}&newKind=${row.row.kind}`} onClick={close}>
                     {t('check.makeOne')}
                   </Link>
                 ) : row.held ? (
@@ -336,8 +336,8 @@ export function UnrecordedDialog({ model, state, actions }: { model: Declaration
   const recordHeld = !model.can.manage ? t('held.manage') : !model.online ? t('held.offline') : null
   return (
     <Modal open onClose={close} title={t('unrecorded.title')} size="lg" footer={<Button onClick={close}>{t('common.close')}</Button>}>
-      <div className="fw-dc-form">
-        <p className="fw-dc-p">{t('unrecorded.body')}</p>
+      <div className="fw-decl-form">
+        <p className="fw-decl-p">{t('unrecorded.body')}</p>
         {state.problem && <Banner tone="danger" title={t(state.problem.key)} />}
         {state.read.status === 'loading' ? (
           <PartLoading rows={3} />
@@ -357,12 +357,12 @@ export function UnrecordedDialog({ model, state, actions }: { model: Declaration
                 day(entry.shippedAt),
                 `${entry.batchNumber} · ${entry.workOrderNumber}`,
                 entry.styleCode,
-                <span key="a" className="fw-dc-row">
+                <span key="a" className="fw-decl-row">
                   <Button size="sm" heldReason={recordHeld ?? (state.busy ? t('held.busy') : null)} onClick={() => actions?.onRecordShipment?.(entry.shipmentId)}>
                     {state.busy === entry.shipmentId ? <Spinner size={12} /> : null} {t('unrecorded.record')}
                   </Button>
                   {model.can.shipping && (
-                    <Link className="fw-dc-link" href={packHref(model.prefix, entry.shipmentId)} target="_blank" rel="noopener">
+                    <Link className="fw-decl-link" href={packHref(model.prefix, entry.shipmentId)} target="_blank" rel="noopener">
                       {t('unrecorded.pack')}
                     </Link>
                   )}

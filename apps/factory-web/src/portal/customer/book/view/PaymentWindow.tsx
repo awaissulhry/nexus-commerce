@@ -81,12 +81,12 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
       open
       onClose={onCancel}
       size="md"
-      className="fw-bk-win"
+      className="fw-book-win"
       width={520} // owr-s3-13 (owr-b-18 18.1; prototype `.modal.paymodal` v2.css:852): the design's 520 from the frame, not book.css
       title={
-        <span className="fw-bk-mtitle">
+        <span className="fw-book-mtitle">
           <CustomerPicture customer={customer} px={40} />
-          <span className="fw-bk-mtitle-t">
+          <span className="fw-book-mtitle-t">
             <span>{title}</span>
             <small>{customer.name}</small>
           </span>
@@ -102,23 +102,23 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
         </>
       }
     >
-      <div className="fw-bk-winbody">
-        <div className="fw-bk-money is-three">
+      <div className="fw-book-winbody">
+        <div className="fw-book-money is-three">
           <div>
-            <div className="fw-bk-money-k">{t('win.sold')}</div>
-            <div className="fw-bk-money-v">{money(sums.sold)}</div>
+            <div className="fw-book-money-k">{t('win.sold')}</div>
+            <div className="fw-book-money-v">{money(sums.sold)}</div>
           </div>
           <div>
-            <div className="fw-bk-money-k">{t('win.receivedK')}</div>
-            <div className="fw-bk-money-v">{money(sums.received)}</div>
+            <div className="fw-book-money-k">{t('win.receivedK')}</div>
+            <div className="fw-book-money-v">{money(sums.received)}</div>
           </div>
           <div className="is-owe">
-            <div className="fw-bk-money-k">{sums.over > 0 ? t('win.over') : t('win.remaining')}</div>
-            <div className="fw-bk-money-v">{money(sums.over > 0 ? sums.over : Math.max(0, open))}</div>
+            <div className="fw-book-money-k">{sums.over > 0 ? t('win.over') : t('win.remaining')}</div>
+            <div className="fw-book-money-v">{money(sums.over > 0 ? sums.over : Math.max(0, open))}</div>
           </div>
         </div>
         {edit ? null : (
-          <div className="fw-bk-choices" role="radiogroup" aria-label={title}>
+          <div className="fw-book-choices" role="radiogroup" aria-label={title}>
             {open > 0 ? (
               <RadioCard
                 name="fw-bk-paymode"
@@ -126,8 +126,8 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
                 selected={mode === 'full'}
                 onChange={() => setMode('full')}
                 title={
-                  <span className="fw-bk-choice">
-                    <span className="fw-bk-chi" aria-hidden>
+                  <span className="fw-book-choice">
+                    <span className="fw-book-chi" aria-hidden>
                       <CheckCheck size={17} />
                     </span>
                     {t('win.full', { amount: money(open) })}
@@ -142,8 +142,8 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
               selected={mode === 'part'}
               onChange={() => setMode('part')}
               title={
-                <span className="fw-bk-choice">
-                  <span className="fw-bk-chi" aria-hidden>
+                <span className="fw-book-choice">
+                  <span className="fw-book-chi" aria-hidden>
                     <Hourglass size={17} />
                   </span>
                   {t('win.part')}
@@ -155,7 +155,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
         )}
         {mode === 'part' ? (
           <Field label={t('win.amount')}>
-            <span className="fw-bk-amtwrap">
+            <span className="fw-book-amtwrap">
               <Input
                 value={typed}
                 onChange={(event) => setTyped(event.target.value)}
@@ -165,23 +165,23 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
                 maxLength={24}
                 placeholder="0"
                 aria-label={t('win.amountLabel')}
-                className="fw-bk-amt-in fw-money-input"
-                fieldClassName="fw-bk-amt"
+                className="fw-book-amt-in fw-money-input"
+                fieldClassName="fw-book-amt"
               />
             </span>
           </Field>
         ) : null}
         {above > 0 ? (
-          <p className="fw-bk-warn" role="status">
+          <p className="fw-book-warn" role="status">
             <AlertTriangle size={14} aria-hidden />
             <span>{t('win.warn', { more: money(above), open: money(Math.max(0, room)) })}</span>
           </p>
         ) : null}
-        <div className="fw-bk-field">
-          <span className="fw-bk-field-k" id="fw-bk-how">
+        <div className="fw-book-field">
+          <span className="fw-book-field-k" id="fw-bk-how">
             {t('win.how')}
           </span>
-          <span className="fw-bk-chips" role="group" aria-labelledby="fw-bk-how">
+          <span className="fw-book-chips" role="group" aria-labelledby="fw-bk-how">
             {PAY_METHODS.map((each) => (
               <FilterChip key={each} pressed={method === each} onClick={() => setMethod(each)}>
                 {t(`method.${each}`)}
@@ -189,7 +189,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
             ))}
           </span>
         </div>
-        <div className="fw-bk-grid2 is-date">
+        <div className="fw-book-grid2 is-date">
           <Field label={t('win.date')}>
             <DateField value={day} onChange={setDay} max={today} min="2000-01-01" ariaLabel={t('win.dateLabel')} />
           </Field>
@@ -198,7 +198,7 @@ export function PaymentWindow({ customer, payment, money, onCancel, onSave }: Pa
           </Field>
         </div>
         {problem ? (
-          <p className="fw-bk-refused" role="alert">
+          <p className="fw-book-refused" role="alert">
             {problem}
           </p>
         ) : null}

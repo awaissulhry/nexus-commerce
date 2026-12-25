@@ -62,7 +62,7 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
   const say = (words: FloorWords | null) => (words ? t(words.key, words.params) : '')
   const head = (
     <div className="fw-qpd-head">
-      <h2 className="fw-q-h3" id="margin-floors">
+      <h2 className="fw-quo-h3" id="margin-floors">
         {t('floors.title')}
       </h2>
       <p className="fw-q-hint">{t('floors.sub')}</p>

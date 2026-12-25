@@ -927,3 +927,7 @@
   object-fit: cover;
   border-radius: inherit;
 }
+
+/* owr-s4-14b (look SP-3; design base.css:118 `.band h1{font-weight:700}`): "CODE · name" — the name after the code bold too, in the
+   title's own colour. */
+.fw-st-title .fw-st-title-name { font-weight: inherit; color: inherit; }

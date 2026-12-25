@@ -168,19 +168,19 @@ export function CallDetailBody({ model, actions, call, place }: { model: CallsMo
   const outcomeHref = call.outcome ? `${model.prefix}${recordAddress({ type: call.outcome.recordType, id: call.outcome.recordId }, OFFICE_PAGES)}` : null
 
   return (
-    <div className="fw-cl-detail">
+    <div className="fw-prodcall-detail">
       {call.waitingBooked && (
         <Banner tone="info" title={t('waiting.tag')}>
           {call.waiting ? t('waiting.banner', { code: call.waiting.code, status: t(`waiting.status.${call.waiting.status}`) }) : t('waiting.hint')}
         </Banner>
       )}
-      <div className="fw-cl-detail-grid">
-        <section className="fw-cl-section" aria-label={t('detail.timeline')}>
-          <h3 className="fw-cl-h3">{t('detail.timeline')}</h3>
+      <div className="fw-prodcall-detail-grid">
+        <section className="fw-prodcall-section" aria-label={t('detail.timeline')}>
+          <h3 className="fw-prodcall-h3">{t('detail.timeline')}</h3>
           <Timeline steps={steps} label={t('detail.timeline')} now={model.now} />
         </section>
-        <section className="fw-cl-section" aria-label={t('detail.facts')}>
-          <h3 className="fw-cl-h3">{t('detail.facts')}</h3>
+        <section className="fw-prodcall-section" aria-label={t('detail.facts')}>
+          <h3 className="fw-prodcall-h3">{t('detail.facts')}</h3>
           <KeyValue
             columns={2}
             labelCase="sentence"
@@ -191,7 +191,7 @@ export function CallDetailBody({ model, actions, call, place }: { model: CallsMo
                 label: t('detail.work'),
                 value: call.workOrder ? (
                   model.can.workOrders ? (
-                    <Link className="fw-cl-link" href={`${model.prefix}/production/work-orders/${call.workOrder.id}`}>
+                    <Link className="fw-prodcall-link" href={`${model.prefix}/production/work-orders/${call.workOrder.id}`}>
                       {call.workOrder.number}
                     </Link>
                   ) : (
@@ -234,11 +234,11 @@ export function CallDetailBody({ model, actions, call, place }: { model: CallsMo
               {
                 label: t('detail.outcome'),
                 value: call.report ? (
-                  <Link className="fw-cl-link" href={`${model.prefix}/plant/incidents/${encodeURIComponent(call.report.id)}`}>
+                  <Link className="fw-prodcall-link" href={`${model.prefix}/plant/incidents/${encodeURIComponent(call.report.id)}`}>
                     {t('detail.report', { number: call.report.number })}
                   </Link>
                 ) : call.outcome && outcomeHref ? (
-                  <Link className="fw-cl-link" href={outcomeHref}>
+                  <Link className="fw-prodcall-link" href={outcomeHref}>
                     {t(`outcome.${call.outcome.recordType}`)}
                   </Link>
                 ) : (
@@ -249,7 +249,7 @@ export function CallDetailBody({ model, actions, call, place }: { model: CallsMo
           />
         </section>
       </div>
-      <p className="fw-cl-hint">{t('detail.legal')}</p>
+      <p className="fw-prodcall-hint">{t('detail.legal')}</p>
     </div>
   )
 }

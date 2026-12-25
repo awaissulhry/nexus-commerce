@@ -22,9 +22,9 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
   const title = row.lot ? t('how.lotTitle', { code: row.lot.code }) : t('how.itemTitle', { code: row.item?.code ?? '' })
   if (state.problem) {
     return (
-      <div className="fw-frv-pop">
-        <p className="fw-frv-pop-title">{title}</p>
-        <p className="fw-frv-muted" role="alert">
+      <div className="fw-frep-pop">
+        <p className="fw-frep-pop-title">{title}</p>
+        <p className="fw-frep-muted" role="alert">
           {t('how.failed')} {t(state.problem)}
         </p>
       </div>
@@ -33,9 +33,9 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
   const layers = state.value
   if (!layers) {
     return (
-      <div className="fw-frv-pop" aria-busy="true">
-        <p className="fw-frv-pop-title">{title}</p>
-        <p className="fw-frv-muted" role="status">
+      <div className="fw-frep-pop" aria-busy="true">
+        <p className="fw-frep-pop-title">{title}</p>
+        <p className="fw-frep-muted" role="status">
           <Spinner size={12} /> {t('common.loading')}
         </p>
       </div>
@@ -44,9 +44,9 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
   const currency = layers.currency
   const uom = unitShort(layers.item.baseUom, locale)
   return (
-    <div className="fw-frv-pop">
-      <p className="fw-frv-pop-title">{title}</p>
-      <p className="fw-frv-muted">{`${layers.item.code} · ${layers.item.name} · ${layers.site.code}`}</p>
+    <div className="fw-frep-pop">
+      <p className="fw-frep-pop-title">{title}</p>
+      <p className="fw-frep-muted">{`${layers.item.code} · ${layers.item.name} · ${layers.site.code}`}</p>
       <KeyValue
         columns={2}
         dense
@@ -58,16 +58,16 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
           { label: t('how.lotCost'), value: unitCostText(layers.lotCost ?? null, currency, locale) },
         ]}
       />
-      <p className="fw-frv-muted">{layers.dependsOnMethod ? t('how.depends') : t('how.same')}</p>
+      <p className="fw-frep-muted">{layers.dependsOnMethod ? t('how.depends') : t('how.same')}</p>
       {!layers.complete && (
-        <p className="fw-frv-muted">
+        <p className="fw-frep-muted">
           {t('how.before', { count: LAYER_LIMIT, quantity: `${decimalText(layers.opening.quantity, locale)} ${uom}`, value: moneyText(layers.opening.value ?? null, currency, locale) })}
         </p>
       )}
       {layers.layers.length === 0 ? (
-        <p className="fw-frv-muted">{t('how.noMoves')}</p>
+        <p className="fw-frep-muted">{t('how.noMoves')}</p>
       ) : (
-        <div className="fw-frv-pop-layers">
+        <div className="fw-frep-pop-layers">
           <SummaryTable
             label={t('how.layersLabel')}
             density="compact"
@@ -80,18 +80,18 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
                 id: layer.moveId,
                 cells: [
                   day(layer.day),
-                  <span key="m" className="fw-frv-cell">
+                  <span key="m" className="fw-frep-cell">
                     <span>{t(`reason.${layer.reason}`)}</span>
-                    <span className="fw-frv-cell-sub">{[from, layer.hide?.code, layer.reversalOfId ? t('how.reversal') : null].filter(Boolean).join(' · ') || '—'}</span>
+                    <span className="fw-frep-cell-sub">{[from, layer.hide?.code, layer.reversalOfId ? t('how.reversal') : null].filter(Boolean).join(' · ') || '—'}</span>
                   </span>,
                   decimalText(layer.quantity, locale),
-                  <span key="c" className="fw-frv-cell">
+                  <span key="c" className="fw-frep-cell">
                     <span>{layer.method ? moneyText(layer.value ?? null, currency, locale) : t('how.notValued')}</span>
-                    <span className="fw-frv-cell-sub">{layer.method ? `${t(`basis.method.${layer.method}`)} · ${unitCostText(layer.unitCost ?? null, currency, locale)}` : '—'}</span>
+                    <span className="fw-frep-cell-sub">{layer.method ? `${t(`basis.method.${layer.method}`)} · ${unitCostText(layer.unitCost ?? null, currency, locale)}` : '—'}</span>
                   </span>,
-                  <span key="b" className="fw-frv-cell">
+                  <span key="b" className="fw-frep-cell">
                     <span>{`${decimalText(layer.balanceQuantity, locale)} ${uom}`}</span>
-                    <span className="fw-frv-cell-sub">{moneyText(layer.balanceValue ?? null, currency, locale)}</span>
+                    <span className="fw-frep-cell-sub">{moneyText(layer.balanceValue ?? null, currency, locale)}</span>
                   </span>,
                 ],
               }
@@ -99,7 +99,7 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
           />
         </div>
       )}
-      <p className="fw-frv-muted">{t('how.accountant')}</p>
+      <p className="fw-frep-muted">{t('how.accountant')}</p>
     </div>
   )
 }

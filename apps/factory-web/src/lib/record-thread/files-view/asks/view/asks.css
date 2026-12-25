@@ -57,7 +57,7 @@
 @media (min-width: 720px) {
   .fw-ask-cards.is-who { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.nds-radiocard.is-held, .nds-radiocard.is-held .rc-title, .nds-radiocard.is-held .rc-desc { color: var(--nds-text-disabled); cursor: default; }
+.fw-ask-cards .nds-radiocard.is-held, .fw-ask-cards .nds-radiocard.is-held .rc-title, .fw-ask-cards .nds-radiocard.is-held .rc-desc { color: var(--nds-text-disabled); cursor: default; }
 .fw-ask-hint { font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); line-height: 1.45; }
 .fw-ask-problem { padding: var(--nds-space-6) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-danger-soft); color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
 .fw-ask-files { margin: 0; padding-left: var(--nds-space-16); display: flex; flex-direction: column; gap: var(--nds-space-4); }

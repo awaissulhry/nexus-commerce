@@ -31,19 +31,19 @@ export function CustomersTab({ list, model, actions }: { list: PriceListDetail; 
   const columns = useMemo<ColDef<ListCustomer>[]>(() => {
     const NameCell = ({ data }: ICellRendererParams<ListCustomer>) =>
       data ? (
-        <span className="fw-pl-cell">
-          <Link className="fw-pl-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(data.id)}?tab=terms` /* B-TH-260: Terms & requirements */} tabIndex={-1}>
+        <span className="fw-plist-cell">
+          <Link className="fw-plist-link" href={`${model.prefix}/sales/customers/${encodeURIComponent(data.id)}?tab=terms` /* B-TH-260: Terms & requirements */} tabIndex={-1}>
             {data.legalName}
           </Link>
-          <span className="fw-pl-sub">{data.code}</span>
+          <span className="fw-plist-sub">{data.code}</span>
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ListCustomer>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : data.status === 'BLOCKED' ? 'danger' : 'neutral'}>{t(`partyStatus.${data.status}`)}</Pill> : null)
     const FromCell = ({ data }: ICellRendererParams<ListCustomer>) =>
       data ? (
-        <span className="fw-pl-cell">
+        <span className="fw-plist-cell">
           <span>{data.from ? formatDate(`${data.from}T12:00:00Z`, { locale }) : '—'}</span>
-          {data.fromSource === 'AUDIT' && <span className="fw-pl-sub">{t('customers.fromAudit')}</span>}
+          {data.fromSource === 'AUDIT' && <span className="fw-plist-sub">{t('customers.fromAudit')}</span>}
         </span>
       ) : null
     return [
@@ -55,8 +55,8 @@ export function CustomersTab({ list, model, actions }: { list: PriceListDetail; 
   }, [t, locale, model.prefix])
 
   return (
-    <div className="fw-pl-stack">
-      <p className="fw-pl-hint">{t(list.kind === 'GROUP' ? 'customers.introGroup' : 'customers.intro')}</p>
+    <div className="fw-plist-stack">
+      <p className="fw-plist-hint">{t(list.kind === 'GROUP' ? 'customers.introGroup' : 'customers.intro')}</p>
       <ListFrame<ListCustomer>
         label={t('customers.table')}
         listKey={null}
@@ -94,7 +94,7 @@ export function CustomersTab({ list, model, actions }: { list: PriceListDetail; 
         }
         focusRow={model.focusRow}
       />
-      {list.fallbackOf.length > 0 && <p className="fw-pl-hint">{t('customers.fallbackOf', { lists: list.fallbackOf.map((other) => other.code).join(', ') })}</p>}
+      {list.fallbackOf.length > 0 && <p className="fw-plist-hint">{t('customers.fallbackOf', { lists: list.fallbackOf.map((other) => other.code).join(', ') })}</p>}
     </div>
   )
 }

@@ -204,7 +204,7 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
       </Tag>
     ) : undefined
   return (
-    <div className="fw-q fw-qp">
+    <div className="fw-q fw-qproof">
       <RecordFrame
         recordType="InspectionPlan"
         personId={model.me}

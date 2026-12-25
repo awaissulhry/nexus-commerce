@@ -16,7 +16,6 @@
 .fw-pord-tone-purple { --fw-pord-bg: var(--nds-grid-tone-purple-bg); --fw-pord-fg: var(--nds-grid-tone-purple-fg); --fw-pord-rule: var(--nds-grid-tone-purple-rule); --fw-pord-solid: var(--nds-grid-tone-purple-solid); }
 
 /* ── the tab: its parts flow down, 14 px apart; the tab is the room its parts follow ── */
-.fw-pord-tab.is-lm { container: fw-pord-lm / inline-size; gap: var(--nds-space-14); }
 
 /* ── a section ── */
 .fw-pord-sec { container: fw-pord-sec / inline-size; min-width: 0; scroll-margin-top: var(--nds-space-4); }

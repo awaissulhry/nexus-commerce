@@ -42,8 +42,8 @@
 /* one card of a settings page alone: it takes the whole width of the window */
 .fw-rulewin { display: grid; gap: var(--nds-space-12); }
 .fw-rulewin-usual { margin: 0; color: var(--nds-text-2); }
-.fw-rulewin-page > *, .fw-rulewin-page :is(.fw-fr-grid, .fw-fr-stack, .fw-fr-wide, .fw-ss-grid, .fw-qr-grid, .fw-qr-side, .fw-pst-grid, .fw-whs-grid, .fw-pls-grid, .fw-ps-grid, .fw-pp-cards, .fw-rm-grid, .fw-shipset-grid) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); padding: 0; }
-.fw-rulewin-page :is(.fw-fr-stack, .fw-fr-wide, .fw-qr-side, .fw-rm-side, .fw-ps-grid):empty { display: none; }
+.fw-rulewin-page > *, .fw-rulewin-page :is(.fw-fr-grid, .fw-fr-stack, .fw-fr-wide, .fw-ss-grid, .fw-qrule-grid, .fw-qrule-side, .fw-pst-grid, .fw-whs-grid, .fw-pls-grid, .fw-pset-grid, .fw-pp-cards, .fw-pparam-cards, .fw-rm-grid, .fw-shipset-grid) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); padding: 0; }
+.fw-rulewin-page :is(.fw-fr-stack, .fw-fr-wide, .fw-qrule-side, .fw-rm-side, .fw-pset-grid):empty { display: none; }
 
 @media (max-width: 719px) {
   .fw-rul { padding: var(--nds-space-12); }

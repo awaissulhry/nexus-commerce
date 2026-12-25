@@ -53,44 +53,44 @@ export function SubstitutesSection({ model, can, prefix, timeZone, actions }: { 
   const columns = useMemo<ColDef<Substitution>[]>(() => {
     const OrderCell = ({ data }: ICellRendererParams<Substitution>) =>
       data ? (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link" href={`${prefix}${recordAddress({ type: 'WorkOrder', id: data.workOrder.id }, OFFICE_PAGES)}?tab=materials`}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link" href={`${prefix}${recordAddress({ type: 'WorkOrder', id: data.workOrder.id }, OFFICE_PAGES)}?tab=materials`}>
             {data.workOrder.number}
           </Link>
-          <span className="fw-st-sub">{t('sb.list.line', { seq: data.line.seq, code: data.line.material.code })}</span>
+          <span className="fw-stock-sub">{t('sb.list.line', { seq: data.line.seq, code: data.line.material.code })}</span>
         </span>
       ) : null
     const WhatCell = ({ data }: ICellRendererParams<Substitution>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis">{[data.substitute.item.code, data.substitute.colour?.code].filter(Boolean).join(' ')}</span>
-          <span className="fw-st-sub">{data.substitute.lot ? t('sb.lotCode', { code: data.substitute.lot.code }) : data.kind === 'ALTERNATE' ? t('sb.list.alternate', { priority: data.substitute.alternate?.priority ?? 0 }) : t('sb.list.own')}</span>
+        <span className="fw-stock-cell">
+          <span className="fw-stock-ellipsis">{[data.substitute.item.code, data.substitute.colour?.code].filter(Boolean).join(' ')}</span>
+          <span className="fw-stock-sub">{data.substitute.lot ? t('sb.lotCode', { code: data.substitute.lot.code }) : data.kind === 'ALTERNATE' ? t('sb.list.alternate', { priority: data.substitute.alternate?.priority ?? 0 }) : t('sb.list.own')}</span>
         </span>
       ) : null
     const QtyCell = ({ data }: ICellRendererParams<Substitution>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{`${quantity(data.quantity, locale)} ${unit(data.uom)}`}</span>
-          {data.replaces && <span className="fw-st-sub">{t('sb.list.replaces', { quantity: quantity(data.replaces.quantity, locale), uom: unit(data.replaces.uom) })}</span>}
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{`${quantity(data.quantity, locale)} ${unit(data.uom)}`}</span>
+          {data.replaces && <span className="fw-stock-sub">{t('sb.list.replaces', { quantity: quantity(data.replaces.quantity, locale), uom: unit(data.replaces.uom) })}</span>}
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<Substitution>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <Pill tone={STATUS_TONE[data.status]}>{t(`sb.status.${data.status}`)}</Pill>
           </span>
-          <span className="fw-st-sub">{t('sb.askedOn', { date: formatDateTime(data.createdAt, { locale, timeZone }), by: t(`sb.asked.${data.asked}`) })}</span>
+          <span className="fw-stock-sub">{t('sb.askedOn', { date: formatDateTime(data.createdAt, { locale, timeZone }), by: t(`sb.asked.${data.asked}`) })}</span>
         </span>
       ) : null
     const RequestCell = ({ data }: ICellRendererParams<Substitution>) =>
       data ? (
         data.approval ? (
-          <Link className="fw-st-link" href={`${prefix}${recordAddress({ type: 'ApprovalTask', id: data.approval.taskId }, OFFICE_PAGES)}`}>
+          <Link className="fw-stock-link" href={`${prefix}${recordAddress({ type: 'ApprovalTask', id: data.approval.taskId }, OFFICE_PAGES)}`}>
             {t('sb.list.request')}
           </Link>
         ) : (
-          <span className="fw-st-sub">{t('sb.list.noRequest')}</span>
+          <span className="fw-stock-sub">{t('sb.list.noRequest')}</span>
         )
       ) : null
     return [
