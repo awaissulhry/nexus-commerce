@@ -282,6 +282,19 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
   border-radius: 15px;
   font-size: var(--nds-font-size-sm-plus);
 }
+/* On a phone a long name of a page or a card stands on two lines, inside the window. */
+@media (max-width: 760px) {
+  .fw-pwin .nds-fchip.fw-print-pchip {
+    height: auto;
+    min-height: 30px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: start;
+  }
+  .fw-pwin .fw-print-pchip > .t { flex-wrap: wrap; row-gap: 0; min-width: 0; white-space: normal; }
+  .fw-pwin .fw-print-pchip .fw-print-mono { white-space: nowrap; }
+  .fw-pwin .fw-print-pchip .fw-print-card-l { white-space: normal; }
+}
 .fw-pwin .nds-fchip.fw-print-pchip svg {
   width: 12px;
   height: 12px;

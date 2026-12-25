@@ -378,13 +378,14 @@ ul.fw-q-chips {
 /* ---- the keys dialog ---- */
 .fw-q-keymap {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: var(--nds-space-8) var(--nds-space-16);
   margin: 0;
 }
 
 .fw-q-keymap dt {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-2);
 }
 
@@ -417,6 +418,11 @@ ul.fw-q-chips {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+:is(.fw-q-stack, .fw-q-cell, .fw-q-cell-row, .fw-q-tags) > .nds-tag:not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
 }
 
 :is(.fw-qd-answer, .fw-ncr-form, .fw-q-stack) .nds-seg {
