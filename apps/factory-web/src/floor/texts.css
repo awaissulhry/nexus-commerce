@@ -127,10 +127,6 @@
   [data-density='floor'] .nds-floor-scan-input::placeholder {
     letter-spacing: 0;
   }
-  .fw-floor-pad .nds-floor-header {
-    gap: var(--nds-space-6);
-    padding-inline: var(--nds-space-10);
-  }
   .nds-modal.fw-floor-dialog > .nds-modal-h {
     flex-wrap: wrap;
   }

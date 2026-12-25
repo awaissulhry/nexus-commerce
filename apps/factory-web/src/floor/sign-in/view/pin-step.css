@@ -63,3 +63,8 @@
   .fw-pinstep-first:has(.nds-floor-pin-message) .fw-pinstep-name ~ .fw-floor-lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fw-pinstep-pad .nds-floor-pin-key:not([data-key='clear'], [data-key='back']) { font-size: calc(var(--nds-density-font-numeral) * 0.75); }
 }
+
+/* 320 px: Help and the names of the bar keep their room. */
+@media (max-width: 339.98px) {
+  .fw-floor-pad .nds-floor-header { gap: var(--nds-space-6); padding-inline: var(--nds-space-10); }
+}
