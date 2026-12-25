@@ -21,6 +21,9 @@
  * every line as before, each one the running scope leaves out saying why (`outOfScope`), so nothing is hidden from him.
  */
 
+import { marketCurrencyRows } from '../pim/market-currency.js'
+import { adsMarketCode } from './ads-markets.service.js'
+import { currencyOf } from './places/amazon.js'
 import { previewBidOptimization, applyBidOptimization } from './ads-bid-optimizer.service.js'
 import { previewHarvest, applyHarvest, type HarvestCandidate, type HarvestCriteriaUsed } from './ads-harvest.service.js'
 import { previewPacing, applyPacing } from './ads-budget-pacing.service.js'
@@ -67,6 +70,10 @@ export interface Recommendation {
   title: string
   detail: string
   estImpactCents: number // ranking weight (potential saved/earned)
+  /** The money of its market: `estImpactCents`, the metrics and the words are in it. */
+  currency: string
+  /** A new bid, or a new budget a day: from what to what. */
+  change?: { nowCents: number; nextCents: number }
   /** SGX — how `estImpactCents` should be READ. Absent on rows that carry no figure. */
   impactKind?: RecImpactKind
   apply: { kind: string; payload: unknown } | null
@@ -163,7 +170,9 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   // C5 — our own search-term checks per market (category `sov`: likely outbid, overlapping campaigns — Nexus's
   // heuristics on our search-term report, not Amazon's share of voice): over its enabled campaigns in the running
   // scope, over every campaign in `all`.
-  const markets = await sovMarkets(scope)
+  const [markets, currencies] = await Promise.all([sovMarkets(scope), marketCurrencyRows('AMAZON')])
+  /** A market that nobody set up has no currency that could be named: the euro, as everywhere in the reports. */
+  const currencyFor = (market: string | null | undefined) => { const code = adsMarketCode(market ?? ''); return (code && currencyOf('AMAZON', code, currencies)) || 'EUR' }
   const [bid, harvest, pacing, retail, sovByMarket] = await Promise.all([
     previewBidOptimization({ targetAcos: opts.targetAcos }),
     // ADS AUTONOMY W1-7 — the feed's window is a fallback for the search terms, not a threshold: the ads strategy's
@@ -200,13 +209,15 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   }
 
   for (const p of bidProposals) {
-    const cut = p.deltaCents < 0
+    const cut = p.deltaCents < 0, currency = currencyFor(campaignOfTarget.get(p.targetId)?.marketplace)
     recs.push({
       id: `bid:${p.targetId}`,
       category: 'bid',
       severity: p.salesCents === 0 ? 'high' : cut ? 'medium' : 'low',
       title: `${cut ? 'Lower' : 'Raise'} bid on “${p.expression}” (${p.matchType})`,
-      detail: `${p.reason}. €${(p.currentBidCents / 100).toFixed(2)} → €${(p.proposedBidCents / 100).toFixed(2)}.`,
+      detail: `${inMoneyOf(p.reason, currency)}. ${money(p.currentBidCents, currency)} → ${money(p.proposedBidCents, currency)}.`,
+      currency,
+      change: { nowCents: p.currentBidCents, nextCents: p.proposedBidCents },
       estImpactCents: cut ? Math.abs(p.spendCents) : Math.round(p.salesCents * 0.1),
       // a cut on a target with NO sales is pure recovery; a cut on one that sells is a trade;
       // a raise is a model's guess at what more spend would buy, and says so.
@@ -219,13 +230,15 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   }
 
   for (const n of harvest.negatives.slice(0, 100)) {
+    const currency = currencyFor(termFacts(n, 'negatives').market)
     recs.push({
       id: `neg:${n.externalAdGroupId}:${n.query}`,
       category: 'negative',
       severity: n.costCents >= 3000 ? 'high' : 'medium',
       title: `Negate wasteful search term “${n.query}”`,
       // W1-7 — a strategy's negate group may allow a few orders: then the spend did return something, and the line says so.
-      detail: `${n.clicks} clicks, ${n.orders} orders, €${(n.costCents / 100).toFixed(2)} spent${n.orders === 0 ? ' with no return' : ''}.${chosenBy(n)}`,
+      detail: `${n.clicks} clicks, ${n.orders} orders, ${money(n.costCents, currency)} spent${n.orders === 0 ? ' with no return' : ''}.${chosenBy(n)}`,
+      currency,
       estImpactCents: n.costCents,
       // spend on a term the harvester judged wasteful — the one genuinely recoverable case
       impactKind: n.salesCents > 0 ? 'redirect' : 'recoverable',
@@ -235,12 +248,14 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
     facts.set(recs[recs.length - 1], termFacts(n, 'negatives'))
   }
   for (const g of harvest.graduations.slice(0, 100)) {
+    const currency = currencyFor(termFacts(g, 'harvest').market)
     recs.push({
       id: `grad:${g.externalAdGroupId}:${g.query}`,
       category: 'graduate',
       severity: 'medium',
       title: `Graduate converting term “${g.query}” to exact`,
-      detail: `${g.orders} orders, €${(g.salesCents / 100).toFixed(2)} sales — promote to a managed exact-match keyword.${chosenBy(g)}`,
+      detail: `${g.orders} orders, ${money(g.salesCents, currency)} sales — promote to a managed exact-match keyword.${chosenBy(g)}`,
+      currency,
       estImpactCents: g.salesCents,
       // 🔴 NOT an incremental gain: this revenue already exists in the auto campaign. Graduating
       // takes it over with a managed keyword — it does not add it.
@@ -252,13 +267,15 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   }
 
   for (const p of pacing.proposals.slice(0, 100)) {
-    const up = p.proposedBudgetCents > p.currentBudgetCents
+    const up = p.proposedBudgetCents > p.currentBudgetCents, currency = currencyFor(p.marketplace)
     recs.push({
       id: `budget:${p.campaignId}`,
       category: 'budget',
       severity: p.outOfBudget && up ? 'high' : 'medium',
       title: `${up ? 'Raise' : 'Cut'} budget for ${p.name}`,
-      detail: `${p.reason}. €${(p.currentBudgetCents / 100).toFixed(2)} → €${(p.proposedBudgetCents / 100).toFixed(2)}/day.`,
+      detail: `${p.reason}. ${money(p.currentBudgetCents, currency)} → ${money(p.proposedBudgetCents, currency)}/day.`,
+      currency,
+      change: { nowCents: p.currentBudgetCents, nextCents: p.proposedBudgetCents },
       estImpactCents: Math.abs(p.proposedBudgetCents - p.currentBudgetCents) * 30,
       impactKind: 'budgetShift',
       metrics: withDerived({ spendCents: p.spendCents, salesCents: p.salesCents, roas: p.roas }),
@@ -272,15 +289,17 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
   // search-term report (likely outbid, overlapping campaigns); not Amazon's share of voice, which no line here reads.
   // C5 — per market (`sov:outbid:<market>:<query>`; a mute of the query made before C5 still hides it in every market).
   for (const { market, sov } of sovByMarket) {
+    const currency = currencyFor(market)
     for (const r of sov.rows.filter((x) => x.flag === 'outbid').slice(0, 25)) {
       recs.push({
         id: `sov:outbid:${market}:${r.query}`,
         category: 'sov',
         severity: 'low',
         title: `Likely outbid on “${r.query}” in ${market}`,
-        detail: `High CPC (€${((r.cpcCents ?? 0) / 100).toFixed(2)}) but low impressions — raise the bid or add the term where it isn't yet targeted.`,
+        detail: `High CPC (${money(r.cpcCents ?? 0, currency)}) but low impressions — raise the bid or add the term where it isn't yet targeted.`,
         estImpactCents: r.costCents,
         impactKind: 'redirect',
+        currency,
         metrics: withDerived({ impressions: r.impressions, clicks: r.clicks, ctr: r.ctr, spendCents: r.costCents, orders: r.orders, cvr: r.cvr }),
         apply: null,
       })
@@ -296,6 +315,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
         detail: `Consolidate or negate overlapping campaigns to stop bidding against yourself.`,
         estImpactCents: Math.round(r.costCents * 0.2),
         impactKind: 'estimate',
+        currency,
         metrics: withDerived({ impressions: r.impressions, clicks: r.clicks, ctr: r.ctr, spendCents: r.costCents, orders: r.orders }),
         apply: null,
       })
@@ -314,6 +334,7 @@ export async function buildRecommendations(opts: { windowDays?: number; targetAc
       title: `Pause ${c.name} — unsellable`,
       detail: c.reason,
       estImpactCents: 0,
+      currency: currencyFor(c.marketplace),
       apply: { kind: 'retail-pause', payload: { campaignIds: [c.campaignId] } },
     })
     // analyzeRetailReadiness reads ENABLED campaigns only; a stop floor passes every lever (a forced lowering).
@@ -419,11 +440,33 @@ export async function applyRecommendation(args: { kind: string; payload: Record<
   }
 }
 
+const signOf = (currency: string): string => ({ EUR: '€', GBP: '£', USD: '$' } as Record<string, string>)[currency] ?? `${currency} `
+/** An amount in the money of its market: "€0.80", "£0.80", "SEK 8.00". */
+export const money = (cents: number, currency: string): string => `${signOf(currency)}${(cents / 100).toFixed(2)}`
+/** The optimiser counts in the money of the campaign and writes "€" before every amount of its reason. */
+const inMoneyOf = (reason: string, currency: string): string => reason.replace(/€(?=\d)/g, signOf(currency))
+/** What is at stake, one amount for each currency: they are never added. */
+export function stakeWords(recs: readonly Pick<Recommendation, 'estImpactCents' | 'currency'>[]): string {
+  const by = new Map<string, number>()
+  for (const r of recs) by.set(r.currency, (by.get(r.currency) ?? 0) + r.estImpactCents)
+  return [...by].filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).map(([cur, c]) => money(Math.round(c / 100) * 100, cur).replace(/\.00$/, '')).join(' + ')
+}
+
+/** For a person who may not see ad spend: what Nexus proposes and where, without an amount, without the words that name one, and without the yes that carries it. */
+export const recommendationsWithoutMoney = (r: RecommendationsResult): RecommendationsResult => ({
+  ...r, potentialMonthlyImpactCents: 0,
+  recommendations: r.recommendations.map(({ change: _change, metrics, ...x }) => ({
+    ...x, detail: '', estImpactCents: 0, apply: null,
+    ...(metrics ? { metrics: { impressions: metrics.impressions, clicks: metrics.clicks, ctr: metrics.ctr, orders: metrics.orders, cvr: metrics.cvr } } : {}),
+  })),
+})
+
 /** Optional Anthropic narrative over the feed. Degrades to a deterministic
  *  summary when ANTHROPIC_API_KEY is absent. */
 export async function generateAdsBrief(result: RecommendationsResult, language: 'en' | 'it' = 'en'): Promise<{ tldr: string; modelUsed: string }> {
   const top = result.recommendations.slice(0, 15).map((r) => `- [${r.severity}/${r.category}] ${r.title} — ${r.detail}`).join('\n')
-  const deterministic = `${result.recommendations.length} recommendations across ${Object.entries(result.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}. Potential ~€${(result.potentialMonthlyImpactCents / 100).toFixed(0)}/mo at stake. Start with the high-severity items.`
+  const stake = stakeWords(result.recommendations.filter((r) => r.category !== 'sov'))
+  const deterministic = `${result.recommendations.length} recommendations across ${Object.entries(result.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(', ')}. ${stake && `Potential ~${stake}/mo at stake. `}Start with the high-severity items.`
   try {
     const { AnthropicProvider } = await import('../ai/providers/anthropic.provider.js')
     const { resolveModelForFeature } = await import('../ai/model-resolver.service.js')

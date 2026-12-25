@@ -29,9 +29,9 @@ export const NO_PLACE: AskPlace = { market: null, currency: null, product: null,
 
 // ── a month ─────────────────────────────────────────────────────────────────────────────────────
 
-const day30 = (n: AdsTodayNumbers | null) => (n && n.costCents != null && n.days > 0 ? (n.costCents * 30) / n.days : null)
+const day30 = (n: AdsTodayNumbers | null) => (n && n.spendCents != null && n.days > 0 ? (n.spendCents * 30) / n.days : null)
 export function monthOf(does: AdsTodayDoes, now: AdsTodayValue | null, next: AdsTodayValue | null, n: AdsTodayNumbers | null): AdsTodayMoney | null {
-  const cost = day30(n), a = now && typeof now.v === 'number' ? now.v : null, b = next && typeof next.v === 'number' ? next.v : null, unsold = n?.salesCents === 0 && (n.costCents ?? 0) > 0 ? { pure: true as const } : {}
+  const cost = day30(n), a = now && typeof now.v === 'number' ? now.v : null, b = next && typeof next.v === 'number' ? next.v : null, unsold = n?.salesCents === 0 && (n.spendCents ?? 0) > 0 ? { pure: true as const } : {}
   const say = (cents: number | null, way: AdsTodayMoney['way'], more: Partial<AdsTodayMoney> = {}): AdsTodayMoney | null => (cents == null || Math.round(cents) <= 0 ? null : { cents: Math.round(cents), way, ...more })
   switch (does) {
     case 'budget': return a == null || b == null ? null : say(Math.abs(b - a) * 30, b > a ? 'more' : 'less', { most: true })
@@ -65,7 +65,7 @@ function doesOf(type: string, family: SuggestionFamily): AdsTodayDoes {
   return family === 'bids' ? 'bid' : family === 'budget' ? 'budget' : family === 'placement' ? 'place' : family === 'new-keywords' ? 'keyword' : family === 'negatives' ? 'block' : 'other'
 }
 export const numbersOf = (m: (Partial<SuggestionMetrics> & { windowDays?: number }) | null | undefined): AdsTodayNumbers | null =>
-  (!m ? null : { days: m.windowDays ?? 30, views: m.impressions ?? null, clicks: m.clicks ?? null, costCents: m.spendCents ?? null, salesCents: m.salesCents ?? null, orders: m.orders ?? null })
+  (!m ? null : { days: m.windowDays ?? 30, views: m.impressions ?? null, clicks: m.clicks ?? null, spendCents: m.spendCents ?? null, salesCents: m.salesCents ?? null, orders: m.orders ?? null })
 
 export function ruleAsk(r: RuleAskRow, rule: RuleSays | null, place: AskPlace, groups: GroupNames = new Map()): AdsTodayAsk {
   const a = obj(r.proposedAction), type = String(a.type ?? ''), does = doesOf(type, r.family), s = r.source, sweep = does === 'sweep'
@@ -123,13 +123,14 @@ const IDEA: Record<RecCategory, { kind: AdsTodayKind; does: AdsTodayDoes }> = {
 }
 /** What an idea names only by a number: read for all of them at once. */
 export interface IdeaFacts { market: string | null; campaign: AdsTodayAsk['campaign']; group: AdsTodayAsk['group']; nowCents: number | null; match: string | null }
-export function ideaAsk(r: Recommendation, days: number, facts: IdeaFacts, place: AskPlace, at: Date): AdsTodayAsk {
+/** An old idea has no currency of its own any more: then it is the one of its place. */
+export function ideaAsk(r: Omit<Recommendation, 'currency'> & { currency?: string }, days: number, facts: IdeaFacts, place: AskPlace, at: Date): AdsTodayAsk {
   const { kind, does } = IDEA[r.category], pay = obj(r.apply?.payload), first = (k: string) => obj((pay[k] as unknown[] | undefined)?.[0]), numbers = r.metrics ? numbersOf({ ...(r.metrics as Partial<SuggestionMetrics>), windowDays: days }) : null
   const quoted = r.title.match(/“(.+?)”/)?.[1] ?? null
   const now = does === 'bid' || does === 'budget' ? money(facts.nowCents) : does === 'block' ? word('shown') : null
   const next = does === 'bid' ? money(num(first('changes').proposedBidCents)) : does === 'budget' ? money(num(first('changes').proposedBudgetCents)) : does === 'block' ? word('block_exact') : does === 'keyword' ? money(cents(num(first('graduations').bidEur))) ?? word('exact') : does === 'low' ? word('low') : word('look')
   return {
-    id: `idea:${r.id}`, from: 'idea', ref: r.id, kind, does, channel: 'amazon', market: facts.market ?? place.market, currency: place.currency, name: does === 'budget' || does === 'low' ? facts.campaign?.name ?? r.title : quoted ?? r.title, match: facts.match, lane: null,
+    id: `idea:${r.id}`, from: 'idea', ref: r.id, kind, does, channel: 'amazon', market: facts.market ?? place.market, currency: r.currency ?? place.currency, name: does === 'budget' || does === 'low' ? facts.campaign?.name ?? r.title : quoted ?? r.title, match: facts.match, lane: null,
     campaign: facts.campaign, group: facts.group, product: place.product, portfolio: place.portfolio, by: { kind: 'idea', id: null, name: '' }, why: r.detail, checks: null, over: null, now, next, money: monthOf(does, now, next, numbers), numbers, goal: null, volume: null,
     askedAt: at.toISOString(), seenAt: at.toISOString(), strong: r.severity, atOnce: false, set: null, noYes: r.apply ? null : 'only_an_idea', own: false, lands: [], ...(r.apply ? { apply: r.apply } : {}),
   }
@@ -151,7 +152,7 @@ export const ebayMarket = (m: unknown): string | null => text(m)?.replace(/^EBAY
 export function ebayAsk(p: EbayAskRow, name: string | null, rule: string | null, place: AskPlace): AdsTodayAsk {
   const ref = obj(p.entityRef), act = obj(p.proposedAction), why = obj(p.reasoning), facts = obj(why.facts), { kind, does } = EBAY[p.kind] ?? { kind: 'other' as const, does: 'other' as const }, m = ebayMarket(ref.marketplace) ?? place.market
   const value = (v: unknown): AdsTodayValue | null => (does === 'rate' ? percent(num(v)) : does === 'bid' || does === 'budget' ? money(cents(num(v))) : word(v == null ? null : String(v))), now = value(act.from), next = value(act.to)
-  const numbers: AdsTodayNumbers | null = facts.clicks == null && facts.impressions == null ? null : { days: num(why.windowDays) ?? 30, views: num(facts.impressions), clicks: num(facts.clicks), costCents: num(facts.adFeesCents), salesCents: num(facts.salesCents), orders: num(facts.soldQty) }
+  const numbers: AdsTodayNumbers | null = facts.clicks == null && facts.impressions == null ? null : { days: num(why.windowDays) ?? 30, views: num(facts.impressions), clicks: num(facts.clicks), spendCents: num(facts.adFeesCents), salesCents: num(facts.salesCents), orders: num(facts.soldQty) }
   // The rule counts for a week what its change costs or saves.
   const week = num(obj(p.estimatedImpact).feesDeltaCentsPerWeek), month: AdsTodayMoney | null = week ? { cents: Math.round((Math.abs(week) * 30) / 7), way: week < 0 ? 'less' : 'more', ...(numbers?.salesCents === 0 && week < 0 ? { pure: true as const } : {}) } : null
   const conditions = Array.isArray(why.conditionResults) ? (why.conditionResults as Obj[]) : []

@@ -7,7 +7,7 @@ import { readPress, requestsOf } from './send'
 
 const ask = (p: Partial<AdsTodayAsk> = {}): AdsTodayAsk => ({
   id: `${p.from ?? 'rule'}:${p.ref ?? 'r1'}`, from: 'rule', ref: 'r1', kind: 'bid', does: 'bid', channel: 'amazon', market: 'IT', currency: 'EUR', name: 'red lamp', match: 'EXACT', lane: null, campaign: { id: 'c1', name: 'Lamp exact' }, group: null, product: { id: 'p1', name: 'Lamp' }, portfolio: null,
-  by: { kind: 'rule', id: 'u1', name: 'Too dear' }, why: null, checks: null, over: null, now: { unit: 'money', v: 50 }, next: { unit: 'money', v: 40 }, money: { cents: 600, way: 'less' }, numbers: { days: 14, views: 900, clicks: 31, costCents: 1240, salesCents: 2400, orders: 2 }, goal: null, volume: null,
+  by: { kind: 'rule', id: 'u1', name: 'Too dear' }, why: null, checks: null, over: null, now: { unit: 'money', v: 50 }, next: { unit: 'money', v: 40 }, money: { cents: 600, way: 'less' }, numbers: { days: 14, views: 900, clicks: 31, spendCents: 1240, salesCents: 2400, orders: 2 }, goal: null, volume: null,
   askedAt: '2026-03-10T06:00:00Z', seenAt: null, strong: null, atOnce: false, set: null, noYes: null, own: true, lands: [], ...p,
 })
 const land = (campaign: string) => ({ campaign, group: null, match: 'EXACT', bidCents: 40 })
@@ -15,7 +15,7 @@ const land = (campaign: string) => ({ campaign, group: null, match: 'EXACT', bid
 describe('a question in words', () => {
   it('says its place and its proof', () => {
     expect([whereWords(ask()), whyWords(ask())]).toEqual(['Bid in Lamp exact', 'ACoS 52%, 31 clicks, 2 orders, 14 days'])
-    expect(whyWords(ask({ numbers: { days: 30, views: null, clicks: 1, costCents: 50, salesCents: 0, orders: 0 } }))).toBe('No sale, 1 click, 30 days')
+    expect(whyWords(ask({ numbers: { days: 30, views: null, clicks: 1, spendCents: 50, salesCents: 0, orders: 0 } }))).toBe('No sale, 1 click, 30 days')
     expect(whereWords(ask({ kind: 'new', does: 'keyword', lands: [land('A'), land('B'), land('A')] }))).toBe('New keyword in 2 campaigns')
     expect(whereWords(ask({ kind: 'place', does: 'place', lane: 'PLACEMENT_TOP' }))).toBe('Top of search')
   })
@@ -29,7 +29,7 @@ describe('a question in words', () => {
   })
   it('why it asks: each check of the rule beside what is true', () => {
     expect(proofOf(ask({ checks: 'ACoS > 40% and Clicks ≥ 12', over: '14 days' }))).toEqual([{ what: 'ACoS', is: '52%', wants: 'more than 40%', ok: true }, { what: 'Clicks', is: '31', wants: 'at least 12', ok: true }, { what: 'Days it looked at', is: '14 days', wants: '', ok: null }])
-    expect(proofOf(ask({ checks: 'Clicks ≥ 15 and Orders = 0', numbers: { days: 60, views: null, clicks: 20, costCents: 900, salesCents: 0, orders: 0 } }))[1]).toEqual({ what: 'Orders', is: '0', wants: 'none', ok: true })
+    expect(proofOf(ask({ checks: 'Clicks ≥ 15 and Orders = 0', numbers: { days: 60, views: null, clicks: 20, spendCents: 900, salesCents: 0, orders: 0 } }))[1]).toEqual({ what: 'Orders', is: '0', wants: 'none', ok: true })
     expect(proofOf(ask({ channel: 'ebay', from: 'ebay', checks: JSON.stringify([{ metric: 'clicks', op: 'gte', threshold: 10, actual: 12, met: true }]) }))).toEqual([{ what: 'Clicks', is: '12', wants: 'at least 10', ok: true }])
   })
   it('one that has no yes says why', () => expect([noYesWords(ask()), noYesWords(ask({ noYes: 'only_an_idea' })), noYesWords(ask({ from: 'asked' }))]).toEqual([null, 'Only an idea: there is nothing to send. Do it by hand, or say no', 'This one is answered in Approvals']))

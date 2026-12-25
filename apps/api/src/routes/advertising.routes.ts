@@ -21,6 +21,7 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
  */
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import { rightsOf } from './advertising-manager.routes.js'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
@@ -7066,15 +7067,16 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── AX2.7: Unified AI + rules recommendations feed ──────────────────
   fastify.get('/advertising/recommendations', async (request, reply) => {
     const q = request.query as Record<string, string | undefined>
-    const { buildRecommendations } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    const all = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined, targetAcos: q.targetAcos ? Number(q.targetAcos) : undefined })
+    return rightsOf(request).adSpend ? all : recommendationsWithoutMoney(all)
   })
   fastify.get('/advertising/recommendations/brief', async (request) => {
     const q = request.query as Record<string, string | undefined>
-    const { buildRecommendations, generateAdsBrief } = await import('../services/advertising/ads-recommendations.service.js')
+    const { buildRecommendations, generateAdsBrief, recommendationsWithoutMoney } = await import('../services/advertising/ads-recommendations.service.js')
     const result = await buildRecommendations({ windowDays: q.windowDays ? Number(q.windowDays) : undefined })
-    return generateAdsBrief(result, q.language === 'it' ? 'it' : 'en')
+    return generateAdsBrief(rightsOf(request).adSpend ? result : recommendationsWithoutMoney(result), q.language === 'it' ? 'it' : 'en')
   })
   fastify.post('/advertising/recommendations/apply', async (request, reply) => {
     const b = request.body as { kind?: string; payload?: Record<string, unknown>; stopWindow?: string }

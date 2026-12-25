@@ -12,9 +12,9 @@ import { count, money, percent, whenCap } from '../campaigns/_manager/format'
 import { currencySymbol } from '../rules-automation/bid/_shared/format'
 import { Table } from '../_parts/Table'
 import { stopSays } from '../_parts/stopTime'
+import { Planned } from '../_parts/Planned'
 import { plainWords } from '../_shared/serverWords'
 import { DaysGraph } from '../_today/DaysGraph'
-import { Planned } from '../_today/Step'
 import { valueWords } from '../_today/values'
 import { acosOf, boxStart, byWords, KIND_LABEL, monthWords, nameWords, nextWords, noYesWords, ownOf, proofOf, shopName, volumeOf, whereWords, yesDoes, yesNotes, yesWord } from './ask'
 import { APPROVALS, askerHref, placeHref } from './links'
@@ -70,8 +70,8 @@ export function AskOne({ a, ids, onGo, onClose, tab, onTab, text, onText, heldYe
         </div>
       </div>}
       {tab === 'numbers' && <div className="ads-col ads-gap">
-        {n ? <KeyValue columns={3} items={([['Views', count(n.views)], ['Clicks', count(n.clicks)], ['Clicks per 100 views', n.views && n.clicks != null ? percent((n.clicks / n.views) * 100, 2) : '–'], ['Price of a click', n.clicks && n.costCents != null ? money(Math.round(n.costCents / n.clicks), a.currency) : '–'], ['Ads cost', money(n.costCents, a.currency)], ['Sales', money(n.salesCents, a.currency)], ['Orders', count(n.orders)],
-          ['Orders per 100 clicks', n.clicks && n.orders != null ? percent((n.orders / n.clicks) * 100, 1) : '–'], ['ACoS', acosOf(a) != null ? percent(acosOf(a), 0) : n.salesCents === 0 ? 'No sale' : '–'], ['Sales for 1 of ads', n.costCents && n.salesCents != null ? (n.salesCents / n.costCents).toFixed(1) : '–'], ...(a.goal ? [['ACoS goal', percent(a.goal.pct, 0)]] : []), ...(volume ? [[`Searches, week of ${volume.week}`, count(volume.n)]] : [])] as Array<[string, string]>).map(([label, value]) => ({ label, value }))} /> : <Banner tone="info" title="Nobody measured this one">This does not mean that it costs nothing.</Banner>}
+        {n ? <KeyValue columns={3} items={([['Views', count(n.views)], ['Clicks', count(n.clicks)], ['Clicks per 100 views', n.views && n.clicks != null ? percent((n.clicks / n.views) * 100, 2) : '–'], ['Price of a click', n.clicks && n.spendCents != null ? money(Math.round(n.spendCents / n.clicks), a.currency) : '–'], ['Ads cost', money(n.spendCents, a.currency)], ['Sales', money(n.salesCents, a.currency)], ['Orders', count(n.orders)],
+          ['Orders per 100 clicks', n.clicks && n.orders != null ? percent((n.orders / n.clicks) * 100, 1) : '–'], ['ACoS', acosOf(a) != null ? percent(acosOf(a), 0) : n.salesCents === 0 ? 'No sale' : '–'], ['Sales for 1 of ads', n.spendCents && n.salesCents != null ? (n.salesCents / n.spendCents).toFixed(1) : '–'], ...(a.goal ? [['ACoS goal', percent(a.goal.pct, 0)]] : []), ...(volume ? [[`Searches, week of ${volume.week}`, count(volume.n)]] : [])] as Array<[string, string]>).map(([label, value]) => ({ label, value }))} /> : <Banner tone="info" title="Nobody measured this one">This does not mean that it costs nothing.</Banner>}
         <KeyValue columns={3} items={[{ label: 'First asked', value: whenCap(a.askedAt) }, { label: 'Checked again', value: a.seenAt ? whenCap(a.seenAt) : 'Not known' }, { label: 'Days it looked at', value: a.over ?? (n ? String(n.days) : 'Not known') }, ...(a.product ? [{ label: 'Product', value: a.product.name }] : []), ...(a.portfolio ? [{ label: 'Portfolio', value: a.portfolio.name }] : []), ...(a.group ? [{ label: 'Ad group', value: a.group.name }] : [])]} />
         {n && <p className="ads-sub">Numbers of the last {n.days} days. The newest days still grow: sales come late.</p>}
       </div>}

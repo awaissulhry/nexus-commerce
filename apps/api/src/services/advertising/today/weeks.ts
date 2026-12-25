@@ -48,7 +48,7 @@ export async function weekOf(monday: string, now = new Date()) {
   for (const s of sums) { const p = places.amazon(s.id).product; if (!p) continue; const k = `${p.id}|${s.currency}`, x = by.get(k) ?? { id: p.id, name: p.name, sales: 0, before: 0, currency: s.currency }; x.sales += Number(s.sales); x.before += Number(s.before); by.set(k, x) }
   const judge: Record<AdsTodayHelp, number> = { better: 0, same: 0, worse: 0, few: 0 }
   for (const j of judged) { const h = helpOf(j); if (h) judge[h] += j._count._all }
-  const top = sums.map((s) => ({ id: s.id, name: s.name, currency: s.currency, costCents: Math.round(Number(s.cost) / 10_000), salesCents: Number(s.sales), orders: s.orders })).filter((s) => s.costCents > 0).sort((a, b) => b.costCents - a.costCents).slice(0, 6)
+  const top = sums.map((s) => ({ id: s.id, name: s.name, currency: s.currency, spendCents: Math.round(Number(s.cost) / 10_000), salesCents: Number(s.sales), orders: s.orders })).filter((s) => s.spendCents > 0).sort((a, b) => b.spendCents - a.spendCents).slice(0, 6)
   const mark = await prisma.adsAlertMark.findFirst({ where: { key: weekKey(monday), state: 'read' }, select: { markedAt: true, markedBy: true } }), person = await peopleOf([mark?.markedBy])
   return { monday, digest, moves: movesOf([...by.values()]), top, judge, ebay: ebay ? { id: ebay.id, payload: ebay.payload, readAt: ebay.reviewedAt?.toISOString() ?? null } : null, missingCosts: open, readAt: (mark?.markedAt ?? ebay?.reviewedAt)?.toISOString() ?? null, readBy: person(mark?.markedBy) }
 }

@@ -4,7 +4,7 @@ import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { earnsOf, GOALS, linesOfGoal, type IdeasAnswer } from './goal'
 
 const summary = (before: number, known: number) => ({ shop: { sums: [{ currency: 'EUR', grossRevenueCents: 20_000 }], profit: { sums: [{ currency: 'EUR', profitBeforeAdsCents: before, spendCents: 1_000, profitAfterAdsCents: before - 1_000, costKnownPct: known, costEstimatedPct: 0 }] } } }) as unknown as AdsPlacesSummary
-const idea = (over: Partial<IdeasAnswer['recommendations'][number]> = {}): IdeasAnswer['recommendations'][number] => ({ id: 'bid:t1', category: 'bid', title: 'Lower bid on “warm lamp” (EXACT)', detail: 'ACoS is over the target. €0.80 → €0.55.', metrics: { clicks: 40, spendCents: 1_200, salesCents: 3_000 }, apply: { kind: 'bid', payload: { changes: [{ targetId: 't1', proposedBidCents: 55 }] } }, ...over })
+const idea = (over: Partial<IdeasAnswer['recommendations'][number]> = {}): IdeasAnswer['recommendations'][number] => ({ id: 'bid:t1', category: 'bid', title: 'Lower bid on “warm lamp” (EXACT)', currency: 'EUR', change: { nowCents: 80, nextCents: 55 }, metrics: { clicks: 40, spendCents: 1_200, salesCents: 3_000 }, apply: { kind: 'bid', payload: { changes: [{ targetId: 't1', proposedBidCents: 55 }] } }, ...over })
 
 describe('what a sale leaves before ads', () => {
   it('is counted on the sales whose cost is known', () => { expect(earnsOf(summary(8_000, 100))).toBe(40); expect(earnsOf(summary(8_000, 80))).toBe(50) })
@@ -13,10 +13,10 @@ describe('what a sale leaves before ads', () => {
 })
 describe('the ideas', () => {
   it('a bid of now and next, the most expensive keyword first', () => {
-    const l = linesOfGoal({ recommendations: [idea(), idea({ id: 'bid:t2', title: 'Raise bid on “lamp” (TARGETING)', detail: 'Room. €0.20 → €0.30.', metrics: { clicks: 9, spendCents: 5_000, salesCents: 0 }, apply: { kind: 'bid', payload: { changes: [{ targetId: 't2', proposedBidCents: 30 }] } } })] })
-    expect(l).toMatchObject([{ targetId: 't2', name: 'lamp', match: 'Automatic', now: '€0.20', next: '€0.30', acos: null }, { targetId: 't1', name: 'warm lamp', match: 'Exact', nowCents: 80, nextCents: 55, acos: 40 }])
+    const l = linesOfGoal({ recommendations: [idea(), idea({ id: 'bid:t2', title: 'Raise bid on “lamp” (TARGETING)', currency: 'GBP', change: { nowCents: 20, nextCents: 30 }, metrics: { clicks: 9, spendCents: 5_000, salesCents: 0 }, apply: { kind: 'bid', payload: { changes: [{ targetId: 't2', proposedBidCents: 30 }] } } })] })
+    expect(l).toMatchObject([{ targetId: 't2', name: 'lamp', match: 'Automatic', currency: 'GBP', nowCents: 20, nextCents: 30, acos: null }, { targetId: 't1', name: 'warm lamp', match: 'Exact', nowCents: 80, nextCents: 55, acos: 40 }])
   })
-  it('only bids: another idea, or one whose bid cannot be read, is left out and not guessed', () => {
-    expect(linesOfGoal({ recommendations: [idea({ category: 'budget' }), idea({ apply: null }), idea({ detail: 'No numbers here' })] })).toEqual([])
+  it('only bids: another idea, or one without its two bids, is left out and not guessed', () => {
+    expect(linesOfGoal({ recommendations: [idea({ category: 'budget' }), idea({ apply: null }), idea({ change: undefined })] })).toEqual([])
   })
 })

@@ -22,6 +22,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { ADS_TODAY_FROM, ADS_TODAY_MAKERS, ADS_TODAY_VIEWS, type AdsTodayAlerts, type AdsTodayAsks, type AdsTodayValue } from '@nexus/shared/ads-today'
+import { FIELDS } from '@nexus/shared/permissions'
 import { csvDocument } from '../lib/csv.js'
 import { inboxViewer } from '../services/agent-fleet/approval-inbox.service.js'
 import { addCustomEvent } from '../services/advertising/ads-events.service.js'
@@ -66,10 +67,14 @@ const LOG = SPAN.extend({
 }).transform((q): LogQuery => ({ ...spanOf(q), hourly: q.hourly, channels: q.channels.length ? q.channels : null, markets: q.markets.length ? q.markets : null, places: q.at.length ? q.at : null, maker: q.maker, what: q.what, went: q.went, by: q.by, campaign: q.campaign, portfolio: q.portfolio, product: q.product, help: q.help, q: q.q, canBack: q.back, noName: q.noname, noReason: q.noreason, page: q.page, per: q.per }))
 const personOf = (request: FastifyRequest): string => { const id = (request as { authUser?: { id?: string } }).authUser?.id, asked = request.headers['x-actor-id']; return id ? `user:${id}` : typeof asked === 'string' && asked ? `user:${asked}` : 'operator' }
 
+/** Money under a name the shared list does not have. The sales here are those from ads, so one right opens all of it. */
+export const ADS_TODAY_MONEY: Readonly<Record<string, string>> = Object.fromEntries(['moneyCents', 'cents', 'minCents', 'maxCents', 'budgetDeltaCents', 'spendAtStakeCents', 'recoverableCents'].map((k) => [k, FIELDS.financialsAdspendView]))
+/** Under each of these names there is nothing (null, as the types say) for a person who may not see it. The last net: whatever a read forgot. */
+const emptied = (v: unknown): unknown => (Array.isArray(v) ? v.map(emptied) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Object.hasOwn(ADS_TODAY_MONEY, k) ? null : emptied(x)])) : v)
 /** Money a person may not see leaves the answer: the sums, the bids and the reasons, which name them. */
 function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
   const hide = (v: AdsTodayValue | null | undefined): AdsTodayValue | null => (v?.unit === 'money' ? null : v ?? null)
-  return { ...a, items: a.items.map((i) => ({ ...i, now: hide(i.now), next: hide(i.next), why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, costCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i.done.from), to: hide(i.done.to), note: null, error: null } })) }
+  return { ...a, items: a.items.map((i) => ({ ...i, now: hide(i.now), next: hide(i.next), why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, spendCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i.done.from), to: hide(i.done.to), note: null, error: null } })) }
 }
 
 /** The same for the alerts: that there is trouble may be seen, not what it costs, nor the bids a repair would write. */
@@ -80,10 +85,11 @@ const COLUMNS = ['when', 'shop', 'market', 'who', 'name', 'what', 'about', 'camp
 
 const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   pressHooks(app)
-  app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null), r = rightsOf(request); return r.adSpend && r.revenue ? a : withoutMoney(a) }))
+  app.addHook('preSerialization', async (request, _reply, body) => (rightsOf(request).adSpend ? body : emptied(body)))
+  app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); return rightsOf(request).adSpend ? a : withoutMoney(a) }))
   app.get('/advertising/today/kinds', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return kindsNow() })
   app.get('/advertising/today/judge', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return judgeNow() })
-  app.get('/advertising/today/alerts', (request, reply) => answer(reply, DAYS, request.query, async (q) => { const a = await alertsNow(q.days), r = rightsOf(request); return r.adSpend && r.revenue ? a : alertsWithoutMoney(a) }))
+  app.get('/advertising/today/alerts', (request, reply) => answer(reply, DAYS, request.query, async (q) => { const a = await alertsNow(q.days); return rightsOf(request).adSpend ? a : alertsWithoutMoney(a) }))
   app.get('/advertising/today/health', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return healthNow() })
   app.get('/advertising/today/limits', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return { limits: limitsList(await limitsNow()) } })
   app.put('/advertising/today/limits', (request, reply) => answer(reply, LIMITS_BODY, request.body, (b) => setLimits(b, personOf(request))))
@@ -105,8 +111,7 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   }))
   app.get('/advertising/today/weeks', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return weeksOf() })
   app.get('/advertising/today/week', (request, reply) => answer(reply, z.object({ monday: DAY }), request.query, async (q) => {
-    const r = rightsOf(request)
-    if (!r.adSpend || !r.revenue) { void reply.code(403); return { error: 'The letter of a week is about money: it needs the right to see the ads cost and the sales.' } }
+    if (!rightsOf(request).adSpend) { void reply.code(403); return { error: 'The letter of a week is about money: it needs the right to see the ads cost.' } }
     return weekOf(q.monday)
   }))
   app.post('/advertising/today/notes', (request, reply) => answer(reply, NOTE, request.body, async (b) => {

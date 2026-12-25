@@ -13,15 +13,15 @@ const row = (x: Partial<RuleAskRow>): RuleAskRow => ({
 
 describe('a month', () => {
   it('of a lower bid is the part of the ads cost it takes away, and pure when nothing was sold', () => {
-    expect(monthOf('bid', money(50), money(40), { days: 30, views: 1, clicks: 40, costCents: 2000, salesCents: 0, orders: 0 })).toEqual({ cents: 400, way: 'less', pure: true })
-    expect(monthOf('bid', money(50), money(60), { days: 15, views: 1, clicks: 40, costCents: 1000, salesCents: 9000, orders: 2 })).toEqual({ cents: 400, way: 'more', most: true })
+    expect(monthOf('bid', money(50), money(40), { days: 30, views: 1, clicks: 40, spendCents: 2000, salesCents: 0, orders: 0 })).toEqual({ cents: 400, way: 'less', pure: true })
+    expect(monthOf('bid', money(50), money(60), { days: 15, views: 1, clicks: 40, spendCents: 1000, salesCents: 9000, orders: 2 })).toEqual({ cents: 400, way: 'more', most: true })
   })
   it('of a budget is 30 times the difference, at most', () => expect(monthOf('budget', money(1200), money(1500), null)).toEqual({ cents: 9000, way: 'more', most: true }))
   it('of a block is all it cost; without numbers it is not known', () => {
-    expect(monthOf('block', word('shown'), word('block_exact'), { days: 60, views: 1, clicks: 9, costCents: 3000, salesCents: 0, orders: 0 })).toEqual({ cents: 1500, way: 'less', pure: true })
+    expect(monthOf('block', word('shown'), word('block_exact'), { days: 60, views: 1, clicks: 9, spendCents: 3000, salesCents: 0, orders: 0 })).toEqual({ cents: 1500, way: 'less', pure: true })
     expect(monthOf('block', word('shown'), word('block_exact'), null)).toBeNull()
   })
-  it('of a place goes by what is paid on top of the bid', () => expect(monthOf('place', percent(100), percent(50), { days: 30, views: 1, clicks: 1, costCents: 4000, salesCents: 100, orders: 1 })).toEqual({ cents: 1000, way: 'less' }))
+  it('of a place goes by what is paid on top of the bid', () => expect(monthOf('place', percent(100), percent(50), { days: 30, views: 1, clicks: 1, spendCents: 4000, salesCents: 100, orders: 1 })).toEqual({ cents: 1000, way: 'less' }))
 })
 
 describe('a question of a rule', () => {

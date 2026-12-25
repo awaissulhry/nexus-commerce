@@ -61,9 +61,10 @@ export async function tableSheet(by: OverviewTableId, q: Ask, rights: ManagerRig
   return { name: 'Markets', columns: [col('Market'), col('Currency'), COST, ...COUNTS], rows: s.parts.flatMap((p) => p.numbers.cost.map((m, i): Cell[] => [p.label, m.currency, units(m.spendCents), ...(i ? [null, null, null] : [round(p.numbers.orders), p.numbers.clicks, p.numbers.views])])) }
 }
 
-/** The first sheets: the numbers on top of the page, and each day. */
-function topSheets(s: AdsPlacesSummary, profit: Awaited<ReturnType<typeof overviewProfit>>): Sheet[] {
-  const rows: Cell[][] = [], line = (what: string, currency: string, value: Cell, need: 'c' | 'r' | 'm', pct: number | null | undefined) => rows.push([what, currency, need === 'c' ? value : null, need === 'r' ? value : null, need === 'm' ? value : null, round(pct)])
+const NEEDS = { c: 'adSpend', r: 'revenue', m: 'margins' } as const
+/** The first sheets: the numbers on top of the page, and each day. A line whose amount a person may not see is not there: how much it changed says something about it too. */
+function topSheets(s: AdsPlacesSummary, profit: Awaited<ReturnType<typeof overviewProfit>>, rights: ManagerRights): Sheet[] {
+  const rows: Cell[][] = [], line = (what: string, currency: string, value: Cell, need: 'c' | 'r' | 'm', pct: number | null | undefined) => rights[NEEDS[need]] && rows.push([what, currency, need === 'c' ? value : null, need === 'r' ? value : null, need === 'm' ? value : null, round(pct)])
   for (const c of s.total.numbers.cost) line('Ads cost', c.currency, units(c.spendCents), 'c', s.total.compare?.cost.find((x) => x.currency === c.currency)?.spendChangePct)
   for (const c of s.channels) for (const x of c.sales) line(`Sales from ${c.label} ads`, x.currency, units(x.salesCents), 'c', x.salesChangePct)
   for (const x of s.shop.sums) { const was = s.shop.compare?.sums.find((y) => y.currency === x.currency); line('All shop sales', x.currency, units(x.grossRevenueCents), 'r', was?.revenueChangePct); line('Ads cost out of all sales %', x.currency, round(x.tacos), 'c', null) }
@@ -101,7 +102,7 @@ export async function workbookOf(sheets: readonly Sheet[]): Promise<Buffer> {
 export async function overviewFile(q: Ask & { what: 'page' | 'table'; by: OverviewTableId }, rights: ManagerRights): Promise<{ name: string; type: string; body: Buffer | string }> {
   const ask: Ask = { from: q.from, to: q.to, at: q.at, channels: q.channels, markets: q.markets }
   if (q.what === 'table') { const s = seen(await tableSheet(q.by, ask, rights), rights); return { name: `ads-${s.name.toLowerCase().replace(/\s+/g, '-')}.csv`, type: 'text/csv; charset=utf-8', body: csvOf(s) } }
-  const [summary, profit] = await Promise.all([adsPlacesSummary({ ...ask, split: 'market' }, { orderByCost: rights.adSpend }), overviewProfit(ask)]), sheets = topSheets(summary, profit)
+  const [summary, profit] = await Promise.all([adsPlacesSummary({ ...ask, split: 'market' }, { orderByCost: rights.adSpend }), overviewProfit(ask)]), sheets = topSheets(summary, profit, rights)
   for (const by of OVERVIEW_TABLES) sheets.push(await tableSheet(by, ask, rights, summary))
   return { name: `ads-overview-${summary.window.from}-${summary.window.to}.xlsx`, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: await workbookOf(sheets.map((s) => seen(s, rights))) }
 }

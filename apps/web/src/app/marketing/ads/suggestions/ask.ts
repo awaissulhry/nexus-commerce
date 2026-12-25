@@ -38,7 +38,7 @@ export function whereWords(a: AdsTodayAsk): string {
   }
 }
 
-const acosOf = (a: AdsTodayAsk): number | null => { const n = a.numbers; return n?.costCents != null && n.salesCents ? (n.costCents / n.salesCents) * 100 : null }
+const acosOf = (a: AdsTodayAsk): number | null => { const n = a.numbers; return n?.spendCents != null && n.salesCents ? (n.spendCents / n.salesCents) * 100 : null }
 /** "ACoS 52%, 31 clicks, 14 days": the numbers when there are any, else the asker's own sentence. */
 export function whyWords(a: AdsTodayAsk): string {
   const n = a.numbers, acos = acosOf(a)
@@ -135,7 +135,7 @@ export function yesWord(a: AdsTodayAsk, own: number | null): string {
 export interface Proof { what: string; is: string; wants: string; ok: boolean | null }
 const METRIC: ReadonlyArray<readonly [RegExp, string, (a: AdsTodayAsk) => string | null]> = [
   [/^(ppc )?acos$/i, 'ACoS', (a) => { const v = acosOf(a); return v != null ? percent(v, 0) : a.numbers?.salesCents === 0 ? 'No sale' : null }], [/^(ppc )?orders$|sold_qty/i, 'Orders', (a) => (a.numbers?.orders != null ? count(a.numbers.orders) : null)],
-  [/^clicks$/i, 'Clicks', (a) => (a.numbers?.clicks != null ? count(a.numbers.clicks) : null)], [/^(spend|ad_fees_cents)$/i, 'Ads cost', (a) => (a.numbers?.costCents != null ? money(a.numbers.costCents, a.currency) : null)],
+  [/^clicks$/i, 'Clicks', (a) => (a.numbers?.clicks != null ? count(a.numbers.clicks) : null)], [/^(spend|ad_fees_cents)$/i, 'Ads cost', (a) => (a.numbers?.spendCents != null ? money(a.numbers.spendCents, a.currency) : null)],
   [/^(sales|sales_cents)$/i, 'Sales', (a) => (a.numbers?.salesCents != null ? money(a.numbers.salesCents, a.currency) : null)], [/^impressions$/i, 'Views', (a) => (a.numbers?.views != null ? count(a.numbers.views) : null)],
   [/budget utili[sz]ation/i, 'Budget used', () => null], [/fee_pct_of_sales/i, 'Ads cost out of sales', () => null], [/ctr/i, 'Clicks per 100 views', () => null], [/rate_minus_breakeven/i, 'Rate over what it earns', () => null],
 ]
@@ -217,7 +217,7 @@ export const partOf: Readonly<Record<'product' | 'who' | 'rule' | 'portfolio' | 
 export function chosen(a: AdsTodayAsk, c: Choice, now = new Date()): boolean {
   for (const k of Object.keys(partOf) as Array<keyof typeof partOf>) if (c[k].length && !c[k].includes(partOf[k](a) ?? '')) return false
   const eur = (v: number | null | undefined) => (v == null ? null : v / 100)
-  return (!c.waste || !!a.money?.pure) && inside(eur(a.money?.cents), c.money) && inside(eur(a.numbers?.costCents), c.cost) && inside(eur(a.numbers?.salesCents), c.sales) && inside(acosOf(a), c.acos) && inside((now.getTime() - Date.parse(a.askedAt)) / 86_400_000, c.age)
+  return (!c.waste || !!a.money?.pure) && inside(eur(a.money?.cents), c.money) && inside(eur(a.numbers?.spendCents), c.cost) && inside(eur(a.numbers?.salesCents), c.sales) && inside(acosOf(a), c.acos) && inside((now.getTime() - Date.parse(a.askedAt)) / 86_400_000, c.age)
 }
 export const isChosen = (c: Choice): boolean => JSON.stringify(c) !== JSON.stringify(ALL)
 

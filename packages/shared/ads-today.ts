@@ -30,7 +30,7 @@ export type AdsTodayDoes = 'bid' | 'rate' | 'budget' | 'place' | 'keyword' | 'bl
 
 export interface AdsTodayValue { unit: 'money' | 'percent' | 'word'; v: number | string; /** The upper end of a range. */ to?: number }
 
-export interface AdsTodayNumbers { days: number; views: number | null; clicks: number | null; costCents: number | null; salesCents: number | null; orders: number | null }
+export interface AdsTodayNumbers { days: number; views: number | null; clicks: number | null; spendCents: number | null; salesCents: number | null; orders: number | null }
 
 /** `cents`: a month. `pure`: it brought no sale at all, so a yes costs none. `most`: the upper end, not a forecast. */
 export interface AdsTodayMoney { cents: number; way: 'less' | 'more' | 'move'; pure?: true; most?: true }
