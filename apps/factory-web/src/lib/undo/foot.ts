@@ -12,7 +12,7 @@ import { topWindow, watchWindows } from './windows'
 export interface Seen {
   readonly width: number
   readonly height: number
-  /** A window is open over the page: where its buttons are (null: it has none at its foot). */
+  /** A window is open over the page: where its buttons are, with the messages that stand over them in it (null: it has neither at its foot). */
   readonly window: { readonly buttons: { readonly top: number; readonly bottom: number } | null } | null
   /** The open chat: where it begins, whether it takes the whole page, and where its head ends. */
   readonly chat: { readonly left: number; readonly whole: boolean; readonly headEnds: number } | null
@@ -55,6 +55,12 @@ const drawn = (element: Element | null): DOMRect | null => {
 /** So far over the edge, or over the bar that was found, the next one is looked for: one that lies on it, and one with a gap under it. */
 const LOOKS = [14, 34]
 
+/** What is pressed at the foot of a window: its buttons, and the messages with a button that stand in it (./windows.ts puts them over those). */
+export function buttonsOf(window: Pick<ParentNode, 'querySelectorAll'>): { top: number; bottom: number } | null {
+  const boxes = Array.from(window.querySelectorAll('.nds-modal-f, .nds-drawer-f, .fw-undo-window'), drawn).filter((box) => box !== null)
+  return boxes.length > 0 ? { top: Math.min(...boxes.map((box) => box.top)), bottom: Math.max(...boxes.map((box) => box.bottom)) } : null
+}
+
 /** Bars lie one over the other (the act of the page over the main bar): look again over each one that is found. */
 function barsBegin(page: Document, left: number, right: number, height: number): number {
   const view = page.defaultView!
@@ -88,7 +94,7 @@ function look(page: Document): Seen {
   return {
     width,
     height,
-    window: window && { buttons: drawn(window.querySelector('.nds-modal-f, .nds-drawer-f')) },
+    window: window && { buttons: buttonsOf(window) },
     chat: chat && panel ? { left: chat.left, whole: panel.matches('.is-phone, .is-big'), headEnds: Math.max(chat.top, ...heads) } : null,
     dockLeft: drawn(page.querySelector("[data-mode='docked'] > .fw-prf-dock"))?.left ?? null,
     barsBegin: (left, right) => Math.min(barsBegin(page, left, right, height), drawn(whole)?.top ?? height),
