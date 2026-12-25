@@ -131,11 +131,12 @@
 .ads-pick-group .gh { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-12); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-group .gh span { flex: 1; color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .ads-pick-fill { display: grid; place-items: center; height: 100%; min-height: 180px; padding: var(--nds-space-16); }
-.ads-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
+.ads-pick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
+.ads-pick-foot > :first-child { flex: 1 1 0; min-width: 0; }
 .ads-pick-foot .per { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); margin-left: auto; white-space: nowrap; }
 .ads-pick-foot .per > * { min-width: 58px; }
 @container (max-width: 470px) {
-  .ads-pick-tools, .ads-pick-foot { flex-wrap: wrap; }
+  .ads-pick-tools { flex-wrap: wrap; }
   .ads-pick-tools > :first-child { flex-basis: 100%; }
   .ads-pick-foot > :first-child { flex: 1 0 100%; }
   .ads-pick-foot .per { margin-left: 0; }
