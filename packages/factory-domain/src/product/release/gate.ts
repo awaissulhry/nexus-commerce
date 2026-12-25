@@ -6,7 +6,7 @@ import { decimalText } from '../units/units'
 import { BOM_CHECK_CODES, type BomCheckCell, type BomCheckItem, type BomCheckSeverity } from '../bom-structure/check'
 import { isApproved, type MaterialApproval } from '../bom-structure/rules'
 import type { CellStatus } from '../compliance/rules'
-import { labelCheck, type LabelFacts } from '../../production/work-orders/release'
+import { LABEL_ROOM_PATH, labelCheck, type LabelFacts } from '../../production/work-orders/release'
 import { lacksLeather, NO_LEATHER_MESSAGE } from '../sheet/paper'
 import type { PpeCategory, ProductType } from '../styles/rules'
 import { isWhole, SCOPE_PROBLEMS, scopeWithout, type ReleaseScope, type ScopeProblem, type ScopeStyle } from './scope'
@@ -88,6 +88,7 @@ export const GATE_CODES = [
   'PROTECTION_NOT_SAID',
   'LABEL_MISSING',
   'LABEL_NOT_ACTIVE',
+  'LABEL_NO_ROOM',
   'CELL_NOT_COVERED',
   'CERTIFICATE_NO_CELLS',
   'SPEC_MISSING',
@@ -358,6 +359,10 @@ function pricesItem(lines: readonly GateLine[]): GateItem {
 function labelItem(revision: number, label: GateFacts['label']): GateItem {
   const check = labelCheck({ revision }, label.named ? label.template : null)
   if (check.state === 'OK') return item('LABEL', 'OK', check.message)
+  if (check.problems.some((problem) => problem.path === LABEL_ROOM_PATH)) {
+    const words = `${check.message} The version freezes its label: name a wider one first (the work-order release asks for it).`
+    return item('LABEL', 'WARNING', words, [finding('LABEL_NO_ROOM', 'WARNING', words, { recordId: label.template?.id ?? null, field: 'labelTemplateId' })])
+  }
   const frozen = label.named
     ? ' It is frozen with the version: activate it before the first work order (the work-order release asks for it).'
     : ` Once released, version ${revision} never names one, so no work order of it can be released (the work-order release asks for it).`

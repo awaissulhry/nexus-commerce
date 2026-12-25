@@ -1,3 +1,4 @@
+import { checkPassable } from './release-overrides'
 import { describe, expect, it } from 'vitest'
 import type { BomLineData } from '../../product/bom/rules'
 import type { StepData } from '../../product/routing/rules'
@@ -383,6 +384,12 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
     expect(labelCheck(released, null, { serial: true, own: null }).problems.map((problem) => problem.path)).toEqual(['checks/LABEL_TEMPLATE/number'])
     expect(labelCheck(released, { id: id(10), code: 'LBL', revision: 1, status: 'RETIRED' }).message).toBe('Garment label template LBL v1 is RETIRED; the release needs it ACTIVE.')
     expect(labelCheck(released, { id: id(10), code: 'LBL', revision: 1, status: 'ACTIVE' }).state).toBe('OK')
+    // Active, and too narrow for the number of these garments: the work does not start with it; no reason passes it.
+    const noRoom = { en: 'Too narrow (made up).', it: 'Troppo stretta (inventata).' }
+    for (const check of [labelCheck(released, { id: id(10), code: 'LBL', revision: 1, status: 'ACTIVE', noRoom }), labelCheck(released, null, { serial: true, own: { ...own, noRoom } })]) {
+      expect(check).toMatchObject({ state: 'BLOCKED', problems: [{ path: 'checks/LABEL_TEMPLATE/room', words: noRoom }] })
+      expect(checkPassable(check, { scope: true, revision: true })).toBe(false)
+    }
     expect(workCentreCheck('A1', 0, []).state).toBe('BLOCKED')
     expect(workCentreCheck('A1', 3, [{ kind: 'FINISHING', steps: [{ seq: 30, code: 'PRESS', name: 'Press' }] }]).problems).toEqual([
       { path: 'checks/WORK_CENTRES/FINISHING', message: 'No active FINISHING work centre on site A1 for step 30 PRESS (Press).' },

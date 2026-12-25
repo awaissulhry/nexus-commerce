@@ -22,6 +22,7 @@ import {
   type StyleInput,
   type StylePatch,
 } from '@nexus/factory-domain/product/styles/rules'
+import { labelRoomOf } from '../../compliance/labels/room'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 // B-W2b-221: the edit rule per lifecycle state, the database's style rules said in words, a new style's type defaults.
@@ -479,6 +480,14 @@ export async function setGarmentTracking(caller: CommandCaller, styleId: string,
       await requireEditRule(tx, styleId, 'SPEC')
       const refusal = garmentTrackingRefusal({ code: row.code, tracking: row.garmentTracking }, await trackingUses(tx, styleId))
       if (refusal) throw new ConflictError(refusal)
+      // Work that runs already keeps the label it froze: a number that has no room on it would never print.
+      if (body.tracking === 'SERIAL') {
+        const running = await tx.workOrder.findMany({ where: { styleId, labelTemplateId: { not: null }, status: { in: ['RELEASED', 'IN_PROGRESS', 'COMPLETED'] } }, select: { number: true, labelTemplateId: true }, distinct: ['labelTemplateId'], orderBy: { number: 'asc' } })
+        for (const work of running) {
+          const words = await labelRoomOf(tx, styleId, work.labelTemplateId, 'SERIAL')
+          if (words) throw new ConflictError(`Work order ${work.number} runs already with its label. ${words.en}`)
+        }
+      }
       await tx.style.update({ where: { id: styleId }, data: { garmentTracking: body.tracking }, select: { id: true } })
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before: { garmentTracking: row.garmentTracking }, after: { garmentTracking: body.tracking } })
       tools.emit({ type: 'style.updated', subject: styleId, companyId: row.companyId, payload: { styleId, code: row.code, fields: ['garmentTracking'] } })

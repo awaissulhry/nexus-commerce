@@ -39,6 +39,12 @@ const facts = (over: Partial<GateFacts> = {}): GateFacts => ({
 const stateOf = (items: readonly GateItem[], code: GateItem['code']) => items.find((item) => item.code === code)!.state
 
 describe('the release scope (PRD-191)', () => {
+  it('a label too narrow for the number of the garments is said before the version freezes it', () => {
+    const noRoom = { en: 'The label LBL-1 v1 is too narrow (made up).', it: 'L’etichetta è troppo stretta (inventata).' }
+    const gate = releaseGate(facts({ label: { named: true, template: { id: 't1', code: 'LBL-1', revision: 1, status: 'ACTIVE', noRoom } } }))
+    expect(gate.warnings).toEqual([expect.objectContaining({ code: 'LABEL_NO_ROOM', message: expect.stringContaining('name a wider one first') })])
+  })
+
   it('releases every cell when empty, else only its colourways and sizes, each list on its own', () => {
     expect(inScope(WHOLE_SCOPE, RED, '56')).toBe(true)
     expect(inScope({ colourwayIds: [BLK], sizes: [] }, BLK, '56')).toBe(true)

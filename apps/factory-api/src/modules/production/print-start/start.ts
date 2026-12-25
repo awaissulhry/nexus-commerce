@@ -12,7 +12,7 @@ import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/fa
 import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { REST_WITHOUT_YES } from '@nexus/factory-domain/production/one-first/rules'
 import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
-import { LABEL_NUMBER_PATH } from '@nexus/factory-domain/production/work-orders/release'
+import { LABEL_NUMBER_PATH, LABEL_ROOM_PATH } from '@nexus/factory-domain/production/work-orders/release'
 import { NO_LABEL_PATH, RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
 import {
@@ -289,10 +289,10 @@ export interface PrintDraft {
   readonly made: boolean
 }
 
-/** The product a missing garment label is about: the window names it, and makes its label. */
+/** The product a missing or too narrow garment label is about: the window names it, and makes the missing one. */
 const labelParamsOf = (style: { readonly id: string; readonly code: string }): Record<string, ProblemParams> => {
   const product = { style: style.code, styleId: style.id }
-  return { [NO_LABEL_PATH]: product, [LABEL_NUMBER_PATH]: product }
+  return { [NO_LABEL_PATH]: product, [LABEL_NUMBER_PATH]: product, [LABEL_ROOM_PATH]: product }
 }
 
 /**

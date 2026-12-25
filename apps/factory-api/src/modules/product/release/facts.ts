@@ -1,3 +1,4 @@
+import { labelRoomOf } from '../../compliance/labels/room'
 import type { FactoryClient } from '@nexus/factory-db'
 import { CERTIFIED_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -151,7 +152,7 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
     check: { blockers: check.blockers, warnings: check.warnings },
     steps,
     lines,
-    label: { named: revision.labelTemplateId !== null, template: label },
+    label: { named: revision.labelTemplateId !== null, template: label && { ...label, noRoom: await labelRoomOf(db, style.id, label.id) } },
     spec,
     attributes: await attributesOf(db, style.id, details.productTypeProfileId),
     changeOrders: await changeOrdersOf(db, style.id, revision.id, options.today),

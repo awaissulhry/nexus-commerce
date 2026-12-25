@@ -24,6 +24,7 @@ import { materialReadinessOf, readReleaseBlockers, type PlanCache, type ReleaseB
 // B-W2b-231 (PRD-191): a cell outside what the revision is released for waits for a later release of it.
 import { scopedCellsCheck, type WorkOrderScope } from '@nexus/factory-domain/product/release/work-orders'
 import { ownLabelOf } from '../../compliance/labels/own-label'
+import { labelRoomOf } from '../../compliance/labels/room'
 import { workOrderScopeOf } from '../../product/release/scope'
 // B-W2b-368 (XF1:01): a made-to-measure unit is released once its measures are confirmed (the factory review), made-to-measure on.
 import { readUnitCells, unitCellsCheck, type UnitCell } from './mtm-cells'
@@ -319,14 +320,18 @@ export async function repairSpecOf(db: Reader, workOrderId: string, parts: SpecP
  * never for a reader of many drafts that cannot afford a site netting each (Today's held source: W1's material check).
  */
 export async function readReleaseFacts(db: Reader, basics: Basics, date: BusinessDate, plans?: PlanCache, readiness: 'always' | 'whenShort' | 'never' = 'whenShort', now: Date = serverClock.now()): Promise<ReleaseFacts> {
-  const { workOrder, style, cells, revision } = basics
+  const { workOrder, style, cells, revision, label, ownLabel } = basics
   const current = await readReleasedRevision(db, style.id)
   const parts = await readSpecParts(db, revision?.styleId === style.id ? revision.id : null, workOrder.siteId)
+  // The label it would freeze: can it print the number of these garments at all?
+  const named = revision?.labelTemplateId ? label : null
+  const noRoom = await labelRoomOf(db, style.id, (named ?? ownLabel)?.id ?? null)
+  const roomed = { ...basics, label: label && named ? { ...label, noRoom } : label, ownLabel: ownLabel && !named ? { ...ownLabel, noRoom } : ownLabel }
   if (workOrder.kind === 'REPAIR') {
     // B-W2a-12: a repair checks no certificate, BOM or material (factory-domain production/work-orders/repair).
     const spec = await repairSpecOf(db, workOrder.id, parts)
     const batchSeries = await hasSeries(db, workOrder.companyId, 'BATCH')
-    return { ...basics, current, parts, spec, gates: [], material: [], batchSeries, blockers: await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness: 'whenShort', short: false }), scope: null }
+    return { ...roomed, current, parts, spec, gates: [], material: [], batchSeries, blockers: await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness: 'whenShort', short: false }), scope: null }
   }
   const spec = planSpec(parts, cells)
   const gates = (await certificateBlocksRelease(db, style.id, date))
@@ -340,7 +345,7 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
   const units = await readUnitCells(db, workOrder, cells) // B-W2b-368
   // owr-ov-b1 (BLOCKS B11): read only when the certificate refuses a cell.
   const certificateOverride = gates.some((gate) => gate.outcome === 'refused') ? await certificateOverrideOf(db, workOrder.id, now) : null
-  return { ...basics, current, parts, spec, gates, material, batchSeries, blockers, scope, units, certificateOverride }
+  return { ...roomed, current, parts, spec, gates, material, batchSeries, blockers, scope, units, certificateOverride }
 }
 
 /**

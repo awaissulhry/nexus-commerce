@@ -292,7 +292,8 @@
     "LABEL_TEMPLATE": {
       "OK": "Garment label {label} is active.",
       "none": "The version names no garment label: set one in Compliance › Labels & marking.",
-      "notActive": "Garment label {label} is not active: the release needs it active."
+      "notActive": "Garment label {label} is not active: the release needs it active.",
+      "noRoom": "The garment label is too narrow: the number of these garments has no room on it. Take a wider label."
     },
     "CERTIFICATE": {
       "OK": "A valid certificate covers every colourway and size today.",

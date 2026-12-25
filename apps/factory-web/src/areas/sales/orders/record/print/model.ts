@@ -54,6 +54,7 @@ export const PROBLEM_WORD_CODES = [
   'REVISION',
   'LABEL_TEMPLATE',
   'LABEL_NUMBER',
+  'LABEL_ROOM',
   'WORK_CENTRES',
   'BOM',
   'CELLS',
@@ -149,6 +150,7 @@ const NEEDS: Readonly<Record<string, readonly string[]>> = {
   WAY_AT_CUTTING: ['lines'],
   NO_LABEL: ['style'],
   LABEL_NUMBER: ['style'],
+  LABEL_ROOM: ['style'],
 }
 
 /** A piece made to measure: its size is no size of the product, so what is asked is whether its measures are there. */

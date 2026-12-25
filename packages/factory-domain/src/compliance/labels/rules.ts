@@ -482,7 +482,7 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
 }
 
 /** What is worth a look but does not stop the label (paths as above). */
-export function styleWarnings(content: Pick<LabelContent, 'makerPartyId'> & Partial<Pick<LabelContent, 'widthMm' | 'layout' | 'kind'> & { readonly styleId: string | null }>, style: LabelStyle): Issue[] {
+export function styleWarnings(content: LabelContent & { readonly styleId?: string | null }, style: LabelStyle): Issue[] {
   const room = serialRoom(content, style)
   if (style.brandPartyId !== null && content.makerPartyId === null) {
     return [...room, { path: 'makerPartyId', message: `Style ${style.code} is made for a brand, and the label names our company as the maker: right only when the garment carries our own label, not the brand's.` }]
@@ -491,9 +491,10 @@ export function styleWarnings(content: Pick<LabelContent, 'makerPartyId'> & Part
 }
 
 /** A label for many products, given to one whose garments have serial numbers: is there room for their bars? (Its own label is asked at activation.) */
-function serialRoom(content: Partial<Pick<LabelContent, 'widthMm' | 'layout' | 'kind'> & { readonly styleId: string | null }>, style: LabelStyle): Issue[] {
-  const width = content.widthMm === undefined ? null : hundredthsOf(content.widthMm)
-  if (content.styleId || style.tracking !== 'SERIAL' || style.ppeCategory === 'NOT_PPE' || width === null || !content.layout || content.kind === 'FIBRE_CARE') return []
+function serialRoom(content: LabelContent & { readonly styleId?: string | null }, style: LabelStyle): Issue[] {
+  const width = hundredthsOf(content.widthMm)
+  const { isPpe, said } = classificationOf(style)
+  if (content.styleId || style.tracking !== 'SERIAL' || width === null || !printedFields(content, isPpe && said).includes('batchOrSerial')) return []
   const { margin } = LAYOUT_PRESETS[content.layout.preset]
   const [inner, need] = [width - 2 * margin, barsNeed(usualNumber(style), margin, null)]
   return inner >= need ? [] : [{ path: 'widthMm', message: `The garments of style ${style.code} have serial numbers. Their bars need ${mmText(need)} mm of width, and the label has ${mmText(inner)} mm inside its margins: it prints no label for them. Take a wider label.` }]
