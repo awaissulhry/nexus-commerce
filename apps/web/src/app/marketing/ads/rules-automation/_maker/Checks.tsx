@@ -71,13 +71,13 @@ export function Checks({ d, sign, onParts, onDays, held, then, readOnly }: Check
                     {p.checks.map((c, n) => {
                       const m = metricOf(k, c.metric), known = k.metrics.some((x) => x.metric === c.metric), soft = k.floor.soft?.[c.metric]
                       return (
-                        <div className="cond" key={n}>
+                        <div className="cond" style={roomFor(c.value)} key={n}>
                           {n > 0 && <span className="and">and</span>}
                           {places && <span className="ads-r-where"><Select size="sm" aria-label="Where" value={c.scope ?? 'campaign'} disabled={readOnly} onChange={(e) => check(i, n, { scope: e.target.value })}>{PLACES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select></span>}
                           <Listbox className="ads-r-full" size="sm" width="var(--ads-r-check)" ariaLabel="What to check" disabled={readOnly} value={c.metric} onChange={(v) => check(i, n, { metric: v })}
                             options={[...k.metrics, ...(known ? [] : [m])].map((x) => ({ value: x.metric, label: x.label, note: held.get(x.metric) ?? (x.hint ? inSign(x.hint, sign) : undefined), heldReason: held.get(x.metric) }))} />
                           <Select size="sm" aria-label="How to compare" value={c.op} disabled={readOnly} onChange={(e) => check(i, n, { op: e.target.value })}>{OPS.map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</Select>
-                          <span className="ads-val" style={roomFor(c.value)}><Input size="sm" inputMode="decimal" aria-label={`${m.label}: the number`} aria-invalid={!!wrong.checks[n]} value={c.value} disabled={readOnly} onChange={(e) => check(i, n, { value: e.target.value })} prefix={m.unit === 'eur' ? sign : undefined} suffix={m.unit === 'pct' ? '%' : undefined} /></span>
+                          <span className="ads-val"><Input size="sm" inputMode="decimal" aria-label={`${m.label}: the number`} aria-invalid={!!wrong.checks[n]} value={c.value} disabled={readOnly} onChange={(e) => check(i, n, { value: e.target.value })} prefix={m.unit === 'eur' ? sign : undefined} suffix={m.unit === 'pct' ? '%' : undefined} /></span>
                           {p.checks.length > 1 && !readOnly && <ToolbarButton size="sm" icon={<X size={14} />} label="Remove this check" onClick={() => { put(i, { checks: p.checks.filter((_, j) => j !== n) }); focusSoon(`add-check-${p.key}`) }} />}
                           {soft != null && c.op.startsWith('g') && c.value.trim() !== '' && loose(c.value) + (c.op === 'gt' ? 1 : 0) < soft && <Tag>Nexus still asks for {m.unit === 'eur' ? `${sign}${soft}` : soft}</Tag>}
                         </div>
