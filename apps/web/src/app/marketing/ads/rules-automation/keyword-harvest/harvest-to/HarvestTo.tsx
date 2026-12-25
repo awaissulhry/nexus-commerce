@@ -132,7 +132,7 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
   ]
 
   return (
-    <Modal open size="xxl" initialFocus="dialog" onClose={close} returnFocusTo={returnFocusTo} title={<Wraps>{title}</Wraps>} subtitle={<Wraps>{one ? `${one.c.product.name}, Amazon ${marketName(one.c.market)}` : 'Each one becomes a keyword of its own.'}</Wraps>}
+    <Modal open size="xxl" className="ads-hto-w" initialFocus="dialog" onClose={close} returnFocusTo={returnFocusTo} title={<Wraps>{title}</Wraps>} subtitle={<Wraps>{one ? `${one.c.product.name}, Amazon ${marketName(one.c.market)}` : 'Each one becomes a keyword of its own.'}</Wraps>}
       footer={<><Button heldReason={busy ? 'It goes now' : null} onClick={onClose}>Cancel</Button><span className="ads-check ads-hto-foot"><ShieldCheck size={14} aria-hidden /><span>You can stop it for {waitWords()}, and take it back later</span></span><span className="ads-grow" />
         <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Swap icon={<Sprout size={14} aria-hidden />} now={busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`} all={['Sending…', `Harvest${rows.length > 1 ? ` ${rows.length}` : ''}${past.length ? ' anyway' : ''}`]} /></Button></>}>
       <div className="ads-col ads-gap">
@@ -202,5 +202,5 @@ export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, retur
 }
 const budgetError = (text: string, left: ReturnType<typeof leftOutOf>, currency: string): ReactNode => {
   const b = parseMoney(text), over = left.find((l) => /budget above/i.test(l.label))
-  return b.kind !== 'ok' || b.value < 100 ? `At least ${money(100, currency)} a day` : over ? <>Over your limit of the market. {over.fix && <AdsLink className="ads-link" href={over.fix.href}>Open the limit</AdsLink>}</> : undefined
+  return b.kind !== 'ok' || b.value < 100 ? `At least ${money(100, currency)} a day` : b.value > 10_000_000 ? `At most ${money(10_000_000, currency)} a day` : over ? <>Over your limit of the market. {over.fix && <AdsLink className="ads-link" href={over.fix.href}>Open the limit</AdsLink>}</> : undefined
 }

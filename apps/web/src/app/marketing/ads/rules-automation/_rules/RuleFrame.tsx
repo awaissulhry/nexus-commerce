@@ -63,7 +63,7 @@ export function RuleFrame(p: RuleFrameProps) {
   const x = what ? p.what({ stored: stored.data?.rule ?? null, answer: stored.data as unknown as StoredAnswer | null, storedError: stored.error, again: () => void stored.again(), mode: mode ?? set }) : null
   const covers = where && options.data && stored.data ? coverOf(where, pickedIn(stored.data.rule), options.data).hit : null
   return (
-    <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.name}</Wraps>} subtitle={<Wraps>{page.says(r)}</Wraps>} nav={p.nav} activeTab={tab} onTabChange={p.onTab} tabs={p.tabs}
+    <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.name}</Wraps>} subtitle={<Wraps>{page.says(r)}</Wraps>} nav={p.nav} activeTab={tab} onTabChange={p.onTab} tabs={p.tabs}
       meta={<>{r.archived ? <Tag>Archived</Tag> : <Tag tone={r.mode.set === 'AUTO' && !less ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>}{less && !r.archived && <Tag tone="warning">{nowWords(r.mode)}</Tag>}<Tag>{r.market ? marketName(r.market) : 'All markets'}</Tag>{here ? <Tag>{r.scope.all ? 'Whole market' : plural(camps, 'campaign')}</Tag> : <Tag>eBay</Tag>}{r.scope.product && <Tag>{r.scope.product.name}</Tag>}</>}
       actions={r.archived ? <Button size="sm" variant="primary" heldReason={p.held} onClick={() => p.tasks.askRestore([r])}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button>
         : elsewhere ? elsewhere.change : p.held ? <Button size="sm" heldReason={p.held}><Pencil size={13} aria-hidden /> Change the rule</Button> : <Button size="sm" asChild><AdsLink href={change}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}

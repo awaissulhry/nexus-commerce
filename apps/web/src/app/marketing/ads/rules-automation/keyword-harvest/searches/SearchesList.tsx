@@ -22,7 +22,7 @@ import type { SkipDays } from '../_shared/types'
 import { Two, HowTag, ProductCell, Go } from './parts'
 import { actsOf, barOf, asker, backHeld, cash, goesTo, harvestedAt, isPage, judgedIn, lockOf, makerOf, mayskip, nameOf, pct, placeWhy, plural, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, termOf, together, type ActKind, type Row, type Show } from './searchModel'
 import type { Numbers } from './useNumbers'
-import type { Act, SearchTasks } from './useSearchTasks'
+import { actWords, type Act, type SearchTasks } from './useSearchTasks'
 
 /** The three lists of the page keep the same room for their count, so the switch of the views stays where it is. */
 export const ROOM = ['8,888 searches', '888 of 8,888']
@@ -40,6 +40,8 @@ type Cell = { data: Line; /** The table; none on a phone, where a row is a card.
 const KEEP: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
 const PAST: readonly Show[] = ['harvested', 'worse', 'part'], WHY: readonly Show[] = ['stale', 'notready', 'read']
 
+/** What a row can say after a press: the column has room for it before. */
+const ACT_WORDS = [...(['harvest', 'yes', 'no', 'keep', 'undo'] as const).map((k) => actWords(k)), actWords('skip', 30), actWords('skip', null), 'goes in 20 s']
 /** The state of a row: what was just done to it, or what it is. */
 export function StateCell({ l }: { l: Line }) {
   const s = stateOf(l.r), a = l.act
@@ -126,7 +128,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
     const all = lines ?? [], num = (o: Partial<ColDef<Line>>): ColDef<Line> => ({ type: 'rightAligned', cellClass: 'nds-ag-cell', ...o }), m = (l?: Line) => l?.r.c.metrics
     const wide = (min: number, of: (l: Line) => Array<string | null>, more?: number) => fitWidth(all.flatMap(of), { min, more })
     return ([
-      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 280, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l, api }: Cell) => { const c = l.r.c, first = c.sources[0]; if (!api) return <span className="ads-h-card"><ChannelMark channel="amazon" size={16} /><span>{nameOf(c)} {!past && <HowTag role={first?.role} />}</span></span>; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t"><span className="n">{isPage(c) && <span className="pre">Page</span>}<b>{termOf(c)}</b>{!past && <HowTag role={first?.role} />}</span>{first ? <em><i>{first.campaign.name}</i>{c.sources.length > 1 && <span>+{c.sources.length - 1}</span>}</em> : <em>Not found in the last days</em>}</span></span> } },
+      { colId: 'term', headerName: 'Search', flex: 1, minWidth: past ? 230 : 262, valueGetter: (x) => x.data && nameOf(x.data.r.c), cellRenderer: ({ data: l, api }: Cell) => { const c = l.r.c, first = c.sources[0]; if (!api) return <span className="ads-h-card"><ChannelMark channel="amazon" size={16} /><span>{nameOf(c)} {!past && <HowTag role={first?.role} />}</span></span>; return <span className="ads-h-q"><ChannelMark channel="amazon" size={16} /><span className="t"><span className="n">{isPage(c) && <span className="pre">Page</span>}<b>{termOf(c)}</b>{!past && <HowTag role={first?.role} />}</span>{first ? <em><i>{first.campaign.name}</i>{c.sources.length > 1 && <span>+{c.sources.length - 1}</span>}</em> : <em>Not found in the last days</em>}</span></span> } },
       { colId: 'product', headerName: 'Product', width: 128, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.product.name, cellRenderer: ({ data: l }: Cell) => <ProductCell name={l.r.c.product.name} market={l.r.c.market} src={l.src} /> },
       ...(past ? [
         { colId: 'at', headerName: 'Harvested', width: 140, cellClass: 'nds-ag-cell', valueGetter: (x) => x.data?.r.c.lastHarvest?.at, cellRenderer: ({ data: l }: Cell) => <Two a={harvestedAt(l.r.c)} b={`by ${makerOf(l.r.c, p.ruleName)}`} /> },
@@ -137,9 +139,9 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
         num({ colId: 'orders', headerName: 'Orders', width: wide(106, (l) => [`${m(l)!.clicks.toLocaleString('en-GB')} clicks`]), valueGetter: (x) => m(x.data)?.orders, cellRenderer: ({ data: l }: Cell) => <Two right a={m(l)!.orders} b={plural(m(l)!.clicks, 'click')} /> }),
         num({ colId: 'acos', headerName: 'ACoS', width: wide(100, (l) => [`${cash(l.r.c, m(l)!.spendCents, true)} spent`]), valueGetter: (x) => m(x.data)?.acosPct, cellRenderer: ({ data: l }: Cell) => <Two right a={pct(m(l)!.acosPct)} b={`${cash(l.r.c, m(l)!.spendCents, true)} spent`} /> }),
         { colId: 'weeks', headerName: 'Sales a week', width: 128, hide: why, sortable: false, cellClass: 'nds-ag-cell', cellRenderer: ({ data: l }: Cell) => (l.weeks ? <Sparkline values={[...l.weeks]} label={`Sales a week of ${nameOf(l.r.c)}, 8 weeks`} shape="line" domain={[0, null]} format={(v) => cash(l.r.c, v, true)} emptyLabel="No sale in 8 weeks" /> : p.numbers.failed ? <span className="ads-muted">Not read</span> : l.r.c.sources.length ? <Skeleton width={88} height={12} /> : <span className="ads-muted">–</span>) },
-        { colId: 'goesTo', headerName: why ? 'Why not' : 'Goes to', width: why ? 320 : 216, ...(why ? { autoHeight: true } : {}), cellClass: why ? 'ads-tall' : 'nds-ag-cell', valueGetter: (x) => x.data && (why ? stateOf(x.data.r).why : goesTo(x.data.r.c)?.campaign), cellRenderer: ({ data: l }: Cell) => { const s = stateOf(l.r); return why ? <span className="ads-h-why">{s.why ?? s.word}</span> : <GoesCell r={l.r} /> } },
+        { colId: 'goesTo', headerName: why ? 'Why not' : 'Goes to', width: why ? 320 : 202, ...(why ? { autoHeight: true } : {}), cellClass: why ? 'ads-tall' : 'nds-ag-cell', valueGetter: (x) => x.data && (why ? stateOf(x.data.r).why : goesTo(x.data.r.c)?.campaign), cellRenderer: ({ data: l }: Cell) => { const s = stateOf(l.r); return why ? <span className="ads-h-why">{s.why ?? s.word}</span> : <GoesCell r={l.r} /> } },
       ] satisfies ColDef<Line>[]),
-      { colId: 'status', headerName: 'State', hide: past, width: wide(112, (l) => [stateOf(l.r).word, l.act?.words ?? null, 'goes in 20 s'], 44), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (x.data.act?.words ?? stateOf(x.data.r).word), cellRenderer: ({ data: l }: Cell) => <StateCell l={l} /> },
+      { colId: 'status', headerName: 'State', hide: past, width: Math.max(wide(112, (l) => [stateOf(l.r).word], 44), fitWidth(ACT_WORDS, { min: 0 })), cellClass: 'nds-ag-cell', valueGetter: (x) => x.data && (x.data.act?.words ?? stateOf(x.data.r).word), cellRenderer: ({ data: l }: Cell) => <StateCell l={l} /> },
       num({ colId: 'spend', headerName: 'Spent', hide: true, width: wide(98, (l) => [cash(l.r.c, m(l)!.spendCents)]), valueGetter: (x) => m(x.data)?.spendCents, valueFormatter: (x) => (x.data ? cash(x.data.r.c, m(x.data)!.spendCents) : '') }),
       num({ colId: 'cpc', headerName: 'Price of a click', hide: true, width: 144, valueGetter: (x) => m(x.data)?.cpcCents, valueFormatter: (x) => (x.data ? cash(x.data.r.c, m(x.data)!.cpcCents) : '') }),
       num({ colId: 'clicks', headerName: 'Clicks', hide: true, width: 100, valueGetter: (x) => m(x.data)?.clicks }), num({ colId: 'impressions', headerName: 'Views', hide: true, width: 104, valueGetter: (x) => m(x.data)?.impressions }),

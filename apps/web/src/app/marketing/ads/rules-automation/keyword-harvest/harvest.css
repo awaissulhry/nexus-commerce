@@ -67,6 +67,8 @@
 /* — "Harvest to…": the choices at the left, what happens at the right — */
 .ads-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-10); }
 .ads-choices > * { min-width: 0; overflow-wrap: anywhere; }
+/* The window stays as tall as it is, so that a pick does not move what was picked. */
+@media (min-width: 761px) { .nds-modal.xxl.ads-hto-w { height: min(82vh, 780px); } }
 .ads-hto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 316px); gap: var(--nds-space-20); align-items: start; }
 .ads-hto .form { display: flex; flex-direction: column; gap: var(--nds-space-18); min-width: 0; }
 .ads-hto h4 { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }

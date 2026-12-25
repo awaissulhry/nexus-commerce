@@ -14,6 +14,6 @@ export function RuleDetailPending({ loading, error, onRetry, onClose, returnFocu
   returnFocusTo: () => HTMLElement | null
 }) {
   return (
-    <DetailModal open onClose={onClose} title="Rule" loading={loading} error={error ?? undefined} onRetry={onRetry} returnFocusTo={returnFocusTo} />
+    <DetailModal open fixedHeight onClose={onClose} title="Rule" loading={loading} error={error ?? undefined} onRetry={onRetry} returnFocusTo={returnFocusTo} />
   )
 }

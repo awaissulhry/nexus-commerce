@@ -41,10 +41,10 @@ export function SourceWindow({ r, loading, tab, onTab, nav, days, rules, acts, h
     readHistory({ market, days: 365 }).then((a) => { if (live) setPast({ id, rows: a.rows.filter((h) => h.sources.some((s) => s.adGroup.id === id)), error: null }) }, (e: Error) => { if (live) setPast({ id, rows: null, error: e.message }) })
     return () => { live = false }
   }, [id, market, tab, round])
-  if (!r) return <DetailModal open onClose={onClose} title="Ad group" loading={loading} error={loading ? undefined : 'This ad group is not in the list: your filters leave it out, or it gives no searches.'} onRetry={onClose} returnFocusTo={returnFocusTo} />
+  if (!r) return <DetailModal open fixedHeight onClose={onClose} title="Ad group" loading={loading} error={loading ? undefined : 'This ad group is not in the list: your filters leave it out, or it gives no searches.'} onRetry={onClose} returnFocusTo={returnFocusTo} />
   const { s } = r, mine = found.id === r.id ? found : null, rows = mine?.a?.rows.map((c) => rowOf(c, r.block)) ?? null, log = past.id === r.id ? past : null, no = held ?? r.block
   return (
-    <DetailModal open onClose={onClose} returnFocusTo={returnFocusTo} title={<Wraps>{s.campaign.name}</Wraps>} subtitle={<Wraps>{`Ad group “${s.adGroup.name}”${s.product ? `, ${s.product.name}` : ''}, Amazon ${marketName(r.market)}`}</Wraps>} nav={nav} activeTab={tab} onTabChange={(x) => onTab(x as SourceTab)}
+    <DetailModal open fixedHeight onClose={onClose} returnFocusTo={returnFocusTo} title={<Wraps>{s.campaign.name}</Wraps>} subtitle={<Wraps>{`Ad group “${s.adGroup.name}”${s.product ? `, ${s.product.name}` : ''}, Amazon ${marketName(r.market)}`}</Wraps>} nav={nav} activeTab={tab} onTabChange={(x) => onTab(x as SourceTab)}
       meta={<>{r.block ? <Tag>Only read</Tag> : <Tag tone={s.paused ? 'neutral' : 'positive'}>{s.paused ? 'Harvest is off here' : 'Harvest is on here'}</Tag>}{s.rules.map((x) => <Tag key={x.id} tone="info" className="ads-wraps">{x.name}</Tag>)}</>}
       tabs={[{ id: 'searches', label: 'Its searches', count: s.terms || undefined }, { id: 'rules', label: 'Rules', count: s.rules.length || undefined }, { id: 'history', label: 'History' }]}
       footer={<><span className="ads-row tight"><SwitchHere r={r} acts={acts} held={held} /><span className="ads-sub">Harvest from here</span></span><span className="ads-grow" /><Button heldReason={no} onClick={() => acts.assign([r])}>Give it a rule…</Button>{s.adGroup.href && <Button asChild><AdsLink href={s.adGroup.href}>Open the ad group</AdsLink></Button>}</>}>

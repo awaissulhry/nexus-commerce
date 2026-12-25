@@ -47,7 +47,7 @@ export function SearchWindow(p: SearchWindowProps) {
     readHistory({ market: market!, productId: product, days: 365 }).then((a) => { if (live) setPast({ id, rows: a.rows.filter((h) => h.candidateId === id), error: null }) }, (e: Error) => { if (live) setPast({ id, rows: null, error: e.message }) })
     return () => { live = false }
   }, [need, id, market, product, round, t.news])
-  if (!line || !r) return <DetailModal open onClose={p.onClose} title="Search" loading={p.loading} error={p.loading ? undefined : 'This search is not in the list: your filters leave it out, or it is gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
+  if (!line || !r) return <DetailModal open fixedHeight onClose={p.onClose} title="Search" loading={p.loading} error={p.loading ? undefined : 'This search is not in the list: your filters leave it out, or it is gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
 
   const c = r.c, isPast = r.group === 'harvested', n = p.numbers.of(r.id), bar = barOf(c, p.criteria), act = line.act, mine = together([r], p.all), isNew = !!goesTo(c)?.isNew, lock = lockOf(r, held), record = past.id === r.id ? past.rows?.find((h) => h.harvestId === c.lastHarvest?.harvestId) ?? null : null
   const view: ViewProps = { ...p, r, bar, n, record, history: past.id === r.id ? past : { id: '', rows: null, error: null }, again: () => setRound((x) => x + 1) }
@@ -68,7 +68,7 @@ export function SearchWindow(p: SearchWindowProps) {
         {r.group === 'waiting' && <><Button heldReason={lock} onClick={() => void t.decide(mine, false)}><X size={14} aria-hidden /> No</Button><Button variant="primary" heldReason={lock} onClick={() => (isNew ? opens.look(mine) : void t.decide(mine, true))}><Check size={14} aria-hidden /> {isNew ? 'Yes, with a new campaign…' : 'Yes, harvest it'}</Button></>}
         {r.group === 'ready' && <Button variant="primary" heldReason={lock} onClick={() => (isNew ? opens.to([r]) : void t.harvest([r]))}><Sprout size={14} aria-hidden /> {isNew ? 'Harvest…' : 'Harvest'}</Button>}</>
   return (
-    <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{nameOf(c)}</Wraps>} subtitle={c.sources[0] ? <Wraps>{`Found in ${c.sources[0].campaign.name}${c.sources.length > 1 ? ` and ${plural(c.sources.length - 1, 'other place')}` : ''}`}</Wraps> : undefined} nav={p.nav} activeTab={p.tab} onTabChange={(x) => p.onTab(x as TermTab)}
+    <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{nameOf(c)}</Wraps>} subtitle={c.sources[0] ? <Wraps>{`Found in ${c.sources[0].campaign.name}${c.sources.length > 1 ? ` and ${plural(c.sources.length - 1, 'other place')}` : ''}`}</Wraps> : undefined} nav={p.nav} activeTab={p.tab} onTabChange={(x) => p.onTab(x as TermTab)}
       meta={<><StateCell l={line} /><Tag className="ads-wraps">{c.product.name}</Tag><Tag>Amazon {marketName(c.market)}</Tag></>}
       tabs={[{ id: 'overview', label: 'Overview' }, { id: 'where', label: 'Where it runs', count: c.sources.length || undefined }, { id: 'help', label: 'Did it help?' }, { id: 'history', label: 'History' }]} footer={foot}>
       <NewsLine t={t} />

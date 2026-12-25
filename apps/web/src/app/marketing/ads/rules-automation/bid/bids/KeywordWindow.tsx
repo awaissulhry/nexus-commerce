@@ -59,11 +59,11 @@ export function KeywordWindow(p: KeywordWindowProps) {
   const r = p.row, [goal, setGoal] = useState<GoalDraft>(() => draftOf(r?.goal)), [want, setWant] = useState('20')
   const goalKey = `${r?.targetId}:${r?.goal?.acosPct ?? ''}:${r?.goal?.maxCents ?? ''}:${r?.goal?.tosPct ?? ''}`
   useEffect(() => { setGoal(draftOf(p.row?.goal)) }, [goalKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!r) return <DetailModal open onClose={p.onClose} title="Keyword" loading={p.loading} error={p.loading ? undefined : 'This keyword is not in the list: it may be in another market, off, or gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
+  if (!r) return <DetailModal open fixedHeight onClose={p.onClose} title="Keyword" loading={p.loading} error={p.loading ? undefined : 'This keyword is not in the list: it may be in another market, off, or gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
   const ebay = isEbayRow(r), { values, problems } = parseGoal(goal), changes = goalChanges(r.goal, values), bad = Object.values(problems)[0] ?? null, held = ebay ? 'A goal per keyword works on Amazon only' : r.writeBlock ?? plainWhy(goalHeld(r, p.market, p.canGoal))
   const goalWords = { targetAcosPct: 'From 1 to 300%', maxBidCents: `From ${currencySymbol(r.currency)}0.05 to ${currencySymbol(r.currency)}1,000`, tosTargetPct: 'From 5 to 95%' } as const
   return (
-    <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.text}</Wraps>} subtitle={<Wraps>{`${matchWord(r.match)}, ${r.campaign.name}`}</Wraps>} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
+    <DetailModal open fixedHeight onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={<Wraps>{r.text}</Wraps>} subtitle={<Wraps>{`${matchWord(r.match)}, ${r.campaign.name}`}</Wraps>} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
       tabs={[{ id: 'why', label: 'Why this bid' }, { id: 'history', label: 'History' }, { id: 'whatif', label: 'What if' }, { id: 'goal', label: 'Goal' }]}
       footer={p.tab === 'goal' && r.auto !== 'NONE' ? <><span className="ads-sub">{changes.length ? `${changes.length} not saved` : 'Empty = the goal of the campaign'}</span><span className="ads-grow" /><Button variant="primary" heldReason={held ?? (bad ? 'Look at the red words first' : changes.length ? null : 'Nothing changed')} onClick={() => p.tasks.ask({ kind: 'goal', row: r, values })}>Look and save…</Button></> : undefined}>
       {p.news && <div className="ads-b-news">{p.news}</div>}

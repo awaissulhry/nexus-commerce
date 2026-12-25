@@ -49,7 +49,7 @@ export function AskWindow({ page, calls, title, subtitle, note, rules, w, tab, o
   const groups = rules.filter((r) => asked.current.has(r.id)), at = groups.some((g) => g.id === tab) ? tab : 'all', shown = at === 'all' ? lines : lines.filter((l) => l.group === at), rule = groups.find((g) => g.id === at)
   const n = w.lines ? lines.length : groups.reduce((s, g) => s + g.waiting, 0), auto = rule ? (rule.mode.set === 'AUTO' ? 'It is on Auto already' : page.closed(rule, 'AUTO')) : null
   return (
-    <DetailModal open onClose={onClose} title={title(n)} subtitle={subtitle ?? 'Take a tick away where you do not agree. A no changes nothing at the shop.'} activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
+    <DetailModal open fixedHeight onClose={onClose} title={title(n)} subtitle={subtitle ?? 'Take a tick away where you do not agree. A no changes nothing at the shop.'} activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
       tabs={[{ id: 'all', label: 'All', count: w.lines ? lines.length : undefined }, ...groups.map((g) => ({ id: g.id, label: g.name, count: w.lines ? lines.filter((l) => l.group === g.id).length : g.waiting }))]}
       footer={lines.length || a.decided ? <AskFoot shown={shown} a={a} held={held} onClose={onClose} more={rule && <Button heldReason={auto} onClick={() => onAuto(rule)}><Zap size={13} aria-hidden /> Always do this alone…</Button>} /> : undefined}>
       {news && <div className="ads-b-news">{news}</div>}
