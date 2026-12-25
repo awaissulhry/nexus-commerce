@@ -228,6 +228,14 @@ export function amazonMinBidCents(marketplace: string | null | undefined, campai
   return pays === 'CPC' ? limits.bid.min : pays === 'VCPM' ? (limits.vcpmBid?.min ?? null) : null
 }
 
+/** The refusal for a daily budget under Amazon's lowest one of this market and ad product; null when it may be written, or Nexus has no checked limits row. */
+function budgetFloorRefusal(cents: number, campaign: { marketplace: string | null; adProduct?: string | null; type?: string | null }): string | null {
+  const market = normalizeMarketplaceCode(campaign.marketplace, '') || campaign.marketplace
+  const adProduct = adProductOf(campaign) ?? SPONSORED_PRODUCTS
+  const min = marketLimitsOf(market)?.adProducts[adProduct]?.dailyBudget.min
+  return min != null && cents < min ? marketLimitsRefusal({ market, field: 'dailyBudget', valueMinor: cents, adProduct, costType: null }) : null
+}
+
 /**
  * The refusal for a bid under the floor that binds this write; null when it may be written. An engine keeps the 5¢
  * floor (`bid_below_floor_5_cents`, which the routes answer with 400). A person may go down to Amazon's minimum, and
@@ -1784,6 +1792,9 @@ export async function updateCampaignWithSync(args: {
   const past: OwnLimit[] = []
   // 4k — see boundsRefused: a budget outside the campaign's own bounds is refused before Nexus writes it.
   if (changes.some((c) => c.field === 'dailyBudget')) {
+    // A person's number is never changed silently: one under Amazon's lowest budget of the market is refused, with words.
+    const tooLow = person ? budgetFloorRefusal(Math.round((args.patch.dailyBudget as number) * 100), existing) : null
+    if (tooLow) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: tooLow }
     const refused = await boundsRefused({
       entity: 'CAMPAIGN', entityId: args.campaignId, campaign: existing, field: 'dailyBudget',
       intendedValueCents: Math.round((args.patch.dailyBudget as number) * 100), isSuppression: false,

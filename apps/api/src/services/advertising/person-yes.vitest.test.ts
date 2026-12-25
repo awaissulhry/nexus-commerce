@@ -107,6 +107,23 @@ describe('the yes to a question', () => {
     await send('POST', '/suggestions/q3/apply'); expect((await nexus()).t2).toEqual([44, null])
   })
 
+  it('their own budget under the lowest Amazon takes in this market is said, and nothing is saved', async () => {
+    await question('q2', { type: 'budget_apply', op: 'incPct', value: 20, campaignId: 'c' }, { entityType: 'CAMPAIGN', entityId: 'c' }); const before = await budget('c')
+    const { body } = await send('POST', '/suggestions/q2/apply', { ...WINDOW, resultBudgetEur: 0.2 })
+    expect(body).toMatchObject({ ok: false, error: expect.stringMatching(/daily budget.*0\.20.*1\.00/) }); expect(await budget('c')).toBe(before)
+    expect((await asked('q2')).status).not.toBe('applied'); expect(await inside(() => db().outboundSyncQueue.count())).toBe(0)
+    expect((await send('PATCH', '/campaigns/c', { ...WINDOW, dailyBudget: 0.2 })).body).toMatchObject({ ok: false, error: expect.stringMatching(/daily budget/) })
+    expect((await send('POST', '/suggestions/q2/apply', { ...WINDOW, resultBudgetEur: 1 })).body).toMatchObject({ ok: true }); expect(await budget('c')).toBe(1)
+  })
+
+  it('a yes they stopped is no automatic move of the bid; one that goes is', async () => {
+    const { recentAutoMoves } = await import('./ads-bid-optimizer.service.js')
+    const moves = async () => (await inside(() => recentAutoMoves(['t1'], new Date()))).get('t1')?.map((m) => m.toCents) ?? []
+    await question('q1', RAISE); const { body } = await send('POST', '/suggestions/q1/apply', WINDOW)
+    expect(await moves()).toEqual([50]); at(5); await stopAll(body.queued.map((q: any) => q.outboundQueueId)); expect(await moves()).toEqual([])
+    at(10); await send('POST', '/suggestions/q1/apply', WINDOW); at(40); await drain(); expect(await moves()).toEqual([50])
+  })
+
   it('a bulk yes: each line has its own time and its own stop', async () => {
     await question('q1', RAISE); await question('q2', { ...RAISE, adTargetId: 't2', value: 0.7 }, { entityId: 't2' }); await question('q3', RAISE)
     const { body } = await send('POST', '/suggestions/bulk', { ...WINDOW, ops: [{ id: 'q1', kind: 'apply' }, { id: 'q2', kind: 'apply' }, { id: 'q3', kind: 'dismiss' }] })
