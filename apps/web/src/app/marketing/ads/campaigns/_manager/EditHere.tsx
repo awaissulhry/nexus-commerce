@@ -25,6 +25,11 @@ export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: s
   const back = () => { const cell = at.el.closest<HTMLElement>('[role=gridcell]') ?? at.el; window.setTimeout(() => cell.focus({ preventScroll: true }), 0) }
   const keep = () => { if (percent && !text.trim()) onKeep(null); else if (!bad) onKeep(text); else return; back() }
   useEffect(() => { box.current?.querySelector('input')?.select() }, [])
+  // A cell that lies under the bar of the unsaved changes comes to the middle first: the field never lies on the bar.
+  useEffect(() => {
+    const bar = document.querySelector('.nds-actionbar')?.getBoundingClientRect(), me = at.el.getBoundingClientRect(), middle = me.top + me.height / 2
+    if (bar && middle + 24 > bar.top && middle - 24 < bar.bottom) at.el.scrollIntoView({ block: 'center' })
+  }, [at])
   useEffect(() => {
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose() }
     // It stays on its cell when the page scrolls, and goes when the cell is out of sight.
