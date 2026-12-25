@@ -46,7 +46,7 @@ function useAfterFirst(run: () => void, now: string): void {
 }
 
 export function GroupSettings({ head, onSave, onFlip, onMore }: { head: AdsOneGroup; onSave: (s: Step[]) => void; onFlip: () => void; onMore: () => void }) {
-  const g = head.line, [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), shop = g.channel === 'EBAY' ? 'eBay' : 'Amazon', why = shopHeldWhy(g), bad = wrongIn(form), steps = groupSteps(g, form), on = g.status === 'on' || g.status === 'sleeping'
+  const g = head.line, [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), shop = g.channel === 'EBAY' ? 'eBay' : 'Amazon', why = shopHeldWhy(g), bad = wrongIn(form, g), steps = groupSteps(g, form), on = g.status === 'on' || g.status === 'sleeping'
   const put = (x: Form) => setForm((f) => ({ ...f, ...x })), drop = () => { setForm({}); setRound((n) => n + 1) }
   // eBay keeps no other name or start bid from Nexus: what cannot be sent is closed, not lost.
   const ebay = g.channel === 'EBAY' ? 'Nexus cannot change this of an ad group of eBay yet. Do it in Seller Hub' : null
@@ -70,7 +70,7 @@ export function Settings({ head, about, onSave, onRates, onArchive, onNewPortfol
   const [form, setForm] = useState<Form>({}), [round, setRound] = useState(0), drop = () => { setForm({}); setRound((n) => n + 1) }, put = (x: Form) => setForm((f) => ({ ...f, ...x }))
   // After a save the page has the new values: the form starts again from them.
   const now = JSON.stringify([l.name, l.portfolio, s]); useAfterFirst(drop, now)
-  const loses = about?.losesOver?.min ?? null, bad = wrongIn(form), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
+  const loses = about?.losesOver?.min ?? null, bad = wrongIn(form, l), steps = stepsOf(l, form, e, loses), brand = isBrand(l), planned = l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain'
   const noCost = about ? <span className="am-warnword">Nexus does not know what a sale earns. Add the cost first.</span> : null
   const ends = form.ends === undefined ? s.ends : form.ends, limits: Pair = form.limits ?? [euro(s.minBudgetCents), euro(s.maxBudgetCents)], bids: Pair = form.bids ?? [euro(s.minBidCents), euro(s.maxBidCents)], acos = form.acos === undefined ? (s.targetAcosPct == null ? null : String(s.targetAcosPct)) : form.acos
   const code = CODE[s.biddingType ?? ''], type = form.type ?? code, algo = (form.algo === undefined ? (s.bidGoal as BidGoal | null) : form.algo) ?? 'none', used = head.line.delivery?.budgetUsed, off = l.kind === 'ebay_offsite', smart = l.kind === 'ebay_smart', general = l.kind === 'ebay_general', rule = s.rateBy === 'by_rule'

@@ -289,6 +289,7 @@
 
 /* — what opens beside a cell — */
 .am-edithere { position: fixed; z-index: var(--nds-z-popover, 60); display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-md); background: var(--nds-surface); box-shadow: var(--nds-shadow-pop); }
+.am-edithere-why { position: absolute; top: calc(100% + 4px); right: 0; width: max-content; max-width: 220px; padding: var(--nds-space-6) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); box-shadow: var(--nds-shadow-menu); color: var(--nds-danger-strong, var(--nds-danger)); font-size: var(--nds-font-size-xs-plus); line-height: 1.35; }
 .am-edithere > :first-child { flex: 1; min-width: 0; }
 .am-menu-at { position: fixed; z-index: var(--nds-z-popover, 60); pointer-events: none; }
 .am-menu-at > * { pointer-events: auto; }

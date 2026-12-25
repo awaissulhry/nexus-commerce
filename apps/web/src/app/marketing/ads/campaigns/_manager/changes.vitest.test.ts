@@ -1,10 +1,14 @@
 /** What a change becomes, what is left out and why, and what the answers of the server mean. Nothing is sent. */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
+import { marketLimitsRefusal } from '@nexus/shared/ads-market-limits'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
 import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
-import { canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Post } from './send'
+import { serverWords } from '../../_shared/serverWords'
+import { HELD } from '../../_parts/stopTime'
+import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
 import { isGoingBack, lowShort } from './levels'
+import { underLowest } from './lowest'
 import { bidPlan, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
@@ -155,6 +159,7 @@ describe('what the server said', () => {
 })
 
 describe('sending', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
   const answers = (f: (r: { method: string; path: string; body?: Record<string, unknown> }) => { status: number; body: Record<string, unknown> }) => { const seen: Array<{ method: string; path: string; body?: Record<string, unknown> }> = []; const send: Post = async (r) => { seen.push(r); return f(r) as never }; return { seen, send } }
   it('a step that waits for another is not sent when that one failed', async () => {
     const low = line({ status: 'sleeping', low: { since: '', by: { kind: 'plan', name: null }, floorCents: 2 } })
@@ -170,13 +175,59 @@ describe('sending', () => {
     await sendSteps([step(line(), 'budget', { budget: { mode: 'set', value: 99 } })], { send, over: true })
     expect(seen[0]!.body).toMatchObject({ confirmOwnLimits: true })
   })
-  it('stops what waits; what has left stays on its way and says so', async () => {
-    const { seen, send } = answers((r) => (r.path.endsWith('q1') ? { status: 200, body: { ok: true } } : { status: 409, body: { ok: false, alreadySent: true, reason: 'Already sent: Amazon has it.' } }))
-    const s = step(line(), 'budget', { budget: { mode: 'set', value: 12 } })
-    const stopAt = Date.now() + 9000, out = await stopWaiting([{ step: s, state: 'on_its_way', queueId: 'q1', stopAt }, { step: s, state: 'on_its_way', queueId: 'q2', stopAt }, { step: s, state: 'refused' }, { step: s, state: 'on_its_way', queueId: 'q3' }], send)
-    expect(out.map((o) => o.state)).toEqual(['stopped', 'on_its_way', 'refused', 'on_its_way'])
-    expect([out[1]!.why, canStop(out[1]!)]).toEqual(['Already sent: Amazon has it', false])
-    expect(seen.map((r) => r.path.split('/').at(-1))).toEqual(['q1', 'q2'])
+  const net = (answer: (url: string, body: any) => { status: number; body: unknown } | Error) => {
+    const seen: Array<{ url: string; body: any }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { const at = new URL(url, 'http://x').pathname, body = init?.body ? JSON.parse(String(init.body)) : undefined; seen.push({ url: at, body }); const r = answer(at, body); if (r instanceof Error) throw r; return new Response(JSON.stringify(r.body), { status: r.status }) }))
+    return seen
+  }
+  const to = (id: string, value = 12) => step(line({ id, key: `amazon:${id}` }), 'budget', { budget: { mode: 'set', value } }), UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4/
+  const until = () => new Date(Date.now() + 20_000).toISOString()
+  it('one change is one press on its own route; many go together as one press, with one time for all', async () => {
+    const seen = net((url, b) => ({ status: 200, body: url.endsWith('/press') ? { answers: b.requests.map((_: unknown, i: number) => (i === 1 ? { status: 409, body: { ok: false, error: 'the shop is closed' } } : { status: 200, body: { ok: true, outboundQueueId: `q${i}` } })), pressId: b.pressId, stopUntil: until() } : { ok: true, outboundQueueId: 'q', pressId: b.pressId, stopUntil: until() } }))
+    const began: string[][] = [], one = await sendSteps([to('a')], { began: (ids) => began.push(ids) })
+    expect([seen[0]!.url, seen[0]!.body.stopWindow, seen[0]!.body.pressId]).toEqual(['/api/advertising/campaigns/a', 'person', expect.stringMatching(UUID)])
+    expect(one[0]).toMatchObject({ state: 'on_its_way', pressId: seen[0]!.body.pressId }); expect(canStop(one[0]!)).toBe(true); expect(began[0]).toEqual([seen[0]!.body.pressId])
+    const many = await sendSteps([to('a'), to('b'), to('c')])
+    expect(seen).toHaveLength(2)
+    expect([seen[1]!.url, seen[1]!.body.requests.map((r: { path: string }) => r.path.split('/').at(-1))]).toEqual(['/api/advertising/press', ['a', 'b', 'c']])
+    expect(many.map((o) => [o.state, o.pressId === seen[1]!.body.pressId])).toEqual([['on_its_way', true], ['refused', false], ['on_its_way', true]])
+    expect(new Set(many.flatMap((o) => o.stopAt ?? [])).size).toBe(1)
+  })
+  it('a stop, eBay and what stays in Nexus are no part of the press: they go beside it', async () => {
+    const seen = net((_, b) => ({ status: 200, body: { ok: true, ...(b?.requests ? { answers: b.requests.map(() => ({ status: 200, body: { ok: true } })) } : {}) } }))
+    await sendSteps([to('a'), to('b'), step(line({ id: 'p', key: 'amazon:p' }), 'onoff', { onoff: 'pause' }), step(line({ id: 'n', key: 'amazon:n' }), 'acos', { acos: 31 })])
+    expect(seen.map((r) => r.url.split('/').at(-1)).sort()).toEqual(['automation', 'p', 'press'])
+    expect(seen.find((r) => r.url.endsWith('/p'))!.body).toMatchObject({ applyImmediately: true }); expect(seen.find((r) => r.url.endsWith('/p'))!.body.pressId).toBeUndefined()
+  })
+  it('1,500 bids are one request and one press', () => {
+    const steps = Array.from({ length: 1500 }, (_, i) => ({ ...to('a'), id: `b${i}`, many: 'bids' as const, req: { method: 'POST' as const, path: '/api/advertising/ad-targets/bulk-bid', body: { entries: [{ adTargetId: `t${i}`, bidCents: 30 }], ...HELD } } }))
+    const all = bundlesOf(jobsOf(steps)); expect([all.length, all[0]!.jobs.length, (all[0]!.jobs[0]!.req.body.entries as unknown[]).length]).toEqual([1, 1, 1500])
+    expect(bundlesOf(jobsOf(Array.from({ length: 501 }, (_, i) => to(`c${i}`)))).map((b) => b.jobs.length)).toEqual([500, 1])
+  })
+  it('a lost answer: the same press is asked for again, and the page shows what Nexus says of it; nothing is sent twice', async () => {
+    let n = 0; const seen = net((_, b) => (n++ ? { status: 409, body: { ok: false, error: 'press_id_used', press: { pressId: b.pressId, open: false, stopped: false, lines: 2, stopUntil: until() } } } : new TypeError('Failed to fetch')))
+    const out = await sendSteps([to('a'), to('b'), to('c')])
+    expect([seen.length, seen[0]!.body.pressId === seen[1]!.body.pressId]).toEqual([2, true])
+    expect(out.map((o) => [o.state, canStop(o)])).toEqual(Array(3).fill(['on_its_way', true])); expect(out[0]!.why).toBe('Nexus got it the first time. Nothing was sent twice. 2 of the 3 are there: look at the list after it')
+    n = 0; net(() => (n++ ? { status: 409, body: { error: 'press_id_used', press: { open: false, stopped: true, lines: 0, stopUntil: null } } } : new TypeError('Failed to fetch')))
+    expect((await sendSteps([to('a')])).map((o) => o.state)).toEqual(['stopped'])
+    net(() => new TypeError('Failed to fetch')); expect((await sendSteps([to('a'), to('b')])).map((o) => o.state)).toEqual(['failed', 'failed'])
+  })
+  it('stopped while it was still being sent: what was queued and what was not are both "stopped"; a line that was refused says so', async () => {
+    net((_, b) => ({ status: 200, body: { answers: [{ status: 200, body: { ok: true, outboundQueueId: 'q', stopUntil: null } }, { status: 409, body: { ok: false, error: 'the shop is closed' } }, { status: 200, body: { ok: false, error: 'not sent: this was stopped while it was still being sent' } }, { status: 409, body: { ok: false, error: 'press_stopped' } }], pressId: b.pressId, stopped: true, stoppedBy: 'person', stopUntil: null } }))
+    expect((await sendSteps([to('a'), to('b'), to('c'), to('d')])).map((o) => o.state)).toEqual(['stopped', 'refused', 'stopped', 'stopped'])
+    net((_, b) => ({ status: 409, body: { ok: false, error: 'press_stopped', message: 'You stopped this before it was sent, so nothing was changed.', pressId: b.pressId, stopped: true, stoppedBy: 'person', stopUntil: null } }))
+    expect((await sendSteps([to('a'), to('b')])).map((o) => o.state)).toEqual(['stopped', 'stopped'])
+  })
+  it('one "Stop" for the press, however many changes it has: all of them, or none and why', async () => {
+    const stopAt = Date.now() + 9000, went = ['q1', 'q2'].map((queueId): Outcome => ({ step: to(queueId), state: 'on_its_way', queueId, pressId: 'P', stopAt })), rest: Outcome[] = [{ step: to('x'), state: 'refused' }, { step: to('y'), state: 'on_its_way', queueId: 'q3' }]
+    const seen = net(() => ({ status: 200, body: { ok: true, count: 2 } }))
+    expect((await stopWaiting([...went, ...rest])).map((o) => o.state)).toEqual(['stopped', 'stopped', 'refused', 'on_its_way'])
+    expect(seen).toEqual([{ url: '/api/advertising/mutations/stop', body: { pressId: 'P' } }])
+    net(() => ({ status: 409, body: { ok: false, error: 'one_has_left', tooLate: [{ outboundQueueId: 'q1', alreadySent: true, reason: 'Already sent: Amazon has it.' }] } }))
+    const late = await stopWaiting(went)
+    expect(late.map((o) => [o.state, canStop(o), o.why])).toEqual([['on_its_way', false, 'Already sent: Amazon has it'], ['on_its_way', false, 'Not stopped: another one left first']])
+    net(() => new TypeError('Failed to fetch')); expect((await stopWaiting(went)).map((o) => canStop(o))).toEqual([true, true]) // nothing was decided: once more
   })
   it('takes back by the change log, or writes the old value again', async () => {
     const { seen, send } = answers(() => ({ status: 200, body: { ok: true } }))
@@ -196,6 +247,12 @@ describe('what lies under a campaign', () => {
     expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). Your new bid waits, and comes when the stop ends'])
   })
   it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
+  it('a number under what the shop takes is said at its field, in the words of the server', () => {
+    const at = { channel: 'AMAZON', market: 'IT', currency: 'EUR', kind: 'sp_manual' }
+    expect([underLowest(at, 'budget', 50), underLowest(at, 'budget', 100), underLowest(at, 'bid', 1), underLowest({ ...at, channel: 'EBAY' }, 'budget', 50)]).toEqual(['€0.50 is under Amazon’s lowest budget, €1.00', null, '€0.01 is under Amazon’s lowest bid, €0.02', null])
+    expect(underLowest(at, 'budget', 50)).toBe(serverWords(marketLimitsRefusal({ market: 'IT', field: 'dailyBudget', valueMinor: 50 })))
+    expect([underLowest({ ...at, market: 'SE' }, 'budget', 50), underLowest({ ...at, kind: 'sb' }, 'budget', 50)]).toEqual([null, null])
+  })
   it('a bid past the limits of its campaign is asked before it is sent', () => {
     const at = (cents: number, bidLimits?: { minBidCents: number | null; maxBidCents: number | null }) => { const p = bidPlan(keyword({ bidLimits }), cents); return p.state === 'change' ? p.step.past : p.state }
     const own = { minBidCents: 10, maxBidCents: 190 }
