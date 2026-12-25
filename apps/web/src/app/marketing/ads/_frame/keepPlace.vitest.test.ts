@@ -5,6 +5,9 @@ describe('a page that gets shorter stays where it is', () => {
   it('needs as much room under it as is missing, and none when it is long enough', () => {
     expect([roomUnder(524, 844, 1297), roomUnder(453, 844, 1297), roomUnder(100, 844, 1200)]).toEqual([71, 0, 0])
   })
+  it('needs none at the top, also when the page is shorter than the window', () => {
+    expect(roomUnder(0, 844, 697)).toBe(0)
+  })
   it('never shows a person a page of nothing', () => {
     expect([roomUnder(800, 844, 1200), roomUnder(5000, 844, 1200)]).toEqual([444, 0])
   })
