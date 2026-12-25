@@ -150,7 +150,7 @@ describe('add keywords, aim at products, block', () => {
     expect(wrong({ word: 'one two three four five', match: 'phrase', bid: '' }, 'block', false, 'EUR')).toBe('A blocked phrase has at most 4 words')
   })
   it('sends each kind to its own route, a block for the campaign or for one ad group', () => {
-    expect(requestOf({ word: 'boots', match: 'broad', bid: '0,47' }, 'keywords', into)).toEqual({ path: '/api/advertising/keywords/create', body: { adGroupId: 'g1', keywordText: 'boots', matchType: 'BROAD', bidEur: 0.47 } })
+    expect(requestOf({ word: 'boots', match: 'broad', bid: '0,47' }, 'keywords', into)).toEqual({ add: 'keyword', body: { adGroupId: 'g1', keywordText: 'boots', matchType: 'BROAD', bidEur: 0.47 } })
     expect(requestOf({ word: 'kids', match: 'exact', bid: '' }, 'block', { ...into, group: null }).body).toEqual({ externalCampaignId: '900', keywordText: 'kids', matchType: 'NEGATIVE_EXACT', scope: 'CAMPAIGN', marketplace: 'IT' })
     expect(requestOf({ word: 'kids', match: 'phrase', bid: '' }, 'block', into).body).toMatchObject({ externalAdGroupId: '77', scope: 'AD_GROUP', matchType: 'NEGATIVE_PHRASE' })
     expect(ebayRequest([{ word: 'boots', match: 'exact', bid: '0.30' }], 'keywords', { ...into, ebay: true })).toEqual({ path: '/api/ebay-ads/campaigns/c1/keywords', body: { adGroupId: 'g1', keywords: [{ text: 'boots', matchType: 'EXACT', bidCents: 30 }] } })

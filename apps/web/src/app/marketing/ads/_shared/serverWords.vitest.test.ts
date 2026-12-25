@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { addedWords, codesWords, datesIn, limitsWords, plainWords, serverWords } from './serverWords'
+import { commandConflictMessage } from '@/lib/command-key'
+import { NO_LINE, addedWords, codesWords, datesIn, limitsWords, plainWords, serverWords } from './serverWords'
 
 const eur = { currency: 'EUR' }
 /** What a person must never read: a field, a snake_case code, an id, a cent sign, a bracket with code. */
@@ -46,6 +47,8 @@ describe('what else the shop says', () => {
   it('codes of the shop, and what was added', () => {
     expect(codesWords(['CAMPAIGN_PAUSED', 'PORTFOLIO_OUT_OF_BUDGET', 'CAMPAIGN_PAUSED', 'SOMETHING_NEW'])).toBe('the campaign is paused, the cap of the portfolio is reached')
     expect([addedWords({ added: true }), addedWords({ added: false, savedOnly: true, reason: null }), addedWords({ added: false, reason: 'not_found' })]).toEqual(['–', 'Amazon does not have it yet', 'It is not in Nexus any more. Read the page again'])
+    expect(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].map((x) => serverWords(x))).toEqual(Array(3).fill(NO_LINE))
+    expect([commandConflictMessage('running', 'add'), commandConflictMessage('reused', 'add')].map((x) => serverWords(x))).toEqual(['It is on its way already. Wait a little, then look at the list', 'Not sent: another one was on its way. Look at the list, then try again'])
     expect(serverWords(serverWords('target group is busy'))).toBe('Nexus said no. Target group is busy')
   })
 })

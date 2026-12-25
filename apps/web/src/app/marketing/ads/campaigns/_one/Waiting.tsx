@@ -22,7 +22,7 @@ const only = async (p: ReturnType<typeof tell>) => (await p).why
 export async function answer(a: Ask_, yes: boolean, test: boolean): Promise<Answered> {
   if (a.from === 'ebay') {
     const { why, body } = await tell('POST', '/ebay-ads/automation/proposals/decide', { ids: [a.id], decision: yes ? 'approve' : 'reject' }), one = ((body.results ?? []) as Array<{ ok?: boolean; error?: string; blocked?: string }>)[0]
-    const bad = why ?? (one?.ok === false ? one.error ?? one.blocked ?? 'eBay refused it' : null)
+    const bad = why ?? (one?.ok === false ? serverWords(one.error ?? one.blocked, { currency: 'EUR', shop: 'eBay' }) : null)
     return bad ? { said: 'bad', words: bad } : yes ? { said: 'yes', words: 'Done', back: () => only(tell('POST', `/ebay-ads/automation/proposals/${encodeURIComponent(a.id)}/rollback`, {})) } : { said: 'no', words: 'No' }
   }
   if (a.from === 'guard') {

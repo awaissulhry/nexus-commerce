@@ -9,7 +9,8 @@ import { CheckCircle2, Info } from 'lucide-react'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine, AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import { Field, Listbox, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Tag } from '@/design-system/primitives'
-import { adsAdd, type AddResult } from '../../../_shared/adsWrite'
+import type { AddResult } from '../../../_shared/adsWrite'
+import { ADDS, sendAdd, type Add } from '../adds'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { count, money, readNumber } from '../format'
 import { Go, GoesTo, KeepFocus } from '../parts'
@@ -43,9 +44,9 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
     return () => { mine = false }
   }, [kw, market, first])
   const target = groups?.find((g) => g.id === group), n = readNumber(bid)
-  const blocks = useMemo(() => lines.flatMap((l): Array<{ line: AdsManagerSearchLine; path: string; body: Record<string, unknown> }> => {
-    if (isProductNumber(l.name)) return l.group && l.group.id !== target?.id ? [{ line: l, path: '/api/advertising/negative-targets/create', body: { adGroupId: l.group.id, asin: l.name.trim().toUpperCase() } }] : []
-    const c = l.campaign && camps?.get(l.campaign.id); return c?.shopId && l.market && !(kw && c.id === target?.campaign.id) ? [{ line: l, path: '/api/advertising/negative-keywords', body: { externalCampaignId: c.shopId, keywordText: l.name, matchType: kw ? 'NEGATIVE_EXACT' : blockMatch, scope: 'CAMPAIGN', marketplace: l.market } }] : [] }), [lines, camps, kw, blockMatch, target])
+  const blocks = useMemo(() => lines.flatMap((l): Array<Add & { line: AdsManagerSearchLine }> => {
+    if (isProductNumber(l.name)) return l.group && l.group.id !== target?.id ? [{ line: l, add: 'blockProduct', body: { adGroupId: l.group.id, asin: l.name.trim().toUpperCase() } }] : []
+    const c = l.campaign && camps?.get(l.campaign.id); return c?.shopId && l.market && !(kw && c.id === target?.campaign.id) ? [{ line: l, add: 'blockWord', body: { externalCampaignId: c.shopId, keywordText: l.name, matchType: kw ? 'NEGATIVE_EXACT' : blockMatch, scope: 'CAMPAIGN', marketplace: l.market } }] : [] }), [lines, camps, kw, blockMatch, target])
   const same = kw && target ? lines.filter((l) => l.campaign?.id === target.campaign.id).length : 0, noPlace = lines.length - blocks.length - same
   const send = async (only?: Said[]) => {
     setBusy(true)
@@ -54,9 +55,9 @@ export function SearchWindow({ act: a0, lines, testMode, onClose, onChanged }: W
     const work = async () => {
       for (let line = left.shift(); line; line = left.shift()) {
         let there = true
-        if (kw && again(line, 'Keyword')) { const r = await (isProductNumber(line.name) ? adsAdd('/api/advertising/targets/create', { adGroupId: group, kind: 'PRODUCT', value: line.name.trim().toUpperCase(), bidEur: n! }) : adsAdd('/api/advertising/keywords/create', { adGroupId: group, keywordText: line.name, matchType: match, bidEur: n! })); there = r.added || !!r.savedOnly; out.push({ line, what: 'Keyword', r }) }
+        if (kw && again(line, 'Keyword')) { const r = await (isProductNumber(line.name) ? ADDS.product({ adGroupId: group, kind: 'PRODUCT', value: line.name.trim().toUpperCase(), bidEur: n! }) : ADDS.keyword({ adGroupId: group, keywordText: line.name, matchType: match, bidEur: n! })); there = r.added || !!r.savedOnly; out.push({ line, what: 'Keyword', r }) }
         const block = !kw || also ? blocks.find((b) => b.line === line) : undefined
-        if (there && block && (again(line, 'Block') || again(line, 'Keyword'))) out.push({ line, what: 'Block', r: await adsAdd(block.path, block.body) })
+        if (there && block && (again(line, 'Block') || again(line, 'Keyword'))) out.push({ line, what: 'Block', r: await sendAdd(block) })
       }
     }
     await Promise.all(Array.from({ length: 3 }, work))

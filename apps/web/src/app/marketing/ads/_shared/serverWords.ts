@@ -21,7 +21,13 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** Dates as a person writes them: "15 Jan 2027". */
 export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?/g, (all, y: string, m: string, d: string) => (MONTHS[Number(m) - 1] ? `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}` : all))
 
+/** The browser found no way to Nexus. */
+export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
 const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
+  // ── the line to Nexus, and the same press twice (`command-key.ts`) ──
+  [/^(?:TypeError: )?(?:failed to fetch|load failed|networkerror\b.*|network request failed)\.?$/i, NO_LINE],
+  [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
+  [/^This \w+ was not applied: an earlier attempt|^This Idempotency-Key was already used/, 'Not sent: another one was on its way. Look at the list, then try again'],
   // ── the person's own limits ──
   [/bid (\d+)¢ exceeds the (\d+)¢ ceiling(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is over your highest bid, ${cents(m[2]!, o)}${from(m[3])}`],
   [/bid (\d+)¢ is below the (\d+)¢ floor(?: \((.*)\))?/, (m, o) => `${cents(m[1]!, o)} is under your lowest bid, ${cents(m[2]!, o)}${from(m[3])}`],

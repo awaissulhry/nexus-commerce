@@ -6,7 +6,8 @@ import { CheckCircle2, Crown, Info } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { EmptyState, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
-import { adsAdd, type AddResult } from '../../_shared/adsWrite'
+import type { AddResult } from '../../_shared/adsWrite'
+import { sendAdd } from '../_manager/adds'
 import { count, money } from '../_manager/format'
 import { MATCH_WORDS } from '../_manager/levels'
 import { Card, Go, GoesTo, NotRead, Reading, Table, KeepFocus } from '../_manager/parts'
@@ -41,7 +42,7 @@ function SolveWindow({ contests, currency, held, test, onClose, onDone }: { cont
   const send = async () => {
     setBusy(true)
     const left = [...blocks], got: Array<{ b: Block; r: AddResult }> = []
-    await Promise.all(Array.from({ length: 3 }, async () => { for (let b = left.shift(); b; b = left.shift()) got.push({ b, r: await adsAdd(b.path, b.body) }) }))
+    await Promise.all(Array.from({ length: 3 }, async () => { for (let b = left.shift(); b; b = left.shift()) got.push({ b, r: await sendAdd(b) }) }))
     noteChange(); setBusy(false); setSaid(got.sort((a, b) => Number(a.r.added || a.r.savedOnly) - Number(b.r.added || b.r.savedOnly)))
     const bad = new Set(got.filter((x) => !x.r.added && !x.r.savedOnly).map((x) => x.b.contest)), good = contests.filter((c) => !bad.has(c) && got.some((x) => x.b.contest === c))
     if (good.length) onDone(good)

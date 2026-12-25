@@ -17,12 +17,11 @@ import type { AdsManagerAnswer, AdsManagerChoices, AdsManagerCompareAnswer, AdsM
 import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { Where } from '../../_frame'
-import { serverWords } from '../../_shared/serverWords'
+import { NO_LINE, serverWords } from '../../_shared/serverWords'
 import { linesQuery, type Days, type ManagerView } from './view'
 
 export class ReadError extends Error { constructor(message: string, readonly status: number) { super(message) } }
 
-export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   // The browser's own words for "no line" ("Failed to fetch") say nothing to a person. A read that the page stopped itself stays what it is.
   const r = await fetch(`${getBackendUrl()}/api${path}`, { cache: 'no-store', signal }).catch((e: unknown) => { throw signal?.aborted ? e : new ReadError(NO_LINE, 0) })

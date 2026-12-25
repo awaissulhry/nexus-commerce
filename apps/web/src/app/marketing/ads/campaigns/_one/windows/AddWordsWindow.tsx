@@ -9,7 +9,7 @@ import { Check, CheckCircle2, Info, Plus, Trash2, X } from 'lucide-react'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine, AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import { Field, Listbox, Modal, SummaryTable, ToolbarButton } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Tag, Textarea } from '@/design-system/primitives'
-import { adsAdd } from '../../../_shared/adsWrite'
+import { sendAdd } from '../../_manager/adds'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isEbay, isTest } from '../../_manager/changes'
 import { count, money } from '../../_manager/format'
@@ -91,7 +91,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
       } catch { out.push(...list.map((p) => ({ p, r: { added: false, savedOnly: false, reason: 'No answer from Nexus. Look at the list before you send it again.' } }))) }
     } else {
       const left = [...list]
-      await Promise.all(Array.from({ length: 4 }, async () => { for (let p = left.shift(); p; p = left.shift()) { const { path, body } = requestOf(p, kind, into); out.push({ p, r: await adsAdd(path, body) }) } }))
+      await Promise.all(Array.from({ length: 4 }, async () => { for (let p = left.shift(); p; p = left.shift()) out.push({ p, r: await sendAdd(requestOf(p, kind, into)) }) }))
     }
     noteChange()
     setSaid(out.sort((a, b) => Number(a.r.added || a.r.savedOnly) - Number(b.r.added || b.r.savedOnly))); setBusy(false)
