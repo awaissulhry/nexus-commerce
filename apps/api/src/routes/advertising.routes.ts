@@ -4882,11 +4882,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/advertising/trust', async (request, reply) => {
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
     const [
-      driftByClass, driftOpen, deadLetters, pendingMutations, staleMutations,
+      differs, deadLetters, pendingMutations, staleMutations,
       lastReconcile, lastReceipt, failedWriteCampaigns,
     ] = await Promise.all([
-      prisma.adDrift.groupBy({ by: ['classification'], where: { resolvedAt: null }, _count: true }),
-      prisma.adDrift.count({ where: { resolvedAt: null } }),
+      import('../services/advertising/settings/trust.js').then((m) => m.openDiffers()),
       prisma.outboundSyncQueue.count({ where: { syncType: { startsWith: 'AD_' }, isDead: true } }),
       prisma.adMutation.count({ where: { state: { in: ['PENDING', 'IN_FLIGHT'] } } }),
       // An intent unsettled for over a day is not "in flight" any more, it is stuck.
@@ -4899,7 +4898,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       prisma.campaign.count({ where: { lastSyncStatus: 'FAILED' } }),
     ])
 
-    const counts = Object.fromEntries(driftByClass.map((b) => [b.classification, b._count]))
+    const { open: driftOpen, byClassification: counts } = differs
     // The distinction that matters operationally: WRITE_PENDING and WRITE_LAG resolve themselves.
     // EXTERNAL_CHANGE and WRITE_FAILED do not, and are the only ones worth waking someone for.
     const selfHealing = (counts.WRITE_PENDING ?? 0) + (counts.WRITE_LAG ?? 0)

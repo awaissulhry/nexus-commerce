@@ -52,3 +52,74 @@ export interface AdsLimitsAnswer {
   /** The parts that could not be read. */
   unread: string[]
 }
+
+// ── connections ──────────────────────────────────────────────────────
+
+/** One market of a channel: what Nexus reads there and what it may change. The login of an Amazon market is in GET /api/advertising/connections. */
+export interface AdsConnectionPlace {
+  /** `amazon-IT`. */
+  id: string
+  channel: string
+  market: string
+  /** Nexus may change ads there; why it may not. */
+  write: boolean
+  why: string | null
+  /** The campaigns that still exist there, and how many of them Nexus may change when the market is open. */
+  campaigns: number
+  letIn: number
+  /** When its numbers last came in; the newest day that is in. */
+  lastReadAt: string | null
+  readThrough: string | null
+  /** The last change that reached the shop. */
+  lastChangeAt: string | null
+}
+export interface AdsConnectionsAnswer {
+  places: AdsConnectionPlace[]
+  /** The eBay shops whose login the ads use. */
+  ebay: Array<{ id: string; name: string; error: string | null; readAt: string | null }>
+  /** The parts that could not be read. */
+  unread: string[]
+}
+
+// ── trust ─────────────────────────────────────────────────────────────
+
+/** Why a value differs: somebody changed it at the shop, the shop did not take our change, or our change is on its way. */
+export type AdsDifferWhy = 'theirs' | 'not_taken' | 'on_way'
+export interface AdsDiffer {
+  id: string
+  kind: 'campaign' | 'group' | 'keyword' | 'ad'
+  name: string
+  campaign: { id: string; name: string } | null
+  market: string | null
+  /** state, dailyBudget, biddingStrategy, name, portfolioId, existence, … as the comparison names it. */
+  field: string
+  /** The two values; a budget is in the money keys. */
+  nexus: string | null
+  shop: string | null
+  currency: string | null
+  nexusCents?: number | null
+  shopCents?: number | null
+  why: AdsDifferWhy
+  since: string
+  seenAt: string
+  /** It does not settle by itself. */
+  needs: boolean
+  /** "Take theirs" can write this value into Nexus. */
+  canTake: boolean
+  /** Set when it is the same again; who made it so: a person's name, or null for the next read of Nexus. */
+  doneAt: string | null
+  by: string | null
+  /** A person took the value of the shop, and it can be put back. */
+  canBack: boolean
+}
+export interface AdsLaunchCheck { id: string; at: string; name: string; campaigns: number; verified: number; differs: number; notTaken: number; notKnown: number; ok: boolean }
+export interface AdsTrustAnswer {
+  /** The comparison of all values: `old`: nothing compared for 13 hours. `running`: it reads now. */
+  compared: { state: 'fresh' | 'old' | 'never'; running: boolean; /** The last one that came to its end. */ at: string | null; startedAt: string | null; failed: string | null; campaigns: number | null; values: number | null; /** Bids that differ are counted, not named. */ bids: number | null }
+  now: AdsDiffer[]
+  done: AdsDiffer[]
+  launches: AdsLaunchCheck[]
+  days: number
+}
+/** One answer for each line of "Take theirs" or "Take back". */
+export interface AdsTakeAnswer { results: Array<{ id: string; ok: boolean; error?: string }> }
