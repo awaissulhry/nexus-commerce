@@ -154,6 +154,7 @@
 .ads-pick-r { min-width: 0; background: color-mix(in srgb, var(--nds-primary-soft) 35%, var(--nds-surface)); }
 .ads-pick-r .rh { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .ads-picked-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
+.ads-picked-line > b { max-width: calc(100% - 26px); }
 .ads-picked-line > svg { color: var(--nds-success); }
 .ads-picked-line .nds-tag { max-width: 100%; background: var(--nds-surface); border: 1px solid var(--nds-border); white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 700px) {

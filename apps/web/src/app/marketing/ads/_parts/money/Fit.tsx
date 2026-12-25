@@ -33,7 +33,7 @@ export const joined = (text: string): string => text.replace(/(\d)–(?=\d)/g, '
 export const Said = ({ tone, children }: { tone: 'positive' | 'neutral' | 'danger'; children: string }) => (tone === 'danger' || children.length > 22 ? <span className={tone === 'danger' ? 'ads-m-bad' : tone === 'positive' ? 'ads-m-good' : undefined}>{children}</span> : <Tag tone={tone}>{children}</Tag>)
 export const Fig = ({ children }: { children: string }) => <span className="ads-m-fig" style={{ '--n': widthIn(children).toFixed(1) } as CSSProperties}>{children}</span>
 export function Tiles({ metrics, ...rest }: ComponentProps<typeof MetricStrip>) {
-  return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'string' || typeof m.value === 'number' ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>
+  return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'number' || (typeof m.value === 'string' && !/[a-z]{4}/.test(m.value)) ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>
 }
 export function Graph({ data, left, right, ...rest }: ComponentProps<typeof PerformanceGraph>) {
   const { rows, per } = thousands(data as never, [left, right])
