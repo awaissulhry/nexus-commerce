@@ -140,6 +140,12 @@ p.fw-ro-hint[role='status'] {
   min-width: 0;
 }
 
+/* A label beside a value can be a sentence ("Gets the graphics of … first"): it takes the lines it needs and stays in its card. */
+.fw-ro-stack .nds-tag {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
 .fw-ro-h2,
 .fw-ro-h3 {
   margin: 0;

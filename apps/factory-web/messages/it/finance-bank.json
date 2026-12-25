@@ -355,6 +355,7 @@
     "export_other": "Esporta {count} (CSV)"
   },
   "held": {
+    "reading": "Un momento: prima leggi questa riga.",
     "busy": "Attendi: l'ultima azione è ancora in corso.",
     "match": "Puoi vedere la banca, non abbinarne i movimenti.",
     "record": "Accettare un'entrata registra un incasso: serve il permesso di registrare i pagamenti.",

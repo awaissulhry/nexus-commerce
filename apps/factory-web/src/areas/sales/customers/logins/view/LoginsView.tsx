@@ -82,7 +82,7 @@ function State({ person, now, closed, inList = false }: { readonly person: Login
   return (
     <span className="fw-cll-cell">
       <span>
-        <Pill tone={TONE[person.state]}>{words}</Pill>
+        <Pill tone={TONE[person.state]} className="fw-cll-state">{words}</Pill>
       </span>
       {line && <span className="fw-cll-sub">{line}</span>}
     </span>
@@ -299,7 +299,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
       ) : rows.length === 0 ? (
         <EmptyState icon={<KeyRound size={22} aria-hidden />} title={t('empty.filter')} />
       ) : (
-        <SummaryTable label={t('title')} density="roomy" stackOnPhone columns={[t('col.person'), t('col.mayDo'), t('col.prices'), t('col.since'), t('col.last'), t('col.state'), t('col.next')]} widths={['22%', '10%', '8%', '11%', '13%', '16%', undefined]} align={['left', 'left', 'left', 'left', 'left', 'left', 'right']} rows={rows} />
+        <SummaryTable label={t('title')} density="roomy" stackOnPhone columns={[t('col.person'), t('col.mayDo'), t('col.prices'), t('col.since'), t('col.last'), t('col.state'), t('col.next')]} widths={['20%', '14%', '7%', '11%', '12%', '16%', undefined]} align={['left', 'left', 'left', 'left', 'left', 'left', 'right']} rows={rows} />
       )}
       {model.brands.length > model.shown && (
         <p className="fw-cll-more">

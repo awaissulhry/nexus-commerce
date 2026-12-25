@@ -469,3 +469,34 @@ fieldset.fw-fin-choices {
 .fw-fin-pdf {
   min-width: 0;
 }
+
+/* ---- a text never leaves its place ---- */
+
+/* A label that holds a sentence takes the lines it needs. */
+.nds-tag.fw-fin-wraps,
+.nds-pill.fw-fin-wraps {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
+/* In a plain table a row may grow, so its second line is never cut; only a list's rows have one height. */
+.nds-summary-table .fw-fin-cell-sub {
+  overflow: visible;
+  white-space: normal;
+}
+
+/* In a list a line ends in dots inside its cell, and says itself whole on hover (`title`). */
+.ag-cell .fw-fin-cell > .fw-fin-link,
+.ag-cell .fw-fin-cell > span:not([class]) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone a row of a list is a card: its labels take the lines they need. */
+.nds-cardlist-card .fw-fin-chips .nds-tag,
+.nds-cardlist-card .fw-fin-inline > .nds-pill {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}

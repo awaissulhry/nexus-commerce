@@ -299,3 +299,45 @@
     width: 100%;
   }
 }
+
+/* On a phone the four tabs stand inside the card, and a customer who owes is a small card of its own: the name, the two amounts with their names,
+   the buttons. */
+@media (max-width: 719px) {
+  .fw-ivd-top {
+    padding-inline: var(--nds-space-4);
+  }
+
+  .fw-ivd-top .nds-tab {
+    padding-inline: var(--nds-space-8);
+  }
+
+  .fw-ivd-owing thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .fw-ivd-owing tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--nds-border);
+  }
+
+  .fw-ivd-owing th[scope='row'],
+  .fw-ivd-owing td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .fw-ivd-owing tbody > tr > * {
+    border-bottom: 0;
+  }
+
+  .fw-ivd-owing td[data-label]::before {
+    display: block;
+    color: var(--nds-text-muted);
+    content: attr(data-label);
+    font-weight: var(--nds-font-weight-regular, 400);
+  }
+}
