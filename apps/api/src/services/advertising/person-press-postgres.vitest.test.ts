@@ -43,10 +43,14 @@ describe.skipIf(!concurrentDatabaseUrl())('a press, many hands at once', () => {
       await due(new Date(Date.now() + 12))
       const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
       const [answer] = await Promise.all([wait(round % 14).then(() => inside(() => stopPress(id))), wait(12).then(drain), wait(13).then(drain)])
+      // Two workers on one bid: one of them puts it off for a moment, and it goes with the next look.
+      for (let look = 0; look < 5 && !answer.ok && world.sent.length < 2; look++) {
+        await inside(() => db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { holdUntil: new Date(Date.now() - 1_000), nextRetryAt: null } })); await drain()
+      }
       await drain()
       const now = await nexus()
       if (answer.ok) { stopped++; expect([answer.count, world.sent, now.t1, now.t2]).toEqual([2, [], [35, null], [60, null]]); expect(await statuses()).toEqual({ CANCELLED: 2 }) }
-      else { sent++; expect(answer.error).toBe('one_has_left'); expect(atAmazon()).toMatchObject({ t1: 50, t2: 70 }); expect(world.sent).toHaveLength(2); expect([now.t1, now.t2]).toEqual([[50, null], [70, null]]) }
+      else { sent++; expect(answer.error).toBe('one_has_left'); expect(await statuses()).toEqual({ SUCCESS: 2 }); expect(atAmazon()).toMatchObject({ t1: 50, t2: 70 }); expect(world.sent).toHaveLength(2); expect([now.t1, now.t2]).toEqual([[50, null], [70, null]]) }
     }
     console.log(`[person-press] stopped ${stopped}, sent ${sent}`)
     expect(stopped + sent).toBe(30)

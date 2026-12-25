@@ -293,7 +293,7 @@ describe('an old bid is never lost', () => {
         await low() // a person's bid is sent as it is; what they are told is counted from the bid they see
         const own = await person(50)
         expect(own).toMatchObject({ ok: true }); expect(own.stepped).toBeUndefined()
-        expect(own.warnings ?? []).toEqual(whose === 'the campaign\'s' ? [] : [expect.stringMatching(/^a 43 % change \(35¢ → 50¢\) is more than the largest bid change 20 %/)])
+        expect(own.warnings).toEqual([expect.stringMatching(/^a 43 % change \(35¢ → 50¢\) is more than the largest bid change 20 %/)])
         await settle(); expect(atAmazon()).toEqual({ ...FULL, t1: 50 })
       })
     }
