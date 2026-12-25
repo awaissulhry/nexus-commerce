@@ -176,6 +176,15 @@ describe('the stop is still on, and the wish is kept for after it', () => {
   })
 })
 
+describe('a person stops their bid after a stop had begun and ended while it still waited', () => {
+  it.each([[KEYWORD, false], [KEYWORD, true], [DEFAULT, false], [DEFAULT, true]] as const)('the bid from before it comes back, and stays the one a next stop remembers', async (r, again) => {
+    const id = (await wish(r, 59)).outboundQueueId as string; later(5); await plan('min'); later(5); await drain(); await plan('hold')
+    expect(await memories(r)).toEqual([59, 59, null]); expect((await send('DELETE', `/mutations/${id}`)).body).toMatchObject({ ok: true })
+    if (again) { later(300); await plan('min'); await drain(); expect((await memories(r))[1]).toBe(r.old); later(900); await plan('hold') }
+    later(30); await drain(); await looks('hold', 3); expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old); expect(sentOf(r)).not.toContain(59)
+  })
+})
+
 describe('a wish that was refused before this release', () => {
   /** What the release before leaves: the row holds 2 cents and remembers the refused 90; the bid from before the stop stands in its log only. */
   const leftBy = async (r: Row, how: 'Amazon' | 'a limit', left: { log?: boolean; history?: Array<[number, number]> }) => {
