@@ -77,7 +77,7 @@ describe('many changes, one press', () => {
   })
   it('a stop while it is still being queued: nothing more is added and nothing stays', async () => {
     vi.useRealTimers()
-    const pressed = press(4, Array.from({ length: 60 }, (_, k) => budget(['c', 'c2', 'c3'][k % 3]!, 21 + Math.floor(k / 3), 20 + Math.floor(k / 3))))
+    const pressed = press(4, Array.from({ length: 60 }, (_, k) => { const one = budget(['c', 'c2', 'c3'][k % 3]!, 21 + Math.floor(k / 3)); return { ...one, body: { dailyBudget: one.body.dailyBudget, stopWindow: 'person' } } }))
     for (let i = 0; i < 2_000 && (await queue()).length < 3; i++) await new Promise((done) => { setTimeout(done, 5) })
     expect((await stop(uuid(4))).body).toMatchObject({ ok: true })
     const { body } = await pressed
