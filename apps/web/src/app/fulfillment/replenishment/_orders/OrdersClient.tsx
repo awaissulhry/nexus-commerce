@@ -246,7 +246,7 @@ function Orders() {
         po: { role: 'title', draw: (r: OrderRow) => <b>{r.number} · {r.supplier?.name ?? 'No supplier'}</b> },
         // Not `cardMeta`: that one cuts what does not fit ("Waits for appro…"). A state goes under a long name as a whole.
         state: { role: 'aside', draw: (r: OrderRow) => <StatePill o={r} /> },
-        order: { role: 'field', draw: (r: OrderRow) => <span><b>{amount(r.totalCents, r.currency)}</b> · {plural(r.pieces, 'piece')}</span> },
+        order: { role: 'field', draw: (r: OrderRow) => <span><b>{withLock(amount(r.totalCents, r.currency), HIDDEN_WHY)}</b> · {plural(r.pieces, 'piece')}</span> },
         sent: { role: 'field', draw: (r: OrderRow) => <MailCell o={r} /> },
         said: { role: 'field', draw: (r: OrderRow) => <AnswerCell o={r} /> },
         due: { role: 'field', draw: (r: OrderRow) => <DueCell o={r} /> },

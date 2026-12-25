@@ -22,7 +22,8 @@ describe('what is lost when a window closes', () => {
   })
   it('says what is not saved and how to close', () => {
     expect(lostWords('words', 'key')).toBe('Your words are not saved. Press Esc again to close.')
-    expect(lostWords('choice', 'press')).toBe('Your choice is not saved. Press beside the window again to close.')
+    expect(lostWords('words', 'press')).toBe('Your words are not saved. Press beside it again to close.')
+    expect(lostWords('choice', 'pull')).toBe('Your choice is not saved. Pull it down again to close.')
   })
 })
 

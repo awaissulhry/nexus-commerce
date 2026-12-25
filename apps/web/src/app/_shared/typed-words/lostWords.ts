@@ -25,8 +25,10 @@ export function lostKind(fields: Iterable<Field>, hasMainButton: boolean): Kind 
   return choice && hasMainButton ? 'choice' : null
 }
 
-export const lostWords = (kind: Kind, by: 'key' | 'press'): string =>
-  `${kind === 'words' ? 'Your words are not saved.' : 'Your choice is not saved.'} ${by === 'key' ? 'Press Esc again to close.' : 'Press beside the window again to close.'}`
+/** The way that the person tried: a phone has no Esc. */
+export type Way = 'key' | 'press' | 'pull'
+const AGAIN: Record<Way, string> = { key: 'Press Esc again to close.', press: 'Press beside it again to close.', pull: 'Pull it down again to close.' }
+export const lostWords = (kind: Kind, by: Way): string => `${kind === 'words' ? 'Your words are not saved.' : 'Your choice is not saved.'} ${AGAIN[by]}`
 
 /** A call that asks and saves nothing: the numbers of a window while the person types, a check, a translation. */
 const QUESTION = /(^|[-/])(check|count|question|preview|plan|search|find|match|validate|estimate|quote|rates|suggest|suggestions|translate|proofread|write|draft-text|lookup|parse|explain|compare|test)$/i

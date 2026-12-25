@@ -340,11 +340,11 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
     body = (
       <div className={s.twoCol}>
         <div className={s.card}>
-          <SummaryTable stackOnPhone label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+          <SummaryTable label={`Year-end value ${year} by warehouse`} columns={YE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
             ...shownYear.byLocation.map((l) => ({ id: l.code, cells: [<>{l.code}{l.name ? <span className="nds-summary-sub"> · {l.name}</span> : null}</>, l.units.toLocaleString('en-GB'), centsWords(l.valueCents)] })),
             { id: '__total', tone: 'total' as const, cells: [<b key="t">Total</b>, <b key="u">{shownYear.units.toLocaleString('en-GB')}</b>, <b key="v">{centsWords(shownYear.valueCents)}</b>] },
           ]} />
-          <SummaryTable stackOnPhone label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
+          <SummaryTable label={`Not inside the year-end value ${year}`} columns={NOT_INSIDE_COLUMNS} align={YE_ALIGN} density="roomy" rows={[
             { id: 'on-top', cells: ['Transport, customs, insurance, broker', '', shownYear.onTopCents == null ? NOT_KEPT : centsWords(shownYear.onTopCents)] },
             {
               id: 'amazon',

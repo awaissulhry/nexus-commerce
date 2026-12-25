@@ -78,4 +78,8 @@
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10); }
 
 /* Sizes on a phone: one block per size, in line with the card's heading. */
-@media (max-width: 640px) { .sizes { padding-inline: var(--nds-space-16); } }
+@media (max-width: 760px) {
+  /* A table that stands as cards keeps clear of its frame; a state or a button in it is as wide as its words. */
+  .tableWrap { padding-inline: var(--nds-space-16); }
+  .tableWrap td > * { justify-self: start; }
+}

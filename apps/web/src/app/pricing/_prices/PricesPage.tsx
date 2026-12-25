@@ -231,6 +231,11 @@ export function PricesPage() {
   const standard = useMemo(() => specs.map((c) => c.key).filter((k) => k !== 'master'), [specs])
   // A market that is new since the view was kept shows too.
   const shown = useMemo(() => (visible ? visible.filter((k) => specs.some((c) => c.key === k)) : standard), [visible, specs, standard])
+  // "€1,259.90" fits 74 px; a longer number makes the columns wider: it is never cut.
+  const limitWidth = useMemo(() => {
+    const highest = (data?.rows ?? []).reduce((m, row) => row.sizes.reduce((k, z) => Math.max(k, z.costCents ?? 0, z.floorCents ?? 0, z.ceilingCents ?? 0, z.masterCents ?? 0), m), 0)
+    return 74 + Math.max(0, money(highest, data?.master ?? 'EUR').length - 9) * 8
+  }, [data?.rows, data?.master])
   const gridColumns = useMemo<(ColDef<GridRow> | ColGroupDef<GridRow>)[]>(() => {
     const on = (c: PriceColumn) => shown.includes(c.key) && (!channels.length || channels.includes(c.channel))
     const markets = (data?.columns ?? []).filter(on), firstMarket = data?.columns[0]
@@ -249,10 +254,10 @@ export function PricesPage() {
     const groups = new Map<string, PriceColumn[]>()
     for (const c of markets) groups.set(c.channel, [...(groups.get(c.channel) ?? []), c])
     const numbers = [
-      limit('cost', 'Cost', 74, 'What one piece costs you, without VAT', (z) => z.costCents),
-      limit('floor', `Floor${firstMarket && firstMarket.market !== 'GLOBAL' ? ` ${firstMarket.market}` : ''}`, 74, firstMarket ? `The lowest price on ${placeName(firstMarket)}. Each market has its own floor: press the reason in a cell to see it.` : '', (z) => (firstMarket ? z.cells[firstMarket.key]?.floorCents ?? z.floorCents : z.floorCents)),
-      limit('ceiling', 'Ceiling', 74, 'No price goes over it, on any market', (z) => z.ceilingCents),
-      limit('master', 'Master', 74, 'The price the markets follow', (z) => z.masterCents),
+      limit('cost', 'Cost', limitWidth, 'What one piece costs you, without VAT', (z) => z.costCents),
+      limit('floor', `Floor${firstMarket && firstMarket.market !== 'GLOBAL' ? ` ${firstMarket.market}` : ''}`, limitWidth, firstMarket ? `The lowest price on ${placeName(firstMarket)}. Each market has its own floor: press the reason in a cell to see it.` : '', (z) => (firstMarket ? z.cells[firstMarket.key]?.floorCents ?? z.floorCents : z.floorCents)),
+      limit('ceiling', 'Ceiling', limitWidth, 'No price goes over it, on any market', (z) => z.ceilingCents),
+      limit('master', 'Master', limitWidth, 'The price the markets follow', (z) => z.masterCents),
     ].filter((c) => shown.includes(c.colId!))
     return [
       { headerName: '', children: [{ ...base, colId: 'product', headerName: 'Product', cellRenderer: ProductCell, width: 216, minWidth: 190, pinned: 'left', valueGetter: (p) => p.data?.row.name, comparator: sortBy((r) => shortTitle(r.name)) }] },
@@ -261,7 +266,7 @@ export function PricesPage() {
       // The scroll bar stands over the last 14 px: an empty column keeps the last price clear of it.
       { headerName: '', children: [{ colId: 'end', headerName: '', width: 14, minWidth: 14, maxWidth: 14, resizable: false, sortable: false, suppressHeaderMenuButton: true }] },
     ]
-  }, [data?.columns, data?.counts.buyBox, shown, channels])
+  }, [data?.columns, data?.counts.buyBox, shown, channels, limitWidth])
   useEffect(() => { grid.current?.resetRowHeights() }, [rows])
 
   const sheet = useRef<PageView>({})

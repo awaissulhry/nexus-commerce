@@ -8,6 +8,8 @@ import { createWorkOrder, draftPurchaseOrders, readDraftPo } from '../services/r
 import { listWorkOrders } from '../services/replenishment/work-order-list.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
+import { sendPaper } from '../lib/api-content-security-policy.js'
+import { noPaper } from '../lib/paper-prints.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
 import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
@@ -1059,13 +1061,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (!parcel?.orderId) throw new Error('This parcel is not there any more, or it has no order.')
       return packingSlipHtml(parcel.orderId, id)
     }, 'packing-slip')
-    return reply.header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(html)
+    return sendPaper(reply, html)
   })
 
   // GET /api/fulfillment/shipments/labels.pdf?ids=a,b — the labels that were bought, one parcel or many, as one PDF to print.
   // Nothing is bought (services/fulfillment/label-file.service.ts).
   fastify.get('/fulfillment/shipments/labels.pdf', async (request, reply) => {
-    const page = (status: number, words: string) => reply.code(status).header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(`<!doctype html><html lang="en"><body style="font-family:sans-serif;padding:24px"><h1>The label could not be opened</h1><p>${words}</p></body></html>`)
+    const page = (status: number, words: string) => sendPaper(reply, noPaper('The label could not be opened', words), status)
     try {
       const { ids } = request.query as { ids?: unknown }
       const { labelPaper } = await import('../services/fulfillment/label-file.service.js')
@@ -1939,19 +1941,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         '../services/customs-declaration.service.js'
       )
       const result = await customsDeclarationHtml(id, { category })
-      return reply
-        .header('Content-Type', 'text/html; charset=utf-8')
-        .header(
-          'X-Customs-Form-Type',
-          result.formType,
-        )
-        .send(result.html)
+      return sendPaper(reply.header('X-Customs-Form-Type', result.formType), result.html)
     } catch (error: any) {
       // It opens in a tab of its own: the reason stands there as a page a person can read (06-23).
       const { customsFormProblem } = await import('../services/customs-declaration.service.js')
       const { status, html } = customsFormProblem(error)
       if (status === 500) fastify.log.error({ err: error }, '[customs-declaration] failed')
-      return reply.code(status).header('Content-Type', 'text/html; charset=utf-8').header('Cache-Control', 'no-store').send(html)
+      return sendPaper(reply, html, status)
     }
   })
 

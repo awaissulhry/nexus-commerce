@@ -29,7 +29,7 @@ export function stepOf(p: StepInput): { stage: 1 | 2 | 3 | 4 | 5; now: string; t
   if (!chosen) return quotes ? { stage: 2, now: `${quotes} of ${p.candidates.length} prices are here`, tone: 'info', next: 'choose_factory' } : { stage: 2, now: 'Waits for prices', tone: 'warning', next: 'type_quote' }
   if (chosen.sampleStatus === 'REJECTED') return { stage: 3, now: 'The sample is not good', tone: 'danger', next: 'order_sample' }
   if (!chosen.sampleStatus && !p.samples) return { stage: 3, now: 'No sample yet', tone: 'info', next: 'order_sample' }
-  if (chosen.sampleStatus !== 'APPROVED') return { stage: 3, now: chosen.sampleStatus === 'RECEIVED' ? 'The sample is here' : 'The sample is on the way', tone: 'info', next: 'check_sample' }
+  if (chosen.sampleStatus !== 'APPROVED') return { stage: 3, now: chosen.sampleStatus === 'RECEIVED' ? 'The sample is here' : 'Sample on the way', tone: 'info', next: 'check_sample' }
   const missing = p.certifications.filter((c) => c.required && c.status !== 'APPROVED').length
   if (missing) return { stage: 4, now: missing === 1 ? '1 paper is missing' : `${missing} papers are missing`, tone: 'warning', next: 'papers' }
   return { stage: 5, now: 'Ready to launch', tone: 'success', next: 'launch' }

@@ -59,7 +59,7 @@ import {
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
-import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
+import { COLUMN_SPECS, DEFAULT_VISIBLE, columnsThatFit, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
 import { PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
   familiesBySize,
@@ -298,10 +298,13 @@ export function OverviewScreen() {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
-  const [visible, setVisible] = useState<string[]>(DEFAULT_VISIBLE)
+  // null = the person picked no columns: then the ones that stand whole on this screen show, the others wait in "Columns".
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [fitting, setFitting] = useState<string[]>(DEFAULT_VISIBLE)
+  const visible = picked ?? fitting
   const [density, setDensity] = useState<GridDensityName>('compact')
-  const visibleRef = useRef(visible)
-  visibleRef.current = visible
+  const pickedRef = useRef(picked)
+  pickedRef.current = picked
   const densityRef = useRef(density)
   densityRef.current = density
   const columnDefs = useMemo(() => {
@@ -341,11 +344,14 @@ export function OverviewScreen() {
     surface: 'stock-overview',
     baseUrl: getBackendUrl(),
     autoRestore: false,
-    getPageState: () => { const { page: _page, ...view } = stateRef.current; return { ...view, columns: visibleRef.current, density: densityRef.current } },
+    getPageState: () => { const { page: _page, ...view } = stateRef.current; return { ...view, columns: pickedRef.current ?? DEFAULT_VISIBLE, density: densityRef.current } },
     applyPageState: (view) => {
       if (binding.current || !view || typeof view !== 'object') return
       const { columns, density: d, ...params } = view
-      if (Array.isArray(columns) && columns.length) setVisible(columns.filter((c) => DEFAULT_VISIBLE.includes(c)))
+      if (Array.isArray(columns) && columns.length) {
+        const known = columns.filter((c) => DEFAULT_VISIBLE.includes(c))
+        setPicked(known.join() === DEFAULT_VISIBLE.join() ? null : known)
+      }
       if (d) setDensity(d)
       setState((q) => parseOverviewParams(serializeOverviewParams({ ...q, ...params, page: 1 })))
     },
@@ -374,6 +380,9 @@ export function OverviewScreen() {
   const onGridSizeChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onGridSizeChanged']>>((e) => {
     if (Math.abs(e.clientWidth - gridWidth.current) < 2) return
     gridWidth.current = e.clientWidth
+    const beside = e.api.getAllDisplayedColumns().filter((c) => c.getColId() === 'menu' || c.getColId() === 'ag-Grid-SelectionColumn').reduce((a, c) => a + c.getActualWidth(), 0)
+    const next = columnsThatFit(e.clientWidth, beside)
+    setFitting((now) => (now.join() === next.join() ? now : next))
     fitProduct(e.api)
   }, [fitProduct])
   useEffect(() => { const api = liveApi(); if (api) fitProduct(api) }, [columnDefs, fitProduct, liveApi])
@@ -500,9 +509,10 @@ export function OverviewScreen() {
               views={gridState}
               viewsHeldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : needsPermission('Edit products', 'save views')}
               columns={canSupply ? COLUMN_SPECS : COLUMN_SPECS.filter((c) => c.key !== 'status')}
-              defaultVisible={DEFAULT_VISIBLE}
+              defaultVisible={fitting}
               visible={visible}
-              onColumns={(next) => { setVisible(next); gridState.markDirty() }}
+              onColumns={(next) => { setPicked(next.join() === fitting.join() ? null : next); gridState.markDirty() }}
+              waiting={picked || !table ? [] : COLUMN_SPECS.filter((c) => !fitting.includes(c.key)).map((c) => c.label)}
               density={density}
               onDensity={(d) => { setDensity(d); gridState.markDirty() }}
               onExport={() => exportRows(rows)}

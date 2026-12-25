@@ -29,7 +29,7 @@
 .verdictTop, .verdictDo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .quote { margin: 0; padding-inline-start: var(--nds-space-10); border-inline-start: 3px solid var(--nds-border-strong); color: var(--nds-text-2); }
 .quote cite { display: block; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-style: normal; }
-.raw { margin: 0; padding: var(--nds-space-8) var(--nds-space-10); overflow: auto; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); line-height: 1.6; }
+.raw { margin: 0; padding: var(--nds-space-8) var(--nds-space-10); overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); line-height: 1.6; }
 /* A finger or a mouse gets the whole line; the words are cut, never the row. */
 .only { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: 0 var(--nds-space-16) var(--nds-space-8); }
 .state { padding: var(--nds-space-16); }

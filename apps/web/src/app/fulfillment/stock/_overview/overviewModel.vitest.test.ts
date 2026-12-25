@@ -131,7 +131,7 @@ describe('tiles', () => {
     low: 21, healthy: 142, totalSkus: 186, sharedSkus: 2, activeLocations: 6,
   }
   it('own tiles, then the three kept apart with a lock', () => {
-    expect(tilesOf({ ...kpis, skusWithoutCost: 50 }).own.find((x) => x.id === 'value')!.hint).toBe('own stock only · product cost price · 50 without a cost')
+    expect(tilesOf({ ...kpis, skusWithoutCost: 50 }).own.find((x) => x.id === 'value')!.hint).toBe('own stock · 50 without a cost')
     const t = tilesOf(kpis, ['IT-MAIN', 'IT-RICCIONE'])
     expect(t.own.map((x) => [x.label, x.value])).toEqual([
       ['On hand', '1,284'], ['Reserved', '96'], ['Available', '1,188'], ['In transit', '24'], ['Value at cost', '€61,420'],

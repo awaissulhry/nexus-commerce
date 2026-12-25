@@ -3,7 +3,8 @@
 /**
  * Esc, or a press beside the window, never throws away what a person typed: once in the root layout, nothing to write in a window.
  *
- *   the first time    the window stays and says it in its last row: "Your words are not saved. Press Esc again to close."
+ *   the first time    the window stays and says it in its last row, with the way that was tried: "Your words are not saved. Press Esc again
+ *                     to close.", "Press beside it again …", "Pull it down again …" (a sheet on a phone)
  *   the second time   it closes
  *   any other key, or a press inside the window, takes the row away again
  *
@@ -16,7 +17,7 @@ import { useEffect } from 'react'
 import { isTopModal } from '@/design-system/components/Modal'
 import { watchGridEscape } from '@/design-system/components/overlayDismiss'
 import { writes } from '@/lib/auth/writes'
-import { carries, isChanged, isQuestion, leftOut, lostKind, lostWords, type Field, type Kind } from './lostWords'
+import { carries, isChanged, isQuestion, leftOut, lostKind, lostWords, type Field, type Kind, type Way } from './lostWords'
 import s from './lostWords.module.css'
 
 const TEXT = 'textarea, input:not([type]), input:is([type="text"], [type="email"], [type="url"], [type="tel"], [type="password"], [type="number"], [type^="date"], [type="time"], [type="datetime-local"], [type="month"])'
@@ -64,7 +65,7 @@ export function TypedWords() {
     }
     const lost = (dialog: HTMLElement): Kind | null => (leftOut(window.location.pathname) || isHeld(dialog) || keepsWords(dialog) ? null : lostKind(fieldsOf(dialog), dialog.querySelector(MAIN) !== null))
     /** True: the window stays, and says why. False: it may close. */
-    const stays = (dialog: HTMLElement | null, by: 'key' | 'press'): boolean => {
+    const stays = (dialog: HTMLElement | null, by: Way): boolean => {
       const asked = line !== null && line.dialog === dialog
       clear()
       const kind = dialog && !asked ? lost(dialog) : null
@@ -120,7 +121,7 @@ export function TypedWords() {
       const from = pull
       pull = null
       if (!from || !(event instanceof PointerEvent) || from.id !== event.pointerId || event.clientY - from.from < PULL || !(event.target instanceof Element)) return
-      if (!stays(event.target.closest<HTMLElement>('.nds-modal'), 'press')) return
+      if (!stays(event.target.closest<HTMLElement>('.nds-modal'), 'pull')) return
       event.stopPropagation()
       event.target.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: event.pointerId }))
     }
@@ -141,8 +142,9 @@ export function TypedWords() {
 
     const listen: Array<[EventTarget, string, (event: Event) => void, boolean]> = [
       [document, 'focusin', before, true], [document, 'beforeinput', before, true], [document, 'input', changed, true], [document, 'change', changed, true], [document, 'click', click, true],
-      // On the way up, after everything inside the window had the key. The window itself listens later: it opens later than this.
-      [document, 'keydown', key, false],
+      // On the way up: after everything inside the window had the key (React hears a window at the body), before the window itself (it listens
+      // at the document). So the order in which they came does not count: a window can be open before this is there.
+      [document.documentElement, 'keydown', key, false],
       // Before everything else: the press must not reach the window.
       [window, 'pointerdown', down, true], [window, 'pointerup', up, true], [window, 'click', beside, true],
     ]

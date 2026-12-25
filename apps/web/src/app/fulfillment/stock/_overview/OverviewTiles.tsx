@@ -33,8 +33,8 @@ const ACCENT: Record<string, string> = { reserved: 'var(--nds-warning)', inTrans
 
 function metric(t: Tile): Metric {
   const href = TILE_LINKS[t.id]?.() ?? null
-  const label = t.locked ? <span className={s.lockLabel}><Lock size={12} aria-hidden />{t.label}</span> : t.label
-  const base = { label, value: withLock(t.value), hint: t.hint, accent: ACCENT[t.id], title: t.locked ? `${t.label}: shown apart, never added to own stock` : undefined }
+  // The lock stands in the head of the group ("Kept apart"): in the tile it broke the name into two lines and pushed the number down.
+  const base = { label: t.label, value: withLock(t.value), hint: t.hint, accent: ACCENT[t.id], title: t.locked ? `${t.label}: shown apart, never added to own stock` : undefined }
   return href ? { ...base, href } : base
 }
 

@@ -73,7 +73,7 @@ describe('new products', () => {
 
     const sample = (await call('POST', `${url}/sample-po`, { quantity: 2 })).body
     expect(sample).toMatchObject({ totalCents: 8500, needsPrice: false })
-    expect((await call('GET', '/development/projects')).body.items[0]).toMatchObject({ name: 'Test helmet', supplier: { name: 'Test factory A' }, step: { stage: 3, now: 'The sample is on the way', next: 'check_sample' } })
+    expect((await call('GET', '/development/projects')).body.items[0]).toMatchObject({ name: 'Test helmet', supplier: { name: 'Test factory A' }, step: { stage: 3, now: 'Sample on the way', next: 'check_sample' } })
 
     expect(await call('PATCH', url, { status: 'LAUNCHED' })).toMatchObject({ status: 409, body: { code: 'NO_PRODUCT' } })
     const launched = (await call('POST', `${url}/launch`, { sku: 'TEST-HELMET', basePrice: 199 })).body

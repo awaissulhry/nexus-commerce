@@ -91,7 +91,7 @@ export const RUN_COLUMNS: ColDef<RunRow>[] = [
   { colId: 'name', headerName: 'Name', field: 'jobName', flex: 1, minWidth: 240, cellRenderer: NameCell, sortable: true },
   { colId: 'type', headerName: 'Type', width: 100, valueGetter: (p) => (p.data ? runType(p.data.actionType) : ''), sortable: true },
   { colId: 'who', headerName: 'Who', width: 124, cellRenderer: WhoCell, valueGetter: (p) => p.data?.createdByName ?? '', sortable: true },
-  { colId: 'started', headerName: 'Started', width: 110, valueGetter: (p) => p.data?.startedAt ?? p.data?.createdAt ?? '', cellRenderer: StartedCell, sort: 'desc', sortable: true },
+  { colId: 'started', headerName: 'Started', width: 126, valueGetter: (p) => p.data?.startedAt ?? p.data?.createdAt ?? '', cellRenderer: StartedCell, sort: 'desc', sortable: true },
   { colId: 'progress', headerName: 'Progress', width: 176, cellRenderer: ProgressCell, sortable: false },
   { colId: 'counts', headerName: 'Done · failed · skipped', width: 144, cellRenderer: CountsCell, sortable: false, wrapHeaderText: true, autoHeaderHeight: true },
   { colId: 'status', headerName: 'Status', width: 120, cellRenderer: StatusCell, valueGetter: (p) => (p.data ? runStatus(p.data.status).words : ''), sortable: true },

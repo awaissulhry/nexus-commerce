@@ -10,6 +10,11 @@
   .nds-phone-touch .nds-toolbar .nds-seg {
     height: auto;
   }
+  /* A box in a bar has a height of its own (`.nds-toolbar .nds-field.xs`, 28 px): the words of the search were cut through the middle. */
+  .nds-phone-touch .nds-toolbar .nds-field.xs {
+    height: auto;
+    min-height: 44px;
+  }
   /* "From" and "to" of a price in the Filters sheet, as high as the boxes beside them. */
   .nds-phone-touch .nds-range-in {
     min-height: 44px;

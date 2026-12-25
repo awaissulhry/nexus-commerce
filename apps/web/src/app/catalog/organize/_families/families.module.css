@@ -49,10 +49,11 @@
 .fam[data-best] { margin: var(--nds-space-10) var(--nds-space-16); padding: var(--nds-space-12); border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-2xl); background: var(--nds-wash-primary); box-shadow: inset 0 0 0 1px var(--nds-primary); }
 .fam[data-changed] { background: color-mix(in srgb, var(--nds-warning) 6%, var(--nds-surface)); }
 .fam .pic { inline-size: 56px; block-size: 56px; }
-.colours { display: grid; gap: var(--nds-space-6); }
-.colour { display: grid; grid-template-columns: 24px 46px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); }
+/* The colours of one family share a column that is as wide as the longest of them, up to 130px; a longer name ends in "…". */
+.colours { display: grid; grid-template-columns: 24px fit-content(130px) minmax(0, 1fr); gap: var(--nds-space-6) var(--nds-space-8); }
+.colour { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
 .swatch { inline-size: 14px; block-size: 14px; border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-round); }
-.colour > b { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); text-overflow: ellipsis; }
+.colour > b { min-inline-size: 46px; overflow: hidden; white-space: nowrap; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-medium); text-overflow: ellipsis; }
 .acts { display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .acts > * { justify-content: center; }
 .say { display: inline-flex; align-items: center; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); }

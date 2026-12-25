@@ -136,6 +136,7 @@
 @media (max-width: 380px) {
   .strip .saleValue { font-size: var(--nds-font-size-md); }
   .sales .saleValue { font-size: var(--nds-font-size-lg); }
+  .sale > a { max-inline-size: 100%; }
   .sales .saleValue[data-long] { font-size: var(--nds-font-size-md); }
   .strip .saleValue[data-long='very'], .sales .saleValue[data-long='very'] { letter-spacing: -0.04em; }
   .sales .saleValue[data-long='very'] { font-size: var(--nds-font-size-base); }

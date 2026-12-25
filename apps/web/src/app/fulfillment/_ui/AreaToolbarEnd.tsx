@@ -50,6 +50,8 @@ export interface AreaToolbarEndProps<TPage> {
   /** The columns shown now, in order. */
   visible: readonly string[]
   onColumns: (visible: string[]) => void
+  /** The names of the columns that wait here because the screen has no room for them: said on the button, never dropped in silence. */
+  waiting?: readonly string[]
   density: GridDensityName
   onDensity: (density: GridDensityName) => void
   onExport: () => void
@@ -62,7 +64,7 @@ export interface AreaToolbarEndProps<TPage> {
 
 export function AreaToolbarEnd<TPage>({
   views, viewsHeldReason, columns, defaultVisible, visible, onColumns, density, onDensity, onExport, exportHeldReason,
-  pageSize, sticky, autoRefresh,
+  pageSize, sticky, autoRefresh, waiting = [],
 }: AreaToolbarEndProps<TPage>) {
   const [open, setOpen] = useState(false)
   const [draftDensity, setDraftDensity] = useState(density)
@@ -71,7 +73,9 @@ export function AreaToolbarEnd<TPage>({
   return (
     <>
       <GridViewsMenu views={views} heldReason={viewsHeldReason ?? null} triggerLabel={`Views: ${active?.name ?? NO_VIEW}`} />
-      <Button size="sm" onClick={() => { setDraftDensity(density); setDraftRefresh(autoRefresh?.value ?? 0); setOpen(true) }}>Columns</Button>
+      <Button size="sm" title={waiting.length ? `No room on this screen for: ${waiting.join(', ')}` : undefined}
+        aria-label={waiting.length ? `Columns, ${waiting.length} more: ${waiting.join(', ')}` : undefined}
+        onClick={() => { setDraftDensity(density); setDraftRefresh(autoRefresh?.value ?? 0); setOpen(true) }}>{waiting.length ? `Columns +${waiting.length}` : 'Columns'}</Button>
       <Button size="sm" onClick={onExport} heldReason={exportHeldReason ?? null}><Download size={13} aria-hidden /> Export CSV</Button>
       <PreferencesModal
         open={open}

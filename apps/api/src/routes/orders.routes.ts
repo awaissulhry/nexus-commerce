@@ -12,6 +12,8 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import { sseResponseHeaders } from '../lib/sse.js'
+import { sendPaper } from '../lib/api-content-security-policy.js'
+import { noPaper } from '../lib/paper-prints.js'
 import { logger } from '../utils/logger.js'
 import { ingestMockOrders } from '../services/order-ingestion.service.js'
 import prisma from '../db.js'
@@ -458,16 +460,14 @@ export async function ordersRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string }
     const { invoiceHtml, safeRender } = await import('../services/fiscal-pdf.service.js')
     const html = await safeRender(() => invoiceHtml(id), 'invoice')
-    reply.header('Content-Type', 'text/html; charset=utf-8')
-    return reply.send(html)
+    return sendPaper(reply, html)
   })
 
   app.get('/api/orders/:id/packing-slip.html', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { packingSlipHtml, safeRender } = await import('../services/fiscal-pdf.service.js')
     const html = await safeRender(() => packingSlipHtml(id), 'packing-slip')
-    reply.header('Content-Type', 'text/html; charset=utf-8')
-    return reply.send(html)
+    return sendPaper(reply, html)
   })
 
   // OX.14 — single-order JSON export. Operator-triggered download of
@@ -518,53 +518,12 @@ export async function ordersRoutes(app: FastifyInstance) {
       const q = request.query as any
       const idsRaw = typeof q.ids === 'string' ? q.ids : ''
       const ids = idsRaw.split(',').map((s: string) => s.trim()).filter(Boolean).slice(0, 200)
-      if (ids.length === 0) {
-        reply.header('Content-Type', 'text/html; charset=utf-8')
-        return reply.send('<html><body style="font-family:sans-serif;padding:24px"><h1>No order is chosen</h1><p>Tick the orders in the list first.</p></body></html>')
-      }
-      const { packingSlipHtml, PAPER_LOOK, safeRender } = await import('../services/fiscal-pdf.service.js')
-      const { paperCss } = await import('../services/paper-css.js')
-      const slips: string[] = []
-      for (const id of ids) {
-        const html = await safeRender(() => packingSlipHtml(id), 'packing-slip')
-        slips.push(html)
-      }
-      // Strip <html>/<body> wrappers from inner docs and stitch with
-      // a page-break wrapper so one print job → one slip per page.
-      const inner = slips
-        .map((h) => {
-          const body = h.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? h
-          return `<div class="packing-slip-page">${body}</div>`
-        })
-        .join('\n')
-      const combined = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>Packing Slips — ${ids.length} order${ids.length === 1 ? '' : 's'}</title>
-  <style>
-    ${PAPER_LOOK}${paperCss()}
-    body { margin: 0; }
-    .packing-slip-page { break-after: page; padding: 16mm; }
-    .packing-slip-page:last-child { break-after: auto; }
-    @media print { .no-print { display: none !important; } .packing-slip-page { padding: 0; } }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="padding:12px 16px;background:#0f172a;color:white;display:flex;align-items:center;gap:12px;">
-    <strong>${ids.length} packing slip${ids.length === 1 ? '' : 's'} ready</strong>
-    <span style="opacity:0.7;">Use your browser's Print dialog (Cmd/Ctrl+P) to save as PDF.</span>
-    <button onclick="window.print()" style="margin-left:auto;padding:6px 12px;background:white;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Print now</button>
-  </div>
-  ${inner}
-</body>
-</html>`
-      reply.header('Content-Type', 'text/html; charset=utf-8')
-      return reply.send(combined)
+      if (ids.length === 0) return sendPaper(reply, noPaper('No order is chosen', 'Tick the orders in the list first.'))
+      const { manySlipsHtml } = await import('../services/orders/many-slips.js')
+      return sendPaper(reply, await manySlipsHtml(ids))
     } catch (error: any) {
       logger.error('[ORDERS API] bulk-packing-slips failed', { message: error.message })
-      reply.header('Content-Type', 'text/html; charset=utf-8')
-      return reply.status(500).send('<html><body style="font-family:sans-serif;padding:24px"><h1>The packing slips could not be made</h1><p>Something went wrong in Nexus. Try again in a minute.</p></body></html>')
+      return sendPaper(reply, noPaper('The packing slips could not be made', 'Something went wrong in Nexus. Try again in a minute.'), 500)
     }
   })
 
