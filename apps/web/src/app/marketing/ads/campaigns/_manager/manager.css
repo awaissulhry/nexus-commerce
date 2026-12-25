@@ -333,3 +333,26 @@
 }
 .am-listing { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
 .am-listing > .am-two { min-width: 0; flex: 1; }
+
+/* ── nothing leaves its place ── */
+.am-dots { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-tag1 { max-width: 100%; min-width: 0; }
+.nds-metric > .nds-metric-body { container-type: inline-size; min-width: 0; }
+.am-figure { font-size: min(1em, calc(100cqi / var(--am-w, 1))); white-space: nowrap; }
+.am-go { position: relative; }
+.am-go-in { display: inline-flex; align-items: center; gap: inherit; min-width: 0; }
+.am-go[aria-busy='true'] > .am-go-in { opacity: .2; }
+.am-go-busy { position: absolute; inset: 0; display: grid; place-items: center; }
+.am-measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; white-space: nowrap; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.am-measure > div { width: max-content; height: auto; }
+.am-measure > .hd { font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); }
+/* Five or six tiles stand on one line, or on two equal ones: never one alone. */
+.am-tilebox[data-n='6'] > .nds-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1180px) { .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .am-phone .am-lv { flex-wrap: wrap; }
+  .am-phone .am-lv b, .am-phone .am-two b { white-space: normal; overflow-wrap: anywhere; }
+}
+.am-tilebox .nds-metric .hint, .am-tilebox .nds-metric .lbl { overflow-wrap: anywhere; min-width: 0; }

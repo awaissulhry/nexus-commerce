@@ -10,13 +10,14 @@ import { isBrand, isEbay, isTest, placesWords, shopHeldWhy, heldWhy } from '../_
 import { setterWords } from '../_manager/columns'
 import { money, percent, whenWords } from '../_manager/format'
 import { SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, lowShort, shopTone } from '../_manager/levels'
+import { Name } from '../_manager/parts'
 import { agoWords } from './numbers'
 
 const Fact = ({ children, wide, last, tone }: { children: ReactNode; wide?: boolean; last?: boolean; tone?: string }) => <span className={`am-fact${wide ? ' am-wide' : ''}${last ? ' am-last' : ''}`} data-tone={tone}>{children}</span>
 export const PressFact = ({ onClick, held, label, wide, children }: { onClick: () => void; held?: string | null; label: string; wide?: boolean; children: ReactNode }) => <Button variant="ghost" className={`am-fact${wide ? ' am-wide' : ''}`} onClick={onClick} heldReason={held ?? undefined} aria-haspopup="dialog" aria-label={label}>{children}</Button>
 export { Fact }
 
-export const WhoTag = ({ who }: { who: AdsManagerCampaignLine['setBy'] }) => <Tag tone={!who || who.kind === 'nobody' ? 'warning' : who.kind === 'person' ? 'neutral' : 'info'} title={who?.name ? `${SETTER_WORDS[who.kind]}: ${who.name}` : undefined}>{setterWords(who)}</Tag>
+export const WhoTag = ({ who }: { who: AdsManagerCampaignLine['setBy'] }) => <Tag tone={!who || who.kind === 'nobody' ? 'warning' : who.kind === 'person' ? 'neutral' : 'info'} title={who?.name ? `${SETTER_WORDS[who.kind]}: ${who.name}` : undefined} className="am-tag1"><Name>{setterWords(who)}</Name></Tag>
 export const rateSpan = (r: { min: number; max: number } | null | undefined): string => (!r ? 'By listing' : r.min === r.max ? percent(r.min, 1) : `${percent(r.min, 1)} to ${percent(r.max, 1)}`)
 
 /** "Same as at Amazon, 12 min ago", or what is still on its way. */

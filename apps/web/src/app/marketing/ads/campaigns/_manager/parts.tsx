@@ -1,7 +1,7 @@
 'use client'
 
 /** Small shared pieces of the Ad Manager: a card with a head, the four states of a read, where a change goes. */
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
 import { Banner } from '@/design-system/components'
 import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
@@ -28,8 +28,14 @@ export function Reading({ rows = 10, label }: { rows?: number; label: string }) 
 export function GoesTo({ to }: { to: string }) {
   return <span className="am-goes">{to === 'Nexus' ? <><HardDrive size={12} aria-hidden /> Stays in Nexus</> : <><CloudUpload size={12} aria-hidden /> Goes to {to}</>}</span>
 }
-/** A button that works on something: it holds its place, says so, and cannot be pressed twice. */
-export function Go({ busy, heldReason, children, ...rest }: ButtonProps & { busy?: boolean }) {
-  return <Button {...rest} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}>{busy && <RefreshCw size={13} aria-hidden className="am-spin" />}{children}</Button>
+/** A button that works on something: it keeps its size, says so, and cannot be pressed twice. The turning sign stands over its words, so nothing beside it moves. */
+export function Go({ busy, heldReason, children, className, ...rest }: ButtonProps & { busy?: boolean }) {
+  return <Button {...rest} className={className ? `am-go ${className}` : 'am-go'} heldReason={busy ? 'Working on it' : heldReason} aria-busy={busy || undefined}><span className="am-go-in">{children}</span>{busy && <span className="am-go-busy"><RefreshCw size={14} aria-hidden className="am-spin" /></span>}</Button>
 }
+/** How wide a number is, in its own letter size: figures 0.66, points and spaces 0.34. */
+const wide = (text: string): number => [...text].reduce((n, c) => n + (/[.,:' ]/.test(c) ? 0.34 : /[%–−-]/.test(c) ? 0.9 : 0.68), 0)
+/** A number in a tile: it takes a smaller letter before it leaves the tile. */
+export const Figure = ({ children }: { children: ReactNode }) => (typeof children === 'string' ? <span className="am-figure" style={{ '--am-w': wide(children).toFixed(1) } as CSSProperties}>{children}</span> : <>{children}</>)
+/** A name that may be longer than its place: dots at the end, the whole name on the pointer. */
+export const Name = ({ children }: { children: string }) => <span className="am-dots" title={children}>{children}</span>
 export const Planned = () => <Tag>Planned</Tag>

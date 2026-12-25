@@ -1,6 +1,10 @@
 /* The page of one campaign, ad group or portfolio: the line of facts, a setting per line, the two sides of "add words". */
-.am-title { display: inline-flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.am-title { display: inline-flex; align-items: center; gap: var(--nds-space-10); min-width: 0; max-width: 100%; vertical-align: top; }
+.am-title > .am-dots { white-space: normal; overflow-wrap: anywhere; }
 .am-only-phone { display: none; }
+.am-subline { overflow-wrap: anywhere; white-space: normal; }
+.am-subline .am-link { display: inline; }
+.am-near { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .am-walk { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
 .am-factbar { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); overflow: hidden; }
 .am-fact, .am-factbar .am-fact.nds-btn { display: flex; align-items: center; justify-content: flex-start; gap: var(--nds-space-8); height: auto; min-height: 44px; padding: var(--nds-space-10) var(--nds-space-16); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-normal, 400); color: var(--nds-text); border: 0; border-right: 1px solid var(--nds-border-subtle); border-radius: 0; background: transparent; text-align: left; }
@@ -13,7 +17,7 @@
 .am-fact.am-last { margin-left: auto; border-right: 0; color: var(--nds-text-2); }
 .am-fact.am-last svg { color: var(--nds-success); flex: none; }
 .am-fact.am-last[data-tone='wait'] svg { color: var(--nds-warning); }
-.am-fact.am-wide { flex: 1; min-width: 260px; }
+.am-fact.am-wide, .am-factbar .am-fact.am-wide.nds-btn { flex: 1 1 440px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
 .am-setrow { display: grid; grid-template-columns: 190px minmax(0, 1fr) 128px 132px; gap: var(--nds-space-16); align-items: center; padding: var(--nds-space-12) 0; }
 .am-setrow + .am-setrow { border-top: 1px solid var(--nds-border-subtle); }
 .am-setrow[data-top='true'] { align-items: start; }
@@ -35,7 +39,7 @@
 .am-pick-tools > .am-pick-find { flex: 1; min-width: 0; }
 .am-pick-head { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .am-pick-list { list-style: none; margin: 0; padding: 0; height: 280px; overflow-y: auto; }
-.am-pick .nds-thumb, .am-pick .nds-thumb-img, .am-pick .nds-thumb-skel { width: 36px; height: 36px; }
+.am-pick .nds-thumb, .am-pick .nds-thumb-img, .am-pick .nds-thumb-skel { width: 36px; height: 36px; flex: none; overflow: hidden; }
 .am-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .am-pick-row:hover { background: var(--nds-surface-hover); }
 .am-pick-row > .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }
@@ -53,11 +57,12 @@
 .am-doc > section { padding: var(--nds-space-14) var(--nds-space-16); }
 .am-share { display: inline-flex; align-items: center; gap: var(--nds-space-8); white-space: nowrap; }
 .am-share > span:first-child { width: 90px; }
-.am-who { white-space: nowrap; }
+.am-who { min-width: 0; max-width: 100%; display: flex; white-space: nowrap; }
 .am-ends { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); flex-wrap: wrap; }
 @media (max-width: 1100px) { .am-setrow { grid-template-columns: 170px minmax(0, 1fr) 110px 120px; } }
 @media (max-width: 760px) {
   .am-only-phone { display: block; }
+  .am-title > .am-dots { white-space: nowrap; }
   .am-factbar { display: grid; grid-template-columns: 1fr 1fr; }
   .am-fact, .am-factbar .am-fact.nds-btn { flex-wrap: wrap; align-content: center; gap: 2px var(--nds-space-6); border-bottom: 1px solid var(--nds-border-subtle); padding: var(--nds-space-10) var(--nds-space-12); white-space: normal; }
   .am-fact.am-last, .am-fact.am-wide { grid-column: 1 / -1; margin: 0; min-width: 0; }

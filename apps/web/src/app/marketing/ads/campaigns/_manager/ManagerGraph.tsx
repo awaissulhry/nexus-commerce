@@ -83,7 +83,9 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
   const rows = useMemo(() => graphRows(summary.days, metrics, middle), [summary, metrics, middle])
   const find = (k: string) => metrics.find((m) => m.key === k)
   const [a, b] = twoLines(metrics, lines)
-  const two = useMemo(() => rows.map((r) => ({ day: r.day, a: r[a.key] == null ? null : (r[a.key] as number) / perUnit(a.key), b: r[b.key] == null ? null : (r[b.key] as number) / perUnit(b.key) })), [rows, a.key, b.key])
+  // The numbers beside the graph have room for five figures: bigger ones stand there in thousands, and the line says so.
+  const unit = useMemo(() => Object.fromEntries([a, b].map((m) => { const per = perUnit(m.key), top = Math.max(0, ...rows.map((r) => Math.abs(Number(r[m.key] ?? 0)) / per)); return [m.key, top >= 100_000 ? per * 1000 : per] })) as Record<string, number>, [rows, a, b])
+  const two = useMemo(() => rows.map((r) => ({ day: r.day, a: r[a.key] == null ? null : (r[a.key] as number) / unit[a.key]!, b: r[b.key] == null ? null : (r[b.key] as number) / unit[b.key]! })), [rows, a.key, b.key, unit])
   const six = (state.six ?? ['spend', metrics[1]?.key, metrics[2]?.key, 'cpc', 'orders', 'clicks']).flatMap((k) => find(k ?? '') ?? []).slice(0, 6)
   const all = (m: Metric) => m.of(summary.days)
   const options = metrics.map((m) => ({ value: m.key, label: m.label }))
@@ -100,7 +102,7 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
   }), [summary, flags.byDate, rows])
 
   const pull = useRef<{ y: number; h: number } | null>(null)
-  const draw = (key: 'a' | 'b', m: Metric) => ({ key, label: m.label, format: (v: number) => m.show(v * perUnit(m.key)) })
+  const draw = (key: 'a' | 'b', m: Metric) => ({ key, label: unit[m.key]! > perUnit(m.key) ? `${m.label}, in thousands` : m.label, format: (v: number) => m.show(v * unit[m.key]!) })
   return (
     <section className="am-graph" aria-label="Graph">
       <div className="top">

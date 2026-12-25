@@ -32,6 +32,8 @@ export const mark = (channel: string): Element => stamp(`ch-${channel.toLowerCas
 /** The words an action's button says to a screen reader, and what it does. */
 export const act = <E extends Element>(el: E, what: string, label?: string): E => attrs(el, { 'data-act': what, 'aria-label': label })
 export const button = (cls: string, what: string, label: string | undefined, ...children: Child[]) => act(attrs(h('button', cls, ...children), { type: 'button' }), what, label)
+/** A name that opens something: dots when it is longer than its place, the whole name on the pointer. */
+export const nameButton = (what: string, label: string, words: string) => attrs(button('am-namebtn', what, label, words), { title: words })
 /** With the business in front, so that a new tab opens the same one. */
 export const link = (href: string, words: string, cls = 'am-name') => attrs(h('a', cls, words), { href: workspaceHref(browserWorkspaceId(), href), title: words })
 /** Two lines: the value, and a small word under it. */

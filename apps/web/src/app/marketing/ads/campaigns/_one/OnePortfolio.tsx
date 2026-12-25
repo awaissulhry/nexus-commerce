@@ -23,7 +23,7 @@ import { heldWhy, isTest } from '../_manager/changes'
 import { count, dayWords, money, percent, ymd } from '../_manager/format'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey, type Tile } from '../_manager/overview'
-import { Card, NotRead, Reading } from '../_manager/parts'
+import { Card, Name, NotRead, Reading } from '../_manager/parts'
 import { onePath, useRead } from '../_manager/read'
 import { isLine, type Row } from '../_manager/rows'
 import type { Outcome } from '../_manager/send'
@@ -109,7 +109,7 @@ export function OnePortfolio({ id }: { id: string }) {
     <Menu align="right" label="More" triggerProps={{ className: 'nds-btn sm' }} items={menu} />
   </>
   const alive = line ? line.campaigns.all - line.campaigns.archived : 0, sub: ReactNode = !line ? <Skeleton width={260} /> : <>Portfolio{about?.product && ` of ${about.product.name}`}{line.market && ` · ${adsMarketName(line.market)}`} · {line.campaigns.on} of {alive} campaigns on{line.portfolio?.state === 'archived' && ' · archived'}{head && readWords(head.summary)}</>
-  const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel="amazon" size={22} />{name}</span>} subtitle={sub} crumb={name} actions={headButtons}><Stamps channels={['amazon']} />{children}</AdsPage>
+  const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel="amazon" size={22} /><Name>{name}</Name></span>} subtitle={<span className="am-subline">{sub}</span>} crumb={name} actions={headButtons}><Stamps channels={['amazon']} />{children}</AdsPage>
   useEffect(() => { if (line && line.id !== id) window.history.replaceState(null, '', window.location.pathname.replace(encodeURIComponent(id), encodeURIComponent(line.id)) + window.location.search) }, [line, id])
   if (read.error && !head) return page(/404|not found|no such/i.test(read.error) ? <EmptyState title="This portfolio is not here" description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=portfolios`)}>See all portfolios</Button>} /> : <NotRead what="This portfolio" why={read.error} again={() => read.again()} />)
 

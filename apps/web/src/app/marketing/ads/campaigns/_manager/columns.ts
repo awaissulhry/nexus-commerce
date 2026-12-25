@@ -13,7 +13,7 @@ import { cdnSquare } from '@/design-system/lib'
 import { COLUMN, columnsOf, type SetId } from './columnSets'
 import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy, span, typeWords } from './changes'
 import { DASH, count, dayWords, money, percent, ratio, whenWords } from './format'
-import { act, attrs, button, domCell, h, icon, link, mark, muted, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
+import { act, attrs, button, domCell, h, icon, link, mark, muted, nameButton, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { stamp } from './stamps'
@@ -59,7 +59,7 @@ export function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: A
     valueGetter: (p) => (!p.data ? null : phone && c.id === 'name' ? keywordWords(p.data.name) : c.value(p.data)), cellRenderer: phone ? reactCell(c.draw) : domCell(c.draw),
     ...(c.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
     suppressHeaderMenuButton: true, sortable: !!c.sort, comparator: () => 0, sortingOrder: c.sort === 'name' ? ['asc', 'desc'] : ['desc', 'asc'],
-    sort: c.sort && c.sort === sort.sort ? sort.dir : null, context: { sort: c.sort },
+    sort: c.sort && c.sort === sort.sort ? sort.dir : null, context: { sort: c.sort, value: c.value, draw: c.draw, right: c.right },
   }))
 }
 
@@ -307,7 +307,7 @@ export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsM
   type K = AdsManagerKeywordLine
   const own = w.current.inside === 'campaign' || w.current.inside === 'group'
   return build([
-    firstCol('Keyword', own ? 200 : 236, of<K>('keywords', (l) => own ? button('am-namebtn', 'open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)) : h('span', 'am-rn', mark(l.channel), h('span', '', button('am-namebtn', 'open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)), h('em', '', campaignOf(l, w)))))),
+    firstCol('Keyword', own ? 200 : 236, of<K>('keywords', (l) => own ? nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)) : h('span', 'am-rn', mark(l.channel), h('span', '', nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)), h('em', '', campaignOf(l, w)))))),
     { id: 'match', head: 'Match', width: own ? 82 : 96, value: val<K>('keywords', (l) => l.match), draw: of<K>('keywords', (l) => matchOf(l)) }, { id: 'g', head: 'Ad group', width: own ? 126 : 150, hide: w.current.inside !== 'campaign', value: val<K>('keywords', (l) => l.group.name), draw: of<K>('keywords', (l) => link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small')) },
     runsCol<K>('keywords', (l) => (l.keptOff ? 'Kept off' : undefined)),
     { id: 'bid', head: 'Bid', width: 126, right: true, sort: 'bid', value: val<K>('keywords', (l) => `${l.bid?.bidCents ?? ''}|${l.bid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}|${w.current.ideas?.get(l.id) ?? ''}`), draw: of<K>('keywords', (l) => bidCell(l.bid, l, `Bid of ${keywordWords(l.name)}`, w)) },
@@ -397,7 +397,7 @@ export function productColumns(w: World, o: { phone: boolean; channels: readonly
     if (r.line.level === 'campaigns') return attrs(h('span', 'am-tree', campaignName(r.line, w.current, { inside: insideName(r.line.name, r.line.products.first[0]?.name ?? '') })), { 'data-depth': '2' })
     const p = r.line as P, n = Object.values(p.campaigns).reduce((a, x) => a + x, 0), open = w.current.opened.has(p.id)
     return attrs(h('span', 'am-tree', n && !w.current.phone ? attrs(button('am-x', 'expand', `${open ? 'Hide' : 'Show'} the campaigns of ${p.name}`, icon(open ? 'open' : 'shut')), { 'aria-expanded': String(open) }) : h('span', 'am-x'),
-      h('span', 'am-prod', thumb(p.imageUrl), h('span', '', button('am-namebtn', 'open', `Open ${p.name}`, p.name), h('em', '', `${n ? `${n} ${n === 1 ? 'campaign' : 'campaigns'}` : 'No ads yet'} · ${p.variations} ${p.variations === 1 ? 'variation' : 'variations'}`)))), { 'data-depth': '0' })
+      h('span', 'am-prod', thumb(p.imageUrl), h('span', '', nameButton('open', `Open ${p.name}`, p.name), h('em', '', `${n ? `${n} ${n === 1 ? 'campaign' : 'campaigns'}` : 'No ads yet'} · ${p.variations} ${p.variations === 1 ? 'variation' : 'variations'}`)))), { 'data-depth': '0' })
   }
   const salesCol = (channel: string): ColumnIn => {
     const at = (r: Row): Array<{ currency: string; salesCents: number; acos: number | null }> => {
