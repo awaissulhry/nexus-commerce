@@ -2,18 +2,21 @@
 
 /** Every change of one campaign, ad group or portfolio: who, what, from → to, why, did the shop take it, and the way back. */
 import { useState } from 'react'
+import type { AdsManagerAccess } from '@nexus/shared/ads-manager'
 import type { AdsOneChange, AdsOneHistory } from '@nexus/shared/ads-one'
 import { EmptyState, Listbox, SummaryTable } from '@/design-system/components'
 import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
-import { dayWords, whenWords } from '../_manager/format'
+import type { Step } from '../_manager/changes'
+import { dayWords, whenCap } from '../_manager/format'
 import { Card, Go, NotRead, Reading } from '../_manager/parts'
 import { getJson, noteChange, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
+import { resendStep } from './plans'
 import { SHOP_SAYS, backFor, fits, fromTo, whatWords, whoWords, type HistoryKind } from './history'
 
 const DAY = 86_400_000
-export function History({ of, id, ebay, onChanged, allHref }: { of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
+export function History({ of, id, ebay, line, held, onSteps, onChanged, allHref }: { /** Where it stands, for a number that is sent once more. */ line: { channel: string; access: AdsManagerAccess }; held: string | null; onSteps: (s: Step[]) => void; of: 'campaign' | 'group' | 'portfolio'; id: string; ebay: boolean; onChanged: () => void; allHref: string }) {
   const read = useRead<AdsOneHistory>(`/advertising/one/history?${new URLSearchParams({ [of]: id })}`, { strict: true })
   const [older, setOlder] = useState<AdsOneChange[]>([]), [next, setNext] = useState<string | null>(null), [since, setSince] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<Record<string, string>>({})
   const [who, setWho] = useState('all'), [kind, setKind] = useState<HistoryKind>('all'), [gone, setGone] = useState<ReadonlySet<string>>(new Set())
@@ -36,8 +39,9 @@ export function History({ of, id, ebay, onChanged, allHref }: { of: 'campaign' |
   }
   const wayBack = (c: AdsOneChange) => {
     if (gone.has(c.id)) return <Tag tone="info">Taken back</Tag>
-    const at = backFor(c)
-    if (at === 'back' || at === 'rule') return <span className="am-col"><Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`Take back: ${whatWords(c)}`}>Take back</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
+    const at = backFor(c), again = resendStep(c, line)
+    if (at === 'back' || at === 'rule') return <span className="am-ends"><Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`Take back: ${whatWords(c)}`}>Take back</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
+    if (again) return <Button size="sm" heldReason={held ?? undefined} onClick={() => onSteps([again])} aria-label={`${c.resend!.way === 'again' ? 'Send again' : 'Set back'}: ${whatWords(c)}`}>{c.resend!.way === 'again' ? 'Send again…' : `Set it back to ${again.next}…`}</Button>
     if (at === 'late') return <span className="am-small am-muted">Too late</span>
     const why = c.back.can === 'no' ? c.back.why : ''
     return why && c.before != null ? <Tooltip label={why} portal><span className="am-small am-muted" tabIndex={0}>Change it by hand</span></Tooltip> : null
@@ -50,7 +54,7 @@ export function History({ of, id, ebay, onChanged, allHref }: { of: 'campaign' |
       {!list.length ? <EmptyState title={all.length ? 'No change fits this choice' : 'Nothing was changed in these days'} description={all.length ? 'Look at everybody and at all kinds.' : 'Press “Older changes” to look further back.'} /> : (
         <SummaryTable label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'From → to', 'Why', 'At the shop', '']} widths={['12%', '11%', '20%', '16%', '19%', '9%', '13%']} align={[undefined, undefined, undefined, 'left', 'left', undefined, 'right']}
           rows={list.map((c) => ({ id: c.id, cells: [
-            whenWords(c.at), <Tag key="w" tone={c.who.kind === 'person' || c.who.kind === 'shop' ? 'neutral' : 'info'} title={c.who.name ?? undefined}>{c.who.kind === 'shop' ? (ebay ? 'At eBay' : 'At Amazon') : whoWords(c)}</Tag>,
+            whenCap(c.at), <Tag key="w" tone={c.who.kind === 'person' || c.who.kind === 'shop' ? 'neutral' : 'info'} title={c.who.name ?? undefined}>{c.who.kind === 'shop' ? (ebay ? 'At eBay' : 'At Amazon') : whoWords(c)}</Tag>,
             <span key="x" className="am-two"><b>{whatWords(c)}</b>{of === 'portfolio' && c.campaign && <em>{c.campaign.name}</em>}</span>, fromTo(c), <span key="y" className="am-sub">{c.why || (c.who.name ?? '–')}</span>,
             <span key="s" title={c.error ?? undefined}><Tag tone={SHOP_SAYS[c.shop].tone}>{SHOP_SAYS[c.shop].word}</Tag>{c.error && <span className="am-small am-sub"> {c.error}</span>}</span>, <span key="b">{wayBack(c)}</span>,
           ] }))} />

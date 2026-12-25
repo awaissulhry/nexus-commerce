@@ -1,8 +1,7 @@
-/** ACR.6 — Family Cockpit route. Reached from the Portfolios list; no sidebar entry. */
-import { FamilyCockpitClient } from './FamilyCockpitClient'
+/** The page of one portfolio (`campaigns/_one/OnePortfolio.tsx`). */
+import { OnePortfolio } from '../../campaigns/_one/OnePortfolio'
 
-export const dynamic = 'force-dynamic'
-
-export default function Page() {
-  return <FamilyCockpitClient />
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  return <OnePortfolio id={id} />
 }

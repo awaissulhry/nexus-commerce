@@ -85,9 +85,10 @@ async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean)
     const what = FIELD[r.field] ?? r.field.toLowerCase()
     const window = r.field === 'dailyBudget' ? 'AD_BUDGET_UPDATE' : /^PLACEMENT/.test(r.field) ? 'update_placement_bidding' : 'AD_BID_UPDATE'
     const back: AdsOneBackState = r.undoable && r.undoActionLogId ? { can: 'back', id: r.undoActionLogId, until: new Date(r.at.getTime() + rollbackWindowMsFor(window)).toISOString() } : { can: 'no', why: r.undoBlockedReason ?? 'This kind of change has no way back yet. Change it by hand.' }
+    const once = valueOf(what, r.newValue, hidden), resend = shopOf(r) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
     const about = r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null
     return {
-      id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, unit: MONEY.has(what) ? 'money' : PERCENT.has(what) ? 'percent' : 'word',
+      ...resend, id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, unit: MONEY.has(what) ? 'money' : PERCENT.has(what) ? 'percent' : 'word',
       before: valueOf(what, r.oldValue, hidden), after: valueOf(what, r.newValue, hidden), currency, why: hidden ? null : r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
     }
   })
@@ -128,8 +129,9 @@ async function ebayHistory(q: HistoryQuery, at: OneAt, hidden: boolean): Promise
       : what === 'rate' ? { unit: 'word', before: span(was), after: span(rates) } : { unit: 'word', before: typeof before.status === 'string' ? before.status : typeof before.name === 'string' ? before.name : null, after: typeof after.status === 'string' ? after.status : typeof after.name === 'string' ? after.name : null }
     if (hidden && (what === 'budget' || what === 'rate')) { values.before = null; values.after = null }
     const said = a.channelResponseStatus?.toUpperCase(), n = what === 'rate' ? keys.length : results.length
+    const old = values.before && a.actionType !== 'accept_drift' ? (what === 'budget' ? { id: at.campaignId, value: values.before } : what === 'rate' && keys.length === 1 && /^[\d.]+%$/.test(values.before) ? { id: keys[0]!, value: values.before.replace('%', '') } : null) : null
     return {
-      ...base, ...values, id: `a:${a.id}`, at: a.createdAt.toISOString(), who: a.userId?.startsWith('automation') ? { kind: 'engine', name: 'eBay rules' } : a.actionType === 'accept_drift' ? { kind: 'shop', name: null } : { kind: 'person', name: null }, what,
+      ...base, ...values, ...(old ? { resend: { way: 'old' as const, ...old } } : {}), id: `a:${a.id}`, at: a.createdAt.toISOString(), who: a.userId?.startsWith('automation') ? { kind: 'engine', name: 'eBay rules' } : a.actionType === 'accept_drift' ? { kind: 'shop', name: null } : { kind: 'person', name: null }, what,
       about: what === 'rate' && keys.length === 1 ? name(keys[0]!) : null, count: Math.max(1, n), why: ((after.override as { reason?: string } | undefined)?.reason) ?? null, shop: mode === 'sandbox' ? 'test' : mode === 'local' ? 'nexus' : said === 'FAILED' || (bad.length && bad.length === results.length) ? 'refused' : said === 'PENDING' ? 'on_its_way' : 'arrived',
       error: bad[0]?.error ?? bad[0]?.blocked ?? null, back: { can: 'no', why: 'eBay: “Take back” is planned for a change by hand. Here you see the old value, so you can set it again.' },
     }

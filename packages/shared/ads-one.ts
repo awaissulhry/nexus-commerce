@@ -71,6 +71,8 @@ export interface AdsOnePortfolio {
   spentOfCap: { spendCents: number; day: number; of: number } | null
   /** Variations with an ad in it. */
   products: number
+  /** What the guard of page one may do now: off · observe (it only looks) · auto. */
+  guard: 'off' | 'observe' | 'auto'
 }
 /** One advertised variation (Amazon) in a portfolio, over all its campaigns. */
 export interface AdsOneProduct {
@@ -157,6 +159,8 @@ export interface AdsOneChange {
   shop: 'arrived' | 'on_its_way' | 'refused' | 'nexus' | 'not_by_us' | 'test'
   error: string | null
   back: AdsOneBackState
+  /** The same number once more: `again` after a refusal, `old` to set the old one again where no way back is kept. */
+  resend?: { way: 'again' | 'old'; id: string; value: string }
   /** Many of the same kind by the same one at the same minute stand in one line. */
   count: number
 }

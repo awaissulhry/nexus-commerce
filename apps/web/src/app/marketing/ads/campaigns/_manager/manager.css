@@ -329,3 +329,5 @@
   .am-door { grid-template-columns: 22px minmax(0, 1fr); }
   .am-door > :last-child { grid-column: 2; justify-self: start; }
 }
+.am-listing { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.am-listing > .am-two { min-width: 0; flex: 1; }

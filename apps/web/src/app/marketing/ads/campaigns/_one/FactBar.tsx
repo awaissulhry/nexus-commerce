@@ -22,7 +22,7 @@ export const rateSpan = (r: { min: number; max: number } | null | undefined): st
 /** "Same as at Amazon, 12 min ago", or what is still on its way. */
 export function SameFact({ line: l, readAt }: { line: AdsManagerCampaignLine; readAt: string | null }) {
   const shop = isEbay(l) ? 'eBay' : 'Amazon', c = l.delivery?.lastChange, ago = agoWords(readAt)
-  if (isTest(l)) return <Fact last tone="wait"><Clock size={14} aria-hidden /> Test mode: changes stay in Nexus{ago ? `. Read ${ago}` : ''}</Fact>
+  if (isTest(l)) return <Fact last tone="wait"><Clock size={14} aria-hidden /> Test mode{ago ? `, read ${ago}` : ''}</Fact>
   if (c?.state === 'on_its_way') return <Fact last tone="wait"><Clock size={14} aria-hidden /> Your last change is on its way to {shop}</Fact>
   if (c?.state === 'refused') return <Fact last tone="wait"><Clock size={14} aria-hidden /> <span className="am-warnword">{shop} refused the last change{c.at ? `, ${whenWords(c.at)}` : ''}</span></Fact>
   return <Fact last><CheckCheck size={14} aria-hidden /> {ago ? `Same as at ${shop}, ${ago}` : `Not read from ${shop} yet`}</Fact>
@@ -38,7 +38,7 @@ export function FactBar({ head, onOpen }: { head: AdsOneCampaign; onOpen: (what:
         <b>{over ? STATUS_WORDS[l.status] : l.status === 'sleeping' ? 'Sleeps' : on ? 'On' : 'Off'}</b>
         {d && <Button variant="ghost" size="xs" className="am-tagbtn" onClick={() => onOpen('shop')} aria-haspopup="dialog" aria-label={`${SHOP_WORDS[d.shop]}. Why, and did my last change arrive?`}><Tag tone={shopTone(d.shop)}>{SHOP_WORDS[d.shop]}</Tag></Button>}
       </Fact>
-      {l.low && <Fact><span className="am-low"><Moon size={11} aria-hidden /> {lowShort(l.low)}</span>{isGoingBack(l.low) ? null : <Button size="xs" heldReason={held ?? undefined} onClick={() => onOpen('giveback')}>Give back…</Button>}</Fact>}
+      {l.low && <Fact><span className="am-low">{isGoingBack(l.low) ? <Clock size={11} aria-hidden /> : <Moon size={11} aria-hidden />} {lowShort(l.low)}</span>{isGoingBack(l.low) ? null : <Button size="xs" heldReason={held ?? undefined} onClick={() => onOpen('giveback')}>Give back…</Button>}</Fact>}
       {locks.length > 0 && <Fact><LockKeyhole size={13} aria-hidden /><b>{locks.join(', ')}</b><em>only you</em></Fact>}
       {general ? <PressFact held={heldWhy(l)} onClick={() => onOpen('rate')} label="The rate. Change it"><em>Rate</em><b>{rule || shop ? `${shop ? 'to ' : ''}${percent(shop ? head.ebay?.rateCapPct ?? s.ratePct : s.ratePct, 1)}` : rateSpan(head.ebay?.rates)}</b><em>{shop ? 'eBay moves it each day' : rule ? 'only when it sells' : `${s.products} listings, each its own`}</em></PressFact>
         : s.budgetCents != null && <PressFact held={held} onClick={() => onOpen('budget')} label="The budget a day. Change it"><em>Budget a day</em><b>{money(s.budgetCents, l.currency)}</b>{!isBrand(l) && <em>{d?.budgetUsed ? `${Math.round(d.budgetUsed.pct)}% used ${d.budgetUsed.day}` : 'use not reported yet'}</em>}</PressFact>}

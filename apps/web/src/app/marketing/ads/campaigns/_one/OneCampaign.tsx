@@ -23,7 +23,6 @@ import { AdsLink, AdsPage, ChannelMark } from '../../_frame'
 import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
 import { heldWhy, isBrand, isTest, shopHeldWhy, type Step } from '../_manager/changes'
 import { dayWords, ymd } from '../_manager/format'
-import { KIND_WORDS } from '../_manager/levels'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey } from '../_manager/overview'
 import { NotRead, Reading } from '../_manager/parts'
@@ -37,8 +36,9 @@ import type { ManagerView } from '../_manager/view'
 import { FactBar } from './FactBar'
 import { listingOf } from './listings'
 import { oneTiles } from './numbers'
+import { readWords } from './unread'
 import { atShop } from './settings'
-import { LEVEL_OF, TAB_WORDS, campaignTabs, groupTabs, isId, type Tab } from './tabs'
+import { KIND_LONG, LEVEL_OF, TAB_WORDS, campaignTabs, groupTabs, isId, type Tab } from './tabs'
 import { useRecord } from './useRecord'
 import type { WordsKind } from './windows/words'
 import '../_manager/manager.css'
@@ -140,13 +140,15 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
       setEbayIdeas({ ideas: out, busy: false, error: out.size ? null : 'eBay has no idea for these keywords now.' })
     } catch (e) { setEbayIdeas({ ideas: null, busy: false, error: e instanceof Error ? e.message : String(e) }) }
   }
+  /** The rate of every listing at once: they are read in one go, also from another tab. */
+  const askRates = () => { void getJson<{ lines: AdsManagerAdLine[] }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'ads', campaign: campaignId, size: '200', sort: 'spend' })}`).then((a) => show({ kind: 'rates', list: a.lines.map(listingOf) })).catch(() => go('products')) }
   const add = (words: string, w: Win, why: string | null) => <Button size="sm" variant="primary" heldReason={why ?? undefined} onClick={() => show(w)}><Plus size={14} aria-hidden /> {words}</Button>
   const actions = level === 'keywords' ? <>{ebay && <Button size="sm" heldReason={ebayIdeas.busy ? 'Asking eBay' : line && !IDEAS_IN.has(line.market ?? '') ? 'eBay gives ideas only in Germany, Great Britain, Australia and the USA' : undefined} onClick={() => void askEbay()}><RefreshCw size={13} aria-hidden className={ebayIdeas.busy ? 'am-spin' : undefined} /> Get eBay’s ideas</Button>}{add('Add keywords', { kind: 'words', what: 'keywords' }, off)}</>
     : level === 'ads' ? (ebay ? add('Add listings', { kind: 'listings' }, listingsHeld ?? (kind === 'ebay_priority' ? 'Planned: Nexus cannot put a listing into an ad group of eBay yet. Do it in Seller Hub' : null)) : add('Add products', { kind: 'products' }, off))
       : level === 'groups' ? add('New ad group', { kind: 'group' }, off) : null
   const list = useLevelList({
     view, set, replace: () => {}, query, ready: !!level && !!has && (!!head || !ebay), phone, onlyEbay: ebay, testMode: line ? isTest(line) : false, scope, channels: [channel], onChanged: changedHere, actions, extra, rate, ideas,
-    ...(ebay && level === 'ads' ? { noun: { one: 'listing', many: 'listings', search: 'Search a listing' } } : level === 'ads' ? { noun: { one: 'product', many: 'products', search: 'Search a product or SKU' } } : {}), without: smart && level === 'searches' ? ['act'] : undefined, all: head && level ? (head.counts as unknown as Record<string, number | null>)[level === 'ads' ? 'products' : level] ?? null : null,
+    ...(ebay && level === 'ads' ? { noun: { one: 'listing', many: 'listings', search: 'Search a listing' } } : level === 'ads' ? { noun: { one: 'product', many: 'products', search: 'Search a product or SKU' } } : {}), without: smart && level === 'searches' ? ['act'] : undefined, sums: level === 'groups' ? head?.counts : undefined, all: head && level ? (head.counts as unknown as Record<string, number | null>)[level === 'ads' ? 'products' : level] ?? null : null,
   })
 
   // An old link can name one keyword by its id: the list is narrowed to its words, and the box shows them.
@@ -190,8 +192,8 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
     <Menu align="right" label="More" triggerProps={{ className: 'nds-btn sm' }} items={menu} />
   </>
   const name = group?.name ?? line?.name ?? (inGroup ? 'Ad group' : 'Campaign'), since = line?.settings?.starts
-  const what = !line ? null : kind === 'ebay_offsite' ? `Offsite: on Google and other sites${line.market ? ` · ${adsMarketName(line.market)}` : ''}` : `${KIND_WORDS[line.kind]}${line.market ? ` · ${adsMarketName(line.market)}` : ''}`
-  const sub: ReactNode = !line ? <Skeleton width={260} /> : inGroup ? <>Ad group in <AdsLink className="am-link" href={`${base}/${line.id}`}>{line.name}</AdsLink></> : <>{what}{line.portfolio && <> · <AdsLink className="am-link" href={`${ADS}/portfolios/${line.portfolio.id}`}>{line.portfolio.name}</AdsLink></>}{since && <> · since {dayWords(since)} {since.slice(0, 4)}</>}</>
+  const what = !line ? null : kind === 'ebay_offsite' ? `Offsite: on Google and other sites${line.market ? ` · ${adsMarketName(line.market)}` : ''}` : `${KIND_LONG[line.kind]}${line.market ? ` · ${adsMarketName(line.market)}` : ''}`
+  const sub: ReactNode = !line ? <Skeleton width={260} /> : inGroup ? <>Ad group in <AdsLink className="am-link" href={`${base}/${line.id}`}>{line.name}</AdsLink>{head && readWords(head.summary)}</> : <>{what}{line.portfolio && <> · <AdsLink className="am-link" href={`${ADS}/portfolios/${line.portfolio.id}`}>{line.portfolio.name}</AdsLink></>}{since && <> · since {dayWords(since)} {since.slice(0, 4)}</>}{head && readWords(head.summary)}</>
   const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel={ebay ? 'ebay' : 'amazon'} size={22} />{name}</span>} subtitle={sub} crumb={line ? (inGroup ? `${line.name} › ${name}` : name) : name} actions={headButtons}><Stamps channels={[channel.toLowerCase()]} />{children}</AdsPage>
   if (read.error && !head) return page(/404|not found|no such/i.test(read.error) ? <EmptyState title={inGroup ? 'This ad group is not here' : 'This campaign is not here'} description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=${inGroup ? 'groups' : 'campaigns'}`)}>See all {inGroup ? 'ad groups' : 'campaigns'}</Button>} /> : <NotRead what={inGroup ? 'This ad group' : 'This campaign'} why={read.error} again={() => read.again()} />)
 
@@ -209,25 +211,25 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
     switch (tab) {
       case 'blocked': return <Blocked line={line} group={group?.id ?? null} groups={names ?? []} view={view} set={set} phone={phone} onAdd={() => show({ kind: 'words', what: 'block' })} onChanged={changedHere} />
       case 'settings': return head.of === 'group' ? <GroupSettings head={head} onSave={onSteps} onFlip={() => open({ kind: 'run', to: head.line.status === 'on' || head.line.status === 'sleeping' ? 'pause' : 'on', lines: [head.line] })} onMore={() => open({ kind: 'run', to: 'archive', lines: [head.line] })} />
-        : <Settings head={head} about={about} onSave={onSteps} onRates={() => go('products')} onArchive={() => open({ kind: 'change', ids: [line.id], what: 'onoff', start: 'archive' })} onNewPortfolio={() => open({ kind: 'cap', line: null })} onProducts={() => go('products')} onCopy={() => open({ kind: 'copy', line })} />
+        : <Settings head={head} about={about} onSave={onSteps} onRates={askRates} onArchive={() => open({ kind: 'change', ids: [line.id], what: 'onoff', start: 'archive' })} onNewPortfolio={() => open({ kind: 'cap', line: null })} onProducts={() => go('products')} onCopy={() => open({ kind: 'copy', line })} />
       case 'automation': return ebay ? <EbayAutomation line={line} onSteps={onSteps} onChanged={changedHere} /> : <AmazonAutomation line={line} onOpen={open} onSteps={onSteps} onChanged={changedHere} />
       case 'audience': return <section className="am-card"><EmptyState icon={<Users size={22} />} title={<>Who buys <Tag>Planned</Tag></>} description="Here you will see new and old buyers of this campaign, and bid more for some of them. Amazon’s numbers for it are not connected yet." /></section>
-      default: return <History of={inGroup ? 'group' : 'campaign'} id={group?.id ?? line.id} ebay={ebay} onChanged={changedHere} allHref={allHref} />
+      default: return <History of={inGroup ? 'group' : 'campaign'} id={group?.id ?? line.id} ebay={ebay} line={line} held={off} onSteps={onSteps} onChanged={changedHere} allHref={allHref} />
     }
   }
   const held = line ? heldWhy(line) : null
   return page(<>
-    {line && isBrand(line) && !held && <Banner tone="info" title={`${KIND_WORDS[line.kind]}: Nexus changes only Sponsored Products for now`} action={<Button size="sm" onClick={() => window.open(atShop(line), '_blank', 'noopener')}><ExternalLink size={13} aria-hidden /> Open Amazon</Button>}>You see all numbers here. On and off, budget, places, words and products you change at Amazon. Target ACoS, limits and “Nexus may write” stay in Nexus: those you can change.</Banner>}
+    {line && isBrand(line) && !held && <Banner tone="info" title={`${KIND_LONG[line.kind]}: Nexus changes only Sponsored Products for now`} action={<Button size="sm" onClick={() => window.open(atShop(line), '_blank', 'noopener')}><ExternalLink size={13} aria-hidden /> Open Amazon</Button>}>You see all numbers here. On and off, budget, places, words and products you change at Amazon. Target ACoS, limits and “Nexus may write” stay in Nexus: those you can change.</Banner>}
     {line && held && <Banner tone="info" title={`Nexus only reads ${shop}${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes, rules and plans wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}. {held}</Banner>}
     {line && isTest(line) && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops">You can try every button. Changes stay in Nexus.</Banner>}
     {line && over && <Banner tone="info" title={line.status === 'archived' ? 'This campaign is archived for ever' : 'This campaign has ended for ever'}>You see its numbers and its history. Nothing of it can change any more.</Banner>}
     {read.error && <NotRead what="The newest numbers" why={`You see the numbers of before. ${read.error}`} again={() => read.again()} />}
     <p className="am-only-phone am-sub"><b>{name}</b><br />{sub}</p>
-    {!inGroup && (head?.of === 'campaign' ? <FactBar head={head} onOpen={(w) => (w === 'shop' ? open({ kind: 'shop', line: head.line }) : w === 'giveback' ? show({ kind: 'giveback' }) : w === 'rate' && (rule || rate?.by === 'shop') ? go('settings') : w === 'rate' ? go('products') : change(w))} /> : <Skeleton height={46} />)}
+    {!inGroup && (head?.of === 'campaign' ? <FactBar head={head} onOpen={(w) => (w === 'shop' ? open({ kind: 'shop', line: head.line }) : w === 'giveback' ? show({ kind: 'giveback' }) : w === 'rate' && (rule || rate?.by === 'shop') ? go('settings') : w === 'rate' ? askRates() : change(w))} /> : <Skeleton height={46} />)}
     {tiles ? <Tiles tiles={tiles} width={150} days={head!.summary.comparison?.days ?? null} on={view.graph ? onGraph : NONE} onPress={press} /> : <TilesReading n={6} />}
-    {view.graph && head && <ManagerGraph summary={head.summary} lines={lines} onLines={setLines} onHide={hideGraph} of={graphOf} marks={!ebay} />}
+    {view.graph && head && <ManagerGraph summary={head.summary} lines={lines} onLines={setLines} onHide={hideGraph} of={graphOf} marks={!ebay} few />}
     {has ? <Tabs ariaLabel={inGroup ? 'Ad group' : 'Campaign'} overflow="scroll" active={tab} onChange={(t) => go(t as Tab)} tabs={has.map((t) => { const n = t === 'keywords' || t === 'searches' || t === 'blocked' || t === 'products' || t === 'groups' ? counts?.[t] : undefined; return { id: t, label: tabWords(t), count: n ?? undefined, ...(t === 'audience' ? { flag: <Tag>Planned</Tag> } : {}) } })} /> : <Skeleton height={40} />}
-    <div role="tabpanel" aria-label={tabWords(tab)}>{has ? body() : <Reading rows={8} label="this campaign" />}</div>
+    <div role="tabpanel" className="am-col am-gap" aria-label={tabWords(tab)}>{has ? body() : <Reading rows={8} label="this campaign" />}</div>
     {list.overlays}
     {line && win?.kind === 'words' && <AddWordsWindow kind={win.what} start={win.start} line={line} group={group ? { id: group.id, name: group.name } : null} days={view.days} onClose={shut} onChanged={list.changed} />}
     {line && win?.kind === 'products' && <AddProductsWindow line={line} group={group ? { id: group.id, name: group.name } : null} onClose={shut} onChanged={list.changed} />}

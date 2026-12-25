@@ -904,7 +904,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       prisma.ebayRateDiscoveryPlan.findUnique({ where: { campaignId: c.id } }), // ER2
     ])
     const rules = allRules
-      .map((r0) => ({ id: r0.id, name: r0.name, enabled: r0.enabled, mode: r0.mode, marketplace: r0.marketplace, lastEvaluatedAt: r0.lastEvaluatedAt, scoped: (((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).includes(c.id), global: ((((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).length === 0) }))
+      .map((r0) => ({ id: r0.id, name: r0.name, enabled: r0.enabled, mode: r0.mode, changes: (r0.action as { type?: string } | null)?.type ?? null, marketplace: r0.marketplace, lastEvaluatedAt: r0.lastEvaluatedAt, scoped: (((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).includes(c.id), global: ((((r0.scope as { campaignIds?: string[] } | null)?.campaignIds) ?? []).length === 0) }))
       .filter((r0) => r0.scoped || (r0.global && (!r0.marketplace || r0.marketplace === c.marketplace)))
     return {
       policy: c.automationPolicy ? {

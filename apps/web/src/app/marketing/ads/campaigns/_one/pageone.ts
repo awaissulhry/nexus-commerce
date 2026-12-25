@@ -42,8 +42,14 @@ export function canGuard(rows: readonly WeekRow[], set: CoverageSet | null): Wee
   return rows.filter((r) => r.marketImpressions >= ENOUGH_VIEWS && !has.has(r.term.toLowerCase()))
 }
 
-const REASON: Array<[RegExp, string]> = [[/exact/i, 'Exact goes first'], [/acos|sells? for/i, 'Sells for the least'], [/sales|sold/i, 'Sold most'], [/impression/i, 'Seen most'], [/click/i, 'Clicked most']]
-export const bestWords = (reason: string): string => REASON.find(([r]) => r.test(reason))?.[1] ?? reason
+/** Why a place is the best one, in plain words; the server says it in its own (keyword-conflicts.service.ts). */
+export function bestWords(reason: string): string {
+  const acos = /best acos (\d+%)/i.exec(reason)
+  if (acos) return `Sells for the least, ACoS ${acos[1]}${/thin/i.test(reason) ? ', but few clicks' : ''}`
+  if (/most spend/i.test(reason)) return 'Spent most, no sale yet'
+  if (/most traffic/i.test(reason)) return 'Seen most, no sale yet'
+  return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : reason
+}
 
 export interface Block { contest: Contest; campaign: Contender; path: string; body: Record<string, unknown> }
 /** The word stays in the best place and is blocked, exact, in all others. Amazon needs each campaign's own number. */

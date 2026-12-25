@@ -5,6 +5,7 @@
 import { ADS_MANAGER_STATUSES, type AdsManagerCampaignLine, type AdsManagerGroupLine, type AdsManagerPortfolioLine } from '@nexus/shared/ads-manager'
 import type { AdsOneAbout, AdsOneCampaign, AdsOneCounts, AdsOneEbay, AdsOneGroup, AdsOneListingRule, AdsOnePortfolio, AdsOneProducts } from '@nexus/shared/ads-one'
 import prisma from '../../../db.js'
+import { businessEngineMode } from '../ads-coverage-engine.service.js'
 import { lastCompleteDay } from '../../ads-core/date-range.js'
 import { managerLines } from '../manager/lines.service.js'
 import { daysSql, readNumbers } from '../manager/numbers.js'
@@ -117,9 +118,9 @@ export async function onePortfolio(id: string, q: OneQuery, rights: ManagerRight
   // Archived campaigns stand in no list and no sum of the portfolio.
   const keys = campaigns.filter((c) => c.status !== 'ARCHIVED').flatMap((c) => (c.externalCampaignId ? [c.externalCampaignId] : []))
   const cap = stored?.budgetAmount == null ? null : capWindow(stored, lastCompleteDay())
-  const [answer, summary, spent] = await Promise.all([
+  const [answer, summary, guard, spent] = await Promise.all([
     managerLines(ask(q, at.place, 'portfolios', { portfolio: [id], status: undefined, show: undefined }), rights).then(async (a) => (a.lines.length ? a : managerLines(ask(q, at.place, 'portfolios', { portfolio: [id], status: ['on', 'paused', 'archived'] }), rights))),
-    summaryOf(at.place, { channel: 'AMAZON', entity: 'CAMPAIGN', keys }, q),
+    summaryOf(at.place, { channel: 'AMAZON', entity: 'CAMPAIGN', keys }, q), businessEngineMode(),
     // All campaigns count for the cap, also an archived one that spent this month.
     cap && cap.from <= cap.to ? summaryOf(at.place, { channel: 'AMAZON', entity: 'CAMPAIGN', keys: campaigns.flatMap((c) => (c.externalCampaignId ? [c.externalCampaignId] : [])) }, cap) : null,
   ])
@@ -129,7 +130,7 @@ export async function onePortfolio(id: string, q: OneQuery, rights: ManagerRight
   const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1
   const of = monthly ? new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate() : line.cap?.from && line.cap.to ? days(line.cap.from, line.cap.to) : null
   return {
-    of: 'portfolio', line, summary, products: new Set(products.map((p) => p.productId ?? p.asin)).size, readAt: at.readAt?.toISOString() ?? null,
+    of: 'portfolio', line, summary, products: new Set(products.map((p) => p.productId ?? p.asin)).size, readAt: at.readAt?.toISOString() ?? null, guard,
     spentOfCap: spent && cap && of ? { spendCents: spent.total.numbers.cost[0]?.spendCents ?? 0, day: monthly ? day : days(cap.from, cap.to), of } : null,
   }
 }

@@ -3,9 +3,9 @@
  * the same steps as in the Ad Manager (`_manager/changes.ts`), so they are shown, sent, stopped and taken back the same way.
  * Pure (`one.vitest.test.ts`).
  */
-import type { AdsOneBlocked } from '@nexus/shared/ads-one'
-import { heldWhy, isEbay, shopHeldWhy, type Line, type Plan, type Req, type Step } from '../_manager/changes'
-import { dayWords, percent } from '../_manager/format'
+import type { AdsOneBlocked, AdsOneChange } from '@nexus/shared/ads-one'
+import { heldWhy, isEbay, shopHeldWhy, type StepLine, type Line, type Plan, type Req, type Step } from '../_manager/changes'
+import { dayWords, money, percent } from '../_manager/format'
 import { AT_ONCE, HELD } from '../_manager/wait'
 
 const A = '/api/advertising', E = '/api/ebay-ads'
@@ -76,4 +76,21 @@ export function blockPlan(b: AdsOneBlocked, l: Line, to: BlockDo): Plan {
   if (next === b.status) return { state: 'same', now }
   const req = (s: 'on' | 'paused' | 'archived'): Req => ({ method: 'PATCH', path: `${A}/ad-targets/${encodeURIComponent(b.id)}`, body: { status: { on: 'ENABLED', paused: 'PAUSED', archived: 'ARCHIVED' }[s], ...(to === 'again' ? AT_ONCE : HELD), reason: 'Page of the campaign' } })
   return { state: 'change', step: { id: `block:${b.id}`, kind: 'run', line: { key: `blocked:${b.id}`, id: b.id, name: b.word, channel: b.channel, access: l.access }, now, next: BLOCK_WORDS[next], to: 'shop', req: req(next), ...(to === 'again' ? { stops: true } : {}), ...(to === 'let' ? {} : { back: req(b.status === 'archived' ? 'on' : b.status) }) } }
+}
+
+/** "Send again" after a refusal, and "Set it back to 7.0%" where a shop keeps no way back: a new change by hand, with the same or the old number. */
+export function resendStep(c: AdsOneChange, l: Pick<StepLine, 'channel' | 'access'>): Step | null {
+  const r = c.resend, at = c.campaign?.id
+  if (!r || !at) return null
+  const n = Number(r.value), line: StepLine = { key: c.id, id: r.id, name: c.about ?? c.campaign!.name, channel: l.channel, access: l.access }, show = (v: string | null) => (v == null ? '–' : c.what === 'rate' ? percent(Number(v.replace('%', '')), 1) : money(Number(v), c.currency))
+  const base = { id: `resend:${c.id}`, line, now: show(r.way === 'again' ? c.before : c.after), next: show(r.value), to: 'shop' as const, note: r.way === 'again' ? 'The shop refused it the last time' : 'The number of before' }
+  if (l.channel === 'EBAY') return c.what === 'budget' ? { ...base, kind: 'budget', req: { method: 'POST', path: `${E}/campaigns/${encodeURIComponent(at)}/budget`, body: { dailyBudgetCents: n } } }
+    : c.what === 'rate' ? { ...base, kind: 'rate', req: { method: 'POST', path: `${E}/campaigns/${encodeURIComponent(at)}/ad-rates`, body: { items: [{ listingId: r.id, ratePct: n }] } } } : null
+  const held = { ...HELD, reason: 'Page of the campaign, sent again' }
+  switch (c.what) {
+    case 'budget': return { ...base, kind: 'budget', req: { method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(r.id)}`, body: { dailyBudget: n / 100, ...held } } }
+    case 'start_bid': return { ...base, kind: 'bid', what: 'Start bid', req: { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(r.id)}`, body: { defaultBidCents: n, ...held } } }
+    case 'bid': return { ...base, kind: 'bid', req: { method: 'POST', path: `${A}/ad-targets/bulk-bid`, body: { entries: [{ adTargetId: r.id, bidCents: n }], ...held } }, many: 'bids' }
+    default: return null
+  }
 }

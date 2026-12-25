@@ -2,7 +2,7 @@
 
 /** The list "Waiting for you": a yes or a no for each question, and the way back of both. */
 import { useState } from 'react'
-import { Banner, EmptyState, SummaryTable } from '@/design-system/components'
+import { Banner, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { Card, Go } from '../_manager/parts'
 import { noteChange } from '../_manager/read'
@@ -44,7 +44,7 @@ export function Waiting({ asks, all, of, test, held, more, onChanged }: { asks: 
   return (
     <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from === 'rule' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : ''}` : undefined} right={more}>
       {note && <Banner tone="danger" title="It could not go back">{note}</Banner>}
-      {!asks.length ? <EmptyState title="Nothing waits for you" description={`No rule asks you something about ${of} now.`} /> : (
+      {!asks.length ? <p className="am-sub">Nothing waits: no rule asks you something about {of} now.</p> : (
         <SummaryTable label="Waiting for you" density="roomy" stackOnPhone columns={['What', 'Why', 'Now', 'New', '']} widths={['26%', '32%', '11%', '12%', '19%']} align={[undefined, 'left', 'right', 'right', 'right']}
           rows={asks.map((a) => { const at = said[a.id]; return { id: a.id, cells: [
             <span key="w" className="am-two"><b>{a.what}</b>{where && a.where && <em>{a.where}</em>}</span>,

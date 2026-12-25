@@ -33,10 +33,12 @@ export interface EbayProposal { id: string; kind: string; entityRef: { listingId
 const EBAY: Record<string, (name: string) => string> = {
   adjust_ad_rate: (n) => `Rate of ${n}`, step_ad_rate: (n) => `Rate of ${n}`, bid_down_keyword: (n) => `Bid of ${n}`, bid_up_keyword: (n) => `Bid of ${n}`, adjust_bid: (n) => `Bid of ${n}`, pause_ad: (n) => `Take ${n} out`, pause_keyword: (n) => `Pause ${n}`, add_negative_keyword: (n) => `Block ${n}`, raise_budget: () => 'Budget a day', lower_budget: () => 'Budget a day',
 }
+const SAID: Array<[RegExp, string]> = [[/^(active|running|enabled)$/i, 'Runs'], [/^removed/i, 'Out of the ads'], [/^paused$/i, 'Paused'], [/^archived$/i, 'Archived']]
+const said = (v: string | number | undefined): string => (v == null || v === '' ? '–' : SAID.find(([r]) => r.test(String(v)))?.[1] ?? String(v))
 /** `names`: the titles of the listings, by their number. */
 export function ebayAsk(p: EbayProposal, names: ReadonlyMap<string, string>): Ask_ {
   const item = p.entityRef.listingId, name = p.entityRef.keywordText ? `“${p.entityRef.keywordText}”` : item ? `“${names.get(item) ?? item}”` : 'all listings'
-  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? (() => `${p.kind.replace(/_/g, ' ')} ${name}`))(name), why: p.reasoning?.why ?? p.reasoning?.rule ?? 'A rule asks', now: String(p.proposedAction.from ?? '–'), next: String(p.proposedAction.to ?? '–'), ...(p.reasoning?.clampNote ? { warn: p.reasoning.clampNote } : {}) }
+  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? (() => `${p.kind.replace(/_/g, ' ')} ${name}`))(name), why: p.reasoning?.why ?? p.reasoning?.rule ?? 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), ...(p.reasoning?.clampNote ? { warn: p.reasoning.clampNote } : {}) }
 }
 
 export interface Drift { campaignId: string; kind: string; listingId: string | null; nexusValue: number | null; ebayValue: number | null }

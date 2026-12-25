@@ -73,7 +73,7 @@ function Marked({ marks, days, height, children }: { marks: Mark[]; days: number
   )
 }
 
-export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide, of, marks: hasMarks = true }: { /** Only the changes of this one. */ of?: { campaignId?: string; entityId?: string }; /** false: nobody can say which changes belong here. */ marks?: boolean; summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
+export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide, of, marks: hasMarks = true, few }: { /** One campaign sells on some days only: sales and orders are bars. */ few?: boolean; /** Only the changes of this one. */ of?: { campaignId?: string; entityId?: string }; /** false: nobody can say which changes belong here. */ marks?: boolean; summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
   const [state, setState] = useState<Required<Omit<Kept, 'six'>> & { six: MetricKey[] | null }>({ mode: 'two', height: 210, middle: false, marks: true, moves: false, six: null })
   useEffect(() => { const k = kept(); setState((s) => ({ ...s, ...k, six: k.six ?? s.six })) }, [])
   const set = (next: Partial<typeof state>) => setState((s) => { const all = { ...s, ...next }; try { window.localStorage.setItem(KEY, JSON.stringify(all)) } catch { /* for this visit */ } return all })
@@ -111,7 +111,7 @@ export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines
         <SegmentedControl size="sm" ariaLabel="Graph" value={mode} onChange={(v) => set({ mode: v as Mode })} options={MODES} />
         <ToolbarButton icon={<X size={15} />} label="Hide the graph" onClick={onHide} />
       </div>
-      {mode === 'two' && <Marked marks={marks} days={rows.length} height={height}><PerformanceGraph data={two as never} xKey="day" height={height} left={{ ...draw('a', a), color: COLORS[0]!, axis: 'left' }} right={{ ...draw('b', b), color: COLORS[1]!, axis: 'right' }} /></Marked>}
+      {mode === 'two' && <Marked marks={marks} days={rows.length} height={height}><PerformanceGraph data={two as never} xKey="day" height={height} left={{ ...draw('a', a), color: COLORS[0]!, axis: 'left' }} right={{ ...draw('b', b), color: COLORS[1]!, axis: 'right', ...(few && /^(sales|orders)/.test(b.key) ? { shape: 'bar' as const } : {}) }} /></Marked>}
       {mode === 'one' && <>
         <div className="am-row am-tight">{six.map((m, i) => <Listbox key={i} size="xs" width={150} ariaLabel={`Line ${i + 1}`} value={m.key} onChange={(v) => pickSix(i, v)} options={options} />)}</div>
         <Marked marks={marks} days={rows.length} height={height}><SixInOne rows={rows} metrics={six} all={all} height={height} /></Marked>

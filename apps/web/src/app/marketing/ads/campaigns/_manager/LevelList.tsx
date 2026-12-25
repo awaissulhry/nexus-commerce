@@ -77,12 +77,14 @@ export interface LevelListIn {
   rate?: CellWorld['rate']
   extra?: { menu?: (row: Row) => MenuItemDef[]; bulk?: (rows: Row[]) => ReactNode; act?: (what: string, row: Row, el: HTMLElement) => boolean; open?: (row: Row) => boolean }
   noun?: { one: string; many: string; search?: string }
+  /** Sums the totals of ad groups carry beside the money. */
+  sums?: CellWorld['sums']
   /** Columns this place has no use for, by id. */
   without?: readonly string[]
   empty?: ReactNode
 }
 
-export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay, testMode, scope, channels, onChannel, onEverywhere, whole, all: allLines, dock = false, onChanged, actions, extra, noun, empty, ideas, rate, without }: LevelListIn) {
+export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay, testMode, scope, channels, onChannel, onEverywhere, whole, all: allLines, dock = false, onChanged, actions, extra, noun, empty, ideas, rate, without, sums }: LevelListIn) {
   const router = useRouter(), inBusiness = useWorkspaceHref()
   const { level } = view
   const words = { ...levelWords(level, onlyEbay), ...(noun ? { ...noun, search: noun.search ?? levelWords(level, onlyEbay).search } : {}) }
@@ -120,10 +122,11 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
 
   // ── the lines ──
   const answer = lines.data
+  const narrowedNow = filtersOn(view) > 0 || !!view.q
   const world = useRef<CellWorld>(null as unknown as CellWorld)
   const opened = useMemo(() => new Set([...Object.keys(products).filter((k) => products[k]), ...shut]), [products, shut])
   world.current = {
-    phone, opened, draft: Object.fromEntries(Object.entries(drafts).map(([k, d]) => [k, { budget: d.budget, acos: d.acos, bid: d.bid }])), inside: scope?.in, ideas, rate,
+    phone, opened, draft: Object.fromEntries(Object.entries(drafts).map(([k, d]) => [k, { budget: d.budget, acos: d.acos, bid: d.bid }])), inside: scope?.in, ideas, rate, sums: narrowedNow ? undefined : sums,
     campaignHref: (l) => (l.channel === 'EBAY' ? `${ADS}/ebay/campaigns/${l.id}` : `${ADS}/campaigns/${l.id}`),
     groupHref: (l) => (l.channel === 'EBAY' ? `${ADS}/ebay/campaigns/${l.campaign.id}/ad-groups/${l.id}` : `${ADS}/campaigns/${l.campaign.id}/ad-groups/${l.id}`),
     portfolioHref: (id) => `${ADS}/portfolios/${id}`,
@@ -132,7 +135,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
     if (!answer) return []
     return answer.level === 'products' ? productRows(answer.lines as AdsManagerProductLine[], phone ? {} : products, shut) : answer.lines.map((l) => lineRow(l))
   }, [answer, products, shut, phone])
-  const narrowed = filtersOn(view) > 0 || !!view.q
+  const narrowed = narrowedNow
   const totals = useMemo((): Row[] => {
     if (!answer || !answer.totals.length) return []
     if (answer.level === 'products') return [{ kind: 'product-total', key: 'total', name: `${narrowed ? 'These' : 'All'} ${answer.page.lines} products`, answer, ...(narrowed || !whole ? {} : { whole }) }]
@@ -160,7 +163,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
       default: return campaignColumns(view.set, view.cols, onlyEbay, world, o)
     }
     }
-  }, [without?.join(), level, chosenCols, view.set, view.cols, view.sort, view.dir, answer?.sorted.by, answer?.sorted.dir, onlyEbay, phone, dock, channelKey, scope?.in, rate?.by])
+  }, [without?.join(), sums?.keywords, level, chosenCols, view.set, view.cols, view.sort, view.dir, answer?.sorted.by, answer?.sorted.dir, onlyEbay, phone, dock, channelKey, scope?.in, rate?.by])
 
   // ── filters ──
   const bar = useMemo(() => filterBar(level, view, choices.data, typed, {
@@ -352,7 +355,7 @@ export function useLevelList({ view, set, replace, query, ready, phone, onlyEbay
 
   const notes = answer && <Notes answer={answer} noun={words.many} onHidden={() => set({ filters: { ...view.filters, status: ['archived', 'ended'] } })} />
   const overlays = <>
-    {draftSteps.length > 0 && <EditModeBar message={<><b>{draftSteps.length} {draftSteps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to the shops.</>} count={draftSteps.length} applyLabel={`Review ${draftSteps.length} ${draftSteps.length === 1 ? 'change' : 'changes'}…`} onApply={() => open({ kind: 'review', steps: draftSteps })} onDiscard={() => setDrafts({})} />}
+    {draftSteps.length > 0 && <EditModeBar message={<><b>{draftSteps.length} {draftSteps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to {scope ? (scope.channel === 'EBAY' ? 'eBay' : 'Amazon') : 'the shops'}.</>} count={draftSteps.length} applyLabel={scope ? 'Look and save…' : `Review ${draftSteps.length} ${draftSteps.length === 1 ? 'change' : 'changes'}…`} onApply={() => open({ kind: 'review', steps: draftSteps })} onDiscard={() => setDrafts({})} />}
     {edit && <EditHere key={`${edit.row.key}${edit.field}`} at={edit} onKeep={(text) => keepDraft(edit.row, edit.field, text)} onClose={() => setEdit(null)} />}
     {menu && <RowMenu key={menu.row.key} at={menu.at} el={menu.el} name={menu.row.name} items={menuItems(menu.row)} onNavigate={(href) => router.push(href)} onClose={() => setMenu(null)} />}
     {opening && <Windows opening={opening} query={query} days={view.days} testMode={testMode} view={view} answer={answer} compare={compare} onOpen={setOpening} onClose={closeWindow} onChanged={changed} onView={replace} />}

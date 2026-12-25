@@ -8,6 +8,10 @@ export type Tab = 'keywords' | 'searches' | 'blocked' | 'products' | 'groups' | 
 export const TAB_WORDS: Record<Tab, string> = {
   keywords: 'Keywords', searches: 'Searches', blocked: 'Blocked words', products: 'Products', groups: 'Ad groups', automation: 'Automation', settings: 'Settings', audience: 'Buyers', history: 'History', campaigns: 'Campaigns', pageone: 'Page one', words: 'Shared words',
 }
+/** What a campaign is, in the words of the page about it. */
+export const KIND_LONG: Record<AdsManagerKind, string> = {
+  sp_manual: 'Sponsored Products, manual', sp_auto: 'Sponsored Products, automatic', sb: 'Sponsored Brands', sd: 'Sponsored Display', tv: 'Sponsored TV', ebay_general: 'General: pay when it sells', ebay_priority: 'Priority: pay per click', ebay_smart: 'Priority, eBay picks the searches', ebay_offsite: 'Offsite', google: 'Google', meta: 'Meta', other: 'Other',
+}
 export const PORTFOLIO_TABS: readonly Tab[] = ['campaigns', 'pageone', 'words', 'automation', 'products', 'history']
 /** What a campaign of this kind has. What it cannot have is not there: never a tab that is empty by nature. */
 export function campaignTabs(kind: AdsManagerKind): readonly Tab[] {

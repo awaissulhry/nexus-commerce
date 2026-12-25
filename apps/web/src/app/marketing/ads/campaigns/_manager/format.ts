@@ -43,6 +43,8 @@ export function whenWords(iso: string | null | undefined, now = new Date()): str
   const ago = Math.round((day(now) - day(at)) / 86_400_000)
   return ago === 0 ? `today ${time}` : ago === 1 ? `yesterday ${time}` : `${at.getDate()} ${MONTHS[at.getMonth()]} ${time}`
 }
+/** The same at the start of a line or a cell: "Yesterday 14:06". */
+export const whenCap = (iso: string | null | undefined, now = new Date()): string => whenWords(iso, now).replace(/^./, (x) => x.toUpperCase())
 /** What a person typed: "0,47", "12.5", "€ 9". Null = no number. */
 export function readNumber(text: string): number | null {
   const s = text.replace(/[€£$%\s]/g, '').replace(',', '.')

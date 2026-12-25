@@ -11,7 +11,7 @@ import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitive
 import { useRouter } from '@/lib/workspaces/navigation'
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
-import { count, money, percent, readNumber, whenWords } from '../_manager/format'
+import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import type { Opening } from '../_manager/windows/Windows'
 import { Card, Go, NotRead, Planned, Reading } from '../_manager/parts'
 import { noteChange, useRead } from '../_manager/read'
@@ -54,7 +54,7 @@ export function Workers({ of, id, modes, right, onOpen, sub, title = 'What works
         <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', 'Good to know', '']} widths={modes ? ['19%', '6%', '15%', '9%', '13%', '10%', '7%', '12%', '9%'] : ['19%', '6%', '8%', '10%', '14%', '10%', '8%', '15%', '10%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'left', 'right']}
           rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [
             <b key="n">{w.name}</b>, KIND[w.kind], modes && w.kind === 'rule' ? <Listbox key="m" size="xs" width={112} ariaLabel={`Mode of ${w.name}`} value={w.level} disabled={busy === w.id} onChange={(v) => void mode(w, v)} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
-            CHANGES[w.changes], <span key="p" className="am-two"><span>{placeOf(w)}</span>{many && w.campaigns > 0 && <em>{w.campaigns} here</em>}</span>, whenWords(w.lastAt) || '–', w.changes7d == null ? '–' : count(w.changes7d), <span key="g" className="am-sub">{w.note ? NOTE[w.note] : '–'}</span>,
+            w.kind === 'plan' ? 'Bids by hour' : CHANGES[w.changes], <span key="p" className="am-two"><span>{placeOf(w)}</span>{many && w.campaigns > 0 && <em>{w.campaigns} here</em>}</span>, whenCap(w.lastAt), w.changes7d == null ? '–' : count(w.changes7d), <span key="g" className="am-sub">{w.note ? NOTE[w.note] : '–'}</span>,
             w.kind === 'rule' && w.place.kind !== 'picked' ? <Button key="o" size="sm" onClick={() => onOpen({ kind: 'where', rule: w.id })} aria-label={`Where ${w.name} works`}>Its place…</Button> : <Button key="o" size="sm" onClick={() => router.push(hrefOf(w))} aria-label={`Open ${w.name}`}>Open</Button>,
           ] }))} />
       )}
@@ -74,13 +74,13 @@ export function RuleQuestions({ of, id, currency, test, held, more, onChanged }:
 const PARTS: Array<[Part, string, string]> = [['bids', 'Bids', 'No rule, plan or Claude changes them'], ['places', 'Places', 'Top of search, rest of search, product pages'], ['budget', 'Budget', 'The budget a day']]
 export interface AutomationProps { line: AdsManagerCampaignLine; onOpen: (o: Opening) => void; /** One small change, saved with "Look and save". */ onSteps: (s: Step[]) => void; onChanged: () => void }
 export function AmazonAutomation({ line: l, onOpen, onSteps, onChanged }: AutomationProps) {
-  const router = useRouter(), s = l.settings!, held = heldWhy(l), test = isTest(l), yes = l.access.mayWrite === 'yes', m = (c: number | null) => (c == null ? null : money(c, l.currency)), range = (a: number | null, b: number | null) => (m(a) && m(b) ? `${m(a)} to ${m(b)}` : m(b) ? `up to ${m(b)}` : m(a) ? `from ${m(a)}` : 'without a limit')
+  const router = useRouter(), s = l.settings!, held = heldWhy(l), test = isTest(l), yes = l.access.mayWrite === 'yes', m = (c: number | null) => (c == null ? null : money(c, l.currency)), range = (word: string, a: number | null, b: number | null) => (m(a) && m(b) ? `${word} ${m(a)} to ${m(b)}` : m(b) ? `${word} up to ${m(b)}` : m(a) ? `${word} from ${m(a)}` : `no limit for the ${word.toLowerCase()}`)
   const locks = l.auto?.locks ?? [], may = () => onOpen({ kind: 'change', ids: [l.id], what: 'may' })
   return (
     <div className="am-col am-gap">
       <Card title="May Nexus change this campaign?" sub={held ? 'This switch waits until writing is open in this market.' : 'The main switch of this campaign. It wins over every rule and plan.'}>
         <fieldset className="am-shut am-two-cards" disabled={!!held} title={held ?? undefined}>
-          <RadioCard name="may-here" checked={yes} selected={yes} onChange={() => { if (!yes) may() }} title="Yes, inside my limits" description={`Bids ${range(s.minBidCents, s.maxBidCents)}, budget ${range(s.minBudgetCents, s.maxBudgetCents)} a day.`} />
+          <RadioCard name="may-here" checked={yes} selected={yes} onChange={() => { if (!yes) may() }} title="Yes, inside my limits" description={`${range('bids', s.minBidCents, s.maxBidCents)}, ${range('budget', s.minBudgetCents, s.maxBudgetCents)}${s.minBudgetCents ?? s.maxBudgetCents ? ' a day' : ''}.`.replace(/^./, (x) => x.toUpperCase())} />
           <RadioCard name="may-here" checked={!yes} selected={!yes} onChange={() => { if (yes) may() }} title="No, only me" description="Rules and plans still look, but change nothing here." />
         </fieldset>
         {!held && <div className="am-locks"><b>Or lock only a part</b>{PARTS.map(([k, t, d]) => { const on = locks.includes(k); return <span key={k} className="am-lv" title={d}><Toggle checked={on} onChange={(v) => { const p = lockPlan(l, k, v); if (p.state === 'change') onSteps([p.step]) }} aria-label={`Lock ${t.toLowerCase()}`} /><span>{t} {on ? <b>locked</b> : <span className="am-muted">open</span>}</span></span> })}<span className="am-small am-sub">A locked part is yours alone. “Min bid” hours still lower a locked bid, and give it back.</span></div>}
@@ -93,10 +93,11 @@ export function AmazonAutomation({ line: l, onOpen, onSteps, onChanged }: Automa
   )
 }
 
-interface EbayRule { id: string; name: string; enabled: boolean; mode: string; lastEvaluatedAt: string | null; scoped: boolean }
+interface EbayRule { id: string; name: string; enabled: boolean; mode: string; /** What it does: `adjust_ad_rate`, `pause_keyword`, … */ changes?: string | null; lastEvaluatedAt: string | null; scoped: boolean }
 interface Finder { status: string; floorPct: number; capPct: number; stepPct: number; dwellDays: number; currentPct: number | null; bestPct: number | null; history: Array<{ pct: number; from: string; to: string; days: number; adFeesCents: number; salesCents: number }> }
-interface EbayAuto { policy: { posture: Posture; protected: boolean; rateCapPct: number | null; rateFloorPct: number | null }; globalMode: string; halted: boolean; rules: EbayRule[]; proposals: EbayProposal[]; applied: EbayProposal[]; drifts: Drift[]; rateDiscovery: Finder | null }
-const RULE_MODE: Record<string, string> = { AUTOPILOT: 'Auto', AUTO: 'Auto', SUGGEST: 'Ask me', PROPOSE: 'Ask me', OFF: 'Off' }
+interface EbayAuto { policy: { posture: Posture; protected: boolean; rateCapPct: number | null; rateFloorPct: number | null }; globalMode: string; halted: boolean; rules: EbayRule[]; proposals: EbayProposal[]; applied: Array<EbayProposal & { ruleId?: string | null; decidedAt?: string | null }>; drifts: Drift[]; rateDiscovery: Finder | null }
+const DOES: Record<string, string> = { adjust_ad_rate: 'Rate', bid_down_keyword: 'Bids', bid_up_keyword: 'Bids', adjust_bid: 'Bids', pause_ad: 'Listings', pause_keyword: 'Keywords', add_negative_keyword: 'Blocked words', raise_budget: 'Budget', lower_budget: 'Budget', promote_listing: 'Listings', restore_ad: 'Listings', enroll_listing: 'Listings' }
+const RULE_MODE: Record<string, string> = { AUTOPILOT: 'Auto', APPLY: 'Auto', AUTO: 'Auto', SUGGEST: 'Ask me', PROPOSE: 'Ask me', OFF: 'Off' }
 const POSTURES: Array<[Posture, (all: string) => string]> = [['INHERIT', (all) => `Follows the one switch for eBay: ${all}.`], ['AUTO', () => 'Rules change it by themselves.'], ['SUGGEST', () => 'Rules show you each change.'], ['OFF', () => 'Only you change it.']]
 
 export function EbayAutomation({ line: l, onSteps, onChanged }: Omit<AutomationProps, 'onOpen'>) {
@@ -107,6 +108,8 @@ export function EbayAutomation({ line: l, onSteps, onChanged }: Omit<AutomationP
   if (!read.data) return <Reading label="the automation" rows={6} />
   const d = read.data, p = d.policy, asks = d.proposals.map((x) => ebayAsk(x, names)), all = d.halted ? 'stopped now' : RULE_MODE[d.globalMode] ?? d.globalMode
   const show = (n: number | null) => (n == null ? '' : String(n)), min = limits.min ?? show(p.rateFloorPct), max = limits.max ?? show(p.rateCapPct), num = (t: string) => (t.trim() === '' ? null : readNumber(t)), bad = (min.trim() !== '' && num(min) == null) || (max.trim() !== '' && num(max) == null) ? 'One of the two is no number' : num(min) != null && num(max) != null && num(min)! > num(max)! ? 'The lowest is over the highest' : null
+  // The answer carries the last 20 changes: more than that in a week is said as such.
+  const week = (rule: string) => { const n = d.applied.filter((a) => a.ruleId === rule && a.decidedAt && Date.now() - Date.parse(a.decidedAt) < 7 * 86_400_000).length; return n >= 20 ? '20 or more' : count(n) }
   const limitStep = bad ? null : rateLimitsPlan(l, { min: p.rateFloorPct, max: p.rateCapPct }, { min: num(min), max: num(max) })
   const repair = async (x: Drift, action: 'reapply' | 'accept') => {
     const key = `${x.kind}${x.listingId ?? ''}`; setBusy(key)
@@ -124,15 +127,15 @@ export function EbayAutomation({ line: l, onSteps, onChanged }: Omit<AutomationP
         {general && (limitStep?.state === 'change' || bad) && <div className="am-row am-tight"><Button size="sm" variant="primary" heldReason={bad ?? undefined} onClick={() => { if (limitStep?.state === 'change') onSteps([limitStep.step]) }}>Look and save…</Button><Button size="sm" variant="quiet" onClick={() => setLimits({})}>Discard</Button></div>}
       </Card>
       <Card title="What works on it" sub="From strong to weak. The first in the list wins." right={<Button size="sm" onClick={() => router.push(`${ADS}/ebay/automation`)}><Workflow size={13} aria-hidden /> Its rules…</Button>}>
-        {!d.rules.length && !d.rateDiscovery ? <EmptyState title="Nothing works on it" description="No rule of eBay reaches this campaign. Only you change it." /> : <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', '']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right']} rows={[
-          ...d.rules.map((r) => ({ id: r.id, cells: [<b key="n">{r.name}</b>, 'Rule', <Tag key="m" tone={!r.enabled ? 'neutral' : /AUTO/.test(r.mode) ? 'positive' : 'info'}>{r.enabled ? RULE_MODE[r.mode] ?? r.mode : 'Off'}</Tag>, general ? 'Rate' : 'Bids', r.scoped ? 'This campaign' : 'All of eBay', whenWords(r.lastEvaluatedAt) || '–', <Button key="o" size="sm" onClick={() => router.push(`${ADS}/ebay/automation/rules/${encodeURIComponent(r.id)}`)} aria-label={`Open ${r.name}`}>Open</Button>] })),
-          ...(d.rateDiscovery ? [{ id: 'finder', cells: [<b key="n">Rate finder</b>, 'Test', <Tag key="m" tone="info">Ask me</Tag>, 'Rate', 'This campaign', d.rateDiscovery.status === 'ACTIVE' ? 'Runs now' : d.rateDiscovery.status === 'COMPLETE' ? 'Ready' : 'Stopped', ''] }] : []),
+        {!d.rules.length && !d.rateDiscovery ? <EmptyState title="Nothing works on it" description="No rule of eBay reaches this campaign. Only you change it." /> : <SummaryTable label="What works on it" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Changes', 'Works on', 'Last check', 'Changes 7 d', '']} widths={['28%', '8%', '10%', '13%', '14%', '12%', '8%', '7%']} align={[undefined, undefined, undefined, undefined, undefined, 'left', 'right', 'right']} rows={[
+          ...d.rules.map((r) => ({ id: r.id, cells: [<b key="n">{r.name}</b>, 'Rule', <Tag key="m" tone={!r.enabled ? 'neutral' : RULE_MODE[r.mode] === 'Auto' ? 'positive' : 'info'}>{r.enabled ? RULE_MODE[r.mode] ?? r.mode : 'Off'}</Tag>, r.changes ? DOES[r.changes] ?? r.changes.replace(/_/g, ' ') : general ? 'Rate' : 'Bids', r.scoped ? 'This campaign' : 'All of eBay', whenCap(r.lastEvaluatedAt), week(r.id), <Button key="o" size="sm" onClick={() => router.push(`${ADS}/ebay/automation/rules/${encodeURIComponent(r.id)}`)} aria-label={`Open ${r.name}`}>Open</Button>] })),
+          ...(d.rateDiscovery ? [{ id: 'finder', cells: [<b key="n">Rate finder</b>, 'Test', <Tag key="m" tone="info">Ask me</Tag>, 'Rate', 'This campaign', d.rateDiscovery.status === 'ACTIVE' ? 'Runs now' : d.rateDiscovery.status === 'COMPLETE' ? 'Ready' : 'Stopped', '–', ''] }] : []),
         ]} />}
       </Card>
       <Waiting asks={asks} all={asks.length} of="this campaign" test={test} held={held} onChanged={onChanged} />
       {d.rateDiscovery && <RateFinder f={d.rateDiscovery} currency={l.currency} />}
       {l.status !== 'ended' && <Card title="Not the same as at eBay" sub={d.drifts.length ? 'Somebody changed it at eBay. You say what is right.' : undefined}>
-        {!d.drifts.length ? <EmptyState title="All is the same" description="eBay has what Nexus set last." /> : <SummaryTable label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
+        {!d.drifts.length ? <p className="am-sub">All is the same: eBay has what Nexus set last.</p> : <SummaryTable label="Not the same" density="roomy" stackOnPhone columns={['What', 'In Nexus', 'At eBay', '']} widths={['40%', '16%', '16%', '28%']} align={[undefined, 'right', 'right', 'right']} rows={d.drifts.map((x) => { const w = driftWords(x, names, l.currency), key = `${x.kind}${x.listingId ?? ''}`; return { id: key, cells: [<b key="w">{w.what}</b>, w.nexus, w.ebay, fixed[key] ? <Tag key="f" tone={/^(Taken|Sent)/.test(fixed[key]!) ? 'positive' : 'danger'}>{fixed[key]}</Tag> : <span key="a" className="am-ends"><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'accept')}>Take eBay’s</Go><Go size="sm" busy={busy === key} heldReason={held} onClick={() => void repair(x, 'reapply')}>Send mine again</Go></span>] } })} />}
       </Card>}
     </div>
   )
@@ -144,7 +147,8 @@ function RateFinder({ f, currency }: { f: Finder; currency: string | null }) {
   return (
     <Card title={<>Rate finder <Tag tone={f.status === 'ACTIVE' ? 'positive' : 'neutral'}>{word}</Tag></>} sub={`${percent(f.floorPct, 1)} to ${percent(f.capPct, 1)} in steps of ${percent(f.stepPct, 1)}, ${f.dwellDays} days each. Every step waits for your yes, and stays under what a listing earns.`}
       right={<span className="am-row am-tight">{f.currentPct != null && <span>Now <b className="am-num">{percent(f.currentPct, 1)}</b></span>}{f.bestPct != null && <Tag tone="positive" title="The most sales a day after the fees">Best: {percent(f.bestPct, 1)}</Tag>}</span>}>
-      {!f.history.length ? <p className="am-sub">Step 1 of {steps} runs. The first numbers come after {f.dwellDays} days.</p> : <SummaryTable label="Rate finder" density="roomy" stackOnPhone columns={['Rate', 'Days', 'Ad fees', 'Sales from ads', 'Left a day']} align={[undefined, undefined, 'right', 'right', 'right']} rows={f.history.map((h) => ({ id: `${h.from}${h.pct}`, cells: [<b key="p" className="am-num">{percent(h.pct, 1)}</b>, `${h.from.slice(8, 10)}.${h.from.slice(5, 7)}. to ${h.to.slice(8, 10)}.${h.to.slice(5, 7)}. (${h.days})`, money(h.adFeesCents, currency), money(h.salesCents, currency), money(Math.round((h.salesCents - h.adFeesCents) / Math.max(1, h.days)), currency)] }))} />}
+      {!f.history.length ? <p className="am-sub">Step 1 of {steps} runs. The first numbers come after {f.dwellDays} days.</p> : <SummaryTable label="Rate finder" density="roomy" stackOnPhone columns={['Rate', 'Days', 'Ad fees', 'Sales from ads', 'Left after the fee, a day', '']} align={[undefined, undefined, 'right', 'right', 'right', 'right']} rows={f.history.map((h) => ({ id: `${h.from}${h.pct}`, cells: [<b key="p" className="am-num">{percent(h.pct, 1)}</b>, `${dayWords(h.from)} – ${dayWords(h.to)}`, money(h.adFeesCents, currency), money(h.salesCents, currency), <b key="l">{money(Math.round((h.salesCents - h.adFeesCents) / Math.max(1, h.days)), currency)}</b>, h.pct === f.bestPct ? <Tag key="t" tone="positive">Best so far</Tag> : <Tag key="t">Measured</Tag>] }))} />}
+      <p className="am-sub">You set its numbers when you make a campaign. It stops at the end, or when you take a step back. To change it while it runs: <Planned /></p>
     </Card>
   )
 }

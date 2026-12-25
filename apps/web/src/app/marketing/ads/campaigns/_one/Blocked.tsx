@@ -2,10 +2,10 @@
 
 /** The blocked words and products of a campaign or an ad group: who blocked them, since when, and what they cost before. */
 import { useMemo, useState } from 'react'
-import { Ban, Plus } from 'lucide-react'
+import { Ban, Download, Plus } from 'lucide-react'
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import type { AdsOneBlocked, AdsOneBlockedAnswer } from '@nexus/shared/ads-one'
-import { EmptyState } from '@/design-system/components'
+import { EmptyState, ToolbarButton } from '@/design-system/components'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { isEbay, shopHeldWhy } from '../_manager/changes'
@@ -29,7 +29,7 @@ const value = (f: (b: AdsOneBlocked) => string | number | null) => (r: Row) => (
 const whoOf = (b: AdsOneBlocked): string => (!b.by ? DASH : b.by === 'claude' ? 'Claude' : SETTER_WORDS[b.by])
 function columns(phone: boolean, inGroup: boolean, ebay: boolean): Col[] {
   return build([
-    { id: 'name', head: 'Word or product', width: 260, flex: true, pin: phone ? undefined : 'left', value: value((b) => `${b.word}|${b.status}`), draw: of((b) => h('span', 'am-lv', h('b', '', b.word), b.status === 'paused' && tag('warning', 'Block is paused'), b.status === 'archived' && tag('neutral', 'Shows again'))) },
+    { id: 'name', head: 'Word or product', width: 260, flex: true, value: value((b) => `${b.word}|${b.status}`), draw: of((b) => h('span', 'am-lv', h('b', '', b.word), b.status === 'paused' && tag('warning', 'Block is paused'), b.status === 'archived' && tag('neutral', 'Shows again'))) },
     { id: 'match', head: 'Match', width: 100, value: value((b) => MATCH_WORDS[b.match] ?? b.match), draw: of((b) => MATCH_WORDS[b.match] ?? b.match) },
     { id: 'where', head: 'Where', width: 170, hide: inGroup, value: value((b) => b.where.name), draw: of((b) => (b.where.kind === 'campaign' ? 'Whole campaign' : attrs(h('span', '', b.where.name), { title: b.where.name }))) },
     { id: 'who', head: 'Blocked by', width: 130, value: value(whoOf), draw: of((b) => (b.by ? tag(b.by === 'person' ? 'neutral' : 'info', whoOf(b)) : muted(DASH, 'Nexus does not know: it came from the shop'))) },
@@ -62,7 +62,7 @@ export function Blocked({ line, group, view, set, phone, groups, onAdd, onChange
     <ManagerList
       noun={rows.length === 1 ? 'blocked word' : 'blocked words'} total={rows.length} rows={rows.slice((at - 1) * size, at * size)} totals={[]} cols={cols} phone={phone} search={{ words: 'Search a blocked word', value: view.q, onChange: (q) => { set({ q }); setPage(1) } }}
       filters={{ chips: [...(!group && groups.length > 1 ? [chip('group', 'Ad group', [['all', 'The whole campaign'], ...groups.map((g) => [g.id, g.name] as [string, string])])] : []), chip('match', 'Match', [['exact', 'Exact'], ['phrase', 'Phrase'], ...(ebay ? [] : [['product', 'Product'] as [string, string]])]), ...(ebay ? [] : [chip('block', 'Block', [['on', 'On'], ['paused', 'Paused']])]), chip('shop', 'At the shop', [['arrived', 'Arrived'], ['refused', 'Refused']])], more: [], on, onClear: () => { setPick({}); set({ q: '' }) } }}
-      tools={add} sort={{ sort: 'name', dir: 'asc', onChange: () => {} }} page={{ number: at, pages, size, hide: pages === 1, onPage: setPage, onSize: () => {} }}
+      tools={<><ToolbarButton icon={<Download size={14} />} label="Download these words" onClick={() => save(rows)} />{add}</>} sort={{ sort: 'name', dir: 'asc', onChange: () => {} }} page={{ number: at, pages, size, hide: pages === 1, onPage: setPage, onSize: () => {} }}
       picked={{ rows: ticked, all: false, onChange: setTicked, bar: n > 0 && <><b className="am-picked">{n} picked</b><Button size="sm" heldReason={why ?? undefined} onClick={() => ask('let', words)}>Let {n} show again…</Button>{!ebay && <><Button size="sm" heldReason={why ?? undefined} onClick={() => ask('pause', words)}>Pause the block…</Button><Button size="sm" heldReason={why ?? undefined} onClick={() => ask('again', words)}>Block again…</Button></>}<Button size="sm" variant="link" onClick={() => setTicked([])}>Clear</Button></> }}
       onAct={(what, row, el) => { if (what === 'menu') setMenu({ row, at: el.getBoundingClientRect(), el }) }} onOpen={() => {}} waiting={read.waiting} widths={widths} onWidth={(id, w) => setWidths((x) => ({ ...x, [id]: w }))} redraw={NOTHING}
       state={rows.length ? undefined : <EmptyState icon={<Ban size={22} />} title={all.length ? 'No blocked word fits these filters' : 'No blocked words'} description={all.length ? `${count(all.length)} are here. Your filters hide them all.` : 'Your ads may show for every search. Block what costs and never sells.'} action={all.length ? <Button size="sm" onClick={() => { setPick({}); set({ q: '' }) }}>Show all</Button> : undefined} />}
@@ -71,5 +71,12 @@ export function Blocked({ line, group, view, set, phone, groups, onAdd, onChange
     {menu && menu.row.kind === 'blocked' && <RowMenu key={menu.row.key} at={menu.at} el={menu.el} name={menu.row.name} items={items(menu.row.blocked)} onNavigate={() => {}} onClose={() => setMenu(null)} />}
     {open && <BlockDoWindow to={open.to} words={open.words} line={line} onClose={() => { setOpen(null); setTicked([]) }} onChanged={(o) => { read.again(); onChanged(o) }} />}
   </>
+}
+/** The list as a file, with what the filters show. */
+function save(rows: readonly BlockedRow[]) {
+  const cell = (x: string | number | null | undefined) => `"${String(x ?? '').replace(/"/g, '""')}"`
+  const lines = [['Word or product', 'Match', 'Where', 'Blocked by', 'Since', 'Clicks before', 'Money it cost', 'Block', 'At the shop'], ...rows.map(({ blocked: b, currency }) => [b.word, MATCH_WORDS[b.match] ?? b.match, b.where.kind === 'campaign' ? 'Whole campaign' : b.where.name, whoOf(b), b.since?.slice(0, 10), b.before?.clicks, b.before ? money(b.before.spendCents, currency) : '', b.status === 'on' ? 'On' : b.status === 'paused' ? 'Paused' : 'Over', b.shop === 'arrived' ? 'Arrived' : 'Refused'])]
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([`\uFEFF${lines.map((l) => l.map(cell).join(',')).join('\r\n')}`], { type: 'text/csv' }))
+  a.href = url; a.download = 'blocked-words.csv'; a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 const NOTHING = { keys: [], stamp: 0 }
