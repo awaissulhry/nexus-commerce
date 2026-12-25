@@ -6,6 +6,7 @@
  * and the share of all sales are read after it, each with its own "not read".
  */
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { sideBySide } from '../../_parts/words'
 import { Lightbulb, Moon, Undo2 } from 'lucide-react'
 import { adsMonthPlus, type AdsMonthAnswer } from '@nexus/shared/ads-month'
 import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
@@ -138,7 +139,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
     {banner}
     <EngineLine m={m} where={where} held={held} open={q.get('win') === 'next'} market={q.get('market')} onLook={(on) => put({ win: on ? 'next' : null, market: null })} />
     <Tiles metrics={tiles} linkAs={AdsLink} />
-    {looks.length > 0 && <p className="ads-small ads-sub">Not in these budgets: {looks.map((p) => `${p.name} ${p.numbers.cost.map((c) => euro0(c.spendCents, c.currency)).join(' · ')}`).join(', ')} in 30 days. They keep their own budgets, Nexus only reads them.</p>}
+    {looks.length > 0 && <p className="ads-small ads-sub">Not in these budgets: {looks.map((p) => `${p.name} ${sideBySide(p.numbers.cost.map((c) => euro0(c.spendCents, c.currency)))}`).join(', ')} in 30 days. They keep their own budgets, Nexus only reads them.</p>}
     {by === 'markets' ? <>
       <ListCard<MonthLine> key="markets" noun="budgets" remember="budget-month" views={BYS} view={by} onView={(v) => put({ by: v === 'markets' ? null : v })} rows={shown} total={lines.length} cols={cols} kind="two-line" pager={false} searchWords="Search a market" searchIn={(l) => placeWords(l.row)} onOpen={(l) => openRow(l.id)}
         handlers={{ onMode: held ? undefined : (l: MonthLine, v: string) => edit(l, 'pace', v === 'AUTO'), onSwitch: held ? undefined : (l: MonthLine, v: boolean, f: string) => edit(l, f as MonthField, v) }} cardSub={(l) => (l.row.tag ? 'Only counted' : campaignWords(l.row))}

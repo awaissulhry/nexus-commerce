@@ -20,8 +20,6 @@ export function DayTrack({ at, now }: { at: number | null; now: number | null })
 }
 export const Num2 = ({ v, s, right, title }: { v: ReactNode; s?: ReactNode; right?: boolean; title?: string }) => <span className={right ? 'ads-m-num2 r' : 'ads-m-num2'} title={title}><b>{v}</b>{s != null && <em>{s}</em>}</span>
 export const Facts = ({ items }: { items: Array<{ v: ReactNode; w: ReactNode; tip?: string } | null | false> }) => <ul className="ads-m-facts">{items.map((x, i) => x && <li key={i} title={x.tip}><b>{x.v}</b> {x.w}</li>)}</ul>
-/** The page shows more than Nexus can do today: said on the page itself. */
-export const Planned = ({ why }: { why: string }) => <span title={why}><Tag tone="info">Planned</Tag></span>
 export const WhoTag = ({ who, title }: { who: string; title?: string }) => <span title={title}><Tag tone={who === 'Nobody' ? 'warning' : who === 'You' || who === 'Only read' || who === 'Closed' ? 'neutral' : 'info'}>{who}</Tag></span>
 
 export interface EditNumProps {

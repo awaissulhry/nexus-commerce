@@ -20,6 +20,7 @@ import type { Queued } from '../../_parts/stopTime'
 import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
 import type { OwnLimitLine } from '../../_shared/sendAnyway'
 import { periodWord, relWords } from '../bid/_shared/format'
+import { campaignPage } from '../../_shared/campaignPage'
 import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from '../bid/rules/bidRulesModel'
 
 // ── the API's shapes ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -84,8 +85,7 @@ export interface WaitingAsk {
 const MATCH_WORD: Readonly<Record<string, string>> = { EXACT: 'Exact', PHRASE: 'Phrase', BROAD: 'Broad', AUTO: 'Auto', TARGETING_EXPRESSION: 'Product', NEGATIVE_EXACT: 'Neg. exact', NEGATIVE_PHRASE: 'Neg. phrase' }
 export const matchWord = (m: string | null | undefined): string | null => (m ? MATCH_WORD[m.toUpperCase()] ?? m.charAt(0) + m.slice(1).toLowerCase() : null)
 
-const campaignHref = (id: string) => `/marketing/ads/campaigns/${encodeURIComponent(id)}`
-const adGroupHref = (campaignId: string, id: string) => `${campaignHref(campaignId)}/ad-groups/${encodeURIComponent(id)}`
+const adGroupHref = (campaignId: string, id: string) => `${campaignPage('amazon', campaignId)}/ad-groups/${encodeURIComponent(id)}`
 
 /** A card's own "60¢ → 66¢" (the handler's dry run when it asked). */
 export function parseCents(v: unknown): { from: number; to: number } | null {
@@ -180,7 +180,7 @@ export interface AskContext {
 
 export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   const src = s.source ?? {}
-  const campaign = src.campaignId ? { id: src.campaignId, name: src.campaignName ?? src.campaignId, href: campaignHref(src.campaignId) } : null
+  const campaign = src.campaignId ? { id: src.campaignId, name: src.campaignName ?? src.campaignId, href: campaignPage('amazon', src.campaignId) } : null
   const adGroup = src.adGroupId && src.campaignId ? { id: src.adGroupId, name: src.adGroupName ?? src.adGroupId, href: adGroupHref(src.campaignId, src.adGroupId) } : null
   const gate = s.entityType === 'AD_TARGET' ? gateOf(c.owners.get(s.entityId)) : null
   const change = askChange(s, s.marketplace ?? c.market)

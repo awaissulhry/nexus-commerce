@@ -9,7 +9,7 @@ import { Banner, Modal } from '@/design-system/components'
 import { Button, Checkbox } from '@/design-system/primitives'
 import { money } from '../campaigns/_manager/format'
 import { Swap } from '../_parts/Swap'
-import { Planned } from '../_today/Step'
+import { Planned } from '../_parts/Planned'
 import { KIND_LABEL } from './ask'
 import { saveStep } from './step'
 

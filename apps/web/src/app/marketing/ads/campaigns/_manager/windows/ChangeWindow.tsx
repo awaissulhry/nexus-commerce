@@ -15,13 +15,14 @@ import type { BudgetMode } from '../../../_shared/budgetInput'
 import { GOAL_WORDS, TYPE_WORDS, goesToShop, isEbay, isTest, kindsOf, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
 import { count, money, percent, readNumber, whenWords } from '../format'
 import { isGoingBack } from '../levels'
-import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
+import { Go, GoesTo, NotRead, Reading } from '../parts'
 import { getJson } from '../read'
 import type { Outcome } from '../send'
 import { underLowest } from '../lowest'
 import { goesSays } from '../wait'
 import { DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import { RulesPart, useBudgetRules } from './RulesPart'
+import { Planned } from '../../../_parts/Planned'
 
 const WHATS: Array<{ id: Kind; label: string; icon: ReactNode }> = [
   { id: 'budget', label: 'Budget a day', icon: <HandCoins size={15} /> }, { id: 'rate', label: 'Rate', icon: <HandCoins size={15} /> }, { id: 'rates', label: 'Lowest, highest rate', icon: <Ruler size={15} /> }, { id: 'onoff', label: 'On, sleep, pause', icon: <Power size={15} /> },

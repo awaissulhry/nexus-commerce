@@ -10,12 +10,13 @@ import { Button, Input, RadioCard, SegmentedControl } from '@/design-system/prim
 import { useWhere } from '../../../_frame'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { count, readNumber } from '../format'
-import { Go, GoesTo, Planned, KeepFocus } from '../parts'
+import { Go, GoesTo, KeepFocus } from '../parts'
 import { getJson, noteChange } from '../read'
 import { EVERYWHERE, kindOf, placeOf, placeWords, readRules, setPlace, type Place, type RuleOnBoard } from '../rules'
 import { post } from '../send'
 import type { WindowProps } from './Windows'
 import { serverWords } from '../../../_shared/serverWords'
+import { Planned } from '../../../_parts/Planned'
 
 type Done = { ok: boolean; words: string }
 /** One write of a portfolio, in words. The server says if it reached Amazon (live), stayed here (local) or was refused. */

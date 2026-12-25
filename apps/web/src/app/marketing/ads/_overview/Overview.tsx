@@ -22,6 +22,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import '../_parts/parts.css'
 import '../campaigns/_manager/manager.css'
+import '../_today/today.css'
 import './overview.css'
 import { AdsLink, AdsPage, useWhere } from '../_frame'
 import { HeadDates } from '../campaigns/_manager/HeadDates'
@@ -84,10 +85,10 @@ export function Overview() {
       {!sum ? summary.error ? <NotRead what="The numbers of the ads" onRetry={() => void summary.again()} /> : <Tiles metrics={Array.from({ length: 5 }, (_, i) => ({ label: ['Ads cost', 'Sales from ads', 'Ads cost out of all sales', 'Profit after ads', 'Clicks'][i]!, value: '…', hint: 'Reading' }))} />
         : <div className="ads-o-under"><Tiles minTileWidth={tiles.length > 5 ? 176 : 190} linkAs={AdsLink} metrics={tiles.map((t) => ({ label: t.tip ? <>{t.label} <InfoTip tip={t.tip} /></> : t.label, value: t.value, hint: t.hint, accent: t.accent, ...(t.trend && t.trend.length > 2 ? { trend: { values: t.trend, label: `${t.label}, each day` } } : {}), ...(t.delta ? { delta: t.delta.good === null ? { value: t.delta.value, tone: 'neutral' as const } : { value: t.delta.value, positive: t.delta.good } } : {}), ...(t.win ? { onClick: () => put({ win: t.win! }) } : t.chart ? { onClick: () => put({ chart: t.chart === 'money' ? null : t.chart }), active: chart === t.chart && t.chart !== 'money' } : {}) }))} />
           <p className="ads-small ads-sub">{ageOf(sum, where.list.answer?.places ?? [])}{sum.choice.noMarket.length > 0 && ' Google and Meta tell no market, so they are not in these numbers.'}</p></div>}
-      <div className="ads-o-split"><DaysCard {...part} view={chart} onView={(v: ChartView) => put({ chart: v === 'money' ? null : v })} /><MonthCard {...part} month={month} held={held} /></div>
+      <div className="ads-t-split ads-o-wrap"><DaysCard {...part} view={chart} onView={(v: ChartView) => put({ chart: v === 'money' ? null : v })} /><MonthCard {...part} month={month} held={held} /></div>
       {go ? <TableCard {...part} view={by} month={month} onProduct={product} /> : <Skeleton width="100%" height={320} />}
-      <div className="ads-o-split wide"><Movers where={where} go={go} onProduct={(id) => product(id)} /><Waste where={where} put={put} waste={waste} held={held} win={win === 'block'} /></div>
-      <div className="ads-o-split even"><Stands where={where} days={days} go={go} /><Gaps where={where} gaps={gaps} put={put} held={held} /></div>
+      <div className="ads-t-split wide ads-o-wrap"><Movers where={where} go={go} onProduct={(id) => product(id)} /><Waste where={where} put={put} waste={waste} held={held} win={win === 'block'} /></div>
+      <div className="ads-t-split even"><Stands where={where} days={days} go={go} /><Gaps where={where} gaps={gaps} put={put} held={held} /></div>
       {win === 'mail' && <MailWindow held={held} onClose={() => put({ win: null })} />}
       {win === 'plan' && <GoalWindow summary={sum} held={held} onClose={() => put({ win: null })} />}
       {win === 'ebay-pause' && <EbayPause query={where.query} onDone={() => void summary.again()} onClose={() => put({ win: null })} />}

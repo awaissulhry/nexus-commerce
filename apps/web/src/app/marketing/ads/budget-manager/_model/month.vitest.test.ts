@@ -70,7 +70,7 @@ describe('words', () => {
 describe('sums and the curve', () => {
   it('two currencies stand beside each other, and a second budget of a market is not added again', () => {
     const lines = [line(), line(ebay), line(row({ id: 'amazon-IT#gifts', tag: 'gifts' }))]
-    expect(sumWords(sums(lines, (l) => l.budget))).toBe('€1,000 · £90'); expect(sumWords([])).toBe('–')
+    expect(sumWords(sums(lines, (l) => l.budget))).toBe('€1,000 + £90'); expect(sumWords([])).toBe('–')
   })
   it('stops at the last finished day, goes on as a line, and a day nobody read does not jump', () => {
     const c = curveOf([line(row({ dailySpendCents: [4_000, null, 4_000] }))], 31, 3)

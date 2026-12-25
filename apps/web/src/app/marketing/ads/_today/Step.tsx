@@ -1,10 +1,8 @@
 'use client'
 
 /** How far Nexus may go with a kind of change or a rule: Off · Watch · Ask me · Auto. The same four words and the same small meter everywhere. */
-import type { ReactNode } from 'react'
 import type { AdsTodayStep } from '@nexus/shared/ads-today'
 import { Listbox } from '@/design-system/components'
-import { Tag } from '@/design-system/primitives'
 import './today.css'
 
 export const STEPS: ReadonlyArray<{ value: AdsTodayStep; label: string; note: string }> = [
@@ -22,5 +20,3 @@ export function StepPick({ value, onChange, name, held, busy, width = '100%' }: 
   return <Listbox size="sm" width={width} disabled={busy} ariaLabel={`${name}: how far may Nexus go`} value={value} onChange={(v) => { if (v !== value) onChange(v as AdsTodayStep) }}
     options={STEPS.map((s) => ({ value: s.value, label: s.label, leading: <Meter step={s.value} />, ...(held?.[s.value] ? { heldReason: held[s.value] } : { note: s.note }) }))} />
 }
-/** On the page, and not built yet: it says so, and is no button. */
-export const Planned = ({ children }: { children?: ReactNode }) => <span className="ads-t-planned">{children}<Tag>Planned</Tag></span>

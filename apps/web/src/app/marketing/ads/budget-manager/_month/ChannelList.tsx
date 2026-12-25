@@ -2,6 +2,7 @@
 
 /** The money of the month by channel. Each channel counts its sales in its own way, so there is no ACoS over all of them. */
 import type { ReactNode } from 'react'
+import { sideBySide } from '../../_parts/words'
 import type { AdsMonthAnswer } from '@nexus/shared/ads-month'
 import type { AdsManagerAnswer, AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { Button, SegmentedControl } from '@/design-system/primitives'
@@ -33,7 +34,7 @@ export function ChannelList({ m, lines, looks, onView }: { m: AdsMonthAnswer; li
           ...(rate.n ? [{ id: 'rate', cells: [name('EBAY', 'eBay General campaigns', `${many(rate.n, 'campaign')} with a rate`), none('No budget'), <span key="s">{rate.spent} <span className="ads-sub">only on a sale</span></span>, '', none('No limit'), 'Lower the rate on Rates and bids'] }] : []),
         ] : ebay.length && two.error ? [{ id: 'two', tone: 'muted' as const, cells: [<span key="e">The two kinds of eBay campaigns could not be read. <Button size="sm" variant="link" onClick={() => void two.again()}>Try again</Button></span>, '', '', '', '', ''] }] : []),
         ...(channels.length > 1 ? [{ id: 'sum', tone: 'total' as const, cells: ['Together', words(lines, (l) => l.cap), words(lines, (l) => l.row.spendCents), words(lines, (l) => l.look.endsCents), words(lines, (l) => l.look.leftPerDayCents), ''] }] : []),
-        ...looks.map((p) => ({ id: p.id, cells: [name(p.channel, p.name, 'Only read'), none('Its own'), <span key="s">{p.numbers.cost.map((c) => euro0(c.spendCents, c.currency)).join(' · ')} <span className="ads-sub">in 30 days</span></span>, '', '', `${p.name} stops at its day budget`] })),
+        ...looks.map((p) => ({ id: p.id, cells: [name(p.channel, p.name, 'Only read'), none('Its own'), <span key="s">{sideBySide(p.numbers.cost.map((c) => euro0(c.spendCents, c.currency)))} <span className="ads-sub">in 30 days</span></span>, '', '', `${p.name} stops at its day budget`] })),
       ]} /></div>
   )
 }

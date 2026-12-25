@@ -13,7 +13,7 @@ import type { Suggestion } from '../../suggestions/_shared/types'
 import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import type { Opening } from '../_manager/windows/Windows'
-import { Card, Go, NotRead, Planned, Reading, Table } from '../_manager/parts'
+import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { noteChange, useAgain, useRead } from '../_manager/read'
 import { MODES, modeWords, setMode } from '../_manager/rules'
 import { post } from '../_manager/send'
@@ -21,6 +21,7 @@ import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type P
 import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
 import { Waiting } from './Waiting'
 import { serverWords } from '../../_shared/serverWords'
+import { Planned } from '../../_parts/Planned'
 
 const ADS = '/marketing/ads'
 const CHANGES: Record<AdsOneWorker['changes'], string> = { bids: 'Bids', budget: 'Budget', places: 'Places', words: 'New keywords', blocked: 'Blocked words', other: 'Other' }

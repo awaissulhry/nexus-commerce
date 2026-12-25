@@ -1,6 +1,7 @@
 /** The values of the pages of today (Suggestions, Alerts & health, Change log) in the words of a person. Pure. */
 import type { AdsTodayValue } from '@nexus/shared/ads-today'
 import { DASH, money, percent } from '../campaigns/_manager/format'
+import { sideBySide } from '../_parts/words'
 import { plainWords } from '../_shared/serverWords'
 
 /** The places in the search, by the shop's own name for each. */
@@ -21,7 +22,7 @@ export function sumWords(lines: ReadonlyArray<{ cents: number; currency: string 
   const by = new Map<string, number>()
   for (const l of lines) by.set(l.currency ?? 'EUR', (by.get(l.currency ?? 'EUR') ?? 0) + l.cents)
   const all = [...by].filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1])
-  return all.length ? all.map(([cur, c]) => money(c, cur, true)).join(' + ') : money(0, lines[0]?.currency ?? 'EUR', true)
+  return all.length ? sideBySide(all.map(([cur, c]) => money(c, cur, true))) : money(0, lines[0]?.currency ?? 'EUR', true)
 }
 /** "Today", "Yesterday", "5 days". */
 export function ageWords(iso: string, now = new Date()): string {
@@ -32,6 +33,4 @@ export function daysAgo(iso: string, now = new Date()): number {
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   return Math.round((day(now) - day(new Date(iso))) / 86_400_000)
 }
-export const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
-/** "a", "a and b", "a, b and c". */
-export const listOf = (xs: readonly string[]): string => (xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+export { listOf, many as plural } from '../_parts/words'

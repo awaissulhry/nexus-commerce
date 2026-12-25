@@ -3,6 +3,7 @@
  * number, the requests a save sends and the ones that take it back, and the curve. Pure; the arithmetic of the month itself
  * is @nexus/shared/ads-month.
  */
+import { listOf, sideBySide } from '../../_parts/words'
 import {
   adsMonthCap, adsMonthEndAt, adsMonthFits, adsMonthOutlook, adsMonthParts, adsMonthPlus, adsMonthStops, sumByCurrency,
   type AdsMonthAnswer, type AdsMonthDay, type AdsMonthEngineState, type AdsMonthOutlook, type AdsMonthPlan, type AdsMonthRow,
@@ -77,7 +78,7 @@ export function firstFault(rows: readonly AdsMonthRow[], draft: MonthDraft): str
 
 // ── sums, one for each currency ────────────────────────────────────────────────────────
 
-export const sumWords = (sums: ReadonlyArray<{ currency: string; cents: number }>): string => (sums.length ? sums.map((s) => euro0(s.cents, s.currency)).join(' · ') : '–')
+export const sumWords = (sums: ReadonlyArray<{ currency: string; cents: number }>): string => (sums.length ? sideBySide(sums.map((s) => euro0(s.cents, s.currency))) : '–')
 /** A second budget of a market is a part of its first: it is not added again. */
 export const sums = (lines: readonly MonthLine[], of: (l: MonthLine) => number | null) => sumByCurrency(lines.filter((l) => !l.row.tag).map((l) => ({ currency: l.row.currency, v: of(l) })), (x) => x.v)
 
@@ -164,7 +165,7 @@ export function troubleWords(l: MonthLine, month: string): string {
   if (l.stops) return `${who}: no money left from about ${l.look.emptyDay ? dayWords(month, l.look.emptyDay) : 'the last days'}, then very low bids until ${first}`
   return `${who}: about ${euro0(over, l.row.currency)} over, and ${l.held ? 'Nexus may only read it, so it cannot stop it' : l.row.standing ? 'at the limit only Nexus stops, the ads go on' : 'nothing stops it'}`
 }
-export const listWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+export { listOf as listWords }
 export const campaignWords = (r: AdsMonthRow): string => [many(r.campaigns, 'campaign'), r.withLimit ? many(r.withLimit, 'limit') : null].filter(Boolean).join(' · ')
 
 // ── the lowest and the highest of a campaign ─────────────────────────────────────────

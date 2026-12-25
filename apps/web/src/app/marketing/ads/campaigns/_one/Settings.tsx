@@ -14,12 +14,13 @@ import { currencySymbol } from '../../_shell/adsMarkets'
 import { GOAL_WORDS, TYPE_WORDS, heldWhy, isBrand, isEbay, shopHeldWhy, typeWords, type BidGoal, type BiddingType, type Lane, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber } from '../_manager/format'
 import { isGoingBack } from '../_manager/levels'
-import { Card, GoesTo, NotRead, Planned, useCopy } from '../_manager/parts'
+import { Card, GoesTo, NotRead, useCopy } from '../_manager/parts'
 import { useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { NumberOrNone } from '../_manager/windows/ChangeWindow'
 import { WhoTag, rateSpan } from './FactBar'
 import { CODE, openShop, euro, groupSteps, stepsOf, wayNow, wrongIn, type Form, type Pair } from './settings'
+import { Planned } from '../../_parts/Planned'
 
 type Setter = AdsManagerCampaignLine['setBy']
 const YOU: Setter = { kind: 'person', name: null, id: null, also: [] }

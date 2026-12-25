@@ -5,6 +5,7 @@
  */
 import type { AdsManagerKeywordLine, AdsManagerSetter } from '@nexus/shared/ads-manager'
 import { gridRowOf, type BidGridRow, type OwnerKind } from './bidsModel'
+import { campaignPage } from '../../../_shared/campaignPage'
 
 export const EBAY_ROW = 'ebay:'
 export const isEbayRow = (r: Pick<BidGridRow, 'targetId'>): boolean => r.targetId.startsWith(EBAY_ROW)
@@ -12,7 +13,7 @@ export const ebayKeywordId = (r: Pick<BidGridRow, 'targetId'>): string => r.targ
 export const EBAY_NO_HELPER = 'On eBay a rule sets a bid or nobody does: a single keyword cannot be kept from it here'
 
 const KIND: Record<AdsManagerSetter, OwnerKind> = { person: 'PERSON', rule: 'RULE', plan: 'PLAN', brain: 'BRAIN', engine: 'ENGINE', shop: 'ENGINE', nobody: 'NONE' }
-const page = (campaign: string) => `/marketing/ads/ebay/campaigns/${encodeURIComponent(campaign)}`
+const page = (campaign: string) => campaignPage('ebay', campaign)
 
 export function ebayKeywordRow(l: AdsManagerKeywordLine): BidGridRow {
   const by = l.setBy, bid = l.bid?.bidCents

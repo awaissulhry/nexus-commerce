@@ -7,8 +7,9 @@ import { Banner, Field, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, ToolbarButton } from '@/design-system/primitives'
 import { useWhere } from '../../../_frame'
 import { withWhere } from '../../../_where/whereModel'
-import { Go, NotRead, Planned } from '../parts'
+import { Go, NotRead } from '../parts'
 import { deleteView, listViews, renameView, saveView, setStartQuery, startQuery, viewWords, type SavedView } from '../views'
+import { Planned } from '../../../_parts/Planned'
 
 export function ViewSaveWindow({ query, name: n0 = '', onClose }: { query: string; name?: string; onClose: () => void }) {
   const where = useWhere()

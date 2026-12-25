@@ -15,6 +15,7 @@ import { detectDrift } from '../../marketing/ebay-ads-automation.service.js'
 import { listChanges, type ChangeRow } from '../ads-changes.service.js'
 import { ebayChanges, linesOf } from '../one/history.js'
 import { read } from '../manager/run.js'
+import { ADS_CLOCK, dayIn } from '../overview/clock.js'
 import { romeMidnight } from '../top-bar/top-bar.service.js'
 import { ebayMarket } from './asks-pure.js'
 import { helpOf } from './kinds.js'
@@ -157,9 +158,8 @@ export async function logHead(q: Pick<LogQuery, 'from' | 'to' | 'hourly' | 'chan
   const all = await loaded(q, hidden)
   return { from: q.from.toISOString(), to: q.to.toISOString(), ...headOf(all.lines.filter((l) => inPlaces(l, q) && (!q.what.length || q.what.includes(l.what))), romeMidnight(now).toISOString()), hourly: all.hourly, unread: all.unread }
 }
-const ROME = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' })
 /** The day a person calls it: 23:30 UTC is the next day already. */
-export const romeDay = (at: string): string => ROME.format(new Date(at))
+export const romeDay = (at: string): string => dayIn(new Date(at), ADS_CLOCK)
 /** Pure. */
 export function headOf(lines: readonly LogLine[], today: string): Omit<AdsTodayLogHead, 'from' | 'to' | 'hourly' | 'unread'> {
   const real = lines.filter((l) => l.went !== 'note' && l.went !== 'changed_there'), n = (f: (l: LogLine) => boolean) => real.filter(f).reduce((x, l) => x + l.count, 0), days = new Map<string, number>(), by = new Map<string, AdsTodayLogHead['by'][number]>()

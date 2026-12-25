@@ -2,6 +2,7 @@
 
 /** The plan of the day: what needs a person now, each with its button. The alerts are those of the page Alerts & health, with its repairs. Beside it stands today. */
 import dynamic from 'next/dynamic'
+import { sideBySide } from '../_parts/words'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowRight, BellRing, Check, CircleAlert, HandCoins, Lightbulb, MailOpen, Moon, PackagePlus, Receipt, ShieldBan, Sunrise, Target, TrendingUp } from 'lucide-react'
 import type { AdsManagerAnswer } from '@nexus/shared/ads-manager'
@@ -45,18 +46,18 @@ export function Plan(p: PartProps & { reads: PlanReads; waste: WasteNow; held: s
   const [open, setOpen] = useState<{ id: string; pick: string | null } | null>(null), [doAll, setDoAll] = useState<AdsTodayAlert[] | null>(null), one = open ? alerts.all.find((a) => a.id === open.id) ?? null : null, test = reads.bar.data?.channels.amazon?.testMode === true, off = reads.bar.data?.channels.ebay?.nexus === 'stopped' ? 'Nexus is stopped for eBay: nothing can change there' : null, heldFor = (a: AdsTodayAlert) => held ?? (a.channel === 'ebay' ? off : null)
   const busy = needs.length > 0 || top.length > 0
   const questions = all ? reads.bar.data?.questions?.pending : undefined, press = (n: Need) => (n.yes.win ? put({ win: n.yes.win }) : router.push(n.yes.href!)), writes = (n: Need) => !!n.yes.win
-  const words: ReactNode = !sum ? summary.error ? 'The numbers could not be read.' : 'Reading the numbers.' : !sum.total.numbers.cost.length ? <>{where.words}: no ads cost was read in these days.</> : <>{all ? 'They' : `${where.words}: the ads`} cost <b>{costWords(sum.total.numbers.cost)}</b> in {many(sum.window.days, 'day')}.{profit && <> After all costs <b>{profit.map((x) => euro0(x.cents, x.currency)).join(' · ')}</b> stay with you{s.google || s.meta || (s.ebay && sum.shop.profit.leftOut.length) ? ' on Amazon' : ''}.</>}</>
+  const words: ReactNode = !sum ? summary.error ? 'The numbers could not be read.' : 'Reading the numbers.' : !sum.total.numbers.cost.length ? <>{where.words}: no ads cost was read in these days.</> : <>{all ? 'They' : `${where.words}: the ads`} cost <b>{costWords(sum.total.numbers.cost)}</b> in {many(sum.window.days, 'day')}.{profit && <> After all costs <b>{sideBySide(profit.map((x) => euro0(x.cents, x.currency)))}</b> stay with you{s.google || s.meta || (s.ebay && sum.shop.profit.leftOut.length) ? ' on Amazon' : ''}.</>}</>
   return (
     <section className="ads-o-plan" aria-label="Plan of the day">
       <div className="do">
         <div className="ads-o-plan-head">
-          <span className="ads-o-tone" data-tone={(busy && !allDone) || reading || unread.length ? 'sun' : 'done'}>{(busy && !allDone) || reading || unread.length ? <Sunrise size={16} aria-hidden /> : <Check size={16} aria-hidden />}</span>
+          <span className="ads-t-tone" data-tone={(busy && !allDone) || reading || unread.length ? 'sun' : 'done'}>{(busy && !allDone) || reading || unread.length ? <Sunrise size={16} aria-hidden /> : <Check size={16} aria-hidden />}</span>
           <div className="t"><h2 aria-live="polite">{planHead(shown.length, earns, { unread, reading, more: behind.length + others > 0, done: allDone })}</h2><p>{words}{allDone && ' Each change can be taken back below or in the change log.'}</p></div>
           {repairs.length > 1 && <Button variant="primary" heldReason={held} onClick={() => setDoAll(repairs)}><Check size={14} aria-hidden /> {repairs.length === shown.length ? `Do all ${shown.length}…` : `Do ${repairs.length} of them…`}</Button>}
         </div>
         {!busy && (reading ? <div className="ads-o-pad"><Skeleton width="100%" height={120} /></div> : <p className="ads-check ok ads-o-pad"><Check size={15} aria-hidden /><span>{s.amazon || s.ebay ? unread.length ? 'What could be read is fine.' : 'No market over its budget, no alert, nothing to set up.' : 'Nexus only reads Google and Meta: it changes nothing there and asks nothing.'}</span></p>)}
         {shown.length > 0 && <ol className="ads-o-sentences">{shown.map((x) => { if ('a' in x) return <PlanAlert key={x.a.id} a={x.a} held={heldFor(x.a)} test={test} onOpen={(pick) => setOpen({ id: x.a.id, pick })} onMark={alerts.mark} />; const n = x.need, Icon = ICON[n.icon]; return (
-          <li key={n.id} className="ads-o-sentence"><span className="ads-o-tone" data-tone={n.tone}><Icon size={16} aria-hidden /></span><span className="say"><b>{n.title}</b><span>{n.text}</span></span>{n.money ? <span className="ads-o-money"><b>{n.money}</b><em>{n.under}</em></span> : <span />}
+          <li key={n.id} className="ads-o-sentence"><span className="ads-t-tone" data-tone={n.tone}><Icon size={16} aria-hidden /></span><span className="say"><b>{n.title}</b><span>{n.text}</span></span>{n.money ? <span className="ads-t-money"><b>{n.money}</b><em>{n.under}</em></span> : <span />}
             <span className="acts"><Button size="sm" variant="tonal" heldReason={writes(n) ? held : null} onClick={() => press(n)}>{n.yes.label}</Button>{n.look && <Button size="sm" asChild><AdsLink href={n.look}>Look</AdsLink></Button>}</span></li>) })}</ol>}
         {unread.length > 0 && <p className="ads-check warn ads-o-pad"><CircleAlert size={15} aria-hidden /><span>Not read: {unread.join(', ')}. This does not mean that all is good there. Nexus tries again by itself.</span></p>}
         <div className="ads-o-plan-foot">

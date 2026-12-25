@@ -10,12 +10,13 @@ import { Button, Checkbox, Input, NumberStepper, RadioCard, SegmentedControl, Ta
 import type { Step } from '../changes'
 import { generalRate, type EbayListing, type ListingGroup } from '../ebayListings'
 import { count, money, ordersWords, percent, readNumber } from '../format'
-import { Go, GoesTo, NotRead, Planned, Reading, Table } from '../parts'
+import { Go, GoesTo, NotRead, Reading, Table } from '../parts'
 import { getJson, noteChange } from '../read'
 import { post, type Outcome } from '../send'
 import { DoneFoot, Results, outcomeWords, useFlow } from './flow'
 import type { WindowProps } from './Windows'
 import { serverWords } from '../../../_shared/serverWords'
+import { Planned } from '../../../_parts/Planned'
 
 const E = '/api/ebay-ads'
 type Changed = (o: readonly Outcome[]) => void

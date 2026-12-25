@@ -8,7 +8,7 @@ export const euro0 = (cents: number | null | undefined, currency: string | null 
 export const signOf = (currency: string | null | undefined): string => currencySymbol(currency) || '€'
 export const pct = (v: number | null | undefined, digits = 0): string => (v == null || !Number.isFinite(v) ? '–' : `${v.toFixed(digits)}%`)
 export const int = (v: number): string => Math.round(v).toLocaleString('en-GB')
-export const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString('en-GB')} ${n === 1 ? one : more}`
+export { many } from '../words'
 /** Minutes of the day → "13:42". */
 export const clock = (minutes: number): string => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(Math.round(minutes) % 60).padStart(2, '0')}`
 export const acosOf = (spend: number | null | undefined, sales: number | null | undefined): number | null => (spend != null && sales ? (spend / sales) * 100 : null)

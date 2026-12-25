@@ -4,6 +4,7 @@
  *
  * `metric`, `op` and the action keys are the words a stored rule carries: never change them. The labels are for people.
  */
+import { many } from '../../_parts/words'
 import type { RuleKind, RulePlaceKey } from '@nexus/shared/ads-rule-maker'
 import { TARGET_PERFORMANCE_FLOOR, WASTING_FLOOR } from '@nexus/shared/ads-rule-window'
 
@@ -217,7 +218,7 @@ export const makerHref = (kind: RuleKind, q: { ruleId?: string | null; market?: 
 /** A check a rule may carry that its kind does not offer (an old rule): it keeps its own name, and is saved as it is. */
 export const metricOf = (k: Kind, metric: string): Metric => k.metrics.find((m) => m.metric === metric) ?? Object.values(M as Record<string, Metric>).find((m) => m.metric === metric) ?? { metric, label: metric, unit: '' }
 export const actOf = (k: Kind, op: string): Act => k.acts.find((a) => a.op === op) ?? { op, label: op, unit: 'eur', words: (v) => `${op} ${v}`.trim(), note: () => 'This page does not know this action. It is kept as it is.' }
-export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+export { many as plural }
 /** Words written with €, for a market with other money. */
 export const inSign = (text: string, sign: string): string => (sign === '€' ? text : text.replace(/€/g, sign))
 /** The sign of a market's money. A rule for every market is written in euro, as its stored numbers are. */

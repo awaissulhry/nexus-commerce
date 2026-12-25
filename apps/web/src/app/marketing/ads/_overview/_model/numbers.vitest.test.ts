@@ -26,7 +26,7 @@ describe('the tiles', () => {
   })
   it('pounds and euros stand beside each other, they are never added', () => {
     const s = summary(); s.total.numbers.cost = [{ currency: 'EUR', spendCents: 1_000 }, { currency: 'GBP', spendCents: 555 }]
-    expect(tilesOf(s, NONE)[0]!.value).toBe('€10 · £6')
+    expect(tilesOf(s, NONE)[0]!.value).toBe('€10 + £6')
   })
   it('"all sales" names the shops it knows, and the one it does not', () => {
     const s = summary(); s.shop.places = ['amazon-IT']

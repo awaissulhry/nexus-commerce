@@ -2,6 +2,7 @@
 
 /** The month budgets of the chosen markets: how much is spent, where the month ends, what stops. The same read as the Budget Manager. */
 import { useState } from 'react'
+import { sideBySide } from '../_parts/words'
 import { ArrowRight, CirclePause } from 'lucide-react'
 import type { AdsMonthAnswer } from '@nexus/shared/ads-month'
 import type { EbayDashboard } from './ebay'
@@ -30,7 +31,7 @@ export function MonthCard({ where, summary, go, put, month, held }: PartProps & 
   const shown = all ? with_ : with_.slice(0, FIRST)
   return (
     <Card title="Month budget" sub={channels ? `${channels}.${m ? ` Today is day ${Math.min(m.days, m.done + 1)} of ${m.days}.` : ''}` : 'Google and Meta keep their own budgets.'} right={<AdsLink className="ads-link ads-small" href="/marketing/ads/budget-manager">Budget Manager <ArrowRight size={12} aria-hidden style={{ display: 'inline', verticalAlign: '-1px' }} /></AdsLink>}>
-      {looks.length > 0 && <p className="ads-small ads-sub">{looks.map((c) => c.label).join(' and ')} keep their own budgets. Nexus only reads them: {looks.flatMap((c) => c.numbers.cost.map((x) => euro0(x.spendCents, x.currency))).join(' · ')} in {many(summary.data!.window.days, 'day')}.</p>}
+      {looks.length > 0 && <p className="ads-small ads-sub">{looks.map((c) => c.label).join(' and ')} keep their own budgets. Nexus only reads them: {sideBySide(looks.flatMap((c) => c.numbers.cost.map((x) => euro0(x.spendCents, x.currency))))} in {many(summary.data!.window.days, 'day')}.</p>}
       {!channels ? null : month.error && !m ? <NotRead what="The month budgets" onRetry={() => void month.again()}>They are as before, and the helpers go on.</NotRead> : !m ? <Skeleton width="100%" height={180} /> : <>
         {begun.length > 0 && <p className="ads-check warn"><span><b>{name} has begun: {many(begun.length, 'market has', 'markets have')} no budget.</b> Nothing guards {begun.length === 1 ? 'it' : 'them'} now. <AdsLink className="ads-link" href="/marketing/ads/budget-manager">Copy last month…</AdsLink></span></p>}
         {!with_.length ? <p className="ads-sub">No month budget is set here. <AdsLink className="ads-link" href="/marketing/ads/budget-manager">Set the first one</AdsLink></p> : <div className="ads-o-lanes">

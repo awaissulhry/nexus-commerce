@@ -23,5 +23,3 @@ export interface PartProps {
 }
 /** Is a shop of the choice one that Nexus also changes? */
 export const shopsOf = (where: Pick<Where, 'has'>) => ({ amazon: where.has('AMAZON'), ebay: where.has('EBAY'), google: where.has('GOOGLE'), meta: where.has('META') })
-/** The page of a campaign. Google and Meta have none in Nexus: they stand in the list of the Ad Manager. */
-export const campaignHref = (channel: string, id: string): string => (channel === 'GOOGLE' || channel === 'META' ? `/marketing/ads/campaigns?chs=${channel.toLowerCase()}` : channel === 'EBAY' ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(id)}` : `/marketing/ads/campaigns/${encodeURIComponent(id)}`)

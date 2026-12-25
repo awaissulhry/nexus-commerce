@@ -16,6 +16,7 @@ import { headRoom } from '../../_parts/money/room'
 import { euro, many, pct } from '../../_parts/money/format'
 import { Review, type Results } from '../../_parts/money/Review'
 import { ListCard } from '../../_parts/ListCard'
+import { sideBySide } from '../../_parts/words'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { emitAdsChange, useAdsSync } from '../../rules-automation/_shared/adsBus'
 import { call, useRead } from '../../rules-automation/dayparting/_data/api'
@@ -56,7 +57,7 @@ export function PoolsTab({ q, put, held }: Pick<TabProps, 'q' | 'put' | 'held'>)
 
   if (read.error && !read.data) return <NotRead what="Your shared money" onRetry={() => void read.again()}>It goes on as before.</NotRead>
   if (!pools) return <ReadingLines rows={5} label="the shared money" />
-  const on = pools.filter((p) => p.mode !== 'OFF'), money = (ps: readonly Pool[], f: (p: Pool) => number) => { const by = new Map<string, number>(); for (const p of ps) by.set(p.currency, (by.get(p.currency) ?? 0) + f(p)); return [...by].map(([c, v]) => euro(v, c)).join(' · ') || '–' }, would = pools.reduce((a, p) => a + p.would7d, 0), moved = pools.reduce((a, p) => a + p.moved7d, 0)
+  const on = pools.filter((p) => p.mode !== 'OFF'), money = (ps: readonly Pool[], f: (p: Pool) => number) => { const by = new Map<string, number>(); for (const p of ps) by.set(p.currency, (by.get(p.currency) ?? 0) + f(p)); return sideBySide([...by].map(([c, v]) => euro(v, c))) || '–' }, would = pools.reduce((a, p) => a + p.would7d, 0), moved = pools.reduce((a, p) => a + p.moved7d, 0)
   const tiles: Metric[] = [
     { label: 'Shared each day', value: money(on, (p) => p.dayCents), accent: 'var(--nds-primary)', hint: `${pools.filter((p) => p.mode === 'AUTO').length} by itself, ${pools.filter((p) => p.mode === 'WATCH').length} on Watch, ${pools.length - on.length} off` }, { label: 'Budgets of their campaigns now', value: money(on, sumOf), accent: 'var(--nds-viz-cat-1)', hint: many(on.reduce((a, p) => a + p.campaigns.length, 0), 'campaign') },
     { label: moved ? 'Moved money, 7 days' : 'Would have moved, 7 days', value: moved || would, accent: 'var(--nds-warning)', hint: moved ? 'Looks that moved money' : would ? 'It only watched: nothing was sent' : 'Nothing was out of place' }, { label: 'Campaigns that could share', value: ideas ? ideas.reduce((a, x) => a + x.ids.length, 0) : '…', accent: 'var(--nds-success)', hint: ideas ? `${many(ideas.length, 'idea')} below` : 'Reading' },

@@ -6,6 +6,7 @@ import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayChoice, AdsTodayHealth, Ads
 import { marketName } from '../_where/whereModel'
 import { count, dayWords, money, percent, whenWords } from '../campaigns/_manager/format'
 import { listOf, plural, valueWords } from '../_today/values'
+import { campaignPage } from '../_shared/campaignPage'
 
 export const TROUBLE: Readonly<Record<AdsTodayTrouble, string>> = {
   no_sale: 'Clicks, no sale', too_expensive: 'Too expensive', spend_jump: 'Spend jump', sales_drop: 'Sales drop', month_budget: 'Month budget', out_of_budget: 'Out of budget', sold_out: 'Sold out', buy_box: 'Buy box lost', old_stock: 'Old stock', still_low: 'Still low',
@@ -103,12 +104,12 @@ const RULES = '/marketing/ads/rules-automation', ONLY = (ids: readonly { id: str
 /** The page where it is looked at. */
 export function pageOf(a: AdsTodayAlert): string {
   const one = a.campaigns.length === 1 ? a.campaigns[0]!.id : null
-  if (a.channel === 'ebay') return one ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(one)}` : '/marketing/ads/campaigns?chs=ebay'
+  if (a.channel === 'ebay') return one ? campaignPage('ebay', one) : '/marketing/ads/campaigns?chs=ebay'
   switch (a.trouble) {
     case 'month_budget': return '/marketing/ads/budget-manager'
     case 'out_of_budget': return `${RULES}/budget`
     case 'not_compared': return '/marketing/ads/trust'
-    default: return one ? `/marketing/ads/campaigns/${encodeURIComponent(one)}` : `/marketing/ads/campaigns${a.product ? `?product=${encodeURIComponent(a.product.id)}` : ''}`
+    default: return one ? campaignPage('amazon', one) : `/marketing/ads/campaigns${a.product ? `?product=${encodeURIComponent(a.product.id)}` : ''}`
   }
 }
 export const blockHref = (a: AdsTodayAlert): string => `${RULES}/negative-targeting?show=wasting${a.campaigns.length ? `&campaign=${ONLY(a.campaigns.slice(0, 50))}` : ''}`

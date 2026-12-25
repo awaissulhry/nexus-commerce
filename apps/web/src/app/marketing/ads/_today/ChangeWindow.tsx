@@ -10,10 +10,11 @@ import { Button, Checkbox, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../_frame'
 import { whenCap } from '../campaigns/_manager/format'
 import { Swap } from '../_parts/Swap'
+import { Planned } from '../_parts/Planned'
+import { campaignPage } from '../_shared/campaignPage'
 import { askMeToo, drift, goBack, lookBefore, stopIt, type Before } from './back'
 import { beforeAfter, errorOf, factsOf, failed, HELP, helpWords, MAKER, makerName, mayAgain, noteLines, shopOf, thinOf, titleOf, underOf, WENT, whyOf } from './change'
 import { DaysGraph } from './DaysGraph'
-import { Planned } from './Step'
 import './today.css'
 
 /** Where the thing behind a change is set: its rule, plan or goal. */
@@ -22,7 +23,7 @@ export function makerHref(c: Pick<AdsTodayChange, 'maker' | 'makerId' | 'channel
   if (c.channel === 'ebay' && c.maker === 'rule') return '/marketing/ads/ebay/automation'
   return c.maker === 'rule' ? (c.makerId ? `${RULES}/automations?rule=${encodeURIComponent(c.makerId)}` : `${RULES}/automations`) : c.maker === 'plan' ? `${RULES}/dayparting` : c.maker === 'schedule' ? `${RULES}/budget` : c.maker === 'budget' ? '/marketing/ads/budget-manager' : c.maker === 'goal' ? '/marketing/ads/ai-advertising' : c.maker === 'brain' ? `${RULES}/bid` : null
 }
-export const campaignHref = (c: { campaign: { id: string; channel?: 'ebay' } | null; channel: 'amazon' | 'ebay' }): string | null => (c.campaign ? (c.channel === 'ebay' ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(c.campaign.id)}` : `/marketing/ads/campaigns/${encodeURIComponent(c.campaign.id)}`) : null)
+export const campaignHref = (c: { campaign: { id: string } | null; channel: 'amazon' | 'ebay' }): string | null => (c.campaign ? campaignPage(c.channel, c.campaign.id) : null)
 
 /** Before something goes back: how many go together, and a rule on Auto may do it again. */
 export function TakeBack({ from, to, together, rule, whole, moved, ask, setAsk }: { from: string; to: string; /** All that go back, this one too. */ together: number; /** What did it alone, by name: it may do it again. */ rule?: string | null; /** Opened from the look itself: there is no "this one". */ whole?: boolean; /** Changed again since then: these stay. */ moved?: number; ask: boolean; /** None: its step is not set from here. */ setAsk?: (v: boolean) => void }) {

@@ -50,5 +50,5 @@ export function DaysCard({ where, days, summary, go, view, onView }: PartProps &
 const Empty = ({ children }: { children: ReactNode }) => <div className="ads-o-nochart" style={{ minHeight: HEIGHT }}><p>{children}</p></div>
 function Marked({ marks, days, children }: { marks: readonly Mark[]; days: number; children: ReactNode }) {
   if (!marks.length) return <>{children}</>
-  return <div className="ads-o-marked"><div className="ads-o-marks" style={{ height: HEIGHT - 10 }}>{marks.map((m) => { const Icon = ICON[m.tone]; return <span key={m.i} className="ads-o-mark" data-tone={m.tone} style={{ left: `${((m.i + 0.5) / days) * 100}%` }}><HoverCard text={m.says} placement="below"><span className="fl"><Icon size={11} aria-hidden /></span></HoverCard></span> })}</div>{children}</div>
+  return <div className="ads-t-marked"><div className="ads-t-marks" style={{ height: HEIGHT - 10 }}>{marks.map((m) => { const Icon = ICON[m.tone]; return <span key={m.i} className="ads-t-mark" data-tone={m.tone} style={{ left: `${((m.i + 0.5) / days) * 100}%` }}><HoverCard text={m.says} placement="below"><span className="fl"><Icon size={11} aria-hidden /></span></HoverCard></span> })}</div>{children}</div>
 }

@@ -2,6 +2,7 @@
 
 /** Limits by product (Nexus stops) and by portfolio (Amazon stops): what one of them may cost in a month, and what it cost. */
 import { useEffect, useMemo, useState } from 'react'
+import { sideBySide } from '../../_parts/words'
 import { Lightbulb } from 'lucide-react'
 import { adsMonthOutlook, type AdsMonthAnswer, type AdsMonthLimits } from '@nexus/shared/ads-month'
 import type { AdsManagerAnswer, AdsManagerPortfolioLine } from '@nexus/shared/ads-manager'
@@ -90,7 +91,7 @@ export function LimitList({ by, m, held, onView, onDirty }: { by: 'products' | '
   if (!where.places.some((p) => p.channel.toUpperCase() === 'AMAZON')) return <div className="ads-card">{switcher}<p className="ads-sub">These limits work only on Amazon. On eBay you set a rate for each listing.</p></div>
   if (read.error && !rows) return <div className="ads-card">{switcher}<NotRead what={product ? 'The limits of your products' : 'Your portfolios'} onRetry={() => void read.again()}>They hold as before.</NotRead></div>
   if (!rows) return <div className="ads-card">{switcher}<ReadingLines rows={6} label="the limits" /></div>
-  const left = limits.data?.unattributed.map((u) => euro0(u.spendCents, u.currency)).join(' · ')
+  const left = sideBySide(limits.data?.unattributed.map((u) => euro0(u.spendCents, u.currency)))
   return <>
     <ListCard<Line> key={by} noun={product ? 'products in a market' : 'portfolios'} one={product ? 'product in a market' : 'portfolio'} remember={`budget-${by}`} views={BYS} view={by} onView={onView} rows={shown} total={rows.length} cols={cols} kind="two-line" searchWords={product ? 'Search a product or SKU' : 'Search a portfolio'} searchIn={(l) => `${l.name} ${l.sub} ${l.market ?? ''}`}
       filters={[...(markets.length > 1 ? [{ key: 'm', label: 'Market', kind: 'multiselect' as const, value: f.markets, onChange: (v: string[]) => setF((x) => ({ ...x, markets: v })), options: markets.map((x) => ({ value: x, label: marketName(x), count: rows.filter((r) => r.market === x).length })) }] : []), toggle('has', 'Has a limit'), toggle('no', 'No limit'), toggle('over', 'Does not fit')]} onClear={() => setF({ markets: [], only: null })}

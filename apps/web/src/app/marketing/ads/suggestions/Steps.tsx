@@ -6,9 +6,10 @@ import type { AdsTodayHelp, AdsTodayJudge, AdsTodayKind, AdsTodayKindLine, AdsTo
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { money } from '../campaigns/_manager/format'
-import { Planned, StepIs, StepPick, stepWord } from '../_today/Step'
+import { StepIs, StepPick, stepWord } from '../_today/Step'
 import { listOf, plural } from '../_today/values'
 import { KIND_LABEL } from './ask'
+import { Planned } from '../_parts/Planned'
 
 /** "2 on Auto, 3 on Ask me". */
 export function stepsWords(k: AdsTodayKindLine): string {

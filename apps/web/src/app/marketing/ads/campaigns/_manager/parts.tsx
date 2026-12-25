@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { CloudUpload, HardDrive, RefreshCw } from 'lucide-react'
 import { Banner, useToast } from '@/design-system/components'
-import { Button, Skeleton, Tag, type ButtonProps } from '@/design-system/primitives'
+import { Button, Skeleton, type ButtonProps } from '@/design-system/primitives'
 import { Table as PartsTable } from '../../_parts/Table'
 
 export function Card({ title, sub, right, children }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode }) {
@@ -101,4 +101,3 @@ export function Name({ children }: { children: string }) {
 }
 /** Words with a product code in them: a code is not broken at its line. */
 export const Codes = ({ children }: { children: string }) => <>{children.split(/(\S*-\S*\d\S*)/).map((x, i) => (i % 2 && x.length <= 26 ? <span key={i} className="am-nowrap">{x}</span> : x))}</>
-export const Planned = () => <Tag>Planned</Tag>

@@ -23,9 +23,9 @@ export function PlanAlert({ a, held, test, onOpen, onMark }: { a: AdsTodayAlert;
   const now = useStopClock(o.flatMap((x) => (x.stopAt ? [{ stopAt: x.stopAt }] : []))), done = phase === 'done', good = (done && markOf(o) === 'fixed') || (phase === 'look' && a.mark?.state === 'fixed'), stop = done && o.some((x) => canStop(x, now)), back = done && !stop && o.some(canTakeBack), bad = done ? o.find((x) => x.state === 'refused' || x.state === 'failed') : undefined
   const I = ALERT_ICON[a.trouble], m = moneyOf(a), blocks = a.choices.some((x) => x.repair === 'block')
   return (
-    <li className="ads-o-sentence"><span className="ads-o-tone" data-tone={good ? 'success' : a.serious ? 'danger' : 'warning'}>{good ? <Check size={16} aria-hidden /> : <I size={16} aria-hidden />}</span>
+    <li className="ads-o-sentence"><span className="ads-t-tone" data-tone={good ? 'success' : a.serious ? 'danger' : 'warning'}>{good ? <Check size={16} aria-hidden /> : <I size={16} aria-hidden />}</span>
       <span className="say"><b>{titleOf(a)}</b><span role="status">{done ? <>{outcomeWords(o)}. {test ? 'Test mode: nothing went to the shop.' : stopLine(o, now)}{bad?.why ? ` ${bad.why}` : ''}</> : good ? 'Repaired. It stays away for 3 days, until the numbers can show it.' : textOf(a)}</span></span>
-      {a.moneyCents == null ? <span /> : <span className="ads-o-money"><b>{m.sum}</b><em>{m.under}</em></span>}
+      {a.moneyCents == null ? <span /> : <span className="ads-t-money"><b>{m.sum}</b><em>{m.under}</em></span>}
       <span className="acts">{done || phase === 'sending' ? <>
         {(stop || flow.open) && <Go size="sm" busy={flow.busy} onClick={flow.stop}><Undo2 size={13} aria-hidden /> Stop</Go>}{back && <Go size="sm" busy={flow.busy} onClick={flow.back}><Undo2 size={13} aria-hidden /> Take back</Go>}{done && !good && <Button size="sm" onClick={flow.look}>Try again…</Button>}</>
         : good ? <Button size="sm" asChild><AdsLink href="/marketing/ads/changelog">Change log</AdsLink></Button> : <>
