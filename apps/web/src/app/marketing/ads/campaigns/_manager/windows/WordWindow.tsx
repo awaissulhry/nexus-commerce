@@ -14,7 +14,7 @@ import { isTest, shopHeldWhy } from '../changes'
 import { goesSays } from '../wait'
 import { setterWords } from '../columns'
 import { SETTER_WORDS, isGoingBack, keywordWords, matchOf } from '../levels'
-import { count, money, percent, readNumber, whenWords } from '../format'
+import { count, money, ordersWords, percent, readNumber, whenWords } from '../format'
 import { Go, NotRead, Reading, Table } from '../parts'
 import { getJson } from '../read'
 import { post, type Outcome } from '../send'
@@ -25,7 +25,7 @@ import { plainWords, serverWords } from '../../../_shared/serverWords'
 import { valueWords, whyWords } from '../why'
 
 const hrefOf = (l: { channel: string; campaign: { id: string } }) => (l.channel === 'EBAY' ? `/marketing/ads/ebay/campaigns/${l.campaign.id}` : `/marketing/ads/campaigns/${l.campaign.id}`)
-const Numbers = ({ l, over }: { l: AdsManagerKeywordLine | AdsManagerAdLine; over?: number | null }) => <MetricStrip size="sm" metrics={[{ label: 'Spend', value: money(l.numbers.spendCents, l.currency) }, { label: 'Sales', value: money(l.numbers.salesCents, l.currency) }, { label: 'ACoS', value: l.numbers.acos == null ? 'No sale' : percent(l.numbers.acos), hint: over == null ? undefined : l.level === 'ads' ? `loses over ${percent(over, 0)}` : `goal ${percent(over, 0)}` }, { label: 'Orders', value: count(l.numbers.orders) }, { label: 'Clicks', value: count(l.numbers.clicks), hint: `${money(l.numbers.cpcCents, l.currency)} for a click` }]} />
+const Numbers = ({ l, over }: { l: AdsManagerKeywordLine | AdsManagerAdLine; over?: number | null }) => <MetricStrip size="sm" metrics={[{ label: 'Spend', value: money(l.numbers.spendCents, l.currency) }, { label: 'Sales', value: money(l.numbers.salesCents, l.currency) }, { label: 'ACoS', value: l.numbers.acos == null ? 'No sale' : percent(l.numbers.acos), hint: over == null ? undefined : l.level === 'ads' ? `loses over ${percent(over, 0)}` : `goal ${percent(over, 0)}` }, { label: 'Orders', value: l.numbers.orders == null ? count(null) : ordersWords(l.numbers.orders) }, { label: 'Clicks', value: count(l.numbers.clicks), hint: `${money(l.numbers.cpcCents, l.currency)} for a click` }]} />
 
 function useOnce<T>(path: string | null): { data: T | null; error: string | null; again: () => void } {
   const [got, setGot] = useState<{ path: string; data: T | null; error: string | null } | null>(null), [round, setRound] = useState(0)
