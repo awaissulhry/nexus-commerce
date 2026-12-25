@@ -514,6 +514,19 @@ export async function complete(input: {
     }
   }
 
+  // Shopify takes the subscriptions of a shop away when nobody took its messages for hours (it was switched off here) or when the
+  // app was removed: a shop that is connected again signs up for its messages again. The registration does it only for an account
+  // whose order import was started, and only what is missing. When it fails, the sign-in stands and the log says it.
+  if (input.channelKey === 'SHOPIFY') {
+    try {
+      const { ensureShopifyWebhookSubscriptions } = await import('../shopify/webhook-registration.service.js')
+      const signedUp = await ensureShopifyWebhookSubscriptions(connectionId)
+      if (signedUp.live) logger.info('[cx-oauth] Shopify messages after the sign-in', { connectionId, topics: signedUp.perTopic.map((t) => `${t.topic} ${t.status}`).join(', ') })
+    } catch (err) {
+      logger.error('[cx-oauth] the shop could not be signed up for its messages', { connectionId, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const drift = scopeDriftOf(spec, grantedScopes)
   if (drift.length) await recordConnectionEvent({ connectionId, channelKey: input.channelKey, type: 'scope_drift', actor: { kind: 'operator', userId: scope.actorUserId }, detail: { missing: drift } })
   await prisma.oAuthSession.update({ where: { id: state }, data: { resultConnectionId: connectionId } }).catch(() => undefined)

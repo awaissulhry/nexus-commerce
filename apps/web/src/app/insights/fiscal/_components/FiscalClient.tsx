@@ -19,6 +19,7 @@ import {
   type TableColumn,
 } from '@/components/insights'
 import { getBackendUrl } from '@/lib/backend-url'
+import { WrongPapers } from './WrongPapers'
 
 interface IvaRateBucket {
   ratePct: number
@@ -342,6 +343,8 @@ export default function FiscalClient() {
         onExport={downloadCsv}
         exportLabel="Export commercialista CSV"
       />
+
+      <WrongPapers />
 
       {error && (
         <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">

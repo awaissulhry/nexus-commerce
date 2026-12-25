@@ -571,11 +571,12 @@ export interface ReservationRow {
   usedBy: UsedBy | null
 }
 
-/** "in 47 min", "in 2 d", "ended 3 h ago". */
+/** "in 47 min", "in 2 d", "ended 3 h ago"; "no end" for a hold made to last until somebody releases it (stored as a year away). */
 export function endsWords(at: string | null, now: number): string {
   if (!at) return '—'
   const ms = new Date(at).getTime() - now
   if (Number.isNaN(ms)) return '—'
+  if (ms > 300 * DAY) return 'no end'
   const abs = Math.abs(ms)
   const words = abs < 3600_000 ? `${Math.max(1, Math.round(abs / 60_000))} min` : abs < DAY ? `${Math.round(abs / 3600_000)} h` : `${Math.round(abs / DAY)} d`
   return ms >= 0 ? `in ${words}` : `ended ${words} ago`
@@ -591,8 +592,10 @@ export function reservationRows(b: ProductBundle, now: number): ReservationRow[]
     if (r.source?.kind === 'fbaSend') { forWords = 'FBA send plan'; note = 'Released when the FBA shipment leaves' }
     if (r.usedBy) { forWords = `${r.usedBy.businessName}${r.usedBy.orderRef ? ` · order ${r.usedBy.orderRef}` : ''}`; note = 'Held for another business' }
     const canRelease = !r.usedBy && !r.orderId && !r.source && (r.reason === 'MANUAL_HOLD' || r.reason === 'PROMOTION' || r.reason === 'CART_HOLD')
+      // A hold a person made for an order: the order's own is OPEN_ORDER.
+      || (!r.usedBy && !r.source && r.reason === 'PENDING_ORDER')
     return {
-      id: r.id, why, forWords, orderId: r.orderId, where: r.location.code, units: r.quantity, ends: endsWords(r.expiresAt, now),
+      id: r.id, why, forWords, orderId: r.orderId, where: r.location.code, units: r.quantity, ends: r.orderId && endsWords(r.expiresAt, now) === 'no end' ? 'until it ships' : endsWords(r.expiresAt, now),
       canRelease, note: canRelease ? null : note, usedBy: r.usedBy,
     }
   })

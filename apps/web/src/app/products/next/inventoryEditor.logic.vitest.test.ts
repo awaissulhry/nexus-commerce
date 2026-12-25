@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CASE_COPY } from '@nexus/shared/stock-cases'
 
 import {
-  availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countsCases, deltaOf, familyCaseSizes, hasCaseColumns,
+  availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns,
   keepCasesOf, keepRefusedEdits, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type MatrixModel,
 } from './inventoryEditor.logic'
@@ -75,6 +76,12 @@ describe('pending edits sit over the server numbers', () => {
     expect(withEdit(p, m.rows[0], 'it', -1).size).toBe(0)
     expect(withEdit(p, m.rows[0], 'it', 2.5).size).toBe(0)
     expect(withEdit(p, m.rows[0], 'it', 'abc').size).toBe(0)
+    // A cell that was emptied, an empty line of a pasted column, a letter in a number box: never a count of 0.
+    for (const nothing of ['', '  ', null, undefined]) {
+      expect(withEdit(new Map(), m.rows[0], 'it', nothing).size).toBe(0)
+      expect(withCasesEdit(new Map(), m.rows[0], 'it', 12, nothing, new Map()).size).toBe(0)
+    }
+    for (const unclear of ['1.200', '12,5', '1e3', '0x10']) expect(withEdit(new Map(), m.rows[0], 'it', unclear).size).toBe(0)
   })
   it('available never goes below zero when on-hand is set under the reserved figure', () => {
     const m = model()
@@ -304,5 +311,22 @@ describe('live: which stock events re-read the editor', () => {
     expect(concernsEditor({ type: 'inventory.stock_changed', id: 'zz' }, ids)).toBe(false)
     expect(concernsEditor({ type: 'inventory.stock_changed', id: 'p1', meta: { subtype: 'fba-plan' } }, ids)).toBe(false)
     expect(concernsEditor({ type: 'stock.adjusted' }, ids)).toBe(false)
+  })
+})
+
+describe('the count a person types in the stock window', () => {
+  it('reads a whole number and nothing else', () => {
+    expect(['0', ' 12 ', '1200', 7].map(countOf)).toEqual([0, 12, 1200, 7])
+    expect(['', null, undefined, '1.200', '12,5', 'abc', '-3', 2.5, -1, Number.NaN].map(countOf)).toEqual(Array(10).fill(null))
+  })
+  it('a count that moves far says what it was', () => {
+    expect([farFrom(11, 100), farFrom(11, 0), farFrom(1200, 120), farFrom(11, 110), farFrom(5000, 50000)]).toEqual([null, 'was 11', 'was 1,200', 'was 11', 'was 5,000'])
+    expect([farFrom(11, 12), farFrom(11, 11), farFrom(0, 500), farFrom(0, 0)]).toEqual([null, null, null, null])
+  })
+  // The browser's number box dropped what it did not expect: "1.200" was 100 pieces, "12,5" was 125 and "abc" was 0 (2026-12-24).
+  it('🔴 the cells are text boxes: what was typed reaches the reader as it was typed', () => {
+    const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')
+    expect(code).not.toMatch(/cellEditor: 'agNumberCellEditor'/)
+    expect(code).not.toMatch(/Number\(String\(/)
   })
 })

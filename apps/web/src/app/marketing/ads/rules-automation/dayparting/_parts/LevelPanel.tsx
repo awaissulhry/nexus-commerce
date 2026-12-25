@@ -53,7 +53,7 @@ export function LevelPanel({ row, own, onOwn, campaigns, week, use, prices, symb
   return (
     <div className="ads-lpanel" style={colour(level)}>
       <div className="ads-row">
-        <b className="ads-lv"><i />What “{row.name}” does</b><span className="ads-grow" /><span className="ads-sub">Change it for</span>
+        <b className="ads-lv"><i /><span className="nm">What “{row.name}” does</span></b><span className="ads-grow" /><span className="ads-sub">Change it for</span>
         <SegmentedControl size="sm" ariaLabel="Change it for" value={scope} onChange={(v) => onScope(v as LevelScope)} options={[{ value: 'here', label: 'this plan' }, { value: 'one', label: 'one campaign', disabled: !campaigns.length }, { value: 'all', label: 'all plans' }]} />
         {!readOnly && <Button size="sm" onClick={onNew}><Plus size={13} aria-hidden /> New level</Button>}{!readOnly && <Button size="sm" onClick={onAll}><SlidersHorizontal size={13} aria-hidden /> All levels</Button>}
       </div>
@@ -61,7 +61,7 @@ export function LevelPanel({ row, own, onOwn, campaigns, week, use, prices, symb
         <div className="ads-row">
           <span className="ads-sub">Campaign</span><Listbox size="sm" width={280} searchable ariaLabel="Campaign" value={id} onChange={setCampaign} options={campaigns.map((c) => ({ value: c.id, label: c.name }))} />
           <span className="ads-sub">Own values now: <b>{others.length} {others.length === 1 ? 'campaign' : 'campaigns'}</b></span>
-          {others.slice(0, 3).map((c) => <span key={c.id} className="ads-row tight"><Tag tone="info">{c.name} · {ownWords(withOwn(now, planOwn), own.campaignOwn[c.id]![row.key], prices.money ?? ((v) => (v / 100).toFixed(2)))}</Tag>{!readOnly && <Button size="xs" onClick={() => onOwn(putOwn(own, row.key, null, c.id))} aria-label={`Take the own value of ${c.name} away`}>Take it away</Button>}</span>)}
+          {others.slice(0, 3).map((c) => <span key={c.id} className="ads-row tight"><Tag tone="info" truncate title={c.name}>{c.name} · {ownWords(withOwn(now, planOwn), own.campaignOwn[c.id]![row.key], prices.money ?? ((v) => (v / 100).toFixed(2)))}</Tag>{!readOnly && <Button size="xs" onClick={() => onOwn(putOwn(own, row.key, null, c.id))} aria-label={`Take the own value of ${c.name} away`}>Take it away</Button>}</span>)}
           {others.length > 3 && <span className="ads-sub">and {others.length - 3} more</span>}
         </div>
       )}

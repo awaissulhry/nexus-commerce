@@ -16,7 +16,6 @@ import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { AdsLink, AdsPage, marketName, useWhere } from '../../_frame'
 import { ShowChips } from '../../_parts/ShowChips'
 import { NotRead, ReadingLines } from '../../_parts/states'
-import { WholeNames } from '../../_parts/WholeNames'
 import { Wraps } from '../../_parts/Wraps'
 import { useWriteBlock, useWriteBlockOf } from '../../_shell/WriteBlocked'
 import { useAdsMarketplace } from '../../_shell/MarketplaceContext'
@@ -212,7 +211,7 @@ function Page() {
       {win?.kind === 'on' && <SourceOn row={win.row} onDone={(good) => { setTold({ good, bad: [] }); emitAdsChange('ads.rule.changed') }} onClose={() => setWin(null)} />}
       {win?.kind === 'assign' && <AssignWindow rows={win.sources} picks={src.rules} rules={byId} onDone={(x) => { setTold(x); emitAdsChange('ads.rule.changed'); void src.load() }} onClose={() => setWin(null)} />}
       {win?.kind === 'detach' && <DetachWindow rows={win.sources} picks={src.rules} onDone={(x) => { setTold(x); emitAdsChange('ads.rule.changed'); void src.load() }} onClose={() => setWin(null)} />}
-      {tasks.node}{t.node}<WholeNames />
+      {tasks.node}{t.node}
       {making && <OpenMaker slug="keyword-harvesting" ruleId={q.get('ruleId')} initialMarket={market} />}
     </AdsPage>
   )

@@ -12,13 +12,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarPlus, Check, Copy, Eraser, LayoutTemplate, PaintBucket, Redo2, Trash2, Undo2, WandSparkles } from 'lucide-react'
-import { Banner, DateField, Field, Listbox, Menu, SummaryTable } from '@/design-system/components'
+import { Banner, DateField, Field, Listbox, Menu } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Select, Skeleton, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage } from '../../_frame'
 import { CampaignPicker, type PickCampaign, type PickGroup } from '../../_parts/CampaignPicker'
 import { Card } from '../../_parts/Card'
+import { Table } from '../../_parts/Table'
 import { MakerPage } from '../../_parts/MakerPage'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
@@ -287,11 +288,11 @@ function Maker({ start, planId, hourly }: MakerProps) {
       </div>
       {picking && may ? (
         <>
-          <CampaignPicker pool={pool} portfolios={(options?.portfolios ?? []).map((p) => ({ id: p.externalPortfolioId, name: p.name }))} products={products} picked={ids} onPicked={setCampaigns} note="Sponsored Products only · an hourly plan can set only these" />
+          <CampaignPicker pool={pool} portfolios={(options?.portfolios ?? []).map((p) => ({ id: p.externalPortfolioId, name: p.name }))} products={products} picked={ids} onPicked={setCampaigns} stays={folder.length ? { ids: folder, why: 'It comes with the portfolio. To leave one out, choose “None, I pick campaigns”' } : undefined} note="Sponsored Products only · an hourly plan can set only these" />
           {d.portfolioId && folder.length > 0 && <p className="ads-small ads-sub">All {plural(folder.length)} of the portfolio are in. To leave one out, choose “None, I pick campaigns”.</p>}
         </>
       ) : (
-        <div className="ads-picked-line"><Check size={15} aria-hidden /><b>{plural(ids.length)} added</b>{people.slice(0, 2).map((c) => <Tag key={c.id}>{c.name}</Tag>)}{ids.length > 2 && <Tag>+{ids.length - 2} more</Tag>}<span className="ads-grow" />{may && <Button size="sm" onClick={() => setPicking(true)}>Change campaigns</Button>}</div>
+        <div className="ads-picked-line"><Check size={15} aria-hidden /><b>{plural(ids.length)} added</b>{people.slice(0, 2).map((c) => <Tag key={c.id} truncate title={c.name}>{c.name}</Tag>)}{ids.length > 2 && <Tag>+{ids.length - 2} more</Tag>}<span className="ads-grow" />{may && <Button size="sm" onClick={() => setPicking(true)}>Change campaigns</Button>}</div>
       )}
       {edit && d.portfolioId === was.portfolioId && joiners.length > 0 && <p className="ads-small ads-sub">{plural(joiners.length)} of the portfolio {joiners.length === 1 ? 'is' : 'are'} not in the plan yet: {joiners.length === 1 ? 'it joins' : 'they join'} with your next save.</p>}
       {conflicts.length > 0 && (
@@ -340,13 +341,13 @@ function Maker({ start, planId, hourly }: MakerProps) {
         {(family.loading && !family.data) || (hours.loading && !hours.data) ? <Skeleton width={180} /> : facts && <span className="ads-small ads-sub">Best hour <b>{facts.hour}</b> · best day <b>{facts.day}</b> · {facts.orders.toLocaleString('en-GB')} orders read, {sureWords(facts.orders)}{!onFamily && sameDaySales(number) && '. Sales of the same day only'}</span>}
       </div>
       <div className="ads-mix" role="img" aria-label={`Share of the 168 hours by level: ${mix.map((m) => `${m.key ? m.l.name : 'all other hours'} ${m.n}`).join(', ')}`}>{mix.map((m) => <i key={m.key || 'rest'} style={{ ...shade(m), flex: m.n }} />)}</div>
-      <div className="ads-mix-legend">{mix.map((m) => <span key={m.key || 'rest'} style={shade(m)}><i />{m.key ? m.l.name : 'All other hours'} <b>{m.n} h</b></span>)}</div>
+      <div className="ads-mix-legend">{mix.map((m) => <span key={m.key || 'rest'} style={shade(m)}><i /><span>{m.key ? m.l.name : 'All other hours'}</span> <b>{m.n} h</b></span>)}</div>
     </Card>
   )
   const theDays = useMemo(() => (
     <Card step={3} title="Special days and time" sub="Not needed for a normal plan. A special day replaces the week and ends by itself." right={may && <Button size="sm" variant="tonal" onClick={() => setWin({ special: firstSpecial(levels.find((l) => l.key === 'own-top-allout')?.key ?? levels[0]?.key ?? '') })}><CalendarPlus size={13} aria-hidden /> Add a special day</Button>}>
       {specials.length > 0 && (
-        <SummaryTable label="Special days" density="roomy" stackOnPhone columns={['Special day', 'From', 'To', 'Does', 'Works', '']} widths={['24%', '18%', '18%', '20%', '10%', '10%']} rows={specials.map((s, i) => {
+        <Table label="Special days" columns={['Special day', 'From', 'To', 'Does', 'Works', '']} widths={['24%', '18%', '18%', '20%', '10%', '10%']} rows={specials.map((s, i) => {
           const one = oneLevel(s), over_ = new Date(s.endsAt).getTime() <= Date.now()
           return { id: s.id ?? `new-${i}`, cells: [
             may ? <Button key="n" variant="link" inline onClick={() => setWin({ special: s })}><b>{s.name}</b></Button> : <b key="n">{s.name}</b>, daySaid(s.startsAt, d.timezone), daySaid(s.endsAt, d.timezone, true),
@@ -377,7 +378,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
     <>
       <MakerPage crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
         save={edit ? 'Save changes' : auto ? 'Create and start' : 'Create plan'} held={edit && !changed && !held ? 'Nothing is changed yet' : held} onSave={() => void save()}
-        message={<><b>{d.name.trim() || 'No name yet'}</b> · {plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</>}
+        message={<span className="ads-said"><b>{d.name.trim() || 'No name yet'}</b><span><i aria-hidden>·</i>{plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</span></span>}
         notice={error ? <Banner tone="danger" title="Not saved" onDismiss={() => setError('')}>{error}</Banner> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}
         aside={<PlanLive week={d.week} rest={d.rest} levels={levels} prices={prices} now={now} auto={auto} campaigns={ids.length} touch={touch} writes={writes} engine={engine} />}
         sections={[
