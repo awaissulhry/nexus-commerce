@@ -33,6 +33,7 @@
 
 import { ACTION_HANDLERS, type ActionHandler, type ActionResult, getFieldPath } from '../automation-rule.service.js'
 import prisma from '../../db.js'
+import { personsWindow } from './person-window.js'
 import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from './normal-bid.js'
 import { activeRuleWindow, nowInTimezone, windowsOf } from './rule-low-hours.js'
 import { patchDynamicBidding } from './dynamic-bidding-write.js'
@@ -99,6 +100,18 @@ function ruleWrite(meta: Pick<HandlerMeta, 'ruleId' | 'approval'>, reason: strin
   }
 }
 
+/** Who writes a number a person typed in their yes (HandlerMeta.ownNumber): they do, as from a screen of their own. */
+const ownWrite = (own: NonNullable<HandlerMeta['ownNumber']>, meta: Pick<HandlerMeta, 'ruleId' | 'approval'>) => ({
+  actor: own.actor as AdsActor, manual: true, askGate: true, confirmOwnLimits: own.confirmOwnLimits, reason: `a person's own number in the yes to rule ${meta.ruleId}`,
+  ...(meta.approval ? { changeSetId: meta.approval.changeSetId } : {}),
+})
+/** What a write says beside its number, for the answer of a yes. */
+const said = (res: { needsConfirmation?: unknown; warnings?: string[]; stepped?: unknown }) => ({
+  ...(res.needsConfirmation ? { needsConfirmation: res.needsConfirmation } : {}), ...(res.warnings?.length ? { warnings: res.warnings } : {}), ...(res.stepped ? { stepped: res.stepped } : {}),
+})
+/** From here a change of a budget is said to be a big step. */
+const BIG_BUDGET_STEP_PCT = 50
+
 /** AA-W2-10 (D7) — a negative an approved apply created (its Nexus row), kept for undo-ad-change to retire. */
 function noteNegative(meta: Pick<HandlerMeta, 'approval'>, adTargetId: string | null | undefined): void {
   if (meta.approval && adTargetId && !meta.approval.negatives.includes(adTargetId)) meta.approval.negatives.push(adTargetId)
@@ -147,17 +160,19 @@ async function checkDailySpendCap(
     }),
   ])
   let spentTodayCents = 0
-  const count = (r: { ok?: boolean; estimatedValueCentsEur?: number } | null | undefined) => {
-    if (r?.ok && typeof r.estimatedValueCentsEur === 'number') {
-      spentTodayCents += r.estimatedValueCentsEur
-    }
-  }
+  type Spent = { ok?: boolean; estimatedValueCentsEur?: number; output?: { outboundQueueId?: unknown } }
+  const spent: Spent[] = []
+  const count = (r: Spent | null | undefined) => { if (r?.ok && typeof r.estimatedValueCentsEur === 'number') spent.push(r) }
   for (const ex of executions) {
     const results = (ex.actionResults ?? []) as Array<{ ok?: boolean; estimatedValueCentsEur?: number }>
     if (!Array.isArray(results)) continue
     for (const r of results) count(r)
   }
-  for (const s of approved) count(s.appliedResult as { ok?: boolean; estimatedValueCentsEur?: number } | null)
+  for (const s of approved) count(s.appliedResult as Spent | null)
+  // A change a person stopped before it was sent spends nothing.
+  const queueIds = spent.flatMap((r) => (typeof r.output?.outboundQueueId === 'string' && r.estimatedValueCentsEur ? [r.output.outboundQueueId] : []))
+  const stopped = new Set(queueIds.length ? (await prisma.outboundSyncQueue.findMany({ where: { id: { in: queueIds }, syncStatus: 'CANCELLED', errorCode: null }, select: { id: true } })).map((q) => q.id) : [])
+  for (const r of spent) if (!stopped.has(r.output?.outboundQueueId as string)) spentTodayCents += r.estimatedValueCentsEur!
   if (spentTodayCents + projectedSpendCents > cap) {
     return {
       allowed: false,
@@ -2255,6 +2270,14 @@ ACTION_HANDLERS.budget_apply = async (action, context, meta): Promise<ActionResu
   const anchor = c.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : current
   const minEur = Math.max(1, Number(action.minEur ?? 1)) // never below Amazon's €1 floor
   const maxEur = action.maxEur != null ? Number(action.maxEur) : null
+  if (meta.ownNumber) {
+    const own = Math.round(Number(action.value) * 100) / 100
+    if (own === current) return { type: action.type, ok: true, estimatedValueCentsEur: 0, output: { campaignId: id, noChange: true } }
+    const res = await updateCampaignWithSync({ campaignId: id, patch: { dailyBudget: own }, ...ownWrite(meta.ownNumber, meta) })
+    const pct = current > 0 ? Math.round((Math.abs(own - current) / current) * 100) : 0
+    const big = res.ok && pct > BIG_BUDGET_STEP_PCT ? [`a ${pct} % change of the budget (${current.toFixed(2)} → ${own.toFixed(2)}) is a big step; sent as you typed it`] : []
+    return { type: action.type, ok: res.ok, error: res.error ?? undefined, estimatedValueCentsEur: 0, output: { campaignId: id, newDailyBudget: own, outboundQueueId: res.outboundQueueId, ownNumber: true, ...said({ ...res, warnings: [...(res.warnings ?? []), ...big] }) } }
+  }
   const next = Math.round(clampRange(applyBuilderOp(action.op as string, anchor, Number(action.value) || 0), minEur, maxEur) * 100) / 100
   const delta = Math.max(0, Math.round((next - current) * 100))
   // D-PLC-3 — the same ordering defect, and the same fix: `noChange` is added beside
@@ -2387,9 +2410,11 @@ ACTION_HANDLERS.placement_apply = async (action, context, meta): Promise<ActionR
    * every lane rather than only the target, dedupes a doubled lane, and preserves non-managed
    * placements explicitly.
    */
+  // The yes of a person names one place. The others are left as they are, also one the person set that still waits.
+  const oneOnly = personsWindow()?.act === true
   const res = await updatePlacementBidding({
     campaignId: id,
-    adjustments: buildManualAdjustments(db.placementBidding, placement as never, next),
+    ...(oneOnly ? { adjustments: [{ placement, percentage: next }], partial: true, stopWindow: 'person' as const } : { adjustments: buildManualAdjustments(db.placementBidding, placement as never, next) }),
     ...ruleWrite(meta, `rule ${action.type}: ${current}% \u2192 ${next}%`),
   })
   /**
@@ -2475,6 +2500,17 @@ ACTION_HANDLERS.bid_apply = async (action, context, meta): Promise<ActionResult>
     return { type: action.type, ok: true, output: { skipped: 'campaign_suppressed', adTargetId: id, campaignId: t.adGroup.campaignId } }
   }
 
+  if (meta.ownNumber) {
+    const own = Math.round(Number(action.value) * 100)
+    if (own === t.bidCents) return { type: action.type, ok: true, output: { adTargetId: id, noChange: true } }
+    // Their CPC ceiling is a limit of their own too: it asks, as on the page of the bid.
+    const { clampBidsByCeiling } = await import('./ads-cpc-ceiling.js')
+    const above = (await clampBidsByCeiling([{ adTargetId: id, bidCents: own }])).clamps.map((c) => ({ limit: 'cpc_ceiling', reason: `a bid of ${c.from}¢ is above your CPC ceiling of ${c.ceilingCents}¢` }))
+    if (above.length && !meta.ownNumber.confirmOwnLimits) return { type: action.type, ok: false, error: above[0]!.reason, output: { adTargetId: id, needsConfirmation: { limits: above } } }
+    const evidence = ctxEvidence(context)
+    const res = await updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: own }, ...ownWrite(meta.ownNumber, meta), evidence: above.length ? { ...(evidence ?? {}), sentPastOwnLimits: `sent past your CPC ceiling by ${meta.ownNumber.actor}: ${above[0]!.reason}` } as AdWriteEvidence : evidence })
+    return { type: action.type, ok: res.ok, error: res.error ?? undefined, estimatedValueCentsEur: 0, output: { adTargetId: id, newBidCents: own, outboundQueueId: res.outboundQueueId, ownNumber: true, ...said(res) } }
+  }
   const currentEur = (t.bidCents ?? 0) / 100
   const floorEur = Math.max(0.05, action.minEur != null ? Number(action.minEur) : 0.05)
   const ceilEur = action.maxEur != null ? Number(action.maxEur) : null
@@ -2624,7 +2660,7 @@ ACTION_HANDLERS.bid_apply = async (action, context, meta): Promise<ActionResult>
     // W1-5 — which level supplied the target and the strategy limits this bid was held to.
     evidence: Object.keys(sources).length ? { ...(evidence ?? {}), sources } : evidence,
   })
-  return { type: action.type, ok: res.ok, error: res.error ?? undefined, estimatedValueCentsEur: spend.extraCentsPerDay, output: { adTargetId: id, newBidCents: nextCents, outboundQueueId: res.outboundQueueId, ...spendOut, ...strategyOut, ...(safetyCut ? { safetyCut } : {}) } }
+  return { type: action.type, ok: res.ok, error: res.error ?? undefined, estimatedValueCentsEur: spend.extraCentsPerDay, output: { adTargetId: id, newBidCents: res.stepped?.bidCents ?? nextCents, outboundQueueId: res.outboundQueueId, ...said(res), ...spendOut, ...strategyOut, ...(safetyCut ? { safetyCut } : {}) } }
 }
 
 /**

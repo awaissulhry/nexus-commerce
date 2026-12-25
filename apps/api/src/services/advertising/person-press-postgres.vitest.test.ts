@@ -1,0 +1,102 @@
+/**
+ * A press of a person on a real PostgreSQL with more than one connection (PGlite has one, so nothing can overlap there): the
+ * stop and the worker at the same moment, a rule and a person at the same moment, a press while its lines are still being
+ * queued, and a press of ten thousand lines. Amazon is a map (test-support/low-bid-world.ts). Runs with
+ * NEXUS_TEST_CONCURRENT_PG_URL (scripts/run-real-postgres-tests.mjs). Every name is made up.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, nexus, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+
+vi.mock('../../db.js', () => dbMock())
+vi.mock('../../lib/queue.js', () => queueMock())
+vi.mock('../outbound-destination.js', (original) => destinationMock(original as never))
+vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
+vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
+vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
+
+const { bulkUpdateAdTargetBids, stopPress, updateAdTargetWithSync } = await import('./ads-mutation.service.js')
+const { closePress, inPress, personsWindow } = await import('./person-window.js')
+const { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
+
+const PERSON = 'user:u-1' as const, RULE = 'automation:c0123456789abcdefghijklmn' as const
+const drain = () => inside(() => drainAdsSyncOnce(500))
+const statuses = async () => Object.fromEntries((await inside(() => db().outboundSyncQueue.groupBy({ by: ['syncStatus'], _count: true }))).map((r) => [r.syncStatus, r._count]))
+/** One press over these bids; answers its id. */
+const press = (entries: Array<{ adTargetId: string; bidCents: number }>) => inside(() => inPress({ stopWindow: 'person' }, PERSON, async () => {
+  const id = personsWindow()!.press.id
+  await bulkUpdateAdTargetBids({ entries, actor: PERSON, manual: true, stopWindow: 'person' })
+  return id
+}))
+const due = (at: Date) => inside(() => db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { holdUntil: at } }))
+
+describe.skipIf(!concurrentDatabaseUrl())('a press, many hands at once', () => {
+  vi.setConfig({ testTimeout: 300_000 })
+  beforeAll(async () => { world.database = await concurrentDatabase({ maxConnections: 8 }) }, 180_000)
+  afterAll(closeWorld, 60_000)
+  beforeEach(resetWorld)
+
+  it('the stop and two workers at the last moment: all of it was stopped, or all of it is sent; never half, never twice', async () => {
+    let stopped = 0, sent = 0
+    for (let round = 0; round < 30; round++) {
+      await resetWorld()
+      const id = await press([{ adTargetId: 't1', bidCents: 50 }, { adTargetId: 't2', bidCents: 70 }])
+      await due(new Date(Date.now() + 12))
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+      const [answer] = await Promise.all([wait(round % 14).then(() => inside(() => stopPress(id))), wait(12).then(drain), wait(13).then(drain)])
+      await drain()
+      const now = await nexus()
+      if (answer.ok) { stopped++; expect([answer.count, world.sent, now.t1, now.t2]).toEqual([2, [], [35, null], [60, null]]); expect(await statuses()).toEqual({ CANCELLED: 2 }) }
+      else { sent++; expect(answer.error).toBe('one_has_left'); expect(atAmazon()).toMatchObject({ t1: 50, t2: 70 }); expect(world.sent).toHaveLength(2); expect([now.t1, now.t2]).toEqual([[50, null], [70, null]]) }
+    }
+    console.log(`[person-press] stopped ${stopped}, sent ${sent}`)
+    expect(stopped + sent).toBe(30)
+  })
+
+  it('a person and a rule write the same bid at the same moment, in any order: the person\'s bid is what arrives', async () => {
+    for (let round = 0; round < 25; round++) {
+      await resetWorld()
+      const person = () => inside(() => updateAdTargetWithSync({ adTargetId: 't2', patch: { bidCents: 20 }, actor: PERSON, manual: true }))
+      const rule = () => inside(() => updateAdTargetWithSync({ adTargetId: 't2', patch: { bidCents: 55 }, actor: RULE }))
+      const [p] = await Promise.all(round % 2 ? [person(), rule(), rule()] : [person(), rule()]); expect(p.ok).toBe(true)
+      await due(new Date(Date.now() - 1_000)); await drain(); await drain()
+      expect([atAmazon().t2, (await nexus()).t2]).toEqual([20, [20, null]])
+    }
+  })
+
+  it('while a press is still being queued, a worker takes none of its lines; two stops of one press at once take it back once', async () => {
+    const id = await inside(() => inPress({ stopWindow: 'person' }, PERSON, async () => {
+      const mine = personsWindow()!.press
+      await bulkUpdateAdTargetBids({ entries: [{ adTargetId: 't1', bidCents: 50 }], actor: PERSON, manual: true, stopWindow: 'person' }); await drain(); expect(world.sent).toEqual([])
+      await bulkUpdateAdTargetBids({ entries: [{ adTargetId: 't2', bidCents: 70 }], actor: PERSON, manual: true, stopWindow: 'person' }); await drain(); expect(world.sent).toEqual([])
+      return mine.id
+    }))
+    const both = await Promise.all([inside(() => stopPress(id)), inside(() => stopPress(id))])
+    expect(both.map((r) => r.ok).sort()).toEqual([false, true]); expect((await nexus()).t1).toEqual([35, null]); expect((await nexus()).t2).toEqual([60, null])
+  })
+
+  it('ten thousand lines: one time for all when it closes, and one stop takes them all back, well inside the 20 seconds', async () => {
+    const N = 10_000
+    const mine = { id: 'press_big', by: PERSON, openUntil: new Date(Date.now() + 3_600_000), waiting: [] as Array<{ id: string; syncType: string }>, stopUntil: null as Date | null }
+    // As the bulk leaves them: the bid in Nexus, its queue row, its typed row, its log and its history line.
+    await inside(async () => {
+      const run = (sql: string, ...values: unknown[]) => db().$executeRawUnsafe(sql, ...values)
+      const ws = (await db().adTarget.findUniqueOrThrow({ where: { id: 't1' }, select: { workspaceId: true } })).workspaceId
+      const each = (n: number) => Array.from({ length: n }, (_, k) => k)
+      await db().adTarget.createMany({ data: each(N).map((k) => ({ id: `b${k}`, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `word ${k}`, externalTargetId: `X-b${k}`, bidCents: 60 })) as never })
+      await run(`INSERT INTO "OutboundSyncQueue" (id, "workspaceId", "targetChannel", "syncStatus", "syncType", payload, "holdUntil", "updatedAt")
+        SELECT 'q' || k, $1, 'AMAZON', 'PENDING', 'AD_BID_UPDATE', jsonb_build_object('entityType', 'AD_TARGET', 'entityId', 'b' || k, 'actor', 'user:u-1', 'manual', true, 'pressId', 'press_big', 'fieldChanges', '[]'::jsonb), $2, now() FROM generate_series(0, ${N - 1}) k`, ws, mine.openUntil)
+      await db().adMutation.createMany({ data: each(N).map((k) => ({ entityType: 'AD_TARGET', entityId: `b${k}`, field: 'bid', previousValue: '50', intendedValue: '60', state: 'PENDING', actor: PERSON, changeSetId: 'press_big', outboundQueueId: `q${k}`, holdUntil: mine.openUntil, idempotencyKey: `q${k}:bid` })) })
+      await db().advertisingActionLog.createMany({ data: each(N).map((k) => ({ userId: PERSON, actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: `b${k}`, payloadBefore: { bidCents: 50 }, payloadAfter: { bidCents: 60 }, outboundQueueId: `q${k}`, amazonResponseStatus: 'PENDING' })) as never })
+      await db().campaignBidHistory.createMany({ data: each(N).map((k) => ({ entityType: 'AD_TARGET', entityId: `b${k}`, campaignId: 'c', field: 'bid', oldValue: '50', newValue: '60', changedBy: PERSON })) })
+      mine.waiting = each(N).map((k) => ({ id: `q${k}`, syncType: 'AD_BID_UPDATE' }))
+    })
+    let t = performance.now(); await inside(() => closePress(mine)); const closed = performance.now() - t
+    expect(await inside(() => db().outboundSyncQueue.groupBy({ by: ['holdUntil'], _count: true }))).toEqual([{ holdUntil: mine.stopUntil, _count: N }]); expect(world.jobs).toHaveLength(N)
+    t = performance.now(); const answer = await inside(() => stopPress('press_big')); const took = performance.now() - t
+    console.log(`[person-press] ${N} lines: closed in ${Math.round(closed)} ms, stopped in ${Math.round(took)} ms`)
+    expect(answer).toMatchObject({ ok: true, count: N }); expect(took).toBeLessThan(15_000)
+    expect(await inside(() => db().adTarget.count({ where: { id: { startsWith: 'b' }, bidCents: 50 } }))).toBe(N); expect(await inside(() => db().campaignBidHistory.count())).toBe(0)
+    expect(await inside(() => db().adMutation.groupBy({ by: ['state'], _count: true }))).toEqual([{ state: 'CANCELLED', _count: N }])
+  })
+})

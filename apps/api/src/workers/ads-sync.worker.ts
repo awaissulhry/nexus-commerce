@@ -1124,15 +1124,25 @@ export async function reclaimCrashedAdWrites(
   // the decision in query filters where it cannot be tested.
   const stuck = await prisma.outboundSyncQueue.findMany({
     where: { syncType: { in: AD_SYNC_TYPE_LIST }, syncStatus: 'IN_PROGRESS' },
-    select: { id: true, createdAt: true, updatedAt: true },
+    select: { id: true, createdAt: true, updatedAt: true, syncType: true, payload: true },
     take: 500,
   })
   const thresholds = {
     reclaimAfterMs: RECLAIM_IN_PROGRESS_AFTER_MS,
     staleAfterMs: ADS_STALE_INTENT_MS,
   }
-  const stale = stuck.filter((r) => classifyCrashedWrite(r, thresholds, now) === 'DEAD_LETTER')
-  const fresh = stuck.filter((r) => classifyCrashedWrite(r, thresholds, now) === 'RECLAIM')
+  // The yes that makes something new: nobody knows how far it came, and a second run could make it twice. Never sent again by
+  // itself (waiting-acts.ts lookWhatWasMade).
+  const yeses = stuck.filter((r) => r.syncType === 'AD_SUGGESTION_APPLY' && classifyCrashedWrite(r, thresholds, now) != null && classifyCrashedWrite(r, thresholds, now) !== 'LEAVE')
+  for (const r of yeses) {
+    const taken = await prisma.outboundSyncQueue.updateMany({ where: { id: r.id, syncStatus: 'IN_PROGRESS' }, data: { syncStatus: 'FAILED', isDead: true, diedAt: now, errorCode: 'ADS_ACT_CRASHED', errorMessage: 'the worker ended in the middle of this yes: never run a second time by itself' } })
+    if (!taken.count) continue
+    const { lookWhatWasMade } = await import('../services/advertising/waiting-acts.js')
+    const words = await lookWhatWasMade(r, 'the worker ended')
+    await settleAdMutations(r.id, 'FAILED', { isDead: true, error: words })
+  }
+  const stale = stuck.filter((r) => r.syncType !== 'AD_SUGGESTION_APPLY' && classifyCrashedWrite(r, thresholds, now) === 'DEAD_LETTER')
+  const fresh = stuck.filter((r) => r.syncType !== 'AD_SUGGESTION_APPLY' && classifyCrashedWrite(r, thresholds, now) === 'RECLAIM')
 
   if (stale.length) {
     const reason = 'ads-drain: crashed mid-dispatch and the intent is now stale — not re-applied'
@@ -1211,7 +1221,7 @@ export async function expireStalePendingAdWrites(now: Date = new Date()): Promis
       syncStatus: 'PENDING',
       createdAt: { lt: new Date(now.getTime() - ADS_STALE_INTENT_MS) },
     },
-    select: { id: true },
+    select: { id: true, syncType: true, payload: true },
     take: 500,
   })
   if (!stale.length) return 0
@@ -1223,6 +1233,8 @@ export async function expireStalePendingAdWrites(now: Date = new Date()): Promis
   })
   for (const id of ids) await settleAdMutations(id, 'FAILED', { isDead: true, error: reason })
   await putBackUnsentBids(ids)
+  // A yes that waited as a whole did nothing: its question waits again, it does not read as answered.
+  for (const r of stale.filter((x) => WAITING_ACTS.has(x.syncType))) await (await import('../services/advertising/waiting-acts.js')).askAgain(r, 'It was not done within a day, so nothing was changed. Say yes again if it still holds.')
   await prisma.advertisingActionLog
     .updateMany({ where: { outboundQueueId: { in: ids }, amazonResponseStatus: 'PENDING' }, data: { amazonResponseStatus: 'FAILED' } })
     .catch(() => { /* audit-update failure must not stop the drain */ })

@@ -1215,6 +1215,12 @@ export type DecideResult = {
   ok: boolean; httpStatus?: number; error?: string; refused?: boolean; skipped?: boolean; result?: unknown
   /** A person's yes that can be stopped: every change it queued, and until when all of them can (person-window.ts). */
   queued?: QueuedWrite[]; stopUntil?: string | null
+  /** Their own number is past a limit of their own: nothing was written; sent again with `confirmOwnLimits: true` it goes. */
+  needsConfirmation?: { limits: Array<{ limit: string; reason: string }> }
+  /** What to know about a number that was written as it was typed. */
+  warnings?: string[]
+  /** The rule's own number was held to the largest step: what it wanted, and what was written. */
+  stepped?: { wantedCents: number; bidCents: number }
 }
 
 /**

@@ -4,11 +4,12 @@
  * keyword-actions.routes.ts): that file carries a parallel session's uncommitted work,
  * and these routes must be committable on their own.
  */
-import { inPersonsWindow, stopFields } from '../services/advertising/person-window.js'
+import { inPersonsWindow, stopFields, pressHooks } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import type { FastifyPluginAsync } from 'fastify'
 
 const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   // AIAD.0 — per-goal + account-level performance rollup for the AI Advertising dashboard.
   fastify.get('/advertising/ai-goals/summary', async (request, reply) => {
     const q = request.query as { start?: string; end?: string; marketplace?: string }

@@ -12,6 +12,9 @@ import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 
 export const PERSON_STOP_WINDOW_MS = STOP_WINDOW_MS
 
+/** A job is asked for a moment after the hold ends: a worker whose clock is a little behind would call it "not due" and leave it to the next minute. */
+export const JOB_AFTER_HOLD_MS = 500
+
 export type StopWindow = 'person'
 
 /** The body of a request asks for it in this one word; anything else is as if nothing was asked. */

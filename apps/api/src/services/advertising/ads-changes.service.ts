@@ -20,6 +20,7 @@
  */
 
 import prisma from '../../db.js'
+import type { StoppedNote } from './stop-writes.js'
 import { GIVE_BACK_NOT_UNDONE, isGiveBackLog, rollbackWindowMsFor, rollbackWindowLabel } from './rollback.service.js'
 
 export type ChangeSource = 'automation' | 'operator' | 'system' | 'external'
@@ -53,6 +54,8 @@ export interface ChangeRow {
    */
   evidence: Record<string, unknown> | null
   delivery: { state: string; attempts: number; lastError: string | null } | null
+  /** Somebody stopped it before it was sent: who (`user:<id>`; null: Nexus itself), and when. It was never made. */
+  stopped?: StoppedNote
   undoable: boolean
   /**
    * ACR.4.3 — the AdvertisingActionLog id `POST /advertising/changes/:id/undo` needs.
@@ -205,6 +208,28 @@ async function resolveOrigins(rows: ChangeRow[]): Promise<void> {
  * somebody forgot.
  */
 const DEDUPE_WINDOW_MS = 10_000
+
+const stoppedNote = (evidence: unknown): StoppedNote | null => (evidence as { stopped?: StoppedNote } | null)?.stopped ?? null
+/** The values of a log row by the names the feed gives a field. What a bid remembers of itself is no change of its own. */
+const FIELD_OF: Readonly<Record<string, string | null>> = { bidCents: 'bid', defaultBidCents: 'defaultBid', suppressedFromBidCents: null, baseBidFromCents: null, gaveBack: null, keptPaused: null }
+/** The line (one for each field) of a change that somebody stopped before it was sent. */
+function stoppedChange(o: { id: string; createdAt: Date; entityType: string; entityId: string; userId: string | null; payloadBefore: unknown; payloadAfter: unknown; evidence: unknown }, only: string | undefined): ChangeRow[] {
+  const stopped = stoppedNote(o.evidence)
+  if (!stopped) return []
+  const before = (o.payloadBefore ?? {}) as Record<string, unknown>, after = (o.payloadAfter ?? {}) as Record<string, unknown>
+  const text = (v: unknown) => (v == null ? null : String(v))
+  const { source, origin } = parseActor(o.userId)
+  return Object.keys(after).flatMap((key) => {
+    const field = key in FIELD_OF ? FIELD_OF[key] : key
+    if (!field || text(before[key]) === text(after[key]) || (only && only !== field)) return []
+    return [{
+      id: `a:${o.id}:${field}`, at: o.createdAt, actor: o.userId, source, origin, entity: { type: o.entityType, id: o.entityId, name: null }, campaign: o.entityType === 'CAMPAIGN' ? { id: o.entityId, name: null } : null,
+      field, oldValue: text(before[key]), newValue: text(after[key]), reason: 'stopped before it was sent', evidence: null, stopped,
+      delivery: { state: 'CANCELLED', attempts: 0, lastError: null }, undoable: false, undoActionLogId: null, undoBlockedReason: 'This change never reached Amazon, so there is nothing to reverse.',
+    }]
+  })
+}
+
 function dedupe(operations: ChangeRow[], fields: ChangeRow[]): ChangeRow[] {
   if (!operations.length || !fields.length) return operations
   const byEntity = new Map<string, ChangeRow[]>()
@@ -393,7 +418,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
   // table would silently starve whichever one is busier.
   const fetchN = Math.min(1500, limit * 5)
 
-  const [hist, ops] = await Promise.all([
+  const [hist, logged] = await Promise.all([
     prisma.campaignBidHistory.findMany({
       where: {
         changedAt: { gte: from, lte: to },
@@ -424,6 +449,11 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
       select: { id: true, createdAt: true, actionType: true, entityType: true, entityId: true, userId: true, amazonResponseStatus: true, rolledBackAt: true, payloadBefore: true, payloadAfter: true, evidence: true, outboundQueueId: true },
     }),
   ])
+
+  // A change that was stopped before it was sent has no line in the bid history (stop-writes.ts): its log row is the line, and it
+  // is never paired with the change of the same field that did happen.
+  const ops = logged.filter((o) => !stoppedNote(o.evidence))
+  const stoppedRows = logged.flatMap((o) => stoppedChange(o, opts.field))
 
   // Honest writes — why a write that did not land did not land. A queued write's op row carries no error of its own (its
   // payloadAfter is the values), so a FAILED op read "FAILED" with no reason: the reason is on its own queue row.
@@ -604,7 +634,7 @@ export async function listChanges(opts: ListChangesOpts = {}): Promise<{ items: 
     if (!r.undoable && !r.undoBlockedReason) r.undoBlockedReason = unexplainedUndoReason(r, PAIRED.some((p) => p.fieldMatches(r.field)))
   }
 
-  let items = [...fieldRows, ...dedupe(opRows, fieldRows)].sort((a, b) => b.at.getTime() - a.at.getTime())
+  let items = [...fieldRows, ...dedupe(opRows, fieldRows), ...stoppedRows].sort((a, b) => b.at.getTime() - a.at.getTime())
 
   // Delivery for the queued path. Matched on (entityId, field, previousValue, intendedValue) and
   // then NEAREST IN TIME — taking the newest instead would stamp last night's failure onto this

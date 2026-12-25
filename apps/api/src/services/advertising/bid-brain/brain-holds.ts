@@ -26,6 +26,12 @@ export const BRAIN_HOLD_DAYS = 60
 
 export type BrainHoldOutcome = 'held' | 'released' | null
 
+/** Noted on the queued write: stopped in time, the hold it set goes and the ones it ended hold again (stop-writes.ts holdsBack). */
+async function noteOnWrite(queueId: string | null | undefined, note: { made: string | null; ended: string[]; at: string }): Promise<void> {
+  if (!queueId || (!note.made && !note.ended.length)) return
+  await prisma.$executeRawUnsafe('UPDATE "OutboundSyncQueue" SET payload = payload || $2::jsonb WHERE id = $1', queueId, JSON.stringify({ brainHold: note }))
+}
+
 export async function recordBrainHold(args: {
   campaignId: string | null | undefined
   targetId: string
@@ -35,6 +41,8 @@ export async function recordBrainHold(args: {
   changeSetId?: string | null
   handBack?: boolean
   reason?: string | null
+  /** The queued write it belongs to (noteOnWrite). */
+  queueId?: string | null
   now?: Date
 }): Promise<BrainHoldOutcome> {
   if (!args.manual || !args.campaignId) return null
@@ -47,12 +55,12 @@ export async function recordBrainHold(args: {
       where: { campaignId: args.campaignId, targetId: args.targetId, endedAt: null, kind: 'PERSON', until: null },
       select: { id: true },
     })
-    await prisma.bidHold.updateMany({
-      where: { campaignId: args.campaignId, targetId: args.targetId, endedAt: null, kind: { in: ['PERSON', 'CLAUDE'] } },
-      data: { endedAt: now, endedBy: args.actor },
-    })
-    if (args.handBack) return 'released'
-    await prisma.bidHold.create({
+    const open = { campaignId: args.campaignId, targetId: args.targetId, endedAt: null, kind: { in: ['PERSON', 'CLAUDE'] } }
+    const ended = args.queueId ? (await prisma.bidHold.findMany({ where: open, select: { id: true } })).map((h) => h.id) : []
+    await prisma.bidHold.updateMany({ where: open, data: { endedAt: now, endedBy: args.actor } })
+    if (args.handBack) { await noteOnWrite(args.queueId, { made: null, ended, at: now.toISOString() }); return 'released' }
+    const made = await prisma.bidHold.create({
+      select: { id: true },
       data: {
         campaignId: args.campaignId,
         targetId: args.targetId,
@@ -62,6 +70,7 @@ export async function recordBrainHold(args: {
         reason: args.reason?.trim() ? args.reason.trim().slice(0, 500) : null,
       },
     })
+    await noteOnWrite(args.queueId, { made: made?.id ?? null, ended, at: now.toISOString() })
     return 'held'
   } catch (err) {
     logger.warn('[bid-brain] could not record a person\'s hold — the 60-day person bid still holds it', { campaignId: args.campaignId, targetId: args.targetId, error: err instanceof Error ? err.message : String(err) })
@@ -90,20 +99,24 @@ async function isBrainStrategyRequest(changeSetId: string | null | undefined): P
  * AB-17 — a switch the brain's bidding-strategy lever asked for (`changeSetId` its approval) is the brain's own, not a
  * person's strategy: no hold (else the stop recipe would leave an up-and-down campaign up and down through its stops).
  */
-export async function recordStrategyHold(args: { campaignId: string; actor: string; manual: boolean; reason?: string | null; changeSetId?: string | null; now?: Date }): Promise<BrainHoldOutcome> {
+export async function recordStrategyHold(args: { campaignId: string; actor: string; manual: boolean; reason?: string | null; changeSetId?: string | null; /** The queued write it belongs to (noteOnWrite). */ queueId?: string | null; now?: Date }): Promise<BrainHoldOutcome> {
   if (!args.manual) return null
   try {
     const owned = await brainOwnedCampaignIds([args.campaignId])
     if (!owned.has(args.campaignId)) return null
     if (await isBrainStrategyRequest(args.changeSetId)) return null
     const now = args.now ?? new Date()
-    await prisma.bidHold.updateMany({ where: { campaignId: args.campaignId, targetId: null, kind: STRATEGY_HOLD_KIND, endedAt: null }, data: { endedAt: now, endedBy: args.actor } })
-    await prisma.bidHold.create({
+    const open = { campaignId: args.campaignId, targetId: null, kind: STRATEGY_HOLD_KIND, endedAt: null }
+    const ended = args.queueId ? (await prisma.bidHold.findMany({ where: open, select: { id: true } })).map((h) => h.id) : []
+    await prisma.bidHold.updateMany({ where: open, data: { endedAt: now, endedBy: args.actor } })
+    const made = await prisma.bidHold.create({
+      select: { id: true },
       data: {
         campaignId: args.campaignId, targetId: null, kind: STRATEGY_HOLD_KIND, until: new Date(now.getTime() + BRAIN_HOLD_DAYS * 86_400_000), by: args.actor,
         reason: args.reason?.trim() ? args.reason.trim().slice(0, 500) : 'a person\'s own bidding strategy',
       },
     })
+    await noteOnWrite(args.queueId, { made: made?.id ?? null, ended, at: now.toISOString() })
     return 'held'
   } catch (err) {
     logger.warn('[bid-brain] could not record a person\'s bidding-strategy hold', { campaignId: args.campaignId, error: err instanceof Error ? err.message : String(err) })

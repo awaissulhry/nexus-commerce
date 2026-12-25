@@ -40,7 +40,8 @@ import { adsAccountTimeZone } from './ads-market-time.js'
 import { packEvidence, type AdWriteEvidence } from './ads-evidence.js'
 import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
-import { isPersonCreate, isPersonEdit, waitsForPerson } from './ads-mutation.service.js'
+import { cancelTogether, isPersonCreate, isPersonEdit, personsChangeWaits, PERSONS_TURN, waitsForPerson } from './ads-mutation.service.js'
+import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-window.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -1756,6 +1757,8 @@ export interface PlacementBiddingInput {
   partial?: boolean
   /** The person's 20 seconds to stop it (stop-window.ts): it waits in the queue, and Nexus keeps the old percents until it is sent (waiting-acts.ts). */
   stopWindow?: StopWindow
+  /** Its 20 seconds are over and it is sent now (waiting-acts.ts). */
+  waited?: boolean
 }
 /**
  * PLC.3 — the refused shape, so a refusal can be RENDERED rather than only logged.
@@ -1779,7 +1782,58 @@ export interface PlacementBiddingResult {
   /** `mode` 'waiting' — it waits in the queue; `adjustments` are the percents Nexus still has. Until when it can be stopped. */
   outboundQueueId?: string
   stopUntil?: string | null
+  /** Everything it queued: the places, and the bidding type as a change of its own. */
+  queued?: QueuedWrite[]
 }
+/** The bidding type as the campaign holds it. */
+const STRATEGY_OF = { legacyForSales: 'LEGACY_FOR_SALES', autoForSales: 'AUTO_FOR_SALES', manual: 'MANUAL' } as const
+const LANES = ['PLACEMENT_TOP', 'PLACEMENT_REST_OF_SEARCH', 'PLACEMENT_PRODUCT_PAGE'] as const
+type LanePct = { placement: string; percentage: number }
+
+/**
+ * A person's places wait their 20 seconds. Nothing is read or sent yet: the percents Amazon has are read when it leaves, so what
+ * changes there meanwhile stays. The bidding type never waits inside: it is a change of the campaign like any other, with the
+ * same press, so a newer one replaces it.
+ */
+async function waitWithPlaces(input: PlacementBiddingInput, at: { externalCampaignId: string; marketplace: string }, requested: LanePct[], prior: LanePct[], theirs: ReadonlySet<string>): Promise<PlacementBiddingResult> {
+  const actor = input.actor ?? input.userId ?? 'system'
+  const { result, queued } = await inPersonsWindow({ stopWindow: 'person' }, async (): Promise<PlacementBiddingResult> => {
+    if (input.biddingStrategy) {
+      const { updateCampaignWithSync } = await import('./ads-mutation.service.js')
+      const type = await updateCampaignWithSync({ campaignId: input.campaignId, patch: { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' }, actor: actor as never, manual: input.manual, stopWindow: input.stopWindow, reason: input.reason ?? null, changeSetId: input.changeSetId ?? null, evidence: input.evidence ?? null })
+      if (!type.ok) return { ok: false, adjustments: prior, mode: 'blocked', reason: type.error ?? 'the bidding type was refused' }
+    }
+    const nowPct = new Map(prior.map((a) => [a.placement, a.percentage]))
+    // A full list is the whole wish: a place it leaves out goes to 0, and one that looks unchanged is still in it when an older
+    // wish of that place waits (Nexus shows the old percent until that one is sent).
+    const out = [...new Set([...prior.filter((a) => a.percentage > 0).map((a) => a.placement), ...theirs])].filter((l) => !requested.some((r) => r.placement === l)).map((placement) => ({ placement, percentage: 0 }))
+    const moved = [...requested.filter((a) => (nowPct.get(a.placement) ?? 0) !== a.percentage || theirs.has(a.placement)), ...out]
+    const asked = input.partial ? requested : moved.length || input.biddingStrategy ? moved : requested
+    if (!asked.length) return { ok: true, adjustments: prior, mode: 'waiting' }
+    const { queuePlacements } = await import('./waiting-acts.js')
+    const row = await queuePlacements({
+      campaignId: input.campaignId, externalCampaignId: at.externalCampaignId, marketplace: at.marketplace, asked, now: prior, actor, manual: input.manual === true, stopWindow: input.stopWindow,
+      reason: input.reason, changeSetId: input.changeSetId, targetKey: input.targetKey, evidence: input.evidence,
+    })
+    return { ok: true, adjustments: prior, mode: 'waiting', outboundQueueId: row!.id, stopUntil: row!.stopUntil }
+  })
+  if (!result.ok) {
+    if (queued.length) await cancelTogether(queued.map((q) => q.outboundQueueId))
+    return result
+  }
+  return { ...result, ...(queued.length ? { queued } : {}), ...(result.outboundQueueId || !queued.length ? {} : queued[0]) }
+}
+
+/** An older wish of a person for these fields of the campaign is over: the worker finds nothing left of it to send. */
+async function replaceWaitingWishes(campaignId: string, fields: readonly string[]): Promise<void> {
+  const waiting = await personsChangeWaits(prisma, 'CAMPAIGN', campaignId, fields)
+  if (!waiting.size) return
+  await prisma.adMutation.updateMany({
+    where: { entityType: 'CAMPAIGN', entityId: campaignId, field: { in: [...waiting] }, state: 'PENDING' },
+    data: { state: 'SUPERSEDED', settledAt: new Date(), lastError: 'superseded: a newer change of the person replaced it before it was sent' },
+  })
+}
+
 export async function updatePlacementBidding(input: PlacementBiddingInput): Promise<PlacementBiddingResult> {
   const c = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true } })
   if (!c) throw new Error('campaign not found')
@@ -1790,6 +1844,16 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // D1 — snapshot the prior placement bias so a mis-firing change can be rolled back.
   // G.4 — the local copy until Amazon's current array is read before a live push; then that array.
   let priorAdjustments = ((c.dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> })?.placementBidding) ?? []
+  // The places a person set that still wait. Nothing automatic writes over them (ads-mutation.service.ts yieldsToPerson): such a
+  // place is sent as Nexus holds it, which the merge below reads as "not set by this write". A person's own write wins over them.
+  const person = isPersonEdit(input.manual, input.actor)
+  const theirs = input.waited ? new Set<string>() : await personsChangeWaits(prisma, 'CAMPAIGN', input.campaignId, [...LANES, ...adjustments.map((a) => a.placement)])
+  if (theirs.size && !person && (input.actor ?? '').startsWith('automation:') && personsWindow()?.act !== true) {
+    const has = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
+    const left = adjustments.flatMap((a) => (!theirs.has(a.placement) ? [a] : has.has(a.placement) && !input.partial ? [{ ...a, percentage: has.get(a.placement)! }] : []))
+    if (!left.some((a) => (has.get(a.placement) ?? 0) !== a.percentage)) return { ok: false, adjustments: priorAdjustments, mode: 'blocked', reason: PERSONS_TURN, deniedAt: 'persons_change' }
+    adjustments = left
+  }
   // CM-18 — a partial write: the lanes it leaves out keep the stored value, until a live push merges onto Amazon's instead.
   const requested = adjustments
   if (input.partial) adjustments = mergeOntoAmazonPlacements(requested, priorAdjustments, priorAdjustments, { partial: true }).adjustments
@@ -1837,17 +1901,7 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null
         logger.warn('[AX2.2] placement write gated', { campaignId: input.campaignId, reason: gateDenial, deniedAt: gateDeniedAt })
       } else if (waitsForPerson(input)) {
-        // Nothing is read or sent yet: the percents Amazon has are read when it leaves, so what changes there meanwhile stays.
-        const nowPct = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
-        const left = priorAdjustments.filter((a) => a.percentage > 0 && !requested.some((r) => r.placement === a.placement)).map((a) => ({ placement: a.placement, percentage: 0 }))
-        const moved = requested.filter((a) => (nowPct.get(a.placement) ?? 0) !== a.percentage)
-        const asked = input.partial ? requested : moved.length || left.length ? [...moved, ...left] : requested
-        const { queuePlacements } = await import('./waiting-acts.js')
-        const queued = await queuePlacements({
-          campaignId: input.campaignId, externalCampaignId: c.externalCampaignId, marketplace: c.marketplace, asked, now: priorAdjustments, actor: input.actor ?? input.userId ?? 'system', manual: input.manual === true, stopWindow: input.stopWindow,
-          biddingStrategy: input.biddingStrategy, reason: input.reason, changeSetId: input.changeSetId, targetKey: input.targetKey, evidence: input.evidence,
-        })
-        return { ok: true, adjustments: priorAdjustments, mode: 'waiting', outboundQueueId: queued!.id, stopUntil: queued!.stopUntil }
+        return await waitWithPlaces(input, { externalCampaignId: c.externalCampaignId, marketplace: c.marketplace }, requested, priorAdjustments, theirs)
       } else {
         /**
          * G.4 — read Amazon's current array (through the gateway, like the PUT) and merge onto it.
@@ -1919,7 +1973,9 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   // CM-6 — and ONLY that key is written, into the row as it is now. The copy read at the top is seconds old here (the
   // gate, Amazon's read and the PUT ran in between); writing it back whole put back a Target ACoS, bid automation,
   // algorithm, guardrail or CPC ceiling saved meanwhile (`patchDynamicBidding`).
-  await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: input.biddingStrategy === 'autoForSales' ? 'AUTO_FOR_SALES' : input.biddingStrategy === 'manual' ? 'MANUAL' : 'LEGACY_FOR_SALES' } : {}) })
+  await patchDynamicBidding(input.campaignId, { set: { placementBidding: adjustments } }, { ...(syncStamp ?? {}), ...(input.biddingStrategy ? { biddingStrategy: STRATEGY_OF[input.biddingStrategy] ?? 'LEGACY_FOR_SALES' } : {}) })
+  // It is the person's newest wish: an older one of the same places (or bidding type) that still waits is not sent after it.
+  if (person && !input.waited) await replaceWaitingWishes(input.campaignId, [...(input.partial ? requested.map((a) => a.placement) : LANES), ...(input.biddingStrategy ? ['biddingStrategy'] : [])])
 
   /**
    * HX.2 — placement writes join the audit spine.

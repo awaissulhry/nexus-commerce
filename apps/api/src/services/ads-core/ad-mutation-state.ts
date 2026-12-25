@@ -189,3 +189,9 @@ export function stateForQueueStatus(syncStatus: string, isDead = false): AdMutat
     default: return 'PENDING'
   }
 }
+
+/**
+ * For a reader of the action log that asks what somebody did: a change that was stopped before it was sent (stop-writes.ts) was
+ * never made. The log keeps it only to say that it was stopped. NULL-safe: an older row has no status.
+ */
+export const NOT_STOPPED = { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'CANCELLED' } }] }

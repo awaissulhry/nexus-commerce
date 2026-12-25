@@ -84,7 +84,7 @@ export async function dbMock() {
   return { default: new Proxy({}, { get }) }
 }
 export function queueMock() {
-  const queue = { add: async (_name?: string, data?: { queueId?: string }, opts?: { delay?: number }) => { if (data?.queueId) world.jobs.push({ queueId: data.queueId, delay: opts?.delay ?? 0 }); return {} }, addBulk: async () => [], getJob: async () => null, getJobCounts: async () => ({}) }
+  const queue = { add: async (_name?: string, data?: { queueId?: string }, opts?: { delay?: number }) => { if (data?.queueId) world.jobs.push({ queueId: data.queueId, delay: opts?.delay ?? 0 }); return {} }, addBulk: async (jobs: Array<{ data?: { queueId?: string }; opts?: { delay?: number } }> = []) => { for (const j of jobs) if (j.data?.queueId) world.jobs.push({ queueId: j.data.queueId, delay: j.opts?.delay ?? 0 }); return [] }, getJob: async () => null, getJobCounts: async () => ({}) }
   return {
     addJobSafely: async () => ({ enqueued: false, skipped: true }),
     outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,

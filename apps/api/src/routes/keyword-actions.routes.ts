@@ -20,7 +20,7 @@
  * change set — **KT.7 builds no rollback of its own.**
  */
 
-import { inPersonsWindow, stopFields } from '../services/advertising/person-window.js'
+import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import type { FastifyInstance } from 'fastify'
 import prisma from '../db.js'
@@ -61,6 +61,7 @@ function parseBid(raw: string | undefined): { cents: number } | { error: string;
 }
 
 const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
    * The preview. Read-only, and the same code path `POST /propose` re-runs, so the sentence the
    * operator reads and the sentence the proposal records cannot diverge.

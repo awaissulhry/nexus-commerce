@@ -261,15 +261,14 @@ describe('the percents of places', () => {
     expect(Object.fromEntries(world.lanes.get('X-c')!.map((l) => [l.placement, l.percentage]))).toEqual({ [TOP]: 90, [REST]: 10, [PAGE]: 30 })
   })
 
-  it('the hourly plan sets the place meanwhile: the newer one stands, and the change says so', async () => {
+  it('the hourly plan sets the place meanwhile: the person\'s wish is sent all the same, and the plan goes on after it', async () => {
     const { body } = await set([{ placement: TOP, percentage: 80 }, { placement: PAGE, percentage: 30 }]); at(5)
-    await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage: 120 }, { placement: REST, percentage: 10 }], actor: 'automation:rank-defend-plan1' }))
+    const plan = (percentage: number) => inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage }, { placement: REST, percentage: 10 }], actor: 'automation:rank-defend-plan1' }))
+    expect(await plan(120)).toMatchObject({ ok: false, mode: 'blocked', reason: expect.stringContaining('a person\'s change is on its way') })
     at(21); await drain()
-    expect(Object.fromEntries(world.lanes.get('X-c')!.map((l) => [l.placement, l.percentage]))).toEqual({ [TOP]: 120, [REST]: 10, [PAGE]: 30 })
-    const again = await set([{ placement: TOP, percentage: 70 }]); at(25)
-    await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage: 130 }], partial: true, actor: 'automation:rank-defend-plan1' }))
-    at(60); await drain()
-    expect(await queueRow(again.body.outboundQueueId)).toMatchObject({ syncStatus: 'CANCELLED', errorCode: 'ADS_SUPERSEDED' }); expect(await queueRow(body.outboundQueueId)).toMatchObject({ syncStatus: 'SUCCESS' })
+    expect(Object.fromEntries(world.lanes.get('X-c')!.map((l) => [l.placement, l.percentage]))).toEqual({ [TOP]: 80, [REST]: 10, [PAGE]: 30 })
+    expect(await queueRow(body.outboundQueueId)).toMatchObject({ syncStatus: 'SUCCESS' })
+    expect((await plan(120)).ok).toBe(true); expect(Object.fromEntries(world.lanes.get('X-c')!.map((l) => [l.placement, l.percentage]))[TOP]).toBe(120)
   })
 
   it('refused: said at once; refused only when its time comes: nothing changes', async () => {

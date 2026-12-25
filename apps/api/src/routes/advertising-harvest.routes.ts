@@ -31,6 +31,7 @@
  * workspace is the request's. No Prisma here (scripts/check-route-prisma-ratchet.mjs).
  */
 import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { pressHooks } from '../services/advertising/person-window.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { financialPayloadCopy } from '../lib/auth/field-filter.js'
@@ -136,6 +137,7 @@ async function actorOf(request: FastifyRequest, reply: FastifyReply): Promise<Ad
 }
 
 const advertisingHarvestRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /** One handler: no-store, the body or query parsed, the answer (or its refusal) without hidden money. */
   const handle = <S extends z.ZodTypeAny>(schema: S, from: 'query' | 'body', run: (input: z.output<S>, request: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {

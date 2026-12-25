@@ -72,6 +72,7 @@
  *   GET   /advertising/waste/word/:id?<scope lists>     { row, terms, places, products, history } — one word
  */
 import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { pressHooks } from '../services/advertising/person-window.js'
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
@@ -493,6 +494,7 @@ export async function wasteWordsRoutes(fastify: FastifyInstance): Promise<void> 
 // ═══════════════════════════════════════════════ end WORDS block ════════════════════════════════════════════════
 
 const advertisingWasteRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   // The reads reuse one market's facts for a short while (read.ts marketWasteFacts): a write through this page forgets
   // them, so the next read shows it at once.
   fastify.addHook('onResponse', async (request, reply) => {

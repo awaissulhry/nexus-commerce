@@ -20,7 +20,7 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
  *   POST /cron/true-profit-rollup/trigger
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
@@ -54,6 +54,7 @@ import {
   bulkUpdateAdTargetBids,
   cancelPendingMutation,
   cancelTogether,
+  stopPress,
   tooLateToStop,
   type AdsActor,
 } from '../services/advertising/ads-mutation.service.js'
@@ -103,7 +104,8 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { internalTokenMatches } from '../lib/auth/internal-token.js'
 import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from '../services/advertising/normal-bid.js'
-import { inPersonsWindow, stopFields } from '../services/advertising/person-window.js'
+import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
+import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues } from '../services/advertising/hourly-plans/values.js'
 
@@ -221,6 +223,7 @@ function cpcPastNote(actor: string, limits: Array<{ reason: string }>): string {
 }
 
 const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // a press of a person that asks for the 20 seconds is one thing: one time, one id
   // Phase 4 — invalidate the ads read cache after any successful write so an
   // operator never sees a stale number right after an edit. Scoped to this
   // plugin's routes; GETs and failures are ignored.
@@ -819,13 +822,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { orNotSent, updateCampaignWithSync } = await import('../services/advertising/ads-mutation.service.js')
     const reason = (leg: string) => `budget transfer €${(cents / 100).toFixed(2)}/day: “${from.name}” → “${to.name}” (${leg})`
     const window = stopWindowOf(b.stopWindow)
+    // Each half is written only onto the budget it was counted from: a budget that moved since (a stop, another transfer) refuses it.
     // A leg the database could not save is a refused one: thrown past here, the cut stood alone.
-    const { result: cut, queued: first } = await inPersonsWindow(window, () => orNotSent(updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: (fromCents - cents) / 100 }, actor, reason: reason('source cut') } as never)))
+    const { result: cut, queued: first } = await inPersonsWindow(window, () => orNotSent(updateCampaignWithSync({ campaignId: from.id, patch: { dailyBudget: (fromCents - cents) / 100 }, expected: { dailyBudget: fromCents / 100 }, actor, reason: reason('source cut') } as never)))
     if ((cut as { ok?: boolean }).ok === false) {
       reply.code(422)
       return { ok: false, stage: 'cut', error: (cut as { error?: string }).error ?? 'the source cut was refused; nothing moved' }
     }
-    const { result: raise, queued: second } = await inPersonsWindow(window, () => orNotSent(updateCampaignWithSync({ campaignId: to.id, patch: { dailyBudget: (toCents + cents) / 100 }, actor, reason: reason('destination raise') } as never)))
+    const { result: raise, queued: second } = await inPersonsWindow(window, () => orNotSent(updateCampaignWithSync({ campaignId: to.id, patch: { dailyBudget: (toCents + cents) / 100 }, expected: { dailyBudget: toCents / 100 }, actor, reason: reason('destination raise') } as never)))
     if ((raise as { ok?: boolean }).ok === false) {
       // Compensate: put the source back. If even that fails, say so loudly — a half-transfer the
       // response hides is worse than one it names.
@@ -5513,14 +5517,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
   const sendOutcome = (reply: { code: (n: number) => unknown }, out: DecideOutcome) => {
     if (out.httpStatus) { reply.code(out.httpStatus); return { error: out.error } }
-    return { ok: out.ok, ...(out.refused ? { refused: true, error: out.error } : {}), ...(out.result !== undefined ? { result: out.result } : {}), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}) }
+    return { ok: out.ok, ...(out.refused ? { refused: true, error: out.error } : {}), ...(out.result !== undefined ? { result: out.result } : {}), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(out.needsConfirmation ? { needsConfirmation: out.needsConfirmation } : {}), ...(out.warnings ? { warnings: out.warnings } : {}), ...(out.stepped ? { stepped: out.stepped } : {}) }
   }
 
   fastify.post('/advertising/suggestions/:id/apply', async (request, reply) => {
     const { id } = request.params as { id: string }
     const body = (request.body ?? {}) as ApplyOverride & { stopWindow?: string }
     // The yes is a person's, whoever's name the write carries: `stopWindow: 'person'` gives them 20 seconds to stop it.
-    return sendOutcome(reply, await applySuggestion(id, body, 'operator', stopWindowOf(body.stopWindow)))
+    return sendOutcome(reply, await applySuggestion(id, body, 'operator', { ...stopWindowOf(body.stopWindow), person: personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}` }))
   })
 
   fastify.post('/advertising/suggestions/:id/dismiss', async (request, reply) => {
@@ -5602,7 +5606,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    * matching the old client loop's pacing.
    */
   fastify.post('/advertising/suggestions/bulk', async (request, reply) => {
-    return answer(reply, await decideSuggestionsBulk((request.body ?? {}) as BulkDecideInput))
+    return answer(reply, await decideSuggestionsBulk((request.body ?? {}) as BulkDecideInput, personActor(request as { authUser?: { id?: string }; headers: unknown }) as `user:${string}`))
   })
 
   // SG.0 — the poll cursor (see ads-cursors.service.ts for the house rules: a value fingerprint
@@ -9347,22 +9351,30 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     return result
   })
 
-  // What one press queued more than once (a budget transfer, a yes with several writes: `queued` in its answer): all of it, or
-  // nothing when one has left already.
+  // What one press queued (`pressId` in its answer), or the changes named by `ids`: all that still wait, or nothing when one has
+  // left or a newer change stands on it. The answer says how many (`count`). Seeing the ads is enough to stop one's own changes
+  // (permissions-manifest.ts); another one's needs a right that could make them (stop-writes.ts mayStop).
+  const stopperOf = (request: FastifyRequest): Stopper => {
+    const enforced = process.env.NEXUS_RBAC_MODE === 'enforce' || process.env.NEXUS_WORKSPACES_ENABLED === '1'
+    const resolved = (request as { __rbacResolved?: { isOwner: boolean; permissions: Set<string> } }).__rbacResolved
+    return { id: (request as { authUser?: { id?: string } }).authUser?.id ?? null, may: (right) => !enforced || (!!resolved && (resolved.isOwner || resolved.permissions.has(right))) }
+  }
+  const STOP_STATUS: Readonly<Record<string, number>> = { not_found: 404, not_yours: 403, not_saved: 503 }
   fastify.post('/advertising/mutations/stop', async (request, reply) => {
-    const ids = (request.body as { ids?: unknown } | null)?.ids
-    if (!Array.isArray(ids) || !ids.length || ids.length > 500 || ids.some((x) => typeof x !== 'string')) { reply.code(400); return { ok: false, error: 'ids_required' } }
-    const result = await cancelTogether(ids as string[])
-    if (!result.ok) reply.code(result.error === 'not_found' ? 404 : 409)
+    const { ids, pressId } = (request.body ?? {}) as { ids?: unknown; pressId?: unknown }
+    const byPress = typeof pressId === 'string' && pressId !== ''
+    if (!byPress && (!Array.isArray(ids) || !ids.length || ids.length > 10_000 || ids.some((x) => typeof x !== 'string'))) { reply.code(400); return { ok: false, error: 'press_id_or_ids_required' } }
+    const result = byPress ? await stopPress(pressId, stopperOf(request)) : await cancelTogether(ids as string[], stopperOf(request))
+    if (!result.ok) reply.code(STOP_STATUS[result.error ?? ''] ?? 409)
     return result
   })
 
   fastify.delete('/advertising/mutations/:outboundQueueId', async (request, reply) => {
     const { outboundQueueId } = request.params as { outboundQueueId: string }
-    const result = await cancelPendingMutation(outboundQueueId)
+    const result = await cancelPendingMutation(outboundQueueId, stopperOf(request))
     if (!result.ok) {
-      reply.code(result.error === 'not_found' ? 404 : 409)
-      return { ...result, ...(await tooLateToStop(outboundQueueId)) }
+      reply.code(STOP_STATUS[result.error ?? ''] ?? 409)
+      return { ...result, ...(result.message ? { alreadySent: false, reason: result.message } : await tooLateToStop(outboundQueueId)) }
     }
     return result
   })
