@@ -12,10 +12,10 @@ import { money, whenWords } from '../format'
 import { SHOP_SAYS, SHOP_WORDS, isGoingBack, shopTone } from '../levels'
 import { getJson } from '../read'
 import type { WindowProps } from './Windows'
+import { codesWords, serverWords } from '../../../_shared/serverWords'
 
 interface DeliveryState { campaigns: Record<string, { pending: number; orphanedAdGroups: number; liveWritesToday: number; lastSyncStatus: string | null; lastSyncError: string | null; verifiedAt: string | null } | undefined> }
 /** The shop's own codes as words: CAMPAIGN_OUT_OF_BUDGET → "Campaign out of budget". */
-const codeWords = (c: string) => { const s = c.replace(/_/g, ' ').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1) }
 
 export function ShopWindow({ line, onClose, onOpen }: WindowProps & { line: AdsManagerCampaignLine }) {
   const router = useRouter()
@@ -39,13 +39,13 @@ export function ShopWindow({ line, onClose, onOpen }: WindowProps & { line: AdsM
       footer={<><Button onClick={() => { onClose(); router.push(eb ? `/marketing/ads/ebay/campaigns/${l.id}` : `/marketing/ads/campaigns/${l.id}`) }}>Open the campaign</Button><span className="am-grow" /><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="am-col am-gap">
         <Banner tone={ok ? 'success' : shopTone(word) === 'danger' ? 'danger' : shopTone(word) === 'neutral' ? 'info' : 'warning'} title={ok ? `${shop} shows the ads` : `Not shown: ${SHOP_WORDS[word].charAt(0).toLowerCase()}${SHOP_WORDS[word].slice(1)}`} action={fix[word] && <Button size="sm" onClick={fix[word]![1]}>{fix[word]![0]}</Button>}>
-          {SHOP_SAYS[word].says}{l.low && ok ? isGoingBack(l.low) ? ' The old bids are coming back now.' : ' But the bids are very low now, so almost nobody sees them.' : ''}{d?.reasons.length ? ` ${shop} says: ${d.reasons.map(codeWords).join(', ')}.` : ''}
+          {SHOP_SAYS[word].says}{l.low && ok ? isGoingBack(l.low) ? ' The old bids are coming back now.' : ' But the bids are very low now, so almost nobody sees them.' : ''}{d?.reasons.length && codesWords(d.reasons) ? ` ${shop} says: ${codesWords(d.reasons)}.` : ''}
         </Banner>
         <div>
           <h4 className="am-h">Did my last change arrive?</h4>
           <KeyValue columns={2} phoneColumns={1} labelCase="sentence" items={[
             { label: 'Last change', value: <span className="am-lv">{last?.state === 'arrived' ? <><CheckCircle2 size={14} aria-hidden className="am-good" /> Arrived{last.at ? `, ${whenWords(last.at)}` : ''}</> : last?.state === 'on_its_way' ? <><Clock3 size={14} aria-hidden /> On its way{last.at ? ` since ${whenWords(last.at)}` : ''}</> : last?.state === 'refused' ? <span className="am-warnword"><X size={14} aria-hidden /> Refused{last.at ? `, ${whenWords(last.at)}` : ''}</span> : last?.state === 'test_mode' ? 'Test mode: nothing is sent' : 'Nothing was sent'}</span> },
-            { label: 'Why', value: last?.why ?? state?.lastSyncError ?? 'Nothing to say' },
+            { label: 'Why', value: last?.why ?? state?.lastSyncError ? serverWords(last?.why ?? state?.lastSyncError, { currency: l.currency, shop: shop === 'eBay' ? 'eBay' : 'Amazon' }) : 'Nothing to say' },
             ...(eb ? [] : [{ label: 'Waiting to go', value: state ? (state.pending ? `${state.pending} ${state.pending === 1 ? 'change' : 'changes'}` : 'None') : '…' }, { label: 'Sent today', value: state ? `${state.liveWritesToday} ${state.liveWritesToday === 1 ? 'change' : 'changes'}` : '…' }, { label: `Nexus last looked at ${shop}`, value: state ? whenWords(state.verifiedAt) : '…' }]),
             { label: 'Bids', value: isGoingBack(l.low) ? 'The old bids are coming back' : l.low ? `Very low since ${whenWords(l.low.since)}${l.low.floorCents != null ? ` (${money(l.low.floorCents, l.currency)})` : ''}. The normal bids come back` : 'As they are set' },
           ]} />

@@ -128,7 +128,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
 
   return (
     <>
-      <Modal open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : `You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}
+      <Modal open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} />
           : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{more > 0 && <span className="am-sub">Up to <b>{money(more, cur)}</b> more a day</span>}{flow.phase === 'sending' && <span className="am-sub" role="status">{flow.done} of {steps.length} sent</span>}<span className="am-grow am-newline" /><Button onClick={onClose}>Cancel</Button>
             <Go room={eb ? 'End for ever' : 'Archive for ever'} data-none={what === 'agent' || undefined} variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={bad ?? (out.length === lines.length ? 'Nothing here can be changed from Nexus' : moved ? null : 'This is how it is now: nothing to save')} onClick={() => (trial ? flow.trial(steps) : flow.start(steps))}>{trial ? `Test ${moved}` : yes}</Go></>}>

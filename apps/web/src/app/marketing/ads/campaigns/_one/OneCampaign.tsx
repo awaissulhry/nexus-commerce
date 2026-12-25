@@ -43,6 +43,7 @@ import { useAskedDays, useRecord } from './useRecord'
 import type { WordsKind } from './windows/words'
 import '../_manager/manager.css'
 import './one.css'
+import { serverWords } from '../../_shared/serverWords'
 
 const later = <P extends object>(load: () => Promise<React.ComponentType<P>>, label: string) => dynamic(load, { ssr: false, loading: () => <Reading rows={6} label={label} /> })
 const pop = <P extends object>(load: () => Promise<React.ComponentType<P>>) => dynamic(load, { ssr: false })
@@ -138,7 +139,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
     try {
       for (const g of new Set(lines.map((l) => l.group.id))) {
         const own = lines.filter((l) => l.group.id === g), { status, body } = await post({ method: 'POST', path: `/api/ebay-ads/campaigns/${encodeURIComponent(campaignId)}/keyword-bid-suggestions`, body: { adGroupId: g, keywords: own.map((l) => ({ text: l.name, matchType: l.match.toUpperCase() })) } })
-        if (status >= 300) throw new Error(String(body.error ?? `Nexus answered ${status}.`))
+        if (status >= 300) throw new Error(serverWords(body.error, { shop: 'eBay', status }))
         for (const s of (body as { suggestions?: { suggestedBids?: Array<{ keywordText?: string; suggestedBid?: { value?: string } }> } }).suggestions?.suggestedBids ?? []) { const l = own.filter((x) => x.name.toLowerCase() === s.keywordText?.toLowerCase()); for (const x of l) if (s.suggestedBid?.value != null) out.set(x.id, Math.round(Number(s.suggestedBid.value) * 100)) }
       }
       setEbayIdeas({ ideas: out, busy: false, error: out.size ? null : 'eBay has no idea for these keywords now.' })
@@ -198,10 +199,10 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const what = !line ? null : kind === 'ebay_offsite' ? `Offsite: on Google and other sites${line.market ? ` · ${adsMarketName(line.market)}` : ''}` : `${KIND_LONG[line.kind]}${line.market ? ` · ${adsMarketName(line.market)}` : ''}`
   const sub: ReactNode = !line ? <Skeleton width={260} /> : inGroup ? <>Ad group in <AdsLink className="am-link" href={`${base}/${line.id}`}>{line.name}</AdsLink>{head && readWords(head.summary)}</> : <>{what}{line.portfolio && <> · <AdsLink className="am-link" href={`${ADS}/portfolios/${line.portfolio.id}`}>{line.portfolio.name}</AdsLink></>}{since && <> · since {dayWords(since)} {since.slice(0, 4)}</>}{head && readWords(head.summary)}</>
   const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel={ebay ? 'ebay' : 'amazon'} size={22} /><Name>{name}</Name></span>} subtitle={<Steady className="am-subline">{sub}</Steady>} crumb={line ? (inGroup ? `${line.name} › ${name}` : name) : name} actions={headButtons}><Stamps channels={[channel.toLowerCase()]} />{children}</AdsPage>
-  if (read.error && !head) return page(/404|not found|no such/i.test(read.error) ? <EmptyState title={inGroup ? 'This ad group is not here' : 'This campaign is not here'} description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=${inGroup ? 'groups' : 'campaigns'}`)}>See all {inGroup ? 'ad groups' : 'campaigns'}</Button>} /> : <NotRead what={inGroup ? 'This ad group' : 'This campaign'} why={read.error} again={() => read.again()} />)
+  if (read.error && !head) return page(read.missing ? <EmptyState title={inGroup ? 'This ad group is not here' : 'This campaign is not here'} description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=${inGroup ? 'groups' : 'campaigns'}`)}>See all {inGroup ? 'ad groups' : 'campaigns'}</Button>} /> : <NotRead what={inGroup ? 'This ad group' : 'This campaign'} why={read.error} again={() => read.again()} />)
 
   // ── the tab ──
-  const counts = head?.counts, tabWords = (t: Tab) => (ebay && t === 'products' ? 'Listings' : general && t === 'settings' ? 'Rate and settings' : TAB_WORDS[t]), onSteps = (steps: Step[]) => open({ kind: 'review', steps })
+  const counts = head?.counts, tabWords = (t: Tab) => (ebay && t === 'products' ? 'Listings' : general && t === 'settings' ? 'Rate and settings' : TAB_WORDS[t]), onSteps = (steps: Step[]) => open({ kind: 'review', own: true, steps })
   const allHref = ebay ? `${ADS}/ebay/change-log` : `${ADS}/changelog${line ? `?campaignId=${line.id}` : ''}`
   const body = (): ReactNode => {
     if (level) return <>

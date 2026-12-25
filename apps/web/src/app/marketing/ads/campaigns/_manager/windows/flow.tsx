@@ -47,7 +47,8 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
-    setOutcomes(all); setPhase('done'); onChanged(all)
+    // A limit that only the server knew: the same question, now, before the person looks at what happened.
+    setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
   }
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
   const waits = outcomes.filter((o) => o.state === 'waits')
@@ -61,11 +62,11 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
         if (over) void run(waits.map((o) => o.step), true, rest)
-        else setPhase('done')
+        else { setOutcomes([...rest, ...waits.map((o): Outcome => ({ ...o, state: 'refused', why: `Not sent. ${o.why}` }))]); setPhase('done') }
         return
       }
       const past = new Set(pastOf(asked).map((s) => s.id)), inside = asked.filter((s) => !past.has(s.id))
-      const left = asked.filter((s) => past.has(s.id)).map((step): Outcome => ({ step, state: 'refused', why: 'Not sent: past your own limit' }))
+      const left = asked.filter((s) => past.has(s.id)).map((step): Outcome => ({ step, state: 'refused', why: `Not sent. ${step.past}` }))
       if (over) void run(asked, true, [])
       else if (inside.length) void run(inside, false, left)
       else setPhase('look')

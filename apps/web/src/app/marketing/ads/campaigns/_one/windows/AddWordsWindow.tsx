@@ -18,6 +18,7 @@ import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson, noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { aimsAtProducts, blocks, ebayRequest, kindsOf, lowestBid, matchesOf, plus, requestOf, same, saidWords, searchIdeas, wordsIn, wrong, type Idea, type Into, type Match, type Picked, type Said, type WordsKind } from './words'
+import { addedWords, serverWords } from '../../../_shared/serverWords'
 
 interface List { id: string; name: string; terms: number }
 const WORDS: Record<WordsKind, { title: string; sub: string; none: string }> = {
@@ -86,7 +87,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
       const { path, body } = ebayRequest(list, kind, into)
       try {
         const { status, body: b } = await post({ method: 'POST', path, body }), rows = (b.results ?? []) as Array<{ ok: boolean; error?: string | null; blocked?: string }>
-        list.forEach((p, i) => { const r = rows[i]; out.push({ p, r: status < 300 && r ? { added: r.ok, savedOnly: false, reason: r.ok ? null : r.blocked ?? r.error ?? 'eBay refused it' } : { added: false, savedOnly: false, reason: String(b.error ?? b.message ?? `Nexus answered ${status}.`) } }) })
+        list.forEach((p, i) => { const r = rows[i]; out.push({ p, r: status < 300 && r ? { added: r.ok, savedOnly: false, reason: r.ok ? null : r.blocked ?? r.error ?? null } : { added: false, savedOnly: false, reason: serverWords(b.error ?? b.message, { currency: line.currency, shop: 'eBay', status }) } }) })
       } catch { out.push(...list.map((p) => ({ p, r: { added: false, savedOnly: false, reason: 'No answer from Nexus. Look at the list before you send it again.' } }))) }
     } else {
       const left = [...list]
@@ -101,7 +102,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
   if (said) return (
     <Modal open onClose={onClose} size="lg" title={saidWords(said, shop, test)} subtitle={refused.length ? 'What was refused stays in the list. Repair it and send it again.' : undefined}
       footer={<><KeepFocus /><span className={`am-check ${refused.length ? 'warn' : 'ok'}`}>{refused.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? `Test mode: nothing went to ${shop}.` : block ? 'You let one show again in “Blocked words”.' : `They run now. You ${prod ? 'pause or archive one' : 'pause one'} in “Keywords”.`}</span></span><span className="am-grow" />{refused.length > 0 && <Button onClick={() => { setList(refused.map((s) => s.p)); setSaid(null) }}>Back to the {refused.length === 1 ? 'refused one' : `${refused.length} refused`}</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
-      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, ...(prod ? [] : ['Match']), 'What happened', 'Why']} align={[undefined, undefined, undefined, 'left']} rows={said.map((s, i) => ({ id: String(i), cells: [<b key="w">{s.p.word}</b>, ...(prod ? [] : [MATCH_WORDS[s.p.match]]), <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{s.r.reason ?? '–'}</span>] }))} />
+      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={[noun, ...(prod ? [] : ['Match']), 'What happened', 'Why']} align={[undefined, undefined, undefined, 'left']} rows={said.map((s, i) => ({ id: String(i), cells: [<b key="w">{s.p.word}</b>, ...(prod ? [] : [MATCH_WORDS[s.p.match]]), <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{addedWords(s.r, { currency: line.currency, shop })}</span>] }))} />
     </Modal>
   )
   const row = (key: string, name: string, under: string, done: boolean, onAdd: () => void) => <li key={key} className="am-pick-row"><span className="am-pick-name am-two"><b title={name}>{name}</b><em>{under}</em></span>{done ? <span className="am-pick-added"><Check size={13} aria-hidden /> Added</span> : <Button size="xs" onClick={onAdd} aria-label={`Add ${name}`}><Plus size={12} aria-hidden /> Add</Button>}</li>

@@ -1,6 +1,7 @@
 /** Page one and shared words of a portfolio: the reads, and what is worked out of them. Pure (`one.vitest.test.ts`). */
 import type { AdsManagerCampaignLine } from '@nexus/shared/ads-manager'
 import { money, percent } from '../_manager/format'
+import { plainWords } from '../../_shared/serverWords'
 
 export interface WeekRow { term: string; marketImpressions: number; ourImpressions: number | null; share: number | null; ourAsins: number; targets: number }
 export interface Contender { campaignId: string; campaignName: string; targets: number; impressions30d: number; clicks30d: number; spend30dCents: number; sales30dCents: number }
@@ -48,7 +49,7 @@ export function bestWords(reason: string): string {
   if (acos) return `Sells for the least, ACoS ${acos[1]}${/thin/i.test(reason) ? ', but few clicks' : ''}`
   if (/most spend/i.test(reason)) return 'Spent most, no sale yet'
   if (/most traffic/i.test(reason)) return 'Seen most, no sale yet'
-  return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : reason
+  return /highest bid/i.test(reason) ? 'Highest bid, nobody saw it yet' : plainWords(reason) || '–'
 }
 
 /** What the guard saw, in plain words; the server says it in its own (ads-coverage-engine.service.ts). */
@@ -64,7 +65,7 @@ export function guardWords(reason: string | null | undefined): string {
   if (/^share unmeasured/.test(r)) return 'Amazon did not measure it this week'
   if ((m = at(/share ([<\d.]+%) vs target ([\d.]+)/))) return `Seen ${pct(m[1]!)}, you want ${m[2]}%`
   const seen = at(/impression share (\S+)/)
-  if (!seen) return r || '–'
+  if (!seen) return plainWords(r, { currency: 'EUR' }) || '–'
   const now = `Seen ${pct(seen[1]!)}`, want = at(/target ([\d.]+)%/)?.[1]
   if (/already stepped on this week/.test(r)) return `${now}. One step a week: it waits for the next report`
   if (/daily cap is spent/.test(r)) return `${now}, you want ${want}%, but the money of the day is used`

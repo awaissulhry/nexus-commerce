@@ -15,13 +15,14 @@ import { getJson, noteChange } from '../read'
 import { post, type Outcome } from '../send'
 import { DoneFoot, Results, outcomeWords, useFlow } from './flow'
 import type { WindowProps } from './Windows'
+import { serverWords } from '../../../_shared/serverWords'
 
 const E = '/api/ebay-ads'
 type Changed = (o: readonly Outcome[]) => void
-const lineOf = (l: EbayListing) => ({ key: l.key, id: l.itemId, name: l.title, channel: 'EBAY' })
+const lineOf = (l: EbayListing) => ({ key: l.key, id: l.itemId, name: l.title, channel: 'EBAY', currency: l.currency })
 /** One write of eBay with one answer: null when it worked, else the reason. */
 async function write(path: string, body: Record<string, unknown>): Promise<string | null> {
-  try { const { status, body: b } = await post({ method: 'POST', path: `${E}${path}`, body }); noteChange(); return status < 300 && b.ok !== false ? null : String(b.error ?? b.message ?? `eBay part of Nexus answered ${status}.`) } catch { return 'No answer from Nexus. Look at it again.' }
+  try { const { status, body: b } = await post({ method: 'POST', path: `${E}${path}`, body }); noteChange(); return status < 300 && b.ok !== false ? null : serverWords(b.error ?? b.message, { shop: 'eBay', status }) } catch { return 'No answer from Nexus. Look at it again.' }
 }
 
 /** General campaigns that take a listing by hand, in one market. */
@@ -52,7 +53,7 @@ export function PromoteWindow({ listings, chosen, testMode, onClose, onChanged }
           {camps.error && <NotRead what="The campaigns" why={camps.error} />}
           <div className="am-setbox"><Field label="Campaign" hint="A campaign by a rule takes its listings by itself"><Listbox size="sm" searchable width={280} value={camp} emptyIsPlaceholder placeholder={camps.list ? (camps.list.length ? 'Pick a campaign' : 'No General campaign here yet') : 'Reading…'} onChange={setCamp} options={(camps.list ?? []).map((x) => ({ value: x.id, label: x.name }))} /></Field><Field label="Rate"><NumberStepper size="sm" value={rate} min={2} max={100} step={0.5} suffix="%" onChange={setRate} aria-label="Rate" /></Field></div>
           {over.length > 0 && <><Banner tone="warning" title="This rate loses money">{over.length === 1 ? `“${over[0]!.title}” loses money over ${percent(over[0]!.losesOver, 0)}.` : `${over.length} of these listings lose money at this rate.`}</Banner><Field label="Why do you want this?"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: a push of two weeks" /></Field></>}
-          {list.length > 0 ? <Table min={760} label="Listings" density="roomy" stackOnPhone columns={['Listing', 'Price', 'Loses over', 'A sale costs']} widths={['52%', '16%', '16%', '16%']} align={[undefined, 'right', 'right', 'right']} rows={list.map((l) => ({ id: l.key, cells: [<span key="p" className="am-two"><b>{l.title}</b><em>{l.itemId}</em></span>, money(l.priceCents, l.currency), l.losesOver == null ? <span key="u" className="am-muted">Cost not known</span> : percent(l.losesOver, 0), <b key="b">{l.priceCents == null ? '–' : money((l.priceCents * rate) / 100, l.currency)}</b>] }))} />
+          {list.length > 0 ? <Table min={760} label="Listings" density="roomy" stackOnPhone columns={['Listing', 'Price', 'Loses over', 'A sale costs']} widths={['52%', '16%', '16%', '16%']} align={[undefined, 'right', 'right', 'right']} rows={list.map((l) => ({ id: l.key, cells: [<span key="p" className="am-two"><b>{l.title}</b><em>{l.itemId}</em>{l.losesOver == null && <Unknown />}</span>, money(l.priceCents, l.currency), l.losesOver == null ? <span key="u" className="am-muted">Cost not known</span> : percent(l.losesOver, 0), <b key="b">{l.priceCents == null ? '–' : money((l.priceCents * rate) / 100, l.currency)}</b>] }))} />
             : <Field label="eBay numbers" hint={`One on each line, or with spaces. ${numbers.length} found`}><Textarea rows={4} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="eBay numbers" placeholder="256568121061" /></Field>}
         </div>
       )}
@@ -82,6 +83,8 @@ export function CostWindow({ l, onClose, onDone }: { l: EbayListing; onClose: ()
   )
 }
 
+/** A rate of a listing without a cost can be saved, but nobody can say if it loses money. */
+const Unknown = () => <span className="am-small am-warnword">Nexus does not know what a sale of it earns. Add its cost first.</span>
 /** Rates of the ticked listings in their General campaigns. */
 export function RateWindow({ list, testMode, onClose, onChanged }: { list: EbayListing[]; testMode: boolean; onClose: () => void; onChanged: Changed }) {
   const flow = useFlow(onChanged, testMode), one = list.length === 1, [how, setHow] = useState<'earn' | 'set' | 'up' | 'down'>(one ? 'set' : 'up'), [text, setText] = useState(one ? String(generalRate(list[0]!) ?? 8) : '10'), [why, setWhy] = useState(''), n = readNumber(text)
@@ -98,7 +101,7 @@ export function RateWindow({ list, testMode, onClose, onChanged }: { list: EbayL
         {over.length > 0 && <><Banner tone="warning" title={able.length === 1 ? 'This listing would lose money' : over.length === able.length ? 'These listings would lose money' : `${over.length} of ${able.length} listings would lose money`}>{earns.length === 1 ? `A sale earns ${earns[0]}% before ads. Over that, you pay for each sale.` : 'Over what a sale earns before ads, you pay for each sale.'}</Banner><Field label="Why do you want this?" required><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: clear the stock before spring" /></Field></>}
         {costless > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{costless} {costless === 1 ? 'keeps its' : 'keep their'} rate: Nexus does not know the cost. Add it first.</span></p>}
         {skipped > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{skipped} left out: no ad, or eBay or a rule sets the rate for the whole campaign.</span></p>}
-        <Table min={640} label="Rates" density="roomy" stackOnPhone columns={['Listing', ...(many ? ['Campaign'] : []), 'Price', 'Loses over', 'Now', 'New']} widths={many ? ['34%', '22%', '12%', '12%', '10%', '10%'] : ['48%', '14%', '14%', '12%', '12%']} align={[undefined, ...(many ? [undefined] : []), 'right', 'right', 'right', 'right']} rows={able.slice(0, 40).map(({ l, r, to }) => ({ id: `${r.id}${l.key}`, cells: [<span key="n" className="am-listing"><Thumbnail src={l.imageUrl} alt="" /><span className="am-two"><b>{l.title}</b><em>{l.label} · {l.itemId}</em></span></span>, ...(many ? [<span key="c" className="am-sub">{r.name}</span>] : []), money(l.priceCents, l.currency), l.losesOver == null ? <span key="u" className="am-muted">Not known</span> : percent(l.losesOver, 0), percent(r.ratePct, 1), <b key="x" className={l.losesOver != null && to > l.losesOver ? 'am-over' : to === r.ratePct ? 'am-muted' : 'am-new'}>{percent(to, 1)}</b>] }))} />
+        <Table min={640} label="Rates" density="roomy" stackOnPhone columns={['Listing', ...(many ? ['Campaign'] : []), 'Price', 'Loses over', 'Now', 'New']} widths={many ? ['34%', '22%', '12%', '12%', '10%', '10%'] : ['48%', '14%', '14%', '12%', '12%']} align={[undefined, ...(many ? [undefined] : []), 'right', 'right', 'right', 'right']} rows={able.slice(0, 40).map(({ l, r, to }) => ({ id: `${r.id}${l.key}`, cells: [<span key="n" className="am-listing"><Thumbnail src={l.imageUrl} alt="" /><span className="am-two"><b>{l.title}</b><em>{l.label} · {l.itemId}</em>{l.losesOver == null && <Unknown />}</span></span>, ...(many ? [<span key="c" className="am-sub">{r.name}</span>] : []), money(l.priceCents, l.currency), l.losesOver == null ? <span key="u" className="am-muted">Not known</span> : percent(l.losesOver, 0), percent(r.ratePct, 1), <b key="x" className={l.losesOver != null && to > l.losesOver ? 'am-over' : to === r.ratePct ? 'am-muted' : 'am-new'}>{percent(to, 1)}</b>] }))} />
         {able.length > 40 && <span className="am-small am-sub">and {able.length - 40} more</span>}
       </div>}
     </Modal>

@@ -14,6 +14,7 @@ import { Go, GoesTo, NotRead, Reading, KeepFocus } from '../../_manager/parts'
 import { getJson, noteChange } from '../../_manager/read'
 import type { Outcome } from '../../_manager/send'
 import { isProductNumber } from '../../_manager/small'
+import { addedWords } from '../../../_shared/serverWords'
 
 interface Found { id: string; sku: string | null; asin?: string | null; name: string | null; imageUrl?: string | null; totalStock?: number; childCount?: number }
 /** `kids`: a family; its variations get the ads, never the family itself. */
@@ -65,7 +66,7 @@ export function AddProductsWindow({ line, group: own, onClose, onChanged }: { li
   const bad = said?.filter((s) => !s.r.added && !s.r.savedOnly) ?? [], added = (said?.length ?? 0) - bad.length
   if (said) return (
     <Modal open onClose={onClose} size="lg" title={[added && `${added} ${test ? 'saved' : 'added'}`, bad.length && `${bad.length} refused`].filter(Boolean).join(', ')} footer={<><KeepFocus /><span className={`am-check ${bad.length ? 'warn' : 'ok'}`}>{bad.length ? <Info size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}<span>{test ? 'Test mode: nothing went to Amazon.' : 'Amazon looks at a new ad first: that can take a day.'}</span></span><span className="am-grow" />{bad.length > 0 && <Button onClick={() => { setList(bad.map((b) => b.p)); setSaid(null) }}>Back to the {bad.length} refused</Button>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
-      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={['Product', 'What happened', 'Why']} widths={['44%', '18%', '38%']} align={[undefined, undefined, 'left']} rows={said.map((s) => ({ id: s.p.key, cells: [<span key="n" className="am-two"><b>{s.p.name}</b><em>{code(s.p)}</em></span>, <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{s.r.reason ?? '–'}</span>] }))} />
+      <SummaryTable label="What happened" density="roomy" stackOnPhone columns={['Product', 'What happened', 'Why']} widths={['44%', '18%', '38%']} align={[undefined, undefined, 'left']} rows={said.map((s) => ({ id: s.p.key, cells: [<span key="n" className="am-two"><b>{s.p.name}</b><em>{code(s.p)}</em></span>, <Tag key="t" tone={s.r.added ? 'positive' : s.r.savedOnly ? 'warning' : 'danger'}>{s.r.added ? 'Added' : s.r.savedOnly ? 'Only in Nexus' : 'Refused'}</Tag>, <span key="y" className="am-sub">{addedWords(s.r, { currency: line.currency })}</span>] }))} />
     </Modal>
   )
   const stockWords = (p: One) => [code(p), p.stock != null && (p.stock > 0 ? `${count(p.stock)} in stock` : 'no stock: shows when it is back')].filter(Boolean).join(' · ')

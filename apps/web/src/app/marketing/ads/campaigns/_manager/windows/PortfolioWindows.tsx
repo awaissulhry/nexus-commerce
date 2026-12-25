@@ -15,6 +15,7 @@ import { getJson, noteChange } from '../read'
 import { EVERYWHERE, kindOf, placeOf, placeWords, readRules, setPlace, type Place, type RuleOnBoard } from '../rules'
 import { post } from '../send'
 import type { WindowProps } from './Windows'
+import { serverWords } from '../../../_shared/serverWords'
 
 type Done = { ok: boolean; words: string }
 /** One write of a portfolio, in words. The server says if it reached Amazon (live), stayed here (local) or was refused. */
@@ -22,7 +23,7 @@ async function write(method: 'POST' | 'PATCH', path: string, body: Record<string
   try {
     const { status, body: b } = await post({ method, path: `/api/advertising/portfolios${path}`, body })
     noteChange()
-    if (status >= 300 || b.ok === false || b.error) return { ok: false, words: String(b.message ?? b.reason ?? b.error ?? `Nexus answered ${status}.`) }
+    if (status >= 300 || b.ok === false || b.error) return { ok: false, words: serverWords(b.message ?? b.reason ?? b.error, { currency: 'EUR', status }) }
     return { ok: true, words: b.mode === 'live' ? 'Amazon has it.' : test ? 'Test mode: it stays in Nexus.' : 'Saved in Nexus. Amazon does not know it yet.' }
   } catch { return { ok: false, words: 'No answer from Nexus. Look at the list before you do it again.' } }
 }
@@ -112,7 +113,7 @@ export function SyncWindow({ onClose, onChanged }: WindowProps) {
       if (!on) return
       const b = body as { synced?: number; campaignsLinked?: number; errors?: number; error?: string }
       const ok = status < 300 && !b.error
-      setSaid({ ok, words: ok ? `${b.synced ?? 0} portfolios read, ${b.campaignsLinked ?? 0} campaigns put into them${b.errors ? `. ${b.errors} could not be read` : ''}.` : b.error ?? `Nexus answered ${status}.` })
+      setSaid({ ok, words: ok ? `${b.synced ?? 0} portfolios read, ${b.campaignsLinked ?? 0} campaigns put into them${b.errors ? `. ${b.errors} could not be read` : ''}.` : serverWords(b.error, { status }) })
       noteChange(); onChanged([pretend('')])
     }).catch(() => { if (on) setSaid({ ok: false, words: 'No answer from Nexus.' }) })
     return () => { on = false }

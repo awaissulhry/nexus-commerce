@@ -3,7 +3,7 @@
 /** One keyword: its bid and who sets it, the searches of its ad group, what was changed. And one ad with its numbers. */
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { useEffect, useState } from 'react'
-import { Lock, Package } from 'lucide-react'
+import { Info, Lock, Package } from 'lucide-react'
 import type { AdsManagerAdLine, AdsManagerKeywordLine, AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import { Banner, Field, MetricStrip, SummaryTable } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
@@ -21,6 +21,8 @@ import { post, type Outcome } from '../send'
 import { bidPlan } from '../small'
 import { DoneFoot, PastLimits, Results, useFlow } from './flow'
 import type { WindowProps } from './Windows'
+import { plainWords, serverWords } from '../../../_shared/serverWords'
+import { valueWords, whyWords } from '../why'
 
 const hrefOf = (l: { channel: string; campaign: { id: string } }) => (l.channel === 'EBAY' ? `/marketing/ads/ebay/campaigns/${l.campaign.id}` : `/marketing/ads/campaigns/${l.campaign.id}`)
 const Numbers = ({ l, over }: { l: AdsManagerKeywordLine | AdsManagerAdLine; over?: number | null }) => <MetricStrip size="sm" metrics={[{ label: 'Spend', value: money(l.numbers.spendCents, l.currency) }, { label: 'Sales', value: money(l.numbers.salesCents, l.currency) }, { label: 'ACoS', value: l.numbers.acos == null ? 'No sale' : percent(l.numbers.acos), hint: over == null ? undefined : l.level === 'ads' ? `loses over ${percent(over, 0)}` : `goal ${percent(over, 0)}` }, { label: 'Orders', value: count(l.numbers.orders) }, { label: 'Clicks', value: count(l.numbers.clicks), hint: `${money(l.numbers.cpcCents, l.currency)} for a click` }]} />
@@ -35,14 +37,14 @@ function useOnce<T>(path: string | null): { data: T | null; error: string | null
 interface Change { id: string; at: string; origin: { name: string }; field: string; oldValue: string | null; newValue: string | null; reason: string | null; undoable: boolean; undoActionLogId: string | null; undoBlockedReason: string | null }
 function History({ id, currency, onChanged }: { id: string; currency: string | null; onChanged: (o: readonly Outcome[]) => void }) {
   const from = new Date(Date.now() - 90 * 86_400_000).toISOString(), [path] = useState(`/advertising/changes?${new URLSearchParams({ entityId: id, from, limit: '30' })}`), read = useOnce<{ items: Change[] }>(path), [said, setSaid] = useState<string | null>(null)
-  const undo = async (c: Change) => { const { status, body } = await post({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(c.undoActionLogId!)}/undo`, body: { reason: 'taken back in the Ad Manager' } }).catch(() => ({ status: 0, body: {} as Record<string, unknown> })); setSaid(status >= 200 && status < 300 && body.ok !== false ? 'Taken back. The old value is on its way.' : `Not taken back: ${String(body.reason ?? body.error ?? 'no answer from Nexus')}`); read.again(); onChanged([]) }
-  const value = (c: Change, v: string | null) => (v == null ? '–' : /bid/i.test(c.field) && /^\d+$/.test(v) ? money(Number(v), currency) : v)
+  const undo = async (c: Change) => { const { status, body } = await post({ method: 'POST', path: `/api/advertising/changes/${encodeURIComponent(c.undoActionLogId!)}/undo`, body: { reason: 'taken back in the Ad Manager' } }).catch(() => ({ status: 0, body: {} as Record<string, unknown> })); setSaid(status >= 200 && status < 300 && body.ok !== false ? 'Taken back. The old value is on its way.' : `Not taken back. ${serverWords(body.reason ?? body.error, { currency, status: status || 500 })}`); read.again(); onChanged([]) }
+  const value = (c: Change, v: string | null) => (v == null ? '–' : /bid/i.test(c.field) && /^\d+$/.test(v) ? money(Number(v), currency) : valueWords(v))
   if (read.error) return <NotRead what="The history" why={read.error} again={read.again} />
   if (!read.data) return <Reading rows={4} label="the history" />
   return (
     <div className="am-col am-gap">
       {said && <Banner tone="info" title={said} onDismiss={() => setSaid(null)} />}
-      {read.data.items.length ? <Table min={640} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'Why', '']} widths={['17%', '17%', '20%', '30%', '16%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={read.data.items.map((c) => ({ id: c.id, cells: [whenWords(c.at), c.origin.name, `${value(c, c.oldValue)} → ${value(c, c.newValue)}`, <span key="w" className="am-sub">{c.reason ?? '–'}</span>, c.undoable && c.undoActionLogId ? <Button key="u" size="sm" onClick={() => void undo(c)}>Take back</Button> : <span key="u" className="am-small am-muted" title={c.undoBlockedReason ?? undefined}>Not any more</span>] }))} /> : <p className="am-sub">Nothing was changed in the last 90 days.</p>}
+      {read.data.items.length ? <Table min={640} label="History" density="roomy" stackOnPhone columns={['When', 'Who', 'What', 'Why', '']} widths={['17%', '17%', '20%', '30%', '16%']} align={[undefined, undefined, undefined, undefined, 'right']} rows={read.data.items.map((c) => ({ id: c.id, cells: [whenWords(c.at), c.origin.name, `${value(c, c.oldValue)} → ${value(c, c.newValue)}`, <span key="w" className="am-sub">{whyWords(c.reason, { currency }) || '–'}</span>, c.undoable && c.undoActionLogId ? <Button key="u" size="sm" onClick={() => void undo(c)}>Take back</Button> : <span key="u" className="am-small am-muted" title={plainWords(c.undoBlockedReason) || undefined}>Not any more</span>] }))} /> : <p className="am-sub">Nothing was changed in the last 90 days.</p>}
     </div>
   )
 }
@@ -66,6 +68,7 @@ export function WordWindow({ line, all, onClose, onChanged, onOpen, days }: Wind
           {held && <Banner tone="info" title="Its bid cannot be changed from here">{held}</Banner>}
           <Numbers l={k} over={k.targetAcosPct} />
           {!done && <div className="am-setbox"><Field label="Bid"><span className="am-w136"><Input size="sm" prefix={currencySymbol(k.currency)} inputMode="decimal" value={text} disabled={!!held} onChange={(e) => setText(e.target.value)} aria-label="Bid" /></span></Field>{idea != null && <Button size="sm" heldReason={held} onClick={() => setText((idea / 100).toFixed(2))}>Amazon’s idea {money(idea, k.currency)}</Button>}<span className="am-sub">{!k.setBy || k.setBy.kind === 'nobody' ? <>Nobody sets it now.</> : <>Now set by <b>{setterWords(k.setBy)}</b>{k.setBy.name && k.setBy.kind !== 'engine' ? ` (${k.setBy.name})` : ''}.</>} {isTest(k) ? 'Test mode: a new bid stays in Nexus.' : k.bid?.lowNowCents != null ? 'A new bid waits for the end of the stop.' : goesSays([{ to: 'shop', kind: 'bid', line: k }])}</span></div>}
+          {!done && step?.past && <p className="am-check warn"><Info size={14} aria-hidden /><span>{step.past}. It is your own limit: you are asked before it is sent.</span></p>}
         </div>}
         {tab === 'searches' && (searches.error ? <NotRead what="The searches" why={searches.error} again={searches.again} /> : !searches.data ? <Reading rows={4} label="the searches" /> : <div className="am-col am-gap"><p className="am-sub">What buyers typed in the ad group “{k.group.name}”. The shop does not say which keyword brought each one.</p>{searches.data.lines.length ? <SummaryTable label="Searches" density="roomy" stackOnPhone columns={['What buyers typed', 'Clicks', 'Spend', 'Orders', 'ACoS', '']} align={[undefined, 'right', 'right', 'right', 'right', 'right']} rows={searches.data.lines.map((r) => ({ id: r.key, cells: [<b key="q">{r.name}</b>, count(r.numbers.clicks), money(r.numbers.spendCents, r.currency), count(r.numbers.orders), r.numbers.acos == null ? 'No sale' : percent(r.numbers.acos), r.state === 'new' && !eb && !held ? <span key="a" className="am-row am-tight am-right"><Button size="xs" onClick={() => onOpen({ kind: 'keyword', lines: [r] })}>Keyword</Button><Button size="xs" onClick={() => onOpen({ kind: 'block', lines: [r] })}>Block</Button></span> : <span key="a" className="am-muted">{r.state === 'keyword' ? 'Is a keyword' : r.state === 'blocked' ? 'Blocked' : '–'}</span>] }))} /> : <p className="am-sub">Nobody came in by a search in these days.</p>}</div>)}
         {tab === 'history' && <History key={k.id} id={k.id} currency={k.currency} onChanged={onChanged} />}

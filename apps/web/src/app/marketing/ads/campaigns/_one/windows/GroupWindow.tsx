@@ -14,6 +14,7 @@ import { Go, GoesTo, KeepFocus } from '../../_manager/parts'
 import { noteChange } from '../../_manager/read'
 import { post, type Outcome } from '../../_manager/send'
 import { lowestBid } from './words'
+import { plainWords, serverWords } from '../../../_shared/serverWords'
 
 export function GroupWindow({ line, onClose, onChanged }: { line: AdsManagerCampaignLine; onClose: () => void; onChanged: (o: readonly Outcome[]) => void }) {
   const ebay = isEbay(line), shop = ebay ? 'eBay' : 'Amazon', test = isTest(line), [name, setName] = useState(''), [bid, setBid] = useState('0.50'), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null)
@@ -22,8 +23,8 @@ export function GroupWindow({ line, onClose, onChanged }: { line: AdsManagerCamp
     setBusy(true)
     let ok = false, words = ''
     if (ebay) {
-      try { const { status, body } = await post({ method: 'POST', path: `/api/ebay-ads/campaigns/${encodeURIComponent(line.id)}/ad-groups`, body: { name: name.trim(), defaultBidCents: Math.round(n! * 100) } }); ok = status < 300 && body.ok !== false; words = ok ? '' : String(body.error ?? body.message ?? `Nexus answered ${status}.`) } catch { words = 'No answer from Nexus. Look at the list before you press again.' }
-    } else { const r = await adsAdd('/api/advertising/adgroups/create', { campaignId: line.id, name: name.trim(), defaultBidEur: n! }); ok = r.added || r.savedOnly; words = r.savedOnly ? `Saved in Nexus only: ${r.reason}` : r.reason ?? '' }
+      try { const { status, body } = await post({ method: 'POST', path: `/api/ebay-ads/campaigns/${encodeURIComponent(line.id)}/ad-groups`, body: { name: name.trim(), defaultBidCents: Math.round(n! * 100) } }); ok = status < 300 && body.ok !== false; words = ok ? '' : serverWords(body.error ?? body.message, { currency: line.currency, shop: 'eBay', status }) } catch { words = 'No answer from Nexus. Look at the list before you press again.' }
+    } else { const r = await adsAdd('/api/advertising/adgroups/create', { campaignId: line.id, name: name.trim(), defaultBidEur: n! }); ok = r.added || r.savedOnly; words = r.savedOnly ? `Saved in Nexus only. ${plainWords(r.reason, { currency: line.currency })}` : r.added ? '' : serverWords(r.reason, { currency: line.currency }) }
     noteChange(); setBusy(false); setSaid({ ok, words })
     if (ok) onChanged([{ step: { id: 'group', kind: 'name', line, now: '', next: '', to: 'shop', req: { method: 'POST', path: '', body: {} } }, state: 'saved' }])
   }

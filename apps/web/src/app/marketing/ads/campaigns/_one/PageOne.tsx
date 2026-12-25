@@ -12,20 +12,21 @@ import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { getJson, noteChange, useRead } from '../_manager/read'
 import { post } from '../_manager/send'
 import { ENOUGH_VIEWS, bidWords, canGuard, guardWords, nextStep, partOf, seenWords, type Cockpit, type CoverageSet, type LogRow, type Preview, type Term, type WeekRow } from './pageone'
+import { serverWords } from '../../_shared/serverWords'
 
 const GUARD = { off: { word: 'Off', tone: 'neutral' as const }, observe: { word: 'Watch', tone: 'info' as const }, auto: { word: 'Auto', tone: 'positive' as const } }
 /** One write; null when it worked. */
 async function write(method: 'POST' | 'PATCH', path: string, body: Record<string, unknown> = {}): Promise<string | null> {
-  try { const { status, body: b } = await post({ method, path: `/api/advertising${path}`, body }); noteChange(); return status < 300 && b.ok !== false && !b.error ? null : String(b.error ?? `Nexus answered ${status}.`) } catch { return 'No answer from Nexus. Look at it again.' }
+  try { const { status, body: b } = await post({ method, path: `/api/advertising${path}`, body }); noteChange(); return status < 300 && b.ok !== false && !b.error ? null : serverWords(b.error, { currency: 'EUR', status }) } catch { return 'No answer from Nexus. Look at it again.' }
 }
 const cents = (text: string): number | null => { const n = readNumber(text); return n == null || n <= 0 ? null : Math.round(n * 100) }
 
 export function PageOne({ head, cockpit, cockpitError, held, onCockpit }: { head: AdsOnePortfolio; cockpit: Cockpit | null; cockpitError: string | null; held: string | null; onCockpit: () => void }) {
-  const id = head.line.id, cur = head.line.currency, sign = '€', read = useRead<CoverageSet>(`/advertising/portfolios/${encodeURIComponent(id)}/coverage-set`), none = /no coverage set|404/i.test(read.error ?? ''), set = read.data
+  const id = head.line.id, cur = head.line.currency, sign = '€', read = useRead<CoverageSet>(`/advertising/portfolios/${encodeURIComponent(id)}/coverage-set`), none = !!read.missing, set = read.data
   const [error, setError] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [limits, setLimits] = useState<{ cap?: string; acos?: string }>({}), [bids, setBids] = useState<Record<string, string>>({}), [now, setNow] = useState<Preview | null>(null), [pick, setPick] = useState<string[] | null>(null)
   const act = async (key: string, run: () => Promise<string | null>) => { setBusy(key); const why = await run(); setBusy(null); setError(why); read.again() }
   const term = (t: Term, patch: Record<string, unknown>) => void act(t.id, () => write('PATCH', `/coverage-terms/${encodeURIComponent(t.id)}`, patch))
-  const look = async () => { if (now) { setNow(null); return } setBusy('look'); try { const { status, body } = await post({ method: 'POST', path: `/api/advertising/coverage-sets/${encodeURIComponent(set!.id)}/preview`, body: {} }); if (status < 300) { setNow(body as unknown as Preview); setError(null) } else setError(String(body.error ?? `Nexus answered ${status}.`)) } catch { setError('No answer from Nexus. Try again.') } finally { setBusy(null) } }
+  const look = async () => { if (now) { setNow(null); return } setBusy('look'); try { const { status, body } = await post({ method: 'POST', path: `/api/advertising/coverage-sets/${encodeURIComponent(set!.id)}/preview`, body: {} }); if (status < 300) { setNow(body as unknown as Preview); setError(null) } else setError(serverWords(body.error, { currency: 'EUR', status })) } catch { setError('No answer from Nexus. Try again.') } finally { setBusy(null) } }
   if (read.error && !none && !set) return <NotRead what="Page one" why={read.error} again={() => read.again()} />
   if (!set && !none) return <Reading rows={6} label="page one" />
   const week = cockpit?.coverage ?? null, rows = week?.rows ?? [], free = canGuard(rows, set), on = !!set?.enabled, guard = GUARD[head.guard] ?? GUARD.off, terms = (set?.terms ?? []).filter((t) => t.status !== 'RETIRED'), names = new Map((cockpit?.products ?? []).flatMap((p) => (p.asin ? [[p.asin, p.sku ?? p.asin] as const] : [])))

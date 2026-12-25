@@ -7,6 +7,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { withWhere, type WhereChoice } from '../../_where/whereModel'
 import { columnsFromOld } from './columnSets'
 import { START_VIEW, isRange, viewFromAddress, withView, type ManagerView } from './view'
+import { serverWords } from '../../_shared/serverWords'
 
 const SURFACE = 'ads-manager'
 const START_KEY = 'nexus.ads.manager.start'
@@ -17,7 +18,7 @@ export interface SavedView { id: string; name: string; query: string; /** What i
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`${getBackendUrl()}/api/saved-views${path}`, { cache: 'no-store', ...init, ...(init?.body ? { headers: { 'Content-Type': 'application/json' } } : {}) })
   const body = (await r.json().catch(() => null)) as { error?: string } | null
-  if (!r.ok) throw new Error(body?.error ?? `The saved views did not answer (${r.status}).`)
+  if (!r.ok) throw new Error(serverWords(body?.error, { status: r.status }))
   return body as T
 }
 /** The address of a view: this page's part and where. The page number is of the moment and stays out. */
