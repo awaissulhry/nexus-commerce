@@ -136,6 +136,11 @@ export function ManagerList(p: ManagerListProps) {
     return () => seen.disconnect()
   }, [p.phone])
   const own = useMemo(() => withRoom(p.cols as RoomCol[], JSON.parse(need) as Record<string, number>, p.widths), [p.cols, need, p.widths])
+  // The grid takes a width only when it is built. Rows that come later can need more ("Archived", a bigger number): their column grows then, and never gets smaller.
+  useEffect(() => {
+    const g = api.current, more = g ? own.flatMap((c) => c.children ?? [c]).filter((c) => c.colId && !p.widths[c.colId] && typeof c.width === 'number' && c.width > (g.getColumn(c.colId)?.getActualWidth() ?? Infinity)) : []
+    if (more.length) g!.applyColumnState({ state: more.map((c) => ({ colId: c.colId!, width: c.width })) })
+  }, [own, p.widths])
   // The same columns stay the same object while the window moves by a few pixels: the grid is not built again.
   const gone = stepOut(own, room).filter((c, i) => c.hide && !own[i]!.hide).map((c) => c.colId).join()
   const cols = useMemo(() => (gone ? own.map((c) => (gone.split(',').includes(c.colId!) ? { ...c, hide: true } : c)) : own) as Col[], [own, gone])
