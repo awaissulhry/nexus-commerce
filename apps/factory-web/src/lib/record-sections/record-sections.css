@@ -25,6 +25,9 @@
 @container pt (max-width: 719px) {
   .fw-pt-head-r { flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
   .fw-pt-head-r .fw-pt-asof { flex: 1 1 100%; order: 10; }
+  /* A press with a long customer's name in it goes on below, inside its own border: it never makes the page wider than the phone. */
+  .fw-pt-head-r > .nds-tooltip { min-width: 0; max-width: 100%; }
+  .fw-pt-head-r .nds-btn:not(.icon) { min-width: 0; max-width: 100%; height: auto; min-height: 28px; padding-block: var(--nds-space-4); overflow-wrap: anywhere; text-align: start; white-space: normal; }
 }
 .fw-pt-info { max-width: 360px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); line-height: 1.5; }
 .fw-pt-info p { margin: 0; }
