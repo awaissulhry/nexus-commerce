@@ -112,7 +112,11 @@ export function ChatComposer(props: ChatComposerProps) {
     const open = slash?.side === which && items.length > 0
     return (
       <div className={s.pane} data-pane={which}>
-        <label className={s.cap} htmlFor={`${listId}-${which}`}>{cap}</label>
+        <div className={s.capRow}>
+          <label className={s.cap} htmlFor={`${listId}-${which}`}>{cap}</label>
+          {/* In the row of the buttons it took a line of its own and pushed the boxes down while a person typed. */}
+          {which === 'local' && prepared && <span className={s.prepared} role="status" title={prepared}>{prepared}</span>}
+        </div>
         <Textarea
           ref={(area) => { areas.current[which] = area }}
           id={`${listId}-${which}`} rows={5} honourRows className={s.area} style={{ minHeight: 'var(--pane-h)' }} lang={lang} spellCheck
@@ -151,7 +155,7 @@ export function ChatComposer(props: ChatComposerProps) {
       <div className={s.tools}>
         {tools}
         <span className={s.grow} />
-        {presence ? <span className={s.presence} role="status"><PencilLine size={13} aria-hidden />{presence}</span> : prepared && <span className={s.prepared} role="status">{prepared}</span>}
+        {presence ? <span className={s.presence} role="status"><PencilLine size={13} aria-hidden />{presence}</span> : null}
       </div>
       {!english && (
         <div className={s.sides} role="group" aria-label="Which text">

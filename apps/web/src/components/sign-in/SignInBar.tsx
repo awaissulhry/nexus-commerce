@@ -4,8 +4,9 @@
  * The red bar under the top bar, on every page of a business: a shop's sign-in ended, so nothing goes out and no order
  * comes in. It cannot be closed: it goes away by itself when the account works again.
  *
- * It stands outside the page's own scroll. On the pages that bring their own rail (`overShell`) the page measures its
- * height from `--nds-chrome-top`; the bar adds its own height there while it shows, so no page loses its last rows.
+ * It stands over the whole width, above the menu and outside the page's own scroll, at the same place on every page: the
+ * menu does not jump from page to page. The pages that bring their own rail measure their height from `--nds-chrome-top`;
+ * the bar adds its own height there while it shows, so no page loses its last rows.
  *
  * While Nexus itself does not answer, the calm line about that stands in its place (`NoAnswerBar`).
  */
@@ -64,7 +65,7 @@ function useSignInState(): SignInState | null {
   return state && state.for === workspaceId ? state.value : null
 }
 
-export function SignInBar({ overShell = false }: { overShell?: boolean }) {
+export function SignInBar() {
   const words = signInWords(useSignInState(), new Date())
   const silent = useNoAnswerShown()
   const shown = words !== null || silent
@@ -79,13 +80,13 @@ export function SignInBar({ overShell = false }: { overShell?: boolean }) {
   useLayoutEffect(() => {
     const bar = ref.current
     const host = bar?.closest<HTMLElement>('.nds-chrome-host')
-    if (!overShell || !shown || !bar || !host) return
+    if (!shown || !bar || !host) return
     const measure = () => host.style.setProperty('--nds-chrome-top', `calc(var(--nds-topbar-h) + ${bar.offsetHeight}px)`)
     measure()
     const watch = new ResizeObserver(measure)
     watch.observe(bar)
     return () => { watch.disconnect(); host.style.removeProperty('--nds-chrome-top') }
-  }, [overShell, shown, silent])
+  }, [shown, silent])
 
   if (silent) return <NoAnswerBar ref={ref} />
   if (!words) return null

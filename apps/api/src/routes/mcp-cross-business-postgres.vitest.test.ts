@@ -1210,6 +1210,8 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'assign-ad-rules': { get ruleId() { return seeded.b.automationRuleId } },
   'set-coverage-set': { op: 'edit-terms', portfolioId: undefined, get setId() { return seeded.b.coverageSetId }, get terms() { return [{ termId: seeded.b.coverageTermId, status: 'PAUSED' }] } },
   'run-ad-engine-now': { engine: 'rules' },
+  // Its `channel` says which signals, not which marketplace: the alerts (the Meta signal has its own suite).
+  'detect-anomalies': { channel: 'alerts', connectionId: undefined },
   // Negative Targeting — ad-waste lists every row of B's place (show all: nothing in the seed wastes), and B's product
   // advertises in no ad group of the seed, so a product scope would narrow B's own rows to none.
   'ad-waste': { show: 'all', productId: undefined },
@@ -1457,8 +1459,8 @@ const CREATES = new Set([
 
 /** An argument named like an id. One with no B_VALUES entry fails the build: the loop would probe nothing. */
 const ID_NAME = /(^id$|Id$|Ids$|^skus?$)/
-/** P10 — names that look like ids but name no row: a company's tax number. */
-const NOT_ROW_IDS = new Set(['taxId'])
+/** P10 — names that look like ids but name no row of ours: a company's tax number, the number of a contract at Sendcloud. */
+const NOT_ROW_IDS = new Set(['taxId', 'contractId'])
 const OMIT = Symbol('omit')
 
 interface ZodNode {

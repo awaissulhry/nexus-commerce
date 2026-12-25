@@ -39,6 +39,16 @@
   overflow-x: auto;
   min-width: 0;
   padding-bottom: var(--nds-space-4);
+  padding-inline-end: var(--nds-space-14);
+}
+
+/* A day is narrower than its date: the date stands on one line over its neighbours (they carry none), not letter under letter. */
+.heatScroll :global(.nds-heat-col) {
+  display: flex;
+  justify-content: center;
+  overflow: visible;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 /* The fit table: one column per size, so on a wide screen it keeps a readable width and scrolls sideways inside its

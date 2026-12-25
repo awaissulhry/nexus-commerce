@@ -1604,7 +1604,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       },
     } as never) as unknown as { id: string }
     // Plan mcp-tools PR 5 — an FBA rule and its waiting proposal. Fixed ids, as above.
-    await db.fbaAutomationRule.create({ data: { id: `${mark}-fba-rule`, name: `${mark} FBA rule`, level: 'SUGGEST', market: 'IT', trigger: { reorderPoint: true }, createdBy: 'auto' } as never })
+    await db.fbaAutomationRule.create({ data: { id: `${mark}-fba-rule`, name: `${mark} FBA rule`, level: 'PROPOSE', market: 'IT', trigger: { reorderPoint: true }, createdBy: 'auto' } as never })
     await db.fbaAutomationProposal.create({ data: {
       id: `${mark}-fba-proposal`, ruleId: `${mark}-fba-rule`, market: 'IT', fromLocationId: warehouse.id, runDay: new Date('2026-12-15'), units: 1, skus: 1, expiresAt: new Date('2099-01-01'),
       lines: [{ productId: product.id, sku: product.sku, cases: [], looseUnits: 1, units: 1, snapshotId: null, skipped: false, proposedUnits: 1 }],

@@ -12,7 +12,8 @@ import type { NotTakenRow } from '@nexus/shared/orders'
 import { Banner, Modal, useToast } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
-import { againNotTaken, byHandNotTaken } from '../_window/acts'
+import { UndoWords } from '../../insights/_parts/UndoWords'
+import { againNotTaken, byHandNotTaken, undoByHand } from '../_window/acts'
 import { Foot } from '../_window/Foot'
 import { openOrder } from '../_window/orderDoor'
 import s from './not-taken.module.css'
@@ -55,14 +56,16 @@ export function NotTaken({ rows, now, narrow, held, onChanged }: { rows: readonl
     setBusy(null)
     if (wrong) { setProblem(wrong); onChanged(); return }
     setAsk(null)
-    toast('Written down with your name. Nexus stops asking for it.', 'success', { duration: 6_000 })
+    toast(<UndoWords words="Written down with your name. Nexus stops asking for it." undo={async () => { const back = await undoByHand(row.id); onChanged(); return back }} after="It waits again, and Nexus asks for it." />, 'success', { duration: 10_000 })
     onChanged()
   }
 
   const buttons = (row: NotTakenRow) => (
     <span className={s.btns}>
-      {row.link && <Button size={size} touch={narrow} variant="link" asChild><a href={row.link.url} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> {row.link.words}</a></Button>}
-      {row.orderId && <Button size={size} touch={narrow} variant="link" onClick={() => openOrder(row.orderId!)}>Open the order</Button>}
+      {(row.link || row.orderId) && <span className={s.links}>
+        {row.link && <Button size={size} touch={narrow} variant="link" asChild><a href={row.link.url} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> {row.link.words}</a></Button>}
+        {row.orderId && <Button size={size} touch={narrow} variant="link" onClick={() => openOrder(row.orderId!)}>Open the order</Button>}
+      </span>}
       <Button size={size} touch={narrow} heldReason={heldNow} onClick={() => setAsk(row)}>I did it by hand</Button>
       {/* Without a number there is nothing to ask the channel for. */}
       {row.number && <Button size={size} touch={narrow} variant="primary" heldReason={heldNow} onClick={() => void again(row)}><RotateCcw size={14} aria-hidden /> <SteadyWords now={busy === row.id ? 'Trying…' : 'Try again'} all={['Try again', 'Trying…']} /></Button>}

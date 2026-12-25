@@ -37,6 +37,8 @@
 .minus { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .plus { color: var(--nds-success-text); font-weight: var(--nds-font-weight-semibold); }
 .link { color: var(--nds-text-link); }
+/* The sign stays with its last word. */
+.oneLine { white-space: nowrap; }
 
 /* ── The "why" of available (local EquationStrip; DS part requested) ── */
 

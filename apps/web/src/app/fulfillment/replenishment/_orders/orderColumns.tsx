@@ -51,6 +51,6 @@ export function orderColumns(verbs: MutableRefObject<OrderVerbs>): ColDef<OrderR
 }
 
 /** The same list as cards: the columns only name the places, the drawing is in OrdersClient's `fields`. */
-export const CARD_COLUMNS: ColDef<OrderRow>[] = [['po', 'Order'], ['order', 'Total'], ['sent', 'Sent'], ['said', 'Said yes'], ['due', 'Due'], ['do', 'Next step']].map(([colId, headerName]) => ({
+export const CARD_COLUMNS: ColDef<OrderRow>[] = [['po', 'Order'], ['state', 'State'], ['order', 'Total'], ['sent', 'Sent'], ['said', 'Said yes'], ['due', 'Due'], ['do', 'Next step']].map(([colId, headerName]) => ({
   colId, headerName, valueGetter: colId === 'po' ? (x) => (x.data ? `${x.data.number} · ${x.data.supplier?.name ?? 'No supplier'}` : '') : undefined,
 }))

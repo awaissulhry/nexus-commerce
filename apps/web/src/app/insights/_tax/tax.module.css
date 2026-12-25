@@ -19,7 +19,7 @@
 .warn { color: var(--nds-warning-text); }
 .good { color: var(--nds-success-text); }
 
-.files { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr) fit-content(45%); column-gap: var(--nds-space-8); }
+.files { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr) fit-content(45%); column-gap: var(--nds-space-4); }
 .files li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 28px; border-bottom: 1px solid var(--nds-border-subtle); }
 .fileName { justify-self: start; font-weight: var(--nds-font-weight-medium); }
 span.fileName { padding-inline-start: var(--nds-space-10); }

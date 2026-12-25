@@ -101,7 +101,7 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 export const COUNTS_COLUMNS: ColDef<CountRow>[] = [
   { colId: 'name', headerName: 'Count', cellRenderer: NameCell, width: 240, lockVisible: true, pinned: 'left' },
   { colId: 'location', headerName: 'Location', valueGetter: (p) => (p.data?.line || p.data?.more ? '' : p.data?.locationCode), width: 110 },
-  { colId: 'lines', headerName: 'Lines', cellRenderer: LinesCell, minWidth: 256, flex: 1 },
+  { colId: 'lines', headerName: 'Lines', cellRenderer: LinesCell, minWidth: 288, flex: 1 },
   { colId: 'booked', headerName: 'Booked', cellRenderer: BookedCell, width: 76, ...numericColumn },
   { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 116 },
   { colId: 'lastStep', headerName: 'Last step', valueGetter: (p) => (p.data?.more ? '' : p.data?.lastStep), minWidth: 200, flex: 1, tooltipValueGetter: (p) => p.data?.lastStep },

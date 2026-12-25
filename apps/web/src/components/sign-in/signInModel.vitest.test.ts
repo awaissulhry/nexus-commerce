@@ -65,10 +65,10 @@ describe('the red bar', () => {
 
 describe('where it stands', () => {
   const shell = readFileSync(join(process.cwd(), 'src/components/layout/AppShell.tsx'), 'utf8')
-  it('on the pages with the app rail and on those that bring their own; never on a page without Nexus chrome', () => {
+  it('at the same place on every page: right under the top bar, over the menu too, so the menu never jumps from page to page', () => {
     const [bare, ...rest] = shell.slice(shell.indexOf('if (noChrome) {')).split('if (noRail) {')
     expect(bare).not.toContain('<SignInBar')
+    expect(rest.join('').match(/<AppTopBar \/>\s*<SignInBar \/>/g)).toHaveLength(2)
     expect(rest.join('').match(/<SignInBar/g)).toHaveLength(2)
-    expect(rest[0].slice(0, rest[0].indexOf('app-rail-host'))).toContain('<SignInBar overShell />')
   })
 })

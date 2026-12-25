@@ -53,7 +53,7 @@ import {
   X,
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { Drawer } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { FilterBar, GridToolbar, type FilterBarOption, type FilterDimension } from '@/design-system/patterns'
@@ -77,6 +77,7 @@ import {
   type FailureClass,
 } from '../_shared/run-health'
 import { useVisibilityPoll } from '../_shared/use-visibility-poll'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 /* ── the shape the spine returns (ACT.1) ───────────────────────────────── */
 
@@ -1774,7 +1775,7 @@ export function ActivityClient() {
             onClick={loadOlder}
             disabled={loadingOlder}
           >
-            {loadingOlder ? 'Loading…' : 'Show older'}
+            <SteadyWords now={loadingOlder ? 'Loading…' : 'Show older'} all={['Show older', 'Loading…']} />
           </button>
         </>
       ) : (

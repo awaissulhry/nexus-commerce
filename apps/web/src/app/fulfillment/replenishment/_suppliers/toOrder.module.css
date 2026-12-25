@@ -17,3 +17,5 @@
 .phone [data-label]::before { content: attr(data-label); display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .phone .do { grid-column: 1 / -1; }
 .phone .do > *, .phone .do > :global(.nds-tooltip) > * { inline-size: 100%; }
+/* On a phone each supplier has a line: two beside each other broke a name inside a word. */
+.valuePhone :global(.nds-stagebar-chips) { grid-template-columns: minmax(0, 1fr); }

@@ -66,6 +66,7 @@ import {
   type QueueGroup,
   type QueueTile,
 } from './queueWords'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 /* ── stable grid options (GDS decision 12: no inline objects or arrows on <NexusGrid>) ────── */
 
@@ -520,7 +521,7 @@ function ApprovalsGridPage() {
         ) : null}
         {queue.hasMore && !queue.moreError ? (
           <div className="aqg-more">
-            <Button onClick={queue.loadMore} disabled={queue.loadingMore}>{queue.loadingMore ? 'Loading…' : 'Show more'}</Button>
+            <Button onClick={queue.loadMore} disabled={queue.loadingMore}><SteadyWords now={queue.loadingMore ? 'Loading…' : 'Show more'} all={['Show more', 'Loading…']} /></Button>
           </div>
         ) : null}
 

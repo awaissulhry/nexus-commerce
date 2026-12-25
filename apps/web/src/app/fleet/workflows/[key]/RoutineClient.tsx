@@ -13,7 +13,7 @@ import { useCallback, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { ArrowLeft, RefreshCw, ShieldAlert, AlertTriangle } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../../_shared/Term'
 import { useVisibilityPoll } from '../../_shared/use-visibility-poll'
 import { BUILTIN_ROUTINES } from '../routines'
 import { RoutinePipeline } from '../RoutinePipeline'
@@ -41,6 +41,7 @@ import {
   type ScheduleJob,
   type WfDefinition,
 } from '../lib'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 interface RevisionRow {
   id: string
@@ -874,7 +875,7 @@ export function RoutineClient({ routineKey }: { routineKey: string }) {
                   Cancel
                 </button>
                 <button className="acr-btn primary" disabled={runBusy} onClick={() => void runNow()}>
-                  {runBusy ? 'Starting…' : 'Run it'}
+                  <SteadyWords now={runBusy ? 'Starting…' : 'Run it'} all={['Run it', 'Starting…']} />
                 </button>
               </div>
             </div>
@@ -963,7 +964,7 @@ export function RoutineClient({ routineKey }: { routineKey: string }) {
                   disabled={actBusy}
                   onClick={() => void activate(pendingAct)}
                 >
-                  {actBusy ? 'Working…' : 'Activate'}
+                  <SteadyWords now={actBusy ? 'Working…' : 'Activate'} all={['Activate', 'Working…']} />
                 </button>
               </div>
             </div>

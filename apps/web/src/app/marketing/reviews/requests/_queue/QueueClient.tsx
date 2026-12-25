@@ -20,7 +20,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BellRing, Mail, Package, Search, SkipForward, SlidersHorizontal } from 'lucide-react'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
-import { AsOf, Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListProps } from '@/design-system/grid/card-list'
+import { Updated } from '@/app/marketing/reviews/_shell/Updated'
+import { Banner, EmptyState, Menu, MetricStrip, ToastProvider, useActionConfirm, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
 import {
   GridCard,
   GridLoadingOverlay,
@@ -238,9 +241,13 @@ function Queue() {
     setSelectedIds(e.api.getSelectedRows().map((r) => r.id))
   }, [])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
-  const clearSelection = useCallback(() => apiRef.current?.deselectAll(), [])
+  const clearSelection = useCallback(() => { setSelectedIds([]); apiRef.current?.deselectAll() }, [])
 
   const openRequest = useCallback((id: string) => setQuery((q) => ({ ...q, request: id })), [setQuery])
+  const cardFields = useMemo<GridCardListProps<QueueRow>['fields']>(() => ({
+    order: { role: 'title', draw: (r) => <Button variant="link" inline wrap onClick={() => openRequest(r.id)}>{r.orderLabel}</Button> },
+    status: { role: 'aside' },
+  }), [openRequest])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<QueueRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, [role="dialog"], .ag-selection-checkbox, input')) return
@@ -429,7 +436,7 @@ function Queue() {
 
   const subtitle = (
     <>
-      Asking buyers for a review after delivery · one request per order · checked {current ? <AsOf at={new Date(current.at).toISOString()} kind="event" /> : '…'}
+      Asking buyers for a review after delivery · one request per order<Updated word="checked" at={current ? new Date(current.at).toISOString() : null} />
     </>
   )
   const actions = (
@@ -526,6 +533,7 @@ function Queue() {
             action={<Button size="sm" onClick={() => void loadList()}>Try again</Button>}
           />
         ) : (
+          <CardsOnPhone<QueueRow> label="Requests" rows={answer ? rows : null} rowId={(r) => r.id} columns={columnDefs} empty={noRowsParams} fields={cardFields} ticked={{ ids: selectedIds, onChange: setSelectedIds }}>
           <NexusGrid<QueueRow>
             domLayout="autoHeight"
             rows="media"
@@ -547,6 +555,7 @@ function Queue() {
             onRowClicked={onRowClicked}
             onCellKeyDown={onCellKeyDown}
           />
+          </CardsOnPhone>
         )}
       </GridCard>
 

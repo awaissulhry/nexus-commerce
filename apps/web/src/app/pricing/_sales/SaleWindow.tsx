@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
-import { Banner, DateField, EmptyState, Modal, useNarrow } from '@/design-system/components'
+import { DateField, EmptyState, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, Pill, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import type { EndAnswer, PlanAnswer, PriceColumn, SaleAsk, SaleHow, SaleSaved } from '../_lib/answers'
 import { at, command as press, send } from '../_lib/api'
@@ -132,7 +132,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
 
   const submit = async () => {
     if (!body || busy) return
-    setBusy(true)
+    setBusy(true); setError(null)
     const answer = start.running
       ? await send<SaleSaved>('PATCH', at(`/sales/${start.saleId}`), { ...ask, name: body.name, lastDay: body.lastDay })
       : await send<SaleSaved>(start.saleId ? 'PATCH' : 'POST', at(start.saleId ? `/sales/${start.saleId}` : '/sales'), { ...body, ...(lowToo ? { yes: true } : {}) }, command.current)
@@ -163,7 +163,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   return (
     <Modal open onClose={onClose} size={start.running ? 'md' : 'xxl'} title={title} headerActions={narrow ? undefined : kinds} subtitle={start.running ? 'It runs. Its name and its last day can change.' : `Nothing is sent before you press ${start.saleId ? 'Save' : 'Send'}`} footer={(
       <>
-        {!start.running && (
+        {error ? <span className={`${s.sum} ${s.bad}`} role="alert">{error}</span> : !start.running && (
           <span className={s.sum} aria-live="polite">
             {plan && key ? <><b>{count.toLocaleString('en-GB')}</b> {count === 1 ? 'price' : 'prices'} in <b>{markets}</b> {markets === 1 ? 'market' : 'markets'}{least !== null && <> · lowest margin <b>{pct(least)}</b></>}{leftGroups > 0 && <> · <span className={s.bad}>{many(leftGroups, 'line')} not sent</span></>}</> : missing ?? ''}
           </span>
@@ -174,7 +174,6 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
       </>
     )}>
       {narrow && kinds}
-      {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
       <div className={s.panes} data-kinds={kinds ? '' : undefined} data-one={start.running || undefined}>
         <div className={s.form}>
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={form.name} placeholder={`Sale from ${shortDay(form.firstDay)}`} onChange={(e) => set({ name: e.target.value })} /></label>
@@ -207,7 +206,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
             <div className={s.field}>
               <span className={s.fieldHead}>Where {places.length > 2 && <Button size={narrow ? 'sm' : 'xs'} touch={narrow} variant="link" onClick={() => set({ where: where.length === places.length ? [] : places.map((c) => c.key) })}>{where.length === places.length ? 'None' : 'All'}</Button>}</span>
               <div className={s.markets}>
-                {!read.data ? <Skeleton height={20} /> : places.map((c) => <Checkbox key={c.key} checked={where.includes(c.key)} label={placeName(c)} onChange={(e) => set({ where: e.target.checked ? places.map((p) => p.key).filter((k) => k === c.key || where.includes(k)) : where.filter((k) => k !== c.key) })} />)}
+                {!read.data ? read.error ? <span className={s.bad}>The places could not be read. Close this window and try again.</span> : <Skeleton height={20} /> : places.map((c) => <Checkbox key={c.key} checked={where.includes(c.key)} label={placeName(c)} onChange={(e) => set({ where: e.target.checked ? places.map((p) => p.key).filter((k) => k === c.key || where.includes(k)) : where.filter((k) => k !== c.key) })} />)}
               </div>
               {places.some((c) => c.channel === 'ETSY') && <small className={s.muted}>Etsy lets no app make a sale. We remind you to do it by hand.</small>}
             </div>

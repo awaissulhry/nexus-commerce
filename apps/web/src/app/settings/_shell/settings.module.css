@@ -52,6 +52,8 @@
   .side, .main { overflow: visible; }
   .tabs { padding-inline: var(--nds-space-12); }
   .item { min-block-size: 44px; }
+  /* The buttons are 44 px high here: a little air, so that they touch neither each other nor the lines. */
+  .lines li { padding-block: var(--nds-space-5); }
   .side { gap: var(--nds-space-8); padding: var(--nds-space-12); border-inline-end: 0; border-block-end: 1px solid var(--nds-border); }
   .body { padding-inline: var(--nds-space-12); }
   .cols, .loose { grid-template-columns: minmax(0, 1fr); }

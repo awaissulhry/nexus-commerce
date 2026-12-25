@@ -36,11 +36,8 @@ function Together({ row }: { row: TableRow }) {
   )
 }
 
-/**
- * `rows`: all rows and their sum. Each column of numbers is as wide as its longest one. `laptop`: beside the map of sizes there is
- * less room; the two small pictures (the bar of the sales, the line per day) go, so that every number is in sight.
- */
-export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick<TableRow, 'sales' | 'orders' | 'pieces' | 'perPiece' | 'noRate' | 'change'>[], laptop = false): ColDef<TableRow>[] {
+/** `rows`: all rows and their sum. Each column of numbers is as wide as its longest one. */
+export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick<TableRow, 'sales' | 'orders' | 'pieces' | 'perPiece' | 'noRate' | 'change'>[]): ColDef<TableRow>[] {
   const salesOf = (r: (typeof rows)[number]) => (r.noRate ? NO_RATE : euros(r.sales))
   const room = (least: number, write: (r: (typeof rows)[number]) => string) => roomFor(rows.map(write), least, 26)
   const photo = by === 'product' || by === 'size'
@@ -48,7 +45,7 @@ export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick
   const head = { product: 'Product', size: 'Size', channel: 'Channel', market: 'Market', brand: 'Brand', type: 'Type', day: 'Day', hour: 'Hour', sentby: 'Sent by' }[by]
   return [
     {
-      colId: 'name', headerName: head, flex: 1, minWidth: photo && !laptop ? 176 : 140, valueGetter: (p) => p.data && (inTime ? p.data.key : rowName(p.data, by)),
+      colId: 'name', headerName: head, flex: 1, minWidth: photo ? 176 : 140, valueGetter: (p) => p.data && (inTime ? p.data.key : rowName(p.data, by)),
       cellRenderer: (p: P) => {
         const r = p.data!
         const name = rowName(r, by)
@@ -60,8 +57,8 @@ export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick
       },
     },
     {
-      colId: 'sales', headerName: 'Sales', width: laptop ? room(84, salesOf) : Math.max(142, room(0, salesOf) + 30), valueGetter: (p) => p.data?.sales, ...right, cellRenderer: (p: P) => (
-        <span className={s.barCell}>{!laptop && !p.data!.total && <span className={s.barTrack} aria-hidden><span className={s.bar} style={{ width: p.data!.sales > 0 ? `${Math.max(2, (p.data!.sales / p.data!.most) * 100)}%` : 0 }} /></span>}<b><Euros cents={p.data!.sales} noRate={p.data!.noRate} /></b></span>),
+      colId: 'sales', headerName: 'Sales', width: Math.max(142, room(0, salesOf) + 30), valueGetter: (p) => p.data?.sales, ...right, cellRenderer: (p: P) => (
+        <span className={s.barCell}>{!p.data!.total && <span className={s.barTrack} aria-hidden><span className={s.bar} style={{ width: p.data!.sales > 0 ? `${Math.max(2, (p.data!.sales / p.data!.most) * 100)}%` : 0 }} /></span>}<b><Euros cents={p.data!.sales} noRate={p.data!.noRate} /></b></span>),
     },
     ...(versus ? [{ colId: 'change', headerName: versus, width: room(78, (r) => signed(r.change ?? 0)), valueGetter: (p: { data?: TableRow }) => p.data?.change ?? null, ...right, cellRenderer: (p: P) => (p.data!.noRate || (p.data!.sales === 0 && p.data!.change === null) ? <span className={f.quiet}>—</span> : p.data!.total && p.data!.change === null ? '' : <Change value={p.data!.change} />) }] : []),
     ...(photo ? [] : [{ colId: 'orders', headerName: 'Orders', width: room(70, (r) => count(r.orders)), valueGetter: (p: { data?: TableRow }) => p.data?.orders, valueFormatter: (p: { value?: unknown }) => count(Number(p.value ?? 0)), ...right }]),
@@ -77,6 +74,6 @@ export function salesColumns(by: SalesGroup, versus: string, rows: readonly Pick
         cellRenderer: (p: P) => { const r = p.data!; return r.total ? '' : <span className={s.stock}>{r.soonGone.length > 0 && <span className={s.short} title={`Gone in 7 days: ${r.soonGone.join(', ')}`}>{by === 'size' ? '' : `${r.soonGone.slice(0, 2).join(', ')}${r.soonGone.length > 2 ? ` +${r.soonGone.length - 2}` : ''} `}soon gone</span>}<span title={r.stock === null ? undefined : `${plural(r.stock, 'piece')} in stock`}>{r.stockDays === null ? (r.stock === null ? '—' : `${count(r.stock)} in stock`) : `${r.stockDays > 365 ? '365+' : r.stockDays} days`}</span></span> },
       },
     ] : [{ colId: 'share', headerName: 'Share', width: 80, valueGetter: (p: { data?: TableRow }) => p.data?.share, valueFormatter: (p: { value?: unknown }) => pct(Number(p.value ?? 0)), ...right }]),
-    ...(inTime || laptop ? [] : [{ colId: 'line', headerName: 'Per day', width: 90, sortable: false, cellRenderer: (p: P) => (p.data!.line.length > 1 ? <Sparkline values={p.data!.line} label={`${rowName(p.data!, by)}, sales`} shape="line" width={72} height={22} domain={[0, null]} format={euros0} /> : null) }]),
+    ...(inTime ? [] : [{ colId: 'line', headerName: 'Per day', width: 90, sortable: false, cellRenderer: (p: P) => (p.data!.line.length > 1 ? <Sparkline values={p.data!.line} label={`${rowName(p.data!, by)}, sales`} shape="line" width={72} height={22} domain={[0, null]} format={euros0} /> : null) }]),
   ]
 }

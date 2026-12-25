@@ -1,0 +1,31 @@
+/*
+ * OrderLine.tsx: the line under an item's name: SKU, colour and size, how many, "+n more". In a narrow column its end was cut
+ * through a letter, and at the end stands how many. Now the SKU gives way first (Owner 2B: it ends in "…", all of it on hover), then
+ * the colour and size, and how many and "+n more" always stand there.
+ */
+.line {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: pre;
+}
+
+.sku,
+.variant {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sku {
+  flex: 0 1000 auto;
+  min-width: 5ch;
+}
+
+.variant {
+  flex: 0 1 auto;
+  min-width: 2em;
+}
+
+.whole {
+  flex: none;
+}

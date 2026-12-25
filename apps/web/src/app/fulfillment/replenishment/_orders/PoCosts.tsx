@@ -26,7 +26,8 @@ const KINDS: Array<[Kind, string]> = [['shipping', 'Shipping'], ['duties', 'Cust
 const text = (cents: number | undefined | null) => (cents ? (cents / 100).toFixed(2) : '')
 const symbol = (currency: string) => { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency } catch { return currency } }
 
-export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void }) {
+/** `onFail`: what did not work stands in the foot of the window until it is read, not in a small message over the fields. */
+export function CostsTab({ w, narrow, held, onChanged, onAsk, onFail }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void; onFail: (words: string | null) => void }) {
   const { toast } = useToast()
   const { ask: confirm, element: question } = useActionConfirm()
   const [fresh, setFresh] = useState<OrderCosts | null>(null)
@@ -55,18 +56,18 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
   }, [costs, hidden, changed, bad, split, rateText, typed, w.currency])
 
   const save = async () => {
-    setBusy(true)
+    setBusy(true); onFail(null)
     try {
       const done = await request<{ costs: OrderCosts; used: { products: number; changed: number } | null }>('PUT', `${ORDERS_API}/${w.id}/costs`, { ...body(), ...(use && canUse ? { use: true } : {}) })
       setFresh(done.costs); setTyped({}); setSplit(done.costs.split)
       toast(done.used ? `Saved. ${plural(done.used.changed, 'product')} count with the new cost from now on.` : 'Saved. The new cost is not used yet.', 'success')
       onChanged()
-    } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
+    } catch (e) { onFail(wordsOf(e)) } finally { setBusy(false) }
   }
   // Goods from before Nexus could say "not sure": only this press gives them their cost.
   const setEarlier = async (which: 'NO_RATE' | 'NO_PRICE' | 'FREE', goods: OrderCosts['earlier'][number]) => {
     if (which === 'FREE' && !(await confirm(freeQuestion(goods.pieces, goods.skus)))) return
-    setBusy(true)
+    setBusy(true); onFail(null)
     try {
       const rate = which === 'NO_RATE' && typed.rate !== undefined ? typedRate(typed.rate) : null
       const done = await request<{ costs: OrderCosts }>('PUT', `${ORDERS_API}/${w.id}/costs`, { earlier: which, ...(rate ? { perEuro: rate } : {}) })
@@ -75,7 +76,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
       if (rate) setTyped(({ rate: _used, ...rest }) => rest)
       toast(left ? `${plural(left.pieces, 'piece')} still have no sure cost: a rate or a price is missing.` : which === 'FREE' ? 'Saved. They were free of charge, and count at €0.00.' : 'Done. Their cost is right now. The history of the delivery says from what to what.', left ? 'warning' : 'success', { duration: 9000 })
       onChanged()
-    } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
+    } catch (e) { onFail(wordsOf(e)) } finally { setBusy(false) }
   }
   const first = costs.arrivals[0]
   const came = costs.arrivals.reduce((n, a) => n + a.received, 0)
@@ -106,7 +107,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
             {w.currency !== 'EUR' && <Field label="Rate of the day" hint={costs.rate.perEuro == null ? 'Type how much 1 euro is' : costs.rate.at ? `rate of ${shortDay(costs.rate.at)}${costs.rate.source === 'delivery' ? ', kept for this delivery' : ''}` : costs.rate.source === 'delivery' ? 'typed on this order' : undefined} error={typedRate(rateText) === undefined ? 'A rate above 0, like 1,085' : undefined}><Input size="sm" touch={narrow} inputMode="decimal" suffix={w.currency} readOnly={!!held} placeholder={NOT_KNOWN} value={rateText} onChange={(e) => setTyped((x) => ({ ...x, rate: e.target.value }))} /></Field>}
           </div>
         </Card>
-        <Invoice w={w} narrow={narrow} held={held} onChanged={onChanged} onAsk={onAsk} />
+        <Invoice w={w} narrow={narrow} held={held} onChanged={onChanged} onAsk={onAsk} onFail={onFail} />
       </div>
       <div className={s.col}>
         {costs.piecesNotSure > 0 && <Banner tone="warning" title={`The cost of ${plural(costs.piecesNotSure, 'piece')} is not sure`}>{costs.notSure.includes('NO_PRICE') ? 'They came in without a price. Open the delivery in Inbound and type the cost of the line' : `They came in without a rate for ${currencyName(w.currency)}. Type the rate of the day here`}: then Nexus sets their cost right. Until then they count at the old cost of the product.</Banner>}
@@ -148,7 +149,7 @@ function Profit({ now, next }: { now: Cents; next: Cents }) {
 
 const INVOICE_TYPES = '.pdf,.jpg,.jpeg,.png,.webp,.heic'
 
-function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void }) {
+function Invoice({ w, narrow, held, onChanged, onAsk, onFail }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void; onFail: (words: string | null) => void }) {
   const { toast } = useToast()
   const f = w.invoiceForm
   const hidden = f.cents === undefined
@@ -157,7 +158,7 @@ function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow
   const cents = typed.cents ?? (f.cents == null ? '' : (f.cents / 100).toFixed(2))
   const bad = typedCents(cents) === undefined
   const changed = Object.keys(typed).length > 0
-  const run = async (work: () => Promise<void>) => { setBusy(true); try { await work(); onChanged() } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) } }
+  const run = async (work: () => Promise<void>) => { setBusy(true); onFail(null); try { await work(); onChanged() } catch (e) { onFail(wordsOf(e)) } finally { setBusy(false) } }
   const save = () => run(async () => {
     await request('PUT', `${ORDERS_API}/${w.id}/invoice`, { ...(typed.number === undefined ? {} : { number: typed.number }), ...(typed.cents === undefined ? {} : { cents: typedCents(typed.cents) }), ...(typed.date === undefined ? {} : { date: typed.date || null }), ...(typed.dueAt === undefined ? {} : { dueAt: typed.dueAt || null }) })
     setTyped({}); toast('The invoice is saved', 'success')

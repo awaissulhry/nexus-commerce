@@ -5,7 +5,7 @@
  *                    Call it OUTSIDE the failed write (that one is rolled back). It throws when even the row cannot be written:
  *                    a reader that goes on by a cursor must stop then, or the order is behind it for ever.
  *   settleNotTaken   the order is in: its row closes by itself.
- *   doneByHand       a person did it on the channel and says so.
+ *   doneByHand       a person did it on the channel and says so; `undoByHand` takes it back.
  *   openNotTaken     what stands in Orders › Needs you.
  *
  * Nexus asks the channel again by itself while a row is open: again.ts. A reader that fails as a whole (an ended sign-in, no
@@ -139,6 +139,18 @@ export async function doneByHand(id: string, actor: string | null, now = new Dat
     if (closed.count !== 1) return false
     const row = await tx.orderNotTaken.findUniqueOrThrow({ where: { id }, select: { channel: true, channelOrderId: true } })
     await tx.auditLog.create({ data: { userId: actor, entityType: 'OrderNotTaken', entityId: id, action: 'done-by-hand', metadata: { channel: row.channel, channelOrderId: row.channelOrderId } } })
+    return true
+  })
+}
+
+/** Undo of "I did it by hand": the row waits again, and Nexus asks for the order again soon. false = it was not closed by hand. */
+export async function undoByHand(id: string, actor: string | null, now = new Date()): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.orderNotTaken.findFirst({ where: { id, settledHow: 'BY_HAND' }, select: { channelOrderId: true } })
+    if (!row) return false
+    const open = await tx.orderNotTaken.updateMany({ where: { id, settledHow: 'BY_HAND' }, data: { settledAt: null, settledHow: null, settledBy: null, nextTryAt: hasNumber(row.channelOrderId) ? new Date(now.getTime() + 2 * MINUTE) : null } })
+    if (open.count !== 1) return false
+    await tx.auditLog.create({ data: { userId: actor, entityType: 'OrderNotTaken', entityId: id, action: 'done-by-hand-undo', metadata: { channelOrderId: row.channelOrderId } } })
     return true
   })
 }

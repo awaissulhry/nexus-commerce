@@ -7,6 +7,8 @@
 .how b { color: var(--nds-text); }
 .how [data-held] { color: var(--nds-warning-text); }
 .actions, .views { display: flex; align-items: center; gap: var(--nds-space-8); }
+/* A phone: the four choices stand on one line, and what comes after them takes the next. */
+@media (max-width: 760px) { .views { flex-wrap: wrap; gap: var(--nds-space-5); } }
 .search { flex: 0 1 200px; min-width: 150px; }
 .searchField { width: 100%; min-width: 0; }
 .stack { display: flex; flex-direction: column; justify-content: center; min-width: 0; height: 100%; line-height: 1.35; }

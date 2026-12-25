@@ -112,8 +112,10 @@ function Orders() {
     const ids = orders.map((o) => o.id)
     setGone(new Set(ids)); clearTicks()
     try {
-      await request('POST', `${ORDERS_API}/bulk-soft-delete`, { ids })
-      toast(<span className={s.row}>{plural(ids.length, 'draft')} in the trash. <Button size="sm" onClick={() => void request('POST', `${ORDERS_API}/bulk-restore`, { ids }).then(() => { toast('They are back', 'success'); refresh() }).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button></span>, 'info', { duration: 10_000 })
+      // An order whose goods came in keeps its record: the server names those, and they stay in the list.
+      const { refused = [] } = await request<{ refused?: Array<{ id: string; poNumber: string }> }>('POST', `${ORDERS_API}/bulk-soft-delete`, { ids })
+      if (refused.length) { setGone(new Set()); toast(`${refused.map((r) => r.poNumber).slice(0, 3).join(', ')}${refused.length > 3 ? ` and ${refused.length - 3} more stay` : refused.length > 1 ? ' stay' : ' stays'}: goods of this order came in.`, 'danger', { duration: 9000 }) }
+      if (ids.length > refused.length) toast(<span className={s.row}>{plural(ids.length - refused.length, 'draft')} in the trash. <Button size="sm" onClick={() => void request('POST', `${ORDERS_API}/bulk-restore`, { ids }).then(() => { toast('They are back', 'success'); refresh() }).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button></span>, 'info', { duration: 10_000 })
     } catch (e) { setGone(new Set()); toast(wordsOf(e), 'danger', { duration: 8000 }) }
     refresh()
   }
@@ -239,9 +241,10 @@ function Orders() {
       search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search orders" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />}
       tools={<FilterBar layout="inline" dimensions={[...dimensions, ...moreDimensions]} onClear={active ? clear : undefined} activeCount={active} defaultOpen={false} />}
       selection={{ selected: ticked, onChange: setTicked, actions: <div className={s.phoneBulk}>{bulk}</div> }}
-      cardMeta={(r) => <StatePill o={r} />}
       fields={{
         po: { role: 'title', draw: (r: OrderRow) => <b>{r.number} · {r.supplier?.name ?? 'No supplier'}</b> },
+        // Not `cardMeta`: that one cuts what does not fit ("Waits for appro…"). A state goes under a long name as a whole.
+        state: { role: 'aside', draw: (r: OrderRow) => <StatePill o={r} /> },
         order: { role: 'field', draw: (r: OrderRow) => <span><b>{amount(r.totalCents, r.currency)}</b> · {plural(r.pieces, 'piece')}</span> },
         sent: { role: 'field', draw: (r: OrderRow) => <MailCell o={r} /> },
         said: { role: 'field', draw: (r: OrderRow) => <AnswerCell o={r} /> },

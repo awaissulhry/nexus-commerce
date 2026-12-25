@@ -22,8 +22,8 @@ const words = (sheet: ReturnType<typeof paper>) => renderToStaticMarkup(createEl
 describe('the pick list on paper', () => {
   it('34 rows on the list are 34 rows on the paper, under a head that a table repeats on every page', () => {
     const html = words(paper())
-    expect(html.match(/<tr>/g)).toHaveLength(35)
-    expect(html).toContain('<thead><tr><th scope="col">Done</th><th scope="col">Bin</th><th scope="col">SKU</th>')
+    expect(html.match(/<tr/g)).toHaveLength(35)
+    expect(html).toMatch(/<thead><tr><th[^>]*>Done<\/th><th[^>]*>Bin<\/th><th[^>]*>SKU<\/th><th[^>]*>Product<\/th><th[^>]*>Qty<\/th><\/tr><\/thead>/)
     for (const n of [1, 11, 12, 34]) expect(html).toContain(`>SKU-${n}<`)
     expect(paper().facts).toContainEqual({ label: 'On this list', value: '34 rows · 68 units · 17 shipments' })
     expect(paper().apart).toBeNull()

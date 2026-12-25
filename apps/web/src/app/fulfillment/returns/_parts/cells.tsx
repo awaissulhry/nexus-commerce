@@ -47,7 +47,7 @@ export function BuyerCell({ row }: { row: ReturnRow }) {
  * The widths of the goods, the money and the clock in a list. A state, a sum and a day are never cut, so they take the room first (a big
  * `flex` up to `maxWidth`); the names and the words of the buyer get what is left. The smallest widths together fit a 1280 px window.
  */
-export const FACT_WIDTH = { goods: { flex: 8, minWidth: 176, maxWidth: 206 }, money: { flex: 8, minWidth: 152, maxWidth: 206 }, clock: { flex: 8, minWidth: 226, maxWidth: 240 } } as const
+export const FACT_WIDTH = { goods: { flex: 8, minWidth: 160, maxWidth: 206 }, money: { flex: 8, minWidth: 152, maxWidth: 206 }, clock: { flex: 8, minWidth: 226, maxWidth: 240 } } as const
 
 /** Our word for the reason, the buyer's words in English, and under it their own. */
 export function WhyCell({ row }: { row: ReturnRow }) {

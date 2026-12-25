@@ -6,7 +6,7 @@
  * another one.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, Plus, Search } from 'lucide-react'
+import { Check, Plus, Search } from 'lucide-react'
 import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
 import { TOPIC_WORDS, type AutomationView, type TemplateView } from '@nexus/shared/messages'
 import { Banner, EmptyState, Modal, useNarrow, useToast } from '@/design-system/components'
@@ -72,7 +72,7 @@ function useTemplates(): Page {
 function LanguageMark({ row, language }: { row: TemplateView; language: MessageLanguage }) {
   const state = stateOf(row, language)
   const help = stateHelp(state, language)
-  return <span className={s.mark} data-state={state} title={help} role="img" aria-label={help}>{state === 'ok' ? <Check size={14} strokeWidth={2.5} aria-hidden /> : <><AlertTriangle size={12} aria-hidden />{state === 'old' ? 'Old' : 'No'}</>}</span>
+  return <span className={s.mark} data-state={state} title={help} role="img" aria-label={help}>{state === 'ok' ? <Check size={14} strokeWidth={2.5} aria-hidden /> : (state === 'old' ? 'Old' : 'No')}</span>
 }
 
 function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButton }: { page: Page; narrow: boolean; held: string | null; current: string | null; setCurrent: (id: string | null) => void; open: boolean; setOpen: (open: boolean) => void; newButton: React.ReactNode }) {

@@ -8,4 +8,13 @@
 
 /* All of them open: they scroll by themselves, and the orders below stay in sight. */
 @media (min-width: 761px) { .rows[data-all] { max-block-size: 38dvh; overflow-y: auto; } }
-@media (max-width: 760px) { .btns { justify-content: flex-start; margin-block-start: var(--nds-space-8); } .wait { display: block; } }
+.links { display: contents; }
+@media (max-width: 760px) {
+  .wait { display: block; }
+  /* The two presses side by side, under the sign too; the links on a line of their own below them. */
+  .btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: var(--nds-space-8); margin-inline-start: calc(-1 * (var(--nds-space-16) + var(--nds-space-12))); }
+  .btns > * { justify-content: center; }
+  .btns > span:not(.links) { display: flex; }
+  .btns > span:not(.links) > * { flex: 1 1 auto; justify-content: center; }
+  .btns > .links { display: flex; flex-wrap: wrap; order: 1; grid-column: 1 / -1; justify-content: start; }
+}

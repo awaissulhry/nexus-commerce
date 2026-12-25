@@ -7,10 +7,11 @@
  *
  *   const paper = usePaper(() => sheet)     <Button onClick={paper.print}>Print</Button>  …  {paper.element}
  *
- * The browser's own Print (Ctrl P) gives the same sheet. The lines are a real table: its head stands again on every page.
+ * The browser's own Print (Ctrl P) gives the same sheet. The lines are a table (SummaryTable): its head stands again on every page.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
+import { SummaryTable } from '@/design-system/components'
 import type { PrintLine, PrintSheet } from './batchDetailModel'
 import s from './paper.module.css'
 
@@ -37,23 +38,21 @@ export function usePaper(make: () => PrintSheet | null): { print: () => void; el
   return { print, element: sheet ? createPortal(<PaperSheet sheet={sheet} />, document.body) : null }
 }
 
-function Lines({ lines }: { lines: readonly PrintLine[] }) {
+/** Done · Bin · SKU · Product · Qty: what does not fit in a column goes on in its next line. */
+const WIDTHS = ['46pt', '82pt', '132pt', undefined, '50pt']
+
+function Lines({ label, lines }: { label: string; lines: readonly PrintLine[] }) {
   return (
-    <table className={s.lines}>
-      <colgroup><col className={s.done} /><col className={s.bin} /><col className={s.sku} /><col /><col className={s.qtyCol} /></colgroup>
-      <thead><tr><th scope="col">Done</th><th scope="col">Bin</th><th scope="col">SKU</th><th scope="col">Product</th><th scope="col" className={s.qty}>Qty</th></tr></thead>
-      <tbody>
-        {lines.map((l, i) => (
-          <tr key={`${l.bin}|${l.sku}|${i}`}>
-            <td><span className={s.tickBox} aria-hidden /></td>
-            <td className={s.mono}>{l.bin}</td>
-            <td className={s.mono}>{l.sku}</td>
-            <td>{l.product}{l.note && <div className={s.note}>{l.note}</div>}</td>
-            <td className={s.qty}>×{l.qty}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <SummaryTable
+      label={label} columns={['Done', 'Bin', 'SKU', 'Product', 'Qty']} widths={WIDTHS}
+      rows={lines.map((l, i) => ({
+        id: `${l.bin}|${l.sku}|${i}`,
+        cells: [
+          <span key="done" className={s.tickBox} aria-hidden />, <span key="bin" className={s.mono}>{l.bin}</span>, <span key="sku" className={s.mono}>{l.sku}</span>,
+          <span key="product">{l.product}{l.note && <span className={s.note}>{l.note}</span>}</span>, <strong key="qty">×{l.qty}</strong>,
+        ],
+      }))}
+    />
   )
 }
 
@@ -71,12 +70,12 @@ export function PaperSheet({ sheet }: { sheet: PrintSheet }) {
           {sheet.held.map((h) => <div key={h}>{h}</div>)}
         </div>
       )}
-      {sheet.pile && <Lines lines={sheet.pile} />}
+      {sheet.pile && <Lines label={sheet.title} lines={sheet.pile} />}
       {sheet.orders?.map((o) => (
         <section key={o.ref} className={o.lines.length > 12 ? undefined : s.together}>
           <h2 className={s.head}>{o.ref} <span className={s.sub}>{o.sub}</span></h2>
           {o.hold && <p className={s.holdLine}>{o.hold}</p>}
-          <Lines lines={o.lines} />
+          <Lines label={o.ref} lines={o.lines} />
         </section>
       ))}
     </div>

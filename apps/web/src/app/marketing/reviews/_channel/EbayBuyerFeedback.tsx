@@ -15,6 +15,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { ThumbsUp } from 'lucide-react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Banner, Card, Field, Modal, useToast } from '@/design-system/components'
 import {
   GridCard, GridNoRowsOverlay, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
@@ -122,7 +123,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false }), [])
   const onGridReady = useCallback((e: { api: GridApi<BuyerFeedbackRow> }) => setApi(e.api), [])
   const onSelectionChanged = useCallback((e: { api: GridApi<BuyerFeedbackRow> }) => setTicked(e.api.getSelectedRows()), [])
-  const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
+  const clear = useCallback(() => { setTicked([]); if (api && !api.isDestroyed()) api.deselectAll() }, [api])
   const noRowsParams = useMemo(() => ({
     title: 'No sales wait for your feedback',
     message: page?.readWords ?? 'eBay lists the sales you have not left feedback for yet; Nexus reads them every 30 minutes.',
@@ -171,6 +172,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                 </GridToolbar>
               )}
             >
+              <CardsOnPhone<BuyerFeedbackRow> label="Sales to rate" rows={rows} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={{ action: { role: 'footer' } }} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
               <NexusGrid<BuyerFeedbackRow>
                 domLayout="autoHeight"
                 rows="media"
@@ -185,6 +187,7 @@ export function EbayBuyerFeedback({ lock, canManage }: { lock: ReviewsLock; canM
                 noRowsOverlayComponent={GridNoRowsOverlay}
                 noRowsOverlayComponentParams={noRowsParams}
               />
+              </CardsOnPhone>
             </GridCard>
           )}
           <p className={s.note}>Buyers with an open return or case are held until it closes. Sales Nexus has no order for show no buyer or date: eBay names neither.</p>

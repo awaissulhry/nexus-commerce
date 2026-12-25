@@ -38,7 +38,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { searchOptions } from '@/lib/option-search'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridToolbar } from '@/design-system/patterns'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { useVisibilityPoll } from '../_shared/use-visibility-poll'
 import { ago } from '../_shared/run-health'
 import {

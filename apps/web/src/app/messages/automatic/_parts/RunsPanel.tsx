@@ -50,7 +50,7 @@ export function RunsPanel({ view, now, narrow, ...presses }: Presses & { view: A
           {group.rows.length ? <ul>{group.rows.map((run) => <Line key={run.id} run={run} now={now} touch={narrow} {...presses} />)}</ul> : <p className={s.quiet}>{group.none}</p>}
         </div>
       ))}
-      <div className={s.all}><Button size="sm" touch={narrow} variant="quiet" onClick={() => setAll(true)}>All automatic messages of the last 30 days</Button></div>
+      <div className={s.all}><Button size="sm" touch={narrow} variant="quiet" onClick={() => setAll(true)}>All of the last 30 days</Button></div>
       {all && <AllRuns now={now} narrow={narrow} {...presses} onClose={() => setAll(false)} />}
     </section>
   )

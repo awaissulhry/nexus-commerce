@@ -290,9 +290,9 @@ export function starsCount(counts: OverviewSpread['counts'], stars: StarsFilter)
   return counts[5 - stars] ?? 0
 }
 
-/** "Open 6 one-star reviews in the Inbox". */
+/** "Open 6 one-star reviews" (they open in the Inbox): short enough for a card on a phone. */
 export function starsLinkWords(stars: StarsFilter, n: number): string {
-  return `Open ${count(n)} ${STAR_WORDS[stars]}-star ${n === 1 ? 'review' : 'reviews'} in the Inbox`
+  return `Open ${count(n)} ${STAR_WORDS[stars]}-star ${n === 1 ? 'review' : 'reviews'}`
 }
 
 /** Why a bar with no ratings cannot open anything. */

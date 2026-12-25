@@ -28,7 +28,7 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGAC
 const db = () => database.client
 type Json = any
 
-const kept = async (year: number): Promise<Json> => (await inside(() => db().$queryRaw`SELECT "totalUnits", "totalValueEurCents", "layerCheck", "amazonFba" FROM "YearEndSnapshot" WHERE "year" = ${year}`) as Json[])[0]
+const kept = async (year: number): Promise<Json> => (await inside(() => db().$queryRaw`SELECT "totalUnits", "totalValueEurCents", "layerCheck", "amazonFba", "snapshotAt" FROM "YearEndSnapshot" WHERE "year" = ${year}`) as Json[])[0]
 const save = async (year: number) => inside(async () => (await import('./year-end-snapshot.service.js')).snapshotYearEndValuation(year, { notes: 'test' }))
 
 beforeAll(async () => {
@@ -88,5 +88,30 @@ describe('the check beside the year-end sum', () => {
     const row = await kept(2026)
     expect(answer.total.units).toBe(121)
     expect([row.totalUnits, row.layerCheck, row.amazonFba]).toEqual([121, null, null])
+  })
+
+  it('🔴 a second save, for example in January, loses nothing: the year that is replaced stands whole in the audit log', async () => {
+    await save(2024)
+    const first = await kept(2024)
+    // Goods are sold in the new year, then somebody presses "Save a snapshot now" on the old year.
+    const layer = await inside(() => db().stockCostLayer.findFirstOrThrow({ where: { unitsRemaining: 100 } }))
+    await inside(() => db().stockCostLayer.update({ where: { id: layer.id }, data: { unitsRemaining: 0 } }))
+    await save(2024)
+    await inside(() => db().stockCostLayer.update({ where: { id: layer.id }, data: { unitsRemaining: 100 } }))
+    const second = await kept(2024)
+    expect([first.totalUnits, second.totalUnits]).toEqual([121, 21])
+
+    const rows = await inside(() => db().auditLog.findMany({ where: { entityType: 'YearEndSnapshot' } })) as Json[]
+    const of2024 = rows.filter((r) => r.before.year === 2024)
+    expect(of2024).toHaveLength(1)
+    expect(of2024[0]).toMatchObject({ action: 'replaced', after: { year: 2024, totalUnits: 21 } })
+    expect(of2024[0].before).toMatchObject({ totalUnits: 121, totalValueEurCents: first.totalValueEurCents, notes: 'test', layerCheck: first.layerCheck, amazonFba: first.amazonFba })
+    expect(of2024[0].before.byLocation).toEqual([expect.objectContaining({ units: 121 })])
+    // The page says when the sum was really saved: a sum of January is not the one of 31 December.
+    const { readYearEndSnapshot, yearEndSaved } = await import('./year-end-snapshot.service.js')
+    const shown = { at: second.snapshotAt.toISOString(), valueEurCents: second.totalValueEurCents }
+    expect((await inside(() => readYearEndSnapshot(2024)))?.saved).toEqual(shown)
+    expect(await inside(() => yearEndSaved(2024))).toEqual(shown)
+    expect(await inside(() => yearEndSaved(1999))).toBeNull()
   })
 })

@@ -1250,6 +1250,7 @@ body.nds-drawer-resizing * {
   /* From edge to edge, the messages in the middle: with `left: 50%` they had only HALF of a phone's width. The free
      sides let a press through. */
   inset-inline: 12px;
+  margin-inline: auto;
   pointer-events: none;
   z-index: var(--nds-z-toast);
   display: flex;

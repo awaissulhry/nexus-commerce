@@ -282,7 +282,7 @@ export function CalendarPage() {
             : view === 'month' ? <MonthBoard month={month} today={today} entries={entries} day={day} picked={picked} heldAdd={held.Reminder} onDay={pickDay} onEntry={pickEntry} onAdd={(d) => { setDay(d); setAdding('Reminder') }} onMove={askMove} />
               : view === '14' ? <FourteenDays entries={entries} first={first} today={today} day={day} picked={picked} shown={shown} onDay={pickDay} onEntry={pickEntry} onMove={askMove} />
                 : <ListView entries={entries} from={from} until={until} today={today} daily={daily.data} picked={picked} onEntry={pickEntry} />}
-          <DayPanel day={day} today={today} entries={entries} hidden={every.filter((e) => onDay(e, day)).length - entries.filter((e) => onDay(e, day)).length} daily={daily.data} picked={picked} adding={adding} held={held}
+          <DayPanel unread={data ? undefined : read.error || read.noRight ? 'The dates of this day are not known: they could not be read' : 'Reading the dates of this day'} day={day} today={today} entries={entries} hidden={every.filter((e) => onDay(e, day)).length - entries.filter((e) => onDay(e, day)).length} daily={daily.data} picked={picked} adding={adding} held={held}
             onPick={setPicked} onAdd={add} onSave={(k, text) => void saveOwn(k, text)} onMore={more} onStopAdd={() => setAdding(null)} onMove={(e) => setMove({ entry: e, days: 0 })} onEdit={openEdit} onDone={(e) => void done(e)} />
         </div>
       </div>

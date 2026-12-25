@@ -112,7 +112,8 @@ const BASE_COLUMNS: ColDef<LineRow>[] = [
 ]
 const SPLIT_COLUMNS: ColDef<LineRow>[] = [
   ...BASE_COLUMNS,
-  { colId: 'move', headerName: 'Move to new parcel', valueGetter: (p) => p.data?.move ?? 0, cellRenderer: MoveCell, minWidth: 200, width: 210 },
+  // Pinned: beside a wide "Scanned" it stood out of sight at 1280, and Split asks for exactly this number.
+  { colId: 'move', headerName: 'Move to new parcel', valueGetter: (p) => p.data?.move ?? 0, cellRenderer: MoveCell, minWidth: 200, width: 210, pinned: 'right' },
 ]
 
 export default function PackStation({ shipmentId }: { shipmentId: string }) {
@@ -612,6 +613,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
       footer={<GridFooterStrip><GridKeyHint placement="pager" hints={keyHints} /></GridFooterStrip>}
     >
       <NexusGrid<LineRow>
+        // Another set of columns is another grid: AG does not share the width again when one column is added.
+        key={mode}
         // `plain`: the grid is as tall as its rows (audit r2: AG's autoHeight kept a 150 px empty band under 1–2 lines).
         plain
         plainMaxHeight={2000}

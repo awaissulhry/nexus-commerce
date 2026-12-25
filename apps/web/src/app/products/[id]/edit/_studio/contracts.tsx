@@ -224,9 +224,10 @@ export function useStudioProduct(): StudioProduct {
 /**
  * S11 — a Shared SKU rename the server confirmed (the product sheet's first column): the studio's header, the Publish
  * window and every other reader of `useStudioProduct()` / `useStudioFamily()` show the new SKU at once, without a second
- * read of the record. A reload reads the record again and drops these.
+ * read of the record. A reload reads the record again and drops these. `name`: the title a save stored, the same way: before,
+ * the header kept the old title until the page was opened again.
  */
-export type StudioSkuRenamed = (renames: ReadonlyArray<{ productId: string; to: string }>) => void
+export type StudioSkuRenamed = (renames: ReadonlyArray<{ productId: string; to?: string; name?: string }>) => void
 const NO_SKU_RENAME: StudioSkuRenamed = () => undefined
 const SkuRenamedCtx = createContext<StudioSkuRenamed | null>(null)
 export function useStudioSkuRenamed(): StudioSkuRenamed {
@@ -691,10 +692,17 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
     : placeHeldReason(scopeChangeGuards.current, saveRef.current?.state ?? { kind: 'idle' }), [canChangeEditor])
   const placeRequest = useRef(0)
   /* S11 — renamed SKUs, for the record this provider was given (a new record from a reload drops them). */
-  const [renamedSkus, setRenamedSkus] = useState<{ base: StudioProduct; skus: Record<string, string> } | null>(null)
-  const onSkuRenamed = useCallback<StudioSkuRenamed>((renames) => setRenamedSkus(prev => ({ base: product,
-    skus: { ...(prev?.base === product ? prev.skus : {}), ...Object.fromEntries(renames.map(r => [r.productId, r.to])) } })), [product])
-  const shownRecord = useMemo(() => renamedStudioRecord(product, family, renamedSkus?.base === product ? renamedSkus.skus : {}), [product, family, renamedSkus])
+  const [renamedSkus, setRenamedSkus] = useState<{ base: StudioProduct; skus: Record<string, string>; names: Record<string, string> } | null>(null)
+  const onSkuRenamed = useCallback<StudioSkuRenamed>((renames) => setRenamedSkus(prev => {
+    const now: NonNullable<typeof prev> = prev?.base === product ? prev : { base: product, skus: {}, names: {} }
+    if (renames.every(r => !r.to && r.productId === product.id && r.name === (now.names[product.id] ?? product.name))) return prev
+    return { base: product, skus: { ...now.skus, ...Object.fromEntries(renames.flatMap(r => r.to ? [[r.productId, r.to]] : [])) },
+      names: { ...now.names, ...Object.fromEntries(renames.flatMap(r => r.name ? [[r.productId, r.name]] : [])) } }
+  }), [product])
+  const shownRecord = useMemo(() => {
+    const now = renamedSkus?.base === product ? renamedSkus : null, shown = renamedStudioRecord(product, family, now?.skus ?? {}), name = now?.names[product.id]
+    return name && name !== shown.product.name ? { ...shown, product: { ...shown.product, name } } : shown
+  }, [product, family, renamedSkus])
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams()

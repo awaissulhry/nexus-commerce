@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowLeftRight, Download, Film, Images, Pencil, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 
 import { Listbox } from '@/design-system/components'
@@ -20,11 +20,13 @@ import touch from './finger.module.css'
  * "Edit library" (2026-12-24): every photo and video of the whole family on the full page — by colour, language and place, many at
  * once — with one photo's facts at the side. Placing photos stays on the board; what is done here changes the library.
  */
-export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, onDelete, onReplace, onPair, onFiles, onNexus, onScene, onVideos }: {
+export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, onDelete, onReplace, onPair, onFiles, onNexus, onScene, onVideos, news }: {
   read: MediaRead; facts: LibraryFacts; lines: readonly PlaceLine[]; held: string | null; narrow: boolean
   onBack(picked?: string[]): void; onOpen(id: string): void; onDelete(ids: string[]): void; onReplace(id: string): void; onPair(a: string, b: string): void; onFiles(files: File[]): void
   /** Photos of other products and the business's own library (also the photos in the Shopify store). */
   onNexus(): void; onScene(): void; onVideos(): void
+  /** What just happened: it stands under the photos, with the bar of the ticked ones. */
+  news?: ReactNode
 }) {
   const [query, setQuery] = useState<LibraryQuery>(EVERYTHING), [kind, setKind] = useState<'photos' | 'videos'>('photos'), [ticked, setTicked] = useState<string[]>([]), [last, setLast] = useState<string | null>(null), [side, setSide] = useState<string | null>(null)
   const found = useMemo(() => findPhotos(read, facts, query), [read, facts, query]), photos = read.library.filter(a => !isVideo(a)), videos = read.library.filter(isVideo)
@@ -62,13 +64,13 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
           <span className={page.muted} role="status">{rows.length === (kind === 'videos' ? videos : photos).length ? `${rows.length} ${kind}` : `${rows.length} of ${(kind === 'videos' ? videos : photos).length}`}</span></div>
         {rows.length ? <ul className={r.grid} aria-label="Library photos">{rows.map(a => <LibraryTile key={a.id} photo={a} on={picked.includes(a.id)} current={side === a.id} use={useWords(facts, a.id)} colour={null} badge={(a.lookalikes?.length ? 'Has a double' : undefined)} onOpen={() => { if (narrow) onOpen(a.id); else setSide(side === a.id ? null : a.id) }} onTick={range => tick(a.id, range)} />)}</ul>
           : <p className={r.none}>{read.library.length ? 'No photo fits.' : 'This product has no photos yet.'} {read.library.length > 0 && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setQuery(EVERYTHING)}>Show all</Button>}</p>}
-        {picked.length > 0 && <div className={r.bar} role="region" aria-label="Chosen photos"><b>{picked.length} chosen</b>
+        {(picked.length > 0 || news) && <div className={r.foot}>{picked.length > 0 && <div className={r.bar} role="region" aria-label="Chosen photos"><b>{picked.length} chosen</b>
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onBack(picked)}>Put them in slots</Button>
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setTicked(rows.map(a => a.id))}>All {rows.length}</Button>
           {picked.length === 2 && <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => onPair(picked[0], picked[1])}><ArrowLeftRight size={14} aria-hidden />Same photo?</Button>}
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => save(picked)}><Download size={14} aria-hidden />Download</Button>
           <Button className={touch.finger} size="sm" variant="danger-outline" heldReason={held} onClick={() => { onDelete(picked); setTicked([]) }}><Trash2 size={14} aria-hidden />Delete</Button>
-          <span className={page.grow} /><Button className={touch.finger} size="sm" variant="quiet" onClick={() => setTicked([])}>Clear</Button></div>}
+          <span className={page.grow} /><Button className={touch.finger} size="sm" variant="quiet" onClick={() => setTicked([])}>Clear</Button></div>}{news}</div>}
       </section>
       {one && !narrow && <aside className={r.side} aria-label={one.label}>
         <div className={r.sideHead}><h2 title={one.fullName}>{one.label}</h2><ToolbarButton className={touch.finger} icon={<X size={15} />} label="Close" onClick={() => setSide(null)} /></div>

@@ -39,7 +39,7 @@ export function HealthLine({ items, href, single }: { items: readonly HealthView
       <span ref={row} className={s.row}>{items.map((item) => (
         <span key={item.id} className={s.item} data-tone={item.tone}>
           {item.tone === 'locked' ? <Lock size={11} strokeWidth={2.25} aria-hidden /> : <i aria-hidden />}
-          <b>{item.name}:</b> {bandWords(item.words)}
+          <span className={s.says}><b>{item.name}:</b> {bandWords(item.words)}</span>
         </span>
       ))}</span>
       {hidden > 0 && <b className={s.more}>+{hidden}</b>}

@@ -56,6 +56,7 @@
   .state { flex-direction: column; align-items: stretch; }
   .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; gap: var(--nds-space-10) var(--nds-space-12); }
   .facts dt { white-space: normal; }
+  .facts > :last-child { grid-column: 1 / -1; }
   .block > header { flex-wrap: wrap; padding-block: var(--nds-space-8); }
   .two { grid-template-columns: minmax(0, 1fr); }
   .suggestions li { grid-template-columns: 36px minmax(0, 1fr); padding-block: var(--nds-space-10); gap: var(--nds-space-8) var(--nds-space-10); }

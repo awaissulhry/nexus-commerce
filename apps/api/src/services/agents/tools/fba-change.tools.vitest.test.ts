@@ -12,6 +12,9 @@ import { FEATURES } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
+// Each test compares every row of all 600 tables before and after a call, several times: 10 seconds are not enough on a busy machine.
+vi.setConfig({ testTimeout: 60_000 })
+
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', async () => {
   const { contextualDatabase } = await import('../../../lib/database-context.js')

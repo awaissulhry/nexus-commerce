@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react'
 import { FetchNowButton } from '../../_channel/FetchNowButton'
 import { MANAGE_FETCH } from '../../_channel/sellerFeedbackModel'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Card } from '@/design-system/components'
 import { NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
@@ -115,7 +116,9 @@ export function SourcesSection({ read, canManage }: { read: SettingsRead<Sources
           <div className={s.skeletonRows} aria-hidden>{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={44} />)}</div>
         ) : (
           <div className={s.tableScroll}>
-            <NexusGrid<SourceRow> plain plainMaxHeight={900} density="compact" rowData={rowData} columnDefs={columnDefs} getRowId={getRowId} context={context} />
+            <CardsOnPhone<SourceRow> label="Sources" rows={rowData} rowId={(r) => r.key} columns={COLUMNS} context={context} fields={{ action: { role: 'footer' } }}>
+              <NexusGrid<SourceRow> plain plainMaxHeight={900} density="compact" rowData={rowData} columnDefs={columnDefs} getRowId={getRowId} context={context} />
+            </CardsOnPhone>
           </div>
         )}
       </Card>

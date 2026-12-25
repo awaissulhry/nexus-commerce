@@ -41,7 +41,7 @@ export function ProjectWindow({ id, tab, narrow, held, onTab, onClose, onChanged
   return (
     <>
       <DetailModal
-        open onClose={onClose} fixedHeight title={p.name} subtitle={[p.code, p.productType, chosen ? `made by ${chosen.supplier.name}` : 'no factory chosen yet'].filter(Boolean).join(' · ')}
+        open onClose={onClose} fixedHeight title={<span className={s.windowTitle}>{p.name}</span>} subtitle={[p.code, p.productType, chosen ? `made by ${chosen.supplier.name}` : 'no factory chosen yet'].filter(Boolean).join(' · ')}
         meta={<><Tag>{STATUSES.find(([k]) => k === p.status)?.[1] ?? (p.linkedProductId ? 'Launched' : p.status)}</Tag>{p.targetCostCents !== null && <Tag>Target {amount(p.targetCostCents, 'EUR')}</Tag>}{missing > 0 && <Tag tone="warning">{plural(missing, 'paper')} missing</Tag>}</>}
         tabs={[{ id: 'overview', label: 'Overview' }, { id: 'spec', label: 'Spec', count: p.sizeChart?.rows.length ?? 0 }, { id: 'sourcing', label: 'Factories', count: p.candidates.length }, { id: 'files', label: 'Files', count: p.attachments.length }, { id: 'compliance', label: 'Papers', count: p.certifications.length }, { id: 'pack', label: 'Pack for the factory' }]}
         activeTab={tab} onTabChange={(t) => onTab(t as ProjectTab)} tabsLabel="Parts of the new product"

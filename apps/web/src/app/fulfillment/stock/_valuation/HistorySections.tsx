@@ -35,8 +35,9 @@ import { readAsOf, readCostLayers, recomputeWac, saveSnapshot, yearEndUrl, type 
 import { DEFAULT_COLDEF, LAYER_COLUMNS, ROW_ID, asOfColumns, type ValuationGridContext } from './valuationColumns'
 import { LayerCheckSection } from './LayerCheck'
 import {
-  amazonOthers, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals, methodWords, unitsWords, yearChoices, yearEnd, yearEndState,
-  type ApiStockLevel, type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
+  amazonOthers, asOfLocationRows, asOfMatches, checkWords, dayWords, defaultAsOf, gapLines, layerRows, layerTotals,
+  methodWords, savedLate, savedWords, unitsWords, yearChoices, yearEnd, yearEndState, type ApiStockLevel,
+  type AsOfLocRow, type CostLayersAnswer, type LayerRow, type ValuationParams,
 } from './valuationModel'
 import s from './valuation.module.css'
 
@@ -357,6 +358,7 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
           <p className={s.note}>Whether these two belong inside is for the accountant to say.</p>
         </div>
         <div className={s.card}>
+          {savedLate(shownYear) && <Banner tone="warning" title={`Saved on ${savedLate(shownYear)}, after the year was over`}>It holds the stock of that day, not of 31 December {year}.</Banner>}
           {checkWords(shownYear.check) && (
             <Banner tone="warning" title="This value is not sure">
               {checkWords(shownYear.check)} {st === 'live' ? <a className={s.link} href="#valuation-check">Compare and put right</a> : 'It was so on the day the value was saved.'}
@@ -367,7 +369,7 @@ function YearEndSection({ state, setState, phone, writeHeld, currentYear }: Hist
             <div><dt>Costing method</dt><dd>{shownYear.methods.length ? shownYear.methods.map(methodWords).join(' · ') : '—'}</dd></div>
             <div><dt>VAT</dt><dd>{shownYear.vat}</dd></div>
             <div><dt>Currency</dt><dd>{shownYear.currencies.join(' · ') || '—'}</dd></div>
-            <div><dt>Snapshot</dt><dd>{st === 'live' ? <>Live now · not saved yet <Tag tone="info">live</Tag></> : `${dayWords(shownYear.asOf, true)} (end of the year)`}</dd></div>
+            <div><dt>Snapshot</dt><dd>{savedWords(shownYear, st)}{st === 'live' && <> <Tag tone="info">live</Tag></>}</dd></div>
             <div><dt>Saved by</dt><dd title={SAVED_BY_WORDS}>{st === 'live' ? '—' : <span className={s.muted}>— (not kept yet)</span>}</dd></div>
             <div><dt>Note for the accountant</dt><dd>{shownYear.notes ? `“${shownYear.notes}”` : '—'}</dd></div>
           </dl>
@@ -420,7 +422,7 @@ function SaveSnapshotDialog({ year, currentYear, note, onClose, onDone }: { year
       <form className={s.form} onSubmit={(e) => { e.preventDefault(); void go() }}>
         {refusal && <Banner tone="danger" title={refusal} onDismiss={() => setRefusal(null)} />}
         <p className={s.confirmLine}>
-          It saves the value of today’s cost layers under {year}{year < currentYear ? ' — the server does not rebuild a past year, so the note should say when it was taken' : ''}. A snapshot already saved for {year} is replaced.
+          It saves the value of today’s cost layers under {year}{year < currentYear ? ' — the server does not rebuild a past year, so the note should say when it was taken' : ''}. A snapshot already saved for {year} is replaced; its numbers stay in the audit log.
         </p>
         <Field label="Note for the accountant">
           <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Goods held by Amazon FBA are listed apart." />

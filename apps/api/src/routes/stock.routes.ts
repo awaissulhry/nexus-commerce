@@ -61,6 +61,7 @@ import {
   readYearEndSnapshot,
   snapshotYearEndValuation,
   yearEndBeside,
+  yearEndSaved,
 } from '../services/year-end-snapshot.service.js'
 import {
   createLot,
@@ -208,11 +209,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
 
       if (q.search?.trim()) {
         const s = q.search.trim()
-        where.OR = [
-          { sku: { contains: s, mode: 'insensitive' } },
-          { name: { contains: s, mode: 'insensitive' } },
-          { amazonAsin: { contains: s, mode: 'insensitive' } },
-        ]
+        const words = { OR: [
+          { sku: { contains: s, mode: 'insensitive' as const } },
+          { name: { contains: s, mode: 'insensitive' as const } },
+          { amazonAsin: { contains: s, mode: 'insensitive' as const } },
+        ] }
+        // The family itself, or one of its sizes: the SKU on a label is a size's, and it answered "No products match" (2026-12-25).
+        where.AND = [...(where.AND ?? []), { OR: [words, withParentsOf(words)] }]
       }
 
       // Status filter (breach #8): judged per PRODUCT on its own WAREHOUSE on hand (or its pool), never per
@@ -364,7 +367,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // row's on hand / available. A parent sums its variations.
       const inTransit = await inTransitForRows(prisma, pageProductIds)
 
+      // A family that is here because of a size, not by its own words: the page opens it and shows that size.
+      const typed = q.search?.trim().toLowerCase() ?? ''
+      const bySize = (p: { isParent: boolean; sku: string; name: string; amazonAsin: string | null }) =>
+        typed !== '' && p.isParent && ![p.sku, p.name, p.amazonAsin].some((word) => word?.toLowerCase().includes(typed))
+
       return {
+        search: q.search?.trim() || null,
         items: products.map((p) => {
           const agg = parentAgg.get(p.id)
           const lastUpdated  = agg?.lastUpdatedAt
@@ -404,6 +413,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             basePrice: p.basePrice == null ? null : Number(p.basePrice),
             thumbnailUrl: p.images?.[0]?.url ?? null,
             childCount: p._count.children,
+            ...(bySize(p) ? { bySize: true } : {}),
             fulfillmentMethod,
             totalStock:     buckets.own.onHand,
             totalReserved:  buckets.own.reserved,
@@ -1637,7 +1647,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         locationId: locationFilter ?? undefined,
       })
       // Of one warehouse there is no check: a layer keeps the warehouse it came in to, also after a transfer.
-      return locationFilter ? live : { ...live, ...(await yearEndBeside(live)) }
+      return locationFilter ? live : { ...live, saved: await yearEndSaved(year), ...(await yearEndBeside(live)) }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/year-end-valuation] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

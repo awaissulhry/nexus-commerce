@@ -62,6 +62,7 @@ import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
 import { PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
+  familiesBySize,
   SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
@@ -186,7 +187,10 @@ export function OverviewScreen() {
   }, lookHrefs()), [recalls.data, sync.data, kpis.data, insights.data, cycles.data])
 
   // ── Families: a family opens to its sizes (read on demand, read again with the page) ──
-  const readSizesOf = useCallback((id: string) => readFamily(productsQuery(stateRef.current, id, idsRef.current)), [])
+  const bySize = useMemo(() => new Set((products.data?.items ?? []).filter((p) => p.bySize).map((p) => p.id)), [products.data])
+  const bySizeRef = useRef(bySize)
+  bySizeRef.current = bySize
+  const readSizesOf = useCallback((id: string) => readFamily(productsQuery(stateRef.current, id, idsRef.current, bySizeRef.current.has(id))), [])
   const sizes = useLazyChildren<ApiProduct>(readSizesOf, SIZES_FAILED)
   const { byId: kids, failed: sizesFailed, load: loadKids } = sizes
   const heads = useMemo(() => (products.data ? overviewRows(products.data.items, state) : []), [products.data, state])
@@ -194,7 +198,23 @@ export function OverviewScreen() {
     const read = kids[r.productId]
     return read && sizeRows(r, read, state.location)
   }, [kids, state.location])
+  // A size was typed: its family opens and shows it. Once per search; what the person opens or closes after that stays.
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set())
+  const openedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const words = products.data?.search ?? null
+    if (!products.data || words !== (state.q || null) || openedFor.current === words) return
+    openedFor.current = words
+    const found = new Set(familiesBySize(products.data.items))
+    if (found.size > 0) setOpenRows((now) => new Set([...now, ...heads.filter((r) => found.has(r.productId)).map(rowIdOf)]))
+  }, [products.data, state.q, heads])
   const tree = useChildRows<OverviewRow>({
+    open: openRows,
+    onToggle: useCallback((r: OverviewRow, next: boolean) => setOpenRows((now) => {
+      const ids = new Set(now)
+      if (next) ids.add(rowIdOf(r)); else ids.delete(rowIdOf(r))
+      return ids
+    }), []),
     rows: heads,
     rowId: rowIdOf,
     hasChildren: isFamily,

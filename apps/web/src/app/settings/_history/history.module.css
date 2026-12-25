@@ -38,6 +38,8 @@
 .count { white-space: nowrap; }
 .facts { overflow: hidden; color: var(--nds-text-2); text-overflow: ellipsis; white-space: nowrap; }
 .type { display: grid; gap: var(--nds-space-6); max-inline-size: 260px; }
+/* In a card of a phone the details go on in the next line: nothing can be pressed there to read the rest. */
+@media (max-width: 760px) { .facts { overflow-wrap: anywhere; white-space: normal; } }
 @media (max-width: 760px) { .tabs { padding-inline: var(--nds-space-12); } .sheet { display: block; } }
 
 /* On a phone a thumb hits it: 40 px, not the 15 px of the words. */

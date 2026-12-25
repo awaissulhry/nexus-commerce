@@ -19,7 +19,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { RefreshCw, ShieldAlert, AlertTriangle, Plus } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { useVisibilityPoll } from '../_shared/use-visibility-poll'
 import { isDiagnostic } from '../_shared/run-health'
 import { BUILTIN_ROUTINES, type BuiltinRoutine } from './routines'
@@ -38,6 +38,7 @@ import {
   type RunRow,
   type ScheduleJob,
 } from './lib'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 /** GET /agent/fleet/workflows — the stored registry rows. */
 interface ApiWorkflowRow {
@@ -420,7 +421,7 @@ export function WorkflowsClient() {
                 disabled={createBusy || !newName.trim()}
                 onClick={() => void createWorkflow()}
               >
-                {createBusy ? 'Creating…' : 'Create'}
+                <SteadyWords now={createBusy ? 'Creating…' : 'Create'} all={['Create', 'Creating…']} />
               </button>
             </div>
           </div>

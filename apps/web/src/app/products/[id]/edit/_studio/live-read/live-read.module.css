@@ -1,5 +1,7 @@
 /* Read live — layout only; every control and colour comes from the design system. */
 .body { display: flex; flex-direction: column; gap: var(--nds-space-16); }
+/* A new row is 43 px high until the grid has measured its words: for that moment they lay over the next row. */
+.body :global(.ag-row) { overflow: clip; }
 .section { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .heading { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }
 .meta { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }

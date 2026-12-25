@@ -35,7 +35,7 @@ export interface SettingsTab { href: string; label: string; /** The right the AP
 export const TABS: Partial<Record<SettingsPageId, readonly SettingsTab[]>> = {
   businesses: [{ href: '/settings/businesses', label: 'All businesses', permission: '' }, { href: '/settings/sharing', label: 'Shared products and stock', permission: 'settings.workspace.edit' }],
   catalog: [{ href: '/settings/pim/families', label: 'Families', permission: 'pim.manage' }, { href: '/settings/pim/attributes', label: 'Attributes', permission: 'pim.manage' }, { href: '/settings/pim/workflows', label: 'Workflows', permission: 'pim.manage' }, { href: '/settings/terminology', label: 'Word list', permission: 'settings.workspace.edit' }],
-  ai: [{ href: '/settings/ai', label: 'Spend, models, prompts and voices', permission: 'settings.integrations.manage' }, { href: '/settings/ai/claude', label: 'Claude', permission: 'ai.view' }],
+  ai: [{ href: '/settings/ai', label: 'AI in Nexus', permission: 'settings.integrations.manage' }, { href: '/settings/ai/claude', label: 'Claude', permission: 'ai.view' }],
   developer: [{ href: '/settings/api-keys', label: 'API keys', permission: 'settings.apikeys.manage' }, { href: '/settings/webhooks', label: 'Outgoing webhooks', permission: 'settings.webhooks.manage' }],
 }
 const under = (href: string, path: string) => path === href || path.startsWith(`${href}/`)

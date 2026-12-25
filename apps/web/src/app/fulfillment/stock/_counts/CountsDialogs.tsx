@@ -125,7 +125,7 @@ export function ApplyDialog({ preview, locationCode, atStartOf, onConfirm, onClo
         {preview.notReady > 0 ? ` ${preview.notReady} ticked ${preview.notReady === 1 ? 'line is' : 'lines are'} not counted and stay as they are.` : ''}
         {preview.unsaved > 0 ? ` ${leftOutWords(preview.unsaved)}` : ''}
       </p>
-      {preview.net !== 0 && <p className={s.dialogHint}>{unitsWords(Math.abs(preview.net))} {preview.net < 0 ? 'leave' : 'join'} stock; the channels are told.</p>}
+      {preview.net !== 0 && <p className={s.dialogHint}>{unitsWords(Math.abs(preview.net))} {preview.net < 0 ? 'leave' : 'join'}{Math.abs(preview.net) === 1 ? 's' : ''} stock; the channels are told.</p>}
     </Modal>
   )
 }

@@ -101,6 +101,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Words that are read again keep their room. */
+.room {
+  visibility: hidden;
+}
+
 /* The Label card's two buttons take the card's width with their words centred (the DS `block` button starts them at
    the left); the money button is a 44 px target. */
 .full:global(.nds-btn) {

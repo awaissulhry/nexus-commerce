@@ -363,6 +363,8 @@ export function PricesPage() {
     { key: 'why', label: 'Why', kind: 'multiselect', allLabel: 'Every reason', options: [{ value: 'MASTER', label: 'Master price' }, { value: 'OWN', label: 'Own price' }, { value: 'SALE', label: 'On sale' }, { value: 'AUTO', label: 'Auto-pricing' }], value: why, onChange: change(setWhy) },
   ]
   const active = channels.length + types.length + why.length, filtered = active > 0 || !!need || !!search.trim()
+  // Nothing is "being read" any more when the answer was a no.
+  const unread = read.error || read.noRight ? 'Not read' : 'Reading the prices…'
   const n = (v: number) => <b>{v.toLocaleString('en-GB')}</b>
   const tickedSizes = new Set(ticked.flatMap((r) => sizesOf(r).map((z) => z.productId))).size
   const sizesShown = rows.reduce((k, r) => k + r.sizes.length, 0)
@@ -388,7 +390,7 @@ export function PricesPage() {
               dock
               toolbar={(
                 <GridToolbar
-                  count={!data ? 'Reading the prices…' : ticked.length ? <>{n(tickedSizes)} {tickedSizes === 1 ? 'size' : 'sizes'} ticked</> : <>{n(rows.length)} {rows.length === 1 ? 'product' : 'products'} · {n(sizesShown)} {sizesShown === 1 ? 'size' : 'sizes'}{filtered ? '' : <> · {n(data.counts.prices)} prices</>}</>}
+                  count={!data ? unread : ticked.length ? <>{n(tickedSizes)} {tickedSizes === 1 ? 'size' : 'sizes'} ticked</> : <>{n(rows.length)} {rows.length === 1 ? 'product' : 'products'} · {n(sizesShown)} {sizesShown === 1 ? 'size' : 'sizes'}{filtered ? '' : <> · {n(data.counts.prices)} prices</>}</>}
                   right={<AreaToolbarEnd views={views} columns={specs} defaultVisible={standard} visible={shown} onColumns={(next) => { setVisible(next); views.markDirty() }} density={density} onDensity={change(setDensity)} onExport={() => void exportFile()} exportHeldReason={rows.length ? null : 'There is nothing to export'} />}
                 >
                   {ticked.length ? (
@@ -406,7 +408,7 @@ export function PricesPage() {
                   )}
                 </GridToolbar>
               )}
-              footer={<GridSheetFooter count={data ? `${rows.length ? `1–${rows.length.toLocaleString('en-GB')}` : '0'} of ${data.found.toLocaleString('en-GB')} products${read.whole ? '' : ', reading the rest'} · press a price to change it, press its reason to see why` : 'Reading the prices…'} hints={KEYS} />}
+              footer={<GridSheetFooter count={data ? `${rows.length ? `1–${rows.length.toLocaleString('en-GB')}` : '0'} of ${data.found.toLocaleString('en-GB')} products${read.whole ? '' : ', reading the rest'} · press a price to change it, press its reason to see why` : unread} hints={KEYS} />}
             >
               <NexusGrid<GridRow>
                 fill

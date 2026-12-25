@@ -166,7 +166,7 @@ export function LibraryClient() {
                     empty={read.all === 0 && !isFiltered(filters) ? <><b>There are no {noun} yet.</b><Button size="sm" variant="primary" onClick={() => setOpen({ what: 'upload' })}><Upload size={14} aria-hidden />Upload</Button></>
                       : <><b>No {nounOf(filters.kind, 1)} fits.</b><Button size="sm" variant="secondary" onClick={() => { setFilters({ ...EVERYTHING, kind: filters.kind }); setText('') }}>Show all</Button></>} />}
                 {/* Under the files and always in sight: a tick must not push the files away from under the pointer. */}
-                {picked.length > 0 && <div className={s.bulk} role="region" aria-label="Chosen files">
+                {picked.length > 0 && <div className={s.bulk} data-foot-bar="" role="region" aria-label="Chosen files">
                   <b>{picked.length} chosen</b>
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'tag', ids: picked })}><TagIcon size={14} aria-hidden />Tag</Button>
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'move', ids: picked })}><FolderInput size={14} aria-hidden />Move</Button>

@@ -30,7 +30,7 @@
 .txt { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--nds-space-8); }
 .adr { grid-template-columns: 74px minmax(0, 1fr) auto; }
 .rea { grid-template-columns: minmax(0, 1fr) 210px; min-block-size: 38px; }
-.gr { grid-template-columns: 24px minmax(0, 1fr) 150px 98px; min-block-size: 44px; }
+.gr { grid-template-columns: 24px minmax(0, 1fr) 150px 126px; min-block-size: 44px; }
 .reasons .tr { display: grid; grid-template-columns: 196px repeat(3, minmax(0, 1fr)) 90px; border-top: 1px solid var(--nds-border-subtle); }
 .reasons .tr > * { display: flex; align-items: center; min-block-size: 32px; padding: 0 var(--nds-space-10); color: var(--nds-text-2); }
 .reasons .tr > b { padding-inline-start: var(--nds-space-14); color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }

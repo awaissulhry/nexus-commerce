@@ -7,9 +7,10 @@
  * O15 / O17): the scan ring beside the last-scan card (green / red flash, said politely), a line's scan cells, the weight
  * gauge (LimitMeter lg, ± 25 %) and the scan sound's switch.
  */
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Box, Minus, Plus, Printer } from 'lucide-react'
 import { CountMeter } from '@/design-system/charts/count-meter'
+import { StageBar } from '@/design-system/charts/stage-bar'
 import { Card, Thumbnail } from '@/design-system/components'
 import { EndState } from '@/design-system/components/EndState'
 import { LimitMeter, limitScaleWords, type LimitMeterProps } from '@/design-system/components/LimitMeter'
@@ -69,14 +70,26 @@ export interface LabelCardProps {
 
 /** Label: the rule's service and price, Compare rates, the ONE primary "Pack + print label · €", Mark packed only. */
 export function LabelCard({ rate, readAt, compare, printHeld, packHeld, onPrint, onPack }: LabelCardProps) {
+  // Every key in the weight field reads the rate again. The words of the last answer keep their room then (not seen, not read aloud):
+  // without them the card became lower at each key, and the field under it jumped away from the hands.
+  const last = useRef(rate)
+  if (rate && rate.state !== 'reading') last.current = rate
+  const reading = !rate || rate.state === 'reading'
+  const before = reading && last.current ? labelCard(last.current, readAt) : null
   const w = labelCard(rate, readAt)
-  const line = printLine(rate)
+  const line = printLine(reading ? last.current : rate)
   return (
     <Card header="Label" description={w.desc} headerAction={w.price ? <span className={s.big}>{w.price}</span> : undefined} headingLevel={2}>
       <div className={s.stack}>
         <div className={s.row}>
-          {w.service && <span className="nds-cell-strong">{w.service}</span>}
-          {w.via && <span className={s.muted}>{w.via}</span>}
+          {before ? (
+            <span className={`${s.row} ${s.room}`} aria-hidden><span className="nds-cell-strong">{before.service}</span><span className={s.muted}>{before.via}</span></span>
+          ) : (
+            <>
+              {w.service && <span className="nds-cell-strong">{w.service}</span>}
+              {w.via && <span className={s.muted}>{w.via}</span>}
+            </>
+          )}
           <span className={s.grow} />
           {compare}
         </div>
@@ -85,7 +98,7 @@ export function LabelCard({ rate, readAt, compare, printHeld, packHeld, onPrint,
         </Button>
         {/* The rate's own "No price: …" is already the service line and its why: said once. */}
         {printHeld && !(rate?.state === 'none' && printHeld.startsWith('No price')) && <span className={s.muted}>{printHeld}</span>}
-        {line && <p className={s.mutedLine}>{line}</p>}
+        {line && <p className={`${s.mutedLine} ${reading ? s.room : ''}`} aria-hidden={reading || undefined}>{line}</p>}
         <Button className={s.full} heldReason={packHeld} onClick={onPack}><Box size={13} aria-hidden /> Mark packed only</Button>
       </div>
     </Card>
@@ -218,18 +231,32 @@ export function ScanHero({ done, total, text, last, flash, said, phone = false }
   )
 }
 
-/** A line's scan cells (board O15): one cell per unit, filled on a scan, a red cell per unit too many; "1 of 2 scanned". */
-export function LineCells({ item, scanned, extra = 0, size = 'md' }: { item: PackItem; scanned: number; extra?: number; size?: 'md' | 'lg' }) {
+/**
+ * A line's scan cells (board O15): one cell per unit, filled on a scan, a red cell per unit too many; "1 of 2 scanned". More units
+ * than have room (`most`) are one bar with the same words: 12 cells pushed "1 of 12 scanned" out of the column.
+ */
+export function LineCells({ item, scanned, extra = 0, size = 'md', most = size === 'lg' ? 6 : 8 }: { item: PackItem; scanned: number; extra?: number; size?: 'md' | 'lg'; most?: number }) {
   const words = lineCellWords(item.quantity, scanned, extra)
+  const done = Math.min(scanned, item.quantity)
+  if (item.quantity + extra > most) {
+    return (
+      <StageBar
+        variant="meter" size="sm" label={`${item.sku} scanned`} max={item.quantity + extra}
+        segments={[{ id: 'done', label: 'Scanned', value: done, tone: 'good' }, { id: 'extra', label: 'Too many', value: extra, tone: 'bad' }]}
+        words={<><b>{done}</b> of {item.quantity} scanned{extra > 0 && <> · <b>{extra} too many</b></>}</>}
+        wordsText={words}
+      />
+    )
+  }
   return (
     <CountMeter
       label={`${item.sku} scanned`}
-      value={Math.min(scanned, item.quantity)}
+      value={done}
       max={item.quantity}
       items={lineCells(item.quantity, scanned, extra)}
       size={size}
       tone={scanned >= item.quantity && extra === 0 ? 'good' : undefined}
-      words={<><b>{Math.min(scanned, item.quantity)}</b> of {item.quantity} scanned{extra > 0 && <> · <span className="nds-countmeter-wrong">{extra} too many</span></>}</>}
+      words={<><b>{done}</b> of {item.quantity} scanned{extra > 0 && <> · <span className="nds-countmeter-wrong">{extra} too many</span></>}</>}
       wordsText={words}
     />
   )

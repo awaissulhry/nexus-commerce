@@ -18,11 +18,11 @@ import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
 export type ManyAct = 'approve' | 'decline' | 'here' | 'pay'
 interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; amount: Money | null }>; max: number }
 interface Result { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null }
-const SAY: Record<ManyAct, { title: (n: number, sum: string) => string; sub: string; yes: (n: number, sum: string) => string; foot: string; warn?: boolean }> = {
-  approve: { title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Only where Nexus tells the channel itself. The others are answered one by one', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
-  decline: { title: (n) => `Say no to ${plural(n, 'buyer')}?`, sub: 'Each one gets the same reason. Only where Nexus tells the channel itself', yes: (n) => `Say no to ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
-  here: { title: (n) => `${plural(n, 'parcel')} ${n === 1 ? 'is' : 'are'} here?`, sub: 'They wait for their check then', yes: (n) => `Yes, ${n} ${n === 1 ? 'is' : 'are'} here`, foot: 'No stock moves and no money leaves' },
-  pay: { title: (n, sum) => `Pay ${plural(n, 'buyer')} back: ${sum}?`, sub: 'Each one gets their own money, on their own channel', yes: (_n, sum) => `Pay ${sum} back`, foot: 'Money that left cannot be taken back.', warn: true },
+const SAY: Record<ManyAct, { title: (n: number, sum: string) => string; sub: string; /** Nobody is picked, or nobody can. */ none: string; /** The button of that moment. */ word: string; yes: (n: number, sum: string) => string; foot: string; warn?: boolean }> = {
+  approve: { none: 'Nobody is picked for a yes', word: 'Approve', title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Only where Nexus tells the channel itself. The others are answered one by one', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
+  decline: { none: 'Nobody is picked for a no', word: 'Say no', title: (n) => `Say no to ${plural(n, 'buyer')}?`, sub: 'Each one gets the same reason. Only where Nexus tells the channel itself', yes: (n) => `Say no to ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
+  here: { none: 'No parcel is picked', word: 'They are here', title: (n) => `${plural(n, 'parcel')} ${n === 1 ? 'is' : 'are'} here?`, sub: 'They wait for their check then', yes: (n) => `Yes, ${n} ${n === 1 ? 'is' : 'are'} here`, foot: 'No stock moves and no money leaves' },
+  pay: { none: 'Nobody is picked to be paid', word: 'Pay back', title: (n, sum) => `Pay ${plural(n, 'buyer')} back: ${sum}?`, sub: 'Each one gets their own money, on their own channel', yes: (_n, sum) => `Pay ${sum} back`, foot: 'Money that left cannot be taken back.', warn: true },
 }
 const sums = (amounts: ReadonlyArray<Money | null>): string => {
   const by = new Map<string, number>()
@@ -44,6 +44,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   const picked = rows.filter((row) => !off.has(row.id) && line.get(row.id) && !line.get(row.id)!.held)
   const sum = sums(picked.map((row) => line.get(row.id)?.amount ?? null))
   const say = SAY[act]
+  const label = picked.length ? say.yes(picked.length, sum) : say.word
   const go = () => run(async () => {
     setProblem(null)
     const answer = await press<{ ok: number; results: Result[] }>(`${DESK}/bulk/${act}`, { items: picked.map((row) => ({ id: row.id, ...(act === 'pay' ? { expect: line.get(row.id)?.amount?.cents } : {}) })), ...(act === 'decline' ? { reason: reason.trim() } : {}) }, key)
@@ -62,8 +63,8 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
   const byId = new Map(results?.map((one) => [one.id, one]))
   return (
     <AskWindow
-      title={results ? 'What happened' : say.title(picked.length, sum)} about={say.sub} busy={busy} onClose={results ? onDone : onClose} no={results ? 'Close' : 'Not now'} foot={results ? <FootWords>{byId.size - [...byId.values()].filter((one) => one.ok).length} did not go through</FootWords> : <FootWords warn={say.warn}>{say.foot}</FootWords>}
-      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? 'None of them can do this now.' : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : say.yes(picked.length, sum)} all={[say.yes(picked.length, sum), 'Doing it…']} /></Button>}
+      title={results ? 'What happened' : picked.length ? say.title(picked.length, sum) : say.none} about={say.sub} busy={busy} onClose={results ? onDone : onClose} no={results ? 'Close' : 'Not now'} foot={results ? <FootWords>{byId.size - [...byId.values()].filter((one) => one.ok).length} did not go through</FootWords> : <FootWords warn={say.warn}>{say.foot}</FootWords>}
+      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? (off.size ? 'Pick at least one.' : 'None of them can do this now.') : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}><SteadyWords now={busy ? 'Doing it…' : label} all={[label, 'Doing it…']} /></Button>}
     >
       <div className={s.ask}>
         {problem && <Problem title="It did not go through">{problem}</Problem>}

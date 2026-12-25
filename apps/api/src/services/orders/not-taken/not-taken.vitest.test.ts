@@ -29,7 +29,7 @@ const { ingestEtsyReceipt } = await import('../../etsy/receipt-ingest.js')
 const { recordInbound } = await import('../../cx/ingress/ledger.js')
 const { ingestShopifyOrderCreate } = await import('../../../routes/shopify-webhooks.js')
 const { askAgain, lookAtNotTaken } = await import('./again.js')
-const { doneByHand, isBusy, noteNotTaken, notTakenByAccount, openNotTaken, pauseAfter, reasonOf } = await import('./store.js')
+const { doneByHand, undoByHand, isBusy, noteNotTaken, notTakenByAccount, openNotTaken, pauseAfter, reasonOf } = await import('./store.js')
 
 const A = 'nexus_legacy_workspace', B = 'test_business_two', OWNER = 'owner-a'
 const inside = <T>(work: () => Promise<T>, workspaceId = A): Promise<T> => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -219,6 +219,9 @@ describe('🔴 where a person sees it', () => {
     expect((await press('by-hand', false)).statusCode).toBe(403)
     expect((await press('by-hand')).statusCode).toBe(200)
     expect([(await press('by-hand')).json(), (await press('again')).statusCode]).toEqual([{ error: expect.stringContaining('does not wait any more'), code: 'CLOSED' }, 409])
+    // A wrong press: the order waits again, asked for soon; once.
+    expect([(await press('by-hand/undo')).statusCode, (await press('by-hand/undo')).statusCode]).toEqual([200, 409])
+    expect([await rows(), await inside(() => openNotTaken())]).toMatchObject([[{ settledAt: null, settledBy: null, nextTryAt: expect.any(Date) }], [{ id }]])
     await app.close()
   })
 })
@@ -230,7 +233,9 @@ describe('🔴 two businesses, and the numbers around it', () => {
     const [mine] = await rows(), [theirs] = await rows(B)
     expect(mine.id).not.toBe(theirs.id)
     expect([await inside(() => doneByHand(theirs.id, OWNER)), await inside(() => askAgain(theirs.id))]).toEqual([false, null])
-    await inside(() => doneByHand(mine.id, OWNER))
+    await inside(() => doneByHand(mine.id, OWNER)); await inside(() => doneByHand(theirs.id, OWNER), B)
+    expect(await inside(() => undoByHand(theirs.id, OWNER)), 'never for another business').toBe(false)
+    await inside(() => undoByHand(theirs.id, OWNER), B)
     expect([(await inside(() => openNotTaken())).length, (await inside(() => openNotTaken(), B)).length]).toEqual([0, 1])
   })
   it('two readers at the same moment: one row, one notice; and an account counts its own', async () => {

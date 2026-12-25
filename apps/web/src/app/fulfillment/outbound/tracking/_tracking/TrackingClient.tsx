@@ -114,9 +114,8 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
     : <span className={s.orderNo}>{data.orderNumber}</span>
   const tags = data.channel ? (
     <span className={s.tags}>
-      <OrderTags channel={data.channel} fulfilment={data.fulfilment} prime={data.prime} business={data.business} hideChannel>
-        {data.etsy && <Tag tone="warning" title={`${ETSY_ONCE.label}: ${ETSY_ONCE.tip}`}>{ETSY_ONCE.label}</Tag>}
-      </OrderTags>
+      <OrderTags channel={data.channel} fulfilment={data.fulfilment} prime={data.prime} business={data.business} hideChannel
+        state={data.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>} />
     </span>
   ) : null
   return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub || undefined} />
@@ -183,7 +182,7 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
     // number with its tag, the SKU and "Sendcloud · GLS Euro Business" are whole; Status holds the 8 tries' dots and
     // "3 of 8 tries"; the tab's own column (Last error, Shipped …) takes what is left, and the Action column always fits
     // at 1440 (Missing: Send + Open the order).
-    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, width: 245, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
+    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, flex: 1.2, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 250, flex: 1.6, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 225, width: 225, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },

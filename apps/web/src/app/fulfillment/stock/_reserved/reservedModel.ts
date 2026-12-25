@@ -15,6 +15,7 @@
  * filter them by kind, location or product, so those filters are held there with the reason (honest UI).
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
+import { variantTitle } from '../../_lib/variantTitle'
 
 export const RESERVED_TABS = ['active', 'expired', 'consumed', 'released', 'all'] as const
 export type ReservedTab = (typeof RESERVED_TABS)[number]
@@ -214,7 +215,7 @@ export function reservedRow(r: ApiReservation): ReservedRow {
     settlesBy = 'Ends by itself'
   }
   const canRelease = open && !r.source && (r.reason === HAND_MADE_ORDER_HOLD || (RELEASABLE.includes(kind) && !r.orderId))
-  const title = r.product ? (r.variant && !r.product.name.endsWith(r.variant) ? `${r.product.name} · ${r.variant}` : r.product.name) : 'Product no longer in the catalog'
+  const title = r.product ? variantTitle(r.product.name, r.variant) : 'Product no longer in the catalog'
   return {
     id: r.id,
     kind,

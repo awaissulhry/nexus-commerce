@@ -108,6 +108,7 @@ import { EMPTY_SELECTION, EXPORT_PERMISSION_REASON, PUBLISH_PERMISSION_REASON, T
 import { useListingsBulk } from './useListingsBulk'
 import styles from './readiness.module.css'
 import { readinessColumns, readinessTreeColumn, type ReadinessGridContext } from './readinessColumns'
+import { marketsRoom, onChannelRoom, textMeasure } from './rowRoom'
 import { createReadinessDatasource, type ReadinessTopLevel } from './readinessDatasource'
 import { addToPlan, EMPTY_PLAN, familiesToRefresh, LIVE_DEBOUNCE_MS, LIVE_INTERVAL_MS, mayRefreshAgain, READINESS_EVENT, type RefreshPlan } from './readinessLive'
 import {
@@ -810,8 +811,16 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   const hostRef = useRef<HTMLDivElement>(null)
   /** Markets takes the room the other columns leave, again whenever one of them changes. */
   const { fit: fitMarkets, onColumnResized, forget: forgetMarketsWidth } = useColumnFit(gridApiRef, hostRef, 'markets', MARKETS_MIN_WIDTH[scope])
-  const getRowHeight = useCallback((p: { data?: ReadinessGridRow }) => (isReadinessFooter(p.data) ? (phone ? 84 : gridGeometry.footerRowH)
-    : phone ? (!queryRef.current?.parent && canExpand(p.data) ? LISTING_FAMILY_CARD_HEIGHT : LISTING_CARD_HEIGHT) : SHEET_ROW[density].row), [density, phone])
+  const [measure] = useState(textMeasure)
+  const getRowHeight = useCallback((p: { data?: ReadinessGridRow }) => {
+    if (isReadinessFooter(p.data)) return phone ? 84 : gridGeometry.footerRowH
+    if (phone) return !queryRef.current?.parent && canExpand(p.data) ? LISTING_FAMILY_CARD_HEIGHT : LISTING_CARD_HEIGHT
+    // The two cells that measure themselves: their height is worked out here first, so no row jumps after it is drawn.
+    const room = (id: string) => { const c = gridApiRef.current?.isDestroyed() ? null : gridApiRef.current?.getColumn(id); return c?.isVisible() ? c.getActualWidth() : 0 }
+    const chips = p.data?.chips ?? [], compact = density === 'compact'
+    return Math.max(SHEET_ROW[density].row, marketsRoom(chips, room('markets'), { destinations: cellContext.destinations(), destinationOf: cellContext.destinationOf, compact, measure }),
+      onChannelRoom(chips, room(LIVE_COLUMN), { compact, measure }))
+  }, [density, phone, cellContext, measure])
   // On a phone every product is a card of the screen's width; the columns stay for the desktop.
   const isFullWidthRow = useCallback((p: { rowNode: { data?: ReadinessGridRow } }) => isReadinessFooter(p.rowNode.data) || (phone && !!p.rowNode.data), [phone])
   const isServerSideGroup = useCallback((d: ReadinessGridRow) => !queryRef.current?.parent && canExpand(d), [])

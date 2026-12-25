@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, Plus, Trash2 } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
-import { Banner, DateField, EmptyState, Listbox, Modal, useNarrow } from '@/design-system/components'
+import { DateField, EmptyState, Listbox, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import type { SaleRow, Tier } from '../_lib/answers'
 import { get, send } from '../_lib/api'
@@ -64,7 +64,7 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
 
   const submit = async (alsoSend: boolean) => {
     if (missing || busy) return
-    setBusy(true)
+    setBusy(true); setError(null)
     const body = { name: name.trim() || `Buy more on ${placeName(column!)}`, marketplace: column!.market, tiers, skus, startDate: firstDay || null, endDate: lastDay || null }
     const saved = await send<{ promotion: Offer }>(id ? 'PATCH' : 'POST', id ? `${PATH}/${id}` : PATH, body, id ? undefined : new CommandKey())
     if (saved.data === null) { setBusy(false); setError(saved.error); return }
@@ -88,14 +88,13 @@ export function BuyMoreWindow({ row, products: first, onProducts, onClose, onSen
   return (
     <Modal open onClose={onClose} size="xxl" headerActions={narrow ? undefined : kinds} title={id ? 'Change “buy more”' : 'Buy more, pay less'} subtitle="On eBay only. Nothing is sent before you press Send" footer={(
       <>
-        <span className={s.sum} aria-live="polite">{lines.length ? <><b>{skus.length}</b> {skus.length === 1 ? 'size' : 'sizes'} on <b>{column ? placeName(column) : ''}</b>{least !== null && <> · lowest margin <b>{pct(least)}</b></>}{left.length > 0 && !lowToo && <> · <span className={s.bad}>{many(left.length, 'line')} not sent</span></>}</> : missing}</span>
+        <span className={error ? `${s.sum} ${s.bad}` : s.sum} role={error ? 'alert' : undefined} aria-live={error ? undefined : 'polite'}>{error ? error : lines.length ? <><b>{skus.length}</b> {skus.length === 1 ? 'size' : 'sizes'} on <b>{column ? placeName(column) : ''}</b>{least !== null && <> · lowest margin <b>{pct(least)}</b></>}{left.length > 0 && !lowToo && <> · <span className={s.bad}>{many(left.length, 'line')} not sent</span></>}</> : missing}</span>
         <span className="grow" />
         <Button size={size} touch={narrow} heldReason={missing ?? (busy ? 'It is being kept' : null)} onClick={() => void submit(false)}>Keep, do not send</Button>
         <Button size={size} touch={narrow} variant="primary" heldReason={missing ?? (busy ? 'It is being sent' : null)} onClick={() => void submit(true)}>Send to eBay</Button>
       </>
     )}>
       {narrow && kinds}
-      {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
       <div className={s.panes} data-kinds={kinds ? '' : undefined}>
         <div className={s.form}>
           <label className={s.field}><span>Name, only you see it</span><Input size={size} touch={narrow} value={name} placeholder="Two pairs of gloves" onChange={(e) => setName(e.target.value)} /></label>

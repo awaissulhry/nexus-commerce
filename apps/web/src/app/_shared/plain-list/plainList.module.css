@@ -12,3 +12,4 @@
 .inCard { gap: 0; }
 .inCard > .above { padding: var(--nds-space-8) var(--nds-space-12); }
 .inCard > .none, .inCard > .wait, .inCard > :global(.nds-gridcard) { border: 0; border-radius: 0; }
+@media (max-width: 760px) { .inCard { gap: var(--nds-space-8); padding: var(--nds-space-8); } .inCard > .above { padding: 0; } }

@@ -7,6 +7,7 @@
  * (`POST /api/reviews/pipeline/sweep-stuck-crons`), so the job runs again at its next time; held when no job is stuck.
  */
 import { useCallback, useMemo, useState } from 'react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Banner, Card, useToast } from '@/design-system/components'
 import { NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, InfoTip, Pill, Skeleton } from '@/design-system/primitives'
@@ -57,8 +58,8 @@ function StateCell({ data }: ICellRendererParams<PipelineJob>) {
 const COLUMNS: ColDef<PipelineJob>[] = [
   { colId: 'job', headerName: 'Job', width: 230, minWidth: 200, cellRenderer: JobCell, autoHeight: true },
   { colId: 'runs', headerName: 'Runs', width: 150, minWidth: 130, cellRenderer: RunsCell },
-  { colId: 'last', headerName: 'Last run', width: 140, minWidth: 120, cellRenderer: LastCell },
-  { colId: 'next', headerName: 'Next run', width: 150, minWidth: 120, cellRenderer: NextCell },
+  { colId: 'last', headerName: 'Last run', width: 140, minWidth: 134, cellRenderer: LastCell },
+  { colId: 'next', headerName: 'Next run', width: 150, minWidth: 134, cellRenderer: NextCell },
   { colId: 'state', headerName: 'State', flex: 2, minWidth: 260, cellRenderer: StateCell, autoHeight: true },
 ]
 
@@ -113,7 +114,9 @@ export function PipelineSection({ read, manageHeld }: PipelineSectionProps) {
           <div className={s.skeletonRows} aria-hidden>{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={40} />)}</div>
         ) : (
           <div className={s.tableScroll}>
-            <NexusGrid<PipelineJob> plain plainMaxHeight={900} density="compact" rowData={rowData} columnDefs={columnDefs} getRowId={getRowId} />
+            <CardsOnPhone<PipelineJob> label="Jobs" rows={rowData} rowId={(r) => r.key} columns={COLUMNS}>
+              <NexusGrid<PipelineJob> plain plainMaxHeight={900} density="compact" rowData={rowData} columnDefs={columnDefs} getRowId={getRowId} />
+            </CardsOnPhone>
           </div>
         )}
       </Card>

@@ -94,7 +94,8 @@ describe('OrderLine', () => {
     const out = html(createElement(OrderLine, { lines: [gale] }))
     expect(out).toContain('nds-cell-identity')
     expect(out).toContain('<span class="nds-cell-value-text" title="GALE jacket">GALE jacket</span>')
-    expect(out).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span> · Black / M · × 2</span>')
+    expect(out).toMatch(/<span class="nds-cell-sku [^"]*" title="GALE-M">GALE-M<\/span>/)
+    expect(text(out)).toContain('GALE-M · Black / M · × 2')
     expect(out).not.toContain('more')
   })
 
@@ -103,7 +104,7 @@ describe('OrderLine', () => {
     const titleRow = out.slice(out.indexOf('nds-cell-title-row'), out.indexOf('nds-cell-sub'))
     const subLine = out.slice(out.indexOf('nds-cell-sub'))
     expect(titleRow).not.toContain('more')
-    expect(subLine).toContain('<span> · Black / M · × 2 · <span>')
+    expect(subLine).toMatch(/variant[^"]*" title="Black \/ M"> · Black \/ M<\/span><span class="[^"]*whole[^"]*"> · × 2<\/span>/)
     expect(text(subLine)).toContain('× 2 · +1 more')
     expect(out).toContain('aria-haspopup="dialog"')
     expect(out).toContain('aria-label="Show all 2 lines of this order"')
@@ -115,7 +116,8 @@ describe('OrderLine', () => {
     const titleRow = out.slice(out.indexOf('nds-cell-title-row'), out.indexOf('nds-cell-sub'))
     const subLine = out.slice(out.indexOf('nds-cell-sub'))
     expect(text(titleRow)).toContain('GALE jacket +1 more')
-    expect(subLine).toContain('<span class="nds-cell-sku" title="GALE-M">GALE-M</span><span>× 2 · Black / M</span>')
+    expect(subLine).toMatch(/<span class="nds-cell-sku [^"]*" title="GALE-M">GALE-M<\/span><span class="[^"]*whole[^"]*"> × 2<\/span>/)
+    expect(text(subLine)).toContain('GALE-M × 2 · Black / M')
     expect(subLine).not.toContain('more')
   })
 

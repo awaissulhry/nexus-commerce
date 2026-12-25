@@ -101,7 +101,7 @@ export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<Sizes
   return (
     <div className={s.root}>
       <div className={s.top}>
-        <SegmentedControl size="sm" touch={touch} ariaLabel="What the map shows" value={mode} onChange={(v) => onMode(v as SizeMode)} options={[{ value: 'sold', label: 'Sold, 30 days' }, { value: 'back', label: 'Sent back' }, { value: 'days', label: 'Days of stock' }]} />
+        <SegmentedControl size="sm" touch={touch} ariaLabel="What the map shows" value={mode} onChange={(v) => onMode(v as SizeMode)} options={[{ value: 'sold', label: touch ? 'Sold' : 'Sold, 30 days' }, { value: 'back', label: 'Sent back' }, { value: 'days', label: touch ? 'Stock days' : 'Days of stock' }]} />
       </div>
       {!read.data ? (
         read.error ? <div className={s.empty}><EmptyState title="The sizes could not be read" description={read.error} action={<Button size="sm" onClick={read.again}>Try again</Button>} /></div>

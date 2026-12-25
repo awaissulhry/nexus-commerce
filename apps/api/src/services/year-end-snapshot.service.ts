@@ -1,4 +1,4 @@
-import { workspaceKey } from '@nexus/database/workspace-context'
+import { workspaceContext, workspaceKey } from '@nexus/database/workspace-context'
 /**
  * T.8 part 2 — Year-end inventory valuation snapshot service.
  *
@@ -59,6 +59,8 @@ export interface YearEndValuation {
    *  may have left a note (e.g. "manually replayed 2024 after late
    *  ECB rate update"). */
   notes?: string | null
+  /** When this year was saved last, and the sum it kept; null = never. A sum saved in January holds the stock of January. */
+  saved?: { at: string; valueEurCents: number } | null
 }
 
 export interface ComputeOpts {
@@ -198,32 +200,29 @@ export async function snapshotYearEndValuation(
   const asOf = opts.asOf ?? new Date(Date.UTC(year, 11, 31, 23, 59, 59))
   const computed = await computeYearEndValuation({ year, asOf })
 
-  await prisma.yearEndSnapshot.upsert({
-    where: { workspace_year: workspaceKey({ year: year }) },
-    create: {
-      year,
-      asOf,
-      totalUnits: computed.total.units,
-      totalValueEurCents: computed.total.valueEurCents,
-      layerCount: computed.layerCount,
-      byLocation: computed.byLocation as any,
-      byMethod: computed.byMethod as any,
-      byCurrency: computed.byCurrency as any,
-      vatTreatment: computed.vatTreatment as any,
-      notes: opts.notes ?? null,
-    },
-    update: {
-      asOf,
-      snapshotAt: new Date(),
-      totalUnits: computed.total.units,
-      totalValueEurCents: computed.total.valueEurCents,
-      layerCount: computed.layerCount,
-      byLocation: computed.byLocation as any,
-      byMethod: computed.byMethod as any,
-      byCurrency: computed.byCurrency as any,
-      vatTreatment: computed.vatTreatment as any,
-      notes: opts.notes ?? null,
-    },
+  const where = { workspace_year: workspaceKey({ year: year }) }
+  const saved = {
+    asOf,
+    totalUnits: computed.total.units,
+    totalValueEurCents: computed.total.valueEurCents,
+    layerCount: computed.layerCount,
+    byLocation: computed.byLocation as any,
+    byMethod: computed.byMethod as any,
+    byCurrency: computed.byCurrency as any,
+    vatTreatment: computed.vatTreatment as any,
+    notes: opts.notes ?? null,
+  }
+  await prisma.$transaction(async (tx) => {
+    // The layers of a past moment cannot be read again: a second save, for example in January, would lose the right numbers for
+    // good. So the row that is replaced goes into the audit log first, whole, and the two writes stand or fall together.
+    const before = await tx.yearEndSnapshot.findUnique({ where })
+    if (before) {
+      await tx.auditLog.create({ data: {
+        userId: workspaceContext()?.actorUserId ?? null, entityType: 'YearEndSnapshot', entityId: before.id, action: 'replaced',
+        before: JSON.parse(JSON.stringify(before)), after: { year, totalUnits: saved.totalUnits, totalValueEurCents: saved.totalValueEurCents, notes: saved.notes },
+      } })
+    }
+    await tx.yearEndSnapshot.upsert({ where, create: { year, ...saved }, update: { ...saved, snapshotAt: new Date() } })
   })
   // Beside the sum, never instead of it: whether the layers are what lies on the shelves, and the goods at Amazon.
   await saveYearEndNotes(year)
@@ -241,6 +240,12 @@ export async function yearEndBeside(valuation: YearEndValuation): Promise<YearEn
   return yearEndSummary({ layerCheck: (row?.layerCheck ?? null) as unknown as LayerCheck | null, amazonFba: (row?.amazonFba ?? null) as unknown as AmazonGoods | null })
 }
 
+/** When a year was saved last, and its sum: the page says it beside the numbers of now. */
+export async function yearEndSaved(year: number): Promise<{ at: string; valueEurCents: number } | null> {
+  const row = await prisma.yearEndSnapshot.findUnique({ where: { workspace_year: workspaceKey({ year }) }, select: { snapshotAt: true, totalValueEurCents: true } })
+  return row ? { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents } : null
+}
+
 /**
  * Read a persisted snapshot. Returns null when no snapshot exists for
  * the requested year — the caller decides whether to fall back to a
@@ -254,6 +259,7 @@ export async function readYearEndSnapshot(year: number): Promise<YearEndValuatio
     asOf: row.asOf.toISOString(),
     scope: { all: true },
     total: { units: row.totalUnits, valueEurCents: row.totalValueEurCents },
+    saved: { at: row.snapshotAt.toISOString(), valueEurCents: row.totalValueEurCents },
     onTopEurCents: (row.layerCheck as unknown as LayerCheck | null)?.onTopEurCents ?? null,
     byLocation: row.byLocation as YearEndValuation['byLocation'],
     byMethod: row.byMethod as YearEndValuation['byMethod'],

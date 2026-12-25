@@ -19,6 +19,8 @@
 import { channelLabel } from '@nexus/shared/channel-label'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 import { centsWords, moneyWords } from '../../_lib/money'
+import { clockWords } from '../../_lib/whenWords'
+import { todayIn } from '../_movements/movementsModel'
 
 // ── The address ──
 
@@ -469,6 +471,8 @@ export interface YearEndView {
   check: YearEndCheck | null
   /** The goods at Amazon that can be sold, and Amazon's other numbers: not in the value. null = not kept with that year. */
   amazon: { units: number; valueCents: number; unitsWithoutCost: number; others: Array<{ condition: string; units: number }> } | null
+  /** When this year was saved last, and the sum it kept; null = never (or the server did not say). */
+  saved: { at: string; valueCents: number } | null
   methods: string[]
   vat: string
   currencies: string[]
@@ -554,6 +558,7 @@ export function yearEnd(raw: unknown): YearEndView | null {
     byLocation: locs.sort((a, b) => (b.valueCents ?? 0) - (a.valueCents ?? 0) || a.code.localeCompare(b.code)),
     onTopCents: typeof raw.onTopEurCents === 'number' ? raw.onTopEurCents : null,
     check: yearEndCheck(raw.layerCheck), amazon: amazonGoods(raw.amazonFba),
+    saved: isObj(raw.saved) && typeof raw.saved.at === 'string' ? { at: raw.saved.at, valueCents: Number(raw.saved.valueEurCents ?? 0) } : null,
     methods, vat, currencies,
   }
 }
@@ -567,6 +572,21 @@ export function yearEndState(v: YearEndView | null, year: number, currentYear: n
   if (!v) return null
   if (v.source === 'snapshot') return 'snapshot'
   return year < currentYear ? 'missing' : 'live'
+}
+
+/** When the sum was kept: "Live now · not saved yet" · "Live now · saved 31 Dec 2026 18:02 as €99,417.56" · "31 Dec 2026 (end of the year) · saved 2 Jan 2027 10:12". */
+export function savedWords(v: YearEndView, state: 'snapshot' | 'live'): string {
+  const at = v.saved ? `saved ${dayWords(todayIn(Date.parse(v.saved.at)), true)} ${clockWords(v.saved.at)}` : null
+  if (state === 'live') return v.saved ? `Live now · ${at} as ${centsWords(v.saved.valueCents)}` : 'Live now · not saved yet'
+  return `${dayWords(v.asOf, true)} (end of the year)${at ? ` · ${at}` : ''}`
+}
+/**
+ * A year saved after it was over holds the stock of the day it was saved, not of 31 December: the layers of a past day cannot be read.
+ * The day in words, or null when it was saved in time.
+ */
+export function savedLate(v: YearEndView): string | null {
+  const day = v.saved ? todayIn(Date.parse(v.saved.at)) : null
+  return v.source === 'snapshot' && day && Number(day.slice(0, 4)) > v.year ? dayWords(day, true) : null
 }
 
 /** The years the picker offers: this year and the five before, newest first. */

@@ -24,6 +24,7 @@
  *
  * FBA is read only everywhere: no function here offers a write on an Amazon FBA level (`ownLevel` is the only door).
  */
+import { variantTitle } from '../../_lib/variantTitle'
 
 // ── The bundle (apps/api services/stock/stock-read.service.ts `readProductStock`) ──
 
@@ -791,7 +792,7 @@ export function variantWords(words: string | null | undefined, sku: string, pare
 
 /** "GALE Touring Jacket · Black · L" (the board's window title). */
 export function titleOf(name: string, variant: string | null): string {
-  return variant && !name.endsWith(variant) ? `${name} · ${variant}` : name
+  return variantTitle(name, variant)
 }
 
 /** "GALE-JKT-BLK-L · ASIN B0CX4GALEL · bin A-03-2" / a parent: "GALE-JKT-BLK · parent · 5 sizes · 2 warehouses". */

@@ -175,6 +175,8 @@ describe('runReviewMailerOnce', () => {
     db.reviewRequest.findMany.mockResolvedValue([
       since('broken', 'SHOPIFY', [{ topic: 'PROBLEM', state: 'TO_ANSWER' }]),
       since('size', 'AMAZON', [{ topic: 'SIZE', state: 'WAITING' }]),
+      since('shop-weeks-ago', 'SHOPIFY', [{ topic: 'RETURN', state: 'TO_ANSWER' }], 50),
+      // Our own mail has a last day too: two months after the delivery nobody is asked any more, open chat or not.
       since('shop-long-ago', 'SHOPIFY', [{ topic: 'RETURN', state: 'TO_ANSWER' }], 200),
       since('amazon-last-day', 'AMAZON', [{ topic: 'PROBLEM', state: 'TO_ANSWER' }], 29.9),
       since('broken-and-settled', 'SHOPIFY', [{ topic: 'PROBLEM', state: 'DONE' }]),
@@ -187,12 +189,13 @@ describe('runReviewMailerOnce', () => {
     expect(spies.sendAmazonSolicitation.mock.calls.map(([call]) => call.amazonOrderId)).toEqual(['ORDER-sent-back-and-settled'])
     expect(spies.sendReviewRequestEmail.mock.calls.map(([call]) => call.to)).toEqual(['broken-and-settled@example.com', 'another-topic@example.com'])
     const written = (id: string) => db.reviewRequest.update.mock.calls.find(([arg]) => arg.where.id === id)![0].data
-    for (const id of ['broken', 'size', 'shop-long-ago']) {
+    for (const id of ['broken', 'size', 'shop-weeks-ago']) {
       expect(written(id)).toEqual({ scheduledFor: expect.any(Date), providerResponseCode: 'CHAT_OPEN' })
       expect(written(id).scheduledFor.getTime()).toBeGreaterThan(Date.now())
     }
     expect(written('amazon-last-day')).toMatchObject({ status: 'SUPPRESSED', providerResponseCode: 'CHAT_OPEN' })
-    expect(result).toMatchObject({ due: 7, sent: 3, skipped: 1, waitingForChat: 3 })
+    expect(written('shop-long-ago')).toMatchObject({ status: 'SUPPRESSED', providerResponseCode: 'TOO_LATE' })
+    expect(result).toMatchObject({ due: 8, sent: 3, skipped: 2, waitingForChat: 3 })
     expect(db.reviewRequest.findMany.mock.calls[0][0].include.order.select.buyerThreads).toEqual({ where: { kind: 'BUYER', deletedAt: null }, select: { topic: true, state: true } })
   })
 

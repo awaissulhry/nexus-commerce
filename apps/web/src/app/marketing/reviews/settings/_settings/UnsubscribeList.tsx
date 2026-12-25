@@ -10,6 +10,7 @@
  * puts one on the list by hand. Every change: the call, then the list is read again, then a toast in the server's count.
  */
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Banner, Card, EmptyState, Field, Modal, useToast } from '@/design-system/components'
 import { NexusGrid, type ColDef, type GridApi, type ICellRendererParams } from '@/design-system/grid'
 import { BulkActionBar } from '@/design-system/patterns'
@@ -185,6 +186,7 @@ export function UnsubscribeList({ read }: UnsubscribeListProps) {
           </BulkActionBar>
           {plan.note && <p className={`${s.bulkNote} ${s.pad}`}>{plan.note}</p>}
           <div className={s.tableScroll}>
+            <CardsOnPhone<SuppressionRow> label="Unsubscribed addresses" rows={shown} rowId={(r) => r.id} columns={COLUMNS} context={context} fields={{ remove: { role: 'footer' } }}>
             <NexusGrid<SuppressionRow>
               plain
               plainMaxHeight={640}
@@ -197,6 +199,7 @@ export function UnsubscribeList({ read }: UnsubscribeListProps) {
               onSelectionChanged={onSelectionChanged}
               context={context}
             />
+            </CardsOnPhone>
           </div>
           {count > FIRST && (
             <div className={s.listFoot}>

@@ -125,7 +125,7 @@ export function ScenarioModal({ scenario, suppliers, heldReason, busy, error, on
             error={shown.skus}
             htmlFor="scenario-skus"
           >
-            <Input id="scenario-skus" value={form.skus} onChange={e => set('skus', e.target.value)} placeholder="GALE-JKT-*, XAVIA-HLM-BLK-M" />
+            <Input id="scenario-skus" value={form.skus} onChange={e => set('skus', e.target.value)} placeholder="JACKET-*, GLOVE-BLK-M" />
           </Field>
         </div>
         <div className={s.formTwo}>

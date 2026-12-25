@@ -32,7 +32,7 @@ export function SmallPhotoCell({ image, sku, title, variant, tail }: SmallPhotoC
   ) : undefined
   return (
     <GridDensityProvider value="compact">
-      <IdentityCell image={image ?? null} title={<span className="nds-cell-sku" title={sku}>{sku}</span>} sub={sub} />
+      <IdentityCell image={image ?? null} title={<span className={`nds-cell-sku ${s.sku}`} title={sku}>{sku}</span>} sub={sub} />
     </GridDensityProvider>
   )
 }

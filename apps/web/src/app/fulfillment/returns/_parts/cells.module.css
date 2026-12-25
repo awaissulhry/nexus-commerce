@@ -1,6 +1,7 @@
 /* The cells of a return, layout only: the same in To do, All returns, the phone cards, the station and the windows. */
 .line { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
-.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* `max-width`: the second line of a picture cell lets nothing in it shrink, so without it the words were cut through a letter. */
+.cut { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .plain { font-weight: var(--nds-font-weight-normal); }
 /* The sign goes when the cell is narrow: the words say it, and a state is never cut. */

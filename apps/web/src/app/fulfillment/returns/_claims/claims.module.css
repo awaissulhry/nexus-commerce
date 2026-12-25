@@ -30,7 +30,8 @@
 .step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--nds-space-8) var(--nds-space-12); align-items: start; }
 .num { display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: var(--nds-radius-round); background: var(--nds-surface-sunken); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); }
 .num[data-ok] { background: var(--nds-success-soft); color: var(--nds-success-text); }
-.h { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 24px; margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+/* No room beside the words: the buttons go under them, all together. */
+.h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-block-size: 24px; margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
 .h > :last-child { margin-inline-start: auto; }
 .step > :nth-child(3) { grid-column: 2; min-width: 0; }
 .proof { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-8); }
@@ -44,6 +45,7 @@
 .text p { margin: 0; }
 .text p + p { margin-top: var(--nds-space-8); padding-top: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
 .send { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.h > .send { flex-wrap: nowrap; }
 .case { inline-size: 220px; }
 .last { display: flex; align-items: center; gap: var(--nds-space-8); margin-top: auto; padding: var(--nds-space-10) var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
 .lastBtns { display: inline-flex; flex: none; gap: var(--nds-space-6); margin-inline-start: auto; }
@@ -61,12 +63,13 @@
   .sums > span { display: flex; flex-direction: column; }
   .top > .chips { max-inline-size: calc(100% + var(--nds-space-24)); }
   .two, .proof { grid-template-columns: minmax(0, 1fr); }
-  .h { flex-wrap: wrap; }
+  .h > .send { flex-wrap: wrap; }
   .h > :last-child { margin-inline-start: 0; }
   .case { inline-size: 100%; }
   .list .row { grid-template-columns: 48px minmax(0, 1fr); }
   .list .row > .end { grid-column: 2; flex-direction: row; justify-content: space-between; inline-size: 100%; }
   .head { grid-template-columns: 48px minmax(0, 1fr); }
+  .head .sub > .cut { white-space: normal; }
   .head > .end { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; }
   .last { flex-wrap: wrap; }
 }

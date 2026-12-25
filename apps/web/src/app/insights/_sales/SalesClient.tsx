@@ -73,7 +73,7 @@ export function SalesClient() {
     return found
   }, [all, typed, pick, shownBy])
   const laptop = useLaptop()
-  const columns = useMemo(() => salesColumns(shownBy, read.data && shownBy !== 'day' ? versusWords(read.data.period.compare) : '', read.data ? [...read.data.rows, { ...read.data.totals, perPiece: null }] : [], laptop), [shownBy, read.data, laptop])
+  const columns = useMemo(() => salesColumns(shownBy, read.data && shownBy !== 'day' ? versusWords(read.data.period.compare) : '', read.data ? [...read.data.rows, { ...read.data.totals, perPiece: read.data.totals.pieces ? Math.round(read.data.totals.sales / read.data.totals.pieces) : null }] : []), [shownBy, read.data])
   const total = useMemo<TableRow[]>(() => {
     if (!read.data) return []
     const whole = rows.length === all.length
@@ -140,7 +140,7 @@ export function SalesClient() {
                     <GridCard
                       toolbar={<GridToolbar count={<><b>{count(rows.length)}</b> of {count(all.length)}</>} wrap right={<><About about={a.about} period={a.period} />{searchBox}</>}>{chips}</GridToolbar>}
                       footer={<GridSheetFooter count={`${plural(rows.length, 'row')} · they add up to ${euros(total[0]?.sales ?? 0)}`} hints={HINTS} />}>
-                      {nothing ?? <NexusGrid<TableRow> key={shownBy} rows={photo ? 'media-line' : 'text'} {...tableHeight(rows.length, photo)} getRowHeight={photo ? HEIGHT : undefined} rowData={rows} columnDefs={columns} getRowId={ROW_ID} pinnedBottomRowData={total} defaultColDef={PLAIN} />}
+                      {nothing ?? <NexusGrid<TableRow> key={`${shownBy}${laptop}`} rows={photo ? 'media-line' : 'text'} {...tableHeight(rows.length, photo, laptop)} getRowHeight={photo ? HEIGHT : undefined} rowData={rows} columnDefs={columns} getRowId={ROW_ID} pinnedBottomRowData={total} defaultColDef={PLAIN} />}
                     </GridCard>
                   )}
               </div>
@@ -156,8 +156,9 @@ export function SalesClient() {
     </InsightsPage>
   )
 }
-/** Few rows stand close to their sum (a table that grows with its rows keeps room for five); very many scroll inside. */
-function tableHeight(rows: number, photo: boolean) {
+/** Few rows stand close to their sum (a table that grows with its rows keeps room for five); very many scroll inside. On a laptop the map of the sizes stands under the table: it scrolls from 14 rows on, so that the map is near. */
+function tableHeight(rows: number, photo: boolean, laptop: boolean) {
+  if (laptop && rows > 14) return { height: 32 + 14 * (photo ? 34 : 28) + 28 + 4 }
   if (rows > MOST_TALL) return { height: 1_200 }
   return rows <= 4 ? { height: 32 + rows * (photo ? 34 : 28) + 28 + 4 } : { domLayout: 'autoHeight' as const }
 }

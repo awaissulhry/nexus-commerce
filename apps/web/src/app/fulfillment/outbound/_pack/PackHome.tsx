@@ -128,12 +128,12 @@ const PackCell = memo(function PackCell({ data }: Cell) {
 })
 
 const COLUMNS: ColDef<PackRow>[] = [
-  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 280, flex: 320 },
+  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 250, flex: 300 },
   { colId: 'wait', headerName: 'Waiting', valueGetter: (p) => p.data?.pickedAt ?? '', cellRenderer: WaitCell, minWidth: 130, width: 133 },
-  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 220, flex: 330 },
+  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 230, flex: 350 },
   { colId: 'units', headerName: 'Units', field: 'units', type: 'rightAligned', minWidth: 64, width: 72 },
   { colId: 'batch', headerName: 'Batch', valueGetter: (p) => p.data?.batch ?? '', cellRenderer: BatchCell, minWidth: 120, width: 128 },
-  { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 238 },
+  { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 260 },
   { colId: 'pack', headerName: '', headerTooltip: 'Pack', cellRenderer: PackCell, minWidth: 100, width: 110, resizable: false },
 ]
 const ROW_ID: NonNullable<NexusGridProps<PackRow>['getRowId']> = (p) => p.data.id

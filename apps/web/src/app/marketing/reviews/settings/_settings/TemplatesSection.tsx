@@ -10,6 +10,7 @@
  * EditModeBar (⌘S).
  */
 import { useCallback, useMemo, useState } from 'react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Card, EmptyState, Field, Modal, useToast } from '@/design-system/components'
 import { NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Checkbox, Input, SegmentedControl, Skeleton, TagInput } from '@/design-system/primitives'
@@ -127,7 +128,9 @@ export function TemplatesSection({ templates, voice, voiceError, onRetryVoice, m
         ) : (
           <div className={s.tableScroll}>
             {/* Keyed by the permission: the cells read it from the grid's context, which AG does not re-render on. */}
-            <NexusGrid<ReplyTemplateRow> key={manageHeld ? 'held' : 'free'} plain density="compact" rowData={rows} columnDefs={columnDefs} getRowId={getRowId} context={context} />
+            <CardsOnPhone<ReplyTemplateRow> label="Templates" rows={rows} rowId={(r) => r.id} columns={COLUMNS} context={context} fields={{ actions: { role: 'footer' } }}>
+              <NexusGrid<ReplyTemplateRow> key={manageHeld ? 'held' : 'free'} plain density="compact" rowData={rows} columnDefs={columnDefs} getRowId={getRowId} context={context} />
+            </CardsOnPhone>
           </div>
         )}
       </Card>

@@ -120,16 +120,24 @@ export function SalesPage() {
   const count = (when: SaleWhen) => all.filter((r) => r.when === when).length
 
   // ── verbs ──
+  /** The question stays open until the answer is there: when it is a no, its words stand in the window beside the name of the sale. */
   const end = async (r: SaleRow) => {
-    if (!(await question.ask({ title: r.when === 'PLANNED' ? `Take back “${r.name}”?` : `End “${r.name}” now?`, words: endWords(r), yes: r.when === 'PLANNED' ? 'Yes, take it back' : 'Yes, end it', no: 'No, keep it', danger: true }))) return
-    // The row goes away at once when nothing was sent yet; what runs waits for the channel's answer.
+    const got: { data?: { count: number; ids: string[] } | EndAnswer } = {}
+    const yes = await question.ask({
+      title: r.when === 'PLANNED' ? `Take back “${r.name}”?` : `End “${r.name}” now?`, words: endWords(r), yes: r.when === 'PLANNED' ? 'Yes, take it back' : 'Yes, end it', no: 'No, keep it', danger: true,
+      run: async () => {
+        const answer = r.kind === 'PRICE_CHANGE' ? await command<{ count: number; ids: string[] }>('POST', at('/planned/end'), { ids: r.changeIds }) : await command<EndAnswer>('POST', at(`/sales/${encodeURIComponent(r.id)}/end`), { listingIds: r.listingIds })
+        if (answer.data === null) { refresh(); return answer.error }
+        if (!('ids' in answer.data) && !answer.data.ended) { refresh(); return `It is not ended: ${answer.data.failed[0]?.words ?? 'the channel did not take it.'}` }
+        got.data = answer.data
+        return null
+      },
+    })
+    if (!yes || !got.data) return
     if (r.when === 'PLANNED') setGone((was) => new Set([...was, r.id]))
-    const answer = r.kind === 'PRICE_CHANGE' ? await command<{ count: number; ids: string[] }>('POST', at('/planned/end'), { ids: r.changeIds }) : await command<EndAnswer>('POST', at(`/sales/${encodeURIComponent(r.id)}/end`), { listingIds: r.listingIds })
-    if (answer.data === null) { problem(answer.error); refresh(); return }
-    if ('ids' in answer.data) { const ids = answer.data.ids; offer(`“${r.name}”: the new price does not come.`, async () => { const back = await command('POST', at('/planned/undo-end'), { ids }); refresh(); return back.error }) } else {
-      const { ended, undoId, failed } = answer.data
-      if (!ended) problem(`“${r.name}” is not ended: ${failed[0]?.words ?? 'the channel did not take it'}`)
-      else if (failed.length) problem(`“${r.name}” is ended, but ${many(failed.length, 'price')} did not come back: ${failed[0].words}`)
+    if ('ids' in got.data) { const { ids } = got.data; offer(`“${r.name}”: the new price does not come.`, async () => { const back = await command('POST', at('/planned/undo-end'), { ids }); refresh(); return back.error }) } else {
+      const { undoId, failed } = got.data
+      if (failed.length) problem(`“${r.name}” is ended, but ${many(failed.length, 'price')} did not come back: ${failed[0].words}`)
       else offer(`“${r.name}” ${r.when === 'PLANNED' ? 'is taken back' : `ends on ${whereLines(r).filter(Boolean).join(' · ')}`}.`, undoId ? async () => { const back = await command('POST', at(`/sales/${encodeURIComponent(undoId)}/undo-end`), {}); refresh(); return back.error } : undefined)
     }
     refresh()
@@ -158,11 +166,11 @@ export function SalesPage() {
     if (!data?.leftovers) return
     // eBay ends them for good: no Undo, so one question.
     const { count: many_, names } = data.leftovers, one = many_ === 1
-    if (!(await question.ask({ title: `End ${many(many_, 'discount')} on eBay now?`, words: `Buyers pay the normal price again for ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}. eBay ends ${one ? 'it' : 'them'} for good.`, yes: one ? 'Yes, end it' : 'Yes, end them', no: one ? 'No, keep it' : 'No, keep them', danger: true }))) return
-    const answer = await command<{ ended: number; failed: string[] }>('POST', at('/sales/leftovers/end'), { ids: data.leftovers.ids })
-    if (answer.data === null) problem(answer.error)
-    else if (answer.data.failed.length) problem(`${answer.data.ended ? `${many(answer.data.ended, 'discount')} ended. ` : ''}${answer.data.failed[0]}`)
-    else offer(`${many(answer.data.ended, 'discount')} ended on eBay.`)
+    const got: { data?: { ended: number; failed: string[] } } = {}, { ids } = data.leftovers
+    if (!(await question.ask({ title: `End ${many(many_, 'discount')} on eBay now?`, words: `Buyers pay the normal price again for ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}. eBay ends ${one ? 'it' : 'them'} for good.`, yes: one ? 'Yes, end it' : 'Yes, end them', no: one ? 'No, keep it' : 'No, keep them', danger: true,
+      run: async () => { const answer = await command<{ ended: number; failed: string[] }>('POST', at('/sales/leftovers/end'), { ids }); if (answer.data === null) return answer.error; got.data = answer.data; return null } })) || !got.data) return
+    if (got.data.failed.length) problem(`${got.data.ended ? `${many(got.data.ended, 'discount')} ended. ` : ''}${got.data.failed[0]}`)
+    else offer(`${many(got.data.ended, 'discount')} ended on eBay.`)
     refresh()
   }
   const press = () => setWindow({ what: 'new' })
@@ -267,7 +275,7 @@ export function SalesPage() {
                     <span className={s.search} data-sale-search=""><Input size="sm" type="search" fieldClassName={s.searchField} aria-label="Search a sale" placeholder="Name of the sale" leadingIcon={<Search size={13} aria-hidden />} value={search} onChange={(e) => setSearch(e.target.value)} /></span>
                   </GridToolbar>
                 )}
-                footer={<GridSheetFooter count={<span>{data ? `${found.length} of ${all.length} · “End now” ends it on the channel too` : 'Reading the sales…'}{data?.channels.some((c) => c.channel === 'EBAY') && <span className={s.later}>eBay {LATER.join(' and ')} <Pill tone="neutral" size="sm">Not in use yet</Pill></span>}</span>} hints={KEYS} />}>
+                footer={<GridSheetFooter count={<span>{data ? `${found.length} of ${all.length} · “End now” ends it on the channel too` : read.error || read.noRight ? 'Not read' : 'Reading the sales…'}{data?.channels.some((c) => c.channel === 'EBAY') && <span className={s.later}>eBay {LATER.join(' and ')} <Pill tone="neutral" size="sm">Not in use yet</Pill></span>}</span>} hints={KEYS} />}>
                 <NexusGrid<Row> fill rowData={rows} columnDefs={columns} getRowId={ROW_ID} loading={!data && !read.error && !read.noRight} emptyState={nothing}
                   getRowHeight={rowHeight}
                   isFullWidthRow={IS_HEAD} fullWidthCellRenderer={HeadRow}

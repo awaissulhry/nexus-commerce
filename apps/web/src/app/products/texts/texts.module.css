@@ -102,6 +102,7 @@
   .listCol, .colHead, .saved, .legend { display: none !important; }
   .langs { display: flex; gap: var(--nds-space-6); padding: 0 var(--nds-space-16) var(--nds-space-10); overflow-x: auto; scrollbar-width: none; }
   .langs > * { flex: none; }
+  .cardRow .prod small { white-space: normal; }
   .cardRow { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16); border-block-start: 1px solid var(--nds-border-subtle); }
   .cardTiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
   .cardTiles .tile.tile.tile { grid-auto-flow: row; gap: 0; inline-size: auto; block-size: 46px; font-size: var(--nds-font-size-md-minus); }

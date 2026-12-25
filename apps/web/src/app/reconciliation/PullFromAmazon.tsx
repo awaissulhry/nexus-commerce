@@ -9,6 +9,7 @@ import { Choice, GoOn, JobLines, MarketPick, ProductType, useJob, useProductType
 import { MARKETS, pullHeld, pullLine, type PullAllJob, type PullJob } from './reconModel'
 import { reasonWords } from './reconWords'
 import s from './reconciliation.module.css'
+import { SteadyWords } from '../_shared/steady-words/SteadyWords'
 
 const BASE = '/reconciliation/flat-file-pull'
 export function PullFromAmazon({ held }: { held: string | null }) {
@@ -29,7 +30,7 @@ export function PullFromAmazon({ held }: { held: string | null }) {
         {!every && <Choice label="Market"><MarketPick label="Market" value={market} onChange={setMarket} /></Choice>}
         <Field label="Product type"><ProductType value={type} onChange={setType} types={types} /></Field>
       </div>
-      <div className={s.go}><Button variant="primary" heldReason={held ?? (busy ? 'It is running now.' : pullHeld(type))} onClick={start}><Download size={14} aria-hidden /> {busy ? 'Pulling…' : 'Pull from Amazon'}</Button>
+      <div className={s.go}><Button variant="primary" heldReason={held ?? (busy ? 'It is running now.' : pullHeld(type))} onClick={start}><Download size={14} aria-hidden /> <SteadyWords now={busy ? 'Pulling…' : 'Pull from Amazon'} all={['Pull from Amazon', 'Pulling…']} /></Button>
         <span className={s.note}>About 2 to 5 minutes for a market with 280 SKUs. Amazon allows only so many questions a minute.</span></div>
       {problem && <Banner tone="danger" title="It did not start">{problem}</Banner>}
       {all.job?.fatalError && <Banner tone="danger" title="It stopped">{reasonWords(all.job.fatalError)}</Banner>}

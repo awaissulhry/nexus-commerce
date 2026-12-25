@@ -25,7 +25,7 @@ export function NotSold({ rows, all, chips, searchBox, about, narrow, onAll }: {
       <ul className={s.notSold} aria-label="Not sold in 30 days">
         {rows.slice(0, most).map((r) => (
           <li key={r.productId} className={s.notRow}>
-            <IdentityCell image={r.photo} title={<Link className={f.name} href={productHref(r.productId)!} title={r.name}>{shortTitle(r.name)}{r.size ? `, size ${r.size}` : ''}</Link>} sub={<SkuTag>{r.sku}</SkuTag>} />
+            <IdentityCell image={r.photo} title={<Link className={f.name} href={productHref(r.productId)!} title={r.name}>{shortTitle(r.name)}</Link>} sub={<>{r.size && `Size ${r.size} · `}<SkuTag>{r.sku}</SkuTag></>} />
             <span className={f.small}>{r.soldIn90Days ? `${r.soldIn90Days} sold in 90 days` : 'none sold in 90 days'}</span>
             <span className={f.num}>{count(r.stock)} in stock</span>
             {money && <span className={f.num}>{r.asleep == null ? <span className={f.unknown}>cost not known</span> : `${euros0(r.asleep)} asleep`}</span>}

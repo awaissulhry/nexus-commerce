@@ -43,7 +43,7 @@ import { useUnpinOnNarrowSheet } from '@/app/products/[id]/edit/_studio/sheet/us
 import { useReferenceNames } from '@/app/products/[id]/edit/_studio/sheet/useReferenceNames'
 import { useSheetColumns } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
 import { useSheetControl } from '@/app/products/[id]/edit/_studio/sheet/useSheetControl'
-import { useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
+import { useBandForDensity, useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
 import { useSheetGridBindings } from '@/app/products/[id]/edit/_studio/sheet/useSheetGridBindings'
 import { useSheetPreferences } from '@/app/products/[id]/edit/_studio/sheet/useSheetPreferences'
 import { flaggedColumnKeys, IDENTITY_COLUMN, orderColumnKeys, rankOfColumn, RESERVED_COLUMN_IDS } from '@/app/products/[id]/edit/_studio/sheet/views'
@@ -255,6 +255,7 @@ export function useCatalogueSheetAdapter(props: CatalogueSheetAdapterProps): She
       applyPageState: () => undefined,
     },
   })
+  useBandForDensity(sheetColumns.density, remeasureSoon)
   const { onGridReady, onGridPreDestroyed } = useSheetGridBindings({ apiRef, sheetColumns, bindGridApi, releaseGrid, bindWriter: bindGrid, clearRows: () => setSelectedRows([]) })
   const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'master', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell })
   useUnpinOnNarrowSheet(getGridApi, gridReady)

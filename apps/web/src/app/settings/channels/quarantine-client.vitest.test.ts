@@ -21,16 +21,16 @@ it('assigns only the selected receipt/account with the captured profile header',
 })
 it.each(['read', 'assign'])('makes zero requests without a selected profile for %s', async operation => {
   const work = operation === 'read' ? readQuarantinePage({ connectionId: 'account' }, null, signal) : assignQuarantineNotice({ connectionId: 'account' }, 'notice', signal)
-  await expect(work).rejects.toThrow('Choose a business')
+  await expect(work).rejects.toThrow('Choose a business first')
   expect(fetch).not.toHaveBeenCalled()
 })
 it.each([{}, null, { assigned: false, receiptId: 'not-confirmed' }, { assigned: true, receiptId: '' }])('does not invent successful assignment from %j', async body => {
   vi.mocked(fetch).mockResolvedValueOnce(response(body))
-  await expect(assignQuarantineNotice(scope, 'notice', signal)).rejects.toThrow('Assignment could not be confirmed')
+  await expect(assignQuarantineNotice(scope, 'notice', signal)).rejects.toThrow('does not know if it worked')
 })
 it.each([{}, { items: null, nextCursor: null }, { items: [null], nextCursor: null }, { items: [], nextCursor: 1 }])('does not turn malformed metadata into an empty successful page: %j', async body => {
   vi.mocked(fetch).mockResolvedValueOnce(response(body))
-  await expect(readQuarantinePage(scope, null, signal)).rejects.toThrow('could not be verified')
+  await expect(readQuarantinePage(scope, null, signal)).rejects.toThrow('could not be read')
 })
 it('keeps owner-access refusal distinct from an empty quarantine', async () => {
   vi.mocked(fetch).mockResolvedValueOnce(response({ error: 'An owner is required.' }, 403))
@@ -43,7 +43,7 @@ it('retains a complete matching metadata row and refuses unsupported topic or in
   expect((await readQuarantinePage(scope, null, signal)).items).toEqual([row])
   for (const change of [{ topic: 'UNKNOWN' }, { receivedAt: 'invalid' }, { environment: 'unknown' }]) {
     vi.mocked(fetch).mockResolvedValueOnce(response({ items: [{ ...row, ...change }], nextCursor: null }))
-    await expect(readQuarantinePage(scope, null, signal)).rejects.toThrow('could not be verified')
+    await expect(readQuarantinePage(scope, null, signal)).rejects.toThrow('could not be read')
   }
 })
 it('preserves legacy single-profile requests when profile mode is off', async () => {

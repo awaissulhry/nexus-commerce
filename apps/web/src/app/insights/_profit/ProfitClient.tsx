@@ -31,6 +31,7 @@ import s from './profit.module.css'
 
 type Chip = 'all' | 'loss' | 'nocost' | 'low'
 const CHIPS: readonly Chip[] = ['all', 'loss', 'nocost', 'low']
+const CHIP_WORDS: Record<Chip, string> = { all: 'All', loss: 'Loses money', nocost: 'No cost', low: 'Under 30 %' }
 /** Under this a product keeps too little (the server counts the same way). */
 export const LOW = 30
 const IS: Record<Chip, (p: ProfitProduct) => boolean> = { all: () => true, loss: (p) => p.profit !== null && p.profit < 0, nocost: (p) => p.sizesWithoutCost > 0, low: (p) => p.margin !== null && p.margin < LOW }
@@ -139,8 +140,8 @@ export function ProfitClient() {
         )
         const searchBox = <Input size={narrow ? 'md' : 'sm'} className={s.search} type="search" leadingIcon={<Search size={13} aria-hidden />} placeholder="Name or SKU" aria-label="Search" value={typed} onChange={(e) => setTyped(e.target.value)} />
         const empty = rows.length ? null : (
-          <EmptyState title={typed ? 'Nothing found' : chip === 'loss' ? 'No product loses money' : chip === 'nocost' ? 'Every product here has a cost' : 'Nothing here'}
-            description={typed ? `No product with "${typed}".` : chip === 'loss' || chip === 'nocost' ? 'Good. Nothing to do.' : all.length ? 'No product with these choices.' : 'No sale with these choices. Take another channel, market or period.'}
+          <EmptyState title={typed ? 'Nothing here' : chip === 'loss' ? 'No product loses money' : chip === 'nocost' ? 'Every product here has a cost' : 'Nothing here'}
+            description={typed ? (chip !== 'all' && all.some((r) => matches(typed, r.product.name, r.product.sku, r.product.sub, ...r.product.sizes.map((z) => z.sku))) ? `"${typed}" is there, but not under "${CHIP_WORDS[chip]}".` : `No product with "${typed}".`) : chip === 'loss' || chip === 'nocost' ? 'Good. Nothing to do.' : all.length ? 'No product with these choices.' : 'No sale with these choices. Take another channel, market or period.'}
             action={all.length ? <Button onClick={() => { setChip('all'); setTyped('') }}>Show all products</Button> : undefined} />
         )
         const foot = `${plural(rows.length, 'product')} · the ones that need you are on top${whole && a.adsWithoutProduct ? ` · ${euros(a.adsWithoutProduct)} of ads belong to no product` : ''}`

@@ -55,6 +55,8 @@ export interface ApiProduct {
   costPrice: number | null
   thumbnailUrl: string | null
   childCount: number
+  /** The search found a size of this family, not the family's own words. */
+  bySize?: boolean
   totalStock: number
   totalReserved: number
   totalAvailable: number
@@ -67,7 +69,7 @@ export interface ApiProduct {
   stockLevels: ApiLevel[]
 }
 
-export interface ProductsAnswer { items: ApiProduct[]; total: number; page: number; pageSize: number; totalPages: number }
+export interface ProductsAnswer { /** The words this answer was searched with. */ search?: string | null; items: ApiProduct[]; total: number; page: number; pageSize: number; totalPages: number }
 
 export interface StockKpis {
   totalStockUnits: number
@@ -112,11 +114,13 @@ export interface ByProductAnswer { locations: ApiLocation[]; products: ByProduct
  * those locations (on screen). A family's sizes (`parentId`) follow the page's filters but not the search (a size rarely
  * repeats the family words). `ids`: the supply Status filter's matching products (null = no filter; '' = none match).
  */
-export function productsQuery(state: OverviewParams, parentId?: string, ids?: string | null): string {
+/** `searched`: the family stands here because of a size, so its sizes are searched too and the one that was typed is shown. */
+export function productsQuery(state: OverviewParams, parentId?: string, ids?: string | null, searched = false): string {
   const q = new URLSearchParams()
   if (parentId) {
     q.set('parentId', parentId)
     q.set('pageSize', '200')
+    if (searched && state.q) q.set('search', state.q)
   } else {
     q.set('page', String(state.page))
     q.set('pageSize', String(Math.min(200, state.pageSize)))
@@ -127,6 +131,14 @@ export function productsQuery(state: OverviewParams, parentId?: string, ids?: st
   if (state.abc.length) q.set('abcClass', state.abc.join(','))
   if (state.fulfilment.length) q.set('fulfillmentMethod', state.fulfilment.join(','))
   return q.toString()
+}
+
+/** At most this many families open by themselves after a search. */
+export const OPEN_AFTER_SEARCH = 5
+/** The families to open because the search found a size in them; none when there are too many to look through. */
+export function familiesBySize(items: readonly ApiProduct[]): string[] {
+  const ids = items.filter((p) => p.bySize).map((p) => p.id)
+  return ids.length <= OPEN_AFTER_SEARCH ? ids : []
 }
 
 /** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the supply filter's ids and the search. */

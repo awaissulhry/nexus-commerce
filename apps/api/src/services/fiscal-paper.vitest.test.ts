@@ -99,8 +99,8 @@ describe('an invoice says what the buyer paid', () => {
     const paper = await htmlOf(shop.id)
     expect(paper).toMatchObject({ total: 117, lines: [{ all: 90 }, { all: 27 }] })
     expect(paper.html).toContain('Sconto già detratto')
-    expect(paper.html).toContain('<small>Sconto: −10,00\u00a0€</small>')
-    expect(paper.html).toContain('<small>Sconto: −3,00\u00a0€</small>')
+    expect(paper.html).toContain('<small class="one">Sconto: −10,00\u00a0€</small>')
+    expect(paper.html).toContain('<small class="one">Sconto: −3,00\u00a0€</small>')
     expect((await xmlOf(shop.id)).total).toBe(117)
   })
   it('two VAT rates: each has its own sum, and the shipping is shared over them', async () => {

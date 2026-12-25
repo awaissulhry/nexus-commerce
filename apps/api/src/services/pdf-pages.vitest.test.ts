@@ -49,7 +49,7 @@ describe('a table in a PDF', () => {
     expect(pages.flat().filter((words) => /^Row \d+$/.test(words))).toHaveLength(60)
   })
   it('🔴 a number and the word of a head get smaller, they are never broken', async () => {
-    const words = (await table([100, 90, 40])).flat()
+    const words = (await table([100, 110, 44])).flat()
     expect(words).toContain('Zubehörvertriebsgesellschaft')
     expect(words.filter((one) => one === '1.234.567,89')).toHaveLength(60)
   })

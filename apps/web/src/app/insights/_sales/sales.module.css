@@ -31,6 +31,8 @@
 .notPhone { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .phoneChips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 
+/* On a laptop the table takes the whole width: beside the map of sizes "Pantaloni moto…" stood there four times, and nobody knew which. */
+@media (min-width: 1181px) and (max-width: 1410px) { .grid { grid-template-columns: minmax(0, 1fr) 486px; grid-template-rows: auto auto 1fr; grid-template-areas: 'table table' 'hours sizes' 'cross sizes'; } .cross { align-self: start; } }
 @media (max-width: 1180px) { .facts { flex: 1 0 100%; justify-content: flex-start; } .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'table' 'sizes' 'cross' 'hours'; } }
 @media (max-width: 760px) {
   /* on a card every value begins at the same edge */

@@ -517,6 +517,8 @@ export function ReviewDetailModal({ reviewId, ids, place, onGo, onClose, canMana
                     <Field label="Note for the team" hint="Only your team sees this. Never sent to the buyer.">
                       <Textarea value={note} onChange={(e) => onNote(e.target.value)} readOnly={!canManage} rows={4} aria-label="Note for the team" placeholder={canManage ? 'What the team should know' : MANAGE_TRIAGE} />
                     </Field>
+                    {/* Under the note: in the head of the card it pushed the field away under the hand. */}
+                    {noteState.kind === 'error' && <span className={s.saveError} role="alert">Not saved: {noteState.words}</span>}
                   </div>
                 </Card>
                 <Card header="What happened" headerAction={<Button size="sm" variant="link" onClick={() => setTab('history')}>All history</Button>}>
@@ -621,6 +623,5 @@ function secondaryActions(view: NonNullable<ReturnType<typeof composerView>>, te
 function NoteState({ state }: { state: SaveState }) {
   if (state.kind === 'saving') return <span className={s.saveState} role="status"><Spinner size={12} /> Saving…</span>
   if (state.kind === 'saved') return <span className={s.saveState} role="status">Saved <AsOf at={state.at} kind="event" /></span>
-  if (state.kind === 'error') return <span className={s.saveError} role="alert">Not saved: {state.words}</span>
   return null
 }

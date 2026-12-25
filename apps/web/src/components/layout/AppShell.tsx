@@ -141,7 +141,7 @@ export default function AppShell({
       <>
         <div className="nds-chrome-host">
           <AppTopBar />
-          <SignInBar overShell />
+          <SignInBar />
           <main id="main-content" tabIndex={-1} className={`flex-1 min-h-0 overflow-hidden${sizes}`}>
             <PhoneTouchProvider value={phone}>{children}</PhoneTouchProvider>
           </main>
@@ -156,6 +156,7 @@ export default function AppShell({
     <>
       <div className="nds-chrome-host">
         <AppTopBar />
+        <SignInBar />
         {/* Rail model: the container is the positioning context and reserves the
             collapsed rail width via padding-left; the rail (rendered by `sidebar`
             as an absolutely-positioned .h10-rail at left:0) overlays that strip and
@@ -173,7 +174,6 @@ export default function AppShell({
         >
           {sidebar}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-            <SignInBar />
             <main id="main-content" className={`flex-1 overflow-auto${sizes}`} tabIndex={-1}>
               <div data-print-hide>{banners}</div>
               {/* Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding. */}

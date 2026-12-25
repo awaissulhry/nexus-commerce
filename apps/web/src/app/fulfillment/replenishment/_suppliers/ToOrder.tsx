@@ -33,7 +33,7 @@ export function ToOrder({ plan, urgent, late, fills, narrow, held, onOrder, onTo
   return (
     <GridDensityProvider value="compact">
       <div className={s.above}>
-        <section className={s.bar} aria-label="Value to order"><div className={s.grow}>
+        <section className={narrow ? `${s.bar} ${t.valuePhone}` : s.bar} aria-label="Value to order"><div className={s.grow}>
           {known ? <StageBar title="Value to order" label="Value to order in euro" size="sm" variant="share" summary={`${sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}${bands.some((b) => b.block.currency !== 'EUR') ? ' · in euro below' : ''}`} segments={euro.map((e) => ({ id: e.id, label: e.label, value: Math.round((e.cents as number) / 100) }))} />
             : <span><b>Value to order</b> {sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}</span>}
         </div></section>

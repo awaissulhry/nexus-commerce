@@ -57,6 +57,7 @@ export const putPiecesBack = async (id: string): Promise<Problem> => (await send
 /** An order that a channel sent and Nexus could not take in: ask the channel once more, now; or a person did it by hand. */
 export const againNotTaken = (id: string) => send<{ state: 'IN' | 'STILL' | 'NO_ANSWER' | 'CANNOT'; words: string }>('POST', `/orders/not-taken/${at(id)}/again`)
 export const byHandNotTaken = async (id: string): Promise<Problem> => (await send('POST', `/orders/not-taken/${at(id)}/by-hand`)).error
+export const undoByHand = async (id: string): Promise<Problem> => (await send('POST', `/orders/not-taken/${at(id)}/by-hand/undo`, undefined, { key: commandKeyFor(`by-hand-undo:${id}`) })).error
 export const lookAtChange = (id: string) => send<{ state: string; words: string }>('POST', `/orders/${at(id)}/change-size/look`)
 export interface SizePress { lineId: string; toProductId: string; fromProductId: string | null; way: string | null; tookOut?: boolean }
 export interface SizeAnswer { state: 'DONE' | 'NOT_SURE'; changeId: string; words: string }

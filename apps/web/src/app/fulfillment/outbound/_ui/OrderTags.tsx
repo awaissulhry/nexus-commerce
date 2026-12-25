@@ -28,7 +28,9 @@ export interface OrderTagsProps {
   gift?: boolean
   /** Leave the channel words out (a caller that shows them in its own sub-line). Default: shown. */
   hideChannel?: boolean
-  /** More tags after these (a screen's own, e.g. Tracking's Etsy "Cannot change once sent"). */
+  /** A warning of the screen's own (Tracking: Etsy keeps the first number). It stands first and is never shortened. */
+  state?: ReactNode
+  /** More tags after these. */
   children?: ReactNode
 }
 
@@ -51,11 +53,12 @@ export function TipTag({ tone, label, tip }: { tone: TagTone; label: string; tip
   )
 }
 
-export function OrderTags({ channel, market, fulfilment, prime, business, payment, gift, hideChannel, children }: OrderTagsProps) {
+export function OrderTags({ channel, market, fulfilment, prime, business, payment, gift, hideChannel, state, children }: OrderTagsProps) {
   const f = fulfilmentWord(channel, fulfilment)
   return (
     <span className={`nds-cell-tags ${s.tags}`}>
       {payment && <span className={s.state}><TipTag tone={payment === 'NOT_PAID' ? 'warning' : 'neutral'} label={ORDER_PAYMENT_WORDS[payment]} tip={PAYMENT_TIP[payment]} /></span>}
+      {state && <span className={s.state}>{state}</span>}
       {!hideChannel && <span>{channelWords(channel, market)}</span>}
       {f && <Tag tone="neutral" title={fulfilmentTitle(f)}>{f}</Tag>}
       {prime && <TipTag tone="info" label="Prime" tip={PRIME_TIP} />}

@@ -35,6 +35,7 @@ import type { Tone } from '@/design-system/primitives/tone'
 import { statusCellValue } from './sheet/channel/statusColumn'
 import { sheetWaitingMark, waitingTotalOf } from './sheet/usePublishActions'
 import { aliasMarkText } from './listingScope'
+import styles from './sellingSummary.module.css'
 
 // ── Labels and order ─────────────────────────────────────────────────────────────────────────────
 
@@ -268,7 +269,7 @@ export function SellingSummaryPanel({ sku, cells, familyWaiting, error, onRetry,
                 <span className="nds-detailpop-label">{marketLabel(cell)}</span>
                 {cell.stateReason && <span className="nds-detailpop-reason">{sentence(cell.stateReason)}</span>}
               </span>
-              <span className="nds-selling-visual">
+              <span className={`nds-selling-visual ${styles.state}`}>
                 <SellingStatusView value={statusCellValue(cell, READ_STATE)} now={now} />
                 {/* A row not on the channel: its Status already says what Publish does; its Full update is not repeated here. */}
                 {!cell.create && cell.send.mode !== 'partial' && !cell.send.noLongerApplies && (

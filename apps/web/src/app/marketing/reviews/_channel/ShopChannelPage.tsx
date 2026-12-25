@@ -17,7 +17,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, MessageSquareReply, Upload, Video } from 'lucide-react'
-import { AsOf, Banner, Card, MetricStrip, StarRating, Thumbnail, ToastProvider } from '@/design-system/components'
+import { Updated } from '@/app/marketing/reviews/_shell/Updated'
+import { Banner, Card, MetricStrip, StarRating, Thumbnail, ToastProvider } from '@/design-system/components'
 import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { PageHeader } from '@/design-system/patterns'
 import { Button, Pill, Skeleton, Tag } from '@/design-system/primitives'
@@ -121,12 +122,12 @@ function EtsyReplyCell({ data, context }: EtsyCell) {
 
 const ETSY_COLUMNS: ColDef<EtsyRow>[] = [
   // Together 900 px: at 1280 beside the side menu every column stands whole in the card.
-  { colId: 'photo', headerName: 'Photo', width: 76, cellRenderer: EtsyPhotoCell },
+  { colId: 'photo', headerName: 'Photo', width: 88, cellRenderer: EtsyPhotoCell },
   { colId: 'stars', headerName: 'Stars', width: 100, cellRenderer: StarsCell },
-  { colId: 'review', headerName: 'Review', minWidth: 200, flex: 1, cellRenderer: EtsyReviewCell },
-  { colId: 'item', headerName: 'Item · order', width: 164, cellRenderer: ItemCell },
-  { colId: 'window', headerName: 'Reply window', width: 132, cellRenderer: EtsyWindowCell },
-  { colId: 'reply', headerName: 'Reply', width: 184, minWidth: 176, cellRenderer: EtsyReplyCell },
+  { colId: 'review', headerName: 'Review', minWidth: 190, flex: 1, cellRenderer: EtsyReviewCell },
+  { colId: 'item', headerName: 'Item · order', width: 158, cellRenderer: ItemCell },
+  { colId: 'window', headerName: 'Reply window', width: 128, cellRenderer: EtsyWindowCell },
+  { colId: 'reply', headerName: 'Reply', width: 204, minWidth: 200, cellRenderer: EtsyReplyCell },
 ]
 
 const etsyPhotos = (row: EtsyRow) => (row.photoUrl ? [{ url: row.photoUrl }] : [])
@@ -388,7 +389,7 @@ function ShopChannel({ channel }: { channel: ShopChannel }) {
   const words = etsy
     ? etsySubtitle(sectionData(etsy.source), sectionData(etsy.tiles))
     : shopify ? shopifySubtitle(sectionData(shopify.app)) : null
-  const subtitle = data && words ? <>{words} · Updated <AsOf at={data.generatedAt} kind="event" /></> : loaded?.error ? 'Could not load' : 'Loading…'
+  const subtitle = data && words ? <>{words}<Updated at={data.generatedAt} /></> : loaded?.error ? 'Could not load' : 'Loading…'
 
   const actions = (
     <div className={s.actions}>

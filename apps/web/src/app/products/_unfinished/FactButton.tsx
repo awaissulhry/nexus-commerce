@@ -21,7 +21,7 @@ export function FactButton({ row, fact, page, touch, held, priceHeld, onSave, on
   const f = FACTS.find((x) => x.id === fact)!, many = fact === 'code' && row.noCode.length > 1
   return (
     <DetailPopover
-      triggerClassName={touch ? `${s.missBtn} ${s.missTouch}` : s.missBtn}
+      triggerClassName={touch ? `${s.missBtn} ${s.missTouch}` : s.missBtn} panelClassName={s.panel}
       trigger={touch ? <><Plus size={14} aria-hidden />{f.label}{many ? ` · ${row.noCode.length}` : ''}</> : many ? `Type ${row.noCode.length}` : f.verb}
       triggerLabel={`${f.label} is missing for ${row.name || row.sku}`} label={`${f.label}: ${row.name || row.sku}`}
     >

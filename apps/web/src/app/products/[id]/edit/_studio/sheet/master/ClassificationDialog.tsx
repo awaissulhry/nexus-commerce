@@ -2,9 +2,10 @@
 
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useState } from 'react'
-import { Button, Select } from '@/design-system/primitives'
-import { Modal } from '@/design-system/components'
+import { Button, Select, Skeleton } from '@/design-system/primitives'
+import { Banner, Modal } from '@/design-system/components'
 import { getBackendUrl } from '@/lib/backend-url'
+import styles from '../windowBody.module.css'
 
 type Classification = {
   product: { id: string; sku: string; version: number; familyId: string | null; categories: Array<{ categoryId: string; isPrimary: boolean }> }
@@ -54,8 +55,8 @@ export function ClassificationDialog({ productId, open, onClose, onChanged }: { 
       <Button variant="secondary" disabled={saving} onClick={() => onClose()}>Cancel</Button>
       <Button variant="primary" disabled={!data || saving || categoryIds.length > 0 && !primaryId} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save classification'} all={['Saving…', 'Save classification']} /></Button>
     </>}>
-      {error && <p role="alert">{error} <Button variant="ghost" size="sm" disabled={saving} onClick={() => setRevision(v => v + 1)}>Reload</Button></p>}
-      {!data && !error && <p role="status">Loading classification…</p>}
+      <div className={styles.body}>
+      {!data && !error && <><Skeleton height={320} /><span className="nds-vh" role="status">Loading classification…</span></>}
       {data && <>
         <p>Classification applies to {data.product.sku}. Variations inherit it unless they have their own classification. Changing it keeps all saved attribute values.</p>
         <div className="nds-addvar-axes" style={{ gridTemplateColumns: '1fr' }}>
@@ -89,6 +90,9 @@ export function ClassificationDialog({ productId, open, onClose, onChanged }: { 
         <p>Existing Amazon product types and eBay listing categories take precedence over category defaults.</p>
         {category && (category.mappings.length ? <ul>{category.mappings.map(m => <li key={`${m.channel}:${m.marketplace}`}>{m.channel} · {m.marketplace}: {m.channelCategoryId}{!m.reviewedAt ? ' · Needs review' : ''}</li>)}</ul> : <p>No marketplace mappings are configured directly on this category.</p>)}
       </>}
+      {/* Last in the window: on top it pushed every field down, and it did not look like an error. */}
+      {error && <Banner tone="danger" title={data ? 'Not saved' : 'This could not be read'} action={<Button size="sm" disabled={saving} onClick={() => setRevision(v => v + 1)}>Reload</Button>}>{error}</Banner>}
+      </div>
     </Modal>
   </>
 }

@@ -28,6 +28,8 @@
 .missList { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 .cardBtns { display: grid; inline-size: 100%; }
 .cardBtns > * { justify-content: center; }
+/* Many sizes on a low screen: the window scrolls, its Save is always within reach. */
+.panel { max-height: var(--nds-popover-room); overflow-y: auto; }
 .pop { display: flex; flex-direction: column; gap: var(--nds-space-10); inline-size: 270px; font-size: var(--nds-font-size-base); }
 .pop h3 { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
 .pop p { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.4; }

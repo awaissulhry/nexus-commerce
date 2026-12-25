@@ -126,6 +126,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
     const was = data.before
     onDone(`${accountTitle(account)} is the main account now.`, was && was !== account.id ? async () => { const back = await send('POST', `/accounts/${was}/primary`); changed(); return back.error } : undefined)
   }
+  const mainHeld = c.account.isMain && others ? `This is the main account of ${account.channelName}. Make another one the main account first` : null
   const waitFor = (id: string) => (busy === id ? 'One moment…' : held)
   const delay = late.data?.sources?.find((x) => x.source === account.channel && x.p50Ms !== null)
   const mine = !WORKSPACES_ENABLED || activeProfile?.isOwner
@@ -172,7 +173,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
         <span>{account.channel === 'AMAZON_ADS' ? <Button asChild size="sm"><Link href="/settings/advertising">Open the switches of Amazon Ads</Link></Button> : null}</span>
       </section>}
 
-      <section className={s.card} aria-label="Calls">
+      <section className={`${s.card} ${s.lone}`} aria-label="Calls">
         <header><h3>Calls, 24 hours</h3></header>
         <KeyValue columns={2} dense items={[
           { label: 'Calls', value: count(c.calls.total), hint: c.calls.total ? `${count(c.calls.failed)} failed, ${((c.calls.failed / c.calls.total) * 100).toFixed(1)} %` : 'no call' },
@@ -192,8 +193,8 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       {!held && <div className={s.all}><Disclosure summary="App keys of Nexus: end dates, and the keys for Google and Amazon Ads"><AppSecretsCard /></Disclosure></div>}
 
       <section className={`${s.card} ${s.end}`} aria-label="Disconnect">
-        <span><b>Disconnect this account.</b> {ads || !c.account.listings ? 'It goes on at the channel, but Nexus does not read or change it.' : `${count(c.account.listings)} listings stay online but get no stock and prices. New orders do not come in.`} You see the full list first.</span>
-        <Button variant="danger-outline" heldReason={held ?? (c.account.isMain && others ? `This is the main account of ${account.channelName}. Make another one the main account first` : null)} onClick={() => setOpen('disconnect')}><Unplug size={14} aria-hidden /> Disconnect</Button>
+        <span><b>Disconnect this account.</b> {mainHeld ? `${mainHeld}. ` : ''}{ads || !c.account.listings ? 'It goes on at the channel, but Nexus does not read or change it.' : `${count(c.account.listings)} listings stay online but get no stock and prices. New orders do not come in.`} You see the full list first.</span>
+        <Button variant="danger-outline" heldReason={held ?? mainHeld} onClick={() => setOpen('disconnect')}><Unplug size={14} aria-hidden /> Disconnect</Button>
       </section>
       <Modal open={open === 'main'} onClose={() => setOpen(null)} size="sm" busy={busy === 'main'} title={`Make ${accountTitle(account)} the main account?`}
         footer={<><Button onClick={() => setOpen(null)}>Not now</Button><Button variant="primary" heldReason={waitFor('main')} onClick={() => void makeMain()}><Star size={13} aria-hidden /> Make main</Button></>}>

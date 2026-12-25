@@ -53,7 +53,8 @@
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); }
 .push { margin-block-start: auto; }
 .wide > * { inline-size: 100%; max-inline-size: none; }
-.odd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
+.odd { display: grid; grid-template-columns: repeat(3, auto); gap: var(--nds-space-6); }
+.odd :global(.nds-btn) { inline-size: 100%; padding-inline: var(--nds-space-6); }
 .odd > * { justify-content: center; }
 .grades { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .grades .grade { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); inline-size: 100%; min-block-size: 58px; padding: var(--nds-space-8) var(--nds-space-14) var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); color: var(--nds-text); font: inherit; text-align: start; white-space: normal; cursor: pointer; }

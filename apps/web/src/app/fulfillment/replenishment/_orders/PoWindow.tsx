@@ -131,7 +131,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
     <>
       <DetailModal
         open onClose={() => void leave(onClose)} fixedHeight
-        title={<>{w.number} · {w.supplier?.name ?? 'No supplier'}</>}
+        title={<span className={s.windowTitle}>{w.number} · {w.supplier?.name ?? 'No supplier'}</span>}
         subtitle={`${madeWords(w.made)}. ${plural(pieces, 'piece')} to ${w.details.shipToAddress ? w.details.deliverTo?.city ?? 'another address' : w.warehouse?.city ?? w.warehouse?.name ?? 'no warehouse yet'}.`}
         meta={<><StatePill o={w} size="md" />{w.supplier?.country && <Tag>{w.supplier.country}</Tag>}<Tag>{w.currency}</Tag>{tag && <Tag tone={w.invoice!.state === 'matches' || w.invoice!.state === 'checked' ? 'success' : 'warning'}>{tag}</Tag>}</>}
         nav={{ ids, current: id, onGo: (to) => void leave(() => onGo(to)), noun: 'purchase order' }}
@@ -173,8 +173,8 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
           {narrow && <NextStepHero tone={hero.tone} title={hero.title} description={hero.why} />}
           {read.error && <Banner tone="warning" title="Could not refresh this order" action={<Button size="sm" onClick={read.refetch}>Try again</Button>}>{read.error}</Banner>}
           {tab === 'lines' && <LinesTab key={w.id} w={w} edit={edit} narrow={narrow} editable={editable} onChanged={reload} />}
-          {tab === 'costs' && <CostsTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} onAsk={() => onTab('messages')} />}
-          {tab === 'messages' && <MessagesTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} />}
+          {tab === 'costs' && <CostsTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} onAsk={() => onTab('messages')} onFail={setSaid} />}
+          {tab === 'messages' && <MessagesTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} onFail={setSaid} />}
           {tab === 'changes' && <ChangesTab w={w} />}
           {tab === 'history' && <HistoryTab w={w} />}
         </div>

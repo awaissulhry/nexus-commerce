@@ -13,7 +13,7 @@ import s from './panel.module.css'
 export type AddKind = 'Sale' | 'Price change' | 'Event' | 'Reminder' | 'Note'
 export const ADD_KINDS: AddKind[] = ['Sale', 'Price change', 'Event', 'Reminder', 'Note']
 export interface DayPanelProps {
-  day: string; today: string; entries: readonly Entry[]; /** Dates of the day that the chips hide. */ hidden: number; daily: DayAnswer | null; picked: string | null; adding: 'Reminder' | 'Note' | null
+  day: string; today: string; entries: readonly Entry[]; /** Dates of the day that the chips hide. */ hidden: number; /** Set while the dates are not here: "nothing" is not known then. */ unread?: string; daily: DayAnswer | null; picked: string | null; adding: 'Reminder' | 'Note' | null
   held: Record<AddKind, string | null>
   onPick: (id: string | null) => void; onAdd: (k: AddKind) => void; onSave: (k: 'Reminder' | 'Note', text: string) => void; onMore: (k: 'Reminder' | 'Note', text: string) => void; onStopAdd: () => void; onMove: (e: Entry) => void; onEdit: (e: Entry) => void; onDone: (e: Entry) => void
 }
@@ -52,7 +52,7 @@ export function DayPanel(p: DayPanelProps) {
       <AddRow held={p.held} adding={p.adding} onAdd={p.onAdd} />
       {p.adding && <AddForm kind={p.adding} day={day} onSave={(text) => p.onSave(p.adding!, text)} onMore={(text) => p.onMore(p.adding!, text)} onStop={p.onStopAdd} />}
       <div className={s.scroll}>
-        {mine.length + late.length + old.length === 0 && <p className={s.empty}>Nothing on this day{p.hidden > 0 ? `. ${p.hidden} hidden by the kinds above` : ''}.</p>}
+        {mine.length + late.length + old.length === 0 && <p className={s.empty}>{p.unread ?? 'Nothing on this day'}{p.hidden > 0 ? `. ${p.hidden} hidden by the kinds above` : ''}.</p>}
         <ul className={s.list}>
           {late.length > 0 && (
             <li className={s.item} data-kind="arrive" data-tone="late" data-open={lateOpen || undefined}>

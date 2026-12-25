@@ -5,7 +5,7 @@
  * every channel, Amazon's own ones too (with a lock, never in our work). Views are chips with their counts; a row opens the one
  * return window, J and K walk the list. What is on the screen stands in the address, and Export writes exactly these rows.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Plus, RotateCw, Search, SlidersHorizontal } from 'lucide-react'
 import { canOf, gradeName, RETURN_SORTS, RETURN_VIEWS, type AllReturns as Answer, type ReturnRow, type ReturnSort, type ReturnView } from '@nexus/shared/returns'
 import { Banner, EmptyState, useNarrow } from '@/design-system/components'
@@ -28,6 +28,7 @@ import { DESK, saveReturnsFile } from '../_lib/api'
 import { writeAddress } from '../_lib/address'
 import { askOf, COLUMNS, daysWords, fileOf, filtersOn, GRADE_CHOICES, readState, RETURN_VIEW_READER, SHOWN, START, withoutFilters, writeState, type AllState, type FilterKey } from '../_lib/allQuery'
 import { returnAddress } from '../_lib/returnsRoutes'
+import { useSmallScreen } from '../_lib/useSmallScreen'
 import { useTold } from '../_lib/useTold'
 import { cash, eur, plural } from '../_lib/words'
 import { BuyerCell, ClockCell, FACT_WIDTH, GoodsCell, MoneyCell, NumberCell, ProductCell, StepPill, WhyCell } from '../_parts/cells'
@@ -46,8 +47,6 @@ const verbLabel = (row: ReturnRow) => (row.verb!.id === 'pay_there' || row.verb!
 
 // On a small laptop the money would lie under the buttons of the row: there the column "Costs us" waits in Customise, until a person picks it.
 const SHOWN_SMALL = SHOWN.filter((id) => id !== 'cost')
-const SMALL = '(max-width: 1339px)'
-const useSmallScreen = () => useSyncExternalStore((tell) => { const at = window.matchMedia(SMALL); at.addEventListener('change', tell); return () => at.removeEventListener('change', tell) }, () => window.matchMedia(SMALL).matches, () => false)
 
 export function AllReturns() {
   const { authed, live, tick, refresh, has, now, acts } = useReturns()
@@ -99,11 +98,11 @@ export function AllReturns() {
   const defs = useMemo<ColDef<ReturnRow>[]>(() => {
     const cell = (draw: (row: ReturnRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     const all: Record<string, ColDef<ReturnRow>> = {
-      return: { ...still, colId: 'return', headerName: 'Return', width: 138, cellRenderer: cell((row) => <NumberCell row={row} now={nowRef.current} />) },
-      item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 176, cellRenderer: cell((row) => <ProductCell row={row} />) },
-      buyer: { ...still, colId: 'buyer', headerName: 'Buyer and order', flex: 0.5, minWidth: 136, maxWidth: 190, cellRenderer: cell((row) => <BuyerCell row={row} />) },
-      why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 116, cellRenderer: cell((row) => <WhyCell row={row} />) },
-      step: { ...still, colId: 'step', headerName: 'Step', width: 138, cellRenderer: cell((row) => <StepPill row={row} />) },
+      return: { ...still, colId: 'return', headerName: 'Return', width: 150, cellRenderer: cell((row) => <NumberCell row={row} now={nowRef.current} />) },
+      item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 168, cellRenderer: cell((row) => <ProductCell row={row} />) },
+      buyer: { ...still, colId: 'buyer', headerName: 'Buyer and order', flex: 0.5, minWidth: 146, maxWidth: 190, cellRenderer: cell((row) => <BuyerCell row={row} />) },
+      why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 112, cellRenderer: cell((row) => <WhyCell row={row} />) },
+      step: { ...still, colId: 'step', headerName: 'Step', width: 144, cellRenderer: cell((row) => <StepPill row={row} />) },
       goods: { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell((row) => <GoodsCell row={row} />) },
       money: { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell((row) => <MoneyCell row={row} />) },
       cost: { ...still, ...numericColumn, colId: 'cost', headerName: 'Costs us', width: 88, cellRenderer: cell((row) => (row.costEur == null ? quiet(row.step === 'done' || row.step === 'pay' ? 'Not known' : 'not yet') : eur(row.costEur))) },

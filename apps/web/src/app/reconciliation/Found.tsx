@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, CircleCheck, CircleX, Link2, RefreshCw, Zap } from 'lucide-react'
 import { Banner, EmptyState, Modal, ResourcePickerDialog, useNarrow } from '@/design-system/components'
-import { GridCard, GridDensityProvider, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, gridSelection, numericColumn, type ColDef, type GridReadyEvent, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, gridSelection, numericColumn, rowHeightFor, type ColDef, type GridReadyEvent, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
@@ -22,6 +22,7 @@ import { bulkWords, channelWord, reasonWords, type BulkAnswer } from './reconWor
 import l from '../products/_tabs/lists.module.css'
 import s from './reconciliation.module.css'
 
+const MEDIA_ROW = rowHeightFor('media', 'compact')
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 const numeric = numericColumn as ColDef<ReconRow>
 const cell = (C: (p: { row: ReconRow }) => ReactNode) => ({ data }: ICellRendererParams<ReconRow>) => (data ? <C row={data} /> : null)
@@ -38,6 +39,11 @@ function Product({ row }: { row: ReconRow }) {
     sub={<span className={l.line} title={sizeWords(row)}><span className={l.cut}>{sizeWords(row)}</span>{row.isVariationChild && row.parentAsin && <span className={l.mono}>Parent {row.parentAsin}</span>}</span>} />
 }
 function Sure({ row }: { row: ReconRow }) { const { label, tone } = matchWords(row.matchMethod, row.matchConfidence); return <Pill tone={tone}>{label}</Pill> }
+/** In the table: how sure on top, by what under it. So the column is narrow and stands beside the buttons, not behind them. */
+function SureInRow({ row }: { row: ReconRow }) {
+  const { label, tone } = matchWords(row.matchMethod, row.matchConfidence), [how, percent] = label.split(' · ')
+  return percent ? <span className={s.sure}><Pill tone={tone}>{percent}</Pill><small>{how}</small></span> : <Pill tone={tone}>{how}</Pill>
+}
 function State({ row }: { row: ReconRow }) { const one = stateOf(row.reconciliationStatus); return <Tag tone={one.tone}>{one.label}</Tag> }
 
 export function Found({ at, go, held, onFresh }: { at: Address; go: (next: Partial<Address>) => void; held: string | null; onFresh: (fresh: Fresh | null) => void }) {
@@ -120,9 +126,8 @@ export function Found({ at, go, held, onFresh }: { at: Address; go: (next: Parti
   const rows = list?.rows ?? [], sure = list?.highConfidence ?? 0, counts = countsOf(stats, at.market), allCounts = countsOf(stats, ALL), waits = at.state === 'PENDING'
   const nothingYet = stats !== null && allCounts.total === 0
   const verbs = (row: ReconRow, touch = false) => {
-    if (busy[row.id]) return <span className={l.quiet}>{busy[row.id]}</span>
-    const size = touch ? 'md' as const : 'xs' as const, name = row.externalSku
-    return (
+    const size = touch ? 'md' as const : 'xs' as const, name = row.externalSku, doing = busy[row.id]
+    const buttons = (
       <span className={touch ? s.cardVerbs : s.verbs}>
         {row.reconciliationStatus === 'PENDING' && <Button size={size} touch={touch} variant="primary" heldReason={held ?? confirmHeld(row)} aria-label={`Confirm ${name}`} onClick={() => confirm(row)}><CircleCheck size={12} aria-hidden /> Confirm</Button>}
         <Button size={size} touch={touch} heldReason={held} aria-label={`Link ${name} to a product`} onClick={() => setLinking(row)}><Link2 size={12} aria-hidden /> Link…</Button>
@@ -130,20 +135,25 @@ export function Found({ at, go, held, onFresh }: { at: Address; go: (next: Parti
         {row.reconciliationStatus !== 'CONFLICT' && <Button size={size} touch={touch} heldReason={held} aria-label={`Mark ${name} as not right`} onClick={() => mark(row, 'CONFLICT')}><AlertTriangle size={12} aria-hidden /> Not right</Button>}
       </span>
     )
+    // The words stand where the buttons stood, in the same room: nothing under a card moves.
+    return doing ? <span className={s.doing}><span aria-hidden>{buttons}</span><span className={l.quiet} role="status">{doing}</span></span> : buttons
   }
-  const why = (row: ReconRow) => refused[row.id] && <span className={s.reason} role="alert" title={refused[row.id]}>{refused[row.id]}</span>
+  const why = (row: ReconRow) => refused[row.id] && <span className={s.reason} role="alert">{refused[row.id]}</span>
   const columns = useMemo<ColDef<ReconRow>[]>(() => [
-    { ...still, colId: 'found', headerName: 'On the channel', flex: 1.4, minWidth: 270, cellRenderer: cell(({ row }) => <IdentityCell noImage title={<span className={`${l.cut} ${l.strong}`} title={row.title ?? undefined}>{row.title ?? 'No title'}</span>} sub={<span className={l.line}><span className={`${l.cut} ${l.mono}`} title={row.externalSku}>{row.externalSku}</span>{row.externalListingId && <span className={l.mono}>{row.externalListingId}</span>}</span>} />) },
-    { ...still, colId: 'market', headerName: 'Market', width: 104, cellRenderer: cell(({ row }) => <>{marketName(row.marketplace)}</>) },
-    { ...still, colId: 'price', headerName: 'Price', width: 92, ...numeric, cellRenderer: cell(({ row }) => <span className={s.number}>{priceWords(row)}</span>) },
-    { ...still, colId: 'pieces', headerName: 'Pieces', width: 74, ...numeric, cellRenderer: cell(({ row }) => <span className={s.number}>{row.channelQuantity ?? '—'}</span>) },
-    { ...still, colId: 'product', headerName: 'Product in Nexus', flex: 1.2, minWidth: 210, cellRenderer: cell(Product) },
-    { ...still, colId: 'sure', headerName: 'How it was found', width: 178, cellRenderer: cell(Sure) },
-    { ...still, colId: 'state', headerName: 'State', width: 104, cellRenderer: cell(State) },
+    { ...still, colId: 'found', headerName: 'On the channel', flex: 1.4, minWidth: 194, cellRenderer: cell(({ row }) => <IdentityCell noImage title={<span className={`${l.cut} ${l.strong}`} title={row.title ?? undefined}>{row.title ?? 'No title'}</span>} sub={<span className={l.line}><span className={`${l.cut} ${l.mono}`} title={row.externalSku}>{row.externalSku}</span>{row.externalListingId && <span className={l.mono}>{row.externalListingId}</span>}</span>} />) },
+    { ...still, colId: 'market', headerName: 'Market', width: 122, cellRenderer: cell(({ row }) => <>{marketName(row.marketplace)}</>) },
+    { ...still, colId: 'price', headerName: 'Price', width: 96, ...numeric, cellRenderer: cell(({ row }) => <span className={s.number}>{priceWords(row)}</span>) },
+    { ...still, colId: 'pieces', headerName: 'Pieces', width: 72, ...numeric, cellRenderer: cell(({ row }) => <span className={s.number}>{row.channelQuantity ?? '—'}</span>) },
+    { ...still, colId: 'product', headerName: 'Product in Nexus', flex: 1.2, minWidth: 176, cellRenderer: cell(Product) },
+    { ...still, colId: 'sure', headerName: 'How it was found', width: 156, cellRenderer: cell(SureInRow) },
     { ...still, colId: 'act', headerName: 'Action', width: 352, pinned: 'right', cellRenderer: cell(({ row }) => <span className={s.act}>{verbs(row)}{why(row)}</span>) },
     // Another list makes a new `refused`, so the buttons never act on the list before.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [busy, refused, held])
+  // A row that was refused is as high as its reason: the words stand whole under the buttons (about 56 letters in a line).
+  const whyNot = useRef(refused); whyNot.current = refused
+  const rowHeight = useCallback((p: { data?: ReconRow }) => { const reason = p.data && whyNot.current[p.data.id]; return reason ? Math.max(MEDIA_ROW, 40 + 16 * Math.ceil(reason.length / 56)) : MEDIA_ROW }, [])
+  useEffect(() => { grid.current?.resetRowHeights() }, [refused])
   const onReady = useCallback((e: GridReadyEvent<ReconRow>) => { grid.current = e.api }, []), onSelect = useCallback((e: { api: GridReadyEvent<ReconRow>['api'] }) => setPicked(e.api.getSelectedRows().map((r) => r.id)), [])
 
   // ── What stands above the list ──
@@ -188,11 +198,11 @@ export function Found({ at, go, held, onFresh }: { at: Address; go: (next: Parti
         {narrow ? (
           <div className={l.cards}><GridCardList<ReconRow>
             label={stateOf(at.state).label} rows={list ? rows : problem ? [] : null} rowId={(r) => r.id} touch state={list && rows.length ? undefined : list || problem ? empty : undefined} beforeHeader={sureButton || undefined}
-            columns={['found', 'state', 'sku', 'market', 'product', 'sure', 'why', 'act'].map((colId) => ({ colId, headerName: { found: 'On the channel', state: 'State', sku: 'SKU', market: 'Market', product: 'Product', sure: 'Found by', why: 'Not done', act: 'Do' }[colId], valueGetter: colId === 'found' ? (p) => p.data?.title ?? '' : undefined }))}
+            columns={['found', 'state', 'sku', 'market', 'product', 'sure', 'act'].map((colId) => ({ colId, headerName: { found: 'On the channel', state: 'State', sku: 'SKU', market: 'Market', product: 'Product', sure: 'Found by', act: 'Do' }[colId], valueGetter: colId === 'found' ? (p) => p.data?.title ?? '' : undefined }))}
             fields={{
               found: { role: 'title', draw: (r) => <span className={l.wrap}>{r.title ?? 'No title'}</span> }, state: { role: 'aside', draw: (r) => <State row={r} /> }, sku: { role: 'subtitle', draw: (r) => <span className={`${l.wrap} ${l.mono}`}>{[r.externalSku, r.externalListingId].filter(Boolean).join(' · ')}</span> },
               market: { role: 'field', draw: (r) => <span>{marketName(r.marketplace)} · {priceWords(r)} · {r.channelQuantity ?? '—'} pieces</span> }, product: { role: 'field', draw: (r) => <Product row={r} /> }, sure: { role: 'field', draw: (r) => <Sure row={r} /> },
-              why: { role: 'field', draw: (r) => why(r) || <span className={l.quiet}>—</span> }, act: { role: 'footer', draw: (r) => verbs(r, true) },
+              act: { role: 'footer', draw: (r) => <span className={s.act}>{verbs(r, true)}{why(r)}</span> },
             }}
             count={list ? <><b>{list.total.toLocaleString('en-GB')}</b> {list.total === 1 ? 'listing' : 'listings'}</> : undefined}
             meta={<LiveNote updatedAt={readAt} live={false} pollSeconds={POLL_SECONDS} failed={!!problem} reading={reading} onRefresh={() => void load()} />}
@@ -202,7 +212,7 @@ export function Found({ at, go, held, onFresh }: { at: Address; go: (next: Parti
           <GridCard dock toolbar={picked.length ? <GridToolbar count={`${picked.length} ticked`}><GridSelectionActions>{bulk}<Button size="sm" variant="link" onClick={() => grid.current?.deselectAll()}>Clear</Button></GridSelectionActions></GridToolbar>
             : <GridToolbar count={list ? <><b>{list.total.toLocaleString('en-GB')}</b> {stateOf(at.state).label.toLowerCase()} in {placeName(at.channel, at.market)}. The surest are on top</> : '…'} right={allBusy ? <span className={l.quiet}>{allBusy}</span> : sureButton || undefined} />}
             footer={footer}>
-            <NexusGrid<ReconRow> fill rows="media" rowData={list ? rows : undefined} loading={!list && !problem} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false} noRowsOverlayComponent={() => empty} onGridReady={onReady} onSelectionChanged={onSelect} />
+            <NexusGrid<ReconRow> fill rows="media" rowData={list ? rows : undefined} loading={!list && !problem} getRowId={rowId} getRowHeight={rowHeight} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false} noRowsOverlayComponent={() => empty} onGridReady={onReady} onSelectionChanged={onSelect} />
           </GridCard>
         )}
       </div>

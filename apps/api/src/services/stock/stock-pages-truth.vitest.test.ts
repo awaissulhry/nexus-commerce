@@ -9,6 +9,7 @@
  *   5  the tiles count no deleted product; the capital tile adds only pieces that are here, at a cost in euro
  *   6  Apply of a number a channel reported books once, and not at all when the stock moved after the report
  *   7  Pause selling answers what each shelf held, so one press brings it back
+ *  10  the search of Overview finds a size by its own SKU or ASIN, not only its family (it answered "No products match")
  *   9  year-end and the cost layers open for the people who may see costs (the real roles), and for nobody else
  *   8  an order that shipped although it was cancelled here, and whose pieces a person counted away, never takes them again
  *
@@ -316,5 +317,31 @@ describe('9 — who may see what the stock cost', () => {
         if (status === 403) expect(JSON.stringify(r.body)).not.toMatch(/cents/i)
       }
     } finally { signedIn = { id: PERSON, permissionsVersion: 1, roleKeys: ['OWNER'] } }
+  })
+})
+
+describe('10 — the search of Overview', () => {
+  beforeAll(() => inside(async () => {
+    const family = await db().product.create({ data: { sku: 'TRUTH-FAM-BOOT', name: 'Boot of the search test', basePrice: 10, isParent: true } as never })
+    for (const [size, asin] of [['39', 'B0TRUTH039'], ['40', 'B0TRUTH040']]) {
+      await db().product.create({ data: { sku: `TRUTH-SIZE-${size}`, name: `Size ${size}`, amazonAsin: asin, basePrice: 10, parentId: family.id } as never })
+    }
+    await db().product.create({ data: { sku: 'TRUTH-SIZE-GONE', name: 'Gone', basePrice: 10, parentId: family.id, deletedAt: new Date() } as never })
+  }))
+  const find = async (query: string) => {
+    const r = await call('GET', `/stock/products?${query}`)
+    return { total: r.body.total, search: r.body.search, items: (r.body.items as Json[]).map((p) => [p.sku, p.bySize ?? false]) }
+  }
+  it('the SKU on a label is a size\'s: its family is found, says that a size brought it, and opens to that size alone', async () => {
+    expect(await find('search=truth-size-39')).toEqual({ total: 1, search: 'truth-size-39', items: [['TRUTH-FAM-BOOT', true]] })
+    expect((await find('search=B0TRUTH040')).items).toEqual([['TRUTH-FAM-BOOT', true]])
+    const family = await inside(() => db().product.findUniqueOrThrow({ where: { workspace_sku: { workspaceId: LEGACY_WORKSPACE_ID, sku: 'TRUTH-FAM-BOOT' } } } as never)) as Json
+    expect((await find(`parentId=${family.id}&search=truth-size-39`)).items).toEqual([['TRUTH-SIZE-39', false]])
+    expect((await find(`parentId=${family.id}`)).items.map((i) => i[0])).toEqual(['TRUTH-SIZE-39', 'TRUTH-SIZE-40'])
+  })
+  it('the family by its own words as before; a deleted size and a SKU nobody has find nothing', async () => {
+    expect((await find('search=TRUTH-FAM')).items).toEqual([['TRUTH-FAM-BOOT', false]])
+    expect((await find('search=TRUTH-SIZE-GONE')).total).toBe(0)
+    expect((await find('search=TRUTH-NOBODY')).total).toBe(0)
   })
 })

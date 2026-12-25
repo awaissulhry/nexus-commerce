@@ -474,7 +474,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
       right={<Button size="sm" onClick={() => { liveApi()?.deselectAll(); setTicked([]) }}>Clear</Button>}
     >
       <GridSelectionActions>
-        <Button size="sm" heldReason={writeHeld ?? (tickedRows.some((r) => r.canIgnore) ? null : 'No ticked line can be ignored.')} onClick={() => setPending({ kind: 'ignore', rows: tickedRows.filter((r) => r.canIgnore) })}>Ignore ticked…</Button>
+        <Button size="sm" heldReason={writeHeld ?? (tickedRows.some((r) => r.canIgnore && !r.unsaved) ? null : 'No ticked line can be ignored.')} onClick={() => setPending({ kind: 'ignore', rows: tickedRows.filter((r) => r.canIgnore && !r.unsaved) })}>Ignore ticked…</Button>
         <Button size="sm" variant="primary" heldReason={writeHeld ?? (preview.lines.length ? null : preview.unsaved ? leftOutWords(preview.unsaved) : 'Tick counted lines to apply them.')} onClick={() => setPending({ kind: 'apply', rows: tickedRows.filter((r) => r.canApply) })}><CheckCircle2 size={14} aria-hidden /> {`Apply ${preview.lines.length} counted`}</Button>
       </GridSelectionActions>
     </GridToolbar>

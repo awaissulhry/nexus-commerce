@@ -10,6 +10,7 @@
  * products, market — its action and how often a day); Save there comes back here. On/off and trial run stay here.
  */
 import { useCallback, useMemo, useState } from 'react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Card, EmptyState, useToast } from '@/design-system/components'
 import { NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, InfoTip, Skeleton, Tag, Toggle } from '@/design-system/primitives'
@@ -150,7 +151,9 @@ export function AutomationsSection({ rules, templates, manageHeld, onTemplatesLo
         ) : (
           <div className={s.tableScroll}>
             {/* Keyed by the permission: the cells read it from the grid's context, which AG does not re-render on. */}
-            <NexusGrid<AutomationRule> key={manageHeld ? 'held' : 'free'} plain density="compact" rowData={rows} columnDefs={columnDefs} getRowId={getRowId} context={context} />
+            <CardsOnPhone<AutomationRule> label="Automations" rows={rows} rowId={(r) => r.id} columns={COLUMNS} context={context} fields={{ on: { role: 'aside' }, name: { role: 'title' }, edit: { role: 'footer' } }}>
+              <NexusGrid<AutomationRule> key={manageHeld ? 'held' : 'free'} plain density="compact" rowData={rows} columnDefs={columnDefs} getRowId={getRowId} context={context} />
+            </CardsOnPhone>
           </div>
         )}
       </Card>

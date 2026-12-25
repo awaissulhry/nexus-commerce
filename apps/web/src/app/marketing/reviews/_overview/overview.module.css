@@ -406,6 +406,7 @@
 
 @media (max-width: 599px) {
   .themeCount {
+    flex: 1 1 100%;
     text-align: left;
     min-width: 0;
   }

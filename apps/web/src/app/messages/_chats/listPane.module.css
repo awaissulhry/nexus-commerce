@@ -11,7 +11,7 @@
 .bar { display: flex; align-items: center; gap: var(--nds-space-8); flex: none; height: 36px; padding: 0 var(--nds-space-12); border-block: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .bar[data-bulk] { gap: var(--nds-space-6); background: var(--nds-wash-primary); color: var(--nds-text); }
 .grow { flex: 1; }
-.inside { display: flex; align-items: center; gap: var(--nds-space-6); flex: none; padding: var(--nds-space-6) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); overflow-x: auto; scrollbar-width: none; }
+.inside { display: flex; align-items: center; gap: var(--nds-space-6); flex: none; flex-wrap: wrap; padding: var(--nds-space-6) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
 .inside > * { flex: none; }
 .error { display: flex; align-items: center; gap: var(--nds-space-8); flex: none; padding: var(--nds-space-8) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); background: var(--nds-danger-soft); font-size: var(--nds-font-size-sm); line-height: 16px; color: var(--nds-danger-text); }
 .error svg { flex: none; }

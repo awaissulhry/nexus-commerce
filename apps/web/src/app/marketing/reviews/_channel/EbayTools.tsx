@@ -11,6 +11,7 @@
  */
 import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { ChevronDown, ListChecks, MessageSquareReply, Search, UserPlus } from 'lucide-react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import {
   Banner, Card, EmptyState, Field, HoverCard, Listbox, Menu, MetricStrip, Modal, PerformanceGraph, StarRating, useToast,
   type ChartSeries, type MenuItemDef,
@@ -286,6 +287,9 @@ const FEEDBACK_COLUMNS: ColDef<InboxRow>[] = [
   { colId: 'topics', headerName: 'AI topics', width: 160, cellRenderer: TopicsCell },
 ]
 
+/** On a phone the words of the buyer are the title of the card. */
+const CARD_FIELDS = { comment: { role: 'title' }, type: { role: 'aside' }, received: { role: 'subtitle' }, reply: { role: 'footer' } } as const
+
 const feedbackRowId = (p: { data: InboxRow }) => p.data.id
 const BULK_ICON = { assign: UserPlus, status: ListChecks, responded: MessageSquareReply } as const
 type EbayBulk = 'assign' | 'status' | 'responded'
@@ -315,7 +319,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
   const [ticked, setTicked] = useState<InboxRow[]>([])
   const onGridReady = useCallback((e: { api: GridApi<InboxRow> }) => setApi(e.api), [])
   const onSelectionChanged = useCallback((e: { api: GridApi<InboxRow> }) => setTicked(e.api.getSelectedRows()), [])
-  const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
+  const clear = useCallback(() => { setTicked([]); if (api && !api.isDestroyed()) api.deselectAll() }, [api])
   const onRowClicked = useCallback((e: { data?: InboxRow; event?: Event | null }) => {
     const target = e.event?.target
     if (target instanceof Element && target.closest('a, button, .ag-selection-checkbox, .ag-checkbox, [col-id="ag-Grid-SelectionColumn"]')) return
@@ -387,6 +391,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
           {!list ? (
             <div className={s.pad}><Skeleton height={200} /></div>
           ) : (
+            <CardsOnPhone<InboxRow> label="Feedback on eBay" rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} hrefOf={(r) => inboxHref({ channel: 'EBAY', market: r.market, review: r.id })} fields={CARD_FIELDS} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))) }}>
             <NexusGrid<InboxRow>
               domLayout="autoHeight"
               rows="media"
@@ -403,6 +408,7 @@ function FeedbackList({ lock, period, sections, busy, canManage, me, onRetry }: 
               noRowsOverlayComponent={GridNoRowsOverlay}
               noRowsOverlayComponentParams={noRowsParams}
             />
+            </CardsOnPhone>
           )}
         </GridCard>
       )}

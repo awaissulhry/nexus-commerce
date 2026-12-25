@@ -24,5 +24,8 @@
   .nds-area-frame:has([data-content-fill]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
 }
 
+/* A message stands above the bar of the ticked files, never on its buttons. */
+body:has([data-content-fill] [data-foot-bar]) .nds-toasts { bottom: 104px; }
+
 /* "Live" in blue, like everywhere outside the fulfillment pages (the shared frame draws it green for them). */
 :root:has([data-content-fill]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }

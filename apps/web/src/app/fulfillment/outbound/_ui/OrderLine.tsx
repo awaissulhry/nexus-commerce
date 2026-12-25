@@ -18,7 +18,8 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { DetailPopover, Thumbnail } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
-import { lineRest, lineTitle, orderLineWords, type OrderLineForm, type OrderLineItem } from '../_lib/orderLineModel'
+import { lineTitle, orderLineWords, type OrderLineForm, type OrderLineItem } from '../_lib/orderLineModel'
+import s from './lineSub.module.css'
 
 export interface OrderLineProps {
   lines: readonly OrderLineItem[]
@@ -29,13 +30,17 @@ export interface OrderLineProps {
 /** A click on the trigger opens the panel; it must not also open the row it sits in. */
 const keepInCell = (e: MouseEvent) => e.stopPropagation()
 
-/** The SKU in its mono span, then the rest; `tail` (the list form's "+n more") ends the rest's span after " · ". */
+/** The line under the name in its parts (lineSub.module.css says which gives way first); `tail` (the list form's "+n more") ends it. */
 function LineSub({ line, form, tail }: { line: OrderLineItem; form: OrderLineForm; tail?: ReactNode }) {
+  const kind = line.variant?.trim()
+  const variant = kind ? <span className={s.variant} title={kind}>{` · ${kind}`}</span> : null
+  const many = <span className={s.whole}>{`${form === 'list' ? ' ·' : ''} × ${line.qty}`}</span>
   return (
-    <>
-      <span className="nds-cell-sku" title={line.sku}>{line.sku}</span>
-      <span>{lineRest(line, form)}{tail ? <>{' · '}{tail}</> : null}</span>
-    </>
+    <span className={s.line}>
+      <span className={`nds-cell-sku ${s.sku}`} title={line.sku}>{line.sku}</span>
+      {form === 'list' ? <>{variant}{many}</> : <>{many}{variant}</>}
+      {tail && <span className={s.whole}> · {tail}</span>}
+    </span>
   )
 }
 

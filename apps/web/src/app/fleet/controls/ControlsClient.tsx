@@ -24,7 +24,8 @@ import {
   AlertTriangle, Ban, Bot, Check, Play, RefreshCw, ShieldAlert, ShieldCheck,
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { GLOSSARY, Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { GLOSSARY } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import {
   applyAutonomy,
   AutonomyDial,
@@ -34,6 +35,7 @@ import {
   type AffectedWorker,
   type Level,
 } from '../_shared/autonomy'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 type TermKey = keyof typeof GLOSSARY & string
 const LEVEL_TERM: Record<string, TermKey> = {
@@ -265,7 +267,7 @@ export function ControlsClient() {
           <h3><Bot size={15} /> What each worker may do</h3>
           <div className="acr-fl-headright">
             <button className="acr-btn" onClick={() => void load()} disabled={loading}>
-              <RefreshCw size={13} /> {loading ? 'Refreshing…' : 'Refresh'}
+              <RefreshCw size={13} /> <SteadyWords now={loading ? 'Refreshing…' : 'Refresh'} all={['Refresh', 'Refreshing…']} />
             </button>
           </div>
         </header>

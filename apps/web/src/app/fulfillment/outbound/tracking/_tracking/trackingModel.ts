@@ -325,7 +325,7 @@ export function carrierWords(r: CarrierFields): string {
 }
 
 /** Tracking's own tag on Etsy rows, after OrderTags: Etsy takes one tracking number per order. */
-export const ETSY_ONCE = { label: 'Cannot change once sent', tip: 'Etsy keeps the first tracking number it gets' } as const
+export const ETSY_ONCE = { label: 'Final once sent', tip: 'Etsy keeps the first tracking number it gets. It cannot be changed after that.' } as const
 
 /** A parcel's lines in the shared OrderLine's shape (`_ui/OrderLine.tsx`). */
 export function linesOf(items: readonly UploadItem[] | undefined): OrderLineItem[] {

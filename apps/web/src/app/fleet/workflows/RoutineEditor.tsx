@@ -28,7 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, FlaskConical, Lock, Plus, X } from 'lucide-react'
 import { Menu } from '@/design-system/components/Menu'
 import { Checkbox, Input, Textarea } from '@/design-system/primitives'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { classifyFailure } from '../_shared/run-health'
 import { RoutinePipeline } from './RoutinePipeline'
 import {
@@ -46,6 +46,7 @@ import {
   type WfDiff,
 } from './lib'
 import { keptLong, longStore, UNSAVED } from '@/lib/workspaces/kept'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 /**
  * S5.b — the presets. Every builder that gets cron input right ships them,
@@ -884,7 +885,7 @@ export function RoutineEditor({
                 disabled={busy || testEstimate == null}
                 onClick={() => void startTest()}
               >
-                {busy ? 'Starting…' : 'Run the test'}
+                <SteadyWords now={busy ? 'Starting…' : 'Run the test'} all={['Run the test', 'Starting…']} />
               </button>
             </div>
           </div>

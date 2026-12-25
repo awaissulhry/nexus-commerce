@@ -16,6 +16,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, Search, SlidersHorizontal } from 'lucide-react'
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListTree } from '@/design-system/grid/card-list'
 import { Banner, MetricStrip, ToastProvider, type Metric } from '@/design-system/components'
 import {
   GridCard,
@@ -52,6 +54,7 @@ import {
   PRODUCT_COLUMN_SPECS,
   PRODUCT_TREE_COLUMN,
   gridRows,
+  productCardColumns,
   type ProductGridRow,
   type ProductsAnswer,
   type ProductsGridContext,
@@ -102,6 +105,7 @@ const treeKeys: NonNullable<ColDef<ProductGridRow>['suppressKeyboardEvent']> = (
   return false
 }
 
+const CARD_COLUMNS = productCardColumns()
 const TREE_COLUMN: ColDef<ProductGridRow> = { ...PRODUCT_TREE_COLUMN, suppressKeyboardEvent: treeKeys }
 const HIDDEN_AT_FIRST = PRODUCT_COLUMN_SPECS.filter((c) => c.hidden).map((c) => c.key)
 
@@ -224,11 +228,22 @@ function Products() {
   }
   const toggleAll = useCallback(() => {
     const api = apiRef.current
-    if (!api) return
-    if (allOpen) api.collapseAll()
-    else api.expandAll()
+    if (allOpen) api?.collapseAll()
+    else api?.expandAll()
     setAllOpen(!allOpen)
+    setTurned(new Set())
   }, [allOpen])
+  // On a phone: a family's sizes and colours stand under its card, folded; `turned` = the folds a person moved by hand.
+  const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
+  const cardRows = useMemo(() => rows.filter((r) => r.level === 0 || allOpen !== turned.has(r.familyId)), [rows, allOpen, turned])
+  const cardTree = useMemo<GridCardListTree<ProductGridRow>>(() => ({
+    isChild: (r) => r.level === 1,
+    fold: (r) => (r.level === 1 || r.variantCount === 0 ? null : {
+      open: allOpen !== turned.has(r.familyId),
+      label: `${r.variantCount} ${r.variantCount === 1 ? 'size or colour' : 'sizes and colours'}`,
+      onToggle: () => setTurned((now) => { const next = new Set(now); if (!next.delete(r.familyId)) next.add(r.familyId); return next }),
+    }),
+  }), [allOpen, turned])
 
   // ── Tiles, filters, chips ──
   const familyName = useCallback((id: string) => families.get(id) ?? null, [families])
@@ -311,7 +326,7 @@ function Products() {
                   <GridDensityToggle value={density} onChange={setDensity} />
                   <Button size="sm" onClick={customise.openCustomise}><SlidersHorizontal size={13} aria-hidden /> Customise</Button>
                   <GridViewsMenu views={gridState} />
-                  <Pill tone={pill.tone} dot size="md"><SteadyWords now={pill.words} all={['Updating…', 'Up to date', 'Not updating']} /></Pill>
+                  <Pill tone={pill.tone} dot size="md"><SteadyWords now={pill.words} all={['Updating…', 'Up to date']} /></Pill>
                 </>
               )}
             >
@@ -341,6 +356,7 @@ function Products() {
         >
           <GridDensityProvider value={density}>
             {firstQuery && (
+              <CardsOnPhone<ProductGridRow> label="Products" rows={read.loading && rows.length === 0 ? null : cardRows} rowId={(r) => r.rowId} columns={CARD_COLUMNS} context={context} tree={cardTree} empty={noRows}>
               <NexusGrid<ProductGridRow>
                 domLayout="autoHeight"
                 density={density}
@@ -364,6 +380,7 @@ function Products() {
                 onGridReady={onGridReady}
                 onSortChanged={onSortChanged}
               />
+              </CardsOnPhone>
             )}
           </GridDensityProvider>
         </GridCard>

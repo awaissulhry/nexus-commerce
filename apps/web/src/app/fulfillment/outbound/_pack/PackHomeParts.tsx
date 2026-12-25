@@ -71,7 +71,7 @@ export function LabelIdentity({ read }: { read: RateRead | undefined }) {
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">{w.priced ? w.title : <span className="nds-cell-muted">{w.title}</span>}</div>
-        {w.sub && <div className="nds-cell-sub"><span title={w.sub}>{w.sub}</span></div>}
+        {w.sub && <div className="nds-cell-sub"><span className="nds-cell-value-text" title={w.sub}>{w.sub}</span></div>}
       </div>
     </div>
   )

@@ -13,7 +13,7 @@ import { useSheetChips } from '../useSheetChips';
 import { useSheetSaveStatus } from '@/design-system/grid/sheet/useSheetSaveStatus';
 import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
-import { useSheetGeometry } from '../useSheetGeometry';
+import { useBandForDensity, useSheetGeometry } from '../useSheetGeometry';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
 import { ShopifySheetReview } from '../../shopify/ShopifySheetReview';
 import { useSheetUndo, type ResetCellBack } from '@/design-system/grid/sheet/useSheetUndo';
@@ -269,7 +269,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         const fresh = newRowRefusal(key, row);
         return fresh !== undefined ? fresh : isSlotListKey(key) ? slotListRefusal(key, row, data?.columns ?? [], channelRefusal) : channelRefusal(key, row);
     };
-    const { bandWidthRef, bandDerivedRef, revealCell } = useSheetGeometry({ scope: 'channel', rows, getGridApi, gridReady, recordId: record.rowId });
+    const { bandWidthRef, bandDerivedRef, revealCell, remeasureSoon } = useSheetGeometry({ scope: 'channel', rows, getGridApi, gridReady, recordId: record.rowId });
     const dataRef = useRef(data);
     dataRef.current = data;
     const rowsRef = useRef(rows);
@@ -1090,6 +1090,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         }
     }, [data, channel, marketplace, accountId, searchTerm, activeId, sheetColumns, aliasLabelOf, toast]);
     const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'channel', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell });
+    useBandForDensity(sheetColumns.density, remeasureSoon);
     const getDataPath = useCallback((d: ChannelSheetRow) => dataPathFor(d), []);
     const getRowId = useCallback((p: {
         data: ChannelSheetRow;

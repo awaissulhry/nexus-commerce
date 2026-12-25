@@ -50,7 +50,7 @@ import { useProductSheetInteraction } from '@/app/products/[id]/edit/_studio/she
 import { useUnpinOnNarrowSheet } from '@/app/products/[id]/edit/_studio/sheet/useNarrowSheet'
 import { useSheetColumns } from '@/app/products/[id]/edit/_studio/sheet/useSheetColumns'
 import { useSheetControl } from '@/app/products/[id]/edit/_studio/sheet/useSheetControl'
-import { useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
+import { useBandForDensity, useSheetGeometry } from '@/app/products/[id]/edit/_studio/sheet/useSheetGeometry'
 import { useSheetGridBindings } from '@/app/products/[id]/edit/_studio/sheet/useSheetGridBindings'
 import { useSheetPreferences } from '@/app/products/[id]/edit/_studio/sheet/useSheetPreferences'
 import { flaggedColumnKeys, IDENTITY_COLUMN, orderColumnKeys, rankOfColumn, RESERVED_COLUMN_IDS } from '@/app/products/[id]/edit/_studio/sheet/views'
@@ -334,6 +334,7 @@ export function useCatalogueChannelAdapter(props: CatalogueChannelAdapterProps):
       applyPageState: () => undefined,
     },
   })
+  useBandForDensity(sheetColumns.density, remeasureSoon)
   const { onGridReady, onGridPreDestroyed } = useSheetGridBindings({ apiRef, sheetColumns, bindGridApi, releaseGrid, clearRows: () => setSelectedRows([]) })
   const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'channel', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell })
   useUnpinOnNarrowSheet(getGridApi, gridReady)

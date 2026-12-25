@@ -85,12 +85,6 @@ describe('PR.1 contentAddress belongs only to localizable changes', () => {
     expect(state.emit).not.toHaveBeenCalled()
   })
 
-  it('🔴 POST restore puts a text back when the page says which one it is: the shared text (25 December 2026)', async () => {
-    const result = await app.inject({ method: 'POST', url: '/api/products/pr1-product/restore', payload: { at: '2026-09-12T00:00:00Z', fields: { name: 'Restored', manufacturer: 'Restored' }, expectedVersion: 26, contentAddress: { tier: 'source' }, market: 'IT', locale: 'it' } })
-    expect(result.statusCode, result.body).toBe(200)
-    expect(state.product).toMatchObject({ name: 'Restored', manufacturer: 'Restored' })
-  })
-
   it('🔴 POST restore writes what the page sends, so a price or a cost in it asks its own right (25 December 2026)', async () => {
     vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
     try {

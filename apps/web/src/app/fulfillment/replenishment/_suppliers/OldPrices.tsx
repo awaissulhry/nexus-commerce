@@ -27,6 +27,7 @@ function Ask({ id, narrow, held, onChanged }: { id: string; narrow: boolean; hel
   const { toast } = useToast()
   const read = useWindowRead<OldPriceRead>(`${SUPPLIERS_API}/${encodeURIComponent(id)}/old-prices`)
   const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const p = read.data
   if (read.error && !p) return <Banner tone="warning" title="Could not read the old prices" action={<Button size="sm" onClick={read.reload}>Try again</Button>}>{read.error}</Banner>
   if (!p?.count || p.rows[0]?.costCents === undefined) return null
@@ -36,11 +37,11 @@ function Ask({ id, narrow, held, onChanged }: { id: string; narrow: boolean; hel
     read.reload(); onChanged()
   }
   const say = async (is: 'theirs' | 'euro') => {
-    setBusy(true)
+    setBusy(true); setProblem(null)
     try {
       const done = await request<{ saved: number; undo: unknown[] }>('POST', `${SUPPLIERS_API}/${id}/old-prices`, { is, count: p.count })
       toast(<span className={s.row}>{plural(done.saved, 'price')} {done.saved === 1 ? 'stands' : 'stand'} in {theirs} now. <Button size="sm" onClick={() => void back(done.undo)}>Undo</Button></span>, 'success', { duration: 20_000 })
-    } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) }
+    } catch (e) { setProblem(wordsOf(e)) } finally { setBusy(false) }
     read.reload(); onChanged()
   }
   const grey = held ?? (busy ? 'Saving…' : null)
@@ -56,6 +57,7 @@ function Ask({ id, narrow, held, onChanged }: { id: string; narrow: boolean; hel
           <Button size="sm" touch={narrow} heldReason={grey ?? (p.rate ? null : `No rate for ${theirs} is stored, so euro cannot be turned`)} onClick={() => void say('euro')}>They were euro</Button>
           <span className={s.sub}>{rate ?? `No rate for ${theirs} is stored.`}</span>
         </div>
+        {problem && <Banner tone="danger" title="Not saved" onDismiss={() => setProblem(null)}>{problem}</Banner>}
       </div>
     </Card>
   )

@@ -53,7 +53,8 @@
 .tr > .note { grid-column: 4 / -1; padding-block: var(--nds-space-4); white-space: normal; contain: inline-size; }
 .note[data-tone='bad'], .bad { color: var(--nds-danger-text); }
 .note[data-tone='warn'] { color: var(--nds-warning-text); }
-.sum { min-width: 0; color: var(--nds-text); font-size: var(--nds-font-size-base); }
+/* What will be sent, or why it was not: it stands beside the buttons and pushes nothing away. */
+.sum { flex: 100 1 240px; min-width: 0; line-height: 1.4; color: var(--nds-text); font-size: var(--nds-font-size-base); }
 /* "Add products" */
 .picker { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .pickerTop { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }

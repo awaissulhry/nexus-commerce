@@ -8,6 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import type { PriceCheck } from '@/app/pricing/_lib/answers'
@@ -78,7 +79,7 @@ export function SetPriceWindow({ listingIds, place, currency, held, running, onC
       title="Set a price"
       subtitle={`${plural(listingIds.length, 'listing')} on ${place}`}
       footer={<>
-        <Button onClick={onClose}>{running ? 'Close' : 'Cancel'}</Button>
+        <Button onClick={onClose}><SteadyWords now={running ? 'Close' : 'Cancel'} all={['Close', 'Cancel']} /></Button>
         <Button variant="primary" className={styles.setPriceDo} heldReason={why} onClick={submit}>{review && !looking && review.go > 0 ? review.action : 'Set price'}</Button>
       </>}
     >

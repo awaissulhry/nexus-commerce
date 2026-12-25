@@ -294,15 +294,18 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
   const market = d?.channel === 'AMAZON' && d.markets.length ? line.at.market ?? (d.markets.includes(zip.market ?? '') ? zip.market! : d.markets[0]) : null
   const alerts = d?.targetable && !d.accountActive ? <Banner tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner> : null
+  const uploads = [
+    stopped > 0 && !moving && win !== 'upload' && <Banner key="stopped" tone="warning" title={`${stopped} photo${stopped === 1 ? '' : 's'} did not come in`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Look</Button>}>The upload window says why. You can try again there, or leave {stopped === 1 ? 'it' : 'them'} out.</Banner>,
+    waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
+  ]
   // What just happened stands at the foot of the board: above it, it would push the slots away from under the pointer.
   const news = [
     plan.writeError && <Banner key="write" tone="danger" title="Not saved" onDismiss={plan.clearWriteError} action={plan.writeError.retry ? <Button className={touch.finger} size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>,
     plan.notice && <Banner key="notice" tone="warning" onDismiss={plan.clearNotice}>{plan.notice}</Banner>,
-    stopped > 0 && !moving && win !== 'upload' && <Banner key="stopped" tone="warning" title={`${stopped} photo${stopped === 1 ? '' : 's'} did not come in`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Look</Button>}>The upload window says why. You can try again there, or leave {stopped === 1 ? 'it' : 'them'} out.</Banner>,
-    waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
+    ...(narrow ? [] : uploads),
     carry && !room && <div key="carry" className={s.carry} role="region" aria-label="Moving a photo"><Hand size={15} aria-hidden /><span><b>{carry.label}</b> · press a slot</span><Button size="sm" variant="secondary" touch={narrow} onClick={() => setCarry(null)}>Stop</Button></div>,
   ].filter(Boolean)
-  const foot = news.length > 0 && <div className={s.news}>{news}</div>
+  const foot = news.length > 0 && <div className={s.news}>{news}</div>, told = narrow && !room && uploads.some(Boolean)
 
   const opened = photoId ? read.library.find(a => a.id === photoId) ?? null : null
   const windows = <>
@@ -324,8 +327,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   </>
 
   if (room) return <div ref={box} className={page.page}><div className={s.shell} data-narrow={narrow || undefined} onDragOver={onDragOver} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>
-    <LibraryRoom read={read} facts={facts} lines={lines} held={editHeld} narrow={narrow} onBack={ids => { setRoom(false); if (ids) { setPicked(ids); if (!wide) setDrawer(true) } }} onOpen={setPhotoId} onDelete={removePhotos} onReplace={replacePhoto} onPair={(a, b) => setPair({ a, b })} onFiles={filesToLibrary} onNexus={() => setWin('nexus')} onScene={() => setWin('scene')} onVideos={() => setWin('videos')} />
-    {foot}
+    <LibraryRoom read={read} facts={facts} lines={lines} held={editHeld} narrow={narrow} onBack={ids => { setRoom(false); if (ids) { setPicked(ids); if (!wide) setDrawer(true) } }} onOpen={setPhotoId} onDelete={removePhotos} onReplace={replacePhoto} onPair={(a, b) => setPair({ a, b })} onFiles={filesToLibrary} onNexus={() => setWin('nexus')} onScene={() => setWin('scene')} onVideos={() => setWin('videos')} news={foot} />
   </div>{windows}</div>
 
   return <div ref={box} className={page.page} tabIndex={-1} data-dropping={dropping || undefined} onDragOver={onDragOver} onDrop={onDrop}>
@@ -338,7 +340,8 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
         {!wide && <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button>}
         <Button className={touch.finger} size="sm" variant="tonal" heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>
       </div>}
-      {alerts && <div className={s.banners}>{alerts}</div>}
+      {/* A phone has no room for a foot that stays: there the uploads speak above the board, and scroll away. */}
+      {(alerts || told) && <div className={s.banners}>{alerts}{told && uploads}</div>}
       <div className={s.columns} data-library={wide ? undefined : 'drawer'}>
         {!narrow && <PlaceList read={read} lines={lines} active={missing ? '' : line.id} onPick={pick} copyMenu={copyMenu} onBringIn={startBring} bringInHeld={bringHeld} failed={places.places ? null : places.error} onRetry={places.refresh} />}
         <section className={s.middle} aria-label={`Photos of ${line.title}`}>

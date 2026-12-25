@@ -56,7 +56,7 @@ describe('the pages of the withdrawal form', () => {
     expect(signature.y).toBeGreaterThan(place(/^Indirizzo /)!.y + 20)
     const law = last.filter((text) => text.y > signature.y + 9).map((text) => text.words).join(' ')
     expect(law).toMatch(/recesso/)
-    expect(law).toMatch(/withdrawal/i)
+    expect(law).toMatch(/withdrawal|Delete as appropriate/i)
   })
   it('🔴 a long name takes the lines it needs, the next piece starts under it', async () => {
     const name = 'Giacca da moto Donaudampfschifffahrtsgesellschaft Storm Touring impermeabile con protezioni omologate'

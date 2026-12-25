@@ -18,7 +18,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { ArrowLeft, Play, Check, X, RotateCcw, Trash2, Loader2 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../../_shared/Term'
 import { useVisibilityPoll } from '../../_shared/use-visibility-poll'
 import { ago, classifyFailure } from '../../_shared/run-health'
 import {

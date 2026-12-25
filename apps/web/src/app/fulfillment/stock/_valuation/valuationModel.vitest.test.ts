@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_VALUATION_PARAMS, NO_BRAND, amazonOthers, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse, channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
-  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, yearEnd, yearEndState, type ApiStockLevel, type TurnoverProduct, worthWords,
+  DEFAULT_VALUATION_PARAMS, NO_BRAND, amazonOthers, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse,
+  channelWords, checkWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams, savedLate, savedWords,
+  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, worthWords, yearEnd, yearEndState, type ApiStockLevel,
+  type TurnoverProduct,
 } from './valuationModel'
 
 const loc = (code: string, type = 'WAREHOUSE') => ({ id: `loc_${code}`, code, name: code === 'IT-MAIN' ? 'Main warehouse' : code, type })
@@ -118,6 +120,20 @@ describe('as of, layers, year-end', () => {
     expect(yearEndState(live, 2026, 2026)).toBe('live')
     expect(yearEndState({ ...live!, year: 2024 }, 2024, 2026)).toBe('missing')
     expect(yearEnd(null)).toBeNull()
+  })
+  it('says when a year was really saved; one saved in January holds the stock of January', () => {
+    const base = { total: { units: 121, valueEurCents: 9685756 }, asOf: '2026-12-31T23:59:59.000Z' }
+    const live = yearEnd({ ...base, year: 2026, source: 'live' })!
+    expect(savedWords(live, 'live')).toBe('Live now · not saved yet')
+    const again = yearEnd({ ...base, year: 2026, source: 'live', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
+    expect(savedWords(again, 'live')).toBe('Live now · saved 31 Dec 2026 18:02 as €96,857.56')
+    expect(savedLate(again)).toBeNull()
+    const inTime = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T17:02:00.000Z', valueEurCents: 9685756 } })!
+    expect([savedWords(inTime, 'snapshot'), savedLate(inTime)]).toEqual(['31 Dec 2026 (end of the year) · saved 31 Dec 2026 18:02', null])
+    // Rome, one minute after midnight: the year is over.
+    const late = yearEnd({ ...base, year: 2026, source: 'snapshot', saved: { at: '2026-12-31T23:01:00.000Z', valueEurCents: 9555556 } })!
+    expect(savedLate(late)).toBe('1 Jan 2027')
+    expect(savedLate(yearEnd({ ...base, year: 2024, source: 'snapshot' })!)).toBeNull() // an older server does not say it
   })
   it('names what is not inside the value, and that the layers do not fit the shelves; a missing sum is not €0', () => {
     const v = yearEnd({

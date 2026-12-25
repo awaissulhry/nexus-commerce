@@ -17,7 +17,7 @@ const NOT_SENT: Record<string, string> = { FAILED: 'the mail did not arrive', OF
 const KINDS: Record<string, string> = { INVOICE: 'Invoice', PACKING_LIST: 'Packing list', PROFORMA: 'Proforma', CONTRACT: 'Contract', PHOTO: 'Photo', OTHER: 'Paper' }
 const when = (at: string) => `${relativeDay(at)}, ${clock(at)}`
 
-export function MessagesTab({ w, narrow, held, onChanged }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void }) {
+export function MessagesTab({ w, narrow, held, onChanged, onFail }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onFail: (words: string | null) => void }) {
   const { toast } = useToast()
   const { status, has } = useAuth()
   const mayMail = status === 'authed' && has('suppliers.manage')
@@ -26,7 +26,7 @@ export function MessagesTab({ w, narrow, held, onChanged }: { w: OrderWindow; na
   const [busy, setBusy] = useState(false)
   const who = w.supplierCard?.contact ?? w.supplier?.name ?? 'the supplier'
   const to = w.details.emailTo
-  const run = async (work: () => Promise<void>) => { setBusy(true); try { await work(); onChanged() } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(false) } }
+  const run = async (work: () => Promise<void>) => { setBusy(true); onFail(null); try { await work(); onChanged() } catch (e) { onFail(wordsOf(e)) } finally { setBusy(false) } }
   const send = () => void run(async () => {
     const { delivery } = await request<{ delivery?: { ok: boolean; dryRun?: boolean } }>('POST', `${SUPPLIERS_API}/${w.supplier!.id}/comms/email`, { to, subject: `Order ${w.number}`, body: text, purchaseOrderId: w.id })
     setText('')

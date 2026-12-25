@@ -14,7 +14,7 @@ const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet', 'FieldValueMap', 'SizeScaleMap'],
 }
 /** Never in the list: sign-ins stand in My account, the bookkeeping of an Undo stands on the change it took back, and a price change stands there with its old and new price from the price log (many prices at once have one row more: `history.service.ts`). */
-export const NOT_LISTED = ['Auth', 'PasswordReset', 'Undo', 'PriceChange', 'CostLayers']
+export const NOT_LISTED = ['Auth', 'PasswordReset', 'Undo', 'PriceChange', 'CostLayers', 'YearEndSnapshot']
 export const thingsOf = (kind: HistoryKind): readonly string[] => THINGS[kind] ?? []
 export const ALL_NAMED = Object.values(THINGS).flat()
 
@@ -60,7 +60,7 @@ const STATES: Record<string, string> = {
   CLOSED: 'Closed', AUTHORIZED: 'Approved', DENIED: 'Said no', DECLINED: 'Said no', REJECTED: 'Said no', SCRAPPED: 'Thrown away', NOT_REQUIRED: 'Not needed', FBA: 'Amazon ships (FBA)', FBM: 'We ship (FBM)',
 }
 /** A stored state as a person says it: "RESTOCKED" is "Back on the shelf", an unknown one loses its capitals ("PARTIALLY_RECEIVED": "Partially received"). */
-const fieldWords = (field: string, value: unknown): string | null => (typeof value === 'string' && STATE_FIELD.test(field) && /^[A-Z]{2,}(?:_[A-Z]+)*$/.test(value)
+export const fieldWords = (field: string, value: unknown): string | null => (typeof value === 'string' && STATE_FIELD.test(field) && /^[A-Z]{2,}(?:_[A-Z]+)*$/.test(value)
   ? STATES[value] ?? value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, ' ')
   : valueWords(value))
 

@@ -9,7 +9,7 @@
  *   GET /api/orders/:id/window                    everything the order window shows when it opens (services/orders/order-window.ts)
  *   GET /api/orders/:id/history                   what happened, newest first
  *   POST /api/orders/:id/change-size              another size is sent: { lineId, toProductId, fromProductId?, way?, reason?, tookOut? }
- *   POST /api/orders/not-taken/:id/{again,by-hand}   an order that a channel sent and Nexus could not take in
+ *   POST /api/orders/not-taken/:id/{again,by-hand,by-hand/undo}   an order that a channel sent and Nexus could not take in
  *   POST /api/orders/:id/change-size/:changeId/undo   the size before it, until there is a label
  *   POST /api/orders/:id/change-size/look         "Look again": what Shopify did, when its answer was not clear
  *   PUT /api/orders/:id/tax                      the tax data of a company, from its order (customers.edit)
@@ -28,7 +28,7 @@ import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all
 import { changeSize, lookAtChange, undoChange, type ChangeAnswer } from '../services/orders/change-size/change-size.service.js'
 import { needsYou } from '../services/orders/needs-you.js'
 import { askAgain } from '../services/orders/not-taken/again.js'
-import { doneByHand } from '../services/orders/not-taken/store.js'
+import { doneByHand, undoByHand } from '../services/orders/not-taken/store.js'
 import { orderHistory } from '../services/orders/order-history.js'
 import { tagOrders } from '../services/orders/order-update.service.js'
 import { orderWindow } from '../services/orders/order-window.js'
@@ -110,6 +110,14 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
       if ((error as { statusCode?: number }).statusCode) throw error
       logger.error('orders: an order done by hand could not be written down', { error: error instanceof Error ? error.message : String(error) })
       return reply.code(500).send({ error: 'Nexus could not write it down. Press once more.', code: 'NOT_CHANGED' })
+    }
+  })
+
+  app.post<{ Params: { id: string } }>('/orders/not-taken/:id/by-hand/undo', async (request, reply) => {
+    try { return (await undoByHand(request.params.id, requestUserId(request))) ? { ok: true } : reply.code(409).send({ error: 'It waits already, or the order is in.', code: 'CLOSED' }) } catch (error) {
+      if ((error as { statusCode?: number }).statusCode) throw error
+      logger.error('orders: an order done by hand could not be opened again', { error: error instanceof Error ? error.message : String(error) })
+      return reply.code(500).send({ error: 'Nexus could not take it back. Press once more.', code: 'NOT_CHANGED' })
     }
   })
 

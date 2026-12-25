@@ -43,7 +43,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { AlertTriangle, Archive, Ban, Bot, Check, Columns, Pause as PauseIcon, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { GLOSSARY, Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { GLOSSARY } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridToolbar } from '@/design-system/patterns'
 import {
@@ -75,6 +76,7 @@ import { CreateWorker } from './CreateWorker'
 // makes a third time a failing test rather than a screenshot someone squints at.
 import { countIn, matchesView, type View } from './views'
 import { num } from '@/design-system/lib/format'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 /** Design contract rule 3: jargon without a glossary entry fails review. These
  *  maps are the narrowing — a tier or dial we have no definition for renders as
@@ -1292,7 +1294,7 @@ export function WorkersClient() {
         {/* Refresh stays, deliberately. Polling that removes the manual control
             leaves an operator with no way to force the question. */}
         <button className="acr-btn" onClick={refresh} disabled={loading}>
-          <RefreshCw size={13} /> {loading ? 'Refreshing…' : 'Refresh'}
+          <RefreshCw size={13} /> <SteadyWords now={loading ? 'Refreshing…' : 'Refresh'} all={['Refresh', 'Refreshing…']} />
         </button>
         <span className="sbw-asof" title={asOf ? asOf.toLocaleString() : undefined}>
           {asOf ? `as of ${asOf.toLocaleTimeString()}` : 'not read yet'}

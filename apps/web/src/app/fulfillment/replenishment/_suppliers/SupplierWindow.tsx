@@ -65,7 +65,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
   const saveWords = `Save ${plural(changed.length, changed.every((c) => c.fields.every((f) => f === 'cost')) ? 'new cost' : 'product')}`
   return (
     <><DetailModal
-      open onClose={() => void leave(onClose)} fixedHeight title={x.name}
+      open onClose={() => void leave(onClose)} fixedHeight title={<span className={s.windowTitle}>{x.name}</span>}
       subtitle={[x.country, `with us since ${month(x.since)}`, x.contactName ? `${x.contactName} is the contact` : 'no contact person yet'].filter(Boolean).join(' · ')}
       meta={(
         <>

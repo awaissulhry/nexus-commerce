@@ -24,6 +24,7 @@ import { useListGrid } from '../../../orders/_lib/usePageKeys'
 import { DESK, saveReturnsFile } from '../_lib/api'
 import { useAddress } from '../_lib/address'
 import { returnAddress } from '../_lib/returnsRoutes'
+import { useSmallScreen } from '../_lib/useSmallScreen'
 import { useTold } from '../_lib/useTold'
 import { cash, dayIn, eur, pieceName, plural, quoted, rowHas, saysOf, sizeWords } from '../_lib/words'
 import { ClockCell, DueWords, FACT_WIDTH, GoodsCell, MoneyCell, OrderCell, ProductCell, WhyCell } from '../_parts/cells'
@@ -59,15 +60,16 @@ export function ToDo() {
   usePublishReturnList(useMemo<ReturnList | null>(() => (view ? { name, rows } : null), [view, rows, name]))
 
   const { press } = acts
+  const small = useSmallScreen()
   const columns = useMemo<ColDef<ReturnRow>[]>(() => [
-    { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 172, cellRenderer: cell(ProductCell) },
-    { ...still, colId: 'order', headerName: 'Order and buyer', flex: 0.7, minWidth: 148, maxWidth: 200, cellRenderer: cell(OrderCell) },
-    { ...still, colId: 'why', headerName: 'What the buyer says', flex: 1.3, minWidth: 112, cellRenderer: cell(WhyCell) },
+    { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 170, cellRenderer: cell(ProductCell) },
+    { ...still, colId: 'order', headerName: 'Order and buyer', flex: 0.7, minWidth: 168, maxWidth: 200, cellRenderer: cell(OrderCell) },
+    { ...still, colId: 'why', headerName: small ? 'Why' : 'What the buyer says', flex: 1.3, minWidth: 112, cellRenderer: cell(WhyCell) },
     { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell(GoodsCell) },
     { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell(MoneyCell) },
     { ...still, colId: 'clock', headerName: 'Clock', ...FACT_WIDTH.clock, cellRenderer: cell(ClockCell) },
     actionsColumn<ReturnRow>({ primary: (row) => (row?.verb ? [{ id: 'go', label: row.verb.label, tone: 'primary' as const, disabled: () => row.verb!.held ?? null, ariaLabel: () => `${row.verb!.label}: ${row.order?.number ?? row.number}`, onClick: () => press(row) }] : []) as never }),
-  ], [press])
+  ], [press, small])
 
   const pickStep = (id: string | null) => { clear(); go({ step: id === null || id === 'all' || id === step ? null : id, chip: null }) }
   const pickChip = (id: string) => { clear(); go({ chip: id === 'all' || id === at.chip ? null : id }) }

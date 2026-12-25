@@ -362,6 +362,15 @@ describe('small things that a person stumbles over', () => {
     expect((await get<FindAnswer>(`/find?code=${encodeURIComponent('%%%')}`)).returns).toEqual([])
     expect((await get<FindAnswer>('/find?code=TEST_JACKET_M')).product).toBeNull()
   })
+  it('🔴 the note of the team stands at the table before the check, and a payment stands once in the history', async () => {
+    const p = await parcel('SHOPIFY', [M, { ...GLOVES, back: 0 }])
+    const made = await post('/from-order', { orderId: p.order.id, items: [{ orderItemId: p.lines[1], quantity: 1 }], here: true, note: 'Look at the left glove' })
+    expect((await get<StationView>(`/${made.body.id}/station`)).teamNotes).toEqual(['Look at the left glove'])
+    expect((await get<StationView>(`/${p.id}/station`)).teamNotes).toEqual([])
+    const { id } = await parcel('EBAY', [M], {}, GRADED, NEW)
+    await post(`/${id}/pay`, { expect: 10000 })
+    expect((await history(id)).map((e) => e.words).filter((w) => /refund|paid/i.test(w))).toEqual(['€100.00 paid back'])
+  })
   it('🔴 "Done today" names both grades (09-21)', async () => {
     const { id, items } = await parcel('SHOPIFY', [{ ...M, quantity: 2 }])
     await post(`/${id}/check`, { pieces: [{ itemId: items[0], pieces: 1, grade: 'NEW' }, { itemId: items[0], pieces: 1, grade: 'UNUSABLE', scrapReason: 'torn' }] })

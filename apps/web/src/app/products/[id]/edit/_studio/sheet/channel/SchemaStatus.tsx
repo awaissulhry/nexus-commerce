@@ -3,12 +3,13 @@
 import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useState } from 'react'
 import { Button } from '@/design-system/primitives'
-import { Modal } from '@/design-system/components'
+import { Banner, Modal } from '@/design-system/components'
 import { when } from '@/design-system/grid/renderers/format'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useCommandKey } from '@/lib/command-key'
 import { downloadFieldLists } from './missingFields'
 import { channelLabel } from '../../scopes'
+import styles from '../windowBody.module.css'
 import Link from '@/lib/workspaces/Link'
 import { chooseCategoryLink, missingRuleSentence } from './rulesStatus'
 
@@ -68,6 +69,7 @@ export function SchemaStatus({ channel, market, accountId, categories, categoryS
       {canDownload && <Button variant="primary" disabled={busy} onClick={() => void download()}><SteadyWords now={busy ? 'Downloading…' : 'Download rules'} all={['Downloading…', 'Download rules']} /></Button>}
       {!store && !canDownload && <Button variant="primary" disabled={busy || !categories.length} onClick={() => void refresh()}><SteadyWords now={busy ? 'Refreshing…' : 'Refresh requirements'} all={['Refreshing…', 'Refresh requirements']} /></Button>}
     </>}>
+      <div className={styles.body}>
       {store ? <>
         <p>The information sheet checks the product fields shown for this {channel === 'SHOPIFY' ? 'store' : 'shop'}. Changes save to Nexus for the selected account.</p>
         <p>{channel === 'SHOPIFY' ? 'Review category requirements and any store-specific metafields before publishing.' : 'Review category-specific attributes, shipping and shop policies before publishing.'} Saving product information does not confirm that the channel has accepted or published it.</p>
@@ -88,7 +90,8 @@ export function SchemaStatus({ channel, market, accountId, categories, categoryS
           {'. This is Amazon’s own rule for this market.'}
         </p>
       ))}
-      {error && <p role="alert">{error}</p>}
+      {error && <Banner tone="danger" title="Not done">{error}</Banner>}
+      </div>
     </Modal>
   </>
 }

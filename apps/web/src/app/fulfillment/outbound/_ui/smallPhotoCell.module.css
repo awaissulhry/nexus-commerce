@@ -2,6 +2,14 @@
  * SmallPhotoCell.tsx: the line under a SKU. The cell cut it at its edge without a sign, and what stands at the end is the colour and
  * the size. Now the name gives way and ends in "…"; colour, size and "+n more" stay whole.
  */
+/* A SKU longer than its column ends in "…" (all of it on hover): it was cut without a sign, and a picker compares it. */
+.sku {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .line {
   display: flex;
   max-width: 100%;

@@ -117,7 +117,8 @@ describe('batching — the N+1 answer', () => {
     // batched loader issues `productId: { in: [all three] }` — a per-product
     // implementation cannot produce that argument.
     cacheFindMany.mockResolvedValue([cacheRow({ id: 'p1' }), cacheRow({ id: 'p2' }), cacheRow({ id: 'p3' })])
-    const app = await build()
+    // As the owner: a person without the right to costs has them not read at all (field security, below).
+    const app = await build({ enforce: true, owner: true })
     await query(app, `{ products(skus:["a","b","c"]) { sku inventory { poolTotal } channels { channel } costPrice } }`)
 
     const batchedIds = (mock: typeof stockFindMany) => {

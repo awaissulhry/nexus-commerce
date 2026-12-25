@@ -115,7 +115,7 @@ function Best({ rows, money, narrow }: { rows: readonly BestRow[]; money: boolea
     <ol className={s.best}>
       {rows.map((r) => (
         <li key={r.key} className={s.bestRow}>
-          <ProductLine photo={r.photo} name={r.name} sub={[r.sub, plural(r.pieces, 'piece')].filter(Boolean).join(' · ')} href={productHref(r.productId)} />
+          <ProductLine photo={r.photo} name={r.name} sub={[plural(r.pieces, 'piece'), r.sub].filter(Boolean).join(' · ')} href={productHref(r.productId)} />
           {!narrow && r.line.length > 1 && <span className={s.spark}><Sparkline values={r.line} label={`${r.name}, sales`} shape="line" width={64} height={20} domain={[0, null]} format={euros0} /></span>}
           <span className={s.bestMoney}><b><Euros cents={r.sales} noRate={r.noRate} /></b>{money && !r.noRate && <span className={f.small}>{r.profit == null ? 'no cost' : `${euros(r.profit)} profit`}</span>}</span>
         </li>

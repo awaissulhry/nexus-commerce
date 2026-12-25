@@ -18,6 +18,7 @@ import { emptyWords, footWords, howMany, mainView, placeOptions, rowClock, rowNa
 import { messagesHref } from '../_lib/messagesRoutes'
 import { sortOf, type ChatsAddress } from '../_lib/params'
 import { clockAt, snoozeChoices } from '../_lib/timeWords'
+import { useRoom } from '../_lib/useRoom'
 import type { Threads } from '../_lib/useThreads'
 import { ChannelMark } from '../_parts/ChannelMark'
 import { ChatList, type ChatListRow } from '../_parts/ChatList'
@@ -58,6 +59,8 @@ export function ListPane(props: ListPaneProps) {
   const { rows, counts, loading, error } = threads
   const view = mainView(at.view)
   usePageKeys(KEY_HINTS)
+  // The bar of the ticked chats stays one line: in a narrow list "Nothing to do" stands in its … menu.
+  const { ref: room, roomy } = useRoom(390)
   const filtered = !!at.q.trim() || !!at.place
   const places = useMemo(() => placeOptions(sources, rows), [sources, rows])
   const drawn = useMemo<ChatListRow[]>(() => rows.map((row: ThreadRow) => {
@@ -73,7 +76,7 @@ export function ListPane(props: ListPaneProps) {
   const total = counts?.[at.view] ?? rows.length
 
   return (
-    <div className={s.col}>
+    <div ref={room} className={s.col}>
       <div className={s.top}>
         <SegmentedControl
           size="sm" ariaLabel="Which chats" value={view} onChange={(v) => onAt({ view: v as ThreadView, sort: null })} className={s.views}
@@ -102,7 +105,7 @@ export function ListPane(props: ListPaneProps) {
             </>
           ) : (
             <>
-              <Button size="xs" heldReason={held} onClick={() => onBulk({ change: 'nothing' })}>Nothing to do</Button>
+              {roomy && <Button size="xs" heldReason={held} onClick={() => onBulk({ change: 'nothing' })}>Nothing to do</Button>}
               <Button size="xs" heldReason={held} onClick={() => onBulk({ change: 'done' })}>Done</Button>
               <Menu
                 label="Snooze" align="right" triggerProps={{ className: 'nds-btn xs' }}
@@ -111,6 +114,7 @@ export function ListPane(props: ListPaneProps) {
               <Menu
                 label={<MoreHorizontal size={14} aria-hidden />} align="right" triggerProps={{ className: 'nds-btn xs icon', 'aria-label': 'More for the ticked chats' }}
                 items={[
+                  ...(roomy ? [] : [{ id: 'nothing', label: 'Nothing to do', disabled: !!held, onSelect: () => onBulk({ change: 'nothing' as const }) }]),
                   { id: 'h2', heading: true, label: 'Who answers' },
                   { id: 'me', label: 'For me', disabled: !!held || !me, onSelect: () => onBulk({ change: 'assign', userId: me }) },
                   { id: 'nobody', label: 'For nobody', disabled: !!held, onSelect: () => onBulk({ change: 'assign', userId: null }) },

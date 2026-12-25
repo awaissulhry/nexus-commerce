@@ -249,7 +249,7 @@
    container's width caps it: beside other things it keeps all its words, as before. `clip`, not `hidden`: the letters
    keep their tails, the baseline stays and a flex row does not squeeze it. */
 .nds-pill { max-width: 100%; }
-.nds-pill:not(:has(> *)) { display: inline-block; overflow-x: clip; text-overflow: ellipsis; }
+.nds-pill:not(:has(> *)) { display: inline-block; align-content: center; overflow-x: clip; text-overflow: ellipsis; }
 .nds-pill > .nds-pill-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .nds-pill.success {
   color: var(--nds-pill-success-fg);

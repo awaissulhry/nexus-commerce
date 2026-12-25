@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { keepOf } from '@nexus/shared/price-keep'
 import { Plus } from 'lucide-react'
-import { Banner, DateField, EmptyState, Modal, useNarrow } from '@/design-system/components'
+import { DateField, EmptyState, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import type { PlannedAnswer, PriceRow, PriceSize } from '../_lib/answers'
 import { at, command, send } from '../_lib/api'
@@ -85,7 +85,7 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
     if (missing || busy) return
     // A comma in the wrong place, a loss, a sale that would be no discount: the Prices page asks the same.
     if (looked?.asks.length && !(await question.ask({ title: 'Plan this price?', words: looked.asks.join(' '), yes: 'Yes, plan it', no: 'No, look again' }))) return
-    setBusy(true)
+    setBusy(true); setError(null)
     const here = new Set(picked.map((p) => p.size.productId))
     // Sizes that were taken out of the list: their change does not come.
     const taken = (i: number) => { const id = start.productIds?.[i] ?? ''; return listed.current.has(id) && !here.has(id) }
@@ -105,13 +105,12 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   return (
     <Modal open onClose={onClose} size={kinds ? 'xxl' : 'xl'} headerActions={narrow ? undefined : kinds} title={change ? 'Change the planned price' : 'Price change on a later day'} subtitle="The new price stays. For some days only, make a sale." footer={(
       <>
-        <span className={s.sum}>{missing ?? <><b>{go.length}</b> {go.length === 1 ? 'price changes' : 'prices change'} on <b>{longDay(day)}</b></>}</span><span className="grow" />
+        <span className={error ? `${s.sum} ${s.bad}` : s.sum} role={error ? 'alert' : undefined}>{error ?? missing ?? <><b>{go.length}</b> {go.length === 1 ? 'price changes' : 'prices change'} on <b>{longDay(day)}</b></>}</span><span className="grow" />
         {!narrow && <Button size="sm" onClick={onClose}>Cancel</Button>}
         <Button size={size} touch={narrow} variant="primary" heldReason={missing ?? (busy ? 'It is being saved' : null)} onClick={() => void submit()}>{change ? 'Save' : 'Plan it'}</Button>
       </>
     )}>
       {narrow && kinds}
-      {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
       <div className={s.panes} data-kinds={kinds ? '' : undefined}>
         <div className={s.form}>
           <div className={s.field}>

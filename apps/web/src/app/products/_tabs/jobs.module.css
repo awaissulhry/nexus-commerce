@@ -12,6 +12,8 @@
 @container (max-width: 250px) {
   .words.words.words { flex-basis: 100%; }
   .words + * { flex: 1; justify-content: center; }
+  /* A button that says why it is held stands in a box of its own (the tooltip's): it fills that box too. */
+  .words + :not(:global(.nds-btn)) > :global(.nds-btn) { flex: 1; justify-content: center; }
 }
 @media (max-width: 760px) {
   .jobs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 262px; margin-inline: calc(var(--nds-space-16) * -1); padding-inline: var(--nds-space-16); overflow-x: auto; scrollbar-width: none; }

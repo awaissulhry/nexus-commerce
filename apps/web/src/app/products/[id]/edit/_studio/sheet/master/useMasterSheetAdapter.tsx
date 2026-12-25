@@ -16,7 +16,7 @@ import { inheritedCell, stateBefore, takeEditPrior } from '@/design-system/grid/
 import { carryShownCell } from '@/design-system/grid/sheet/sheetStamps';
 import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
-import { useSheetGeometry } from '../useSheetGeometry';
+import { useBandForDensity, useSheetGeometry } from '../useSheetGeometry';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste';
 import { withoutClipboardEnd } from '@/app/_shared/paste/withoutClipboardEnd';
@@ -208,6 +208,9 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         onRefused: announceRefusals,
         onSkuRenames: (renames) => skuRenamedRef.current(renames),
     });
+    // The title as the server holds it now (the sheet is read again after each save): the studio's header shows it at once.
+    const savedName = loadedSheet?.rows.find(row => row.id === productId)?.name ?? null;
+    useEffect(() => { if (savedName) studioSkuRenamed([{ productId, name: savedName }]); }, [savedName, productId, studioSkuRenamed]);
     const sheet = useReferenceNames(loadedSheet, 'MASTER', market);
     useSheetPublicationGuard(writer, tracker, getGridApi);
     const formulaRowIds = useMemo(() => (sheet?.rows ?? []).map((r) => r.id), [sheet]);
@@ -951,6 +954,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         onCollectVariation: setNewVariation,
     });
     const { preferences, columnDialog, openCustomise, openNewView } = useSheetPreferences({ scope: 'master', sheetColumns, getGridApi, bandWidthRef, bandDerivedRef, revealCell });
+    useBandForDensity(sheetColumns.density, remeasureSoon);
     const onExport = useCallback((mode: SheetExportMode) => {
         const api = getGridApi();
         if (!api || api.isDestroyed() || !sheet)

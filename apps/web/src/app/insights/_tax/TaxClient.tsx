@@ -77,8 +77,10 @@ function VatTable({ a, narrow, onRate }: { a: TaxAnswer; narrow: boolean; onRate
   const lines = [...a.rows, { orders: t.orders, sales: t.sales, refunds: t.refunds, vat: t.vatToPay, vatOwn: null }]
   const orders = roomFor(lines.map((r) => count(r.orders)), 54, 14), sales = roomFor(lines.map((r) => euros(r.sales)), 80, 14), refunds = roomFor(lines.map((r) => minus(r.refunds)), 72, 14)
   const vat = roomFor(lines.map((r) => (r.vatOwn ? ownMoney(r.vatOwn.cents, r.vatOwn.currency) : `${euros(r.vat ?? 0)}*`)), 80, 16)
+  // Room for "one OSS return, by 31 Oct" in one line; very big sums take it back.
+  const goes = Math.max(104, 178 - Math.max(0, orders + sales + refunds + vat - 334))
   return (
-    <SummaryTable label="VAT by country and rate" columns={narrow ? ['Country', 'Sales and VAT'] : ['Country', 'Rate', 'Orders', 'Sales', 'Refunds', 'VAT', 'Where it goes']} widths={narrow ? [undefined, px(Math.max(116, sales, vat + 24))] : [undefined, '78px', px(orders), px(sales), px(refunds), px(vat), undefined]} align={narrow ? ['left', 'right'] : ['left', 'right', 'right', 'right', 'right', 'right', 'left']}
+    <SummaryTable label="VAT by country and rate" columns={narrow ? ['Country', 'Sales and VAT'] : ['Country', 'Rate', 'Orders', 'Sales', 'Refunds', 'VAT', 'Where it goes']} widths={narrow ? [undefined, px(Math.max(116, sales, vat + 24))] : [undefined, '78px', px(orders), px(sales), px(refunds), px(vat), px(goes)]} align={narrow ? ['left', 'right'] : ['left', 'right', 'right', 'right', 'right', 'right', 'left']}
       rows={[...rows, { id: 'all', tone: 'total' as const, cells: narrow ? [<b key="a">All</b>, both(num(<b>{euros(t.sales)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>))] : [<b key="a">All</b>, '', num(<b>{count(t.orders)}</b>), num(<b>{euros(t.sales)}</b>), num(<b>{minus(t.refunds)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>), <span key="w" className={f.small}>{a.part ? `only ${a.part}` : 'you pay this'}</span>] }]} />
   )
 }
@@ -189,7 +191,7 @@ export function TaxClient() {
               </ul>
               <div className={s.sendRow}>
                 <Button variant="primary" touch={narrow} heldReason={heldExport} onClick={() => setSending(true)}><Send size={14} aria-hidden /> Send to accountant</Button>
-                <Button touch={narrow} heldReason={heldExport ?? (zipping ? 'Making the ZIP…' : null)} onClick={() => void zip()}><Download size={14} aria-hidden /> <SteadyWords now={zipping ? 'Making the ZIP…' : 'Download ZIP'} all={['Download ZIP', 'Making the ZIP…']} /></Button>
+                <Button touch={narrow} heldReason={heldExport ?? (zipping ? 'Making the ZIP…' : null)} onClick={() => void zip()}><Download size={14} aria-hidden /> <SteadyWords now={zipping ? 'Making it…' : 'Download ZIP'} all={['Download ZIP', 'Making it…']} /></Button>
               </div>
               <p className={s.note}>The accountant must check it. Nexus sends nothing to the tax office.</p>
             </Box>

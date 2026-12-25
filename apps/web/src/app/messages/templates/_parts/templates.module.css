@@ -23,8 +23,8 @@
 .title > input { font-weight: var(--nds-font-weight-bold); }
 .grow { flex: 1; min-width: 0; }
 .langs { width: 100%; }
-.langs :global(.nds-seg-opt) { flex: 1 1 auto; padding-inline: var(--nds-space-3); }
-.lang { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.langs :global(.nds-seg-opt) { flex: 1 1 auto; padding-inline: var(--nds-space-2); }
+.lang { display: inline-flex; align-items: center; gap: var(--nds-space-2); }
 .lang[data-bad] { color: var(--nds-danger-text); }
 .note { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-warning-text); }
 .en { display: flex; flex-direction: column; margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-muted); white-space: pre-line; overflow-wrap: anywhere; }

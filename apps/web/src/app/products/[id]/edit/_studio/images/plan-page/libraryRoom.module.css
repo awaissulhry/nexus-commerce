@@ -5,16 +5,21 @@
 .room[data-narrow] { display: block; }
 .middle { min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24); overflow-x: hidden; overflow-y: auto; }
 .room[data-narrow] .middle { overflow: visible; padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-24); }
-.room[data-narrow] .bar { bottom: var(--nds-space-8); }
+.room[data-narrow] .foot { bottom: var(--nds-space-8); }
 .room[data-narrow] .find { gap: var(--nds-space-14) var(--nds-space-8); }
 .room[data-narrow] .grid label { position: relative; min-height: 0; padding-block: 0; }
 .room[data-narrow] .grid label::after { content: ''; position: absolute; top: -4px; left: -4px; width: 44px; height: 44px; }
 .find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-8); margin-bottom: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
 .search { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 200px; min-width: 0; }
 /* Under the photos and always in sight: a tick must not push the photos away from under the pointer. */
-.middle:has(> .bar) { scroll-padding-bottom: 64px; }
-.bar { position: sticky; bottom: calc(var(--nds-space-16) * -1); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin-top: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); font-size: var(--nds-font-size-base); }
+.middle:has(> .foot) { scroll-padding-bottom: 64px; }
+.foot { position: sticky; bottom: calc(var(--nds-space-16) * -1); z-index: 2; margin-top: var(--nds-space-10); }
+/* A message stands above it, never on its buttons. */
+:global(body):has(.foot) :global(.nds-toasts) { bottom: 116px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); font-size: var(--nds-font-size-base); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--nds-space-14) var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
+/* A small desktop: the words of the bar in one line, without their icons (as in Content › Library). */
+@media (min-width: 761px) and (max-width: 1399px) { .bar svg { display: none; } }
 .none { margin: var(--nds-space-24) 0; color: var(--nds-text-2); }
 .side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--nds-space-12); min-width: 0; padding: var(--nds-space-10) var(--nds-space-14) var(--nds-space-24); overflow-x: hidden; overflow-y: auto; border-left: 1px solid var(--nds-border-subtle); }
 .sideHead { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-width: 0; }

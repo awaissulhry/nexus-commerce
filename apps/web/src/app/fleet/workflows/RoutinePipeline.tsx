@@ -34,7 +34,7 @@
  */
 
 import { ArrowRight } from 'lucide-react'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { fmtDuration, type CharterRow, type RunGroup, type RunRow } from './lib'
 import type { RoutineStory, StoryStep } from './routines'
 

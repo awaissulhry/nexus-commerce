@@ -52,7 +52,7 @@
 .half { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); align-items: start; }
 .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-10) var(--nds-space-12); align-items: start; }
 /* A long name in a field ends with "…"; the whole of it comes on hover (cut-words). */
-.fields input, .fields3 input, .fields select, .set select { text-overflow: ellipsis; }
+.fields :global(.nds-field) > input, .fields3 :global(.nds-field) > input, .fields :global(.nds-select) > select, .set :global(.nds-select) > select { text-overflow: ellipsis; }
 .fields3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-10) var(--nds-space-12); align-items: start; }
 .wide2 { grid-column: span 2; }
 .full { grid-column: 1 / -1; }
@@ -100,6 +100,8 @@
   .strip > * { flex: 0 0 auto; min-inline-size: 136px; white-space: nowrap; }
   .foot > * { flex: 1 1 auto; }
   .foot > .grow { display: none; }
+  /* A long name keeps the 44 px of the cross beside it: else the cross falls under the name, at the left. */
+  :global(.nds-modal.detail .nds-modal-h .t):has(.windowTitle) { max-inline-size: calc(100% - 44px); }
   /* A held button stands in the box of its hint and fills it: it keeps its size when it is pressed. */
   .foot > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1 1 auto; }
   /* A side button or a sentence takes its own line, so that Cancel and the main button stay together. */

@@ -182,7 +182,7 @@
 }
 
 /* ── A phone's card (ListingCard.tsx): the markets slide inside their own line, never the page ── */
-.cardProduct { display: flex; flex: 1 1 auto; min-width: 0; }
+.cardProduct { display: flex; flex: 1 1 auto; min-width: 0; padding-inline-end: var(--nds-space-8); }
 .cardMarkets { flex: none; height: 44px; padding-inline: 14px; }
 .cardMarkets .markets, .cardMarkets .marketGroup { flex-wrap: nowrap; height: 44px; padding: 0; }
 .cardMarkets .markets > * { flex: 0 1 auto; min-inline-size: 0; }
@@ -213,9 +213,9 @@
 
 /* ── The Set price window: the box, and what the typed price does ── */
 .setPrice { display: flex; flex-direction: column; gap: var(--nds-space-16); }
-.priceReview { display: flex; flex-direction: column; gap: var(--nds-space-8); min-height: 132px; font-size: var(--nds-font-size-base); color: var(--nds-text-2); transition: opacity 120ms ease; }
+.priceReview { display: flex; flex-direction: column; gap: var(--nds-space-8); min-block-size: 166px; font-size: var(--nds-font-size-base); color: var(--nds-text-2); transition: opacity 120ms ease; }
 .priceReview p { margin: 0; overflow-wrap: anywhere; }
 /* "Set price" becomes "Set €149.90 on 162 listings": the button has the room for it from the start, and Cancel stays in its place. */
 .setPriceDo { min-inline-size: 220px; }
-@media (max-width: 760px) { .setPriceDo { flex: 1; min-inline-size: 0; } }
+@media (max-width: 760px) { .priceReview { min-block-size: 206px; } .setPriceDo { flex: 1; min-inline-size: 0; } }
 .priceReview[data-looking] { opacity: 0.6; }
