@@ -9351,7 +9351,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     return result
   })
 
-  // What one press queued (`pressId` in its answer), or the changes named by `ids`: all that still wait, or nothing when one has
+  // What one press queued (`pressId` in its answer, or the one the page sent with it: then also while it is still being queued,
+  // and nothing more is added), or the changes named by `ids`: all that still wait, or nothing when one has
   // left or a newer change stands on it. The answer says how many (`count`). Seeing the ads is enough to stop one's own changes
   // (permissions-manifest.ts); another one's needs a right that could make them (stop-writes.ts mayStop).
   const stopperOf = (request: FastifyRequest): Stopper => {
