@@ -191,3 +191,8 @@
 .ads-t-words { margin-top: var(--nds-space-4); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .ads-t-asktoo { margin-top: var(--nds-space-6); }
 .ads-t-big b.ads-t-when { font-size: var(--nds-font-size-md); }
+.ads-t-inl { display: inline-flex; width: 84px; margin-inline: var(--nds-space-3); vertical-align: middle; } .ads-t-inl > * { width: 100%; min-width: 0; } .ads-t-inl input { width: 100%; min-width: 0; }
+.ads-t-say { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); } .ads-t-short .nm .ads-t-say { white-space: normal; line-height: 2; }
+.ads-t-all { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.ads-t-allhead { display: flex; flex-direction: column; gap: var(--nds-space-2); }
+.ads-t-pad { padding: var(--nds-space-8) var(--nds-space-18); }

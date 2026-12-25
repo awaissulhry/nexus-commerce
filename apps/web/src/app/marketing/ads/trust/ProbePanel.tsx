@@ -7,7 +7,7 @@
  * what Amazon actually accepts for that token right now. It is the only surface in the system that
  * answers "is it us or is it them" with evidence rather than inference, which is why it survives
  * the retirement of `/marketing/advertising/debug` — but it is diagnostics, not a daily view, so it
- * is a collapsed panel at the foot of Alerts & Health rather than a rail entry of its own.
+ * is a collapsed panel at the foot of the page Trust rather than a rail entry of its own.
  *
  * DELIBERATELY NOT PORTED: the legacy page's "Verdict" block, which read the results and advised
  * things like "EXPORTS V1 WORKS — proceed with Phase C path". That migration finished long ago;
@@ -25,6 +25,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { Button, SegmentedControl } from '@/design-system/primitives'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { accountDisplayName } from '@/design-system/lib'
+import './probe.css'
 
 interface ProfileRow { profileId: string; marketplace: string; region: string; accountLabel: string | null; mode: string; isActive: boolean }
 interface ProbeResult {

@@ -25,6 +25,7 @@ import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/primitives.css'
 import '@/design-system/styles/components.css'
 import './trust.css'
+import { ProbePanel } from './ProbePanel'
 
 type Verdict = 'TRUSTWORTHY' | 'SETTLING' | 'UNVERIFIED' | 'NEEDS_ATTENTION'
 
@@ -224,6 +225,7 @@ export function TrustClient() {
             )}
           </>
         )}
+        <ProbePanel />
       </div>
     </>
   )

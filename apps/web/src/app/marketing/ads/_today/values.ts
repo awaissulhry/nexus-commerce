@@ -6,7 +6,7 @@ import { plainWords } from '../_shared/serverWords'
 /** The places in the search, by the shop's own name for each. */
 export const LANE: Readonly<Record<string, string>> = { PLACEMENT_TOP: 'Top of search', PLACEMENT_REST_OF_SEARCH: 'Rest of search', PLACEMENT_PRODUCT_PAGE: 'Product pages' }
 const WORD: Readonly<Record<string, string>> = {
-  on: 'On', paused: 'Paused', shown: 'Shown', block_exact: 'Blocked, exact', block_phrase: 'Blocked, phrase', exact: 'Exact keyword', low: 'Lowest bids', look: 'Only an idea', sweep: 'Its list', ad: 'In the campaign', gone: 'Gone',
+  on: 'On', paused: 'Paused', shown: 'Shown', block_exact: 'Blocked, exact', block_phrase: 'Blocked, phrase', exact: 'Exact keyword', low: 'Lowest bids', look: 'Only an idea', sweep: 'Its list', ad: 'In the campaign', gone: 'Gone', no_sale: 'No sale',
   active: 'On', enabled: 'On', running: 'On', archived: 'Archived', 'removed from campaign': 'Out of the ads',
 }
 /** "€0.40", "€0.40 to €0.62", "+24%" (a place), "8.3%" (a rate), "Paused". */
