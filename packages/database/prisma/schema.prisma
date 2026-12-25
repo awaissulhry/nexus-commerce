@@ -18469,6 +18469,26 @@ model AdMutation {
   @@index([workspaceId])
 }
 
+/// One press of a person that asked for the 20 seconds to stop it (advertising/person-window.ts): from its request until all of
+/// its lines are queued it is open, and none of them may leave. The process that queues them says that it is alive; a press it
+/// left open is stopped (advertising/left-presses.ts). A stop that comes while it is open holds the lines that are not queued yet.
+model AdPress {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  /// The id the answer names; a page may choose it itself. AdMutation.changeSetId of its lines.
+  id          String    @id
+  /// user:<id>, null when nobody is signed in.
+  pressedBy   String?
+  openedAt    DateTime  @default(now())
+  aliveAt     DateTime
+  /// All lines are queued and have their time.
+  closedAt    DateTime?
+  stoppedAt   DateTime?
+
+  @@index([closedAt, aliveAt])
+  @@index([workspaceId])
+}
+
 /// AX2.5 — one replication run: applying a blueprint to one product. Recorded
 /// so the run can be rolled back as a single unit instead of hunting orphaned
 /// entities, and so a PARTIAL outcome stays legible (`notOnAmazon` lists

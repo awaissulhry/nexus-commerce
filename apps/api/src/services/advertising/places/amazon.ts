@@ -16,7 +16,7 @@ import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../.
 import { adsMode } from '../ads-api-client.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
 import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceAccess, type PlaceDetail } from './source.js'
-import type { DayFact, PlaceRow } from './sums.js'
+import { hundredthsToMinor, type DayFact, type PlaceRow } from './sums.js'
 
 const CHANNEL = 'AMAZON'
 const CAMPAIGN_REPORTS = ['spCampaigns', 'sbCampaigns', 'sdCampaigns']
@@ -113,7 +113,7 @@ async function ads(places: PlaceRow[], from: string, to: string) {
   const wanted = new Set(places.map((p) => p.id))
   const facts: DayFact[] = rows.map((r) => ({
     place: adsPlaceId(CHANNEL, adsMarketCode(r.marketplace) || null), date: dayOf(r.date), currency: r.currency,
-    costMicros: BigInt(r.cost), clicks: Number(r.clicks), views: Number(r.views), orders: Number(r.orders), salesCents: Number(r.sales),
+    costMicros: BigInt(r.cost), clicks: Number(r.clicks), views: Number(r.views), orders: Number(r.orders), salesCents: hundredthsToMinor(Number(r.sales), r.currency),
   })).filter((f) => wanted.has(f.place))
   return { rows: facts, readDays }
 }
@@ -144,10 +144,13 @@ async function shop(places: PlaceRow[], from: string, to: string) {
     // A market whose currency nobody set up has no amount that could be named: left out, as "no sales read".
     rows: sales.flatMap((r) => {
       const currency = currencyOf(CHANNEL, r.marketplace, currencies)
-      return currency ? [{ channel: CHANNEL, place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.day), currency, grossRevenueCents: Math.round(Number(r._sum.grossRevenue ?? 0) * 100) }] : []
+      return currency ? [{ channel: CHANNEL, place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.day), currency, grossRevenueCents: hundredthsToMinor(Number(r._sum.grossRevenue ?? 0) * 100, currency) }] : []
     }),
     known: new Map([...known].filter(([id]) => places.some((p) => p.id === id && p.currency))),
-    profit: profit.map((r) => ({ place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: Number(r.left), knownSalesCents: Number(r.known), estimatedSalesCents: Number(r.estimated) })),
+    profit: profit.map((r) => {
+      const inUnits = (hundredths: bigint) => hundredthsToMinor(Number(hundredths), currencyOf(CHANNEL, r.marketplace, currencies) ?? 'EUR')
+      return { place: adsPlaceId(CHANNEL, r.marketplace), date: dayOf(r.date), profitBeforeAdsCents: inUnits(r.left), knownSalesCents: inUnits(r.known), estimatedSalesCents: inUnits(r.estimated) }
+    }),
     feesKnown: true,
   }
 }

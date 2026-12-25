@@ -6,11 +6,10 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
-vi.mock('../outbound-destination.js', (original) => destinationMock(original as never))
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
@@ -175,11 +174,11 @@ describe('a second change within the window', () => {
     expect(world.sent).toEqual([{ id: 'X-t1', cents: 50 }])
   })
 
-  it('the first is stopped, then the second: back to the bid before both', async () => {
+  it('the first cannot be stopped while the second stands on it; the second, then the first: back to the bid before both', async () => {
     const first = await bid(50); at(10); const second = await bid(70)
-    expect(await cancel(first.outboundQueueId)).toMatchObject({ ok: true, kept: ['bid'] })
+    expect(await cancel(first.outboundQueueId)).toMatchObject({ ok: false, error: 'newer_change' })
     expect((await nexus()).t1).toEqual([70, null])
-    await cancel(second.outboundQueueId)
+    await cancel(second.outboundQueueId); expect((await nexus()).t1).toEqual([50, null]); await cancel(first.outboundQueueId)
     expect((await nexus()).t1).toEqual([35, null])
     at(400); await drain(); expect(world.sent).toEqual([])
   })

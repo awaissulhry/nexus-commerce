@@ -100,7 +100,11 @@ describe('the mutation layer refuses an automated pause (backstop)', () => {
     expect((await campaign('c-pin')).status).toBe('PAUSED')
     const g = await inside(() => updateAdGroupWithSync({ adGroupId: 'g-c-pin', patch: { status: 'PAUSED' }, actor: 'user:np-test' }))
     expect(g).toMatchObject({ ok: true, error: null })
-    const e = await inside(() => updateCampaignWithSync({ campaignId: 'c-pin', patch: { status: 'ENABLED' }, actor: RULE_ACTOR as never }))
+    // While the person's pause is on its way nothing automatic takes its place; when it arrived, a rule may enable.
+    const enable = () => inside(() => updateCampaignWithSync({ campaignId: 'c-pin', patch: { status: 'ENABLED' }, actor: RULE_ACTOR as never }))
+    expect(await enable()).toMatchObject({ ok: false, error: expect.stringContaining('a person\'s change is on its way') })
+    const { landAdWrites } = await import('../../test-support/land-ad-writes.js'); await inside(() => landAdWrites(database.client))
+    const e = await enable()
     expect(e).toMatchObject({ ok: true, error: null })
     expect((await campaign('c-pin')).status).toBe('ENABLED')
   })

@@ -166,7 +166,7 @@ export async function enrollmentFacts(campaignId: string, opts: { plansJoin?: bo
 /** AB-2 — what a campaign's stop memory still owes it, in words; null when nothing is owed (none, or settled). */
 export function stopMemoryOf(c: { dynamicBidding: unknown; biddingStrategy: unknown; suppressedFromPlacements: unknown; suppressedFromBiddingStrategy: unknown }): EnrollmentFacts['stopMemory'] {
   const savedStrategy = c.suppressedFromBiddingStrategy ? String(c.suppressedFromBiddingStrategy) : null
-  const owed = stopMemoryOwed({ placements: placementsOf(c.dynamicBidding), biddingStrategy: c.biddingStrategy ? String(c.biddingStrategy) : null, savedPlacements: readSavedLanes(c.suppressedFromPlacements), savedStrategy })
+  const owed = stopMemoryOwed({ placements: placementsOf(c.dynamicBidding), biddingStrategy: c.biddingStrategy ? String(c.biddingStrategy) : null, savedPlacements: readSavedLanes(c.suppressedFromPlacements, placementsOf(c.dynamicBidding)), savedStrategy })
   const words = owedWords(owed, savedStrategy)
   return words ? { ...owed, savedStrategy, words } : null
 }

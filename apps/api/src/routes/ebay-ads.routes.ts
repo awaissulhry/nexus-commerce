@@ -486,23 +486,31 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
   // ═══════════════════════════════════════════════════════════════════════
   app.get('/ebay-ads/automation/state', async () => {
     const auto = await import('../services/marketing/ebay-ads-automation.service.js')
-    const [state, ceilings] = await Promise.all([auto.getAutomationState(), auto.checkSpendCeilings()])
+    const [state, ceilings] = await Promise.all([auto.getAutomationState(), auto.readSpendCeilings()]) // a page reads; the check that stops eBay runs where the spend or the limit changes
     return { state, ceilings }
   })
   app.post<{ Body: { globalMode?: 'OFF' | 'SUGGEST' | 'AUTO'; halted?: boolean; haltReason?: string } }>('/ebay-ads/automation/state', async (req) => {
     const b = req.body
-    return prisma.marketingAutomationState.upsert({
+    const saved = await prisma.marketingAutomationState.upsert({
       where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
       create: { channel: 'EBAY', globalMode: b.globalMode ?? 'OFF', halted: b.halted ?? false, haltReason: b.haltReason ?? null, haltedBy: b.halted ? (req as { authUser?: { id?: string } }).authUser?.id ?? 'operator' : null },
       update: { ...(b.globalMode ? { globalMode: b.globalMode } : {}), ...(b.halted !== undefined ? { halted: b.halted, haltReason: b.halted ? b.haltReason ?? 'operator halt' : null, haltedBy: b.halted ? (req as { authUser?: { id?: string } }).authUser?.id ?? 'operator' : null } : {}) },
     })
+    // Started again while a market is still over its month limit: it stops again at once, and the answer says why.
+    if (b.halted !== false) return saved
+    const auto = await import('../services/marketing/ebay-ads-automation.service.js')
+    await auto.checkSpendCeilings()
+    return auto.getAutomationState()
   })
   app.post<{ Body: { marketplace: string; monthlyCapCents: number; killSwitch?: boolean } }>('/ebay-ads/automation/ceilings', async (req) => {
-    return prisma.marketingSpendCeiling.upsert({
+    const saved = await prisma.marketingSpendCeiling.upsert({
       where: { channel_marketplace: workspaceKey({ channel: 'EBAY', marketplace: req.body.marketplace }) },
       create: { channel: 'EBAY', marketplace: req.body.marketplace, monthlyCapCents: req.body.monthlyCapCents, killSwitch: req.body.killSwitch ?? false },
       update: { monthlyCapCents: req.body.monthlyCapCents, ...(req.body.killSwitch !== undefined ? { killSwitch: req.body.killSwitch } : {}) },
     })
+    // A limit below what is spent already stops eBay now.
+    await (await import('../services/marketing/ebay-ads-automation.service.js')).checkSpendCeilings()
+    return saved
   })
   app.get('/ebay-ads/automation/rules', async () => ({
     rules: await prisma.ebayAdsRule.findMany({ orderBy: { name: 'asc' }, include: { executions: { orderBy: { createdAt: 'desc' }, take: 1 } } }),

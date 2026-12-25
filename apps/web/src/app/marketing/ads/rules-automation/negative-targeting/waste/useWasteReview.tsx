@@ -27,6 +27,7 @@
  *            them (`after`): Nexus sends it once they ran, as the approver (the server's follow-up) — the page only
  *            watches (protectionModel.ts watchFollowUp). Undo cancels or undoes the negatives, then puts the term back.
  */
+import { STOP_WINDOW_MS } from '@nexus/shared/ads-stop-window'
 import { Fragment, useCallback, useRef, useState, type ReactNode } from 'react'
 import { Banner, EntityPath, useToast, type EntityLinkComponent } from '@/design-system/components'
 import type { ReviewChange, ReviewResult, ReviewState } from '@/design-system/patterns'
@@ -426,7 +427,7 @@ export function useWasteReview({ market, after }: { market: string | null; after
           const ok = back.ok && !!r?.ok
           return Object.fromEntries(sent.map((s) => [`${steps.indexOf(s)}:${s.rowId}`, { ok, words: ok ? 'Stopped: not sent' : back.error ?? r?.error ?? 'Too late to stop', verb: 'stopped' }]))
         }
-        const ms = answer.executeAfter ? Math.max(0, Date.parse(answer.executeAfter) - Date.now()) : 20_000
+        const ms = answer.executeAfter ? Math.max(0, Date.parse(answer.executeAfter) - Date.now()) : STOP_WINDOW_MS
         // Once the window ended it is final: the line, the rows' results and the count say so (no more "1 sending").
         window.setTimeout(() => setReview((cur) => {
           if (!cur || cur.ask !== a || cur.state.phase !== 'done' || !cur.undo || cur.undoing) return cur

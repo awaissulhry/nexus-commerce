@@ -5,7 +5,7 @@
  *             the currency; when it was read; a market sold in without ads; a channel without a market (Google)
  *   summary   the three ways to choose (places, channels, markets); the stream's copies are never counted twice; each
  *             channel's days read; eBay's sales by the market of the listing; profit only where fees and cost are known
- *   the query a day, a place, a channel that is none is a 400 with the reason
+ *   the query a day or a place that is none is a 400 with the reason; a channel nobody knows is an empty answer that names it
  *   money     stripped for a person without the financials permissions, and the order does not give it away
  *
  * Values are made up (public repo).
@@ -237,8 +237,17 @@ describe('GET /advertising/places/summary', () => {
   it('a query that makes no sense is refused with the reason', async () => {
     for (const [q, why] of [
       [`?from=${FROM}`, /go together/], ['?from=2026-02-30&to=2026-03-01', /from: no such day/], ['?from=x&to=y', /YYYY-MM-DD/], ['?from=2020-01-01&to=2026-01-01', /at most 400/],
-      ['?channels=tiktok', /tiktok is no ads channel/], ['?markets=Italy', /"Italy" is not a market/], ['?at=amazon_IT', /not a place/], ['?split=day', /split/],
+      ['?markets=Italy', /"Italy" is not a market/], ['?at=amazon_IT', /not a place/], ['?split=day', /split/],
     ] as const) expect((await get<{ error: string }>(`/summary${q}`, 400)).error).toMatch(why)
+  })
+
+  it('a channel Nexus does not know (an old address): no places and its name, not an error; the known ones beside it still count', async () => {
+    const none = await summary('&channels=tiktok')
+    expect(none.choice).toMatchObject({ places: [], unknown: ['tiktok'] })
+    expect(none.total.numbers).toMatchObject({ cost: [], clicks: null })
+    const both = await summary('&channels=tiktok,ebay')
+    expect(both.choice.unknown).toEqual(['tiktok'])
+    expect(both.choice.places).toEqual((await summary('&channels=ebay')).choice.places)
   })
 })
 
@@ -255,5 +264,23 @@ describe('money', () => {
     const s = await see([FIELDS.financialsAdspendView], () => summary('&at=amazon-IT'))
     expect(s.total.numbers.cost).toEqual([{ currency: 'EUR', spendCents: 1500 }])
     expect(JSON.stringify(s.shop)).not.toMatch(/grossRevenueCents|previousGrossRevenueCents|revenueChangePct|profitBeforeAdsCents|profitAfterAdsCents/)
+  })
+})
+
+describe('a currency without cents', () => {
+  it('Japan: every amount is in whole yen, so cost, sales and profit can be put beside each other', async () => {
+    await withWorkspace(business(A), async () => {
+      const c = database.client as any
+      await c.marketplace.create({ data: { channel: 'AMAZON', code: 'JP', name: 'AMAZON JP', region: 'FE', currency: 'JPY', language: 'ja' } })
+      await c.campaign.create({ data: { id: 'c-jp', name: 'Test c-jp', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'JP', externalCampaignId: 'X-JP', status: 'ENABLED', dailyBudget: '1000', startDate: new Date('2026-01-01') } })
+      // As the reports and the orders are stored: an amount × 100, whatever the currency. ¥500 of ads, ¥2,000 of ad sales, ¥8,000 of sales, ¥3,000 left before ads.
+      await c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-JP', marketplace: 'JP', adProduct: 'SPONSORED_PRODUCTS', date: day('2026-03-12'), entityType: 'CAMPAIGN', entityId: 'X-JP', localEntityId: 'c-jp', impressions: 100, clicks: 10, costMicros: 500_000_000n, currencyCode: 'JPY', sales7dCents: 200_000, orders7d: 1, reportedAt: new Date() } })
+      await c.dailySalesAggregate.create({ data: { sku: 'S-JP', channel: 'AMAZON', marketplace: 'JP', day: day('2026-03-12'), unitsSold: 1, ordersCount: 1, grossRevenue: '8000.00' } })
+      await c.productProfitDaily.create({ data: { productId: 'p1', marketplace: 'JP', date: day('2026-03-12'), unitsSold: 1, grossRevenueCents: 800_000, cogsCents: 500_000, trueProfitCents: 300_000, coverage: {} } })
+    })
+    const s = await summary('&at=amazon-JP')
+    expect(s.channels[0]!.sales).toMatchObject([{ currency: 'JPY', salesCents: 2000, acos: 25 }])
+    expect(s.shop.sums).toMatchObject([{ currency: 'JPY', grossRevenueCents: 8000 }])
+    expect(s.shop.profit).toMatchObject({ sums: [{ currency: 'JPY', profitBeforeAdsCents: 3000, profitAfterAdsCents: 2500 }] })
   })
 })

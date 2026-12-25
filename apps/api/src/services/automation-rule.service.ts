@@ -175,6 +175,12 @@ export type ActionHandler = (
      */
     approval?: { changeSetId: string; reason: string; negatives: string[] }
     /**
+     * A person typed the bid or the budget of this yes themselves (`resultBidCents`, `resultBudgetEur`). It is their edit, not
+     * the rule's: written in their name and exactly as typed. The rule's own Min/Max, its largest step and its money of the day do
+     * not bind it; their own limits ask them first (`confirmOwnLimits` is their "Send anyway").
+     */
+    ownNumber?: { actor: `user:${string}`; confirmOwnLimits: boolean }
+    /**
      * Replenishment PR 2 — what is left of the rule's per-execution value cap (`maxValueCentsEur` minus what earlier
      * actions of this run spent), in EUR cents; absent when the rule has no cap. The engine checks the cap only BEFORE an
      * action, against value already spent, so an action that spends (`create_po`) checks its own value against this.

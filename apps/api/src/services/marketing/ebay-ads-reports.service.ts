@@ -630,6 +630,12 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
     }
   }
 
+  // New spend is the only thing that brings a market over its month limit: the check that stops eBay runs here, at once, and
+  // does not wait for the hour or for somebody to open a page.
+  if (report.ingested > 0) {
+    const { checkSpendCeilings } = await import('./ebay-ads-automation.service.js')
+    await checkSpendCeilings().catch((e: unknown) => report.errors.push(`spend limits: ${e instanceof Error ? e.message : String(e)}`))
+  }
   if (report.polled + report.ingested > 0) {
     logger.info('[E2][ebay-ads] report poll/ingest', report as unknown as Record<string, unknown>)
   }

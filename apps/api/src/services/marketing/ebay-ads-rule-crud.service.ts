@@ -212,6 +212,8 @@ export async function setEbayHalt(halted: boolean, reason: string | null, actorU
     create: { channel: 'EBAY', globalMode: 'OFF', halted, haltReason: halted ? reason ?? 'operator halt' : null, haltedBy: halted ? actorUserId ?? 'operator' : null },
     update: { halted, haltReason: halted ? reason ?? 'operator halt' : null, haltedBy: halted ? actorUserId ?? 'operator' : null },
   })
+  // Started again while a market is still over its month limit: it stops again at once, with that reason.
+  if (!halted) await (await import('./ebay-ads-automation.service.js')).checkSpendCeilings()
   await prisma.campaignAction.create({
     data: {
       userId: actorUserId, channel: 'EBAY', actionType: halted ? 'halt_automation' : 'resume_automation', entityType: 'AUTOMATION', entityId: 'ebay-ads',

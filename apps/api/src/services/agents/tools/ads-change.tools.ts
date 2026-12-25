@@ -554,15 +554,16 @@ const undoAdChange: AgentTool = {
       const out = await retireNegatives({ adTargetIds: p.negatives.map((n) => n.targetId), actor: run.actor, retireReason: run.reason, allowSbSd: true, owners: { undo: true } })
       retired = { retired: out.summary.retired + out.summary.removedLocal, refused: out.summary.refused, failed: out.summary.failed }
     }
-    // The request this put back is undone now (also when it was asked for directly, not through undo-change). W3-1 —
+    const failed = (rollback?.failed ?? 0) + (retired?.failed ?? 0) + (retired?.refused ?? 0)
+    // The request this put back is undone now (also when it was asked for directly, not through undo-change), when all of it
+    // went back: with a part left it stays not undone, and the rest can still be asked for. W3-1 —
     // one change of it only, when that is what was put back; and what each left outside its rows (settles) is tidied.
-    if (p.source.mode !== 'action' && p.source.changeSetId) {
+    if (!failed && p.source.mode !== 'action' && p.source.changeSetId) {
       const where = { approvalId: p.source.changeSetId, undoneAt: null, ...(p.source.mode === 'change' ? { id: p.source.changeId } : {}) }
       const marked = await prisma.agentChange.findMany({ where, select: { id: true, toolName: true, before: true, after: true } })
       await prisma.agentChange.updateMany({ where, data: { undoneAt: new Date(), undoneByApprovalId: run.changeSetId } })
       await afterUndone(marked)
     }
-    const failed = (rollback?.failed ?? 0) + (retired?.failed ?? 0) + (retired?.refused ?? 0)
     const data = {
       reversed: rollback?.reversed ?? 0,
       skipped: rollback?.skipped ?? 0,
@@ -574,7 +575,9 @@ const undoAdChange: AgentTool = {
     }
     // AA-W2-9 — what undo-change of this undo compares and asks for (UNDO_AD_CHANGE_UNDO).
     const change = { before: { changeSetId: run.changeSetId, undid: p.source }, after: await undoWritesStanding(run.changeSetId) }
-    if (failed) return { ok: false, data, change, error: `Partly undone: ${data.reversed} write${data.reversed === 1 ? '' : 's'} put back, ${failed} not. The rest stays as it was; approve again to retry.` }
+    const back = data.reversed + (retired?.retired ?? 0)
+    if (failed && !back) return { ok: false, data, error: `Not undone: ${failed} write${failed === 1 ? '' : 's'} refused. Everything stays as it was; approve again to retry.` }
+    if (failed) return { ok: false, data, change, error: `Partly undone: ${back} write${back === 1 ? '' : 's'} put back, ${failed} not. The rest stays as it was; ask for the same undo again (undo-ad-change) for the rest.` }
     return { ok: true, data, change }
   },
 }
@@ -1536,6 +1539,8 @@ const bulkAdBidChange: AgentTool = {
     const ids = going.map((g) => g.targetId)
     const now = await prisma.adTarget.findMany({ where: { id: { in: ids } }, select: { id: true, bidCents: true } })
     const sorted = (rows: Array<{ id: string; bidCents: number }>) => Object.fromEntries([...rows].sort((x, y) => (x.id < y.id ? -1 : 1)).map((r) => [r.id, r.bidCents]))
+    // Nothing was written, and no source was settled: there is nothing to record.
+    if (out.failed && !done.length) return notRun(`Not run: every bid was refused by the bid write (${out.failed}). Nothing changed.`)
     return {
       ok: out.failed === 0,
       ...(out.failed ? { error: `Partly run: ${out.applied} queued, ${out.failed} refused by the bid write. Undo-change reverses what was queued.` } : {}),
@@ -1902,7 +1907,9 @@ const restoreCampaign: AgentTool = {
     const now = await suppressionState(p.campaign.id)
     const change = { before: { campaignId: p.campaign.id, suppressed: true, by: p.suppressedBy, changeSetId: run.changeSetId }, after: now }
     if (now.suppressed || back.failed) {
-      return { ok: false, error: `Partly restored: ${restored} bid${restored === 1 ? '' : 's'} put back, some not${back.refused ? ` (${back.refused})` : ''}; the campaign stays suppressed until all are. Nexus asks for the rest again by itself; approve again to retry at once.`, change }
+      // Nothing came back and the stop still stands: nothing ran.
+      if (!restored && now.suppressed) return { ok: false, error: `Not restored: no bid was put back${back.refused ? ` (${back.refused})` : ''}; the campaign stays suppressed. Approve again to retry.` }
+      return { ok: false, error: `Partly restored: ${restored} bid${restored === 1 ? '' : 's'} put back, some not${back.refused ? ` (${back.refused})` : ''}; the campaign stays suppressed until all are. Nexus asks for the rest again by itself; ask for the restore again to retry at once.`, change }
     }
     return { ok: true, data: { campaignId: p.campaign.id, restored, reach: p.reach, changeSetId: run.changeSetId }, change }
   },

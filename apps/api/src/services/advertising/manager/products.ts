@@ -18,6 +18,7 @@ import { ebayListingLinks } from '../../marketing/ebay-ad-listing-links.service.
 import { readProductStock } from '../ads-stock-risk.service.js'
 import { ebaySales } from '../places/ebay.js'
 import { dateOf } from '../places/source.js'
+import { hundredthsToMinor } from '../places/sums.js'
 import { LineSql, reportsOf, type SqlTotal } from './line-sql.js'
 import { frameOf, narrowedBy, totalsOf } from './lines.service.js'
 import { readNumbers, type NumbersWindow } from './numbers.js'
@@ -128,10 +129,10 @@ async function familySales(scope: ManagerScope): Promise<Sold[]> {
   const chosen = new Set(ebay.map((p) => p.id))
   const roots = e.length ? new Map((await read<{ id: string; family: string }>(`WITH ${FAMILIES} SELECT f.id, f.family FROM fam f WHERE f.id = ANY($1::text[])`, [[...new Set(e.flatMap((r) => (r.product ? [r.product] : [])))]])).map((r) => [r.id, r.family])) : new Map<string, string>()
   return [
-    ...a.map((r) => ({ family: r.family, place: placeOf.get(r.market)!.id, cur: placeOf.get(r.market)!.currency!, cents: r.cents })),
+    ...a.map((r) => ({ family: r.family, place: placeOf.get(r.market)!.id, cur: placeOf.get(r.market)!.currency!, cents: hundredthsToMinor(r.cents, placeOf.get(r.market)!.currency!) })),
     ...e.flatMap((r) => {
       const [family, place] = [r.product && roots.get(r.product), r.market && adsPlaceId('EBAY', r.market)]
-      return family && place && chosen.has(place) ? [{ family, place, cur: r.currency ?? 'EUR', cents: Number(r.cents) }] : []
+      return family && place && chosen.has(place) ? [{ family, place, cur: r.currency ?? 'EUR', cents: r.cents }] : []
     }),
   ]
 }

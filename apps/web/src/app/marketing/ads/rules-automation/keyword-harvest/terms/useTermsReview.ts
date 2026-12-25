@@ -15,6 +15,7 @@
  * An approve that needs the approver's authenticator code (the server answers `mfa_required`) asks for it in the DS
  * code dialog, one request at a time (a raise is never approved in bulk); a wrong code keeps the dialog with its words.
  */
+import { STOP_WINDOW_SECONDS } from '@nexus/shared/ads-stop-window'
 import { useCallback, useRef, useState } from 'react'
 import type { ReviewGroup, ReviewPanelChange, ReviewResult, ReviewState } from '@/design-system/patterns'
 import { relWords } from '../../bid/_shared/format'
@@ -73,7 +74,7 @@ async function inPieces<T, R>(list: readonly T[], size: number, send: (piece: T[
   return done
 }
 /** The approvals' undo window (approval-inbox.service.ts UNDO_WINDOW_MS): the review says how long Undo lasts. */
-export const UNDO_SECONDS = 20
+export const UNDO_SECONDS = STOP_WINDOW_SECONDS
 const DAY = 86_400_000
 
 /** The skip to put back after an unskip: for good stays for good; a timed skip comes back as 7 d or 30 d. Pure. */

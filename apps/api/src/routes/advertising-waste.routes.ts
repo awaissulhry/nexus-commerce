@@ -71,6 +71,8 @@
  *   GET   /advertising/waste/words/ids?<same>           { ids, total, truncated } — select all N that match
  *   GET   /advertising/waste/word/:id?<scope lists>     { row, terms, places, products, history } — one word
  */
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { pressHooks } from '../services/advertising/person-window.js'
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
@@ -328,7 +330,7 @@ export async function wasteWriteRoutes(fastify: FastifyInstance): Promise<void> 
     if (!person) return
     const parsed = DECIDE_BODY.safeParse(request.body ?? {})
     if (!parsed.success) return reply.code(400).send({ error: problemOf(parsed.error) })
-    const results = await decideWaiting(parsed.data.decisions, person)
+    const results = await decideWaiting(parsed.data.decisions, person, stopWindowOf(parsed.data.stopWindow))
     const failed = results.filter((r) => !r.ok).length
     // One decision: its own status, as the Approvals page answers it. Several: 200 with each result.
     if (results.length === 1 && failed) return reply.code(results[0].httpStatus ?? 409).send({ results, failed })
@@ -492,6 +494,7 @@ export async function wasteWordsRoutes(fastify: FastifyInstance): Promise<void> 
 // ═══════════════════════════════════════════════ end WORDS block ════════════════════════════════════════════════
 
 const advertisingWasteRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   // The reads reuse one market's facts for a short while (read.ts marketWasteFacts): a write through this page forgets
   // them, so the next read shows it at once.
   fastify.addHook('onResponse', async (request, reply) => {
