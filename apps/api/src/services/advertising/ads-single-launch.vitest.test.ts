@@ -101,10 +101,14 @@ describe('A11 — the route answers what singleLaunch returns', () => {
   BODIES.forEach(([label, body], i) => {
     it(label, async () => {
       const viaRoute = await app.inject({ method: 'POST', url: '/advertising/campaign-builder/single/launch', payload: body(`route-${i}`), headers: { 'x-actor-id': 'u-parity' } })
-      // CC-7 — the route's launch is the screen's: on the live-write allowlist at birth.
-      const viaService = await inside(() => singleLaunch(body(`service-${i}`), 'user:u-parity' as never, { allowlistAtBirth: true }))
+      // CC-7 — the route's launch is the screen's: on the live-write allowlist at birth, and down only whatever the body asks.
+      const asked = body(`service-${i}`)
+      const viaService = await inside(() => singleLaunch('biddingStrategy' in asked ? { ...asked, biddingStrategy: 'down' } : asked, 'user:u-parity' as never, { allowlistAtBirth: true }))
       expect(viaRoute.statusCode).toBe(viaService.status)
-      expect(norm(viaRoute.payload)).toBe(norm(JSON.stringify(viaService.body)))
+      // Beside the service's answer the route names one thing: its record of the start, when there is a campaign.
+      const { startId, ...answer } = JSON.parse(viaRoute.payload) as { startId?: string; campaignId?: string }
+      expect(!!startId).toBe(!!answer.campaignId)
+      expect(norm(JSON.stringify(answer))).toBe(norm(JSON.stringify(viaService.body)))
       expect(await rowsOf(`route-${i}`)).toBe(await rowsOf(`service-${i}`))
     })
   })
