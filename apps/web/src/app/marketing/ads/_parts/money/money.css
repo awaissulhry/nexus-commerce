@@ -177,11 +177,20 @@
   .ads-m-table td[data-align='right'] { overflow-wrap: normal; }
   .ads-m-table .ads-m-name { contain: inline-size; }
 }
+/* What the shop answered has room for a sentence; a long name gives it. */
+@media (min-width: 761px) {
+  .ads-m-top .nds-review-table .nds-summary-table :is(th, td):first-child { min-width: 130px; overflow-wrap: anywhere; }
+  .ads-m-top .nds-review-table .nds-summary-table :is(th, td):last-child { min-width: 200px; }
+}
 /* A tag that says a whole sentence (what the shop answered) is read to its end. */
 .nds-review .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 @media (min-width: 761px) { .ads-m-dates { grid-template-columns: repeat(auto-fit, minmax(216px, 1fr)); } }
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
-@media (min-width: 761px) { .nds-modal.ads-m-top { align-self: flex-start; margin-top: calc(9vh - 20px); } }
+@media (min-width: 761px) {
+  .nds-modal.ads-m-top { align-self: flex-start; margin-top: calc(9vh - 20px); }
+  .nds-modal.ads-m-top.low { margin-top: 20vh; }
+  .nds-modal.ads-m-top > .nds-modal-b { scrollbar-gutter: stable; }
+}
 .ads-m-say { padding-block: var(--nds-space-5); }
 .ads-m-say em { white-space: normal; }
 .ads-m-cell { min-width: var(--least); }

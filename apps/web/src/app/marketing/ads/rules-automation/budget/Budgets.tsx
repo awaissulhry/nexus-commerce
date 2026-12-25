@@ -17,7 +17,7 @@ import { AdsLink, AdsPage, ChannelMark, marketName, useWhere } from '../../_fram
 import { ListCard } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { Name, Tiles, joined } from '../../_parts/money/Fit'
-import { roomFor } from '../../_parts/money/room'
+import { headRoom, roomFor } from '../../_parts/money/room'
 import { many, oneCurrency } from '../../_parts/money/format'
 import { Facts, Num2, useLeave } from '../../_parts/money/parts'
 import { AskWindow } from '../_money/AskWindow'
@@ -136,12 +136,12 @@ function AmazonBudgets({ held }: { held: string | null }) {
     { colId: 'now', headerName: 'Money a day, now', width: nowRoom, cellClass: CELL, valueGetter: (p) => p.data?.plan.owns.reduce((a, x) => a + x, 0), cellRenderer: ({ data: l }: { data: PlanLine }) => { const n = nowWords(l.plan); return <Num2 v={n.v} s={n.s} /> } },
     { colId: 'camps', headerName: 'Works on', width: 124, cellClass: CELL, valueGetter: (p) => p.data?.plan.size, cellRenderer: ({ data: l }: { data: PlanLine }) => <AdsLink className="ads-link" href={`${PATH}?view=schedules&schedule=${l.id}&tab=camps`}>{many(l.plan.size, 'campaign')}</AdsLink> },
     { colId: 'shop', headerName: 'At Amazon', width: 172, cellClass: CELL, valueGetter: (p) => (p.data ? stateOf(p.data.plan).word : ''), cellRenderer: ({ data: l }: { data: PlanLine }) => { const w = stateOf(l.plan); return w.word === 'Nothing set' ? <span className="ads-muted">Nothing set</span> : <span className="ads-m-low"><Tag tone={w.tone}>{w.word}</Tag>{w.more && <em className="ads-small ads-sub">{w.more}</em>}</span> } },
-    { colId: 'market', headerName: 'Market', width: 104, valueGetter: (p) => p.data?.plan.markets.map((m) => marketName(m)).join(', ') || 'Not known' },
+    { colId: 'market', headerName: 'Market', width: 120, valueGetter: (p) => p.data?.plan.markets.map((m) => marketName(m)).join(', ') || 'Not known' },
     { colId: 'type', headerName: 'Kind', width: 120, hide: true, valueGetter: (p) => (p.data?.plan.week.every((r) => r.every((k) => k === r[0])) ? 'Whole days' : 'Hours') }, { colId: 'days', headerName: 'Days', width: 140, hide: true, valueGetter: (p) => p.data && daysWords(p.data.plan.week) },
     { colId: 'check', headerName: 'Last check', width: 128, hide: true, valueGetter: (p) => p.data?.plan.stored.lastLook ?? '', valueFormatter: (p) => (!p.data?.plan.on ? 'Off' : p.value ? relativeWords(p.value as string) : 'Not yet') },
     { colId: 'from', headerName: 'Starts', width: 116, hide: true, valueGetter: (p) => p.data?.plan.stored.startDate ?? '', valueFormatter: (p) => (p.value ? dateWords(p.value as string) : 'No first day') }, { colId: 'to', headerName: 'Ends', width: 116, hide: true, valueGetter: (p) => (p.data?.plan.stored.neverExpire ? '' : p.data?.plan.stored.endDate ?? ''), valueFormatter: (p) => (p.value ? dateWords(p.value as string) : 'Never') },
     { colId: 'out', headerName: 'Dates left out', width: 160, hide: true, valueGetter: (p) => p.data?.plan.draft.out.map((o) => `${dateWords(o.from)}${o.to !== o.from ? ` to ${dateWords(o.to)}` : ''}`).join(', ') || 'None' }, { colId: 'changes', headerName: 'Changes 7 d', width: 128, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.plan.changes7d }, { colId: 'edited', headerName: 'Changed', width: 150, hide: true, valueGetter: (p) => p.data?.plan.stored.changedAt, valueFormatter: (p) => (p.value ? whenSaid(p.value as string) : '') },
-  ] satisfies ColDef<PlanLine>[]).map((c): ColDef<PlanLine> => ({ ...c, equals: () => false })), [nowRoom])
+  ] satisfies ColDef<PlanLine>[]).map((c): ColDef<PlanLine> => ({ ...headRoom(c), equals: () => false })), [nowRoom])
   const planLines = shownPlans?.map((p): PlanLine => ({ id: p.id, name: p.name, says: saysOf(p), plan: p, mode: (planDraft[p.id] ?? p.on) ? 'AUTO' : 'OFF', pending: p.id in planDraft })) ?? null
   const setPlan = (p: Plan, next: boolean) => setPlanDraft((d) => { const { [p.id]: _was, ...rest } = d; return p.on === next ? rest : { ...rest, [p.id]: next } })
 

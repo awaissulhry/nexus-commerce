@@ -12,6 +12,7 @@ import { AdsLink, ChannelMark, marketName } from '../../_frame'
 import { ListCard } from '../../_parts/ListCard'
 import { Name } from '../../_parts/money/Fit'
 import { Num2 } from '../../_parts/money/parts'
+import { headRoom } from '../../_parts/money/room'
 import { MODES, MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
 import { relativeWords, whenSaid } from '../dayparting/_model/clock'
 import { listHref, makerHref } from '../_maker/kinds'
@@ -48,7 +49,7 @@ const columns = (x: { current: Doing }): ColDef<RuleLine>[] => ([
   { colId: 'cap', headerName: 'Most campaigns a day', width: 170, hide: true, valueGetter: (p) => p.data && lineFacts.cap(p.data) },
   { colId: 'limits', headerName: 'Lowest and highest', width: 160, hide: true, valueGetter: (p) => p.data && lineFacts.limits(p.data) },
   { colId: 'made', headerName: 'Made', width: 130, hide: true, valueGetter: (p) => p.data?.rule.rule.createdAt ?? null, valueFormatter: (p) => (p.value ? whenSaid(p.value as string) : '–') },
-] satisfies ColDef<RuleLine>[]).map((c): ColDef<RuleLine> => ({ ...c, equals: () => false }))
+] satisfies ColDef<RuleLine>[]).map((c): ColDef<RuleLine> => ({ ...headRoom(c), equals: () => false }))
 
 /** A cell never draws over the next one: its words end in dots, or its column is wide enough. */
 const CELL = 'nds-ag-cell nds-ag-cell-clip'

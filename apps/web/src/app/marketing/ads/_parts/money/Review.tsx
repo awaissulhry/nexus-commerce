@@ -8,6 +8,10 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { ReviewChangesModal, type ReviewResult } from '@/design-system/patterns'
 
 export type Results = Record<string, ReviewResult>
+/** The window has no class of its own to give; its size is one. With this one it keeps its head in place when the answer comes (money.css). */
+const STILL = 'lg ads-m-top' as 'lg'
+/** The pressed button says "Saving…" now: it stays as wide as it was, so the one beside it does not move. */
+const keepWidth = () => { const b = document.activeElement; if (b instanceof HTMLButtonElement) b.style.minWidth = `${b.offsetWidth}px` }
 type Pass = Omit<ComponentProps<typeof ReviewChangesModal>, 'open' | 'state' | 'onSave' | 'onUndo' | 'undoing' | 'onClose' | 'onDone'>
 export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass }: Pass & {
   /** The window before it has shown every line already and its button said "Send": it goes now, and here stands the answer. */
@@ -27,7 +31,7 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
   const [sent, setSent] = useState<Pick<Pass, 'changes' | 'title' | 'metrics'> | null>(null)
   const save = async () => {
     if (once.current) return
-    once.current = true; setSent({ changes: pass.changes, title: pass.title, metrics: pass.metrics }); setBusy(true)
+    once.current = true; keepWidth(); setSent({ changes: pass.changes, title: pass.title, metrics: pass.metrics }); setBusy(true)
     const r = await send()
     setResults(r); setBusy(false); onSent?.(r)
   }
@@ -39,7 +43,7 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
     const r = await back!(went), all = { ...results, ...r }
     setResults(all); setTaken(true); setBusy(false); onSent?.(all)
   }
-  return <ReviewChangesModal {...pass} {...sent} labels={{ ...(backLabel ? { undo: backLabel, undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
+  return <ReviewChangesModal size={STILL} {...pass} {...sent} labels={{ ...(backLabel ? { undo: backLabel, undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
 }
 /** Every line of a request that failed as a whole gets the same sentence. */
 export const allFailed = (ids: readonly string[], words: string): Results => Object.fromEntries(ids.map((id) => [id, { ok: false, words }]))

@@ -8,7 +8,7 @@
 
 /* ── when do my ads sell: 7 days by 24 hours ── */
 .ads-hmap-wrap { overflow-x: auto; }
-.ads-hmap { display: flex; flex-direction: column; gap: 3px; min-width: 920px; user-select: none; touch-action: pan-x; }
+.ads-hmap { display: flex; flex-direction: column; gap: 3px; min-width: 1000px; user-select: none; touch-action: pan-x; }
 .ads-hmap .r { display: grid; grid-template-columns: 46px repeat(24, minmax(0, 1fr)) 58px; gap: 3px; }
 .ads-hmap .d { display: flex; align-items: center; text-align: left; padding-left: var(--nds-space-4); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); }
 .ads-hmap .h { text-align: center; height: 20px; font-size: var(--nds-font-size-xs); color: var(--nds-text-3); font-variant-numeric: tabular-nums; border-radius: var(--nds-radius-sm); } .ads-hmap .h:hover, .ads-hmap .d:hover { background: var(--nds-surface-hover); border-radius: var(--nds-radius-sm); }

@@ -5,6 +5,9 @@ export const widthIn = (text: string): number => [...text].reduce((n, c) => n + 
 /** A column as wide as its longest number, never narrower than `least`: a letter of `size` px, and the sides of a cell. */
 export const roomFor = (least: number, texts: Iterable<string | null | undefined>, size = 13, sides = 26): number => { let most = 0; for (const t of texts) if (t) most = Math.max(most, widthIn(t)); return Math.max(least, Math.ceil(most * size + sides)) }
 
+/** A column is never narrower than its own head, also with the arrow of the sort and the button of its menu beside the words. */
+export const headRoom = <C extends { headerName?: string; width?: number }>(c: C): C => (c.headerName && c.width ? { ...c, width: Math.max(c.width, Math.ceil(widthIn(c.headerName) * 11.5 + 70)) } : c)
+
 interface Side { key: string; axis?: 'left' | 'right'; stack?: ReadonlyArray<{ key: string }> }
 /** The numbers beside a graph have room for five figures: a side that needs more counts in thousands. */
 export function thousands<R extends Record<string, unknown>>(data: readonly R[], sides: readonly Side[]): { rows: R[]; per: Record<'left' | 'right', number> } {

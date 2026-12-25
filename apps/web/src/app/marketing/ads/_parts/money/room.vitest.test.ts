@@ -1,12 +1,17 @@
 /** Room for words and numbers: a column grows to its longest line, a graph counts in thousands when it must. */
 import { describe, expect, it } from 'vitest'
-import { roomFor, thousands, widthIn } from './room'
+import { headRoom, roomFor, thousands, widthIn } from './room'
 
 describe('room', () => {
   it('a longer number needs more room, points and spaces less than figures', () => { expect(widthIn('€1,234,567.89')).toBeGreaterThan(widthIn('€8,488')); expect(widthIn('1,,,,')).toBeLessThan(widthIn('11111')) })
   it('a column is as wide as its longest line, and never narrower than it was drawn', () => {
     expect(roomFor(196, ['€7', null, undefined])).toBe(196)
     expect(roomFor(196, ['€1,234,567.89 → €1,234,567.89'])).toBeGreaterThan(240)
+  })
+  it('a column is never narrower than its own head; one without a width stays free', () => {
+    expect(headRoom({ headerName: 'Changes 7 d', width: 100 }).width).toBeGreaterThanOrEqual(146)
+    expect(headRoom({ headerName: 'Mode', width: 184 }).width).toBe(184)
+    expect(headRoom({ headerName: 'Campaign' })).toEqual({ headerName: 'Campaign' })
   })
 })
 describe('thousands', () => {
