@@ -28,6 +28,7 @@ import prisma from '../../db.js'
 import {
   resolveRestWeight, topMixOf, resolvePositionBasis, positionWeightedScore,
 } from './ads-position-weight.js'
+import { sqpBySearch } from './sqp-once.js'
 
 export interface CoverageRow {
   term: string
@@ -282,26 +283,13 @@ export async function getCoverageScoreboard(args: {
     }
   }
 
+  const ofWeek = `s."marketplace" = $1 AND s."startDate" = $2::date ${asinFilter}`
   const raw = await prisma.$queryRawUnsafe<{
     term: string; market_impr: bigint; our_impr: bigint; our_asins: bigint
     market_buys: bigint; our_buys: bigint; targets: bigint
   }[]>(`
-    SELECT s."searchQuery" AS term,
-           /**
-            * MAX, not SUM. SQP rows are per (term, ASIN) and the market-level columns
-            * (impressionsTotal, clicksTotal, purchasesTotal…) carry the QUERY total duplicated
-            * identically on every ASIN row — verified 2026-08-05: giacca moto estiva uomo holds
-            * 10 rows each reading 110,506, distinct_totals = 1. Summing them multiplied the
-            * market by the number of OUR ASINs on the term, which understated every multi-ASIN
-            * share by that factor (0.19% published where the truth was 1.88%) — and punished
-            * exactly the terms where coverage is strongest. Brand columns are per-ASIN counts,
-            * so those are the ones that SUM.
-            */
-           MAX(s."impressionsTotal") AS market_impr,
-           SUM(s."impressionsBrand") AS our_impr,
-           COUNT(DISTINCT s.asin) FILTER (WHERE s."impressionsBrand" > 0) AS our_asins,
-           MAX(s."purchasesTotal") AS market_buys,
-           SUM(s."purchasesBrand") AS our_buys,
+    -- One line for each search: its market once, ours added over our products (sqp-once.ts says why).
+    SELECT s.term, s.impressions_market AS market_impr, s.impressions_ours AS our_impr, s.our_asins, s.purchases_market AS market_buys, s.purchases_ours AS our_buys,
            -- Negativity is isNegative, NOT the match type. Measured 2026-08-05: 1,068 targets
            -- are stored as expressionType 'EXACT' with isNegative = true, and only 20 rows in the
            -- whole table use 'NEGATIVE_EXACT'. Filtering on the match-type string therefore counts
@@ -311,15 +299,12 @@ export async function getCoverageScoreboard(args: {
            (SELECT COUNT(DISTINCT t.id) FROM "AdTarget" t
               JOIN "AdGroup" g ON g.id = t."adGroupId"
               JOIN "Campaign" c ON c.id = g."campaignId"
-            WHERE LOWER(t."expressionValue") = LOWER(s."searchQuery")
+            WHERE LOWER(t."expressionValue") = LOWER(s.term)
               AND c.marketplace = $1 AND t.kind = 'KEYWORD'
               AND t."isNegative" = false ${campFilter}) AS targets
-    FROM "SearchQueryPerformance" s
-    WHERE s.marketplace = $1 AND s."reportPeriod" = 'WEEK' AND s."startDate" = $2::date ${asinFilter}
-    GROUP BY 1
-    -- the query's market total once (MAX), as in the select: a SUM over its ASIN rows multiplied it
-    HAVING MAX(s."impressionsTotal") >= ${MIN_MARKET_IMPRESSIONS}
-    ORDER BY MAX(s."impressionsTotal") DESC
+    FROM (${sqpBySearch(ofWeek)}) s
+    WHERE s.impressions_market >= ${MIN_MARKET_IMPRESSIONS}
+    ORDER BY s.impressions_market DESC
     LIMIT ${limit}
   `, marketplace, week)
 
@@ -422,16 +407,8 @@ export async function getCoverageScoreboard(args: {
   const pooled = await prisma.$queryRawUnsafe<{
     terms: bigint; market_impr: bigint; our_impr: bigint; market_buys: bigint; our_buys: bigint
   }[]>(`
-    SELECT COUNT(*) AS terms,
-           SUM(m) AS market_impr, SUM(o) AS our_impr,
-           SUM(mb) AS market_buys, SUM(ob) AS our_buys
-    FROM (
-      SELECT MAX("impressionsTotal") AS m, SUM("impressionsBrand") AS o,
-             MAX("purchasesTotal") AS mb, SUM("purchasesBrand") AS ob
-      FROM "SearchQueryPerformance" s
-      WHERE marketplace = $1 AND "reportPeriod" = 'WEEK' AND "startDate" = $2::date ${asinFilter}
-      GROUP BY "searchQuery"
-    ) x
+    SELECT COUNT(*) AS terms, SUM(x.impressions_market) AS market_impr, SUM(x.impressions_ours) AS our_impr, SUM(x.purchases_market) AS market_buys, SUM(x.purchases_ours) AS our_buys
+    FROM (${sqpBySearch(ofWeek)}) x
   `, marketplace, week)
   const t = pooled[0]
   const marketImpr = Number(t?.market_impr ?? 0)
