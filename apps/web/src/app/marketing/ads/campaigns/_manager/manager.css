@@ -201,7 +201,7 @@
 @media (max-width: 760px) {
   .am-six { padding: 0 6px; }
   .am-six .lg span { flex: 1 1 44%; }
-  .am-six .ax span[data-even='true'] { visibility: hidden; }
+  .am-six .ax span[data-even='true'], .am-six .ax span:nth-last-child(2) { visibility: hidden; }
 }
 .am-check.bad { color: var(--nds-danger-strong, var(--nds-danger)); }
 .am-check.bad svg { color: var(--nds-danger); }
