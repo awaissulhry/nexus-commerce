@@ -18,6 +18,9 @@ describe('the bid of a row', () => {
     // An older answer without the word for it: a normal bid beside it means a stop.
     expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: undefined }), NOW).state).toBe('low')
   })
+  it('the stop is over and the old bid is on its way back: said, with the bid the shop still has', () => {
+    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: true }), NOW)).toEqual({ bid: '€0.41', state: 'low', line: 'coming back', why: 'The stop is over. The old bid, €0.41, is coming back now; at the shop it is still €0.02.' })
+  })
   it('an hour that has it higher is not a stop', () => {
     expect(bidSaid(row({ bidNow: 86, bidNormal: 72 }), NOW)).toMatchObject({ bid: '€0.72', state: 'hour', line: 'this hour: €0.86' })
   })

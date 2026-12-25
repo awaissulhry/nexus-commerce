@@ -18,6 +18,7 @@ import { whenSaid } from '../_shared/plain'
 import { archiveWords, brainAskWords, brainPickChange, changeFromTo, fieldWord, MODE_WORD, plural, type ArchiveAnswer, type BidMode, type BidRulesAnswer, type BidRuleRow, type BrainPick, type RuleChange } from './bidRulesModel'
 import { brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody, stopConfirmWords, stopNotice, type BrainStop, type BrainStopAction, type StopNotice } from './brainStop'
 import { isEbay } from './ebayRules'
+import { BRAIN_SECONDS } from '../bids/stopTime'
 import { EndWindow, nameOf, type Ending } from './EndWindow'
 import { archiveRule, askBrainKill, backToMode, askEnrollment, decideBrainRequest, fetchUndoPreview, restoreRule, saveEbayMode, saveMode, unarchiveRule, undoChange, saveScope, withdrawApproval, type BrainAsk, type Outcome, type ScopeValue } from './ruleApi'
 import { modeConflicts, modeReviewChanges, type ModeDraft } from './ruleChanges'
@@ -133,8 +134,8 @@ export function useRuleTasks({ market, byId, freshRules, after, onSaid, clearDra
       await brainDone(pick, await answered(out), out.ok ? out.body.approvalId : null)
     }
   }
-  // It runs 20 seconds after the press: until then the way back stops it, after that the step of before is asked again.
-  const brainDone = (pick: BrainPick, r: ReviewResult, asked: string | null) => finish({ [pick.id]: r }, `In 20 seconds the Brain is on ${MODE_WORD[pick.to]} in “${pick.name}”.`, r.ok ? async () => (asked && await withdrawApproval(asked) ? { [pick.id]: { ok: true, words: 'Taken back' } } : { [pick.id]: await answered(await askEnrollment(pick.id, pick.from === 'AUTO' ? 'live' : 'shadow')) }) : null)
+  // It runs some seconds after the press: until then the way back stops it, after that the step of before is asked again.
+  const brainDone = (pick: BrainPick, r: ReviewResult, asked: string | null) => finish({ [pick.id]: r }, `In ${BRAIN_SECONDS} seconds the Brain is on ${MODE_WORD[pick.to]} in “${pick.name}”.`, r.ok ? async () => (asked && await withdrawApproval(asked) ? { [pick.id]: { ok: true, words: 'Taken back' } } : { [pick.id]: await answered(await askEnrollment(pick.id, pick.from === 'AUTO' ? 'live' : 'shadow')) }) : null)
 
   const undoNow = async () => {
     if (!back || undoing) return

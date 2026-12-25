@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gridRowOf, type BidGridRow, type BidRow } from './bidsModel'
-import { brainSaid, changePlan, goesSaid, nextHow, startDraft } from './changeModel'
+import { brainSaid, changePlan, goesSaid, nextHow, sentSaid, startDraft } from './changeModel'
+import { wayBackSaid } from './stopTime'
 import type { SuggestedCell } from './suggestedModel'
 
 const row = (id: string, over: Partial<BidRow> = {}): BidGridRow => gridRowOf({
@@ -35,5 +36,22 @@ describe('change many bids in one window', () => {
     const p = changePlan([row('a', { owner: { kind: 'BRAIN', name: 'Brain', id: 'brain' }, auto: 'AUTO' }), { ...row('e'), targetId: 'ebay:e' }], { how: 'set', amount: '0.50', limit: '' }, idea(null))
     expect(brainSaid(p.send)).toBe('One of them is set by the Brain: it stops there until you let it in again.')
     expect(goesSaid(p.send)).toBe('1 bid to Amazon now, 1 bid to eBay now. You can take them back for 24 hours.')
+  })
+})
+
+describe('what became of a bid', () => {
+  const said = (s: Partial<Parameters<typeof sentSaid>[0]>) => sentSaid({ ok: true, words: '', queued: true, ...s }, 'EUR')
+  it('it goes, it waits for the end of a stop, it went smaller', () => {
+    expect([said({}), said({ kept: true, queued: false }), said({ queued: false })]).toEqual(['On its way', 'It waits, and comes when the stop ends', 'Saved in Nexus, nothing to send'])
+    expect(said({ stepped: { wantedCents: 80, bidCents: 55 } })).toBe('On its way. €0.55, not €0.80: the largest change of one step')
+  })
+  it('it did not go: nothing was saved, a limit of your own, or a refusal with its reason', () => {
+    expect(said({ ok: false, words: 'not sent: Nexus could not save the change, and nothing was changed (timeout)' })).toBe('Not sent: Nexus could not save the change, and nothing was changed. Try again')
+    expect(said({ ok: false, words: 'Not sent — it goes past your own limits: bid 900¢ exceeds the 180¢ ceiling (Campaign.maxBidCents on c). Choose "Send anyway" to send it.' })).toBe('Not sent. A bid of 9.00 is over the highest bid you set for its campaign, 1.80')
+    expect(said({ ok: false, words: 'Writes are off' })).toBe('Refused: Writes are off')
+  })
+  it('the time to stop it comes from the answer of the server, when it gives one', () => {
+    const now = Date.parse('2026-05-10T12:00:00Z')
+    expect([wayBackSaid({ many: true, now }), wayBackSaid({ many: false, until: '2026-05-10T12:00:20Z', now }), wayBackSaid({ many: true, until: '2026-05-10T11:59:00Z', now })]).toEqual(['You can take them back for 24 hours.', 'You can stop it for 20 seconds, and take it back for 24 hours.', 'You can take them back for 24 hours.'])
   })
 })

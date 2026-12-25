@@ -44,7 +44,7 @@
  * not own the campaign; `autoWhy` names who sets the bid instead, in one line).
  */
 import { Prisma } from '@prisma/client'
-import { isHeldLow, normalBidCents } from './normal-bid.js'
+import { isHeldLow, isLifting, isStopped, normalBidCents } from './normal-bid.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -100,6 +100,10 @@ export interface BidRow {
   bidNormal: number | null
   /** A stop holds it low now: a bid that a person sets waits for the end of the stop. */
   heldLow: boolean
+  /** The stop is over and the old bid is on its way back: still low, and no new stop holds it (normal-bid.ts isLifting). */
+  goingBack: boolean
+  /** A bid a person sets now is saved and goes when the stop ends, as the writer decides it (ads-mutation.service.ts goesToMemory). */
+  bidWaits: boolean
   /** The bid sits at the night floor now (an hourly plan's Min-bid hour, the brain's included). */
   nightFloor: boolean
   /**
@@ -203,11 +207,11 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       id: true, expressionValue: true, expressionType: true, kind: true, bidCents: true, status: true, suppressedFromBidCents: true, baseBidFromCents: true,
       adGroup: {
         select: {
-          id: true, name: true, status: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
+          id: true, name: true, status: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true,
           campaign: {
             select: {
               id: true, name: true, status: true, marketplace: true, portfolioId: true, adProduct: true, pinBids: true, dailyBudgetCurrency: true,
-              liveBidWritesEnabled: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
+              liveBidWritesEnabled: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true,
             },
           },
         },
@@ -274,6 +278,8 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       // The bid a change is worked out from ("raise by 20 %") and that comes back; null: the bid now is it.
       bidNormal: normalBidCents(t) !== t.bidCents ? normalBidCents(t) : null,
       heldLow: isHeldLow(t),
+      goingBack: isHeldLow(t) && !isStopped(c) && !isStopped(g) && (isLifting(c) || isLifting(g)),
+      bidWaits: isHeldLow(t) && (isStopped(c) || isStopped(g)) && !facts.of(t).brain,
       nightFloor,
       maxCpc: effectiveMaxCpc(t.bidCents, c.dynamicBidding).cents ?? t.bidCents,
       brainAim: decision?.goalBidCents ?? null,

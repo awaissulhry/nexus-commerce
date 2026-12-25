@@ -3,10 +3,13 @@
  * and with one plan. Pure. Whoever sets the bid, a person may change it; the line says who may change it after you.
  */
 import { adjustNothing, adjustPlan, adjustStart, readDraft, currenciesOf, withHow, type AdjustDraft, type AdjustHow, type AdjustLine } from './adjustModel'
-import { isLowNow, normalBid, type BidGridRow } from './bidsModel'
+import { money } from '../_shared/format'
+import { waitsNow, normalBid, type BidGridRow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { LOW_NOW } from './adjustModel'
-import { applyPlan, skipWords, type SuggestedCell } from './suggestedModel'
+import { limitWords } from '../../../_shared/limitWords'
+import { wayBackSaid } from './stopTime'
+import { applyPlan, skipWords, type SentBid, type SuggestedCell } from './suggestedModel'
 
 export type ChangeHow = AdjustHow | 'idea'
 export interface ChangeDraft extends Omit<AdjustDraft, 'how'> { how: ChangeHow }
@@ -26,15 +29,27 @@ function planOf(rows: readonly BidGridRow[], d: ChangeDraft, ideaOf: (r: BidGrid
     const draft: AdjustDraft = { ...d, how: d.how }, p = adjustPlan(rows, draft)
     return { lines: p.lines, send: p.send, held: p.input.held, errors: readDraft(draft, currenciesOf(rows)).errors, nothing: adjustNothing(p) }
   }
-  const p = applyPlan(rows, ideaOf), lines = p.lines.map((l): AdjustLine => ({ row: l.row, now: l.now ?? normalBid(l.row), next: l.skip ? null : l.next, skip: l.skip, note: l.skip ?? ([isLowNow(l.row) ? LOW_NOW : null, l.note].filter(Boolean).join(' · ') || null), goesManual: l.goesManual })), send = lines.filter((l) => l.next !== null)
+  const p = applyPlan(rows, ideaOf), lines = p.lines.map((l): AdjustLine => ({ row: l.row, now: l.now ?? normalBid(l.row), next: l.skip ? null : l.next, skip: l.skip, note: l.skip ?? ([waitsNow(l.row) ? LOW_NOW : null, l.note].filter(Boolean).join(' · ') || null), goesManual: l.goesManual })), send = lines.filter((l) => l.next !== null)
   return { lines, send, held: null, errors: {}, nothing: send.length ? null : `Nothing to send: ${skipWords(lines) || 'no keyword is picked'}` }
 }
 
 /** Before the press: how many go to which shop now, how many wait for the end of a stop, and the way back. */
 export function goesSaid(send: readonly AdjustLine[]): string {
-  const low = send.filter((l) => isLowNow(l.row)).length, ebay = send.filter((l) => isEbayRow(l.row)).length, now = send.length - low - ebay
+  const low = send.filter((l) => waitsNow(l.row)).length, ebay = send.filter((l) => isEbayRow(l.row)).length, now = send.length - low - ebay
   if (!send.length) return 'Nothing goes to the shop before you press Send.'
   const bids = (n: number) => `${n} ${n === 1 ? 'bid' : 'bids'}`, parts = [now ? `${bids(now)} to Amazon now` : '', ebay ? `${bids(ebay)} to eBay now` : ''].filter(Boolean)
-  return [parts.length ? `${parts.join(', ')}.` : '', low ? `${bids(low)} ${low === 1 ? 'is' : 'are'} held low: yours ${low === 1 ? 'waits and goes' : 'wait and go'} when that ends.` : '', 'You can take them back for 24 hours.'].filter(Boolean).join(' ')
+  return [parts.length ? `${parts.join(', ')}.` : '', low ? `${bids(low)} ${low === 1 ? 'is' : 'are'} held low: yours ${low === 1 ? 'waits and goes' : 'wait and go'} when that ends.` : '', wayBackSaid({ many: send.length > 1 })].filter(Boolean).join(' ')
 }
 export const brainSaid = (send: readonly AdjustLine[]): string | null => { const n = send.filter((l) => l.goesManual).length; return n ? `${n === 1 ? 'One of them is' : `${n} of them are`} set by the Brain: it stops there until you let it in again.` : null }
+
+/** What became of one bid, in the words of the result line: it goes, it waits, it went smaller, it did not go and why. */
+export function sentSaid(s: Pick<SentBid, 'ok' | 'words' | 'queued' | 'kept' | 'stepped'>, currency: string): string {
+  if (s.ok) {
+    const less = s.stepped ? `. ${money(s.stepped.bidCents, currency)}, not ${money(s.stepped.wantedCents, currency)}: the largest change of one step` : ''
+    return `${s.kept ? 'It waits, and comes when the stop ends' : s.queued ? 'On its way' : 'Saved in Nexus, nothing to send'}${less}`
+  }
+  const past = /own limits: (.*?)(?:\. Choose "Send anyway".*)?$/.exec(s.words)
+  if (past) return `Not sent. ${past[1]!.split('; ').map(limitWords).join('. ')}`
+  if (/^not sent:/i.test(s.words)) return `Not sent: ${s.words.replace(/^not sent:\s*/i, '').replace(/\s*\([^()]*\)\.?$/, '').replace(/\.$/, '')}. Try again`
+  return `Refused: ${s.words}`
+}

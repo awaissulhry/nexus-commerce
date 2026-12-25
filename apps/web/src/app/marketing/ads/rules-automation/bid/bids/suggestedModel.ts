@@ -17,7 +17,7 @@
 import { reasonText } from '../../../_shared/adsWrite'
 import type { OwnLimitLine } from '../../../_shared/sendAnyway'
 import { money, relWords } from '../_shared/format'
-import { isLowNow, MIN_BID_CENTS, normalBid, ownerLabel, writerName, type BidGridRow } from './bidsModel'
+import { waitsNow, MIN_BID_CENTS, normalBid, ownerLabel, writerName, type BidGridRow } from './bidsModel'
 
 export interface SuggestedBid { targetId: string; low?: number | null; mid?: number | null; high?: number | null; theme?: string | null }
 export interface SuggestedAnswer { fetchedAt: string | null; rows: SuggestedBid[]; unavailable: string | null }
@@ -104,7 +104,7 @@ export function applyPlan(rows: readonly BidGridRow[], cellOf: (row: BidGridRow)
 
 /** When the bids go: at once, or — a bid held low for now — when it comes back. */
 export function sentWhen(rows: readonly Pick<BidGridRow, 'bidNormal'>[]): string {
-  const low = rows.filter(isLowNow).length
+  const low = rows.filter(waitsNow).length
   if (!low) return 'Sends to Amazon now.'
   if (low === rows.length) return `Kept now, sent to Amazon when the low bid${low === 1 ? ' comes' : 's come'} back.`
   return `Sends to Amazon now; ${low} held low for now ${low === 1 ? 'goes' : 'go'} when ${low === 1 ? 'its bid comes' : 'their bids come'} back.`
@@ -140,14 +140,15 @@ export const applyLabel = (n: number): string => (n === 1 ? 'Apply 1 suggested b
  * One bid of a bulk send: sent (with its change's Undo handle, the change feed's) or not, with why. `queued`: on its way to
  * Amazon (a queue row), not only saved in Nexus.
  */
-export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean }
+export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** The server holds it until then. */ stopUntil?: string }
+export interface Stepped { wantedCents: number; bidCents: number }
 /** A row that waits on his own limits (3A): his "Send anyway" sends it again. */
 export interface BulkWait { adTargetId: string; limits: OwnLimitLine[] }
 
 interface BulkAnswer {
   ok?: boolean
   error?: unknown
-  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null }>
+  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null; keptForAfterStop?: unknown; stepped?: Stepped; stopUntil?: string }>
   needsConfirmation?: BulkWait[]
 }
 
@@ -169,7 +170,7 @@ export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: n
   list.filter((e) => !heldBack.has(e.targetId)).forEach((e, i) => {
     const o = outcomes[i]
     if (!o || waiting.has(e.targetId)) return
-    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId })
+    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...(o.stopUntil ? { stopUntil: o.stopUntil } : {}) })
   })
   return { results, waits }
 }

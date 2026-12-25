@@ -219,7 +219,7 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
       adGroup: { id: 'g-c-brain', name: 'group c-brain', href: '/marketing/ads/campaigns/c-brain/ad-groups/g-c-brain' },
       market: 'IT', currency: 'EUR',
       owner: { kind: 'BRAIN', name: 'Brain', id: 'brain', contested: false, alsoWrites: [] },
-      bidNow: 15, bidNormal: null, heldLow: false, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
+      bidNow: 15, bidNormal: null, heldLow: false, goingBack: false, bidWaits: false, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
       lastChange: { from: 18, to: 15, at: ago(22 * HOUR).toISOString(), by: { kind: 'BRAIN', name: 'Brain', id: 'brain' } },
       delivery: 'live',
       changes7d: 1, d7: { clicks: 0, orders: 0, spend: 0, acosPct: null }, spark: [18, 18, 18, 18, 18, 18, 15],
@@ -266,6 +266,25 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
 })
 
 describe('the normal bid', () => {
+  it('a stop in force: a person\'s new bid waits; the stop is over: the old bid is on its way back, and a new one goes at once', async () => {
+    const db = (run: (c: any) => Promise<unknown>) => withWorkspace(business(A), () => run(database.client as any))
+    const target = await withWorkspace(business(A), () => (database.client as any).adTarget.findUnique({ where: { id: 't-rule' }, select: { bidCents: true, adGroup: { select: { campaignId: true } } } })) as { bidCents: number; adGroup: { campaignId: string } }
+    const mark = (data: Record<string, unknown>) => db((c) => c.campaign.update({ where: { id: target.adGroup.campaignId }, data }))
+    const row = async () => byTarget((await get()).json().rows).get('t-rule')
+    try {
+      await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 2, suppressedFromBidCents: target.bidCents } }))
+      await mark({ bidsSuppressedAt: new Date(NOW), bidsGiveBackAt: null })
+      expect(await row()).toMatchObject({ bidNow: 2, bidNormal: target.bidCents, heldLow: true, goingBack: false, bidWaits: true })
+      await mark({ bidsSuppressedAt: null, bidsGiveBackAt: new Date(NOW) })
+      expect(await row()).toMatchObject({ heldLow: true, goingBack: true, bidWaits: false })
+      // Stopped again before every bid was back: the new stop counts.
+      await mark({ bidsSuppressedAt: new Date(NOW), bidsGiveBackAt: new Date(NOW) })
+      expect(await row()).toMatchObject({ heldLow: true, goingBack: false, bidWaits: true })
+    } finally {
+      await mark({ bidsSuppressedAt: null, bidsGiveBackAt: null })
+      await db((c) => c.adTarget.update({ where: { id: 't-rule' }, data: { bidCents: target.bidCents, suppressedFromBidCents: null } }))
+    }
+  })
   it('an hour that has the bid higher: the bid now and the normal one are both said, and nothing holds it low', async () => {
     await withWorkspace(business(A), () => (database.client as any).adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 36, baseBidFromCents: 30 } }))
     try { expect(byTarget((await get()).json().rows).get('t-rule')).toMatchObject({ bidNow: 36, bidNormal: 30, heldLow: false }) }

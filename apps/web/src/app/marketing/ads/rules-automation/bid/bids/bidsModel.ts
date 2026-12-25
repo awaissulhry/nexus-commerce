@@ -47,6 +47,10 @@ export interface BidRow {
   bidNormal?: number | null
   /** A stop holds it low now (a night hour, the stock or budget stop, a person's). Older answers had no word for it. */
   heldLow?: boolean
+  /** The stop is over and the old bid is on its way back. */
+  goingBack?: boolean
+  /** A bid you set now waits for the end of the stop. */
+  bidWaits?: boolean
   nightFloor: boolean
   maxCpc?: number
   brainAim?: number | null
@@ -388,6 +392,8 @@ export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | n
 }
 /** A stop holds the bid low now: a change of it is sent when the bids come back. */
 export const isLowNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow'>): boolean => row.heldLow ?? typeof row.bidNormal === 'number'
+/** Would a bid that a person sets now wait? Not when the stop is over, and not where the Brain holds it low itself. */
+export const waitsNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow' | 'goingBack' | 'bidWaits'>): boolean => row.bidWaits ?? (isLowNow(row) && !row.goingBack)
 
 /**
  * The bid the night floor gives back in the morning: the spark's last reading is the bid now with the floor left out

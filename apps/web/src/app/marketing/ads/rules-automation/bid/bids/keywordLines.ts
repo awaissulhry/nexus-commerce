@@ -1,7 +1,7 @@
 /** The view Keywords: what a cell says and what a filter keeps. Pure, over the rows of GET /advertising/bids (`bidsModel.ts`). */
 import type { KeywordShow } from '../address'
 import { money, moneyText } from '../_shared/format'
-import { isContested, isLowNow, matchWord, normalBid, OWNER_WORD, ownerWords, writerName, type BidGridRow, type OwnerKind } from './bidsModel'
+import { isContested, isLowNow, waitsNow, matchWord, normalBid, OWNER_WORD, ownerWords, writerName, type BidGridRow, type OwnerKind } from './bidsModel'
 import { deliveryChip } from './liveModel'
 
 /** Who sets a bid, as the list and its filter say it. */
@@ -22,7 +22,8 @@ export type BidState = 'low' | 'hour' | 'wait' | 'way' | 'arrived' | 'refused'
  */
 export function bidSaid(row: BidGridRow, now = Date.now()): { bid: string; state: BidState | null; line: string | null; why: string | null } {
   const normal = normalBid(row), bid = moneyText(normal, row.currency), at = typeof row.bidNow === 'number' ? money(row.bidNow, row.currency) : null
-  if (isLowNow(row) && at) return { bid, state: 'low', line: `low now: ${at}`, why: `${row.nightFloor ? 'Low for now, by the hourly plan' : 'Held low for now'}. ${bid} comes back when that ends. A bid you set now waits until then.` }
+  if (isLowNow(row) && at && row.goingBack) return { bid, state: 'low', line: 'coming back', why: `The stop is over. The old bid, ${bid}, is coming back now; at the shop it is still ${at}.` }
+  if (isLowNow(row) && at) return { bid, state: 'low', line: `low now: ${at}`, why: `${row.nightFloor ? 'Low for now, by the hourly plan' : 'Held low for now'}. ${bid} comes back when that ends.${waitsNow(row) ? ' A bid you set now waits until then.' : ''}` }
   if (at && normal !== null && normal !== row.bidNow) return { bid, state: 'hour', line: `this hour: ${at}`, why: `The plan of this hour has it at ${at}. After it, ${bid} comes back.` }
   const chip = deliveryChip(row, now), last = row.lastChange, step = last && typeof last.from === 'number' && typeof last.to === 'number' ? `${money(last.from, row.currency)} → ${money(last.to, row.currency)}` : 'The newest change'
   if (chip === 'waiting') return { bid, state: 'wait', line: 'Not sent yet', why: 'The newest change is saved in Nexus and goes to the shop in a moment.' }
