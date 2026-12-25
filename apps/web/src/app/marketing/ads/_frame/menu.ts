@@ -94,7 +94,7 @@ export const PARTS: readonly AdsPart[] = [
     ] },
   ] },
   // Every report opens under this address; "Brand metrics" is one of them, and the part Brand.
-  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, where: true },
+  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, where: true, also: [`${ADS_ROOT}/reporting/brand-metrics`] },
   // Amazon and eBay in one list, and the weeks of both: the old change log and weekly digest of eBay lead here.
   { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, where: true, also: [`${ADS_ROOT}/ebay/change-log`, `${ADS_ROOT}/ebay/digest`] },
   { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, planned: true, also: [`${ADS_ROOT}/account-settings`], groups: [

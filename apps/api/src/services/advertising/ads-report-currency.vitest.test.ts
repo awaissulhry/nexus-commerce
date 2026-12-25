@@ -12,7 +12,8 @@ beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
     for (const [code, currency] of [['IT', 'EUR'], ['DE', 'EUR'], ['UK', 'GBP']] as const) {
-      await database.client.marketplace.upsert({ where: { channel_code: { channel: 'AMAZON', code } }, create: { channel: 'AMAZON', code, name: code, region: 'EU', currency, language: 'en' } as never, update: { currency } }).catch(async () => { await database.client.marketplace.create({ data: { channel: 'AMAZON', code, name: code, region: 'EU', currency, language: 'en' } as never }) })
+      const row = { channel: 'AMAZON', code, name: code, region: 'EU', currency, language: 'en' }, had = await database.client.marketplace.updateMany({ where: { channel: 'AMAZON', code }, data: { currency } })
+      if (!had.count) await database.client.marketplace.create({ data: row as never })
       await database.client.campaign.create({ data: { id: `c-${code}`, name: `Lamp ${code}`, type: 'SP', marketplace: code, status: 'ENABLED', startDate: day, dailyBudget: 10, dailyBudgetCurrency: currency, externalCampaignId: `x-${code}` } as never })
       await database.client.amazonAdsDailyPerformance.create({ data: { profileId: 'p', marketplace: code, adProduct: 'SPONSORED_PRODUCTS', currencyCode: currency, date: day, entityType: 'CAMPAIGN', entityId: `x-${code}`, localEntityId: `c-${code}`, costMicros: 10_000_000n, clicks: 10, impressions: 100, sales7dCents: 5_000, orders7d: 1, reportRunId: 'r', reportedAt: day } as never })
     }
