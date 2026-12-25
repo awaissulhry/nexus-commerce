@@ -27,7 +27,7 @@ export const gateSaysNo = (deniedAt: string | null | undefined): boolean => JUDG
 export const gateRefuses = (actor: string | null | undefined, deniedAt: string): boolean => isPerson(actor) || gateSaysNo(deniedAt)
 
 interface Memory { low: number; base: number | null }
-interface Row extends Memory { id: string }
+interface Row extends Memory { id: string; bid: number }
 const normalOf = (m: Memory): number => m.base ?? m.low
 /** Queue rows are kept for 30 days: they say which writes were a stop's own. */
 const LOOK_BACK_MS = 29 * 24 * 3_600_000
@@ -58,7 +58,9 @@ async function wishesOf(entity: BidEntity, rows: readonly Row[], now: Date): Pro
   const queued = new Map((await prisma.outboundSyncQueue.findMany({ where: { id: { in: lines.flatMap((l) => (l.state === 'APPLIED' || l.state === 'SUPERSEDED' ? l.outboundQueueId ?? [] : [])) } }, select: { id: true, payload: true } })).map((q) => [q.id, q.payload]))
   const refusal = new Map(lines.flatMap((l) => (l.outboundQueueId && l.lastError && (l.state === 'CANCELLED' ? gateRefuses(l.actor, l.lastError.split(':')[0]!) : l.state === 'FAILED' && finalNo(l.lastError)) ? [[l.outboundQueueId, l.lastError] as const] : [])))
   return new Map(rows.map((row) => {
-    const took = Math.max(0, ...lines.filter((l) => l.entityId === row.id && l.state === 'APPLIED' && lowBidWriteOf(queued.get(l.outboundQueueId ?? '')) !== 'stop').map((l) => l.createdAt.getTime()))
+    // A stop's own line is none of them. The release before did not mark those: the line that set the bid at which the row is held low.
+    const stops = (l: typeof lines[number]) => lowBidWriteOf(queued.get(l.outboundQueueId ?? '')) === 'stop' || (row.bid < normalOf(row) && Number(l.intendedValue) === row.bid)
+    const took = Math.max(0, ...lines.filter((l) => l.entityId === row.id && l.state === 'APPLIED' && !stops(l)).map((l) => l.createdAt.getTime()))
     const kept = logs.filter((k) => k.entityId === row.id).flatMap((k): Wish[] => {
       const before = memoryIn(k.payloadBefore), after = memoryIn(k.payloadAfter), own = k.outboundQueueId != null
       if (!before || !after || before.low === after.low) return []
@@ -82,7 +84,7 @@ function backTo(row: Memory, before: Memory): Memory {
   return { low: row.base == null ? normalOf(before) : before.low, base: null }
 }
 
-type Found = Row & { bid: number; name: string; campaign: { id: string; name: string } }
+type Found = Row & { name: string; campaign: { id: string; name: string } }
 /** Each of these rows forgets the wish, if it still is as it was read; the change log says so, and people are told. */
 async function goBack(entity: BidEntity, gone: ReadonlyArray<{ row: Found; next: Memory; by: string | null; why: string }>, now: Date): Promise<number> {
   const done: typeof gone[number][] = []

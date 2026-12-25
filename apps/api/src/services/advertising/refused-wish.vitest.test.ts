@@ -187,7 +187,7 @@ describe('a person stops their bid after a stop had begun and ended while it sti
 
 describe('a wish that was refused before this release', () => {
   /** What the release before leaves: the row holds 2 cents and remembers the refused 90; the bid from before the stop stands in its log only. */
-  const leftBy = async (r: Row, how: 'Amazon' | 'a limit', left: { log?: boolean; history?: Array<[number, number]> }) => {
+  const leftBy = async (r: Row, how: 'Amazon' | 'a limit', left: { log?: boolean; history?: Array<[number, number]>; loweredAgain?: boolean }) => {
     const entityType = r.id === 'g' ? 'AD_GROUP' : 'AD_TARGET', ago = (minutes: number) => new Date(start - minutes * 60_000), field = r.id === 'g' ? 'defaultBid' : 'bid'
     await inside(async () => {
       if (r.id === 'g') await db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: 2, suppressedFromBidCents: 90 } }); else await db().adTarget.update({ where: { id: r.id }, data: { bidCents: 2, suppressedFromBidCents: 90 } })
@@ -195,12 +195,17 @@ describe('a wish that was refused before this release', () => {
       const q = await db().outboundSyncQueue.create({ data: { targetChannel: 'AMAZON', syncStatus: how === 'Amazon' ? 'FAILED' : 'SKIPPED', syncType: 'AD_BID_UPDATE', payload: { manual: true, actor: 'user:u-1', entityType, entityId: r.id }, createdAt: ago(60) } as never })
       await db().adMutation.create({ data: { entityType, entityId: r.id, field, previousValue: '2', intendedValue: '90', state: how === 'Amazon' ? 'FAILED' : 'CANCELLED', actor: 'user:u-1', outboundQueueId: q.id, idempotencyKey: 'old-1', lastError: how === 'Amazon' ? 'HTTP 400 INVALID_ARGUMENT bid' : 'entity_bounds: over the highest bid', createdAt: ago(60) } as never })
       if (left.log !== false) await db().advertisingActionLog.create({ data: { userId: 'user:u-1', actionType: 'AD_BID_UPDATE', entityType, entityId: r.id, outboundQueueId: q.id, amazonResponseStatus: how === 'Amazon' ? 'FAILED' : 'SKIPPED', payloadBefore: { [r.field]: 2, suppressedFromBidCents: r.old }, payloadAfter: { [r.field]: 90, suppressedFromBidCents: 90 }, createdAt: ago(60) } as never })
+      // The release before does not say on its lines which ones are a stop's own.
+      if (left.loweredAgain) {
+        const own = await db().outboundSyncQueue.create({ data: { targetChannel: 'AMAZON', syncStatus: 'SUCCESS', syncType: 'AD_BID_UPDATE', payload: { force: true, actor: 'automation:rank-defend-s', entityType, entityId: r.id }, createdAt: ago(30) } as never })
+        await db().adMutation.create({ data: { entityType, entityId: r.id, field, previousValue: '90', intendedValue: '2', state: 'APPLIED', actor: 'automation:rank-defend-s', outboundQueueId: own.id, idempotencyKey: 'old-2', createdAt: ago(30) } as never })
+      }
       for (const [k, [was, now]] of (left.history ?? []).entries()) await db().campaignBidHistory.create({ data: { entityType, entityId: r.id, campaignId: 'c', field, oldValue: String(was), newValue: String(now), changedBy: now === 2 ? 'automation:rank-defend-s' : 'user:u-1', changedAt: ago(200 - k * 40) } })
     })
     world.amazon.set(`X-${r.id}`, 2)
   }
-  it.each(judges)('$who had refused it for $name: it is not asked for again, the bid from before the stop comes back', async ({ who, r }) => {
-    await leftBy(r, who === 'Amazon' ? 'Amazon' : 'a limit', {}); await plan('hold'); later(5); await drain(); await looks('hold', 3)
+  it.each(judges.flatMap((j) => [{ ...j, more: 'and that was all', loweredAgain: false }, { ...j, more: 'and the stop lowered it once more', loweredAgain: true }]))('$who had refused it for $name, $more: it is not asked for again, the bid from before the stop comes back', async ({ who, r, loweredAgain }) => {
+    await leftBy(r, who === 'Amazon' ? 'Amazon' : 'a limit', { loweredAgain }); await plan('hold'); later(5); await drain(); await looks('hold', 3)
     expect(await memories(r)).toEqual([r.old, null, null]); expect((atAmazon() as Json)[r.id]).toBe(r.old); expect(sentOf(r)).not.toContain(90)
   })
   it.each([KEYWORD, DEFAULT])('nothing says what it had replaced: after two refusals it goes to the last bid that Amazon really had, not to 2 cents for good', async (r) => {
