@@ -122,6 +122,14 @@
   min-width: 0;
 }
 
+/* Nothing hovers on a phone: there the line goes on below instead of ending in "…". */
+@media (max-width: 760px) {
+  .fw-pdt-ellipsis:not(.ag-cell *) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .fw-pdt-late {
   color: var(--nds-danger-text);
 }
