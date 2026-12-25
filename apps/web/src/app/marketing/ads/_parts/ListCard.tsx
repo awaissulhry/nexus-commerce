@@ -172,6 +172,8 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       onPaginationChanged: (e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())); tellSeen(e.api) },
       onModelUpdated: (e) => tellSeen(e.api),
       onSelectionChanged: (e) => setPicked(e.api.getSelectedRows()),
+      // The list of a cell closed and left the keyboard on the page: back to its cell. What was opened from it keeps its place.
+      onCellEditingStopped: (e) => { window.setTimeout(() => { if (document.activeElement === document.body && !e.api.isDestroyed() && e.node.rowIndex !== null) e.api.setFocusedCell(e.node.rowIndex, e.column, e.rowPinned) }, 0) },
       onRowClicked: (e) => { if (e.data && e.node.rowPinned !== 'bottom' && !(e.event?.target as HTMLElement | null)?.closest(CONTROL)) open.current?.(e.data) },
       // By keyboard: Enter on a cell opens the row, as a press does.
       onCellKeyDown: (e) => { const key = e.event as KeyboardEvent | null | undefined, cell = (key?.target as HTMLElement | null)?.closest?.('.ag-cell'); if (key?.key === 'Enter' && e.data && e.node.rowPinned !== 'bottom' && cell && !cell.querySelector(CONTROL)) open.current?.(e.data) },
