@@ -529,3 +529,22 @@
   flex: 0 1 auto;
   min-width: 0;
 }
+
+/* On a phone there is no hover: a card says the whole of it. */
+.nds-cardlist-card .fw-adm-clamp2 {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nds-cardlist-card .fw-adm-cell2 > *,
+.nds-cardlist-card .fw-adm-ellipsis {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The steps of a window say their whole name, on two lines where they must. */
+.fw-adm-enrol-steps .nds-step-label {
+  white-space: normal;
+}

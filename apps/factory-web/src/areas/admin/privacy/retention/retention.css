@@ -96,3 +96,10 @@
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--nds-space-10);
 }
+
+@media (max-width: 719px) {
+  .fw-dpret-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

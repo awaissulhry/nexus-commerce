@@ -105,7 +105,7 @@ export function EnrolWizard({
       }
     >
       <div className="fw-adm-modal-body">
-        <Stepper steps={STEPS.map((step) => ({ key: step, label: t(`devices.step.${step}`) }))} current={index} />
+        <Stepper className="fw-adm-enrol-steps" steps={STEPS.map((step) => ({ key: step, label: t(`devices.step.${step}`) }))} current={index} />
         {problem && <Banner tone="danger" title={t(problem)} />}
         {model.step === 'where' && (
           <form

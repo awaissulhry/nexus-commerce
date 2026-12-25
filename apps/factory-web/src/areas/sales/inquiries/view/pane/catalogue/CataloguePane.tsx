@@ -175,7 +175,7 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, nextUp, com
           <span className="fw-rp-sep" aria-hidden>
             —
           </span>
-          <span className="fw-rp-subject">{model.draft ? model.draft.title /* F-CP-107: a draft has no number yet */ : t('catalogue.title', { number })}</span>
+          <span className="fw-rp-subject" title={model.draft ? model.draft.title : t('catalogue.title', { number })}>{model.draft ? model.draft.title /* F-CP-107: a draft has no number yet */ : t('catalogue.title', { number })}</span>
         </h2>
         <span className="fw-rp-state">
           {/* Answered with a quote: an offer is made, and nothing is confirmed before the customer says yes to it. */}
@@ -345,6 +345,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
         )}
         {order && (
           <SummaryTable
+            stackOnPhone
             label={t('pane.facts.lines')}
             columns={[t('order.col.n'), t('order.col.style'), t('order.col.pieces'), ...(model.can.price ? [t('order.col.price')] : [])]}
             rows={record.request.lines.map((line) => ({
@@ -354,7 +355,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
                 `${line.style.code} · ${line.colourway.code}`,
                 <span key="n" className="fw-inq-num">{line.pieces}</span>,
                 ...(model.can.price
-                  ? [<Input key="p" size="sm" inputMode="decimal" aria-label={`${t('order.col.price')} · ${t('order.col.n')} ${line.seq}`} placeholder={t('order.pricePlaceholder')} value={dialog.draft.prices[line.id] ?? ''} onChange={(event) => actions?.onPrice?.(line.id, event.target.value)} />]
+                  ? [<span key="p" className="fw-inq-price"><Input size="sm" inputMode="decimal" aria-label={`${t('order.col.price')} · ${t('order.col.n')} ${line.seq}`} placeholder={t('order.pricePlaceholder')} value={dialog.draft.prices[line.id] ?? ''} onChange={(event) => actions?.onPrice?.(line.id, event.target.value)} /></span>]
                   : []),
               ],
             }))}

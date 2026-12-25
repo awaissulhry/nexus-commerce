@@ -389,3 +389,13 @@
     max-width: 100%;
   }
 }
+
+/* On a phone there is no hover: the whole of it stands there. */
+@media (max-width: 719px) {
+  .fw-priv-cell .fw-priv-sub,
+  .fw-priv-ellipsis {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
