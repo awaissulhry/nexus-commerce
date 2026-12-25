@@ -36,7 +36,7 @@ export function RuleWindow({ kind, line: l, asks, asksError, campaigns, held, ta
   const tab: RuleTab = RULE_TABS.includes(asked as RuleTab) ? (asked as RuleTab) : r.waiting ? 'waiting' : 'what', hold = holdOf(r), shown = a.decided?.lines ?? mine
   const edit = makerHref(kind, { ruleId: l.id }), change = held ? <Button size="sm" asChild><AdsLink href={edit}>Look at the rule</AdsLink></Button> : <Button size="sm" asChild><AdsLink href={edit}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>
   return (
-    <DetailModal open onClose={onClose} title={l.name} subtitle={l.says}
+    <DetailModal open fixedHeight onClose={onClose} title={l.name} subtitle={l.says}
       meta={<>{r.archived ? <Tag>Archived</Tag> : <Tag tone={r.mode.acts === 'AUTO' ? 'positive' : r.mode.set === 'OFF' ? 'neutral' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>}{hold?.less && <Tag tone="warning">{hold.title.replace(/^Set to [^,]+, /, '').replace(/^./, (c) => c.toUpperCase())}</Tag>}<Tag>{r.market ? marketName(r.market) : 'All markets'}</Tag><Tag>{many(r.campaignIds.length, 'campaign')}</Tag></>}
       actions={r.archived ? <Button size="sm" variant="primary" heldReason={held} onClick={() => tasks.askBack([l.id])}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button> : <><Button size="sm" heldReason={held} onClick={() => tasks.askArchive([l.id])}><Archive size={13} aria-hidden /> Archive…</Button>{change}</>}
       nav={{ ids: nav.ids, current: l.id, onGo: nav.onGo, noun: 'rule' }} activeTab={tab} onTabChange={(t) => { a.clear(); onTab(t as RuleTab) }}

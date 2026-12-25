@@ -1,6 +1,7 @@
 'use client'
 
 /** Small parts of the pages that move money: until when the money of a day lasts, a number typed in a list, who sets it, the facts under the tiles, "planned", and the question before a person leaves with changes. */
+import { roomFor } from './room'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
@@ -44,8 +45,9 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   // A new value from outside (discard, a fresh read) comes into the box; what is typed stays as it is typed ("12.").
   useEffect(() => { setT((now) => { const own = readOf(now, unit); return own === value || (Number.isNaN(own) && value !== null && Number.isNaN(value)) ? now : textOf(value, unit) }) }, [value, unit])
   // The box is as wide as its number: 1234567.89 is read whole.
-  const wide = w ? { '--w': `max(${w}px, ${t.length + 1}ch + 56px)` } as CSSProperties : undefined
   const show = (v: number | null) => (v == null ? none : unit === '€' ? euro(v, currency) : `+${v}%`), changed = was !== undefined && was !== value
+  // In a table it keeps the room of a long number and of "was …" from the start, so nothing beside it moves while somebody types.
+  const wide = { '--w': `max(${w ?? 78}px, ${(t || none).length + 1}ch + 56px)`, '--room': `${132 + (quiet || was === undefined ? 0 : roomFor(0, [`was ${show(was)}`], 12, 8))}px` } as CSSProperties
   if (held) return <span className="ads-m-held" role="note" style={w ? ({ '--w': `${w}px` } as CSSProperties) : undefined} title={held} aria-label={`${label}: ${show(value)}. ${held}`}>{show(value)}</span>
   return (
     <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={wide}>

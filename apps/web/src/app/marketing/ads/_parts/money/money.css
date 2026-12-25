@@ -41,6 +41,7 @@
 .ads-m-edit .box > * > input { width: 100%; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .ads-m-edit[data-new] .box { box-shadow: 0 0 0 2px var(--nds-primary); }
 .ads-m-edit[data-bad] .box { box-shadow: 0 0 0 2px var(--nds-danger); }
+@media (min-width: 761px) { .ads-m-table .ads-m-edit { flex-direction: row-reverse; justify-content: flex-start; min-width: var(--room); } }
 .ads-m-edit .was { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ads-m-place { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: var(--nds-space-10); width: 100%; }
 .ads-m-place .set { display: flex; align-items: center; gap: var(--nds-space-5); height: 26px; font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; color: var(--nds-text-strong); white-space: nowrap; }
@@ -177,8 +178,10 @@
   .ads-m-table .ads-m-name { contain: inline-size; }
 }
 /* A tag that says a whole sentence (what the shop answered) is read to its end. */
-.nds-review .nds-tag, .ads-m-table .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.nds-review .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 @media (min-width: 761px) { .ads-m-dates { grid-template-columns: repeat(auto-fit, minmax(216px, 1fr)); } }
+/* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
+@media (min-width: 761px) { .nds-modal.ads-m-top { align-self: flex-start; margin-top: calc(9vh - 20px); } }
 .ads-m-say { padding-block: var(--nds-space-5); }
 .ads-m-say em { white-space: normal; }
 .ads-m-cell { min-width: var(--least); }

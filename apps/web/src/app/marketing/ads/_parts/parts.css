@@ -18,7 +18,7 @@
 .nds-modal-hl .t, .nds-banner-body { min-width: 0; overflow-wrap: anywhere; }
 .nds-detail-meta .nds-tag { max-width: 100%; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .nds-pagehdr.phone-compact h1 { white-space: normal; overflow-wrap: anywhere; } }
-.ads-count { display: inline-grid; white-space: nowrap; }
+.ads-count { display: inline-grid; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ads-count > * { grid-area: 1 / 1; }
 .ads-count > [aria-hidden] { visibility: hidden; }
 .ads-two-line { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
