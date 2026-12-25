@@ -143,6 +143,15 @@ const chips = (m: any) => ({ ...m, heldBy: chip(m.heldBy), also: m.also.map(chip
 const LOCKED_WHY = 'Not on the live-change list, bids held by hand, or the account takes no changes'
 
 describe('GET /api/advertising/bid-rules', () => {
+  it('what waits is counted for the markets asked, one or several; a question that names no market always counts', async () => {
+    const german = await inA(() => db().adsRuleSuggestion.create({ data: { ruleId: ids.r1, entityType: 'AD_TARGET', entityId: 't-off', marketplace: 'DE', proposedAction: { type: 'bid_apply' }, proposedKey: 'bid_apply:set:61', status: 'pending' } }))
+    const waits = async (q: string) => (await get(`/api/advertising/bid-rules${q}`)).json().totals.waiting
+    try {
+      // (The rule works in Italy only, so Germany alone does not list it at all.)
+      expect([await waits('?market=IT'), await waits('?market=DE'), await waits('?markets=IT,FR'), await waits('?markets=FR,DE'), await waits('')]).toEqual([1, 0, 1, 2, 2])
+    } finally { await inA(() => db().adsRuleSuggestion.delete({ where: { id: german.id } })) }
+  }, 60_000)
+
   it('the brain first, then the bid rules of the market; other markets counted, budget rules never listed', async () => {
     const res = await get('/api/advertising/bid-rules?market=IT')
     expect(res.statusCode, res.body).toBe(200)
@@ -156,12 +165,6 @@ describe('GET /api/advertising/bid-rules', () => {
     expect(listed).not.toContain(ids.r5)
     expect(listed).not.toContain(ids.other)
     expect(body.totals).toMatchObject({ rules: 3, on: 2, otherMarkets: 1, archived: 0, waiting: 1 })
-    // What waits is counted for the markets asked, one or several; a question that names no market always counts.
-    const german = await inA(() => db().adsRuleSuggestion.create({ data: { ruleId: ids.r1, entityType: 'AD_TARGET', entityId: 't-off', marketplace: 'DE', proposedAction: { type: 'bid_apply' }, proposedKey: 'bid_apply:set:61', status: 'pending' } }))
-    const waits = async (q: string) => (await get(`/api/advertising/bid-rules${q}`)).json().totals.waiting
-    // (The rule works in Italy only, so Germany alone does not list it at all.)
-    expect([await waits('?market=IT'), await waits('?market=DE'), await waits('?markets=IT,FR'), await waits('?markets=FR,DE'), await waits('')]).toEqual([1, 0, 1, 2, 2])
-    await inA(() => db().adsRuleSuggestion.delete({ where: { id: german.id } }))
     // Every market: the UK rule is listed too — held: Amazon's bid limits are not checked for UK, so the gate refuses.
     const every = (await get('/api/advertising/bid-rules')).json()
     expect(every.rules.map((r: { id: string }) => r.id)).toContain(ids.r4)
