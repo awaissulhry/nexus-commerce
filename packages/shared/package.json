@@ -178,6 +178,10 @@
       "types": "./dist/ads-insight.d.ts",
       "default": "./dist/ads-insight.js"
     },
+    "./ads-settings": {
+      "types": "./dist/ads-settings.d.ts",
+      "default": "./dist/ads-settings.js"
+    },
     "./ads-today": {
       "types": "./dist/ads-today.d.ts",
       "default": "./dist/ads-today.js"
