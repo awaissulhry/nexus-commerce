@@ -46,7 +46,8 @@ beforeAll(async () => {
   await openWorld()
   const { default: routes } = await import('../../routes/advertising.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as unknown as { authUser: { id: string } }).authUser = { id: 'u-1' }; done() })
+  // Signed in with every right, as the live site's own hook says it (lib/auth/rbac-hook.ts).
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: 'u-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } }); done() })
   app.addHook('preHandler', (_request, _reply, done) => { void inside(async () => done()) })
   await app.register(routes, { prefix: '/api' }); await app.ready()
 }, 180_000)

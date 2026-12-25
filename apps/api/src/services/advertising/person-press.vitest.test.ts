@@ -31,6 +31,7 @@ const at = (seconds: number) => vi.setSystemTime(start + seconds * 1000)
 const isoAt = (seconds: number) => new Date(start + seconds * 1000).toISOString()
 const drain = () => inside(() => drainAdsSyncOnce(500))
 let app: FastifyInstance
+/** Who is signed in; null: with every right, as the live site's own hook says it (lib/auth/rbac-hook.ts). */
 const who = { id: 'u-1', permissions: null as string[] | null }
 const send = async (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const r = await app.inject({ method, url: `/api/advertising${url}`, ...(payload ? { payload } : {}) }); return { status: r.statusCode, body: r.json() as Json } }
 const stop = (what: { pressId: string } | { ids: string[] }) => send('POST', '/mutations/stop', what)
@@ -49,7 +50,7 @@ beforeAll(async () => {
   await openWorld()
   const { default: routes } = await import('../../routes/advertising.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: who.id } }, who.permissions ? { __rbacResolved: { isOwner: false, permissions: new Set(who.permissions) } } : {}); done() })
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { authUser: { id: who.id } }, { __rbacResolved: { isOwner: !who.permissions, permissions: new Set(who.permissions ?? []) } }); done() })
   app.addHook('preHandler', (_request, _reply, done) => { void inside(async () => done()) })
   await app.register(routes, { prefix: '/api' }); await app.ready()
 }, 180_000)
