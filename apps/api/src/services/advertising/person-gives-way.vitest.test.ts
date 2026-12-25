@@ -24,6 +24,7 @@ await import('./automation-action-handlers.js')
 const { ACTION_HANDLERS } = (await import('../automation-rule.service.js')) as unknown as { ACTION_HANDLERS: Record<string, (...a: unknown[]) => Promise<{ ok: boolean; output?: unknown }>> }
 const { runRankDefendOnce } = await import('../../jobs/ad-rank-defend.job.js')
 const { applyRebalance, BUDGET_POOL_CRON_ACTOR, rebalanceAndAudit } = await import('./budget-pool-rebalancer.service.js')
+const { runDaypartingOnce } = await import('../../jobs/ad-dayparting.job.js')
 const { finishGiveBacks } = await import('./ads-low-bid-watch.service.js')
 const { giveBackStopMemory } = await import('./bid-brain/stop-memory.js')
 const { writeOwnedPlacements, writeOwnedStrategies } = await import('./bid-brain/live-writer.js')
@@ -135,5 +136,21 @@ describe('the hour with +20 % begins while a person\'s bid waits', () => {
     at(10); const second = (await send('PATCH', '/ad-targets/t2', { bidCents: 60, ...WINDOW })).body
     at(12); await stop({ ids: [second.outboundQueueId] })
     expect(await bid('t2')).toEqual({ bidCents: 72, suppressedFromBidCents: null, baseBidFromCents: 60 })
+  })
+})
+
+describe('a window with its own multiplier opens while a person\'s bid waits', () => {
+  const window = (pct: number | null) => [{ startHour: 0, endHour: 24, ...(pct == null ? {} : { bidMultiplierPct: pct }) }]
+  const look = async (pct: number | null) => { await inside(() => db().adSchedule.upsert({ where: { id: 's' }, create: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: window(pct) } as never, update: { windows: window(pct) as never } })); await inside(() => runDaypartingOnce()) }
+
+  it.each([['they stop it', true, 53, 35], ['it arrives', false, 135, 90]] as const)('%s: the window is counted from the bid that stands, and that bid comes back', async (_what, stops, inTheWindow, after) => {
+    const { body } = await send('PATCH', '/ad-targets/t1', { bidCents: 90, ...WINDOW })
+    at(5); await look(50)
+    expect((await bid('t1')).bidCents).toBe(90)
+    at(8); if (stops) await stop({ ids: [body.outboundQueueId] }); at(30); await drain()
+    at(900); await look(50); at(1300); await drain()
+    expect(atAmazon()).toMatchObject({ t1: inTheWindow, t2: 90 })
+    at(1800); await look(null); at(2200); await drain(); at(2700); await look(null); at(3100); await drain()
+    expect(atAmazon()).toMatchObject({ t1: after, t2: 60 }); expect((await bid('t1')).baseBidFromCents).toBeNull()
   })
 })
