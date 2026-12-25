@@ -25,6 +25,9 @@
 .ads-keep { white-space: nowrap; }
 /* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
 .ads-long-words { overflow-wrap: break-word; }
+/* The filters: a long name breaks inside its line of the list and inside its chip of the phone window. */
+.ads-long-words .nds-ms-opt > span { min-width: 0; overflow-wrap: anywhere; }
+.ads-long-words .nds-fbar-sheet-chips > * { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .ads-any { min-width: 0; overflow-wrap: anywhere; }
 /* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
 .ads-dates { display: inline-flex; }

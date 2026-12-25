@@ -100,8 +100,8 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
       rows={lines.flatMap((l) => {
         const r = done?.results[l.id], bad = boxProblem(l, a.text), shows = !!l.also && opened.has(l.id)
         return [{ id: l.id, tone: l.held ? 'muted' as const : undefined, cells: [
-          l.held && !done ? <Tooltip key="c" label={`${l.held}. A no is possible.`} portal><span className="ads-b-shut"><Checkbox checked={a.yes.has(l.id)} aria-label={`Pick ${l.name} for a no: ${l.held}`} onChange={(e) => a.flip([l.id], e.target.checked)} /><LockKeyhole size={12} aria-hidden /></span></Tooltip>
-            : <Checkbox key="c" checked={a.yes.has(l.id)} disabled={!!done} aria-label={`Pick ${l.name}`} onChange={(e) => a.flip([l.id], e.target.checked)} />,
+          <span key="c" className="ads-b-pick">{l.held && !done ? <Tooltip label={`${l.held}. A no is possible.`} portal><span className="ads-b-shut"><Checkbox checked={a.yes.has(l.id)} aria-label={`Pick ${l.name} for a no: ${l.held}`} onChange={(e) => a.flip([l.id], e.target.checked)} /><LockKeyhole size={12} aria-hidden /></span></Tooltip>
+            : <Checkbox checked={a.yes.has(l.id)} disabled={!!done} aria-label={`Pick ${l.name}`} onChange={(e) => a.flip([l.id], e.target.checked)} />}</span>,
           <span key="n" className="ads-two-line ads-wraps"><b>{l.name}{l.match && <i className="ads-b-match">{l.match}</i>}</b><em>{l.to && `${l.to} `}{l.campaign ? <Place p={l.campaign} /> : 'No campaign'}{l.adGroup && <>, <Place p={l.adGroup} /></>}</em>{l.also && <span className="ads-b-also"><Button size="xs" variant="link" inline wrap aria-expanded={shows} onClick={() => turn(l.id)}>{shows ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />} {l.also.tag}</Button>{shows && phone && <List lines={l.also.lines} />}</span>}</span>,
           <span key="w" className="ads-b-why">{l.held ? <b>{l.held}</b> : l.why}{l.brain && <Tooltip label={BRAIN_MEANS} portal><span tabIndex={0}><Tag tone="info">Brain decides</Tag></span></Tooltip>}<em>{l.held ? l.why : l.age}</em></span>,
           l.now,

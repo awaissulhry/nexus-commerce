@@ -13,12 +13,12 @@ import { cash, goesTo, howWord, matchWord, nameOf, plural } from './searchModel'
 import type { Write } from './questionWrites'
 import type { SearchTasks } from './useSearchTasks'
 
-/** Two lines in a cell. A number is never cut; a name may end in "…" and then says itself on the pointer. */
+/** Two lines in a cell. A number is never cut; a name may end in "…": the grid says it whole for the pointer and the keyboard, as long as the cell has no `title` of its own. */
 export const Two = ({ a, b, right, title }: { a: ReactNode; b?: ReactNode; right?: boolean; title?: string }) => <span className="ads-two-line ads-h2" data-right={right || undefined} title={title}><b>{a}</b>{b != null && <em>{b}</em>}</span>
 /** Auto, Broad, Phrase: how the ad found the buyer. */
 export const HowTag = ({ role }: { role: string | null | undefined }) => { const w = howWord(role); return w ? <span className="ads-how">{w}</span> : null }
-export const Go = ({ href, children }: { href: string | null | undefined; children: string }) => (href ? <AdsLink className="ads-link" href={href} title={children}>{children}</AdsLink> : <span title={children}>{children}</span>)
-export const ProductCell = ({ name, market, src }: { name: string; market?: string; src?: string | null }) => <span className="ads-h-prod"><span className="pic"><Thumbnail src={src ?? null} alt="" hoverPreview={false} /></span><Two a={name} b={market ? marketName(market) : undefined} title={name} /></span>
+export const Go = ({ href, children }: { href: string | null | undefined; children: string }) => (href ? <AdsLink className="ads-link" href={href}>{children}</AdsLink> : <span>{children}</span>)
+export const ProductCell = ({ name, market, src }: { name: string; market?: string; src?: string | null }) => <span className="ads-h-prod"><span className="pic"><Thumbnail src={src ?? null} alt="" hoverPreview={false} /></span><Two a={name} b={market ? marketName(market) : undefined} /></span>
 
 /** The way of a harvest in one picture: the places where the search is found now, and its own keyword. */
 export function SearchMove({ c, numbers }: { c: HarvestCandidateRow; numbers: TermNumbers | null }) {
