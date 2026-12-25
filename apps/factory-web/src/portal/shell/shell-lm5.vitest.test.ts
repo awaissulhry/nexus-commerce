@@ -25,10 +25,10 @@ const css = readFileSync(new URL('./portal-shell.css', import.meta.url), 'utf8')
 describe('owb-po-lm5 — the top bar', () => {
   it('a square logo tile with the company’s first letter, the company’s name, a thin line, the customer — never "portal"', () => {
     const html = draw('customer')
-    expect(html).toMatch(/<span class="fw-ptop-mark" aria-hidden="true">[A-Z]<\/span><span class="fw-ptop-name">[^<]+<\/span>/)
+    expect(html).toMatch(/<span class="fw-ptop-mark" aria-hidden="true">[A-Z]<\/span><span class="fw-ptop-name" title="[^"]+">[^<]+<\/span>/)
     expect(html).toContain('class="fw-ptop-sep"')
     expect(html.indexOf('fw-ptop-sep')).toBeLessThan(html.indexOf('fw-ptop-party'))
-    expect(html).not.toMatch(/fw-ptop-name">[^<]* portal</)
+    expect(html).not.toMatch(/fw-ptop-name"[^>]*>[^<]* portal</)
   })
 
   it('Chat WITH its word and a red count badge; the bell with its number; the letters avatar and the name, no person icon, no chevron', () => {
@@ -39,7 +39,7 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(bell).toContain('nds-tbtn-badge')
     expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
     expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger-strong\);/)
-    expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)
+    expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name" title="[^"]+">/)
     // N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS portal ones
     // (measured, below the bell at the top edge), so no inline hint sits above the bar.
     const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))

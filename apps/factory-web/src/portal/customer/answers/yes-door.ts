@@ -10,7 +10,20 @@ export interface YesDoor {
   readonly mayRead: boolean
   /** A press is on its way: another one is the same press. */
   readonly reading: { current: boolean }
+  /** The press works (again): what was said about one that did not goes away. */
+  readonly worked?: () => void
   readonly open: (asks: readonly Ask[]) => void
+}
+
+/** A read that says nothing for so long cannot be read now: it is said, and the next press tries again. */
+export const READ_WAITS_MS = 10_000
+
+const inTime = (read: Promise<readonly Ask[] | null>): Promise<readonly Ask[] | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), READ_WAITS_MS)
+  })
+  return Promise.race([read.catch(() => null), late]).finally(() => clearTimeout(timer))
 }
 
 /**
@@ -22,20 +35,22 @@ export interface YesDoor {
 export function yesDoor(door: YesDoor, id: string | null | undefined, otherwise: (() => void) | null, failed: () => void): (() => void) | null {
   if (!id) return otherwise
   const known = door.known.find((ask) => ask.id === id)
-  if (known) return () => door.open([known])
+  const open = (asks: readonly Ask[]) => {
+    door.worked?.()
+    door.open(asks)
+  }
+  if (known) return () => open([known])
   if (!door.mayRead || !otherwise) return otherwise
   return () => {
     if (door.reading.current) return
     door.reading.current = true
-    void door
-      .read()
-      .catch(() => null)
-      .then((asks) => {
-        door.reading.current = false
-        if (asks === null) return failed()
-        const ask = asks.find((one) => one.id === id)
-        if (ask) door.open([ask])
-        else otherwise()
-      })
+    void inTime(door.read()).then((asks) => {
+      door.reading.current = false
+      if (asks === null) return failed()
+      const ask = asks.find((one) => one.id === id)
+      if (ask) return open([ask])
+      door.worked?.()
+      otherwise()
+    })
   }
 }

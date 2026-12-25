@@ -36,11 +36,12 @@
 /* owb-po-lm6 (look round 3: on a phone the ⓘ and the head's buttons fell to a second line): in a narrow card the head stays ONE line —
    the title wraps inside its own place, the buttons and the ⓘ keep the right end (the design's head). */
 @container fw-pord-sec (max-width: 560px) {
-  .fw-pord-sec-head { flex-wrap: nowrap; }
-  .fw-pord-sec-h2 { flex: 0 1 auto; min-width: min-content; white-space: normal; overflow-wrap: normal; }
-  /* a state beside a button ("Not equal to your price" · Money): no room for the title too, so they take the next line */
-  .fw-pord-sec-head:has(> .fw-pord-sec-acts > :nth-child(3)) { flex-wrap: wrap; }
-  .fw-pord-sec-acts { flex: 0 0 auto; flex-wrap: nowrap; margin-left: auto; }
+  /* it asks for the room of its longest word only, so it wraps before the buttons go to a line of their own: they do when they still do not fit
+     (two buttons, a long one, a state beside a button), and never leave the card */
+  .fw-pord-sec-head { flex-wrap: wrap; }
+  .fw-pord-sec-h2 { flex: 1 1 min-content; min-width: min-content; max-width: max-content; white-space: normal; overflow-wrap: normal; }
+  .fw-pord-sec-acts { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; min-width: 0; margin-left: auto; }
+  .fw-pord-sec-acts .nds-btn:not(.fw-pord-sec-info) { max-width: 100%; height: auto; min-height: var(--nds-control-h-sm); white-space: normal; }
 }
 /* N14 (Session 3, the look at 320 px): too narrow for the title beside a button — the buttons take their own line, the title keeps its words. */
 @container fw-pord-sec (max-width: 320px) {

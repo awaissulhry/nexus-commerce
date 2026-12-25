@@ -554,10 +554,80 @@ canvas.nds-pdf-canvas {
   white-space: normal;
 }
 
+/* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the card. */
+:is(.nds-cardlist-card, .nds-review-card) :is(.nds-pill, .nds-tag) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A word longer than its line (the name of a file, a code) goes on below: it never leaves its box or makes a page wider than the screen. */
+body {
+  overflow-wrap: break-word;
+}
+/* The title of a window beside its Close only: beside more buttons a word would break to make room for them. */
+.nds-modal-h:not(:has(.nds-modal-h-actions)) .t {
+  overflow-wrap: anywhere;
+}
+
+/* The name over a document that is read here is there whole: the buttons beside it leave it little room, and it is the document's own name. */
+.nds-pdf-title.nds-pdf-title {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* The steps of a window on a phone: each has a third of the width, so a long name goes on a second line. */
 @media (max-width: 719px) {
   .nds-step-label {
     text-align: center;
     white-space: normal;
+  }
+  /* The name of a file has its hover words, and a finger has no hover: here it goes on below. */
+  .nds-filerow-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  /* The files a window lists as buttons: a long name goes on below inside its button, so the window never moves sideways. */
+  .nds-modal-b li:has(> .nds-btn) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .nds-modal-b li > .nds-btn.nds-btn:not(.icon) {
+    max-width: 100%;
+    height: auto;
+    padding-block: var(--nds-space-6);
+    overflow-wrap: anywhere;
+    text-align: start;
+    white-space: normal;
+  }
+}
+
+/* The message after an act, on every page. It may take the width of the screen and never more: a long name (of a product, a file, a brand) goes on
+   below, so its Undo is always there. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
+.nds-toasts.nds-toasts {
+  width: max-content;
+  max-width: min(720px, calc(100vw - 2 * var(--nds-space-12)));
+}
+.nds-toast {
+  max-width: 100%;
+}
+.nds-toast > span:not(.dot) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 719px) {
+  body {
+    --fw-foot-bar: 0px;
+    --fw-foot-act: 0px;
+  }
+  body:has(.nds-bottombar:not(.inline)) {
+    --fw-foot-bar: calc(var(--nds-space-48) + var(--nds-space-8) + 1px);
+  }
+  body:has(.nds-pab-host > .nds-pab):not(:has(.fw-portal[data-thread='open'])) {
+    --fw-foot-act: calc(var(--nds-density-control-h-primary) + var(--nds-space-24));
+  }
+  .nds-toasts.nds-toasts {
+    bottom: calc(var(--fw-foot-bar) + var(--fw-foot-act) + var(--nds-space-12) + env(safe-area-inset-bottom));
   }
 }

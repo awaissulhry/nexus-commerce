@@ -81,6 +81,12 @@
   gap: var(--nds-space-6);
 }
 
+/* On a narrow page the words of a state go on inside its own colour. */
+.fw-gacc-month > .nds-pill {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .fw-gacc-monthname {
   font-weight: var(--nds-font-weight-medium);
   color: var(--nds-text-strong);

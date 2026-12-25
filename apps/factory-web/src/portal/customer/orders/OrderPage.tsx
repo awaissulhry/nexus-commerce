@@ -237,6 +237,8 @@ type DialogState = CancelState | ReconfirmState | PayState | PreviewState | Repo
 
 type Part<T> = { state: 'loading' | 'error' | 'ready'; read: T | null }
 const loading = <T,>(): Part<T> => ({ state: 'loading', read: null })
+/** What a press says that could not read its question: it goes when a press works again. */
+const NOT_READ: ReadonlySet<string> = new Set(['designWindow.failed', 'reconfirm.failed'])
 
 function OrderContainer({ id }: { id: string }) {
   const frame = usePortalFrame()
@@ -1347,7 +1349,7 @@ function OrderContainer({ id }: { id: string }) {
     return items && asksOf(items, locale).filter((ask) => ask.order?.id === id)
   }
   const readingAsks = useRef(false)
-  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open }
+  const door = { known: yesAsks, read: readYesAsks, mayRead: readsApprovals, reading: readingAsks, open: answers.open, worked: () => setNotice((now) => (now && NOT_READ.has(now.key) ? null : now)) }
   const openDesign = yesDoor(door, record?.order.designApproval?.requestId, design.open, () => setNotice({ tone: 'danger', key: 'designWindow.failed' }))
   const openAccept = yesDoor(door, acceptId, () => void openReconfirm(), () => setNotice({ tone: 'danger', key: 'reconfirm.failed' }))
   // One yes for the looks (designs, samples, materials). A changed order, a price and a new date keep a row and a window of their own: what they

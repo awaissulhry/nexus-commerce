@@ -40,6 +40,13 @@
   text-decoration: underline;
 }
 
+/* In a table a long name ends in … inside its own cell (the table says it whole). */
+.ag-cell .fw-psn-two > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fw-psn-two,
 .fw-psn-check {
   display: flex;

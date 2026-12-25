@@ -22,9 +22,7 @@
 }
 
 .fw-pproduction-clip {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* The Urgent order dialog: a row is the rank, the order and its "Move to top". */
