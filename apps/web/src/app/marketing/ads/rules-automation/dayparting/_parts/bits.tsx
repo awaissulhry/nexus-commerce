@@ -17,7 +17,7 @@ export function moveIn(e: KeyboardEvent, at: number, count: number): number | nu
 }
 
 export function Lv({ level, word }: { level: Level; word?: string }) {
-  return <span className="ads-lv" style={colour(level)}><i />{word ?? level.name}</span>
+  return <span className="ads-lv" style={colour(level)}><i /><span className="nm">{word ?? level.name}</span></span>
 }
 
 /** 7 days × 24 hours in the colours of the levels, with "now". A screen reader hears `label`. */
