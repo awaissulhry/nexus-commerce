@@ -243,7 +243,7 @@
 
 /* The call's window: its title keeps its room, and the buttons beside it go on two rows. */
 @media (min-width: 761px) {
-  .nds-modal.detail:has(.fw-cl-detail) .nds-modal-hl {
+  .nds-modal.detail:has(.fw-prodcall-detail) .nds-modal-hl {
     min-width: min(18rem, 40%);
   }
 }

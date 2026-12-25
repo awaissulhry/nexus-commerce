@@ -224,7 +224,7 @@ p.fw-cutting-hint[role='status'] {
 }
 
 /* On a phone's card a long mark says its words on two lines, inside the card. */
-.nds-cardlist-card .nds-tag:not(.is-truncated) {
+.fw-cutting-dialog .nds-cardlist-card .nds-tag:not(.is-truncated) {
   max-width: 100%;
   white-space: normal;
 }

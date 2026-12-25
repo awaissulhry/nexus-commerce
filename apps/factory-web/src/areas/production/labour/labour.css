@@ -192,13 +192,13 @@
 
 /* The record's window: its title keeps its room, and the buttons beside it go on two rows. */
 @media (min-width: 761px) {
-  .nds-modal.detail:has(.fw-lb-detail) .nds-modal-hl {
+  .nds-modal.detail:has(.fw-labour-detail) .nds-modal-hl {
     min-width: min(18rem, 40%);
   }
 }
 
 /* On a phone's card a long mark says its words on two lines, inside the card. */
-.nds-cardlist-card .nds-tag:not(.is-truncated) {
+.fw-labour .nds-cardlist-card .nds-tag:not(.is-truncated) {
   max-width: 100%;
   white-space: normal;
 }

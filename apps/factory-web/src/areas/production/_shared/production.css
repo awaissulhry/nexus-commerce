@@ -508,6 +508,10 @@ fieldset.fw-pr-list > legend {
   .fw-pr-words-table .nds-summary-table {
     table-layout: auto;
   }
+
+  .fw-pr-words-table .fw-pr-cell > .nds-tag {
+    white-space: nowrap;
+  }
 }
 
 /* The final checks take the whole width: their sizes stand below them. */
