@@ -96,6 +96,12 @@
   white-space: nowrap;
 }
 
+/* The small line under a name in a cell: it ends in "…" at the cell's edge, never over the next cell. */
+.nds-cell-sub > .fw-adm-ellipsis {
+  display: block;
+  max-width: 100%;
+}
+
 /* Tags in a cell stay on one line (the row keeps its height); the last ones are cut, their words in the row's text. */
 /* A sentence in a two-line row (gh-b-32, V01-P08: a service's "What it is for"): two lines, then "…"; its whole text on hover. */
 .fw-adm-clamp2 {
@@ -120,6 +126,11 @@
 /* The money chips of a row (GrainChips) on one line. */
 .fw-adm-celltags .fw-adm-grains {
   flex-wrap: nowrap;
+}
+
+/* On a phone's card there is room below: each tag stands whole, on the next line when it must. */
+.nds-cardlist-cards :is(.fw-adm-celltags, .fw-adm-grains) {
+  flex-wrap: wrap;
 }
 
 /* A row one step in a tree (a station under its line). */

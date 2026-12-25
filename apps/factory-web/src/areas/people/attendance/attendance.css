@@ -233,3 +233,8 @@
     overflow: visible;
   }
 }
+
+/* On a phone's card there is room below: each tag stands whole, on the next line when it must. */
+.nds-cardlist-cards .fw-at-tones {
+  flex-wrap: wrap;
+}

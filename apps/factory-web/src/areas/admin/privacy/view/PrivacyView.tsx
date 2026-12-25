@@ -292,6 +292,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
           {model.can.peopleRules && <PeopleRulesPanel prefix={model.prefix} read={model.peopleRules} {...(actions?.onPeopleRulesRetry ? { onRetry: actions.onPeopleRulesRetry } : {})} />}
           <div id={LISTS_ID} className="fw-priv-lists" tabIndex={-1} />
           <SegmentedControl
+            overflow="scroll"
             ariaLabel={t('pv.views.label')}
             value={model.view}
             onChange={(value) => actions?.onView?.(value as PrivacyViewName)}

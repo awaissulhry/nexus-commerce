@@ -195,12 +195,6 @@ p.fw-bank-muted[role='status'] {
   flex: none;
 }
 
-/* What a review says about a line can be a sentence: it takes the lines it needs. */
-.nds-review-card .nds-tag,
-.nds-modal .nds-review .nds-tag {
-  white-space: normal;
-}
-
 .ag-cell .fw-bank-cell > .fw-bank-sub,
 .ag-cell > .ag-cell-wrapper .fw-bank-sub {
   overflow: hidden;

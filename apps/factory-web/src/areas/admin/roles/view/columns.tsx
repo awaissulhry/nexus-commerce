@@ -73,8 +73,8 @@ export function roleColumns(ctx: RolesColumnsContext): ColDef<Role>[] {
       colId: 'money',
       headerName: t('roles.col.money'),
       valueGetter: ({ data }) => data?.grains.join(' ') ?? '',
-      width: 296,
-      minWidth: 292,
+      width: 300,
+      minWidth: 300,
       cellRenderer: cell<Role>((role) => (
         <span className="fw-adm-celltags">
           <GrainChips grains={role.grains} label={t('grains.labelOf', { name: words.name(role) })} />
