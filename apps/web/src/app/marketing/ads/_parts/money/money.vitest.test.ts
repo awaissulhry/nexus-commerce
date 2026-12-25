@@ -28,5 +28,6 @@ describe('the change log', () => {
     const l = moneyChanges([row({}), row({ id: 'y', at: '2026-12-24T06:05:00Z' }), row({ id: 'z', at: '2026-12-23T06:04:00Z' })], () => 'EUR')
     expect(checksOf(l).map((c) => c.changes.map((x) => x.id))).toEqual([['y', 'x'], ['z']])
   })
+  it('says the code of the engine in words, without the number of the rule', () => expect([whySaid('budget_apply via rule ckv81x0000abc'), whySaid('bid_down 20% via rule ckv81x0000abc'), whySaid('Rule: spend without sales over 14 days')]).toEqual(['All its checks were true', 'All its checks were true', 'Spend without sales over 14 days']))
   it('keeps the words of the writer without its signs', () => expect([whySaid('🔴 budget used 96%'), whySaid(null), whySaid('Undo: operator undo')]).toEqual(['Budget used 96%', '', 'Taken back: operator undo']))
 })

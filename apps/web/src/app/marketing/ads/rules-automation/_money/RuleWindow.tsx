@@ -8,7 +8,7 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
 import { AdsLink, marketName } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
-import { Graph, Table, Tiles } from '../../_parts/money/Fit'
+import { Graph, Name, Table, Tiles } from '../../_parts/money/Fit'
 import { Changes } from '../../_parts/money/ChangeTable'
 import { euro, euro0, many } from '../../_parts/money/format'
 import { MODE_WORD, type BidMode } from '../bid/rules/bidRulesModel'
@@ -69,7 +69,7 @@ function What({ kind, l, hold, mode, onMode, readOnly, campaigns }: { kind: Mone
       ]} /></Card>
       {!r.archived && <><h4 className="ads-h">How it runs</h4><ModeCards mode={mode} onMode={(m) => onMode(m)} auto={autoOf(r)} fresh={false} readOnly={readOnly} /></>}
       <Card header={`Works on ${r.all ? 'every campaign' : many(r.campaignIds.length, 'campaign')}${r.all && r.market ? ` in ${marketName(r.market)}` : ''}`} headingLevel={3}>
-        <div className="ads-col">{names.length ? <ul className="ads-mr-camps">{first.map((c) => <li key={c.id}><AdsLink className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.name}</AdsLink>{r.changedIds.includes(c.id) && <em>changed in 7 days</em>}</li>)}</ul> : <p className="ads-sub">It has no campaign, so it can find nothing. Add some with “Change the rule”.</p>}{names.length > first.length && <div><Button size="sm" onClick={() => setAll(true)}>Show all {names.length}</Button></div>}</div></Card>
+        <div className="ads-col">{names.length ? <ul className="ads-mr-camps">{first.map((c) => <li key={c.id}><Name full={c.name} href={`/marketing/ads/campaigns/${c.id}`} />{r.changedIds.includes(c.id) && <em>changed in 7 days</em>}</li>)}</ul> : <p className="ads-sub">It has no campaign, so it can find nothing. Add some with “Change the rule”.</p>}{names.length > first.length && <div><Button size="sm" onClick={() => setAll(true)}>Show all {names.length}</Button></div>}</div></Card>
     </div>
   )
 }

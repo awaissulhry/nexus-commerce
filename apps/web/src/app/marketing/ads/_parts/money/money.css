@@ -140,10 +140,9 @@
 .ads-m-lset em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-m-lset em[data-warn] { color: var(--nds-warning-strong, var(--nds-warning)); }
 .ads-m-eur > span { flex-wrap: wrap; min-width: 0; max-width: 100%; }
-.ads-m-eur > span > .nds-tooltip { min-width: 0; max-width: 100%; }
 /* Two buttons of an empty state stand in its middle. */
 .nds-empty .ads-row { justify-content: center; }
-.ads-m-eur > span em { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ads-m-eur > span em { min-width: 0; overflow-wrap: anywhere; }
 .ads-m-ready { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-10); }
 .ads-m-ready .nds-selcard.is-held { background: var(--nds-surface); }
 .ads-m-ready b.d { display: block; margin-top: var(--nds-space-2); color: var(--nds-text); }
@@ -179,6 +178,15 @@
 }
 /* A tag that says a whole sentence (what the shop answered) is read to its end. */
 .nds-review .nds-tag, .ads-m-table .nds-tag { max-width: 100%; height: auto; border-radius: var(--nds-radius-md); white-space: normal; overflow-wrap: anywhere; text-align: left; }
+@media (min-width: 761px) { .ads-m-dates { grid-template-columns: repeat(auto-fit, minmax(216px, 1fr)); } }
+.ads-m-say { padding-block: var(--nds-space-5); }
+.ads-m-say em { white-space: normal; }
+.ads-m-cell { min-width: var(--least); }
+.ads-m-table .ads-two-line :is(b, em) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .ads-m-cell { min-width: 0; }
+  .nds-cardlist-field .ads-m-num2 :is(b, em) { overflow: visible; white-space: normal; }
+}
 .ads-m-swap { display: inline-grid; justify-items: center; }
 .ads-m-swap > * { grid-area: 1 / 1; }
 .ads-m-swap > [data-off] { visibility: hidden; }

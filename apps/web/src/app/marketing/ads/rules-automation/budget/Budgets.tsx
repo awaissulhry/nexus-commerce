@@ -16,7 +16,7 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, ChannelMark, marketName, useWhere } from '../../_frame'
 import { ListCard } from '../../_parts/ListCard'
 import { NotRead, ReadingLines } from '../../_parts/states'
-import { Name, Tiles } from '../../_parts/money/Fit'
+import { Name, Tiles, joined } from '../../_parts/money/Fit'
 import { roomFor } from '../../_parts/money/room'
 import { many, oneCurrency } from '../../_parts/money/format'
 import { Facts, Num2, useLeave } from '../../_parts/money/parts'
@@ -130,7 +130,7 @@ function AmazonBudgets({ held }: { held: string | null }) {
   }
   const nowRoom = useMemo(() => Math.max(roomFor(196, (minePlans ?? []).map((p) => nowWords(p).v)), roomFor(0, (minePlans ?? []).map((p) => nowWords(p).s), 11.5)), [minePlans])
   const planCols = useMemo((): ColDef<PlanLine>[] => ([
-    { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, cellClass: CELL, autoHeight: true, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l, eGridCell }: { data: PlanLine; eGridCell?: HTMLElement }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b><Name full={l.name} cell={eGridCell} /></b><em title={l.says}>{l.says}</em></span></span> },
+    { colId: 'name', headerName: 'Schedule', flex: 1, minWidth: 236, cellClass: CELL, autoHeight: true, valueGetter: (p) => p.data?.name, cellRenderer: ({ data: l, eGridCell }: { data: PlanLine; eGridCell?: HTMLElement }) => <span className="ads-mr-n"><ChannelMark channel="amazon" size={16} /><span className="ads-two-line"><b><Name full={l.name} cell={eGridCell} /></b><em>{joined(l.says)}</em></span></span> },
     { width: 124, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (l) => l.pending }) },
     { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: CELL, valueGetter: (p) => p.data?.says, cellRenderer: ({ data: { plan: p } }: { data: PlanLine }) => <MoneyWeek week={p.week} levels={p.levels} owns={p.owns} currency={p.currency} now={p.phase === 'on' ? p.now : null} /> },
     { colId: 'now', headerName: 'Money a day, now', width: nowRoom, cellClass: CELL, valueGetter: (p) => p.data?.plan.owns.reduce((a, x) => a + x, 0), cellRenderer: ({ data: l }: { data: PlanLine }) => { const n = nowWords(l.plan); return <Num2 v={n.v} s={n.s} /> } },
