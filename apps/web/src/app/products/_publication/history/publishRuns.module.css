@@ -121,12 +121,4 @@
   padding: var(--nds-space-12) var(--nds-space-16) 0;
 }
 
-/* The business page (/listings/publish-status): header, gate health section, then the list. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-16);
-  min-width: 0;
-}
-
 @media (max-width: 760px) { .search { min-height: 40px; } }

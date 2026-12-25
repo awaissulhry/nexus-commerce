@@ -184,7 +184,7 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
     // "3 of 8 tries"; the tab's own column (Last error, Shipped …) takes what is left, and the Action column always fits
     // at 1440 (Missing: Send + Open the order).
     { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, width: 245, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 210, flex: 1.6, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 250, flex: 1.6, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 225, width: 225, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 1, sortable: false, suppressHeaderMenuButton: true },

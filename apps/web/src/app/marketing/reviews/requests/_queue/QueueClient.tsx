@@ -39,7 +39,7 @@ import {
   type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, PageHeader, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Pill, TokenChip } from '@/design-system/primitives'
+import { Button, Input, Pill, Skeleton, TokenChip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -473,7 +473,7 @@ function Queue() {
         </Banner>
       )}
 
-      {metrics ? <MetricStrip metrics={metrics} minTileWidth={120} className={s.tiles} /> : !failed && <div className={s.tileSkeleton} aria-hidden />}
+      {metrics ? <MetricStrip metrics={metrics} minTileWidth={120} className={s.tiles} /> : !failed && <div className={s.tileSkeleton} aria-hidden>{[0, 1, 2, 3, 4, 5, 6].map((i) => <Skeleton key={i} height={108} radius={12} />)}</div>}
 
       <FilterBar dimensions={dimensions} onClear={clearAll} activeCount={query ? activeFilterCount(query) : 0} />
 

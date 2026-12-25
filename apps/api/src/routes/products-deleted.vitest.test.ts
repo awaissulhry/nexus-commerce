@@ -3,7 +3,7 @@
  *
  * 🔴 WHAT THIS GUARDS. A nightly job deleted every product 30 days after its delete, on by default, with no history row, while
  * the pages promised it could be brought back; no list showed the deleted products; the bin page asked an address the web
- * does not pass on; and its Purge (like Orders › Trash) could delete an order inside its 7 years.
+ * does not pass on; and its Purge (like Orders › Trash) could delete an order inside its 7 years, or with an invoice in it.
  *
  * A disposable PostgreSQL (PGlite) behind the real routes and services. Every id, name and SKU is invented.
  */
@@ -24,6 +24,7 @@ vi.mock('../lib/queue.js', () => {
 import prisma from '../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
+import { deleteOrdersForGood } from '../services/orders/order-retention.js'
 
 const A = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const scoped = <T>(work: () => Promise<T>) => withWorkspace(A, work)
@@ -31,6 +32,7 @@ const DAY = 24 * 3600_000
 const ago = (days: number) => new Date(Date.now() - days * DAY)
 const ME = 'person-one'
 const can = { delete: false }
+let papers = 0
 let app: FastifyInstance
 
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -59,6 +61,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
 beforeEach(() => scoped(async () => {
+  await prisma.creditNote.deleteMany({}); await prisma.refund.deleteMany({}); await prisma.return.deleteMany({}); await prisma.fiscalInvoice.deleteMany({})
   await prisma.orderItem.deleteMany({}); await prisma.order.deleteMany({}); await prisma.channelListing.deleteMany({}); await prisma.productImage.deleteMany({})
   await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany({}); await state.db.db.exec('TRUNCATE "AuditLog"'); await prisma.dataRetentionPolicy.deleteMany({})
 }))
@@ -191,6 +194,50 @@ describe('"Delete for good" on the recycle bin page', () => {
     expect((await call('POST', '/admin/recycle-bin/purge', { entity: 'order', ids: [young] })).body).toMatchObject({ purged: 0, stays: [{ id: young }] })
     expect((await call('POST', '/orders/bulk-hard-delete', { ids: [young, old] })).body).toMatchObject({ purged: 1, skipped: 0, kept: [{ id: young, reason: expect.stringMatching(/7 years/) }] })
     expect(await scoped(() => prisma.order.findMany({ select: { id: true } }))).toEqual([{ id: young }])
+  })
+  /** An order of eight years ago in the trash, with the papers of these days (days ago). */
+  const withPapers = async (id: string, invoice: number | null, creditNote: number | null) => {
+    await order(id, { purchaseDate: ago(8 * 365), deletedAt: ago(40) })
+    await scoped(async () => {
+      const paper = invoice === null ? null : await prisma.fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2018, sequenceNumber: ++papers, invoiceNumber: `${papers}/2018`, issuedAt: ago(invoice) } })
+      if (creditNote === null) return
+      const back = await prisma.return.create({ data: { orderId: id, channel: 'SHOPIFY', status: 'REFUNDED' } as never })
+      const refund = await prisma.refund.create({ data: { returnId: back.id, amountCents: 100, currencyCode: 'EUR', kind: 'CASH', channel: 'SHOPIFY' } as never })
+      await prisma.creditNote.create({ data: { refundId: refund.id, originalInvoiceId: paper?.id ?? null, fiscalYear: 2019, sequenceNumber: ++papers, creditNoteNumber: `NC-${papers}/2019`, amountCents: 100, issuedAt: ago(creditNote) } })
+    })
+    return id
+  }
+  const Y = 365.25
+  it('🔴 an order with an invoice or a credit note stays 11 years after the last one, on both pages, and says why', async () => {
+    const reason = /^An order with an invoice or a credit note must stay 11 years after the last one\. This one stays until \d{1,2} [A-Z][a-z]{2} \d{4}\.$/
+    const ids = [await withPapers('p-invoice', 8 * 365, null), await withPapers('p-note', 12 * Y, 10 * Y), await withPapers('p-note-only', null, 7.5 * Y)]
+    const plain = await withPapers('p-none', null, null)
+    const plan = (await call('POST', '/admin/recycle-bin/purge', { entity: 'order', olderThanDays: 0, dryRun: true })).body
+    expect(plan.goes.map((g: any) => g.id)).toEqual([plain])
+    expect(plan.stays.map((s: any) => s.id).sort()).toEqual([...ids].sort())
+    for (const one of plan.stays) expect(one.reason).toMatch(reason)
+    expect((await call('POST', '/admin/recycle-bin/purge', { entity: 'order', ids })).body).toMatchObject({ purged: 0 })
+    const answer = (await call('POST', '/orders/bulk-hard-delete', { ids: [...ids, plain] })).body
+    expect(answer).toMatchObject({ purged: 1, skipped: 0 })
+    expect(answer.kept).toHaveLength(3)
+    for (const one of answer.kept) expect([one.paper, one.reason]).toEqual([true, expect.stringMatching(reason)])
+    expect(await scoped(() => Promise.all([prisma.order.count(), prisma.fiscalInvoice.count(), prisma.creditNote.count()]))).toEqual([3, 2, 2])
+  })
+  it('after 11 years the order goes with its old invoice', async () => {
+    const old = await order('p-old', { purchaseDate: ago(12 * Y), deletedAt: ago(40) })
+    await scoped(() => prisma.fiscalInvoice.create({ data: { orderId: old, fiscalYear: 2014, sequenceNumber: ++papers, invoiceNumber: `${papers}/2014`, issuedAt: ago(11 * Y + 3) } }))
+    expect((await call('POST', '/orders/bulk-hard-delete', { ids: [old] })).body).toMatchObject({ purged: 1, kept: [] })
+    expect(await scoped(() => Promise.all([prisma.order.count(), prisma.fiscalInvoice.count()]))).toEqual([0, 0])
+  })
+  it('🔴 the database holds the paper too, whatever way deletes', async () => {
+    const id = await withPapers('p-held', 8 * 365, 7 * 365)
+    await expect(scoped(() => prisma.order.delete({ where: { id } }))).rejects.toMatchObject({ code: 'P2003' })
+    await expect(scoped(() => prisma.refund.deleteMany({}))).rejects.toMatchObject({ code: 'P2003' })
+    await expect(scoped(() => prisma.return.deleteMany({}))).rejects.toMatchObject({ code: 'P2003' })
+    // An order that got an invoice a moment ago does not go either, and none that was asked with it.
+    const free = await order('p-free', { purchaseDate: ago(8 * 365), deletedAt: ago(40) })
+    await expect(scoped(() => prisma.$transaction((tx) => deleteOrdersForGood(tx, [free, id])))).rejects.toThrow('Look again')
+    expect(await scoped(() => Promise.all([prisma.order.count(), prisma.fiscalInvoice.count(), prisma.creditNote.count()]))).toEqual([2, 1, 1])
   })
   it('a business that keeps orders longer keeps them longer; a shorter setting never counts', async () => {
     const old = await order('t-long', { purchaseDate: ago(2600), deletedAt: ago(40) })

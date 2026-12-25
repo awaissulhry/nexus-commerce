@@ -120,7 +120,7 @@ type Placed = FaultMember & { listingId: string; productId: string; market: stri
 const isPlaced = (m: FaultMember): m is Placed => !!m.listingId && !!m.productId && !!m.market
 const placeOf = (m: { productId: string; market: string; aliasKey: string }) => `${m.productId}|${m.market}|${m.aliasKey}`
 
-export interface FixRow { listingId: string; productId: string; name: string; detail: string; photo: string | null; known: string | null; value: string; suggested: string | null; from: string | null; /** The words the channel takes; empty = free text. */ options: string[]; canKeep: boolean; /** Why this row cannot be filled in here; null = it can. */ held: string | null }
+export interface FixRow { listingId: string; productId: string; name: string; detail: string; photo: string | null; market: string; known: string | null; value: string; suggested: string | null; from: string | null; /** The words the channel takes; empty = free text. */ options: string[]; canKeep: boolean; /** Why this row cannot be filled in here; null = it can. */ held: string | null }
 export interface FixLook { key: string; field: string; words: string; place: string; channel: string; rows: FixRow[] }
 /** What the "Fix" window shows. Null = the group is gone, or it is not about a missing field. */
 export async function fixLook(accountId: string, key: string): Promise<FixLook | null> {
@@ -131,8 +131,8 @@ export async function fixLook(accountId: string, key: string): Promise<FixLook |
   return {
     key, field: group.cause.field, words: fieldWords(group.channel, group.cause.field), place: placeName(group.channel, group.cause.market), channel: group.channel,
     rows: members.map((m) => {
-      const face = productOf(faces, m.productId), hint = hints.get(m.listingId), field = fields.get(placeOf(m))
-      return { listingId: m.listingId, productId: m.productId, name: face.title ?? m.sku ?? '', detail: [m.sku, face.variant].filter(Boolean).join(' · '), photo: face.thumbnailUrl, known: hint?.known ?? null, value: hint?.value ?? '', suggested: hint?.value ?? null, from: hint?.from ?? null, options: field?.options ?? [], canKeep: !!hint?.own && !!field?.usesList, held: field ? null : NO_FIELD }
+      const face = productOf(faces, m.productId), hint = hints.get(m.listingId), field = fields?.get(placeOf(m))
+      return { listingId: m.listingId, productId: m.productId, name: face.title ?? m.sku ?? '', detail: [m.sku, face.variant].filter(Boolean).join(' · '), photo: face.thumbnailUrl, market: m.market, known: hint?.known ?? null, value: hint?.value ?? '', suggested: hint?.value ?? null, from: hint?.from ?? null, options: field?.options ?? [], canKeep: !!hint?.own && !!field?.usesList, held: field ? null : fields ? NO_FIELD : NOT_READ }
     }),
   }
 }
@@ -171,8 +171,9 @@ async function sheetFields(group: FaultGroup, members: ReadonlyArray<{ productId
   return out
 }
 /** The channel's rules can be out of reach (an account without a sign-in): then no row can be filled in, and each says why. */
-const fieldsOrNone = (group: FaultGroup, members: readonly Placed[]) => sheetFields(group, members).catch((error: unknown) => { logger.warn('[channel-desk] the fields of a channel could not be read', { channel: group.channel, error: error instanceof Error ? error.message : String(error) }); return new Map<string, SheetField>() })
+const fieldsOrNone = (group: FaultGroup, members: readonly Placed[]) => sheetFields(group, members).catch((error: unknown) => { logger.warn('[channel-desk] the fields of a channel could not be read', { channel: group.channel, error: error instanceof Error ? error.message : String(error) }); return null })
 const NO_FIELD = 'The sheet of this product has no such field. Choose its category first.'
+const NOT_READ = 'Nexus could not read the fields of the channel now. Open the product, or try again later.'
 
 export async function fixSave(input: { accountId: string; key: string; values: ReadonlyArray<{ listingId: string; value: string }>; keep: boolean }, context: ProductBulkContext): Promise<FixAnswer | null> {
   const group = (await readFaults({ accountId: input.accountId })).find((g) => g.cause.key === input.key)
@@ -182,9 +183,9 @@ export async function fixSave(input: { accountId: string; key: string; values: R
   const wanted = new Map(input.values.map((v) => [v.listingId, v.value.trim()]))
   const asked = group.members.filter(isPlaced).filter((m) => !!wanted.get(m.listingId))
   const fields = await fieldsOrNone(group, asked)
-  const members = asked.filter((m) => fields.has(placeOf(m)))
-  const refused: FixAnswer['refused'] = asked.filter((m) => !fields.has(placeOf(m))).map((m) => ({ listingId: m.listingId, words: NO_FIELD }))
-  if (members.length === 0) return { saved: 0, sent: 0, needPublish: 0, refused, kept: 0 }
+  const members = asked.filter((m) => fields?.has(placeOf(m)))
+  const refused: FixAnswer['refused'] = asked.filter((m) => !fields?.has(placeOf(m))).map((m) => ({ listingId: m.listingId, words: fields ? NO_FIELD : NOT_READ }))
+  if (!fields || members.length === 0) return { saved: 0, sent: 0, needPublish: 0, refused, kept: 0 }
   const result = await applyProductBulkSave({
     operationId: randomUUID(), startDrafts: false,
     units: members.map((m) => ({

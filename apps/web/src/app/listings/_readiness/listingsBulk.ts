@@ -251,14 +251,6 @@ export function translateSelectedScope(state: ReachState | null, language: strin
 
 export type BulkPriceAction = 'set-price' | 'follow-master' | 'unfollow-master'
 
-/** "€49.90"; the bare number when the currency is not one `Intl` knows. */
-export function priceText(value: number, currency: string | null): string {
-  if (currency) {
-    try { return new Intl.NumberFormat('en', { style: 'currency', currency }).format(value) } catch { /* below */ }
-  }
-  return `${value.toFixed(2)}${currency ? ` ${currency}` : ''}`
-}
-
 /** The API counts every size as a product of its own; the bar counts a ticked family once. So the line names sizes, not products. */
 const reachLine = (reach: ListingReach, place: string) =>
   `${plural(reach.listingIds.length, 'listing')} on ${place}.${reach.listingIds.length > 1 ? ' Each size counts as one.' : ''}`

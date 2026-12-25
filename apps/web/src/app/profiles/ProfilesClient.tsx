@@ -42,27 +42,27 @@ export default function ProfilesClient({ inSettings = false }: { inSettings?: bo
     setSigningOut(false)
   }
   useEffect(() => { if (search.get('create') === '1') setCreating(true) }, [search])
-  if (!WORKSPACES_ENABLED) return <div className="business-profiles"><Banner title="Business profiles are being prepared">Your existing workspace is on Today.</Banner><Button asChild><a href="/">Open Today</a></Button></div>
+  if (!WORKSPACES_ENABLED) return <div className="business-profiles"><Banner title="Businesses are being prepared">Your existing workspace is on Today.</Banner><Button asChild><a href="/">Open Today</a></Button></div>
   return <div className="business-profiles">
     <header className="business-profiles-heading">
-      <div><p className="business-profiles-eyebrow">Nexus Commerce · {user?.email}</p>{inSettings ? <h2 className="business-profiles-title">Your businesses</h2> : <h1>Business profiles</h1>}<p>Keep each business’s accounts, catalog, settings, and team together.</p></div>
+      <div><p className="business-profiles-eyebrow">Nexus Commerce · {user?.email}</p>{inSettings ? <h2 className="business-profiles-title">Your businesses</h2> : <h1>Businesses</h1>}<p>Keep each business’s accounts, catalog, settings, and team together.</p></div>
       <Button variant="primary" onClick={() => setCreating(true)}><Plus size={16} aria-hidden />Create profile</Button>
     </header>
     {search.get('unavailable') === '1' && <Banner tone="warning" title="That profile is unavailable">Choose a profile you currently have access to.</Banner>}
     {mfaStep === 'sign-in-again' && <Banner tone="warning" title="Sign in again with your authentication code"
       action={<Button variant="primary" disabled={signingOut} onClick={() => { void signInAgain() }}>{signingOut ? 'Signing out…' : 'Sign in again'}</Button>}>
-      Two-factor authentication is on for your login, but this sign-in was made without a code, so business profiles stay closed. Sign in again and enter the 6-digit code from your authenticator app.
+      Two-factor authentication is on for your login, but this sign-in was made without a code, so businesses stay closed. Sign in again and enter the 6-digit code from your authenticator app.
       {signOutError && <> {signOutError}</>}
     </Banner>}
     {mfaStep === 'set-up' && <Banner tone="warning" title="Set up two-factor authentication"
       action={<Button variant="primary" asChild><a href="/settings/profile">Set up two-factor</a></Button>}>
-      Your login must use two-factor authentication before business profiles open. Set it up in Personal settings; you can continue right after.
+      Your login must use two-factor authentication before businesses open. Set it up in Personal settings; you can continue right after.
     </Banner>}
     {error && !mfaStep && <Banner tone="danger" title="Profiles could not be loaded" action={<Button onClick={() => { void refresh() }}>Retry</Button>}>{error}</Banner>}
-    <Field label="Search business profiles"><Input value={query} maxLength={80} onChange={event => setQuery(event.target.value)} leadingIcon={<Search size={15} aria-hidden />} placeholder="Search by business name" /></Field>
+    <Field label="Search businesses"><Input value={query} maxLength={80} onChange={event => setQuery(event.target.value)} leadingIcon={<Search size={15} aria-hidden />} placeholder="Search by business name" /></Field>
     <div><Button variant={showArchived ? 'secondary' : 'primary'} onClick={() => setShowArchived(false)} aria-pressed={!showArchived}>Active profiles</Button> <Button variant={showArchived ? 'primary' : 'secondary'} onClick={() => setShowArchived(true)} aria-pressed={showArchived}>Archived profiles</Button></div>
-    {loading && <p role="status">Loading your business profiles…</p>}
-    {!loading && !error && !showArchived && !query.trim() && directory.page === 1 && profiles.length === 0 && <Card header="Create your first business profile" description="One login can manage several businesses." padded><p>For example, create your shop, then connect its Amazon and eBay accounts. Create another profile for a business that needs its own catalog and settings.</p><Button variant="primary" onClick={() => setCreating(true)}>Create business profile</Button></Card>}
+    {loading && <p role="status">Loading your businesses…</p>}
+    {!loading && !error && !showArchived && !query.trim() && directory.page === 1 && profiles.length === 0 && <Card header="Create your first business" description="One login can manage several businesses." padded><p>For example, create your shop, then connect its Amazon and eBay accounts. Create another profile for a business that needs its own catalog and settings.</p><Button variant="primary" onClick={() => setCreating(true)}>Create business</Button></Card>}
     <div className="business-profiles-grid" aria-busy={loading}>
       {profiles.map(profile => <Card key={profile.id} header={<><Building2 size={17} aria-hidden /> {profile.name}</>} description={`${showArchived ? 'Archived · ' : ''}${profile.roleNames.join(' · ')}${profile.id === activeProfile?.id ? ' · Current profile' : ''}`}>
         <div className="business-profile-actions">
@@ -76,7 +76,7 @@ export default function ProfilesClient({ inSettings = false }: { inSettings?: bo
       </Card>)}
     </div>
     {!loading && !error && profiles.length === 0 && (query.trim() || showArchived || directory.page > 1) && <p role="status">{query.trim() ? `No profiles match “${query}”.` : showArchived ? 'No archived profiles.' : 'No more profiles on this page.'}</p>}
-    {(directory.page > 1 || directory.nextCursor) && <nav aria-label="Business profile pages" className="business-profile-actions">
+    {(directory.page > 1 || directory.nextCursor) && <nav aria-label="Business pages" className="business-profile-actions">
       <Button disabled={loading || directory.page === 1} onClick={directory.previous}>Previous</Button><span>Page {directory.page}</span><Button disabled={loading || !directory.nextCursor} onClick={directory.next}>Next</Button>
     </nav>}
     <div><Button variant="quiet" asChild><a href="/settings/profile">Personal settings</a></Button></div>

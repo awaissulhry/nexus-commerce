@@ -288,10 +288,12 @@ describe('Price & stock', () => {
     expect(sentOnlyNote('EBAY', 'quantity')).toBeNull()
   })
   it('prices in their own currency, never added up', () => {
-    expect(moneyWords(49.9, 'EUR')).toBe('49.90 EUR')
+    expect(moneyWords(49.9, 'EUR')).toBe('€49.90')
     expect(moneyWords(1234.5, null)).toBe('1,234.50')
     expect(moneyWords(null, 'EUR')).toBe('—')
-    expect(priceWords({ price: 49.9, salePrice: 39.9, currency: 'EUR' })).toBe('49.90 EUR (sale 39.90 EUR)')
+    expect(moneyWords(49.9, 'GBP')).toBe('£49.90')
+    expect(moneyWords(10, 'XX1')).toBe('10.00 XX1')
+    expect(priceWords({ price: 49.9, salePrice: 39.9, currency: 'EUR' })).toBe('€49.90 (sale €39.90)')
     expect(priceWords({ price: null, salePrice: null, currency: null })).toBe('—')
   })
   it('Pin price… takes a price above 0 with at most two decimals, a comma too', () => {
@@ -382,13 +384,13 @@ describe('Refresh from Amazon', () => {
   it('the panel: "Amazon now (read 10:42)" and Amazon’s status, ASIN, price, quantity and messages in one line', () => {
     expect(amazonNowTitle('2026-10-26T08:42:10Z', 'UTC')).toBe('Amazon now (read 08:42)')
     expect(amazonNowTitle('2026-10-26T08:42:10Z', 'Europe/Rome')).toBe('Amazon now (read 09:42)')
-    expect(amazonNowLine(amazonNow)).toBe('Active · ASIN B0TESTAS01 · 99.00 EUR · Qty 24 · 0 messages')
+    expect(amazonNowLine(amazonNow)).toBe('Active · ASIN B0TESTAS01 · €99.00 · Qty 24 · 0 messages')
     const issue = { code: '90220', message: 'item_name is required but missing.', severity: 'ERROR', attributeNames: ['item_name'] }
-    expect(amazonNowLine({ ...amazonNow, issues: [issue] })).toBe('Active · ASIN B0TESTAS01 · 99.00 EUR · Qty 24 · 1 message')
+    expect(amazonNowLine({ ...amazonNow, issues: [issue] })).toBe('Active · ASIN B0TESTAS01 · €99.00 · Qty 24 · 1 message')
     expect(amazonNowLine({ ...amazonNow, issues: [issue, issue] })).toMatch(/· 2 messages$/)
   })
   it('FBA stock is never reported by Amazon’s Listings API: the panel says so instead of a number', () => {
-    expect(amazonNowLine({ ...amazonNow, quantity: null, fulfillment: 'FBA' })).toBe('Active · ASIN B0TESTAS01 · 99.00 EUR · FBA: not reported by Amazon · 0 messages')
+    expect(amazonNowLine({ ...amazonNow, quantity: null, fulfillment: 'FBA' })).toBe('Active · ASIN B0TESTAS01 · €99.00 · FBA: not reported by Amazon · 0 messages')
     expect(amazonNowLine({ ...amazonNow, quantity: null, fulfillment: null, asin: null, price: null })).toBe('Active · No ASIN · No price · Qty not reported · 0 messages')
   })
   it('Amazon’s status in the window’s words, anything unknown as Amazon wrote it', () => {
@@ -398,8 +400,8 @@ describe('Refresh from Amazon', () => {
     expect(amazonStatusWords(null)).toBe('No status reported')
   })
   it('Nexus’s own price and quantity, beside Amazon’s', () => {
-    expect(nexusNowLine(live('l1', { price: 89.9, currency: 'EUR', quantity: 3, fulfillment: 'FBM' }))).toBe('In Nexus: 89.90 EUR · Qty 3')
-    expect(nexusNowLine(live('l1', { price: 89.9, salePrice: 79.9, currency: 'EUR', quantity: 12, fulfillment: 'FBA' }))).toBe('In Nexus: 89.90 EUR (sale 79.90 EUR) · Qty 12 (FBA)')
+    expect(nexusNowLine(live('l1', { price: 89.9, currency: 'EUR', quantity: 3, fulfillment: 'FBM' }))).toBe('In Nexus: €89.90 · Qty 3')
+    expect(nexusNowLine(live('l1', { price: 89.9, salePrice: 79.9, currency: 'EUR', quantity: 12, fulfillment: 'FBA' }))).toBe('In Nexus: €89.90 (sale €79.90) · Qty 12 (FBA)')
     expect(nexusNowLine(live('l1', { price: null, currency: null, quantity: null }))).toBe('In Nexus: — · Qty —')
   })
   it('the button is held by the API’s own 403 first, then a read in flight, no listing, and no Amazon account', () => {

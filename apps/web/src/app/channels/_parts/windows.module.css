@@ -4,11 +4,12 @@
 .fixRow { padding: var(--nds-space-5) 0; border-block-start: 1px solid var(--nds-border-subtle); }
 .who { display: flex; align-items: center; gap: var(--nds-space-10); min-inline-size: 0; }
 .who > span { display: flex; flex-direction: column; min-inline-size: 0; }
+.who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who small, .value small, .connectWords small, .left small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
 .name { overflow: hidden; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .name:hover { text-decoration: underline; }
 .quiet { color: var(--nds-text-2); }
-.value { display: flex; flex-direction: column; gap: 1px; }
+.value { display: flex; flex-direction: column; min-inline-size: 0; gap: 1px; }
 .rule { flex: 1; }
 .again { display: flex; flex-direction: column; gap: var(--nds-space-12); font-size: var(--nds-font-size-base); }
 .again p { margin: 0; }
@@ -20,6 +21,8 @@
 @media (max-width: 760px) {
   .cards, .fixRow { grid-template-columns: minmax(0, 1fr); }
   .fixHead { display: none; }
+  /* The tick takes a line of its own over the buttons. */
+  .rule { flex: 1 1 100%; }
   .left li { grid-template-columns: 32px minmax(0, 1fr); }
 }
 .value small[data-tone='bad'] { color: var(--nds-danger-text); }

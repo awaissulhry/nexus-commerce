@@ -39,8 +39,11 @@
   margin: 0;
 }
 
+/* As tall as the numbers that come, so the filters below do not jump. */
 .tileSkeleton {
-  min-height: 74px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--nds-space-12);
 }
 
 .chips {

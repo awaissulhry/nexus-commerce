@@ -22,7 +22,7 @@ import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { MoreLines } from '../../_ui/OrderLine'
-import { lineRest, orderLineWords } from '../../_lib/orderLineModel'
+import { orderLineWords } from '../../_lib/orderLineModel'
 import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { OWN_COURIER } from '../../_order/parcelsModel'
@@ -32,7 +32,7 @@ import { PRINTED_HELD } from './printedModel'
 import { ExcTrashActions } from './ExcTrashActions'
 import { DUE_BAR_WORDS } from '../../../_lib/ageWords'
 import { LaterTabActions } from './LaterTabActions'
-import { GiveWay, Keep, SubLine } from './SubLine'
+import { GiveWay, Keep, SkuPart, SubLine } from './SubLine'
 import { READING_RATE, exceptionWords, shipRowView, tabColumns, waitHeld, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
 import { costView, problemView, stageSteps, uploadPillTone } from './stageModel'
 import s from './shipments.module.css'
@@ -98,8 +98,8 @@ const OrderCell = memo(function OrderCell({ data, context }: Cell) {
 })
 
 /**
- * The order's first line (OrderLine's list form: title over "SKU · variant · × qty · +n more"), with the SKU and the
- * "+n more" trigger whole and the variant words giving way (SubLine).
+ * The order's first line (OrderLine's list form: title over "SKU · variant · × qty · +n more"). In a narrow column the variant
+ * gives way first (the SKU says it too), then the SKU; how many, and "+n more", always stand there (SubLine).
  */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   if (!data) return null
@@ -107,14 +107,15 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   const first = lines[0]
   if (!first) return <IdentityCell noImage title="—" />
   const w = orderLineWords(lines)
-  const rest = lineRest(first)
+  const kind = first.variant?.trim()
   return (
     <IdentityCell
       image={w.image}
       title={<span className="nds-cell-value-text" title={w.firstTitle}>{w.firstTitle}</span>}
       sub={<SubLine>
-        <Keep mono title={first.sku}>{first.sku}</Keep>
-        <GiveWay title={rest}>{rest}</GiveWay>
+        <SkuPart>{first.sku}</SkuPart>
+        {kind && <GiveWay title={kind}>· {kind}</GiveWay>}
+        <Keep>· × {first.qty}</Keep>
         {w.more > 0 && <Keep>· <MoreLines lines={lines} more={w.more} /></Keep>}
       </SubLine>}
     />

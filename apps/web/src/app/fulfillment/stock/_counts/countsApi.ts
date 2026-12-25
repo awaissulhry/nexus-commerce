@@ -129,7 +129,7 @@ export function recordCount(id: string, lineId: string, countedQuantity: number,
 
 /** `counted`: the number on the page; the server refuses when the line holds another one by now. */
 export function applyLine(id: string, lineId: string, counted: number | null) {
-  return write(`stock-count-apply:${lineId}`, `/fulfillment/cycle-counts/${enc(id)}/items/${enc(lineId)}/reconcile`, 'POST', counted == null ? {} : { counted })
+  return write(`stock-count-apply:${lineId}:${counted ?? ''}`, `/fulfillment/cycle-counts/${enc(id)}/items/${enc(lineId)}/reconcile`, 'POST', counted == null ? {} : { counted })
 }
 
 export function ignoreLine(id: string, lineId: string, why: string | null) {

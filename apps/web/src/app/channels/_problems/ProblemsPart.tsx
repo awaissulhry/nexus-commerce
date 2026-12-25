@@ -12,6 +12,7 @@ import { Picture } from '../../marketing/content/_parts/Press'
 import { ordersHref } from '../../orders/_lib/ordersRoutes'
 import { query, send, useRead } from '../_lib/api'
 import { channelsHref } from '../_lib/channelsRoutes'
+import { productHref } from '../_lib/productHref'
 import type { AccountDetail, ActivityPage, FaultState, ProblemProduct, ProblemsView, ProblemView, SignInCard } from '../_lib/types'
 import { agoWords, changeLine, clock, momentWords } from '../_lib/words'
 import { SendAgainWindow } from '../_parts/SendAgainWindow'
@@ -22,8 +23,6 @@ import s from './problems.module.css'
 
 export const DESK_EVERY = 30_000
 const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
-/** The cell of the product sheet: the listing's own place. */
-const productHref = (p: ProblemProduct, channel: string) => (p.productId ? query(`/products/${p.productId}/edit/studio`, { scope: channel, market: p.market === 'GLOBAL' ? null : p.market }) : null)
 
 function Row({ p, channel }: { p: ProblemProduct; channel: string }) {
   const href = productHref(p, channel)

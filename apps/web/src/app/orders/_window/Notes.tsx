@@ -58,7 +58,7 @@ export function Notes({ store, notes, acts }: { store: NoteStore; notes: readonl
         </ul>
       )}
       <div className={`${s.noteRow} ${shown.length || saving ? '' : s.gap}`}>
-        <Input ref={field} size={narrow ? 'md' : 'sm'} value={text} maxLength={2_000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void add() }} placeholder="Write a note. The buyer never sees it" aria-label="Write a note" />
+        <Input ref={field} size={narrow ? 'md' : 'sm'} value={text} maxLength={2_000} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void add() }} placeholder={narrow ? 'Write a note' : 'Write a note. The buyer never sees it'} aria-label="Write a note" />
         <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={text.trim() ? null : 'Write the note first.'} onClick={() => void add()}>Add</Button>
       </div>
     </Card>

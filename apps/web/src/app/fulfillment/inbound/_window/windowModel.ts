@@ -659,7 +659,8 @@ export function receivingSheetHtml(s: WindowShipment, header: WindowHeader, now:
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receiving sheet · ${esc(header.title)}</title>`
     + '<style>body{font:13px system-ui,sans-serif;margin:24px}h1{font-size:18px;margin:0}p{margin:4px 0 16px;color:#444}'
     + 'table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;text-align:left;vertical-align:top}'
-    + '.n{text-align:right}.box{width:90px}small{color:#555}</style></head><body>'
+    // The paper is named: without it the browser takes the size it had last (Letter).
+    + '.n{text-align:right}.box{width:90px}small{color:#555}@page{size:A4;margin:14mm}@media print{body{margin:0}}</style></head><body>'
     + `<h1>Receiving sheet · ${esc(header.title)}</h1><p>${esc(header.subtitle)} · printed ${esc(whenWords(now, { ...WHEN, now }))}</p>`
     + '<table><thead><tr><th>Product</th><th class="n">Expected</th><th class="n">Received</th><th>Lot</th><th>Counted</th></tr></thead>'
     + `<tbody>${rows}</tbody></table></body></html>`

@@ -182,6 +182,12 @@ describe('🔴 goods that came in without a rate or a price before a layer could
     const made = await early('KRW', 6)
     expect(await inList(made)).toBe(6)
     expect(await costs(made)).toMatchObject({ piecesNotSure: 0, earlier: [{ why: 'NO_RATE', pieces: 6, left: 6, nowCents: 500, newCents: null }] })
+    // In the trash it counts nowhere: "Show 1 order" led to an empty list.
+    const numbers = async () => (await good('GET', `${ORDERS}/board?view=all`)).numbers.costNotSure
+    const { orders, pieces } = await numbers()
+    await inside(() => db().purchaseOrder.update({ where: { id: made.order }, data: { deletedAt: new Date() } }))
+    expect(await numbers()).toMatchObject({ orders: orders - 1, pieces: pieces - 6 })
+    await inside(() => db().purchaseOrder.update({ where: { id: made.order }, data: { deletedAt: null } }))
     const refused = await call('PUT', `${ORDERS}/${made.order}/costs`, { earlier: 'NO_RATE' })
     expect([refused.status, refused.body.code]).toEqual([409, 'NO_RATE'])
     // The rate comes, by hand in Inbound: until 25 December nothing corrected the goods that were here already.

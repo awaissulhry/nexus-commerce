@@ -35,7 +35,7 @@ export function OutgoingPanel({ access, assortments, shares, onChanged, onCreate
     {owner && (shareable.length
       ? <div className="business-profile-actions"><Button variant="primary" onClick={() => setOffering(true)}>Share an assortment</Button></div>
       : <p className="shared-products-note">Create an assortment first: it is the set of products you share. <Button variant="link" onClick={onCreateAssortment}>Go to assortments</Button></p>)}
-    {shares.length === 0 && <EmptyState title="This business has not shared any products" description="Share an assortment with another business profile you belong to. Its owner accepts, then copies the products." />}
+    {shares.length === 0 && <EmptyState title="This business has not shared any products" description="Share an assortment with another business you belong to. Its owner accepts, then copies the products." />}
     {shares.map((share) => <ShareCard key={share.id} share={share} side="owner"
       actions={owner ? ownerActions(share).map((action) => <Button key={action} variant={action === 'revoke' ? 'danger-outline' : 'secondary'} onClick={() => setPending({ share, action })}>{actionLabel(share, action)}</Button>) : []} />)}
     {offering && assortments && <OfferShareModal assortments={assortments} onClose={() => setOffering(false)} onOffered={async () => { setOffering(false); await onChanged() }} />}
@@ -52,7 +52,7 @@ export function IncomingPanel({ access, shares, onChanged }: { access: Access; s
   const owner = access.state === 'owner'
   if (!shares) return <p role="status">Loading shares…</p>
   return <>
-    {shares.length === 0 && <EmptyState title="No products are shared with this business" description="When another business profile shares an assortment with this one, the offer appears here." />}
+    {shares.length === 0 && <EmptyState title="No products are shared with this business" description="When another business shares an assortment with this one, the offer appears here." />}
     {shares.map((share) => <ShareCard key={share.id} share={share} side="follower"
       actions={owner ? [
         ...(share.status === 'pending' ? [<Button key="review" variant="primary" onClick={() => setReviewing(share)}>Review offer</Button>] : []),

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Offer an assortment to another business profile this person belongs to. An owner of that business
+ * Offer an assortment to another business this person belongs to. An owner of that business
  * must accept before anything can be copied. What is offered cannot change afterwards (end the share and
  * offer again), so the dialog says that before it is sent.
  */
@@ -36,7 +36,7 @@ export function OfferShareModal({ assortments, initialAssortmentId, onClose, onO
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (inFlight.current) return
-    if (!assortmentId || !destination) { setError('Choose an assortment and a business profile.'); return }
+    if (!assortmentId || !destination) { setError('Choose an assortment and a business.'); return }
     if (groups.length === 0) { setError('Choose at least one kind of product detail to share.'); return }
     inFlight.current = true; setBusy(true); setError(null)
     try {
@@ -57,14 +57,14 @@ export function OfferShareModal({ assortments, initialAssortmentId, onClose, onO
         <Listbox value={assortmentId} onChange={setAssortmentId} emptyLabel="Choose an assortment" disabled={busy} width="100%"
           options={assortments.filter((row) => !row.archivedAt).map((row) => ({ value: row.id, label: row.name }))} />
       </Field>
-      <Field label="Share with" required hint="Business profiles you belong to. You cannot share with this business itself.">
-        <Listbox value={destination} onChange={setDestination} emptyLabel={directory.loading ? 'Loading business profiles…' : 'Choose a business profile'} disabled={busy} width="100%" searchable
-          searchPlaceholder="Search business profiles"
+      <Field label="Share with" required hint="Businesses you belong to. You cannot share with this business itself.">
+        <Listbox value={destination} onChange={setDestination} emptyLabel={directory.loading ? 'Loading businesses…' : 'Choose a business'} disabled={busy} width="100%" searchable
+          searchPlaceholder="Search businesses"
           options={businesses.map((profile) => ({ value: profile.id, label: profile.name, trailing: profile.isOwner ? 'You are an owner' : undefined }))} />
       </Field>
       {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Try again</Button>}>{directory.error}</Banner>}
-      {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business profile">
-        You belong to no other business profile. Create one on the business profiles page, then share with it.
+      {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business">
+        You belong to no other business. Create one on the businesses page, then share with it.
       </Banner>}
       <fieldset className="business-profile-form shared-products-fieldset">
         <legend>What to share</legend>

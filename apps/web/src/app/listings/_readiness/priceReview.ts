@@ -3,7 +3,7 @@
  * answer of `POST /api/pricing/prices/check`, the same check the prices go through when they are sent. Nothing is saved by it.
  */
 import type { PriceCheck } from '@/app/pricing/_lib/answers'
-import { priceText } from './listingsBulk'
+import { moneyWords } from './listingDialogModel'
 import { plural } from './marketChips'
 
 export interface PriceReview {
@@ -25,7 +25,7 @@ const ownLine = (n: number, price: string) => `${n === 1 ? 'It keeps' : 'Each ke
 const actionOf = (n: number, price: string) => `Set ${price} on ${plural(n, 'listing')}`
 
 export function priceReview(checks: readonly PriceCheck[], priceCents: number, currency: string | null): PriceReview {
-  const money = (cents: number) => priceText(cents / 100, currency)
+  const money = (cents: number) => moneyWords(cents / 100, currency)
   const price = money(priceCents)
   const go = checks.filter((c) => c.ok && !c.same), same = checks.filter((c) => c.same).length, no = checks.filter((c) => !c.ok)
   const now = go.map((c) => c.nowCents).filter((c): c is number => c !== null)
@@ -66,6 +66,6 @@ function warningOf(go: readonly PriceCheck[], money: (cents: number) => string):
 
 /** The check gave no answer (no right to it, or no connection): the job still looks at each price. */
 export function uncheckedReview(count: number, priceCents: number, currency: string | null): PriceReview {
-  const price = priceText(priceCents / 100, currency)
+  const price = moneyWords(priceCents / 100, currency)
   return { go: count, stays: null, lines: [ownLine(count, price), UNDO_LINE], action: actionOf(count, price), held: null, warning: 'Nexus could not look at these prices first. A price under a floor or over a ceiling still stays as it is.' }
 }

@@ -344,6 +344,13 @@ describe('drafts of before the rebuild', () => {
     const merged = await good('POST', `${ORDERS}/bulk-merge`, { ids: [first, await second({ shipToAddress: { company: 'Other place', city: 'Elsewhere', addressLines: ['Street 1'] } })] })
     expect((await read(merged.newPoId)).shipToAddress).toMatchObject({ company: 'Other place' })
   })
+  it('an order whose goods came in does not go to the trash: its record stays; the others go', async () => {
+    const here = await order(); const draft = await order()
+    await send(here)
+    await inside(() => db().purchaseOrderItem.updateMany({ where: { purchaseOrderId: here }, data: { quantityReceived: 3 } }))
+    expect(await good('POST', `${ORDERS}/bulk-soft-delete`, { ids: [here, draft] })).toMatchObject({ changed: 1, skipped: 1, refused: [{ id: here }] })
+    expect([(await read(here)).deletedAt, (await read(draft)).deletedAt !== null]).toEqual([null, true])
+  })
   it('half a piece is no piece', async () => {
     const id = await order()
     expect(await place(id, 'draft', [{ sku: 'TEST-A', quantity: 12.5, unitCostCents: 2000 }], { allLines: true })).toMatchObject({ outcome: 'REFUSED', code: 'LINE_QUANTITY' })

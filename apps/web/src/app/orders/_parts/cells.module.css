@@ -5,6 +5,9 @@
 .keep { flex: none; white-space: nowrap; }
 .strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* A sum and the profit under it, both at the right like their head. */
+.sums { display: block; text-align: right; }
+.sums :global(.nds-cell-identity), .sums :global(.nds-cell-title-row), .sums :global(.nds-cell-sub) { justify-content: flex-end; }
 .due { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
 .due svg { flex: none; }
 .due[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }

@@ -81,12 +81,13 @@ describe('Carrier cell', () => {
 })
 
 describe('Items cell', () => {
-  it('title over the SKU (whole), the variant words (give way) and "+n more" (whole)', () => {
+  it('title over the SKU, the variant (gives way first), how many and "+n more" (always whole)', () => {
     const two: Row = { ...ROW, items: [{ sku: 'XAVIA-GLV-RED-S', quantity: 1, title: 'XAVIA Summer Gloves', variant: 'Red · S' }, { sku: 'GALE-JKT-BLK-M', quantity: 1, title: 'GALE Touring Jacket' }] }
     const out = cell('ItemsCell', {}, two)
     expect(text(out)).toMatch(/^XAVIA Summer Gloves XAVIA-GLV-RED-S · Red · S · × 1 · \+1 more/)
-    expect(out).toMatch(/class="nds-cell-sku [^"]*keep[^"]*" title="XAVIA-GLV-RED-S"/)
-    expect(out).toMatch(/class="[^"]*giveWay[^"]*" title=" · Red · S · × 1"/)
+    expect(out).toMatch(/class="nds-cell-sku [^"]*sku[^"]*" title="XAVIA-GLV-RED-S"/)
+    expect(out).toMatch(/class="[^"]*giveWay[^"]*" title="Red · S"/)
+    expect(out).toMatch(/class="[^"]*keep[^"]*">· × 1</)
   })
 })
 

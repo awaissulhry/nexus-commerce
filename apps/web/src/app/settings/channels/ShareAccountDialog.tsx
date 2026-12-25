@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * BP.S1d / BP.S3 — lend a seller account to another business profile.
+ * BP.S1d / BP.S3 — lend a seller account to another business.
  *
  * Deliberately NOT the same dialog as `AssignAccountProfileDialog`. That one MOVES
  * ownership and refuses any account with history; this one lends an account out and
@@ -95,8 +95,8 @@ export function ShareAccountDialog({ account, source, onClose, onSaved }: {
     open
     title={`Share ${account.label}`}
     subtitle={mode === 'publish'
-      ? `Another business profile can see this account and publish with it. ${source.name} stays its owner.`
-      : 'Another business profile can see this account. It cannot change it, publish with it, or reach its sign-in.'}
+      ? `Another business sees this account and lists with it. ${source.name} stays the owner.`
+      : 'Another business sees this account. It cannot change it, list with it, or reach its sign-in.'}
     size="md"
     readable
     onClose={() => { if (!busy) onClose() }}
@@ -118,38 +118,38 @@ export function ShareAccountDialog({ account, source, onClose, onSaved }: {
           give another business sight of, or a hand on, a live seller account. */}
       <Banner tone="info" title="What sharing does">
         <ul>
-          <li><strong>{source.name}</strong> stays the owner. Orders, the marketplace sign-in and the account settings do not move.</li>
-          <li>The other profile sees the account and its markets. It does not see your products, listings or orders.</li>
-          <li>It cannot rename, reconnect or disconnect the account.</li>
+          <li><strong>{source.name}</strong> stays the owner. Orders, the sign-in and the settings do not move.</li>
+          <li>The other business sees the account and its markets. It does not see your products, listings or orders.</li>
+          <li>It cannot rename the account, sign in again or disconnect it.</li>
           {mode === 'publish'
-            ? <li><strong>It can publish with this account.</strong> Each seller SKU belongs to one profile at a time, so it cannot touch a listing you already publish — and you cannot touch one it claims first.</li>
-            : <li>It cannot publish with this account.</li>}
+            ? <li><strong>It can list with this account.</strong> Each SKU belongs to one business at a time: it cannot touch your listings, and you cannot touch the ones it makes.</li>
+            : <li>It cannot list with this account.</li>}
           <li>You can take the share back at any time.</li>
         </ul>
       </Banner>
 
       <Field label="What they can do" hint={mode === 'publish'
-        ? 'Publishing reaches the real marketplace with your seller account.'
-        : 'Read-only is the safe default.'}>
+        ? 'What it lists stands on the real marketplace, in your seller account.'
+        : 'This is the safe choice.'}>
         <Select value={mode} disabled={busy} onChange={event => setMode(event.target.value as 'read' | 'publish')}>
-          <option value="read">See the account only</option>
-          <option value="publish">See it and publish with it</option>
+          <option value="read">Only see the account</option>
+          <option value="publish">See it and list with it</option>
         </Select>
       </Field>
 
-      <Field label="Share with" hint="You must be an owner of both business profiles.">
+      <Field label="Share with" hint="You must be an owner of both businesses.">
         <Button
           disabled={busy}
           aria-haspopup="dialog"
-          aria-label={`Share with business profile: ${destination?.name ?? 'Choose a profile'}`}
+          aria-label={`Share with: ${destination?.name ?? 'Choose a business'}`}
           onClick={() => setChoosing(true)}
         >
-          {destination?.name ?? 'Choose a business profile'}
+          {destination?.name ?? 'Choose a business'}
         </Button>
       </Field>
 
       {grants === null && <p role="status">Reading who this account is shared with…</p>}
-      {grants !== null && active.length === 0 && <p role="status">This account is not shared with any other profile.</p>}
+      {grants !== null && active.length === 0 && <p role="status">This account is not shared with another business.</p>}
       {active.length > 0 && <div>
         <h3>Shared with</h3>
         <ul>
@@ -174,7 +174,7 @@ export function ShareAccountDialog({ account, source, onClose, onSaved }: {
     </div>
   </Modal>
   {choosing && <BusinessProfilePicker
-    title="Share with business profile"
+    title="Share with"
     value={destination?.id}
     permission="owner"
     excludeId={source.id}

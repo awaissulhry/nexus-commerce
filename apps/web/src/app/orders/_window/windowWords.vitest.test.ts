@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Need } from '@nexus/shared/order-needs'
 import type { OrderMoney, OrderRow, WindowActions } from '@nexus/shared/orders'
 import { sinceWords, stateOf } from '../_buyers/words'
-import { boughtWords, dueOf, keptWords, moreLinesWords, mustShip, otherLines, pieceWords, placeWords, profitOf, rowHas, shipsWords, totalInWindow, totalWords } from '../_lib/words'
+import { boughtWords, dueOf, keptWords, moreLinesWords, mustShip, otherLines, pieceWords, placeWords, profitOf, reviewWords, rowHas, shipsWords, totalInWindow, totalWords } from '../_lib/words'
 import { wentQuestion, wentWords } from '../../fulfillment/outbound/_order/CancelAnswer'
 import { dropHint, hintOf, leaveHint, orderAddress, orderTabOf } from './orderTabs'
 import { beforeWords, betweenWords, moneyLines, needWords, noMoneyWords, shownActions, wantedSize } from './windowWords'
@@ -18,6 +18,11 @@ describe('a row', () => {
     expect([boughtWords('2027-01-07T06:58:00Z', NOW), boughtWords('2027-01-06T17:02:00Z', NOW), boughtWords('2026-11-03T10:00:00Z', NOW), boughtWords(null, NOW)]).toEqual(['Today 07:58', 'Wed 18:02', '3 Nov 2026', 'Not known'])
     expect([placeWords(row()), placeWords(row({ buyerOrders: 4 })), placeWords(row({ city: null, country: null }))]).toEqual(['Kassel · Germany', 'Kassel · 4 orders', ''])
     expect([pieceWords({ size: '43', quantity: 1 }), pieceWords({ size: null, quantity: 2 })]).toEqual(['43 × 1', '× 2'])
+    // Nobody asked = no good news, and the reason stands in the words.
+    const asked = (...outcomes: string[]) => reviewWords({ results: outcomes.map((outcome) => ({ outcome, words: outcome === 'held' ? 'It has no buyer e-mail.' : 'Sending is off.' })) })
+    expect([asked('sent', 'sent', 'waiting'), asked('held', 'not_sent', 'held'), asked('waiting'), reviewWords({ words: 'Nothing to ask' })]).toEqual([
+      { good: '2 buyers asked for a review, 1 waits to be sent.', bad: null }, { good: null, bad: '3 buyers not asked: It has no buyer e-mail. Sending is off.' }, { good: '1 request waits to be sent.', bad: null }, { good: null, bad: 'Nothing to ask' },
+    ])
     // The other products of the order are never dropped without a word.
     const line = (name: string, size: string | null, colour: string | null = null) => ({ name, size, colour, quantity: 1 }) as never
     expect([otherLines({ lines: [line('Boots', '43'), line('Gloves', 'L', 'Black')], moreLines: 2 }), moreLinesWords({ lines: [line('Boots', '43'), line('Gloves', 'L')], moreLines: 2 }), moreLinesWords({ lines: [line('Boots', '43')], moreLines: 0 }), moreLinesWords({ lines: [], moreLines: 0 })])
@@ -47,6 +52,7 @@ describe('a row', () => {
     expect([keptWords(undefined), keptWords([])]).toEqual([null, null])
     expect(keptWords([one])).toBe('Order N-1 stays. Orders must stay at least 7 years. This one stays until 21 Dec 2033.')
     expect(keptWords([one, { ...one, until: '2031-02-03T10:00:00Z' }])).toBe('2 orders stay: orders must stay at least 7 years. The first can go on 3 Feb 2031.')
+    expect(keptWords([one, { ...one, until: '2037-02-03T10:00:00Z', paper: true }])).toBe('2 orders stay: orders must stay at least 7 years, with an invoice or a credit note 11. The first can go on 21 Dec 2033.')
   })
   it('the label of a return stands in the sum only when there was one', () => {
     const labels = (cents: number) => moneyLines(money({ returnLabels: cents }), 'Shopify', null).lines.filter((l) => l.label === 'Return labels')

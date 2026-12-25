@@ -5,7 +5,7 @@
  * O34: people copy them) while the words beside it give way with an ellipsis. The DS sub-line shrinks its SKU first and
  * keeps every other child whole; this one span is its only child and lays out its own parts:
  *
- *   <SubLine><Keep sku …/><GiveWay>· Red · S · × 1</GiveWay><Keep>· +1 more</Keep></SubLine>
+ *   <SubLine><SkuPart>…</SkuPart><GiveWay>· Red · S</GiveWay><Keep>· × 1</Keep><Keep>· +1 more</Keep></SubLine>
  *
  * The span grows into the sub-line (inline flex: the DS's own rule for a sub-line's children would keep it at its
  * content's width and cut it without an ellipsis).
@@ -25,7 +25,12 @@ export function Keep({ children, mono, title }: { children: ReactNode; mono?: bo
   return <span className={mono ? `nds-cell-sku ${s.keep}` : s.keep} title={title}>{children}</span>
 }
 
-/** Gives way first, with an ellipsis; the whole text in its tooltip. */
+/** A SKU beside a quantity: whole as long as there is room, and the last part that gives way. */
+export function SkuPart({ children }: { children: string }) {
+  return <span className={`nds-cell-sku ${s.sku}`} title={children}>{children}</span>
+}
+
+/** Gives way first, with an ellipsis (always at least the "…": nothing goes without a sign); the whole text in its tooltip. */
 export function GiveWay({ children, title }: { children: ReactNode; title?: string }) {
   return <span className={s.giveWay} title={title}>{children}</span>
 }

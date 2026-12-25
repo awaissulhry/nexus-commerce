@@ -202,7 +202,8 @@ describe('Stock W2-1 — non-sellable holds', () => {
 
     const later = Date.now() + 26 * 3600_000
     vi.useFakeTimers({ now: later, toFake: ['Date'] })
-    try { expect(await inside(() => sweepExpiredReservations())).toBe(0) } finally { vi.useRealTimers() }
+    // The hold of one hour that the test before made by hand has ended by now, and it alone goes (since 2026-12-25); an order's never does.
+    try { expect(await inside(() => sweepExpiredReservations())).toBe(1) } finally { vi.useRealTimers() }
     expect(await level(p.productId)).toEqual({ quantity: 6, reserved: 4, available: 2 })
   })
 

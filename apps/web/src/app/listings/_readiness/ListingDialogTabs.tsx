@@ -522,7 +522,7 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
           {value ? (
             <div className={styles.actionsRow}>
               {can.pin && (
-                <Button size="sm" heldReason={held} onClick={() => { setPinText(live.price != null ? String(live.price) : ''); setPinError(null); setPinOpen(true) }}>Pin price…</Button>
+                <Button size="sm" heldReason={held} onClick={() => { setPinText(live.price != null ? live.price.toFixed(2) : ''); setPinError(null); setPinOpen(true) }}>Pin price…</Button>
               )}
               {can.follow && <Button size="sm" heldReason={held} onClick={() => void follow()}>Follow master</Button>}
               {!can.follow && <span className={styles.metaText}>It follows the master price now.</span>}

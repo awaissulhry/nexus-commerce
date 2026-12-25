@@ -25,15 +25,15 @@ import c from '../../insights/_parts/reports.module.css'
 
 const LIMIT = 200, euros = (n: number, digits = 0) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n), none = <span className={f.quiet}>—</span>
 const COLUMNS: PlainColumn<HealthRow>[] = [
-  { id: 'score', head: 'Health', width: 150, first: 'asc', help: 'Texts and photos, sales and stock together, from 0 to 100', by: (r) => r.healthScore, phone: 'aside', draw: (r) => <span className={c.score}><ProgressBar ariaLabel={`Health of ${r.name}`} value={r.healthScore} tone={scoreTone(r.healthScore)} /><b>{r.healthScore}</b></span> },
-  { id: 'product', head: 'Product', grow: 1.8, min: 230, phone: 'title', by: (r) => r.name, draw: (r) => <span className={c.two}><Link className={c.link} href={productStudioPath(r.id)} title={r.name}>{r.name}</Link><small className={c.mono}>{r.sku}</small></span> },
-  { id: 'quality', head: 'Texts and photos', width: 128, number: true, by: (r) => r.qualityScore, draw: (r) => (r.qualityScore === null ? none : <span className={r.qualityScore < GOOD ? c.bad : undefined}>{r.qualityScore} of 100</span>) },
-  { id: 'pieces', head: 'Pieces sold', width: 104, number: true, help: 'Last 30 days', by: (r) => r.totalUnits30d, draw: (r) => count(r.totalUnits30d) },
-  { id: 'sales', head: 'Sales', width: 104, number: true, help: 'Last 30 days', by: (r) => r.totalRevenue30d, draw: (r) => euros(r.totalRevenue30d) },
-  { id: 'stock', head: 'Available', width: 96, number: true, by: (r) => r.totalAvailable, draw: (r) => count(r.totalAvailable) },
-  { id: 'days', head: 'Lasts', width: 96, number: true, help: 'As long as it sells like in the last 30 days', by: (r) => r.daysOfInventory, draw: (r) => (r.daysOfInventory === null ? none : `${count(r.daysOfInventory)} days`) },
-  { id: 'risk', head: 'Can run out', width: 120, by: (r) => ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'].indexOf(r.stockoutRisk), draw: (r) => <Pill size="sm" dot tone={riskOf(r).tone}>{riskOf(r).label}</Pill> },
-  { id: 'todo', head: 'To do', grow: 1, min: 170, draw: (r) => (r.actionTags.length ? <span className={c.tags}>{r.actionTags.map((tag) => <Tag key={tag}>{todoWords(tag)}</Tag>)}</span> : none) },
+  { id: 'score', head: 'Health', width: 116, first: 'asc', help: 'Texts and photos, sales and stock together, from 0 to 100', by: (r) => r.healthScore, phone: 'aside', draw: (r) => <span className={c.score}><ProgressBar ariaLabel={`Health of ${r.name}`} value={r.healthScore} tone={scoreTone(r.healthScore)} /><b>{r.healthScore}</b></span> },
+  { id: 'product', head: 'Product', grow: 2.2, min: 236, phone: 'title', by: (r) => r.name, draw: (r) => <span className={c.two}><Link className={c.link} href={productStudioPath(r.id)} title={r.name}>{r.name}</Link><small className={c.mono}>{r.sku}</small></span> },
+  { id: 'quality', head: 'Texts and photos', width: 124, number: true, by: (r) => r.qualityScore, draw: (r) => (r.qualityScore === null ? none : <span className={r.qualityScore < GOOD ? c.bad : undefined}>{r.qualityScore} of 100</span>) },
+  { id: 'pieces', head: 'Pieces sold', width: 96, number: true, help: 'Last 30 days', by: (r) => r.totalUnits30d, draw: (r) => count(r.totalUnits30d) },
+  { id: 'sales', head: 'Sales', width: 90, number: true, help: 'Last 30 days', by: (r) => r.totalRevenue30d, draw: (r) => euros(r.totalRevenue30d) },
+  { id: 'stock', head: 'Available', width: 86, number: true, by: (r) => r.totalAvailable, draw: (r) => count(r.totalAvailable) },
+  { id: 'days', head: 'Lasts', width: 80, number: true, help: 'As long as it sells like in the last 30 days', by: (r) => r.daysOfInventory, draw: (r) => (r.daysOfInventory === null ? none : `${count(r.daysOfInventory)} days`) },
+  { id: 'risk', head: 'Can run out', width: 112, by: (r) => ['HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'].indexOf(r.stockoutRisk), draw: (r) => <Pill size="sm" dot tone={riskOf(r).tone}>{riskOf(r).label}</Pill> },
+  { id: 'todo', head: 'To do', grow: 1, min: 156, draw: (r) => (r.actionTags.length ? <span className={c.tags}>{r.actionTags.map((tag) => <Tag key={tag}>{todoWords(tag)}</Tag>)}</span> : none) },
 ]
 type Ads = ReturnType<typeof adsShown>[number]
 const ADS: PlainColumn<Ads>[] = [
@@ -62,9 +62,8 @@ function Inside() {
         {!data && (read.error ? <EmptyState title="The health of the products could not be read" description={read.error} action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>} /> : <><Skeleton height={76} /><Skeleton height={360} /></>)}
         {data && <>
           <MetricStrip size="sm" metrics={NEEDS.map((one) => ({ label: one.label, value: count(one.id === 'all' ? data.total : healthShown(data.products, one.id).length), hint: one.id === 'needs' ? `below ${GOOD}` : one.id === 'stock' ? 'the risk is high' : one.id === 'quality' ? `below ${GOOD} of 100` : 'on sale', active: need === one.id, onClick: () => setNeed(one.id) }))} />
-          <p className={f.small}>{fresh && <>{fresh.source === 'live' ? 'Sales from our orders' : 'Sales from Amazon’s report'}{fresh.lastDataAt && `, up to ${momentWords(new Date(fresh.lastDataAt), new Date())}`}. </>}{data.total > data.products.length && `Only the ${count(data.products.length)} worst of ${count(data.total)} products stand here; the file holds 500.`}</p>
-          <PlainList label="Health of the products" noun={['product', 'products']} rows={rows} rowId={(r) => r.id} columns={COLUMNS} empty={<EmptyState title={need === 'needs' ? 'No product needs you' : 'No product here'} action={need === 'all' ? undefined : <Button size="sm" onClick={() => setNeed('all')}>Show all products</Button>} />} />
-          {!!ads?.length && <Box title="Sales and ads" sub="Last 30 days" pad={false}><PlainList label="Sales and ads" noun={['SKU', 'SKUs']} rows={ads} rowId={(r) => r.sku} columns={ADS} oneLine size={25} empty={null} /></Box>}
+          <PlainList label="Health of the products" noun={['product', 'products']} tools={<span className={f.small}>{fresh && <>{fresh.source === 'live' ? 'Sales from our orders' : 'Sales from Amazon’s report'}{fresh.lastDataAt && `, up to ${momentWords(new Date(fresh.lastDataAt), new Date())}`}. </>}{data.total > data.products.length && `Only the ${count(data.products.length)} worst of ${count(data.total)} products stand here; the file holds 500.`}</span>} rows={rows} rowId={(r) => r.id} columns={COLUMNS} empty={<EmptyState title={need === 'needs' ? 'No product needs you' : 'No product here'} action={need === 'all' ? undefined : <Button size="sm" onClick={() => setNeed('all')}>Show all products</Button>} />} />
+          {!!ads?.length && <Box title="Sales and ads" sub="Last 30 days" pad={false}><PlainList inCard label="Sales and ads" noun={['SKU', 'SKUs']} rows={ads} rowId={(r) => r.sku} columns={ADS} oneLine size={25} empty={null} /></Box>}
         </>}
       </div>
     </TabsPage>

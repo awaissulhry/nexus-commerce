@@ -58,12 +58,14 @@ export interface PlainListProps<T> {
   empty: ReactNode
   /** Rows on a page (50). */
   size?: number
+  /** It stands in a card that has a title: no second frame, and no count (the pager says it). */
+  inCard?: boolean
 }
 
 const WAITING = [0, 1, 2, 3, 4, 5]
 const INSIDE = 'a, button, input, [role="checkbox"], [role="switch"]'
 
-export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, onOpen, opens = 'open', search, chips, tools, empty, size: firstSize = 50 }: PlainListProps<T>) {
+export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, onOpen, opens = 'open', search, chips, tools, empty, size: firstSize = 50, inCard }: PlainListProps<T>) {
   const narrow = useNarrow(), [at, setAt] = useState(0), [size, setSize] = useState(firstSize), open = useRef(onOpen), id = useRef(rowId)
   useEffect(() => { open.current = onOpen; id.current = rowId })
   // The grid keeps these for its whole life: a new one at each draw would make it begin again.
@@ -79,10 +81,10 @@ export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, o
   const keys = useMemo(() => [{ keyLabel: '↑ ↓', label: 'move' }, ...(onOpen ? [{ keyLabel: 'Enter', label: opens }] : [])], [onOpen === undefined, opens]) // eslint-disable-line react-hooks/exhaustive-deps
   usePageKeys(narrow || long || !rows?.length ? null : keys)
   const footer = long ? <AreaGridFooter offset={offset} pageSize={size} total={rows!.length} onPage={setAt} onPageSize={(n) => { setSize(n); setAt(0) }} hints={narrow ? null : keys} /> : undefined
-  const above = (search || chips || tools || rows) && <div className={s.above}>{search}{chips}<span className={s.count}>{rows && (rows.length || of) ? countWords(rows.length, of, noun) : ''}</span>{tools}</div>
+  const above = (search || chips || tools || (rows && !inCard)) && <div className={s.above}>{search}{chips}<span className={s.count}>{rows && (rows.length || of) && !inCard ? countWords(rows.length, of, noun) : ''}</span>{tools}</div>
   const none = rows !== null && rows.length === 0
   if (narrow) return (
-    <div className={s.page}>{above}
+    <div className={inCard ? `${s.page} ${s.inCard}` : s.page}>{above}
       <GridCardList<T> label={label} rows={rows && shown} rowId={rowId} touch state={none ? empty : undefined} columns={defs.filter((d) => columns.find((c) => c.id === d.colId)?.phone !== 'hide')}
         fields={Object.fromEntries(columns.map((c) => [c.id, { role: c.phone === 'hide' ? undefined : c.phone ?? 'field', draw: (row: T) => (c.phone === 'title' && onOpen ? <Button variant="link" inline wrap onClick={() => onOpen(row)}>{c.draw(row)}</Button> : c.draw(row)) }]))} />
       {footer}
@@ -90,7 +92,7 @@ export function PlainList<T>({ label, noun, rows, of, rowId, columns, oneLine, o
   )
   return (
     <GridDensityProvider value="compact">
-      <div className={s.page}>{above}
+      <div className={inCard ? `${s.page} ${s.inCard}` : s.page}>{above}
         {none ? <div className={s.none}>{empty}</div> : rows === null ? <div className={s.wait} role="status" aria-label="Reading…">{WAITING.map((row) => <span key={row}><Skeleton width={`${70 - row * 7}%`} /></span>)}</div> : (
           <GridCard footer={footer}>
             <NexusGrid<T> domLayout="autoHeight" rows={oneLine ? 'text' : 'two-line'} rowData={shown as T[]} getRowId={idOf} columnDefs={defs} suppressCellFocus={false}

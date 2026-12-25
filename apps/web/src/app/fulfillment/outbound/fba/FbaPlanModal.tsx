@@ -147,6 +147,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     onSent: () => { onNotice(NOTICES.asked(draftUnits.current.units, draftUnits.current.from)); onChanged() },
     onDeleted: () => { onNotice(NOTICES.deleted()); onGone() },
     onSaved: onChanged,
+    onLost: onNotice,
   })
   draftUnits.current = draft.send
   const writesOn = useWritesOn(isDraft ? planId : null)

@@ -57,7 +57,7 @@ export default function SharingClient() {
   useEffect(() => { void load() }, [load])
 
   if (!WORKSPACES_ENABLED) {
-    return <div className="business-profiles"><Banner title="Business profiles are not turned on">Shared products work between business profiles.</Banner></div>
+    return <div className="business-profiles"><Banner title="Businesses are not turned on">Shared products work between businesses.</Banner></div>
   }
 
   if (denied) {
@@ -78,7 +78,7 @@ export default function SharingClient() {
     <header className="business-profiles-heading">
       <div>
         <h2>{activeProfile?.name ?? 'Shared products'}</h2>
-        <p>Share products and stock with your other business profiles. Copy the products they share with you, and sell from the stock they lend you.</p>
+        <p>Share products and stock with your other businesses. Copy the products they share with you, and sell from the stock they lend you.</p>
       </div>
     </header>
     {access.state === 'member' && <Banner tone="info" title="You can view shared products and stock here">Only an owner of {access.business} can create assortments, share them, lend stock, answer offers, copy products or switch a product's stock.</Banner>}

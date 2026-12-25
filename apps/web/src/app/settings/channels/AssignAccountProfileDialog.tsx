@@ -53,23 +53,23 @@ export function AssignAccountProfileDialog({ account, source, onClose, onSaved }
     try {
       const response = await fetch(endpoint, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destinationId: review.destinationId, version: review.version }) })
       const result = await response.json()
-      if (!response.ok || !result.assigned) throw new Error(result.error ?? 'The account could not be assigned.')
+      if (!response.ok || !result.assigned) throw new Error(result.error ?? 'The account did not move.')
       setAssigned(result); onSaved()
-    } catch (error) { setError(error instanceof Error ? error.message : 'The account could not be assigned.') }
+    } catch (error) { setError(error instanceof Error ? error.message : 'The account did not move.') }
     finally { inFlight.current = false; setBusy(false) }
   }
   const close = () => { if (!inFlight.current) onClose() }
-  return <><Modal open title={assigned ? 'Account assigned' : `Assign ${account.label} to a profile`} size="md" readable onClose={close}
+  return <><Modal open title={assigned ? 'The account moved' : `Move ${account.label} to another business?`} size="md" readable onClose={close}
     footer={assigned ? <><Button onClick={close}>Close</Button><Button asChild variant="primary"><a href={`/w/${assigned.destinationId}/channels`}>Open {assigned.destinationName}</a></Button></>
-      : <><Button disabled={busy} onClick={close}>Cancel</Button><Button disabled={!destination || loading || busy} onClick={() => setRevision(value => value + 1)}>Review again</Button><Button variant="primary" disabled={loading || busy || !review?.eligible || review.destinationId !== destination?.id} onClick={() => { void commit() }}><SteadyWords now={busy ? 'Assigning…' : 'Assign profile'} all={['Assigning…', 'Assign profile']} /></Button></>}>
-    {assigned ? <p><strong>{account.label}</strong> is now assigned to <strong>{assigned.destinationName}</strong>. Open that profile and select Reconnect to authorize the marketplace account.</p> : <div className="nds-account-profile-form">
-      <p>Move this account from <strong>{source.name}</strong> to another business profile you own.</p>
-      <Field label="Destination business profile"><Button disabled={busy} aria-haspopup="dialog" aria-label={`Destination business profile: ${destination?.name ?? 'Choose a profile'}`} onClick={() => setChoosing(true)}>{destination?.name ?? 'Choose a business profile'}</Button></Field>
-      <p>The destination requires a fresh marketplace sign-in. Connection history stays in {source.name}; catalog, stock and orders require a separate data migration.</p>
-      {loading && <p role="status">Checking account activity, records and profile ownership…</p>}
-      {error && <Banner tone="danger" title="Assignment could not be completed">{error}</Banner>}
-      {review && !review.eligible && <Banner tone="warning" title="This account is not ready to move"><ul>{review.blockers.map(reason => <li key={reason}>{reason}</li>)}</ul></Banner>}
-      {review?.eligible && <Banner tone="info" title={`Ready to assign to ${review.destinationName}`}>No active credentials, recorded business activity, pending sign-ins or linked business records were found. These checks run again when you assign the profile.</Banner>}
+      : <><Button disabled={busy} onClick={close}>Cancel</Button><Button disabled={!destination || loading || busy} onClick={() => setRevision(value => value + 1)}>Look again</Button><Button variant="primary" disabled={loading || busy || !review?.eligible || review.destinationId !== destination?.id} onClick={() => { void commit() }}><SteadyWords now={busy ? 'Moving…' : 'Move the account'} all={['Moving…', 'Move the account']} /></Button></>}>
+    {assigned ? <p><strong>{account.label}</strong> belongs to <strong>{assigned.destinationName}</strong> now. Open that business and press “Sign in again” there: until then nothing comes in and nothing goes out.</p> : <div className="nds-account-profile-form">
+      <p>The account leaves <strong>{source.name}</strong> and goes to another business that you own.</p>
+      <Field label="To which business"><Button disabled={busy} aria-haspopup="dialog" aria-label={`To which business: ${destination?.name ?? 'Choose a business'}`} onClick={() => setChoosing(true)}>{destination?.name ?? 'Choose a business'}</Button></Field>
+      <p>You sign in there once more. Products, stock, old orders and the history stay in {source.name}: they do not move with the account.</p>
+      {loading && <p role="status">Nexus looks if the account can move…</p>}
+      {error && <Banner tone="danger" title="This did not work">{error}</Banner>}
+      {review && !review.eligible && <Banner tone="warning" title="This account cannot move yet"><ul>{review.blockers.map(reason => <li key={reason}>{reason}</li>)}</ul></Banner>}
+      {review?.eligible && <Banner tone="info" title={`It can move to ${review.destinationName}`}>Nothing hangs on it here: no sign-in, no listing, no order. Nexus looks once more when you press.</Banner>}
     </div>}
-  </Modal>{choosing && <BusinessProfilePicker title="Assign to business profile" value={destination?.id} permission="owner" excludeId={source.id} onClose={() => setChoosing(false)} onSelect={profile => { setReview(null); setDestination(profile); setChoosing(false) }} />}</>
+  </Modal>{choosing && <BusinessProfilePicker title="To which business" value={destination?.id} permission="owner" excludeId={source.id} onClose={() => setChoosing(false)} onSelect={profile => { setReview(null); setDestination(profile); setChoosing(false) }} />}</>
 }

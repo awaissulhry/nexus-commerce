@@ -21,7 +21,7 @@ export interface ProblemView {
   changes: number; sendIds: string[]; act: 'fix' | 'again' | 'open'; link: { words: string; href: string } | null; since: string; state: FaultState; stateBy: string | null; stateAt: string | null
 }
 export interface ProblemsView { counts: Record<FaultState, number>; groups: ProblemView[] }
-export interface FixRow { listingId: string; productId: string; name: string; detail: string; photo: string | null; known: string | null; value: string; suggested: string | null; from: string | null; options: string[]; canKeep: boolean; held: string | null }
+export interface FixRow { listingId: string; productId: string; name: string; detail: string; photo: string | null; market: string; known: string | null; value: string; suggested: string | null; from: string | null; options: string[]; canKeep: boolean; held: string | null }
 export interface FixLook { key: string; field: string; words: string; place: string; channel: string; rows: FixRow[] }
 export interface FixAnswer { saved: number; sent: number; needPublish: number; refused: Array<{ listingId: string; words: string }>; kept: number }
 
@@ -81,7 +81,7 @@ export interface UndoQuestion {
   title: string; sub: string; line: { name: string; detail: string; photo: string | null; label: string; from: string | null; to: string | null; currency: string | null } | null; notes: string[]; yes: string; changed: boolean
 }
 export type BinKind = 'product' | 'order' | 'shipment' | 'purchaseOrder' | 'inboundShipment'
-export interface DeletedRow { kind: BinKind; id: string; title: string; detail: string; photo: string | null; comesBack: string; usedIn: string | null; mustStayUntil: string | null; who: Who | null; at: string; canRestore: boolean }
+export interface DeletedRow { kind: BinKind; id: string; title: string; detail: string; photo: string | null; comesBack: string; usedIn: string | null; mustStayUntil: string | null; /** 7, or 11 with an invoice or a credit note. */ mustStayYears?: number; who: Who | null; at: string; canRestore: boolean }
 export interface DeletedPage { rows: DeletedRow[]; counts: Record<BinKind | 'all', number>; total: number; page: number; pageSize: number; canPurge: boolean }
 export interface PurgePlan { kind: BinKind; goes: Array<{ id: string; label: string; detail: string | null; deletedAt: string }>; stays: Array<{ id: string; label: string; reason: string }>; more: boolean }
 export interface SavedSearch { id: string; name: string; surface: string; filters: Record<string, string> }

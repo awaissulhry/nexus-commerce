@@ -27,7 +27,7 @@ import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 import { setLineVat } from '../services/orders/line-vat.js'
 import { moneyFilteredFor } from '../lib/auth/field-filter.js'
 import { moneyOnly } from '../lib/auth/sees-money.js'
-import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders/order-retention.js'
+import { deleteOrdersForGood, mustStaySentence, orderKeepDays, splitByKeep, withLastPaper } from '../services/orders/order-retention.js'
 
 const ALL_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
 
@@ -930,9 +930,10 @@ export async function ordersRoutes(app: FastifyInstance) {
             createdAt: true,
           },
         })
-        // An order stays its 7 years, whatever page asks (`order-retention.ts`): it is named with its day, never deleted.
-        const { goes: eligible, stays } = splitByKeep(inBin, await orderKeepDays(tx as never))
-        const kept = stays.map(({ order, until }) => ({ id: order.id, channelOrderId: order.channelOrderId, until: until.toISOString(), reason: mustStaySentence(until) }))
+        // An order stays its 7 years, with an invoice or a credit note 11, whatever page asks (`order-retention.ts`): it is named
+        // with its day, never deleted.
+        const { goes: eligible, stays } = splitByKeep(await withLastPaper(inBin, tx), await orderKeepDays(tx as never))
+        const kept = stays.map(({ order, ...keep }) => ({ id: order.id, channelOrderId: order.channelOrderId, until: keep.until.toISOString(), paper: keep.paper, reason: mustStaySentence(keep) }))
 
         if (eligible.length === 0) {
           return {
@@ -982,20 +983,18 @@ export async function ordersRoutes(app: FastifyInstance) {
         })
 
         // The schema's onDelete:Cascade fans out to OrderItem, OrderNote,
-        // OrderTag, OrderRiskScore, FiscalInvoice, RoutingDecision,
+        // OrderTag, OrderRiskScore, RoutingDecision,
         // FinancialTransaction, MCFShipment, ReviewRequest. Shipment +
-        // Return are SetNull (they outlive the order). Nothing manual
-        // needed here.
-        const purged = await tx.order.deleteMany({
-          where: { id: { in: eligibleIds } },
-        })
+        // Return are SetNull (they outlive the order). The invoice is
+        // held by the database: only an old one goes, by name.
+        const purged = await deleteOrdersForGood(tx, eligibleIds)
 
         return {
-          purged: purged.count,
+          purged,
           skipped: ids.length - eligible.length - kept.length,
           kept,
           warnings,
-          dependents: { orders: purged.count },
+          dependents: { orders: purged },
         }
       })
 

@@ -168,6 +168,8 @@ const sameLocks = (a: readonly string[], b: readonly string[]): boolean => a.len
 const BLOCK_SIZE = 100
 /** The product column never gets narrower than this; it takes whatever room the other columns leave (`fitColumn`). */
 const PRODUCT_MIN_W = 280
+/** From here on there is room for "12 variations" beside a usual SKU. */
+const PRODUCT_ROOMY_W = 340
 /** AG says "No Matching Rows" for every empty answer; the page says which one it is (`emptyState`). */
 const NO_AG_OVERLAYS: ComponentProps<typeof NexusGrid>['suppressOverlays'] = ['noRows', 'noMatchingRows']
 /** Grey rows drawn while the products are read: a screen of them. */
@@ -1147,6 +1149,15 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
 
   // ── The product column takes the room that is left ─────────────
   const { fit: fitProduct, onColumnResized, forget: forgetProductWidth } = useColumnFit(gridApiRef, hostRef, AG_AUTO_COL, PRODUCT_MIN_W)
+  // A narrow product column says "6 var." in every row, so that the SKU and the number stay whole (`cells/cells.module.css`).
+  useEffect(() => {
+    if (!gridApi || gridApi.isDestroyed()) return
+    const say = () => { const width = gridApi.isDestroyed() ? undefined : gridApi.getColumn(AG_AUTO_COL)?.getActualWidth(); if (width) hostRef.current?.toggleAttribute('data-name-narrow', width < PRODUCT_ROOMY_W) }
+    say()
+    const events = ['columnResized', 'displayedColumnsChanged', 'gridSizeChanged'] as const
+    for (const event of events) gridApi.addEventListener(event, say)
+    return () => { if (!gridApi.isDestroyed()) for (const event of events) gridApi.removeEventListener(event, say) }
+  }, [gridApi])
 
   /**
    * "Reset columns" from a header menu: the page's defaults, in ONE column-state call. Each

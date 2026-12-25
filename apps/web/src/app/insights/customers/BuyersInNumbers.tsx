@@ -68,7 +68,7 @@ export function BuyersInNumbers() {
           {cohort?.rows.length ? <div className={c.scroll}><Heatmap data={cohort.data} rowLabels={cohort.rows} colLabels={cohort.columns} colTitles={cohort.titles} format={(v) => `${v.toFixed(0)} %`} emptyLabel="Not yet" /></div> : nobody}
         </Box>
         <div className={c.wideFirst}>
-          <Box title="Best buyers" sub="The 25 that spent most in all" pad={false}><PlainList label="Best buyers" noun={['buyer', 'buyers']} rows={r.topCustomers} rowId={(b) => b.id} columns={BEST} empty={nobody} /></Box>
+          <Box title="Best buyers" sub="The 25 that spent most in all" pad={false}><PlainList inCard label="Best buyers" noun={['buyer', 'buyers']} rows={r.topCustomers} rowId={(b) => b.id} columns={BEST} empty={nobody} /></Box>
           <Box title="Markets" sub="Sales of each market">
             {r.byGeography.length ? <BarList label="Sales of each market" format={(v) => formatCurrency(v, 'EUR')} items={r.byGeography.map((one) => ({ id: one.marketplace, label: COUNTRY_NAMES[one.marketplace] ?? one.marketplace, sub: `${formatNum(one.customers)} buyers`, value: one.revenue }))} /> : nobody}
           </Box>

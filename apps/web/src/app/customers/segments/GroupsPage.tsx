@@ -63,7 +63,7 @@ function Groups() {
         <PlainList label="Buyer groups" noun={['group', 'groups']} rows={read.error && !all ? [] : rows} of={all?.length} rowId={(one) => one.id} columns={columns} onOpen={setOpen} opens="see who is in it"
           empty={read.error && !all ? <EmptyState title="The groups could not be read" description={read.error} action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>} />
             : all?.length ? <EmptyState title="No group found" action={<Button size="sm" onClick={() => setSearch('')}>Show all groups</Button>} /> : <EmptyState icon={<UsersRound size={20} aria-hidden />} title="No group yet" description="For example: spent €500 or more, last order in the last 90 days. Nexus keeps it up to date." action={add} />}
-          search={<Input type="search" size="sm" aria-label="Find a group" placeholder="Find a group" value={search} onChange={(e) => setSearch(e.target.value)} />} />
+          search={!!all?.length && <Input type="search" size="sm" aria-label="Find a group" placeholder="Find a group" value={search} onChange={(e) => setSearch(e.target.value)} />} />
       </div>
       <InsideWindow group={open} held={held} fileHeld={fileHeld} onClose={() => setOpen(null)} onEdit={(one) => { setOpen(null); setEdit({ row: one }) }} onDrop={(one) => void drop(one)} onFile={(one) => void file(one)} onSaid={(words, bad) => (bad ? failed(words) : done(words))} />
       <GroupWindow open={edit} onClose={() => setEdit(null)} onSaved={(one) => { setEdit(null); void read.reload(); done(`“${one.name}” is saved: ${plural(one.customerCount, 'buyer')}.`) }} />

@@ -103,11 +103,13 @@ const BooksCell = memo(function BooksCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (data.status === 'RECONCILED' || data.status === 'IGNORED' || data.books == null) return <span className={s.muted}>—</span>
+  // The difference of the number before is no answer to the one typed now.
+  if (data.unsaved) return <span className={s.muted} title={data.unsaved}>—</span>
   const note = booksNote(data, ctx.snapshotAt)
   return (
     <span className={s.twoLine} style={{ alignItems: 'flex-end' }}>
       {data.books === 0 ? <span><b>0</b> <span className={s.sub}>nothing to book</span></span> : <span className={data.books < 0 ? s.out : s.in}>{signed(data.books)}</span>}
-      {note && <span className={s.sub}>{note}</span>}
+      {note && <span className={s.sub} title={note}>{note}</span>}
     </span>
   )
 })
@@ -141,13 +143,13 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 
 export function sessionColumns(snapshotAt: string, blind: boolean): ColDef<SessionRow>[] {
   const cols: ColDef<SessionRow>[] = [
-    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 260, flex: 2 },
-    { colId: 'atStart', headerName: `At start ${clock(snapshotAt)}`, valueGetter: (p) => p.data?.atStart, width: 110, ...numericColumn },
+    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 220, flex: 2 },
+    { colId: 'atStart', headerName: `At start ${clock(snapshotAt)}`, valueGetter: (p) => p.data?.atStart, width: 100, ...numericColumn },
     { colId: 'now', headerName: 'On hand now', cellRenderer: NowCell, width: 136, ...numericColumn },
     { colId: 'counted', headerName: 'Counted', cellRenderer: CountedCell, width: 148, suppressKeyboardEvent: rendererOwnsKeyboard },
-    { colId: 'books', headerName: 'Apply books', cellRenderer: BooksCell, minWidth: 150, flex: 1, ...numericColumn },
-    { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, minWidth: 180, flex: 1 },
-    { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 170, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'books', headerName: 'Apply books', cellRenderer: BooksCell, minWidth: 212, flex: 1, ...numericColumn },
+    { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, minWidth: 150, flex: 1 },
+    { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 170, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
   ]
   return blind ? cols.filter((c) => c.colId !== 'atStart' && c.colId !== 'now' && c.colId !== 'books') : cols
 }

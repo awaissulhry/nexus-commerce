@@ -259,7 +259,7 @@ export function Buyers() {
           >
             {nothing ? <div className={s.state}>{nothing}</div> : (
               <NexusGrid<BuyerRow>
-                key={columnsNow.join()} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false}
+                key={`${wide}${columnsNow.join()}`} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false}
                 {...list.on}
               />
             )}

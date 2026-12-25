@@ -139,12 +139,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The line that marks a printed sheet: on paper only. */
-.printOnly {
-  display: none;
-  margin: 0;
-}
-
 @media (max-width: 719px) {
   .lines {
     padding-left: 12px;
@@ -154,10 +148,6 @@
 @media print {
   .noPrint {
     display: none;
-  }
-
-  .printOnly {
-    display: block;
   }
 }
 

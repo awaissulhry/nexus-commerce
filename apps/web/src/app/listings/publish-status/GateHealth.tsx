@@ -14,8 +14,9 @@ import Link from '@/lib/workspaces/Link'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { PlainList, type PlainColumn } from '../../_shared/plain-list/PlainList'
 import { agoWords, count, momentWords } from '../../channels/_lib/words'
+import { dayOf } from '../../insights/_lib/oldReports'
 import { listingsSkuHref } from '../_readiness/readinessScope'
-import { channelState, channelWord, endRows, modeWord, outcomeOf, placeWord, sentWords, switchWords, type EndRow, type Gate } from './gateModel'
+import { channelCards, channelState, channelWord, endRows, modeWord, outcomeOf, placeWord, sentWords, type EndRow, type Gate } from './gateModel'
 import g from './gate.module.css'
 
 type Failure = Gate['recentFailures'][number] & { id: string }
@@ -50,19 +51,20 @@ export function GateHealth() {
   const gate = data as Gate | undefined
   const ends = useMemo(() => (gate ? endRows(gate.last24h, gate.last7d) : null), [gate]), failures = useMemo(() => gate?.recentFailures.map((r, i) => ({ ...r, id: `${r.at}:${i}` })) ?? null, [gate]), again = useMemo(() => gate?.repeatAttempts.map((r, i) => ({ ...r, id: String(i) })) ?? null, [gate])
   if (!gate) return error ? <EmptyState title="This could not be read" description={error} action={<Button size="sm" onClick={() => void refetch()}>Try again</Button>} /> : <div className={g.stack}><Skeleton height={90} /><Skeleton height={180} /></div>
-  const switches = [{ name: 'Amazon', ...switchWords(gate.env.AMAZON_PUBLISH_ENABLED, gate.env.AMAZON_PUBLISH_MODE) }, { name: 'eBay', ...switchWords(gate.env.EBAY_PUBLISH_ENABLED, gate.env.EBAY_PUBLISH_MODE) }]
   return (
     <div className={g.stack}>
       <div className={g.top}><span className={g.quiet}>The switches are set on the server. To change one, ask the person who runs Nexus.</span><LiveNote updatedAt={lastFetchedAt ? new Date(lastFetchedAt).getTime() : null} live={false} pollSeconds={30} failed={!!error} reading={false} onRefresh={() => void refetch()} /></div>
-      <div className={g.cards}>{switches.map((one) => <section key={one.name} className={g.card} aria-label={one.name}><header><b>{one.name}</b><Pill size="sm" dot tone={one.tone}>{one.label}</Pill></header><p>{one.words}</p></section>)}
-        {gate.rollup30d.map((r) => { const state = channelState(r), days = gate.dailyTrend?.[r.channel] ?? []; return (
-          <section key={r.channel} className={g.card} aria-label={`${channelWord(r.channel)}, last 30 days`}>
-            <header><b>{channelWord(r.channel)}, 30 days</b><Pill size="sm" dot tone={state.tone}>{state.words}</Pill></header>
-            {days.length > 1 && <DayBars label={`${channelWord(r.channel)}: sent for each day`} height={44} start={days[0].day.slice(5)} end="Today" keys={[{ id: 'success', label: 'Arrived', tone: 'good' }, { id: 'failed', label: 'Not', tone: 'bad' }]} days={days.map((d) => ({ id: d.day, value: d.success + d.failed, parts: { success: d.success, failed: d.failed }, label: `${d.day}: ${d.success} arrived, ${d.failed} not${d.gated ? `, ${d.gated} not sent` : ''}` }))} />}
-            <dl>{[['Sent', r.attempts], ['Arrived', r.succeeded], ['Refused', r.failed], ['No answer', r.timed_out], ['Too many at once', r.rate_limited], ['Stopped', r.circuit_open], ['Not sent', r.gated]].map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{count(Number(n))}</dd></div>)}</dl>
-          </section>
-        ) })}</div>
-      {gate.rollup30d.length === 0 && <p className={g.quiet}>Nothing was published in the last 30 days.</p>}
+      <div className={g.cards}>{channelCards(gate).map(({ channel, may, month }) => { const name = channelWord(channel), state = month && channelState(month), days = gate.dailyTrend?.[channel] ?? []; return (
+        <section key={channel} className={g.card} aria-label={name}>
+          <header><b>{name}</b>{may && <Pill size="sm" dot tone={may.tone}>{may.label}</Pill>}</header>
+          {may && <p>{may.words}</p>}
+          {month && state ? <>
+            <header><span>Last 30 days</span><Pill size="sm" dot tone={state.tone}>{state.words}</Pill></header>
+            {days.length > 1 && <DayBars label={`${name}: sent for each day`} height={44} start={dayOf(days[0].day)} end="Today" keys={[{ id: 'success', label: 'Arrived', tone: 'good' }, { id: 'failed', label: 'Not', tone: 'bad' }]} days={days.map((d) => ({ id: d.day, value: d.success + d.failed, parts: { success: d.success, failed: d.failed }, label: `${dayOf(d.day)}: ${d.success} arrived, ${d.failed} not${d.gated ? `, ${d.gated} not sent` : ''}` }))} />}
+            <dl>{[['Sent', month.attempts], ['Arrived', month.succeeded], ['Refused', month.failed], ['No answer', month.timed_out], ['Too many at once', month.rate_limited], ['Stopped', month.circuit_open], ['Not sent', month.gated]].map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{count(Number(n))}</dd></div>)}</dl>
+          </> : <p>Nothing was published in the last 30 days.</p>}
+        </section>
+      ) })}</div>
       {gate.trippedCircuits.length > 0 && <Banner tone="danger" title="Stopped for the moment: 3 errors or more in 5 minutes">
         <SummaryTable label="What is stopped" stackOnPhone columns={['Where', 'Account', 'Errors', 'The last one']} align={['left', 'left', 'right', 'left']} rows={gate.trippedCircuits.map((r, i) => ({ id: String(i), cells: [placeWord(r.channel, r.marketplace), accountDisplayName({ channel: r.channel, label: r.sellerName ?? '' }), count(r.recent_failures), agoWords(new Date(r.last_failure), new Date())] }))} />
       </Banner>}

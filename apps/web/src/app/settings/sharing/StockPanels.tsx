@@ -28,7 +28,7 @@ export function LendPanel({ access, grants, onChanged }: { access: Access; grant
   return <>
     {owner && <div className="business-profile-actions"><Button variant="primary" onClick={() => setOffering(true)}>Lend stock</Button></div>}
     {grants.length === 0 && <EmptyState title="This business lends no stock"
-      description="Lend the stock of one or more warehouses to another business profile you belong to. Its listings then sell from the same stock as yours: one number, never two." />}
+      description="Lend the stock of one or more warehouses to another business you belong to. Its listings then sell from the same stock as yours: one number, never two." />}
     {grants.map((grant) => <GrantCard key={grant.id} grant={grant} side="lender"
       actions={owner ? lenderActions(grant).map((action) => <Button key={action} variant={action === 'end' ? 'danger-outline' : 'secondary'}
         onClick={() => setPending({ grant, action })}>{lenderActionLabel(grant, action)}</Button>) : []} />)}
@@ -44,7 +44,7 @@ export function BorrowPanel({ access, grants, onChanged }: { access: Access; gra
   if (!grants) return <p role="status">Loading shared stock…</p>
   return <>
     {grants.length === 0 && <EmptyState title="This business borrows no stock"
-      description="When another business profile lends you its stock, the offer appears here. You then choose which products sell from it." />}
+      description="When another business lends you its stock, the offer appears here. You then choose which products sell from it." />}
     {grants.map((grant) => <GrantCard key={grant.id} grant={grant} side="borrower"
       actions={owner ? [
         ...(grant.status === 'pending' ? [<Button key="review" variant="primary" onClick={() => setReviewing(grant)}>Review offer</Button>] : []),
@@ -171,7 +171,7 @@ function OfferStockModal({ onClose, onOffered }: { onClose: () => void; onOffere
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (inFlight.current) return
-    if (!borrower) { setError('Choose the business profile to lend stock to.'); return }
+    if (!borrower) { setError('Choose the business to lend stock to.'); return }
     if (chosen.length === 0) { setError('Choose at least one warehouse to lend.'); return }
     inFlight.current = true; setBusy(true); setError(null)
     try {
@@ -188,14 +188,14 @@ function OfferStockModal({ onClose, onOffered }: { onClose: () => void; onOffere
     footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Sending…' : borrowerName ? `Offer to ${borrowerName}` : 'Send offer'}</Button></>}>
     <form id={formId} className="business-profile-form" onSubmit={submit} aria-busy={busy}>
       {error && <Banner tone="danger">{error}</Banner>}
-      <Field label="Lend to" required hint="Business profiles you belong to. You cannot lend to this business itself.">
-        <Listbox value={borrower} onChange={setBorrower} emptyLabel={directory.loading ? 'Loading business profiles…' : 'Choose a business profile'} disabled={busy} width="100%" searchable
-          searchPlaceholder="Search business profiles"
+      <Field label="Lend to" required hint="Businesses you belong to. You cannot lend to this business itself.">
+        <Listbox value={borrower} onChange={setBorrower} emptyLabel={directory.loading ? 'Loading businesses…' : 'Choose a business'} disabled={busy} width="100%" searchable
+          searchPlaceholder="Search businesses"
           options={businesses.map((profile) => ({ value: profile.id, label: profile.name, trailing: profile.isOwner ? 'You are an owner' : undefined }))} />
       </Field>
       {directory.error && <Banner tone="danger" action={<Button onClick={() => { void directory.refresh() }}>Try again</Button>}>{directory.error}</Banner>}
-      {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business profile">
-        You belong to no other business profile. Create one on the business profiles page, then lend stock to it.
+      {!directory.loading && !directory.error && businesses.length === 0 && <Banner tone="info" title="No other business">
+        You belong to no other business. Create one on the businesses page, then lend stock to it.
       </Banner>}
       <fieldset className="business-profile-form shared-products-fieldset">
         <legend>Warehouses to lend</legend>

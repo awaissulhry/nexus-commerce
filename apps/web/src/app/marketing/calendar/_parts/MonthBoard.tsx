@@ -25,11 +25,12 @@ export function MonthBoard({ month, today, entries, day, picked, heldAdd, onDay:
   const [over, setOver] = useState<string | null>(null)
   // As many lines as the week has room for.
   const [lanes, setLanes] = useState(5)
+  const [wide, setWide] = useState(128)
   useLayoutEffect(() => {
     const el = board.current
     if (!el) return
     // The board is watched, not a week: another month has other weeks, and a week that is gone is 0 high ("+3 more" beside free lines).
-    const read = () => { const high = el.querySelector<HTMLElement>('[data-week]')?.clientHeight; if (high) setLanes(Math.max(2, Math.floor((high - TOP) / LINE))) }
+    const read = () => { setWide(el.clientWidth / 7); const high = el.querySelector<HTMLElement>('[data-week]')?.clientHeight; if (high) setLanes(Math.max(2, Math.floor((high - TOP) / LINE))) }
     read()
     const seen = new ResizeObserver(read)
     seen.observe(el)
@@ -77,7 +78,7 @@ export function MonthBoard({ month, today, entries, day, picked, heldAdd, onDay:
                   style={{ gridColumn: `${p.start + 1} / span ${p.span}`, gridRow: p.lane + 2 }} draggable={moves} title={`${k.one}: ${p.entry.title}. ${moves ? 'Drag it to move it.' : p.entry.lock}`} aria-label={`${k.one}: ${p.entry.title}, ${dayWords(p.entry.from)}`}
                   onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', p.entry.id); drag.current = { e: p.entry, at: underPointer(ev, w) } }} onDragEnd={() => { drag.current = null; setOver(null) }}
                   onDragOver={(ev) => { if (drag.current) { ev.preventDefault(); setOver(underPointer(ev, w)) } }} onDrop={(ev) => landing(underPointer(ev, w)).onDrop(ev)} onClick={(ev) => onEntry(p.entry, p.entry.until ? underPointer(ev, w) : addDays(w, p.start))}>
-                  <Icon size={12} aria-hidden /><EntryWords text={p.entry.text} />
+                  <Icon size={12} aria-hidden /><EntryWords text={p.entry.text} room={p.span * wide - 32} letter={6.2} />
                 </Button>
               )
             })}

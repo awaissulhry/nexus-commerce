@@ -174,9 +174,9 @@ export async function listOrders(query: ListQuery, options: { mayMoney: boolean;
 }
 
 type NotSure = Awaited<ReturnType<typeof ordersWithUnsureCost>>
-/** `earlier`: of these pieces, those that came in before Nexus could say so. Only a person's press sets their cost. */
+/** `earlier`: of these pieces, those that came in before Nexus could say so. Only a person's press sets their cost. An order in the trash does not count: the list behind the button does not show it, and nobody can set a cost there. */
 const notSureNumbers = (entries: readonly Entry[], notSure: NotSure) => {
-  const mine = entries.flatMap((e) => notSure.get(e.po.id) ?? [])
+  const mine = entries.flatMap((e) => (e.po.deletedAt ? [] : notSure.get(e.po.id) ?? []))
   return { orders: mine.length, pieces: mine.reduce((n, x) => n + x.pieces, 0), earlier: mine.reduce((n, x) => n + x.earlier, 0) }
 }
 

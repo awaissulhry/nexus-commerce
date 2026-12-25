@@ -7,7 +7,7 @@
 import { forwardRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Box, Check, ScanLine, Truck, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Modal, SummaryTable, Thumbnail } from '@/design-system/components'
+import { Banner, Modal, SummaryTable, Thumbnail } from '@/design-system/components'
 import { BucketSplit } from '@/design-system/floor/BucketSplit'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
@@ -308,7 +308,15 @@ function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: st
 
 // ── Done (I43) ──
 
-export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onCloseShort }: { summary: DoneSummary | null; onClose: () => void; qcHref: string; onKeepOpen: () => void; onCloseShort?: () => void }) {
+export function DoneSummaryModal({ summary, unsaved = null, onClose, qcHref, onKeepOpen, onCloseShort }: {
+  summary: DoneSummary | null
+  /** Pieces counted on the open line or in the carton that nobody saved: the numbers below do not hold them. */
+  unsaved?: string | null
+  onClose: () => void
+  qcHref: string
+  onKeepOpen: () => void
+  onCloseShort?: () => void
+}) {
   if (!summary) return null
   return (
     <Modal
@@ -328,6 +336,7 @@ export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onClose
       )}
     >
       <div className={s.dialog}>
+        {unsaved && <Banner tone="warning" title={unsaved}>They are not in the numbers below. Go back to receiving and press Save.</Banner>}
         <div className={s.facts}>
           <Fact label="Received" value={`${summary.received} of ${summary.expected}`} sub={summary.receivedWords} />
           <Fact label="Into stock" value={summary.intoStock} sub={summary.stockWords} />

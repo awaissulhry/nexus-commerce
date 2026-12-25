@@ -9,7 +9,7 @@ import {
   MARK_ALL_TITLE, PICK_LIMIT, allShipments, isTruncated, itemWords, lineForWords, lineKey, markAllHeldReason,
   markAllAsk, markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
   parsePickParams, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
-  serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, totalsWords, visibleWarehouses, warehouseChoices,
+  serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, visibleWarehouses, warehouseChoices,
   lineStamp, liveTicks, ticksToKeep,
   type PickItem, type PickLine, type PickListAnswer, type PickShipment, type PickWarehouse,
 } from './pickModel'
@@ -151,9 +151,7 @@ describe('the walk list', () => {
     expect(stockWords({ bin: 'B-01-4', onHand: 14, quantity: 3, warehouseCode: 'IT-MAIN' })).toMatchObject({ label: 'Enough', tone: 'neutral' })
   })
 
-  it('counts rows, units and shipments; ticked rows and complete shipments', () => {
-    expect(totalsWords(pickLines([MAIN]), [MAIN])).toBe('3 rows · 5 units · 2 shipments')
-    expect(totalsWords([], [])).toBe('0 rows · 0 units · 0 shipments')
+  it('the ticked rows, those on other pages, and the complete shipments', () => {
     expect(tickedWords(2, 8, 1)).toBe('Ticked 2 of 8 rows · 1 shipment complete')
     // Ticks stay while a person turns the page: the words say how many of them are not in sight.
     expect(tickedWords(62, 120, 5, 12)).toBe('Ticked 62 of 120 rows, 12 of them on other pages · 5 shipments complete')

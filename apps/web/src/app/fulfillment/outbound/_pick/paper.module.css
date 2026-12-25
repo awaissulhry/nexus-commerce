@@ -1,0 +1,143 @@
+/*
+ * Paper.tsx: a sheet on paper. It never shows on the screen; on paper `body[data-print-sheet]` hides every other child of body. Paper
+ * is black on white whatever the theme, so the sheet does not use the colours of the screen. Nothing on it is cut: a long bin, SKU
+ * or name goes on in the next line of its own column.
+ */
+.sheet {
+  display: none;
+}
+
+@media print {
+  :global(body[data-print-sheet]) > :not(.sheet) {
+    display: none !important;
+  }
+
+  :global(body[data-print-sheet]) > .sheet {
+    display: block;
+    color: black;
+    background: white;
+    font-size: 11pt;
+  }
+
+  .title {
+    margin: 0 0 6pt;
+    font-size: 16pt;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2pt 16pt;
+    margin: 0 0 10pt;
+  }
+
+  .facts > div {
+    display: flex;
+    gap: 6pt;
+    min-width: 0;
+  }
+
+  .facts dt {
+    flex: none;
+    font-weight: 700;
+  }
+
+  .facts dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .held,
+  .apart {
+    margin: 0 0 10pt;
+    padding: 4pt 6pt;
+    border: 1pt solid black;
+    overflow-wrap: anywhere;
+  }
+
+  .lines {
+    width: 100%;
+    margin: 0 0 8pt;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  /* The head stands again at the top of every page. */
+  .lines thead {
+    display: table-header-group;
+  }
+
+  .lines tr {
+    break-inside: avoid;
+  }
+
+  .lines th,
+  .lines td {
+    padding: 3pt 6pt 3pt 0;
+    border-bottom: 0.5pt solid black;
+    overflow-wrap: anywhere;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .lines th.qty,
+  .lines td.qty {
+    padding-right: 0;
+    font-weight: 700;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .done {
+    width: 34pt;
+  }
+
+  .bin {
+    width: 78pt;
+  }
+
+  .sku {
+    width: 130pt;
+  }
+
+  .qtyCol {
+    width: 44pt;
+  }
+
+  .mono {
+    font-family: var(--nds-font-mono);
+    font-size: 10pt;
+  }
+
+  .note {
+    font-size: 9pt;
+  }
+
+  .tickBox {
+    display: inline-block;
+    width: 11pt;
+    height: 11pt;
+    border: 1pt solid black;
+  }
+
+  .together {
+    break-inside: avoid;
+  }
+
+  .head {
+    margin: 0 0 2pt;
+    font-size: 12pt;
+    break-after: avoid;
+    overflow-wrap: anywhere;
+  }
+
+  .sub {
+    font-weight: 400;
+  }
+
+  .holdLine {
+    margin: 0 0 2pt;
+    font-weight: 700;
+  }
+}

@@ -389,14 +389,16 @@ export function sentOnlyNote(channel: string, field: 'price' | 'quantity'): stri
   return null
 }
 
-/** "49.90 EUR", "49.90" without a currency, "—" without a price. */
+/** "€49.90", as in the list; the number with its code when the currency is not one `Intl` knows. */
 export function moneyWords(value: number | null | undefined, currency: string | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
-  const amount = value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return currency ? `${amount} ${currency}` : amount
+  if (currency) {
+    try { return new Intl.NumberFormat('en', { style: 'currency', currency }).format(value) } catch { /* below */ }
+  }
+  return `${value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ''}`
 }
 
-/** A listing's price with its sale: "49.90 EUR (sale 39.90 EUR)". */
+/** A listing's price with its sale: "€49.90 (sale €39.90)". */
 export function priceWords(live: Pick<ReadinessLive, 'price' | 'salePrice' | 'currency'>): string {
   const base = moneyWords(live.price, live.currency)
   return live.salePrice != null && Number.isFinite(live.salePrice) ? `${base} (sale ${moneyWords(live.salePrice, live.currency)})` : base
@@ -480,14 +482,14 @@ export function amazonNowTitle(readAt: string, timeZone?: string): string {
   return `Amazon now (read ${time})`
 }
 
-/** "Active · ASIN B0… · 99.00 EUR · Qty 24 · 0 messages"; an FBA listing reads "FBA: not reported by Amazon" for its quantity. */
+/** "Active · ASIN B0… · €99.00 · Qty 24 · 0 messages"; an FBA listing reads "FBA: not reported by Amazon" for its quantity. */
 export function amazonNowLine(now: Pick<AmazonNow, 'status' | 'asin' | 'price' | 'currency' | 'quantity' | 'fulfillment' | 'issues'>): string {
   const quantity = now.quantity != null ? `Qty ${count(now.quantity)}` : now.fulfillment === 'FBA' ? 'FBA: not reported by Amazon' : 'Qty not reported'
   const messages = `${count(now.issues.length)} ${now.issues.length === 1 ? 'message' : 'messages'}`
   return [amazonStatusWords(now.status), now.asin ? `ASIN ${now.asin}` : 'No ASIN', now.price != null ? moneyWords(now.price, now.currency) : 'No price', quantity, messages].join(' · ')
 }
 
-/** "In Nexus: 99.00 EUR · Qty 24": the same listing's price and quantity as Nexus holds them, beside Amazon's. */
+/** "In Nexus: €99.00 · Qty 24": the same listing's price and quantity as Nexus holds them, beside Amazon's. */
 export function nexusNowLine(live: Pick<ReadinessLive, 'price' | 'salePrice' | 'currency' | 'quantity' | 'fulfillment'>): string {
   const quantity = live.quantity == null ? '—' : `${count(live.quantity)}${live.fulfillment === 'FBA' ? ' (FBA)' : ''}`
   return `In Nexus: ${priceWords(live)} · Qty ${quantity}`

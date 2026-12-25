@@ -78,7 +78,7 @@ function ProductCell({ data }: ICellRendererParams<GridRow>) {
     <span className={s.nameCell} style={{ display: 'contents' }}>
       <RowIdentity tree={api.tree} row={data as GridRow} image={row.photo}
         title={<Button variant="quiet" inline tabIndex={-1} className={s.name} title={`${row.name}${row.colour ? `, ${row.colour}` : ''}`} onClick={(e) => { e.stopPropagation(); if (first) api.why(data, first) }}>{shortTitle(row.name)}</Button>}
-        sub={<span>{row.colour ? `${row.colour} · ` : ''}{many(data.sizes.length, 'size')}</span>} />
+        sub={<span className={s.nameSub}>{row.colour ? `${row.colour} · ` : ''}{many(data.sizes.length, 'size')}</span>} />
     </span>
   )
 }

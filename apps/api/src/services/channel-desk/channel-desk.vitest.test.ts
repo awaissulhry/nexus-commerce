@@ -108,6 +108,8 @@ describe('fill in the field for all of them', () => {
       const look = (await fixLook(amazon, key))!
       expect(look).toMatchObject({ field: 'fabric_type', words: 'Fabric type', place: 'Amazon Italy' })
       expect(look.rows.map((r) => [r.detail, r.value, r.from])).toEqual([['CD-M · M', '100% cotone', 'our field “Fabric type”'], ['CD-S · S', '100% cotone', 'our field “Fabric type”'], ['CD-L · L', '100% cotone', 'our field “Fabric type”']])
+      // Each row knows its market: the way to its own sheet when it cannot be filled in here.
+      expect(look.rows.map((r) => [r.market, r.held])).toEqual([['IT', null], ['IT', null], ['IT', null]])
       const answer = await fixSave({ accountId: amazon, key, values: look.rows.map((r) => ({ listingId: r.listingId, value: r.listingId === listing.M ? 'Cotone cerato' : r.value })), keep: false }, context)
       expect(answer).toMatchObject({ saved: 3, sent: 2, needPublish: 1, refused: [], kept: 0 })
       const stored = await prisma.channelListing.findUniqueOrThrow({ where: { id: listing.M } })

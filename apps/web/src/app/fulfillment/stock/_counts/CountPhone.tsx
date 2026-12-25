@@ -15,7 +15,7 @@ import { CameraScan, OfflineBanner, QuantityPad, SizeButtons } from '@/design-sy
 import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { clock, familyOf, findLine, parseCounted, signed, sinceCountWords, sizeLabel, leftOutWords } from './countsModel'
+import { familyOf, findLine, leftOutWords, parseCounted, signed, sinceCountWords, sizeLabel } from './countsModel'
 import type { SessionRow } from './sessionColumns'
 import s from './counts.module.css'
 
@@ -28,7 +28,6 @@ export interface CountPhoneProps {
   onApply: (rows: SessionRow[]) => void
   onStart: () => void
   startHeld: string | null
-  last: { sku: string; at: number } | null
   online: boolean
   waiting: number
   /** Finish pressed in the header. */
@@ -118,7 +117,6 @@ export function CountPhone(p: CountPhoneProps) {
         <Input touch type="search" aria-label="Scan or type a SKU" placeholder="Scan or type a SKU" value={code} onChange={(e) => setCode(e.target.value)} />
         <CameraScan trigger="icon" onScan={scan} heldReason={p.held} />
       </form>
-      {p.last && <p className={s.phoneMeta}>Last: {p.last.sku} · saved {clock(p.last.at)}</p>}
       {(!p.online || p.waiting > 0) && (
         <OfflineBanner
           online={p.online}

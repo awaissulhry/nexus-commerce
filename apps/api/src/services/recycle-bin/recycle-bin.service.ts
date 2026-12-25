@@ -5,14 +5,14 @@
  * the second takes only what the first named:
  *   1. `planBinPurge` lists what goes and what stays, each by name, each that stays with its reason;
  *   2. `purgeBin` takes the ids of that list, checks each again, writes one history row per thing, then deletes.
- * The reasons are the rules each kind already has on its own page: an order stays its 7 years (`order-retention`), a
+ * The reasons are the rules each kind already has on its own page: an order stays its 7 years, 11 with a paper (`order-retention`), a
  * product that may still sell on a channel stays (`purge-products`), a shipment with a label or with received goods stays,
  * a purchase order with incoming deliveries stays.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { binRefusalReason } from '../fulfillment/shipment-state.js'
-import { mustStaySentence, orderKeepDays, splitByKeep } from '../orders/order-retention.js'
+import { deleteOrdersForGood, mustStaySentence, orderKeepDays, splitByKeep, withLastPaper } from '../orders/order-retention.js'
 import { planProductPurge, purgeProducts } from '../products/purge-products.service.js'
 
 export const BIN_PURGE_MAX = 200
@@ -74,10 +74,10 @@ const PLANS: Record<BinKind, (scope: Scope, db: Db) => Promise<Planned>> = {
   },
   async order(scope, db) {
     const rows = await db.order.findMany({ where: binned(scope), select: { id: true, channel: true, marketplace: true, channelOrderId: true, purchaseDate: true, createdAt: true, deletedAt: true }, ...page })
-    const { goes, stays } = splitByKeep(rows.slice(0, BIN_PURGE_MAX), await orderKeepDays(db as typeof prisma))
+    const { goes, stays } = splitByKeep(await withLastPaper(rows.slice(0, BIN_PURGE_MAX), db), await orderKeepDays(db as typeof prisma))
     return {
       goes: goes.map((o) => item(o.id, `Order ${o.channelOrderId}`, words(o.channel, o.marketplace), o.deletedAt, { channel: o.channel, channelOrderId: o.channelOrderId })),
-      stays: stays.map(({ order, until }) => ({ id: order.id, label: `Order ${order.channelOrderId}`, reason: mustStaySentence(until) })),
+      stays: stays.map(({ order, ...keep }) => ({ id: order.id, label: `Order ${order.channelOrderId}`, reason: mustStaySentence(keep) })),
       more: rows.length > BIN_PURGE_MAX,
     }
   },
@@ -158,7 +158,7 @@ export async function purgeBin(kind: BinKind, ids: string[], actor: string | nul
       data: goes.map((g) => ({ userId: actor, entityType: ENTITY_TYPE[kind], entityId: g.id, action: 'hard-delete', before: g.before, after: Prisma.DbNull, metadata: { source: 'admin-recycle-bin-purge' } })),
     })
     const where = { id: { in: goes.map((g) => g.id) }, deletedAt: { not: null } }
-    const { count } = kind === 'order' ? await tx.order.deleteMany({ where })
+    const { count } = kind === 'order' ? { count: await deleteOrdersForGood(tx, goes.map((g) => g.id)) }
       : kind === 'inboundShipment' ? await tx.inboundShipment.deleteMany({ where })
       : kind === 'shipment' ? await tx.shipment.deleteMany({ where })
       : await tx.purchaseOrder.deleteMany({ where })

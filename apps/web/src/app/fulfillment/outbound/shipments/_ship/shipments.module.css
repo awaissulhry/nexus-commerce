@@ -155,9 +155,16 @@
   overflow-wrap: anywhere;
 }
 
-.giveWay {
+.sku {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 8ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.giveWay {
+  flex: 0 1000 auto;
+  min-width: 1.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -6,7 +6,9 @@ import { RotateCcw, Send } from 'lucide-react'
 import { Banner, Listbox, Modal, Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Checkbox, Input, Skeleton } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
 import { send } from '../_lib/api'
+import { productHref } from '../_lib/productHref'
 import type { FixAnswer, FixLook } from '../_lib/types'
 import { count, plural } from '../_lib/words'
 import s from '../_parts/windows.module.css'
@@ -32,6 +34,8 @@ export function FixWindow({ accountId, problem, onClose, onDone }: { accountId: 
   }, [accountId, key])
   const ready = useMemo(() => (look?.rows ?? []).filter((r) => !r.held && values[r.listingId]?.trim()), [look, values])
   const canKeep = look?.rows.some((r) => r.canKeep) ?? false
+  // No row can be filled in here: then the way out is each product's own sheet, not a grey button.
+  const none = !!look && look.rows.length > 0 && look.rows.every((r) => r.held)
   const save = async () => {
     if (!look || !key) return
     setBusy(true); setRefused({})
@@ -43,17 +47,18 @@ export function FixWindow({ accountId, problem, onClose, onDone }: { accountId: 
     if (data.refused.length === 0) onClose()
     else setRefused(Object.fromEntries(data.refused.map((r) => [r.listingId, r.words])))
   }
-  const held = busy ? 'Saving…' : !look ? 'Nexus reads the products first' : ready.length === 0 ? 'Type a value first' : null
+  const held = busy ? 'Saving…' : !look ? 'Nexus reads the products first' : none ? 'Open the products: it cannot be filled in here' : ready.length === 0 ? 'Type a value first' : null
   return (
     <Modal open={!!problem} onClose={onClose} size="lg" busy={busy} title={look ? `Fill in “${look.words}” for ${plural(look.rows.length, 'product')}` : problem?.title}
-      subtitle={look ? `${look.place} asks for it. The suggestions come from your own data. Change what is wrong, then send.` : undefined}
+      subtitle={look ? none ? `${look.place} asks for it.` : `${look.place} asks for it. The suggestions come from your own data. Change what is wrong, then send.` : undefined}
       footer={<>
-        <span className={s.rule}>{look && <Checkbox checked={keep && canKeep} disabled={!canKeep} onChange={(e) => setKeep(e.target.checked)} label="Fill it in like this for new products too" title={canKeep ? undefined : 'This field does not use your value list'} />}</span>
+        <span className={s.rule}>{look && !none && <Checkbox checked={keep && canKeep} disabled={!canKeep} onChange={(e) => setKeep(e.target.checked)} label="Fill it in like this for new products too" title={canKeep ? undefined : 'This field does not use your value list'} />}</span>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" heldReason={held} onClick={() => void save()}><Send size={14} aria-hidden /> Save and send {ready.length > 0 ? count(ready.length) : ''}</Button>
       </>}>
       {error && <Banner tone="danger" title="This did not work">{error}</Banner>}
       {!look && !error && <Skeleton height={260} />}
+      {none && <Banner tone="warning" title="This cannot be filled in here">Press a name: its sheet opens, and there you can choose the category and fill in the field.</Banner>}
       {look && (
         <GridDensityProvider value="compact">
           <div className={s.fix}>
@@ -64,7 +69,7 @@ export function FixWindow({ accountId, problem, onClose, onDone }: { accountId: 
               const no = refused[r.listingId] ?? r.held
               return (
                 <div key={r.listingId} className={s.fixRow}>
-                  <span className={s.who}><Thumbnail src={r.photo} alt="" /><span><b>{r.name}</b><small>{r.detail}</small></span></span>
+                  <span className={s.who}><Thumbnail src={r.photo} alt="" /><span>{r.held ? <Link className={s.name} href={productHref(r, look.channel) ?? ''} title={r.name}>{r.name}</Link> : <b title={r.name}>{r.name}</b>}<small>{r.detail}</small></span></span>
                   <span className={s.quiet}>{r.known ?? 'Nexus knows nothing for it'}</span>
                   <span className={s.value}>
                     {/* The channel takes only the words of its list; a suggestion that is not one of them is shown as such. */}

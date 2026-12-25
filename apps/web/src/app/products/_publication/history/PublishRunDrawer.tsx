@@ -408,8 +408,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
       {actionError && <Banner tone="danger" title="That did not work">{actionError}</Banner>}
       {publishAgainUnavailable && (
         <p className={styles.muted}>
-          Opening the review with these products ticked arrives in the next step. Until then, choose Publish on this destination and
-          tick the failed products&apos; fields yourself.
+          To send the failed ones again: open the product in the studio, press Publish on {runDestination(run)} and tick them.
         </p>
       )}
       {run.state === 'in_progress' && run.productCount > 0 && (

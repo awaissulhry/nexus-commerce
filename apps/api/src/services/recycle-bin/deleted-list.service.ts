@@ -9,7 +9,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { namesOf, whoOf, type Who } from '../channel-desk/people.js'
-import { orderKeepDays, orderKeepUntil } from '../orders/order-retention.js'
+import { orderKeepDays, orderKeepUntil, PAPER_KEEP_YEARS, withLastPaper } from '../orders/order-retention.js'
 import { listDeletedProducts, DELETED_PAGE_MAX } from '../products/deleted-products.service.js'
 import { ENTITY_TYPE, type BinKind } from './recycle-bin.service.js'
 
@@ -23,6 +23,8 @@ export interface DeletedRow {
   usedIn: string | null
   /** An order stays in Nexus until this day; nobody can delete it for good before it. */
   mustStayUntil: string | null
+  /** How many years that is: 7, or 11 with an invoice or a credit note. */
+  mustStayYears?: number
   who: Who | null
   at: string
   canRestore: boolean
@@ -46,7 +48,7 @@ const READ: Record<Exclude<BinKind, 'product'>, () => Promise<Draft[]>> = {
     const [rows, keep] = await Promise.all([
       prisma.order.findMany({ where: { deletedAt: { not: null } }, orderBy: { deletedAt: 'desc' }, take: KIND_MAX, select: { id: true, channel: true, marketplace: true, channelOrderId: true, purchaseDate: true, createdAt: true, deletedAt: true, _count: { select: { items: true } } } }), orderKeepDays(),
     ])
-    return rows.map((o) => ({ kind: 'order' as const, id: o.id, title: `Order ${o.channelOrderId}`, detail: placeName(String(o.channel), o.marketplace), photo: null, comesBack: many(o._count.items, 'product'), usedIn: null, mustStayUntil: orderKeepUntil(o, keep) > new Date() ? orderKeepUntil(o, keep).toISOString() : null, at: o.deletedAt!.toISOString(), search: `${o.channelOrderId}` }))
+    return (await withLastPaper(rows)).map((o) => { const { until, paper } = orderKeepUntil(o, keep); return { kind: 'order' as const, id: o.id, title: `Order ${o.channelOrderId}`, detail: placeName(String(o.channel), o.marketplace), photo: null, comesBack: many(o._count.items, 'product'), usedIn: null, ...(until > new Date() ? { mustStayUntil: until.toISOString(), mustStayYears: paper ? PAPER_KEEP_YEARS : Math.round(keep / 365) } : { mustStayUntil: null }), at: o.deletedAt!.toISOString(), search: `${o.channelOrderId}` } })
   },
   async shipment() {
     const rows = await prisma.shipment.findMany({ where: { deletedAt: { not: null } }, orderBy: { deletedAt: 'desc' }, take: KIND_MAX, select: { id: true, trackingNumber: true, labelUrl: true, deletedAt: true, order: { select: { channelOrderId: true } }, items: { select: { quantity: true } } } })

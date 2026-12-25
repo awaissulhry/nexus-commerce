@@ -10,7 +10,7 @@ import type { OrderRow } from '@nexus/shared/orders'
 import { ConfirmPhraseField, Modal } from '@/design-system/components'
 import { SelectionLabel } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
-import { keptWords, mustShip, plural } from '../_lib/words'
+import { keptWords, mustShip, plural, reviewWords } from '../_lib/words'
 import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import * as act from '../_window/acts'
 import { Foot } from '../_window/Foot'
@@ -67,7 +67,7 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   const release = () => run(async () => told(await act.releaseMany(ids), 'released', ids.length))
   const trash = (list: string[]) => run(async () => { const answer = await act.toTrash(list); if (answer.error === null) done(`${plural(list.length, 'order')} in the trash.`, async () => (await act.fromTrash(list)).error); return answer.error })
   const back = () => run(async () => { const list = [...ids]; const answer = await act.fromTrash(list); if (answer.error === null) done(`${plural(list.length, 'order')} back in All orders.`, async () => (await act.toTrash(list)).error); return answer.error })
-  const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error === null) done(answer.data.words ?? 'The buyers are asked where the channel allows it.'); return answer.error })
+  const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error !== null) return answer.error; const { good, bad } = reviewWords(answer.data); if (good) done(good); if (bad) fail(bad); return null })
 
   const button = (Icon: typeof TagIcon, label: string, press: () => void, options: { primary?: boolean; right?: string; danger?: boolean } = {}) => (
     <Button key={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? (options.right === PURGE_PERMISSION ? PURGE_HELD : NO_RIGHT) : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
@@ -129,7 +129,7 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
       const open = rows.filter((row) => list.includes(row.id) && mustShip(row)).length
       window_ = once(`Move ${plural(n, 'order')} to the trash?`, `${open === n ? (n === 1 ? 'It must still ship.' : 'All of them must still ship.') : open ? `${plural(open, 'order')} of them must still ship.` : 'Some of them may still have to ship.'} In the trash no ship queue shows an order. You can put it back any time.`, 'Move to trash', () => void trash(list), true)
     } else if (asked.what === 'delete') {
-      window_ = once(`Delete ${plural(n, 'order')} for good?`, 'Nobody can bring them back. An order younger than 7 years stays. Nothing goes to the channels: they keep their own copy.', 'Delete for good', () => { if (phrase === PHRASE) void run(async () => { const answer = await act.deleteForGood(list); if (answer.error !== null) return answer.error; const stays = keptWords(answer.data.kept); if (answer.data.purged) done(`${plural(answer.data.purged, 'order')} deleted for good.`); if (stays) fail(stays); else if (!answer.data.purged) fail('Nothing was deleted: these orders are not in the trash any more.'); return null }) }, true, phrase === PHRASE ? null : `Type ${PHRASE} first`,
+      window_ = once(`Delete ${plural(n, 'order')} for good?`, 'Nobody can bring them back. An order younger than 7 years stays, with an invoice or a credit note 11. Nothing goes to the channels: they keep their own copy.', 'Delete for good', () => { if (phrase === PHRASE) void run(async () => { const answer = await act.deleteForGood(list); if (answer.error !== null) return answer.error; const stays = keptWords(answer.data.kept); if (answer.data.purged) done(`${plural(answer.data.purged, 'order')} deleted for good.`); if (stays) fail(stays); else if (!answer.data.purged) fail('Nothing was deleted: these orders are not in the trash any more.'); return null }) }, true, phrase === PHRASE ? null : `Type ${PHRASE} first`,
         <ConfirmPhraseField phrase={PHRASE} value={phrase} onChange={setPhrase} autoFocus />)
     }
   }

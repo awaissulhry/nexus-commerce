@@ -139,8 +139,8 @@
 .versionShown > .wrong { padding: var(--nds-space-12); }
 .versionShown[aria-busy] img { opacity: .55; }
 
-/* A small desktop: the words of the bar stand in one line, without their icons. */
-@media (min-width: 761px) and (max-width: 1399px) { .bulk svg { display: none; } }
+/* A small desktop: beside an open file the photos need the room of the folders, and the words of the bar stand in one line without their icons. */
+@media (min-width: 761px) and (max-width: 1399px) { .lib[data-panel] { grid-template-columns: 206px minmax(0, 1fr) 344px; } .bulk svg { display: none; } }
 @media (min-width: 761px) { .main > .find { flex-wrap: nowrap; } .find > * { flex-shrink: 0; } .find > .search { flex-shrink: 1; } }
 @media (max-width: 760px) {
   .lib, .lib[data-panel] { display: block; height: auto; }

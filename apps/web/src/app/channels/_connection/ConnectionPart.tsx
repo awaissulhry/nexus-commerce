@@ -66,7 +66,7 @@ function Rights({ rights, channelName, held, onSignIn }: { rights: ConnectionVie
           <Button size="sm" variant="link" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `and ${rights.length - FEW} more`}</Button>
         </div>
       )}
-      <p className={s.note}>{many && missing > 1 ? 'One sign-in adds all of them.' : 'You add a right by signing in again.'}</p>
+      {missing > 0 && <p className={s.note}>{missing > 1 ? 'One sign-in adds all of them.' : 'You add it by signing in again.'}</p>}
     </section>
   )
 }
@@ -144,7 +144,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
 
       <section className={s.card} aria-label="Account">
         <header><h3>Account</h3><span className={s.acts}>{c.account.isMain ? <Tag tone="info">Main account</Tag> : !ads && <Button size="sm" heldReason={waitFor('main')} onClick={() => setOpen('main')}><Star size={13} aria-hidden /> Make main</Button>}</span></header>
-        <div className={s.line}>
+        <div className={s.line} data-edits>
           <span className={s.lab}>Name here</span>
           {name !== null
             ? <Input size="sm" autoFocus aria-label="Name of the account" value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') { e.stopPropagation(); setName(null) } }} />
@@ -199,7 +199,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
         footer={<><Button onClick={() => setOpen(null)}>Not now</Button><Button variant="primary" heldReason={waitFor('main')} onClick={() => void makeMain()}><Star size={13} aria-hidden /> Make main</Button></>}>
         <p className={s.quiet}>New listings, photos and files that name no shop go to the main account of {account.channelName} from then on. Listings that stand already stay where they are.</p>
       </Modal>
-      <DisconnectWindow open={open === 'disconnect'} account={account} waiting={waiting} onClose={() => setOpen(null)} onDone={(words) => { onDone(words); changed() }} />
+      <DisconnectWindow live={c.account.listings} open={open === 'disconnect'} account={account} waiting={waiting} onClose={() => setOpen(null)} onDone={(words) => { onDone(words); changed() }} />
       {open === 'move' && row && activeProfile && <AssignAccountProfileDialog account={row} source={activeProfile} onClose={() => setOpen(null)} onSaved={changed} />}
       {open === 'share' && row && activeProfile && <ShareAccountDialog account={row} source={activeProfile} onClose={() => setOpen(null)} onSaved={changed} />}
     </div>

@@ -24,6 +24,7 @@ import {
   type SendForm,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { ADD_SKUS, NOTICES, addedSkus, writeOutcome, type Notice } from './fbaShipments'
+import { draftSaver, type DraftSaver, type SaveState } from './send/draftSaver'
 import { takeNeedNote, type NeedNote } from './send/fromNeed'
 import { SendQuantities } from './send/SendQuantities'
 import { PRICE_COPY } from './send/sendFrameModel'
@@ -48,6 +49,8 @@ export interface FbaDraftEditorOptions {
   onSaved: () => void
   /** "Get Amazon's price" got no clear answer (it may have run): the host reads the plan again. Optional. */
   onUnknown?: (notice: Notice) => void
+  /** The person left the draft and its last change could not be saved: the page says it (the window is gone). */
+  onLost: (notice: Notice) => void
 }
 
 export interface FbaDraftEditorParts {
@@ -67,16 +70,14 @@ export interface FbaDraftEditorParts {
   summary: FbaSendSummary | null
 }
 
-type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string; code: string | null }
-
-export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnknown }: FbaDraftEditorOptions): FbaDraftEditorParts {
+export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnknown, onLost }: FbaDraftEditorOptions): FbaDraftEditorParts {
   const planId = plan?.id ?? null
 
   const [draft, setDraft] = useState<FbaSendDraft | null>(null)
   const [form, setForm] = useState<SendForm | null>(null)
   const [reading, setReading] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
-  const [save, setSave] = useState<Save>({ state: 'idle' })
+  const [save, setSave] = useState<SaveState>({ state: 'idle' })
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<{ tone: 'danger' | 'warning'; title: string; message: string; problems: FbaSendProblem[] } | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -111,85 +112,66 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
     }
   }, [planId])
 
+  /* ── saving as the person types (send/draftSaver.ts: what is not saved is never forgotten) ────── */
+
+  const planRef = useRef(planId)
+  planRef.current = planId
+  const told = useRef({ onSaved, onLost })
+  told.current = { onSaved, onLost }
+  const saver = useRef<DraftSaver | null>(null)
+  saver.current ??= draftSaver({
+    delayMs: SAVE_DELAY_MS,
+    write: async (id, change) => {
+      const outcome = await patchDraft(id, change)
+      return outcome.ok ? { ok: true } : { ok: false, message: outcome.message, code: outcome.code }
+    },
+    tell: (id, state) => {
+      if (state.state === 'saved') told.current.onSaved()
+      if (planRef.current === id) setSave(state)
+      else if (state.state === 'error') told.current.onLost(NOTICES.draftNotSaved())
+    },
+  })
+  const flush = useCallback(async (): Promise<boolean> => (planId ? saver.current!.flush(planId) : true), [planId])
+
   useEffect(() => {
     setDraft(null); setForm(null); setSave({ state: 'idle' }); setFailure(null)
     setTyped(planId ? keptTyped(planId) : {}); setSplit(false); setAsking(false)
-    if (planId) void read(false)
+    // A read of the draft before this one never lands in it.
+    seq.current++; setReading(!!planId); setReadError(null)
+    if (planId) void saver.current!.settle(planId).then(() => { if (planRef.current === planId) void read(false) })
     const note = planId ? takeNeedNote(planId) : null
     setNeedNote((was) => (note && planId ? { planId, note } : was?.planId === planId ? was : null))
+    // Leaving the draft (another row, the window closed): what was typed is saved first.
+    return () => { if (planId) void saver.current!.flush(planId) }
   }, [planId, read])
 
-  /* ── saving as the person types ─────────────────────────────────────────────────────────────── */
-
-  const pending = useRef<SendForm | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-
-  const flush = useCallback(async (): Promise<boolean> => {
-    if (timer.current) { clearTimeout(timer.current); timer.current = null }
-    const f = pending.current
-    const d = draftRef.current
-    if (!f || !d || !planId) return true
-    pending.current = null
-    setSave({ state: 'saving' })
-    try {
-      const outcome = await patchDraft(planId, draftUpdateRequest(d, f))
-      if (!outcome.ok) { setSave({ state: 'error', message: outcome.message, code: outcome.code }); return false }
-      setSave({ state: 'saved' })
-      onSaved()
-      return true
-    } catch (e) {
-      setSave({ state: 'error', message: e instanceof Error ? e.message : String(e), code: null })
-      return false
-    }
-  }, [planId, onSaved])
-
-  const schedule = useCallback((next: SendForm) => {
-    pending.current = next
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => { void flush() }, SAVE_DELAY_MS)
-  }, [flush])
-  // Leaving the draft (another row, the panel closed): what was typed is saved first.
-  useEffect(() => () => { if (pending.current) void flush() }, [planId]) // eslint-disable-line react-hooks/exhaustive-deps
-
+  const formRef = useRef(form)
+  formRef.current = form
   const onForm = useCallback((change: (f: SendForm) => SendForm) => {
+    if (!planId || !draft || !form) return
     setFailure(null)
-    setForm((f) => {
-      if (!f) return f
-      const next = change(f)
-      schedule(next)
-      return next
-    })
-  }, [schedule])
+    const next = change(formRef.current ?? form)
+    formRef.current = next
+    setForm(next)
+    saver.current!.change(planId, draftUpdateRequest(draft, next))
+  }, [planId, draft, form])
 
-  /** From or To changed: saved at once (another draft may already hold that pair: 409), then read again. */
+  /** From or To changed: saved at once (another draft may already hold that pair: 409), then read again, also without a clear
+   *  answer: the window shows where the draft really stands. */
   const move = useCallback(async (change: { from?: string; market?: string }) => {
-    if (!planId) return
-    await flush()
-    setSave({ state: 'saving' })
-    const outcome = await patchDraft(planId, change)
-    if (!outcome.ok) { setSave({ state: 'error', message: outcome.message, code: outcome.code }); return }
-    setSave({ state: 'saved' })
-    onSaved()
+    if (!planId || !(await flush())) return // what is typed is not saved yet: the banner says it
+    await saver.current!.move(planId, change)
     await read(true)
-  }, [planId, flush, read, onSaved])
+  }, [planId, read, flush])
 
   /** The lines now, with a change to the SKUs, saved at once, then read again (the new SKUs' free numbers). */
   const saveLines = useCallback(async (lines: SendForm['lines'], skus: readonly FbaSendSku[]) => {
     if (!planId || !draft || !form) return
-    if (timer.current) { clearTimeout(timer.current); timer.current = null }
-    pending.current = null
     const nextDraft: FbaSendDraft = { ...draft, skus: [...skus] }
     const nextForm: SendForm = { ...form, lines }
     setDraft(nextDraft); setForm(nextForm)
-    setSave({ state: 'saving' })
-    const outcome = await patchDraft(planId, draftUpdateRequest(nextDraft, nextForm))
-    if (!outcome.ok) { setSave({ state: 'error', message: outcome.message, code: outcome.code }); return }
-    setSave({ state: 'saved' })
-    onSaved()
-    await read(true)
-  }, [planId, draft, form, read, onSaved])
+    if (await saver.current!.save(planId, draftUpdateRequest(nextDraft, nextForm))) await read(true)
+  }, [planId, draft, form, read])
 
   const remove = useCallback((sku: FbaSendSku) => {
     if (!draft || !form) return
@@ -221,7 +203,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
       for (const s of added) lines[s.productId] = needLine(s, need.facts?.rows.get(s.productId) ?? null, need.facts?.settings ?? null, 0)
       await saveLines(lines, [...draft.skus, ...added])
     } catch (e) {
-      setSave({ state: 'error', message: e instanceof Error ? e.message : String(e), code: null })
+      setSave({ state: 'error', message: e instanceof Error ? e.message : String(e), code: null, waits: false })
     }
   }, [draft, form, need.facts, saveLines])
 
@@ -253,7 +235,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
 
   const summary = useMemo(() => (weighed && form ? summarize(weighed, form) : null), [weighed, form])
   const held = !summary ? readError ?? 'Reading the warehouse…'
-    : sending ? PRICE_COPY.asking : reading ? 'Reading the warehouse…' : save.state === 'saving' ? 'Saving the draft…'
+    : sending ? PRICE_COPY.asking : reading ? 'Reading the warehouse…' : readError ? 'The draft could not be read again. Press Try again above.' : save.state === 'saving' ? 'Saving the draft…'
       : weightHeld(summary, fields, typed, blocked, asking)
 
   const sendNow = useCallback(async (): Promise<boolean> => {
@@ -302,9 +284,9 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
   /** DELETE the draft: null when it is gone; else what to say (refused, or the outcome unknown). */
   const deleteNow = useCallback(async (): Promise<Notice | null> => {
     if (!planId) return null
-    if (timer.current) { clearTimeout(timer.current); timer.current = null }
-    pending.current = null
     setDeleting(true)
+    await saver.current!.hold(planId)
+    let gone = false
     try {
       let res: Response
       try { res = await fetch(`${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}`, { method: 'DELETE' }) } catch { return NOTICES.unknown('Delete draft') }
@@ -312,12 +294,16 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
       const outcome = writeOutcome(res.status, body)
       if (outcome === 'unknown') return NOTICES.unknown('Delete draft')
       if (outcome === 'refused') return { tone: 'danger', title: 'The draft was not deleted', description: errorSentence(body, res.status, 'The draft was not deleted') }
+      gone = true
+      saver.current!.forget(planId)
       onDeleted()
       return null
     } finally {
       setDeleting(false)
+      // It is still there: what was typed is saved after all.
+      if (!gone) void flush()
     }
-  }, [planId, onDeleted])
+  }, [planId, onDeleted, flush])
 
   /* ── the parts ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -342,9 +328,13 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
           {needNote.note.lines.map((words) => <div key={words}>{words}</div>)}
         </Banner>
       )}
+      {readError && <Banner tone="danger" title="The draft could not be read again" action={<Button size="sm" onClick={() => void read(true)}>Try again</Button>}>{readError}</Banner>}
       {addNote && <Banner tone="info" onDismiss={() => setAddNote(null)}>{addNote}</Banner>}
       {save.state === 'error' && (
-        <Banner tone="danger" title={save.code === 'DRAFT_EXISTS' ? 'Another draft has this From and To' : 'The draft was not saved'}>{save.message}</Banner>
+        <Banner tone="danger" title={save.code === 'DRAFT_EXISTS' ? 'Another draft has this From and To' : 'The draft was not saved'}
+          action={save.waits ? <Button size="sm" onClick={() => void flush()}>Save again</Button> : undefined}>
+          {save.message}{save.waits && ' What you see here is not saved yet. Amazon is asked only after it is saved.'}
+        </Banner>
       )}
       {failure && (
         <Banner tone={failure.tone} title={failure.title}>

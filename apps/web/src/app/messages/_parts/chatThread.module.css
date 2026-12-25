@@ -9,7 +9,11 @@
 .msg[data-ours] { margin-inline-start: auto; }
 .meta { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; min-height: 22px; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; color: var(--nds-text-muted); }
 .meta > * { flex: none; }
-.who { display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.who { display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: 0 1 auto !important; min-width: 0; font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.who svg { flex: none; }
+.whoName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A finger has no hint to read a cut name in: there it takes a second line. */
+@media (max-width: 760px) { .whoName { white-space: normal; overflow-wrap: anywhere; } }
 .state { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto !important; min-width: 0; color: var(--nds-text-muted); }
 .state[data-tone='success'] { color: var(--nds-success-text); }
 .state[data-tone='info'] { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }

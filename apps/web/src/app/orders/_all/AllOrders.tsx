@@ -26,7 +26,7 @@ import { amountText, askOf, COLUMNS, fileOf, filtersOn, headOrders, headSort, OR
 import { saveOrdersFile } from '../_lib/file'
 import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
-import { moreLinesWords, NOT_KNOWN, pieceWords, plural, productWords, totalWords } from '../_lib/words'
+import { moreLinesWords, NOT_KNOWN, pieceWords, plural, productWords, reviewWords, totalWords } from '../_lib/words'
 import { BuyerCell, DueWords, MoneyLines, OrderCell, ProductCell, Profit, ShipsCell, StateCell, StatePill, TagsCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
@@ -128,7 +128,7 @@ export function AllOrders() {
     if (verb !== 'review') { run(verb as never, row, about); return }
     const answer = await act.askReviews([row.id])
     if (answer.error !== null) toast(answer.error, 'danger', { duration: 8_000 })
-    else toast(answer.data.words ?? 'The buyer is asked for a review.', 'success')
+    else { const { good, bad } = reviewWords(answer.data); if (good) toast(good, 'success'); if (bad) toast(bad, 'warning', { duration: 8_000 }) }
     changedOrder(row.id)
   }, [run, toast])
   const back = useCallback(async (row: AllOrdersRow) => {
@@ -209,11 +209,11 @@ export function AllOrders() {
     <div className={s.views} role="group" aria-label="Views">
       {ORDER_VIEWS.map((id: OrderView) => <FilterChip key={id} pressed={!current && at.view === id} count={counts.has(id) ? counts.get(id)!.toLocaleString('en-GB') : '…'} onClick={() => go({ view: id })}>{ORDER_VIEW_LABELS[id]}</FilterChip>)}
       {own.views.map((one) => <FilterChip key={one.id} pressed={current?.id === one.id} onClick={() => { const next = readState(new URLSearchParams(one.query)); if (one.columns) setPicked(one.columns); go(current?.id === one.id ? START : next) }}>{one.name}</FilterChip>)}
-      {inTrash ? <span className={`${s.push} ${s.live}`}>An order stays here until you put it back. “Delete for good” takes only orders older than 7 years.</span>
+      {inTrash ? <span className={`${s.push} ${s.live}`}>An order stays here until you put it back. “Delete for good” takes only orders older than 7 years, with an invoice 11.</span>
         : !narrow && <SaveView own={own} query={writeState(at)} columns={columnsNow} current={current} onGone={() => go(START)} held={active || at.search || at.sort !== 'newest' ? null : 'Choose a filter, a search or a sort first'} />}
     </div>
   )
-  const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, buyer, SKU or tracking" aria-label="Search all orders" />
+  const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={narrow ? 'Order, buyer or SKU' : 'Order, buyer, SKU or tracking'} aria-label="Search all orders" />
   const bar = (
     <FilterBar
       layout="chips" dimensions={dims} more={{ dimensions: more }} activeCount={active} onClear={active ? () => go(withoutFilters(at)) : undefined}
@@ -269,7 +269,7 @@ export function AllOrders() {
           >
             {nothing ? <div className={s.state}>{nothing}</div> : (
               <NexusGrid<AllOrdersRow>
-                key={columnsNow.join()} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false} onSortChanged={onSortChanged}
+                key={`${wide}${columnsNow.join()}`} fill rows="media" rowData={view ? rows : undefined} loading={!view || read.old} getRowId={ROW_ID} columnDefs={defs} rowSelection={SELECTION} suppressCellFocus={false} onSortChanged={onSortChanged}
                 {...list.on}
               />
             )}

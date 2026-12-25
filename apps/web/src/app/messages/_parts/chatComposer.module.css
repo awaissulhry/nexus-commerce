@@ -50,7 +50,8 @@
 
 /* A narrow column (a phone, or a small window): one text at a time, the tools slide, the buttons take their own row. */
 @container composer (max-width: 480px) {
-  .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  /* The buttons slide; the soft edge says that more stand there, and the room at the end lets the last one stand clear of it. */
+  .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-inline-end: var(--nds-space-24); mask-image: linear-gradient(to left, transparent, black var(--nds-space-24)); }
   .tools .grow, .prepared { display: none; }
   .sides { display: flex; gap: var(--nds-space-6); }
   .panes { grid-template-columns: minmax(0, 1fr); }

@@ -32,7 +32,7 @@ export const modeWord = (mode: string): string => (mode === 'live' ? 'For real' 
 /** How a channel did in 30 days. "Not sent" is no failure of the channel, so it stands apart. */
 export function channelState(r: Rollup): { tone: Tone; words: string } {
   if (!r.attempts || r.success_pct === null) return { tone: 'neutral', words: 'Nothing was sent' }
-  return { tone: r.circuit_open > 0 ? 'danger' : r.failed > 5 || r.success_pct < 80 ? 'warning' : 'success', words: `${r.success_pct.toFixed(1)} % arrived` }
+  return { tone: r.circuit_open > 0 ? 'danger' : r.success_pct < 80 || (r.failed > 5 && r.success_pct < 98) ? 'warning' : 'success', words: `${r.success_pct.toFixed(1)} % arrived` }
 }
 /** One row for each way it ended, 24 hours beside 7 days. */
 export interface EndRow { id: string; channel: string; mode: string; outcome: string; day: Activity | null; week: Activity | null }
@@ -41,3 +41,8 @@ export function endRows(day: readonly Activity[], week: readonly Activity[]): En
   return [...new Map([...week, ...day].map((a) => [key(a), a]))].map(([id, a]) => ({ id, channel: a.channel, mode: a.mode, outcome: a.outcome, day: day.find((x) => key(x) === id) ?? null, week: week.find((x) => key(x) === id) ?? null })).sort((a, b) => (b.week?.attempts ?? 0) - (a.week?.attempts ?? 0))
 }
 export const sentWords = (a: Activity | null): string => (a ? `${count(a.attempts)} (${plural(a.distinct_skus, 'SKU')})` : '—')
+/** One card for each channel: may it send, and how the last 30 days went. Amazon and eBay have a switch; another channel stands here when something was sent to it. */
+export function channelCards(gate: Gate): Array<{ channel: string; may: ReturnType<typeof switchWords> | null; month: Rollup | null }> {
+  const may: Record<string, ReturnType<typeof switchWords>> = { AMAZON: switchWords(gate.env.AMAZON_PUBLISH_ENABLED, gate.env.AMAZON_PUBLISH_MODE), EBAY: switchWords(gate.env.EBAY_PUBLISH_ENABLED, gate.env.EBAY_PUBLISH_MODE) }
+  return [...new Set([...Object.keys(may), ...gate.rollup30d.map((r) => r.channel)])].map((channel) => ({ channel, may: may[channel] ?? null, month: gate.rollup30d.find((r) => r.channel === channel) ?? null }))
+}

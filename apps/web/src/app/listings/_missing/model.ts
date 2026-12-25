@@ -33,6 +33,13 @@ export const CELLS = [['Text', 'text'], ['Photos', 'photos'], ['Price', 'price']
 
 /** Where the rules of a channel are downloaded. */
 export const rulesOf = (at: { channel: string; market: string }) => `/channels/mapping?${new URLSearchParams({ channel: at.channel, market: at.market })}`
+/** How many of the missing things have room beside each other in a row, by their words, in `room` pixels; "+2" takes its place when there are more. */
+export function missThatFit(miss: ReadonlyArray<{ id: string; label: string }>, room = 226): number {
+  const wide = miss.map((m) => m.label.length * 6 + (m.id === 'stock' || m.id === 'check' ? 0 : 20) + (m.id === 'text' ? 18 : 0) + 6)
+  let n = 0, used = 0
+  while (n < miss.length && used + wide[n] + (n + 1 < miss.length ? 34 : 0) <= room) used += wide[n++]
+  return Math.max(n, 1)
+}
 /** "2 to 6 things", "2 things", "1 thing". */
 export function fromTo(counts: readonly number[]): string {
   const low = Math.min(...counts), high = Math.max(...counts)

@@ -53,7 +53,7 @@ export function ProfileScopeProvider({ children }: { children: ReactNode }) {
         }),
       })
       if (requestId === generation.current) { setProfiles(result.profiles); setHasMore(result.hasMore); setSelectedProfile(result.selected); setError(result.error) }
-    } catch (err) { if (requestId === generation.current) { setProfiles([]); setSelectedProfile(null); setHasMore(false); setError(err instanceof Error ? err.message : 'Business profiles could not be loaded.') } }
+    } catch (err) { if (requestId === generation.current) { setProfiles([]); setSelectedProfile(null); setHasMore(false); setError(err instanceof Error ? err.message : 'Businesses could not be loaded.') } }
     finally { if (requestId === generation.current) setLoaded(true) }
   }, [status, user?.id, id])
   useEffect(() => { void refresh(); return () => { generation.current++ } }, [refresh])

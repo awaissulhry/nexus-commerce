@@ -50,6 +50,8 @@
 
 /* ── The sign-in ended ── */
 .ended { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-16); padding: var(--nds-space-14) var(--nds-space-16); border: 2px solid var(--nds-danger); border-radius: var(--nds-radius-xl); background: var(--nds-danger-soft); }
+/* A shop name or a word of the channel without a space: these lines stand in narrow boxes. */
+.endedWords, .waits dd, .changeWhat, .groupWords, .note { overflow-wrap: anywhere; }
 .endedWords h3 { display: flex; align-items: center; gap: var(--nds-space-8); margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); }
 .endedWords h3 svg { flex: none; }
 .endedWords p { margin: var(--nds-space-6) 0 var(--nds-space-12); }

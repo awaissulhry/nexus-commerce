@@ -21,7 +21,7 @@ it('assigns only the selected receipt/account with the captured profile header',
 })
 it.each(['read', 'assign'])('makes zero requests without a selected profile for %s', async operation => {
   const work = operation === 'read' ? readQuarantinePage({ connectionId: 'account' }, null, signal) : assignQuarantineNotice({ connectionId: 'account' }, 'notice', signal)
-  await expect(work).rejects.toThrow('Choose a business profile')
+  await expect(work).rejects.toThrow('Choose a business')
   expect(fetch).not.toHaveBeenCalled()
 })
 it.each([{}, null, { assigned: false, receiptId: 'not-confirmed' }, { assigned: true, receiptId: '' }])('does not invent successful assignment from %j', async body => {

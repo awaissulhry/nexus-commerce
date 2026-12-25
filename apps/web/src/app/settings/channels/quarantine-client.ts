@@ -18,7 +18,7 @@ export class QuarantineRequestError extends Error {
 }
 
 function requestScope(scope: QuarantineScope) {
-  if (WORKSPACES_ENABLED && !scope.workspaceId) throw new Error('Choose a business profile before recovering notices.')
+  if (WORKSPACES_ENABLED && !scope.workspaceId) throw new Error('Choose a business before recovering notices.')
   if (!scope.connectionId) throw new Error('Choose an eBay account before recovering notices.')
   const headers: Record<string, string> = WORKSPACES_ENABLED && scope.workspaceId ? { 'x-nexus-workspace-id': scope.workspaceId } : {}
   return { base: `${getBackendUrl()}/api/cx/connections/${encodeURIComponent(scope.connectionId)}/ebay-quarantine`, headers }

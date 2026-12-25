@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 
-import { Banner, FileDropzone, Modal, ProgressBar, useNarrow } from '@/design-system/components'
+import { FileDropzone, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { findPhotos, isVideo, useWords, type LibraryFacts } from './libraryModel'
 import type { LibraryAsset, MediaRead } from './model'
@@ -28,9 +28,8 @@ export function PickPhotoWindow({ read, facts, ask, onClose }: { read: MediaRead
   const rows = useMemo(() => ask ? findPhotos(read, facts, { chip: 'all', text }).filter(a => a.id !== ask.not && !isVideo(a)) : [], [read, facts, ask, text])
   if (!ask) return <Modal open={false} onClose={onClose} title="Choose a photo" />
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(null); try { await work(); onClose() } catch (e) { setError((e as Error).message); setBusy(false); setPart(null) } }
-  return <Modal open onClose={() => { if (!busy) onClose() }} closeHeld={busy ? 'One moment: Nexus saves it.' : null} size={phone ? 'xxl' : 'xl'} title={ask.title} subtitle={ask.subtitle} footer={<><span className={w.footText}>Changes reach buyers only when you publish.</span><Button touch={phone} variant="secondary" heldReason={busy ? 'One moment: Nexus saves it.' : null} onClick={onClose}>Cancel</Button></>}>
+  return <Modal open onClose={() => { if (!busy) onClose() }} closeHeld={busy ? 'One moment: Nexus saves it.' : null} size={phone ? 'xxl' : 'xl'} title={ask.title} subtitle={ask.subtitle} footer={<><span className={w.footText} role="status">{error ? <span data-tone="danger"><b>Nothing was changed.</b> {error}</span> : 'Changes reach buyers only when you publish.'}</span><Button touch={phone} variant="secondary" heldReason={busy ? 'One moment: Nexus saves it.' : null} onClick={onClose}>Cancel</Button></>}>
     <div className={w.body}>
-      {error && <Banner tone="danger" title="Nothing was changed" onDismiss={() => setError(null)}>{error}</Banner>}
       {ask.files !== false && ask.onFile && <div className={w.pickFile} data-busy={part !== null || undefined}><FileDropzone disabled={busy} onFiles={files => void run(() => ask.onFile!(files[0], setPart))} hint="A new photo from your computer. JPG, PNG, WebP. Up to 50 MB." />
         {part !== null && <div><ProgressBar ariaLabel="Upload of the new photo" value={part * 100} /><p className={w.small}>{part < 1 ? `${Math.round(part * 100)} % is on its way.` : 'Nexus saves the photo.'}</p></div>}</div>}
       <Input size="sm" type="search" aria-label="Find a photo" placeholder="Or find one in the library: front, yellow, DE …" leadingIcon={<Search size={14} aria-hidden />} value={text} onChange={e => setText(e.target.value)} />

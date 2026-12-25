@@ -55,19 +55,19 @@ export function ConnectAccountDialog({ channel, options, accountLabel, busy, err
   }
 
   return <><Modal open onClose={close} title={`${reconnecting ? 'Reconnect' : 'Connect'} ${channel.displayName}`}
-    subtitle={reconnecting ? accountLabel : WORKSPACES_ENABLED ? 'Choose the business profile for this account.' : shopify ? 'Enter the store you want to authorize.' : undefined} size="md" readable
+    subtitle={reconnecting ? accountLabel : WORKSPACES_ENABLED ? 'Choose the business for this account.' : shopify ? 'Enter the store you want to authorize.' : undefined} size="md" readable
     footer={<><Button disabled={busy} onClick={close}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy || !ready}><SteadyWords now={busy ? 'Opening sign-in…' : `Continue to ${channel.displayName}`} all={['Opening sign-in…', `Continue to ${channel.displayName}`]} /></Button></>}>
     <form id={formId} className="nds-account-profile-form" onSubmit={event => { event.preventDefault(); startConnection() }}>
       {setup.checking && <p role="status">Checking {channel.displayName} connection setup…</p>}
       {setup.error && <Banner tone="warning" title={`${channel.displayName} connection needs setup`} action={<Button onClick={setup.retry}>Check again</Button>}>{setup.error}</Banner>}
       {error && <Banner tone="danger" title="Sign-in could not be opened">{error}</Banner>}
       {WORKSPACES_ENABLED && profilesError && <Banner tone="danger" title="Profiles could not be loaded" action={<Button onClick={() => { void refresh() }}>Try again</Button>}>{profilesError}</Banner>}
-      {WORKSPACES_ENABLED && !loaded && <p role="status">Loading business profiles…</p>}
-      {WORKSPACES_ENABLED && <Field label="Connect to business profile" hint={reconnecting
+      {WORKSPACES_ENABLED && !loaded && <p role="status">Loading businesses…</p>}
+      {WORKSPACES_ENABLED && <Field label="Connect to business" hint={reconnecting
           ? 'Reconnecting renews access for the profile that owns this account.'
           : 'A profile can contain several accounts from the same channel.'}>
-          <Button onClick={() => setChoosingProfile(true)} disabled={busy || reconnecting || !loaded || !!profilesError} aria-haspopup="dialog" aria-label={`Connect to business profile: ${selected?.name ?? 'Choose a profile'}`}>
-            {selected?.name ?? 'Choose a business profile'}
+          <Button onClick={() => setChoosingProfile(true)} disabled={busy || reconnecting || !loaded || !!profilesError} aria-haspopup="dialog" aria-label={`Connect to business: ${selected?.name ?? 'Choose a profile'}`}>
+            {selected?.name ?? 'Choose a business'}
           </Button>
         </Field>}
       {WORKSPACES_ENABLED && loaded && !profilesError && !selected && !reconnecting && <Banner tone="info">Choose a profile where you can connect accounts, or create a new profile.</Banner>}
@@ -102,8 +102,8 @@ export function ConnectAccountDialog({ channel, options, accountLabel, busy, err
         Google asks for access to Google Ads, Merchant Center and Google Analytics (Analytics to read only). Tick every box. For now Nexus only reads the Google Ads account you choose next; it changes nothing in Google. You can connect the same Google login in each of your businesses. Your password is entered only on Google.
       </Banner>}
       {WORKSPACES_ENABLED && selected && <p className="nds-connect-note">{reconnecting ? 'Access will be renewed' : 'The account you authorize will be connected'} in <strong>{selected.name}</strong>.</p>}
-      {WORKSPACES_ENABLED && !reconnecting && <div><Button asChild variant="link" inline><a href="/profiles?create=1">Create a new business profile</a></Button></div>}
+      {WORKSPACES_ENABLED && !reconnecting && <div><Button asChild variant="link" inline><a href="/profiles?create=1">Create a new business</a></Button></div>}
     </form>
-  </Modal>{choosingProfile && <BusinessProfilePicker title="Connect to business profile" value={selected?.id} permission="connect"
+  </Modal>{choosingProfile && <BusinessProfilePicker title="Connect to business" value={selected?.id} permission="connect"
     onClose={() => setChoosingProfile(false)} onSelect={profile => { setChosenProfile(profile); setChoosingProfile(false) }} />}</>
 }

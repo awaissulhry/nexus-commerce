@@ -9,23 +9,23 @@ import { useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
-import { PageHeader } from '@/design-system/patterns'
-import { Disclosure } from '@/design-system/components'
+import { Disclosure, Tabs, type TabLinkComponent } from '@/design-system/components'
 import { PublishRuns } from '@/app/products/_publication/history/PublishRuns'
-import styles from '@/app/products/_publication/history/publishRuns.module.css'
+import { TabsBand } from '@/app/products/_tabs/TabsBand'
+import { TabsPage } from '@/app/products/_tabs/TabsPage'
 import { GateHealth } from './GateHealth'
+import g from './gate.module.css'
+
+const TABS = <Tabs ariaLabel="Listings" linkAs={Link as unknown as TabLinkComponent} active="history" tabs={[{ id: 'listings', label: 'Listings', href: '/listings' }, { id: 'history', label: 'Publish history', href: '/listings/publish-status' }]} />
 
 export default function PublishStatusClient() {
   // One stream for the page: a publish that settles refreshes its row by itself (`publication.status_changed`).
   useListingEvents(streamsEnabled())
   const [gateOpen, setGateOpen] = useState(false)
   return (
-    <div className={styles.page}>
-      <PageHeader
-        eyebrow={<Link href="/listings">Listings</Link>}
-        title="Publish history"
-        subtitle="Every publish from Nexus to your sales channels, with what each channel answered."
-      />
+    <TabsPage band={<TabsBand title="Publish history" tabs={TABS} />}>
+    <div className={g.page}>
+      <p className={g.quiet}>Every publish from Nexus to your sales channels, with what each channel answered.</p>
       <Disclosure
         summary="Is publishing on? Switches, stops after many errors, and the last 30 days"
         onToggle={event => setGateOpen(event.currentTarget.open)}
@@ -34,5 +34,6 @@ export default function PublishStatusClient() {
       </Disclosure>
       <PublishRuns scope="business" />
     </div>
+    </TabsPage>
   )
 }

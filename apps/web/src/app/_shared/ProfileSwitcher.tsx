@@ -24,7 +24,7 @@ export function ProfileSwitcher() {
   // beside it jumped at every page.
   const known = activeProfile?.name ?? null
   useEffect(() => { if (known) keptLong.set(NAME, known) }, [known])
-  const name = known ?? (loaded ? 'Business profiles' : keptLong.get(NAME) ?? 'Loading…')
+  const name = known ?? (loaded ? 'Businesses' : keptLong.get(NAME) ?? 'Loading…')
   // Inside a business "My account" stands in Settings; without the right to open Settings, or without a business, on its own page.
   const personal = activeProfile && has('pages.settings') ? `/w/${activeProfile.id}/settings/my-account` : '/settings/profile'
   if (status !== 'authed' || !user) return null
@@ -36,15 +36,15 @@ export function ProfileSwitcher() {
     onNavigate={(event, item) => {
       if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && item.href) { event.preventDefault(); navigateBusinessProfile(item.href) }
     }}
-    triggerProps={{ 'aria-label': `Business profile: ${activeProfile?.name ?? 'Choose a profile'}` }}
+    triggerProps={{ 'aria-label': `Business: ${activeProfile?.name ?? 'Choose a profile'}` }}
     items={[
       ...(error ? [{ id: 'retry', label: 'Retry loading profiles', description: error, onSelect: () => { void refresh() } }] : []),
       ...(activeProfile && !profiles.some(profile => profile.id === activeProfile.id) ? [{ id: activeProfile.id, label: activeProfile.name, description: 'Current profile', href: `/w/${activeProfile.id}${section}` }] : []),
       ...profiles.map(profile => ({ id: profile.id, label: profile.name, description: profile.roleNames.join(' · '), href: `/w/${profile.id}${section}` })),
       { id: 'search', label: hasMore ? 'Search all profiles…' : 'Search profiles…', icon: <Search size={15} aria-hidden />, onSelect: () => setSearching(true) },
       { id: 'divider', separator: true },
-      { id: 'create', label: 'Create business profile', icon: <Plus size={15} aria-hidden />, href: '/profiles?create=1' },
-      { id: 'manage', label: 'Manage business profiles', icon: <Settings size={15} aria-hidden />, href: '/profiles' },
+      { id: 'create', label: 'Create business', icon: <Plus size={15} aria-hidden />, href: '/profiles?create=1' },
+      { id: 'manage', label: 'Manage businesses', icon: <Settings size={15} aria-hidden />, href: '/profiles' },
       { id: 'personal', label: 'My account', description: user.email, icon: <User size={15} aria-hidden />, href: personal },
     ]}
   />{searching && <BusinessProfilePicker value={activeProfile?.id} onClose={() => setSearching(false)} onSelect={profile => { setSearching(false); navigateBusinessProfile(`/w/${profile.id}${section}`) }} />}</>

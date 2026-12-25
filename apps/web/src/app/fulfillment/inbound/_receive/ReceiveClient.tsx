@@ -1500,6 +1500,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       )}
       <DoneSummaryModal
         summary={doneOpen ? doneSummary(ship) : null}
+        unsaved={cartonInfo.units > 0 ? `${cartonInfo.units} in the carton ${cartonInfo.units === 1 ? 'is' : 'are'} counted and not saved` : open && liveLine && open.count > 0 ? `${open.count} of ${liveLine.sku} ${open.count === 1 ? 'is' : 'are'} counted and not saved` : null}
         onClose={() => { setDoneOpen(false); focusScan() }}
         qcHref={qcPage({ shipment: shipmentId })}
         onKeepOpen={() => { setDoneOpen(false); go(null) }}

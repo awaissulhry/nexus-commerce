@@ -18,7 +18,8 @@ export function moneyLines(money: OrderMoney, channelName: string, carrier: stri
       { label: paid, value: euros(money.paid) },
       { label: `VAT${money.vatPercent === null ? '' : ` ${ratePct(money.vatPercent)}`}`, value: minus(money.vat) },
       ...(money.refunds ? [{ label: 'Paid back, without VAT', value: minus(money.refunds) }] : []),
-      { label: `${channelName} fee${about(money.feesSure)}`, value: minus(money.fees) },
+      // A shop of our own takes no fee: a line of 0.00 says nothing.
+      ...(money.fees === 0 && money.feesSure ? [] : [{ label: `${channelName} fee${about(money.feesSure)}`, value: minus(money.fees) }]),
       ...(money.byAmazon ? [] : [{ label: `${carrier ? `Label ${carrier}` : 'Label'}${about(money.shippingSure)}`, value: minus(money.shipping) }]),
       ...(money.returnLabels ? [{ label: 'Return labels', value: minus(money.returnLabels) }] : []),
       { label: `Cost of the product${about(money.goodsSure)}`, value: minus(money.goods) },

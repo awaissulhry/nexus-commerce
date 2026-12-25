@@ -8,7 +8,11 @@
 .section { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; scroll-margin-top: 120px; }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-12); }
 .sectionTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
-.twoCol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 34%); gap: var(--nds-space-12); align-items: start; }
+/* Two cards beside each other while both have room. The room decides, not the window: with the side menu open the same screen
+   has 220 px less, and then the second one goes below as a whole. */
+.twoCol { display: flex; flex-wrap: wrap; gap: var(--nds-space-12); align-items: flex-start; }
+.twoCol > * { flex: 1 1 300px; min-width: 0; }
+.twoCol > :first-child { flex: 2 1 700px; }
 .side { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .card { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
 .cardTitle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin: 0; font-size: var(--nds-font-size-md); font-weight: 650; }
@@ -57,9 +61,6 @@
 .phoneMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .phoneTiles :global(.nds-metrics) { grid-template-columns: 1fr 1fr; }
 
-@media (max-width: 1100px) {
-  .twoCol { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 600px) {
   .factsGrid { grid-template-columns: 1fr; }
   .turnGrid { height: auto; }

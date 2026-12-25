@@ -163,7 +163,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const [onlyDiffer, setOnlyDiffer] = useState(false)
   const [blind, setBlind] = useState(false)
   const shown = useMemo(() => filterLines(allRows, filter, onlyDiffer), [allRows, filter, onlyDiffer])
-  const differ = allRows.filter((r) => r.books != null && r.books !== 0 && r.canApply).length
+  const differ = allRows.filter((r) => r.books != null && r.books !== 0 && r.canApply && !r.unsaved).length
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const offset = (page - 1) * pageSize < shown.length ? (page - 1) * pageSize : 0
@@ -414,7 +414,9 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     )
   }
 
-  const saveLine = (queue.length > 0 || Object.keys(failed).length > 0) && (
+  // It stands here from the start of the count: a line that came with every number typed pushed the whole table down and up again.
+  const quiet = queue.length === 0 && Object.keys(failed).length === 0
+  const saveLine = status === 'IN_PROGRESS' && !writeHeld && (
     <div className={s.saveLine} role="status" aria-live="polite">
       {queue.length > 0 && <><RotateCcw size={14} aria-hidden /><b>Saving {queue[0].sku} = {queue[0].value}…</b><span className={s.saveLineWords}>{queue.length > 1 ? `${queue.length - 1} waiting · ` : ''}counts save one at a time, in the order you typed</span></>}
       {Object.entries(failed).slice(0, 1).map(([id, f]) => {
@@ -426,6 +428,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
           </span>
         )
       })}
+      {quiet && <span className={s.saveLineWords}>{waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'count waits' : 'counts wait'} for the signal` : last ? `Last: ${last.sku} · saved ${clock(last.at)}` : 'Each count saves by itself: press Enter or leave the field.'}</span>}
     </div>
   )
 
@@ -452,7 +455,6 @@ export function CountSessionScreen({ countId }: { countId: string }) {
             onApply={(list) => setPending({ kind: 'apply', rows: list })}
             onStart={() => void runTop('start')}
             startHeld={writeHeld ?? busyTop}
-            last={last}
             online={online}
             waiting={waiting.length}
             finishing={finishing}

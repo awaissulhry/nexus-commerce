@@ -9,6 +9,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { Bot, Check, CheckCheck, CircleHelp, Clock3, Copy, FileText, History, Image as ImageIcon, Sparkles, TriangleAlert, UserRound } from 'lucide-react'
 import type { MessageFileView, MessageView } from '@nexus/shared/messages'
 import { READ_BY_BUYER } from '@nexus/shared/messages'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Button, Checkbox, Skeleton } from '@/design-system/primitives'
 import { fileUrl } from '../_lib/api'
 import { byDay } from '../_lib/chatModel'
@@ -55,7 +56,7 @@ function File({ file, onPhoto }: { file: MessageFileView; onPhoto?: (file: Messa
 export function ChatThread({ label, messages, now, ticked, onTick, onCopy, noteOf, onEarlier, loadingEarlier, onPhoto }: ChatThreadProps) {
   return (
     <div className={s.wrap}>
-      {onEarlier && <div className={s.day}><Button size="sm" variant="quiet" onClick={onEarlier} heldReason={loadingEarlier ? 'Reading…' : null}><History size={14} aria-hidden />{loadingEarlier ? 'Reading the earlier messages…' : 'Show earlier messages'}</Button></div>}
+      {onEarlier && <div className={s.day}><Button size="sm" variant="quiet" onClick={onEarlier} heldReason={loadingEarlier ? 'Reading…' : null}><History size={14} aria-hidden /><SteadyWords now={loadingEarlier ? 'Reading the earlier messages…' : 'Show earlier messages'} all={['Show earlier messages', 'Reading the earlier messages…']} /></Button></div>}
       <ol className={s.list} aria-label={label}>
         {byDay(messages, now).map((day) => (
           <Fragment key={day.key}>
@@ -70,7 +71,7 @@ export function ChatThread({ label, messages, now, ticked, onTick, onCopy, noteO
                   <div className={s.msg} data-ours={ours ? '' : undefined} data-picked={ticked.includes(message.id) ? '' : undefined} data-leaving={message.status === 'QUEUED' || message.status === 'SENDING' ? '' : undefined}>
                     <div className={s.meta}>
                       <Checkbox checked={ticked.includes(message.id)} onChange={() => onTick(message.id)} aria-label={`Pick the message of ${message.author}, ${time}`} />
-                      <span className={s.who}>{message.by.kind === 'RULE' ? <Bot size={13} aria-hidden /> : message.by.kind === 'CLAUDE' ? <Sparkles size={13} aria-hidden /> : ours ? null : <UserRound size={13} aria-hidden />}{message.author}</span>
+                      <span className={s.who}>{message.by.kind === 'RULE' ? <Bot size={13} aria-hidden /> : message.by.kind === 'CLAUDE' ? <Sparkles size={13} aria-hidden /> : ours ? null : <UserRound size={13} aria-hidden />}<span className={s.whoName} title={message.author}>{message.author}</span></span>
                       <time dateTime={message.at}>{time}</time>
                       <State message={message} />
                       <span className={s.grow} />

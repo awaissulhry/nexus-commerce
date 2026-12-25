@@ -68,7 +68,7 @@
 .blockSet { display: flex; align-items: center; gap: var(--nds-space-14); }
 .set { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .set > :last-child { min-width: 0; flex: 1 1 auto; }
-.w1 { flex: 0 0 176px; } .w2 { flex: 0 0 204px; } .w3 { flex: 1 1 220px; } .w4 { flex: 0 0 204px; } .w5 { flex: 0 1 190px; }
+.w1 { flex: 0 0 170px; } .w2 { flex: 0 0 204px; } .w3 { flex: 1 1 290px; } .w4 { flex: 0 0 196px; } .w5 { flex: 0 1 162px; }
 .value { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; }
 .result { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1.7fr) 336px; gap: var(--nds-space-12); align-items: center; padding: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
 .result:first-child { border-top: 0; }

@@ -31,7 +31,7 @@ import { useSay } from '../../products/_tabs/useUndoBar'
 import { readinessPath, type ReadinessLock } from '../_readiness/readinessScope'
 import { MakeReady } from './MakeReady'
 import { ProductMarkets, startKeys } from './ProductMarkets'
-import { fromTo, inJob, missWords, rulesOf, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
+import { fromTo, inJob, missThatFit, missWords, rulesOf, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
 import s from '../../products/_tabs/lists.module.css'
 import l from './listings.module.css'
 import { keptLong } from '@/lib/workspaces/kept'
@@ -88,11 +88,11 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   const publish = useCallback((list: readonly GapRow[]) => { const place = page?.spots.find((x) => x.key === page.spot); if (place && oneByOne) router.push(studioAt(list[0].id, place)); else if (place) setPublishing({ ids: list.flatMap((r) => r.productIds), families: list.length, keys: startKeys([{ spot: place.key, accountId: place.accountId }]) }) }, [page, oneByOne, router])
   const open = useCallback((r: GapRow, m: MissId) => { if (m === 'text' || m === 'review') router.push(textsFor([r.id], page?.spot ?? undefined)); else if (m === 'code' || m === 'ship') router.push(studio(r.id)); else if (m === 'rules' && w) router.push(rulesOf(w)); else setReady(r) }, [router, page, w])
   const chip = useCallback((row: GapRow, m: GapRow['miss'][number], touch?: boolean) => (m.id === 'stock' ? <span key={m.id} className={s.quiet} title="Buy it first: without a piece in your own house it cannot be sold there.">{m.label}</span> : m.id === 'check' ? <span key={m.id} className={s.quiet}>{m.label}</span>
-    : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={missWords(m, row.name)} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}{m.label}</Button>), [open])
+    : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={missWords(m, row.name)} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}<span className={s.cut}>{m.label}</span></Button>), [open])
   const Miss = useCallback(({ row, touch }: { row: GapRow; touch?: boolean }) => {
     if (!row.miss.length) return <span className={l.readyWord}><CircleCheck size={14} aria-hidden /> Nothing. It is ready</span>
-    // The column has room for two; the names of the others stand on "+2", and it opens the window that shows them all.
-    const first = touch || row.miss.length <= 2 ? row.miss : row.miss.slice(0, 2), rest = row.miss.slice(first.length), names = rest.map((m) => m.label).join(', ')
+    // What has room stands there; the names of the others stand on "+2", and it opens the window that shows them all.
+    const first = touch ? row.miss : row.miss.slice(0, missThatFit(row.miss)), rest = row.miss.slice(first.length), names = rest.map((m) => m.label).join(', ')
     return <span className={touch ? s.missList : l.miss}>{first.map((m) => chip(row, m, touch))}{rest.length > 0 && <Tooltip portal label={`Also missing: ${names}`}><Button size="xs" aria-label={`${rest.length} more missing for ${row.name}: ${names}`} onClick={() => setReady(row)}>+{rest.length}</Button></Tooltip>}</span>
   }, [chip])
 

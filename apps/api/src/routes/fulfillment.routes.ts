@@ -6000,7 +6000,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           : { type: 'inbound.updated', shipmentId: ensured.shipmentId, reason: 'po-expected', ts: Date.now() })
       }
       if (!shipmentId) return reply.code(409).send({ error: 'Every unit of this purchase order is already received.', code: 'PO_FULLY_RECEIVED' })
-      const items = await prisma.inboundShipmentItem.findMany({ where: { inboundShipmentId: shipmentId } })
+      // In the order of the lines of the purchase order: without it the database gave them as they came.
+      const items = await prisma.inboundShipmentItem.findMany({ where: { inboundShipmentId: shipmentId }, orderBy: [{ purchaseOrderItem: { lineOrder: 'asc' } }, { purchaseOrderItem: { id: 'asc' } }, { id: 'asc' }] })
       return { inboundShipmentId: shipmentId, items }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[po/:id/receive] failed')
@@ -12036,13 +12037,16 @@ Return ONLY valid JSON, no prose:
           status: true,
           supplierId: true,
           deletedAt: true,
+          items: { where: { quantityReceived: { gt: 0 } }, select: { id: true }, take: 1 },
         },
       })
+      // An order whose goods came in keeps its record, as its delivery does: stock and its cost stand on it.
+      const refused = target ? rows.filter((r) => r.deletedAt === null && r.items.length > 0).map((r) => ({ id: r.id, poNumber: r.poNumber })) : []
       const eligible = rows.filter((r) =>
-        target ? r.deletedAt === null : r.deletedAt !== null,
+        target ? r.deletedAt === null && r.items.length === 0 : r.deletedAt !== null,
       )
       if (eligible.length === 0) {
-        return { changed: 0, skipped: rows.length }
+        return { changed: 0, skipped: rows.length, ...(refused.length ? { refused } : {}) }
       }
       const updated = await tx.purchaseOrder.updateMany({
         where: { id: { in: eligible.map((r) => r.id) } },
@@ -12070,7 +12074,7 @@ Return ONLY valid JSON, no prose:
           },
         })),
       })
-      return { changed: updated.count, skipped: rows.length - updated.count }
+      return { changed: updated.count, skipped: rows.length - updated.count, ...(refused.length ? { refused } : {}) }
     })
 
     return result
@@ -12242,8 +12246,9 @@ Return ONLY valid JSON, no prose:
       // PO.4 — fan out one po.deleted per id so peer browsers can
       // remove the rows from their local list without a full refetch.
       if (r.changed > 0) {
+        const kept = new Set((r.refused ?? []).map((x) => x.id))
         for (const id of ids) {
-          publishPoEvent({ type: 'po.deleted', poId: id, ts: Date.now() })
+          if (!kept.has(id)) publishPoEvent({ type: 'po.deleted', poId: id, ts: Date.now() })
         }
       }
       return { ok: true, ...r }

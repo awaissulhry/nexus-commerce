@@ -26,7 +26,7 @@ export function AssortmentsPanel({ access, assortments, shares, onChanged, onSha
   return <>
     {owner && assortments.length > 0 && <div className="business-profile-actions"><Button variant="primary" onClick={() => setEditing('new')}>Create assortment</Button></div>}
     {assortments.length === 0 && <EmptyState title="No assortments yet"
-      description="An assortment is a set of products this business can share with your other business profiles."
+      description="An assortment is a set of products this business can share with your other businesses."
       action={owner ? <Button variant="primary" onClick={() => setEditing('new')}>Create assortment</Button> : undefined} />}
     {assortments.map((assortment) => {
       const openShares = (shares?.outgoing ?? []).filter((share) => share.assortmentId === assortment.id && ['pending', 'active', 'paused'].includes(share.status))

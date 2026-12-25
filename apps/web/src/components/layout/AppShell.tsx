@@ -114,12 +114,12 @@ export default function AppShell({
   // Content (Library, A+ content, Brand Story, Brand kit): the same low band (marketing/content/_shell/content-frame.css).
   // Channels (Channels, Activity, Field mapping): the same low band (channels/_shell/channels-frame.css). The presets of the listing
   // wizard stand under the same address and keep the padding.
-  // Reconciliation, Buyer groups and Health of the products: the low band of Products and Listings (products/_tabs/TabsPage.tsx).
+  // Reconciliation, Buyer groups, Health of the products and Publish history: the low band of Products and Listings (products/_tabs/TabsPage.tsx).
   // ISR v2: Inbound, Stock and Replenishment draw the same band; their old pages keep the padding (isr-area-shell.module.css).
   const isrArea = ISR_AREAS.some((root) => hrefMatchesPath(root, pathname))
   const subheaderShell =
     pathname === '/' || hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
-    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/fulfillment/returns', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || hrefMatchesPath('/reconciliation', pathname) || hrefMatchesPath('/customers/segments', pathname) || hrefMatchesPath('/analytics/products', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
+    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/fulfillment/returns', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || hrefMatchesPath('/reconciliation', pathname) || hrefMatchesPath('/customers/segments', pathname) || hrefMatchesPath('/analytics/products', pathname) || hrefMatchesPath('/listings/publish-status', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the

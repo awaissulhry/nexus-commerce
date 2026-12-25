@@ -8,11 +8,12 @@ import { Button, Skeleton } from '@/design-system/primitives'
 import { get, send } from '../_lib/api'
 import type { DeskAccount } from '../_lib/types'
 import { accountTitle, leftAtChannel, plural, type RevokeHint } from '../_lib/words'
+import { listingsStop, radiusOf, type Radius, type RadiusAnswer } from './disconnectWords'
 
-interface Radius { listings: number; variantListings: number; memberships: number; orders: number; policies: number; campaigns: number }
 interface Gone { revokedAtChannel: boolean; revokeHint: RevokeHint | null }
 
-export function DisconnectWindow({ open, account, waiting, onClose, onDone }: { open: boolean; account: DeskAccount; waiting: number | null; onClose: () => void; onDone: (words: string) => void }) {
+/** `live`: the listings that are on sale there, the same number as on the card. */
+export function DisconnectWindow({ open, account, live, waiting, onClose, onDone }: { open: boolean; account: DeskAccount; live: number | null; waiting: number | null; onClose: () => void; onDone: (words: string) => void }) {
   const [radius, setRadius] = useState<Radius | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -21,7 +22,7 @@ export function DisconnectWindow({ open, account, waiting, onClose, onDone }: { 
     if (!open) return
     let mine = true
     setRadius(null); setError(null); setLeft(null)
-    void get<Radius>(`/accounts/${account.id}/blast-radius`).then(({ data, error: no }) => { if (mine) { setRadius(data); setError(no) } })
+    void get<RadiusAnswer>(`/accounts/${account.id}/blast-radius`).then(({ data, error: no }) => { if (mine) { const counts = radiusOf(data); setRadius(counts); setError(no ?? (counts ? null : 'Nexus could not count what stops. You can still disconnect: buyers go on buying what is on sale there.')) } })
     return () => { mine = false }
   }, [open, account.id])
   const go = async () => {
@@ -49,7 +50,7 @@ export function DisconnectWindow({ open, account, waiting, onClose, onDone }: { 
       {account.channel === 'SHOPIFY' && <Banner tone="warning" title="The orders of this shop stop">Did only the sign-in end? Then keep it connected and press “Sign in again” on the page of the shop: its orders go on.</Banner>}
       {!radius && !error && <Skeleton height={150} />}
       {radius && <KeyValue columns={1} items={[
-        { label: 'Listings', value: radius.listings ? `${plural(radius.listings, 'listing')} ${radius.listings === 1 ? 'stays' : 'stay'} online on ${name}, but ${radius.listings === 1 ? 'gets' : 'get'} no new stock and prices. You can sell too much.` : 'No listing stands on this account.' },
+        { label: 'Listings', value: listingsStop(radius, live, name) },
         { label: 'Orders', value: `New orders do not come in. ${radius.orders ? `${plural(radius.orders, 'old order')} ${radius.orders === 1 ? 'stays' : 'stay'} in Nexus.` : ''}` },
         { label: 'Waiting changes', value: waiting === null ? 'Not known.' : waiting ? `${plural(waiting, 'change')} ${waiting === 1 ? 'is' : 'are'} not sent.` : 'None.' },
         ...(radius.campaigns ? [{ label: 'Campaigns', value: `${plural(radius.campaigns, 'campaign')} ${radius.campaigns === 1 ? 'goes' : 'go'} on at ${name}. Nexus does not read or change ${radius.campaigns === 1 ? 'it' : 'them'}.` }] : []),

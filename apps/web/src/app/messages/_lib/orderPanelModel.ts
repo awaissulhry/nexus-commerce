@@ -38,10 +38,12 @@ export const skippedWords = (skipped: readonly Skipped[] | undefined, fallback: 
 
 /** The labels a cancel could not void: they stay paid. The server names them (order-cancellation/index.ts `labelsPaid`). */
 export interface PaidLabel { carrier: string; tracking: string | null; costCents: number | null; why: string }
+/** Who sold the label, as people know it. */
+const SOLD_BY: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud' }
 /** The words after a cancel; null = every label is void, nothing more to say. */
 export function paidLabelWords(number: string, labels: readonly PaidLabel[] | null | undefined): string | null {
   if (!labels?.length) return null
-  const names = labels.map((l) => [l.carrier, l.tracking, l.costCents === null ? null : `€${(l.costCents / 100).toFixed(2)}`].filter(Boolean).join(' '))
+  const names = labels.map((l) => [SOLD_BY[l.carrier] ?? l.carrier, l.tracking, l.costCents === null ? null : `€${(l.costCents / 100).toFixed(2)}`].filter(Boolean).join(' '))
   return `Order ${number} is cancelled, but ${names.length === 1 ? 'a label is' : `${names.length} labels are`} still paid: ${names.join(', ')}. Do not use ${names.length === 1 ? 'it' : 'them'}. Cancel ${names.length === 1 ? 'it' : 'them'} at the carrier.`
 }
 

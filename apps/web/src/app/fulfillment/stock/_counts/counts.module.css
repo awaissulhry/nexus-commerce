@@ -94,6 +94,8 @@
 
 /* ── Session (S07a) ─────────────────────────────────────────────────────────────────────────────────────────────── */
 .saveLine {
+  box-sizing: border-box;
+  min-height: 44px; /* with "Try again" in it, too */
   display: flex;
   flex-wrap: wrap;
   align-items: center;

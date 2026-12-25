@@ -78,8 +78,8 @@ const ActionCell = only((r) => <span className={s.action}><VerbButton row={r} />
 const HeadRow = ({ data }: Cell) => (data && isHead(data) ? <div className={s.head}><b>{data.head.title}</b> <span>{data.count}</span> <small>{data.head.note}</small></div> : null)
 
 const COLUMNS: ColDef<Row>[] = ([
-  { colId: 'name', headerName: 'Name', cellRenderer: NameCell, width: 156, minWidth: 150 },
-  { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, width: 160, minWidth: 150 },
+  { colId: 'name', headerName: 'Name', cellRenderer: NameCell, flex: 1, minWidth: 156 },
+  { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, flex: 1, minWidth: 160 },
   { colId: 'off', headerName: 'How much', cellRenderer: HowCell, width: 134, minWidth: 134 },
   { colId: 'where', headerName: 'Where', cellRenderer: WhereCell, width: 112, minWidth: 104 },
   { colId: 'days', headerName: 'From and until', cellRenderer: DaysCell, width: 134, minWidth: 130 },

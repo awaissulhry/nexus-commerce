@@ -6,7 +6,8 @@
 .barLine { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); }
 .track { block-size: 6px; border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); }
 .track i { display: block; block-size: 6px; border-radius: inherit; background: var(--nds-primary); }
-.miss { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--nds-space-6); }
+.miss { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--nds-space-6); max-inline-size: 100%; }
+.miss > * { min-inline-size: 0; }
 .readyWord { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-success-text); font-weight: var(--nds-font-weight-semibold); }
 
 /* Ready per market: one row per place, one column per thing a channel asks. */

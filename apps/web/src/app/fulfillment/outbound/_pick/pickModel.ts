@@ -362,16 +362,6 @@ export function shipmentWord(n: number): string {
   return plural(n, 'shipment', 'shipments')
 }
 
-export function shipmentCount(warehouses: readonly PickWarehouse[]): number {
-  return warehouses.reduce((n, w) => n + w.shipments.length, 0)
-}
-
-/** The toolbar count: the rows shown, their units, and the list's shipments ("8 rows · 9 units · 12 shipments"). */
-export function totalsWords(lines: readonly PickLine[], warehouses: readonly PickWarehouse[]): string {
-  const units = lines.reduce((n, l) => n + l.quantity, 0)
-  return `${plural(lines.length, 'row', 'rows')} · ${plural(units, 'unit', 'units')} · ${shipmentWord(shipmentCount(warehouses))}`
-}
-
 /** Parcels nobody should pick yet: said on the page, so the list is never short without a word. null = none. */
 export const waitingWords = (answer: Pick<PickListAnswer, 'waiting'> | null | undefined): string | null =>
   (answer?.waiting ? `${plural(answer.waiting, 'parcel waits', 'parcels wait')} and ${answer.waiting === 1 ? 'is' : 'are'} not in this list` : null)

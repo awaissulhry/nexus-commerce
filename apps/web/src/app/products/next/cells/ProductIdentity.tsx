@@ -6,8 +6,8 @@
  * - The picture grows under the pointer (DS Thumbnail) and a press opens all photos.
  * - A variation says its own words first ("Nero · M"): the names of one family's variations start the same, and cut at the
  *   column's edge they were the same letters three times over.
- * - The SKU is always whole; a type that does not fit ends in "…" and the cell tells all of it. (The DS sub-line shrinks the SKU
- *   first, which cut it to "RV-…" while half the cell was empty.)
+ * - The SKU is always whole; a type that does not fit leaves a small "…" that tells it. (The DS sub-line shrinks the SKU first,
+ *   which cut it to "RV-…" while half the cell was empty.)
  * - "Open in a new tab" and the arrow keep their place: they appear, nothing moves.
  */
 import { memo } from 'react'
@@ -41,6 +41,7 @@ export const ProductIdentity = memo(function ProductIdentity({ row, isChild, has
   const title = (isChild && row.variant ? row.variant : row.name).trim() || 'No name yet'
   const photos = row.photoCount
   const sharing = sourceWords(row.sharing)
+  const kind = !isChild && row.productType ? typeName(row.productType) : null, business = sharing.following ?? sharing.shared ?? null
   const prepare = hasChildren && !isExpanded ? () => prepareFamily(row.id) : undefined
   return (
     <div className={styles.identity}>
@@ -64,18 +65,22 @@ export const ProductIdentity = memo(function ProductIdentity({ row, isChild, has
         <div className={styles.sub}>
           <span className={styles.sku}>{row.sku}</span>
           {!isChild && n > 0 && (
-            <a className={styles.link} href={hrefs.family} target="_blank" rel="noopener noreferrer" title="Open this family as its own page (new tab)" onClick={(e) => e.stopPropagation()}>
-              <span className={styles.cut}>{n} {n === 1 ? 'variation' : 'variations'}</span> <ExternalLink size={10} aria-hidden />
+            <a className={styles.link} href={hrefs.family} target="_blank" rel="noopener noreferrer" title="Open this family as its own page (new tab)" aria-label={`${n} ${n === 1 ? 'variation' : 'variations'} of ${row.sku}: open the family in a new tab`} onClick={(e) => e.stopPropagation()}>
+              <span>{n}<span className={styles.long}> {n === 1 ? 'variation' : 'variations'}</span><span className={styles.short}> var.</span></span> <ExternalLink size={10} aria-hidden />
             </a>
           )}
           {row.foundSize && hrefs.found && (
             <NextLink className={styles.found} href={hrefs.found} title={`Your search found ${row.foundSize.sku}${row.foundSize.more ? ` and ${row.foundSize.more} more variations` : ''}`} onClick={(e) => e.stopPropagation()}>
-              <span className={styles.cut}>Found {row.foundSize.sku}{row.foundSize.more > 0 ? ` +${row.foundSize.more}` : ''}</span>
+              Found {row.foundSize.sku}{row.foundSize.more > 0 ? ` +${row.foundSize.more}` : ''}
             </NextLink>
           )}
           {isChild && row.variant && <span className={styles.gives} title={row.name}>{row.name}</span>}
-          {!isChild && row.productType && <Tag truncate className={styles.chip} title={typeName(row.productType)}>{typeName(row.productType)}</Tag>}
-          {(sharing.following || sharing.shared) && <Tag tone="info" truncate className={styles.chip}>{sharing.following ?? sharing.shared}</Tag>}
+          {(kind || business) && (
+            <span className={styles.chips}>
+              <span className={styles.more} title={[kind, business].filter(Boolean).join(' · ')} aria-hidden />
+              <span className={styles.kinds}>{kind && <Tag>{kind}</Tag>}{business && <Tag tone="info">{business}</Tag>}</span>
+            </span>
+          )}
         </div>
       </div>
     </div>

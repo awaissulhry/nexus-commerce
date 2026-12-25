@@ -6904,7 +6904,8 @@ model FiscalInvoice {
   // Business ownership comes from verified database context.
   workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id          String @id @default(cuid())
-  order       Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Restrict: an invoice must stay ten years, so no order is deleted for good while it has one (services/orders/order-retention.ts).
+  order       Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
   orderId     String @unique
 
   issuer         String @default("XAVIA")
@@ -6971,8 +6972,8 @@ model CreditNote {
   workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id          String @id @default(cuid())
 
-  // One credit note per refund.
-  refund   Refund @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  // One credit note per refund. Restrict: as the invoice, it must stay ten years.
+  refund   Refund @relation(fields: [refundId], references: [id], onDelete: Restrict)
   refundId String @unique
 
   // Reference to the original FiscalInvoice when one was issued.

@@ -34,13 +34,14 @@ const STILL_OURS: readonly string[] = ['NOT_PAID', 'PENDING', 'TO_SHIP', 'NO_STO
 /** A parcel of it still has to leave from here: in the trash no ship queue shows it any more, so the page asks first. */
 export const mustShip = (row: Partial<Pick<OrderRow, 'ships' | 'state'>>): boolean => row.ships === 'US' && !!row.state && STILL_OURS.includes(row.state)
 
-export interface Kept { channelOrderId: string; until: string; reason: string }
+/** `paper`: an invoice or a credit note holds it (11 years after the last one, in place of 7 after the sale). */
+export interface Kept { channelOrderId: string; until: string; reason: string; paper?: boolean }
 /** The orders "Delete for good" left where they are, and why; null = all of them went. */
 export function keptWords(kept: readonly Kept[] | undefined): string | null {
   if (!kept?.length) return null
   if (kept.length === 1) return `Order ${kept[0].channelOrderId} stays. ${kept[0].reason}`
   const first = kept.map((one) => one.until).sort()[0]
-  return `${kept.length} orders stay: orders must stay at least 7 years. The first can go on ${new Intl.DateTimeFormat('en-GB', { timeZone: SHOP_ZONE, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(first))}.`
+  return `${kept.length} orders stay: orders must stay at least 7 years${kept.some((one) => one.paper) ? ', with an invoice or a credit note 11' : ''}. The first can go on ${new Intl.DateTimeFormat('en-GB', { timeZone: SHOP_ZONE, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(first))}.`
 }
 
 /** What the buyer paid. Amazon holds the price of a new order back, and no order is worth nothing there: 0 = nobody knows it yet. */
@@ -68,6 +69,15 @@ export const productWords = (line: OrderLine | undefined): string => (line ? [li
 /** "43 × 1", "× 2" when the product has no size. */
 export const pieceWords = (line: Pick<OrderLine, 'size' | 'quantity'>): string => `${line.size ? `${line.size} ` : ''}× ${line.quantity}`
 
+/** After "Ask for a review": who is asked, and who is not with the reason. An answer that asked nobody is no good news. Pure. */
+export function reviewWords(answer: { results?: ReadonlyArray<{ outcome: string; words: string }>; words?: string }): { good: string | null; bad: string | null } {
+  const { results } = answer
+  if (!results?.length) return { good: null, bad: answer.words ?? 'No buyer was asked.' }
+  const of = (...outcomes: string[]) => results.filter((one) => outcomes.includes(one.outcome))
+  const sent = of('sent').length, waits = of('waiting').length, not = of('not_sent', 'failed', 'held')
+  const good = [sent > 0 && `${plural(sent, 'buyer')} asked for a review`, waits > 0 && `${sent ? waits : plural(waits, 'request')} ${waits === 1 ? 'waits' : 'wait'} to be sent`].filter(Boolean).join(', ')
+  return { good: good ? `${good}.` : null, bad: not.length ? `${plural(not.length, 'buyer')} not asked: ${[...new Set(not.map((one) => one.words))].slice(0, 3).join(' ')}` : null }
+}
 /** What "+2 more" stands for: "Rain Gloves · Black, L × 1; Track Boots, 43 × 1". */
 export const otherLines = (row: Pick<OrderRow, 'lines' | 'moreLines'>): string =>
   [...row.lines.slice(1).map((line) => `${productWords(line)}, ${pieceWords(line)}`), row.moreLines > 0 && `${row.moreLines} more in the order`].filter(Boolean).join('; ')

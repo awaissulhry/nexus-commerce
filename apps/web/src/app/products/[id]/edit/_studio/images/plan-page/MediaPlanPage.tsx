@@ -185,7 +185,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const placing = usePlacing({ read, plan, store, items, place: uploadPlace, layouts, onLook: () => openUpload(uploadPlace), say: actions.say, refuse: actions.refuse, steps: STEPS })
   const swatchFiles = (value: string, files: File[]) => { const { take: good } = take(files); if (good[0]) store.add([good[0]], context, { at: line.at, set: `value:${value}`, swatch: true, batch: crypto.randomUUID(), target: { address: viewAddress(read, view), set: `value:${value}`, swatch: true } }) }
   const coming = useMemo((): Coming[] => items.filter(i => i.batch && i.goes === 'set' && !i.swatch && isMoving(i) && samePlace(i.at ?? uploadPlace, line.at)).map(i => ({ row: i.set, index: (i.position ?? 1) - 1, part: i.part, name: i.fileName })), [items, line.at, uploadPlace])
-  const moving = items.filter(isMoving).length, waiting = items.filter(i => !i.batch).length
+  const moving = items.filter(isMoving).length, stopped = items.filter(i => i.status.kind === 'failed').length, waiting = items.filter(i => !i.batch && i.status.kind !== 'failed').length
 
   // ── Publish, ZIP ──
   const publishing = usePublish(rootId, run => { const said = runWords(run); toast(said.text, said.tone, { duration: 9000 }); places.refresh() })
@@ -288,7 +288,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     <Button size="sm" variant="secondary" touch={narrow} heldReason={lines.length < 3 ? 'There is only one place to look at.' : null} onClick={() => setWin('compare')}><Columns2 size={14} aria-hidden />Compare</Button>
     {amazon && <Button size="sm" variant="secondary" touch={narrow} onClick={() => zip.open(line.at.market)}><FileArchive size={14} aria-hidden />Export ZIP{zip.about ? ` · ${zip.about}` : ''}</Button>}
   </>
-  const uploadLabel = moving ? `Upload · ${items.length - moving} of ${items.length}` : waiting ? `Upload · ${waiting}` : 'Upload'
+  const uploadLabel = moving ? `Upload · ${items.length - moving} of ${items.length}` : waiting + stopped ? `Upload · ${waiting + stopped}` : 'Upload'
   const apart = d ? [] : lines.filter(l => l.d?.targetable && !l.at.market && read.layers.some(layer => layer.key === l.d!.key)).map(l => l.title)
   const note = placeNote(line, place, places.error, apart), choice = lines.map(l => ({ value: l.id, label: l.title, trailing: l.state?.words, ...(l.mark !== null ? { leading: <AliasMark position={l.mark} /> } : {}) }))
   const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
@@ -298,6 +298,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const news = [
     plan.writeError && <Banner key="write" tone="danger" title="Not saved" onDismiss={plan.clearWriteError} action={plan.writeError.retry ? <Button className={touch.finger} size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>,
     plan.notice && <Banner key="notice" tone="warning" onDismiss={plan.clearNotice}>{plan.notice}</Banner>,
+    stopped > 0 && !moving && win !== 'upload' && <Banner key="stopped" tone="warning" title={`${stopped} photo${stopped === 1 ? '' : 's'} did not come in`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Look</Button>}>The upload window says why. You can try again there, or leave {stopped === 1 ? 'it' : 'them'} out.</Banner>,
     waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
     carry && !room && <div key="carry" className={s.carry} role="region" aria-label="Moving a photo"><Hand size={15} aria-hidden /><span><b>{carry.label}</b> · press a slot</span><Button size="sm" variant="secondary" touch={narrow} onClick={() => setCarry(null)}>Stop</Button></div>,
   ].filter(Boolean)

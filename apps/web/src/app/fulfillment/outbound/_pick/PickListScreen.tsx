@@ -44,7 +44,7 @@ import { usePageRouter } from '../../_area/pageRouter'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../../_lib/keyHintWords'
-import { whenInSentence } from '../../_lib/whenWords'
+import { whenWords } from '../../_lib/whenWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
@@ -59,11 +59,13 @@ import { pickScan } from './pickScan'
 import { BatchesTab } from './BatchesTab'
 import { PickFloor } from './PickFloor'
 import { CHEVRON_COL, PICK_DEFAULT_COLDEF, ShipmentsDetail, pickColumns, type PickGridContext } from './pickColumns'
+import { usePaper } from './Paper'
+import { pickPaper } from './pickPaper'
 import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
   markAllAsk, markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
   pickTabDef, pickTabs, readErrorWords, scanTick, searchLines, serializePickParams, shipmentsToMark, showsWarehouse, tickedWords,
-  lineStamp, liveTicks, ticksToKeep, totalsWords, visibleWarehouses, waitingWords, warehouseChoices,
+  lineStamp, liveTicks, ticksToKeep, visibleWarehouses, waitingWords, warehouseChoices,
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
@@ -256,20 +258,6 @@ function PickList() {
     readPager(e.api)
   }, [readPager])
   const onPaginationChanged = useCallback<NonNullable<NexusGridProps<PickLine>['onPaginationChanged']>>((e) => readPager(e.api), [readPager])
-  // Paper gets every row of the page: the docked grid draws only the rows in view, so it lays out for print (AG's
-  // `domLayout: 'print'`) before the browser prints — the Print button, and ⌘P through `beforeprint` — and back after.
-  useEffect(() => {
-    const before = () => liveApi()?.setGridOption('domLayout', 'print')
-    const after = () => liveApi()?.setGridOption('domLayout', 'normal')
-    window.addEventListener('beforeprint', before)
-    window.addEventListener('afterprint', after)
-    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after) }
-  }, [liveApi])
-  const printList = useCallback(() => {
-    liveApi()?.setGridOption('domLayout', 'print')
-    window.setTimeout(() => window.print(), 0)
-  }, [liveApi])
-
   // A tick is kept by the row's key AND what the row held when it was ticked (lineStamp): a read every minute, on focus
   // or after another screen's change can add a shipment to a row with the same key, and that tick must not mark it.
   const [tickStamps, setTickStamps] = useState<ReadonlyMap<string, string>>(new Map())
@@ -469,6 +457,11 @@ function PickList() {
 
   const truncated = isTruncated(answer)
   const waiting = onToPick ? waitingWords(answer) : null
+  // An open batch prints its own sheet (BatchDetail.tsx).
+  const paper = usePaper(() => (narrow || onBatches || batchId || allRows.length === 0 ? null : pickPaper({
+    tab: def.label, rows, all: allRows.length, search: searchDraft, printedAt: whenWords(Date.now()),
+    left: [truncated ? `This is not all: only the oldest ${PICK_LIMIT} shipments are on it` : null, waiting],
+  })))
   const notices = (
     <>
       {/* R-V1: data shown → one warning banner "Could not refresh the pick list" · Try again. */}
@@ -715,7 +708,7 @@ function PickList() {
       actions={(
         <>
           <ScanBox scope={scanScope} />
-          <Button size="sm" onClick={printList} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
+          <Button size="sm" onClick={paper.print} heldReason={onBatches || allRows.length === 0 ? 'Nothing to print' : undefined}>
             <Printer size={13} aria-hidden /> Print
           </Button>
           <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
@@ -748,12 +741,12 @@ function PickList() {
               />
             </div>
           )}
-          <p className={s.printOnly}>{def.label} · {totalsWords(rows, warehouses)} · printed {whenInSentence(Date.now())}</p>
         </div>
         {card}
       </div>
       {batchView}
       {shapes}
+      {paper.element}
     </OutboundFrame>
   )
 }

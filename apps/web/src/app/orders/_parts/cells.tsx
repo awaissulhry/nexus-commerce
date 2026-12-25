@@ -53,8 +53,8 @@ export function ProductCell({ row }: { row: OrderRow }) {
   return (
     <IdentityCell
       image={line?.image ?? null}
-      title={<span className={s.line}><span className={s.cut} title={productWords(line)}>{productWords(line)}</span>{more > 0 && <span className={`nds-cell-muted ${s.keep}`} title={otherLines(row)}>+{more} more</span>}</span>}
-      sub={line && <span className={s.line}><b className={s.strong}>{pieceWords(line)}</b><span className={s.cut} title={line.sku}>{line.sku}</span></span>}
+      title={<span className={s.cut} title={productWords(line)}>{productWords(line)}</span>}
+      sub={line && <span className={s.line}><b className={`${s.strong} ${s.keep}`}>{pieceWords(line)}</b>{more > 0 && <b className={s.keep} title={otherLines(row)}>+{more} more</b>}<span className={s.cut} title={line.sku}>{line.sku}</span></span>}
     />
   )
 }
@@ -77,7 +77,7 @@ export function Profit({ row, words }: { row: Pick<OrderRow, 'money'>; words?: b
   if (!profit) return words ? null : <span className="nds-cell-muted" title="Ask an owner for the right to see money">Hidden for you</span>
   return <span className={profit.minus ? s.minus : undefined} title={profit.why ?? undefined}>{words ? 'Profit ' : ''}{words && profit.words === 'Not known' ? 'not known' : profit.words}</span>
 }
-export const MoneyLines = ({ row }: { row: OrderRow }) => <IdentityCell noImage title={<span className={s.num}>{totalWords(row)}</span>} sub={<Profit row={row} words />} />
+export const MoneyLines = ({ row }: { row: OrderRow }) => <span className={s.sums}><IdentityCell noImage title={<span className={s.num}>{totalWords(row)}</span>} sub={<Profit row={row} words />} /></span>
 
 export function ShipsCell({ row }: { row: AllOrdersRow }) {
   if (row.ships === 'AMAZON') return <span className={s.line} title="Amazon packs and ships it. Nobody can hold or change it here."><Lock size={12} aria-hidden /> Amazon</span>

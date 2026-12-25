@@ -30,10 +30,10 @@ export function EbayQuarantinePanel(props: Props) {
   const account = accounts.find(item => item.id === selected) ?? accounts.find(item => item.isActive !== false) ?? accounts[0]
   if (props.loading) return <Card header="Unassigned eBay notices"><Skeleton height={100} /></Card>
   if (props.error) return <Card header="Unassigned eBay notices"><Banner tone="danger" title="Accounts unavailable">{props.error}</Banner></Card>
-  if (WORKSPACES_ENABLED && !props.workspaceId) return <Card header="Unassigned eBay notices"><Banner tone="info" title="Business profile required">Choose a business profile to review its matching notices.</Banner></Card>
+  if (WORKSPACES_ENABLED && !props.workspaceId) return <Card header="Unassigned eBay notices"><Banner tone="info" title="Business required">Choose a business to review its matching notices.</Banner></Card>
   if (!account) return null
   return <Card header="Unassigned eBay notices" headingLevel={3}
-    description="Review verified authorization notices matching this account and assign them to the current business profile.">
+    description="Review verified authorization notices matching this account and assign them to the current business.">
     <Field label="eBay account">
       <Listbox ariaLabel="eBay account for notice recovery" value={account.id} onChange={setSelected}
         options={accounts.map(item => ({ value: item.id, label: `${item.label}${item.isActive === false ? ' · inactive' : ''} · ${item.id.slice(-6)}` }))} />

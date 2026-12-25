@@ -70,7 +70,8 @@ export const saveTax = (path: string, tax: Partial<TaxForm> & { buyer?: InvoiceB
 
 export interface Invoiced { newlyIssued: number; alreadyIssued: number; failed: number; errors: Array<{ orderId: string; error: string }> }
 export const makeInvoices = (ids: readonly string[]) => send<Invoiced>('POST', '/orders/bulk-issue-invoices', { orderIds: ids }, { key: commandKeyFor(`orders:Issue invoices:${[...ids].sort().join(',')}`) })
-export const askReviews = (ids: readonly string[]) => send<{ sent?: number; held?: number; failed?: number; words?: string }>('POST', '/orders/bulk-request-reviews', { orderIds: ids }, { key: commandKeyFor(`orders:Request reviews:${[...ids].sort().join(',')}`) })
+export interface ReviewsAsked { results?: Array<{ outcome: 'sent' | 'waiting' | 'not_sent' | 'failed' | 'held'; words: string }>; words?: string }
+export const askReviews = (ids: readonly string[]) => send<ReviewsAsked>('POST', '/orders/bulk-request-reviews', { orderIds: ids }, { key: commandKeyFor(`orders:Request reviews:${[...ids].sort().join(',')}`) })
 export const markShipped = (ids: readonly string[]) => send<{ updated: number; refused: Array<{ orderId: string; reason: string }> }>('POST', '/orders/bulk-mark-shipped', { orderIds: ids })
 export const toTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-soft-delete', { ids }, { key: commandKeyFor(`orders:Move to Trash:${[...ids].sort().join(',')}`) })
 export const fromTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-restore', { ids }, { key: commandKeyFor(`orders:Restore:${[...ids].sort().join(',')}`) })

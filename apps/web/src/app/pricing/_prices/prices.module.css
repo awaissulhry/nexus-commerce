@@ -54,6 +54,7 @@
 .sizeRow { display: flex; align-items: center; gap: var(--nds-space-10); height: 100%; min-width: 0; padding-left: 66px; }
 .sizeSub { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
 .nameCell .name { display: block; overflow: hidden; max-width: 100%; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-align: left; text-overflow: ellipsis; }
+.nameSub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .nameCell .name:hover { text-decoration: underline; }
 
 /* ── typing ── */

@@ -14,9 +14,11 @@
 .note { display: flex; align-items: center; gap: var(--nds-space-5); margin: auto 0 0; padding-block-start: var(--nds-space-8); }
 .note :global(.nds-tag) { flex: none; }
 .note svg { flex: none; }
-.line { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); min-block-size: 34px; }
+.line { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); min-block-size: 34px; padding-block: var(--nds-space-3); }
+/* The box of Rename is taller than the words: the row has room for both, nothing jumps. */
+.line[data-edits] { min-block-size: 42px; }
 .lab { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
-.val { min-inline-size: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-2); }
+.val { min-inline-size: 0; overflow-wrap: anywhere; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-2); }
 .rights { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .rights li { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 30px; border-block-start: 1px solid var(--nds-border-subtle); }
 .rights li span { flex: 1; }
@@ -52,6 +54,10 @@
 .notTaken svg { flex: none; margin-block-start: var(--nds-space-2); color: var(--nds-warning-text); }
 .notTaken li > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .notTaken small { flex: none; }
+/* The markets on a phone: a line each, with its switch; six columns have no room there. */
+.marketList { margin: 0; padding: 0; list-style: none; }
+.marketList li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-2) var(--nds-space-10); padding: var(--nds-space-8) 0; border-block-start: 1px solid var(--nds-border-subtle); }
+.marketList small { grid-column: 1 / -1; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .sum { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .byHand { margin-block-start: var(--nds-space-8); }
 .hand, .ask, .choices { display: flex; flex-direction: column; gap: var(--nds-space-10); }

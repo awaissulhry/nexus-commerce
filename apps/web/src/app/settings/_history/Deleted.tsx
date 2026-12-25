@@ -69,7 +69,7 @@ export function Deleted({ onChanged }: { onChanged: () => void }) {
     { colId: 'thing', headerName: 'What', flex: 1.2, minWidth: 210, sortable: false, cellRenderer: ({ data }: C) => data && <Thing {...data} /> },
     { colId: 'kind', headerName: 'Kind', width: 130, sortable: false, valueGetter: (p) => p.data && KIND[p.data.kind].one },
     { colId: 'inside', headerName: 'Comes back with', flex: 0.8, minWidth: 150, sortable: false, field: 'comesBack' },
-    { colId: 'used', headerName: 'Used in', flex: 0.9, minWidth: 158, sortable: false, cellRenderer: ({ data }: C) => data && (data.mustStayUntil ? <span className={s.lock}><Lock size={13} aria-hidden /><span className={s.two}><span>Must stay 7 years</span><small>until {dateWords(new Date(data.mustStayUntil))}</small></span></span> : data.usedIn ? <span title={data.usedIn}>{data.usedIn}</span> : <span className={s.no}>Nowhere</span>) },
+    { colId: 'used', headerName: 'Used in', flex: 0.9, minWidth: 158, sortable: false, cellRenderer: ({ data }: C) => data && (data.mustStayUntil ? <span className={s.lock}><Lock size={13} aria-hidden /><span className={s.two}><span>Must stay {data.mustStayYears ?? 7} years</span><small>until {dateWords(new Date(data.mustStayUntil))}</small></span></span> : data.usedIn ? <span title={data.usedIn}>{data.usedIn}</span> : <span className={s.no}>Nowhere</span>) },
     { colId: 'who', headerName: 'Deleted by', flex: 0.7, minWidth: 140, sortable: false, valueGetter: (p) => p.data?.who?.name ?? 'Not known' },
     { colId: 'when', headerName: 'When', width: 124, sortable: false, cellRenderer: ({ data }: C) => { if (!data) return null; const at = new Date(data.at), ago = daysAgo(at, new Date()); return <span className={s.two}><span>{dateWords(at)}</span><small>{ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`}</small></span> } },
     { colId: 'do', headerName: '', width: 118, sortable: false, cellRenderer: ({ data }: C) => data && <Button size="sm" heldReason={busy === keyOf(data) ? 'One moment…' : held([data])} onClick={() => void restore([data])} aria-label={`Restore ${data.title}`}><RotateCcw size={12} aria-hidden /> Restore</Button> },
@@ -93,7 +93,7 @@ export function Deleted({ onChanged }: { onChanged: () => void }) {
             className={s.card}
             toolbar={(
               <GridToolbar count={<b className={s.count}>{picked.length ? `${picked.length} of ${total ?? rows.length} picked` : total === null ? 'Reading…' : `${total} deleted`}</b>} right={picked.length > 0 ? <>
-                <Button size="sm" variant="danger-outline" heldReason={!page?.canPurge ? 'Only an owner or an admin can delete for good' : goes.length === 0 ? 'Orders must stay 7 years' : null} onClick={() => setAsk(picked)}><Trash2 size={13} aria-hidden /> Delete for good</Button>
+                <Button size="sm" variant="danger-outline" heldReason={!page?.canPurge ? 'Only an owner or an admin can delete for good' : goes.length === 0 ? 'They must still stay: orders 7 years, with an invoice 11' : null} onClick={() => setAsk(picked)}><Trash2 size={13} aria-hidden /> Delete for good</Button>
                 <Button size="sm" variant="primary" heldReason={held(picked)} onClick={() => void restore(picked)}><RotateCcw size={13} aria-hidden /> Restore {picked.length}</Button>
               </> : undefined}>
                 <span className={s.search}>{search}</span>

@@ -51,11 +51,11 @@ export function Forecast() {
           { label: 'Sales, next 30 days', value: formatCurrency(r.totals.projectedRevenue30, 'EUR') }, { label: 'Sizes that run out', value: formatNum(r.totals.stockoutRiskCount), hint: 'in less than 21 days', accent: r.totals.stockoutRiskCount ? 'var(--nds-danger)' : undefined },
           { label: 'Forecast was wrong by', value: formatPct(a.mape), hint: `${formatPct(a.withinBandPct)} inside the expected range` },
         ]} />
-        <Box title="Pieces for each day, next 90 days" sub="Point at a day: 8 of 10 times the truth is between the lowest and the highest number">
+        <Box title="Pieces for each day, next 90 days" sub="8 of 10 times the truth of a day is between its lowest and its highest number">
           {days.length ? <DayBars label="Pieces expected for each day" days={days} start={dayOf(days[0].id)} end={dayOf(days[days.length - 1].id)} height={150} /> : notYet}
         </Box>
-        {r.stockoutWatch.length > 0 && <Box title="Runs out soon" sub="Gone in 21 days or less when they sell as expected" pad={false}><PlainList label="Runs out soon" noun={['size', 'sizes']} rows={r.stockoutWatch} rowId={(one) => one.sku} columns={COLUMNS} size={25} empty={null} /></Box>}
-        <Box title="What will sell most" sub="Most pieces in the next 30 days first" pad={false}><PlainList label="What will sell most" noun={['size', 'sizes']} rows={r.topSkus} rowId={(one) => one.sku} columns={COLUMNS} size={25} empty={notYet} /></Box>
+        {r.stockoutWatch.length > 0 && <Box title="Runs out soon" sub="Gone in 21 days or less when they sell as expected" pad={false}><PlainList inCard label="Runs out soon" noun={['size', 'sizes']} rows={r.stockoutWatch} rowId={(one) => one.sku} columns={COLUMNS} size={25} empty={null} /></Box>}
+        <Box title="What will sell most" sub="Most pieces in the next 30 days first" pad={false}><PlainList inCard label="What will sell most" noun={['size', 'sizes']} rows={r.topSkus} rowId={(one) => one.sku} columns={COLUMNS} size={25} empty={notYet} /></Box>
         <div className={c.pair}>
           <Box title="How good was it?" sub="The last 30 days: the forecast beside what really sold">
             <SummaryTable label="How good was the forecast" columns={['What', 'Number']} rows={[

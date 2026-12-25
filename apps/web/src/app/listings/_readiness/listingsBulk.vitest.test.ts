@@ -3,7 +3,7 @@ import type { ReadinessChip, ReadinessDestination, ReadinessFamilyRow, Readiness
 import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import {
   BULK_LISTINGS_MAX, BUSY_REASON, PRICE_PERMISSION_REASON, bulkSelection, chipLinks, destinationsInScope, followHeld, followMasterConfirm,
-  isSelectableRow, jobDone, jobFinished, jobNotes, undoProblem, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, priceText, publishHeld,
+  isSelectableRow, jobDone, jobFinished, jobNotes, undoProblem, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, publishHeld,
   publishKeys, reachBody, reachCurrency, reachWords, rowMenuItems, selectionKey, setPriceHeld, translateSelectedScope,
   type ListingReach, type ReachState,
 } from './listingsBulk'
@@ -203,11 +203,6 @@ describe('the confirm of Follow master says what it reaches and that there is no
     expect(followMasterConfirm(reach({ listingIds: ['l1', 'l2'], products: 2 }), 'Shopify', [{ sku: 'RV-1', where: 'Shopify' }]).consequences)
       .toContain('RV-1 on Shopify stays as it is: a sale runs there. End the sale first, in Pricing › Sales and offers.')
     expect(canConfirmAction(impact, '', false)).toBe(true)
-  })
-  it('a price in its currency, or the bare number', () => {
-    expect(priceText(49.9, 'GBP')).toBe('£49.90')
-    expect(priceText(10, null)).toBe('10.00')
-    expect(priceText(10, 'XX1')).toBe('10.00 XX1')
   })
 })
 
