@@ -57,7 +57,7 @@ export function LowerBid({ row, t, onClose }: { row: Row; t: SearchTasks; onClos
     <Modal open size="md" initialFocus="dialog" onClose={onClose} title={`Lower the bid of “${nameOf(c)}”`} subtitle={goesTo(c)?.campaign}
       footer={<><Button onClick={onClose}>Cancel</Button><Later /><span className="ads-grow" /><Button variant="primary" heldReason={no} onClick={send}><Check size={14} aria-hidden /> {ok ? `Set ${money(v!, cur)}` : 'Set the bid'}</Button></>}>
       <div className="ads-col ads-gap">
-        <div className="ads-row"><b>New bid</b><Input className="ads-hto-num" prefix={currencySymbol(cur)} inputMode="decimal" aria-label="New bid" value={text} data-autofocus onChange={(e) => setText(e.target.value)} />{now !== null && <span className="ads-sub">Now {money(now, cur)}. Nexus says {money(best!, cur)}.</span>}</div>
+        <div className="ads-row"><b>New bid</b><Input fieldClassName="ads-hto-num" prefix={currencySymbol(cur)} inputMode="decimal" aria-label="New bid" value={text} data-autofocus onChange={(e) => setText(e.target.value)} />{now !== null && <span className="ads-sub">Now {money(now, cur)}. Nexus says {money(best!, cur)}.</span>}</div>
         <SummaryTable label="Change" density="roomy" stackOnPhone columns={['What', 'Now', 'After']} widths={['40%', '28%', '32%']} align={[undefined, undefined, 'left']} rows={[{ id: 'b', cells: [<b key="b">Bid</b>, cash(c, k?.bidCents), <b key="a">{ok ? money(v!, cur) : '–'}</b>] }, ...(typeof acos === 'number' && now && ok ? [{ id: 'a', cells: [<b key="b">ACoS, about</b>, pct(acos), pct((acos * v!) / now)] }] : [])]} />
         <p className="ads-sub">Fewer buyers may see it. The keyword and its blocks stay. “About” means: as if as many clicks buy as before.</p>
       </div>

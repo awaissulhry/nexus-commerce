@@ -3,7 +3,7 @@ import type { HarvestCandidateRow } from '../_shared/types'
 import { askLines } from '../harvestAsks'
 import { answered, askAgain, decideRows, harvestNow, stopOne, undoRows } from './harvestCalls'
 import { sentencesOf, writesOf } from './questionWrites'
-import { backHeld, barOf, checksOf, countsOf, fits, lowerBid, nameOf, repairOf, rowOf, sendHeld, SHOWS, skipAgain, stateOf, together } from './searchModel'
+import { actsOf, backHeld, barOf, checksOf, countsOf, fits, lowerBid, nameOf, repairOf, rowOf, sendHeld, SHOWS, skipAgain, stateOf, together, type Row } from './searchModel'
 
 const DAY = 86_400_000, soon = (s = 20) => new Date(Date.now() + s * 1000).toISOString()
 const cand = (over: Partial<HarvestCandidateRow> & { id?: string } = {}): HarvestCandidateRow => ({
@@ -58,6 +58,27 @@ describe('what it takes, and what repairs it', () => {
     expect([lowerBid(50, 20, 40), lowerBid(50, 20, 21), lowerBid(50, null, 40), lowerBid(5, 1, 90)]).toEqual([25, 45, 45, 5])
     const now = Date.parse('2026-05-10T00:00:00Z')
     expect([skipAgain(null, now), skipAgain('2026-05-14T00:00:00Z', now), skipAgain('2026-06-04T00:00:00Z', now)]).toEqual([null, 7, 30])
+  })
+})
+
+describe('what a row offers, and why a button cannot be pressed', () => {
+  const says = (r: Row, held: string | null = null, mine?: Row[]) => actsOf(r, held, mine).map((a) => (a.held ? `${a.kind} (${a.held})` : a.kind))
+  it('one or two buttons for each state', () => {
+    const plan = { kind: 'new' as const, how: 'new' as const, match: 'EXACT' as const, plan: { name: 'COR Harvest', adGroupName: 'COR 1', portfolio: null, dailyBudgetCents: 1000 } }
+    expect([says(row()), says(row({ state: 'NEEDS_CAMPAIGN', destination: plan })), says(row({ state: 'NEEDS_DESTINATION', destination: null })), says(row(waits('q'))), says(row(waits('q', { stale: { why: 'The rule is off' } }))), says(row({ state: 'SKIPPED' })), says(row({ state: 'AT_HOME' }))]).toEqual([['harvest'], ['to'], ['pick'], ['yes', 'no'], ['no'], ['bring'], []])
+    expect([says(row({ state: 'HELD', heldBy: { kind: 'source', label: 'Source paused', reason: 'x' } })), says(row({ state: 'HELD', heldBy: { kind: 'bid', label: 'No bid', reason: 'x' } }))]).toEqual([['source'], ['bid']])
+    expect([says(row(done())), says(row(done({ status: 'HALF_DONE' }))), says(row({ ...done({ status: 'UNDO_PROPOSED' }), ...waits('u', { op: 'undo' }) }))]).toEqual([['back'], ['finish', 'back'], ['back', 'keep']])
+  })
+  it('a yes that makes a new campaign always opens a look first, also when another search of its question needs it', () => {
+    const plan = { kind: 'new' as const, how: 'new' as const, match: 'EXACT' as const, plan: { name: 'COR Harvest', adGroupName: 'COR 1', portfolio: null, dailyBudgetCents: 1000 } }, a = row(waits('q')), b = row({ ...waits('q'), id: 'IT|p1|b', destination: plan })
+    expect(says(a, null, [a, b])).toEqual(['look', 'no'])
+  })
+  it('who may only look, and a market that is only read, cannot press', () => {
+    const no = 'You can see ads here, not change them'
+    for (const r of [row(), row(waits('q')), row({ state: 'SKIPPED' }), row(done())]) for (const a of actsOf(r, no)) expect([a.kind, a.held]).toEqual([a.kind, no])
+    const only = 'Nexus may only read Amazon Italy'
+    expect([says(row({}, 'closed')), says(row({ state: 'SKIPPED' }, 'closed')), says(row(done(), 'closed'))]).toEqual([['accounts'], [`bring (${only})`], [`back (${only})`]])
+    expect(says(row(done({ undo: { available: false, why: 'Nothing of it is left to put back.' } })))).toEqual(['back (It is taken back already)'])
   })
 })
 

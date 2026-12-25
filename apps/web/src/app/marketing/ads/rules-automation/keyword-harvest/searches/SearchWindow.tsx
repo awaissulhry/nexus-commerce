@@ -20,7 +20,7 @@ import type { HistoryRow } from '../_shared/types'
 import type { TermTab } from '../address'
 import { Go, HowTag, NewsLine, SearchMove } from './parts'
 import { StateCell, type Line, type Opens } from './SearchesList'
-import { ACCOUNTS, asker, askedSaid, backHeld, barOf, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, judgedIn, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
+import { ACCOUNTS, asker, askedSaid, backHeld, barOf, cash, checksOf, goesBack, goesTo, harvestedAt, isPage, isPart, isWorse, judgedIn, lockOf, makerOf, matchWord, mayskip, nameOf, pct, plural, repairOf, searches, sendHeld, SKIPS, stateOf, together, type Bar, type Row } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { SearchTasks } from './useSearchTasks'
 
@@ -47,16 +47,16 @@ export function SearchWindow(p: SearchWindowProps) {
   }, [need, id, market, product, round, t.news])
   if (!line || !r) return <DetailModal open onClose={p.onClose} title="Search" loading={p.loading} error={p.loading ? undefined : 'This search is not in the list: your filters leave it out, or it is gone.'} onRetry={p.onRetry} returnFocusTo={p.returnFocusTo} />
 
-  const c = r.c, isPast = r.group === 'harvested', n = p.numbers.of(r.id), bar = barOf(c, p.criteria), act = line.act, mine = together([r], p.all), isNew = !!goesTo(c)?.isNew, lock = held ?? r.block, record = past.id === r.id ? past.rows?.find((h) => h.harvestId === c.lastHarvest?.harvestId) ?? null : null
+  const c = r.c, isPast = r.group === 'harvested', n = p.numbers.of(r.id), bar = barOf(c, p.criteria), act = line.act, mine = together([r], p.all), isNew = !!goesTo(c)?.isNew, lock = lockOf(r, held), record = past.id === r.id ? past.rows?.find((h) => h.harvestId === c.lastHarvest?.harvestId) ?? null : null
   const view: ViewProps = { ...p, r, bar, n, record, history: past.id === r.id ? past : { id: '', rows: null, error: null }, again: () => setRound((x) => x + 1) }
   const skip = mayskip(c) && r.group !== 'read' && <Menu label={<>Skip <ChevronDown size={13} aria-hidden /></>} triggerProps={{ className: 'nds-btn sm', 'aria-label': 'Skip this one for' }} items={SKIPS.map((s) => ({ id: String(s.days), label: s.label, ...(lock ? { disabled: true, description: lock } : {}), onSelect: () => void t.skip([r], s.days) }))} />
   const fix = repairOf(c)
   const foot = act ? <><span className="ads-grow" /><Button variant="primary" onClick={p.onClose}>Done</Button></>
     : isPast ? <><span className="ads-sub ads-h-foot">Take back stops the keyword and opens its blocks. Nothing is deleted.</span><span className="ads-grow" />
       {goesBack(c) && <Button heldReason={held} onClick={() => void t.keep([r])}>Keep it</Button>}
-      <Button heldReason={held ?? (c.lastHarvest?.keyword?.state === 'ENABLED' ? null : 'Its keyword does not run')} onClick={() => opens.lower(r)}>Lower its bid…</Button>
-      <Button variant={goesBack(c) ? 'primary' : undefined} heldReason={held ?? backHeld(c)} onClick={() => opens.back([r])}><Undo2 size={14} aria-hidden /> Take back…</Button>
-      {isPart(c) && <Button variant="primary" heldReason={held} onClick={() => void t.harvest([r])}><Check size={14} aria-hidden /> Finish it</Button>}</>
+      <Button heldReason={lock ?? (c.lastHarvest?.keyword?.state === 'ENABLED' ? null : 'Its keyword does not run')} onClick={() => opens.lower(r)}>Lower its bid…</Button>
+      <Button variant={goesBack(c) ? 'primary' : undefined} heldReason={lock ?? backHeld(c)} onClick={() => opens.back([r])}><Undo2 size={14} aria-hidden /> Take back…</Button>
+      {isPart(c) && <Button variant="primary" heldReason={lock} onClick={() => void t.harvest([r])}><Check size={14} aria-hidden /> Finish it</Button>}</>
       : <>{r.group === 'skipped' ? null : skip}{mine.length > 1 && <span className="ads-sub ads-h-foot">Your answer decides {searches(mine.length)}.</span>}<span className="ads-grow" />
         {r.group === 'skipped' ? <Button variant="primary" heldReason={lock} onClick={() => void t.unskip([r])}>Bring back</Button>
           : r.group === 'read' ? <Button variant="primary" asChild><AdsLink href={ACCOUNTS}>Open {marketName(c.market)}…</AdsLink></Button>
@@ -180,7 +180,7 @@ function Past(p: ViewProps) {
     const out: Array<TimelineStep & { t: string }> = []
     for (const h of rows ?? []) {
       const blocks = [...h.sources, ...h.funnel].filter((b) => b.action === 'negate'), there = blocks.filter((b) => b.result === 'landed').length, by = h.by.kind === 'PERSON' ? 'You' : h.by.kind === 'RULE' ? `“${h.by.name}”` : h.by.name, now = h.harvestId === c.lastHarvest?.harvestId
-      out.push({ t: h.at, key: h.harvestId, at: h.at, tone: ['REFUSED', 'FAILED'].includes(h.status) ? 'danger' : h.status === 'UNDONE' ? 'neutral' : 'success', label: h.status === 'UNDONE' ? `${by} made it a keyword; it is taken back` : ['REFUSED', 'FAILED'].includes(h.status) ? `${by} asked, and it was refused` : ['WRITING', 'CAMPAIGN_BUILT'].includes(h.status) ? `${by} harvested it: on its way` : `${by} made it a keyword`, detail: [h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact', h.destination?.campaign ? `in ${h.destination.campaign.name}` : '', blocks.length ? `${there} of ${plural(blocks.length, 'block')} stand` : ''].filter(Boolean).join(', '), ...(now ? { action: <Button size="xs" heldReason={held ?? backHeld(c)} onClick={() => opens.back([r])}>Take back…</Button> } : {}) })
+      out.push({ t: h.at, key: h.harvestId, at: h.at, tone: ['REFUSED', 'FAILED'].includes(h.status) ? 'danger' : h.status === 'UNDONE' ? 'neutral' : 'success', label: h.status === 'UNDONE' ? `${by} made it a keyword; it is taken back` : ['REFUSED', 'FAILED'].includes(h.status) ? `${by} asked, and it was refused` : ['WRITING', 'CAMPAIGN_BUILT'].includes(h.status) ? `${by} harvested it: on its way` : `${by} made it a keyword`, detail: [h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact', h.destination?.campaign ? `in ${h.destination.campaign.name}` : '', blocks.length ? `${there} of ${plural(blocks.length, 'block')} stand` : ''].filter(Boolean).join(', '), ...(now ? { action: <Button size="xs" heldReason={lockOf(r, held) ?? backHeld(c)} onClick={() => opens.back([r])}>Take back…</Button> } : {}) })
       if (h.judge.judgedAt) out.push({ t: h.judge.judgedAt, key: `${h.harvestId}j`, at: h.judge.judgedAt, tone: h.judge.verdict === 'worse' ? 'warning' : h.judge.verdict === 'better' ? 'success' : 'neutral', label: h.judge.verdict === 'worse' ? 'Nexus checked: it does worse' : h.judge.verdict === 'better' ? 'Nexus checked: it does better' : 'Nexus checked: too early to say' })
     }
     if (c.waiting) out.push({ t: c.waiting.at, key: 'ask', at: c.waiting.at, tone: 'info', label: `${asker(c)} ${asker(c) === 'You' ? 'asked' : 'asked you'}`, detail: c.waiting.expiresAt ? `It ends ${relWords(c.waiting.expiresAt)}` : c.waiting.by.kind === 'RULE' ? 'It goes away when the rule does not find it for 3 days' : undefined })

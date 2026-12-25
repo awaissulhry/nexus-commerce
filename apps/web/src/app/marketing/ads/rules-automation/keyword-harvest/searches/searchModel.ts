@@ -183,3 +183,25 @@ export function lowerBid(bidCents: number, before: number | null | undefined, no
   const part = typeof before === 'number' && typeof now === 'number' && now > 0 ? Math.min(0.9, before / now) : 0.9
   return Math.max(5, Math.round(bidCents * part))
 }
+
+// ── what a row offers ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export type ActKind = 'accounts' | 'no' | 'yes' | 'look' | 'harvest' | 'to' | 'pick' | 'bid' | 'bring' | 'source' | 'back' | 'keep' | 'finish'
+export interface RowAct { kind: ActKind; label: string; /** Said to a screen reader before the name of the search. */ long?: string; held: string | null }
+/** Why nothing may be sent for this search: this person may not, or its market is only read. */
+export const lockOf = (r: Row, held: string | null): string | null => held ?? (r.block ? onlyRead(r.c) : null)
+/** The one or two buttons of a row, each with the reason why it cannot be pressed. `held`: why this person may change nothing. `mine`: every search of its question. */
+export function actsOf(r: Row, held: string | null, mine: readonly Row[] = [r]): RowAct[] {
+  const { c } = r, no = lockOf(r, held), act = (kind: ActKind, label: string, long?: string, why: string | null = no): RowAct => ({ kind, label, ...(long ? { long } : {}), held: why })
+  switch (r.group) {
+    case 'read': return [act('accounts', `Open ${marketName(c.market)}…`, `Open ${marketName(c.market)} for changes, for`, null)]
+    case 'stale': return [act('no', 'No, take it away')]
+    case 'waiting': return [mine.some((x) => goesTo(x.c)?.isNew) ? act('look', 'Yes…', 'Yes, harvest') : act('yes', 'Yes', 'Yes, harvest'), act('no', 'No')]
+    // A new campaign shows its budget first.
+    case 'ready': return [c.state === 'NEEDS_CAMPAIGN' ? act('to', 'Harvest…') : act('harvest', 'Harvest')]
+    case 'place': return [act('pick', 'Harvest to…')]
+    case 'skipped': return [act('bring', 'Bring back')]
+    case 'notready': { const fix = repairOf(c); return fix ? [act(fix.kind === 'source' ? 'source' : fix.kind === 'bid' ? 'bid' : 'pick', fix.label)] : [] }
+    default: return goesBack(c) ? [act('back', 'Take back…'), act('keep', 'Keep it', undefined, held)] : [...(isPart(c) ? [act('finish', 'Finish it', 'Write the missing blocks')] : []), act('back', 'Take back…', undefined, no ?? backHeld(c))]
+  }
+}

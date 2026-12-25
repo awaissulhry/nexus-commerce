@@ -16,10 +16,10 @@ import type { Waiting } from './useWaiting'
 
 export function AskFoot({ shown, a, held, onClose, more }: { shown: readonly AskLine[]; a: Asks; held: string | null; onClose: () => void; more?: React.ReactNode }) {
   const c = a.count(shown), why = held ?? a.busy ?? null, queued = queueOf(a.decided), now = useStopClock(queued), canStop = queued.some((q) => q.stopAt > now)
-  if (a.decided) return <><DecidedSaid d={a.decided} now={now} back={!!a.back} /><span className="ads-grow" />{canStop ? <Button heldReason={a.busy} onClick={() => void a.stop()}><Undo2 size={14} aria-hidden /> <Swap now={a.busy ?? 'Stop'} all={['Stopping…']} /></Button> : a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Undo2 size={14} aria-hidden /> <Swap now={a.busy ?? 'Take back'} all={['Taking back…']} /></Button>}<Button variant="primary" onClick={onClose}>Done</Button></>
+  if (a.decided) return <><DecidedSaid d={a.decided} now={now} back={!!a.back} /><span className="ads-grow" />{canStop ? <Button heldReason={a.busy} onClick={() => void a.stop()}><Swap icon={<Undo2 size={14} aria-hidden />} now={a.busy ?? 'Stop'} all={['Stopping…']} /></Button> : a.back && <Button heldReason={a.busy} onClick={() => void a.back!()}><Swap icon={<Undo2 size={14} aria-hidden />} now={a.busy ?? 'Take back'} all={['Taking back…']} /></Button>}<Button variant="primary" onClick={onClose}>Done</Button></>
   return <><AskSaid shown={shown} a={a} />{more}<span className="ads-grow" />
     <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>
-    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number is not a bid' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> <Swap now={a.busy ?? `Yes to ${c.can.length}`} all={['Sending…', `Yes to ${shown.length}`]} /></Button></>
+    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number is not a bid' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Swap icon={<Check size={14} aria-hidden />} now={a.busy ?? `Yes to ${c.can.length}`} all={['Sending…', `Yes to ${shown.length}`]} /></Button></>
 }
 export function AskBody({ label, w, lines, a, nothing }: { label: string; w: Waiting; lines: readonly AskLine[]; a: Asks; nothing: string }) {
   return (

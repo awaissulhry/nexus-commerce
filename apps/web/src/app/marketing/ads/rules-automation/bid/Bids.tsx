@@ -16,6 +16,7 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { Swap } from '../../_parts/Swap'
+import { WholeNames } from '../../_parts/WholeNames'
 import { useWriteBlock, useWriteBlockOf } from '../../_shell/WriteBlocked'
 import { useAdsSync } from '../_shared/adsBus'
 import { addApiParams } from '../_shared/scopeFilter/scopeFilterModel'
@@ -193,7 +194,7 @@ function Page() {
       {asksAt !== null && <AskWindow page={bidPage} calls={bidAsks} title={(n) => (n === 1 ? '1 bid change waits for you' : `${n} bid changes wait for you`)} subtitle="Take a tick away where you do not agree, or write your own number. A no changes nothing at the shop." news={news} rules={plain} w={wait} tab={asksAt} onTab={(t) => put({ asks: t === 'all' ? '1' : t })} held={mayDecide} onAuto={(r) => void ruleTasks.askModes({ [r.id]: 'AUTO' })} onChanged={() => void after()} onClose={close} />}
       {win === 'order' && <OrderWindow rules={read.answer?.rules ?? []} clashes={clash.data} error={clash.error} again={() => void clash.again()} start={q.get('start')} held={held} onKeywords={() => goView('keywords', { show: 'two' })} onSaved={(s) => { setSaid(s); void after() }} onClose={close} />}
       {bidId && view === 'keywords' && <KeywordWindow news={news} row={bid} loading={!k.rows && !k.error} onRetry={() => void k.load()} tab={keywordTabOf(q.get('tab'))} onTab={(t) => put({ tab: t })} nav={bid ? nav(bidsOrder.current, bidId, (id) => put({ bid: id }), 'keyword') : undefined} market={market} tasks={bidTasks} canGoal={canCampaigns && canAutomation} ask={wait.lines?.find((l) => l.target === bidId) ?? null} ruleOf={(id) => byId.get(id) ?? null} onAsks={(r) => show({ asks: r })} version={k.version} onClose={close} returnFocusTo={cell(bidId)} />}
-      {ruleTasks.node}{brainTasks.node}{bidTasks.node}
+      {ruleTasks.node}{brainTasks.node}{bidTasks.node}<WholeNames />
       {making && <OpenMaker slug="bid" ruleId={q.get('ruleId')} initialMarket={market} />}
     </AdsPage>
   )

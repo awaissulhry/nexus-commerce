@@ -20,7 +20,7 @@ import { scopeDims } from '../../bid/_shared/scopeDims'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { SkipDays } from '../_shared/types'
 import { Two, HowTag, ProductCell, Go } from './parts'
-import { barOf, asker, backHeld, cash, goesBack, goesTo, harvestedAt, isPage, isPart, judgedIn, makerOf, mayskip, nameOf, pct, placeWhy, plural, repairOf, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, together, type Row, type Show } from './searchModel'
+import { actsOf, barOf, asker, backHeld, cash, goesTo, harvestedAt, isPage, judgedIn, lockOf, makerOf, mayskip, nameOf, pct, placeWhy, plural, searches, sendHeld, SHOW_WORD, SHOWS, SKIPS, stateOf, together, type ActKind, type Row, type Show } from './searchModel'
 import type { Numbers } from './useNumbers'
 import type { Act, SearchTasks } from './useSearchTasks'
 
@@ -88,29 +88,35 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
   }) ?? null, [shown, t.acts, live, p.numbers.version, p.pictures]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── what a row offers ──
+  const press: Record<ActKind, (r: Row, mine: Row[]) => unknown> = {
+    accounts: () => opens.accounts(), no: (_, mine) => t.decide(mine, false), yes: (_, mine) => t.decide(mine, true), look: (_, mine) => opens.look(mine), harvest: (r) => t.harvest([r]), to: (r) => opens.to([r]), pick: (r) => opens.to([r], 'pick'), bid: (r) => opens.to([r], 'bid'),
+    bring: (r) => t.unskip([r]), source: (r) => opens.source(r), back: (r) => opens.back([r]), keep: (r) => t.keep([r]), finish: (r) => t.harvest([r]),
+  }
   const verbs = (l: Line): RowVerb<Line>[] => {
-    const { r, act } = l, c = r.c, name = nameOf(c), lock = held ?? (r.block && r.group !== 'harvested' ? r.block : null), off = () => lock
-    const v = (label: string, onClick: () => void, no: () => string | null = off, long?: string): RowVerb<Line> => ({ label, ariaLabel: () => `${long ?? label.replace('…', '')}: ${name}`, onClick, disabled: no })
-    if (act) return act.busy ? [] : l.way === 'stop' ? [v('Stop', () => void t.stop([act.stop!]), () => (t.stopping ? 'One moment…' : null))] : l.way === 'back' && t.news?.back ? [v('Take back', () => void t.undoSaid([act.row], { ...t.news!.back!, run: async () => { const out = await t.news!.back!.run(); return out } }))] : []
-    if (r.group === 'read') return [v(`Open ${marketName(c.market)}…`, opens.accounts, () => null, `Open ${marketName(c.market)} for changes, for`)]
-    if (r.group === 'stale') return [v('No, take it away', () => void t.decide(together([r], p.rows ?? []), false))]
-    if (r.group === 'waiting') { const mine = together([r], p.rows ?? []), isNew = mine.some((x) => goesTo(x.c)?.isNew); return [v(isNew ? 'Yes…' : 'Yes', () => (isNew ? opens.look(mine) : void t.decide(mine, true)), off, 'Yes, harvest'), v('No', () => void t.decide(mine, false))] }
-    if (r.group === 'ready') { const isNew = c.state === 'NEEDS_CAMPAIGN'; return [v(isNew ? 'Harvest…' : 'Harvest', () => (isNew ? opens.to([r]) : void t.harvest([r])))] }
-    if (r.group === 'place') return [v('Harvest to…', () => opens.to([r], 'pick'))]
-    if (r.group === 'skipped') return [v('Bring back', () => void t.unskip([r]))]
-    if (r.group === 'notready') { const fix = repairOf(c); return fix ? [v(fix.label, () => (fix.kind === 'source' ? opens.source(r) : opens.to([r], fix.kind === 'bid' ? 'bid' : 'pick')))] : [] }
-    if (goesBack(c)) return [v('Take back…', () => opens.back([r])), v('Keep it', () => void t.keep([r]))]
-    return [...(isPart(c) ? [v('Finish it', () => void t.harvest([r]), off, 'Write the missing blocks')] : []), v('Take back…', () => opens.back([r]), () => lock ?? backHeld(c))]
+    const { r, act } = l, name = nameOf(r.c), v = (label: string, onClick: () => unknown, no: string | null, long?: string): RowVerb<Line> => ({ label, ariaLabel: () => `${long ?? label.replace('…', '')}: ${name}`, onClick: () => void onClick(), disabled: () => no })
+    // A row that was just changed offers its way back, and nothing else.
+    if (act) return act.busy ? [] : l.way === 'stop' ? [v('Stop', () => t.stop([act.stop!]), t.stopping ? 'One moment…' : null)] : l.way === 'back' && t.news?.back ? [v('Take back', () => t.undoSaid([act.row], t.news!.back!), held)] : []
+    const mine = r.group === 'waiting' || r.group === 'stale' ? together([r], p.rows ?? []) : [r]
+    return actsOf(r, held, mine).map((a) => v(a.label, () => press[a.kind](r, mine), a.held, a.long))
   }
   const menu = (l: Line): MenuItemDef[] => {
-    const { r } = l, no = held ?? r.block, shut = (why_: string | null) => (why_ ? { disabled: true, description: why_ } : {})
+    const { r } = l, no = lockOf(r, held), shut = (why_: string | null) => (why_ ? { disabled: true, description: why_ } : {})
     return [
       { id: 'o', label: 'Open', onSelect: () => opens.row(r.id) },
-      ...(r.group === 'harvested' ? [{ id: 'l', label: 'Lower its bid…', ...shut(held ?? (r.c.lastHarvest?.keyword?.state === 'ENABLED' ? null : 'Its keyword does not run')), onSelect: () => opens.lower(r) }] : [{ id: 't', label: 'Harvest to…', ...shut(held ?? sendHeld(r)), onSelect: () => opens.to([r], r.group === 'place' ? 'pick' : 'plan') }]),
+      ...(r.group === 'harvested' ? [{ id: 'l', label: 'Lower its bid…', ...shut(no ?? (r.c.lastHarvest?.keyword?.state === 'ENABLED' ? null : 'Its keyword does not run')), onSelect: () => opens.lower(r) }] : [{ id: 't', label: 'Harvest to…', ...shut(held ?? sendHeld(r)), onSelect: () => opens.to([r], r.group === 'place' ? 'pick' : 'plan') }]),
       ...(mayskip(r.c) && r.group !== 'read' ? [{ id: 'h', heading: true as const, label: 'Skip for' }, ...SKIPS.map((s) => ({ id: `s${s.days}`, label: s.label, ...shut(no), onSelect: () => void t.skip([r], s.days) }))] : []),
       { id: 'x', separator: true as const }, { id: 'c', label: isPage(r.c) ? 'Copy the number of the page' : 'Copy the search', onSelect: () => void navigator.clipboard?.writeText(r.c.term) },
     ]
   }
+
+  // H on a row opens "Harvest to…" for it, as before.
+  const byKey = useRef<(id: string) => void>(() => {})
+  byKey.current = (id) => { const r = (p.rows ?? []).find((x) => x.id === id); if (r && !t.acts[id] && !lockOf(r, held) && !sendHeld(r)) opens.to([r], r.group === 'place' ? 'pick' : 'plan') }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey || !(document.activeElement instanceof HTMLElement) || !document.activeElement.matches('.ag-cell')) return; const id = document.activeElement.closest('.ag-row')?.getAttribute('row-id'); if (id) { e.preventDefault(); byKey.current(id) } }
+    document.addEventListener('keydown', on)
+    return () => document.removeEventListener('keydown', on)
+  }, [])
 
   // ── the columns ──
   const cols = useMemo<ColDef<Line>[]>(() => {
@@ -161,7 +167,7 @@ function List(p: SearchesListProps & { kind: ReturnType<typeof kindOf>; land: bo
   const bulk = (ls: Line[], clear: () => void) => {
     const rows = ls.filter((l) => !l.act).map((l) => l.r), copy = <Button size="sm" onClick={() => void navigator.clipboard?.writeText(ls.map((l) => l.r.c.term).join('\n'))}><Copy size={13} aria-hidden /> Copy words</Button>, go = (f: () => unknown) => () => { clear(); f() }
     if (held) return copy
-    if (past) { const back = rows.filter((r) => !backHeld(r.c)); return <><Button size="sm" heldReason={back.length ? null : 'They are taken back already'} onClick={go(() => opens.back(back))}><Undo2 size={13} aria-hidden /> Take back {back.length || ''}…</Button>{copy}</> }
+    if (past) { const back = rows.filter((r) => !r.block && !backHeld(r.c)); return <><Button size="sm" heldReason={back.length ? null : 'They are taken back already'} onClick={go(() => opens.back(back))}><Undo2 size={13} aria-hidden /> Take back {back.length || ''}…</Button>{copy}</> }
     const mine = together(rows.filter((r) => r.group === 'waiting' || r.group === 'stale'), p.rows ?? []), yes = mine.filter((r) => r.group === 'waiting'), send = rows.filter((r) => !sendHeld(r)), skip = rows.filter((r) => mayskip(r.c) && !r.block), out = rows.filter((r) => r.group === 'skipped')
     return <>
       {send.length > 0 && <Button size="sm" variant="primary" onClick={() => opens.to(send)}><Sprout size={13} aria-hidden /> Harvest {send.length}…</Button>}

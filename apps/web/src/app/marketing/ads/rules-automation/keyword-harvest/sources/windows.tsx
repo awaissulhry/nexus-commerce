@@ -61,7 +61,7 @@ export function SourceWindow({ r, loading, tab, onTab, nav, days, rules, acts, h
   )
 }
 
-export interface Told { good: string; bad: string[]; back?: () => Promise<Told> }
+export interface Told { good: string; /** One sentence more. */ say?: string; bad: string[]; back?: () => Promise<Told> }
 /** Pick rules, see the ad groups, save. A rule that finds its ad groups by its place is changed in the rule itself. */
 export function AssignWindow({ rows, picks, rules, onDone, onClose }: { rows: Source[]; picks: readonly PickRule[]; rules: ReadonlyMap<string, BidRuleRow>; onDone: (t: Told) => void; onClose: () => void }) {
   const list = picks.filter((r) => r.offered && !rules.get(r.id)?.archived), [on, setOn] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState(false), n = rows.length, one = n === 1 ? rows[0]! : null

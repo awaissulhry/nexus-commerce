@@ -123,3 +123,6 @@
 .ads-swap { display: inline-grid; align-items: center; justify-items: center; white-space: nowrap; }
 .ads-swap > * { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .ads-swap > [data-off] { visibility: hidden; }
+/* The whole of a name that ends in "…" (WholeNames): it lets the pointer through, so that a button under it can be pressed. */
+.ads-whole.ads-whole, .ads-whole.ads-whole > .tip { pointer-events: none; }
+.ads-whole .line { display: block; overflow-wrap: anywhere; }

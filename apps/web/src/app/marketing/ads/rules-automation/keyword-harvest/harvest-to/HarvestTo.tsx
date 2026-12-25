@@ -22,6 +22,8 @@ import type { Write } from '../searches/questionWrites'
 import { cash, isPage, nameOf, pct, placeWhy, plural, searches, type Row } from '../searches/searchModel'
 import type { Answer, RowSaid } from '../searches/harvestCalls'
 import { ofRequest } from '../searches/harvestCalls'
+import type { SearchTasks } from '../searches/useSearchTasks'
+import { Done, type Sent } from './Done'
 import {
   MAX_TERMS, NEW_CAMPAIGN_KEY, NEW_PORTFOLIO_KEY, anchorRow, bidsAllTo, bidsFromCpc, buildPreviewBody, currencyOfRows, defaultTo, draftProblem, isLocalPortfolio, keptBySaved, leftOutOf, limitWordsOf, moneyInput, newCampaignDefaults, newCampaignHold, oneCurrency, parseMoney, parsePercent, probeBody, reviewRowsOf, scopeOf, sourceChoice, sourceSwitch, termRowsOf,
   type NewCampaignDraft, type NewPortfolioDraft,
@@ -34,8 +36,8 @@ type Plan = { body: string; answer: PreviewAnswer } | null
 const does = (icon: ReactNode, text: ReactNode, good?: boolean) => <li><span className="n" data-good={good || undefined}>{icon}</span><span>{text}</span></li>
 const note = (tone: 'ok' | 'warn', Icon: typeof Ban, text: ReactNode, key?: string) => <span key={key} className={`ads-check ${tone}`}><Icon size={14} aria-hidden /><span>{text}</span></span>
 
-export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFocusTo }: {
-  rows: Row[]; start?: Start
+export function HarvestTo({ rows: all, start = 'plan', t, onSent, onClose, returnFocusTo }: {
+  rows: Row[]; start?: Start; t: SearchTasks
   /** It went: the list shows it, with "Stop". */
   onSent: (rows: Row[], out: Answer) => void
   onClose: () => void; returnFocusTo?: () => HTMLElement | null
@@ -95,7 +97,7 @@ export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFo
   const range = (v: number[]) => (!v.length ? '' : Math.min(...v) === Math.max(...v) ? money(v[0]!, currency) : `${money(Math.min(...v), currency)} to ${money(Math.max(...v), currency)}`)
 
   // ── send ──
-  const [busy, setBusy] = useState(false), [refused, setRefused] = useState<string | null>(null), [moved, setMoved] = useState(false)
+  const [busy, setBusy] = useState(false), [refused, setRefused] = useState<string | null>(null), [moved, setMoved] = useState(false), [gone, setGone] = useState<Sent | null>(null)
   useEffect(() => { setRefused(null) }, [key])
   const send = async () => {
     if (!fresh || busy) return
@@ -106,7 +108,9 @@ export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFo
     if (!out.ok && out.status === 409) { setMoved(true); setPlan(null); setAgain((x) => x + 1); return }
     if (!out.ok) { setRefused(out.words); return }
     const no = new Map(fresh.blocked.map((b) => [b.candidateId, b.reason])), go = rows.filter((r) => !no.has(r.id)), a = ofRequest(go, out)
-    onSent(rows, { ...a, rows: { ...a.rows, ...Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words } satisfies RowSaid])) } }); onClose()
+    const said = { ...a.rows, ...Object.fromEntries([...no].map(([id, words]) => [id, { ok: false, words } satisfies RowSaid])) }, made = fresh.steps.filter((s) => s.candidateId && (s.kind === 'keyword' || s.kind === 'enable')), camps = new Map(made.map((s) => [s.campaign?.id ?? '', s.campaign?.href ?? null]))
+    setGone({ rows, said, blocks, to: Object.fromEntries(made.map((s) => [s.candidateId!, s.campaign?.name ?? '–'])), bid: Object.fromEntries(made.flatMap((s) => (typeof s.bidCents === 'number' ? [[s.candidateId!, money(s.bidCents, moneyOf.get(s.candidateId!) ?? currency)]] : []))), camp: camps.size === 1 ? [...camps.values()][0]! : null })
+    onSent(rows, { ...a, rows: said })
   }
 
   const title = one ? `Harvest “${nameOf(one.c)}”` : `Harvest ${searches(rows.length)}`, many = scope.markets.length > 1 ? `These are ${scope.markets.length} markets. One place takes one market` : scope.products > 1 ? `These are ${scope.products} products. One place takes one product` : null
@@ -115,12 +119,21 @@ export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFo
   const role = (p: (typeof candidates)[number]) => p.adGroup.role ?? p.campaign.role
   const best = candidates.filter((p) => !p.adGroup.held && (p.adGroup.suggested || p.adGroup.id === suggested || role(p) === (page ? 'PRODUCT' : match))), rest = find ? candidates : candidates.filter((p) => !best.includes(p)), folders = [...new Set(rest.map((p) => p.portfolio?.name ?? 'No portfolio'))]
   const line = (p: (typeof candidates)[number]) => { const no = p.adGroup.held, on = place === p.adGroup.id; return (
-    <label key={p.adGroup.id} data-on={on || undefined} data-off={no ? true : undefined}><input type="radio" name="harvest-place" className="ads-hto-radio" disabled={!!no} checked={on} onChange={() => { setPlace(p.adGroup.id); setNegate(null) }} /><span className="nm"><b>{matchWord(role(p)) && <Tag>{matchWord(role(p))}</Tag>} {p.campaign.name}</b><em>{no ? no.reason : `ad group “${p.adGroup.name}”, ${plural(p.adGroup.productTargets + p.adGroup.keywords, page ? 'target' : 'keyword')}`}</em></span><span className="mt">{no ? (/^(campaign |ad group )?paused/i.test(no.label) && p.campaign.href ? <AdsLink className="ads-link" href={p.campaign.href}>Paused: start it first</AdsLink> : no.label) : typeof p.campaign.dailyBudgetCents === 'number' ? `${money(p.campaign.dailyBudgetCents, currency)} a day` : ''}</span></label>) }
+    <RadioCard key={p.adGroup.id} variant="row" className="ads-hto-place" name="harvest-place" disabled={!!no} selected={on} checked={on} onChange={() => { setPlace(p.adGroup.id); setNegate(null) }}
+      title={<>{matchWord(role(p)) && <Tag>{matchWord(role(p))}</Tag>} {p.campaign.name}</>} description={no ? no.reason : `ad group “${p.adGroup.name}”, ${plural(p.adGroup.productTargets + p.adGroup.keywords, page ? 'target' : 'keyword')}`}
+      aside={<span className="ads-hto-aside">{no ? (/^(campaign |ad group )?paused/i.test(no.label) && p.campaign.href ? <AdsLink className="ads-link" href={p.campaign.href}>Paused: start it first</AdsLink> : no.label) : typeof p.campaign.dailyBudgetCents === 'number' ? `${money(p.campaign.dailyBudgetCents, currency)} a day` : ''}</span>} />) }
+
+  if (gone) return <Done sent={gone} t={t} onClose={onClose} returnFocusTo={returnFocusTo} />
+  const planTo = one?.c.destination, ways: Array<{ id: WhereTo; name: string; says: string; off: boolean }> = [
+    { id: 'plan', name: 'Where Nexus says', off: nowhere, says: nowhere ? (one && placeWhy(one.c)) ?? 'Nexus has no place for them' : !one ? 'The exact campaign of each product' : planTo?.kind === 'existing' ? planTo.campaign.name : planTo ? `New campaign: ${planTo.plan.name}` : '–' },
+    { id: 'pick', name: 'A place I pick', off: !!many, says: many ?? `Any campaign of ${scope.productName ?? 'this product'} that runs` },
+    { id: 'new', name: 'A new campaign', off: !!many || !!noNew, says: many ?? noNew?.reason ?? 'Nexus makes it for you' },
+  ]
 
   return (
     <Modal open size="xxl" initialFocus="dialog" onClose={close} returnFocusTo={returnFocusTo} title={title} subtitle={one ? `${one.c.product.name}, Amazon ${marketName(one.c.market)}` : 'Each one becomes a keyword of its own.'}
       footer={<><Button heldReason={busy ? 'It goes now' : null} onClick={onClose}>Cancel</Button><span className="ads-check ads-hto-foot"><ShieldCheck size={14} aria-hidden /><span>You can stop it for {waitWords()}, and take it back later</span></span><span className="ads-grow" />
-        <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Sprout size={14} aria-hidden /> <Swap now={busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`} all={['Sending…', `Harvest${rows.length > 1 ? ` ${rows.length}` : ''}${past.length ? ' anyway' : ''}`]} /></Button></>}>
+        <Button variant="primary" className="ads-hto-send" heldReason={busy ? 'It goes now' : hold ?? (planError ? 'The plan could not be read' : reading ? 'Nexus checks it…' : n ? null : 'Nothing can go: look at the right side')} onClick={() => void send()}><Swap icon={<Sprout size={14} aria-hidden />} now={busy ? 'Sending…' : `Harvest${n > 1 ? ` ${n}` : ''}${past.length ? ' anyway' : ''}`} all={['Sending…', `Harvest${rows.length > 1 ? ` ${rows.length}` : ''}${past.length ? ' anyway' : ''}`]} /></Button></>}>
       <div className="ads-col ads-gap">
         {cut && <Banner tone="warning" title={`${all.length} are picked: ${MAX_TERMS} can go at once`}>These are the first {MAX_TERMS}. Harvest the rest after them.</Banner>}
         {moved && <Banner tone="warning" title="Something changed since you opened this" onDismiss={() => setMoved(false)}>Nexus read it again. Look once more, then press the button.</Banner>}
@@ -129,9 +142,7 @@ export function HarvestTo({ rows: all, start = 'plan', onSent, onClose, returnFo
           {full && fresh ? <div className="form"><div className="ads-row"><h4 className="ads-grow">Every change, one by one: {writes.length}</h4><Button size="sm" onClick={() => setFull(false)}><ArrowLeft size={13} aria-hidden /> Back to the choices</Button></div><Writes list={writes} /></div> : <div className="form">
             <section><h4>Where {one ? 'does it' : 'do they'} go?</h4>
               <div className="ads-choices" role="radiogroup" aria-label="Where it goes">
-                <RadioCard name="harvest-where" checked={where === 'plan'} selected={where === 'plan'} disabled={nowhere} onChange={() => setWhere('plan')} title="Where Nexus says" description={nowhere ? (one && placeWhy(one.c)) ?? 'Nexus has no place for them' : one ? (one.c.destination?.kind === 'existing' ? one.c.destination.campaign.name : one.c.destination ? `New campaign: ${one.c.destination.plan.name}` : '–') : 'The exact campaign of each product'} />
-                <RadioCard name="harvest-where" checked={where === 'pick'} selected={where === 'pick'} disabled={!!many} onChange={() => setWhere('pick')} title="A place I pick" description={many ?? `Any campaign of ${scope.productName ?? 'this product'} that runs`} />
-                <RadioCard name="harvest-where" checked={where === 'new'} selected={where === 'new'} disabled={!!many || (!!noNew && where !== 'new')} onChange={() => goNew()} title="A new campaign" description={many ?? noNew?.reason ?? 'Nexus makes it for you'} />
+                {ways.map((w) => <RadioCard key={w.id} name="harvest-where" checked={where === w.id} selected={where === w.id} disabled={w.off && where !== w.id} onChange={() => (w.id === 'new' ? goNew() : setWhere(w.id))} title={w.name} description={w.says} />)}
               </div>
               {noNew?.fix && !many && <p className="ads-h-source"><AdsLink className="ads-link" href={noNew.fix.href}>{noNew.fix.label}</AdsLink></p>}
               {treeError && <div className="ads-hto-more"><NotRead what="Your campaigns" onRetry={() => setRound((x) => x + 1)}>Nothing was changed. {treeError}</NotRead></div>}</section>

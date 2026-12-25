@@ -45,7 +45,7 @@ export interface HarvestRuleWindowProps {
   /** Every market and every product of the rule is read: a question that is not here cannot be hidden by a filter. */
   whole: boolean
   /** Opens the window that takes a harvest back; false when the page does not hold it. */
-  onBack: (harvestId: string) => boolean
+  onBack: (harvestIds: string[]) => boolean
   /** The searches it harvested, for "Did it help?". */
   rows: readonly Row[]
   onChanged: () => void; onClose: () => void; returnFocusTo?: () => HTMLElement | null
@@ -104,17 +104,21 @@ function Try({ rule: r, onBrain }: { rule: BidRuleRow; onBrain: () => void }) {
   )
 }
 
+/** Harvests of one check stand within its quarter of an hour. */
+const CHECK = 15 * 60_000
 const DAYS = [7, 30, 90]
 /** Each check stands as one block, and goes back as a whole. */
-export function Past({ rule: r, market, held, tasks, rows, onBack }: { rule: BidRuleRow; market: string; held: string | null; tasks: RuleTasks; onBack: (harvestId: string) => boolean; /** The searches of the page: they know how a harvest was found, and its bid. */ rows: readonly Row[] }) {
+export function Past({ rule: r, market, held, tasks, rows, onBack }: { rule: BidRuleRow; market: string; held: string | null; tasks: RuleTasks; onBack: (harvestIds: string[]) => boolean; /** The searches of the page: they know how a harvest was found, and its bid. */ rows: readonly Row[] }) {
   const [days, setDays] = useState(30), read = useRead<RuleHistoryAnswer>(`harvest/rules/${encodeURIComponent(r.id)}/history?days=${days}&limit=500${market !== 'all' ? `&market=${market}` : ''}`), list = read.data?.harvests ?? null
   const of = useMemo(() => new Map(rows.flatMap((x) => (x.c.lastHarvest ? [[x.c.lastHarvest.harvestId, x.c] as const] : []))), [rows])
   // The usual window, with its seconds to stop; an older harvest that is not the last one of its search has only its own look.
-  const back = (h: HistoryRow) => { if (!onBack(h.harvestId)) void tasks.askLook({
+  const back = (h: HistoryRow) => { if (!onBack([h.harvestId])) void tasks.askLook({
     title: `Take back “${h.term}”`, saveLabel: 'Take it back', verb: 'taken back', labels: { next: 'After' }, summary: 'Each block goes away, then the keyword is paused. Nothing is deleted. It goes to Amazon some seconds after you press.',
     lines: [{ id: h.harvestId, where: h.destination?.campaign?.name ?? '–', what: h.term, now: 'Its own keyword', next: 'Stops (paused)', note: h.sources.length + h.funnel.length ? 'Its blocks open again' : '' }],
     save: async (step) => { const x = await undoOneHarvest(h.harvestId), out: Results = { [h.harvestId]: x.ok ? { ok: true, words: 'It goes back' } : { ok: false, words: x.words } }; step(); return { results: out, words: `“${h.term}” goes back.` } },
   }) }
+  // Several harvests of one check can go back together: the first of them offers it.
+  const checks = useMemo(() => { const by = new Map<number, string[]>(); for (const h of list ?? []) if (harvestUndoView(h).kind === 'undo' && of.has(h.harvestId)) { const at = Math.floor(Date.parse(h.at) / CHECK); by.set(at, [...(by.get(at) ?? []), h.harvestId]) } return new Map([...by.values()].filter((x) => x.length > 1).map((x) => [x[0]!, x])) }, [list, of])
   const line = (h: HistoryRow) => {
     const s = historyStateView(h), u = harvestUndoView(h), v = h.judge.verdict, c = of.get(h.harvestId), a = c?.lastHarvest?.before, how = howWord(c?.sources[0]?.role), bid = c?.lastHarvest?.keyword?.bidCents, match = h.match === 'PHRASE' ? 'Phrase' : h.match === 'PRODUCT' ? 'Product target' : 'Exact'
     return { id: h.harvestId, cells: [
@@ -122,7 +126,7 @@ export function Past({ rule: r, market, held, tasks, rows, onBack }: { rule: Bid
       <span key="t" className="ads-two-line ads-h-long"><b><Go href={h.destination?.adGroup?.href}>{h.destination?.adGroup?.name ?? '–'}</Go></b><em><Go href={h.destination?.campaign?.href}>{h.destination?.campaign?.name ?? ''}</Go></em></span>,
       <span key="y" className="ads-two-line ads-h-long"><b className="ads-h-plain">{a ? `${plural(a.orders, 'order')}, ACoS ${pct(a.acosPct)}` : 'Not kept'}</b><em>Now: {(v ? VERDICT_WORD[v] : 'Too early').toLowerCase()}</em></span>,
       <Tag key="s" tone={toneOf(s.tone)}>{s.word}</Tag>,
-      u.kind === 'undo' ? <Button key="b" size="sm" heldReason={held} onClick={() => back(h)}><Undo2 size={13} aria-hidden /> Take back</Button> : <span key="b" className="ads-small ads-muted">{u.reason}</span>] }
+      u.kind === 'undo' ? <span key="b" className="ads-h-backs"><Button size="sm" heldReason={held} onClick={() => back(h)}><Undo2 size={13} aria-hidden /> Take back</Button>{checks.has(h.harvestId) && <Button size="xs" variant="link" inline heldReason={held} onClick={() => onBack(checks.get(h.harvestId)!)}>All {checks.get(h.harvestId)!.length} of this check</Button>}</span> : <span key="b" className="ads-small ads-muted">{u.reason}</span>] }
   }
   return (
     <div className="ads-col ads-gap">
