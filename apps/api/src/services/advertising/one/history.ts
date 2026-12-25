@@ -75,10 +75,16 @@ export function together(changes: AdsOneChange[]): AdsOneChange[] {
   })
 }
 
+/** A portfolio stands in the change log by its number: a person reads its name. */
+async function foldersOf(rows: ChangeRow[]): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.filter((r) => FIELD[r.field] === 'portfolio').flatMap((r) => [r.oldValue, r.newValue]).filter((v): v is string => !!v))]
+  return ids.length ? new Map((await prisma.amazonAdsPortfolio.findMany({ where: { externalPortfolioId: { in: ids } }, select: { externalPortfolioId: true, name: true } })).map((p) => [p.externalPortfolioId, p.name])) : new Map()
+}
+
 async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean): Promise<AdsOneHistory> {
   const ids = await amazonIds(q, at)
   const { items } = await listChanges({ entityIds: ids.length ? ids : ['-'], from: q.from, to: q.to, limit: q.limit })
-  const names = await namesOf(items)
+  const [names, folders] = await Promise.all([namesOf(items), foldersOf(items)])
   const campaigns = new Map(items.flatMap((r) => (r.campaign?.name ? [[r.campaign.id, r.campaign.name] as const] : [])))
   const currency = (await prisma.campaign.findFirst({ where: q.portfolio ? { portfolioId: q.portfolio } : { id: at!.campaignId }, select: { dailyBudgetCurrency: true } }))?.dailyBudgetCurrency ?? null
   const changes = items.map((r): AdsOneChange => {
@@ -89,7 +95,7 @@ async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean)
     const about = r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null
     return {
       ...resend, id: r.id, at: r.at.toISOString(), who: whoOf(r), what, about, campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name ?? campaigns.get(r.campaign.id) ?? '' } : null, unit: MONEY.has(what) ? 'money' : PERCENT.has(what) ? 'percent' : 'word',
-      before: valueOf(what, r.oldValue, hidden), after: valueOf(what, r.newValue, hidden), currency, why: hidden ? null : r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
+      before: folders.get(r.oldValue ?? '') ?? valueOf(what, r.oldValue, hidden), after: folders.get(r.newValue ?? '') ?? valueOf(what, r.newValue, hidden), currency, why: hidden ? null : r.reason, shop: shopOf(r), error: r.delivery?.lastError ?? null, back, count: 1,
     }
   })
   return { changes: together(changes), from: q.from.toISOString(), to: q.to.toISOString(), older: items.length >= q.limit ? items.at(-1)!.at.toISOString() : null }

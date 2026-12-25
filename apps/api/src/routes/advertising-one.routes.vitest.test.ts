@@ -73,6 +73,7 @@ beforeAll(async () => {
     await change({ entityType: 'CAMPAIGN', entityId: 'words', campaignId: 'words', field: 'dailyBudget', oldValue: '8.00', newValue: '10.00', changedBy: 'user:u1', changedAt: ago(48), reason: null })
     await change({ entityType: 'AD_TARGET', entityId: 't1', campaignId: 'words', field: 'bid', oldValue: '60', newValue: '51', changedBy: 'automation:cfxrule000000000000000001', changedAt: ago(30), reason: 'ACoS 52% on 19 clicks' })
     await change({ entityType: 'CAMPAIGN', entityId: 'broad', campaignId: 'broad', field: 'dailyBudget', oldValue: '9.00', newValue: '10.00', changedBy: 'user:u1', changedAt: ago(20), reason: null })
+    await change({ entityType: 'CAMPAIGN', entityId: 'broad', campaignId: 'broad', field: 'portfolioId', oldValue: null, newValue: 'pf1', changedBy: 'user:u1', changedAt: ago(21), reason: null })
 
     const connection = (await c.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, externalAccountId: 'SELLER' } })).id
     await c.ebayCampaign.create({ data: { id: 'rates', channelConnectionId: connection, marketplace: 'EBAY_IT', externalCampaignId: 'E-1', name: 'Rates', fundingStrategy: 'STANDARD', fundingModel: 'COST_PER_SALE', bidPercentage: '6.50', status: 'RUNNING', startDate: day('2026-01-01'), isRulesBased: true, campaignCriterion: { autoSelectFutureInventory: true, selectionRules: [{ brands: ['Testbrand'], minPrice: 20 }] } } })
@@ -164,6 +165,10 @@ describe('the history', () => {
     expect(bid.back.can).not.toBe('rule')
     if (bid.back.can === 'back') expect(Date.parse(bid.back.until!)).toBeLessThan(Date.now())
     expect(changes.some((c) => c.campaign?.id === 'broad')).toBe(false)
+  })
+  it('a portfolio is said by its name, not by its number', async () => {
+    const { changes } = await ask<AdsOneHistory>('one/history?campaign=broad')
+    expect(changes.find((c) => c.what === 'portfolio')).toMatchObject({ before: null, after: 'Winter', unit: 'word' })
   })
   it('a portfolio has the changes of all its campaigns; older ones come with `before`', async () => {
     const all = await ask<AdsOneHistory>('one/history?portfolio=pf1')

@@ -39,7 +39,8 @@
 .am-pick-tools > .am-pick-find { flex: 1; min-width: 0; }
 .am-pick-head { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .am-pick-list { list-style: none; margin: 0; padding: 0; height: 280px; overflow-y: auto; }
-.am-pick .nds-thumb, .am-pick .nds-thumb-img, .am-pick .nds-thumb-skel { width: 36px; height: 36px; flex: none; overflow: hidden; }
+.am-pick .nds-thumb { width: 36px; height: 36px; flex: none; }
+.am-pick .nds-thumb-img, .am-pick .nds-thumb-skel { width: 100%; height: 100%; object-fit: cover; }
 .am-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .am-pick-row:hover { background: var(--nds-surface-hover); }
 .am-pick-row > .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }
@@ -50,6 +51,9 @@
 .am-wrap.nds-btn { white-space: normal; text-align: left; }
 .am-w90 { display: inline-flex; width: 90px; }
 .am-w420 { display: inline-flex; width: 420px; max-width: 100%; }
+.am-w210 { display: inline-flex; width: 210px; max-width: 100%; }
+.am-w240 { display: inline-flex; width: 240px; max-width: 100%; }
+.am-w210 > *, .am-w240 > * { min-width: 0; }
 .am-w90 > *, .am-w420 > * { width: 100%; min-width: 0; }
 .am-shut { border: 0; margin: 0; padding: 0; min-width: 0; }
 .am-shut:disabled { opacity: .72; }
@@ -59,7 +63,11 @@
 .am-share > span:first-child { width: 90px; }
 .am-who { min-width: 0; max-width: 100%; display: flex; white-space: nowrap; }
 .am-ends { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); flex-wrap: wrap; }
-@media (max-width: 1100px) { .am-setrow { grid-template-columns: 170px minmax(0, 1fr) 110px 120px; } }
+/* Narrow: the name and who sets it stand on one line, the setting has the whole width under them. */
+@media (max-width: 1100px) {
+  .am-setrow { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .am-setval { grid-column: 1 / -1; order: 3; }
+}
 @media (max-width: 760px) {
   .am-only-phone { display: block; overflow-wrap: anywhere; }
   .am-title > .am-dots { white-space: nowrap; }

@@ -360,3 +360,6 @@
   .am-tablebox { overflow-x: auto; }
   .am-tablebox > table { min-width: var(--am-min); }
 }
+/* In a table words go on in the next line; only the lists have dots. */
+.am-col .nds-summary-table td { overflow-wrap: anywhere; }
+.am-col .nds-summary-table .am-two b, .am-col .nds-summary-table .am-two em { white-space: normal; }
