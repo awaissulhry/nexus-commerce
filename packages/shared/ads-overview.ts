@@ -143,6 +143,10 @@ export interface AdsOverviewGaps {
 }
 export interface AdsOverviewGapLines { id: AdsOverviewGapId; lines: AdsOverviewGapLine[]; total: number }
 
+/** Where the ads of Amazon stood. `page`: on the page of a product. One line for each place and currency. */
+export interface AdsOverviewStand { place: 'top' | 'rest' | 'page'; currency: string; spendCents: number; salesCents: number; orders: number; clicks: number; views: number; acos: number | null }
+export interface AdsOverviewStands { places: AdsOverviewStand[]; /** Clicks at a place that Nexus does not know by its name. */ unknown: number }
+
 /** The money of one product over all chosen places. */
 export interface AdsOverviewProduct {
   id: string

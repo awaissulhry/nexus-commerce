@@ -12,7 +12,7 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { AdsOverviewDays, AdsOverviewGapLines, AdsOverviewGaps, AdsOverviewMovers, AdsOverviewProduct, AdsOverviewProfit, AdsOverviewToday } from '@nexus/shared/ads-overview'
+import type { AdsOverviewDays, AdsOverviewGapLines, AdsOverviewGaps, AdsOverviewMovers, AdsOverviewProduct, AdsOverviewProfit, AdsOverviewStands, AdsOverviewToday } from '@nexus/shared/ads-overview'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
@@ -51,6 +51,8 @@ beforeAll(async () => {
     // Of the 14 days before the 19th only the 17th and the 18th were read. An average day of "Words" sold 10.00, of "Cups" 30.00.
     for (const d of ['2026-03-17', '2026-03-18']) { await row('CAMPAIGN', 'X-words', 'words', d, 200, 1_000); await row('AD_TARGET', 'X-t1', 't1', d, 200, 1_000); await row('PRODUCT_AD', 'X-a-words', 'a-words', d, 200, 1_000); await row('CAMPAIGN', 'X-cups', 'cups', d, 100, 3_000); await row('PRODUCT_AD', 'X-a-cups', 'a-cups', d, 100, 3_000) }
     await row('CAMPAIGN', 'X-words', 'words', '2026-03-19', 500, 5_000); await row('AD_TARGET', 'X-t1', 't1', '2026-03-19', 500, 5_000); await row('PRODUCT_AD', 'X-a-words', 'a-words', '2026-03-19', 500, 5_000); await row('CAMPAIGN', 'X-cups', 'cups', '2026-03-19', 100, 0)
+
+    for (const [placement, spend, sales] of [['Top of Search on-Amazon', 300, 3_000], ['Detail Page on-Amazon', 100, 0], ['Somewhere new', 50, 0]] as const) await c.amazonAdsPlacementReport.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day('2026-03-19'), campaignId: 'X-words', placement, impressions: 100, clicks: 10, costMicros: BigInt(spend) * 10_000n, currencyCode: 'EUR', sales7dCents: sales, orders7d: sales ? 1 : 0 } })
 
     // Hours are kept in UTC: 23:00 of the 19th is already the first hour of the 20th in Rome, 22:00 is not.
     const hour = (date: string, h: number, spend: number, sales: number, views = 100) => c.amazonAdsHourlyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day(date), hour: h, entityType: 'CAMPAIGN', entityId: 'X-words', impressions: views, clicks: 5, costMicros: BigInt(spend) * 10_000n, sales7dCents: sales, orders7d: sales ? 1 : 0, currencyCode: 'EUR', reportedAt: NOW } })
@@ -122,6 +124,13 @@ describe('profit', () => {
   })
 })
 
+describe('where the ads stood', () => {
+  it('by place, the most expensive first; a place without a known name is counted and not guessed', async () => {
+    const a = await ask<AdsOverviewStands>('places?from=2026-03-17&to=2026-03-20')
+    expect(a.places).toMatchObject([{ place: 'top', currency: 'EUR', spendCents: 300, salesCents: 3_000, acos: 10 }, { place: 'page', spendCents: 100, acos: null }]); expect(a.unknown).toBe(10); expect((await ask<AdsOverviewStands>('places?channels=ebay')).places).toEqual([])
+  })
+})
+
 describe('not set up yet', () => {
   it('counts each thing by shop; a listing that is over is not for sale', async () => {
     const g = await ask<AdsOverviewGaps>('gaps')
@@ -156,7 +165,7 @@ describe('the file, and what a person may see', () => {
     } finally { permissions = OWNER }
   })
   it('reads ask for the right to see ads, the file for the right to export', () => {
-    for (const p of ['today', 'movers', 'profit', 'days', 'product', 'gaps', 'gaps/no_ad']) expect([p, permissionForRoute('GET', `/api/advertising/overview/${p}`)]).toEqual([p, FEATURES.adsView])
+    for (const p of ['today', 'movers', 'profit', 'days', 'places', 'product', 'gaps', 'gaps/no_ad']) expect([p, permissionForRoute('GET', `/api/advertising/overview/${p}`)]).toEqual([p, FEATURES.adsView])
     expect(permissionForRoute('GET', '/api/advertising/overview/export')).toBe(FEATURES.adsExport)
   })
 })
