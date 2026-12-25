@@ -26,7 +26,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import prisma from '../../db.js'
 import { adsSyncJobId } from '../../lib/job-id.js'
 import { logger } from '../../utils/logger.js'
-import { closeRecord, keepAlive, pressState, recordPress } from './press-record.js'
+import { closeRecord, isPressId, keepAlive, NEXUS_STOPPED, pressState, recordPress } from './press-record.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, stopWindowOf, type StopWindow } from './stop-window.js'
 
 /** Far longer than any bulk takes. One that is still open then is not sent all the same (left-presses.ts). */
@@ -42,8 +42,8 @@ export interface Press {
   waiting: Array<{ id: string; syncType: string }>
   /** Set when it closed: until when its lines can be stopped. */
   stopUntil: Date | null
-  /** Somebody stopped it while it was open: nothing more is queued. */
-  stopped?: boolean
+  /** Somebody stopped it while it was open: nothing more is queued. `nexus`: it was taken for left behind (left-presses.ts). */
+  stopped?: 'person' | 'nexus'
 }
 
 /** A queued change, and until when it can be stopped (null: it went at once). */
@@ -92,14 +92,14 @@ export function stopFields(queued: readonly QueuedWrite[]): { queued?: QueuedWri
 export async function closePress(press: Press): Promise<void> {
   if (press.stopUntil) return
   press.stopUntil = press.openUntil
-  const ids = press.waiting.map((w) => w.id)
+  const ids = press.waiting.map((w) => w.id), at = new Date()
   let unknown: string[] = []
   for (let tries = 1; tries <= 3; tries++) {
     const until = new Date(Date.now() + PERSON_STOP_WINDOW_MS)
     try {
       unknown = await prisma.$transaction(async (tx) => {
         // The row of the press first, as a stop does: whichever comes second sees the other.
-        press.stopped = await closeRecord(tx, press.id)
+        press.stopped = await closeRecord(tx, press.id, at)
         if (press.stopped) return []
         if (ids.length) await tx.outboundSyncQueue.updateMany({ where: { id: { in: ids }, syncStatus: 'PENDING', holdUntil: press.openUntil }, data: { holdUntil: until } })
         const known = new Set(ids)
@@ -112,7 +112,7 @@ export async function closePress(press: Press): Promise<void> {
     }
   }
   if (press.stopped) return
-  if (press.stopUntil === press.openUntil) await prisma.$transaction((tx) => closeRecord(tx, press.id)).catch(() => undefined)
+  if (press.stopUntil === press.openUntil) await prisma.$transaction((tx) => closeRecord(tx, press.id, at)).catch(() => undefined)
   if (unknown.length) await stopUnknown(press, unknown)
   if (!press.waiting.length) return
   // The typed rows only repeat it.
@@ -160,11 +160,11 @@ export function settled<T>(answer: T, press: Press): T {
 }
 
 const PRESS = Symbol('person-press'), DONE = Symbol('person-press-done')
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /**
  * For the routes a person presses: a request whose body asks for the window is one press, and its answer names it (`pressId`, and
- * `stopUntil` for the whole of it; `stopped` when somebody stopped it before that). First in the plugin, so that every route of it
- * is covered. The page may name the press itself (`pressId` in the body, a UUID): taken when it is new, else refused with words.
+ * `stopUntil` for the whole of it; `stopped` and `stoppedBy` when a person, or Nexus, stopped it before that). First in the plugin,
+ * so that every route of it is covered. The page may name the press itself (`pressId` in the body, a UUID): taken when it is new,
+ * else refused with words; `press_stopped` when the person's stop of this id was here first.
  */
 export function pressHooks(app: FastifyInstance): void {
   type Pressed = FastifyRequest & { [PRESS]?: Press; [DONE]?: () => void; authUser?: { id?: string } }
@@ -172,13 +172,14 @@ export function pressHooks(app: FastifyInstance): void {
     const body = request.body as { stopWindow?: unknown; pressId?: unknown } | null | undefined
     if (request[PRESS] || !stopWindowOf(body?.stopWindow).stopWindow) return done()
     const own = body!.pressId
-    if (own != null && !(typeof own === 'string' && UUID.test(own))) {
+    if (own != null && !isPressId(own)) {
       void reply.code(400).send({ ok: false, error: 'press_id_invalid', message: 'The id of a press is a UUID.' })
       return
     }
     const press = newPress(request.authUser?.id ? `user:${request.authUser.id}` : null, own as string | undefined)
-    recordPress(press).then(async (isNew) => {
-      if (!isNew) return void reply.code(409).send({ ok: false, error: 'press_id_used', message: 'Nexus has a press with this id already, so nothing was done again. A new press needs a new id.', press: await pressState(press.id) })
+    recordPress(press).then(async (record) => {
+      if (record === 'stopped') return void reply.code(409).send({ ok: false, error: 'press_stopped', message: 'You stopped this before it was sent, so nothing was changed.', pressId: press.id, stopped: true, stoppedBy: 'person', stopUntil: null })
+      if (record === 'used') return void reply.code(409).send({ ok: false, error: 'press_id_used', message: 'Nexus has a press with this id already, so nothing was done again. A new press needs a new id.', press: await pressState(press.id) })
       request[PRESS] = press
       request[DONE] = keepAlive(press)
       inWindow(press, done)
@@ -190,7 +191,7 @@ export function pressHooks(app: FastifyInstance): void {
     request[DONE]?.()
     await closePress(press)
     settled(payload, press)
-    if (press.stopped) return payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? { ...payload, pressId: press.id, stopped: true, stopUntil: null } : payload
+    if (press.stopped) return payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? { ...payload, pressId: press.id, stopped: true, stoppedBy: press.stopped, stopUntil: null, ...(press.stopped === 'nexus' ? { stoppedWhy: NEXUS_STOPPED } : {}) } : payload
     if (!press.waiting.length || payload === null || typeof payload !== 'object' || Array.isArray(payload)) return payload
     const own = payload as { stopUntil?: unknown }
     return { ...own, pressId: press.id, ...(own.stopUntil === undefined ? { stopUntil: press.stopUntil!.toISOString() } : {}) }
