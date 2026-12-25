@@ -79,7 +79,7 @@ export const PARTS: readonly AdsPart[] = [
       { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget' },
       { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement' },
       { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords', where: true },
-      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives' },
+      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives', where: true },
       { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar },
     ] },
     old([
