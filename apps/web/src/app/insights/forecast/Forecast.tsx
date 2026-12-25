@@ -5,14 +5,14 @@
  * every number, chart and column of the page before is here. The choice of a period is gone, because it changed nothing: a forecast
  * always begins today. The name of a product opened an address that did not exist; now it opens the product in the list.
  */
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { InsightsHeader, readFilterState } from '@/components/insights'
 import { formatCurrency, formatNum, formatPct } from '@/components/insights/format'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { Banner, EmptyState, MetricStrip, SummaryTable } from '@/design-system/components'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
-import { useInsightsLiveRefresh } from '@/hooks/use-order-events-refresh'
+import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
 import { fileUrl } from '@/lib/file-url'
 import Link from '@/lib/workspaces/Link'
 import { PlainList, type PlainColumn } from '../../_shared/plain-list/PlainList'
@@ -37,8 +37,8 @@ const notYet = <EmptyState title="No forecast yet" description="It is made in th
 
 export function Forecast() {
   const params = useSearchParams(), text = params?.toString() ?? '', filter = useMemo(() => readFilterState(new URLSearchParams(text)), [text]), query = filterQuery({ ...filter, window: 'today', from: null, to: null })
-  const read = useRead<ForecastReport>(`/insights/forecast?${query}`, 60_000), r = read.data, again = () => void read.reload()
-  useInsightsLiveRefresh(again)
+  const read = useRead<ForecastReport>(`/insights/forecast?${query}`, 60_000), r = read.data, reload = read.reload, again = useCallback(() => { void reload() }, [reload])
+  useOrderEventsRefresh(again)
   const days = useMemo(() => r && forecastDays(r.trend), [r]), a = r?.accuracyOverall
   return (
     <div className={f.page}>

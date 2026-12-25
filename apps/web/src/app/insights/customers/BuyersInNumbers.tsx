@@ -4,14 +4,14 @@
  * Insights › Buyers in numbers: who comes back, what they spend, and where they are. New build of 25 December 2026 with the parts of the
  * four tabs beside it; every number, chart and column of the page before is here. A failed read keeps what was read before.
  */
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { InsightsHeader, readFilterState } from '@/components/insights'
 import { formatCurrency, formatDay, formatNum, formatPct } from '@/components/insights/format'
 import { Banner, EmptyState, Heatmap, MetricStrip, ProgressBar } from '@/design-system/components'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Button, Skeleton } from '@/design-system/primitives'
-import { useInsightsLiveRefresh } from '@/hooks/use-order-events-refresh'
+import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
 import { fileUrl } from '@/lib/file-url'
 import Link from '@/lib/workspaces/Link'
 import { PlainList, type PlainColumn } from '../../_shared/plain-list/PlainList'
@@ -35,8 +35,8 @@ const nobody = <EmptyState title="No buyers in this time" />
 
 export function BuyersInNumbers() {
   const params = useSearchParams(), text = params?.toString() ?? '', filter = useMemo(() => readFilterState(new URLSearchParams(text)), [text]), query = filterQuery(filter)
-  const read = useRead<CustomerReport>(`/insights/customers?${query}`, 60_000), r = read.data, again = () => void read.reload()
-  useInsightsLiveRefresh(again)
+  const read = useRead<CustomerReport>(`/insights/customers?${query}`, 60_000), r = read.data, reload = read.reload, again = useCallback(() => { void reload() }, [reload])
+  useOrderEventsRefresh(again)
   const cohort = useMemo(() => r && cohortView(r.cohort), [r])
   const t = r?.totals, money = (t?.revenueNew ?? 0) + (t?.revenueReturning ?? 0), old = money > 0 ? ((t?.revenueReturning ?? 0) / money) * 100 : null
   return (
