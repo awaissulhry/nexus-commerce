@@ -4,15 +4,16 @@
  * what they are (fixed or sticky at the foot), not by name, so a new one needs no word here. Nothing is looked at while no message is drawn, and
  * no rule of a stylesheet asks what the page has inside (that styles the whole page again with each part that comes or goes).
  *
- * A message with a button is IN an open window (./windows.ts); here such a page only keeps the ones of words alone off the window's buttons.
+ * A message with a button is IN an open window, above its buttons (./windows.ts). One of words alone is drawn over the page: here it is kept off
+ * those buttons too.
  */
 import { topWindow, watchWindows } from './windows'
 
 export interface Seen {
   readonly width: number
   readonly height: number
-  /** A window is open over the page. */
-  readonly window: boolean
+  /** A window is open over the page: where its buttons are (null: it has none at its foot). */
+  readonly window: { readonly buttons: { readonly top: number; readonly bottom: number } | null } | null
   /** The open chat: where it begins, whether it takes the whole page, and where its head ends. */
   readonly chat: { readonly left: number; readonly whole: boolean; readonly headEnds: number } | null
   /** A record's messages docked at the end of the page: where they begin. */
@@ -31,9 +32,14 @@ export interface Stand {
 
 /** The least room a message is read in; a chat that leaves less has the page for itself. */
 const ROOM = 240
+/** So much of the foot a message takes: a small window in the middle of the page ends above it. */
+const TAKES = 160
 
 export function standOf(seen: Seen): Stand {
-  if (seen.window) return { at: 'top', off: 0, side: 0 }
+  if (seen.window) {
+    const { buttons } = seen.window
+    return { at: 'foot', off: buttons && buttons.bottom > seen.height - TAKES ? seen.height - buttons.top : 0, side: 0 }
+  }
   const { chat } = seen
   // The box where one writes is at the foot, with the newest message over it: the message stands under the head.
   if (chat && (chat.whole || chat.left < ROOM)) return { at: 'top', off: Math.min(chat.headEnds, seen.height / 2), side: 0 }
@@ -46,6 +52,9 @@ const drawn = (element: Element | null): DOMRect | null => {
   return box && box.width > 0 && box.height > 0 ? box : null
 }
 
+/** So far over the edge, or over the bar that was found, the next one is looked for: one that lies on it, and one with a gap under it. */
+const LOOKS = [14, 34]
+
 /** Bars lie one over the other (the act of the page over the main bar): look again over each one that is found. */
 function barsBegin(page: Document, left: number, right: number, height: number): number {
   const view = page.defaultView!
@@ -53,13 +62,15 @@ function barsBegin(page: Document, left: number, right: number, height: number):
   for (let turn = 0; turn < 4; turn++) {
     let found = begin
     for (const part of [0.1, 0.3, 0.5, 0.7, 0.9])
-      for (const element of page.elementsFromPoint(left + (right - left) * part, begin - 14)) {
-        if (element.closest('.nds-toasts')) continue
-        const { position } = view.getComputedStyle(element)
-        if (position !== 'fixed' && position !== 'sticky') continue
-        const box = element.getBoundingClientRect()
-        if (box.height <= height * 0.4) found = Math.min(found, box.top)
-      }
+      for (const over of LOOKS)
+        for (const element of page.elementsFromPoint(left + (right - left) * part, begin - over)) {
+          if (element.closest('.nds-toasts')) continue
+          const { position, bottom } = view.getComputedStyle(element)
+          // Sticky at the foot has a `bottom`; the first column of a table, or its head, has none.
+          if (position !== 'fixed' && (position !== 'sticky' || bottom === 'auto')) continue
+          const box = element.getBoundingClientRect()
+          if (box.height <= height * 0.4) found = Math.min(found, box.top)
+        }
     if (found >= begin) return begin
     begin = found
   }
@@ -73,10 +84,11 @@ function look(page: Document): Seen {
   const chat = drawn(panel)
   const heads = Array.from(panel?.querySelectorAll('.fw-cp-head, .fw-cpp-head') ?? [], (head) => drawn(head)?.bottom ?? 0)
   const whole = page.querySelector("[data-thread='open'] .fw-rt-composer")
+  const window = topWindow(page)
   return {
     width,
     height,
-    window: topWindow(page) !== null,
+    window: window && { buttons: drawn(window.querySelector('.nds-modal-f, .nds-drawer-f')) },
     chat: chat && panel ? { left: chat.left, whole: panel.matches('.is-phone, .is-big'), headEnds: Math.max(chat.top, ...heads) } : null,
     dockLeft: drawn(page.querySelector("[data-mode='docked'] > .fw-prf-dock"))?.left ?? null,
     barsBegin: (left, right) => Math.min(barsBegin(page, left, right, height), drawn(whole)?.top ?? height),
@@ -92,9 +104,11 @@ const PAUSE_MS = 100
 export function keepClear(page: Document = document): () => void {
   let host: HTMLElement | null = null
   let leave: (() => void) | null = null
+  let pulled: (() => void) | null = null
 
   const stand = () => {
     if (!host?.querySelector(LIVE)) return
+    pulled?.()
     const { at, off, side } = standOf(look(page))
     host.dataset.stands = at
     host.style.setProperty('--fw-msg-off', `${Math.round(off)}px`)
@@ -118,8 +132,21 @@ export function keepClear(page: Document = document): () => void {
     }
     const unwatch = watchWindows(soon)
     view.addEventListener('resize', soon)
+    // The chat is pulled wider while a message stands: only its width changes, nothing comes or goes.
+    const widths = new ResizeObserver(soon)
+    let panel: Element | null = null
+    pulled = () => {
+      const now = page.querySelector('.fw-cp')
+      if (now === panel) return
+      widths.disconnect()
+      panel = now
+      if (panel) widths.observe(panel)
+    }
+    pulled()
     leave = () => {
       unwatch()
+      widths.disconnect()
+      pulled = null
       view.removeEventListener('resize', soon)
       view.clearTimeout(timer)
     }

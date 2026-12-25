@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { standOf, type Seen } from './foot'
 
-const page = (over: Partial<Seen> = {}): Seen => ({ width: 1470, height: 900, window: false, chat: null, dockLeft: null, barsBegin: () => 900, ...over })
+const page = (over: Partial<Seen> = {}): Seen => ({ width: 1470, height: 900, window: null, chat: null, dockLeft: null, barsBegin: () => 900, ...over })
 const phone = (over: Partial<Seen> = {}): Seen => page({ width: 390, height: 844, barsBegin: () => 844, ...over })
 
 describe('where a message stands', () => {
@@ -29,8 +29,11 @@ describe('where a message stands', () => {
     expect(standOf(page({ width: 768, chat: { left: 8, whole: false, headEnds: 134 } }))).toEqual({ at: 'top', off: 134, side: 0 })
   })
 
-  it('at the top while a window is open: at the foot are its buttons', () => {
-    expect(standOf(phone({ window: true, chat: { left: 0, whole: true, headEnds: 134 } }))).toEqual({ at: 'top', off: 0, side: 0 })
+  it('over the buttons of an open window, whatever is under it; a small window in the middle of the page is not in the way', () => {
+    const chat = { left: 0, whole: true, headEnds: 134 }
+    expect(standOf(phone({ window: { buttons: { top: 714, bottom: 844 } }, chat, barsBegin: () => 787 }))).toEqual({ at: 'foot', off: 130, side: 0 })
+    expect(standOf(page({ window: { buttons: { top: 560, bottom: 620 } } }))).toEqual({ at: 'foot', off: 0, side: 0 })
+    expect(standOf(phone({ window: { buttons: null }, chat }))).toEqual({ at: 'foot', off: 0, side: 0 })
   })
 
   it('never past the middle of the page', () => {
