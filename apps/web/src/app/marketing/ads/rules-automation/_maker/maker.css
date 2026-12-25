@@ -180,7 +180,7 @@
   .ads-r-num2 > :first-child { flex: 1 1 100%; }
   .ads-r-head .ads-sub { flex: 1 1 100%; order: 1; }
   .ads-r-suggest { order: 2; }
-  .ads-r-path > .ph { flex-wrap: wrap; row-gap: 0; min-height: 49px; }
+  .ads-r-path > .ph { flex-wrap: wrap; row-gap: 0; min-height: 55px; }
   .ads-r-path .nds-prow-action { flex: 1; }
   .ads-r-path .nds-prow-body { order: 1; flex: 1 1 100%; padding-left: 25px; }
   .ads-r-ag { position: relative; display: flex; flex-wrap: wrap; gap: var(--nds-space-8) var(--nds-space-14); padding: var(--nds-space-10) var(--nds-space-12); }
