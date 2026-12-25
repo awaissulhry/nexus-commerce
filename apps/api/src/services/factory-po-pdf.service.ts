@@ -44,6 +44,7 @@
  */
 
 import PDFDocument from 'pdfkit'
+import { fitWords, longestWord, lowest, pdfTable, room } from './pdf-table.js'
 import { logger } from '../utils/logger.js'
 
 export interface FactoryPoBrand {
@@ -280,7 +281,52 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
     doc.moveDown(0.5)
   }
 
-  // ── Totals + notes ─────────────────────────────────────────────
+  // ── Totals + notes + signature ──────────────────────────────────
+  renderEnd(doc, input)
+
+  doc.end()
+  return finished
+}
+
+/**
+ * The sums, the notes and the line to sign stand together: when they do not fit on this page they begin on the next one, so a
+ * signature never stands alone. A text longer than a page goes on over the pages; only its last lines stay with the signature.
+ */
+function renderEnd(doc: PDFKit.PDFDocument, input: FactoryPoInput): void {
+  const width = doc.page.width - PAGE_MARGIN * 2
+  // PO.12 — the Italian fiscal block only renders when brand.piva is set (the operator has filled out the fiscal context).
+  // The reverse-charge flag zeroes the IVA + prints the legal note.
+  const fiscal = !!input.brand.piva && !!input.currencyCode && input.totalNetCents != null
+  const signer = input.brand.signatureBlockText ?? ''
+  type Words = { words: string; size: number; lineGap: number; goesOn?: boolean }
+  const high = (text: Words) => doc.font('Helvetica').fontSize(text.size).heightOfString(text.words, { width, lineGap: text.lineGap }) + text.size
+  const own = input.notes?.trim(), always = input.brand.defaultPoNotes?.trim()
+  const texts: Words[] = [
+    { words: own ? `${poLabel(input, 'notes')}: ${own}` : '', size: 10, lineGap: 0 },
+    { words: always ?? '', size: 9, lineGap: LINE_GAP },
+  ].filter((text) => text.words)
+  const sums = fiscal ? (input.reverseCharge ? 145 : 105) : 30
+  const sign = 70 + (signer ? high({ words: signer, size: 10, lineGap: 0 }) : 0)
+  const all = sums + texts.reduce((sum, text) => sum + high(text), 0) + sign
+  /** The first text that stays with the signature. */
+  let first = 0
+  if (all > lowest(doc) - PAGE_MARGIN) {
+    const end: Words[] = []
+    for (let left = 600; left > 0 && texts.length; ) {
+      const last = texts.pop()!, from = Math.max(0, last.words.length - left)
+      const near = last.words.slice(from, from + 300)
+      // It is cut after a sentence, or else at a space.
+      const cut = from && from + Math.max(0, near.search(/(?<=[.!?\n])\s/), near.search(/\s/))
+      end.unshift({ ...last, words: last.words.slice(cut).trim(), goesOn: cut > 0 })
+      if (cut) texts.push({ ...last, words: last.words.slice(0, cut).trim() })
+      left = cut ? 0 : left - last.words.length
+    }
+    first = texts.length
+    texts.push(...end)
+    room(doc, sums)
+  } else room(doc, all)
+
+  doc.x = PAGE_MARGIN
   drawHorizontalRule(doc)
   doc.moveDown(0.5)
   doc
@@ -288,46 +334,22 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
     .fillColor(HEADER_DARK)
     .font('Helvetica-Bold')
     .text(`${poLabel(input, 'totalUnits')}: ${input.totalUnits}`)
+  if (fiscal) renderFiscalBlock(doc, input)
+  // The sums stand at the right; what follows begins at the left again.
+  doc.x = PAGE_MARGIN
 
-  // PO.12 — Italian fiscal block. Only renders when brand.piva is set
-  // (i.e. operator has filled out Italian fiscal context). Reverse-
-  // charge flag zeroes the IVA + prints the legal note.
-  if (input.brand.piva && input.currencyCode && input.totalNetCents != null) {
-    renderFiscalBlock(doc, input)
-  }
+  texts.forEach((text, i) => {
+    if (first && i === first) room(doc, texts.slice(first).reduce((sum, one) => sum + high(one), 0) + sign)
+    if (!text.goesOn) doc.moveDown(0.5)
+    doc.fontSize(text.size).font('Helvetica').fillColor(TEXT_GREY).text(text.words, PAGE_MARGIN, doc.y, { width, lineGap: text.lineGap })
+  })
 
-  if (input.notes && input.notes.trim().length > 0) {
-    doc.moveDown(0.5)
-    doc
-      .fontSize(10)
-      .font('Helvetica')
-      .fillColor(TEXT_GREY)
-      .text(`${poLabel(input, 'notes')}: ${input.notes.trim()}`)
-  }
-  if (
-    input.brand.defaultPoNotes &&
-    input.brand.defaultPoNotes.trim().length > 0
-  ) {
-    doc.moveDown(0.5)
-    doc
-      .fontSize(9)
-      .font('Helvetica')
-      .fillColor(TEXT_GREY)
-      .text(input.brand.defaultPoNotes.trim(), {
-        lineGap: LINE_GAP,
-      })
-  }
-
-  // ── Signature block ─────────────────────────────────────────────
+  room(doc, sign)
   doc.moveDown(2)
   drawHorizontalRule(doc)
   doc.moveDown(0.8)
-  if (input.brand.signatureBlockText) {
-    doc
-      .fontSize(10)
-      .fillColor(HEADER_DARK)
-      .font('Helvetica')
-      .text(input.brand.signatureBlockText)
+  if (signer) {
+    doc.fontSize(10).fillColor(HEADER_DARK).font('Helvetica').text(signer)
     doc.moveDown(0.5)
   }
   doc
@@ -335,9 +357,6 @@ export async function renderFactoryPoPdf(input: FactoryPoInput): Promise<Buffer>
     .fillColor(TEXT_GREY)
     .font('Helvetica')
     .text('Signature: ___________________________     Date: __________')
-
-  doc.end()
-  return finished
 }
 
 /* ───────────────────────────────────────────────────────────────────
@@ -441,16 +460,15 @@ function renderFiscalBlock(doc: PDFKit.PDFDocument, input: FactoryPoInput): void
   const startX = PAGE_MARGIN + pageWidth - (labelW + valueW)
 
   const writeRow = (label: string, value: string, bold = false) => {
-    const y = doc.y
-    doc
-      .font(bold ? 'Helvetica-Bold' : 'Helvetica')
-      .fontSize(bold ? 11 : 10)
-      .fillColor(bold ? HEADER_DARK : TEXT_GREY)
-      .text(label, startX, y, { width: labelW, align: 'right' })
-    doc.text(value, startX + labelW, y, {
-      width: valueW,
-      align: 'right',
-    })
+    const y = doc.y, size = bold ? 11 : 10
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(bold ? HEADER_DARK : TEXT_GREY)
+    // A long label takes two lines; the next row starts under the higher of the two.
+    const height = doc.heightOfString(label, { width: labelW, align: 'right' })
+    doc.text(label, startX, y, { width: labelW, align: 'right' })
+    // A sum is never broken: it gets smaller as a whole.
+    doc.fontSize(fitWords(doc, value.replace(/\s/g, '\u00a0'), valueW - 6, size)).text(value.replace(/\s/g, '\u00a0'), startX + labelW, y, { width: valueW, align: 'right' })
+    doc.fontSize(size)
+    doc.y = Math.max(doc.y, y + height)
     doc.moveDown(0.2)
   }
 
@@ -492,14 +510,16 @@ function renderPoMeta(doc: PDFKit.PDFDocument, input: FactoryPoInput): void {
     .font('Helvetica-Bold')
     .fillColor(HEADER_DARK)
     .text(poLabel(input, 'title'), PAGE_MARGIN, y)
+  const titleEnd = doc.y
   doc
     .fontSize(11)
     .font('Helvetica-Bold')
     .fillColor(HEADER_DARK)
-    .text(input.poNumber, PAGE_MARGIN, y, {
-      width: pageWidth,
+    .text(input.poNumber, PAGE_MARGIN + pageWidth / 2, y, {
+      width: pageWidth / 2,
       align: 'right',
     })
+  doc.y = Math.max(doc.y, titleEnd)
 
   doc.moveDown(0.5)
 
@@ -586,8 +606,11 @@ function renderProductGroup(
   group: FactoryPoProductGroup,
   imageBuffer: Buffer | null,
 ): void {
-  const startY = doc.y
   const pageWidth = doc.page.width - PAGE_MARGIN * 2
+  // The photo, the name and the first lines stand together: a product that does not fit begins on the next page.
+  doc.font('Helvetica-Bold').fontSize(13)
+  room(doc, doc.heightOfString(group.factoryName ?? group.productName, { width: pageWidth - THUMB_SIZE - 12 }) + THUMB_SIZE + 50)
+  const startY = doc.y, startPage = doc.page
 
   // Image on the left
   if (imageBuffer) {
@@ -615,6 +638,8 @@ function renderProductGroup(
       .restore()
   }
 
+  /** Under the photo; on a later page there is no photo beside the lines. */
+  const under = (now: PDFKit.PDFDocument) => (now.page === startPage ? Math.max(now.y, startY + THUMB_SIZE + 4) : now.y)
   const textX = PAGE_MARGIN + THUMB_SIZE + 12
   const textWidth = pageWidth - THUMB_SIZE - 12
 
@@ -665,7 +690,7 @@ function renderProductGroup(
         .fillColor(TEXT_GREY)
         .text(line.notes, textX, doc.y, { width: textWidth })
     }
-    doc.y = Math.max(doc.y, startY + THUMB_SIZE + 4)
+    doc.y = under(doc)
     return
   }
 
@@ -676,7 +701,7 @@ function renderProductGroup(
   } else {
     renderFlatLines(doc, group.lines, textX, doc.y, textWidth)
   }
-  doc.y = Math.max(doc.y, startY + THUMB_SIZE + 4)
+  doc.y = under(doc)
 }
 
 function formatVariationAttrs(
@@ -732,6 +757,7 @@ function sortBySizeOrder(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true })
 }
 
+/** Sizes down, colours across. More colours than fit stand in a second table under the first; the sums of the sizes in the last. */
 function renderMatrix(
   doc: PDFKit.PDFDocument,
   matrix: SizeColorMatrix,
@@ -739,136 +765,25 @@ function renderMatrix(
   y: number,
   width: number,
 ): void {
-  const rowH = 18
-  const labelColW = 60
-  const colCount = matrix.colors.length
-  const totalColW = 60
-  const dataColW = Math.max(
-    40,
-    Math.floor((width - labelColW - totalColW - 4) / colCount),
-  )
-  const tableW = labelColW + dataColW * colCount + totalColW + 4
-
-  let cursorY = y
-
-  // Header row: empty corner, color labels, "Total"
-  doc.fontSize(9).fillColor(HEADER_DARK).font('Helvetica-Bold')
-  doc
-    .save()
-    .strokeColor(RULE_GREY)
-    .lineWidth(0.5)
-    .rect(x, cursorY, tableW, rowH)
-    .stroke()
-    .restore()
-  // Cell separators
-  let cx = x + labelColW
-  for (let i = 0; i < colCount; i++) {
-    doc
-      .save()
-      .strokeColor(RULE_GREY)
-      .lineWidth(0.3)
-      .moveTo(cx, cursorY)
-      .lineTo(cx, cursorY + rowH)
-      .stroke()
-      .restore()
-    doc.text(matrix.colors[i], cx, cursorY + 4, {
-      width: dataColW,
-      align: 'center',
+  const label = 62, total = 60
+  // A column is wide enough for the longest word of a colour, so the heads stay easy to read.
+  const least = Math.min(110, Math.max(46, longestWord(doc.font('Helvetica-Bold'), matrix.colors.join(' '), 8.5) + 7))
+  const most = Math.max(1, Math.floor((width - label - total) / least))
+  const quantity = (size: string, color: string) => matrix.cells.get(`${size}|${color}`)?.qty
+  const sum = (sizes: readonly string[], colors: readonly string[]) => sizes.reduce((all, size) => all + colors.reduce((n, color) => n + (quantity(size, color) ?? 0), 0), 0)
+  doc.y = y
+  for (let from = 0; from < matrix.colors.length; from += most) {
+    const colors = matrix.colors.slice(from, from + most), last = from + most >= matrix.colors.length
+    const cell = Math.min(110, Math.floor((width - label - total) / colors.length))
+    if (from) doc.y += 6
+    pdfTable(doc, {
+      x, grid: true,
+      columns: [{ width: label, bold: true }, ...colors.map(() => ({ width: cell, align: 'center' as const })), ...(last ? [{ width: total, align: 'center' as const, bold: true }] : [])],
+      heads: ['', ...colors, ...(last ? ['Total'] : [])],
+      rows: matrix.sizes.map((size) => [size, ...colors.map((color) => String(quantity(size, color) ?? '—')), ...(last ? [String(sum([size], matrix.colors))] : [])]),
+      foot: ['Total', ...colors.map((color) => String(sum(matrix.sizes, [color]))), ...(last ? [String(matrix.groupTotal)] : [])],
     })
-    cx += dataColW
   }
-  // Total separator
-  doc
-    .save()
-    .strokeColor(RULE_GREY)
-    .lineWidth(0.3)
-    .moveTo(cx, cursorY)
-    .lineTo(cx, cursorY + rowH)
-    .stroke()
-    .restore()
-  doc.text('Total', cx, cursorY + 4, { width: totalColW, align: 'center' })
-
-  cursorY += rowH
-
-  // Data rows
-  doc.font('Helvetica').fillColor(HEADER_DARK)
-  for (const size of matrix.sizes) {
-    let rowTotal = 0
-    doc
-      .save()
-      .strokeColor(RULE_GREY)
-      .lineWidth(0.5)
-      .rect(x, cursorY, tableW, rowH)
-      .stroke()
-      .restore()
-    doc
-      .font('Helvetica-Bold')
-      .text(size, x + 4, cursorY + 4, { width: labelColW - 8 })
-    cx = x + labelColW
-    for (const color of matrix.colors) {
-      const cell = matrix.cells.get(`${size}|${color}`)
-      doc
-        .save()
-        .strokeColor(RULE_GREY)
-        .lineWidth(0.3)
-        .moveTo(cx, cursorY)
-        .lineTo(cx, cursorY + rowH)
-        .stroke()
-        .restore()
-      doc.font('Helvetica').fillColor(cell ? HEADER_DARK : TEXT_GREY)
-      doc.text(cell ? String(cell.qty) : '—', cx, cursorY + 4, {
-        width: dataColW,
-        align: 'center',
-      })
-      if (cell) rowTotal += cell.qty
-      cx += dataColW
-    }
-    doc
-      .save()
-      .strokeColor(RULE_GREY)
-      .lineWidth(0.3)
-      .moveTo(cx, cursorY)
-      .lineTo(cx, cursorY + rowH)
-      .stroke()
-      .restore()
-    doc.font('Helvetica-Bold').fillColor(HEADER_DARK)
-    doc.text(String(rowTotal), cx, cursorY + 4, {
-      width: totalColW,
-      align: 'center',
-    })
-    cursorY += rowH
-  }
-
-  // Bottom totals row
-  doc
-    .save()
-    .strokeColor(RULE_GREY)
-    .lineWidth(0.5)
-    .rect(x, cursorY, tableW, rowH)
-    .fillAndStroke('#f1f5f9', RULE_GREY)
-    .restore()
-  doc.fontSize(9).font('Helvetica-Bold').fillColor(HEADER_DARK)
-  doc.text('Total', x + 4, cursorY + 4, { width: labelColW - 8 })
-  cx = x + labelColW
-  for (const color of matrix.colors) {
-    let colSum = 0
-    for (const size of matrix.sizes) {
-      const cell = matrix.cells.get(`${size}|${color}`)
-      if (cell) colSum += cell.qty
-    }
-    doc.text(String(colSum), cx, cursorY + 4, {
-      width: dataColW,
-      align: 'center',
-    })
-    cx += dataColW
-  }
-  doc.text(String(matrix.groupTotal), cx, cursorY + 4, {
-    width: totalColW,
-    align: 'center',
-  })
-  cursorY += rowH
-
-  doc.y = cursorY
   doc.x = PAGE_MARGIN
 }
 
