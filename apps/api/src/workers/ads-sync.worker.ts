@@ -21,6 +21,7 @@ import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
 import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
 import { hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
+import { pressNeverClosed, stopLeftPresses } from '../services/advertising/left-presses.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
 import { redis } from '../lib/queue.js'
@@ -660,6 +661,11 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     return { status: 'NOT_DUE', queueId }
   }
 
+  if (await pressNeverClosed(row)) {
+    logger.warn('[ads-sync.worker] not sent — a line of a press that never closed (left-presses.ts stops it)', { queueId })
+    return { status: 'NOT_DUE', queueId }
+  }
+
   // AX-ZD.1e — serialise writes per entity. Amazon answers two concurrent writes
   // to one entity with HTTP 423 ConcurrentModificationException, and this worker
   // runs at concurrency 2. Defer rather than fail: the row stays PENDING with a
@@ -1279,6 +1285,8 @@ export async function drainAdsSyncOnce(limit = 50): Promise<{
     })
     return 0
   })
+  // Before anything is sent: a press whose process ended is not sent half (pressNeverClosed holds its lines when this fails).
+  await stopLeftPresses().catch((err) => logger.warn('[ads-sync.worker] presses that were left open could not be stopped; the next minute looks again', { error: err instanceof Error ? err.message : String(err) }))
   const now = new Date()
   const candidates = await prisma.outboundSyncQueue.findMany({
     where: {

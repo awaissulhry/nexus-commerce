@@ -43,6 +43,7 @@ import { isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
 import { inPress, personsWindow, type Press, type Yes } from './person-window.js'
+import { PRESS_STOPPED, PressStopped, stillOpen } from './press-record.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
 import type { LowBidWrite } from './low-bid-memory.js'
@@ -811,9 +812,12 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
   // dispatch reads the typed rows, a half-write would be a SILENTLY DROPPED
   // write, which is the worst outcome available. Either both land or neither
   // does and the caller sees the error.
+  const window = personsWindow()
+  if (window?.press.stopped) return pressStopped()
   for (let tries = 1; ; tries++) {
     try {
       const queued = await prisma.$transaction(async (tx) => {
+        if (window) await stillOpen(tx, window.press)
         if (!(await local(tx))) return null
         // Asked with the row locked: a person's change of the same field is either here already, or comes after this one.
         if (yieldsToPerson(args) && (await personsChangeWaits(tx, args.entityType, args.entityId, args.fieldChanges.map((c) => c.field))).size) throw new PersonsTurn()
@@ -825,6 +829,7 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
       if (queued) personsWindow()?.queued.push({ outboundQueueId: queued.id, stopUntil: queued.stopUntil })
       return queued
     } catch (err) {
+      if (err instanceof PressStopped) return pressStopped()
       if (err instanceof PersonsTurn) return { refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: PERSONS_TURN } }
       if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
       logger.warn('[ads-mutation] a change was not saved — nothing was written, nothing is sent', { entityType: args.entityType, entityId: args.entityId, fields: args.fieldChanges.map((c) => c.field), actor: args.actor, tries, error: err instanceof Error ? err.message : String(err) })
@@ -838,6 +843,7 @@ export type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
 /** What a rule, a plan or an engine hears while a person's change of the same field waits. As for a write that was not saved (`isNotSent`), it asks again at its next look. */
 export const PERSONS_TURN = 'not sent: a person\'s change is on its way, and nothing automatic replaces it. It is looked at again after it arrived.'
 class PersonsTurn extends Error {}
+const pressStopped = (): { refused: MutationOutcome } => ({ refused: { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: PRESS_STOPPED } })
 
 /**
  * Nothing automatic replaces or outlives a person's change that waits (their 20 seconds, or the 5 minutes): a rule's 55 cents,
@@ -2766,8 +2772,9 @@ export async function bulkUpdateAdTargetBids(args: {
     const chunk = args.entries.slice(i, i + AMAZON_BULK_CHUNK)
     out.chunks += 1
     for (const entry of chunk) {
-      // One bid that could not be saved never stops the rest: it is a failed one, and says so.
-      const outcome = await orNotSent(updateAdTargetWithSync({
+      // One bid that could not be saved never stops the rest: it is a failed one, and says so. Of a press that was stopped
+      // meanwhile nothing more is even looked at.
+      const outcome = personsWindow()?.press.stopped ? pressStopped().refused : await orNotSent(updateAdTargetWithSync({
         adTargetId: entry.adTargetId,
         patch: { bidCents: entry.bidCents },
         actor: args.actor,

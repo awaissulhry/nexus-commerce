@@ -16,6 +16,8 @@ vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(a
 
 const { bulkUpdateAdTargetBids, stopPress, updateAdTargetWithSync } = await import('./ads-mutation.service.js')
 const { closePress, inPress, personsWindow } = await import('./person-window.js')
+const { recordPress } = await import('./press-record.js')
+const { stopLeftPresses } = await import('./left-presses.js')
 const { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
 
 const PERSON = 'user:u-1' as const, RULE = 'automation:c0123456789abcdefghijklmn' as const
@@ -64,6 +66,42 @@ describe.skipIf(!concurrentDatabaseUrl())('a press, many hands at once', () => {
       const [p] = await Promise.all(round % 2 ? [person(), rule(), rule()] : [person(), rule()]); expect(p.ok).toBe(true)
       await due(new Date(Date.now() - 1_000)); await drain(); await drain()
       expect([atAmazon().t2, (await nexus()).t2]).toEqual([20, [20, null]])
+    }
+  })
+
+  it('a stop at any moment while the lines are being queued: every line goes back, and none is added after it', async () => {
+    let early = 0
+    for (let round = 0; round < 25; round++) {
+      await resetWorld()
+      await inside(() => db().adTarget.createMany({ data: Array.from({ length: 12 }, (_, k) => ({ id: `b${k}`, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `word ${k}`, externalTargetId: `X-b${k}`, bidCents: 50 })) as never }))
+      let began = (_id: string) => undefined as void; const id = new Promise<string>((done) => { began = done })
+      const pressed = inside(() => inPress({ stopWindow: 'person' }, PERSON, async () => {
+        began(personsWindow()!.press.id)
+        return bulkUpdateAdTargetBids({ entries: Array.from({ length: 12 }, (_, k) => ({ adTargetId: `b${k}`, bidCents: 60 })), actor: PERSON, manual: true, stopWindow: 'person' })
+      }))
+      const pressId = await id; await new Promise((done) => setTimeout(done, round * 14))
+      const [stopped, out] = await Promise.all([inside(() => stopPress(pressId)), pressed])
+      expect(stopped.ok).toBe(true); expect(stopped.count).toBe(out.applied); if (out.applied < 12) early++
+      expect(await inside(() => db().outboundSyncQueue.count({ where: { syncStatus: 'PENDING' } }))).toBe(0)
+      expect(await inside(() => db().adTarget.count({ where: { id: { startsWith: 'b' }, bidCents: 50 } }))).toBe(12)
+      await drain(); expect(world.sent).toEqual([])
+    }
+    console.log(`[person-press] stopped before the last line: ${early} of 25`); expect(early).toBeGreaterThan(0)
+  })
+
+  it('one id, sent twice at once, is one press; a press that closes while it is taken for left behind is one or the other', async () => {
+    const press = (id: string) => ({ id, by: PERSON, openUntil: new Date(Date.now() + 3_600_000), waiting: [], stopUntil: null })
+    expect((await Promise.all(Array.from({ length: 6 }, () => inside(() => recordPress(press('press_same')))))).filter(Boolean)).toHaveLength(1)
+    for (let round = 0; round < 12; round++) {
+      await resetWorld()
+      let left = Promise.resolve({ stopped: 0 })
+      await inside(() => inPress({ stopWindow: 'person' }, PERSON, async () => {
+        await bulkUpdateAdTargetBids({ entries: [{ adTargetId: 't1', bidCents: 50 }, { adTargetId: 't2', bidCents: 70 }], actor: PERSON, manual: true, stopWindow: 'person' })
+        await db().adPress.updateMany({ where: { id: personsWindow()!.press.id }, data: { aliveAt: new Date(Date.now() - 3_600_000) } })
+        left = inside(() => stopLeftPresses()); await new Promise((done) => setTimeout(done, round))
+      }))
+      const { stopped } = await left, now = await nexus()
+      expect([await statuses(), now.t1, now.t2]).toEqual(stopped ? [{ CANCELLED: 2 }, [35, null], [60, null]] : [{ PENDING: 2 }, [50, null], [70, null]])
     }
   })
 

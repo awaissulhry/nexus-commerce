@@ -61,6 +61,11 @@ export async function stopPress(pressId: string, who?: Stopper): Promise<StopAns
 }
 const answerOf = ({ put: _put, ...answer }: Outcome): StopAnswer => answer
 
+/** A press whose process ended while it was open (left-presses.ts): Nexus stops what is there, whatever came after it, and the log says why. */
+export async function stopLeft(pressId: string, why: string): Promise<StopAnswer> {
+  return answerOf(await stop({ pressId }, undefined, why))
+}
+
 /** One queued write. `error` as its callers know it: not_found, not_pending:<status>, grace_expired; and newer_change, not_yours. */
 export async function cancelPendingMutation(outboundQueueId: string, who?: Stopper): Promise<{ ok: boolean; error: string | null; message?: string; restored?: string[]; kept?: string[] }> {
   const out = await stop({ ids: [outboundQueueId] }, who)
@@ -70,11 +75,11 @@ export async function cancelPendingMutation(outboundQueueId: string, who?: Stopp
   return { ok: false, error: row && row.syncStatus !== 'PENDING' ? `not_pending:${row.syncStatus}` : 'grace_expired' }
 }
 
-async function stop(which: { ids: string[] } | { pressId: string }, who?: Stopper): Promise<Outcome> {
+async function stop(which: { ids: string[] } | { pressId: string }, who?: Stopper, left?: string): Promise<Outcome> {
   for (let tries = 1; ; tries++) {
     const put = new Map<string, Put>()
     try {
-      const stopped = await prisma.$transaction((tx) => stopIn(tx, which, who, put), { maxWait: 10_000, timeout: 120_000 })
+      const stopped = await prisma.$transaction((tx) => stopIn(tx, which, who, put, left), { maxWait: 10_000, timeout: 120_000 })
       return { ok: true, error: null, stopped, count: stopped.length, put }
     } catch (err) {
       if (err instanceof NotStopped) return { ...err.answer, put }
@@ -86,32 +91,42 @@ async function stop(which: { ids: string[] } | { pressId: string }, who?: Stoppe
   }
 }
 
-async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, who: Stopper | undefined, put: Map<string, Put>): Promise<string[]> {
+/** `left`: the words for a press nobody finished; it is stopped whatever stands on its lines. */
+async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, who: Stopper | undefined, put: Map<string, Put>, left?: string): Promise<string[]> {
+  // Its row first: a line that is being queued now is seen here, or hears of the stop (press-record.ts stillOpen).
+  const press = 'pressId' in which ? (await tx.$queryRawUnsafe<Array<{ pressedBy: string | null; closedAt: Date | null; stoppedAt: Date | null }>>('SELECT "pressedBy", "closedAt", "stoppedAt" FROM "AdPress" WHERE id = $1 FOR UPDATE', which.pressId))[0] : undefined
+  const open = press != null && press.closedAt == null && press.stoppedAt == null
+  if (open) await tx.adPress.updateMany({ where: { id: (which as { pressId: string }).pressId }, data: { stoppedAt: new Date(), ...(left ? { closedAt: new Date() } : {}) } })
   const ids = 'ids' in which ? which.ids : [...new Set((await tx.adMutation.findMany({ where: { changeSetId: which.pressId }, select: { outboundQueueId: true } })).flatMap((m) => m.outboundQueueId ?? []))]
-  if (!ids.length) throw no('not_found')
+  if (!ids.length && open) {
+    if (who && !(who.id && press.pressedBy === `user:${who.id}`) && !who.may('ads.campaigns.manage')) throw no('not_yours', { message: NOT_YOURS })
+    return [] // nothing of it is queued yet, and nothing will be
+  }
+  if (!ids.length) throw press ? no('nothing_to_stop', { message: 'Nothing of it waits any more.' }) : no('not_found')
   // Always in the same order, so two stops of the same lines never wait for each other. The worker's claim waits, then finds them stopped.
   await tx.$queryRawUnsafe('SELECT id FROM "OutboundSyncQueue" WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE', ids)
   let rows: Row[] = await tx.outboundSyncQueue.findMany({ where: { id: { in: ids } }, orderBy: { createdAt: 'desc' }, select: SELECT })
   if ('pressId' in which) {
-    rows = rows.filter((r) => r.syncStatus !== 'CANCELLED')
+    rows = rows.filter((r) => (left ? r.syncStatus === 'PENDING' : r.syncStatus !== 'CANCELLED'))
+    if (!rows.length && open) return []
     if (!rows.length) throw no('nothing_to_stop', { message: 'Nothing of it waits any more: it was stopped already.' })
   } else if (rows.length < ids.length) {
     const known = new Set(rows.map((r) => r.id))
     throw no('not_found', { tooLate: ids.filter((id) => !known.has(id)).slice(0, NAMED).map((id) => ({ outboundQueueId: id, ...lateWords(null) })) })
   }
   const lines = await linesOf(tx, rows)
-  if (who && !rows.every((r) => mayStop(who, r, lines.get(r.id) ?? []))) throw no('not_yours', { message: 'You may stop your own changes, and those you could make yourself.' })
+  if (who && !rows.every((r) => mayStop(who, r, lines.get(r.id) ?? []))) throw no('not_yours', { message: NOT_YOURS })
   const now = new Date()
   const late = rows.filter((r) => r.syncStatus !== 'PENDING' || (r.holdUntil != null && r.holdUntil <= now))
-  if (late.length) throw no('one_has_left', { tooLate: late.slice(0, NAMED).map((r) => ({ outboundQueueId: r.id, ...lateWords(r) })) })
+  if (late.length && !left) throw no('one_has_left', { tooLate: late.slice(0, NAMED).map((r) => ({ outboundQueueId: r.id, ...lateWords(r) })) })
 
   const all = rows.map((r) => r.id), typed = [...lines.values()].flat()
   const newer = await newerOnes(tx, typed.map((l) => l.id), all)
   const standing = newer.filter((n) => !remembersTheBid(n.payload))
-  if (standing.length) {
+  if (standing.length && !left) {
     throw no('newer_change', { message: newerWords(standing[0]!), tooLate: standing.slice(0, NAMED).map((n) => ({ outboundQueueId: n.mine, alreadySent: false, reason: newerWords(n) })) })
   }
-  await tx.outboundSyncQueue.updateMany({ where: { id: { in: all } }, data: { syncStatus: 'CANCELLED' } })
+  await tx.outboundSyncQueue.updateMany({ where: { id: { in: all } }, data: { syncStatus: 'CANCELLED', ...(left ? { errorMessage: left } : {}) } })
 
   const replacedOnes = await linesAfterAReplacedOne(tx, typed.map((l) => l.id))
   const bids = await readBids(tx, rows, lines)
@@ -119,7 +134,7 @@ async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, wh
   await saveBids(tx, bids)
 
   await tx.adMutation.updateMany({ where: { id: { in: typed.map((l) => l.id) }, state: { in: [...IN_FLIGHT_STATES] } }, data: { state: 'CANCELLED', settledAt: now, lastError: null } })
-  await noteInTheLog(tx, rows, lines, { by: who?.id ? `user:${who.id}` : null, at: now.toISOString() })
+  await noteInTheLog(tx, rows, lines, { by: who?.id ? `user:${who.id}` : null, at: now.toISOString(), ...(left ? { why: left } : {}) })
   const written = rows.filter((r) => !WAITING_ACTS.has(r.syncType)).flatMap((r) => (lines.get(r.id) ?? []).map((l) => l.id))
   if (written.length) {
     // Written right after the change was queued; the change itself never happened.
@@ -135,8 +150,10 @@ async function stopIn(tx: Tx, which: { ids: string[] } | { pressId: string }, wh
 /** How many lines a refusal names one by one. */
 const NAMED = 100
 
-/** What the change log keeps of a stopped change (`evidence.stopped`): who stopped it, and when. */
-export interface StoppedNote { by: string | null; at: string }
+const NOT_YOURS = 'You may stop your own changes, and those you could make yourself.'
+
+/** What the change log keeps of a stopped change (`evidence.stopped`): who stopped it, and when. `why`: Nexus did, in words. */
+export interface StoppedNote { by: string | null; at: string; why?: string }
 
 /** The one place that keeps it. Places that waited wrote nothing yet, so their line is written here. */
 async function noteInTheLog(tx: Tx, rows: readonly Row[], lines: ReadonlyMap<string, Line[]>, stopped: StoppedNote): Promise<void> {

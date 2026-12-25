@@ -224,7 +224,7 @@ function stoppedChange(o: { id: string; createdAt: Date; entityType: string; ent
     if (!field || text(before[key]) === text(after[key]) || (only && only !== field)) return []
     return [{
       id: `a:${o.id}:${field}`, at: o.createdAt, actor: o.userId, source, origin, entity: { type: o.entityType, id: o.entityId, name: null }, campaign: o.entityType === 'CAMPAIGN' ? { id: o.entityId, name: null } : null,
-      field, oldValue: text(before[key]), newValue: text(after[key]), reason: 'stopped before it was sent', evidence: null, stopped,
+      field, oldValue: text(before[key]), newValue: text(after[key]), reason: stopped.why ?? 'stopped before it was sent', evidence: null, stopped,
       delivery: { state: 'CANCELLED', attempts: 0, lastError: null }, undoable: false, undoActionLogId: null, undoBlockedReason: 'This change never reached Amazon, so there is nothing to reverse.',
     }]
   })
