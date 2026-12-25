@@ -47,7 +47,8 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     writeRule(), currencyOf(),
   ])
   const rows = grid.rows.filter((r) => (r.adProduct ?? 'SPONSORED_PRODUCTS') === 'SPONSORED_PRODUCTS' && r.status !== 'ARCHIVED'), ids = [...new Set(rows.map((r) => r.campaignId))]
-  const [facts, targets, brain, limits, names] = await Promise.all([
+  const [coming, facts, targets, brain, limits, names] = await Promise.all([
+    comingPlaces(ids),
     prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, portfolioId: true, liveBidWritesEnabled: true, marketplace: true, targetingType: true, pinPlacement: true, pinBids: true, pinBudget: true, pinnedAt: true, pinnedBy: true, pinNote: true } }),
     prisma.rankTarget.findMany({ select: { key: true, placement: true, biasPct: true, pause: true, lanes: true } }),
     readLeverHolds(ids, { actor: 'automation:placement-rule' }, 'placements-page'),
@@ -72,7 +73,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
-      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow }])) as Record<PlaceKey, { pct: number; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
+      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow }])) as Record<PlaceKey, { pct: number; coming?: number; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
     }
   })
   const engine = moves.filter((m) => moverOf(m.actor).kind === 'plan')
@@ -81,6 +82,16 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     plans: { changes7d: engine.reduce((a, m) => a + n(m.week), 0), lastAt: engine.reduce<string | null>((a, m) => { const at = m.last.toISOString(); return !a || at > a ? at : a }, null) },
     changes: moves.map((m) => ({ campaignId: m.campaignId, day: m.day, kind: moverOf(m.actor).kind as MoverKind, week: n(m.week), month: n(m.month) })).filter((m) => m.kind !== 'plan'),
   }
+}
+/**
+ * The percents a person sent that are not at Amazon yet: a change of the places waits as a whole, and Nexus keeps the old
+ * percent until it is sent, so without this the page would show the old number as if nothing had happened. The newest wins.
+ */
+async function comingPlaces(ids: readonly string[]): Promise<Map<string, number>> {
+  const rows = await prisma.adMutation.findMany({ where: { entityType: 'CAMPAIGN', entityId: { in: [...ids] }, field: { in: Object.values(LANE_OF) }, state: { in: ['PENDING', 'IN_FLIGHT'] } }, select: { entityId: true, field: true, intendedValue: true }, orderBy: { createdAt: 'asc' } })
+  const out = new Map<string, number>()
+  for (const r of rows) { const key = PLACE_KEYS.find((k) => LANE_OF[k] === r.field), pct = Number(r.intendedValue); if (key && r.intendedValue != null && Number.isFinite(pct)) out.set(`${r.entityId}:${key}`, Math.round(pct)) }
+  return out
 }
 async function namesOf(actors: ReadonlyArray<string | null>): Promise<Map<string, string>> {
   const users = [...new Set(actors.flatMap((a) => (a?.startsWith('user:') ? [a.slice(5)] : [])))]

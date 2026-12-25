@@ -76,6 +76,9 @@ function Amazon({ held }: { held: string | null }) {
   const mineRules = useMemo(() => rules.lines?.filter((l) => ruleInMarkets(l.rule, markets)).map((l): RuleLine => { const pick = modes[l.id]; return pick ? { ...l, mode: { ...l.mode, set: pick, acts: pick, heldBy: null }, pending: true } : l }) ?? null, [rules.lines, markets, modes])
 
   const again = useCallback(() => { void board.again(); void rules.again() }, [board.again, rules.again]), tasks = useRuleTasks({ kind: 'placement', lines: rules.lines ?? [], say: setSaid, after: again, saved: (ids) => setModes((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))) })
+  // While a percent is on its way to Amazon the page looks again by itself, until it stands there.
+  const onItsWay = useMemo(() => camps.some((c) => Object.values(c.places).some((n) => n?.coming != null)), [camps]), look = board.again
+  useEffect(() => { if (!onItsWay) return; const t = setInterval(() => void look(), 30_000); return () => clearInterval(t) }, [onItsWay, look])
   const edits = useMemo(() => editsOf(draft, byId), [draft, byId]), wrong = edits.find((e) => e.fault)?.fault ?? null, moded = Object.keys(modes).length, leave = useLeave(edits.length + moded)
   const onView = (v: string) => leave.guard(() => { setDraft({}); setModes({}); put({ view: v === 'campaigns' ? null : v, 'f.mode': null, archived: null, waits: null }) })
   useSavedRule((id, kind) => setSaid({ tone: 'success', title: kind === 'created' ? 'The rule is made' : 'Your changes are saved', words: `${rules.lines?.find((l) => l.id === id)?.name ? `“${rules.lines.find((l) => l.id === id)!.name}” is in the list. ` : ''}Nothing changed at Amazon because of this.` }))

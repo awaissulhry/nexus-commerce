@@ -1,6 +1,6 @@
 /** The page Placements: what a place brings, who holds it, what goes for one campaign and for many, and what "pay less" does. */
 import { describe, expect, it } from 'vitest'
-import { bestOf, deadOf, keepBest, lowerBid, ownerOf, planned, shutForAll, shutOf, splitOf, verdictOf, weakOf, type PlaceCamp, type PlaceNumbers } from './_data/places'
+import { at, bestOf, deadOf, keepBest, lowerBid, ownerOf, planned, shutForAll, shutOf, splitOf, verdictOf, weakOf, type PlaceCamp, type PlaceNumbers } from './_data/places'
 import { modernQuery } from './_model/address'
 import { costSay, editsOf, keyOf, manyOf, pctFault, put, requestOf } from './_model/draft'
 
@@ -22,6 +22,16 @@ describe('what a place brings', () => {
     expect([s.currency, s.total.spend, s.total.sales, s.weak, s.places[0]!.acos]).toEqual(['EUR', 12400, 52000, 'rest', 10])
     expect(splitOf([camp('a'), camp('b', { currency: 'GBP' })])).toMatchObject({ currency: null, weak: null })
     expect(deadOf([camp('a'), camp('b')]).map((d) => [d.c.id, d.key, d.spend])).toEqual([['a', 'page', 1200], ['b', 'page', 1200]])
+  })
+})
+
+describe('a percent that is on its way', () => {
+  it('is the percent of now for the page, and the old one is said beside it', () => {
+    const c = camp('a', { places: { top: { ...n(50, 20, 100, 40), coming: 65 }, rest: n(10, 5, 20, 30) } })
+    expect([at(c, 'top').pct, at(c, 'top').old, at(c, 'rest').old]).toEqual([65, 50, undefined])
+    expect(editsOf(put({}, c, 'top', 65), new Map([['a', c]]))).toEqual([])
+    expect(editsOf(put({}, c, 'top', 50), new Map([['a', c]]))).toMatchObject([{ from: 65, to: 50 }])
+    expect(manyOf([c], 'up', ['top'], { top: 10, rest: 0, page: 0 })[0]!.changes).toEqual([{ place: 'top', from: 65, to: 75 }])
   })
 })
 

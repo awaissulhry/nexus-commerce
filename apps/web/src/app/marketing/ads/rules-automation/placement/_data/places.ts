@@ -3,7 +3,7 @@ import { addUsefulKinds, type Sums } from '../_model/sums'
 import type { MoverKind } from '../../budget/_data/board'
 
 export type PlaceKey = 'top' | 'rest' | 'page'
-export interface PlaceNumbers { pct: number; /** Money is left out for a person who may not see it. */ spendCents?: number; salesCents?: number; clicks: number; orders: number; views: number; /** Amazon sent a report for it. */ read: boolean }
+export interface PlaceNumbers { pct: number; /** A new percent a person sent that waits or is on its way: `at` gives it as the percent of now, and `old` is the one Amazon still has. */ coming?: number; old?: number; /** Money is left out for a person who may not see it. */ spendCents?: number; salesCents?: number; clicks: number; orders: number; views: number; /** Amazon sent a report for it. */ read: boolean }
 export interface PlaceCamp {
   id: string; name: string; marketplace: string | null; currency: string | null; portfolioId: string | null; status: string; targeting: string | null
   middleBidCents?: number | null; limitAcosPct?: number | null; noWrite: { kind: 'read' | 'closed'; why: string } | null
@@ -30,7 +30,7 @@ export const MOST = 900
 const THIN = 10, FEW = 20
 
 const NONE: PlaceNumbers = { pct: 0, clicks: 0, orders: 0, views: 0, read: false }
-export const at = (c: PlaceCamp, k: PlaceKey): PlaceNumbers => c.places[k] ?? NONE
+export const at = (c: PlaceCamp, k: PlaceKey): PlaceNumbers => { const n = c.places[k] ?? NONE; return n.coming == null || n.coming === n.pct ? n : { ...n, pct: n.coming, old: n.pct } }
 export const acosAt = (c: PlaceCamp, k: PlaceKey): number | null => { const n = at(c, k); return n.salesCents ? ((n.spendCents ?? 0) / n.salesCents) * 100 : null }
 export type Verdict = 'few' | 'none' | 'noSale' | 'loses' | 'fine'
 /** What a place brings: too few clicks to say, no sale on many, over the limit of its products, or fine. */

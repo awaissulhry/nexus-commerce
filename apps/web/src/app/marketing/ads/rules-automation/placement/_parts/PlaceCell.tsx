@@ -13,8 +13,8 @@ export function wordsOf(c: PlaceCamp, place: PlaceKey, value: number | null = at
   const n = at(c, place), acos = acosAt(c, place), v = verdictOf(c, place), best = bestOf(c) === place, range = planned(c, place) ? c.plan!.range[place]! : null, changed = value !== n.pct, money = c.currency
   const says = v === 'none' ? 'No numbers' : v === 'few' ? `${n.clicks} ${n.clicks === 1 ? 'click' : 'clicks'}, few` : v === 'noSale' ? 'No sale' : acos == null ? `${n.orders} ${n.orders === 1 ? 'order' : 'orders'}` : `ACoS ${pct(acos)}${v === 'loses' ? ', loses' : best ? ', best' : ''}`
   const plan = range && (range.from === range.to ? `plan: always ${range.to}%` : `plan: ${range.from} to ${range.to}%`)
-  const under = plan ?? (changed ? `was +${n.pct}%, not sent` : v === 'none' ? (n.read ? 'No click' : 'Amazon sent none') : n.spendCents === undefined ? `${n.orders} ${n.orders === 1 ? 'order' : 'orders'}` : `${euro0(n.spendCents, money)} → ${euro0(n.salesCents, money)}`)
-  return { n, v, best, range, changed, says, under, seen: place === 'top' && !changed ? ` · ${c.seenPct == null ? 'not measured' : `seen ${Math.round(c.seenPct)}%`}` : '' }
+  const under = plan ?? (changed ? `was +${n.pct}%, not sent` : n.old != null ? `was +${n.old}%, on its way` : v === 'none' ? (n.read ? 'No click' : 'Amazon sent none') : n.spendCents === undefined ? `${n.orders} ${n.orders === 1 ? 'order' : 'orders'}` : `${euro0(n.spendCents, money)} → ${euro0(n.salesCents, money)}`)
+  return { n, v, best, range, changed, says, under, seen: place === 'top' && !changed && n.old == null ? ` · ${c.seenPct == null ? 'not measured' : `seen ${Math.round(c.seenPct)}%`}` : '' }
 }
 /** The column of a place is as wide as its longest line: these numbers are never cut. */
 export function placeRoom(rows: readonly PlaceCamp[], place: PlaceKey): number {
