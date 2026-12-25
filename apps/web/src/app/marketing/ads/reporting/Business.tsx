@@ -7,7 +7,7 @@ import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places
 import { channelLabel } from '@nexus/shared/channel-label'
 import { BarList } from '@/design-system/charts/bar-list'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { EmptyState, Listbox, MetricStrip } from '@/design-system/components'
+import { EmptyState, MetricStrip } from '@/design-system/components'
 import type { SectionSpec } from '@/design-system/patterns'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import { AdsLink, ChannelMark, type Where } from '../_frame'
@@ -64,7 +64,7 @@ export function Business({ q, put, where, query, days, how, read, other, places,
           { label: 'Profit after ads', value: b.profit === null ? 'Not known' : cash(b.profit), hint: b.profit === null ? (known != null ? `the product cost is known for ${percent(known, 0)} of the sales only` : 'no product cost is known') : `VAT and returns are still in it${s.shop.profit.leftOut.length ? `, ${s.shop.profit.places.length} of ${s.choice.places.length} places` : ''}`, delta: delta(d.profit, true) },
         ]} />,
         places: <MoneyMap places={places.data} summary={s} error={places.error} />,
-        days: <Card title="Day by day" sub={l.key === 'shop' && graph.parts.length ? `Bars: all shop sales, with and without ads. Line: ${r.label.toLowerCase()}.` : `${l.label}${l.key === r.key ? '' : ` and ${r.label.toLowerCase()}`}.`} right={<TwoLines l={l.key} r={r.key} options={options} put={put} />}><DayGraph l={l} r={r} graph={graph} cur={cur} /></Card>,
+        days: <Card title="Day by day" sub={l.key === 'shop' && graph.parts.length ? `Bars: all shop sales, with and without ads. Line: ${r.label.toLowerCase()}.` : `${l.label}${l.key === r.key ? '' : ` and ${r.label.toLowerCase()}`}.`} right={<TwoLines l={l.key} r={r.key} options={options} put={put} />}><DayGraph l={l} r={r} graph={graph} /></Card>,
         left: <Card title="What is left for you" sub={`From all sales to your profit, ${n} days`}>
           {steps ? <Waterfall label="From sales to profit" format={cash} steps={steps} linkAs={AdsLink} />
             : <EmptyState title="Nexus cannot say it" description={known != null ? `The product cost is known for ${percent(known, 0)} of the sales. From 80% on Nexus says your profit: with less it would be wrong.` : 'No product cost and no fees are known for these places.'} action={<Button size="sm" asChild><AdsLink href="/marketing/ads/campaigns?level=products">See the products</AdsLink></Button>} />}
@@ -89,7 +89,7 @@ export function Business({ q, put, where, query, days, how, read, other, places,
     </>
   )
 }
-function DayGraph({ l, r, graph, cur }: { l: Metric; r: Metric; graph: ReturnType<typeof daysOfGraph>; cur: string }) {
+function DayGraph({ l, r, graph }: { l: Metric; r: Metric; graph: ReturnType<typeof daysOfGraph> }) {
   const say = (m: Metric) => (v: number) => m.show(v * perUnit(m.key)), bars = !/^(tacos|part|acos)/.test(l.key), same = l.key !== r.key && perUnit(l.key) === 100 && perUnit(r.key) === 100 && !l.key.startsWith('cpc')
   const stack = graph.parts.map((p, i) => ({ key: p.key, label: p.label, color: p.key === FREE ? 'var(--nds-viz-seq-2)' : `var(--nds-viz-${TONES[i % TONES.length]})` }))
   if (!graph.rows.some((x) => x[l.key] != null || x[r.key] != null)) return <EmptyState title="No day of these was read" description="This does not mean that nothing was sold." />

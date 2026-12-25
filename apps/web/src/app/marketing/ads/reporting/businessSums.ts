@@ -43,12 +43,14 @@ export function linesOf(s: AdsPlacesSummary): Metric[] {
 }
 export const lineOf = (lines: readonly Metric[], asked: string | null, else_: readonly string[]): Metric => lines.find((m) => m.key === asked) ?? else_.flatMap((k) => lines.filter((m) => m.key.startsWith(k)))[0] ?? lines[0]!
 type Part = { key: string; label: string }
+/** The days with their numbers as an axis says them: money in euros, not in cents. */
+export const drawnRows = (days: AdsPlacesSummary['days'], metrics: readonly Metric[]): Array<Record<string, string | number | null>> => graphRows(days, metrics, false).map((r) => ({ ...r, ...Object.fromEntries(metrics.map((m) => [m.key, typeof r[m.key] === 'number' ? (r[m.key] as number) / perUnit(m.key) : null])) }))
 /**
  * The rows of the graph, and the parts of its bars. Bars of one channel's shop: what its ads claim, and the rest; on a day on which the ads
  * claim more than the shop sold there is no rest. Bars of the ads cost: by channel or market, as the bar "Where" says.
  */
 export function daysOfGraph(s: AdsPlacesSummary, left: Metric, right: Metric): { rows: Array<Record<string, string | number | null>>; parts: Part[] } {
-  const rows = graphRows(s.days, left.key === right.key ? [left] : [left, right], false)
+  const rows = drawnRows(s.days, left.key === right.key ? [left] : [left, right])
   if (left.key === 'spend' && s.parts.length > 1) { const split = splitDays(s); return { rows: rows.map((r, i) => ({ ...r, ...Object.fromEntries(Object.entries(split.rows[i] ?? {}).filter(([k]) => k.startsWith('spend_'))) })), parts: split.parts } }
   const one = s.channels.length === 1 ? s.channels[0]! : null
   if (left.key !== 'shop' || !one?.hasOwnShop) return { rows, parts: [] }

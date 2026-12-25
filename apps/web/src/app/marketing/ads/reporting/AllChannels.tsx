@@ -14,11 +14,11 @@ import { Card } from '../_parts/Card'
 import { ListCard, TOTALS_ID } from '../_parts/ListCard'
 import { NotRead } from '../_parts/states'
 import { count, money, percent } from '../campaigns/_manager/format'
-import { graphRows, metricsOf, perUnit, tilesOf } from '../campaigns/_manager/overview'
+import { metricsOf, perUnit, tilesOf } from '../campaigns/_manager/overview'
 import { useRead, useSteadyQuery, useSummary } from '../campaigns/_manager/read'
 import { COMPARES, lengthOf, yearBefore, type Compare, type Days } from './address'
 import { delta, Graph } from './Graph'
-import { changesOf, notCompared } from './businessSums'
+import { changesOf, drawnRows, notCompared } from './businessSums'
 import { useCampaigns } from './useCampaigns'
 
 interface Line { id: string; name: string; under: string; channel: string; market: string | null; currency: string; spend: number | null; sales: number | null; orders: number | null; clicks: number | null; views: number | null; acos: number | null; href: string | null }
@@ -56,7 +56,7 @@ export function AllChannels({ by, where, days, how, onHow }: { by: 'campaigns' |
       {lacks && <p className="ads-small ads-sub">{lacks}</p>}
       {s.error && !s.data ? <NotRead what="The sums" onRetry={() => s.again()}>{s.error}</NotRead> : !tiles || !s.data ? <><Skeleton height={104} /><Skeleton height={300} /></> : <>
         <MetricStrip metrics={tiles.map((t) => { const c = how === 'before' ? t.change : how === 'year' && t.key === 'spend' ? (d?.spend ? { ...d.spend, good: null } : null) : how === 'year' && t.key === 'tacos' ? (d?.tacos ? { ...d.tacos, good: d.tacos.by <= 0 } : null) : null, base = { label: t.label, value: t.value, hint: t.hint, ...(c ? { delta: delta({ by: c.by, unit: c.unit }, c.good === null ? null : c.good === c.by > 0) } : {}), ...(t.values.length > 1 ? { trend: { values: t.values, label: `${t.label} each day` } } : {}) }; return M(t.key) ? { ...base, active: two.includes(t.key), title: 'Press to show it in the picture below', onClick: () => setPick(two.includes(t.key) ? (two.length > 1 ? two.filter((k) => k !== t.key) : two) : [two.at(-1)!, t.key]) } : base })} />
-        {l && r && <Card title="Day by day" sub="Press a number above to show it."><Graph key={two.join()} data={graphRows(s.data.days, l === r ? [l] : [l, r], false)} xKey="day" height={230} left={{ key: l.key, label: l.label, color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v: number) => l.show(v * perUnit(l.key)) }} right={{ key: r.key, label: r.label, color: 'var(--nds-viz-cat-2)', axis: 'right', format: (v: number) => r.show(v * perUnit(r.key)) }} /></Card>}</>}
+        {l && r && <Card title="Day by day" sub="Press a number above to show it."><Graph key={two.join()} data={drawnRows(s.data.days, l === r ? [l] : [l, r])} xKey="day" height={230} left={{ key: l.key, label: l.label, color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v: number) => l.show(v * perUnit(l.key)) }} right={{ key: r.key, label: r.label, color: 'var(--nds-viz-cat-2)', axis: 'right', format: (v: number) => r.show(v * perUnit(r.key)) }} /></Card>}</>}
       {failed && !lines ? <NotRead what={by === 'campaigns' ? 'The campaigns' : 'The products'} onRetry={again}>{failed}</NotRead> : <ListCard<Line> noun={noun} rows={rows} total={lines?.length ?? 0} cols={cols} kind="two-line" remember={`report-all-${by}`} searchWords={`Search in ${noun}`} searchIn={(x) => `${x.name} ${x.under}`} filters={filters} onClear={() => setChs([])} totals={totals} cardSub={(x) => x.under} nothing={<EmptyState title={lines?.length ? 'No line fits' : 'No ads in these days'} description={lines?.length ? 'Take the words or a filter away to see the others.' : 'Choose more days, or other places.'} />} />}
       {camps.data && camps.data.more > 0 && <p className="ads-small ads-sub">{count(camps.data.more)} campaigns with less money are not in the list.</p>}
     </>

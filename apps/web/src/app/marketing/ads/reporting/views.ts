@@ -26,6 +26,7 @@
  * The list of reports is not here: a report is saved as a report, with its versions.
  */
 import { emitPrefsChanged } from '@/design-system/patterns/prefs-bus'
+import { sameWhere, WHERE_PARAMS, WHERE_START, whereFromAddress, withWhere } from '../_where/whereModel'
 
 /** Tab id → the prefix every one of its stored keys begins with. Must stay mutually disjoint. */
 export const TAB_PREFIX: Record<string, string> = {
@@ -103,6 +104,9 @@ const NOT_KEPT = ['tab', 'view', 'open', 'win']
 export function keptAddress(p: URLSearchParams): string {
   const out = new URLSearchParams(p)
   for (const k of NOT_KEPT) out.delete(k)
+  // The places the page starts with may stand in the address or not: that is the same view.
+  const where = whereFromAddress(out)
+  if (where && sameWhere(where, WHERE_START)) for (const k of WHERE_PARAMS) out.delete(k)
   out.sort()
   return out.toString()
 }
@@ -115,6 +119,8 @@ export const isOldView = (v: { payload: { tab: string; keys: Record<string, stri
 /** Where a view opens: its own address, and for one saved before there was any its one market. */
 export function viewAddress(v: { id: string; payload: { tab: string; market: string; keys: Record<string, string> } }, tab: string): string {
   const out = new URLSearchParams(v.payload.keys[addressKey(v.payload.tab)] ?? (v.payload.market !== 'all' ? `chs=amazon&mks=${v.payload.market}` : ''))
+  // Said, also when it is only the start: else the places of now would stay.
+  if (!whereFromAddress(out)) for (const [k, x] of new URLSearchParams(withWhere('', WHERE_START))) out.set(k, x)
   if (tab !== 'business') out.set('tab', tab)
   out.set('view', v.id)
   return out.toString()
