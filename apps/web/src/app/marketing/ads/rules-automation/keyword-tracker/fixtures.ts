@@ -3,8 +3,8 @@ import type { BidChange, RankLine, SearchRow, ShareAnswer, WeekRow, WeeksAnswer 
 
 export const WEEKS = ['2026-11-15', '2026-11-22', '2026-11-29', '2026-12-06']
 export const search = (query: string, o: Partial<SearchRow> = {}): SearchRow => ({
-  query, marketVolume: 1200, marketImpressions: 20_000, ourImpressions: 800, share: 0.04, clickShare: 0.05, priorShare: 0.03, deltaPt: 1, lowConfidence: false, asinsCompeting: 2, bestSearchQueryScore: 3, state: 'measured', lastSeen: null, branded: false,
-  ad: { impressions: 900, clicks: 40, spendCents: 1500, cpcCents: 38, campaigns: 1 }, signals: [], unbid: false, ...o,
+  query, marketVolume: 1200, marketImpressions: 20_000, ourImpressions: 800, marketClicks: 400, ourClicks: 20, share: 0.04, clickShare: 0.05, priorShare: 0.03, deltaPt: 1, lowConfidence: false, lowConfidenceClicks: false, asinsCompeting: 2, bestSearchQueryScore: 3, state: 'measured', lastSeen: null, branded: false,
+  ad: { impressions: 900, clicks: 40, spendCents: 1500, cpcCents: 38, spendShare: 0.12, campaigns: 1 }, signals: [], unbid: false, ...o,
 })
 export const week = (o: Partial<WeekRow> = {}): WeekRow => ({ searches: [900, null, 1000, 1200], views: [18_000, null, 20_000, 20_000], shares: [0.02, null, 0.03, 0.04], cartShare: 0.06, orderShare: 0.1, products: 2, best: { asin: 'B0A', share: 0.03, score: 3 }, ...o })
 export const share = (rows: SearchRow[], o: Partial<ShareAnswer['period']> = {}): ShareAnswer => ({

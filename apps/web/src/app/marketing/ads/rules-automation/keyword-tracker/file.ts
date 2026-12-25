@@ -6,10 +6,10 @@
 import { marketName } from '../../_where/whereModel'
 import { plural } from '../_searches/words'
 import { dayWords } from '../bid/_shared/format'
-import { lastDay, pct, signOf, weekAge, weekWords, type Row } from './rank'
-import type { ShareAnswer } from './rankTypes'
+import { lastDay, pct, signOf, topFrom, weekAge, weekWords, type Row } from './rank'
+import type { ShareAnswer, WeeksAnswer } from './rankTypes'
 
-export interface FileOf { market: boolean; rows: readonly Row[]; total: number; share: ShareAnswer; list: string | null; show: string; brand: boolean; words: string; adDays: string }
+export interface FileOf { market: boolean; rows: readonly Row[]; total: number; share: ShareAnswer; list: string | null; show: string; brand: boolean; words: string; adDays: string; top: WeeksAnswer['top'] }
 export const NO_NUMBER = { outside: 'outside the report', week: 'none this week', never: 'never measured' } as const
 export const fileName = (f: Pick<FileOf, 'market' | 'share'>): string => `${f.market ? 'market-share' : 'rank'}_${f.share.scope.market}_week-${f.share.period.asOf ?? 'none'}`
 const whole = (f: FileOf): boolean => !f.share.period.truncated && !f.share.period.override.belowBar
@@ -22,6 +22,7 @@ export function firstLines(f: FileOf): string[] {
     week ? `Week: ${weekWords(week)}, ${whole(f) ? 'complete' : `NOT COMPLETE: ${p.rows} lines, a full week needs ${p.threshold}. Every share is too low`}, ${plural(weekAge(week), 'day')} old` : 'Week: none',
     p.prior.asOf ? `Compared with: ${weekWords(p.prior.asOf)}. A change is in points: from 4% to 5% is +1.0` : 'Compared with: no week that fits',
     `Our ads: the last ${f.adDays} days${freshness.ads.latest ? `, until ${dayWords(freshness.ads.latest)}` : ''}. Not the same days as the share`,
+    f.top ? `Our ads at the very top: ${pct(f.top.avgShare, 1)} of all times it was possible, from ${topFrom(f.top)}, until ${dayWords(f.top.newest)}` : 'Our ads at the very top: Amazon sent no number',
     `My brand words: ${f.brand ? 'in the file' : 'left out'}. What you see: ${f.show}${f.words ? `, with “${f.words}”` : ''}`,
     `Rows: ${f.rows.length} of ${f.total}`,
     'No number is never 0. “none this week”, “never measured” and “outside the report” are three different things. 0.00 is a real zero',
@@ -36,12 +37,12 @@ export function columnsOf(f: FileOf): Column[] {
     { head: f.market ? 'Search' : 'Keyword', of: (r) => r.q }, { head: 'Market', of: (r) => r.market }, { head: 'Searches a week', of: (r) => r.searches }, { head: 'Amazon’s score', of: (r) => r.r?.bestSearchQueryScore ?? null },
     { head: 'Views, all sellers', of: (r) => r.views }, { head: 'Our views', of: (r) => r.r?.ourImpressions ?? null }, { head: 'Our share', of: said }, { head: 'Share, exact number', of: (r) => r.share },
     { head: 'Before', of: (r) => share(r.r?.priorShare ?? null) }, { head: 'Change, points', of: (r) => (r.share === null ? null : r.r?.deltaPt ?? null) }, { head: 'Days between', of: () => f.share.period.prior.gapDays },
-    { head: 'Share of clicks', of: (r) => share(r.click) }, { head: 'Share of orders', of: (r) => (r.share === null ? null : share(r.w?.orderShare ?? null)) },
+    { head: 'Clicks, all sellers', of: (r) => r.r?.marketClicks ?? null }, { head: 'Our clicks', of: (r) => r.r?.ourClicks ?? null }, { head: 'Share of clicks', of: (r) => share(r.click) }, { head: 'Share of orders', of: (r) => (r.share === null ? null : share(r.w?.orderShare ?? null)) },
     { head: 'Best product', of: (r) => r.best?.name ?? null }, { head: 'Best product, ASIN', of: (r) => r.best?.asin ?? null }, { head: 'Best product alone', of: (r) => share(r.best?.share ?? null) }, { head: 'Our products', of: (r) => r.products },
-    { head: 'Campaigns that bid', of: (r) => r.bids?.campaigns ?? 0 }, { head: 'Bid in the middle', of: (r) => (r.bids ? eur(r.bids.bidCents) : null) }, { head: 'Ads spent that week', of: (r) => eur(r.spentCents) },
-    { head: `Ads spent, ${f.adDays} days`, of: (r) => (r.r?.ad ? eur(r.r.ad.spendCents) : 0) }, { head: 'Price of a click', of: (r) => (r.r?.ad ? eur(r.r.ad.cpcCents) : null) }, { head: 'Clicks on our ads', of: (r) => r.r?.ad?.clicks ?? 0 },
+    { head: 'Campaigns that bid', of: (r) => r.bids?.campaigns ?? 0 }, { head: 'Bid in the middle', of: (r) => (r.bids ? eur(r.bids.bidCents) : null) }, { head: 'Ads spent that week', of: (r) => eur(r.spentCents) }, { head: 'Clicks on our ads that week', of: (r) => r.adClicks }, { head: 'Orders from our ads that week', of: (r) => r.adOrders },
+    { head: `Ads spent, ${f.adDays} days`, of: (r) => (r.r?.ad ? eur(r.r.ad.spendCents) : 0) }, { head: `Part of our ads money, ${f.adDays} days`, of: (r) => (!r.r?.ad ? null : r.r.ad.spendCents === undefined ? 'hidden' : share(r.r.ad.spendShare ?? null)) }, { head: 'Price of a click', of: (r) => (r.r?.ad ? eur(r.r.ad.cpcCents) : null) }, { head: `Clicks on our ads, ${f.adDays} days`, of: (r) => r.r?.ad?.clicks ?? 0 },
     { head: 'Look at this', of: (r) => signOf(r)?.word ?? null }, { head: 'Week', of: () => f.share.period.asOf }, { head: 'Last seen', of: (r) => (r.seen ? `${pct(r.seen.share, 2)} on ${lastDay(r.seen.week)}` : null) },
-    { head: 'Small numbers', of: (r) => (r.r?.lowConfidence ? 'yes' : null) }, { head: 'My brand', of: (r) => (r.branded ? 'yes' : 'no') }, { head: 'On a list of mine', of: (r) => (r.watched.length ? 'yes' : 'no') },
+    { head: 'Small numbers', of: (r) => ([r.r?.lowConfidence && 'views', r.r?.lowConfidenceClicks && 'clicks'].filter(Boolean).join(' and ') || null) }, { head: 'My brand', of: (r) => (r.branded ? 'yes' : 'no') }, { head: 'On a list of mine', of: (r) => (r.watched.length ? 'yes' : 'no') },
   ]
   return all.filter((c): c is Column => !!c)
 }

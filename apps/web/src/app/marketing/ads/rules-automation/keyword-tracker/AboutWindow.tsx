@@ -37,7 +37,8 @@ export function AboutWindow({ d, error, again, market, onFile, onClose }: { d: M
             <Know><b>Searches a week:</b> how often buyers typed it. <b>Views:</b> how often a product was shown for it. One search shows many products, so views are the bigger number.</Know>
             <Know><b>Share of views:</b> your views out of all views of this search, all your products together.</Know>
             <Know><b>Share of clicks:</b> your clicks out of all clicks.</Know>
-            <Know><b>Small numbers:</b> searches with few views stand at the end when you sort by share. Their share jumps.</Know>
+            <Know><b>Our ads at the very top:</b> of all the times your ad could stand first, how often it did. Amazon gives it for some campaigns only.</Know>
+            <Know><b>Small numbers:</b> searches with few views or clicks stand at the end when you sort by share. Their share jumps.</Know>
             <Know><b>A change</b> counts only searches that have a number in both weeks.</Know>
             <Know><b>0%</b> is a real number: nobody saw you. <b>Never measured</b> is not zero.</Know></div></Card>
           <Card header="What nobody knows" headingLevel={3}><div className="ads-col">

@@ -5,18 +5,19 @@ export type Signal = 'outbid' | 'weak-relevance' | 'cannibalized'
 export type ShareState = 'measured' | 'not-covered' | 'no-row-this-period' | 'never-measured'
 export interface SearchRow {
   query: string
-  marketVolume: number | null; marketImpressions: number | null; ourImpressions: number | null
+  marketVolume: number | null; marketImpressions: number | null; ourImpressions: number | null; marketClicks: number | null; ourClicks: number | null
   /** 0 to 1; null is no number, never 0. */
   share: number | null; clickShare: number | null; priorShare: number | null
   /** In points: from 4% to 5% is 1. */
   deltaPt: number | null
-  lowConfidence: boolean
+  /** So few views (or clicks) in the whole market that the share jumps: each share has its own mark. */
+  lowConfidence: boolean; lowConfidenceClicks: boolean
   asinsCompeting: number
   bestSearchQueryScore: number | null
   state: ShareState
   lastSeen: string | null
   branded: boolean
-  ad: { impressions: number; clicks: number; spendCents?: number; cpcCents?: number | null; campaigns: number } | null
+  ad: { impressions: number; clicks: number; spendCents?: number; cpcCents?: number | null; /** Of the money of all our ads in these days, 0 to 1. */ spendShare?: number | null; campaigns: number } | null
   signals: Signal[]
   /** Buyers see us there, no ad of ours shows, and no keyword of ours has this text. */
   unbid: boolean

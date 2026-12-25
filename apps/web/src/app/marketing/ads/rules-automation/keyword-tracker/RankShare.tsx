@@ -50,7 +50,7 @@ import { FileWindow } from './FileWindow'
 import { ListsWindow } from './ListsWindow'
 import { OlderViews } from './OlderViews'
 import { PlacesFile } from './PlacesFile'
-import { big, changeWords, countsOf, fits, int, nextAbout, pct, searchText, SHOW_WORD, totalsOf, weekAge, weekWords, type Row, type Show } from './rank'
+import { big, changeWords, countsOf, fits, int, nextAbout, pct, searchText, SHOW_WORD, topFrom, totalsOf, weekAge, weekWords, type Row, type Show } from './rank'
 import { RankList, ROOM, type Opens } from './RankList'
 import { readMarkets as readReport, type Asked } from './rankApi'
 import { RankRuleWindow } from './rules/RankRuleWindow'
@@ -157,7 +157,7 @@ function Page() {
     { label: 'Searches that week', value: v(sum && int(sum.searches)), accent: 'var(--nds-text-3)', ...(sum?.searchesMove != null && Math.abs(sum.searchesMove) >= 0.5 ? { delta: { value: changeWords(sum.searchesMove)!, tone: 'neutral' as const } } : {}), hint: none ? noRow : sum ? (sum.searches === null ? 'No number this week' : sum.searchesMove === null ? 'No week to compare' : Math.abs(sum.searchesMove) < 0.5 ? 'As many as the week before' : sum.searchesMove > 0 ? 'More than the week before' : 'Fewer than the week before') : unread, ...(sum && trend(sum.searchTrend).length > 1 ? { trend: { values: trend(sum.searchTrend), label: 'Searches, by week', format: int } } : {}) },
     { label: 'Losing share', value: none ? '–' : v(counts?.losing), accent: 'var(--nds-danger)', hint: none ? noRow : counts ? (counts.losing ? 'Others are seen more than last week' : 'No search lost more than 0.2 points') : unread, ...press(show === 'losing', () => flip('losing'), counts?.losing) },
     { label: 'No bid yet', value: none ? '–' : v(counts?.nobid), accent: 'var(--nds-warning)', hint: none ? noRow : counts ? (counts.nobid ? 'People search it, you do not bid on it' : 'You bid where you are seen') : unread, ...press(show === 'nobid', () => flip('nobid'), counts?.nobid) },
-    { label: 'Our ads at the very top', value: x ? (x.top ? pct(x.top.avgShare, 0) : 'Not known') : v(null), accent: 'var(--nds-success)', hint: x ? (x.top ? `of all times it was possible, until ${dayWords(x.top.newest)}` : 'Amazon sent no number in 7 days') : unread, ...press(false, () => router.push(PLACEMENTS), x?.top) },
+    { label: 'Our ads at the very top', value: x ? (x.top ? pct(x.top.avgShare, 0) : 'Not known') : v(null), accent: 'var(--nds-success)', hint: x ? (x.top ? `Amazon’s number for ${topFrom(x.top)}, until ${dayWords(x.top.newest)}` : 'Amazon sent no number in 7 days') : unread, ...press(false, () => router.push(PLACEMENTS), x?.top) },
   ]
 
   // ── small pieces of the page ──
@@ -217,7 +217,7 @@ function Page() {
       {win === 'places' && on && <PlacesFile markets={readMarkets} held={mayAds} onClose={close} />}
       {win === 'lists' && on && <ListsWindow key={market} market={market} lists={lists} error={d.weeks.error} rows={d.rows ?? []} first={first} held={mayAds} again={d.load} onClose={() => { setFirst([]); close() }} />}
       {bidOn && <BidWindow key={bidOn.id} r={bidOn} asked={asked} t={t} held={bidHeld} limitsHref={LIMITS} onClose={() => setBidOn(null)} />}
-      {file && a && <FileWindow f={{ market: isMarket, rows: file, total: base?.length ?? 0, share: a, list: isMarket ? null : list?.name ?? null, show: SHOW_WORD[show], brand, words, adDays }} onClose={() => setFile(null)} />}
+      {file && a && <FileWindow f={{ market: isMarket, rows: file, total: base?.length ?? 0, share: a, list: isMarket ? null : list?.name ?? null, show: SHOW_WORD[show], brand, words, adDays, top: x?.top ?? null }} onClose={() => setFile(null)} />}
       {tasks.node}{own.node}
       {making && <OpenMaker slug="keyword-tracker" ruleId={q.get('ruleId')} initialMarket={market} />}
     </AdsPage>

@@ -45,6 +45,8 @@ export interface Row {
   best: { asin: string; name: string; image: string | null; share: number | null } | null
   products: number
   spentCents: number | null | undefined
+  /** What these ads brought in the same week. */
+  adClicks: number; adOrders: number
   /** Nexus may only read this market. */
   block: string | null
 }
@@ -67,7 +69,7 @@ export function rowsOf(a: ShareAnswer, x: WeeksAnswer, block: string | null, bra
       searches: r?.marketVolume ?? w?.searches[last] ?? null, before: before >= 0 ? w?.searches[before] ?? null : null, views: r?.marketImpressions ?? null,
       bids: x.bids[key] ?? null, branded: r?.branded ?? isBrand(key), watched: on.get(key) ?? [], other: other.has(key), ask: asks.get(key) ?? null,
       best: best ? { asin: best.asin, name: p?.sku ?? best.asin, image: p?.image ?? null, share: best.share } : null, products: w?.products ?? r?.asinsCompeting ?? 0,
-      spentCents: x.spent[key] ? x.spent[key]!.spendCents : 0, block,
+      spentCents: x.spent[key] ? x.spent[key]!.spendCents : 0, adClicks: x.spent[key]?.clicks ?? 0, adOrders: x.spent[key]?.orders ?? 0, block,
     }
   }
   const rows = a.rows.map((r) => one(r.query, r)), have = new Set(rows.map((r) => r.id))
@@ -161,3 +163,6 @@ export const big = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} m
 
 /** The bids of a row in words: "5 campaigns, €0.72". */
 export const bidsSaid = (r: Row): string => (r.bids ? `${plural(r.bids.campaigns, 'campaign')}${r.bids.bidCents == null && r.bids.bidCents !== undefined ? '' : `, ${cash(r, r.bids.bidCents)}`}` : 'No bid')
+
+/** Amazon gives the share "at the very top" for some campaigns only: from how many it comes. */
+export const topFrom = (top: { campaignsWithReading: number; campaignsInScope: number }): string => `${int(top.campaignsWithReading)} of ${plural(top.campaignsInScope, 'campaign')}`
