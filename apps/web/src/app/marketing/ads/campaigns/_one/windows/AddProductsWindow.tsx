@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Check, CheckCircle2, ChevronDown, ChevronRight, Info, Plus, Search, Trash2, X } from 'lucide-react'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine } from '@nexus/shared/ads-manager'
 import { Field, Listbox, Modal, SummaryTable, Thumbnail, ToolbarButton } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, SegmentedControl, Tag, Textarea } from '@/design-system/primitives'
 import { adsAdd, type AddResult } from '../../../_shared/adsWrite'
 import { isTest } from '../../_manager/changes'
@@ -70,7 +71,7 @@ export function AddProductsWindow({ line, group: own, onClose, onChanged }: { li
   const stockWords = (p: One) => [code(p), p.stock != null && (p.stock > 0 ? `${count(p.stock)} in stock` : 'no stock: shows when it is back')].filter(Boolean).join(' · ')
   const row = (p: One, kid = false) => <li key={p.key} className={`am-pick-row${kid ? ' am-pick-kid' : ''}`}>{name(p, stockWords(p))}{there(p) ? <span className="am-pick-added"><Check size={13} aria-hidden /> Is in it</span> : has(p) ? <span className="am-pick-added"><Check size={13} aria-hidden /> Added</span> : <Button size="xs" onClick={() => add([p])} aria-label={`Add ${p.name}`}><Plus size={12} aria-hidden /> Add</Button>}</li>
   const family = (p: One) => { const list0 = kids[p.key], n = Array.isArray(list0) ? list0.filter(has).length : 0, all = Array.isArray(list0) && list0.length > 0 && list0.every((k) => has(k) || there(k)); return <li key={p.key} className="am-pick-row"><ToolbarButton icon={open.has(p.key) ? <ChevronDown size={14} /> : <ChevronRight size={14} />} label={`${open.has(p.key) ? 'Close' : 'Open'} ${p.name}`} aria-expanded={open.has(p.key)} onClick={() => flip(p)} />{name(p, `${p.sku ?? ''} · ${p.kids} variations`)}<Tag tone="positive">Can be shown</Tag>{all ? <span className="am-pick-added"><Check size={13} aria-hidden /> {n ? `${n} added` : 'All in it'}</span> : <Go size="xs" busy={list0 === 'reading'} onClick={() => void addAll([p])} aria-label={`Add all of ${p.name}`}><Plus size={12} aria-hidden /> Add all</Go>}</li> }
-  const name = (p: One, under?: string) => <><Thumbnail src={p.imageUrl ?? null} alt="" /><span className="am-pick-name am-two"><b title={p.name}>{p.name}</b><em>{under ?? code(p)}</em></span></>
+  const name = (p: One, under?: string) => <><GridDensityProvider value="compact"><Thumbnail src={p.imageUrl ?? null} alt="" /></GridDensityProvider><span className="am-pick-name am-two"><b title={p.name}>{p.name}</b><em>{under ?? code(p)}</em></span></>
   return (
     <Modal open onClose={onClose} size="xl" title="Add products" subtitle={`To ${own?.name ?? line.name}`} footer={<><GoesTo to={test ? 'Nexus' : 'Amazon'} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={busy} heldReason={!list.length ? 'Pick a product first' : !group ? 'This campaign has no ad group yet' : null} onClick={() => void send()}>Add {list.length || ''} {list.length === 1 ? 'product' : 'products'}</Go></>}>
       <div className="am-col am-gap">

@@ -35,17 +35,16 @@
 .am-pick { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow: hidden; }
 .am-pick-l { min-width: 0; border-right: 1px solid var(--nds-border); }
 .am-pick-r { min-width: 0; background: color-mix(in srgb, var(--nds-primary-soft) 35%, var(--nds-surface)); }
-.am-pick-tools { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
-.am-pick-tools > .am-pick-find { flex: 1; min-width: 0; }
+.am-pick-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
+.am-pick-tools > .am-pick-find { flex: 1 1 180px; min-width: 0; }
+.am-pick-find > * { width: 100%; min-width: 0; }
 .am-pick-head { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .am-pick-list { list-style: none; margin: 0; padding: 0; height: 280px; overflow-y: auto; }
-.am-pick .nds-thumb { width: 36px; height: 36px; flex: none; }
-.am-pick .nds-thumb-img, .am-pick .nds-thumb-skel { width: 100%; height: 100%; object-fit: cover; }
 .am-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .am-pick-row:hover { background: var(--nds-surface-hover); }
 .am-pick-row > .am-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--nds-font-weight-medium); }
 .am-pick-kid { padding-left: 46px; }
-.am-pick-row .am-two em { white-space: normal; }
+.am-pick-row .am-two em, .am-pick-row .am-two b { white-space: normal; overflow-wrap: anywhere; }
 .am-pick-added { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
 .am-pick-type { padding: var(--nds-space-12); }
 .am-wrap.nds-btn { white-space: normal; text-align: left; }
@@ -63,6 +62,7 @@
 .am-share > span:first-child { width: 90px; }
 .am-who { min-width: 0; max-width: 100%; display: flex; white-space: nowrap; }
 .am-ends { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-6); flex-wrap: wrap; }
+@media (max-width: 1100px) { .am-prods4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Narrow: the name and who sets it stand on one line, the setting has the whole width under them. */
 @media (max-width: 1100px) {
   .am-setrow { grid-template-columns: minmax(0, 1fr) auto auto; }

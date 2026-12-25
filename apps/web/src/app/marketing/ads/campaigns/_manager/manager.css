@@ -353,7 +353,7 @@
   .am-tilebox[data-n='6'] > .nds-metrics, .am-tilebox[data-n='5'] > .nds-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .am-phone .am-lv { flex-wrap: wrap; }
   .am-phone .nds-cardlist-search { flex: 1 1 100%; }
-  .am-phone .am-lv b, .am-phone .am-two b { white-space: normal; overflow-wrap: anywhere; }
+  .am-phone .am-lv b, .am-phone .am-two b, .am-phone .am-two em { white-space: normal; overflow-wrap: anywhere; }
 }
 .am-tilebox .nds-metric .hint, .am-tilebox .nds-metric .lbl { overflow-wrap: anywhere; min-width: 0; }
 @media (min-width: 761px) {
@@ -363,3 +363,5 @@
 /* In a table words go on in the next line; only the lists have dots. */
 .am-col .nds-summary-table td { overflow-wrap: anywhere; }
 .am-col .nds-summary-table .am-two b, .am-col .nds-summary-table .am-two em { white-space: normal; }
+/* A window can be about a thing with a long name. */
+.nds-modal-hl > * { overflow-wrap: anywhere; }

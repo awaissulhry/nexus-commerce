@@ -20,7 +20,7 @@ import { planOf, heldWhy, shopHeldWhy, type Line, type Step } from './changes'
 import { adColumns, campaignColumns, groupColumns, keywordColumns, portfolioColumns, productColumns, searchColumns, type CellWorld, type Col } from './columns'
 import { EditHere, type EditAt } from './EditHere'
 import { filterBar } from './filterBar'
-import { count, money, percent, readNumber } from './format'
+import { count, dayWords, money, percent, readNumber } from './format'
 import { levelWords } from './levels'
 import { ManagerList } from './ManagerList'
 import { RowMenu, type MenuAt } from './RowMenu'
@@ -381,7 +381,7 @@ function Notes({ answer: a, noun, onHidden }: { answer: NonNullable<ReturnType<t
   const items = [
     a.hidden.lines > 0 && <span key="h">{count(a.hidden.lines)} archived or ended {noun} are not in the list and its totals{a.hidden.cost.length ? `. They cost ${cost(a.hidden.cost)} in these days` : ''}. {a.level !== 'searches' && a.level !== 'products' && a.level !== 'portfolios' && <Button variant="link" inline onClick={onHidden}>Show them</Button>}</span>,
     channels.length > 0 && <span key="l">{channels.join(' and ')}: {away.some((x) => x.why === 'own_page') ? `their ${noun} stand on the page of the channel. Pick only ${channels.length === 1 ? 'this channel' : 'one of them'} above to see them.` : `${channels.length === 1 ? 'it has' : 'they have'} no ${noun}.`}</span>,
-    ...a.otherWindows.map((w) => <span key={w.channel}>{a.channels.find((k) => k.channel === w.channel)?.label ?? w.channel} gives these numbers only as one sum of other days: {w.from} to {w.to}.</span>),
+    ...a.otherWindows.map((w) => <span key={w.channel}>{a.channels.find((k) => k.channel === w.channel)?.label ?? w.channel} gives these numbers only as one sum of other days: {dayWords(w.from)} to {dayWords(w.to)}.</span>),
     none.length > 0 && <span key="p">{cost(none)} of ads cost belongs to campaigns whose product Nexus does not know: it is in no line.</span>,
   ].filter(Boolean)
   return items.length ? <div className="am-notes"><Info size={14} aria-hidden /><div>{items}</div></div> : null
