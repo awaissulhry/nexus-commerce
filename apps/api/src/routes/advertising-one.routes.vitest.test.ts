@@ -77,6 +77,7 @@ beforeAll(async () => {
     // A lock and a limit: only the log knows them, and they end in Nexus.
     const log = (actionType: string, payloadBefore: object, payloadAfter: object, at: Date) => c.advertisingActionLog.create({ data: { userId: 'user:u1', actionType, entityType: 'CAMPAIGN', entityId: 'words', payloadBefore, payloadAfter, amazonResponseStatus: 'SUCCESS', createdAt: at } })
     await log('set_campaign_authority_pins', { pinBids: false, pinPlacement: false, pinBudget: false }, { pinBids: true, pinPlacement: false, pinBudget: false }, ago(26))
+    await c.advertisingActionLog.create({ data: { userId: 'user:u1', actionType: 'AD_BUDGET_UPDATE', entityType: 'CAMPAIGN', entityId: 'words', payloadBefore: { dailyBudget: 10 }, payloadAfter: { dailyBudget: 13 }, amazonResponseStatus: 'CANCELLED', createdAt: ago(60), evidence: { stopped: { by: 'user:u1', at: ago(60).toISOString() } } } })
     await log('set_campaign_bid_bounds', { minBidCents: null, maxBidCents: 180 }, { maxBidCents: 190 }, ago(27))
 
     const connection = (await c.channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, externalAccountId: 'SELLER' } })).id
@@ -174,6 +175,13 @@ describe('the history', () => {
     const { changes } = await ask<AdsOneHistory>('one/history?campaign=words')
     expect(changes.find((c) => c.what === 'locks')).toMatchObject({ before: null, after: 'bids', shop: 'nexus' })
     expect(changes.find((c) => c.what === 'limits_bid')).toMatchObject({ unit: 'range', before: '|180', after: '|190', shop: 'nexus' })
+  })
+  it('a change that was stopped before it was sent is "stopped": nobody refused it, and it is not offered to be sent again', async () => {
+    const { changes } = await ask<AdsOneHistory>('one/history?campaign=words')
+    const it = changes.find((c) => c.shop === 'stopped')!
+    expect(it).toMatchObject({ what: 'budget', before: '1000', after: '1300', why: 'stopped before it was sent', back: { can: 'no', why: '' } })
+    expect(it.resend).toBeUndefined()
+    expect(changes.filter((c) => c.shop === 'refused')).toEqual([])
   })
   it('a portfolio is said by its name, not by its number', async () => {
     const { changes } = await ask<AdsOneHistory>('one/history?campaign=broad')
