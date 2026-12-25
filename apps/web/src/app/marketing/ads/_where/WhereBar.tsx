@@ -154,7 +154,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
           : <b>{list.answer ? 'None of these places has ads' : `${choice.places.length} ${choice.places.length === 1 ? 'place' : 'places'}`}</b>
         : (
           <>
-            {everyChannel ? <b>All channels</b> : chips((picked ?? []).map((c) => ({ id: c, label: name(c), mark: <ChannelMark channel={c} size={14} />, off: () => take({ channels: rest(choice.channels!, c) }) })), 3)}
+            {everyChannel ? <b>All channels</b> : chips((picked?.length ? picked : choice.channels ?? []).map((c) => ({ id: c, label: name(c), mark: <ChannelMark channel={c} size={14} />, off: () => take({ channels: rest(choice.channels!, c) }) })), 3)}
             <span aria-hidden>·</span>
             {everyMarket ? <b>All markets</b> : chips(choice.markets!.map((m) => ({ id: m, label: marketName(m), off: () => take({ markets: rest(choice.markets!, m) }) })), 3)}
           </>
