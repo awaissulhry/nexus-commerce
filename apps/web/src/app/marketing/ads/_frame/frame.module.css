@@ -34,6 +34,9 @@
 @media (max-width: 1080px) { .same span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 900px) { .word { display: none; } }
 
+/* The room of the scroll bar is always there: a page that gets shorter does not move sideways. */
+.shell > :global(.h10-main) { scrollbar-gutter: stable; }
+
 /* ── the head band: from edge to edge over the page's gutter (`.h10-main`: 26px and `--h10-gutter-x`) ── */
 .band { margin: -26px calc(var(--h10-gutter-x) * -1) var(--nds-space-18); }
 .band :global(.nds-workspace-subheader-main > .nds-pagehdr) { padding: var(--nds-space-16) var(--h10-gutter-x); }

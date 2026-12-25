@@ -6,7 +6,7 @@ import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { Banner, DateTimeField, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard } from '@/design-system/primitives'
 import { useRead } from '../_data/api'
-import { clockOf, daySaid } from '../_model/clock'
+import { clockOf, daySaid, isDay } from '../_model/clock'
 import { clickCosts, isLow, levelIn, levelSays, type Level, type PriceKit } from '../_model/levels'
 import { oneLevel, sameHours, specialHeld, specialHours, weekOfSpecial, type SpecialDraft } from '../_model/special'
 import { readyWeeks, type WeekTemplate } from '../_model/starters'
@@ -52,7 +52,7 @@ export function SpecialWindow({ start, others, plan, timezone, levels, prices, c
   const held = specialHeld(s), hours = useMemo(() => (held && /start|when|over/.test(held) ? null : specialHours(s, plan, timezone)), [s, plan, timezone, held])
   const special = weekOfSpecial(s), low = one !== null && isLow(levelIn(levels, one)), top = hours ? Math.max(0, ...hours.keys.map((k) => clickCosts(levelIn(levels, k), prices.normal ?? 0))) : 0
   const nights = hours && one !== null && !low ? hours.nights.filter((k) => !isLow(levelIn(levels, k))) : [], twins = sameHours(s, others)
-  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone, otherClock = words(s.startsAt, s.endsAt, timezone) !== words(s.startsAt, s.endsAt, mine)
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone, otherClock = isDay(s.startsAt) && isDay(s.endsAt) && words(s.startsAt, s.endsAt, timezone) !== words(s.startsAt, s.endsAt, mine)
   const save = async () => { setBusy(true); setError(''); const no = await onSave({ ...s, name: s.name.trim() }); setBusy(false); if (no) setError(no); else onClose() }
   return (
     <Modal open onClose={onClose} busy={busy} size="xl" title="Special day" subtitle="These hours replace the week. After them the week goes on by itself."
@@ -65,7 +65,7 @@ export function SpecialWindow({ start, others, plan, timezone, levels, prices, c
             <Field label="From"><DateTimeField value={s.startsAt} onChange={(v) => setS({ ...s, startsAt: v })} stepMinutes={60} defaultTime="00:00" ariaLabel="From" /></Field>
             <Field label="To"><DateTimeField value={s.endsAt} onChange={(v) => setS({ ...s, endsAt: v })} min={s.startsAt || undefined} stepMinutes={60} defaultTime="00:00" ariaLabel="To" /></Field>
           </div>
-          {otherClock && !Number.isNaN(Date.parse(s.startsAt)) && !Number.isNaN(Date.parse(s.endsAt)) && <p className="ads-sub">In the clock of the plan ({clockOf(timezone).short}): {words(s.startsAt, s.endsAt, timezone)}.</p>}
+          {otherClock && <p className="ads-sub">In the clock of the plan ({clockOf(timezone).short}): {words(s.startsAt, s.endsAt, timezone)}.</p>}
           <div className="ads-col" role="radiogroup" aria-label="What it does">
             <RadioCard name="special-kind" checked={kind === 'level'} selected={kind === 'level'} onChange={() => choose('level')} title="One level, all the time" description="Every hour of these days holds the same level." />
             <RadioCard name="special-kind" checked={kind === 'week'} selected={kind === 'week'} onChange={() => choose('week')} title="Another week" description="Take a template for these days." />

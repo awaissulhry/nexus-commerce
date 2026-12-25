@@ -73,17 +73,17 @@ export function GoogleRecommendationsTab({ account, currency, nextReadAt }: {
         renderFirst={(r) => (
           <span className="gads-two" title={r.explanation ? `${r.typeText}: ${r.explanation}` : r.typeText}>
             <span>{r.typeText}</span>
-            {r.explanation && <span className="gads-sub">{r.explanation}</span>}
+            {r.explanation && <span className="gads-sub gads-why">{r.explanation}</span>}
           </span>
         )}
         firstSortValue={(r) => r.typeText.toLowerCase()}
         columns={columns}
         filters={filters}
-        searchPlaceholder="Search recommendations…"
+        searchPlaceholder="Search suggestions…"
         searchValue={(r) => `${r.typeText} ${r.campaignName ?? ''} ${r.adGroupName ?? ''}`}
         defaultSort={{ key: 'conversions', dir: 'desc' }}
         storageKey="h10-google-recommendations-cols"
-        rowHeight={56}
+        rowHeight={76}
         emptyLabel="Google has no recommendations for this account right now."
       />
     </div>
