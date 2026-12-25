@@ -163,7 +163,8 @@ export interface AdsOneChange {
   currency: string | null
   why: string | null
   /** arrived · on_its_way · refused · nexus (it ends in Nexus) · not_by_us · test */
-  shop: 'arrived' | 'on_its_way' | 'refused' | 'nexus' | 'not_by_us' | 'test'
+  /** `stopped`: a person (or Nexus) stopped it before it was sent. The shop never heard of it, so nobody refused it. */
+  shop: 'arrived' | 'on_its_way' | 'refused' | 'stopped' | 'nexus' | 'not_by_us' | 'test'
   error: string | null
   back: AdsOneBackState
   /** The same number once more: `again` after a refusal, `old` to set the old one again where no way back is kept. */

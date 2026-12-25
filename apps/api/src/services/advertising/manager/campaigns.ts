@@ -163,7 +163,7 @@ async function deliveries(rows: SqlLine[], amazon: Map<string, AmazonRow>, ebay:
   const yesterday = dateOf(addDays(dayOf(budgetDayStart(now)), -1))
   const [current, hours, average, tops, changes, fees, actions] = await Promise.all([
     readCurrentBudgetUsage(usage, now), readBudgetUsageHours(usage, now), averageBudgetUse(a.map((c) => c.id), since, until), topOfSearchPoints(ext, { gte: since, lte: until }),
-    a.length ? prisma.adMutation.findMany({ where: { entityType: 'CAMPAIGN', entityId: { in: a.map((c) => c.id) }, state: { not: 'SUPERSEDED' } }, orderBy: { createdAt: 'desc' }, distinct: ['entityId'], select: { entityId: true, state: true, createdAt: true, lastError: true } }) : [],
+    a.length ? prisma.adMutation.findMany({ where: { entityType: 'CAMPAIGN', entityId: { in: a.map((c) => c.id) }, state: { not: 'SUPERSEDED' }, /* stopped by a person: as if it had never been (one that was refused says why) */ NOT: { state: 'CANCELLED', lastError: null } }, orderBy: { createdAt: 'desc' }, distinct: ['entityId'], select: { entityId: true, state: true, createdAt: true, lastError: true } }) : [],
     ebay.size ? prisma.ebayAdsDailyPerformance.groupBy({ by: ['entityId'], where: { entityType: 'CAMPAIGN', date: yesterday, entityId: { in: [...ebay.values()].map((c) => c.externalCampaignId) } }, _sum: { adFeesCents: true } }) : [],
     ebay.size ? prisma.campaignAction.findMany({ where: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: { in: [...ebay.values()].map((c) => c.externalCampaignId) } }, orderBy: { createdAt: 'desc' }, distinct: ['entityId'], select: { entityId: true, channelResponseStatus: true, createdAt: true } }) : [],
   ])

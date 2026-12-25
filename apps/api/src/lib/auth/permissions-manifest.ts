@@ -499,6 +499,9 @@ export const ENTRIES: Entry[] = [
   // Stopping a change that still waits (services/advertising/stop-writes.ts): who made it may stop it, so seeing the ads opens
   // the door; the service itself refuses somebody else's change without a right that could make it (`not_yours`).
   P(F.adsView, (m, p) => (m === 'POST' && p === '/api/advertising/mutations/stop') || (m === 'DELETE' && /^\/api\/advertising\/mutations\/[^/]+$/.test(p))),
+  // Many changes as one press (routes/advertising-press.routes.ts): each goes to its own route with the same person, who needs the
+  // right of that route as well. Named on its own, so that no wider rule below hands it another one.
+  P(F.adsCampaignsManage, (m, p) => m.toUpperCase() === 'POST' && p === '/api/advertising/press'),
   // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
   // financials permissions, and nothing sorted or filtered by them. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
