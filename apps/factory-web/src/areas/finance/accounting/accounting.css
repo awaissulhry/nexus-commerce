@@ -250,7 +250,27 @@ span.fw-fac-muted[role='status'] {
 }
 
 .fw-fac-fix-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In the list the cell keeps its two lines, each link inside it with its whole text on hover; on a phone's card they stand one under the other. */
+.ag-cell .fw-fac-cell > .fw-fac-inline {
+  flex-wrap: nowrap;
+}
+
+.ag-cell .fw-fac-cell > .fw-fac-inline > .nds-pill {
+  flex: none;
+}
+
+.nds-cardlist-card .fw-fac-cell-links {
+  flex-wrap: wrap;
+}
+
+.nds-cardlist-card .fw-fac-fix-link {
+  white-space: normal;
 }
 
 .fw-fac-form {

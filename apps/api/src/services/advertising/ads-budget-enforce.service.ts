@@ -42,7 +42,7 @@
 import prisma from '../../db.js'
 import { isStopped } from './normal-bid.js'
 import { logger } from '../../utils/logger.js'
-import { updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
+import { givesWayFor, PERSONS_TURN, updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
 import { adGroupStopsLeftOpen, finishAdGroupStop, finishStop, openStopHolds, restoreAdGroupBids, restoreCampaignBids, stopsLeftOpen, suppressAdGroupBids, suppressCampaignBids } from './ads-bid-suppression.service.js'
 import { currentMonth } from './ads-budget-manager.service.js'
 import { EXCLUDE_AMS_DAILY } from '../ads-core/ams-daily.js'
@@ -429,11 +429,14 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
       const inForce = plan.campaigns.filter((d) => d.currentlySuppressed && !d.suppress && !d.restore).map((d) => d.id)
       const leftOpen = await stopsLeftOpen(inForce).catch((e) => { logger.warn('[budget-enforce] could not read which stops are not finished — the next run looks again', { error: (e as Error).message }); return new Set<string>() })
       const groupsLeftOpen = await adGroupStopsLeftOpen(plan.adGroups.filter((g) => !g.suppress && !g.restore && isBudgetFloor(g.ownFloorBy)).map((g) => g.id)).catch(() => new Set<string>())
+      // The day's budgets of a plan are one split: while a cut of it has to wait for a person's change, no campaign is raised.
+      const cuts = plan.campaigns.filter((d) => d.targetDailyCents != null && d.deltaCents < 0).map((d) => d.id)
+      let cutWaits = (await givesWayFor({ actor }, 'CAMPAIGN', cuts, 'dailyBudget')).size > 0
       // The campaigns that spend now first: a cap per run never goes to one another stop holds low already.
       for (const d of [...plan.campaigns].sort((a, b) => Number(a.currentlySuppressed) - Number(b.currentlySuppressed))) {
         const brainHeld = d.targetDailyCents != null && d.deltaCents !== 0 ? pacingHolds.skip(d.id, 'budgets') : null
         if (brainHeld) logger.info('[budget-enforce] pacing left alone — one owner per lever', { campaignId: d.id, why: brainHeld.reason })
-        const paces = d.targetDailyCents != null && d.deltaCents !== 0 && !brainHeld
+        const paces = d.targetDailyCents != null && d.deltaCents !== 0 && !brainHeld && !(cutWaits && d.deltaCents > 0)
         if (!paces && !d.suppress && !d.restore && !leftOpen.has(d.id)) continue
         // W1-6 — the market's own "most actions per run" (the ads strategy) counts this campaign's changes too.
         const permit = guard.permit({ market: plan.marketplace })
@@ -442,7 +445,7 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
         try {
           if (paces && allowChange(true, permit, held, 'forward')) {
             const r = await updateCampaignWithSync({ campaignId: d.id, patch: { dailyBudget: d.targetDailyCents! / 100 }, actor, reason: `budget pacing: ${plan.marketplace} ${plan.month} → €${(d.targetDailyCents! / 100).toFixed(2)}/day` })
-            if (r.ok) { budgetApplied++; writes++ } else failed++
+            if (r.ok) { budgetApplied++; writes++ } else { failed++; cutWaits ||= d.deltaCents < 0 && r.error === PERSONS_TURN }
           }
           if (d.suppress && allowChange(true, permit, held, 'floor')) { writes += await suppressCampaignBids(d.id, { actor, floorCents: d.stopBidCents ?? null, reason: stopReason(plan, d) }); suppressed++ }
           else if (d.restore && allowChange(true, permit, held, 'restore')) { writes += await restoreCampaignBids(d.id, { actor, reason: plan.stopCapCents == null ? `stop over spend: ${plan.marketplace} has no monthly cap in force any more` : `stop over spend: ${plan.marketplace} back under cap` }); restored++ }

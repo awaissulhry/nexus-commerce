@@ -1584,7 +1584,8 @@ async function runSet(args: Record<string, unknown>, ctx: ToolContext): Promise<
   const restored = await restoreAdGroupBids(p.adGroup.id, { ...write, out: back })
   const after = await setStateNow(p.adGroup.id, 'start')
   const change = { before, after }
-  if (after.floored || back.failed) return { ok: false, error: `Partly given back: ${plural(restored, 'bid')} put back, some not; the ad group stays at its floor until all are. Nexus asks for the rest again by itself; approve again to retry at once.`, change }
+  if (!restored && after.floored) return { ok: false, error: 'Not given back: no bid was put back; the ad group stays at its floor. Approve again to retry.' }
+  if (after.floored || back.failed) return { ok: false, error: `Partly given back: ${plural(restored, 'bid')} put back, some not; the ad group stays at its floor until all are. Nexus asks for the rest again by itself; ask for the start again to retry at once.`, change }
   return { ok: true, data: { adGroupId: p.adGroup.id, restored, reach: p.reach, changeSetId: run.changeSetId, note: 'Bids given back; each is sent to Amazon at once.' }, change }
 }
 

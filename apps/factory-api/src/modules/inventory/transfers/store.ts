@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { LineView, PlaceRef, ReasonOption, SiteRef, TransferRow, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
 import { OWN_UNDO_MINUTES, undoSecondsLeft } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { INVENTORY_TRANSFERS_MANAGE } from '@nexus/factory-domain/inventory/transfers/permissions'
@@ -25,6 +25,7 @@ import type { CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
 import { reachesWholeWarehouse } from '../ledger/access'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Transfers' rows (B-W2b-326; factory-db warehouse-depth.prisma TransferOrder + TransferLine, B-W2b-277): the columns every
@@ -142,7 +143,6 @@ export type LineRowData = Prisma.TransferLineGetPayload<{ select: typeof LINE_SE
 
 export const dayOf = (value: Date | null): BusinessDate | null => (value ? value.toISOString().slice(0, 10) : null)
 export const toDay = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
-export const today = (now: Date = new Date()): BusinessDate => businessDate(now)
 const text = (value: Prisma.Decimal | null): string | null => (value === null ? null : quantityOut(new Dec(value.toString())))
 export const decOf = (value: Prisma.Decimal | string | null | undefined): Decimal => (value === null || value === undefined ? ZERO : new Dec(value.toString()))
 
@@ -367,7 +367,7 @@ export async function recordView(client: Reader, context: OfficeContext, row: Tr
     transit: placeRef(row.transitLocation)!,
     shipOn: dayOf(row.shipOn),
     expectedOn: dayOf(row.expectedOn),
-    late: isLate({ status, expectedOn: dayOf(row.expectedOn) }, today(now)),
+    late: isLate({ status, expectedOn: dayOf(row.expectedOn) }, await companyDay(client, row.companyId, now)),
     ddt:
       row.ddtNumber && row.ddtDate && row.transportBy && row.packages !== null && row.grossWeightKg !== null && row.appearance
         ? {

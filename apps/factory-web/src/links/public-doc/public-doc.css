@@ -2,21 +2,21 @@
  * The public DoC (SCR-102) LAYOUT inside the link frame (comfortable density, phone first; the frame keeps its own
  * column). Controls are the design system's; semantic tokens only.
  */
-.fw-pd {
+.fw-pubdoc {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);
   min-width: 0;
 }
 
-.fw-pd-card {
+.fw-pubdoc-card {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-pd-head {
+.fw-pubdoc-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -25,7 +25,7 @@
   min-width: 0;
 }
 
-.fw-pd-h2 {
+.fw-pubdoc-h2 {
   margin: 0;
   display: flex;
   flex-wrap: wrap;
@@ -36,84 +36,84 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pd-h3 {
+.fw-pubdoc-h3 {
   margin: 0;
   color: var(--nds-text-strong);
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
 }
 
-.fw-pd-head-hint {
+.fw-pubdoc-head-hint {
   flex-basis: 100%;
 }
 
-.fw-pd-hint {
+.fw-pubdoc-hint {
   margin: 0;
   color: var(--nds-text-2);
   line-height: 1.5;
 }
 
-p.fw-pd-hint[role='status'] {
+p.fw-pubdoc-hint[role='status'] {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
 }
 
-.fw-pd-lead {
+.fw-pubdoc-lead {
   margin: 0;
   color: var(--nds-text);
   line-height: 1.5;
 }
 
-.fw-pd-lines {
+.fw-pubdoc-lines {
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
 }
 
-.fw-pd-mono {
+.fw-pubdoc-mono {
   font-family: var(--nds-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-.fw-pd-sha {
+.fw-pubdoc-sha {
   font-size: var(--nds-font-size-sm);
   overflow-wrap: anywhere;
   word-break: break-all;
 }
 
-.fw-pd-choose {
+.fw-pubdoc-choose {
   min-width: 0;
 }
 
-.fw-pd-actions {
+.fw-pubdoc-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
 
-.fw-pd-viewer {
+.fw-pubdoc-viewer {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-pd-rows,
-.fw-pd-versions {
+.fw-pubdoc-rows,
+.fw-pubdoc-versions {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 
-.fw-pd-care {
+.fw-pubdoc-care {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
 }
 
-.fw-pd-care-list {
+.fw-pubdoc-care-list {
   margin: 0;
   padding-inline-start: var(--nds-space-20);
   display: flex;
@@ -122,34 +122,44 @@ p.fw-pd-hint[role='status'] {
   line-height: 1.5;
 }
 
-.fw-pd-form {
+.fw-pubdoc-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--nds-space-8) var(--nds-space-12);
 }
 
-.fw-pd-form > :first-child {
+.fw-pubdoc-form > :first-child {
   flex: 1 1 240px;
   min-width: 0;
 }
 
-.fw-pd-others {
+.fw-pubdoc-others {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
   margin-top: var(--nds-space-8);
 }
 
-.fw-pd-foot {
+.fw-pubdoc-foot {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
 }
 
-.fw-pd-code {
+.fw-pubdoc-code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
+}
+
+/* A long name of a product goes on below inside its button. */
+.fw-pubdoc-others > .nds-btn.nds-btn {
+  max-width: 100%;
+  height: auto;
+  padding-block: var(--nds-space-6);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

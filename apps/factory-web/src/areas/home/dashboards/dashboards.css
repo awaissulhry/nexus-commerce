@@ -341,3 +341,21 @@
   gap: var(--nds-space-10);
   min-width: 0;
 }
+
+/* Two tiles a row on a phone: a tile's tag takes a second line, its name leaves the "i" its place. */
+.fw-dash-tile-foot {
+  min-width: 0;
+}
+.fw-dash-tile-foot > .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
+}
+.fw-dash-tile-label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fw-dash-explain {
+  flex: none;
+}

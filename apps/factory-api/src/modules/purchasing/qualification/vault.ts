@@ -1,5 +1,5 @@
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { daysUntil, dayOf } from '@nexus/factory-domain/files/expiry/rules'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -16,6 +16,7 @@ import { officeContextOf, type Reader } from '../store'
 import { readsLibrary } from '../../product/materials/pick'
 import { readSupplier, type SupplierRow } from '../suppliers-depth/store'
 import { certificatesFor, vaultFilesOf, type VaultFile } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The supplier document vault (B-W2b-315; SCM-020; follow-up VN2:01 "The office review of supplier documents and profile
@@ -88,7 +89,7 @@ export async function getVault(caller: CommandCaller, partyId: string) {
   const supplier = await readSupplier(caller, partyId)
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, supplier.companyId, serverClock.now()))
   const library = readsLibrary(context, supplier.companyId)
   const read = await caller.withClient(async (client) => {
     const files = (await vaultFilesOf(client, supplier.id)).map((file) => (library ? file : { ...file, articleCodes: [] }))
@@ -208,8 +209,8 @@ export async function documentCountsOf(client: Reader, suppliers: ReadonlyArray<
 export async function vaultSummary(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, query.companyId, serverClock.now())
     const parties = await client.party.findMany({
       where: { roles: { hasSome: ['SUPPLIER', 'SUBCONTRACTOR', 'CARRIER'] }, ...(query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {}) },
       select: { id: true, code: true, companyId: true, roles: true, supplierKinds: true },

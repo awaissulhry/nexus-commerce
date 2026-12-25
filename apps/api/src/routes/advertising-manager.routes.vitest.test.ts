@@ -444,9 +444,16 @@ describe('who may see what', () => {
   })
 
   it('says what is wrong with a question', async () => {
-    for (const q of ['level=nothing', 'level=campaigns&size=7', 'level=campaigns&spend=abc', 'level=campaigns&status=asleep', 'level=campaigns&from=2026-02-31&to=2026-03-01', 'level=campaigns&from=2026-03-01', 'level=campaigns&channels=shop', 'level=ads&sort=tacos', '']) {
+    for (const q of ['level=nothing', 'level=campaigns&size=7', 'level=campaigns&spend=abc', 'level=campaigns&status=asleep', 'level=campaigns&from=2026-02-31&to=2026-03-01', 'level=campaigns&from=2026-03-01', 'level=ads&sort=tacos', '']) {
       const r = await ask<{ error: string }>(`lines?${q}`, 400)
       expect(r.error.length).toBeGreaterThan(5)
     }
+  })
+
+  it('a channel Nexus does not know (an old address): no lines, and the answer names it', async () => {
+    const none = await lines('level=campaigns&channels=shop')
+    expect([none.lines, none.choice.places, none.choice.unknown]).toEqual([[], [], ['shop']])
+    const both = await lines('level=campaigns&channels=shop,ebay')
+    expect([both.choice.unknown, names(both)]).toEqual([['shop'], names(await lines('level=campaigns&channels=ebay'))])
   })
 })

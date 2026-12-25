@@ -7,7 +7,7 @@ import { Button, Input, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../../lib/i18n/ds-parts'
 import type { CatalogueRecord, IncomingRow } from '../../../api'
 import { NewAddresses } from '../../../../orders/draft/view/NewAddresses'
-import { acceptHeld, addressesToRead, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
+import { acceptHeld, addressesToRead, answeredOf, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
 // ---- F-CP-157: the accept window's line map ----
 import { Lock, Plus, Trash2 } from 'lucide-react'
 import { Select } from '@nexus/ui/primitives'
@@ -175,7 +175,7 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, nextUp, com
           <span className="fw-rp-sep" aria-hidden>
             —
           </span>
-          <span className="fw-rp-subject">{model.draft ? model.draft.title /* F-CP-107: a draft has no number yet */ : t('catalogue.title', { number })}</span>
+          <span className="fw-rp-subject" title={model.draft ? model.draft.title : t('catalogue.title', { number })}>{model.draft ? model.draft.title /* F-CP-107: a draft has no number yet */ : t('catalogue.title', { number })}</span>
         </h2>
         <span className="fw-rp-state">
           {/* Answered with a quote: an offer is made, and nothing is confirmed before the customer says yes to it. */}
@@ -312,7 +312,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
   const number = record.request.number ?? ''
   const close = () => actions?.onCloseDialog?.()
   if (dialog.kind === 'refuse')
-    return <RefuseWindow number={number} customer={record.request.party.name} reason={dialog.reason} busy={dialog.busy} offline={model.offline} notice={dialog.notice} onReason={(reason) => actions?.onReason?.(reason)} onSubmit={() => actions?.onSubmit?.()} onClose={close} />
+    return <RefuseWindow number={number} customer={record.request.party.name} reason={dialog.reason} busy={dialog.busy} offline={model.offline} notice={dialog.notice} answered={answeredOf(record.request)} onReason={(reason) => actions?.onReason?.(reason)} onSubmit={() => actions?.onSubmit?.()} onClose={close} />
   const order = dialog.draft.as === 'ORDER'
   const addresses = addressesToRead(record, dialog)
   const heldPhrase: Phrase | null = dialog.busy ? { key: 'common.working' } : acceptHeld(record, dialog.draft, model.can, model.offline)
@@ -345,6 +345,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
         )}
         {order && (
           <SummaryTable
+            stackOnPhone
             label={t('pane.facts.lines')}
             columns={[t('order.col.n'), t('order.col.style'), t('order.col.pieces'), ...(model.can.price ? [t('order.col.price')] : [])]}
             rows={record.request.lines.map((line) => ({
@@ -354,7 +355,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
                 `${line.style.code} · ${line.colourway.code}`,
                 <span key="n" className="fw-inq-num">{line.pieces}</span>,
                 ...(model.can.price
-                  ? [<Input key="p" size="sm" inputMode="decimal" aria-label={`${t('order.col.price')} · ${t('order.col.n')} ${line.seq}`} placeholder={t('order.pricePlaceholder')} value={dialog.draft.prices[line.id] ?? ''} onChange={(event) => actions?.onPrice?.(line.id, event.target.value)} />]
+                  ? [<span key="p" className="fw-inq-price"><Input size="sm" inputMode="decimal" aria-label={`${t('order.col.price')} · ${t('order.col.n')} ${line.seq}`} placeholder={t('order.pricePlaceholder')} value={dialog.draft.prices[line.id] ?? ''} onChange={(event) => actions?.onPrice?.(line.id, event.target.value)} /></span>]
                   : []),
               ],
             }))}

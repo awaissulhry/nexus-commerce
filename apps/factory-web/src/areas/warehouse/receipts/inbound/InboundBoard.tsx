@@ -11,7 +11,7 @@ import { buyingCan, readProblem, todayIn, writeProblem } from '../../../_shared/
 import { readInbound, saveDockNote, type InboundCard } from './api'
 import { INBOUND_DAYS, readInboundOn, receiveHref, writeInboundOn, type InboundModel } from './model'
 import { InboundBoardView } from './view/InboundBoardView'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -89,7 +89,7 @@ export function InboundBoard({ on, prefix }: { on: boolean; prefix: string }) {
     }
   }, [api, noting, load])
 
-  const model: InboundModel = { prefix, on, board, today: todayIn(SERVER_DAY_ZONE), canReceive: can.receive, timeZone: pageTimeZone(), noting }
+  const model: InboundModel = { prefix, on, board, today: todayIn(pageTimeZone()), canReceive: can.receive, timeZone: pageTimeZone(), noting }
   return (
     <InboundBoardView
       model={model}

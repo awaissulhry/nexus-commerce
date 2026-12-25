@@ -57,9 +57,9 @@ describe('owr-s2-ov3 A16 / A17: the quote record — "Make the order now" for a 
     expect(view).toContain("orderWaits.reason !== 'NO_SALES_ORDER_SERIES' ? (")
     const record = read('./record/QuoteRecord.tsx')
     expect(record).toContain('onMakeOrder: () => makeOrder(),')
-    expect(record).toContain('makeOrderFromQuote(api, current.current.id, null, override)')
+    expect(record).toContain('makeOrderFromQuote(api, current.current.id, theirNumber, override ?? undefined)')
     expect(record).toContain("if (!warnings) setNotice({ key: writeProblem(error).key, tone: 'danger' })")
-    expect(record).toContain("<DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} />")
+    expect(record).toContain("<DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} instead={{ code: 'PO_NUMBER_REQUIRED',")
   })
 })
 

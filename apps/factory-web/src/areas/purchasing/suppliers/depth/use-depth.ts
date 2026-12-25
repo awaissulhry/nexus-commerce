@@ -79,7 +79,7 @@ import type { CellMark } from './view/ReceivesCard'
 import type { DocumentsDialog } from './view/DocumentsDialogs'
 import type { BankDialog } from './view/BankDialogs'
 import type { StatusDialogModel } from './view/StatusDialog'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 type Tone = 'success' | 'warning' | 'danger' | 'info'
 export type Notice = { readonly tone: Tone; readonly words: Words } | null
@@ -87,7 +87,7 @@ const say = (key: string, params?: Record<string, string | number>): Words => (p
 
 /** Today on the factory's calendar (Europe/Rome), as YYYY-MM-DD. */
 export function todayOf(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 /**

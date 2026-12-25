@@ -5,7 +5,12 @@
     "label": "Baskets by department",
     "keys": "Tab moves from basket to basket · Enter opens the basket · Esc closes its window",
     "loading": "Reading the baskets…",
-    "retry": "Try again"
+    "retry": "Try again",
+    "none": {
+      "title": "No basket on the floor",
+      "line": "Print an order: each piece gets a basket with its card, and here you see where it is.",
+      "orders": "Open the orders"
+    }
   },
   "column": {
     "ready": "Ready to ship",

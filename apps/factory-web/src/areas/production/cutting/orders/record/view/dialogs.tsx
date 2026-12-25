@@ -61,27 +61,27 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
   const columns = useMemo<ColDef<RollCandidate>[]>(() => {
     const RollCell = ({ data }: ICellRendererParams<RollCandidate>) =>
       data ? (
-        <span className="fw-ct-cell">
-          <span className="fw-ct-inline">
-            <span className="fw-ct-code">{data.code}</span>
+        <span className="fw-cutting-cell">
+          <span className="fw-cutting-inline">
+            <span className="fw-cutting-code">{data.code}</span>
             {/* owr-ov-c5c6-web (C61; the lead's rule 2026-12-04): a roll offered under a quality concession keeps saying why it is held. */}
             {concededOf(data) && <Tag tone="warning">{t(`refusal.${concededOf(data)}`)}</Tag>}
           </span>
-          <span className="fw-ct-sub">{[data.lot.code, data.lot.dyeBatch, data.location?.code].filter(Boolean).join(' · ')}</span>
+          <span className="fw-cutting-sub">{[data.lot.code, data.lot.dyeBatch, data.location?.code].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const ShadeCell = ({ data }: ICellRendererParams<RollCandidate>) =>
       data ? (
-        <span className="fw-ct-inline">
+        <span className="fw-cutting-inline">
           <span>{rollShade(data) ?? t('rolls.shadeUnknown')}</span>
           {data.shadeGroup?.outOfShade && <Tag tone="warning">{t('rolls.outOfShade')}</Tag>}
         </span>
       ) : null
     const LeftCell = ({ data }: ICellRendererParams<RollCandidate>) =>
       data ? (
-        <span className="fw-ct-cell">
-          <span className="fw-ct-num">{`${decimalText(data.lengthLeft, locale)} ${unitShort(data.uom, locale)}`}</span>
-          <span className="fw-ct-sub">{Number(data.planned) > 0 ? t('rolls.plannedElsewhere', { length: decimalText(data.planned, locale), uom: unitShort(data.uom, locale) }) : t('rolls.free')}</span>
+        <span className="fw-cutting-cell">
+          <span className="fw-cutting-num">{`${decimalText(data.lengthLeft, locale)} ${unitShort(data.uom, locale)}`}</span>
+          <span className="fw-cutting-sub">{Number(data.planned) > 0 ? t('rolls.plannedElsewhere', { length: decimalText(data.planned, locale), uom: unitShort(data.uom, locale) }) : t('rolls.free')}</span>
         </span>
       ) : null
     return [
@@ -106,7 +106,7 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
       size="xl"
       footer={
         <>
-          <span className="fw-ct-hint">{t('rolls.give', { given, need: Math.max(0, lay.plies - lay.allocated) })}</span>
+          <span className="fw-cutting-hint">{t('rolls.give', { given, need: Math.max(0, lay.plies - lay.allocated) })}</span>
           <span className="grow" />
           <Button size="sm" onClick={() => actions?.onDialog?.(null)}>
             {t('common.cancel')}
@@ -117,20 +117,20 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         <p>{t('rolls.body', { seq: lay.seq, plies: lay.plies, allocated: lay.allocated })}</p>
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         <section aria-label={t('rolls.onLay', { seq: lay.seq })}>
-          <h3 className="fw-ct-h3">{t('rolls.onLay', { seq: lay.seq })}</h3>
+          <h3 className="fw-cutting-h3">{t('rolls.onLay', { seq: lay.seq })}</h3>
           {lay.rolls.length === 0 ? (
-            <p className="fw-ct-hint">{t('rolls.noneOnLay')}</p>
+            <p className="fw-cutting-hint">{t('rolls.noneOnLay')}</p>
           ) : (
-            <ul className="fw-ct-list">
+            <ul className="fw-cutting-list">
               {lay.rolls.map((roll) => (
                 <li key={roll.id}>
-                  <span className="fw-ct-inline">
-                    <span className="fw-ct-code">{roll.code}</span>
-                    <span className="fw-ct-hint">{t('rolls.onLayLine', { lot: roll.lotCode, shade: roll.shade ?? '—', shrinkage: roll.shrinkageGroup ?? '—', plies: roll.plies })}</span>
+                  <span className="fw-cutting-inline">
+                    <span className="fw-cutting-code">{roll.code}</span>
+                    <span className="fw-cutting-hint">{t('rolls.onLayLine', { lot: roll.lotCode, shade: roll.shade ?? '—', shrinkage: roll.shrinkageGroup ?? '—', plies: roll.plies })}</span>
                   </span>
                   <Button size="sm" variant="quiet" heldReason={removeHeld} aria-label={t('rolls.removeOf', { code: roll.code })} onClick={() => actions?.onRemoveRoll?.(lay.id, roll.id)}>
                     <X size={13} aria-hidden /> {t('rolls.remove')}
@@ -143,18 +143,18 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
         {model.candidates.problem ? (
           <EmptyState title={t('part.failed', { part: t('rolls.candidates') })} description={t(model.candidates.problem)} action={<Button size="sm" onClick={() => actions?.onRetryPart?.('candidates')}>{t('common.retry')}</Button>} />
         ) : !candidates ? (
-          <p className="fw-ct-hint" role="status">
+          <p className="fw-cutting-hint" role="status">
             <Spinner size={12} /> {t('part.loading', { part: t('rolls.candidates') })}
           </p>
         ) : (
           <>
-            <div className="fw-ct-card-head">
-              <h3 className="fw-ct-h3">{t('rolls.candidates')}</h3>
+            <div className="fw-cutting-card-head">
+              <h3 className="fw-cutting-h3">{t('rolls.candidates')}</h3>
               <Button size="sm" heldReason={proposal.length === 0 ? t('rolls.noProposal') : null} onClick={() => setPicked(allowedRolls(proposal.map((roll) => roll.id), candidates.rolls, lay, record.cutOrder.number, model.can.passMix))}>
                 {t('rolls.useProposal')}
               </Button>
             </div>
-            <p className="fw-ct-hint">{t('rolls.perPly', { metres: decimalText(candidates.perPlyMetres, locale, 4), allowance: candidates.allowanceCm })}</p>
+            <p className="fw-cutting-hint">{t('rolls.perPly', { metres: decimalText(candidates.perPlyMetres, locale, 4), allowance: candidates.allowanceCm })}</p>
             <ListFrame<RollCandidate>
               // The boxes are drawn again when the lay's group or fullness changes (the grid asks isRowSelectable per row once).
               key={rollsGate(lay, pickedRolls)}
@@ -168,7 +168,7 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
               isRowSelectable={(roll) => say(rollHeld(roll, lay, pickedRolls, record.cutOrder.number, model.can.passMix))}
               state={candidates.rolls.length === 0 ? <EmptyState title={t('rolls.empty.title')} description={t('rolls.empty.body')} /> : undefined}
             />
-            <p className="fw-ct-hint">{t('rolls.rule')}</p>
+            <p className="fw-cutting-hint">{t('rolls.rule')}</p>
           </>
         )}
       </div>
@@ -211,12 +211,12 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         {model.recon.problem ? (
           <EmptyState title={t('part.failed', { part: t('reconcile.figures') })} description={t(model.recon.problem)} action={<Button size="sm" onClick={() => actions?.onRetryPart?.('recon')}>{t('common.retry')}</Button>} />
         ) : !recon ? (
-          <p className="fw-ct-hint" role="status">
+          <p className="fw-cutting-hint" role="status">
             <Spinner size={12} /> {t('part.loading', { part: t('reconcile.figures') })}
           </p>
         ) : (
@@ -224,7 +224,7 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
             {recon.refusal && <Banner tone="warning" title={t(`refusal.${recon.refusal.code}`)} />}
             <p>{t('reconcile.sum', { ordered: recon.garments.ordered, cut: recon.garments.cut, difference: signed(recon.garments.cut - recon.garments.ordered) })}</p>
             <section aria-label={t('reconcile.sizes')}>
-              <h3 className="fw-ct-h3">{t('reconcile.sizes')}</h3>
+              <h3 className="fw-cutting-h3">{t('reconcile.sizes')}</h3>
               <SummaryTable
                 label={t('reconcile.sizes')}
                 stackOnPhone
@@ -235,7 +235,7 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
             </section>
             {material && (
               <section aria-label={t('reconcile.material')}>
-                <h3 className="fw-ct-h3">{t('reconcile.material')}</h3>
+                <h3 className="fw-cutting-h3">{t('reconcile.material')}</h3>
                 <KeyValue
                   columns={3}
                   dense
@@ -248,13 +248,13 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
                     { label: t('material.recorded'), value: metres(material.sum.recorded, locale) },
                   ]}
                 />
-                {against && <p className="fw-ct-hint">{say(against)}</p>}
+                {against && <p className="fw-cutting-hint">{say(against)}</p>}
               </section>
             )}
             <section aria-label={t('reconcile.lines')}>
-              <h3 className="fw-ct-h3">{t('reconcile.lines')}</h3>
+              <h3 className="fw-cutting-h3">{t('reconcile.lines')}</h3>
               {openLines(recon).length === 0 ? (
-                <p className="fw-ct-hint">{t('reconcile.allDone')}</p>
+                <p className="fw-cutting-hint">{t('reconcile.allDone')}</p>
               ) : (
                 <SummaryTable
                   label={t('reconcile.lines')}
@@ -273,7 +273,7 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
                         String(line.cut),
                         signed(line.difference),
                         line.needsReason ? (
-                          <span key="reason" className="fw-ct-reason">
+                          <span key="reason" className="fw-cutting-reason">
                             <Select size="sm" aria-label={t('reconcile.reasonOf', { cell: label })} value={draft.reason[line.id] ?? ''} onChange={(event) => actions?.onReconcileDraft?.({ ...draft, reason: { ...draft.reason, [line.id]: event.target.value } })}>
                               <option value="">{t('reconcile.pickReason')}</option>
                               {VARIANCE_REASONS.map((code) => (
@@ -293,7 +293,7 @@ export function ReconcileDialog({ record, model, actions }: { record: CutOrderRe
                 />
               )}
             </section>
-            <p className="fw-ct-hint">{t('reconcile.hint')}</p>
+            <p className="fw-cutting-hint">{t('reconcile.hint')}</p>
           </>
         )}
       </div>
@@ -331,7 +331,7 @@ export function PrintDialog({ record, model, ticketIds, actions }: { record: Cut
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         <p>{t('print.body', { list: tickets.map((ticket) => ticket.number).join(', ') })}</p>
         <Field label={t('print.printer')} hint={model.printers.problem ? t(model.printers.problem) : t('print.printerHint')}>
@@ -382,7 +382,7 @@ export function VoidDialog({ record, model, ticketId, actions }: { record: CutOr
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         <p>{t('void.body')}</p>
         <Field label={t('void.reason')}>
@@ -418,7 +418,7 @@ export function ReasonDialog({ record, model, kind, actions }: { record: CutOrde
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         <p>{t(`${kind}.body`)}</p>
         <Field label={t('void.reason')}>
@@ -460,7 +460,7 @@ export function CancelLayDialog({ record, model, layId, actions }: { record: Cut
         </>
       }
     >
-      <div className="fw-ct-dialog">
+      <div className="fw-cutting-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         {withOrder && <Banner tone="warning" title={t('cancelLay.last', { seq: lay!.seq, number: record.cutOrder.number })} />}
         <p>{t('cancelLay.body')}</p>

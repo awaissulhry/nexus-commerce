@@ -10,6 +10,7 @@ import { percent } from '../../../quotes/model'
 import type { MarginFloors } from '../api'
 import { floorsChanged, floorsHeld, lowers, rowOf, type FloorWords } from '../model'
 import '../../../quotes/record/price-depth/price-depth.css'
+import '../../../quotes/quotes.css'
 
 const NS = 'sales-prices-depth'
 
@@ -62,10 +63,10 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
   const say = (words: FloorWords | null) => (words ? t(words.key, words.params) : '')
   const head = (
     <div className="fw-qpd-head">
-      <h2 className="fw-q-h3" id="margin-floors">
+      <h2 className="fw-quo-h3" id="margin-floors">
         {t('floors.title')}
       </h2>
-      <p className="fw-q-hint">{t('floors.sub')}</p>
+      <p className="fw-quo-hint">{t('floors.sub')}</p>
     </div>
   )
   if (!model.margin) {
@@ -73,7 +74,7 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
       <Card padded>
         <section aria-labelledby="margin-floors">
           {head}
-          <p className="fw-q-hint">{t('floors.noMargin')}</p>
+          <p className="fw-quo-hint">{t('floors.noMargin')}</p>
         </section>
       </Card>
     )
@@ -109,7 +110,7 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
           />
         )}
         {model.floors.status === 'loading' ? (
-          <p className="fw-q-hint" role="status">
+          <p className="fw-quo-hint" role="status">
             <Spinner size={12} /> {t('common.loading')}
           </p>
         ) : model.floors.status === 'error' ? (
@@ -123,10 +124,10 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
             }
           />
         ) : floors && floors.roles.length === 0 ? (
-          <p className="fw-q-hint">{t('floors.noRoles')}</p>
+          <p className="fw-quo-hint">{t('floors.noRoles')}</p>
         ) : floors ? (
           <>
-            <p className="fw-q-hint">
+            <p className="fw-quo-hint">
               {t(floors.inForce.from === 'COMPANY' ? 'floors.fromCompany' : floors.inForce.from === 'TENANT' ? 'floors.fromGroup' : 'floors.fromNone', { floor: percent(company ?? null, locale), code: model.companyCode ?? '' })}
             </p>
             {editing ? (
@@ -173,7 +174,7 @@ function Floors({ model, actions }: { model: FloorsModel; actions?: FloorsAction
                 })}
               />
             )}
-            {held && !editing && model.manage && <p className="fw-q-hint">{held}</p>}
+            {held && !editing && model.manage && <p className="fw-quo-hint">{held}</p>}
           </>
         ) : null}
       </section>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { uploadArtwork } from '../../sales/quotes/record/configurator/api' // owr-s2-f3c: "Attach a mockup" (the line artwork route)
 import type { ApiClient } from '../../../lib/api/client'
+import { AsksPassword } from '../../../lib/pdf/opens-here'
 import { isApiError } from '../../../lib/api/errors'
 import type { FilesViewActions } from '../../../lib/record-thread/files-view/view/FilesView'
 import type { FileActsState, OrderFilesModel, OrderFilesRead } from '../../../lib/record-thread/files-view/model'
@@ -72,7 +73,7 @@ export function useOrderFiles(
      * owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a line that waits for one — given only to who may (files.upload +
      * orders.manage: the line artwork route's rights); what the page does once it is on (the order read again: `hasMockup`) or when it failed.
      */
-    readonly attachMockup?: { readonly onDone: () => void; readonly onFailed: () => void } | null
+    readonly attachMockup?: { readonly onDone: () => void; /** `password`: the PDF asks for one, so it did not go up. */ readonly onFailed: (password: boolean) => void } | null
     // ---- end F-OF-103
     // ---- F-OF-201: "Waiting for files" — the order's work orders (a floor ask lands on one), the order's state (L1), the session's rights
     // until the read's `may` lands (tasks.manage + threads.post; partners.tasks.manage), Read-only (L3), today, the ask the address names
@@ -349,7 +350,7 @@ export function useOrderFiles(
                 load()
                 after.onDone()
               })
-              .catch(() => after.onFailed())
+              .catch((error: unknown) => after.onFailed(error instanceof AsksPassword))
           },
         }
       : {}),

@@ -35,6 +35,8 @@ import { PAPER_DDT_REF } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { formatDateIt } from '@nexus/factory-domain/invoicing/fatturapa/format'
 import { citableOnInvoice } from '@nexus/factory-domain/shipping/elsewhere'
 import { shipToAddress } from '@nexus/factory-domain/tax/special-territories'
+import { companyDay, companyZones } from '../../../core/zones'
+import { type GroupToday } from '../../../core/today'
 
 /**
  * Goods shipped WITHOUT a DDT (B-W2b-GB02, G148; B-W1-51's gap "a shipment shipped without a DDT is not in the list"):
@@ -114,11 +116,12 @@ export async function shipmentsWithoutDdt(db: Reader, where: Prisma.ShipmentWher
       externalDdtDate: true,
     },
   })
+  const zoneOf = await companyZones(db)
   return rows.map((row) => ({
     id: row.id,
     number: row.number,
     status: row.status,
-    shippedOn: row.shippedAt ? day(row.shippedAt) : null,
+    shippedOn: row.shippedAt ? businessDate(row.shippedAt, zoneOf(row.companyId)) : null,
     companyId: row.companyId,
     partyId: row.partyId,
     salesOrderId: row.salesOrderId,
@@ -188,7 +191,7 @@ export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly strin
 export const billedWithoutDdt = async (db: Reader, shipmentId: string): Promise<boolean> => (await billedOfWithoutDdt(db, [shipmentId])).has(shipmentId)
 
 /** shippedNotInvoiced's shipments without a DDT (queue.ts), per shipment, in the reader's scope (`where`). */
-export async function queueWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, today: BusinessDate) {
+export async function queueWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, days: GroupToday) {
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): a shipment through our warehouse first is listed once the warehouse
   // sent it on to the customer (until then the goods are ours: nothing is sold).
   // N33: every one of them, 500 at a time (it stopped at the oldest 500 and dropped the invoiced ones after: a newer one was never listed).
@@ -212,6 +215,7 @@ export async function queueWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInp
   const presets = await presetsOf(db, open.filter((shipment) => shipment.paperDdt !== null).map((shipment) => shipment.partyId))
   const abroad = await companiesAbroad(db, open.map((shipment) => shipment.companyId))
   return open.map((shipment) => {
+    const today = days.of(shipment.companyId)
     const lines = rows
       .filter((row) => row.ddtId === shipment.id)
       .map((row) => {
@@ -329,6 +333,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   // B-OP-033 (order page N5): made elsewhere with a paper DDT — the invoice cites it, its type by the customer's terms (TD24 by
   // the 15th of the next month when deferred, else TD01 within 12 days of the DDT; late: TD01 now, as a DDT's).
   const paper = shipment!.paperDdt
+  const today = await companyDay(tx, scope.companyId, tools.now)
   await refuseOtherStart(tx, scope.companyId, [shipment!.id])
   const abroad = plan.profile?.abroad !== undefined
   const profile = goingTo(plan.profile, shipToAddress(shipment!.shipTo).country ?? null)
@@ -337,7 +342,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   if (paper) {
     if (!citableOnInvoice(paper.number)) throw new ConflictError(`Paper DDT ${paper.number} of shipment ${shipment!.number} has more than 20 characters, or characters the e-invoice does not take: the invoice cannot cite it. Invoice it by hand and tell the accountant.`)
     const preset = (await presetsOf(tx, [scope.partyId])).get(scope.partyId)?.preset
-    const choice = abroad ? chooseAbroad([paper]) : chooseInvoiceType([paper], businessDate(tools.now), undefined, 'body/shipmentId', preset)
+    const choice = abroad ? chooseAbroad([paper]) : chooseInvoiceType([paper], today, undefined, 'body/shipmentId', preset)
     if (!choice.docType) throw new ConflictError(choice.words)
     docType = choice.docType
     dueBy = choice.deadline?.dueBy ?? null
@@ -346,7 +351,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
   // A line without a price waits for it, and a price the customer did not say yes to waits for that (sales/order-price may-invoice).
   refusePriceHolds(await priceHoldsInvoice(tx, [...prices.keys()], tools.now))
-  const date = paper?.date ?? shipment!.shippedOn ?? businessDate(tools.now)
+  const date = paper?.date ?? shipment!.shippedOn ?? today
   const goods = draftGoodsLines(left.map((row) => ({ ddtId: shipment!.id, ddtNumber: paper?.number ?? shipment!.number, ddtDate: date, salesOrderLineId: row.salesOrderLineId, size: row.size, quantity: row.toInvoice })), prices, vatFor(profile), abroad)
   if (goods.problems.length > 0) throw refusedFor(goods.problems, 'The goods cannot be priced from their order.')
   const billing = invoiceCurrencyOf([...prices.values()].map((price) => price.currency), plan.currency)
@@ -427,7 +432,7 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
     after: {
       shipment: shipment!.number,
       docType,
-      dueBy: paper || abroad ? dueBy : shipment!.shippedOn ? withoutDdtDeadline({ number: shipment!.number, date: shipment!.shippedOn }, businessDate(tools.now)).dueBy : null,
+      dueBy: paper || abroad ? dueBy : shipment!.shippedOn ? withoutDdtDeadline({ number: shipment!.number, date: shipment!.shippedOn }, today).dueBy : null,
       paperDdt: paper, // B-OP-033
       pieces: left.reduce((sum, row) => sum.plus(row.toInvoice), new Dec(0)).toString(),
       freight: freightLines.length > 0,

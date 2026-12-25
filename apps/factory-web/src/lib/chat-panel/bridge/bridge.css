@@ -41,7 +41,6 @@
 }
 
 /* "Close the chat" in the head: its words from 480 px of panel, its lock alone under that (the name in aria-label and title). */
-.fw-cp-head.is-chat { container-type: inline-size; }
 /* … and the chat's name, its customer and order are read whole: two lines before they are cut. */
 .fw-cp-head.is-bridge .fw-cp-htitle,
 .fw-cp-head.is-bridge .fw-cp-hsub {

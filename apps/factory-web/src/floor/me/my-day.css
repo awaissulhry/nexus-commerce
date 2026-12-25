@@ -1,10 +1,4 @@
 /* owb-fl-lm8 (look row 14; P/css/v2.css .ftoday .ftile, .fnum): My day's tiles with their numbers, in their tone above zero. */
-.fw-me-daytile[data-count] {
-  gap: var(--nds-space-6);
-  border-color: var(--fw-dept-rule);
-  background: var(--fw-dept-bg);
-  color: var(--fw-dept-fg);
-}
 .fw-me-daynum {
   font-size: 28px;
   font-weight: var(--nds-font-weight-extrabold);

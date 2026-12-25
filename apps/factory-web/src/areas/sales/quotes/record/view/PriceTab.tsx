@@ -54,7 +54,7 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
       return {
         id: line.id,
         cells: [
-          <span key="l" className="fw-q-cell">
+          <span key="l" className="fw-quo-cell">
             <strong>{line.style.code}</strong> {line.colourway.code} · {line.colourway.name}
           </span>,
           String(line.quantity),
@@ -70,7 +70,7 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
           ...(grains.cost && grains.margin ? [money(line.marginAmount, currency, locale)] : []),
           ...(grains.margin
             ? [
-                <span key="m" className="fw-q-inline fw-money" /* N18: hides with the amounts */>
+                <span key="m" className="fw-quo-inline fw-money" /* N18: hides with the amounts */>
                   {percent(line.marginPct, locale)}
                   {lineTone === 'danger' ? <Tag tone="danger">{t('price.negative')}</Tag> : lineTone === 'warning' ? <Tag tone="warning">{t('lines.belowFloor')}</Tag> : null}
                 </span>,
@@ -81,7 +81,7 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
     })
 
   return (
-    <div className="fw-q-stack">
+    <div className="fw-quo-stack">
       <MetricStrip
         className="fw-money" /* N18: the margin figures hide with the amounts (lib/money-privacy) */
         metrics={[
@@ -97,7 +97,7 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
         ]}
       />
       {/* B-W2a-49 (SAL-165): the price list the List price column comes from; the quote keeps this version. */}
-      <p className="fw-q-hint">
+      <p className="fw-quo-hint">
         {current.priceList ? (
           <>
             {t('price.fromList')}{' '}
@@ -117,11 +117,11 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
       {pricing ?? (
         <>
           <Card>
-            <div className="fw-q-table">
+            <div className="fw-quo-table">
               <SummaryTable label={t('price.tableLabel')} columns={columns} rows={rows} density="roomy" stackOnPhone align={columns.map((_, index) => (index === 0 ? 'left' : 'right'))} />
             </div>
           </Card>
-          <p className="fw-q-hint">{t('price.editOnLines')}</p>
+          <p className="fw-quo-hint">{t('price.editOnLines')}</p>
         </>
       )}
       {depth}

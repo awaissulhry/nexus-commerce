@@ -3,7 +3,7 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, normaliseBankReference } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_REFUND, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
@@ -20,6 +20,8 @@ import { overpaymentWrittenOff } from './write-offs/sums'
 // N33: the filter bar above the refunds.
 import { REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
+import { companyDay } from '../../core/zones'
+import { groupToday, onItsDay, type GroupToday } from '../../core/today'
 
 /**
  * Refunds to customers (B-W2a-61; FIN-127; receivables.prisma Refund; design finance.payments "Refund" pop-up — "Credit
@@ -210,26 +212,25 @@ export interface ListRefundsQuery {
 // ---- N33: the filter bar
 /** The refunds this person's list holds (the choices of the bar are read through it too). */
 export const refundWall = (actor: Actor): Prisma.RefundWhereInput => scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.RefundWhereInput
-const barWhere = (actor: Actor, term: string | undefined): Prisma.RefundWhereInput => {
-  const today = businessDate(serverClock.now())
-  return filterWhere<typeof REFUND_FILTERS, Prisma.RefundWhereInput>(REFUND_FILTERS, asksOf(actor, REFUND_FILTERS, term), {
+const barWhere = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.RefundWhereInput =>
+  filterWhere<typeof REFUND_FILTERS, Prisma.RefundWhereInput>(REFUND_FILTERS, asksOf(actor, REFUND_FILTERS, term), {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     state: ({ values }) => ({ status: { in: [...values] as RefundStatus[] } }),
     settles: ({ values }) => ({ OR: values.map((source): Prisma.RefundWhereInput => (source === 'CREDIT_NOTE' ? { creditNoteId: { not: null } } : { creditNoteId: null })) }),
-    due: (ask) => dayWhere<Prisma.RefundWhereInput>(ask, { today, open: { status: 'DUE' }, column: (dueDate) => ({ dueDate }) }),
-    paidOn: (ask) => dayWhere<Prisma.RefundWhereInput>(ask, { today, column: (paidOn) => ({ paidOn }) }),
+    due: (ask) => onItsDay(today, (day) => dayWhere<Prisma.RefundWhereInput>(ask, { today: day, open: { status: 'DUE' }, column: (dueDate) => ({ dueDate }) })),
+    paidOn: (ask) => onItsDay(today, (day) => dayWhere<Prisma.RefundWhereInput>(ask, { today: day, column: (paidOn) => ({ paidOn }) })),
     amount: (ask) => ({ amount: numberRange(ask) }),
   })
-}
 // ---- end N33
 
 /** The refunds the caller may see, newest first. */
 export async function listRefunds(caller: CommandCaller, query: ListRefundsQuery) {
   const context = officeContextOf(caller)
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const where: Prisma.RefundWhereInput = {
     AND: [
       refundWall(actorOf(context)),
-      barWhere(actorOf(context), query.f), // N33
+      barWhere(actorOf(context), query.f, today), // N33
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
       query.creditNoteId ? { creditNoteId: query.creditNoteId } : {},
@@ -340,9 +341,9 @@ export interface RecordRefundInput {
 }
 
 /** The value date and the bank's reference of a refund made, checked (400), the reference in one form. */
-function checkPaid(paid: { paidOn: string; externalRef: string }, at = 'body'): { paidOn: string; externalRef: string } {
+function checkPaid(paid: { paidOn: string; externalRef: string }, today: BusinessDate, at = 'body'): { paidOn: string; externalRef: string } {
   const issues: Issue[] = []
-  const dateProblem = paidOnProblem(paid.paidOn, businessDate(serverClock.now()))
+  const dateProblem = paidOnProblem(paid.paidOn, today)
   if (dateProblem) issues.push({ path: `${at}/paidOn`, message: dateProblem })
   const referenceProblem = bankReferenceProblem(paid.externalRef)
   if (referenceProblem) issues.push({ path: `${at}/externalRef`, message: referenceProblem })
@@ -385,7 +386,7 @@ export async function recordRefund(caller: CommandCaller, body: RecordRefundInpu
     return payment ? { companyId: payment.companyId, partyId: payment.partyId } : null
   })
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_REFUND, scope, body.creditNoteId !== undefined ? 'Credit note' : 'Payment')
-  const paid = body.paid ? checkPaid(body.paid, 'body/paid') : null
+  const paid = body.paid ? checkPaid(body.paid, await caller.withClient((client) => companyDay(client, scope.companyId, serverClock.now())), 'body/paid') : null
   if (paid) await caller.withClient((client) => refuseCountedRefund(client, scope.companyId, paid.externalRef, 'body/paid/externalRef'))
 
   return counted(async () => {
@@ -521,7 +522,7 @@ export async function changeRefund(caller: CommandCaller, refundId: string, body
 export async function payRefund(caller: CommandCaller, refundId: string, body: { version: number; paidOn: string; externalRef: string; periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ refund: RefundDetail }> {
   const refund = await officeRefund(caller, refundId, PAYMENTS_REFUND)
   refuseMove(refund, 'PAID')
-  const paid = checkPaid(body)
+  const paid = checkPaid(body, await caller.withClient((client) => companyDay(client, refund.companyId, serverClock.now())))
   await caller.withClient((client) => refuseCountedRefund(client, refund.companyId, paid.externalRef, 'body/externalRef'))
   return counted(async () => {
     const { result } = await command(caller, { name: 'payments.payRefund', idempotencyKey, input: { refundId, ...body }, record: { type: 'Refund', id: refund.id, expectedVersion: body.version } }, async (tools) => {

@@ -17,7 +17,7 @@ import { CountsListView } from './view/CountsListView'
 // B-W2b-320: the count schedules (Due counts, the tile, Count schedule, Start count), the freeze and class of New count.
 import { useCountSchedules } from '../depth/use-count-schedules'
 import { todayIn } from '../../lots/depth/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/counts` (SCR-132): the saved row (`?view=`), the search (`?q=`) and the site (`?site=`) in the
@@ -122,7 +122,7 @@ function CountsContainer() {
     siteId,
     can,
     locations: can.locations,
-    today: todayIn(SERVER_DAY_ZONE),
+    today: todayIn(pageTimeZone()),
     onStarted: (countId) => router.push(`${prefix}/warehouse/counts/${encodeURIComponent(countId)}`),
     onChanged: () => void load(),
   })

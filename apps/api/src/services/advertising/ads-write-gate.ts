@@ -21,6 +21,7 @@
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { logger } from '../../utils/logger.js'
 import { adsMode } from './ads-api-client.js'
 import { dimensionsForWrite, leverDimensionsForWrite, pinDenial, type AuthorityDimension } from './ads-authority-pins.js'
@@ -1307,6 +1308,7 @@ export async function authorisedIncreasesTodayCents(campaignIds: string[], since
       entityId: { in: campaignIds },
       createdAt: { gte: since },
       rolledBackAt: null,
+      AND: [NOT_STOPPED],
       ...(queueId ? { OR: [{ outboundQueueId: null }, { outboundQueueId: { not: queueId } }] } : {}),
     },
     select: { payloadBefore: true, payloadAfter: true },
@@ -1419,6 +1421,7 @@ export async function budgetDayMoveDenial(args: {
     entityType: 'CAMPAIGN',
     entityId: args.campaignId,
     rolledBackAt: null,
+    AND: [NOT_STOPPED],
     ...(args.queueId ? { OR: [{ outboundQueueId: null }, { outboundQueueId: { not: args.queueId } }] } : {}),
   }
   const select = { userId: true, payloadBefore: true, payloadAfter: true } as const

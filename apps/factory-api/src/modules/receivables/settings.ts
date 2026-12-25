@@ -23,7 +23,8 @@ import type { CommandCaller, CommandTools } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { refuseStrangeAccount } from '../../platform/documents/accounts'
 import { statutoryToday } from './interest-rates'
-import { mayEveryCompany, officeContextOf, receivablesCommand, SETTINGS_COLUMNS, settingsRowOf, settingsRows, tenantIdOf, type SettingsRecord } from './store'
+import { mayEveryCompany, officeContextOf, receivablesCommand, SETTINGS_COLUMNS, settingsRowOf, settingsRows, tenantIdOf, todayAt, todays, type SettingsRecord } from './store'
+import { dayToSay } from '../../core/today'
 
 /**
  * The receivables settings (B-W2a-55; FIN-111; W2a plan §2 "Owner switch", GATE-ACCOUNTANT): the reminder ladder, the
@@ -73,7 +74,7 @@ export async function getSettings(caller: CommandCaller, query: { readonly compa
   if (companyId === null && !mayEveryCompany(context, RECEIVABLES_VIEW) && !can(actorOf(context), RECEIVABLES_VIEW, {})) throw new ForbiddenError()
   const { rows, statutory } = await caller.withClient(async (db) => {
     if (companyId !== null && !(await db.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
-    return { rows: await settingsRows(db, companyId), statutory: await statutoryToday(db) }
+    return { rows: await settingsRows(db, companyId), statutory: await statutoryToday(db, companyId === null ? dayToSay(await todays(db)) : await todayAt(db, companyId)) }
   })
   const effective = effectiveSettings(rows.company ? settingsRowOf(rows.company) : null, rows.tenant ? settingsRowOf(rows.tenant) : null)
   const effectiveRow = effective.source === 'COMPANY' ? rows.company : effective.source === 'TENANT' ? rows.tenant : null

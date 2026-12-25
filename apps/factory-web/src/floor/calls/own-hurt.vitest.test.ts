@@ -16,7 +16,7 @@ import { OwnHurtLines } from './view/OwnHurtLines'
 type Own = ComponentProps<typeof OwnHurtLines>['own'][number]
 const NOBODY = { id: 'call-1', status: 'SENT', sentAt: new Date().toISOString(), place: 'Sewing', comers: [], heard: { at: 'FLOOR', now: false, names: [] } } as unknown as Own
 const draw = (locale: 'en' | 'it' | 'ur', own: readonly Own[]) =>
-  renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, createElement(OwnHurtLines, { own, onOpen: () => undefined }))))
+  renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, createElement(OwnHurtLines, { own, number: '112', onOpen: () => undefined }))))
 const said = (locale: string) => (JSON.parse(readFileSync(new URL(`../../../messages/${locale}/floor-calls.json`, import.meta.url), 'utf8')) as { heard: { nobody: string } }).heard.nobody
 
 describe('my own call for a person hurt, on every page', () => {
@@ -27,6 +27,18 @@ describe('my own call for a person hurt, on every page', () => {
       expect(html).toContain(said(locale).replaceAll("'", '&#x27;'))
       expect(html.includes('Sewing: ')).toBe(own.length > 1)
     }
+  })
+
+  it('what to do now stands there while nobody comes, also when somebody only marked it seen; not while somebody comes', () => {
+    const SHOUT = 'Nobody has answered yet. Shout for help now, and call 112.'
+    const long = new Date(Date.now() - 40_000).toISOString()
+    const reached = { at: 'FLOOR', now: true, names: [], phones: { sent: 2, shown: 2, office: 0, nobody: false } }
+    const line = (over: object) => draw('en', [{ ...NOBODY, sentAt: long, heard: reached, ...over } as unknown as Own])
+    for (const status of ['SENT', 'SEEN']) expect(line({ status }), status).toMatch(new RegExp(`data-tone="danger"[^]*${SHOUT}`))
+    expect(line({ status: 'SEEN', sentAt: new Date().toISOString() })).not.toContain('Shout')
+    expect(line({ status: 'ON_THE_WAY', comers: [{ by: { kind: 'USER', name: 'Seed Office' }, at: long, here: null }] })).not.toContain('Shout')
+    // Seen by somebody, and nobody has it on a phone: at once, not after half a minute.
+    expect(line({ status: 'SEEN', sentAt: new Date().toISOString(), heard: { at: 'FLOOR', now: false, names: [] } })).toMatch(/data-tone="danger"[^]*Nobody has this on the phone now\./)
   })
 
   it('no page of the floor joins its two-line words into a text', () => {

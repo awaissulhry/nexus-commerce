@@ -161,7 +161,7 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
     const rows = await draft('aBuyer', [
       { description: 'Made-up paddock suit', colourText: 'Petrol blue', sizes: [{ size: '54 long', quantity: 1 }], note: 'Made-up: name on the belt.' },
       { description: 'made-up  Paddock SUIT', colourText: 'petrol blue', sizes: [{ size: '50', quantity: 2 }] },
-      { description: 'Made-up swing tag', colourText: 'White', sizes: [{ size: 'One', quantity: 40 }] },
+      { description: 'Made-up mug', colourText: 'White', sizes: [{ size: 'One', quantity: 40 }] },
     ])
     const sheet = await upload(rows.id, rows.lines[0]!, 'SHEET', 'made-up-sizes.pdf')
     const logo = await upload(rows.id, rows.lines[0]!, 'LOGO', 'made-up-logo.pdf')
@@ -174,7 +174,7 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
       newProducts: [
         { key: 'suit-1', name: 'Made-up paddock suit', kind: 'suit' },
         { key: 'suit-2', name: 'made-up  Paddock SUIT', kind: 'suit' },
-        { key: 'tag', name: 'Made-up swing tag', kind: 'goods' },
+        { key: 'tag', name: 'Made-up mug', kind: 'goods' },
       ],
       map: [
         { lineId: rows.lines[0]!, into: [{ newProductKey: 'suit-1' }] },
@@ -186,7 +186,7 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
     expect(suits).toHaveLength(1)
     expect(suits[0]).toMatchObject({ status: 'DRAFT', ppe: 'CATEGORY_II' })
     expect(suits[0]!.code).toMatch(/^[A-Z]{3}-\d{6}$/)
-    expect((await stylesNamed(partyA, 'Made-up swing tag'))[0]).toMatchObject({ ppe: 'NOT_PPE' })
+    expect((await stylesNamed(partyA, 'Made-up mug'))[0]).toMatchObject({ ppe: 'NOT_PPE' })
     const lines = await linesOf(done.made.salesOrderId!)
     expect(lines.map((line) => line.styleId)).toEqual([suits[0]!.id, suits[0]!.id, expect.any(String)])
     expect(new Set(lines.slice(0, 2).map((line) => line.colourwayId)).size).toBe(1)
@@ -201,6 +201,12 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
       expect(await one('SELECT "recordType" AS type, "recordId" AS record, category::text AS category, "partyId" AS party FROM "StoredFile" WHERE id = $1', [id])).toEqual({ type: 'SalesOrderLine', record: lines[0]!.id, category, party: partyA })
     }
     expect(await admin('SELECT id FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[])', [[sheet, logo]])).toEqual([])
+  })
+
+  it('goods whose name says they can protect are made at the Confirm, and nobody said "not protective" about them', async () => {
+    const rows = await draft('aBuyer', [{ description: 'Made-up shoulder protector', colourText: 'Black', sizes: [{ size: 'One', quantity: 4 }] }])
+    await confirm(office(), rows.id, { newProducts: [{ key: 'pad', name: 'Made-up shoulder protector', kind: 'goods' }], map: [{ lineId: rows.lines[0]!, into: [{ newProductKey: 'pad' }] }] })
+    expect(await one('SELECT "ppeCategory"::text AS ppe, "protectionSaid" AS said FROM "Style" WHERE "brandPartyId" = $1 AND name = $2', [partyA, 'Made-up shoulder protector'])).toEqual({ ppe: 'CATEGORY_II', said: false })
   })
 
   it('the same words again take the product that is there; close words are offered; another customer learns nothing', async () => {

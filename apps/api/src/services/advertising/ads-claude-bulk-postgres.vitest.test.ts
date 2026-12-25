@@ -43,6 +43,9 @@ const rows = async <T,>(sql: string, params: unknown[] = []) => (await database.
 
 /** One approved bulk change of `targetId` (as the approver) and one engine write of it: their two queue rows. */
 async function bothQueued(targetId: string, bulkBid: number, engineBid: number) {
+  // The engine's first: it does not write behind a person's change that waits (ads-mutation.service.ts yieldsToPerson).
+  const engine = await inside(() => updateAdTargetWithSync({ adTargetId: targetId, patch: { bidCents: engineBid }, actor: 'automation:rank-defend-a7sched' }))
+  expect(engine.ok).toBe(true)
   const approval = await inside(async () => {
     const run = await database.client.agentRun.create({ data: { agentKey: 'mcp', trigger: 'manual', status: 'done', via: 'claude', userId: 'u-asker' } })
     const asked = await runOrQueueTool('bulk-ad-bid-change', { bids: [{ targetId, bidCents: bulkBid }] }, person('u-asker', 'claude'), run.id, { forceAsk: true })
@@ -51,8 +54,6 @@ async function bothQueued(targetId: string, bulkBid: number, engineBid: number) 
     return asked.approvalId!
   })
   const [claude] = await rows<{ q: string }>('SELECT "outboundQueueId" AS q FROM "AdvertisingActionLog" WHERE "executionId" = $1', [approval])
-  const engine = await inside(() => updateAdTargetWithSync({ adTargetId: targetId, patch: { bidCents: engineBid }, actor: 'automation:rank-defend-a7sched' }))
-  expect(engine.ok).toBe(true)
   return { approval, claudeQueue: claude.q, engineQueue: engine.outboundQueueId! }
 }
 
@@ -70,8 +71,8 @@ describe.skipIf(!concurrentDatabaseUrl())('A7 — an approved bulk bid change an
     const mutations = await rows<{ actor: string; state: string; q: string }>(
       'SELECT actor, state, "outboundQueueId" AS q FROM "AdMutation" WHERE "entityId" = $1 AND "workspaceId" = $2 ORDER BY "createdAt"', ['t-it', W])
     expect(mutations).toEqual([
-      { actor: 'user:u-approver', state: 'PENDING', q: q.claudeQueue },
       { actor: 'automation:rank-defend-a7sched', state: 'PENDING', q: q.engineQueue },
+      { actor: 'user:u-approver', state: 'PENDING', q: q.claudeQueue },
     ])
     for (const id of [q.claudeQueue, q.engineQueue]) await settleAdMutations(id, 'SUCCESS')
   })

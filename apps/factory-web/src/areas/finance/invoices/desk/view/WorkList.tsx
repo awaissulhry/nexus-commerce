@@ -4,7 +4,7 @@ import { Button, Checkbox, Pill } from '@nexus/ui/primitives'
 import { Banner, EmptyState, PressableRow } from '@nexus/ui/components'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { dayInstant, daysBetween, decimal, money, romeToday, sdiErrorKey } from '../../../_shared/model'
+import { dayInstant, daysBetween, decimal, money, companyToday, sdiErrorKey } from '../../../_shared/model'
 import { mailProblemKey, type Group, type Row, type RowKind } from '../model'
 
 /** What waits, in groups: a row opens on the side; goods and reminders can be ticked and go together. Fetches nothing. */
@@ -80,7 +80,7 @@ function WorkRow({ row, current, ticked, tickable, hasTicks, mayPrice, onPick, o
   const t = useT('finance-desk')
   const f = useT('finance')
   const locale = useLocale()
-  const today = romeToday()
+  const today = companyToday()
   const day = (value: string) => formatDate(value.length === 10 ? dayInstant(value) : value, { locale })
   const words = lineOf(row, { t, f, day, today, pieces: (value) => decimal(value, locale, 2) })
   return (

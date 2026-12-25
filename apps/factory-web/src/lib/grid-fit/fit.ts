@@ -1,0 +1,78 @@
+/**
+ * How wide the columns of a list are when they do not all fit (Owner 2026-12-24: no text leaves its place). Pure.
+ *
+ * A page gives each column the width it likes. Together they may be wider than the card; then the last one stood half under the buttons that
+ * are pinned at the right end. Here the columns share the room there is:
+ *
+ *   1. every column whole, when the texts themselves fit (a page's own width is often wider than its texts);
+ *   2. else the longest texts give first, down to their least width: they end in dots, and the whole text shows under the pointer. Numbers,
+ *      dates, codes and buttons never give;
+ *   3. else the list scrolls sideways, and what is seen first are whole columns: the edge falls between two of them.
+ */
+export interface FitColumn {
+  readonly id: string
+  /** What the page gave it; a column that a person cannot size keeps exactly this. */
+  readonly asked: number
+  readonly fixed: boolean
+  /** Its longest cell, or its head, whole. */
+  readonly need: number
+  /** The least it can be read in: `need` where it holds a number, a date or a button. */
+  readonly least: number
+  /** The page says that it may not be wider. */
+  readonly most?: number
+}
+
+const sum = (widths: readonly number[]): number => widths.reduce((total, width) => total + width, 0)
+/** A long text never takes more than this while others give. */
+const TEXT_MAX = 360
+
+/** Whole pixels that are `room` together: what is over goes to the columns that may take it, each as much as it is wide, none over its `most`. */
+function filled(widths: readonly number[], room: number, open: readonly boolean[], most: readonly number[]): number[] {
+  const out = widths.map(Math.floor)
+  for (let turn = 0; turn <= out.length; turn += 1) {
+    const rest = Math.round(room - sum(out))
+    const takers = out.map((_, at) => at).filter((at) => open[at] && out[at]! < most[at]!).sort((a, b) => out[b]! - out[a]!)
+    if (rest <= 0 || takers.length === 0) return out
+    const base = sum(takers.map((at) => out[at]!)) || 1
+    const shares = takers.map((at) => Math.floor((rest * out[at]!) / base))
+    let left = rest - sum(shares)
+    takers.forEach((at, index) => {
+      const share = shares[index]! + (left > 0 ? 1 : 0)
+      left -= 1
+      out[at] = Math.min(most[at]!, out[at]! + share)
+    })
+  }
+  return out
+}
+
+export function fitWidths(columns: readonly FitColumn[], room: number): { readonly widths: ReadonlyMap<string, number>; /** All stand in the room. */ readonly fits: boolean } {
+  const least = columns.map((column) => (column.fixed ? column.asked : Math.min(column.least, column.need, column.most ?? column.need)))
+  const most = columns.map((column) => column.most ?? Number.POSITIVE_INFINITY)
+  const want = columns.map((column, at) => (column.fixed ? column.asked : Math.max(least[at]!, Math.min(column.need, most[at]!, Math.max(TEXT_MAX, column.asked)))))
+  const open = columns.map((column) => !column.fixed)
+  const answer = (widths: readonly number[], fits: boolean) => ({ widths: new Map(columns.map((column, at) => [column.id, widths[at]!])), fits })
+
+  // 1. All whole.
+  if (sum(want) <= room) return answer(filled(want, room, open, most), true)
+  if (sum(least) <= room) {
+    // 2. One height of water: whoever stands above it gives, the longest most.
+    let [low, high] = [0, Math.max(...want)]
+    const at = (level: number) => want.map((width, index) => Math.max(least[index]!, Math.min(width, level)))
+    for (let turn = 0; turn < 40; turn += 1) {
+      const middle = (low + high) / 2
+      if (sum(at(middle)) > room) high = middle
+      else low = middle
+    }
+    const level = at(low)
+    return answer(filled(level, room, level.map((width, index) => open[index]! && width > least[index]!), want), true)
+  }
+  // 3. It scrolls: as many whole columns as there is room for, sharing it as above; the ones beyond the edge as the page asked.
+  let seen = 0
+  let used = 0
+  while (seen < least.length && used + least[seen]! <= room) used += least[seen++]!
+  const inView = seen > 0 ? fitWidths(columns.slice(0, seen), room).widths : new Map<string, number>()
+  return answer(columns.map((column, at) => inView.get(column.id) ?? Math.round(column.fixed ? column.asked : Math.max(least[at]!, Math.min(want[at]!, column.asked)))), false)
+}
+
+/** Words may end in dots; a number, a date, a code (one word with a digit in it) or a short word may not. */
+export const mayGive = (text: string): boolean => text.trim().length >= 12 && /\p{L}{3}/u.test(text) && !/^\S*\d\S*$/.test(text.trim())

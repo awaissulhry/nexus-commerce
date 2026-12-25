@@ -58,6 +58,8 @@ export interface SiteChoice {
   id: string
   name: string
   companyId: string
+  /** Its floor writes the station only, no names (areas/production/settings): a device without a station reports no work. Absent: it writes names, or this person may not read it. */
+  stationOnly?: boolean
   stations: ReadonlyArray<{ id: string; code: string; name: string }>
   /** B-W2b-67: the site's active lines (a line tablet and a line board show one). */
   lines: ReadonlyArray<{ id: string; code: string; name: string }>
@@ -121,6 +123,10 @@ export interface DevicesViewModel {
   notice?: Notice | null
 }
 
+/** A tablet that reports no work for want of a station: its site writes the station only. A phone may have none (factory-domain auth/floor/modes), and nobody signs in at a line board. */
+export const wantsStation = (device: Pick<Device, 'status' | 'siteId' | 'stationId' | 'mode'>, sites: readonly Pick<SiteChoice, 'id' | 'stationOnly'>[]): boolean =>
+  device.status !== 'REVOKED' && device.stationId === null && ['STATION', 'LINE'].includes(device.mode ?? 'STATION') && sites.some((site) => site.id === device.siteId && site.stationOnly === true)
+
 export function deviceRows(devices: readonly Device[], tile: DeviceTile | null, query: string, sites: readonly SiteChoice[], now: number): Device[] {
   const site = (id: string) => sites.find((item) => item.id === id)
   const station = (device: Device) => site(device.siteId)?.stations.find((item) => item.id === device.stationId)?.name
@@ -165,8 +171,13 @@ export interface EnrolDraft {
 /** A device shows a line in these modes (factory-domain MODE_RULES showsLine); a phone names its person. */
 export const showsLine = (mode: FloorDeviceMode): boolean => mode === 'LINE' || mode === 'DISPLAY'
 
-export function enrolProblems(draft: EnrolDraft): Record<string, string> {
+/** The answer "it stands at the warehouse": a tablet with no station works there. Only a pick of the window, never sent. */
+export const AT_WAREHOUSE = 'warehouse'
+
+/** `stationOnly`: at such a site a tablet is not connected without a word about its station. */
+export function enrolProblems(draft: EnrolDraft, stationOnly = false): Record<string, string> {
   const out: Record<string, string> = {}
+  if (stationOnly && draft.mode === 'STATION' && !draft.stationId) out.stationId = 'devices.modeProblem.station'
   if (!draft.siteId) out.siteId = 'form.required'
   if (draft.name.trim() === '') out.name = 'form.required'
   else if (draft.name.trim().length > 100) out.name = 'form.tooLong'
@@ -183,7 +194,7 @@ export function enrolBody(draft: EnrolDraft): { siteId: string; name: string; ki
     name: draft.name.trim(),
     kind: draft.kind,
     mode: draft.mode,
-    ...(draft.mode === 'STATION' && draft.stationId ? { stationId: draft.stationId } : {}),
+    ...(draft.mode === 'STATION' && draft.stationId && draft.stationId !== AT_WAREHOUSE ? { stationId: draft.stationId } : {}),
     ...(showsLine(draft.mode) ? { lineId: draft.lineId } : {}),
     ...(draft.mode === 'PHONE' ? { personalWorkerId: draft.personalWorkerId } : {}),
   }

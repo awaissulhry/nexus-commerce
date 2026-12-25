@@ -5,6 +5,8 @@
 .bar > :global(.nds-fpanel) { padding: var(--nds-space-6) var(--nds-space-16) var(--nds-space-10); }
 .bar > :global(.nds-fpanel.collapsed) { padding-bottom: var(--nds-space-6); }
 
+/* Chips are a little higher than words: the bar keeps its height, and their focus ring its room. */
+.bar :global(.nds-fpanel-summary) { margin-block: calc(-1 * var(--nds-space-3)); }
 .chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-3) 0; vertical-align: middle; }
 .chips b { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }
 /* On the line of its words, so that an amount at the end of the row stands on the same line; the mark in the middle of it. */

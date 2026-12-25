@@ -2,27 +2,27 @@
  * The warehouse's every-day dialogs (B-W2a-64: Write off, Scrap N hides, Put on hold, Reserve to a work order, Stock as
  * of a date) — LAYOUT only. The controls are the design system's; semantic tokens only (no colours of their own).
  */
-.fw-dy-form {
+.fw-sdaily-form {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
   min-width: 0;
 }
 
-.fw-dy-hint {
+.fw-sdaily-hint {
   margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-dy-strong {
+.fw-sdaily-strong {
   margin: 0;
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
-.fw-dy-row {
+.fw-sdaily-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -30,7 +30,7 @@
   min-width: 0;
 }
 
-.fw-dy-list {
+.fw-sdaily-list {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -40,7 +40,7 @@
   min-width: 0;
 }
 
-.fw-dy-list li {
+.fw-sdaily-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -48,18 +48,18 @@
   min-width: 0;
 }
 
-.fw-dy-code {
+.fw-sdaily-code {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
   white-space: nowrap;
 }
 
-.fw-dy-out {
+.fw-sdaily-out {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-dy-picks {
+.fw-sdaily-picks {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
@@ -68,14 +68,14 @@
   min-width: 0;
 }
 
-.fw-dy-photo {
+.fw-sdaily-photo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
 
-.fw-dy-two {
+.fw-sdaily-two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--nds-space-12);

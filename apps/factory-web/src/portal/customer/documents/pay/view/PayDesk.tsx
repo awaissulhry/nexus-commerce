@@ -56,7 +56,7 @@ export function PayDesk({ model, actions }: { readonly model: PayDeskModel; read
   const [open, setOpen] = useState(false)
   if (model.state === 'loading')
     return (
-      <div className="fw-pay" role="status" aria-label={t('state.loading')}>
+      <div className="fw-pdesk" role="status" aria-label={t('state.loading')}>
         <Skeleton height={76} />
         <Skeleton height={220} />
       </div>
@@ -70,33 +70,33 @@ export function PayDesk({ model, actions }: { readonly model: PayDeskModel; read
   const total = model.transfers.map((transfer) => money(transfer.amount, transfer.currency)).join(' + ')
   const panel = (inSheet: boolean) => <PayPanel model={model} actions={actions} onDone={() => (inSheet ? setOpen(false) : undefined)} />
   return (
-    <section className="fw-pay" aria-label={t('desk.label')}>
+    <section className="fw-pdesk" aria-label={t('desk.label')}>
       <Figures model={model} />
-      <div className="fw-pay-desk">
-        <div className="fw-pay-lists">
+      <div className="fw-pdesk-desk">
+        <div className="fw-pdesk-lists">
           {owed.length > 0 ? (
-            <ul className="fw-pay-list" aria-label={t('desk.owed')}>
+            <ul className="fw-pdesk-list" aria-label={t('desk.owed')}>
               {owed.map((row) => (
                 <OwedRow key={row.key} row={row} model={model} actions={actions} />
               ))}
             </ul>
           ) : (
-            <p className="fw-pay-calm">
+            <p className="fw-pdesk-calm">
               <CircleCheck size={18} aria-hidden /> {t('desk.allTold')}
             </p>
           )}
           {told.length > 0 ? (
-            <div className="fw-pay-told">
+            <div className="fw-pdesk-told">
               <h3>
                 <Hourglass size={16} aria-hidden /> {t('desk.told')} <small>{t('desk.toldLine')}</small>
               </h3>
-              <ul className="fw-pay-list">
+              <ul className="fw-pdesk-list">
                 {told.map((row) => (
-                  <li key={row.key} className="fw-pay-row">
+                  <li key={row.key} className="fw-pdesk-row">
                     <Name row={row} />
-                    <span className="fw-pay-due">{t('desk.paidOn', { date: day(row.told!.paidOn) })}</span>
-                    <b className="fw-pay-sum">{row.open === null ? '' : money(row.open, row.currency)}</b>
-                    <span className="fw-pay-acts">
+                    <span className="fw-pdesk-due">{t('desk.paidOn', { date: day(row.told!.paidOn) })}</span>
+                    <b className="fw-pdesk-sum">{row.open === null ? '' : money(row.open, row.currency)}</b>
+                    <span className="fw-pdesk-acts">
                       {row.told!.mayTakeBack ? (
                         <Button size="sm" heldReason={model.takingBack === row.key ? t('desk.working') : null} onClick={() => actions?.onTakeBack?.(row)}>
                           <Undo2 size={14} aria-hidden /> {t('desk.takeBack')}
@@ -109,10 +109,10 @@ export function PayDesk({ model, actions }: { readonly model: PayDeskModel; read
             </div>
           ) : null}
         </div>
-        {owed.some(isOwed) ? <aside className="fw-pay-side" aria-label={t('desk.how')}>{panel(false)}</aside> : null}
+        {owed.some(isOwed) ? <aside className="fw-pdesk-side" aria-label={t('desk.how')}>{panel(false)}</aside> : null}
       </div>
       {owed.some(isOwed) ? (
-        <div className="fw-pay-foot">
+        <div className="fw-pdesk-foot">
           <span>
             <b>{count > 0 ? total : t('desk.none')}</b>
             <small>{t('desk.ticked', { count })}</small>
@@ -136,21 +136,21 @@ function Figures({ model }: { readonly model: PayDeskModel }) {
   const all = (pick: (sums: DeskSums) => number) => model.sums.filter((sums) => pick(sums) > 0).map((sums) => money(pick(sums), sums.currency)).join(' + ')
   const next = model.sums.flatMap((sums) => (sums.next ? [{ ...sums.next, currency: sums.currency }] : [])).sort((a, b) => a.day.localeCompare(b.day))[0]
   return (
-    <div className="fw-pay-figs">
-      <div className="fw-pay-fig" data-tone="orange">
+    <div className="fw-pdesk-figs">
+      <div className="fw-pdesk-fig" data-tone="orange">
         <Banknote size={18} aria-hidden />
         <b>{all((sums) => sums.open)}</b>
         <small>{t('desk.toPay', { count: model.papers })}</small>
       </div>
       {model.late > 0 ? (
-        <div className="fw-pay-fig" data-tone="red">
+        <div className="fw-pdesk-fig" data-tone="red">
           <Clock size={18} aria-hidden />
           <b>{all((sums) => sums.late)}</b>
           <small>{t('desk.late', { count: model.late })}</small>
         </div>
       ) : null}
       {next ? (
-        <div className="fw-pay-fig" data-tone="blue">
+        <div className="fw-pdesk-fig" data-tone="blue">
           <CalendarDays size={18} aria-hidden />
           <b>{day(next.day)}</b>
           <small>{t('desk.next', { sum: money(next.amount, next.currency) })}</small>
@@ -165,7 +165,7 @@ function Name({ row }: { readonly row: PayRow }) {
   const { t, locale } = useDocumentWords()
   const orders = row.orders.map((order) => order.words[locale])
   return (
-    <span className="fw-pay-name">
+    <span className="fw-pdesk-name">
       <b>{row.target.kind === 'invoice' ? t('desk.invoice', { number: row.number }) : t('desk.deposit')}</b>
       {orders.length > 0 ? <small>{orders.join(' · ')}</small> : null}
     </span>
@@ -184,17 +184,17 @@ function OwedRow({ row, model, actions }: { readonly row: PayRow; readonly model
   ]
   const partly = row.total !== null && row.open !== null && row.total !== row.open
   return (
-    <li className={model.ticked.includes(row.key) && may ? 'fw-pay-row is-on' : 'fw-pay-row'}>
+    <li className={model.ticked.includes(row.key) && may ? 'fw-pdesk-row is-on' : 'fw-pdesk-row'}>
       <Checkbox aria-label={t('desk.tick', { name })} checked={may && model.ticked.includes(row.key)} disabled={!may} onChange={() => actions?.onTick?.(row.key)} />
       <Name row={row} />
-      <span className={due.tone === 'danger' ? 'fw-pay-due is-late' : 'fw-pay-due'}>
+      <span className={due.tone === 'danger' ? 'fw-pdesk-due is-late' : 'fw-pdesk-due'}>
         {isLive(row.payment?.status) ? t('pay.underWay') : t(due.key, { ...due.params, ...(due.params?.date ? { date: day(String(due.params.date)) } : {}) })}
       </span>
-      <b className="fw-pay-sum">
+      <b className="fw-pdesk-sum">
         {row.open === null ? '' : money(row.open, row.currency)}
         {partly ? <small>{t('pay.ofTotal', { total: money(row.total!, row.currency) })}</small> : null}
       </b>
-      <span className="fw-pay-acts">
+      <span className="fw-pdesk-acts">
         {row.pdfFileId ? (
           <Button size="sm" heldReason={model.fileHeld ?? (model.busy === row.key ? t('row.opening') : null)} aria-label={t('pay.pdfOf', { number: row.number })} onClick={() => actions?.onFile?.(row, row.pdfFileId!, 'application/pdf')}>
             <FileText size={14} aria-hidden /> PDF
@@ -209,21 +209,21 @@ function OwedRow({ row, model, actions }: { readonly row: PayRow; readonly model
 /** What one transfer needs, and "I paid it". */
 export function PayPanel({ model, actions, onDone }: { readonly model: PayDeskModel; readonly actions?: PayDeskActions | undefined; readonly onDone: () => void }) {
   const { t, money } = useDocumentWords()
-  if (model.transfers.length === 0) return <p className="fw-pay-calm">{t('desk.tickFirst')}</p>
+  if (model.transfers.length === 0) return <p className="fw-pdesk-calm">{t('desk.tickFirst')}</p>
   const rows = model.transfers.flatMap((transfer) => transfer.rows)
   const tellable = rows.every((row) => row.mayTell)
   return (
-    <div className="fw-pay-panel">
+    <div className="fw-pdesk-panel">
       {model.transfers.length > 1 ? <Banner tone="info" title={t('desk.apart', { count: model.transfers.length })} /> : null}
       {model.transfers.map((transfer) => (
-        <div key={transfer.key} className="fw-pay-transfer">
+        <div key={transfer.key} className="fw-pdesk-transfer">
           <h3>
             {t('desk.byTransfer')} <b>{money(transfer.amount, transfer.currency)}</b>
           </h3>
           {transfer.bank ? (
             <PayFacts bank={transfer.bank} reference={transfer.reference} onCopy={actions?.onCopy} />
           ) : (
-            <div className="fw-pay-calm">
+            <div className="fw-pdesk-calm">
               <span>{t('desk.noAccount')}</span>
               {actions?.onChat ? (
                 <Button size="sm" onClick={() => actions.onChat?.()}>
@@ -247,7 +247,7 @@ export function PayPanel({ model, actions, onDone }: { readonly model: PayDeskMo
           >
             <MessageCircle size={16} aria-hidden /> {t('desk.tellInChat')}
           </Button>
-          <p className="fw-pay-hint">{t('desk.tellInChatHint')}</p>
+          <p className="fw-pdesk-hint">{t('desk.tellInChatHint')}</p>
         </>
       ) : (
         <>
@@ -262,7 +262,7 @@ export function PayPanel({ model, actions, onDone }: { readonly model: PayDeskMo
           >
             {model.telling ? <Spinner size={16} /> : <Check size={16} aria-hidden />} {t('desk.tell')}
           </Button>
-          <p className="fw-pay-hint">{t('desk.tellHint')}</p>
+          <p className="fw-pdesk-hint">{t('desk.tellHint')}</p>
         </>
       )}
       {model.card ? (

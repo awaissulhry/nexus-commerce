@@ -8601,6 +8601,19 @@ CREATE TABLE "AdMutation" (
 );
 
 -- CreateTable
+CREATE TABLE "AdPress" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "pressedBy" TEXT,
+    "openedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "aliveAt" TIMESTAMP(3) NOT NULL,
+    "closedAt" TIMESTAMP(3),
+    "stoppedAt" TIMESTAMP(3),
+
+    CONSTRAINT "AdPress_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AdBlueprintApplication" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -16884,6 +16897,12 @@ CREATE INDEX "AdMutation_state_holdUntil_idx" ON "AdMutation"("state", "holdUnti
 
 -- CreateIndex
 CREATE INDEX "AdMutation_workspaceId_idx" ON "AdMutation"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AdPress_closedAt_aliveAt_idx" ON "AdPress"("closedAt", "aliveAt");
+
+-- CreateIndex
+CREATE INDEX "AdPress_workspaceId_idx" ON "AdPress"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "AdBlueprintApplication_blueprintId_idx" ON "AdBlueprintApplication"("blueprintId");

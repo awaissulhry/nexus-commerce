@@ -101,7 +101,7 @@ function nodeOf(item: TreeItem, prefix: string, holdReasons: readonly PickerReas
     return {
       id: item.id,
       label: t(`lt.tree.count.${item.kind}`, { count: item.exact + item.possible }),
-      ...(item.possible > 0 ? { meta: <span className="fw-st-sub">{possibleCount(item.possible)}</span> } : {}),
+      ...(item.possible > 0 ? { meta: <span className="fw-stock-sub">{possibleCount(item.possible)}</span> } : {}),
     }
   const node = item.node
   const record = nodeRecord(node)
@@ -110,7 +110,7 @@ function nodeOf(item: TreeItem, prefix: string, holdReasons: readonly PickerReas
   const meta: ReactNode = (
     <>
       {detail && <span className="fw-tt-detail">{detail}</span>}
-      {qty && <span className="fw-st-num fw-tt-qty">{qty}</span>}
+      {qty && <span className="fw-stock-num fw-tt-qty">{qty}</span>}
       {node.kind === 'CUSTOMER' && node.received && <Pill tone="info">{t('lt.tree.received')}</Pill>}
     </>
   )

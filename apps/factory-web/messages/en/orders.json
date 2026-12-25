@@ -1223,7 +1223,8 @@
     "nothing": "Nothing else is touched.",
     "reason": "Reason",
     "reasonHint": "It stays on the order and in its history.",
-    "reversal": "There is no way back: a cancelled order stays as it is. To start again, copy it as a new quote.",
+    "reversal": "You can take it back later: the menu, Take back… This works until production changes its work orders or its deposit is given back. The order then has the step it had; draft work orders and open questions stay closed.",
+    "forGood": "There is no way back: its pieces come off the work orders now. To make it again, use Order again.",
     "go": "Cancel order",
     "held": {
       "reading": "Checking what the cancellation would touch first",
@@ -1801,7 +1802,8 @@
   "files": {
     "title": "Files",
     "openFailed": "The file could not be opened: try again.",
-    "mockupFailed": "The mockup was not added: try again."
+    "mockupFailed": "The mockup was not added: try again.",
+    "mockupPassword": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
   },
   "band": {
     "answer": "Answer…",

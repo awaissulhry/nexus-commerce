@@ -159,10 +159,11 @@ export function OtherSettings({ groups, prefix, rules = null }: { groups: Readon
 }
 
 /** The button of the page's head: one window for a brand, its person and their login. */
-export function NewBrandButton({ href, onOpen }: { href: string; onOpen?: () => void }) {
+/** `quiet`: another press of the page is the next step. */
+export function NewBrandButton({ href, quiet = false, onOpen }: { href: string; quiet?: boolean; onOpen?: () => void }) {
   const t = useT(NS)
   return (
-    <Button variant="primary" asChild>
+    <Button {...(quiet ? {} : { variant: 'primary' as const })} asChild>
       <Link href={href} onClick={(event) => onOpen && (event.preventDefault(), onOpen())}>
         <Plus size={15} aria-hidden /> {t('newBrand')}
       </Link>

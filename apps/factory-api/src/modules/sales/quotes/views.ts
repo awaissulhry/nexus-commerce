@@ -22,9 +22,8 @@ import { quoteRulesFor } from './rules'
 import { withPersonFloor } from '../price-waterfall/floors'
 import { holdQuoteIssues } from '../../parties/holds/stops'
 // B-TH-078 (threads plan TH-6, ORD-G03): the request a quote was made from and the order made from it (or why it waits).
-import { orderWaitFor, orderWaitWords } from '../../parties/holds/stops'
-import { hasOrderSeries } from '../orders/store'
-import type { QUOTE_ORDER_WAITS } from './contract'
+import { orderWaitWords } from '../../parties/holds/stops'
+import { orderWaitReason, type QuoteOrderWait } from './order-wait'
 // TH-6 part B: the request's own state on "Made from".
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 // B-CQ-031: the portal order a quote came from, named only for a reader with orders.view over it.
@@ -106,8 +105,6 @@ export interface ReadFacts {
  * on hold, the customer's PO number is needed (parties/holds/stops), or it is simply not made yet ("Make order now"). The
  * office record only; the quote's partner view is unchanged. Rows are read in the caller's scope (row-level security).
  */
-export type QuoteOrderWait = (typeof QUOTE_ORDER_WAITS)[number]
-
 export interface QuoteSources {
   // TH-6 part B (B-TH-257 follow-up): the request's own state (WITHDRAWN by its customer, #1564) and when it ended.
   readonly madeFrom: { readonly inquiryId: string; readonly number: string; readonly status: InquiryStatus; readonly declineReason: string | null; readonly closedAt: string | null } | null
@@ -142,12 +139,12 @@ export async function quoteSourcesOf(db: Reader, quotes: readonly SourceQuote[],
   for (const quote of waiting) {
     const at = { partyId: quote.partyId, companyId: quote.companyId }
     const company = companies.get(quote.companyId)
-    if (!(await hasOrderSeries(db, quote.companyId))) {
+    const wait = await orderWaitReason(db, quote)
+    if (wait === 'NO_SALES_ORDER_SERIES') {
       waits.set(quote.id, { reason: 'NO_SALES_ORDER_SERIES', words: `Order waits: no order numbering for ${company?.legalName ?? company?.code ?? 'the company'}. Set up the series, then make the order.` })
       continue
     }
-    const wait = await orderWaitFor(db, at, quote.customerRef)
-    if (wait) waits.set(quote.id, { reason: wait, words: `Order waits: ${await orderWaitWords(db, at, wait, quote.customerRef)}` })
+    if (wait !== 'NOT_MADE') waits.set(quote.id, { reason: wait, words: `Order waits: ${await orderWaitWords(db, at, wait, quote.customerRef)}` })
     else waits.set(quote.id, { reason: 'NOT_MADE', words: 'Order waits: the quote is accepted and its order is not made yet. Make the order now.' })
   }
   return new Map(

@@ -1026,6 +1026,7 @@ async function runApproved(kind: Kind, args: Record<string, unknown>, ctx: ToolC
   }
   if (failed.length) {
     const what = kind === 'pause' ? 'paused' : kind === 'enable' ? 'switched on' : 'archived'
+    if (!done.size) return { ok: false, data, error: `Not run: ${plural(failed.length, ['change', 'changes'])} refused by the write — ${named(failed)}. Everything stays as it was.` }
     return { ok: false, data, change, error: `Partly run: ${ran} ${what}, ${failed.length} refused by the write — ${named(failed)}. The rest stays as it was${kind === 'archive' ? '' : '; undo-change puts back what ran'}.` }
   }
   return { ok: true, data, change }

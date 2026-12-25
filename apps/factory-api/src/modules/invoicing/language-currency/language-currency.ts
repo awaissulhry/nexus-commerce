@@ -1,5 +1,4 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { euroEquivalentOf, INVOICE_CURRENCY_RULE, languageProblem, typedRateProblems } from '@nexus/factory-domain/invoicing/language-currency/language-currency'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
 import { EURO } from '@nexus/factory-domain/money/currency/currencies'
@@ -12,6 +11,7 @@ import { onDraft } from '../drafts'
 import { officeInvoice, readInvoice, type InvoiceRow, type Reader } from '../store'
 import { refusingInWords } from '../tax-codes/store'
 import { draftLanguageFor, languageAndRateOf } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The invoice's language and currency (B-W2b-396; FIN-063 "Invoice language and currency"; PLT-131):
@@ -32,7 +32,7 @@ async function viewOf(db: Reader, invoice: InvoiceRow) {
   const kept = (await languageAndRateOf(db, invoice.id))!
   const decided = await draftLanguageFor(db, invoice.buyerPartyId)
   const company = await db.company.findUnique({ where: { id: invoice.companyId }, select: { currency: true } })
-  const today = businessDate(serverClock.now())
+  const today = await companyDay(db, invoice.companyId, serverClock.now())
   let rate: { exchangeRate: string; rateDate: string; source: 'TYPED' | 'KEPT' | 'DAY_RATE'; words: string } | null = null
   let waits: string | null = null
   if (invoice.currency !== EURO) {
@@ -86,7 +86,7 @@ export async function putLanguage(caller: CommandCaller, invoiceId: string, body
 /** PUT …/rate (invoices.manage): a draft's own rate and its day, or null to let the issue take the day's rate. */
 export async function putRate(caller: CommandCaller, invoiceId: string, body: { version?: number | undefined; exchangeRate: string | null; rateDate?: string | undefined }, idempotencyKey?: string) {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, invoice.companyId, serverClock.now()))
   if (body.exchangeRate !== null) {
     const issues = body.rateDate === undefined ? [{ path: 'body/rateDate', message: "Send the rate's day with the rate." }] : typedRateProblems(invoice.currency, { exchangeRate: body.exchangeRate, rateDate: body.rateDate }, today)
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)

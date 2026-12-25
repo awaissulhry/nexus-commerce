@@ -11,6 +11,12 @@
   flex: 0 1 220px;
   min-width: 140px;
 }
+/* the field is as wide as its place: it ran 12 px over the button beside it */
+.fw-osp-search .nds-field {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 .fw-osp-more {
   display: flex;
   justify-content: center;
@@ -183,9 +189,13 @@
 }
 .fw-osl-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--nds-space-6);
+  gap: var(--nds-space-2) var(--nds-space-6);
   min-width: 0;
+}
+.fw-osl-line > .nds-pill {
+  flex: none;
 }
 .fw-osl-sub {
   color: var(--nds-text-2);

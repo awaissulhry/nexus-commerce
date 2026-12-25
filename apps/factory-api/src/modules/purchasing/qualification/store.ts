@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayOf } from '@nexus/factory-domain/files/expiry/rules'
 import { requirementSentence } from '@nexus/factory-domain/files/required/rules'
 import { gateOf, type GateAnswer, type GateCertificate, type GateFacts, type GateLine, type GateRule, type OverrideState } from '@nexus/factory-domain/purchasing/qualification/gate'
@@ -12,6 +12,7 @@ import type { CommandTx } from '../../../core/command'
 import { isOpenLine } from '../views'
 import { documentsFor } from '../suppliers/document-types'
 import { readLines, type OrderRow, type Reader } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The facts of the vault, the compliance gate and the qualifications (B-W2b-315), read in the caller's scope: the
@@ -275,4 +276,5 @@ export async function lockOrder(tx: CommandTx, orderId: string): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM "PurchaseOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
 }
 
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
+/** The day an order is judged on: its company's. */
+export const todayOf = (db: Reader, order: { readonly companyId: string }, now: Date): Promise<BusinessDate> => companyDay(db, order.companyId, now)

@@ -403,6 +403,13 @@
 .h10-dp-month .day.dis { color: var(--nds-text-3); cursor: default; opacity: .55; }
 .h10-dp-month .day:disabled:hover { background: none; }
 .h10-dp-month .day.today { box-shadow: inset 0 0 0 1.5px var(--nds-primary); }
+/* No room for two months beside the button: the calendar lies over the page, inside of the window, and scrolls in itself. */
+@media (max-width: 760px) {
+  .h10-dp { position: fixed; inset: auto var(--nds-space-8) calc(var(--nds-fab-reserve-block, 0px) + var(--nds-space-8)); flex-wrap: wrap; max-height: calc(100dvh - var(--nds-topbar-h) - var(--nds-fab-reserve-block, 0px) - var(--nds-space-16)); overflow: auto; }
+  .h10-dp-cal { flex: 1 1 auto; }
+  .h10-dp-months { flex-wrap: wrap; justify-content: space-around; }
+  .h10-dp-presets { flex: 1 0 170px; max-height: none; border-left: 0; }
+}
 
  /* ad-group name link → drill into ad group page */
 

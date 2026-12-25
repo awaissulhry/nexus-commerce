@@ -54,12 +54,17 @@ Never `dc down -v`: it deletes the database and every file.
 into a folder that only you can read, and REHEARSES the new migrations on that copy in a throwaway PostgreSQL: it counts
 the rows before and after and measures the time. Until then the live factory is only read. Then it asks you to type YES,
 stops the programs, makes the last copy and reads it once to its end, starts the new build and waits until the API and
-the web are healthy. Ctrl-C is safe at every moment: it starts the old programs again, or says the way back.
+the web are healthy. Ctrl-C is safe at every moment: it starts the old programs again, or says the way back. A closed
+window or a cut connection (ssh) stops it only before YES; after that it goes on to its end alone, and `update.log` in
+the update's folder says what happened.
 
 The first time, it adds three lines to the programs' secrets file: the keys that let phones ring for alarms. A file that
 has them already is not touched.
 
 From then on the factory runs with the compose file `compose.running.yml` beside the settings file: use that one in `dc`.
+Where `dc` is a helper that names another file, copy it there after each update (it restarts nothing that runs right):
+
+    cp /opt/factory-server/compose.running.yml /opt/factory-server/repo/compose.yml
 
 Each update leaves a folder `update-…` beside the settings file, with a copy of the database and of the secrets file.
 Delete it when all is well for a week.

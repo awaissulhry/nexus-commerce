@@ -8,7 +8,7 @@ import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
-import { waitingNumbers } from '../../shipping/shipments/held-back'
+import { scrappedNumbers, waitingNumbers } from '../../shipping/shipments/held-back'
 
 /**
  * What a hold blocks, said in words BEFORE the database's "…_awaits_quality_hold" triggers (and wave 5's work order gate)
@@ -336,5 +336,7 @@ export async function holdOnPacking(
   // Taken back as ours from a customer's parcel: it lies in quarantine, and Quality has not said yet that it is good.
   const waits = serials.length > 0 ? (await waitingNumbers(tx, { id: { in: [...serials] } }))[0] : undefined
   if (waits) return `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`
+  const [scrapped] = serials.length > 0 ? await scrappedNumbers(tx, { id: { in: [...serials] } }) : []
+  if (scrapped !== undefined) return `Garment ${scrapped} came back and was written off: it is not packed. Was that a mistake? Take the write-off back first.`
   return null
 }

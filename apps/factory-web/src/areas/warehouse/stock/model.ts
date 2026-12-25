@@ -175,6 +175,8 @@ export interface StockLine {
   unitCost: string | null | undefined
   value: number | null | undefined
 }
+/** Finished garments that lie loose: they move by the window that asks which one it is, when several of one size wait for Quality. */
+export const movesAsGarment = (line: Pick<StockLine, 'materialKind' | 'lot' | 'hide'>): boolean => line.materialKind === 'FINISHED' && !line.lot && !line.hide
 
 const add = (a: string, b: string) => ((decimalValue(a) ?? 0) + (decimalValue(b) ?? 0)).toFixed(4)
 const addOrNull = (a: string | null, b: string | null) => (a === null || b === null ? null : add(a, b))

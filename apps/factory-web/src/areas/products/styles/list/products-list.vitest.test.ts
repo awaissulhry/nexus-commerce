@@ -6,10 +6,12 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
+import type { ProductRow } from '../api'
 import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
-import { agreedText, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
+import { mayBringShop } from '../import/use-shop-products'
+import { agreedText, askedFirst, askedOf, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 import { viewQuery } from '../model'
 
@@ -292,5 +294,45 @@ describe('owr-s4-f1 the type chips are the factory\'s own product types (data), 
     expect(isTypeId('00000000-0000-4000-8000-000000000003')).toBe(true)
     expect(isTypeId('JACKET')).toBe(false)
     expect(isTypeId('')).toBe(false)
+  })
+})
+
+describe('the shop’s products, from the Products page', () => {
+  const { model } = designScreen.cases.find((each) => each.model.rows.items !== null)!
+  const NONE = { open: 0, orders: 0, drafts: 0, waiting: 0, active: 0, archived: 0 }
+  const draw = (over: object, onShop?: () => void) =>
+    renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['products', 'list-filters', 'lists', 'ds-words']) }, createElement(StylesListView, { model: { ...model, filters: { ...model.filters, view: 'open', q: '', f: '' }, ...over }, actions: onShop ? { onShop } : {} } as never)))
+  const bare = { rows: { items: [], more: false, count: 0, problem: null }, tiles: NONE }
+
+  it('an empty page has the door in its middle, a page with products behind the ⋯, and who may not import has none', () => {
+    expect(draw(bare, () => undefined)).toContain('Bring in your shop’s products…')
+    expect(draw(bare)).not.toContain('Bring in your shop')
+    expect(draw({ tiles: { ...NONE, open: 3 } }, () => undefined)).toContain('aria-label="More"')
+    expect(draw({ tiles: { ...NONE, open: 3 } })).not.toContain('aria-label="More"')
+  })
+
+  it('it takes the rights that the import asks: to make products, to run an import, to upload its file', () => {
+    const all = ['product.styles.manage', 'imports.run', 'files.upload']
+    expect(mayBringShop(all)).toBe(true)
+    for (const left of all) expect(mayBringShop(all.filter((right) => right !== left)), left).toBe(false)
+  })
+
+  it('afterwards riding clothing is asked about first, then protectors and boots, then what no name tells, then what is harmless: no protector stands ticked among mugs', () => {
+    const row = (name: string, productType: ProductRow['productType'] = 'OTHER', more: Partial<ProductRow> = {}) => askedOf({ id: name, code: name, name, productType, ppeCategory: 'CATEGORY_II', ...more } as ProductRow)
+    const all = [row('Tazza Moto'), row('Protettore spalla livello 2'), row('Giacca Race', 'JACKET'), row('Race Pro 2', 'OTHER', { alsoCalled: 'boots' }), row('Adesivi logo'), row('Tech-Air 5'), row('Stivali Tour')]
+    const windows: string[][] = []
+    for (let left = all; left.length > 0; ) {
+      const together = askedFirst(left)
+      windows.push(together.map((one) => one.name))
+      left = left.filter((one) => !together.includes(one))
+    }
+    expect(windows).toEqual([['Giacca Race'], ['Protettore spalla livello 2', 'Race Pro 2 (boots)', 'Stivali Tour'], ['Tech-Air 5'], ['Tazza Moto', 'Adesivi logo']])
+    expect(askedFirst([])).toEqual([])
+  })
+
+  it('hundreds of changes in a moment are one redraw', () => {
+    const page = readFileSync(new URL('./StylesPage.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('hearing.current ??= setTimeout(')
+    expect(page).not.toMatch(/startsWith\('style\.'\)\) setUpdates/)
   })
 })

@@ -62,9 +62,9 @@ export function ExceptionDialogs({ model, actions, ownKeys, words }: { model: Ex
           </>
         }
       >
-        <div className="fw-px-note">
-          {row && <p className="fw-px-text">{sentenceOf(row, words)}</p>}
-          <p className="fw-px-hint">{t('resolve.body')}</p>
+        <div className="fw-exc-note">
+          {row && <p className="fw-exc-text">{sentenceOf(row, words)}</p>}
+          <p className="fw-exc-hint">{t('resolve.body')}</p>
           <Field label={t('resolve.note')} required hint={t('resolve.noteHint')} error={dialog.problem && dialog.problem.startsWith('resolve.') ? t(dialog.problem) : undefined}>
             <Textarea rows={4} maxLength={1000} value={dialog.note} onChange={(event) => actions?.onResolveNote?.(event.target.value)} />
           </Field>
@@ -75,7 +75,7 @@ export function ExceptionDialogs({ model, actions, ownKeys, words }: { model: Ex
   }
   return (
     <Modal open onClose={() => actions?.onCloseDialog?.()} title={t('page.keys')} size="sm">
-      <ul className="fw-px-list">
+      <ul className="fw-exc-list">
         {listKeys(ownKeys, true).map((entry) => (
           <li key={entry.does}>
             <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}

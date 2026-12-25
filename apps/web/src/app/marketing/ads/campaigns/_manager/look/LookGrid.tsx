@@ -17,7 +17,7 @@ import { enabledRank } from '../../_grid/enabledRank'
 import type { FilterState, GridColumn, GridFilter, RangeVal } from '../../_grid/AdsDataGrid'
 import { count } from '../format'
 import { SearchBox } from '../ManagerList'
-import { lookLabel, lookPrefs, lookSort, NEAR_COLUMNS } from './lookRules'
+import { longest, lookLabel, lookPrefs, lookSort, NEAR_COLUMNS, widthFor } from './lookRules'
 
 export interface LookGridProps<T> {
   rows: T[]; loading?: boolean; rowId: (row: T) => string; noun: string; firstColLabel: string
@@ -56,15 +56,15 @@ export function LookGrid<T>(p: LookGridProps<T>) {
   const lines = useMemo((): Line[] => rows.map((row) => ({ id: rowId(row), row })), [fits, at, size]) // eslint-disable-line react-hooks/exhaustive-deps
   const cols = useMemo((): ColDef<Line>[] => {
     const col = (key: string, head: string, draw: (row: T) => ReactNode, total: ReactNode, o: { right: boolean; sort: boolean; width?: number; tip?: string; first?: boolean }): ColDef<Line> => ({
-      colId: key, headerName: head, headerTooltip: o.tip, ...(o.first ? { flex: 1, minWidth: 240 } : { width: o.width ?? Math.max(112, head.length * 8 + 34) }), ...(o.right ? { type: 'rightAligned' } : {}), cellClass: `nds-ag-cell${o.right ? ' am-r' : ''}`,
+      colId: key, headerName: head, headerTooltip: o.tip, ...(o.first ? { flex: 1, minWidth: o.width ?? 240 } : { width: o.width ?? widthFor(head, 0) }), ...(o.right ? { type: 'rightAligned' } : {}), cellClass: `nds-ag-cell${o.right ? ' am-r' : ''}`,
       cellRenderer: ({ data }: { data?: Line }) => (!data ? null : <span className="am-cell"><span className="am-look-cell">{data.row ? draw(data.row) : <b>{total}</b>}</span></span>), sortable: o.sort, comparator: () => 0, sortingOrder: ['desc', 'asc'], suppressHeaderMenuButton: true, sort: sort.key === key ? sort.dir : null,
     })
     const by = new Map(columns.map((c) => [c.key, c]))
     return [
-      col(FIRST, p.firstColLabel, (r) => { const under = latest.current.sub?.(r); return <span className="am-two">{latest.current.onRowClick ? <Button variant="link" inline className="am-name am-namebtn" onClick={() => latest.current.onRowClick!(r)}>{latest.current.renderFirst(r)}</Button> : <b>{latest.current.renderFirst(r)}</b>}{under && <em>{under}</em>}</span> }, `${p.totalFirst ? 'All' : 'The'} ${count(fits.length)} ${fits.length === 1 ? noun : many} shown`, { right: false, sort: !!p.firstSortValue, first: true }),
-      ...shown.flatMap((k) => { const c = by.get(k); return c ? [col(k, lookLabel(c), c.render, typeof c.total === 'function' ? c.total(fits) : c.total, { right: c.align ? c.align === 'right' : c.metric !== false, sort: !!c.sortValue && c.sortable !== false, tip: c.tip, width: c.width })] : [] }),
+      col(FIRST, p.firstColLabel, (r) => { const under = latest.current.sub?.(r); return <span className="am-two">{latest.current.onRowClick ? <Button variant="link" inline className="am-name am-namebtn" onClick={() => latest.current.onRowClick!(r)}>{latest.current.renderFirst(r)}</Button> : <b>{latest.current.renderFirst(r)}</b>}{under && <em>{under}</em>}</span> }, `${p.totalFirst ? 'All' : 'The'} ${count(fits.length)} ${fits.length === 1 ? noun : many} shown`, { right: false, sort: !!p.firstSortValue, first: true, width: Math.round(Math.min(340, Math.max(240, 36 + 7.8 * Math.max(0, ...p.rows.slice(0, 200).map((r) => longest(latest.current.renderFirst(r))))))) }),
+      ...shown.flatMap((k) => { const c = by.get(k); return c ? [col(k, lookLabel(c), c.render, typeof c.total === 'function' ? c.total(fits) : c.total, { right: c.align ? c.align === 'right' : c.metric !== false, sort: !!c.sortValue && c.sortable !== false, tip: c.tip, width: c.width ?? widthFor(lookLabel(c), Math.max(0, ...p.rows.slice(0, 200).map((r) => longest(c.render(r))))) })] : [] }),
     ]
-  }, [columns, shown, fits, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [columns, shown, fits, p.rows, sort]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const heard = useMemo((): Pick<NexusGridProps<Line>, 'onSortChanged' | 'onRowClicked'> => ({
     onSortChanged: (e) => { if (e.source !== 'uiColumnSorted') return; const s = e.api.getColumnState().find((c) => c.sort); if (s) { setSort({ key: s.colId, dir: s.sort as 'asc' }); setPage(1) } },
@@ -85,7 +85,9 @@ export function LookGrid<T>(p: LookGridProps<T>) {
     a.href = url; a.download = `${p.storageKey.replace(/^h10-|-cols$/g, '')}-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(url)
   }
   const tools = <><ToolbarButton icon={<Columns3 size={14} />} label="Columns" onClick={() => setChoosing(true)} /><ToolbarButton icon={<Download size={14} />} label="Save as CSV" onClick={save} /></>
-  const amount = p.loading ? <Skeleton width={90} /> : <><b>{count(fits.length)}</b> {fits.length === 1 ? noun : many}</>
+  // "40 products", and while a person searches "3 of 40" in the same room: the field they type in stays under their hands.
+  const all = p.rows.length, whole = <><b>{count(all)}</b> {all === 1 ? noun : many}</>
+  const amount = p.loading ? <Skeleton width={90} /> : fits.length === all ? whole : <span className="ads-count"><span className="was" aria-hidden>{whole}</span><span><b>{count(fits.length)}</b> of {count(all)}<span className="noun"> {many}</span></span></span>
   const search = p.searchValue && <SearchBox words={p.searchPlaceholder?.replace(/…$/, '') ?? `Search ${many}`} value={q} onChange={(x) => { setQ(x); setPage(1) }} />
   const total: Line[] = p.showTotal && fits.length ? [{ id: 'total', row: null }] : []
   const state = p.loading ? <div className="am-reading" role="status" aria-label={`Reading ${many}`}>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} width="100%" />)}</div>

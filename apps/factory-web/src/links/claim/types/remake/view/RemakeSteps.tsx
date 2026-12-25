@@ -54,9 +54,9 @@ export function RemakeItemStep({ page, model, actions }: StepProps) {
   }
   return (
     <>
-      <fieldset className="fw-cl-fieldset" id={id} aria-describedby={problem ? `${id}-error` : undefined}>
-        <legend className="fw-cl-vh">{tr('claim.item.legend')}</legend>
-        <div className="fw-cl-items">
+      <fieldset className="fw-claimlink-fieldset" id={id} aria-describedby={problem ? `${id}-error` : undefined}>
+        <legend className="fw-claimlink-vh">{tr('claim.item.legend')}</legend>
+        <div className="fw-claimlink-items">
           {items.map((item) => (
             <RadioCard
               key={item.key}
@@ -72,7 +72,7 @@ export function RemakeItemStep({ page, model, actions }: StepProps) {
         </div>
         <GroupError id={id} text={problem} />
       </fieldset>
-      <p className="fw-cl-hint">{tr('claim.item.hint')}</p>
+      <p className="fw-claimlink-hint">{tr('claim.item.hint')}</p>
       {pick && (
         <SerialField
           id={fieldId(`pick.${pick.key}.serial`)}
@@ -97,11 +97,11 @@ export function RemakeDetailsStep({ page, model, actions }: StepProps) {
   return (
     <>
       {item && (
-        <section className="fw-cl-group" aria-labelledby="fw-cl-remake-item-title">
-          <h3 id="fw-cl-remake-item-title" className="fw-cl-h3">
+        <section className="fw-claimlink-group" aria-labelledby="fw-cl-remake-item-title">
+          <h3 id="fw-cl-remake-item-title" className="fw-claimlink-h3">
             {itemTitle(item, t)}
           </h3>
-          <p className="fw-cl-sub">{itemFacts(item, t, { locale, timeZone: model.timeZone })}</p>
+          <p className="fw-claimlink-sub">{itemFacts(item, t, { locale, timeZone: model.timeZone })}</p>
         </section>
       )}
       <Field label={tr('claim.details.fit')} required hint={tr('claim.details.fitHint')} error={error('fit')} htmlFor={fieldId('fit')}>
@@ -136,7 +136,7 @@ export function RemakeReview({ page, model, actions }: StepProps) {
         <KeyValue
           labelCase="sentence"
           items={[
-            { label: t('returns-remake:claim.details.fit'), value: <span className="fw-cl-pre">{form.fit.trim() || none}</span> },
+            { label: t('returns-remake:claim.details.fit'), value: <span className="fw-claimlink-pre">{form.fit.trim() || none}</span> },
             { label: t('details.yourRef'), value: form.customerRef.trim() || none },
           ]}
         />
@@ -151,5 +151,5 @@ export function RemakeReview({ page, model, actions }: StepProps) {
 /** The photos step's lead for a remake (front and back), above the page's own photo groups. */
 export function RemakePhotosIntro() {
   const tr = useT('returns-remake')
-  return <p className="fw-cl-hint">{tr('claim.photos.intro')}</p>
+  return <p className="fw-claimlink-hint">{tr('claim.photos.intro')}</p>
 }

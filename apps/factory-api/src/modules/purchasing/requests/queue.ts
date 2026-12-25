@@ -1,9 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { addDays } from '@nexus/factory-domain/planning/buy'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { compareRequests, kindOfPath, needWeekOf, requestTiles, type RequestKind, type RequestStatus } from '@nexus/factory-domain/purchasing/requests/requests'
@@ -22,6 +21,7 @@ import { TO_BUY } from './listed'
 import { REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf } from '../../../platform/list-filters/where'
+import { groupToday, testOnItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * The buyer's queue (B-W2a-10; SCM-034; design purchasing.requests "To handle" tiles, "Requests", the Request detail):
@@ -165,7 +165,7 @@ interface QueueScope {
 }
 
 /** Every request of the scope the caller reaches, built and in the queue's order. */
-async function queueOf(db: Reader, actor: Actor, scope: QueueScope, today: BusinessDate): Promise<Built[]> {
+async function queueOf(db: Reader, actor: Actor, scope: QueueScope, today: GroupToday): Promise<Built[]> {
   // The reorder rows and the requests asked are listed whoever's customers they are for.
   const runs = await runsOf(db, actor, scope.siteId)
   const only = (kind: RequestKind) => scope.kind === undefined || scope.kind === kind
@@ -180,10 +180,11 @@ async function queueOf(db: Reader, actor: Actor, scope: QueueScope, today: Busin
 
 // ---- N33: the filter bar ----
 /** The queue is built whole in memory, so the bar and the search test its rows before any page is cut. The list and its tiles ask through here. */
-function barTest(actor: Actor, query: { readonly q?: string | undefined; readonly f?: string | undefined }, today: BusinessDate): (entry: Built) => boolean {
-  const inBar = rowTest<typeof REQUEST_FILTERS, Built>(
+function barTest(actor: Actor, query: { readonly q?: string | undefined; readonly f?: string | undefined }, today: GroupToday): (entry: Built) => boolean {
+  const asks = asksOf(actor, REQUEST_FILTERS, query.f)
+  const inBar = testOnItsDay<Built>(today, (day) => rowTest<typeof REQUEST_FILTERS, Built>(
     REQUEST_FILTERS,
-    asksOf(actor, REQUEST_FILTERS, query.f),
+    asks,
     {
       supplier: (entry) => entry.supplier?.id,
       source: (entry) => entry.kind,
@@ -194,8 +195,8 @@ function barTest(actor: Actor, query: { readonly q?: string | undefined; readonl
       site: (entry) => entry.siteId,
       askedBy: (entry) => entry.asked?.requestedBy.id,
     },
-    today,
-  )
+    day,
+  ), (entry) => entry.companyId)
   const q = query.q?.toLowerCase()
   return (entry) =>
     inBar(entry) &&
@@ -208,8 +209,8 @@ function barTest(actor: Actor, query: { readonly q?: string | undefined; readonl
 }
 
 /** Every request this person reaches, in any state: the choices of the bar are what these rows say. */
-export const everyRequest = (db: Reader, actor: Actor): Promise<Built[]> =>
-  queueOf(db, actor, { plan: {}, withReorder: true, asked: { status: { in: requestStatusesOf('ALL') } } }, businessDate(serverClock.now()))
+export const everyRequest = async (db: Reader, actor: Actor): Promise<Built[]> =>
+  queueOf(db, actor, { plan: {}, withReorder: true, asked: { status: { in: requestStatusesOf('ALL') } } }, await groupToday(db, serverClock.now()))
 
 export const supplierNameOf = (supplier: NonNullable<Built['supplier']>): string => supplier.tradeName ?? supplier.legalName
 /** A row's group: its supplier's id ('' for none) or its need week; the groups stand by the supplier's name (none last) or by the week. */
@@ -241,8 +242,8 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
     // WAITING_APPROVAL is a state of the requests asked in the office only (B-W2b-332).
     const plan: Prisma.MaterialRequirementWhereInput | null =
       query.status === 'WAITING_APPROVAL' ? null : { ...(query.status === 'ALL' ? {} : { decision: DECISION_OF[query.status] }), ...(query.itemId ? { itemId: query.itemId } : {}) }
@@ -256,7 +257,7 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
         (!query.supplierId || entry.supplier?.id === query.supplierId) &&
         (!query.needBy || entry.needDate <= query.needBy) &&
         (query.held === undefined || (entry.hold !== null) === query.held) &&
-        (!query.convertedToday || entry.convertedOn === today) &&
+        (!query.convertedToday || entry.convertedOn === today.of(entry.companyId)) &&
         inBar(entry),
     )
     // N33: the groups are made over the whole queue, so a page never shows a part of one as if it were all of it (a stable sort: the queue's order inside a group).
@@ -284,13 +285,14 @@ export async function listRequests(caller: CommandCaller, query: ListRequestsQue
 export async function requestCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly kind?: RequestKind | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
   return caller.withClient(async (client) => {
-    const todayRange = { gte: businessDayStart(today), lt: businessDayStart(addDays(today, 1)) }
+    const today = await groupToday(client, now)
+    // Since the earliest day began that it still is somewhere: which were on their company's today is counted below.
+    const todayRange = { gte: new Date(Math.min(...today.clocks.map(({ day, zone }) => businessDayStart(day, zone).getTime()), now.getTime())) }
     const plan: Prisma.MaterialRequirementWhereInput = { OR: [{ decision: 'OPEN' }, { decision: 'ORDERED', decidedAt: todayRange }] }
     const asked: Prisma.PurchaseRequestWhereInput = { OR: [{ status: { in: ['OPEN', 'PENDING_APPROVAL'] } }, { status: 'CONVERTED', convertedAt: todayRange }] }
     const built = await queueOf(client, actorOf(context), { siteId: query.siteId, kind: query.kind, plan, withReorder: true, asked }, today)
-    return { asOf: toUtcIso(now), ...requestTiles(built.filter(barTest(actorOf(context), query, today)), today) }
+    return { asOf: toUtcIso(now), ...requestTiles(built.filter(barTest(actorOf(context), query, today)), (row) => today.of(row.companyId)) }
   })
 }
 
@@ -302,7 +304,7 @@ export async function getRequest(caller: CommandCaller, kindSegment: string, ref
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const raws = kind === 'PLAN' ? await planRaws(client, null, { id: refId, action: 'BUY' }) : kind === 'REORDER' ? await reorderRaws(client, { id: refId }) : kind === 'ASKED' ? await askedRaws(client, { AND: [{ id: refId }, askedWall(actor)] }) : []
-    const [built] = await buildRequests(client, raws, { today: businessDate(now), triggeredOnly: false })
+    const [built] = await buildRequests(client, raws, { today: await groupToday(client, now), triggeredOnly: false })
     if (!built || !reaches(actor, built)) throw new NotFoundError('Request not found.')
     if (built.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_VIEW, built) // gh-c WS-PU-1: a line of the plan that mixes customers
     const withCost = seesCost(context)

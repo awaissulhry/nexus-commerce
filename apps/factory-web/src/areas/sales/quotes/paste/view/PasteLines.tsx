@@ -73,7 +73,7 @@ function Paste({ model, actions }: { model: PasteLinesModel; actions?: PasteLine
         (columns.problem ? (
           <Banner tone="warning" title={say(columns.problem)} />
         ) : (
-          <p className="fw-q-hint" role="status">
+          <p className="fw-quo-hint" role="status">
             {t('paste.columns', { sizes: columns.sizes.join(' · '), rows: columns.rows })} {columns.price ? t('paste.columnsPrice') : ''} {columns.options ? followups.t('pasteOptions.column') : ''}
           </p>
         ))}
@@ -85,7 +85,7 @@ function Paste({ model, actions }: { model: PasteLinesModel; actions?: PasteLine
       )}
       {(skipped.length > 0 || leftCells.length > 0) && (
         <Banner tone="warning" title={t('paste.leftTitle', { count: skipped.length + leftCells.length })}>
-          <ul className="fw-q-list">
+          <ul className="fw-quo-list">
             {skipped.flatMap((row) => row.leftOut.map((entry, index) => <li key={`s-${row.row}-${index}`}>{leftWords(entry, row.row)}</li>))}
             {leftCells.map(({ row, entry }, index) => (
               <li key={`c-${row}-${index}`}>{leftWords(entry, row)}</li>

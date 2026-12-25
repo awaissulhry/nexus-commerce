@@ -484,6 +484,22 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     await past(`UPDATE "Company" SET timezone = 'Europe/Rome' WHERE id = '${companyA}'`)
     expect(await followOffer(system(), id)).toBe('move')
 
+    const reader = await addUser(h, tenant, { email: 'offer.reader@seed-factory.example', role: 'sales' })
+    const desk = new OfficeBrowser(h.app)
+    const before2fa = h.clock.now()
+    expect((await desk.signIn(NS, reader.email, reader.password)).status).toBe(200)
+    await enrolTotp(h, desk)
+    h.clock.set(before2fa) // the sign-in moves the clock on; what the tests below ask and decide stays in order
+    const oursReads = async (): Promise<Json> => {
+      const answer = await desk.send('GET', `/sales/order-requests/${sent.id}/draft`)
+      expect(answer.status, JSON.stringify(answer.body).slice(0, 300)).toBe(200)
+      return (answer.body as Json).request as Json
+    }
+    // The office too: over at the end of its last day, before the night's job closes it.
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2025-01-22' WHERE "quoteId" = '${id}'`)
+    expect((await oursReads()).offer).toMatchObject({ id, state: 'EXPIRED', validUntil: '2025-01-22' })
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2099-02-22' WHERE "quoteId" = '${id}'`)
+    expect((await oursReads()).offer).toMatchObject({ id, state: 'SENT', validUntil: '2099-02-22', sentTo: null })
     // Said yes to, its order not made yet: the row stays and nothing waits. Over: it is kept with the withdrawn ones, and no list or count holds it.
     for (const [status, does, listed] of [['ACCEPTED', 'done', true], ['SENT', 'reopen', true], ['DECLINED', 'done', false], ['SENT', 'reopen', true], ['CANCELLED', 'cancel', false], ['SENT', 'reopen', true], ['EXPIRED', 'cancel', false]] as const) {
       await past(`UPDATE "Quote" SET status = '${status}' WHERE id = '${id}'`)
@@ -495,6 +511,10 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
       const [kept] = await sheet(browsers.buyer, true)
       expect(kept, status).toMatchObject(listed ? quote : { life: 'WITHDRAWN', lifeNote: { kind: 'QUOTE_OVER' }, words: { it: 'Offerta chiusa', en: 'Quote closed' }, waitCounts: { forYou: 0, onOther: 0 } })
       expect(kept!.waitCounts.forYou, status).toBe(status === 'SENT' ? 1 : 0)
+      // The office's page of the sent order reads the same, by its own number, and never to whom it went (the quote says that).
+      const ours = await oursReads()
+      expect(ours.offer, status).toMatchObject({ id, number: ours.quote.number, state: status === 'CANCELLED' ? 'TAKEN_BACK' : status, sentTo: null })
+      expect(ours.salesOrder, status).toBeNull()
     }
     // Its order is made: that one is the row now, and the sent order is no row of its own any more, listed or kept.
     const order = await one<{ id: string; was: string | null }>('SELECT id, "quoteVersionId" AS was FROM "SalesOrder" WHERE "partyId" = $1 ORDER BY "createdAt", id LIMIT 1', [P1])
@@ -1059,7 +1079,7 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     // The Production manager (product.styles.manage) makes a style draft on the customer's draft.
     const scale = (await one<{ sizeScaleId: string }>('SELECT "sizeScaleId" FROM "Style" WHERE id = $1', [jkt01])).sizeScaleId
     const code = `OD4-${newId().slice(-8)}`.toUpperCase()
-    const drafted = await ok(production, 'POST', `/sales/order-requests/${made.request.id}/style-draft`, { version: made.request.version, code, productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'NOT_PPE' })
+    const drafted = await ok(production, 'POST', `/sales/order-requests/${made.request.id}/style-draft`, { version: made.request.version, code, productType: 'OTHER', sizeScaleId: scale, sizes: ['50', '52'], baseSize: '52', ppeCategory: 'CATEGORY_II' })
     expect(drafted).toMatchObject({ code, version: made.request.version + 1 })
     const madeStyle = drafted.styleId as string
     expect(await one('SELECT revision, status FROM "StyleRevision" WHERE "styleId" = $1', [madeStyle])).toEqual({ revision: 1, status: 'DRAFT' })
@@ -1207,6 +1227,16 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     expect(await seen(empty.id)).toEqual(NO)
     await rows([{ key: 'one', styleId: jkt02, colourwayId: red02, size: '50', pieces: 1 }])
     expect(await seen(empty.id)).toEqual(YES)
+
+    // Made from a request of theirs: they asked for it, so it is theirs to see, also with nothing in it.
+    const asked = (await start()).id as string
+    made.push(asked)
+    const from = (inquiry: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequest" SET "inquiryId" = ${inquiry} WHERE id = '${asked}'; COMMIT;`)
+    expect(await seen(asked)).toEqual(NO)
+    await from(`'${newId()}'`)
+    expect(await seen(asked)).toEqual(YES)
+    await from('NULL')
+    expect(await seen(asked)).toEqual(NO)
 
     // A file or a message: only what the customer can read makes it theirs, never what we keep to ourselves on it.
     const file = async (id: string, visibility: string) =>

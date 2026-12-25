@@ -94,9 +94,9 @@ function ActivateDialog({ list, model, dialog, actions, onClose }: DialogProps &
         </>
       }
     >
-      <div className="fw-pl-dialog">
-        <p className="fw-pl-hint">{t('activate.body')}</p>
-        <div className="fw-pl-fields">
+      <div className="fw-plist-dialog">
+        <p className="fw-plist-hint">{t('activate.body')}</p>
+        <div className="fw-plist-fields">
           <Field label={t('activate.from')} hint={t('activate.fromHint')}>
             <DateField value={validFrom} onChange={(value) => set({ validFrom: value })} locale={INTL_LOCALE[locale]} min={model.today} />
           </Field>
@@ -114,7 +114,7 @@ function ActivateDialog({ list, model, dialog, actions, onClose }: DialogProps &
           ]}
         />
         {dated && <Banner tone="warning" title={say(t, dated) ?? ''} />}
-        <p className="fw-pl-hint">{t('activate.quotesKeep', { before: day(dayBefore(validFrom)) })}</p>
+        <p className="fw-plist-hint">{t('activate.quotesKeep', { before: day(dayBefore(validFrom)) })}</p>
         <Problem model={model} />
       </div>
     </Modal>
@@ -153,16 +153,16 @@ function RaiseDialog({ list, model, dialog, actions, onClose }: DialogProps & { 
         </>
       }
     >
-      <div className="fw-pl-dialog">
+      <div className="fw-plist-dialog">
         <Field label={t('raise.pct')} hint={t('raise.pctHint')} error={dialog.pct.trim() !== '' && pct === null ? t('raise.held.pctInvalid') : undefined}>
           <Input autoFocus inputMode="decimal" value={dialog.pct} onChange={(event) => actions?.onDialog?.({ kind: 'raise', pct: event.target.value })} />
         </Field>
         {plan.length > 0 && (
-          <div className="fw-pl-table">
+          <div className="fw-plist-table">
             <SummaryTable label={t('raise.table')} columns={columns} rows={rows} density="compact" stackOnPhone align={columns.map((_, index) => (index === 0 ? 'left' : 'right'))} />
           </div>
         )}
-        <p className="fw-pl-hint">{t('raise.rounding', { currency: list.currency })}</p>
+        <p className="fw-plist-hint">{t('raise.rounding', { currency: list.currency })}</p>
         <Problem model={model} />
       </div>
     </Modal>
@@ -189,9 +189,9 @@ function RemovePricesDialog({ list, model, actions, onClose }: DialogProps) {
         </>
       }
     >
-      <div className="fw-pl-dialog">
-        <p className="fw-pl-hint">{t(list.baseList ? 'remove.bodyFallback' : 'remove.body', { base: list.baseList?.code ?? '' })}</p>
-        <ul className="fw-pl-list">
+      <div className="fw-plist-dialog">
+        <p className="fw-plist-hint">{t(list.baseList ? 'remove.bodyFallback' : 'remove.body', { base: list.baseList?.code ?? '' })}</p>
+        <ul className="fw-plist-list">
           {chosen.map((entry) => (
             <li key={entry.id}>
               {entry.style.code} · {entry.colourway ? `${entry.colourway.code} · ${entry.colourway.name}` : t('prices.everyColour')}
@@ -246,7 +246,7 @@ function AddPriceDialog({ list, model, actions, onClose }: DialogProps) {
         </>
       }
     >
-      <div className="fw-pl-dialog">
+      <div className="fw-plist-dialog">
         {!style ? (
           <>
             <Field label={t('add.style')} hint={t('add.styleHint')}>
@@ -265,8 +265,8 @@ function AddPriceDialog({ list, model, actions, onClose }: DialogProps) {
             {pick.problem ? (
               <Banner tone="danger" title={t(pick.problem)} />
             ) : (
-              <fieldset className="fw-pl-choices">
-                <legend className="fw-pl-legend" aria-live="polite">
+              <fieldset className="fw-plist-choices">
+                <legend className="fw-plist-legend" aria-live="polite">
                   {pick.results === null ? t('add.searching') : pick.results.length === 0 ? t('add.none') : t('add.found', { count: pick.results.length })}
                 </legend>
                 {pick.results === null && <Spinner size={14} />}
@@ -278,7 +278,7 @@ function AddPriceDialog({ list, model, actions, onClose }: DialogProps) {
           </>
         ) : (
           <>
-            <div className="fw-pl-head">
+            <div className="fw-plist-head">
               <strong>
                 {style.code} · {style.name}
               </strong>
@@ -286,7 +286,7 @@ function AddPriceDialog({ list, model, actions, onClose }: DialogProps) {
                 {t('add.change')}
               </Button>
             </div>
-            <div className="fw-pl-fields">
+            <div className="fw-plist-fields">
               <Field label={t('add.colour')} hint={t('add.colourHint')}>
                 <Select value={pick.colourwayId} onChange={(event) => actions?.onStyleField?.('colourwayId', event.target.value)}>
                   <option value="">{t('prices.everyColour')}</option>
@@ -351,8 +351,8 @@ function AddCustomersDialog({ list, model, actions, onClose }: DialogProps) {
         </>
       }
     >
-      <div className="fw-pl-dialog">
-        <p className="fw-pl-hint">{t('customers.addBody', { currency: list.currency })}</p>
+      <div className="fw-plist-dialog">
+        <p className="fw-plist-hint">{t('customers.addBody', { currency: list.currency })}</p>
         <Field label={t('customers.from')} hint={t('customers.fromHint')} error={fromLater ? t('customers.held.fromLater') : undefined}>
           <DateField value={from} onChange={(day) => actions?.onCustomerFrom?.(day)} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('customers.from')} placeholder={t('customers.fromToday')} clearLabel={t('customers.fromToday')} />
         </Field>
@@ -372,8 +372,8 @@ function AddCustomersDialog({ list, model, actions, onClose }: DialogProps) {
         {pick.problem ? (
           <Banner tone="danger" title={t(pick.problem)} />
         ) : (
-          <fieldset className="fw-pl-choices">
-            <legend className="fw-pl-legend" aria-live="polite">
+          <fieldset className="fw-plist-choices">
+            <legend className="fw-plist-legend" aria-live="polite">
               {pick.results === null ? t('add.searching') : pick.results.length === 0 ? t('customers.none') : t('customers.found', { count: pick.results.length })}
             </legend>
             {pick.results === null && <Spinner size={14} />}
@@ -390,8 +390,8 @@ function AddCustomersDialog({ list, model, actions, onClose }: DialogProps) {
                   onChange={() => actions?.onCustomerToggle?.(row.id)}
                   title={row.legalName}
                   description={
-                    <span className="fw-pl-inline">
-                      <span className="fw-pl-hint">{[row.code, row.city].filter(Boolean).join(' · ')}</span>
+                    <span className="fw-plist-inline">
+                      <span className="fw-plist-hint">{[row.code, row.city].filter(Boolean).join(' · ')}</span>
                       {has && <Tag tone="info">{t('customers.already')}</Tag>}
                       {row.status !== 'ACTIVE' && <Tag tone="warning">{t(`partyStatus.${row.status}`)}</Tag>}
                     </span>
@@ -426,9 +426,9 @@ function RemoveCustomersDialog({ list, model, actions, onClose }: DialogProps) {
         </>
       }
     >
-      <div className="fw-pl-dialog">
-        <p className="fw-pl-hint">{t('customers.removeBody')}</p>
-        <ul className="fw-pl-list">
+      <div className="fw-plist-dialog">
+        <p className="fw-plist-hint">{t('customers.removeBody')}</p>
+        <ul className="fw-plist-list">
           {chosen.map((customer) => (
             <li key={customer.id}>
               {customer.code} · {customer.legalName}
@@ -463,8 +463,8 @@ function CompareDialog({ list, model, actions, onClose }: DialogProps) {
   const choose = (beforeId: string, afterId: string) => actions?.onCompare?.(beforeId, afterId)
   return (
     <Modal open onClose={onClose} title={t('compare.title')} size="lg" footer={<Button onClick={onClose}>{t('common.close')}</Button>}>
-      <div className="fw-pl-dialog">
-        <div className="fw-pl-fields">
+      <div className="fw-plist-dialog">
+        <div className="fw-plist-fields">
           <Field label={t('compare.before')}>
             <Select value={view.beforeId} onChange={(event) => choose(event.target.value, view.afterId)}>
               {versions.map((version) => (
@@ -489,22 +489,22 @@ function CompareDialog({ list, model, actions, onClose }: DialogProps) {
         ) : view.problem ? (
           <Banner tone="danger" title={t(view.problem)} />
         ) : view.loading || !answer ? (
-          <p className="fw-pl-hint" role="status">
+          <p className="fw-plist-hint" role="status">
             <Spinner size={14} /> {t('compare.loading')}
           </p>
         ) : (
           <>
-            <p className="fw-pl-hint" role="status">
+            <p className="fw-plist-hint" role="status">
               {t('compare.summary', { count: answer.changed, before: answer.before.revision, after: answer.after.revision })}
             </p>
             {rows.length > 0 && (
-              <div className="fw-pl-table">
+              <div className="fw-plist-table">
                 <SummaryTable label={t('compare.table')} columns={columns} rows={rows} density="compact" stackOnPhone align={columns.map((_, index) => (index < 2 ? 'left' : 'right'))} />
               </div>
             )}
           </>
         )}
-        {!model.can.price && <p className="fw-pl-hint">{t('held.noPrice')}</p>}
+        {!model.can.price && <p className="fw-plist-hint">{t('held.noPrice')}</p>}
       </div>
     </Modal>
   )
@@ -527,8 +527,8 @@ function ArchiveDialog({ list, model, actions, onClose }: DialogProps) {
         </>
       }
     >
-      <div className="fw-pl-dialog">
-        <p className="fw-pl-hint">{t('archive.body')}</p>
+      <div className="fw-plist-dialog">
+        <p className="fw-plist-hint">{t('archive.body')}</p>
         <Problem model={model} />
       </div>
     </Modal>

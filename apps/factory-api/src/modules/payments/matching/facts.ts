@@ -8,6 +8,7 @@ import { paidOnDeposits } from '../paid-on-deposit'
 import type { Reader } from '../store'
 import { invoicesOfMatch } from '../../payables/to-pay/bank-says'
 import { toleranceOf, underpaymentsWrittenOff } from '../write-offs/sums'
+import { companyZone } from '../../../core/zones'
 
 /**
  * What the matcher looks at for one company (B-W2b-393; FIN-132), read in a few queries whatever the counts:
@@ -27,6 +28,7 @@ const day = (value: Date): string => value.toISOString().slice(0, 10)
 
 /** The open amounts of the company's open items (or of the ones named), oldest first. */
 export async function openItemsOf(db: Reader, companyId: string, only: { readonly invoiceIds?: readonly string[]; readonly depositRequestIds?: readonly string[] } = {}): Promise<OpenItem[]> {
+  const zone = await companyZone(db, companyId)
   const invoices = await db.invoice.findMany({
     where: { companyId, docType: { in: ['TD01', 'TD24'] }, status: { not: 'DRAFT' }, ...(only.invoiceIds ? { id: { in: [...only.invoiceIds] } } : {}) },
     select: { id: true, buyerPartyId: true, number: true, currency: true, grossTotal: true, issueDate: true },
@@ -63,7 +65,7 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
       ownNumber: request.order?.customerRef?.trim() || null,
       currency: request.currency,
       open: openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0),
-      date: businessDate(request.createdAt),
+      date: businessDate(request.createdAt, zone),
     })),
   ]
   return items.filter((item) => item.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id))

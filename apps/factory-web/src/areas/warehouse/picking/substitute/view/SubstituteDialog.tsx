@@ -58,7 +58,7 @@ export function SubstituteDialog({ model, can, prefix, timeZone, actions }: { mo
       size="lg"
       footer={
         <>
-          <span className="fw-st-sub">{t('sb.foot')}</span>
+          <span className="fw-stock-sub">{t('sb.foot')}</span>
           <span className="grow" />
           <Button size="sm" onClick={() => actions?.onClose?.()}>
             {model.done ? t('sb.close') : t('sb.cancel')}
@@ -94,7 +94,7 @@ export function SubstituteDialog({ model, can, prefix, timeZone, actions }: { mo
               }
             />
           ) : (
-            <p className="fw-st-sub" role="status">
+            <p className="fw-stock-sub" role="status">
               <Spinner size={12} /> {t('sb.reading')}
             </p>
           )
@@ -118,7 +118,7 @@ function Lines({ model, actions }: { model: SubstituteDialogModel; actions?: Sub
     return lines.problem ? (
       <EmptyState title={t('sb.linesFailed')} description={t('sb.tryAgain')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('sb.retry')}</Button>} />
     ) : (
-      <p className="fw-st-sub" role="status">
+      <p className="fw-stock-sub" role="status">
         <Spinner size={12} /> {t('sb.reading')}
       </p>
     )
@@ -181,7 +181,7 @@ function Standing({ options, model, can, timeZone, actions }: { options: Substit
             <li key={sub.id}>
               <Pill tone={STATUS_TONE[sub.status]}>{t(`sb.status.${sub.status}`)}</Pill> <b>{[sub.substitute.item.code, sub.substitute.colour?.code].filter(Boolean).join(' ')}</b>
               {sub.substitute.lot ? ` · ${t('sb.lotCode', { code: sub.substitute.lot.code })}` : ''} · {`${quantity(sub.quantity, locale)} ${unit(sub.uom)}`}{' '}
-              <span className="fw-st-sub">{t('sb.askedOn', { date: formatDate(sub.createdAt, { locale, timeZone }), by: t(`sb.asked.${sub.asked}`) })}</span>{' '}
+              <span className="fw-stock-sub">{t('sb.askedOn', { date: formatDate(sub.createdAt, { locale, timeZone }), by: t(`sb.asked.${sub.asked}`) })}</span>{' '}
               {model.withdraw?.substitution.id === sub.id ? (
                 <span className="fw-sub-withdraw">
                   <Field label={t('sb.withdrawReason')} required>
@@ -243,10 +243,10 @@ function Choices({ options, model, actions }: { options: SubstituteOptions; mode
                 </span>
               }
               description={
-                <span className="fw-st-cell">
+                <span className="fw-stock-cell">
                   <span>{[say(ruleWords(entry)), cert ? say(cert) : null].filter(Boolean).join(' · ')}</span>
                   <span>{[say(approvalWords(entry)), entry.max !== null ? t('sb.max', { max: quantity(entry.max, locale), uom: unit(entry.item.baseUom) }) : null].filter(Boolean).join(' · ')}</span>
-                  {wait && <span className="fw-st-warning">{say(wait)}</span>}
+                  {wait && <span className="fw-stock-warning">{say(wait)}</span>}
                 </span>
               }
             />
@@ -272,7 +272,7 @@ function Choices({ options, model, actions }: { options: SubstituteOptions; mode
           {warned.length > 0 && (
             <ul className="fw-sub-list wide" aria-label={t('sb.warnings')}>
               {warned.map((lot) => (
-                <li key={lot.lot!.id} className="fw-st-warning">
+                <li key={lot.lot!.id} className="fw-stock-warning">
                   {say(lotHeld(lot))}
                 </li>
               ))}
@@ -284,7 +284,7 @@ function Choices({ options, model, actions }: { options: SubstituteOptions; mode
           <Field label={t('sb.note')} className="wide">
             <Textarea value={draft.note} maxLength={2000} rows={2} onChange={(event) => actions?.onDraft?.({ note: event.target.value })} />
           </Field>
-          {choice.approval.asks && choice.approval.approver && <p className="fw-st-sub wide">{t('sb.route', { name: choice.approval.approver.name })}</p>}
+          {choice.approval.asks && choice.approval.approver && <p className="fw-stock-sub wide">{t('sb.route', { name: choice.approval.approver.name })}</p>}
         </div>
       )}
     </>
@@ -306,10 +306,10 @@ function Done({ model, options, prefix, actions }: { model: SubstituteDialogMode
         </Button>
       }
     >
-      <span className="fw-st-cell">
+      <span className="fw-stock-cell">
         <span>{done.approvedAtOnce ? t('sb.done.atOnceBody') : t('sb.done.askedBody')}</span>
         {done.approval.taskId && (
-          <Link className="fw-st-link" href={`${prefix}${recordAddress({ type: 'ApprovalTask', id: done.approval.taskId }, OFFICE_PAGES)}`}>
+          <Link className="fw-stock-link" href={`${prefix}${recordAddress({ type: 'ApprovalTask', id: done.approval.taskId }, OFFICE_PAGES)}`}>
             {t('sb.done.openApprovals')}
           </Link>
         )}

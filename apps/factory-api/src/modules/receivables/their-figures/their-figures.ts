@@ -11,7 +11,7 @@ import { RECEIVABLES_THEIR_FIGURES_MANAGE } from '@nexus/factory-domain/receivab
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { assertMay, mayOn, officeContextOf, peopleOf, receivablesCommand, today, type Reader } from '../store'
+import { assertMay, mayOn, officeContextOf, peopleOf, receivablesCommand, todayAt, type Reader } from '../store'
 import { ourBooks } from './ours'
 
 /**
@@ -158,8 +158,8 @@ function typedFigures(input: FiguresInput): TheirFigures {
   return figuresOf(figures)
 }
 
-function checked(input: { asOf: BusinessDate; figures: TheirFigures; note: string | null }): void {
-  const problems = figuresProblems(input, today())
+function checked(input: { asOf: BusinessDate; figures: TheirFigures; note: string | null }, today: BusinessDate): void {
+  const problems = figuresProblems(input, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
 }
 
@@ -188,12 +188,13 @@ export async function recordFigures(caller: CommandCaller, body: RecordFiguresBo
     company: await db.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } }),
     party: await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, roles: true } }),
     file: body.fileId ? await db.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, status: true } }) : null,
+    today: await todayAt(db, body.companyId),
   }))
   assertMay(context, RECEIVABLES_VIEW, RECEIVABLES_THEIR_FIGURES_MANAGE, found.company && found.party ? scope : null)
   if (!found.party!.roles.includes('CUSTOMER')) throw refused('NOT_A_CUSTOMER', 'body/partyId')
   const figures = typedFigures(body.figures)
   const note = noteOf(body.note)
-  checked({ asOf: body.asOf, figures, note })
+  checked({ asOf: body.asOf, figures, note }, found.today)
   let id = newId()
   if (body.fileId) {
     const file = found.file
@@ -227,7 +228,7 @@ export async function correctFigures(caller: CommandCaller, figuresId: string, b
   assertMay(context, RECEIVABLES_VIEW, RECEIVABLES_THEIR_FIGURES_MANAGE, row, 'Figures')
   const before = { asOf: day(row!.asOf), figures: figuresFromJson(row!.figures), note: row!.note }
   const after = { asOf: body.asOf ?? before.asOf, figures: body.figures ? typedFigures(body.figures) : before.figures, note: body.note === undefined ? before.note : noteOf(body.note) }
-  checked(after)
+  checked(after, await caller.withClient((db) => todayAt(db, row!.companyId)))
   try {
     const { result } = await receivablesCommand(caller, { name: 'receivables.figuresCorrect', idempotencyKey, input: { figuresId, ...body } }, async (tools) => {
       await tools.tx.$queryRaw`SELECT id FROM "CustomerStatementFigures" WHERE id = ${figuresId}::uuid FOR UPDATE`

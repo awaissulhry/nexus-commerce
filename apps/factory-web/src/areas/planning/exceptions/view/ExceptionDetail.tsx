@@ -80,7 +80,7 @@ export function ExceptionDetail({ model, actions, order, words }: { model: Excep
       onRetry={() => actions?.onOpen?.(detail.id)}
       actions={
         <>
-          <span className="fw-px-inline">
+          <span className="fw-exc-inline">
             <Button size="sm" variant="quiet" aria-label={t('detail.prev')} heldReason={prev ? null : t('detail.first')} onClick={() => prev && actions?.onOpen?.(prev)} aria-keyshortcuts="k">
               <ChevronUp size={16} aria-hidden /> <Kbd>K</Kbd>
             </Button>
@@ -115,19 +115,19 @@ function DetailBody({ row, model, actions, words }: { row: PlanningException; mo
   const fixes = fixesOf(row, { prefix: model.prefix, siteId: model.siteId })
   const person = (value: { name: string } | null, when: string | null) => (value ? (when ? t('detail.byAt', { name: value.name, time: formatDateTime(when, place) }) : value.name) : '—')
   return (
-    <div className="fw-px-detail">
-      <div className="fw-px-section">
+    <div className="fw-exc-detail">
+      <div className="fw-exc-section">
         {row.status === 'RESOLVED' && (
           <Banner tone="success" title={row.resolution === 'CLEARED' ? t('detail.cleared') : t('detail.resolvedBy', { name: row.resolvedBy?.name ?? '—' })}>
             {row.resolveNote ?? undefined}
           </Banner>
         )}
         {row.snoozed && <Banner tone="info" title={row.snoozedUntil ? t('detail.snoozedUntil', { time: formatDateTime(row.snoozedUntil, place) }) : t('detail.snoozedRun')} />}
-        <section className="fw-px-section" aria-labelledby="fw-px-words">
-          <h3 id="fw-px-words" className="fw-px-h3">
+        <section className="fw-exc-section" aria-labelledby="fw-px-words">
+          <h3 id="fw-px-words" className="fw-exc-h3">
             {t('detail.words')}
           </h3>
-          <p className="fw-px-text">{sentenceOf(row, words)}</p>
+          <p className="fw-exc-text">{sentenceOf(row, words)}</p>
         </section>
         <KeyValue
           dense
@@ -146,14 +146,14 @@ function DetailBody({ row, model, actions, words }: { row: PlanningException; mo
       {row.kind === 'SUPPLY_LATE' && model.supplyLate ? (
         <SupplyLateFixes slot={model.supplyLate} actions={actions?.supplyLate} place={{ prefix: model.prefix, siteId: model.siteId, built: OFFICE_PAGES }} row={row} timeZone={model.timeZone} />
       ) : (
-      <section className="fw-px-section" aria-labelledby="fw-px-fixes">
-        <h3 id="fw-px-fixes" className="fw-px-h3">
+      <section className="fw-exc-section" aria-labelledby="fw-exc-fixes">
+        <h3 id="fw-exc-fixes" className="fw-exc-h3">
           {t('detail.fixes')}
         </h3>
         {fixes.length === 0 ? (
-          <p className="fw-px-hint">{t('detail.noFix')}</p>
+          <p className="fw-exc-hint">{t('detail.noFix')}</p>
         ) : (
-          <ul className="fw-px-fixes">
+          <ul className="fw-exc-fixes">
             {fixes.map((fix) => (
               <li key={fix.id}>
                 <Button size="sm" variant={fix === fixes[0] ? 'secondary' : 'quiet'} asChild>
@@ -165,7 +165,7 @@ function DetailBody({ row, model, actions, words }: { row: PlanningException; mo
             ))}
           </ul>
         )}
-        <p className="fw-px-hint">{t('detail.fixHint')}</p>
+        <p className="fw-exc-hint">{t('detail.fixHint')}</p>
       </section>
       )}
     </div>

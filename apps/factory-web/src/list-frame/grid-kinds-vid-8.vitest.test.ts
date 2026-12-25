@@ -68,6 +68,6 @@ describe('vid-8: two lists in one place, each its own grid', () => {
   })
 
   it('the frame starts a new grid for a new gridKey (the toolbar, and the focus on its switch, stay)', () => {
-    expect(readFileSync(join(SRC, 'list-frame', 'ListFrame.tsx'), 'utf8')).toMatch(/<NexusGrid<T>\s+key=\{gridKey\b/)
+    expect(readFileSync(join(SRC, 'list-frame', 'ListFrame.tsx'), 'utf8')).toMatch(/<FitGrid<T>\s+key=\{gridKey\b/)
   })
 })

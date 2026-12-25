@@ -478,3 +478,32 @@
     min-height: 48px;
   }
 }
+
+/* On a phone there is no hover: a card says the whole of it. */
+.nds-cardlist-card .fw-inq-subject {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nds-cardlist-card .fw-inq-subject > a {
+  white-space: normal;
+}
+@media (max-width: 719px) {
+  .fw-inq-compact-what {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* A price in a window's table keeps to its column. */
+.fw-inq-price,
+.fw-inq-price .nds-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.fw-inq-price input {
+  width: 100%;
+  min-width: 0;
+}

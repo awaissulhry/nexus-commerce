@@ -21,6 +21,7 @@ import { processFiles } from '../../../platform/files/service'
 import { insertParty } from '../../parties/store'
 import { recordDelivery } from '../sdi'
 import { asSystem, officeOf, type Reader } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The first invoice of a supplier nobody typed in yet (the SDI inbox's SUPPLIER_UNKNOWN). It is a bill like the others, so it stands in "We must
@@ -81,7 +82,7 @@ export async function newSuppliers(caller: CommandCaller, query: { readonly comp
     rows.push({
       itemId: item.id,
       version: item.version,
-      receivedOn: businessDate(item.receivedAt),
+      receivedOn: businessDate(item.receivedAt), // an Italian e-invoice: the day it came in Italy
       fileName: item.fileName,
       sender: sender ? { name: sender.name, taxNumber: sender.vatNumber ?? sender.fiscalCode } : null,
       /** A customer (or somebody else) of ours already: they become a supplier too. */
@@ -119,7 +120,7 @@ export async function addNewSupplier(caller: CommandCaller, itemId: string, body
   if (!file) throw refused('NO_FILE', 'The file of this invoice cannot be read here: add the supplier by hand, then pick the invoices up again.')
   const sender = file.read.supplier
   if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((db) => companyDay(db, item.companyId, serverClock.now()))
   const country = sender.country ?? 'IT'
   const tax = checkTaxIdentity({ country, taxMode: suggestTaxMode({ country, hasVatNumber: sender.vatNumber !== null }), vatNumber: sender.vatNumber, fiscalCode: sender.fiscalCode, validFrom: today })
   if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.')

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { PdfInput } from '@nexus/ui/components/PdfViewer/index'
 import type { DocumentSendModel } from '../../../_shared/document-send/model'
 import type { PaymentTermsRow } from '../../customers/terms/api'
@@ -85,6 +86,8 @@ export interface QuoteRecordViewModel {
   /** The accepted quote's order: open it (orders.view), make it while it waits (orders.manage). */
   orders?: { readonly view: boolean; readonly make: boolean }
   // ---- end B-TH-257
+  /** The customer said yes, and no order comes of it: said already (who, when, why), or the press that says it. */
+  noOrder?: { readonly said: string | null; readonly button: ReactNode }
   /** B-W2a-49: the payment terms library of the quote's company (Terms & delivery); null items while read. */
   library?: { items: PaymentTermsRow[] | null; problem: string | null; allowed: boolean }
   /** B-W2a-49: Duplicate (band ⋯); null: closed. */

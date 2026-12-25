@@ -34,7 +34,7 @@ import { NoWindow, type NoState } from './view/NoWindow'
 import { SupplierWindow, type SupplierPick } from './view/SupplierWindow'
 import { ToBuyView, type ToBuyAction, type ToBuyModel } from './view/ToBuyView'
 import { useBuyingWords } from './words'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * Buying › To buy (`/w/<company>/purchasing/requests`): reads the open things to buy, groups them by supplier and orders the ticked ones of
@@ -53,7 +53,7 @@ export function ToBuyPage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? null
   const rights = useMemo(() => buyingRights(session.permissions), [session.permissions])
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
   const counts = useBuyingCounts()
 
   const [rows, setRows] = useState<readonly BuyRequest[] | null>(null)

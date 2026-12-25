@@ -40,7 +40,6 @@ import {
   refuse,
   rowView,
   TRANSFER_SELECT,
-  today,
   toDay,
   visibleSites,
   visibleTransfer,
@@ -51,6 +50,7 @@ import { placeWall } from '../locations-depth/places'
 import { transferBarWhere } from './filters' // N33
 import { actorOf } from '../../../core/context' // N33
 import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
+import { groupToday, onItsDay, dayToSay } from '../../../core/today'
 
 /**
  * Transfers between sites, the draft and the reads (B-W2b-326; SCM-219; design warehouse.transfers): the list with its
@@ -105,8 +105,8 @@ const LIST_LINES = { select: { shippedQuantity: true, receivedQuantity: true, di
  */
 export async function listTransfers(caller: CommandCaller, query: ListQuery, after?: string): Promise<TransferList> {
   const context = wholeWarehouseContextOf(caller, INVENTORY_STOCK_VIEW) // a list over every site: the rule over every place
-  const day = today()
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, new Date())
     const sites = (await visibleSites(client, context)).map((site) => site.id)
     const scope: Prisma.TransferOrderWhereInput = { OR: [{ fromSiteId: { in: sites } }, { toSiteId: { in: sites } }] }
     // Differences waiting to be settled: candidates by their lines, then the figures (a reason, not settled, short).
@@ -116,13 +116,13 @@ export async function listTransfers(caller: CommandCaller, query: ListQuery, aft
     })
     const withDifferences = candidates.filter((row) => row.lines.some((line) => openDifference({ shippedQuantity: line.shippedQuantity?.toString() ?? null, receivedQuantity: line.receivedQuantity.toString(), inTransit: '0', differenceReasonCode: line.differenceReasonCode, resolvedAt: line.resolvedAt ? toUtcIso(line.resolvedAt) : null }))).map((row) => row.id)
     const inTransit: Prisma.TransferOrderWhereInput = { status: { in: [...IN_TRANSIT_STATUSES] } }
-    const arriving: Prisma.TransferOrderWhereInput = { status: { in: [...IN_TRANSIT_STATUSES] }, expectedOn: toDay(day) }
+    const arriving: Prisma.TransferOrderWhereInput = { ...onItsDay(days, (day) => ({ status: { in: [...IN_TRANSIT_STATUSES] }, expectedOn: toDay(day) })) }
     const open: Prisma.TransferOrderWhereInput = { id: { in: withDifferences } }
     const q = query.q?.trim()
     const asked: Prisma.TransferOrderWhereInput = {
       AND: [
         scope,
-        transferBarWhere(actorOf(context), query.f, withDifferences),
+        transferBarWhere(actorOf(context), query.f, withDifferences, days),
         query.status ? { status: query.status } : {},
         query.fromSiteId ? { fromSiteId: query.fromSiteId } : {},
         query.toSiteId ? { toSiteId: query.toSiteId } : {},
@@ -149,10 +149,10 @@ export async function listTransfers(caller: CommandCaller, query: ListQuery, aft
     const limit = query.limit ?? TRANSFER_LIMITS.list
     const rows = await client.transferOrder.findMany({ where, select: { ...TRANSFER_SELECT, lines: LIST_LINES }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}) })
     return {
-      rows: rows.slice(0, limit).map((row) => rowView(row, row.lines, day)),
+      rows: rows.slice(0, limit).map((row) => rowView(row, row.lines, days.of(row.companyId))),
       counts,
       complete: rows.length <= limit,
-      today: day,
+      today: dayToSay(days),
     }
   })
 }
@@ -289,7 +289,7 @@ async function transitPlace(client: Reader, siteId: string, toSiteCode: string, 
 }
 
 /** A number from the sending company's series, or why there is none (409 in words). */
-async function numberOf(tools: CommandTools, companyId: string, kind: 'TRANSFER' | 'DDT', record: { readonly type: string; readonly id: string; readonly date: string }) {
+async function numberOf(tools: CommandTools, companyId: string, kind: 'TRANSFER' | 'DDT', record: { readonly type: string; readonly id: string; readonly date?: string }) {
   try {
     return await allocateNumber(tools, { companyId, kind }, record)
   } catch (error) {
@@ -319,7 +319,7 @@ export async function createTransfer(caller: CommandCaller, body: CreateBody, id
   })
   const id = newId()
   await command(caller, { name: 'inventory.transfers.create', idempotencyKey, input: body }, async (tools) => {
-    const number = await numberOf(tools, facts.from.companyId, 'TRANSFER', { type: 'TransferOrder', id, date: today(tools.now) })
+    const number = await numberOf(tools, facts.from.companyId, 'TRANSFER', { type: 'TransferOrder', id })
     const row = await tools.tx.transferOrder.create({
       data: {
         id,

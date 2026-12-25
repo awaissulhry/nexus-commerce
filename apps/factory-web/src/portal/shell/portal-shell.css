@@ -113,8 +113,12 @@
 }
 
 .fw-ptop-name {
+  max-width: 26ch;
+  overflow: hidden;
   font-weight: var(--nds-font-weight-bold);
   font-size: var(--nds-font-size-md);
+  line-height: 1.4;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -144,6 +148,7 @@
 .fw-ptop-party {
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 32ch;
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
   overflow: hidden;
@@ -239,6 +244,15 @@
   font-weight: var(--nds-font-weight-semibold);
   font-size: var(--nds-density-font-body);
   color: var(--nds-text);
+}
+
+/* The bar has room for a name, not for every length of one: the rest is in its hover words and in the menu. */
+.fw-pmenu-name {
+  max-width: 22ch;
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* owr-s1-10 (item 4, look r3 r5 r11: "top-bar Chat not filled while the panel is open"; prototype v2.css:490 `.chatbtn[aria-pressed="true"]`
@@ -975,6 +989,17 @@ span.fw-pband-pic {
   gap: var(--nds-space-8);
   min-width: 0;
 }
+/* The hint of the last button of the line opens towards the page: also unseen, it must not make the page wider than a phone. */
+.fw-precord-compact > .nds-tooltip:last-child > .tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+.fw-precord-compact > .nds-tooltip:last-child > .tip::after {
+  right: 10px;
+  left: auto;
+  transform: none;
+}
 
 .fw-precord-line {
   display: flex;
@@ -1152,11 +1177,11 @@ span.fw-pband-pic {
     max-width: 16ch;
   }
 
-  /* At 360 px the customer's name takes a second line before it is cut. */
+  /* The customer's name takes a second and a third line before it is cut: a phone has no hover that says the rest. */
   .fw-ptop-left > .fw-ptop-party {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     font-size: var(--nds-font-size-sm);
     line-height: 1.2;
     white-space: normal;

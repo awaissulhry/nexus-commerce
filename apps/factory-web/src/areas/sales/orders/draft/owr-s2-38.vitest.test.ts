@@ -52,7 +52,7 @@ describe('owr-s2-38 step 1 — "+ Add people" = the page thread\'s Followers (th
   it('the People head draws the order page\'s ONE PeopleDoors (+ Add people, the designer button until the designer is on), before the card\'s ⓘ', () => {
     const view = read('./view/DraftOverview.tsx')
     // owr-s2-fl4 (pin moved): + RestrictDoor (full list row 10); N32 (owner round 2026-12-17, pin moved): the text card went (MessageSection)
-    expect(view).toContain("import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts'")
+    expect(view).toContain("import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero, type NextFacts } from '../../record/view/overview/FlowParts'")
     // owr-s2-42 item 3 (pin moved): a Sent order in the office's chat panel opens the confirmed order's door (the chat info); a Draft, the Followers.
     expect(view).toContain('const addPeople = addPeopleOf(mayAddPeople, frame, requestChatOf(record.request, panel !== null))')
     // owr-s2-f1 (pin moved, finish row 3): + the ONE press (onGive) and its state (give)

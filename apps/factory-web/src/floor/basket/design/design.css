@@ -1,5 +1,5 @@
 /* What to make: the size (or "Made to measure") in letters one reads from a metre away. */
-.fw-fd-make {
+.fw-bdesign-make {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -8,14 +8,14 @@
   font-weight: 600;
 }
 
-.fw-fd-make strong {
+.fw-bdesign-make strong {
   color: var(--nds-text);
   font-size: 40px;
   line-height: 1.15;
 }
 
-.fw-fd-new,
-.fw-fd-note {
+.fw-bdesign-new,
+.fw-bdesign-note {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -23,23 +23,23 @@
   font-weight: 600;
 }
 
-.fw-fd-new {
+.fw-bdesign-new {
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--nds-warning-soft);
   color: var(--nds-warning-text);
 }
 
-.fw-fd-note {
+.fw-bdesign-note {
   color: var(--nds-text-2);
 }
 
-.fw-fd-design {
+.fw-bdesign-design {
   display: grid;
   gap: 10px;
 }
 
-.fw-fd-page {
+.fw-bdesign-page {
   display: block;
   inline-size: 100%;
   padding: 0;
@@ -50,23 +50,23 @@
   cursor: zoom-in;
 }
 
-.fw-fd-page img {
+.fw-bdesign-page img {
   display: block;
   inline-size: 100%;
   block-size: auto;
 }
 
-.fw-fd-page[data-big] {
+.fw-bdesign-page[data-big] {
   max-block-size: 80vh;
   cursor: zoom-out;
 }
 
-.fw-fd-page[data-big] img {
+.fw-bdesign-page[data-big] img {
   inline-size: 240%;
   max-inline-size: none;
 }
 
-.fw-fd-pages {
+.fw-bdesign-pages {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -81,18 +81,18 @@
  * Front · Back side by side, each on the picture ground with its word under it, then "Measurements (cm)" and "Details" as tables (the
  * value bold at the end). DS tokens only, logical properties only (Urdu reads right to left).
  */
-.fw-fd {
+.fw-bdesign {
   display: grid;
   gap: 16px;
 }
 
-.fw-fd-views {
+.fw-bdesign-views {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
-.fw-fd-view {
+.fw-bdesign-view {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -107,26 +107,26 @@
   text-align: center;
 }
 
-.fw-fd-view img {
+.fw-bdesign-view img {
   display: block;
   inline-size: 100%;
   max-block-size: 300px;
   object-fit: contain;
 }
 
-.fw-fd-view .fw-fd-none {
+.fw-bdesign-view .fw-bdesign-none {
   inline-size: 96px;
   block-size: 96px;
   margin-block: 40px;
   color: var(--nds-text-muted);
 }
 
-.fw-fd-sec {
+.fw-bdesign-sec {
   display: grid;
   gap: 6px;
 }
 
-.fw-fd-h {
+.fw-bdesign-h {
   margin: 0;
   color: var(--nds-text);
   font-size: 17px;
@@ -135,26 +135,26 @@
 
 /* owr-s5-24 step 5 (look W-82 (3e); P v2.css:259 `.meas{font-size:.94em}` in the floor's window of 18 px, the page's line height
    1.45, `.meas td{padding:5px 8px}`): the tables at ≈17 px, a row ≈35 px high */
-.fw-fd-table {
+.fw-bdesign-table {
   inline-size: 100%;
   border-collapse: collapse;
   font-size: calc(var(--nds-density-font-body) * 0.94);
   line-height: 1.45;
 }
 
-.fw-fd-table td {
+.fw-bdesign-table td {
   padding: 5px 8px;
   border-block-end: 1px solid var(--nds-border-subtle);
   unicode-bidi: plaintext;
 }
 
-.fw-fd-table td:last-child {
+.fw-bdesign-table td:last-child {
   text-align: end;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.fw-fd-open {
+.fw-bdesign-open {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -166,13 +166,13 @@
   font-weight: 600;
 }
 
-.fw-fd-open svg {
+.fw-bdesign-open svg {
   flex: none;
   inline-size: 18px;
   block-size: 18px;
 }
 
-.fw-fd-state {
+.fw-bdesign-state {
   display: grid;
   justify-items: start;
   gap: 12px;
@@ -181,12 +181,12 @@
 
 /* owr-s5-24 step 5 (look W-82 (3d); P/office.js:172, P v2.css:851 `.mfoot .btn{padding:0 16px}`, :860 a phone's `.mfoot .btn{width:100%}`):
    the foot's ONE plain Close — the DS foot keeps it at the end on a tablet or a PC; on a phone it takes the whole width */
-.nds-modal-f > .nds-floor-btn.fw-fd-close {
+.nds-modal-f > .nds-floor-btn.fw-bdesign-close {
   padding-inline: var(--nds-space-16);
 }
 
 @media (max-width: 719px) {
-  .nds-backdrop.sheet > .nds-modal > .nds-modal-f > .nds-floor-btn.fw-fd-close {
+  .nds-backdrop.sheet > .nds-modal > .nds-modal-f > .nds-floor-btn.fw-bdesign-close {
     flex: 1 1 auto;
     inline-size: 100%;
   }

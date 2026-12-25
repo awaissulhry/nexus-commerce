@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { neverBilledPartsOf, orderMoneyPartsOf, shareOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
@@ -21,6 +21,7 @@ import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { transportToCome, type TransportToCome } from '../orders/transport'
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The customer's Money tab of its order (owb- order workflow, S1 po2.2; design § 5m; the S1 Shape "MONEY"):
@@ -234,7 +235,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   const { seesPrices } = await orderPrivacy(request, reader, { salesOrderId: orderId })
   if (!seesPrices) throw new ForbiddenError(said('NO_PRICES', partnerLocaleOf(reader.session.person.locale)))
   const order = await partnerOrder(request, reader, orderId)
-  const today = businessDate(now)
+  const today = await reader.inTenant((client) => companyDay(client, order.companyId, now))
   const money = await moneyFactsOf(request, reader, order, today)
   const notices = await request.withClient((client) => client.paymentNotice.findMany({ where: { salesOrderId: order.id, state: { not: 'TAKEN_BACK' } }, select: { id: true, depositRequestId: true, milestoneId: true, amount: true, paidOn: true, state: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }))
   // End check (walk T10): a RECORDED notice keeps its step "told" while the step is not paid (recording books no payment; the office
@@ -280,7 +281,7 @@ export async function sendPaymentNotice(app: FastifyInstance, request: FastifyRe
   const { reader, locale } = moneyReader(app, request)
   if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends nothing.')
   const order = await partnerOrder(request, reader, orderId)
-  const today = businessDate(appClock(app).now())
+  const today = await reader.inTenant((client) => companyDay(client, order.companyId, appClock(app).now()))
   const money = await moneyFactsOf(request, reader, order, today)
   const amount = body.amount ?? 0
   const problem = noticeProblem({ amount, stillToPay: money.totals.stillToPay, paidOn: body.paidOn, today })

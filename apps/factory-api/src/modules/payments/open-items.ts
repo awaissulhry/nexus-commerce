@@ -18,6 +18,7 @@ import { refundedOf } from './refunds'
 import { paidOnDeposits } from './paid-on-deposit'
 import { allocatedOf, assertMay, mayOn, officeContextOf } from './store'
 import { overpaymentWrittenOff, toleranceOf, underpaymentsWrittenOff } from './write-offs/sums'
+import { companyZone } from '../../core/zones'
 
 /**
  * A customer's open items in one company, oldest first (A2 SCR-082 "Record a payment", step 2; FIN-121): the OPEN
@@ -48,6 +49,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
   const context = officeContextOf(caller)
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_VIEW, { companyId: query.companyId, partyId: query.partyId }, 'Customer')
   return caller.withClient(async (client) => {
+    const zone = await companyZone(client, query.companyId)
     const requests = await client.depositRequest.findMany({
       where: { companyId: query.companyId, partyId: query.partyId, status: 'OPEN' },
       select: { id: true, currency: true, amount: true, dueDate: true, createdAt: true, orderId: true, fiscalDocument: true, order: { select: { number: true } } },
@@ -101,7 +103,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
           stepKind: kind === 'DEPOSIT' || kind === 'BEFORE_SHIPPING' ? kind : null,
           orderId: request.orderId,
           orderNumber: request.order?.number ?? null,
-          date: businessDate(request.createdAt),
+          date: businessDate(request.createdAt, zone),
           dueDate: day(request.dueDate),
           currency: request.currency,
           amount: request.amount,

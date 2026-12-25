@@ -99,7 +99,7 @@ export function GoogleProductsGrid({ campaignId, account, window: range, currenc
         firstSortValue={firstSort}
         columns={columns}
         filters={filters}
-        searchPlaceholder="Search products, item ids or SKUs…"
+        searchPlaceholder="Search product, SKU…"
         searchValue={searchValue}
         showTotal
         totalFirst="Total of the products shown"

@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, Radio, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useReadFirst } from '../../../home/approvals/read-first'
 import { dayInstant, knownName, money } from '../../_shared/model'
 import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { WRITE_OFF_REASONS, type BankLine, type BankMatch, type WriteOffReason } from '../api'
@@ -68,6 +69,8 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
     if (focusNonce > 0) panel.current?.focus()
   }, [focusNonce])
   const line = model.current.value
+  // After a yes the next line opens in the same place: the end of the last press never answers it.
+  const { waits, counts } = useReadFirst(line?.id ?? null)
   const rows = model.lines.rows ?? []
   const at = line ? rows.findIndex((row) => row.id === line.id) : -1
   const state = model.match
@@ -80,7 +83,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
   // The missing right first (it holds every line), then what holds this line.
   const held = !can.match ? { key: 'held.match' } : line && picked ? acceptHeld(line, picked, can) : line && line.state === 'MATCHED' ? { key: 'held.matched' } : { key: 'held.noPick' }
   const beside = besideOf(picked)
-  const acceptHeldWords = state.busy ? t('held.busy') : held ? phrase(held) : beside && !state.allTheSame ? t('beside.held') : state.writeOff.on && state.writeOff.reason === 'OTHER' && state.writeOff.note.trim() === '' ? t('held.writeOffNote') : state.lockAsked && state.lockReason.trim() === '' ? t('held.lockReason') : null
+  const acceptHeldWords = state.busy ? t('held.busy') : held ? phrase(held) : waits ? t('held.reading') : beside && !state.allTheSame ? t('beside.held') : state.writeOff.on && state.writeOff.reason === 'OTHER' && state.writeOff.note.trim() === '' ? t('held.writeOffNote') : state.lockAsked && state.lockReason.trim() === '' ? t('held.lockReason') : null
   const chooseWords = line ? chooseHeld(line, can) : { key: 'held.noLine' }
   const reverseWords = line ? reverseHeld(line, can) : { key: 'held.noLine' }
 
@@ -95,7 +98,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
     } else if (event.key === 'Enter' && target === panel.current) {
       event.preventDefault()
       event.stopPropagation()
-      if (!acceptHeldWords) actions?.onAccept?.()
+      if (counts(event) && !acceptHeldWords) actions?.onAccept?.()
     } else if (event.key === 's') {
       event.preventDefault()
       event.stopPropagation()
@@ -263,7 +266,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
                 )}
                 {can.match &&
                   asidesOf([line]).map((as) => (
-                    <Button key={as} size="sm" variant={line.suggestions.length > 0 ? 'quiet' : 'secondary'} heldReason={state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(as)}>
+                    <Button key={as} size="sm" variant={line.suggestions.length > 0 ? 'quiet' : 'secondary'} heldReason={state.busy ? t('held.busy') : waits ? t('held.reading') : null} onClick={() => actions?.onPutAway?.(as)}>
                       {t(`aside.as.${as}`)}
                     </Button>
                   ))}

@@ -32,6 +32,10 @@ export type PriceListState = (typeof PRICE_LIST_STATES)[number]
 /** Why a list is not a person's to change though they keep price lists: it prices every customer (the usual list of the house), or it is not (only) their customers'. */
 export const LIST_HELD = ['EVERY_CUSTOMER', 'NOT_THEIRS'] as const
 export type ListHeld = (typeof LIST_HELD)[number]
+
+/** Why the price of a product is not written from the small window ("What does it cost?"): it has one there, or the price list's own page does it. */
+export const FIRST_PRICE_NO = ['PRICED', 'AGREED', 'OTHER_LIST', 'WRITTEN', 'CURRENCY', 'MEANWHILE', 'TOO_LATE', 'MOVED_ON'] as const
+export type FirstPriceNo = (typeof FIRST_PRICE_NO)[number]
 export const PRICE_VERSION_STATUSES = ['DRAFT', 'ACTIVE'] as const
 export type PriceVersionStatus = (typeof PRICE_VERSION_STATUSES)[number]
 

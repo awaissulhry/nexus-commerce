@@ -102,11 +102,12 @@ export async function adsPlaces(q: WindowQuery, opts: { orderByCost?: boolean } 
 
 /** The chosen places of a question, checked. Every read of the advertising pages that takes a choice asks here. */
 export async function chosenPlaces(q: ChoiceQuery): Promise<{ every: PlaceRow[]; places: PlaceRow[]; unknown: string[]; noMarket: string[] }> {
-  const known = ADS_PLACE_SOURCES.map((s) => s.card.channel)
-  const strange = (q.channels ?? []).filter((c) => !known.includes(c.toUpperCase()))
-  if (strange.length) throw new PlacesQueryError(`channels: ${strange.join(', ')} is no ads channel. Known: ${known.map((c) => c.toLowerCase()).join(', ')}`)
+  // A channel nobody knows (an old address, a channel that is gone): it has no places, and the answer names it.
+  const known = new Set(ADS_PLACE_SOURCES.map((s) => s.card.channel))
+  const strange = q.at?.length ? [] : [...new Set((q.channels ?? []).filter((c) => !known.has(c.toUpperCase())).map((c) => c.toLowerCase()))]
   const every = await everyPlace()
-  return { every, ...choosePlaces(every, q) }
+  const choice = choosePlaces(every, q)
+  return { every, ...choice, unknown: [...choice.unknown, ...strange] }
 }
 
 export async function adsPlacesSummary(q: WindowQuery & ChoiceQuery & { split?: AdsPlaceSplit }, opts: { orderByCost?: boolean } = {}): Promise<AdsPlacesSummary> {

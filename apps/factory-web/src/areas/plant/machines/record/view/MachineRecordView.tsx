@@ -377,6 +377,7 @@ function History({ model, value, place }: { model: MachineRecordModel; value: Ma
   return (
     <div className="fw-pl-stack tight">
       <SummaryTable
+        stackOnPhone
         label={t('machineTab.history')}
         density="roomy"
         columns={[t('col.number'), t('machineRecord.date'), t('field.type'), t('col.problem'), t('col.state'), t('machineRecord.time'), t('machineRecord.failureCode')]}

@@ -324,6 +324,23 @@ describe('SCR-017 draws every case in both languages with no key left on screen'
     expect(draw('page')).toContain('/api/imports/importers/product.materials/template?format=csv&amp;numberFormat=en')
   })
 
+  it('the shop\'s products: the result counts the products that are in, and names the ones that are not', () => {
+    const { model } = designScreen.cases.find((item) => item.id === 'result')!
+    const wizard = model.wizard!
+    const draw = (job: object, locale: 'en' | 'it' = 'en') => render({ ...model, wizard: { ...wizard, job: { ...wizard.job!, ...job } } } as typeof model, locale).replace(/<!-- -->/g, '')
+    const layout = (...notes: object[]) => ({ ...wizard.job!.layout!, notes: [{ code: 'PRODUCTS', count: 60 }, ...notes] })
+    const whole = draw({ skippedCount: 0, errorCount: 0, layout: layout() })
+    expect(whole).toContain('60 products are in')
+    const some = draw({ skippedCount: 0, errorCount: 3, layout: layout({ code: 'REFUSED', count: 1, names: ['Cappellino Rosso'] }, { code: 'PARTLY', count: 1, names: ['Tuta Intera'] }) })
+    expect(some).toContain('59 products are in')
+    expect(some).toContain('1 product does not come: Cappellino Rosso.')
+    expect(some).toContain('Of 1 product not every SKU comes: Tuta Intera.')
+    // Not all is in: the banner is no green one.
+    const tone = (html: string) => /class="([^"]*banner[^"]*)"[^>]*>(?:(?!products are in).)*products are in/s.exec(html)?.[1]
+    expect(tone(some)).not.toBe(tone(whole))
+    expect(draw({ skippedCount: 0, errorCount: 0, layout: layout() }, 'it')).toContain('60 prodotti sono dentro')
+  })
+
   it('Recent imports is the list frame: the count and the keys in the footer icon', () => {
     const html = render(designScreen.cases.find((item) => item.id === 'page')!.model, 'en')
     expect(html).toContain('5 imports')

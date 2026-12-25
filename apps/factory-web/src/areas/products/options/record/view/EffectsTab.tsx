@@ -3,7 +3,8 @@
 import { useMemo } from 'react'
 import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
+import { actionsColumn, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
+import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { sizeColumnGroup } from '@nexus/ui/grid/size-columns/index'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -257,7 +258,7 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('effects.title')}>
-          <NexusGrid<OptionEffect> {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
+          <FitGrid<OptionEffect> {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('effects.hint')}</p>

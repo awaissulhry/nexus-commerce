@@ -201,6 +201,7 @@ function Section({ model, actions }: { model: ErrorQueueModel; actions?: ErrorQu
             count={items ? t('aih.count', { count: items.length }) : '—'}
             tools={
               <SegmentedControl
+                overflow="scroll"
                 ariaLabel={t('aih.view.label')}
                 size="sm"
                 value={model.view}

@@ -20,7 +20,7 @@ import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
 import { linesLeftOut } from '../../../../../lib/mockup-view/where-lines'
-import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-38: + People's "+ Add people"
+import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero, type NextFacts } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-38: + People's "+ Add people"
 import { NoCustomFieldCard } from '../../record/view/overview/FlowParts' // owr-buildc-f6 (row 18): the ONE empty Custom fields card, both pages
 import { remakeLinkOf, remakeOfWordsOf } from '../../record/view/overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order (only with its number)
 import { AgreedPricesLinkRow, LinkRow, RemakeLinkRow } from '../../record/view/overview/FlowParts' // owr-buildc-lk1: the ONE Linked row, both pages
@@ -59,6 +59,8 @@ export interface DraftOverviewProps {
   readonly life: OrderLife
   /** What makes it so: our no and our offer say so themselves. */
   readonly note?: LifeNote | null
+  /** Who may open our offer (OPEN), and who may make a new one (NEW); null: neither. */
+  readonly offerDoor?: 'OPEN' | 'NEW' | null
   readonly number: string | null
   readonly customer: { readonly id: string; readonly name: string } | null
   /** N32 (Session 3): the message card right under "Where it is now"; absent: a design case. */
@@ -149,7 +151,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, ours = false, page = null, life, note = null, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, ours = false, page = null, life, note = null, offerDoor = null, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -165,6 +167,17 @@ export function DraftOverview({ record, ours = false, page = null, life, note = 
   const f = useFlowWords()
   const cells = useCellWords()
   const chip = lifeChipOf({ life, note })
+  // Answered: our no, or our offer and how it stands, with the way to it (a no, or its last day over: a new version is made there).
+  const offer = record.request.status === 'ACCEPTED' && !record.request.salesOrder ? (record.request.offer ?? null) : null
+  const answered: NextFacts | null =
+    note?.kind === 'REFUSED'
+      ? { answered: 'REFUSED' }
+      : offer
+        ? {
+            answered: offer.state,
+            ...(offerDoor ? { door: <Button size="sm" variant="secondary" asChild><Link href={`${prefix}/sales/quotes/${encodeURIComponent(offer.id)}`}>{f(offerDoor === 'NEW' && (offer.state === 'DECLINED' || offer.state === 'EXPIRED') ? 'next.offerNew' : 'next.offerOpen')}</Link></Button> } : {}),
+          }
+        : null
   const state = [chip.word, chip.tail].flatMap((phrase) => (phrase ? [cells.life(phrase.key, phrase.params)] : [])).join(' · ')
   const locale = useLocale()
   const rows = productRowsOf(record.request)
@@ -192,7 +205,7 @@ export function DraftOverview({ record, ours = false, page = null, life, note = 
           read={picture}
           life={life}
           departments={null}
-          {...(note?.kind === 'REFUSED' || note?.kind === 'QUOTE' ? { next: { answered: note.kind } } : ours ? { next: { draft: saysNothing(rows) ? 'EMPTY' : 'FILLED' } } : {})}
+          {...(answered ? { next: answered } : ours ? { next: { draft: saysNothing(rows) ? 'EMPTY' : 'FILLED' } } : {})}
           facts={facts}
           tone={TONE[life] ?? 'slate'}
           lines={

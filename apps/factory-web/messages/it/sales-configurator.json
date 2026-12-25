@@ -85,7 +85,8 @@
       "type": "La grafica è un PDF o un'immagine (JPEG, PNG, WebP).",
       "size": "Un file è al massimo di 25 MB.",
       "failed": "Il file non è stato inviato: riprova.",
-      "share": "La condivisione nel portale non è cambiata: riprova."
+      "share": "La condivisione nel portale non è cambiata: riprova.",
+      "password": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvalo senza password e mettilo di nuovo."
     },
     "done": "{name} è sulla riga.",
     "portal": {

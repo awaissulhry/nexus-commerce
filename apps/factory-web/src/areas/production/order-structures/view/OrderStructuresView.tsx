@@ -120,14 +120,14 @@ export function RouteFlags({ steps, departments, empty, big = false }: { steps: 
   const t = useT(ORDER_STRUCTURES_NS)
   if (steps.length === 0) return <>{empty}</>
   return (
-    <span className={big ? 'fw-os-plsteps is-big' : 'fw-os-plsteps'}>
+    <span className={big ? 'fw-ostr-plsteps is-big' : 'fw-ostr-plsteps'}>
       {steps.map((step, index) => {
         const dept = departments?.find((each) => each.id === step.departmentId) ?? null
         const name = dept ? dept.shortName || dept.name : t('route.unknownDept', { n: index + 1 })
         const Icon = dept ? departmentIconOf(dept.icon) : null
         return (
-          <span key={`${step.departmentId}-${index}`} className="fw-os-plstep">
-            {big && index > 0 ? <ChevronRight size={12} aria-hidden className="fw-os-step-arr" /> : null}
+          <span key={`${step.departmentId}-${index}`} className="fw-ostr-plstep">
+            {big && index > 0 ? <ChevronRight size={12} aria-hidden className="fw-ostr-step-arr" /> : null}
             <span className={`fw-rt-flag ${dept ? departmentToneClass(dept.tone) : 'fw-dept-tone-slate'}`} title={big ? undefined : name}>
               {Icon ? <Icon size={12} aria-hidden /> : <Route size={12} aria-hidden />}
               {index + 1}
@@ -144,12 +144,12 @@ export function RouteFlags({ steps, departments, empty, big = false }: { steps: 
 export function RuleChips({ rule }: { rule: Pick<RuleRow, 'party' | 'category'> }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   return (
-    <span className="fw-os-when">
-      <Tag tone={rule.party ? 'info' : 'neutral'} className={rule.party ? 'fw-os-chip' : 'fw-os-chip is-any'}>
+    <span className="fw-ostr-when">
+      <Tag tone={rule.party ? 'info' : 'neutral'} className={rule.party ? 'fw-ostr-chip' : 'fw-ostr-chip is-any'}>
         <Users size={13} aria-hidden />
         {rule.party?.name ?? t('rule.anyCustomer')}
       </Tag>
-      <Tag tone="neutral" className={rule.category ? 'fw-os-chip' : 'fw-os-chip is-any'}>
+      <Tag tone="neutral" className={rule.category ? 'fw-ostr-chip' : 'fw-ostr-chip is-any'}>
         <TagIcon size={13} aria-hidden />
         {rule.category ? categoryWordOf(t, rule.category) : t('rule.anyCategoryChip')}
       </Tag>
@@ -180,14 +180,14 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
   // refusal ONCE, naming who keeps them — not the red "could not be read · You may not do this." of a failed read.
   if (model.state === 'failed' && model.problem === 'error.forbidden') {
     return (
-      <div className="fw-os fw-os-page">
+      <div className="fw-ostr fw-ostr-page">
         <PageBand title={t('head.pageTitle')} meta={t('head.subtitle')} />
         <PageRefused body={t('refusedBody')} />
       </div>
     )
   }
   return (
-    <div className="fw-os fw-os-page">
+    <div className="fw-ostr fw-ostr-page">
       <PageBand title={t('head.pageTitle')} meta={t('head.subtitle')} />
       {ready ? <HeadLine model={model} actions={actions} /> : null}
       {model.notice ? (
@@ -202,7 +202,7 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
         />
       ) : null}
       {model.state === 'reading' ? (
-        <div className="fw-os-skel" aria-busy="true">
+        <div className="fw-ostr-skel" aria-busy="true">
           <Skeleton height={64} />
           <Skeleton height={96} />
           <Skeleton height={96} />
@@ -223,7 +223,7 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
       ) : (
         <>
           <RulesSection model={model} actions={actions} />
-          <div className="fw-os-two">
+          <div className="fw-ostr-two">
             <TrySection model={model} actions={actions} />
             <HowSection />
           </div>
@@ -258,12 +258,12 @@ function HeadLine({ model, actions }: { model: OrderStructuresViewModel; actions
         ) : undefined
       }
     >
-      <span className="fw-os-headline" role="status">
+      <span className="fw-ostr-headline" role="status">
         <b>{t('head.title', { structures: t('head.structures', { count: head.structures }), rules: t('head.rules', { count: head.rules }) })}</b> {rest}
         {head.neverUsed > 0 ? (
           <>
             {' '}
-            <Tag tone="warning" className="fw-os-flag">
+            <Tag tone="warning" className="fw-ostr-flag">
               <TriangleAlert size={12} aria-hidden />
               {t('head.neverUsed', { count: head.neverUsed })}
             </Tag>
@@ -284,37 +284,37 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
   const held = model.moving !== null ? t('rules.moving') : null
   return (
     <Section id="rules" title={t('rules.title')} icon={<List size={16} />} tone="blue" count={open.length} answer={<Lead text={t('rules.answer')} lead={t('rules.answerLead')} />} info={t('rules.info')}>
-      <ol className="fw-os-rules">
+      <ol className="fw-ostr-rules">
         {open.map((rule, index) => {
           const mark = ruleMarkOf(open, rule)
           const row = byId.get(rule.structure.id) ?? null
           const above = mark.kind === 'dead' && rule.deadBecause ? (open.find((each) => each.id === rule.deadBecause!.ruleId) ?? null) : null
           const parts = mark.kind === 'fits' ? partsLineOf(t, rulePartsOf(open, rule, customers.map((party) => party.id)), ruleNo, nameOf) : ''
           return (
-            <li key={rule.id} className={`fw-os-rule${mark.kind !== 'fits' ? ' is-dead' : ''}${rule.active ? '' : ' is-off'}`}>
-              <span className="fw-os-no">{index + 1}</span>
+            <li key={rule.id} className={`fw-ostr-rule${mark.kind !== 'fits' ? ' is-dead' : ''}${rule.active ? '' : ' is-off'}`}>
+              <span className="fw-ostr-no">{index + 1}</span>
               <RuleChips rule={rule} />
-              <span className="fw-os-arr" aria-hidden>
+              <span className="fw-ostr-arr" aria-hidden>
                 <ArrowRight size={16} />
               </span>
               {row ? (
-                <button type="button" className="fw-os-use" title={t('rules.openStructure')} onClick={() => actions?.onOpenStructure(row)}>
+                <button type="button" className="fw-ostr-use" title={t('rules.openStructure')} onClick={() => actions?.onOpenStructure(row)}>
                   <b>{rule.structure.name}</b>
                   <small>{summaryWordsOf(t, row, deptNamesOf(model.departments))}</small>
                 </button>
               ) : (
-                <span className="fw-os-use is-plain">
+                <span className="fw-ostr-use is-plain">
                   <b>{rule.structure.name}</b>
                 </span>
               )}
-              <span className="fw-os-meta">
+              <span className="fw-ostr-meta">
                 {mark.kind === 'closedStructure' ? (
-                  <Tag tone="warning" className="fw-os-flag">
+                  <Tag tone="warning" className="fw-ostr-flag">
                     <TriangleAlert size={12} aria-hidden />
                     {t('rules.closedStructure')}
                   </Tag>
                 ) : mark.kind === 'dead' ? (
-                  <Tag tone="warning" className="fw-os-flag">
+                  <Tag tone="warning" className="fw-ostr-flag">
                     <TriangleAlert size={12} aria-hidden />
                     {t('rules.neverUsed')}
                   </Tag>
@@ -323,8 +323,8 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
                 )}
               </span>
               {model.may.write ? (
-                <span className="fw-os-acts">
-                  <Button size="xs" variant={rule.active ? 'tonal' : 'secondary'} className="fw-os-onoff" aria-pressed={rule.active} title={t(rule.active ? 'rules.onHint' : 'rules.offHint')} heldReason={held} onClick={() => actions?.onToggle(rule)}>
+                <span className="fw-ostr-acts">
+                  <Button size="xs" variant={rule.active ? 'tonal' : 'secondary'} className="fw-ostr-onoff" aria-pressed={rule.active} title={t(rule.active ? 'rules.onHint' : 'rules.offHint')} heldReason={held} onClick={() => actions?.onToggle(rule)}>
                     {rule.active ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}
                     {t(rule.active ? 'rules.on' : 'rules.off')}
                   </Button>
@@ -340,7 +340,7 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
                 </span>
               ) : null}
               {mark.kind === 'dead' ? (
-                <div className="fw-os-note is-warn">
+                <div className="fw-ostr-note is-warn">
                   <Info size={14} aria-hidden />
                   <span>{above ? t('rules.deadBecause', { n: mark.above, when: whenWordsOf(t, above) }) : t('rules.dead')}</span>
                   {model.may.write && rule.deadBecause ? (
@@ -352,13 +352,13 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
                 </div>
               ) : null}
               {parts ? (
-                <div className="fw-os-note">
+                <div className="fw-ostr-note">
                   <Info size={14} aria-hidden />
                   <span>{parts}</span>
                 </div>
               ) : null}
               {rule.note ? (
-                <div className="fw-os-note">
+                <div className="fw-ostr-note">
                   <MessageSquare size={14} aria-hidden />
                   <span>{rule.note}</span>
                 </div>
@@ -366,25 +366,25 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
             </li>
           )
         })}
-        <li className="fw-os-rule is-last">
-          <span className="fw-os-no" aria-hidden>
+        <li className="fw-ostr-rule is-last">
+          <span className="fw-ostr-no" aria-hidden>
             <MoreHorizontal size={14} />
           </span>
-          <span className="fw-os-when">
-            <Tag tone="neutral" className="fw-os-chip is-any">
+          <span className="fw-ostr-when">
+            <Tag tone="neutral" className="fw-ostr-chip is-any">
               {t('rules.everythingElse')}
             </Tag>
           </span>
-          <span className="fw-os-arr" aria-hidden>
+          <span className="fw-ostr-arr" aria-hidden>
             <ArrowRight size={16} />
           </span>
-          <span className="fw-os-use is-plain">
+          <span className="fw-ostr-use is-plain">
             <b>{t('rules.normalWay')}</b>
             <small>{t('rules.normalWayHint')}</small>
           </span>
-          <span className="fw-os-meta">{model.rules!.normalNow != null ? <Tag tone="neutral">{t('rules.fits', { count: model.rules!.normalNow })}</Tag> : null}</span>
-          <span className="fw-os-acts">
-            <span className="fw-os-sub">{t('rules.alwaysLast')}</span>
+          <span className="fw-ostr-meta">{model.rules!.normalNow != null ? <Tag tone="neutral">{t('rules.fits', { count: model.rules!.normalNow })}</Tag> : null}</span>
+          <span className="fw-ostr-acts">
+            <span className="fw-ostr-sub">{t('rules.alwaysLast')}</span>
           </span>
         </li>
       </ol>
@@ -396,7 +396,7 @@ function RulesSection({ model, actions }: { model: OrderStructuresViewModel; act
 function LockLine({ children }: { children: ReactNode }): ReactElement {
   return (
     <Quiet>
-      <span className="fw-os-lock">
+      <span className="fw-ostr-lock">
         <Lock size={13} aria-hidden />
         {children}
       </span>
@@ -416,8 +416,8 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
   const winnerRow = answer.winner ? ((model.structures ?? []).find((row) => row.id === answer.winner!.structure.id) ?? null) : null
   return (
     <Section id="try" title={t('try.title')} icon={<Search size={16} />} tone="emerald" info={t('try.info')}>
-      <div className="fw-os-try">
-        <label className="fw-os-field">
+      <div className="fw-ostr-try">
+        <label className="fw-ostr-field">
           <span>{t('try.customer')}</span>
           <Select size="sm" value={partyId ?? ''} aria-label={t('try.customerLabel')} onChange={(event) => actions?.onTryParty(event.target.value || null)}>
             {customers.map((party) => (
@@ -427,7 +427,7 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
             ))}
           </Select>
         </label>
-        <label className="fw-os-field">
+        <label className="fw-ostr-field">
           <span>{t('try.category')}</span>
           <Select size="sm" value={category} aria-label={t('try.categoryLabel')} onChange={(event) => actions?.onTryCategory(event.target.value || null)}>
             {CATEGORIES.map((each) => (
@@ -438,7 +438,7 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
           </Select>
         </label>
       </div>
-      <div className={`fw-os-res${answer.winner ? ' is-hit' : ''}`} role="status">
+      <div className={`fw-ostr-res${answer.winner ? ' is-hit' : ''}`} role="status">
         {answer.winner ? <Check size={18} aria-hidden /> : <Info size={18} aria-hidden />}
         <span>
           <b>{answer.winner ? t('try.winsTo', { n: open.indexOf(answer.winner) + 1, name: answer.winner.structure.name }) : t('try.noRuleTo')}</b>
@@ -446,12 +446,12 @@ function TrySection({ model, actions }: { model: OrderStructuresViewModel; actio
         </span>
       </div>
       {answer.rows.length ? (
-        <ul className="fw-os-trace">
+        <ul className="fw-ostr-trace">
           {answer.rows.map(({ rule, reason }, index) => (
             <li key={rule.id} className={reason === 'wins' ? 'is-hit' : undefined}>
               {reason === 'wins' ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}
-              <span className="fw-os-no">{index + 1}</span>
-              <span className="fw-os-grow">{whenWordsOf(t, rule)}</span>
+              <span className="fw-ostr-no">{index + 1}</span>
+              <span className="fw-ostr-grow">{whenWordsOf(t, rule)}</span>
               <small>{t(REASON_KEY[reason])}</small>
             </li>
           ))}
@@ -465,20 +465,20 @@ function HowSection(): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   return (
     <Section id="how" title={t('how.title')} icon={<CircleHelp size={16} />} tone="slate" info={t('how.info')}>
-      <div className="fw-os-how">
+      <div className="fw-ostr-how">
         {(['structure', 'rule', 'order'] as const).map((key, index) => (
-          <div key={key} className="fw-os-how-r">
-            <span className="fw-os-no">{index + 1}</span>
+          <div key={key} className="fw-ostr-how-r">
+            <span className="fw-ostr-no">{index + 1}</span>
             <span>
               <Lead text={t(`how.${key}`)} lead={t(`how.lead.${key}`)} />
             </span>
           </div>
         ))}
-        <div className="fw-os-how-r is-plain">
+        <div className="fw-ostr-how-r is-plain">
           <Users size={15} aria-hidden />
           <span>{t('how.customer')}</span>
         </div>
-        <div className="fw-os-how-r is-plain">
+        <div className="fw-ostr-how-r is-plain">
           <Lock size={15} aria-hidden />
           <span>{t('how.kept')}</span>
         </div>
@@ -515,29 +515,29 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
       {open.length === 0 ? (
         <Quiet>{t('structures.none')}</Quiet>
       ) : (
-        <ul className="fw-os-cards">
+        <ul className="fw-ostr-cards">
           {open.map((row) => (
             <li key={row.id}>
-              <button type="button" className="fw-os-card" onClick={() => actions?.onOpenStructure(row)}>
-                <span className="fw-os-card-h">
+              <button type="button" className="fw-ostr-card" onClick={() => actions?.onOpenStructure(row)}>
+                <span className="fw-ostr-card-h">
                   <b>{row.name}</b>
                   <ChevronRight size={16} aria-hidden />
                 </span>
-                <RouteFlags steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])} departments={model.departments} empty={<span className="fw-os-sub">{t('structures.steps')}</span>} />
-                <span className="fw-os-chips">
-                  {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-os-sub">{t('structures.noTeam')}</span>}
+                <RouteFlags steps={row.route?.kind === 'PRODUCT' ? [] : (row.route?.steps ?? [])} departments={model.departments} empty={<span className="fw-ostr-sub">{t('structures.steps')}</span>} />
+                <span className="fw-ostr-chips">
+                  {row.teams.length ? row.teams.map((team) => <TeamChip key={team.id} team={sourceOfPicture(team.name, team.picture, 'team')} />) : <span className="fw-ostr-sub">{t('structures.noTeam')}</span>}
                 </span>
                 {row.people.length ? (
-                  <span className="fw-os-people">
-                    <span className="fw-os-stack">
+                  <span className="fw-ostr-people">
+                    <span className="fw-ostr-stack">
                       {row.people.map((person) => (
                         <PeoplePicture key={person.userId} source={sourceOfPicture(person.name, null, 'person')} size="sm" nameBeside />
                       ))}
                     </span>
-                    <span className="fw-os-sub">{row.people.map((person) => person.name).join(', ')}</span>
+                    <span className="fw-ostr-sub">{row.people.map((person) => person.name).join(', ')}</span>
                   </span>
                 ) : null}
-                <span className="fw-os-card-f">
+                <span className="fw-ostr-card-f">
                   {row.usedByRules ? t('structures.rules', { count: row.usedByRules }) : t('structures.unused')}
                   {row.openOrders ? ` · ${t('rules.fits', { count: row.openOrders.count })}` : ''}
                 </span>
@@ -548,13 +548,13 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
       )}
       {model.may.manage ? null : <LockLine>{t('structures.readOnly')}</LockLine>}
       {closed.length || closedRules.length ? (
-        <div className="fw-os-closed">
-          <h3 className="fw-os-h3">{t('structures.closed')}</h3>
-          <ul className="fw-os-list">
+        <div className="fw-ostr-closed">
+          <h3 className="fw-ostr-h3">{t('structures.closed')}</h3>
+          <ul className="fw-ostr-list">
             {closed.map((row) => (
               <li key={row.id}>
                 <Layers size={14} aria-hidden />
-                <span className="fw-os-grow">{row.name}</span>
+                <span className="fw-ostr-grow">{row.name}</span>
                 {model.may.manage ? (
                   <Button size="xs" onClick={() => actions?.onReopenStructure(row)}>
                     <Undo2 size={14} aria-hidden />
@@ -566,7 +566,7 @@ function StructuresSection({ model, actions }: { model: OrderStructuresViewModel
             {closedRules.map((rule) => (
               <li key={rule.id}>
                 <List size={14} aria-hidden />
-                <span className="fw-os-grow">
+                <span className="fw-ostr-grow">
                   {whenWordsOf(t, rule)} → {rule.structure.name}
                 </span>
                 {model.may.write ? (
@@ -656,7 +656,7 @@ function ChangesSection({ model, actions }: { model: OrderStructuresViewModel; a
   if (!read || read.count === 0) return null
   return (
     <Section id="changes" title={t('changes.title')} icon={<History size={16} />} tone="slate" count={read.count} info={t('changes.info')}>
-      <ul className="fw-os-changes">
+      <ul className="fw-ostr-changes">
         {read.changes.map((change) => (
           <li key={change.id}>
             <History size={14} aria-hidden />

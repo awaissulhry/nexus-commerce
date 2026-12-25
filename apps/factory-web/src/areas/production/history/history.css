@@ -1,5 +1,5 @@
 /* S5 N26 — Production › Who had what (fw-wh-). Layout and DS tokens only: light and dark come from the tokens. */
-.fw-wh {
+.fw-whist {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);
@@ -7,76 +7,76 @@
   /* Eleven columns on a 1440 page: the DS's compact cell inset (the rows keep their height). */
   --nds-grid-cell-pad-x: var(--nds-grid-cell-pad-x-compact);
 }
-.fw-wh-since,
-.fw-wh-grey,
-.fw-wh-note {
+.fw-whist-since,
+.fw-whist-grey,
+.fw-whist-note {
   color: var(--nds-text-muted);
 }
-.fw-wh-since {
+.fw-whist-since {
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-wh-act {
+.fw-whist-act {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-8);
   min-width: 0;
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-wh-act-t {
+.fw-whist-act-t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fw-wh-dot {
+.fw-whist-dot {
   flex: none;
   inline-size: 9px;
   block-size: 9px;
   border-radius: 50%;
 }
-.fw-wh-dot.is-red { background: var(--nds-grid-tone-red-solid); }
-.fw-wh-dot.is-emerald { background: var(--nds-grid-tone-emerald-solid); }
-.fw-wh-dot.is-violet { background: var(--nds-grid-tone-violet-solid); }
-.fw-wh-dot.is-cyan { background: var(--nds-grid-tone-cyan-solid); }
-.fw-wh-dot.is-blue { background: var(--nds-grid-tone-blue-solid); }
-.fw-wh-dot.is-orange { background: var(--nds-grid-tone-orange-solid); }
-.fw-wh-code {
+.fw-whist-dot.is-red { background: var(--nds-grid-tone-red-solid); }
+.fw-whist-dot.is-emerald { background: var(--nds-grid-tone-emerald-solid); }
+.fw-whist-dot.is-violet { background: var(--nds-grid-tone-violet-solid); }
+.fw-whist-dot.is-cyan { background: var(--nds-grid-tone-cyan-solid); }
+.fw-whist-dot.is-blue { background: var(--nds-grid-tone-blue-solid); }
+.fw-whist-dot.is-orange { background: var(--nds-grid-tone-orange-solid); }
+.fw-whist-code {
   font-family: var(--nds-font-mono);
 }
 
 /* The phone's card. */
-.fw-wh-place {
+.fw-whist-place {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
 }
-.fw-wh-place .fw-wh-code {
+.fw-whist-place .fw-whist-code {
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-wh-people {
+.fw-whist-people {
   display: block;
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
 /* Part by part on a narrow phone; the dot ends a part, so a wrapped line never starts with one. */
-.fw-wh-people > * {
+.fw-whist-people > * {
   display: inline-block;
 }
-.fw-wh-people > *:not(:last-child)::after {
+.fw-whist-people > *:not(:last-child)::after {
   content: '·';
   margin-inline-start: var(--nds-space-4);
 }
-.fw-wh-people b {
+.fw-whist-people b {
   color: var(--nds-text);
 }
 @media (max-width: 719.98px) {
-  .fw-wh-since { display: none; }
+  .fw-whist-since { display: none; }
 }
 
 /* "Who had it" on the order page's Production tab. */
-.fw-wh-link {
+.fw-whist-link {
   display: flex;
   justify-content: flex-end;
   margin: 0;

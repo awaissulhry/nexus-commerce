@@ -341,6 +341,23 @@ button.fw-rt-corrected:hover {
   opacity: 1;
 }
 
+/* The arrow never lies on a name, nor on "Undo": the name's line leaves it its corner; beside a bubble that can still be undone it stands outside. */
+@media (hover: hover) {
+  .fw-rt-bub .fw-rt-name {
+    padding-inline-end: 40px;
+  }
+
+  .fw-rt-bub:has(.fw-rt-undo) .fw-rt-tools {
+    inset-inline-end: 100%;
+    padding-inline: 0 6px;
+    background: none;
+  }
+}
+
+.fw-cp .fw-rt-bub .fw-rt-name {
+  padding-inline-end: 18px;
+}
+
 /*
  * On a touch screen nothing stands over or beside the bubble: a finger held on the message opens its sheet (view/MessageSheet.tsx). The buttons stay for
  * a screen reader and for a keyboard on a tablet: out of sight until one of them has the focus. The words under a held finger are not selected

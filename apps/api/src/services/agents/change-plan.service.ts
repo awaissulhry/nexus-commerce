@@ -37,7 +37,7 @@ import { recordControlChange, type ControlAction } from '../agent-fleet/control-
 import { deciderPrincipal, freshDryRun, movedFieldNames, movedFields, previewStaleness } from '../agent-fleet/approval-inbox.service.js'
 import { decideByRule, EXPIRY_HOURS, requestDoor, type GateOutcome, type GateRule } from './approval-gate.service.js'
 import { callTool, executeTool, ToolAccessError, type ToolPrincipal, type UserPrincipal } from './call-tool.js'
-import { recordExecutedChangeSafely } from './change-record.service.js'
+import { partlyReason, ranPartly, recordExecutedChangeSafely } from './change-record.service.js'
 import { callBusinessId, sealSecretArgs } from './secret-args.js'
 import { autoFreshRefusal, autoPlanStepRefusal, noApprovalCommitRefusal, noteAutoFailure } from './claude-trust.service.js'
 import { mergedStepUp } from './step-up-approval.js'
@@ -517,7 +517,8 @@ async function runStep(ap: PlanApproval, step: StepRow, rebased: Rebased, notReb
       approvedByPerson: !auto, // 4A — a plan a person approved (NA: or the switch, as the asker); a plan run by his standing rule is not his click
       decidedVia: decidedViaOf(ap.decisionVia), // AA-W2-1 — who decided the plan, for every step
     })
-    if (!raw.ok) {
+    const partly = ranPartly(raw)
+    if (!raw.ok && !partly) {
       const why = raw.error ?? 'the tool refused it'
       await end('failed', { reason: `execution failed: ${why}` })
       await stepAudit(ap, step, 'execution_failed', why)
@@ -535,6 +536,14 @@ async function runStep(ap: PlanApproval, step: StepRow, rebased: Rebased, notReb
       executedByUserId: decider.principal.userId,
       decisionVia: ap.decisionVia,
     })
+    if (partly) {
+      // What ran is recorded (the undo of the plan puts it back too); what did not is named. The later steps stay checked as
+      // they were approved: one that stands on this step is refused, as after a step that failed.
+      await end('done', { changeId, reason: partlyReason(raw) })
+      await stepAudit(ap, step, 'execution_failed', partlyReason(raw))
+      if (auto) await noteAutoFailure()
+      return
+    }
     await end('done', { changeId })
     // C6 — this step's own change is not a reason to refuse a later step of the same plan.
     if (chained.length) await chainBases(ap, step, chained, rebased)
@@ -595,7 +604,8 @@ export async function runPlan(approvalId: string, opts: { maxSteps?: number } = 
   if (open > 0) return { ran, finished: false }
   const counts = await stepCounts(approvalId)
   const total = Object.values(counts).reduce((n, c) => n + c, 0)
-  const notRun = [counts.skipped ? `${counts.skipped} skipped` : '', counts.failed ? `${counts.failed} failed` : ''].filter(Boolean).join(', ')
+  const partly = await prisma.agentPlanStep.count({ where: { approvalId, status: 'done', reason: { startsWith: 'partly run' } } })
+  const notRun = [counts.skipped ? `${counts.skipped} skipped` : '', counts.failed ? `${counts.failed} failed` : '', partly ? `${partly} only partly` : ''].filter(Boolean).join(', ')
   await prisma.agentApproval.updateMany({
     where: { id: approvalId, status: 'executing' },
     data: {

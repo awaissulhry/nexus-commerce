@@ -910,7 +910,9 @@
       "chosen": "Customer",
       "start": "Start the order",
       "another": "Pick another customer",
-      "notRead": "The customer of this link could not be read: pick one."
+      "notRead": "The customer of this link could not be read: pick one.",
+      "noneYet": "No customer yet. Make the first one: then the order goes on.",
+      "newFirst": "New customer…"
     },
     "delete": {
       "title_one": "Delete this draft?",
@@ -982,6 +984,11 @@
         "open": "Open, not all shipped"
       },
       "person": "Person on the order"
+    },
+    "first": {
+      "title": "No order yet",
+      "line": "Every order stands here, from the first wish to the delivery. Write one for a customer; what they send themselves comes under Incoming.",
+      "press": "New order…"
     }
   },
   "incoming": {
@@ -1031,7 +1038,9 @@
       },
       "othersFailed": "The other requests could not be read now: open the list",
       "more": "More",
-      "moreLabel": "More for Incoming"
+      "moreLabel": "More for Incoming",
+      "noneLine": "What customers order with their login comes here, for your answer.",
+      "logins": "Logins of your customers"
     }
   },
   "design": {

@@ -63,23 +63,23 @@ function Dialog({ model, actions }: { model: FindDialogModel; actions?: FindDial
   const columns = useMemo<ColDef<FindRow>[]>(() => {
     const HideCell = ({ data }: ICellRendererParams<FindRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span className="fw-wl-code">{data.hideCode}</span>
-          <span className="fw-st-sub">{data.remnant ? t('find.remnant', { code: data.remnant.code }) : t(`stock:hideState.${data.state}`)}</span>
+          <span className="fw-stock-sub">{data.remnant ? t('find.remnant', { code: data.remnant.code }) : t(`stock:hideState.${data.state}`)}</span>
         </span>
       ) : null
     const LotCell = ({ data }: ICellRendererParams<FindRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span className="fw-hd-find-line nowrap">
             <span className="fw-wl-code">{data.lotCode}</span>
             {data.apart ? <Tag tone="danger">{t('find.tag.outOfShade')}</Tag> : data.proposedLot ? <Tag tone="success">{t('find.tag.proposed')}</Tag> : data.shadeWarning ? <Tag tone="warning">{t('find.tag.mixes')}</Tag> : null}
           </span>
-          <span className="fw-st-sub">{[data.shadeLabel ? t('find.shade', { shade: data.shadeLabel }) : t('find.unsorted'), data.ordersOwn ? t('find.tag.ordersOwn') : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-stock-sub">{[data.shadeLabel ? t('find.shade', { shade: data.shadeLabel }) : t('find.unsorted'), data.ordersOwn ? t('find.tag.ordersOwn') : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
-    const LeftCell = ({ data }: ICellRendererParams<FindRow>) => (data ? <span className="fw-st-num">{base ? areaWords(data.left, base, unit, locale) : quantity(data.left, locale)}</span> : null)
-    const RunningCell = ({ data }: ICellRendererParams<FindRow>) => (data ? <span className="fw-st-num">{data.apart ? '—' : base ? `${quantity(data.running, locale)} ${unit(base)}` : quantity(data.running, locale)}</span> : null)
+    const LeftCell = ({ data }: ICellRendererParams<FindRow>) => (data ? <span className="fw-stock-num">{base ? areaWords(data.left, base, unit, locale) : quantity(data.left, locale)}</span> : null)
+    const RunningCell = ({ data }: ICellRendererParams<FindRow>) => (data ? <span className="fw-stock-num">{data.apart ? '—' : base ? `${quantity(data.running, locale)} ${unit(base)}` : quantity(data.running, locale)}</span> : null)
     return [
       { colId: 'hide', headerName: t('find.col.hide'), minWidth: 150, flex: 1, cellRenderer: HideCell },
       { colId: 'lot', headerName: t('find.col.lot'), minWidth: 210, flex: 1.4, cellRenderer: LotCell },
@@ -276,7 +276,7 @@ function Dialog({ model, actions }: { model: FindDialogModel; actions?: FindDial
               rowId={(row) => row.hideId}
               columns={columns}
               count={t('find.count', { count: rows.length })}
-              selection={{ selected: model.chosen, onChange: (ids) => actions?.onChosen?.(ids), actions: <span className="fw-st-sub">{figure && base ? (figure.need === null ? t('find.chosen', { hides: t('dash.hides', { count: figure.count }), area: areaWords(figure.area, base, unit, locale) }) : t(figure.covers ? 'find.covers' : 'find.short', { hides: t('dash.hides', { count: figure.count }), area: quantity(figure.area, locale), need: areaWords(figure.need, base, unit, locale), short: `${quantity(figure.short ?? 0, locale)} ${unit(base)}` })) : null}</span> }}
+              selection={{ selected: model.chosen, onChange: (ids) => actions?.onChosen?.(ids), actions: <span className="fw-stock-sub">{figure && base ? (figure.need === null ? t('find.chosen', { hides: t('dash.hides', { count: figure.count }), area: areaWords(figure.area, base, unit, locale) }) : t(figure.covers ? 'find.covers' : 'find.short', { hides: t('dash.hides', { count: figure.count }), area: quantity(figure.area, locale), need: areaWords(figure.need, base, unit, locale), short: `${quantity(figure.short ?? 0, locale)} ${unit(base)}` })) : null}</span> }}
               state={rows.length === 0 ? <EmptyState title={t('find.none')} description={t('find.noneBody')} /> : undefined}
               cards={null}
             />

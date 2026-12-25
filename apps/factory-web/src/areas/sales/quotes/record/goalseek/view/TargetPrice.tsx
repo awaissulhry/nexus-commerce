@@ -76,11 +76,11 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
 
   return (
     <Card padded className="fw-qd-goal">
-      <Disclosure summary={<span className="fw-q-inline"><Target size={14} aria-hidden /> {t('goal.title')}</span>} open={model.open}>
-        <div className="fw-q-stack">
-          <p className="fw-q-hint">{t('goal.intro')}</p>
+      <Disclosure summary={<span className="fw-quo-inline"><Target size={14} aria-hidden /> {t('goal.title')}</span>} open={model.open}>
+        <div className="fw-quo-stack">
+          <p className="fw-quo-hint">{t('goal.intro')}</p>
           {!grains.price ? (
-            <p className="fw-q-hint">{sales('price.noPrice.body')}</p>
+            <p className="fw-quo-hint">{sales('price.noPrice.body')}</p>
           ) : (
             <>
               <div className="fw-qd-goal-form">
@@ -110,7 +110,7 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
                 </Field>
               </div>
               {model.inquiry?.targetUnitPrice && (
-                <p className="fw-q-hint">
+                <p className="fw-quo-hint">
                   {t('goal.inquiry', { number: model.inquiry.number, price: unitPrice(model.inquiry.targetUnitPrice, currency, locale) })}{' '}
                   {model.target === 'line' && (
                     <Button size="sm" variant="quiet" onClick={() => actions?.onValue?.(model.inquiry?.targetUnitPrice ?? '')}>
@@ -120,7 +120,7 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
                 </p>
               )}
               {model.state === 'reading' && (
-                <p className="fw-q-hint" role="status">
+                <p className="fw-quo-hint" role="status">
                   <Spinner size={14} /> {t('goal.reading')}
                 </p>
               )}
@@ -136,7 +136,7 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
                 />
               )}
               {preview && model.state !== 'failed' && (
-                <div className="fw-q-stack" aria-live="polite">
+                <div className="fw-quo-stack" aria-live="polite">
                   <KeyValue
                     dense
                     labelCase="sentence"
@@ -167,14 +167,14 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
                           unitPrice(line.from.unitPrice, currency, locale),
                           unitPrice(line.to.unitPrice, currency, locale),
                           line.discountPct ? percent(line.discountPct, locale) : '—',
-                          ...(grains.margin ? [<span key="m" className="fw-q-inline">{percent(line.to.marginPct ?? null, locale)}{line.belowFloor ? <Tag tone="warning">{sales('lines.belowFloor')}</Tag> : null}</span>] : []),
+                          ...(grains.margin ? [<span key="m" className="fw-quo-inline">{percent(line.to.marginPct ?? null, locale)}{line.belowFloor ? <Tag tone="warning">{sales('lines.belowFloor')}</Tag> : null}</span>] : []),
                         ],
                       }))}
                     />
                   )}
                   {held.length > 0 && (
                     <Banner tone="warning" title={t('goal.heldTitle', { count: held.length })}>
-                      <ul className="fw-q-list">
+                      <ul className="fw-quo-list">
                         {held.map((entry) => (
                           <li key={entry.lineId}>{t(`review.held.${entry.code}`, { line: labelOf(entry.lineId) })}</li>
                         ))}
@@ -184,7 +184,7 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
                 </div>
               )}
               <div className="fw-qd-actions">
-                <span className="fw-q-hint">{t('goal.reason')}</span>
+                <span className="fw-quo-hint">{t('goal.reason')}</span>
                 <span className="fw-qd-grow" />
                 <Button size="sm" variant="primary" heldReason={applyHeld} onClick={() => actions?.onApply?.()}>
                   {model.state === 'saving' ? <Spinner size={12} /> : null} {t('goal.apply', { count: preview?.lines.length ?? 0 })}

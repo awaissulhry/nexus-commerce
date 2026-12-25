@@ -22,8 +22,7 @@
   text-decoration: underline;
 }
 .fw-sheet-door:focus-visible,
-.fw-sheet-held:focus-visible,
-.fw-sheet-funnel:focus-visible {
+.fw-sheet-held:focus-visible {
   outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
 }
@@ -72,6 +71,19 @@
 .fw-sheet-wi-pcs b {
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
+}
+/* In a list's cell and on a card the step stands whole: a long one ("Pronto per la spedizione") takes a second line inside its chip.
+   Beside another chip of the older list (its box holds two lines) it keeps one: "Late" is never pushed out. */
+.ag-cell .nds-pill.fw-sheet-st:not(.fw-sheet-wi > :not(:only-child)),
+.fw-osh-card .nds-pill.fw-sheet-st {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.2;
+}
+.ag-cell .nds-pill.fw-sheet-st > svg,
+.fw-osh-card .nds-pill.fw-sheet-st > svg {
+  flex: none;
 }
 /* A closed order's chip: outlined, quiet (told by its word and mark). */
 .nds-pill.fw-sheet-st.is-line {
@@ -276,3 +288,51 @@
 
 /* N16 (owner round 2026-12-17, Session 3; picture 10): a step set by hand in a list — outlined in blue, a hand before its word. */
 .nds-pill.fw-sheet-st.fw-oc-hand { background: var(--nds-surface); box-shadow: inset 0 0 0 1.5px var(--nds-text-link); color: var(--nds-text-link); }
+
+.fw-sheet-sub.fw-sheet-wraps {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the dock the chips of Where it is stand closer (their own side padding and the gaps): two chips fit one line, the pieces
+   line stays under them. */
+.fw-sheet-wi.is-dense {
+  column-gap: var(--nds-space-3);
+}
+.fw-sheet-wi.is-dense > .nds-pill {
+  gap: var(--nds-space-3);
+  padding-left: var(--nds-space-6);
+  padding-right: var(--nds-space-6);
+}
+.fw-sheet-wi.is-dense > .nds-tag,
+.fw-sheet-wi.is-dense > .fw-sheet-chip-door > .nds-tag {
+  padding-left: var(--nds-space-6);
+  padding-right: var(--nds-space-6);
+}
+
+/* On the card the chips wrap freely (no row height to keep) and the pieces line wraps instead of being cut. */
+.fw-sheet-wi.is-card {
+  max-height: none;
+  overflow: visible;
+}
+.fw-sheet-wi-pcs.is-wrap {
+  flex-basis: auto;
+  overflow: visible;
+  white-space: normal;
+}
+
+/* ---- owr-s2-34 (look round 5, C-O10a; prototype rec.js ordersGrid "Where it is" `row wrap` gap 6px 8px, v2.css:134 `.deptbar` at least
+   96 px): the customer's Work tab draws Where it is in ONE line — the department chip (or the state), On hold, the department bar ---- */
+.fw-sheet-wi.is-line {
+  gap: var(--nds-space-6) var(--nds-space-8);
+}
+.fw-sheet-wi.is-line > .fw-dept-chip,
+.fw-sheet-wi.is-line > .fw-osh-dots {
+  flex: none;
+}
+.fw-sheet-wi.is-line > .fw-osh-dots {
+  width: 96px;
+}

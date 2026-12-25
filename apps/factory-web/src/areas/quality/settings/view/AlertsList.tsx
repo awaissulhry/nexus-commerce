@@ -47,32 +47,32 @@ export function AlertsList({ model, actions }: { model: RulesModel; actions?: Al
   const columns = useMemo<ColDef<AlertRule>[]>(() => {
     const SentenceCell = ({ data }: ICellRendererParams<AlertRule>) =>
       data ? (
-        <span className="fw-qr-cell">
-          <button type="button" className="fw-qr-link" onClick={() => latest.current.actions?.onRuleOpen?.(data.id)}>
+        <span className="fw-qrule-cell">
+          <button type="button" className="fw-qrule-link" onClick={() => latest.current.actions?.onRuleOpen?.(data.id)}>
             {locale === 'it' ? data.sentence.it : data.sentence.en}
           </button>
-          {EVENT_FACTS[data.event].timing === 'ESCALATION' && <span className="fw-qr-sub">{t('alerts.capaNote')}</span>}
+          {EVENT_FACTS[data.event].timing === 'ESCALATION' && <span className="fw-qrule-sub">{t('alerts.capaNote')}</span>}
         </span>
       ) : null
     const WhereCell = ({ data }: ICellRendererParams<AlertRule>) =>
       data ? (
-        <span className="fw-qr-cell">
+        <span className="fw-qrule-cell">
           <span>{data.company ? `${data.company.code} · ${data.company.name}` : t('alerts.everyCompany')}</span>
-          {!data.inForce && <span className="fw-qr-sub">{t('alerts.shadowed')}</span>}
+          {!data.inForce && <span className="fw-qrule-sub">{t('alerts.shadowed')}</span>}
         </span>
       ) : null
     const FiredCell = ({ data }: ICellRendererParams<AlertRule>) =>
       data ? (
-        <span className="fw-qr-cell">
+        <span className="fw-qrule-cell">
           <span>{data.lastFiredAt ? formatDateTime(data.lastFiredAt, { locale }) : t('alerts.neverFired')}</span>
-          <span className="fw-qr-sub">{t('alerts.fired7d', { count: data.fired7d })}</span>
+          <span className="fw-qrule-sub">{t('alerts.fired7d', { count: data.fired7d })}</span>
         </span>
       ) : null
     const OnCell = ({ data }: ICellRendererParams<AlertRule>) => {
       if (!data) return null
       const held = latest.current.heldManage
       return (
-        <span className="fw-qr-row">
+        <span className="fw-qrule-row">
           <Toggle size="xs" checked={data.enabled} disabled={!!held} title={held ? t(held) : undefined} aria-label={t(data.enabled ? 'alerts.switchOffOf' : 'alerts.switchOnOf', { rule: t(`event.${data.event}`) })} onChange={(next) => latest.current.actions?.onRuleEnabled?.(data, next)} />
           {data.enabled ? <span>{t('alerts.on')}</span> : <Pill tone="neutral">{t('alerts.off')}</Pill>}
         </span>
@@ -130,7 +130,7 @@ export function AlertsList({ model, actions }: { model: RulesModel; actions?: Al
       title={t('alerts.empty.title')}
       description={t('alerts.empty.body', { count: alerts.starterMissing.length })}
       action={
-        <span className="fw-qr-row">
+        <span className="fw-qrule-row">
           <Button size="sm" variant="primary" heldReason={heldManage ? t(heldManage) : !alerts.places.everywhere ? t('held.starterAll') : null} onClick={() => actions?.onStarter?.()}>
             <Sparkles size={13} aria-hidden /> {t('starter.add', { count: alerts.starterMissing.length })}
           </Button>
@@ -143,13 +143,13 @@ export function AlertsList({ model, actions }: { model: RulesModel; actions?: Al
   ) : undefined
   const keys: ListKey[] = [{ keys: ['c'], does: t('keys.add') }]
   return (
-    <Card header={t('alerts.title')} description={t('alerts.description')} headingLevel={2} className="fw-qr-card fw-qr-alerts" headerAction={
+    <Card header={t('alerts.title')} description={t('alerts.description')} headingLevel={2} className="fw-qrule-card fw-qr-alerts" headerAction={
       <Button size="sm" variant="primary" heldReason={heldManage ? t(heldManage) : null} onClick={() => actions?.onRuleOpen?.('new')}>
         <Plus size={14} aria-hidden /> {t('alerts.add')}
       </Button>
     }>
-      <div className="fw-qr-stack">
-        {alerts && !alerts.mayManage && <p className="fw-qr-held">{t('held.noAlertRight')}</p>}
+      <div className="fw-qrule-stack">
+        {alerts && !alerts.mayManage && <p className="fw-qrule-held">{t('held.noAlertRight')}</p>}
         {alerts && alerts.starterMissing.length > 0 && alerts.rules.length > 0 && (
           <Banner
             tone="info"
@@ -178,7 +178,7 @@ export function AlertsList({ model, actions }: { model: RulesModel; actions?: Al
           onOpen={(row) => actions?.onRuleOpen?.(row.id)}
           state={state}
         />
-        <p className="fw-qr-hint">{t('alerts.howTold')}</p>
+        <p className="fw-qrule-hint">{t('alerts.howTold')}</p>
       </div>
     </Card>
   )

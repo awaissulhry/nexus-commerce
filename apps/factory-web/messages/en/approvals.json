@@ -75,6 +75,7 @@
     "NOT_WAITING": "Already decided.",
     "busy": "Working on it…",
     "changed": "Changed since asked: open the quote and ask again.",
+    "reading": "Reading the quote…",
     "reason": "Write the reason (at least 3 characters).",
     "long": "At most 500 characters."
   },
@@ -124,7 +125,7 @@
     "MARGIN_FLOOR": "The margin is under the floor.",
     "DISCOUNT_LIMIT": "A discount is over the {limit} limit.",
     "AMOUNT_LIMIT": "The amount is over the limit.",
-    "SPECIAL_ITEM": "It holds a special item."
+    "SPECIAL_ITEM": "A line has no price."
   },
   "rejectDialog": {
     "title": "Reject — tell {who} why",

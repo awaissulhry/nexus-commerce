@@ -84,16 +84,16 @@ function Loading() {
     return () => clearTimeout(timer)
   }, [])
   return (
-    <div className="fw-cl-stack" aria-busy="true">
+    <div className="fw-claimlink-stack" aria-busy="true">
       <Skeleton width="100%" height={36} />
-      <Card padded className="fw-cl-card">
+      <Card padded className="fw-claimlink-card">
         <Skeleton width="45%" height={24} />
-        <div className="fw-cl-choices">
+        <div className="fw-claimlink-choices">
           <Skeleton width="100%" height={112} />
           <Skeleton width="100%" height={112} />
         </div>
       </Card>
-      <p className="fw-cl-hint" role="status">
+      <p className="fw-claimlink-hint" role="status">
         {slow ? t('loading.slow') : t('loading.now')}
       </p>
     </div>
@@ -150,13 +150,13 @@ function Wizard({ page, model, actions }: { page: ClaimPage; model: ClaimViewMod
   const previous = previousOf(step)
   const next = nextOf(step)
   return (
-    <div className="fw-cl-stack">
+    <div className="fw-claimlink-stack">
       {model.draft.restoredAt && (
         <Banner
           tone="info"
           title={t('draft.restored', { day: formatDate(model.draft.restoredAt, { locale, timeZone: model.timeZone }), time: formatTime(model.draft.restoredAt, { locale, timeZone: model.timeZone }) })}
           action={
-            <span className="fw-cl-actions">
+            <span className="fw-claimlink-actions">
               <Button size="sm" onClick={() => actions?.onDismissRestored?.()}>
                 {t('draft.keep')}
               </Button>
@@ -171,9 +171,9 @@ function Wizard({ page, model, actions }: { page: ClaimPage; model: ClaimViewMod
       )}
       {page.cases.length > 0 && <CasesCard page={page} model={model} actions={actions} compact />}
       <RepairsCard offer={model.repairOffer ?? null} timeZone={model.timeZone} compact />
-      <div className="fw-cl-band">
-        <Stepper steps={steps} current={stepIndex(step)} onSelect={(index) => actions?.onStep?.(STEPS[index]!)} canSelect={(index) => index !== stepIndex(step)} className="fw-cl-stepper" />
-        <div className="fw-cl-save">
+      <div className="fw-claimlink-band">
+        <Stepper steps={steps} current={stepIndex(step)} onSelect={(index) => actions?.onStep?.(STEPS[index]!)} canSelect={(index) => index !== stepIndex(step)} className="fw-claimlink-stepper" />
+        <div className="fw-claimlink-save">
           <SaveStatus
             state={model.draft.status}
             onRetry={() => actions?.onSaveRetry?.()}
@@ -197,16 +197,16 @@ function Wizard({ page, model, actions }: { page: ClaimPage; model: ClaimViewMod
           {t(`${model.problem}Body`)}
         </Banner>
       )}
-      <Card padded className="fw-cl-card">
-        <div className="fw-cl-head">
-          <p className="fw-cl-count">{t('step.count', { at: stepIndex(step) + 1, of: STEPS.length })}</p>
-          <h2 id="fw-cl-step-heading" className="fw-cl-h2" tabIndex={-1}>
+      <Card padded className="fw-claimlink-card">
+        <div className="fw-claimlink-head">
+          <p className="fw-claimlink-count">{t('step.count', { at: stepIndex(step) + 1, of: STEPS.length })}</p>
+          <h2 id="fw-cl-step-heading" className="fw-claimlink-h2" tabIndex={-1}>
             {t(`step.${step}.title`)}
           </h2>
-          <p className="fw-cl-hint">{t(`step.${step}.lead`, { sender: page.sender.companyName })}</p>
+          <p className="fw-claimlink-hint">{t(`step.${step}.lead`, { sender: page.sender.companyName })}</p>
         </div>
         <StepBody step={step} page={page} model={model} actions={actions} />
-        <div className="fw-cl-nav">
+        <div className="fw-claimlink-nav">
           {previous ? (
             <Button onClick={() => actions?.onBack?.()} heldReason={busy ? t('send.busy') : null}>
               {t('nav.back')}
@@ -230,7 +230,7 @@ function Wizard({ page, model, actions }: { page: ClaimPage; model: ClaimViewMod
             </Button>
           )}
         </div>
-        <p className="fw-cl-keys">{t('nav.keys')}</p>
+        <p className="fw-claimlink-keys">{t('nav.keys')}</p>
       </Card>
       {model.photoFor !== null && <PhotoDialog model={model} page={page} actions={actions} />}
       {model.scanFor !== null && <ScanDialog actions={actions} />}
@@ -276,7 +276,7 @@ function Done({ page, done, model, actions }: { page: ClaimPage; done: DoneModel
       : [done.form.itemKey && done.form.itemKey !== '*' ? itemTitle(page.items.find((entry) => entry.key === done.form.itemKey) ?? null, t) : t('item.whole')]
   const photosLine = uploads.total === 0 ? null : uploads.busy > 0 ? t('done.photos.busy', { sent: uploads.sent, total: uploads.total }) : uploads.failed > 0 ? t('done.photos.failed', { count: uploads.failed }) : t('done.photos.sent', { count: uploads.sent })
   return (
-    <div className="fw-cl-stack">
+    <div className="fw-claimlink-stack">
       <EndState
         tone="success"
         title={sent.type === 'REPAIR' ? r('link.done.title', { number: sent.number }) : t(typeKey(asked, 'doneTitle'), { number: sent.number })}
@@ -307,7 +307,7 @@ function Done({ page, done, model, actions }: { page: ClaimPage; done: DoneModel
           </Banner>
         )}
         {uploads.busy > 0 && (
-          <p className="fw-cl-hint" role="status">
+          <p className="fw-claimlink-hint" role="status">
             <Spinner size={14} /> {t('done.photos.busy', { sent: uploads.sent, total: uploads.total })}
           </p>
         )}

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PURCHASE_ORDER_STATUSES, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { supplierStateOf } from '@nexus/factory-domain/purchasing/portal-orders/views'
 import { PORTAL_PURCHASE_ORDERS_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal-supplier'
@@ -25,13 +25,13 @@ export const UNSENT_STATUSES = ['DRAFT', 'PENDING_APPROVAL'] as const
 export const statusesOfStates = (states: readonly string[]): PurchaseOrderStatus[] => PURCHASE_ORDER_STATUSES.filter((status) => states.includes(supplierStateOf(status)))
 
 /** The term as a where beside the list's own wall: it only narrows. The next delivery is the exact test's (it needs the receipts). */
-export const portalOrdersWhere = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): { AND: Prisma.PurchaseOrderWhereInput[] } =>
+export const portalOrdersWhere = (asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): { AND: Prisma.PurchaseOrderWhereInput[] } =>
   filterWhere<typeof PORTAL_PURCHASE_ORDERS_FILTERS, Prisma.PurchaseOrderWhereInput>(PORTAL_PURCHASE_ORDERS_FILTERS, asks, {
     state: (ask) => ({ status: { in: statusesOfStates(ask.values) } }),
     delivery: null,
     // A sent order by its own live lines; an order we are changing by the revision the supplier holds (the exact test reads it).
     material: (ask) => ({ OR: [{ status: { notIn: [...UNSENT_STATUSES] }, lines: { some: { cancelledAt: null, itemId: { in: [...ask.values] } } } }, { status: { in: [...UNSENT_STATUSES] } }] }),
-    sent: (ask) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today, column: (sentAt) => (sentAt ? { sentAt } : { sentAt: null }), zone: BUSINESS_TIME_ZONE }),
+    sent: (ask) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today, column: (sentAt) => (sentAt ? { sentAt } : { sentAt: null }), zone }),
   })
 
 /** What the bar reads of one order of the list (as the row shows it). */
@@ -46,7 +46,7 @@ export interface OrderBarRow {
 }
 
 /** The test of an order: true when it meets every ask. Late is the row's own Late (a line past its day still waiting for goods). */
-export const portalOrderKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((row: OrderBarRow) => boolean) =>
+export const portalOrderKeeps = (asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): ((row: OrderBarRow) => boolean) =>
   rowTest(
     PORTAL_PURCHASE_ORDERS_FILTERS,
     asks,
@@ -54,7 +54,7 @@ export const portalOrderKeeps = (asks: ReadonlyMap<string, Ask>, today: Business
       state: (row) => supplierStateOf(row.status),
       delivery: (row) => ({ day: row.nextExpected, open: row.late }),
       material: (row) => row.itemIds,
-      sent: (row) => (row.sentAt ? businessDate(row.sentAt) : null),
+      sent: (row) => (row.sentAt ? businessDate(row.sentAt, zone) : null),
     },
     today,
   )

@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import { chargeVat, freightLine } from '@nexus/factory-domain/invoicing/charges/charges'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { NO_TAX_DETAILS } from '@nexus/factory-domain/invoicing/document'
 import { chooseAbroad, chooseInvoiceType, type ShipInvoiceType, type TypeChoice } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { planDeductions, type DeductionPlan } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
@@ -33,6 +32,7 @@ import { invoiceCurrencyOf } from '@nexus/factory-domain/invoicing/language-curr
 import { changeFeeLinesFor, onFirstDdt } from './fees'
 // B-W2b-GF2: goods sent to a special fiscal territory outside the EU's VAT area are an export.
 import { outsideVatArea, shipToAddress } from '@nexus/factory-domain/tax/special-territories'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The draft invoice of shipped goods (B-W1-51; FIN-054, FIN-055, FIN-059, FIN-078, FIN-098; A2 SCR-080 "Invoice shipped
@@ -129,7 +129,7 @@ export async function draftPlanOf(caller: CommandCaller, scope: DraftScope): Pro
   return caller.withClient(async (client) => {
     const company = await client.company.findUnique({ where: { id: scope.companyId }, select: { currency: true } })
     if (!company) throw new NotFoundError('Company not found.')
-    const facts = await partyFacts(client, scope.partyId, businessDate(serverClock.now()), serverClock.now(), scope.companyId)
+    const facts = await partyFacts(client, scope.partyId, await companyDay(client, scope.companyId, serverClock.now()), serverClock.now(), scope.companyId)
     return { currency: company.currency, profile: facts?.profile ?? null }
   })
 }
@@ -189,7 +189,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const preset = (await presetsOf(tx, [scope.partyId])).get(scope.partyId)?.preset
   await refuseOtherStart(tx, scope.companyId, billed.map((ddt) => ddt.shipmentId))
   const abroad = plan.profile?.abroad !== undefined
-  const choice = abroad ? chooseAbroad(billed, body.docType) : chooseInvoiceType(billed.map((ddt) => ({ number: ddt.number, date: ddt.date })), businessDate(tools.now), body.docType, 'body/docType', preset)
+  const choice = abroad ? chooseAbroad(billed, body.docType) : chooseInvoiceType(billed.map((ddt) => ({ number: ddt.number, date: ddt.date })), await companyDay(tools.tx, scope.companyId, tools.now), body.docType, 'body/docType', preset)
   if (choice.docType === null) throw new ConflictError(words(choice.problems, choice.words))
 
   // 4. The goods lines. B-W2b-GF2: goods sent to a special fiscal territory outside the EU's VAT area are an export; one

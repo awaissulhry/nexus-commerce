@@ -203,3 +203,9 @@
   margin: var(--nds-space-6) 0 0;
   font-size: var(--nds-font-size-sm);
 }
+
+/* "Over the capacity" stands whole inside its week, on two lines when the week is narrow; never over the next week. */
+.fw-plr-panel .nds-summary-table .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+}

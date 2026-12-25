@@ -203,12 +203,12 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
   const fixed = ask.kind !== undefined ? newProductFacts(ask.kind) : null
   const type = await tx.productTypeProfile.findFirst({
     where: fixed ? { ...ours, productType: fixed.productType, name: { equals: fixed.typeName, mode: 'insensitive' } } : { ...ours, id: ask.productTypeId! },
-    select: { id: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
+    select: { id: true, name: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
     orderBy: { code: 'asc' },
   })
   if (!fixed && !type) throw refusal([{ path: `${at}/productTypeId`, message: OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en }])
   const facts = fixed ?? factsOfFactoryType(type!)
-  const said = saidProtection(fixed, type)
+  const said = saidProtection(ask.name, fixed, type)
   const scale = await scaleFor(tools, customer, type?.defaultSizeScaleId ?? null, ask.kind === 'goods' || (facts.productType === 'OTHER' && facts.ppeCategory === 'NOT_PPE'))
   // The sizes its rows ask, in the scale's order; words the scale does not have are made as one of its sizes (other-products sizeOnLine).
   const asked = lines.flatMap((line): readonly (string | null)[] => (line.sizes.length === 0 ? [null] : line.sizes)).map((size) => sizeOnLine(size, { range: [], scale: scale.sizes, baseSize: null })!.size)
@@ -239,7 +239,7 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
     generateSkus: true,
   }
   // Made for the order's own customer, a brand or a plain customer (D3: a Confirm makes it for any customer).
-  const style = await makeStyleInCommand(tools, body, await prepareStyleWith((read) => read(tx), body), { ownCustomer: true })
+  const style = await makeStyleInCommand(tools, body, await prepareStyleWith((read) => read(tx), body), { ownCustomer: true, ...(fixed ? { kind: fixed.typeName } : {}) })
   await createRevisionInCommand(tools, style.id, { changeNote: 'Made when its order was confirmed.' })
   tools.audit({ recordType: 'Style', recordId: style.id, companyId: customer.companyId, after: { raisedFrom: 'CONFIRM', partyId: customer.partyId, from: customer.from, kind: ask.kind ?? null, productTypeId: type?.id ?? null } })
   const rows = await tx.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true } })

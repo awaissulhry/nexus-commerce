@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockOf, daySaid, relativeWords, whenSaid } from './clock'
+import { clockOf, daySaid, isDay, relativeWords, whenSaid } from './clock'
 import { planWorks, type WorksFacts } from './works'
 
 const NOW = Date.parse('2026-12-24T12:00:00Z')
@@ -37,6 +37,8 @@ describe('days and times', () => {
     expect(whenSaid('2025-12-11T07:05:00Z', 'Europe/Rome', now)).toBe('11 Dec 2025 08:05')
     expect(daySaid('2027-01-03T23:00:00Z', 'Europe/Rome')).toBe('Mon 4 Jan 00:00')
     expect(daySaid('2027-01-10T23:00:00Z', 'Europe/Rome', true)).toBe('Sun 10 Jan 24:00')
+    // the field of the day was emptied: the window must stay
+    expect([daySaid('', 'Europe/Rome'), isDay(''), isDay('2027-01-10T23:00:00Z')]).toEqual(['no day', false, true])
     expect(relativeWords('2026-12-24T09:30:00Z', NOW)).toBe('3 h ago')
   })
   it('a stored clock of the same time is shown as the same line', () => {

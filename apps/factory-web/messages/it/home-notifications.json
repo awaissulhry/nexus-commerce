@@ -510,6 +510,7 @@
         "customerApprovedLeatherChanges": "{customer} ha approvato il pellame di {record} con modifiche: leggile nella sua conversazione",
         "customerRefusedLeather": "{customer} ha rifiutato il pellame di {record}: ora tocca a noi",
         "customerPaid": "{customer} dice di aver pagato per l’ordine {record}: registra il pagamento o rispondi che non è arrivato",
+        "customerSaidYes": "{customer} ha detto sì a {record}, ma l’ordine aspetta: aprila e fai l’ordine",
         "customerAskedFile": "{customer} chiede un file su {record}: invialo dalla sua conversazione",
         "customerAskedFileAgain": "{customer} chiede di nuovo un file su {record}: inviane un altro dalla sua conversazione",
         "customerSentDocument": "{customer} ha segnato come inviato il documento richiesto su {record}",
@@ -557,8 +558,8 @@
         "freeBaskets": "{record}: {title} non lavora più qui. Cesti liberi ora: {count}"
       },
       "returns": {
-        "here": "{customer}: la merce del reso {record} è arrivata ({pieces})",
-        "notHere": "{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})",
+        "here": "{customer}: la merce del reso {record} è arrivata (pezzi: {pieces})",
+        "notHere": "{customer}: un errore, la merce del reso {record} non è arrivata (pezzi: {pieces})",
         "customerAsks": "{customer} vuole restituire qualcosa: {record}",
         "customerSent": "{customer} ha rispedito la merce: {record} è in viaggio"
       }

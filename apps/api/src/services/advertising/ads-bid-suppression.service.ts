@@ -1049,6 +1049,8 @@ export async function applyBaseBidDelta(
   // Nor on a bid a stop still holds low (its give-back was refused, say): the change would start from the stop's bid.
   const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true } })
   const free = (r: { bid: number; suppressedFromBidCents: number | null; baseBidFromCents: number | null }) => !isHeldLow({ ...r, bidCents: r.bid })
+  // The baseline is saved with the hour's own bid, never before it: a write that gives way to a person's change that waits
+  // left that change's number as the normal bid, also when the person stopped it.
   // A bid whose way back from a stop is not over yet: what is asked for from now on is the hour's bid.
   const remember = (r: { suppressedFromBidCents: number | null }, baseBidFromCents: number, want: number) => ({ baseBidFromCents, ...(r.suppressedFromBidCents != null ? { suppressedFromBidCents: want } : {}) })
   // Nor on a default bid not read from Amazon yet (0: ads-ad-group-bid-sync.service.ts): a change of nothing is a guess.
@@ -1070,7 +1072,6 @@ export async function applyBaseBidDelta(
     const { cents: want, reason: why } = held(deltaBidCents(baseline, deltaPct), g.defaultBidCents, g.id)
     if (g.baseBidFromCents != null && g.defaultBidCents === want) continue // already at target
     try {
-      if (g.baseBidFromCents == null) await prisma.adGroup.update({ where: { id: g.id }, data: { baseBidFromCents: baseline } })
       const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(g, baseline, want) })
       if (r.ok) touched++
     } catch (e) { logger.warn('[base-bid] delta group failed', { adGroupId: g.id, error: (e as Error).message }) }
@@ -1080,7 +1081,6 @@ export async function applyBaseBidDelta(
     const { cents: want, reason: why } = held(deltaBidCents(baseline, deltaPct), t.bidCents, t.adGroupId)
     if (t.baseBidFromCents != null && t.bidCents === want) continue
     try {
-      if (t.baseBidFromCents == null) await prisma.adTarget.update({ where: { id: t.id }, data: { baseBidFromCents: baseline } })
       const r = await updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: want }, actor: opts.actor, reason: why, applyImmediately, force: true, remember: remember(t, baseline, want) })
       if (r.ok) touched++
     } catch (e) { logger.warn('[base-bid] delta target failed', { adTargetId: t.id, error: (e as Error).message }) }

@@ -76,12 +76,12 @@ export function AbsenceCard({ model, actions, onRetry }: { model: SettingsModel;
   const missing = value?.standardMissing.length ?? 0
   return (
     <Card padded>
-      <div className="fw-ps-stack">
+      <div className="fw-pset-stack">
         <CardHead
           title={t('code.title')}
           purpose={t('code.purpose')}
           side={
-            <span className="fw-ps-row">
+            <span className="fw-pset-row">
               {missing > 0 && (
                 <Button size="sm" heldReason={held} disabled={busy} onClick={() => actions?.onStandard?.()}>
                   {t('code.standard', { count: missing })}
@@ -104,7 +104,7 @@ export function AbsenceCard({ model, actions, onRetry }: { model: SettingsModel;
               rowKind="text"
               count={t('code.count', { count: rows.length })}
               tools={
-                <span className="fw-ps-row">
+                <span className="fw-pset-row">
                   <Toggle size="sm" checked={showArchived} aria-label={t('code.showArchived')} onChange={(next) => actions?.onShowArchived?.(next)} />
                   <span>{t('code.showArchived')}</span>
                 </span>
@@ -142,7 +142,7 @@ export function AbsenceCard({ model, actions, onRetry }: { model: SettingsModel;
             />
           )}
         </SectionState>
-        <p className="fw-ps-hint">{t('code.foot')}</p>
+        <p className="fw-pset-hint">{t('code.foot')}</p>
       </div>
     </Card>
   )
@@ -178,9 +178,9 @@ export function CodeDialog({ model, actions }: { model: SettingsModel; actions?:
         </>
       }
     >
-      <div className="fw-ps-stack">
+      <div className="fw-pset-stack">
         {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
-        <div className="fw-ps-fields">
+        <div className="fw-pset-fields">
           <Field label={t('code.code')} required={creating} htmlFor={`${id}-code`} hint={creating ? t('code.codeHint') : t('code.codeFixed')}>
             <Input id={`${id}-code`} value={draft.code} disabled={!creating} maxLength={8} onChange={(event) => set({ code: event.target.value.toUpperCase() })} />
           </Field>
@@ -215,7 +215,7 @@ export function CodeDialog({ model, actions }: { model: SettingsModel; actions?:
           )}
         </div>
         {sensitive && (
-          <p className="fw-ps-hint">
+          <p className="fw-pset-hint">
             {t('code.sensitive')} <LawRef law={t('code.law')} plain={t('code.lawPlain')} labels={ds.lawRef} />
           </p>
         )}

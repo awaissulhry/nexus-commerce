@@ -82,6 +82,7 @@
 }
 .fw-lk-acts {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--nds-space-6);
@@ -318,5 +319,12 @@
   .fw-lk-cards,
   .fw-lk-cards.more {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone the document's buttons stand under its title. */
+@media (max-width: 719px) {
+  .fw-lk-paper > .nds-card-head {
+    flex-wrap: wrap;
   }
 }

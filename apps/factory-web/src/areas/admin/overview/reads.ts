@@ -4,6 +4,7 @@ import { listAccounts } from '../connections/api'
 import { listCompanies, listDevices, listIdentities, listPrinters, listWorkers, printersCanBeAdded, privacyOverview } from '../shared/api'
 import { problemKey } from '../shared/model'
 import { readSetup } from './api'
+import { readLater } from './later/api'
 import { READ_RIGHTS, type OverviewFacts, type ReadName } from './model'
 
 /** The read of each fact of "Get the factory ready" (the page, and the card of Today: one count). */
@@ -18,6 +19,7 @@ export const overviewReads = (api: ApiClient): Record<ReadName, () => Promise<un
   accounts: () => listAccounts(api),
   workers: () => listWorkers(api),
   phones: () => readPhones(api, null).then((answer) => ({ switchedOn: answer.ready, line: phonesLineOf(answer) })),
+  later: () => readLater(api),
 })
 
 /** All of them at once, each only when the person may read it. */

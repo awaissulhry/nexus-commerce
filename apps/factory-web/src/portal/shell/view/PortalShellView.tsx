@@ -373,7 +373,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
                   <span className="fw-ptop-mark" aria-hidden="true">
                     {initialOf(model.companyName)}
                   </span>
-                  <span className="fw-ptop-name">{model.companyName}</span>
+                  <span className="fw-ptop-name" title={model.companyName}>{model.companyName}</span>
                 </>
               )}
             </Link>
@@ -434,7 +434,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
                   <span className="fw-pavatar" aria-hidden="true">
                     {initialsOf(model.person.displayName)}
                   </span>
-                  <span className="fw-pmenu-name">{model.person.displayName}</span>
+                  <span className="fw-pmenu-name" title={model.person.displayName}>{model.person.displayName}</span>
                 </>
               }
               triggerProps={{ 'aria-label': t('menu.label', { name: model.person.displayName }) }}

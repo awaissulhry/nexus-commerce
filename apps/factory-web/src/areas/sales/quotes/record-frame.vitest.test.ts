@@ -53,7 +53,7 @@ describe('the quote on RecordFrame', () => {
     expect(draft).toContain('Quote PDF — preview')
     const accepted = draw('accepted')
     const text = textOf(accepted)
-    expect(accepted).toContain('class="fw-q-merged"')
+    expect(accepted).toContain('class="fw-quo-merged"')
     for (const part of ['Rule check', 'Quote PDF — as sent', 'Accept link', 'Acceptance evidence', 'Deposit request']) expect(text, part).toContain(part)
     expect(text.indexOf('Rule check')).toBeLessThan(text.indexOf('Quote PDF — as sent'))
   })

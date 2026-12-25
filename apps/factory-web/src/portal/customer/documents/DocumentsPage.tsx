@@ -41,7 +41,7 @@ import type { PayDialogModel } from './view/PayDialog'
 import { payDeskModelOf } from './pay/model'
 import { usePayDesk } from './pay/use-pay-desk'
 import { useDocumentWords } from './words'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * `/p/<party>/documents` for a customer (B-W2b-195, SCR-186; design portal.customer.documents): reads the library with the
@@ -80,7 +80,8 @@ type Async<T> = { state: 'loading' | 'error' | 'ready'; value: T | null }
 const LOADING = { state: 'loading', value: null } as const
 
 /** Today in the site's zone (YYYY-MM-DD). */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today at the company: what is due today, and the latest day a payment may be said of. */
+const companyToday = (): string => pageDayOf(Date.now())
 
 interface PayState {
   row: PayRow
@@ -269,7 +270,7 @@ function DocumentsContainer() {
 
   // ── to pay ──
   const payRows = useMemo(() => payRowsOf(openItems.value), [openItems.value])
-  const today = todayInRome()
+  const today = companyToday()
   const desk = usePayDesk({
     api,
     rows: payRows,

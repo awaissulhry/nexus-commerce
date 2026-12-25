@@ -21,11 +21,12 @@ import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
 import { nextDraft, passedOf, takerOf, WHO_TOOK, type DoorDraft, type DoorItem, type Passed } from './door'
 import { DoorWindow } from './DoorWindow'
+import { useAskAgain } from './ask-again'
 import { useNoteLate } from './use-note-late'
 import { lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
 import { versionNow } from './version-now'
 import '../pack-window/pack-window.css'
-import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
+import { BACK_STOPS, backLines, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, stoppedWords, undoArrivalWith, undoFetchedWith, undoWith, WHY, whyHeld, type LeavingRow, type Stopped, type Waiting } from './model'
 
 /**
  * "It left": one press for one shipment or for all that wait for the driver. It is written at once; the customer hears it after the Undo time.
@@ -52,6 +53,7 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
   const session = useOfficeSession()
   const t = useT(LEAVING_NS)
   const { toast } = useToast()
+  const locale = useLocale()
   const { doneWithUndo } = useUndo()
   const mail = useMailNow()
   return (gone) => {
@@ -67,7 +69,7 @@ export function useLeftNotice(onDone: () => void): (gone: readonly LeavingRow[])
         for (const [index, row] of back.entries()) await undoShipped(api, row.id, null, undoWith(t('undo.reason')), back.length > 1 ? `${key}.${index}` : key)
       },
       undone: t('done.undone', { count: back.length, numbers: numbers(back) }),
-      refusal: (error) => sentenceOf(stoppedOf(error), t),
+      refusal: (error) => stoppedWords(stoppedOf(error), t, locale),
       onAnswer: onDone,
     })
   }
@@ -91,8 +93,6 @@ const NOTHING_YET: Before = { gone: [], stays: [], waiting: [] }
 /** Every new note went to a printer, or none was made: there is nothing to open. */
 class NoPaper extends Error {}
 
-const sentenceOf = (stopped: Stopped, t: (key: string) => string): string => (stopped.kind === 'said' ? (stopped.words ?? t(stopped.key)) : stopped.stops.map((stop) => stop.words).join(' '))
-
 export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving {
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -101,6 +101,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const { toast } = useToast()
   const said = useLeftNotice(onDone)
   const noteLate = useNoteLate()
+  const askAgain = useAskAgain()
   const mayTakeBack = session.permissions.includes('shipping.ship.undo')
   const mayTakeBackArrival = session.permissions.includes('shipping.delivery.undo')
   const [busy, setBusy] = useState(false)
@@ -113,7 +114,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
   const [why, setWhy] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
 
-  const sentence = (stopped: Stopped): string => sentenceOf(stopped, t)
+  const sentence = (stopped: Stopped): string => stoppedWords(stopped, t, locale)
 
   /** `fresh`: a note of another day is annulled and made again with the press. The answer: the shipments whose new note must still open as a PDF. */
   const run = async (rows: readonly Going[], before: Before, fresh: boolean): Promise<{ readonly ids: string[]; readonly labels: boolean | readonly string[] }> => {
@@ -139,7 +140,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
             if (made.left) void newLabelsCame(api, row.id, [...(made.labels.boxIds ?? []), ...(made.labels.coming ?? [])]).then(late(row))
             if (made.left && made.note.printed) void noteCame(api, row.id).then(lateNote(row))
             if (made.left) gone.push(row)
-            else stays.push({ row, stopped: { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
+            else stays.push({ row, stopped: made.waits?.no ? { kind: 'no', no: made.waits.no } : { kind: 'said', key: made.waits?.asked ? 'problem.creditAsked' : 'problem.credit', words: null } })
           } else {
             await shipShipment(api, row.id, row.version, passed)
             gone.push(row)
@@ -163,11 +164,12 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     else end({ gone, stays })
     return { ids: open, labels: all || boxes }
   }
-  /** What left says so, with Undo; what stays says why. */
+  /** What left says so, with Undo; what stays says why. Goods somebody said no to: who and why in a window, where they are asked again. */
   const end = ({ gone, stays }: Pick<Before, 'gone' | 'stays'>) => {
     setAsk(null)
     said(gone)
-    for (const { row, stopped } of stays) toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
+    for (const { row, stopped } of stays) if (stopped.kind !== 'no') toast(t('stays', { number: row.number, why: sentence(stopped) }), 'danger')
+    askAgain.ask(stays.flatMap(({ row, stopped }) => (stopped.kind === 'no' ? [{ id: row.id, number: row.number, customer: row.customer, no: stopped.no }] : [])))
   }
   /** One press, and the new notes after it: on the site's printer, else as one PDF (its tab opens on the press itself). */
   const press = (rows: readonly Going[], before: Before, fresh: boolean) => {
@@ -264,6 +266,7 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
           // Every question is a new window: no line of the one before stays green in it.
           <DoorWindow key={ask.turn} start={ask.start} items={doorItems(ask.items)} busy={busy} onClose={notNow} onGo={(draft, going) => void answered(draft, going)} />
         ) : null}
+        {askAgain.window}
         {old && ask === null ? (
           <OldNoteWindow
             rows={oldNotes(old.rows)}

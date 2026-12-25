@@ -135,7 +135,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   const agreed = await ownAgreedOf(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: input.styleIds })
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
   // Offered with the price to follow: its own before there was a list, and what the factory ticked for every customer.
-  const toFollow = new Set([...(chain.levels.every((level) => level.versionId === null) ? await ownWithoutList(db, input) : []), ...(await forEveryCustomer(db, input))])
+  const toFollow = new Set([...(priced.size === 0 ? await ownWithoutList(db, input) : []), ...(await forEveryCustomer(db, input))])
   const sold = (styleId: string): boolean => priced.has(styleId) || agreed.has(styleId) || toFollow.has(styleId)
   const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys(), ...toFollow])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })

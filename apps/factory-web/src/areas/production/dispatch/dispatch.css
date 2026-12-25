@@ -255,11 +255,7 @@
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-dp-print-button) > .fw-office-subheader,
   .fw-dp-print-button {
     display: none !important;
   }

@@ -140,6 +140,12 @@ p.fw-ro-hint[role='status'] {
   min-width: 0;
 }
 
+/* A label beside a value can be a sentence ("Gets the graphics of … first"): it takes the lines it needs and stays in its card. */
+.fw-ro-stack .nds-tag {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
 .fw-ro-h2,
 .fw-ro-h3 {
   margin: 0;
@@ -459,3 +465,11 @@ p.fw-ro-hint[role='status'] {
 .fw-ro-head.is-marked > :not(.fw-ro-head-t) { flex: none; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 @container fw-so-ov-card (max-width: 520px) { .fw-ro-head.is-marked { flex-wrap: wrap; } }
 .fw-so-overview .nds-card.fw-ro-marked > .fw-ro-head.is-marked { margin-block-end: 0; }
+
+@container fw-so-ov-card (max-width: 479px) {
+  /* F-OO-132: the supervisor's doors (SupervisorFact's row face) wrap under the words as every row's doors do. */
+  .fw-so-ov-list > .fw-so-ov-row > .fw-psv-doors {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}

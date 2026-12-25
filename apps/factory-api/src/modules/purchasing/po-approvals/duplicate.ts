@@ -1,6 +1,5 @@
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
 import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { supplyRulesFor } from '@nexus/factory-domain/planning/buy'
 import { copiedNeedDate, copiedRequestedDate, copyLinesOf, givenNeedDateProblem } from '@nexus/factory-domain/purchasing/po-approvals/duplicate'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
@@ -14,6 +13,7 @@ import { assertBuyable, detailInCommand, insertDraft, refreshTotal } from '../or
 import { dayOf, decimal, officeOrder, PARTY_COLUMNS, quantityText, readLines, readOrder, SITE_COLUMNS } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 import type { OrderDetail } from '../views'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Duplicate a purchase order, or reorder some of its lines (B-W2b-305; SCM-057; the rules: factory-domain
@@ -37,7 +37,7 @@ export async function duplicateOrder(caller: CommandCaller, orderId: string, bod
   const source = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   const { result } = await command(caller, { name: 'purchasing.duplicate', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
+    const today = await companyDay(tx, source.companyId, now)
     const given = body.needDate ?? null
     const dateProblem = givenNeedDateProblem(given, today)
     if (dateProblem) throw new ValidationError(dateProblem, [{ path: 'body/needDate', message: dateProblem }])

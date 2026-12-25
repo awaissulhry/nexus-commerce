@@ -6,6 +6,7 @@ import { DetailPopover } from '@nexus/ui/components'
 import { Button, Kbd } from '@nexus/ui/primitives'
 import { useT } from '../lib/i18n/provider'
 import type { ListKey } from './model'
+import './list-keys.css'
 
 const subscribeNever = () => () => undefined
 

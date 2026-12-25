@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+import { AsksPassword, refusePassword } from '../../../lib/pdf/opens-here'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import type { OrderFilesRead } from '../../../lib/record-thread/files-view/model'
 import { uploadTurns } from '../../../lib/record-thread/files-view/upload-turns' // s3-files
@@ -69,7 +70,7 @@ export interface AddWindow {
   readonly group: 'ORDER' | 'LINES'
   readonly lineId: string | null
   readonly busy: boolean
-  readonly problem: 'needFile' | 'needLine' | null
+  readonly problem: 'needFile' | 'needLine' | 'password' | null
   readonly failed: boolean
   /** owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup"): the file is the line's mockup (ARTWORK on the server). */
   readonly mockup?: boolean
@@ -352,14 +353,16 @@ export function useFilesTabActs(input: {
     setWin({ ...win, busy: true, problem: null, failed: false })
     try {
       const name = addNameOf(win.name, file) // owr-s2-13: "Its name"
+      // A mockup is the design of a piece: one that asks for a password would never print.
+      if (win.mockup) await refusePassword(file)
       const done = await addOne(file, { group: win.group, lineId: win.group === 'LINES' ? win.lineId : null, ...(win.mockup && win.group === 'LINES' ? { mockup: true } : {}) /* owr-s1-p4 */ }, name)
       const outcome: AddOutcome = done.status === 'AVAILABLE' ? { added: 1, failed: [], waits: [] } : { added: 0, failed: [], waits: [name] }
       picked.current = null
       setWin(null)
       setSaid(addSaidKey(outcome), outcome)
       reload()
-    } catch {
-      setWin((current) => (current ? { ...current, busy: false, failed: true } : current))
+    } catch (error) {
+      setWin((current) => (current ? { ...current, busy: false, ...(error instanceof AsksPassword ? { problem: 'password' as const } : { failed: true }) } : current))
     }
   }, [win, addOne, setSaid, reload])
 

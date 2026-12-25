@@ -214,10 +214,10 @@ describe('owr-s3-8b — the customer band\'s face (PortalBand.face; look C-11, C
   it('the page fills it as the design\'s ccBand: picture 34, "kind · city", the money flag in its own tone, Archive, the talk links', () => {
     const page = read('CustomerPage.tsx')
     expect(page).toContain('badge: <CustomerPicture customer={record} px={34} />')
-    expect(page).toContain("<span className=\"fw-bk-bandref\">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>")
+    expect(page).toContain("<span className=\"fw-book-bandref\">{[t(`kind.${record.kind}`), city].filter(Boolean).join(' · ')}</span>")
     // owr-s3-8c: every word of the face is worded by the page (the shell draws the band outside the book's words: "state.PART" showed)
     expect(page).toContain("{m ? <PayFlagView state={state} words={t(`state.${state}`)} tail={open ? t('page.openTail', { amount: moneyWords(m.open) }) : null} /> : null}")
-    expect(page).toContain("{record.archivedAt ? <span className=\"fw-bk-flag fw-bk-tone-slate\">{t('page.archive')}</span> : null}")
+    expect(page).toContain("{record.archivedAt ? <span className=\"fw-book-flag fw-book-tone-slate\">{t('page.archive')}</span> : null}")
     expect(page).toContain('lead: <TalkLinks person={contact} text="" subject="" labels={talkLabelsOf(t, record, contact)} />')
     expect(page).not.toMatch(/face: \{[\s\S]*?<(PayFlag|TalkButtons) [\s\S]*?actions: \[/)
     expect(page).not.toContain('status: m ?')
@@ -241,37 +241,37 @@ describe('owr-s3-8c — the re-shoot on main f82b458742 (LF2/look/S3.md)', () =>
   it('the band\'s letters stay small at 34; "Link an order…" keeps its frame; the window line and gap; the grids\' 13px (C-1, C-5, C-11)', () => {
     expect(read('view/parts.tsx')).toContain("size={px >= 40 ? 'lg' : 'md'}")
     const css = read('book.css')
-    expect(css).toContain('.fw-bk-grid .fw-bk-id .nds-select select.fw-bk-kind {')
-    expect(css).not.toMatch(/\.fw-bk-grid \.fw-bk-id \.nds-select select \{/)
-    expect(css).toMatch(/\.fw-bk-mtitle-t small \{[^}]*font-size: var\(--nds-font-size-sm-plus\);[^}]*font-weight: var\(--nds-font-weight-medium\);/)
-    expect(css).toMatch(/\.fw-bk-winbody \{[^}]*gap: var\(--nds-space-14\);/)
-    expect(css).toMatch(/\.fw-bk-grid \.ag-cell \{[^}]*font-size: var\(--nds-font-size-base\);/)
+    expect(css).toContain('.fw-book-grid .fw-book-id .nds-select select.fw-book-kind {')
+    expect(css).not.toMatch(/\.fw-book-grid \.fw-book-id \.nds-select select \{/)
+    expect(css).toMatch(/\.fw-book-mtitle-t small \{[^}]*font-size: var\(--nds-font-size-sm-plus\);[^}]*font-weight: var\(--nds-font-weight-medium\);/)
+    expect(css).toMatch(/\.fw-book-winbody \{[^}]*gap: var\(--nds-space-14\);/)
+    expect(css).toMatch(/\.fw-book-grid \.ag-cell \{[^}]*font-size: var\(--nds-font-size-base\);/)
   })
 })
 
 describe('owr-s3-8d — the re-shoot on main d5a05efe90 (owr-b-11 in)', () => {
   const css = readFileSync(join(HERE, 'book.css'), 'utf8')
   it('the windows\' choices and money strip in the design\'s measure; the kind\'s room; People two fields a line on a phone (C-1, C-6, C-14)', () => {
-    expect(css).toMatch(/\.fw-bk-choices \.nds-radiocard \.rc-title \{\s*font-size: 16px;\s*line-height: 1\.45;/)
-    expect(css).toMatch(/\.fw-bk-money-k,\s*\.fw-bk-money-v \{\s*line-height: 1\.45;/)
+    expect(css).toMatch(/\.fw-book-choices \.nds-radiocard \.rc-title \{\s*font-size: 16px;\s*line-height: 1\.45;/)
+    expect(css).toMatch(/\.fw-book-money-k,\s*\.fw-book-money-v \{\s*line-height: 1\.45;/)
     expect(css).toContain('padding-inline: 4px 20px;')
-    expect(css).toMatch(/@media \(max-width: 820px\) \{\s*\.fw-bk-cc-row\.is-c4,\s*\.fw-bk-cc-row\.is-a5,\s*\.fw-bk-cc-row\.is-l3 \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+    expect(css).toMatch(/@media \(max-width: 820px\) \{\s*\.fw-book-cc-row\.is-c4,\s*\.fw-book-cc-row\.is-a5,\s*\.fw-book-cc-row\.is-l3 \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
   })
 })
 
 describe('owr-s3-8e — the chosen card wears the portal\'s teal (C-6, C-7, C-21)', () => {
   it('the chosen choice card takes --nds-primary-soft, not the DS card\'s blue wash', () => {
     const css = readFileSync(join(HERE, 'book.css'), 'utf8')
-    expect(css).toMatch(/\.fw-bk-choices \.nds-radiocard\.on \{\s*background: var\(--nds-primary-soft\);\s*\}/)
-    expect(css).toMatch(/\.fw-bk-win \.fw-bk-grid2 \.nds-field \{\s*min-height: 40px;\s*\}/)
+    expect(css).toMatch(/\.fw-book-choices \.nds-radiocard\.on \{\s*background: var\(--nds-primary-soft\);\s*\}/)
+    expect(css).toMatch(/\.fw-book-win \.fw-book-grid2 \.nds-field \{\s*min-height: 40px;\s*\}/)
   })
 })
 
 describe('owr-s3-8f — the payment window\'s warning size and date height (C-6, C-7, C-16)', () => {
   it('the warning in the field\'s 12.5px; the date button 40 high like the note', () => {
     const css = readFileSync(join(HERE, 'book.css'), 'utf8')
-    expect(css).toMatch(/\.fw-bk-win \.fw-bk-warn \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
-    expect(css).toMatch(/\.fw-bk-win \.fw-bk-grid2 \.nds-datefield \.nds-listbox-btn \{\s*min-height: 40px;\s*\}/)
+    expect(css).toMatch(/\.fw-book-win \.fw-book-warn \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
+    expect(css).toMatch(/\.fw-book-win \.fw-book-grid2 \.nds-datefield \.nds-listbox-btn \{\s*min-height: 40px;\s*\}/)
   })
 })
 
