@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { standOf, type Seen } from './foot'
+import { buttonsOf, standOf, type Seen } from './foot'
 
 const page = (over: Partial<Seen> = {}): Seen => ({ width: 1470, height: 900, window: null, chat: null, dockLeft: null, barsBegin: () => 900, ...over })
 const phone = (over: Partial<Seen> = {}): Seen => page({ width: 390, height: 844, barsBegin: () => 844, ...over })
@@ -34,6 +34,19 @@ describe('where a message stands', () => {
     expect(standOf(phone({ window: { buttons: { top: 714, bottom: 844 } }, chat, barsBegin: () => 787 }))).toEqual({ at: 'foot', off: 130, side: 0 })
     expect(standOf(page({ window: { buttons: { top: 560, bottom: 620 } } }))).toEqual({ at: 'foot', off: 0, side: 0 })
     expect(standOf(phone({ window: { buttons: null }, chat }))).toEqual({ at: 'foot', off: 0, side: 0 })
+  })
+
+  it('never on the Undo of a message that stands in the window, also where the window has no buttons at its foot', () => {
+    const box = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ top, bottom, width: bottom > top ? 390 : 0, height: bottom - top }) })
+    const windowWith = (parts: Record<string, ReturnType<typeof box>>) => ({
+      querySelectorAll: (names: string) => names.split(', ').flatMap((name) => parts[name] ?? []),
+    }) as unknown as Parameters<typeof buttonsOf>[0]
+    const both = buttonsOf(windowWith({ '.nds-modal-f': box(714, 844), '.fw-undo-window': box(620, 714) }))
+    expect(both).toEqual({ top: 620, bottom: 844 })
+    expect(standOf(phone({ window: { buttons: both } }))).toEqual({ at: 'foot', off: 224, side: 0 })
+    expect(buttonsOf(windowWith({ '.fw-undo-window': box(750, 844) }))).toEqual({ top: 750, bottom: 844 })
+    expect(buttonsOf(windowWith({ '.nds-modal-f': box(714, 844), '.fw-undo-window': box(0, 0) }))).toEqual({ top: 714, bottom: 844 })
+    expect(buttonsOf(windowWith({}))).toBeNull()
   })
 
   it('never past the middle of the page', () => {
