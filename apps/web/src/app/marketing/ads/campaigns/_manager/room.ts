@@ -7,7 +7,7 @@ import type { Draw, Drawn } from './dom'
 import type { Row } from './rows'
 
 export type RoomCol = ColDef<Row> & { children?: RoomCol[] }
-export interface RoomContext { value?: (r: Row) => unknown; draw?: Draw<Row>; right?: boolean }
+export interface RoomContext { value?: (r: Row) => unknown; draw?: Draw<Row>; right?: boolean; yields?: number }
 
 /** The rows whose cell can be the widest of its column: the biggest and the smallest number, the longest words. */
 export function widest(rows: readonly Row[], value: (r: Row) => unknown): Row[] {
@@ -48,4 +48,15 @@ export function withRoom<C extends RoomCol>(cols: readonly C[], need: Readonly<R
     const n = c.colId ? need[c.colId] : undefined
     return n && !own[c.colId!] && typeof c.width === 'number' && n > c.width ? { ...c, width: n } : c
   })
+}
+
+/** The column with the ticks. */
+const TICKS = 44
+/** No room for all columns: those that may step out do, one after the other, so that nothing at the right edge is cut in half. */
+export function stepOut<C extends RoomCol>(cols: readonly C[], room: number | null): C[] {
+  const all = [...cols], yields = (c: C) => (c.context as RoomContext | undefined)?.yields
+  if (!room) return all
+  const wide = () => all.reduce((n, c) => n + (c.hide ? 0 : Math.max(c.width ?? 0, c.minWidth ?? 0)), TICKS)
+  for (const next of all.filter((c) => yields(c) && !c.hide).sort((a, b) => yields(a)! - yields(b)!)) { if (wide() <= room) break; all[all.indexOf(next)] = { ...next, hide: true } }
+  return all
 }

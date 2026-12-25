@@ -2,6 +2,7 @@
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { post } from './send'
 import { getJson } from './read'
+import { serverWords } from '../../_shared/serverWords'
 
 export interface RuleOnBoard { id: string; name: string; description?: string | null; level: string; ceiling: string; category: string; categoryLabel?: string; scope: { kind: 'account' | 'portfolio' | 'campaign' | 'picked'; id: string | null; name: string | null; product?: { id: string; name: string | null } | null }; /** Only in this market. */ marketplace?: string | null; week: { acted: number; proposed: number; failed: number } }
 export const readRules = (signal?: AbortSignal): Promise<RuleOnBoard[]> => getJson<{ items: RuleOnBoard[] }>('/advertising/autonomy/rules', signal).then((x) => x.items ?? [])
@@ -24,7 +25,7 @@ export const ruleHref = (r: Pick<RuleOnBoard, 'id' | 'category'>): string => (TA
 
 /** Null when it worked, else the reason. */
 export async function setMode(id: string, level: string): Promise<string | null> {
-  try { const { status, body } = await post({ method: 'PATCH', path: `/api/advertising/autonomy/rules/${encodeURIComponent(id)}`, body: { level } }); return status < 300 && body.ok !== false ? null : String(body.message ?? body.error ?? `Nexus answered ${status}.`) } catch { return 'No answer from Nexus.' }
+  try { const { status, body } = await post({ method: 'PATCH', path: `/api/advertising/autonomy/rules/${encodeURIComponent(id)}`, body: { level } }); return status < 300 && body.ok !== false ? null : serverWords(body.message ?? body.error, { status }) } catch { return 'No answer from Nexus.' }
 }
 export interface Place { scopeMarketplace: string | null; scopePortfolioId: string | null; scopeCampaignId: string | null; scopeProductId: string | null }
 export const EVERYWHERE: Place = { scopeMarketplace: null, scopePortfolioId: null, scopeCampaignId: null, scopeProductId: null }
@@ -32,5 +33,5 @@ export const EVERYWHERE: Place = { scopeMarketplace: null, scopePortfolioId: nul
 export const placeOf = (r: RuleOnBoard): Place | null => (r.scope.kind === 'picked' ? null : { scopeMarketplace: marketOf(r), scopePortfolioId: r.scope.kind === 'portfolio' ? r.scope.id : null, scopeCampaignId: r.scope.kind === 'campaign' ? r.scope.id : null, scopeProductId: r.scope.product?.id ?? null })
 /** A rule works in one place: the new one replaces the old one. Null when it worked, else the reason. */
 export async function setPlace(id: string, place: Place): Promise<string | null> {
-  try { const { status, body } = await post({ method: 'PATCH', path: `/api/advertising/autonomy/rules/${encodeURIComponent(id)}/scope`, body: { ...place } }); return status < 300 && body.ok !== false ? null : String(body.message ?? body.error ?? `Nexus answered ${status}.`) } catch { return 'No answer from Nexus.' }
+  try { const { status, body } = await post({ method: 'PATCH', path: `/api/advertising/autonomy/rules/${encodeURIComponent(id)}/scope`, body: { ...place } }); return status < 300 && body.ok !== false ? null : serverWords(body.message ?? body.error, { status }) } catch { return 'No answer from Nexus.' }
 }

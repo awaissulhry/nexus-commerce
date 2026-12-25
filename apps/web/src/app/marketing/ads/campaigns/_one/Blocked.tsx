@@ -23,6 +23,7 @@ import type { ManagerView } from '../_manager/view'
 import type { Outcome } from '../_manager/send'
 import type { BlockDo } from './plans'
 import { BlockDoWindow } from './windows/SmallQuestions'
+import { plainWords } from '../../_shared/serverWords'
 
 const of = (f: (b: AdsOneBlocked, r: BlockedRow) => ReturnType<Draw<Row>>): Draw<Row> => (r) => (r.kind === 'blocked' ? f(r.blocked, r) : null)
 const value = (f: (b: AdsOneBlocked) => string | number | null) => (r: Row) => (r.kind === 'blocked' ? f(r.blocked) : null)
@@ -38,7 +39,7 @@ function columns(phone: boolean, inGroup: boolean, ebay: boolean): Col[] {
       { id: 'clicks', head: 'Clicks before', width: 130, right: true, hint: 'In the 90 days before it was blocked', value: value((b) => b.before?.clicks ?? null), draw: of((b) => (b.before ? h('span', 'am-num', count(b.before.clicks)) : muted(DASH, 'The shop gave no number for it'))) },
       { id: 'cost', head: 'Money it cost', width: 134, right: true, hint: 'In the 90 days before it was blocked', value: value((b) => b.before?.spendCents ?? null), draw: of((b: AdsOneBlocked, r: BlockedRow) => (b.before ? h('span', 'am-num', money(b.before.spendCents, r.currency)) : muted(DASH, 'The shop gave no number for it'))) },
     ]),
-    { id: 'shop', head: 'At the shop', width: 130, value: value((b) => b.shop), draw: of((b) => (b.shop === 'arrived' ? tag('positive', 'Arrived') : tag('danger', 'Refused', b.why ?? 'It blocks nothing: the shop did not take it'))) },
+    { id: 'shop', head: 'At the shop', width: 130, value: value((b) => b.shop), draw: of((b) => (b.shop === 'arrived' ? tag('positive', 'Arrived') : tag('danger', 'Refused', plainWords(b.why) || 'It blocks nothing: the shop did not take it'))) },
     { id: 'actions', head: '', width: 56, pin: 'right', value: value((b) => b.id), draw: of((b) => attrs(act(stamp('more'), 'menu', `More for ${b.word}`), { 'aria-haspopup': 'menu' })) },
   ], phone, { sort: 'name', dir: 'asc' })
 }
