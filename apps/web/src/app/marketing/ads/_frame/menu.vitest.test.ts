@@ -81,8 +81,9 @@ describe('every row leads to a page', () => {
 describe('where am I', () => {
   const at = (p: string) => { const x = rowAt(p); return x && [x.part.id, x.row.id] }
   it.each([
+    ['/marketing/ads', 'overview', 'overview'],
     ['/marketing/ads/dashboard', 'overview', 'overview'],
-    ['/marketing/ads/ebay', 'overview', 'ebay-overview'],
+    ['/marketing/ads/ebay', 'overview', 'overview'],
     ['/marketing/ads/campaigns/c1/ad-groups/g1', 'manager', 'manager'],
     ['/marketing/ads/portfolios/p1', 'manager', 'manager'],
     ['/marketing/ads/ebay/campaigns/c1', 'manager', 'manager'],
@@ -112,15 +113,15 @@ describe('where am I', () => {
     }
     expect(marked('/marketing/ads/campaigns')).toEqual([['Ad Manager'], { href: '/marketing/ads/campaigns', depth: 1 }])
     expect(marked('/marketing/ads/rules-automation/control-room')).toEqual([['Rules & automation'], { href: '/marketing/ads/rules-automation/control-room', depth: 2 }])
-    expect(marked('/marketing/ads/ebay')).toEqual([['Overview'], { href: '/marketing/ads/ebay/', depth: 2 }])
-    // The eBay dashboard's address is the start of this one: only Ad Manager may be marked.
+    // The address of the Overview is the start of every other one: it is marked only when it is the page.
+    expect(marked('/marketing/ads')).toEqual([['Overview'], { href: '/marketing/ads/', depth: 1 }])
     expect(marked('/marketing/ads/ebay/campaigns/c1')).toEqual([['Ad Manager'], { href: '/marketing/ads/campaigns', depth: 1 }])
     expect(marked('/marketing/ads/ebay/campaigns/new')[0]).toContain('New campaign & Excel')
     for (const r of rows) expect(fromRailHref(railHref(r.href))).toBe(r.href)
   })
   it('the crumbs', () => {
     const words = (p: string, own?: string) => crumbsAt(p, own).map((c) => c.label)
-    expect(words('/marketing/ads/dashboard')).toEqual(['Advertising'])
+    expect(words('/marketing/ads')).toEqual(['Advertising'])
     expect(words('/marketing/ads/campaigns')).toEqual(['Advertising', 'Ad Manager'])
     expect(words('/marketing/ads/rules-automation/control-room')).toEqual(['Advertising', 'Rules & automation', 'Control room'])
     expect(words('/marketing/ads/rules-automation/bid', 'New rule')).toEqual(['Advertising', 'Rules & automation', 'Bids', 'New rule'])

@@ -205,12 +205,12 @@ const nextConfig = {
       // Analytics, which another workstream owns. They keep working where they
       // are until that owner takes them.
 
-      // Landing + interpretation → Dashboard (which prints the same headline
-      // numbers, and since ACR.6/R5 the per-SKU P&L rows behind them).
-      { source: '/marketing/advertising', destination: '/marketing/ads/dashboard', permanent: true },
-      { source: '/marketing/advertising/analytics', destination: '/marketing/ads/dashboard', permanent: true },
-      { source: '/marketing/advertising/momentum', destination: '/marketing/ads/dashboard', permanent: true },
-      { source: '/marketing/advertising/profit', destination: '/marketing/ads/dashboard', permanent: true },
+      // Landing + interpretation → the Overview of the ads; the profit rows by
+      // product, market and day are one view of its table.
+      { source: '/marketing/advertising', destination: '/marketing/ads', permanent: true },
+      { source: '/marketing/advertising/analytics', destination: '/marketing/ads', permanent: true },
+      { source: '/marketing/advertising/momentum', destination: '/marketing/ads', permanent: true },
+      { source: '/marketing/advertising/profit', destination: '/marketing/ads?by=day', permanent: true },
       // NEG.6 — the n-gram surface folded into Negative Targeting, which is the only place that can
       // act on a word rather than merely report it: its Words view (step 4, 2026-10-25). Literal path,
       // ahead of any parameterised one.
@@ -320,8 +320,8 @@ const nextConfig = {
       // Rank Control: "I think we have the replacement" — the Hourly Bids page (hourly bid plans), which stays exactly
       // as it was. Every page lands on the Ad Manager page that does the same job; Rank Control lands on the Control
       // Room, where the Rank-defend engine is switched (the rank-defend alert links there too).
-      { source: '/marketing/ads-console', destination: '/marketing/ads/dashboard', permanent: true },
-      { source: '/marketing/ads-console/overview', destination: '/marketing/ads/dashboard', permanent: true },
+      { source: '/marketing/ads-console', destination: '/marketing/ads', permanent: true },
+      { source: '/marketing/ads-console/overview', destination: '/marketing/ads', permanent: true },
       { source: '/marketing/ads-console/campaigns', destination: '/marketing/ads/campaigns', permanent: true },
       { source: '/marketing/ads-console/products', destination: '/marketing/ads/reporting/advertised-product', permanent: true },
       { source: '/marketing/ads-console/targeting', destination: '/marketing/ads/reporting/targeting', permanent: true },

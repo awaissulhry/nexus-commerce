@@ -50,13 +50,7 @@ export interface AdsPart extends AdsRow {
 const old = (rows: AdsRow[]): AdsRowGroup => ({ id: 'today', label: 'Also here today', rows })
 
 export const PARTS: readonly AdsPart[] = [
-  { id: 'overview', label: 'Overview', href: `${ADS_ROOT}/dashboard`, icon: Gauge, groups: [
-    { id: 'overview', label: 'Overview', hideLabel: true, rows: [{ id: 'overview', label: 'Overview', href: `${ADS_ROOT}/dashboard`, icon: Gauge }] },
-    old([
-      { id: 'account', label: 'Account overview', href: `${ADS_ROOT}/account-overview`, icon: LayoutGrid },
-      { id: 'ebay-overview', label: 'eBay dashboard', href: `${ADS_ROOT}/ebay`, icon: ShoppingBag },
-    ]),
-  ] },
+  { id: 'overview', label: 'Overview', href: ADS_ROOT, icon: Gauge, where: true, also: [`${ADS_ROOT}/dashboard`, `${ADS_ROOT}/account-overview`, `${ADS_ROOT}/ebay`] },
   { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
   { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', also: [`${ADS_ROOT}/recommendations`] },
   { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
@@ -135,7 +129,8 @@ const bare = (href: string) => href.split(/[?#]/)[0] ?? href
 const claims = (row: AdsRow, path: string): number => {
   let best = -1
   if (row.href.includes('?')) return best // a view of another row's page: never "where am I" by itself
-  for (const at of [row.href, ...(row.also ?? [])]) if ((path === at || path.startsWith(`${at}/`)) && at.length > best) best = at.length
+  // The address of the Overview is the start of every other one: it is only itself.
+  for (const at of [row.href, ...(row.also ?? [])]) if ((path === at || (at !== ADS_ROOT && path.startsWith(`${at}/`))) && at.length > best) best = at.length
   return best
 }
 
@@ -177,11 +172,10 @@ export function crumbsAt(path: string, own?: string): AdsCrumb[] {
 }
 
 /**
- * The address a row has in the rail. The rail marks a section by the start of an address, and the eBay dashboard's is the
- * start of every eBay page: with a slash at its end it is only itself. The rail's link takes the slash away again.
+ * The address a row has in the rail. The rail marks a section by the start of an address, and the one of the Overview is the
+ * start of every page: with a slash at its end it is only itself. The rail's link takes the slash away again.
  */
-const EBAY = `${ADS_ROOT}/ebay`
-export const railHref = (href: string): string => (href === EBAY ? `${EBAY}/` : href)
+export const railHref = (href: string): string => (href === ADS_ROOT ? `${ADS_ROOT}/` : href)
 export const fromRailHref = (href: string): string => href.replace(/\/$/, '') || '/'
 
 /** What the rail is told as "the page you are on": the row's own address, so exactly one row is marked. */
@@ -243,7 +237,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
  * uses `AdsPage` and is not in this list; the test holds list and pages together.
  */
 export const TRAIL_ONLY: readonly RegExp[] = [
-  /^\/marketing\/ads\/account-overview$/,
   /^\/marketing\/ads\/amc(\/audiences)?$/,
   /^\/marketing\/ads\/autopilot$/,
   /^\/marketing\/ads\/ai-advertising\/new-goal$/,

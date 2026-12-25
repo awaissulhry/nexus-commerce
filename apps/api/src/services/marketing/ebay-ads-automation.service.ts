@@ -1014,7 +1014,7 @@ export async function runAnomalyGuard(): Promise<{ anomalies: number; ceilings: 
     try {
       const { notifyAutomation } = await import('../advertising/ads-automation-notify.service.js')
       for (const a of anoms) {
-        await notifyAutomation({ type: 'ebay-ads-anomaly', severity: a.severity === 'CRITICAL' ? 'danger' : 'warn', title: `eBay ads: ${a.type.replace(/_/g, ' ')}`, body: a.message, href: '/marketing/ads/ebay' })
+        await notifyAutomation({ type: 'ebay-ads-anomaly', severity: a.severity === 'CRITICAL' ? 'danger' : 'warn', title: `eBay ads: ${a.type.replace(/_/g, ' ')}`, body: a.message, href: '/marketing/ads?chs=ebay' })
       }
       for (const c of ceils.filter((x) => x.pct >= 80)) {
         await notifyAutomation({ type: 'ebay-ads-ceiling', severity: c.pct >= 100 ? 'danger' : 'warn', title: `eBay ${c.marketplace} spend at ${c.pct}% of monthly ceiling`, body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation' })

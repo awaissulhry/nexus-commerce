@@ -35,8 +35,8 @@ function pageFor(path: string): string | null {
 }
 
 const RETIRED: Array<[string, string]> = [
-  ['/marketing/ads-console', '/marketing/ads/dashboard'],
-  ['/marketing/ads-console/overview', '/marketing/ads/dashboard'],
+  ['/marketing/ads-console', '/marketing/ads'],
+  ['/marketing/ads-console/overview', '/marketing/ads'],
   ['/marketing/ads-console/campaigns', '/marketing/ads/campaigns'],
   ['/marketing/ads-console/products', '/marketing/ads/reporting/advertised-product'],
   ['/marketing/ads-console/targeting', '/marketing/ads/reporting/targeting'],
