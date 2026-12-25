@@ -14,7 +14,7 @@ import { plainName } from '../channel-desk/activity.js'
 import { namesOf, whoOf, type Who } from '../channel-desk/people.js'
 import { CHANGE, readChanges } from '../pricing/prices/price-change.js'
 import { money } from '../pricing/money-words.js'
-import { lineProducts, productOf } from '../supply/inbound-line-product.js'
+import { familyLineProducts, productOf } from '../supply/inbound-line-product.js'
 import { actionWords, changesOf, HISTORY_KINDS, kindOfThing, NOT_LISTED, thingsOf, type HistoryChange, type HistoryKind } from './history-words.js'
 import { undoStates, type UndoState } from './undo-state.js'
 
@@ -57,13 +57,16 @@ export interface HistoryViewer { userId: string | null; seesMoney: boolean; can:
 const text = Prisma.sql
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 const CONN_TYPES = ['grant', 'reconsent', 'adopt', 'revoke', 'disconnect', 'status_change', 'secret_rotated', 'app_secret_expiry_set', 'accounts_linked', 'app_credentials_set']
-/** Steps of the stock that change no number a person sees. */
-const QUIET_REASONS = ['RESERVATION_CREATED', 'RESERVATION_RELEASED', 'RESERVATION_CONSUMED', 'STOCKLEVEL_BACKFILL', 'PARENT_PRODUCT_CLEANUP']
+/** Steps of the stock that change no number a person sees. RESERVATION_CONSUMED is none of them: the pieces of a held order leave with it. */
+const QUIET_REASONS = ['RESERVATION_CREATED', 'RESERVATION_RELEASED', 'STOCKLEVEL_BACKFILL', 'PARENT_PRODUCT_CLEANUP']
 
 /** Many prices that one press changed: one row beside the rows of the single prices, so one Undo takes all of them back. A job writes a change in parts; the first part stands for it. */
 const MANY_PRICES = text`(a."entityType" = 'PriceChange' AND a.action = 'set-prices'
   AND NOT EXISTS (SELECT 1 FROM "AuditLog" b WHERE b."entityType" = 'PriceChange' AND b."entityId" = a."entityId" AND b.action = 'set-prices' AND (b."createdAt", b.id) < (a."createdAt", a.id))
   AND (SELECT SUM(jsonb_array_length(b.before->'lines')) FROM "AuditLog" b WHERE b."entityType" = 'PriceChange' AND b."entityId" = a."entityId" AND b.action = 'set-prices') > 1)`
+
+/** The shared price or the cost of a product stands under Prices, not under Texts with the other fields of a product. */
+const PRICE_OR_COST = text`a."entityType" = 'Product' AND (a.after->>'field' = 'costPrice' OR a.after->'basePrice' IS NOT NULL OR a.after->'costPrice' IS NOT NULL OR a.after->'costCents' IS NOT NULL)`
 
 function union(q: HistoryQuery): Prisma.Sql {
   const words = q.q?.trim() ? like(q.q.trim()) : null
@@ -75,14 +78,14 @@ function union(q: HistoryQuery): Prisma.Sql {
     ...time(text`e."changedAt"`), q.person ? text`e.actor = ${q.person}` : null, q.channel ? text`e.channel = ${q.channel}` : null, q.product ? text`e."productId" = ${q.product}` : null,
     words ? text`(e.sku ILIKE ${words} OR e."productId" ${found!})` : null])}`
   const stock = text`SELECT 'stock' AS source, m.id, m."createdAt" AS at, 'stock' AS kind FROM "StockMovement" m WHERE ${and([
-    ...time(text`m."createdAt"`), text`m.reason::text <> ALL(${QUIET_REASONS}::text[])`, q.person ? text`m.actor = ${q.person}` : null, q.product ? text`m."productId" = ${q.product}` : null,
+    ...time(text`m."createdAt"`), text`m.reason::text <> ALL(${QUIET_REASONS}::text[]) AND NOT (m.reason::text = 'RESERVATION_CONSUMED' AND m.change = 0)`, q.person ? text`m.actor = ${q.person}` : null, q.product ? text`m."productId" = ${q.product}` : null,
     // A step of the stock belongs to every channel that sells the product.
     q.channel ? text`EXISTS (SELECT 1 FROM "ChannelListing" l WHERE l."productId" = m."productId" AND l.channel = ${q.channel} AND l."listingStatus" = 'ACTIVE')` : null,
     words ? text`(m."productId" ${found!} OR m."orderId" IN (SELECT o.id FROM "Order" o WHERE o."channelOrderId" ILIKE ${words}))` : null])}`
   const conn = text`SELECT 'conn' AS source, c.id, c."createdAt" AS at, 'channels' AS kind FROM "ConnectionEvent" c WHERE ${and([
     ...time(text`c."createdAt"`), text`c.type = ANY(${CONN_TYPES}::text[])`, q.person ? text`c."actorUserId" = ${q.person}` : null, q.accountId ? text`c."connectionId" = ${q.accountId}` : q.channel ? text`c."channelKey" LIKE ${`${q.channel}%`}` : null,
     q.product ? text`false` : null, words ? text`(c."channelKey" ILIKE ${words} OR c.type ILIKE ${words})` : null])}`
-  const audit = text`SELECT 'audit' AS source, a.id, a."createdAt" AS at, CASE ${caseOf} WHEN a."entityType" = UPPER(a."entityType") OR a."entityType" = 'campaign' THEN 'ads' ELSE 'other' END AS kind
+  const audit = text`SELECT 'audit' AS source, a.id, a."createdAt" AS at, CASE WHEN ${PRICE_OR_COST} THEN 'prices' ${caseOf} WHEN a."entityType" = UPPER(a."entityType") OR a."entityType" = 'campaign' THEN 'ads' ELSE 'other' END AS kind
     FROM "AuditLog" a WHERE ${and([
       ...time(text`a."createdAt"`), text`(a."entityType" <> ALL(${NOT_LISTED}::text[]) OR ${MANY_PRICES})`, text`COALESCE(a.after->>'field', '') NOT IN ('basePrice', 'price')`, q.person ? text`a."userId" = ${q.person}` : null,
       q.product ? text`(a."entityId" = ${q.product} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l."productId" = ${q.product}))` : null,
@@ -107,7 +110,7 @@ export async function listHistory(q: HistoryQuery, viewer: HistoryViewer): Promi
 }
 
 const REASON: Record<string, string> = {
-  ORDER_PLACED: 'Stock', ORDER_CANCELLED: 'Stock', ORDER_REFUNDED: 'Stock', RETURN_RECEIVED: 'Came back', RETURN_RESTOCKED: 'Came back', INBOUND_RECEIVED: 'Arrived', SUPPLIER_DELIVERY: 'Arrived', MANUFACTURING_OUTPUT: 'Made',
+  ORDER_PLACED: 'Stock', RESERVATION_CONSUMED: 'Stock', ORDER_CANCELLED: 'Stock', ORDER_REFUNDED: 'Stock', RETURN_RECEIVED: 'Came back', RETURN_RESTOCKED: 'Came back', INBOUND_RECEIVED: 'Arrived', SUPPLIER_DELIVERY: 'Arrived', MANUFACTURING_OUTPUT: 'Made',
   INVENTORY_COUNT: 'Counted', WRITE_OFF: 'Written off', TRANSFER_OUT: 'Moved away', TRANSFER_IN: 'Moved here', FBA_TRANSFER_OUT: 'Sent to Amazon', FBA_TRANSFER_IN: 'Back from Amazon',
 }
 const CONN: Record<string, string> = { grant: 'Connected', reconsent: 'Signed in again', adopt: 'Taken over', revoke: 'Sign-in ended', disconnect: 'Disconnected', status_change: 'State', secret_rotated: 'New app key', app_secret_expiry_set: 'End date of the app key', accounts_linked: 'Accounts chosen', app_credentials_set: 'App key set' }
@@ -139,7 +142,7 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
   const productOfAudit = (a: (typeof audits)[number]) => (a.entityType === 'Product' ? a.entityId : listing.get(a.entityId)?.productId ?? null)
   const productIds = [...prices.map((p) => p.productId), ...moves.map((m) => m.productId), ...audits.map(productOfAudit)]
   const [faces, skus, names, undo] = await Promise.all([
-    lineProducts(productIds), prisma.product.findMany({ where: { id: { in: productIds.filter((id): id is string => !!id) } }, select: { id: true, sku: true, deletedAt: true } }).then(byId),
+    familyLineProducts(productIds), prisma.product.findMany({ where: { id: { in: productIds.filter((id): id is string => !!id) } }, select: { id: true, sku: true, deletedAt: true } }).then(byId),
     namesOf([...prices.map((p) => p.actor), ...moves.map((m) => m.actor), ...conns.map((c) => c.actorUserId), ...audits.map((a) => a.userId)]),
     undoStates({ prices, moves, audits }, viewer),
   ])

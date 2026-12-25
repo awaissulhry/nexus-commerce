@@ -4,11 +4,11 @@
  * order's tags: fulfilment (FBA · MCF · FBM · Shopify · Own warehouse, `fulfilmentTag()`), Business and Prime.
  *
  * COST (bounded): `rowDisplay()` is 3 queries per page, whatever the number of rows: the products, their photos
- * (`lineProducts()`, services/supply/inbound-line-product.ts) and the order ids with a live MCF request. READ ONLY.
+ * (`familyLineProducts()`, services/supply/inbound-line-product.ts) and the order ids with a live MCF request. READ ONLY.
  * The raw `amazonMetadata` a read selects for the Business flag never leaves the API: callers drop it from the row.
  */
 import prisma from '../../db.js'
-import { lineProducts, productOf, type LineProduct } from '../supply/inbound-line-product.js'
+import { familyLineProducts, productOf, type LineProduct } from '../supply/inbound-line-product.js'
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES, type FulfilmentTag } from './amazon-fulfilled-order.js'
 
 /** The order fields the tags are read from. `amazonMetadata` is read for IsBusinessOrder only; never answer it. */
@@ -62,7 +62,7 @@ export interface RowDisplay {
 
 /** One page's display reads: 3 queries (products, photos, live MCF), any number of rows. */
 export async function rowDisplay(input: { productIds: Array<string | null | undefined>; orderIds: Array<string | null | undefined> }): Promise<RowDisplay> {
-  const [products, mcf] = await Promise.all([lineProducts(input.productIds), activeMcfOrderIds(input.orderIds)])
+  const [products, mcf] = await Promise.all([familyLineProducts(input.productIds), activeMcfOrderIds(input.orderIds)])
   return {
     line: (productId) => productOf(products, productId),
     flags: (order) => orderFlags(order, !!order.id && mcf.has(order.id)),

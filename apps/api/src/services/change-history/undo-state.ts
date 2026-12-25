@@ -21,7 +21,7 @@ export interface UndoState {
   label?: string
 }
 export interface UndoInput {
-  prices: ReadonlyArray<Pick<PriceChangeEvent, 'id' | 'productId' | 'channel' | 'marketplace' | 'oldPrice' | 'newPrice' | 'changedAt' | 'source'>>
+  prices: ReadonlyArray<Pick<PriceChangeEvent, 'id' | 'productId' | 'channel' | 'marketplace' | 'oldPrice' | 'newPrice' | 'changedAt' | 'source' | 'actor'>>
   moves: ReadonlyArray<Pick<StockMovement, 'id' | 'reason' | 'change' | 'referenceType'> & { location: { type: string } | null }>
   audits: ReadonlyArray<Pick<AuditLog, 'id' | 'entityType' | 'entityId' | 'action' | 'userId' | 'before' | 'after' | 'metadata' | 'createdAt'>>
 }
@@ -32,7 +32,7 @@ const no = (words: string): UndoState => ({ can: false, words })
 /** Steps of the stock that a person made, and that a person can take back. */
 export const HAND_REASONS = ['MANUAL_ADJUSTMENT', 'INVENTORY_COUNT', 'WRITE_OFF'] as const
 const STOCK_WHY: Record<string, string> = {
-  ORDER_PLACED: 'Stock follows the order', ORDER_CANCELLED: 'Stock follows the order', ORDER_REFUNDED: 'Stock follows the order', RETURN_RECEIVED: 'The goods came back', RETURN_RESTOCKED: 'The goods came back',
+  ORDER_PLACED: 'Stock follows the order', RESERVATION_CONSUMED: 'Stock follows the order', ORDER_CANCELLED: 'Stock follows the order', ORDER_REFUNDED: 'Stock follows the order', RETURN_RECEIVED: 'The goods came back', RETURN_RESTOCKED: 'The goods came back',
   INBOUND_RECEIVED: 'The goods arrived', SUPPLIER_DELIVERY: 'The goods arrived', TRANSFER_OUT: 'Move it back in Stock', TRANSFER_IN: 'Move it back in Stock', FBA_TRANSFER_OUT: 'The goods are on their way to Amazon', FBA_TRANSFER_IN: 'Amazon counts this stock',
 }
 const KEY_WHY: Record<string, string> = { 'profile.password': 'A password has no Undo', 'api-keys': 'Make a new key in Developer', terminology: 'Change it in the word list', 'meta-conversions-api': 'Switch it in Channels', 'meta-customer-lists': 'Switch it in Channels', 'paper-rule': 'Switch it in Insights, Tax' }
@@ -45,6 +45,9 @@ export function cellOf(audit: Pick<AuditLog, 'entityType' | 'action' | 'after' |
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null)
   return { field: after.field, layer: m.layer === 'channel' ? 'channel' : 'master', channel: s(m.channel), marketplace: s(m.marketplace), aliasKey: s(m.aliasKey) ?? '', accountId: s(m.accountId), language: s(m.language) }
 }
+const isPriceOf = (after: unknown, field: string) => !!after && typeof after === 'object' && field in after
+/** The cost a cell change wrote; null = it was emptied. */
+const costOf = (after: unknown): number | null => { const v = (after as { value?: unknown } | null)?.value; return v === null || v === undefined || v === '' ? null : Number(v) }
 /** For each cell change: a newer change of the same cell, and the value before (kept with the change, or the change before it). */
 export async function cellFacts(ids: readonly string[]): Promise<Map<string, { newer: boolean; known: boolean; before: unknown }>> {
   if (ids.length === 0) return new Map()
@@ -63,7 +66,10 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
   const keys = [...prices.map((p) => `price:${p.id}`), ...moves.map((m) => `stock:${m.id}`), ...audits.map((a) => `audit:${a.id}`)]
   const products = [...new Set(prices.map((p) => p.productId))]
   const cells = audits.filter((a) => cellOf(a))
-  const [done, latest, listings, facts, deleted, many] = await Promise.all([
+  const costs = [...new Set(cells.filter((a) => cellOf(a)?.field === 'costPrice').map((a) => a.entityId))]
+  const [costNow, done, latest, listings, facts, deleted, many] = await Promise.all([
+    // A delivery or a purchase order can write a cost without a cell: then an Undo would put an older one over it.
+    costs.length ? prisma.product.findMany({ where: { id: { in: costs } }, select: { id: true, costPrice: true } }).then((rows) => new Map(rows.map((p) => [p.id, p.costPrice === null ? null : Number(p.costPrice)]))) : new Map<string, number | null>(),
     prisma.auditLog.findMany({ where: { entityType: 'Undo', entityId: { in: keys } }, select: { entityId: true, userId: true, createdAt: true } }),
     products.length ? prisma.priceChangeEvent.groupBy({ by: ['productId', 'channel', 'marketplace'], where: { productId: { in: products } }, _max: { changedAt: true } }) : [],
     products.length ? prisma.channelListing.findMany({ where: { productId: { in: products } }, select: { productId: true, channel: true, marketplace: true, price: true } }) : [],
@@ -85,7 +91,7 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
     const newest = latest.find(place)?._max.changedAt
     put(`price:${p.id}`, p.oldPrice === null ? no('The price before is not known') : p.newPrice === null ? no('It follows the shared price') : here.length === 0 ? no('The listing is gone')
       : newest && newest > p.changedAt ? no('A newer price is set') : !here.some((l) => l.price !== null && l.price.equals(p.newPrice!)) ? no('Another price is set now')
-      : p.source === 'PROMO_START' || p.source === 'PROMO_END' ? no('End the sale in Pricing') : !viewer.can(F.pricingEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true })
+      : p.source === 'PROMO_START' || p.source === 'PROMO_END' || p.actor?.startsWith('sale:') ? no('End the sale in Pricing') : !viewer.can(F.pricingEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true })
   }
   for (const m of moves) {
     put(`stock:${m.id}`, m.location?.type === 'AMAZON_FBA' ? no('Amazon counts this stock') : m.referenceType === 'Undo' ? no('This is an Undo') : !(HAND_REASONS as readonly string[]).includes(m.reason) ? no(STOCK_WHY[m.reason] ?? 'Nexus made it by itself')
@@ -107,6 +113,11 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
       const c = many.get(a.entityId)
       state = !c ? no('The prices before were not kept') : c.back && c.lines.every((l) => c.undone.has(l.listingId)) ? undoneBy(c.back.by, c.back.at) : !viewer.can(F.pricingEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true }
     } else if (a.entityType === 'Product' && a.action === 'hard-delete') state = no('Deleted for good')
+    // Changed on another page than the sheet: the log names no cell, so the page itself takes it back.
+    else if (a.entityType === 'Product' && isPriceOf(a.after, 'basePrice') && !cell) state = no('Change it in Pricing')
+    else if (a.entityType === 'Product' && a.action === 'cost') state = no('Change it in Purchase orders')
+    else if (cell?.field === 'costPrice' && !viewer.can(F.pricingCostsEdit)) state = no(NO_RIGHT)
+    else if (cell?.field === 'costPrice' && (costNow.get(a.entityId) ?? null) !== costOf(a.after)) state = no('Another cost is set now')
     else if (cell) state = fact?.newer ? no('A newer value is set') : !fact?.known ? no('The value before was not kept') : !viewer.can(F.productsEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true }
     else if (listEditsOf(a)) state = !viewer.can(F.pimManage) ? no(NO_RIGHT) : { can: true, words: null }
     else if (a.entityType === 'Order' || a.entityType === 'Shipment' || a.entityType === 'Refund' || a.entityType === 'Return') state = no('Change it in the order')

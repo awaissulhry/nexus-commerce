@@ -73,8 +73,10 @@ export async function getCostGrid(): Promise<CostGrid> {
   }
 }
 
+/** Each changed cost is a row of Change history: who, from what, to what (the shape of a cell of the product sheet, so it has the same Undo). */
 export async function bulkSetCosts(
   updates: { productId: string; costPrice: number | null }[],
+  who: { userId: string | null; ip?: string | null } = { userId: null },
 ): Promise<{ updated: number; skipped: number }> {
   let updated = 0
   let skipped = 0
@@ -87,10 +89,16 @@ export async function bulkSetCosts(
       u.costPrice != null && Number.isFinite(u.costPrice) && u.costPrice >= 0
         ? u.costPrice.toFixed(2)
         : null
-    await prisma.product
-      .update({ where: { id: u.productId }, data: { costPrice: value } })
-      .then(() => updated++)
-      .catch(() => skipped++)
+    try {
+      await prisma.$transaction(async (tx) => {
+        const old = await tx.product.findUniqueOrThrow({ where: { id: u.productId }, select: { costPrice: true } })
+        await tx.product.update({ where: { id: u.productId }, data: { costPrice: value } })
+        const [from, to] = [old.costPrice === null ? null : Number(old.costPrice), value === null ? null : Number(value)]
+        if (from === to) return
+        await tx.auditLog.create({ data: { userId: who.userId, ip: who.ip ?? null, entityType: 'Product', entityId: u.productId, action: 'update', before: { field: 'costPrice', value: from }, after: { field: 'costPrice', value: to }, metadata: { source: 'bulk-patch', layer: 'master', page: 'costs' } } })
+      })
+      updated++
+    } catch { skipped++ }
   }
   return { updated, skipped }
 }

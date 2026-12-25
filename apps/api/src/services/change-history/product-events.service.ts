@@ -6,7 +6,7 @@ import { Prisma } from '@prisma/client'
 import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { namesOf, whoOf, type Who } from '../channel-desk/people.js'
-import { lineProducts, productOf } from '../supply/inbound-line-product.js'
+import { familyLineProducts, productOf } from '../supply/inbound-line-product.js'
 import { fieldName, MONEY_FIELD, valueWords } from './history-words.js'
 
 export interface EventRow { id: string; at: string; type: string; words: string; tone: 'plain' | 'good' | 'bad'; title: string; detail: string; photo: string | null; href: string | null; facts: Array<{ label: string; value: string }>; who: Who | null }
@@ -34,7 +34,7 @@ export async function listProductEvents(q: EventsQuery, viewer: { userId: string
   const listings = new Map((ids('ChannelListing').length ? await prisma.channelListing.findMany({ where: { id: { in: ids('ChannelListing') } }, select: { id: true, productId: true, channel: true, marketplace: true } }) : []).map((l) => [l.id, l]))
   const productIds = [...ids('Product'), ...[...listings.values()].map((l) => l.productId)]
   const actors = rows.map((r) => { const m = bag(r.metadata); return typeof m.userId === 'string' ? m.userId : typeof m.actor === 'string' ? m.actor : null })
-  const [faces, skus, names] = await Promise.all([lineProducts(productIds), prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true } }).then((l) => new Map(l.map((p) => [p.id, p.sku]))), namesOf(actors)])
+  const [faces, skus, names] = await Promise.all([familyLineProducts(productIds), prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true } }).then((l) => new Map(l.map((p) => [p.id, p.sku]))), namesOf(actors)])
   const total = q.type ? counted.find((c) => c.type === q.type)?.n ?? 0 : counted.reduce((n, c) => n + c.n, 0)
   return {
     total, page, pageSize, counts: counted.map((c) => ({ type: c.type, words: eventWords(c.type), count: c.n })),

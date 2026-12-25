@@ -5,6 +5,9 @@
  * any number of lines: the products, then the photos of the products and of their parents. A variant with no photo of its
  * own shows its parent's photo. The photo rule is the catalog's: primary first, then sort order; images only.
  * An unknown product gives nulls, and the screen shows the SKU alone.
+ *
+ * A size keeps the name it was made with; a new title goes to its family. A page that shows the variant beside the title asks for
+ * the family's name (`familyLineProducts`), so that one product has one name on it as in Orders and Insights (25 December 2026).
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -32,20 +35,26 @@ export function variantLabel(attributes: unknown): string | null {
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
+/** The same, with the name of the family for each size. No query more. */
+export const familyLineProducts = (productIds: Array<string | null | undefined>): Promise<Map<string, LineProduct>> => lineProducts(productIds, prisma, true)
+
 /** Map productId → what its line shows. Ids that are null, repeated or unknown are fine. `db` = a transaction or the
  *  client (default). */
 export async function lineProducts(
   productIds: Array<string | null | undefined>,
   db: Prisma.TransactionClient | typeof prisma = prisma,
+  familyName = false,
 ): Promise<Map<string, LineProduct>> {
   const ids = Array.from(new Set(productIds.filter((x): x is string => !!x)))
   const out = new Map<string, LineProduct>()
   if (ids.length === 0) return out
 
-  const products = await db.product.findMany({
-    where: { id: { in: ids } },
+  const found = await db.product.findMany({
+    where: familyName ? { OR: [{ id: { in: ids } }, { children: { some: { id: { in: ids } } } }] } : { id: { in: ids } },
     select: { id: true, name: true, parentId: true, categoryAttributes: true, variantAttributes: true },
   })
+  const products = familyName ? found.filter((p) => ids.includes(p.id)) : found
+  const nameOf = new Map(found.map((p) => [p.id, p.name]))
   const photoOwners = Array.from(new Set(products.flatMap((p) => (p.parentId ? [p.id, p.parentId] : [p.id]))))
   const images = await db.productImage.findMany({
     where: { productId: { in: photoOwners }, mediaType: 'IMAGE' },
@@ -57,7 +66,7 @@ export async function lineProducts(
 
   for (const p of products) {
     out.set(p.id, {
-      title: p.name ?? null,
+      title: (familyName && p.parentId ? nameOf.get(p.parentId) : null) ?? p.name ?? null,
       variant: variantLabel(variationBag(p)),
       thumbnailUrl: firstPhoto.get(p.id) ?? (p.parentId ? firstPhoto.get(p.parentId) : undefined) ?? null,
     })

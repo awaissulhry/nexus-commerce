@@ -6,6 +6,7 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify'
+import { viewerOf } from '../lib/auth/viewer.js'
 import { getCostGrid, bulkSetCosts } from '../services/product-costs.service.js'
 
 const productCostsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -17,7 +18,7 @@ const productCostsRoutes: FastifyPluginAsync = async (fastify) => {
     const updates = request.body?.updates
     if (!Array.isArray(updates))
       return reply.code(400).send({ error: 'updates[] is required' })
-    return bulkSetCosts(updates.slice(0, 5000))
+    return bulkSetCosts(updates.slice(0, 5000), { userId: (await viewerOf(request)).userId, ip: request.ip })
   })
 }
 

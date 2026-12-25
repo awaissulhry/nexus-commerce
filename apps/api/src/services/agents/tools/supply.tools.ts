@@ -1344,7 +1344,7 @@ const setProductCosts: AgentTool = {
       },
     }
   },
-  async execute(args): Promise<ToolResult> {
+  async execute(args, ctx): Promise<ToolResult> {
     const plan = await planCosts(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.mode === 'landed') {
@@ -1358,7 +1358,7 @@ const setProductCosts: AgentTool = {
       }
       return { ok: true, data: { copied: plan.landed.length }, change: { before: { mode: 'landed', purchaseOrderId: plan.po!.id }, after: { landed: plan.landed.map((l) => ({ productId: l.productId, landedCostCents: l.to })) } } }
     }
-    const done = await bulkSetCosts(plan.costs.map((c) => ({ productId: c.productId, costPrice: c.to })))
+    const done = await bulkSetCosts(plan.costs.map((c) => ({ productId: c.productId, costPrice: c.to })), { userId: ctx.userId ?? null })
     return {
       ok: true,
       data: done,
