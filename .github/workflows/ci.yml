@@ -166,6 +166,7 @@ jobs:
           node scripts/ci/api-test-plan.mjs --check-skips "$RUNNER_TEMP/off.json"
 
       - name: Profiles ON (judged by the ratchet in db-security)
+        if: ${{ !cancelled() }}
         env:
           NEXUS_WORKSPACES_ENABLED: '1'
           # Same as the ratchet's own run: a dead Redis port, so no test reaches a real queue.
@@ -179,6 +180,7 @@ jobs:
           node scripts/ci/api-test-plan.mjs --check-skips "$RUNNER_TEMP/on.json"
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           # profiles-on-<n>-of-<m>: db-security derives the shard count from these names.
           name: profiles-on-${{ matrix.shard }}-of-${{ strategy.job-total }}
