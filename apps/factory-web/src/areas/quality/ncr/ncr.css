@@ -140,3 +140,9 @@
   display: block;
   text-align: end;
 }
+
+/* Answers that do not fit in one row stand in two (as quality.css says it for its own parts). */
+.fw-ncr-form .nds-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}

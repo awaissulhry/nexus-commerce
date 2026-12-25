@@ -36,6 +36,8 @@
 .fw-pt-person span { display: block; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); }
 .fw-pt-line { margin: 0; font-size: var(--nds-font-size-xs); line-height: 1.45; color: var(--nds-text-2); display: flex; gap: var(--nds-space-6); align-items: flex-start; flex-wrap: wrap; }
 .fw-pt-line q { color: var(--nds-text); }
+.fw-pt-line:has(> svg:first-child):not(:has(> :not(svg))) { flex-wrap: nowrap; }
+.fw-pt-line > svg { flex: none; }
 @container pt (max-width: 719px) {
   .fw-pt-now-people .fw-pt-prow > .nds-btn { width: 100%; justify-content: center; min-height: 44px; }
 }

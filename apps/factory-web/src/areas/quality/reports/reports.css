@@ -217,3 +217,19 @@
   margin: 0 0 var(--nds-space-8);
   font-size: var(--nds-font-size-sm);
 }
+
+/* A mark or a small button in a table that has no room for all its words says them on two lines (as quality.css says it for its own pages). */
+.fw-qr .nds-summary-table .nds-btn:is(.sm, .xs) {
+  height: auto;
+  min-height: var(--nds-control-h-xs, 24px);
+  max-width: 100%;
+  padding-block: var(--nds-space-4);
+  white-space: normal;
+  text-align: start;
+}
+
+.fw-qr :is(.nds-summary-table, .nds-kv, dl) :is(.nds-tag, .nds-pill):not(.is-truncated) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

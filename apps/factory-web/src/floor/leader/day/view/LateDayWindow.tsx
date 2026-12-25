@@ -76,7 +76,7 @@ export function LateDayBody({ model, onAction }: { readonly model: LateDayModel;
       <p className="fw-bk-fs-b">{tb('late.why')}</p>
       <div className="fw-bk-two" role="group" aria-label={tb('late.why')}>
         {LATE_REASONS.map((reason) => (
-          <FloorButton key={reason} size="md" variant="secondary" className={`fw-bk-tile ${reason === model.reason ? departmentToneClass('blue') : ''}`} data-on={reason === model.reason ? 'true' : undefined} aria-pressed={reason === model.reason} icon={LATE_ICON[reason]} onClick={() => onAction({ type: 'reason', reason })}>
+          <FloorButton key={reason} size="md" variant="secondary" className={`fw-bk-tile ${reason === model.reason ? `fw-dy-on ${departmentToneClass('blue')}` : ''}`} data-on={reason === model.reason ? 'true' : undefined} aria-pressed={reason === model.reason} icon={LATE_ICON[reason]} onClick={() => onAction({ type: 'reason', reason })}>
             {fw(`late.reason.${reason}`)}
           </FloorButton>
         ))}

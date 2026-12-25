@@ -243,7 +243,7 @@ button.fw-dy-item-head:focus-visible {
   min-width: 0;
 }
 /* A button that is on looks on. */
-.nds-floor-btn:is([data-on='true'], .fw-dy-person[aria-pressed='true'], .fw-dy-day[aria-pressed='true']) {
+.nds-floor-btn:is(.fw-dy-on, .fw-dy-person[aria-pressed='true'], .fw-dy-day[aria-pressed='true']) {
   border-color: var(--fw-dept-solid, var(--fw-dept-fg));
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
