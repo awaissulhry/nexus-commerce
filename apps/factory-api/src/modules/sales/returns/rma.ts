@@ -453,7 +453,6 @@ export async function createReturnInCommand(
   body: CreateBody,
 ): Promise<{ returnId: string; number: string; siteId: string; lineIds: string[]; warnings: Issue[]; registerEntries: SafetyEntry[] }> {
     const { tx, now } = tools
-    const today = businessDate(now)
     const tenantId = tenantOf(tools)
     // The trigger's advisory locks of what the lines name, first: the sums read below hold until the commit.
     await lockSold(tx, tenantId, body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
@@ -463,7 +462,7 @@ export async function createReturnInCommand(
     // Lines that name an invoice line also count against its order line and size: lock those too.
     await lockSold(tx, tenantId, plan!.lines.map((line) => line.key))
     const id = newId()
-    const number = await allocateNumber(tools, { companyId: body.companyId, kind: 'RETURN' }, { type: 'ReturnAuthorisation', id, date: today })
+    const number = await allocateNumber(tools, { companyId: body.companyId, kind: 'RETURN' }, { type: 'ReturnAuthorisation', id })
     const stamp = { createdAt: now, updatedAt: now, createdById: context.actorId }
     const rma = await tx.returnAuthorisation.create({
       data: {

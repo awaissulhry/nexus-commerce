@@ -155,7 +155,9 @@
   },
   "bulk": {
     "solve_one": "Segna {count} risolta",
-    "solve_other": "Segna {count} risolte"
+    "solve_other": "Segna {count} risolte",
+    "hurtAlone_one": "{count} chiamata per chi si è fatto male riceve risposta e si chiude a parte, nella sua pagina.",
+    "hurtAlone_other": "{count} chiamate per chi si è fatto male ricevono risposta e si chiudono una alla volta, ognuna nella sua pagina."
   },
   "keys": {
     "title": "Tasti",
@@ -256,7 +258,9 @@
     "ADJUSTED": "Regolato",
     "EXPLAINED": "Spiegato sul posto",
     "REPLACED": "Pezzo sostituito",
-    "NOT_NEEDED": "Alla fine non serviva aiuto"
+    "NOT_NEEDED": "Alla fine non serviva aiuto",
+    "HELPED": "La persona è stata aiutata",
+    "NOBODY_HURT": "Nessuno si è fatto male"
   },
   "outcome": {
     "MaintenanceJob": "Un intervento di manutenzione",
@@ -277,6 +281,7 @@
     "noCode": "Non indicato",
     "note": "Parole",
     "noteHint": "Facoltative. Mai sul lavoro di una persona.",
+    "noteHintHurt": "Facoltative. Che cosa è successo alla persona: lo legge solo chi ha chiamato e chi segue la sicurezza.",
     "do": "Segna risolta",
     "doN_one": "Segna {count} risolta",
     "doN_other": "Segna {count} risolte"

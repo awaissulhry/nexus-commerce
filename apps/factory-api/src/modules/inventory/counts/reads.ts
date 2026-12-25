@@ -11,6 +11,8 @@ import type { CountView, LineView } from './contract'
 import { siteLocations } from './ledger-at'
 import { COUNT_COLUMNS, readCount } from './store'
 import { countViews, factsOf, lineViews, listWhere, pageOfLines, scopeOf } from './views'
+import { sitesToday } from '../../../core/today'
+import { serverClock } from '../../../core/time'
 
 /**
  * The counts' reads (B-W2a-15; design warehouse.counts): the list with its filters, the tiles, the adjustment reasons a
@@ -35,9 +37,10 @@ export interface ListQuery {
 export async function listCounts(caller: CommandCaller, query: ListQuery): Promise<{ counts: CountView[]; nextCursor: string | null }> {
   const context = officeContextOf(caller)
   await assertWholeWarehouseList(caller, context, INVENTORY_COUNTS_VIEW, query.siteId) // B-PR-10 (FR-1f: one site asked, there)
+  const today = await caller.withClient((client) => sitesToday(client, serverClock.now()))
   return caller.withClient(async (client) => {
     const rows = await client.stockCount.findMany({
-      where: { AND: [listWhere(context, query), query.cursor ? { id: { lt: query.cursor } } : {}] },
+      where: { AND: [listWhere(context, today, query), query.cursor ? { id: { lt: query.cursor } } : {}] },
       select: COUNT_COLUMNS,
       orderBy: { id: 'desc' },
       take: query.limit + 1,
@@ -51,7 +54,7 @@ export async function listCounts(caller: CommandCaller, query: ListQuery): Promi
 export async function countTiles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   await assertWholeWarehouseList(caller, context, INVENTORY_COUNTS_VIEW, query.siteId) // B-PR-10 (FR-1f: one site asked, there)
-  const scope = listWhere(context, { siteId: query.siteId, q: query.q, f: query.f })
+  const scope = listWhere(context, await caller.withClient((client) => sitesToday(client, serverClock.now())), { siteId: query.siteId, q: query.q, f: query.f })
   return caller.withClient(async (client) => {
     const count = (where: object) => client.stockCount.count({ where: { AND: [scope, where] } })
     return {

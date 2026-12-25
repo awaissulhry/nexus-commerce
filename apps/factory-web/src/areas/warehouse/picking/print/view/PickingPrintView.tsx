@@ -43,7 +43,7 @@ function PickingPaper({ model }: { model: PrintModel }) {
     <article className="fw-pk-print">
       <header className="fw-pk-print-head">
         <h2 className="fw-pk-print-title">{t('print.title', { count: sheets?.length ?? model.ids.length })}</h2>
-        <p className="fw-st-sub">
+        <p className="fw-stock-sub">
           {model.readAt
             ? t('print.meta', {
                 company: model.company,
@@ -54,7 +54,7 @@ function PickingPaper({ model }: { model: PrintModel }) {
               })
             : model.company}
         </p>
-        <p className="fw-st-sub">{t('print.how')}</p>
+        <p className="fw-stock-sub">{t('print.how')}</p>
         <Button className="fw-pk-print-button" variant="secondary" onClick={() => window.print()} heldReason={sheets && sheets.length > 0 ? undefined : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>
@@ -64,7 +64,7 @@ function PickingPaper({ model }: { model: PrintModel }) {
           {t(`stock:${model.sheets.problem}`)}
         </Banner>
       ) : !sheets ? (
-        <p className="fw-st-sub" role="status">
+        <p className="fw-stock-sub" role="status">
           <Spinner size={14} /> {t('print.reading')}
         </p>
       ) : sheets.length === 0 ? (
@@ -74,7 +74,7 @@ function PickingPaper({ model }: { model: PrintModel }) {
           <section className="fw-pk-print-section" aria-label={t('print.walkTitle')}>
             <h3 className="fw-pk-h3">{t('print.walkTitle')}</h3>
             {walk.length === 0 ? (
-              <p className="fw-st-sub">{t('print.walkNone')}</p>
+              <p className="fw-stock-sub">{t('print.walkNone')}</p>
             ) : (
               <SummaryTable
                 label={t('print.walkTitle')}
@@ -103,7 +103,7 @@ function PickingPaper({ model }: { model: PrintModel }) {
               <h3 className="fw-pk-h3">
                 {t('sheet.title', { number: sheet.workOrder.number })} · {sheet.workOrder.style.code} · {t('list.pieces', { count: sheet.workOrder.pieces })}
               </h3>
-              <p className="fw-st-sub">
+              <p className="fw-stock-sub">
                 {[
                   sheet.cutDate
                     ? t('sheet.cut', {
@@ -130,7 +130,7 @@ function PickingPaper({ model }: { model: PrintModel }) {
                   .join(' · ')}
               </p>
               {sheet.lines.length === 0 ? (
-                <p className="fw-st-sub">{t('sheet.noLines')}</p>
+                <p className="fw-stock-sub">{t('sheet.noLines')}</p>
               ) : (
                 <SummaryTable
                   label={t('sheet.tableLabel', {

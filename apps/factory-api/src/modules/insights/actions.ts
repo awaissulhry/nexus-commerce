@@ -5,6 +5,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
+  isResolved,
   ACTION_REFUSALS,
   actionRefusal,
   parseRowKey,
@@ -96,6 +97,27 @@ export async function assignees(caller: CommandCaller, key: string) {
     }
     people.sort((a, b) => Number(b.suggested) - Number(a.suggested) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     return { key, condition: item.condition, people }
+  })
+}
+
+/**
+ * GET /home/today/rows/:key: one row as its reader may act on it, also when it was put away (`resolved`: by whom, when and with which note). For the
+ * record's own page, which says the same as Today and has the same press.
+ */
+export async function oneRow(caller: CommandCaller, key: string) {
+  const viewer = viewerOf(caller)
+  const { item } = await rowFor(caller, viewer, key)
+  return caller.withClient(async (db) => {
+    const stored = (await readAction(db, key)) ?? undefined
+    const gone = isResolved(item, stored)
+    const names = await peopleNames(db, [stored?.resolvedById])
+    return {
+      key,
+      condition: item.condition,
+      version: stored?.version ?? 0,
+      verbs: gone ? [] : [...rowActionsOf(item, stored).verbs],
+      resolved: gone && stored?.resolvedAt ? { by: names.get(stored.resolvedById ?? '') ?? '', at: toUtcIso(stored.resolvedAt), note: stored.resolveNote ?? '' } : null,
+    }
   })
 }
 

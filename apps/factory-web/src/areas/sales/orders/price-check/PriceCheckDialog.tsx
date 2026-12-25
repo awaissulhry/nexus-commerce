@@ -200,7 +200,7 @@ function PriceForm({ check, model, actions }: { check: PriceCheck; model: PriceC
         stackOnPhone
         columns={[t('priceCheck.col.line'), t('priceCheck.col.pieces'), t('priceCheck.col.ours'), t('priceCheck.col.as'), t('priceCheck.col.value')]}
         align={['left', 'right', 'right', 'left', 'left']}
-        widths={['30%', '10%', '16%', '24%', '20%']}
+        widths={['21%', '9%', '14%', '37%', '19%']}
         rows={rows}
       />
       <div className="fw-cpw-row">

@@ -67,9 +67,10 @@
   },
   "empty": {
     "title": "No work in production",
-    "body": "A confirmed order stands here at once.",
+    "body": "An order that you confirm stands here at once. Its print starts the work.",
     "filtered": "No order fits",
-    "showAll": "Show all orders"
+    "showAll": "Show all orders",
+    "orders": "Open the orders"
   },
   "row": {
     "repair": "Repair",

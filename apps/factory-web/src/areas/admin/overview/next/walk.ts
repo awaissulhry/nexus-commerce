@@ -1,4 +1,4 @@
-import { POINT_IDS, type PointId, type ReadyLists } from '../model'
+import { ONE_MORE, POINT_IDS, roadOpen, type PointAction, type PointId, type ReadyLists } from '../model'
 
 /**
  * The walk through "Get the factory ready": the point a person went to from the list, so that its page can say "done" and lead to the next
@@ -41,20 +41,24 @@ export function keptPoint(memory: Memory, prefix: string): Kept | null {
 }
 
 /** Where it goes on: the page of the next point, the list (the next one is answered there, or somebody else does it), or nothing is left. */
-export type NextStep = { readonly kind: 'point' | 'more'; readonly id: PointId; readonly href: string } | { readonly kind: 'list' } | { readonly kind: 'all' }
+export type NextStep = { readonly kind: 'point' | 'more'; readonly id: PointId; readonly href: string; readonly press?: PointAction } | { readonly kind: 'list' } | { readonly kind: 'all'; /** What stands on Later: not everything is done. */ readonly later: number }
 
 /**
- * The next point after this one in the order of the lists, then from the start; null: this one is not done yet (or cannot be read). `more`: a
- * thing of it was looked at, and it asks to look at another one (the second list of sizes).
+ * The next point after this one: the short road to the first basket first, then the lists in their order, then from the start; null: this one is
+ * not done yet (or cannot be read). `more`: what was begun is there, and one more thing of it is asked: the second list of sizes to look at, the
+ * certificate of the product that was just made. What was put on Later is not asked.
  */
 export function nextAfter(lists: ReadyLists, { id, href }: Kept): NextStep | null {
-  const all = [...lists.order, ...lists.floor].filter((point) => point.state !== 'off')
+  const road = roadOpen(lists) ? lists.road : []
+  const all = [...road, ...[...lists.order, ...lists.floor].filter((point) => point.state !== 'off')]
   const at = all.findIndex((point) => point.id === id)
-  const here = all[at]
-  if (here?.action?.label === 'look' && here.action.href !== href) return { kind: 'more', id, href: here.action.href }
+  const here = all[at] ?? lists.road.find((point) => point.id === id)
+  if (here?.action && ONE_MORE.includes(here.action.label) && here.action.href !== href) return { kind: 'more', id, href: here.action.href, press: here.action.label }
   if (here?.state !== 'done') return null
-  const left = [...all.slice(at + 1), ...all.slice(0, at)].filter((point) => point.state !== 'done')
-  if (left.length === 0) return { kind: 'all' }
+  const left = [...road, ...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))].filter((point) => point.state !== 'done')
+  if (left.length === 0) return { kind: 'all', later: lists.aside.length }
   const next = left.find((point) => point.state === 'open' || point.state === 'waiting')
-  return next?.action ? { kind: 'point', id: next.id, href: next.action.href } : { kind: 'list' }
+  if (!next?.action) return { kind: 'list' }
+  // What is begun is not named like a new thing: the product is there, its certificate is what comes next.
+  return { kind: 'point', id: next.id, href: next.action.href, ...(ONE_MORE.includes(next.action.label) ? { press: next.action.label } : {}) }
 }

@@ -13,6 +13,8 @@ import { departmentToneClass } from '../../../../../../lib/department/model'
 import { OfficeFlag } from '../../../../../../lib/orders-sheet/view/OfficeCards'
 import { useFlowWords } from '../../flow-words'
 import { ANSWER_MAX, FLOOR_ASK_TONE, floorAskDoorOf, type FloorAsk, type FloorAsksActions, type FloorAsksModel } from '../../production/floor-asks'
+import '../../../orders.css'
+import './production.css'
 
 /**
  * owr-s2-9w G1 (walk 88; prototype rec.js:463 Problems & holds › the floor's asks, fplus.js:176-180 askCustBtns + fansModal) — the

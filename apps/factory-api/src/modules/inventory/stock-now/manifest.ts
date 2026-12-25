@@ -11,6 +11,7 @@ export const manifest = defineManifest({
   'GET /inventory/now/item': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
   'GET /inventory/now/places': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
   'GET /inventory/now/history': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
+  'GET /inventory/now/which': { audiences: ['office'], permission: 'inventory.stock.view', scope: 'record' },
   'POST /inventory/now/give': { audiences: ['office', 'floor'], permission: 'inventory.issue', scope: 'record' },
   'POST /inventory/now/move': { audiences: ['office', 'floor'], permission: 'inventory.transfer', scope: 'record' },
   'GET /inventory/now/count': { audiences: ['office'], permission: 'inventory.counts.manage', scope: 'record' },

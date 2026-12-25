@@ -1,6 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import type { NumberKind } from '@nexus/factory-domain/numbering/kinds'
@@ -11,6 +10,7 @@ import { sellerAbroadOf } from './abroad'
 import { companyFacts } from './facts'
 import { numberPreview } from './issue'
 import { officeContextOf } from './store'
+import { dayToSay, groupToday } from '../../core/today'
 
 /**
  * Finance settings as invoicing reads them today (A2 SCR-083; FIN-084, FIN-092): per company the caller may see invoices
@@ -26,8 +26,8 @@ const SERIES_KINDS = ['INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE'] as const sati
 
 export async function financeSettings(caller: CommandCaller) {
   const context = officeContextOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const where = scopeWhere(actorOf(context), INVOICES_VIEW, { company: 'id' }) as Prisma.CompanyWhereInput
     const companies = await client.company.findMany({ where, select: { id: true, code: true, legalName: true }, orderBy: { code: 'asc' } })
     const views = []
@@ -37,7 +37,7 @@ export async function financeSettings(caller: CommandCaller) {
       const accounts = await client.integrationAccount.findMany({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } }, select: { id: true, label: true, mode: true, status: true }, orderBy: { id: 'asc' } })
       const archived = await client.sdiSubmission.aggregate({ where: { invoice: { companyId: company.id }, archivedAt: { not: null } }, _count: { _all: true }, _max: { archivedAt: true } })
       const series = []
-      for (const kind of SERIES_KINDS) series.push({ kind, next: await numberPreview(client, company.id, kind, today) })
+      for (const kind of SERIES_KINDS) series.push({ kind, next: await numberPreview(client, company.id, kind, today.of(company.id)) })
       views.push({
         id: company.id,
         code: company.code,
@@ -65,6 +65,6 @@ export async function financeSettings(caller: CommandCaller) {
         series,
       })
     }
-    return { settings: { asOf: today, companies: views } }
+    return { settings: { asOf: dayToSay(today), companies: views } }
   })
 }

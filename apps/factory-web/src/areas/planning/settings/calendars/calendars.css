@@ -151,6 +151,11 @@
   white-space: nowrap;
 }
 
+/* On a phone the shifts of a week stand whole in the row's card. */
+.nds-cardlist-cards .fw-cal-cell-text {
+  white-space: normal;
+}
+
 .fw-cal-rows {
   display: flex;
   flex-direction: column;

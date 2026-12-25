@@ -38,9 +38,11 @@
   padding-bottom: var(--nds-space-6);
 }
 
-/* On a phone the five steps keep their words and scroll inside this box. */
-.fw-pay-stepper .nds-stepper {
-  min-width: 34rem;
+/* The five steps keep their words; on a phone each has a fifth of the width, and a long name goes on a second line. */
+@media (min-width: 720px) {
+  .fw-pay-stepper .nds-stepper {
+    min-width: 34rem;
+  }
 }
 
 .fw-pay-body {

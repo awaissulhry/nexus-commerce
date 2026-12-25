@@ -111,11 +111,11 @@ function Record({ model, actions }: { model: CutOrderRecordModel; actions?: CutO
     // read) the page draws the same design band as once it is read (‹ Cutting and its word, a Skeleton while it reads) with today's card.
     return (
       <RecordFrame recordType="CutOrder" personId={null} thread={null} threadLabel={t('record.title')} band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title: busy ? <Skeleton width={240} height={22} /> : t('record.title'), moreLabel: t('record.more'), design: true }}>
-        <div className="fw-ct">
+        <div className="fw-cutting">
           <Card padded aria-busy={busy}>
             {busy ? (
-              <div className="fw-ct-body">
-                <p className="fw-ct-hint" role="status">
+              <div className="fw-cutting-body">
+                <p className="fw-cutting-hint" role="status">
                   <Spinner size={14} /> {t('record.loading')}
                 </p>
                 {Array.from({ length: 5 }, (_, index) => (
@@ -221,7 +221,7 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
         design: true,
       }}
     >
-    <div className="fw-ct">
+    <div className="fw-cutting">
       <Tabs ariaLabel={t('record.tabs')} tabs={tabs} active={model.tab} size="sm" />
 
       {model.notice && (
@@ -241,7 +241,7 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
         <Banner key={warning.code} tone="warning" title={t(`warning.${warning.code}`)} />
       ))}
 
-      <div className="fw-ct-body">
+      <div className="fw-cutting-body">
         {model.tab === 'lay' && (
           <>
             <CutOrderFacts record={record} model={model} customers={customers} />
@@ -276,7 +276,7 @@ function CutOrderFacts({ record, model, customers }: { record: CutOrderRecord; m
   const order = record.cutOrder
   const plan = planPhrase(order)
   return (
-    <Card padded className="fw-ct-card">
+    <Card padded className="fw-cutting-card">
       <KeyValue
         columns={3}
         items={[

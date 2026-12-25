@@ -82,6 +82,25 @@ describe('AB-6 — budget enforcement\'s pacing leaves a held daily budget; its 
     expect(h.campaignLeverOwners).toHaveBeenCalledTimes(1)
   })
 
+  it('a cut that waits for a person\'s change holds the raises of the same day\'s split: never the raise alone', async () => {
+    h.anyBrainEnrolled.mockResolvedValue(false)
+    const c = database.client
+    await inW(async () => {
+      // €99,000 of a €100,000 month is spent, half by each: gale comes down from €5,000 a day, misano goes up from €1.
+      await c.adBudgetPlan.updateMany({ data: { monthlyBudgetCents: 10_000_000 } }); await c.amazonAdsDailyPerformance.updateMany({ data: { costMicros: 4_950_000n * 10_000n } })
+      await c.campaign.update({ where: { id: ids.gale }, data: { dailyBudget: '5000.00' } }); await c.campaign.update({ where: { id: ids.misano }, data: { dailyBudget: '1.00' } })
+      const row = await c.outboundSyncQueue.create({ data: { targetChannel: 'AMAZON', syncStatus: 'PENDING', syncType: 'AD_BUDGET_UPDATE', payload: { manual: true, actor: 'user:u1' } } as never })
+      await c.adMutation.create({ data: { entityType: 'CAMPAIGN', entityId: ids.gale, field: 'dailyBudget', intendedValue: '400', previousValue: '10', state: 'PENDING', actor: 'user:u1', outboundQueueId: row.id, idempotencyKey: 'k1' } as never })
+    })
+    const live = () => inW(() => applyBudgetEnforcement({ month, dryRun: false, actor: 'automation:budget-manager-cron' }))
+    h.update.mockResolvedValueOnce({ ok: false, error: 'not sent: a person\'s change is on its way, and nothing automatic replaces it. It is looked at again after it arrived.' } as never)
+    await live()
+    expect(h.update.mock.calls.map(([a]) => a.campaignId)).toEqual([ids.gale]) // the cut was asked, the raise was not
+    h.update.mockClear(); await inW(() => c.adMutation.updateMany({ data: { state: 'CONFIRMED' } }))
+    await live()
+    expect(new Set(h.update.mock.calls.map(([a]) => a.campaignId))).toEqual(new Set([ids.gale, ids.misano]))
+  })
+
   it('a dry run reads nothing', async () => {
     await inW(() => applyBudgetEnforcement({ month, dryRun: true }))
     expect(h.campaignLeverOwners).not.toHaveBeenCalled()

@@ -67,7 +67,7 @@ function Flow({ workOrder, wip, prefix, labour }: { workOrder: WorkOrder; wip: W
   return (
     <div className="fw-pr-stack">
       {wip.readyToComplete && <Banner tone="success" title={t('ops.readyToComplete')} />}
-      <Card padded className="fw-pr-card">
+      <Card padded className="fw-pr-card fw-pr-words-table">
         <div className="fw-pr-card-head">
           <h2 className="fw-pr-h2">{t('ops.title')}</h2>
         </div>

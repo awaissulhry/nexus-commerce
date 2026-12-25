@@ -14,7 +14,7 @@ export function PlaceBar({ tab, tabs, hrefOf }: { tab: StyleTab; tabs: readonly 
   const places: readonly StyleTab[] = [...(top === 'made' ? (['made'] as const) : []), ...PARTS_OF[top]].filter((place) => tabs.includes(place))
   if (places.length < 2) return null
   return (
-    <nav className="fw-md-places" aria-label={t(`place.label.${top}`)}>
+    <nav className="fw-made-places" aria-label={t(`place.label.${top}`)}>
       {places.map((place) => (
         <Link key={place} href={hrefOf(place)} aria-current={place === tab ? 'page' : undefined}>
           {t(`place.${place}`)}

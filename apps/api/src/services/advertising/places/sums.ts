@@ -63,6 +63,12 @@ export function daysOf(from: string, to: string): string[] {
   return out
 }
 
+/**
+ * Nexus keeps reported sales, orders and profit as the amount × 100 in every currency; a page gets the smallest unit there is
+ * (EUR cents, whole yen), as the ads cost has it. Without this a market in yen looks 100 times better than it is.
+ */
+export const hundredthsToMinor = (hundredths: number, currency: string): number => Math.round(hundredths * 10 ** (currencyExponent(currency) - 2))
+
 const round2 = (n: number) => Math.round(n * 100) / 100
 /** Percent points; null over a zero. */
 const share = (part: number, whole: number): number | null => (whole > 0 ? round2((part / whole) * 100) : null)

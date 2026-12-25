@@ -9,6 +9,7 @@ import type { Words } from '../../../quotes/record/lines-depth/model'
 import { useDepthWords } from '../../../quotes/record/lines-depth/words'
 import type { SizeScaleRow } from '../api'
 import { curveProblems, totalOf, type CurveDraft } from '../model'
+import '../../../quotes/quotes.css'
 
 export interface CurveDialogModel {
   mode: 'new' | 'edit'
@@ -59,9 +60,9 @@ export function CurveDialog({ model, actions }: { model: CurveDialogModel; actio
         </>
       }
     >
-      <div className="fw-q-stack">
+      <div className="fw-quo-stack">
         {readOnly && <Banner tone="info" title={t(model.archived ? 'curve.held.archived' : 'curve.held.right')} />}
-        <div className="fw-q-fields">
+        <div className="fw-quo-fields">
           <Field label={t('curve.name')}>
             <Input value={draft.name} maxLength={120} disabled={readOnly} onChange={(event) => actions?.onDraft?.({ name: event.target.value })} />
           </Field>

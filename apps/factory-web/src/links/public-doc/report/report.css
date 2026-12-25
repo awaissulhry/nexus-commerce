@@ -1,6 +1,6 @@
 /*
  * links.doc › Report a problem (B-W2b-357) LAYOUT only: the card's head and body on the public DoC page, the dialog's column.
- * Semantic --nds-* tokens only; the card itself is the page's (.fw-pd-card).
+ * Semantic --nds-* tokens only; the card itself is the page's (.fw-pubdoc-card).
  */
 .fw-pdr-head {
   display: flex;

@@ -7,6 +7,16 @@
   max-width: 130px;
   text-align: right;
 }
+.fw-sp-each {
+  display: grid;
+  justify-items: end;
+  gap: var(--nds-space-4);
+}
+.fw-sp-most {
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-xs);
+  text-align: right;
+}
 .fw-sp-ticks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

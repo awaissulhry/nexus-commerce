@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import { useCoalesced, useLive } from '../../_shared/hooks'
-import { readProblem, romeToday, type Phrase } from '../../_shared/model'
+import { readProblem, companyToday, type Phrase } from '../../_shared/model'
 import { getTaxSettings } from '../../settings/tax/api'
 import { checkDeclaration, createDeclaration, getCustomers, intentTouched, listDeclarations, revokeDeclaration, uploadReceipt, type Declaration } from './api'
 import { addFieldProblems, addInput, emptyAddDraft, intentAbilitiesOf, intentProblem, NAMESPACE, ReceiptHeldError, yearsOf, type IntentProblem, type StateFilter } from './model'
@@ -27,7 +27,7 @@ export function Declarations({ onClose, openId = null }: { onClose: () => void; 
   const prefix = pathname.replace(/\/finance\/invoices\/?$/, '')
   const can = useMemo(() => intentAbilitiesOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
   // A declaration opened by its link shows whatever its year.
   const [year, setYear] = useState<number | null>(openId ? null : Number(today.slice(0, 4)))
   const [state, setState] = useState<StateFilter>('ALL')

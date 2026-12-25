@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { expediteOrder, type ExpediteReason } from '@nexus/factory-domain/purchasing/expediting/worklist'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import type { CommandCaller } from '../../../core/command'
@@ -14,6 +14,7 @@ import { dayPasses } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { orderColumnsWhere } from '../orders'
 import { atRiskOf, blocksOf, namesOf, orderFiltersOf, workLinesOf, type Blocked, type WorkLine } from './lines'
+import { dayToSay, groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * The expediting worklist and the demand each line serves (B-W2b-305; SCM-068, SCM-064; the rules: factory-domain
@@ -81,17 +82,17 @@ export async function expeditingWorklist(caller: CommandCaller, query: WorklistQ
   // gh-c WS-PU-3: what each line blocks is the plan's pegging, which names every customer's orders: every party, as planning.
   assertEveryPartyAt(actorOf(officeContextOf(caller)), PURCHASING_VIEW, query)
   const now = serverClock.now()
-  const today = businessDate(now)
   // N33: the bar's fields of the order in the question; a material and the expected day are the LINE's own here (each row is a line).
   const asks = asksOf(actorOf(officeContextOf(caller)), PURCHASE_ORDER_FILTERS, query.f)
-  const bar = orderColumnsWhere(asks, today)
   const materials = choiceOf(asks, 'material')
   const expected = asks.get('expectedOn')
-  const inBar = (line: WorkLine) => (!materials || materials.includes(line.itemId)) && (expected?.kind !== 'day' || dayPasses(expected, line.expectedDate, today))
-  const filters = [...orderFiltersOf(caller, query), bar.rest, bar.status, query.q ? { number: { contains: query.q, mode: 'insensitive' as const } } : {}]
+  const inBar = (line: WorkLine, today: GroupToday) => (!materials || materials.includes(line.itemId)) && (expected?.kind !== 'day' || dayPasses(expected, line.expectedDate, today.of(line.order.companyId)))
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
+    const bar = orderColumnsWhere(asks, today)
+    const filters = [...orderFiltersOf(caller, query), bar.rest, bar.status, query.q ? { number: { contains: query.q, mode: 'insensitive' as const } } : {}]
     const read = await workLinesOf(client, filters, today, now)
-    const listed = read.lines.filter((line) => line.reasons.length > 0 && inBar(line))
+    const listed = read.lines.filter((line) => line.reasons.length > 0 && inBar(line, today))
     const { runs, blocks } = await blocksOf(client, listed.map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
     const ranked = listed
       .map((line) => ({ line, blocks: blocks.get(line.lineId) ?? [] }))
@@ -110,7 +111,7 @@ export async function expeditingWorklist(caller: CommandCaller, query: WorklistQ
     const count = (reason: ExpediteReason) => listed.filter((line) => line.reasons.includes(reason)).length
     const salesOrders = new Set(ranked.flatMap((entry) => entry.blocks.filter((block) => block.lateBy > 0 && block.salesOrder).map((block) => block.salesOrder!.id)))
     return {
-      today,
+      today: dayToSay(today, query.companyId),
       // Every open line was read (W2a reads at most 5000): when false, the tiles say "at least".
       complete: read.complete,
       tiles: { late: count('LATE'), notConfirmed: count('NOT_CONFIRMED'), confirmedLate: count('CONFIRMED_LATE'), atRisk: ranked.filter(atRisk).length, salesOrdersAtRisk: salesOrders.size },
@@ -125,7 +126,7 @@ export async function expeditingWorklist(caller: CommandCaller, query: WorklistQ
 // ---- the demand each line serves (SCM-064) ----------------------------------------------------------------------------
 
 /** Every line of one order with the demand the plan pegs on it (also a draft's or a received one's). */
-export async function demandOf(db: Reader, order: { readonly id: string; readonly siteId: string; readonly partyId: string }, today: string, now: Date) {
+export async function demandOf(db: Reader, order: { readonly id: string; readonly siteId: string; readonly partyId: string }, today: GroupToday, now: Date) {
   const lines = await readLines(db, order.id)
   const open = await workLinesOf(db, [{ id: order.id }], today, now)
   const openById = new Map(open.lines.map((line) => [line.lineId, line]))
@@ -164,7 +165,7 @@ export async function demandOf(db: Reader, order: { readonly id: string; readonl
 export async function orderDemand(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   const now = serverClock.now()
-  const demand = await caller.withClient((client) => demandOf(client, order, businessDate(now), now))
+  const demand = await caller.withClient(async (client) => demandOf(client, order, await groupToday(client, now), now))
   assertPeggingReached(actorOf(officeContextOf(caller)), PURCHASING_VIEW, order, demand) // gh-c WS-PU-3: the plan's pegging mixes customers
   return { demand }
 }

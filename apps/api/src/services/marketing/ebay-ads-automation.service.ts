@@ -657,12 +657,42 @@ export async function rollbackProposal(actorUserId: string | null, id: string): 
 }
 
 // ── Spend ceilings + anomaly guard ───────────────────────────────────────────
-export async function checkSpendCeilings(): Promise<Array<{ marketplace: string; currency: string; mtdCents: number; capCents: number; pct: number; halted: boolean }>> {
+export interface CeilingRow { marketplace: string; currency: string; mtdCents: number; capCents: number; pct: number; halted: boolean }
+
+/** What each market spent this month against its limit. Only reads: a page asks this. `halted`: over the limit, and eBay automation is stopped. */
+export async function readSpendCeilings(): Promise<CeilingRow[]> {
+  const [rows, state] = await Promise.all([spendOfMonth(), prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { halted: true } })])
+  return rows.map(({ spent, ...r }) => ({ ...r, halted: spent && state?.halted === true }))
+}
+
+/**
+ * The check that ACTS: a market over its limit stops eBay automation. It runs where the answer can change, so nobody has to open
+ * a page for it: when a report brought new spend (ebay-ads-reports.service.ts), when a limit is saved, when a person starts
+ * eBay again, and every hour as a net (runAnomalyGuard), and before the rules run.
+ */
+export async function checkSpendCeilings(): Promise<CeilingRow[]> {
+  const out: CeilingRow[] = []
+  for (const { spent, ...row } of await spendOfMonth()) {
+    if (spent) {
+      const [fees, cap] = [formatMoney(row.mtdCents, row.currency), formatMoney(row.capCents, row.currency)]
+      await prisma.marketingAutomationState.upsert({
+        where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
+        create: { channel: 'EBAY', globalMode: 'OFF', halted: true, haltReason: `spend ceiling breached for ${row.marketplace} (${fees} ≥ ${cap})`, haltedBy: 'auto:spend-ceiling' },
+        update: { halted: true, haltReason: `spend ceiling breached for ${row.marketplace}`, haltedBy: 'auto:spend-ceiling' },
+      })
+      logger.error(`[E5][ebay-ads] SPEND CEILING BREACHED ${row.marketplace}: ${fees} / ${cap} — automation HALTED`)
+    }
+    out.push({ ...row, halted: spent })
+  }
+  return out
+}
+
+async function spendOfMonth(): Promise<Array<Omit<CeilingRow, 'halted'> & { /** At or over the limit. */ spent: boolean }>> {
   const ceilings = await prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' } })
   // AM-21 — each market's fees are reported in its own currency (EBAY_GB in GBP); the stored ceiling's currency is the
   // fallback for a market with no row yet.
   const reported = ceilings.length ? await ebayMarketCurrencies() : new Map<string, string>()
-  const out: Array<{ marketplace: string; currency: string; mtdCents: number; capCents: number; pct: number; halted: boolean }> = []
+  const out: Array<Omit<CeilingRow, 'halted'> & { spent: boolean }> = []
   const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
   for (const c of ceilings) {
     const agg = await prisma.ebayAdsDailyPerformance.aggregate({
@@ -672,17 +702,7 @@ export async function checkSpendCeilings(): Promise<Array<{ marketplace: string;
     const mtd = agg._sum.adFeesCents ?? 0
     const currency = reported.get(c.marketplace) ?? c.currency ?? 'EUR'
     const pct = c.monthlyCapCents > 0 ? (mtd / c.monthlyCapCents) * 100 : 0
-    let halted = false
-    if (pct >= 100) {
-      await prisma.marketingAutomationState.upsert({
-        where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
-        create: { channel: 'EBAY', globalMode: 'OFF', halted: true, haltReason: `spend ceiling breached for ${c.marketplace} (${formatMoney(mtd, currency)} ≥ ${formatMoney(c.monthlyCapCents, currency)})`, haltedBy: 'auto:spend-ceiling' },
-        update: { halted: true, haltReason: `spend ceiling breached for ${c.marketplace}`, haltedBy: 'auto:spend-ceiling' },
-      })
-      halted = true
-      logger.error(`[E5][ebay-ads] SPEND CEILING BREACHED ${c.marketplace}: ${formatMoney(mtd, currency)} / ${formatMoney(c.monthlyCapCents, currency)} — automation HALTED`)
-    }
-    out.push({ marketplace: c.marketplace, currency, mtdCents: mtd, capCents: c.monthlyCapCents, pct: Math.round(pct * 10) / 10, halted })
+    out.push({ marketplace: c.marketplace, currency, mtdCents: mtd, capCents: c.monthlyCapCents, pct: Math.round(pct * 10) / 10, spent: pct >= 100 })
   }
   return out
 }

@@ -24,7 +24,7 @@ import { getInvoice, invoiceFromDdts, invoiceFromShipment } from '../../_shared/
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { abilitiesOf, namedProblems, readProblem, romeToday, withParams, writeProblem, type Phrase } from '../../_shared/model'
+import { abilitiesOf, namedProblems, readProblem, companyToday, withParams, writeProblem, type Phrase } from '../../_shared/model'
 import { getMoneyNumbers, type MoneyNumbers } from '../../_shared/numbers/api'
 import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, type AgeingRow, type Reminder } from '../../receivables/api'
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
@@ -663,7 +663,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
               papers.order &&
               onPaper('zip', async () => {
                 const { bytes } = await downloadOrderZip(api, papers.order!.id)
-                saveBytes(`${papers.order!.number}-${romeToday()}.zip`, bytes, 'application/zip')
+                saveBytes(`${papers.order!.number}-${companyToday()}.zip`, bytes, 'application/zip')
               })
             }
           />

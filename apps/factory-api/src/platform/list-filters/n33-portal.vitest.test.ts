@@ -251,7 +251,7 @@ describe('N33 — the customer’s Documents: the library', () => {
     entry('doc', { kind: 'DECLARATION_OF_CONFORMITY', orderIds: [], style: { id: S2, code: 'JKT-2', name: 'Vest' }, date: new Date('2026-11-02T09:00:00.000Z'), language: 'en', isNew: false, expiresOn: '2026-12-01' }),
     entry('ddt', { kind: 'DDT', orderIds: [O1, O9], style: null, language: null, isNew: false, expiresOn: '2027-01-05' }),
   ]
-  const keeps = (term: string) => rows.filter(entryKeeps(documentsAsks(partner, term), today)).map((row) => row.id)
+  const keeps = (term: string) => rows.filter(entryKeeps(documentsAsks(partner, term), today, 'Europe/Rome')).map((row) => row.id)
 
   it('keeps what every ask keeps, after the walls and before the chips', () => {
     expect(keeps('')).toEqual(['inv', 'doc', 'ddt'])

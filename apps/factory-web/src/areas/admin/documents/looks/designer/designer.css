@@ -456,3 +456,38 @@ body.fw-lkd-pulling {
     display: none;
   }
 }
+
+/* On a phone what stands over the paper (saved or not, its version, the buttons) and a choice of words take the lines they need: nothing leaves the page. */
+@media (max-width: 720px) {
+  .fw-lkd .nds-detailhdr-status,
+  .fw-lkd .nds-pagehdr-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .fw-lkd .fw-lkd-save {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .fw-lkd .fw-lkd-save .nds-pill {
+    white-space: normal;
+  }
+}
+
+/* In the narrow panel on the right a choice of words takes a second line at every width. */
+.fw-lkd-right .nds-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+/* On a phone what the designer says and its buttons stand in rows below one another, inside the page. */
+.fw-lkd .nds-detailhdr-right,
+.fw-lkd .nds-detailhdr-right > *,
+.fw-lkd .nds-detailhdr-right .fw-lkd-save {
+  flex-wrap: wrap;
+}
+.fw-lkd .nds-detailhdr-right :is(.nds-pill, .nds-tag) {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: normal;
+}

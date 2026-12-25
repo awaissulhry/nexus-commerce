@@ -6,6 +6,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { useFlowWords } from '../record/flow-words'
+import { messageStands } from '../record/take-back/standing'
 import { orderUndone } from '../record/take-back/undone-here'
 import { takeConfirmBack } from './look-api'
 
@@ -32,7 +33,7 @@ export function useConfirmUndo(onAnswer?: () => void): (made: Made) => void {
     (made) => {
       // It is made and waits for somebody: never "confirmed", and the customer hears nothing of it yet. Nothing to take back: it waits.
       if (!made.confirmed) return toast(f(`cf.waits.${made.waitsFor ?? 'YES'}`, { number: made.number }), 'warning')
-      doneWithUndo({
+      const message = doneWithUndo({
         message: f(made.told ? 'cf.done.toast' : 'cf.done.toastQuiet', { number: made.number }),
         undo: async (key) => {
           await takeConfirmBack(api, made.orderId, {}, key)
@@ -44,6 +45,7 @@ export function useConfirmUndo(onAnswer?: () => void): (made: Made) => void {
         refusal: (error) => (isApiError(error) && error.kind === 'invalid' ? f('cf.done.told') : null),
         ...(onAnswer ? { onAnswer } : {}),
       })
+      messageStands('CONFIRM', made.orderId, message)
     },
     [api, f, doneWithUndo, onAnswer, toast],
   )

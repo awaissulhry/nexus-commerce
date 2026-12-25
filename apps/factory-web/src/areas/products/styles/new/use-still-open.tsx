@@ -44,7 +44,7 @@ export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: str
 }
 
 /** The card "What is still open" of one product's page: read when `version` moves (the product, its draft or its papers changed). */
-export function useStillOpen(host: { readonly styleId: string; readonly name: string; readonly version: string | null; readonly prefix: string; readonly companyId: string | null; readonly mayFill: boolean; /** It has a version of any kind. */ readonly hasVersion: boolean; readonly brands: boolean; readonly onRelease: () => void; readonly onColour: () => void; readonly onChanged: () => void }): ReactNode {
+export function useStillOpen(host: { readonly styleId: string; readonly name: string; readonly version: string | null; readonly prefix: string; readonly companyId: string | null; readonly mayFill: boolean; /** It has a version of any kind. */ readonly hasVersion: boolean; readonly brands: boolean; readonly onRelease: () => void; readonly onColour: () => void; /** "What does it cost?"; null: this reader types no price here. */ readonly onPrice?: (() => void) | null; readonly onChanged: () => void }): ReactNode {
   const api = useOfficeApi()
   const t = useT(NEW_NS)
   const { toast } = useToast()
@@ -106,7 +106,7 @@ export function useStillOpen(host: { readonly styleId: string; readonly name: st
         asking={asking}
         hrefOf={(row) => placeOf(row, host.prefix, styleId)}
         styleHref={(id) => `${host.prefix}/products/styles/${encodeURIComponent(id)}`}
-        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: release, onColour: host.onColour, onLabel: () => setLabelling(true), protection: <ProtectionAct styleId={styleId} asked onSaid={said} /> }}
+        actions={{ onRetry: again, onFill: () => fill.open({ designId: styleId }), onAsk: (row) => void ask(row), onRelease: release, onColour: host.onColour, onLabel: () => setLabelling(true), ...(host.onPrice ? { onPrice: host.onPrice } : {}), protection: <ProtectionAct styleId={styleId} asked onSaid={said} /> }}
       />
       {fill.window}
       {labelling ? (

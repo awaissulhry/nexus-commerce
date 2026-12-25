@@ -5,6 +5,7 @@ import type { PickerReason } from '../../../_shared/reasons/api'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { typedDecimal } from '../adjust/model'
 import type { HoldPreview, HoldRow, WriteOffLine } from './api'
+import { whichBody, type WhichPicks } from '../../stock-now/now/which'
 
 /**
  * The warehouse's every-day rules (B-W2a-64), pure, shared by Stock (SCR-060), Movements (SCR-064), Hides (SCR-200) and
@@ -274,6 +275,8 @@ export interface WriteOffDraft {
   readonly note: string
   readonly reference: string
   readonly quantity: string
+  /** Which of the garments that wait there (stock-now/now/which). */
+  readonly which: WhichPicks
   /** The photo taken or chosen (sent after the write-off is posted: its record is the write-off). */
   readonly photo: CapturedPhoto | null
   /** The camera step is open. */
@@ -284,7 +287,7 @@ export interface WriteOffDraft {
 }
 export const NCR_SEVERITIES = ['CRITICAL', 'MAJOR', 'MINOR'] as const
 export type NcrSeverity = (typeof NCR_SEVERITIES)[number]
-export const blankWriteOff = (): WriteOffDraft => ({ reasonCode: '', note: '', reference: '', quantity: '', photo: null, photoStep: false, openNcr: false, ncrSeverity: '' })
+export const blankWriteOff = (): WriteOffDraft => ({ reasonCode: '', note: '', reference: '', quantity: '', which: {}, photo: null, photoStep: false, openNcr: false, ncrSeverity: '' })
 
 /** A typed quantity ("1,5", "1.5", "1 234,5") → a number; null when it is not one. */
 export function typedNumber(text: string): number | null {
@@ -324,7 +327,7 @@ export function writeOffHeld(target: WriteOffTarget, draft: WriteOffDraft, reaso
 /** The write-off's lines for the API. */
 export function writeOffLines(target: WriteOffTarget, draft: WriteOffDraft): WriteOffLine[] {
   if (target.kind === 'hides') return target.hides.map((hide) => ({ hideId: hide.id }))
-  return [{ itemId: target.item.id, itemColourId: target.colour?.id ?? null, lotId: target.lot?.id ?? null, fromLocationId: target.location.id, quantity: quantityText(draft.quantity) ?? '0' }]
+  return [{ itemId: target.item.id, itemColourId: target.colour?.id ?? null, lotId: target.lot?.id ?? null, fromLocationId: target.location.id, quantity: quantityText(draft.quantity) ?? '0', ...(whichBody(draft.which) ? { which: whichBody(draft.which)! } : {}) }]
 }
 
 /** The value leaving stock before it is posted (cost grain): the hides' known value, or quantity × unit cost. */
@@ -343,6 +346,7 @@ export function writeOffProblem(error: unknown): Phrase {
   return writeProblem(error, (paths, fault) => {
     if (fault.kind === 'forbidden') return phrase('wo.problem.forbidden')
     if (paths.some((path) => /^body\/lines\/\d+\/hideId$/.test(path)) && fault.kind === 'conflict') return phrase('wo.problem.reserved')
+    if (paths.includes('refusal/WHICH_ONE')) return phrase('wo.problem.which')
     if (paths.some((path) => path === 'body/reasonCode')) return phrase('wo.problem.reasonCode')
     if (paths.some((path) => path === 'body/note')) return phrase('wo.problem.note')
     if (fault.kind === 'conflict' && paths.length === 0) return phrase('wo.problem.notInStock')

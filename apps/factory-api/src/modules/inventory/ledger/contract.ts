@@ -283,6 +283,8 @@ export const writeOffContract = defineContract({
           quantity: quantity().optional(),
           uom: uom.optional(),
           baseQuantity: quantity().optional(),
+          /** Finished garments that wait for Quality: which of them, by the move that brought each. */
+          which: z.array(input({ moveId: id(), quantity: z.number().int().min(1).max(10_000) })).max(200).nullish(),
         }),
       )
       .min(1)

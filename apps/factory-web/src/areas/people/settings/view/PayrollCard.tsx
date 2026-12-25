@@ -57,7 +57,7 @@ export function PayrollCard({ model, actions }: { model: SettingsModel; actions?
   const { read, draft, busy, problem } = model.payroll
   return (
     <Card padded>
-      <div className="fw-ps-stack">
+      <div className="fw-pset-stack">
         <CardHead title={t('payroll.title')} purpose={t('payroll.purpose')} />
         <SectionState read={read} title={t('payroll.title')} onRetry={() => actions?.onRetry?.()}>
           {(value) => {
@@ -76,9 +76,9 @@ export function PayrollCard({ model, actions }: { model: SettingsModel; actions?
                 {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
                 {named?.problem && <Banner tone="warning" title={t(`payroll.consultantProblem.${named.problem}`, { name: named.name ?? '—' })} />}
                 {printer?.problem && <Banner tone="warning" title={t(`payroll.printerProblem.${printer.problem}`, { name: printer.name ?? '—' })} />}
-                <div className="fw-ps-fields">
+                <div className="fw-pset-fields">
                   <Field label={t('payroll.consultant')} hint={chosenConsultant ? (chosenConsultant.email ? t('payroll.consultantMail', { email: chosenConsultant.email }) : t('payroll.consultantNoMail')) : t('payroll.consultantHint')}>
-                    <span className="fw-ps-row">
+                    <span className="fw-pset-row">
                       <Select id={`${id}-consultant`} aria-label={t('payroll.consultant')} size="sm" value={values.consultantPartyId ?? ''} disabled={!manage} onChange={(event) => set({ consultantPartyId: event.target.value || null })}>
                         <option value="">{t('payroll.consultantNone')}</option>
                         {consultantMissing && named && <option value={named.partyId}>{t('payroll.namedNoLonger', { name: named.name ?? '—' })}</option>}
@@ -110,8 +110,8 @@ export function PayrollCard({ model, actions }: { model: SettingsModel; actions?
                     </Select>
                   </Field>
                 </div>
-                {value.choices.printers.length === 0 && <p className="fw-ps-hint">{t('payroll.noPrinters')}</p>}
-                {!manage && <p className="fw-ps-hint">{t('held.noPayroll')}</p>}
+                {value.choices.printers.length === 0 && <p className="fw-pset-hint">{t('payroll.noPrinters')}</p>}
+                {!manage && <p className="fw-pset-hint">{t('held.noPayroll')}</p>}
                 {changes > 0 && <EditModeBar message={t('card.unsaved')} count={changes} busy={busy} applyHeldReason={held ? t(held, { max: PAYROLL_CODE_MAX }) : null} saveShortcut onDiscard={() => actions?.onDiscard?.()} onApply={() => actions?.onSave?.()} />}
               </>
             )
@@ -146,8 +146,8 @@ export function ConsultantDialog({ model, actions }: { model: SettingsModel; act
         </>
       }
     >
-      <div className="fw-ps-stack">
-        <p className="fw-ps-hint">{t('payroll.dialog.body')}</p>
+      <div className="fw-pset-stack">
+        <p className="fw-pset-hint">{t('payroll.dialog.body')}</p>
         {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
         <Field label={t('payroll.dialog.name')} error={held === 'payroll.problem.name' && draft.name !== '' ? t(held) : undefined}>
           <Input value={draft.name} maxLength={200} autoFocus onChange={(event) => actions?.onConsultantDraft?.({ name: event.target.value, ...(draft.code === '' || draft.code === codeFromName(draft.name) ? { code: codeFromName(event.target.value) } : {}) })} />
@@ -169,7 +169,7 @@ export function ReviewCard({ model, actions }: { model: SettingsModel; actions?:
   const { read, draft, busy, problem } = model.review
   return (
     <Card padded>
-      <div className="fw-ps-stack">
+      <div className="fw-pset-stack">
         <CardHead title={t('review.title')} purpose={t('review.purpose')} />
         <SectionState read={read} title={t('review.title')} onRetry={() => actions?.onRetry?.()}>
           {(value) => {
@@ -181,7 +181,7 @@ export function ReviewCard({ model, actions }: { model: SettingsModel; actions?:
             return (
               <>
                 {problem && <Banner tone="danger" title={say(problem) ?? ''} />}
-                <div className="fw-ps-fields">
+                <div className="fw-pset-fields">
                   <Field label={t('review.percent')} error={held === 'review.problem.tolerancePercent' ? t(held) : undefined}>
                     <NumberStepper value={values.tolerancePercent} min={REVIEW_LIMITS.percentMin} max={REVIEW_LIMITS.percentMax} suffix="%" disabled={!manage} onChange={(next) => set({ tolerancePercent: next })} />
                   </Field>
@@ -189,11 +189,11 @@ export function ReviewCard({ model, actions }: { model: SettingsModel; actions?:
                     <NumberStepper value={values.minBundles} min={REVIEW_LIMITS.bundlesMin} max={REVIEW_LIMITS.bundlesMax} suffix={t('review.bundlesUnit')} disabled={!manage} onChange={(next) => set({ minBundles: next })} />
                   </Field>
                 </div>
-                <div className="fw-ps-example">
+                <div className="fw-pset-example">
                   <h3>{t('review.example')}</h3>
-                  <p className="fw-ps-value">{t('review.rule', { percent: values.tolerancePercent, bundles: values.minBundles, days: value.windowDays })}</p>
+                  <p className="fw-pset-value">{t('review.rule', { percent: values.tolerancePercent, bundles: values.minBundles, days: value.windowDays })}</p>
                 </div>
-                {!manage && <p className="fw-ps-hint">{t('held.noReview')}</p>}
+                {!manage && <p className="fw-pset-hint">{t('held.noReview')}</p>}
                 {changes > 0 && <EditModeBar message={t('card.unsaved')} count={changes} busy={busy} applyHeldReason={held ? t(held) : null} saveShortcut onDiscard={() => actions?.onDiscard?.()} onApply={() => actions?.onSave?.()} />}
               </>
             )

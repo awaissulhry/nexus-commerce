@@ -2,19 +2,21 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
-import { LabelPreview, type LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
+import { LABEL_PRINT_TONE, labelCanRetry, type LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
 import { Button, Kbd, Pill } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { QualityMessages } from '../../../quality/_shared/parts'
 import type { LabelTemplate, Rendered } from '../api'
-import { sheetOf, STATUS_TONE, type StandIn } from '../model'
+import { STATUS_TONE } from '../model'
+import { paperOf } from '../paper'
+import { LabelPaperView } from './LabelPaper'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import '../labels.css'
 
 /**
  * The parts both Labels & marking screens draw (the list and the label record, SCR-053): the screen's words with the
- * shared quality words, the status pill (a word with every colour), the label sheet — the DS LabelPreview to scale, with
+ * shared quality words, the status pill (a word with every colour), the label sheet to scale (./LabelPaper), with
  * the CE mark, the EN 17092 pictogram and the care symbols drawn as STAND-INS (words in a dashed box, never the
  * artwork: the real artwork is an outside item for the Owner) — and the keys dialog. Nothing here fetches.
  */
@@ -34,58 +36,48 @@ export function StatusPill({ status, flag = false }: { status: LabelTemplate['st
   )
 }
 
-/** A stand-in mark: a dashed box with the words of what it stands for, filling its square (an SVG scales with the label). */
-function StandInMark({ mark, standIn }: { mark: StandIn; standIn: string }) {
-  const lines = mark.kind === 'ce' ? ['CE', standIn] : mark.kind === 'pictogram' ? [...mark.text.split(' ').filter(Boolean), standIn] : mark.kind === 'qr' ? ['QR', standIn] : [mark.text]
-  const size = mark.kind === 'care' ? 30 : lines.length > 2 ? 17 : 20
-  const top = 50 - ((lines.length - 1) * size * 1.1) / 2
-  return (
-    <svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden className="fw-lb-standin" data-kind={mark.kind}>
-      <rect x="3" y="3" width="94" height="94" rx="6" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="9 6" />
-      {lines.map((line, index) => (
-        <text key={index} x="50" y={top + index * size * 1.1} textAnchor="middle" dominantBaseline="middle" fontSize={size} fill="currentColor">
-          {line}
-        </text>
-      ))}
-    </svg>
-  )
-}
-
 /**
- * The label sheet: the rendered label to scale (paper and ink in both themes), the stand-ins named above it, and — for a
- * test print — the job's state with Retry. `test` marks it "TEST – not for garments" on the sheet itself.
+ * The label sheet: the rendered label to scale and whole, with the measures of the print (../paper), the stand-ins named above it, and, for a
+ * test print, the job's state with Retry. What says that it is no label for garments stands above the paper: on the print it is a band across it.
  */
-export function LabelSheet({ label, widthMm, heightMm, test, print, onRetry, retryHeld, scale }: { label: Rendered; widthMm: number; heightMm: number; test?: boolean; print?: LabelPrintState; onRetry?: () => void; retryHeld?: string | null; scale?: number }) {
+export function LabelSheet({ label, widthMm, heightMm, test, print, onRetry, retryHeld }: { label: Rendered; widthMm: number; heightMm: number; test?: boolean; print?: LabelPrintState; onRetry?: () => void; retryHeld?: string | null }) {
   const t = useT('labels')
   const d = useT('compliance-labels-depth')
-  const sheet = sheetOf(label, widthMm, heightMm, {
-    name: t('sheet.name', { code: label.template.code, revision: label.template.revision }),
+  const paper = paperOf(label, widthMm, heightMm, {
     ce: t('sheet.ce'),
     pictogram: (standard, ppeClass) => t('sheet.pictogram', { standard: standard || '—', class: ppeClass || '—' }),
     care: (words) => t('sheet.care', { words }),
-    test: test ? t('sheet.test') : null,
-    qr: d('sheet.qrAtPrint'),
+    qr: (address) => (address === null ? d('sheet.qrAtPrint') : d('sheet.qr', { value: address })),
   })
-  const hasStandIns = Object.keys(sheet.marks).length > 0
+  const bands = [...(test ? [t('sheet.test')] : []), ...label.banner]
   return (
     <div className="fw-lb-sheet">
-      {hasStandIns && <Banner tone="warning" title={t('sheet.standInsTitle')}>{t('sheet.standInsBody')}</Banner>}
+      {paper.marks.length > 0 && <Banner tone="warning" title={t('sheet.standInsTitle')}>{t('sheet.standInsBody')}</Banner>}
       <div className="fw-lb-sheet-paper">
-        <LabelPreview
-          layout={sheet.layout}
-          scale={scale ?? 4}
-          renderMark={(id) => {
-            const mark = sheet.marks[id]
-            return mark ? <StandInMark mark={mark} standIn={t('sheet.standIn')} /> : null
-          }}
-          codeLabel={(value, kind) => (kind === 'qr' ? d('sheet.qr', { value }) : t('sheet.barcode', { value }))}
-          invalidCodeLabel={(value) => t('sheet.barcodeInvalid', { value })}
-          print={print}
-          onRetry={onRetry}
-          retryLabel={t('test.retry')}
-          retryHeldReason={retryHeld ?? null}
-        />
+        {bands.length > 0 ? (
+          <p className="fw-lb-bands">
+            {bands.map((band) => (
+              <span key={band}>{band}</span>
+            ))}
+          </p>
+        ) : null}
+        <LabelPaperView paper={paper} name={t('sheet.name', { code: label.template.code, revision: label.template.revision })} />
       </div>
+      {paper.wide === paper.width ? null : <Banner tone="danger" title={t('sheet.side')} />}
+      {paper.end === null ? null : <p className="fw-q-hint">{t('sheet.end')}</p>}
+      {print ? (
+        <div className="fw-lb-fit" role="status">
+          <Pill tone={LABEL_PRINT_TONE[print.status]} dot>
+            {print.label}
+          </Pill>
+          {print.detail ? <span className="fw-q-hint">{print.detail}</span> : null}
+          {onRetry && labelCanRetry(print) ? (
+            <Button size="sm" variant="primary" heldReason={retryHeld ?? null} onClick={onRetry}>
+              {t('test.retry')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <p className="fw-q-hint">{t('sheet.textSize')}</p>
     </div>
   )

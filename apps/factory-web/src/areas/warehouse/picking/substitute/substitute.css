@@ -64,3 +64,10 @@
   gap: var(--nds-space-8) var(--nds-space-16);
   min-width: 0;
 }
+
+/* The window's foot: who says yes is a sentence, said whole on as many lines as it needs. */
+.nds-modal:has(.fw-sub) > .nds-modal-f > .fw-stock-sub {
+  flex: 1 1 14rem;
+  min-width: 0;
+  white-space: normal;
+}

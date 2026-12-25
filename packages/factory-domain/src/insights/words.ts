@@ -33,7 +33,7 @@ export interface RowWords {
 /** The English words of the codes a phrase may list (the web's catalogue has `today.w.code.<param>.<code>`). */
 export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   checks: { REVISION: 'version', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate', WORK_CENTRES: 'work centres', BOM: 'bill of materials', CELLS: 'cells', MATERIAL: 'material', BATCH_NUMBER: 'batch number series' },
-  reasons: { MARGIN_FLOOR: 'margin under the floor', DISCOUNT_LIMIT: 'discount over the limit', AMOUNT_LIMIT: 'amount over the limit', SPECIAL_ITEM: 'a special item' },
+  reasons: { MARGIN_FLOOR: 'margin under the floor', DISCOUNT_LIMIT: 'discount over the limit', AMOUNT_LIMIT: 'amount over the limit', SPECIAL_ITEM: 'a line without a price' },
   duties: { RISK_ASSESSMENT: 'the risk to decide', CORRECTIVE_ACTION: 'the corrective action', DISTRIBUTORS: 'the distributors to inform', AUTHORITY: 'the authority to notify' },
   entryKind: { COMPLAINT: 'complaint', NON_CONFORMITY: 'non-conformity', RECALL: 'recall' },
   privacyDuties: { register: 'the record of processing activities', publicNotice: 'the public privacy notice', staffNotice: 'the staff notice', portalTerms: 'the portal rules', workerNotice: 'the worker notice', dpia: 'the signed DPIA' },
@@ -191,6 +191,14 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_one': 'Order request {number} from {customer} waits for your decision: {count} piece on 1 line.',
   'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_other': 'Order request {number} from {customer} waits for your decision: {count} pieces on 1 line.',
   'PORTAL_ORDER_REQUEST.blocks': 'It is not an order until you make the order or a quote from it; the customer waits for the answer.',
+  // A yes that made no order.
+  'QUOTE_ORDER_WAITS.PO_NUMBER_REQUIRED': '{customer} said yes to {number}: the order waits for their number.',
+  'QUOTE_ORDER_WAITS.ACCOUNT_ON_HOLD': '{customer} said yes to {number}: the order waits, because they are on hold.',
+  'QUOTE_ORDER_WAITS.NO_SALES_ORDER_SERIES': '{customer} said yes to {number}: the order waits, because our company has no numbers for orders yet.',
+  'QUOTE_ORDER_WAITS.NOT_MADE': '{customer} said yes to {number}: the order is not made yet.',
+  'QUOTE_ORDER_WAITS.SEVERAL_one': '{customer} said yes to {count} quote: the order waits.',
+  'QUOTE_ORDER_WAITS.SEVERAL_other': '{customer} said yes to {count} quotes: their orders wait.',
+  'QUOTE_ORDER_WAITS.blocks': 'Nobody begins the work before the order is made.',
   // A return a customer asked for.
   'RETURN_REQUEST.ASKED_one': '{customer} asks to send back {count} piece. Say yes or no.',
   'RETURN_REQUEST.ASKED_other': '{customer} asks to send back {count} pieces. Say yes or no.',
@@ -415,6 +423,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.MAIL_TO_SORT.email_triage': "You sort this company's received mail.",
   'why.NCR_DECISION.quality_ncr_approve': "You approve NCR decisions at this site, and someone else decided it.",
   'why.PORTAL_ORDER_REQUEST.orders_manage': "You take this customer's orders.",
+  'why.QUOTE_ORDER_WAITS.orders_manage': "You take this customer's orders.",
   'why.RETURN_REQUEST.sales_returns_manage': "You answer this customer's returns.",
   'why.ORDER_CHANGE_REQUEST.orders_manage': "You manage this customer's orders.",
   // B-PR-26: each kind goes to the people who answer it.
@@ -683,6 +692,12 @@ export function portalOrderRequestWords(facts: { readonly number: string; readon
   const base = { number: facts.number, customer: facts.customer, count: facts.pieces }
   const sentence = facts.lines === 1 ? phrase('PORTAL_ORDER_REQUEST.SENT_ONE_LINE', base) : phrase('PORTAL_ORDER_REQUEST.SENT', { ...base, lines: facts.lines })
   return { sentence, blocks: phrase('PORTAL_ORDER_REQUEST.blocks') }
+}
+
+/** A yes that made no order: what it waits for (one quote), or how many of one customer. */
+export function quoteOrderWaitsWords(facts: { readonly customer: string; readonly number: string; readonly count: number; readonly reason: 'PO_NUMBER_REQUIRED' | 'ACCOUNT_ON_HOLD' | 'NO_SALES_ORDER_SERIES' | 'NOT_MADE' | 'SEVERAL' }): RowWords {
+  const { customer, number, count, reason } = facts
+  return { sentence: reason === 'SEVERAL' ? phrase('QUOTE_ORDER_WAITS.SEVERAL', { customer, count }) : phrase(`QUOTE_ORDER_WAITS.${reason}`, { customer, number }), blocks: phrase('QUOTE_ORDER_WAITS.blocks') }
 }
 
 /** A return a customer asked for (`pieces`: what comes back; 0: they only tell us, and keep the goods). */

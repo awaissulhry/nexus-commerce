@@ -95,30 +95,30 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
     const workOrderHref = (row: PickRow) => `${model.prefix}/production/work-orders/${encodeURIComponent(row.workOrder.id)}`
     const NumberCell = ({ data }: ICellRendererParams<PickRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           {model.can.workOrders ? (
-            <Link className="fw-st-link fw-pk-code" href={workOrderHref(data)}>
+            <Link className="fw-stock-link fw-pk-code" href={workOrderHref(data)}>
               {data.workOrder.number}
             </Link>
           ) : (
             <span className="fw-pk-code">{data.workOrder.number}</span>
           )}
-          <span className="fw-st-sub">{t('list.pieces', { count: data.workOrder.pieces })}</span>
+          <span className="fw-stock-sub">{t('list.pieces', { count: data.workOrder.pieces })}</span>
         </span>
       ) : null
     const StyleCell = ({ data }: ICellRendererParams<PickRow>) =>
       data ? (
-        <span className="fw-st-cell" title={`${data.workOrder.style.code} · ${data.workOrder.style.name}`}>
-          <span className="fw-st-ellipsis">{data.workOrder.style.name}</span>
-          <span className="fw-st-sub">{data.workOrder.style.code}</span>
+        <span className="fw-stock-cell" title={`${data.workOrder.style.code} · ${data.workOrder.style.name}`}>
+          <span className="fw-stock-ellipsis">{data.workOrder.style.name}</span>
+          <span className="fw-stock-sub">{data.workOrder.style.code}</span>
         </span>
       ) : null
     const CutCell = ({ data }: ICellRendererParams<PickRow>) => {
       if (!data) return null
       return (
-        <span className="fw-st-cell">
-          <span className="fw-st-num">{data.cutDate ? formatDate(`${data.cutDate}T12:00:00Z`, place) : '—'}</span>
-          {!data.cutDate && <span className="fw-st-sub">{data.workOrder.dueDate ? t('list.due', { date: formatDate(`${data.workOrder.dueDate}T12:00:00Z`, place) }) : t('list.notPlanned')}</span>}
+        <span className="fw-stock-cell">
+          <span className="fw-stock-num">{data.cutDate ? formatDate(`${data.cutDate}T12:00:00Z`, place) : '—'}</span>
+          {!data.cutDate && <span className="fw-stock-sub">{data.workOrder.dueDate ? t('list.due', { date: formatDate(`${data.workOrder.dueDate}T12:00:00Z`, place) }) : t('list.notPlanned')}</span>}
         </span>
       )
     }
@@ -126,23 +126,23 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       data ? <ReadinessButton row={data} links={links} open={readiness === data.workOrder.id} onOpenChange={(next) => setReadiness(next ? data.workOrder.id : null)} /> : null
     const LinesCell = ({ data }: ICellRendererParams<PickRow>) =>
       data ? (
-        <span className="fw-st-num" title={t('list.linesTitle', { picked: data.lines.picked, all: data.lines.all })}>
+        <span className="fw-stock-num" title={t('list.linesTitle', { picked: data.lines.picked, all: data.lines.all })}>
           {data.lines.all === 0 ? '—' : t('list.lines', { picked: data.lines.picked, all: data.lines.all })}
         </span>
       ) : null
     // B-W2b-15: the kit's place (its code; the name on hover) and, once a person checked it, "Checked" with when.
     const PlaceCell = ({ data }: ICellRendererParams<PickRow>) =>
       data?.kit.location ? (
-        <span className="fw-st-cell" title={`${data.kit.location.code} · ${data.kit.location.name}`}>
+        <span className="fw-stock-cell" title={`${data.kit.location.code} · ${data.kit.location.name}`}>
           <span>{data.kit.location.code}</span>
-          <span className="fw-st-sub">{data.kit.location.name}</span>
+          <span className="fw-stock-sub">{data.kit.location.name}</span>
         </span>
       ) : (
-        <span className="fw-st-sub">{t('kit.placeNone')}</span>
+        <span className="fw-stock-sub">{t('kit.placeNone')}</span>
       )
     const KitCell = ({ data }: ICellRendererParams<PickRow>) =>
       data ? (
-        <span className="fw-st-cell fw-st-grow">
+        <span className="fw-stock-cell fw-stock-grow">
           <span className="fw-pk-chips">
             <KitPill status={data.kit.status} />
             {data.kit.checkedAt && (
@@ -152,18 +152,18 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
             )}
           </span>
           {data.workOrder.onHold ? (
-            <span className="fw-st-sub fw-pk-held">{data.workOrder.onHold.reason ? t('list.onHoldWhy', { reason: data.workOrder.onHold.reason }) : t('list.onHold')}</span>
+            <span className="fw-stock-sub fw-pk-held">{data.workOrder.onHold.reason ? t('list.onHoldWhy', { reason: data.workOrder.onHold.reason }) : t('list.onHold')}</span>
           ) : (
-            <span className="fw-st-sub">{data.pickList.created ? t('list.hasList') : t('list.noList')}</span>
+            <span className="fw-stock-sub">{data.pickList.created ? t('list.hasList') : t('list.noList')}</span>
           )}
         </span>
       ) : null
     const TeamCell = ({ data }: ICellRendererParams<PickRow>) => {
       const who = data ? pickedByWords(data) : null
-      if (!who) return <span className="fw-st-sub">—</span>
+      if (!who) return <span className="fw-stock-sub">—</span>
       const words = [...who.teams, ...(who.office ? [t('list.office')] : [])].join(', ')
       return (
-        <span className="fw-st-ellipsis" title={words}>
+        <span className="fw-stock-ellipsis" title={words}>
           {words}
         </span>
       )
@@ -172,11 +172,11 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       (pick: (row: PickRow) => string | null) =>
       ({ data }: ICellRendererParams<PickRow>) => {
         const value = data ? pick(data) : null
-        if (!value) return <span className="fw-st-num">—</span>
+        if (!value) return <span className="fw-stock-num">—</span>
         return (
-          <span className="fw-st-cell" title={formatDateTime(value, place)}>
-            <span className="fw-st-num">{formatDate(value, place)}</span>
-            <span className="fw-st-sub">{formatTime(value, place)}</span>
+          <span className="fw-stock-cell" title={formatDateTime(value, place)}>
+            <span className="fw-stock-num">{formatDate(value, place)}</span>
+            <span className="fw-stock-sub">{formatTime(value, place)}</span>
           </span>
         )
       }

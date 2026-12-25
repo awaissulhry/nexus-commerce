@@ -87,7 +87,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
         thread={null}
         threadLabel={t('record.dockLabel')}
       >
-        <div className="fw-pl">
+        <div className="fw-plist">
           <RecordState backHref={listHref} loaded={loaded} onRetry={actions?.onRetry} />
         </div>
       </RecordFrame>
@@ -133,7 +133,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
   // ---- owr-b-5b (plan § 3 D12; brief owr-b-5 § 1, row 2; prototype ui.js bandHTML): the design band — ‹ Price lists · the list's name ·
   // its code in plain words · ONE pill (its state) · its flags (owr-b-22a, below) · ONE main (Activate version N / Make next version) · ⋯
   // (today's lines, the shell's Print inside, the Keyboard line). The freshness word left the band (W12: only the shell's "updates paused" notice).
-  const title = <span className="fw-pl-title">{list.name}</span>
+  const title = <span className="fw-plist-title">{list.name}</span>
   // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + at most 2 state flags, as the list row shows them (PriceListsView VersionCell): the
   // version shown (a version word) and "Draft waiting" (only while a draft waits beside it). The kind, the currency, the company and the
   // list it falls back to left the band for the Prices tab's facts (PricesTab.tsx); the shown version's days are in its version facts.
@@ -163,7 +163,7 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
       record={thread ? { type: 'PriceList', id: list.id } : undefined /* owr-b-5b (R8): its conversation lives in the office chat panel — no Chat in this band */}
       band={{ back: <Link href={listHref}>{t('record.back')}</Link>, title, ref: list.code, status: <StatePill state={list.state} flag />, meta, primary, more, moreLabel: t('record.more'), design: true /* owr-b-5b */ }}
     >
-      <div className="fw-pl">
+      <div className="fw-plist">
         <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
         {/* B-TH-258: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>

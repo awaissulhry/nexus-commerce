@@ -18,6 +18,7 @@ import { SettingsCard } from '../../test-mode/settings-card'
 import '../../../shipments/queue/shared/depth.css'
 import '../../shipping-setup.css'
 import { formatMoney } from '../../../../../lib/i18n/format'
+import '../../../shipments/shipments.css'
 
 /**
  * SCR-657 — Carriers & shipping › Packaging (B-W2b-412 on B-W2b-384; LOG-008; design warehouse.shipping sec sp-packaging): the

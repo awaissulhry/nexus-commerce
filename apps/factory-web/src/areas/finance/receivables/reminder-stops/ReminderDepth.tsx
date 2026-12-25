@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { readProblem, romeToday } from '../../_shared/model'
+import { readProblem, companyToday } from '../../_shared/model'
 import { payProblem, scoped, type PayProblem, type Phrase } from '../../payments/riba/depth'
 import { PayStepUp } from '../../payments/riba/view/PayStepUp'
 import type { Reminder } from '../api'
@@ -80,7 +80,7 @@ export function ReminderDepth({ reminder, onChanged }: { reminder: Pick<Reminder
   return (
     <>
       <ReminderDepthView
-        model={{ today: romeToday(), can, reminder: { status: reminder.status, invoices: reminder.invoices, trusted: reminder.trusted ?? null }, stops, stopsProblem, trust, trustProblem, busy, problem, notice }}
+        model={{ today: companyToday(), can, reminder: { status: reminder.status, invoices: reminder.invoices, trusted: reminder.trusted ?? null }, stops, stopsProblem, trust, trustProblem, busy, problem, notice }}
         actions={{
           onRetry: () => void read(),
           onDismissNotice: () => setNotice(null),

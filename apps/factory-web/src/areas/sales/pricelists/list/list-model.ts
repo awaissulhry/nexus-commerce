@@ -45,6 +45,8 @@ export interface PriceListsActions {
   onExport?: (ids: readonly string[]) => void
   onArchive?: (ids: readonly string[]) => void
   onNew?: (open: boolean) => void
+  /** "What does it cost?": one price of one product; absent: this reader types none. */
+  onPrice?: () => void
   onNewDraft?: (draft: NewListDraft) => void
   onCreate?: () => void
   onDismissNotice?: () => void

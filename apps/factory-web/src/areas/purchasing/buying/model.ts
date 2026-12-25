@@ -9,7 +9,7 @@ import { parsePrice } from '../../../lib/typed-price'
 import { decimalValue, phrase, type Phrase } from '../../_shared/buying/model'
 import type { BuyRequest } from '../requests/api'
 import type { CameRow, OrderedRow, OrderNowBody, OrderWindowFacts, RequestRef, Uom } from './api'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * Buying's rules, without a page: the tabs, what a row says (why it is to buy, what is left, by when), the groups one press orders, the
@@ -149,7 +149,7 @@ export const matches = (row: BuyRequest, q: string): boolean => {
 export const countedAt = (counted: readonly { readonly siteId: string; readonly at: string }[], sites: readonly { readonly id: string }[]): string | null => counted.filter((entry) => sites.some((site) => site.id === entry.siteId)).map((entry) => entry.at).sort()[0] ?? null
 
 /** The day of a moment, as the plants' clock says it. */
-export const dayOfCount = (at: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE }).format(new Date(at))
+export const dayOfCount = (at: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone() }).format(new Date(at))
 /** Counted before yesterday: what is missing since then is not on the list, and a person must see that before they trust it. */
 export const countIsOld = (at: string | null, today: string): boolean => at !== null && dayOfCount(at) < addDays(today as BusinessDate, -1)
 

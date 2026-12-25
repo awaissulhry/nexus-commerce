@@ -80,26 +80,26 @@ function Lines({ model, onView }: { model: DepthDutiesModel; onView?: (view: 're
   const lines = depthDutyLines(model)
   if (lines.length === 0) return null
   return (
-    <ol className="fw-pv-duties" aria-label={t('dp.duty.label')}>
+    <ol className="fw-priv-duties" aria-label={t('dp.duty.label')}>
       {lines.map((line) => {
         const Icon = ICON[line.state]
         return (
-          <li key={line.key} className={`fw-pv-duty is-${line.state}`}>
-            <span className="fw-pv-duty-icon" aria-hidden>
+          <li key={line.key} className={`fw-priv-duty is-${line.state}`}>
+            <span className="fw-priv-duty-icon" aria-hidden>
               <Icon size={18} />
             </span>
-            <span className="fw-pv-duty-body">
-              <span className="fw-pv-duty-line">
-                <span className="fw-pv-duty-name">{t(`dp.duty.${line.key}.name`)}</span>
+            <span className="fw-priv-duty-body">
+              <span className="fw-priv-duty-line">
+                <span className="fw-priv-duty-name">{t(`dp.duty.${line.key}.name`)}</span>
                 <Pill tone={TONE[line.state]}>{t(`dp.duty.state.${line.state}`)}</Pill>
               </span>
               <span className="fw-pv-duty-words">{t(line.words.key, line.words.params)}</span>
-              <span className="fw-pv-duty-law">{t(`dp.duty.${line.key}.law`)}</span>
+              <span className="fw-priv-duty-law">{t(`dp.duty.${line.key}.law`)}</span>
             </span>
             <span className="fw-pv-duty-go">
               <Button size="sm" variant={line.state === 'needs' ? 'primary' : 'quiet'} onClick={() => onView?.(line.view)}>
                 {t(line.state === 'needs' ? 'dp.duty.doIt' : 'dp.duty.open')}
-                <span className="fw-pv-sr"> {t(`dp.duty.${line.key}.name`)}</span>
+                <span className="fw-priv-sr"> {t(`dp.duty.${line.key}.name`)}</span>
               </Button>
             </span>
           </li>

@@ -41,7 +41,7 @@ export function TimesheetsPanel({ model, actions, onHelp }: { model: AttendanceM
       { colId: 'line', headerName: t('col.line'), width: 110, valueGetter: (params) => code(params.data?.lineId ?? null, lines) },
       { colId: 'ready', headerName: t('col.ready'), minWidth: 200, flex: 1, valueGetter: (params) => (params.data ? t(params.data.stage === 'DONE' ? 'timesheets.done' : params.data.ready ? 'timesheets.ready' : 'timesheets.notReady') : '') },
       { colId: 'returned', headerName: t('col.returned'), width: 130, valueGetter: (params) => (params.data?.returned ? t('timesheets.returned') : '') },
-      { colId: 'stage', headerName: t('col.stage'), width: 160, valueGetter: (params) => (params.data ? t(`stage.${params.data.stage}`) : ''), cellRenderer: (params: ICellRendererParams<TimesheetRow>) => (params.data ? <Pill tone={TIMESHEET_TONE[params.data.stage]} dot>{t(`stage.${params.data.stage}`)}</Pill> : null) },
+      { colId: 'stage', headerName: t('col.stage'), width: 190, valueGetter: (params) => (params.data ? t(`stage.${params.data.stage}`) : ''), cellRenderer: (params: ICellRendererParams<TimesheetRow>) => (params.data ? <Pill tone={TIMESHEET_TONE[params.data.stage]} dot>{t(`stage.${params.data.stage}`)}</Pill> : null) },
     ]
   }, [t, locale, teams, lines, prefix])
 

@@ -149,6 +149,14 @@ function clockIn(country: string, now: string, company: SiteCompany | undefined)
 export const blankSite = (company: SiteCompany | undefined): NewSiteDraft =>
   siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', line1: '', postalCode: '', city: '', province: '', country: '' }, company)
 
+/** A short code no site has yet (S1, S2, …): it stands in the window, so that nobody has to think of one; it may be typed over. */
+export function readySiteCode(taken: readonly string[]): string {
+  const held = new Set(taken.map((code) => code.toUpperCase()))
+  let next = 1
+  while (held.has(`S${next}`)) next += 1
+  return `S${next}`
+}
+
 /** The same site at another company: it stands where that company does, until somebody says another country. */
 export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefined): NewSiteDraft =>
   company ? { ...siteInCountry({ ...draft, timezone: '' }, companyCountry(company), company), companyId: company.id } : draft

@@ -1,0 +1,22 @@
+/* "What does it cost?": the price, then for whom, one under the other. */
+.fw-fp {
+  display: grid;
+  gap: var(--nds-space-16);
+}
+.fw-fp-field {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+.fw-fp-price {
+  max-width: 220px;
+}
+.fw-fp-whose {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--nds-space-12);
+}
+.fw-fp-note {
+  margin: 0;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}

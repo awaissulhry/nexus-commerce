@@ -46,7 +46,7 @@ export function DepositPayLink({ model, actions }: { model: DepositPayLinkModel;
         <Button size="sm" heldReason={held} onClick={() => actions?.onConfirm?.(true)}>
           <CreditCard size={14} aria-hidden /> {t('pay.send')}
         </Button>
-        <span className="fw-q-hint">{t('pay.hint')}</span>
+        <span className="fw-quo-hint">{t('pay.hint')}</span>
       </div>
       {model.sent?.linkOnce ? (
         <Banner tone="warning" title={t('pay.noMail', { to: model.sent.to, until: formatDateTime(model.sent.expiresAt, { locale }) })}>
@@ -71,7 +71,7 @@ export function DepositPayLink({ model, actions }: { model: DepositPayLinkModel;
             </>
           }
         >
-          <p className="fw-q-hint">{model.to ? t('pay.confirmBody', { to: model.to }) : t('pay.confirmBodyNoContact')}</p>
+          <p className="fw-quo-hint">{model.to ? t('pay.confirmBody', { to: model.to }) : t('pay.confirmBodyNoContact')}</p>
         </Modal>
       )}
     </div>

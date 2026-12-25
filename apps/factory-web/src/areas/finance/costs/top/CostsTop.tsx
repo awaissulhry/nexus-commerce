@@ -30,5 +30,5 @@ function TopTabs({ prefix, tab }: { readonly prefix: string; readonly tab: Costs
 
 export function CostsTabs({ tab, onTab }: { readonly tab: CostsTab; readonly onTab?: (tab: CostsTab) => void }) {
   const t = useT('finance-costs')
-  return <Tabs ariaLabel={t('page.title')} active={tab} onChange={(id) => id !== tab && onTab?.(id as CostsTab)} tabs={(['order', 'group', 'plan'] as const).map((id) => ({ id, label: t(`tab.${id}`) }))} />
+  return <Tabs overflow="scroll" ariaLabel={t('page.title')} active={tab} onChange={(id) => id !== tab && onTab?.(id as CostsTab)} tabs={(['order', 'group', 'plan'] as const).map((id) => ({ id, label: t(`tab.${id}`) }))} />
 }

@@ -126,9 +126,9 @@ function Part({ index, part, copy, model, actions }: { index: number; part: Part
         <Banner tone="warning" title={t(part.warn.key, part.warn.params)} />
       ) : null}
       {part.miss.map((gap) => (
-        <div key={`${gap.words.key}|${JSON.stringify(gap.words.params ?? {})}`} className="fw-tf-miss">
+        <div key={`${gap.words.key}|${JSON.stringify(gap.words.params ?? {})}`} className="fw-tpface-miss">
           <AlertTriangle size={15} aria-hidden />
-          <span className="fw-tf-miss-w">
+          <span className="fw-tpface-miss-w">
             <b>{t('techpack.face.missing')}</b> {gapWords(gap.words)}
           </span>
           <PartButton go={gap.go} label={where(gap.go)} model={model} actions={actions} quiet />
@@ -217,9 +217,9 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
     { label: t('techpack.face.cover.lastPdf'), value: model.lastPdf ? t('techpack.face.cover.lastPdfValue', { label: model.lastPdf.label, time: formatDateTime(model.lastPdf.createdAt, { locale }) }) : t('techpack.face.cover.noPdf') },
   ]
   return (
-    <div className="fw-tf-cover">
-      <span className="fw-tf-cpic">{src ? <img src={src} alt={t('techpack.face.cover.picture', { name: model.styleName })} /> : null}</span>
-      <KeyValue className="fw-tf-kv" items={items} />
+    <div className="fw-tpface-cover">
+      <span className="fw-tpface-cpic">{src ? <img src={src} alt={t('techpack.face.cover.picture', { name: model.styleName })} /> : null}</span>
+      <KeyValue className="fw-tpface-kv" items={items} />
     </div>
   )
 }
@@ -229,7 +229,7 @@ function Cover({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
 function Pictures({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
   return (
-    <div className="fw-tf-pics">
+    <div className="fw-tpface-pics">
       {(['FRONT', 'BACK'] as const).map((side) => {
         const picture = pictureOfView(copy, side)
         const look = model.pictures.find((entry) => entry.view === side) ?? null
@@ -237,10 +237,10 @@ function Pictures({ copy, model }: { copy: TechPackView; model: TechPackTabModel
         const marks = (copy.artwork ?? []).filter((row) => row.place?.view === side).map((row) => ({ letter: row.letter, x: row.place!.x, y: row.place!.y }))
         const word = t(`techpack.face.pics.${side}`)
         return (
-          <div key={side} className="fw-tf-fig">
+          <div key={side} className="fw-tpface-fig">
             <PinStage src={look ? pictureSrc(look) : null} alt={t('techpack.face.pics.alt', { side: word })} pins={pins} marks={marks} />
-            <div className="fw-tf-figt">
-              <div className="fw-tf-figh">
+            <div className="fw-tpface-figt">
+              <div className="fw-tpface-figh">
                 <b>{word}</b>
                 {/* owr-s4-11 (TP-1): the count stands also at 0, as the design's "Front 0" (the kit's SectionCount hides a 0). */}
                 <span className="fw-sec-n">{pins.length}</span>
@@ -248,11 +248,11 @@ function Pictures({ copy, model }: { copy: TechPackView; model: TechPackTabModel
               {!picture ? (
                 <Quiet>{t(`techpack.face.pics.noPicture.${side}`)}</Quiet>
               ) : pins.length ? (
-                <ol className="fw-tf-pinlist">
+                <ol className="fw-tpface-pinlist">
                   {pins.map((pin) => (
                     <li key={pin.key}>
-                      <span className="fw-tf-no">{pin.n}</span>
-                      <span className={pin.text.trim() ? undefined : 'fw-tf-muted'}>{pin.text.trim() || t('techpack.face.pics.noWords')}</span>
+                      <span className="fw-tpface-no">{pin.n}</span>
+                      <span className={pin.text.trim() ? undefined : 'fw-tpface-muted'}>{pin.text.trim() || t('techpack.face.pics.noWords')}</span>
                     </li>
                   ))}
                 </ol>
@@ -260,9 +260,9 @@ function Pictures({ copy, model }: { copy: TechPackView; model: TechPackTabModel
                 <Quiet>{t(`techpack.face.pics.noPin.${side}`)}</Quiet>
               )}
               {marks.length ? (
-                <p className="fw-tf-marks">
+                <p className="fw-tpface-marks">
                   {marks.map((mark) => (
-                    <span key={mark.letter} className="fw-tf-mk">
+                    <span key={mark.letter} className="fw-tpface-mk">
                       {mark.letter}
                     </span>
                   ))}{' '}
@@ -308,7 +308,7 @@ function Logos({ copy }: { copy: TechPackView }) {
           placeWords(row.place) ?? t('techpack.face.logos.noPlace'),
           row.widthMm !== null && row.heightMm !== null ? t('techpack.face.logos.sizeValue', { w: row.widthMm, h: row.heightMm }) : t('techpack.face.logos.noSize'),
           t(`techpack.face.logos.method.${row.method}`),
-          <span key="c" className="fw-tf-w">{row.colourRef?.trim() || '—'}</span>,
+          <span key="c" className="fw-tpface-w">{row.colourRef?.trim() || '—'}</span>,
         ],
       }))}
     />
@@ -340,7 +340,7 @@ function Materials({ copy }: { copy: TechPackView }) {
           id: line.id,
           // owr-s4-14c (TP-1 c; techpack.js:94 `${r.ce ? ' · CE part' : ''}`): "· CE part" after a material a certificate covers as a part
           // (owr-buildc-ce: THE mark, the line's certifiedPart — the Materials tab's and "Parts of the certificate"'s one rule).
-          cells: [<b key="m">{isCertifiedPart(line) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tf-w">{t(who.key, who.params)}</span>] : [])],
+          cells: [<b key="m">{isCertifiedPart(line) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tpface-w">{t(who.key, who.params)}</span>] : [])],
         }
       })}
     />
@@ -366,9 +366,9 @@ function Colours({ copy, model }: { copy: TechPackView; model: TechPackTabModel 
     .slice(0, 3)
   const labels = ['techpack.face.cols.main', 'techpack.face.cols.second', 'techpack.face.cols.third']
   return (
-    <div className="fw-tf-cols">
+    <div className="fw-tpface-cols">
       {colourways.length > 1 ? (
-        <span className="fw-tf-pills" role="group" aria-label={t('techpack.face.cols.pick')}>
+        <span className="fw-tpface-pills" role="group" aria-label={t('techpack.face.cols.pick')}>
           {colourways.map((entry) => (
             <FilterChip key={entry.id} pressed={entry.id === colourway.id} onClick={() => setChosen(entry.code)}>
               {`${entry.code} · ${entry.name}`}
@@ -377,9 +377,9 @@ function Colours({ copy, model }: { copy: TechPackView; model: TechPackTabModel 
         </span>
       ) : null}
       {swatches.length ? (
-        <div className="fw-tf-sws">
+        <div className="fw-tpface-sws">
           {swatches.map((swatch, index) => (
-            <span key={swatch.reference} className="fw-tf-sw">
+            <span key={swatch.reference} className="fw-tpface-sw">
               <i className={swatch.hex ? undefined : 'is-unknown'} style={swatch.hex ? { background: swatch.hex } : undefined} aria-hidden />
               <span>
                 <b>{t(labels[index]!)}</b>
@@ -411,13 +411,13 @@ function Sizes({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
         stackOnPhone
         columns={[t('techpack.face.sizes.col.point'), t('techpack.face.sizes.col.howTo'), t('techpack.face.sizes.col.tolerance')]}
         align={['left', 'left', 'right']}
-        rows={spec.points.map((point) => ({ id: point.code, cells: [<b key="p">{point.name}</b>, <span key="h" className="fw-tf-w">{point.howTo ?? '—'}</span>, toleranceUnit(toleranceText(point.values.find((value) => value !== null)), point.unit)] }))}
+        rows={spec.points.map((point) => ({ id: point.code, cells: [<b key="p">{point.name}</b>, <span key="h" className="fw-tpface-w">{point.howTo ?? '—'}</span>, toleranceUnit(toleranceText(point.values.find((value) => value !== null)), point.unit)] }))}
       />
     )
   }
   const baseIndex = spec.sizes.indexOf(spec.baseSize)
   return (
-    <div className="fw-tf-c3">
+    <div className="fw-tpface-c3">
       <SummaryTable
         label={t('techpack.face.part.SIZE_SPEC')}
         stackOnPhone
@@ -444,9 +444,9 @@ function HowMade({ copy, model }: { copy: TechPackView; model: TechPackTabModel 
   // owr-s4-14c (TP-4; techpack.js:151): the customer's copy — the step names as the departments' toned flags, an arrow between.
   if (copy.audience === 'BRAND')
     return (
-      <div className="fw-tf-steps">
+      <div className="fw-tpface-steps">
         {steps.map((step, index) => (
-          <span key={step.seq} className="fw-tf-step">
+          <span key={step.seq} className="fw-tpface-step">
             {index > 0 ? <ArrowRight size={13} aria-hidden /> : null}
             <StepDept name={step.department ?? step.name} departments={departments} />
           </span>
@@ -465,12 +465,12 @@ function HowMade({ copy, model }: { copy: TechPackView; model: TechPackTabModel 
           rows={steps.map((step, index) => ({
             id: String(step.seq),
             // owr-s4-14c (TP-1 a; techpack.js:107): the Department column is the department's toned flag (icon + short name), never a grey pill.
-            cells: [<b key="s" className="fw-tf-nowrap">{t('techpack.face.route.stepN', { n: index + 1 })}</b>, step.department ? <StepDept key="d" name={step.department} departments={departments} /> : '—', <span key="w" className="fw-tf-w">{step.name}</span>, ...(minutes !== null ? [step.standardMinutes ?? '—'] : [])],
+            cells: [<b key="s" className="fw-tpface-nowrap">{t('techpack.face.route.stepN', { n: index + 1 })}</b>, step.department ? <StepDept key="d" name={step.department} departments={departments} /> : '—', <span key="w" className="fw-tpface-w">{step.name}</span>, ...(minutes !== null ? [step.standardMinutes ?? '—'] : [])],
           }))}
         />
       </div>
       {copy.audience === 'INTERNAL' && minutes === null ? (
-        <p className="fw-tf-note">
+        <p className="fw-tpface-note">
           <Info size={14} aria-hidden /> {t('techpack.face.route.noMinutes')}
         </p>
       ) : null}
@@ -489,7 +489,7 @@ function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabMod
   const proposal = ZONE_PROPOSAL[type]
   return (
     <>
-      <h3 className="fw-tf-cap">{t('techpack.face.prot.capPlaces')}</h3>
+      <h3 className="fw-tpface-cap">{t('techpack.face.prot.capPlaces')}</h3>
       <SummaryTable
         label={t('techpack.face.prot.capPlaces')}
         stackOnPhone
@@ -502,15 +502,15 @@ function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabMod
       />
       {proposal ? (
         <>
-          <h3 className="fw-tf-cap">{t('techpack.face.prot.capZones')}</h3>
+          <h3 className="fw-tpface-cap">{t('techpack.face.prot.capZones')}</h3>
           <SummaryTable
             label={t('techpack.face.prot.capZones')}
             stackOnPhone
             columns={[t('techpack.face.prot.col.zone'), t('techpack.face.prot.col.where'), t('techpack.face.prot.col.needs')]}
             align={['left', 'left', 'left']}
-            rows={proposal.map(([zone, where, needs]) => ({ id: zone, cells: [<b key="z">{t(zone)}</b>, <span key="w" className="fw-tf-w">{t(where)}</span>, <span key="n" className="fw-tf-w">{t(needs)}</span>] }))}
+            rows={proposal.map(([zone, where, needs]) => ({ id: zone, cells: [<b key="z">{t(zone)}</b>, <span key="w" className="fw-tpface-w">{t(where)}</span>, <span key="n" className="fw-tpface-w">{t(needs)}</span>] }))}
           />
-          <p className="fw-tf-note">
+          <p className="fw-tpface-note">
             <Info size={14} aria-hidden /> {t('techpack.face.prot.proposal')}
           </p>
         </>
@@ -544,7 +544,7 @@ function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }
     // owr-s4-14c (techpack.js:119 `deptWord(...)`): the last step's department by its SHORT name
     ...(last ? [{ label: t('techpack.face.labels.lastStep'), value: lastDept?.shortName ?? last.department ?? last.name }] : []),
   ]
-  return <KeyValue className="fw-tf-kv" items={items} />
+  return <KeyValue className="fw-tpface-kv" items={items} />
 }
 
 // ---- 10 Compliance ------------------------------------------------------------------------------------------------------------
@@ -602,13 +602,13 @@ function Log({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
     const shown = rows.slice(0, 6)
     return (
       <>
-        <ul className="fw-tf-rows">
+        <ul className="fw-tpface-rows">
           {shown.map((row) => {
             const detail = historyDetail(row, locale)
             return (
-              <li key={row.key} className="fw-tf-row">
+              <li key={row.key} className="fw-tpface-row">
                 <History size={15} aria-hidden />
-                <span className="fw-tf-row-t">
+                <span className="fw-tpface-row-t">
                   <span>
                     <b>{say(historyWhat(row))}</b>
                     {detail ? ` · ${detail.map(say).join(' → ')}` : null}
@@ -619,7 +619,7 @@ function Log({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
             )
           })}
         </ul>
-        {rows.length > shown.length ? <p className="fw-tf-muted">{t('techpack.face.log.more', { count: rows.length - shown.length })}</p> : null}
+        {rows.length > shown.length ? <p className="fw-tpface-muted">{t('techpack.face.log.more', { count: rows.length - shown.length })}</p> : null}
       </>
     )
   }
@@ -628,14 +628,14 @@ function Log({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const shown = lines.slice(0, 6)
   return (
     <>
-      <ul className="fw-tf-rows">
+      <ul className="fw-tpface-rows">
         {shown.map((line) => {
           // owr-s4-15b (TP-5 a): the history's "17/10 08:00" (versions history-model historyWhen), never the long "17/10/2026, 08:00".
           const when = line.releasedAt ? historyWhen(line.releasedAt, locale) : line.effectiveFrom ? formatDate(`${line.effectiveFrom}T12:00:00Z`, { locale }) : null
           return (
-            <li key={line.revision} className="fw-tf-row">
+            <li key={line.revision} className="fw-tpface-row">
               <History size={15} aria-hidden />
-              <span className="fw-tf-row-t">
+              <span className="fw-tpface-row-t">
                 <span>{[t('techpack.face.log.revision', { revision: line.revision }), t(`techpack.revisionStatus.${line.status}`), line.changeNote ?? null].filter(Boolean).join(' · ')}</span>
                 {when || line.releasedBy ? <small>{[line.releasedBy ?? null, when].filter(Boolean).join(' · ')}</small> : null}
               </span>
@@ -643,7 +643,7 @@ function Log({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
           )
         })}
       </ul>
-      {lines.length > shown.length ? <p className="fw-tf-muted">{t('techpack.face.log.more', { count: lines.length - shown.length })}</p> : null}
+      {lines.length > shown.length ? <p className="fw-tpface-muted">{t('techpack.face.log.more', { count: lines.length - shown.length })}</p> : null}
     </>
   )
 }

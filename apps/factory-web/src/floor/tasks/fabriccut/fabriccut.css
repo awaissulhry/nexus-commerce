@@ -3,28 +3,28 @@
  * colours are semantic `--nds-*` roles. No raw colour. The one-job screen stays centred on the tablet (the frame's own column).
  */
 
-.fw-fc {
+.fw-fcut {
   min-width: 0;
 }
 
 /* ── what was just done: words, then its ticks at the end of the line ──────────────────────────────────────────────────── */
-.fw-fc-done {
+.fw-fcut-done {
   flex-wrap: wrap;
 }
-.fw-fc-done-text {
+.fw-fcut-done-text {
   flex: 1 1 16em;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* ── the lay's head: the ticket's code, its lay, the step strip ───────────────────────────────────────────────────────── */
-.fw-fc-head {
+.fw-fcut-head {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-fc-head-line {
+.fw-fcut-head-line {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -32,11 +32,11 @@
   margin: 0;
   min-width: 0;
 }
-.fw-fc-head-type {
+.fw-fcut-head-type {
   font-size: var(--nds-density-font-label);
   color: var(--nds-text-muted);
 }
-.fw-fc-steps {
+.fw-fcut-steps {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: var(--nds-space-6);
@@ -44,7 +44,7 @@
   padding: 0;
   list-style: none;
 }
-.fw-fc-step {
+.fw-fcut-step {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -55,26 +55,26 @@
   font-size: var(--nds-density-font-label);
   color: var(--nds-text-muted);
 }
-.fw-fc-step[data-state='now'] {
+.fw-fcut-step[data-state='now'] {
   border-color: var(--nds-primary);
   border-width: 2px;
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-fc-step[data-state='done'] {
+.fw-fcut-step[data-state='done'] {
   color: var(--nds-success-text);
 }
-.fw-fc-step-word {
+.fw-fcut-step-word {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* ── the ticket's card: the ratio as size chips ───────────────────────────────────────────────────────────────────────── */
-.fw-fc-card-title {
+.fw-fcut-card-title {
   overflow-wrap: anywhere;
 }
 /* the ratio's chips at the start, the plies big at the end */
-.fw-fc-ticket-row {
+.fw-fcut-ticket-row {
   display: flex;
   width: 100%;
   flex-wrap: wrap;
@@ -83,19 +83,19 @@
   gap: var(--nds-space-12);
   margin-top: var(--nds-space-8);
 }
-.fw-fc-chips {
+.fw-fcut-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-fc-plies {
+.fw-fcut-plies {
   display: flex;
   align-items: baseline;
   gap: var(--nds-space-6);
   margin: 0;
 }
-.fw-fc-chip {
+.fw-fcut-chip {
   display: inline-flex;
   align-items: baseline;
   gap: var(--nds-space-6);
@@ -104,26 +104,26 @@
   border-radius: var(--nds-radius-full);
   background: var(--nds-surface-sunken);
 }
-.fw-fc-chip-size {
+.fw-fcut-chip-size {
   font-size: var(--nds-density-font-body);
   font-weight: var(--nds-font-weight-semibold);
 }
-.fw-fc-chip-ratio {
+.fw-fcut-chip-ratio {
   font-size: var(--nds-density-font-label);
   color: var(--nds-text-muted);
 }
 
 /* ── the running sums and the fabric's figures: big numbers in a row (a column beside a pad) ─────────────────────────────── */
-.fw-fc-sums {
+.fw-fcut-sums {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--nds-space-8);
   margin: 0;
 }
-.fw-fc-sums-col {
+.fw-fcut-sums-col {
   grid-template-columns: minmax(0, 1fr);
 }
-.fw-fc-sum {
+.fw-fcut-sum {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
@@ -132,35 +132,35 @@
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-density-radius);
 }
-.fw-fc-sum[data-tone='success'] {
+.fw-fcut-sum[data-tone='success'] {
   border-color: var(--nds-success);
 }
-.fw-fc-sum dt {
+.fw-fcut-sum dt {
   font-size: var(--nds-density-font-label);
   color: var(--nds-text-muted);
 }
-.fw-fc-sum dd {
+.fw-fcut-sum dd {
   display: flex;
   align-items: baseline;
   gap: var(--nds-space-6);
   margin: 0;
 }
-.fw-fc-sum-big {
+.fw-fcut-sum-big {
   font-size: var(--nds-density-font-numeral);
   font-weight: var(--nds-font-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
-.fw-fc-sum-of {
+.fw-fcut-sum-of {
   font-size: var(--nds-density-font-label);
   color: var(--nds-text-muted);
 }
 
 /* ── one roll: what was scanned, the four figures as buttons beside the one pad ─────────────────────────────────────────── */
-.fw-fc-subject-meta {
+.fw-fcut-subject-meta {
   margin: 0;
 }
-.fw-fc-subject {
+.fw-fcut-subject {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
@@ -168,63 +168,63 @@
   font-size: var(--nds-density-font-body);
   overflow-wrap: anywhere;
 }
-.fw-fc-fields {
+.fw-fcut-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-12);
   align-content: start;
   min-width: 0;
 }
-.fw-fc-field-btn {
+.fw-fcut-field-btn {
   height: auto;
   min-height: calc(var(--nds-density-control-h-primary) * 1.25);
   padding-block: var(--nds-space-8);
 }
-.fw-fc-field {
+.fw-fcut-field {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--nds-space-4);
   min-width: 0;
 }
-.fw-fc-field-label {
+.fw-fcut-field-label {
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--nds-density-font-label);
   font-weight: var(--nds-font-weight-normal);
   text-align: center;
 }
-.fw-fc-field-value {
+.fw-fcut-field-value {
   font-size: var(--nds-density-font-body);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 /* ── both ends: the two counters side by side, one above the other when narrow ──────────────────────────────────────────── */
-.fw-fc-ends {
+.fw-fcut-ends {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-density-gap);
 }
 @container nds-floor-frame (min-width: 700px) {
-  .fw-fc-ends {
+  .fw-fcut-ends {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
 /* ── labels as the printer prints them ────────────────────────────────────────────────────────────────────────────────── */
-.fw-fc-label {
+.fw-fcut-label {
   min-width: 0;
   max-width: 34rem;
 }
-.fw-fc-sticker-strip {
+.fw-fcut-sticker-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: var(--nds-space-8);
 }
 
 /* ── a bundle's secondary process before sewing ───────────────────────────────────────────────────────────────────────── */
-.fw-fc-process {
+.fw-fcut-process {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);

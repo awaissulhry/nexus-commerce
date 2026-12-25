@@ -84,7 +84,7 @@ export interface CustomFieldsActions {
 export function CustomFieldsPanel({ model, actions }: { model: CustomFieldsModel; actions?: CustomFieldsActions }) {
   return (
     <WithMessages namespaces={[FIELDS_NS]}>
-      <Card padded className="fw-cf-card">
+      <Card padded className="fw-cfield-card">
         <Panel model={model} actions={actions} />
       </Card>
     </WithMessages>
@@ -97,16 +97,16 @@ function Panel({ model, actions }: { model: CustomFieldsModel; actions?: CustomF
   const recordLabel = model.recordLabel
   if (model.state === 'loading') {
     return (
-      <section className="fw-cf" aria-busy="true" aria-label={t('cf.title')}>
+      <section className="fw-cfield" aria-busy="true" aria-label={t('cf.title')}>
         <Skeleton height={20} width="40%" />
         <Skeleton height={64} />
-        <span className="fw-cf-muted">{t('cf.loading')}</span>
+        <span className="fw-cfield-muted">{t('cf.loading')}</span>
       </section>
     )
   }
   if (model.state === 'error') {
     return (
-      <section className="fw-cf" aria-label={t('cf.title')}>
+      <section className="fw-cfield" aria-label={t('cf.title')}>
         <EmptyState icon={<XCircle size={20} aria-hidden />} title={t('cf.errorTitle')} description={t(model.fault ?? 'cf.fault.read')} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('error.retry')}</Button>} />
       </section>
     )
@@ -121,11 +121,11 @@ function Panel({ model, actions }: { model: CustomFieldsModel; actions?: CustomF
   const problems = Object.keys(model.problems).length
 
   return (
-    <section className="fw-cf" aria-label={t('cf.title')}>
-      <div className="fw-cf-head">
+    <section className="fw-cfield" aria-label={t('cf.title')}>
+      <div className="fw-cfield-head">
         <div>
-          <h3 className="fw-cf-title">{t('cf.title')}</h3>
-          <p className="fw-cf-muted">{t('cf.hint', { record: recordLabel })}</p>
+          <h3 className="fw-cfield-title">{t('cf.title')}</h3>
+          <p className="fw-cfield-muted">{t('cf.hint', { record: recordLabel })}</p>
         </div>
         {!model.editing && !model.readOnly /* F-OO-211 */ && (
           <Button size="sm" heldReason={editHeldWords(model, t)} onClick={() => actions?.onEdit?.()}>
@@ -156,7 +156,7 @@ function Panel({ model, actions }: { model: CustomFieldsModel; actions?: CustomF
         <Banner tone="info" title={t('cf.changedTitle')} action={<Button size="sm" onClick={() => actions?.onReload?.()}><RefreshCw size={13} aria-hidden /> {t('cf.reload')}</Button>}>
           {t('cf.changedBody')}
           {/* F-OO-213: which fields a colleague saved meanwhile (found by Save again). */}
-          {(model.changedFields?.length ?? 0) > 0 && <span className="fw-cf-changed">{t('cf.changedFields', { fields: changedLabels(model, locale) })}</span>}
+          {(model.changedFields?.length ?? 0) > 0 && <span className="fw-cfield-changed">{t('cf.changedFields', { fields: changedLabels(model, locale) })}</span>}
         </Banner>
       )}
       {model.editing && (
@@ -173,10 +173,10 @@ function Panel({ model, actions }: { model: CustomFieldsModel; actions?: CustomF
       )}
       {model.saveFault && <Banner tone="danger" title={t(model.saveFault, { record: recordLabel } /* F-OO-213: cf.heldFinal names the record */)} />}
       {shown.map((section) => (
-        <div key={section.section} className="fw-cf-section">
-          {(shown.length > 1 || section.section !== 'custom') && <h4 className="fw-cf-section-title">{sectionText(section.section) ?? t('section.custom')}</h4>}
+        <div key={section.section} className="fw-cfield-section">
+          {(shown.length > 1 || section.section !== 'custom') && <h4 className="fw-cfield-section-title">{sectionText(section.section) ?? t('section.custom')}</h4>}
           {model.editing ? (
-            <div className="fw-cf-grid">
+            <div className="fw-cfield-grid">
               {section.fields.map((field) => (
                 <EditControl key={field.code} field={field} model={model} actions={actions} portalTag={portalTag} />
               ))}
@@ -189,9 +189,9 @@ function Panel({ model, actions }: { model: CustomFieldsModel; actions?: CustomF
                 const words = valueWords(field, byCode.get(field.code), locale)
                 const value =
                   words.text === null ? (
-                    <span className="fw-cf-muted">{t(words.hidden ? (field.type === 'LINK' ? 'cf.hiddenRecord' : 'cf.hiddenValue') : 'cf.notFilled')}</span>
+                    <span className="fw-cfield-muted">{t(words.hidden ? (field.type === 'LINK' ? 'cf.hiddenRecord' : 'cf.hiddenValue') : 'cf.notFilled')}</span>
                   ) : (
-                    <span className="fw-cf-value">
+                    <span className="fw-cfield-value">
                       <span>{field.type === 'YES_NO' ? t(`cf.${words.text}`) : words.text}</span>
                       {words.inactive && <Tag tone="neutral">{t('cf.inactive')}</Tag>}
                     </span>
@@ -228,7 +228,7 @@ function NotFilled({ empty, none }: { empty: readonly Field[]; none: boolean }) 
   const t = useT(FIELDS_NS)
   const locale = useLocale()
   const fields = empty.map((field) => (field.required ? t('cf.requiredField', { field: labelIn(field, locale) }) : labelIn(field, locale))).join(', ')
-  return <p className="fw-cf-muted fw-cf-folded">{none ? t('cf.noneFilled', { fields }) : t('cf.notFilledList', { count: empty.length, fields })}</p>
+  return <p className="fw-cfield-muted fw-cfield-folded">{none ? t('cf.noneFilled', { fields }) : t('cf.notFilledList', { count: empty.length, fields })}</p>
 }
 // ---- end F-OO-212
 
@@ -236,7 +236,7 @@ function FieldLabel({ field, portalTag = null }: { field: Field; /* F-OO-212 */ 
   const t = useT(FIELDS_NS)
   const locale = useLocale()
   return (
-    <span className="fw-cf-label">
+    <span className="fw-cfield-label">
       <span>{labelIn(field, locale)}</span>
       {field.audience === 'MONEY' && field.grain && <Tag tone="info">{t(`grain.${field.grain}`)}</Tag>}
       {field.audience === 'PERSONAL' && <Tag tone="warning">{t('cf.personal')}</Tag>}
@@ -267,7 +267,7 @@ function EditControl({ field, model, actions, portalTag = null }: { field: Field
     case 'MONEY': {
       const money = draft && typeof draft === 'object' && 'amount' in draft ? draft : { amount: '', currency: DEFAULT_CURRENCY }
       control = (
-        <span className="fw-cf-money">
+        <span className="fw-cfield-money">
           <Input inputMode="decimal" value={money.amount} aria-label={label} onChange={(event) => set({ ...money, amount: event.target.value })} />
           <Input value={money.currency} maxLength={3} aria-label={t('cf.currency')} className="fw-cf-currency" onChange={(event) => set({ ...money, currency: event.target.value.toUpperCase() })} />
         </span>
@@ -302,7 +302,7 @@ function EditControl({ field, model, actions, portalTag = null }: { field: Field
       const ref = refOf(draft)
       control =
         model.files === null ? (
-          <span className="fw-cf-muted">{ref.words ?? t('cf.notFilled')} · {t('cf.noFiles')}</span>
+          <span className="fw-cfield-muted">{ref.words ?? t('cf.notFilled')} · {t('cf.noFiles')}</span>
         ) : (
           <Listbox
             options={[...model.files.map((file) => ({ value: file.id, label: file.name })), ...(ref.id && !model.files.some((file) => file.id === ref.id) ? [{ value: ref.id, label: ref.words ?? t('cf.hiddenValue') }] : [])]}
@@ -318,9 +318,9 @@ function EditControl({ field, model, actions, portalTag = null }: { field: Field
       const ref = refOf(draft)
       const open = model.link?.code === field.code ? model.link : null
       control = (
-        <span className="fw-cf-link">
-          <span className="fw-cf-value">
-            {ref.id ? <span>{ref.words ?? t('cf.hiddenRecord')}</span> : <span className="fw-cf-muted">{t('cf.notFilled')}</span>}
+        <span className="fw-cfield-link">
+          <span className="fw-cfield-value">
+            {ref.id ? <span>{ref.words ?? t('cf.hiddenRecord')}</span> : <span className="fw-cfield-muted">{t('cf.notFilled')}</span>}
             {!open && (
               <Button size="sm" onClick={() => actions?.onLinkQuery?.(field.code, '')}>
                 <Search size={13} aria-hidden /> {t(ref.id ? 'cf.linkChange' : 'cf.linkPick')}
@@ -333,7 +333,7 @@ function EditControl({ field, model, actions, portalTag = null }: { field: Field
             )}
           </span>
           {open && (
-            <span className="fw-cf-picker">
+            <span className="fw-cfield-picker">
               <Input
                 type="search"
                 size="sm"
@@ -351,11 +351,11 @@ function EditControl({ field, model, actions, portalTag = null }: { field: Field
                   }
                 }}
               />
-              <span className="fw-cf-muted" role="status" aria-live="polite">
+              <span className="fw-cfield-muted" role="status" aria-live="polite">
                 {open.query.trim().length < 2 ? t('cf.linkType') : open.loading ? t('cf.linkLoading') : open.error ? t(open.error) : open.options.length === 0 ? t('cf.linkNone') : t('cf.linkFound', { count: open.options.length })}
               </span>
               {!open.loading && open.options.length > 0 && (
-                <span className="fw-cf-results" role="radiogroup" aria-label={t('cf.linkResults')}>
+                <span className="fw-cfield-results" role="radiogroup" aria-label={t('cf.linkResults')}>
                   {open.options.map((option) => (
                     <RadioCard
                       key={option.value}

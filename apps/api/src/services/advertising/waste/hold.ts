@@ -233,9 +233,9 @@ export async function recordHoldChange(args: {
   after: Partial<HoldColumns> | null
   changeSetId?: string | null
   why?: string | null
-}): Promise<string | null> {
+}, db: Pick<typeof prisma, 'advertisingActionLog'> = prisma): Promise<string | null> {
   try {
-    const row = await prisma.advertisingActionLog.create({
+    const row = await db.advertisingActionLog.create({
       data: {
         executionId: args.changeSetId ?? null,
         userId: args.actor,
@@ -260,10 +260,10 @@ export async function recordHoldChange(args: {
  * End a hold that should not stand (a pause that never reached Amazon), as Nexus: the columns cleared only if the hold
  * is still the one read (compare-and-set on keptPausedAt), with its history row. Returns whether it ended.
  */
-export async function endHold(args: { targetId: string; hold: HoldColumns; actor: string; why: string }): Promise<boolean> {
-  const done = await prisma.adTarget.updateMany({ where: { id: args.targetId, keptPausedAt: args.hold.keptPausedAt }, data: NO_HOLD })
+export async function endHold(args: { targetId: string; hold: HoldColumns; actor: string; why: string }, db: Pick<typeof prisma, 'adTarget' | 'advertisingActionLog'> = prisma): Promise<boolean> {
+  const done = await db.adTarget.updateMany({ where: { id: args.targetId, keptPausedAt: args.hold.keptPausedAt }, data: NO_HOLD })
   if (!done.count) return false
-  await recordHoldChange({ targetId: args.targetId, action: HOLD_ACTIONS.ended, actor: args.actor, before: args.hold, after: null, why: args.why })
+  await recordHoldChange({ targetId: args.targetId, action: HOLD_ACTIONS.ended, actor: args.actor, before: args.hold, after: null, why: args.why }, db)
   return true
 }
 
@@ -271,11 +271,11 @@ export async function endHold(args: { targetId: string; hold: HoldColumns; actor
  * A person's turn-on that released a hold was stopped before it was sent: the keyword is paused as before, and kept paused as
  * before. `held` is the hold as the queue row kept it (dates as text). Only while it is paused and nobody holds it now.
  */
-export async function holdAgain(args: { targetId: string; held: Record<keyof HoldColumns, string | null>; actor: string }): Promise<void> {
+export async function holdAgain(args: { targetId: string; held: Record<keyof HoldColumns, string | null>; actor: string }, db: Pick<typeof prisma, 'adTarget' | 'advertisingActionLog'> = prisma): Promise<void> {
   const date = (v: string | null) => (v == null ? null : new Date(v))
   const hold: HoldColumns = { keptPausedAt: date(args.held.keptPausedAt), keptPausedBy: args.held.keptPausedBy, keptPausedUntil: date(args.held.keptPausedUntil), keptPausedReason: args.held.keptPausedReason }
-  const done = await prisma.adTarget.updateMany({ where: { id: args.targetId, status: 'PAUSED', keptPausedAt: null }, data: hold })
-  if (done.count) await recordHoldChange({ targetId: args.targetId, action: HOLD_ACTIONS.kept, actor: args.actor, before: null, after: hold, why: 'the turn-on was stopped before it was sent, so it is kept paused as before' })
+  const done = await db.adTarget.updateMany({ where: { id: args.targetId, status: 'PAUSED', keptPausedAt: null }, data: hold })
+  if (done.count) await recordHoldChange({ targetId: args.targetId, action: HOLD_ACTIONS.kept, actor: args.actor, before: null, after: hold, why: 'the turn-on was stopped before it was sent, so it is kept paused as before' }, db)
 }
 
 // ── Amazon reports a kept-paused target ENABLED (ads-keyword-list-sync.service.ts) ───────────────────────────────────

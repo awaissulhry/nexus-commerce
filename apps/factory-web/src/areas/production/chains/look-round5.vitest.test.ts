@@ -47,7 +47,7 @@ const view = (raw: unknown) =>
       createElement(ChainsView, { model: { lines: [{ id: 'line-1', code: 'L1', name: 'Line 1 (A1)' }], lineId: 'line-1', chain: chainSchema.parse(raw), state: 'ready', problem: null }, onLine: () => undefined, onRetry: () => undefined }),
     ),
   )
-const hero = (html: string) => html.slice(html.indexOf('<section class="fw-ch-hero'), html.indexOf('</section>'))
+const hero = (html: string) => html.slice(html.indexOf('<section class="fw-chains-hero'), html.indexOf('</section>'))
 
 describe('row 30: the office chain draws the pictures the server sends', () => {
   it('reads the pictures with an address (one with none is no picture) and each lot\'s; an older answer reads none', () => {
@@ -64,18 +64,18 @@ describe('row 30: the office chain draws the pictures the server sends', () => {
     const html = view(answer)
     const head = hero(html)
     expect(head).toContain('data-pictures="true"')
-    expect(head).toContain('class="fw-ch-pics"')
+    expect(head).toContain('class="fw-chains-pics"')
     expect(head.match(/class="fw-rpic fw-rpic-board"/g)).toHaveLength(2)
     expect(head).toContain('src="https://files.example.com/hoodie.jpg"')
     expect(head).toContain('src="https://files.example.com/tee.jpg"')
-    expect(head).not.toContain('fw-ch-hero-icon')
+    expect(head).not.toContain('fw-chains-hero-icon')
     expect(head).not.toContain('file-x')
-    expect(head.indexOf('fw-ch-pics')).toBeLessThan(head.indexOf('SEED-SO-0105'))
+    expect(head.indexOf('fw-chains-pics')).toBeLessThan(head.indexOf('SEED-SO-0105'))
     // The lot with a picture draws it (34 px) before its model. Pin moved (owr-s5-20 step 11b, W-8 (2b), to the new truth): the lot
     // with none draws the picture part's shirt mark (as the floor's lots), never the words alone.
     const lots = html.slice(html.indexOf('<tbody'))
     const first = lots.slice(0, lots.indexOf('</tr>'))
-    expect(first).toMatch(/fw-ch-lotrow"><span class="fw-rpic fw-rpic-line"/)
+    expect(first).toMatch(/fw-chains-lotrow"><span class="fw-rpic fw-rpic-line"/)
     expect(first.indexOf('fw-rpic')).toBeLessThan(first.indexOf('HOODIE'))
     const second = lots.slice(lots.indexOf('</tr>'))
     expect(second.slice(0, second.indexOf('</th>'))).toContain('fw-rpic fw-rpic-line fw-rpic-none')
@@ -85,18 +85,18 @@ describe('row 30: the office chain draws the pictures the server sends', () => {
   // owr-s5-17 (look row W-8 (1); P/ui.js orderPics: garment pictures): no picture, the garment sign — never the chain's route sign.
   it('no picture at all: the garment sign, the card not marked for pictures', () => {
     const head = hero(view({ ...answer, pictures: [] }))
-    expect(head).toMatch(/fw-ch-hero-icon" aria-hidden="true"><svg[^>]*lucide-shirt/)
-    expect(head).not.toMatch(/fw-ch-hero-icon" aria-hidden="true"><svg[^>]*lucide-route/)
+    expect(head).toMatch(/fw-chains-hero-icon" aria-hidden="true"><svg[^>]*lucide-shirt/)
+    expect(head).not.toMatch(/fw-chains-hero-icon" aria-hidden="true"><svg[^>]*lucide-route/)
     expect(head).not.toContain('data-pictures')
   })
 
   it('the sizes: the head pictures 84 × 105, rounded 12 px, at the top of the card; a lot\'s 34 px', () => {
-    const pics = rule('.fw-ch-pics .fw-rpic')
+    const pics = rule('.fw-chains-pics .fw-rpic')
     for (const part of ['--fw-rpic-size: 84px;', 'height: calc(var(--fw-rpic-size) * 1.25);', 'border-radius: var(--nds-radius-2xl);']) expect(pics, part).toContain(part)
-    expect(rule('.fw-ch-hero[data-pictures]')).toContain('align-items: flex-start;')
-    expect(rule('.fw-ch-pics')).toContain('gap: var(--nds-space-8);')
-    expect(rule('.fw-ch-hero')).toContain('gap: var(--nds-space-18);')
-    expect(rule('.fw-ch-lotrow .fw-rpic')).toContain('--fw-rpic-size: 34px;')
+    expect(rule('.fw-chains-hero[data-pictures]')).toContain('align-items: flex-start;')
+    expect(rule('.fw-chains-pics')).toContain('gap: var(--nds-space-8);')
+    expect(rule('.fw-chains-hero')).toContain('gap: var(--nds-space-18);')
+    expect(rule('.fw-chains-lotrow .fw-rpic')).toContain('--fw-rpic-size: 34px;')
   })
 })
 
@@ -115,27 +115,27 @@ describe('row 30: the head card wears the order\'s life colour (edge + wash), th
   // an order past the chain (Ready to ship) keeps the life colour (emerald, never the default blue) and the shared StateChip.
   it('Confirmed on the chain: the step\'s colour and chip; Ready to ship: emerald and the shared StateChip', () => {
     const head = hero(view(answer))
-    expect(head).toMatch(/^<section class="fw-ch-hero fw-dept-tone-pink" data-tone=""/)
-    expect(head).toMatch(/fw-dept-chip fw-ch-life fw-dept-tone-pink/)
+    expect(head).toMatch(/^<section class="fw-chains-hero fw-dept-tone-pink" data-tone=""/)
+    expect(head).toMatch(/fw-dept-chip fw-chains-life fw-dept-tone-pink/)
     expect(head).not.toContain('data-life="CONFIRMED"')
     const ready = hero(view({ ...answer, order: { ...answer.order, life: 'READY_TO_SHIP' } }))
-    expect(ready).toMatch(/^<section class="fw-ch-hero fw-dept-tone-emerald" data-tone=""/)
+    expect(ready).toMatch(/^<section class="fw-chains-hero fw-dept-tone-emerald" data-tone=""/)
     expect(ready).toContain('data-life="READY_TO_SHIP"')
     const made = hero(view({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } }))
-    expect(made).toMatch(/^<section class="fw-ch-hero fw-dept-tone-pink" data-tone=""/)
+    expect(made).toMatch(/^<section class="fw-chains-hero fw-dept-tone-pink" data-tone=""/)
     const none = hero(view({ ...answer, order: null }))
-    expect(none).toMatch(/^<section class="fw-ch-hero" data-pictures/)
+    expect(none).toMatch(/^<section class="fw-chains-hero" data-pictures/)
   })
 
   it('the edge and the 120 px wash by tokens only; the name 24 px; both chips 12 px and 24 px high', () => {
-    const toned = rule('.fw-ch-hero[data-tone]')
+    const toned = rule('.fw-chains-hero[data-tone]')
     expect(toned).toContain('border-top-color: var(--fw-dept-solid, var(--fw-dept-fg));')
     expect(toned).toContain('background: linear-gradient(180deg, color-mix(in srgb, var(--fw-dept-bg) 55%, var(--nds-surface)) 0, var(--nds-surface) 120px);')
-    const name = rule('.fw-ch-hero-name')
+    const name = rule('.fw-chains-hero-name')
     expect(name).toContain('font-size: 24px;')
     expect(name).not.toContain('--nds-font-size-2xl')
-    const chips = rule('.fw-ch-hero-row > .nds-pill.fw-sheet-st')
-    expect(css).toContain('.fw-ch-hero-row > .fw-dept-chip.fw-ch-life,\n.fw-ch-hero-row > .nds-pill.fw-sheet-st {')
+    const chips = rule('.fw-chains-hero-row > .nds-pill.fw-sheet-st')
+    expect(css).toContain('.fw-chains-hero-row > .fw-dept-chip.fw-chains-life,\n.fw-chains-hero-row > .nds-pill.fw-sheet-st {')
     expect(chips).toContain('font-size: var(--nds-font-size-sm);')
     expect(chips).toContain('min-height: 24px;')
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
@@ -143,14 +143,14 @@ describe('row 30: the head card wears the order\'s life colour (edge + wash), th
   })
 
   it('the head card rounded 12 px; made on the chain, the chip\'s route icon in the step\'s SOLID disc (18 px, a white 11 px icon)', () => {
-    expect(rule('.fw-ch-hero')).toContain('border-radius: var(--nds-radius-2xl);')
+    expect(rule('.fw-chains-hero')).toContain('border-radius: var(--nds-radius-2xl);')
     const made = hero(view({ ...answer, order: { ...answer.order, life: 'IN_PRODUCTION' } }))
-    expect(made).toMatch(/fw-dept-chip fw-ch-life fw-dept-tone-pink"><span class="fw-dept-dot" aria-hidden="true"><svg[^>]*lucide-route/)
-    const chip = rule('.fw-ch-hero-row > .fw-dept-chip.fw-ch-life')
+    expect(made).toMatch(/fw-dept-chip fw-chains-life fw-dept-tone-pink"><span class="fw-dept-dot" aria-hidden="true"><svg[^>]*lucide-route/)
+    const chip = rule('.fw-chains-hero-row > .fw-dept-chip.fw-chains-life')
     expect(chip).toContain('gap: var(--nds-space-6);')
     expect(chip).toContain('padding: var(--nds-space-2) var(--nds-space-10) var(--nds-space-2) var(--nds-space-3);')
-    const dot = rule('.fw-ch-life .fw-dept-dot')
+    const dot = rule('.fw-chains-life .fw-dept-dot')
     for (const part of ['width: 18px;', 'height: 18px;', 'border-radius: var(--nds-radius-full);', 'background: var(--fw-dept-solid, var(--fw-dept-fg));', 'color: var(--fw-dept-on, var(--nds-surface));']) expect(dot, part).toContain(part)
-    expect(rule('.fw-ch-life .fw-dept-dot > svg')).toContain('width: 11px;')
+    expect(rule('.fw-chains-life .fw-dept-dot > svg')).toContain('width: 11px;')
   })
 })

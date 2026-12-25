@@ -225,3 +225,10 @@ span.fw-kpilib-muted[role='status'] {
     grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
   }
 }
+
+.nds-cardlist-card .fw-kpilib-tags .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
+}

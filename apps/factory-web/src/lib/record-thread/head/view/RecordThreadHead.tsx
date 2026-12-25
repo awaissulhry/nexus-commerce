@@ -186,7 +186,7 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   return (
     <div className={`fw-rth${compact ? ' is-compact' : ''}`} role="group" aria-label={t('label', { record: model.record })}>
       <div className="fw-rth-titleblock">
-        <div className="fw-rth-title">{pick ? <HeadTitleProvider title={model.pickTitle === undefined ? model.record : model.pickTitle}>{pick}</HeadTitleProvider> : <span className="fw-rth-title-words">{model.record}</span>}</div>
+        <div className="fw-rth-title">{pick ? <HeadTitleProvider title={model.pickTitle === undefined ? model.record : model.pickTitle}>{pick}</HeadTitleProvider> : <span className="fw-rth-title-words" title={model.record}>{model.record}</span>}</div>
         {(line || inProject) && (
           <p className="fw-rth-line">
             {line && <LineWords line={line} model={model} role={role} viewWord={viewWord} onShowAll={() => actions?.onView?.('all')} />}

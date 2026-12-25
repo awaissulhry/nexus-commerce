@@ -185,8 +185,8 @@ div.fw-pk-sheet-place {
   font-size: var(--nds-font-size-xl);
 }
 
-/* owr-gh-s2-visual (V12-P14): the head's lines are sentences — `.fw-st-sub` is one line with "…", which cut the how-to at 390. */
-.fw-pk-print-head > .fw-st-sub {
+/* owr-gh-s2-visual (V12-P14): the head's lines are sentences — `.fw-stock-sub` is one line with "…", which cut the how-to at 390. */
+.fw-pk-print-head > .fw-stock-sub {
   white-space: normal;
 }
 
@@ -210,11 +210,7 @@ div.fw-pk-sheet-place {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-pk-print-button) > .fw-office-subheader,
   .fw-pk-print-button {
     display: none !important;
   }

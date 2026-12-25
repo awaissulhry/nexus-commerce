@@ -3,7 +3,7 @@ import { reversalProblems } from '../../inventory/ledger/moves'
 import { repairCellWords } from './backorder'
 import { chargeBasisOf, freightCostProblems } from './freight'
 import { shippable, shippableProblems, unreleasedCheck } from '../shipments'
-import { carrierHoldNote, carrierReturnNote, carrierReturnProblems, carrierReturnState, freedFromHold, shareFreed, splitTakeByLines, wholeAskedWords } from './stock'
+import { carrierHoldNote, carrierReturnNote, carrierReturnProblems, carrierReturnState, splitTakeByLines, wholeAskedWords } from './stock'
 import { INTRASTAT_TRANSPORT_CODES, isTransportMode, TRANSPORT_MODES, transportModeProblems } from './transport'
 
 /** The W2a shipping follow-ups (B-W2b-19): pure rules. Every number and name is made up. */
@@ -71,21 +71,6 @@ describe('a carrier-returned shipment back into finished goods (Z3:06)', () => {
 })
 
 describe('a parcel that came back opened', () => {
-  it('what Quality moved among the good ones is free again; a scrapped one never is', () => {
-    expect(freedFromHold({ holdToFinished: 2, holdToShelf: 0, shelfToFinished: 0 })).toBe(2)
-    // Over another shelf: free only once it lies with the good ones. A second-quality shelf frees nothing.
-    expect(freedFromHold({ holdToFinished: 0, holdToShelf: 2, shelfToFinished: 1 })).toBe(1)
-    expect(freedFromHold({ holdToFinished: 0, holdToShelf: 2, shelfToFinished: 0 })).toBe(0)
-    // Pieces that others bring from a shelf free none of these; a good one put on hold is not one more.
-    expect(freedFromHold({ holdToFinished: 0, holdToShelf: 0, shelfToFinished: 5 })).toBe(0)
-    expect(freedFromHold({ holdToFinished: -1, holdToShelf: 0, shelfToFinished: 0 })).toBe(0)
-  })
-
-  it('the first that came is free first', () => {
-    expect(shareFreed([{ key: 'a', garments: 2 }, { key: 'b', garments: 3 }], 3).map(({ key, held, freed }) => [key, held, freed])).toEqual([['a', 0, 2], ['b', 2, 1]])
-    expect(shareFreed([{ key: 'a', garments: 1 }], 9).map(({ held, freed }) => [held, freed])).toEqual([[0, 1]])
-  })
-
   it('a garment on hold is not ready to ship, and the words say why', () => {
     const cell = { released: 3, reversed: 0, onShipments: 1, onHold: 1 }
     expect(shippable(cell)).toBe(1)

@@ -9,7 +9,7 @@
     "arrived": "It arrived",
     "pieces": "Send pieces…"
   },
-  "none": "The company has no warehouse of its own.",
+  "none": "Your company has no other warehouse",
   "failed": "Couldn't load our warehouses",
   "retry": "Try again",
   "flag": {
@@ -25,5 +25,7 @@
     },
     "asked_one": "{count} is for a package",
     "asked_other": "{count} are for a package"
-  }
+  },
+  "noneLine": "With one in another place, you see here what you sent there and what is on its way.",
+  "add": "Add a warehouse"
 }

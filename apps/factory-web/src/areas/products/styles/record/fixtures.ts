@@ -48,6 +48,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'abandon', label: 'Abandon the draft', model: recordModel('owner', { dialog: { kind: 'abandon' } }) },
     { id: 'archive', label: 'Archive the style', model: recordModel('owner', { dialog: { kind: 'archive' } }) },
     { id: 'archived', label: 'Archived style', model: recordModel('owner', { style: { status: 'ready', value: demoStyle({ status: 'ARCHIVED' }) } }), note: 'Read only; Reactivate in ⋯.' },
+    { id: 'price-everyone', label: 'What it costs: one price for every customer, beside the agreed ones', model: { ...owner, everyone: { price: '480', currency: 'EUR', listHref: '/w/SEED/sales/price-lists/demo?tab=prices', priced: true } } },
     // owb-pd4 (steps 4.2, 4.3): the Overview in the section kit per person.
     { id: 'pd4-designer', label: 'owb-pd4: the designer (draft 3 in view)', model: recordModel('designer'), note: 'Tabs: Overview, Sizes, Materials, Tech pack, Compliance (held: no certificates right), Patterns, Versions. Product facts › Change on the draft; no Release (not his), no Duplicate, no Archive; no agreed prices; no Where it is used until his orders are read.' },
     { id: 'pd4-sales', label: 'owb-pd4: sales (reads)', model: recordModel('sales'), note: 'Tabs: Overview, Sizes, Compliance, Versions. No main button; How it is made as departments (no minutes); Where it is used with the orders\' states.' },

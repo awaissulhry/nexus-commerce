@@ -198,7 +198,7 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
                       <li key={item.id} className={`fw-send-check is-${item.state}`}>
                         {CHECK_ICON[item.state]}
                         <span className="fw-send-check-text">
-                          <span className="fw-sr">{t(`checks.state.${item.state}`)}: </span>
+                          <span className="fw-docsend-sr">{t(`checks.state.${item.state}`)}: </span>
                           {item.label}
                         </span>
                         {item.fix && item.state !== 'passes' && (

@@ -4,7 +4,7 @@
  * places them, with semantic tokens (no colours of its own). No page max-width (Owner rule 2026-10-29): the page fills
  * the shell's main area; wide screens put the record's cards side by side.
  */
-.fw-cl-chips {
+.fw-pclaim-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -12,7 +12,7 @@
   min-width: 0;
 }
 
-.fw-cl-section {
+.fw-pclaim-section {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -21,12 +21,12 @@
   border-top: 1px solid var(--nds-border);
 }
 
-.fw-cl-section:first-child {
+.fw-pclaim-section:first-child {
   padding-top: 0;
   border-top: 0;
 }
 
-.fw-cl-picks {
+.fw-pclaim-picks {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-6);
@@ -37,7 +37,7 @@
   overflow-y: auto;
 }
 
-.fw-cl-pick {
+.fw-pclaim-pick {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -49,21 +49,21 @@
   min-width: 0;
 }
 
-.fw-cl-pick-body {
+.fw-pclaim-pick-body {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
 }
 
-.fw-cl-places {
+.fw-pclaim-places {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--nds-space-8) var(--nds-space-14);
 }
 
 /* The design's "NEW MatchPanel" stand-in (area-local, B-W2a-63): the credit asked beside what Finance matched. */
-.fw-cl-match {
+.fw-pclaim-match {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--nds-space-10, var(--nds-space-8)) var(--nds-space-14);
@@ -73,41 +73,41 @@
   background: var(--nds-surface);
 }
 
-.fw-cl-match-side {
+.fw-pclaim-match-side {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
   min-width: 0;
 }
 
-.fw-cl-match-label {
+.fw-pclaim-match-label {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cl-match-value {
+.fw-pclaim-match-value {
   color: var(--nds-text-strong);
   font-weight: var(--nds-font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
-.fw-cl-readfield {
+.fw-pclaim-readfield {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
   min-width: 0;
 }
 
-.fw-cl-readfield-label {
+.fw-pclaim-readfield-label {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-cl-readfield-value {
+.fw-pclaim-readfield-value {
   overflow-wrap: anywhere;
 }
 
-.fw-cl-said {
+.fw-pclaim-said {
   margin: 0;
   padding-left: var(--nds-space-10, var(--nds-space-8));
   border-left: 2px solid var(--nds-border);
@@ -118,17 +118,17 @@
 }
 
 @media (max-width: 640px) {
-  .fw-cl-pick {
+  .fw-pclaim-pick {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .fw-cl-pick > :last-child {
+  .fw-pclaim-pick > :last-child {
     grid-column: 2;
   }
 }
 
 /* B-W2b-14 (SCM-135): the claim's photos and letter versions (the record's evidence card). */
-.fw-cl-photos {
+.fw-pclaim-photos {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
@@ -137,14 +137,14 @@
   list-style: none;
 }
 
-.fw-cl-photo {
+.fw-pclaim-photo {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--nds-space-4);
 }
 
-.fw-cl-photo-frame {
+.fw-pclaim-photo-frame {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -156,20 +156,20 @@
   background: var(--nds-surface-sunken);
 }
 
-.fw-cl-photo-frame a {
+.fw-pclaim-photo-frame a {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.fw-cl-photo-frame img {
+.fw-pclaim-photo-frame img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.fw-cl-photo-wait {
+.fw-pclaim-photo-wait {
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
@@ -179,7 +179,7 @@
   text-align: center;
 }
 
-.fw-cl-letter {
+.fw-pclaim-letter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

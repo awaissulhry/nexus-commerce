@@ -95,13 +95,21 @@
 
 .fw-mtp-state {
   display: grid;
+  min-width: 0;
   justify-items: start;
   gap: var(--nds-space-2);
+}
+
+/* "Fiona said yes, one more is needed" takes two lines, never the room of the buttons. */
+.fw-mtp-state > .nds-pill {
+  border-radius: var(--nds-radius-xl);
+  white-space: normal;
 }
 
 .fw-mtp-act,
 .fw-mtp-go {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--nds-space-8);

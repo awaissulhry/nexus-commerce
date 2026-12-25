@@ -130,6 +130,8 @@ export const shipmentRowSchema = z.object({
   partyTradeName: z.string().nullable().optional(),
   /** A hold in force: the red "On hold" flag; every next step waits. */
   held: z.boolean().optional(),
+  /** Only the system's own hold for the credit limit is in force: "It left" asks for the yes. */
+  waitsForCredit: z.boolean().optional(),
   deliveredAt: instant.nullable().optional(),
   expectedDeliveryAt: instant.nullable().optional(),
   /** The leg to our warehouse: its name, where it is now, when it arrived there and was sent on. */
@@ -623,6 +625,13 @@ export type IssueAnswer = z.infer<typeof issueAnswerSchema>
 export function issueDdt(api: ApiClient, shipmentId: string, body: DdtRequest, idempotencyKey: string): Promise<IssueAnswer> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/ddt`, { body, schema: issueAnswerSchema, idempotencyKey })
 }
+
+/** What became of "Ask again": a new yes is asked · one is asked already · nothing holds the goods any more. */
+export const CREDIT_ASKED = ['ASKED', 'WAITS', 'FREE'] as const
+export type CreditAsked = (typeof CREDIT_ASKED)[number]
+/** POST /shipping/shipments/:id/ask-credit (shipping.manage): goods held for credit that somebody said no to, asked again with a word. */
+export const askCredit = (api: ApiClient, shipmentId: string, note: string, idempotencyKey: string): Promise<CreditAsked> =>
+  api.post(`/shipping/shipments/${enc(shipmentId)}/ask-credit`, { body: { note }, schema: z.object({ answer: z.enum(CREDIT_ASKED) }), idempotencyKey }).then(({ answer }) => answer)
 
 // F-OS-203 (B-OS-014): + the time the goods really left and why, when it is not now (record/hand-over.ts handOverBody).
 // owb-ss3 (settle L2): + the warnings the person read and goes on with (`overrides`: a payment due before shipping is still open);

@@ -57,7 +57,8 @@ const SUMMARY_QUERY = z.object({
   split: z.enum(ADS_PLACE_SPLITS as [string, ...string[]]).default('none'),
 })
 
-function seesAdSpend(request: FastifyRequest): boolean {
+/** May this person see what the ads cost? */
+export function seesAdSpend(request: FastifyRequest): boolean {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
   const resolved = request.__rbacResolved
   return !!resolved && (resolved.isOwner || resolved.permissions.has(FIELDS.financialsView) || resolved.permissions.has(FIELDS.financialsAdspendView))

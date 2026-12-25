@@ -114,6 +114,8 @@ export const PROBLEM_WORD_CODES = [
   'OLD_VERSION',
   'DESIGN_NO',
   'DRAWING_NOT_PRINTED',
+  'PAGE_BEFORE',
+  'NO_PAGE',
   'DESIGN_WAITS',
   'DESIGN_BEFORE',
   'LEATHER_NOT_FOLLOWED',
@@ -200,6 +202,22 @@ export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly m
   return { mustFix: rows.filter((problem) => problem.class !== 'WARN'), warnings: rows.filter((problem) => problem.class === 'WARN') }
 }
 
+/**
+ * The same thing of several products (or work orders) is one row that names them all; what has its own line or size stays its own row, and so does
+ * a sentence of the server that names its product: each has its own answer. The number of the rows is the number the window and its button say.
+ */
+export function sameThingOnce(problems: readonly PrintProblem[]): { readonly problem: PrintProblem; readonly about: readonly string[] }[] {
+  const rows = new Map<string, { problem: PrintProblem; about: string[] }>()
+  for (const problem of problems) {
+    const key = JSON.stringify([problem.code, problem.said?.en ?? null, problem.params ?? (problemPhraseOf(problem) ? null : problem.words)])
+    const row = rows.get(key) ?? { problem, about: [] }
+    const name = problem.product?.name ?? problem.product?.code ?? problem.workOrderNumber
+    if (name && !row.about.includes(name)) row.about.push(name)
+    rows.set(key, row)
+  }
+  return [...rows.values()]
+}
+
 // ---- owb-ss-lm2a (look match; prototype office.js modal 'cards'): the pieces, their pages, what prints in one sentence ------------
 
 export type StartPageKind = 'DESIGN' | 'MEASUREMENTS'
@@ -229,6 +247,12 @@ export interface StartPiece {
   readonly codeNumber: string
   /** owr-s3-25 (26A; prototype office.js:163 itemPic, ui.js:289 basketPic): its garment picture; null: none (its design page stands in). */
   readonly picture: { readonly fileId: string; readonly contentType: string } | null
+  /** What its product is called, with the line's number: two lines of one product are told apart by it, and by whose they are. */
+  readonly name: string
+  readonly seq: number
+  readonly who: string | null
+  /** Its page against the approved drawing; null: no page. */
+  readonly at: 'NOW' | 'KEPT' | 'BEFORE' | 'OWN' | 'OWN_BEFORE' | 'WHICH' | null
 }
 
 export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
@@ -236,7 +260,7 @@ export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
     const list: StartPage[] = []
     if (piece.fileId) list.push({ key: `${piece.salesOrderLineId}:DESIGN`, salesOrderLineId: piece.salesOrderLineId, kind: 'DESIGN', fileId: piece.fileId, contentType: piece.contentType })
     if (piece.measurement) list.push({ key: `${piece.salesOrderLineId}:MEASUREMENTS`, salesOrderLineId: piece.salesOrderLineId, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType })
-    return [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null }]
+    return [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null, name: piece.name ?? piece.label, seq: piece.seq ?? 0, who: piece.who ?? null, at: piece.at ?? null }]
   })
 }
 

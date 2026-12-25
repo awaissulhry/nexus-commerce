@@ -123,6 +123,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (max-width: 719px) {
+  .fw-psmp-ellipsis {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 
 .fw-psmp-nowrap {
   white-space: nowrap;

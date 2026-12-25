@@ -19,6 +19,7 @@ import { allocatedOf, officeContextOf, officePayment, readPayment, type Reader }
 import { overpaymentWrittenOff, toleranceOf, underpaymentWrittenOff } from './sums'
 // B-OM-001 (order money tab M1-B1): a write-off on an invoice and its reversal settle (or unsettle) its orders.
 import { ordersOfInvoices, settleOrders } from '../../invoicing/from-shipment/settlement'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Small differences written off (B-W2b-393; FIN-119; design finance.payments rec allocation "small difference → write-off
@@ -236,12 +237,13 @@ export async function getTolerance(caller: CommandCaller, query: { readonly comp
 export async function monthWriteOffs(caller: CommandCaller, query: { readonly companyId: string; readonly month?: string | undefined }) {
   const context = officeContextOf(caller)
   if (!can(actorOf(context), RECEIVABLES_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
-  const month = query.month ?? businessDate(serverClock.now()).slice(0, 7)
+  const zone = await caller.withClient((db) => companyZone(db, query.companyId))
+  const month = query.month ?? businessDate(serverClock.now(), zone).slice(0, 7)
   const [year, number] = month.split('-').map(Number) as [number, number]
   const next = number === 12 ? `${year + 1}-01-01` : `${year}-${String(number + 1).padStart(2, '0')}-01`
   return caller.withClient(async (db) => {
     const rows = await db.paymentWriteOff.findMany({
-      where: { companyId: query.companyId, reversalOfId: null, reversals: { none: {} }, createdAt: { gte: businessDayStart(`${month}-01` as BusinessDate), lt: businessDayStart(next as BusinessDate) } },
+      where: { companyId: query.companyId, reversalOfId: null, reversals: { none: {} }, createdAt: { gte: businessDayStart(`${month}-01` as BusinessDate, zone), lt: businessDayStart(next as BusinessDate, zone) } },
       select: { kind: true, amount: true, writtenOffById: true, payment: { select: { currency: true } } },
     })
     const names = await peopleOf(db, rows.map((row) => row.writtenOffById))

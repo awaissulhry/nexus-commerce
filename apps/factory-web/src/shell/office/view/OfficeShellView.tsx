@@ -93,6 +93,8 @@ export interface SystemBanner {
   carrierSites: readonly string[]
   /** B-W2b-437: the companies whose e-invoicing is in test mode (nothing reaches SDI). */
   eInvoicingCompanies: readonly string[]
+  /** Mails go out for real while a test mode is on: the band says so, nobody shall think that nothing reaches a customer. */
+  mailIsReal: boolean
   /** Each line links to the page where that test mode is switched, when the person may open it. */
   links: { carrier: boolean; eInvoicing: boolean }
 }
@@ -563,30 +565,22 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       <div ref={setTopLines} className="fw-top-lines" />
 
       {model.banners.map((banner) => (
-        <Banner key={banner.id} tone="warning" className="fw-system-banner" title={t('banner.testMode.title')}>
-          {/* B-W2b-437: one line per test mode that is on, with the page where it is switched. */}
-          {banner.carrierSites.length > 0 && (
-            <p>
-              {t('banner.testMode.carrier', { sites: listOf(banner.carrierSites) })}
-              {banner.links.carrier && (
-                <>
-                  {' '}
-                  <Link href={toHref('/warehouse/shipping')}>{t('nav.warehouse.shipping')}</Link>
-                </>
-              )}
-            </p>
-          )}
-          {banner.eInvoicingCompanies.length > 0 && (
-            <p>
-              {t('banner.testMode.eInvoicing', { companies: listOf(banner.eInvoicingCompanies) })}
-              {banner.links.eInvoicing && (
-                <>
-                  {' '}
-                  <Link href={toHref('/finance/settings')}>{t('nav.finance.settings')}</Link>
-                </>
-              )}
-            </p>
-          )}
+        <Banner key={banner.id} tone="warning" className="fw-system-banner" title={t(`banner.testMode.title${banner.carrierSites.length === 0 ? 'EInvoicing' : banner.eInvoicingCompanies.length === 0 ? 'Carrier' : 'Both'}`)}>
+          {/* B-W2b-437: what is in test mode, with the page where it is switched; never that "nothing" reaches a customer: an invitation always can. */}
+          <p>
+            {banner.carrierSites.length > 0 && (
+              <>
+                {/* Alone, the title says it already: the line names where. */}
+                {banner.eInvoicingCompanies.length === 0 ? `${listOf(banner.carrierSites)}.` : t('banner.testMode.carrier', { sites: listOf(banner.carrierSites) })} {banner.links.carrier && <Link href={toHref('/warehouse/shipping')}>{t('nav.warehouse.shipping')}</Link>}{' '}
+              </>
+            )}
+            {banner.eInvoicingCompanies.length > 0 && (
+              <>
+                {banner.carrierSites.length === 0 ? `${listOf(banner.eInvoicingCompanies)}` : t('banner.testMode.eInvoicing', { companies: listOf(banner.eInvoicingCompanies) })} {banner.links.eInvoicing && <Link href={toHref('/finance/settings')}>{t('nav.finance.settings')}</Link>}{' '}
+              </>
+            )}
+            {banner.mailIsReal && t('banner.testMode.mailIsReal')}
+          </p>
         </Banner>
       ))}
 

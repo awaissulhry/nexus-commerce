@@ -162,11 +162,7 @@ span.fw-rep-muted[role='status'] {
 }
 
 @media print {
-  .fw-topbar,
-  .h10-rail,
-  .fw-office-subheader,
-  .nds-bottombar,
-  .fw-system-banner,
+  .fw-office-page:has(.fw-rep-print-button) > .fw-office-subheader,
   .fw-rep-print-button {
     display: none !important;
   }
@@ -174,4 +170,13 @@ span.fw-rep-muted[role='status'] {
   .fw-rep-print tr {
     break-inside: avoid;
   }
+}
+
+/* Why a report is not mine to run: whole on two lines of its cell. */
+.fw-rep-right {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--nds-radius-lg);
+  line-height: 1.25;
 }

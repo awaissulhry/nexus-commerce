@@ -1,4 +1,5 @@
-import { departmentToneOf, type Department } from '../../../../../../lib/department/model'
+import { secondNameOf } from '@nexus/factory-domain/production/departments/card-names'
+import { departmentToneOf, fixedShortOf, type Department, type DepartmentAnswer } from '../../../../../../lib/department/model'
 import type { PrintSheetAnswer, SheetCard, SheetPage } from '../api'
 import { boxHeightOf, clampPlace, MIN_CODE_MM, usualPlaceOf, type PageMm, type Place } from '../place/model'
 
@@ -122,15 +123,29 @@ export interface SheetCardModel {
   readonly mark: { readonly printNo: number; readonly at: string } | null
 }
 
-/** A step of the card as a department (the DS department chip draws it: number, tone, icon, English; the Urdu beside it). */
-export const stepDepartmentOf = (step: SheetCard['steps'][number]): Department => ({
-  no: step.departmentNumber,
-  tone: departmentToneOf(step.tone),
-  icon: step.icon,
-  name: step.name,
-  shortName: step.shortName,
-  ...(step.nameUr ? { nameUr: step.nameUr } : {}),
-})
+/** A step of the card as a department (the DS department chip draws it: number, tone, icon, the factory's own short name; the name in the floor's second language beside it). */
+export function stepDepartmentOf(step: SheetCard['steps'][number]): Department {
+  // One of the nine that nobody renamed has a short Italian name: the tile is narrow. The same word is never printed twice.
+  const nameIt = step.nameIt ? (fixedShortOf({ number: step.departmentNumber, name: step.name }, 'it') ?? step.nameIt) : null
+  return {
+    no: step.departmentNumber,
+    tone: departmentToneOf(step.tone),
+    icon: step.icon,
+    name: step.name,
+    shortName: step.shortName,
+    ...(step.nameUr ? { nameUr: step.nameUr } : nameIt && nameIt.toLowerCase() !== step.shortName.trim().toLowerCase() ? { nameIt } : {}),
+  }
+}
+
+/** The steps of the sample card in the window, as the paper will have them: the server's rows by the server's own rule (factory-domain departments/card-names). */
+export function sampleStepsOf(numbers: readonly number[], rows: readonly DepartmentAnswer[], floorLanguages: readonly string[]): Department[] {
+  return [...new Set(numbers)].flatMap((no) => {
+    const row = rows.find((one) => one.number === no)
+    if (!row) return []
+    const shortName = row.shortName?.trim() || row.name
+    return [stepDepartmentOf({ departmentNumber: row.number, shortName, name: row.name, ...secondNameOf({ shortName, nameI18n: row.nameI18n }, floorLanguages), tone: row.tone, icon: row.icon })]
+  })
+}
 
 export function sheetCardOf(card: SheetCard, printedAt: string): SheetCardModel {
   return {

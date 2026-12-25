@@ -39,6 +39,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { bulkUpdateAdTargetBids, type AdsActor } from './ads-mutation.service.js'
 import { adsActorOf } from './ads-actor.js'
+import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { ACTION_HANDLERS, type ActionResult } from '../automation-rule.service.js'
 import { computeAdGroupTargetAcos, type AcosMode } from './ads-target-acos.service.js'
 import { MAX_TARGET_ACOS_FRACTION, readOwnerTargets, reachesSource, resolveTargetAcos, targetFraction, targetSourceNote, type ResolvedTargetAcos, type TargetAcosInputs, type TargetAcosSource, type TargetAcosSubject } from './ads-target-acos-resolver.js'
@@ -241,7 +242,7 @@ export async function windowBids(targets: ReadonlyArray<{ id: string; bidCents: 
 const payloadBid = (p: unknown): number => (p && typeof p === 'object' && 'bidCents' in p ? Number((p as { bidCents: unknown }).bidCents) : NaN)
 
 /**
- * Review 2026-10-08 (B) — each target's automatic bid writes (actor `automation:*`, not rolled back) of the last
+ * Review 2026-10-08 (B) — each target's automatic bid writes (actor `automation:*`, not rolled back, nor stopped before it was sent) of the last
  * REVERSAL_WAIT_DATA_DAYS data days, newest first. A write's data day is the one stamped on the optimiser's own writes,
  * else the data day it fell on (the window moves one day at 00:00 UTC).
  */
@@ -250,7 +251,7 @@ export async function recentAutoMoves(targetIds: string[], now: Date = new Date(
   if (!targetIds.length) return out
   const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (REVERSAL_WAIT_DATA_DAYS - 1)))
   const rows = await prisma.advertisingActionLog.findMany({
-    where: { entityType: 'AD_TARGET', entityId: { in: targetIds }, userId: { startsWith: 'automation:' }, rolledBackAt: null, createdAt: { gte: since } },
+    where: { entityType: 'AD_TARGET', entityId: { in: targetIds }, userId: { startsWith: 'automation:' }, rolledBackAt: null, createdAt: { gte: since }, ...NOT_STOPPED },
     select: { entityId: true, userId: true, createdAt: true, payloadBefore: true, payloadAfter: true, evidence: true },
     orderBy: { createdAt: 'desc' },
   })

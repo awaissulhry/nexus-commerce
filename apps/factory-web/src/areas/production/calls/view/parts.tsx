@@ -31,11 +31,11 @@ export function TypeCell({ type, withKind = true }: { type: Call['type']; withKi
   const Icon = KIND_ICON[type.kind]
   const colour = type.colour ?? kindColour(type.kind)
   return (
-    <span className="fw-cl-type">
+    <span className="fw-prodcall-type">
       {type.icon ? <TagGlyph icon={type.icon} color={colour} size={16} /> : <Icon size={16} aria-hidden style={{ color: colour }} />}
-      <span className="fw-cl-cell">
-        <span className="fw-cl-ellipsis">{typeLabel(type, locale)}</span>
-        {withKind && <span className="fw-cl-sub">{t(`kind.${type.kind}`)}</span>}
+      <span className="fw-prodcall-cell">
+        <span className="fw-prodcall-ellipsis">{typeLabel(type, locale)}</span>
+        {withKind && <span className="fw-prodcall-sub">{t(`kind.${type.kind}`)}</span>}
       </span>
     </span>
   )
@@ -46,7 +46,7 @@ export function KindLabel({ kind }: { kind: CallKind }) {
   const t = useCallsT()
   const Icon = KIND_ICON[kind]
   return (
-    <span className="fw-cl-type">
+    <span className="fw-prodcall-type">
       <Icon size={14} aria-hidden style={{ color: kindColour(kind) }} />
       <span>{t(`kind.${kind}`)}</span>
     </span>
@@ -72,7 +72,7 @@ export function WaitingTag() {
 export function Duration({ seconds, empty }: { seconds: number | null | undefined; empty?: ReactNode }) {
   const t = useCallsT()
   const phrase = durationPhrase(seconds)
-  return <span className="fw-cl-num">{phrase ? say(t, phrase) : (empty ?? '—')}</span>
+  return <span className="fw-prodcall-num">{phrase ? say(t, phrase) : (empty ?? '—')}</span>
 }
 
 // ---- the elapsed time of an open call ---------------------------------------------------------------------------------------
@@ -114,7 +114,7 @@ export function OpenFor({ sentAt, waitingMinutes, now }: { sentAt: string; waiti
   const seconds = Math.max(0, Math.floor((at - Date.parse(sentAt)) / 1000))
   const late = seconds >= waitingMinutes * 60
   return (
-    <span className={late ? 'fw-cl-open late' : 'fw-cl-open'} title={late ? t('open.lateHint', { minutes: waitingMinutes }) : undefined}>
+    <span className={late ? 'fw-prodcall-open late' : 'fw-prodcall-open'} title={late ? t('open.lateHint', { minutes: waitingMinutes }) : undefined}>
       {t('open.for', { time: say(t, durationPhrase(seconds < 60 ? seconds : Math.floor(seconds / 60) * 60)) })}
     </span>
   )

@@ -6,6 +6,7 @@ import { HOLD_WHYS, STOCK_GROUPS } from '@nexus/factory-domain/inventory/stock-n
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import type { ApiClient } from '../../../../lib/api/client'
 import { coverFields } from '../../../_shared/buying/cover'
+import type { Which } from './which'
 
 /**
  * The calls of Stock › Now and Stock › History (apps/factory-api modules/inventory/stock-now): where it lies, one material with all that is
@@ -164,6 +165,7 @@ export interface MoveBody {
   readonly hideIds?: readonly string[]
   readonly lotId?: string
   readonly onHold?: boolean
+  readonly which?: readonly Which[]
   readonly override?: OverrideInput
 }
 const movedSchema = z.object({ actId: z.string(), moved: z.string(), hides: z.number().nullable(), to: place })

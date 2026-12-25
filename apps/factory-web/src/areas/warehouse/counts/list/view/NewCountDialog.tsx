@@ -227,14 +227,14 @@ export function NewCountDialog({ model, sites, can, actions }: { model: NewCount
           </Field>
           <div className="wide fw-cn-row">
             <Toggle checked={(draft.start || byClass) && !later} disabled={later || byClass} onChange={(next: boolean) => actions?.onDraft?.({ start: next })} aria-label={t('new.start')} />
-            <span className="fw-st-cell">
+            <span className="fw-stock-cell">
               <span>{t('new.start')}</span>
               <span className="fw-cn-hint">{startHeld ?? (byClass ? td('cd.new.classStarts') : t('new.startHint'))}</span>
             </span>
           </div>
           <div className="wide fw-cn-row">
             <Toggle checked={draft.freeze ?? false} onChange={(next: boolean) => actions?.onDraft?.({ freeze: next })} aria-label={td('cd.new.freeze')} />
-            <span className="fw-st-cell">
+            <span className="fw-stock-cell">
               <span>{td('cd.new.freeze')}</span>
               <span className="fw-cn-hint">{td('cd.new.freezeHint')}</span>
             </span>

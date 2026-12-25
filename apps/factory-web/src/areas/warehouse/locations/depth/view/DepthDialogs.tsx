@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Phrase } from '../../../../_shared/stock/model'
 import { BLOCK_REASON_LIST, type BlockReason, type PlaceView } from '../api'
 import { blockChecks, blockDraftOf, printHeldOf, printSplit, type BlockDraft, type DepthCan, type PrintActions, type PrintDialogModel } from '../model'
+import '../../../stock/stock-pages.css'
 
 /**
  * The W2b dialogs of Locations (design warehouse.locations pop:lc-block "Block location", page.h "Print labels (W2b)",

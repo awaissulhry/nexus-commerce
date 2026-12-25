@@ -139,9 +139,14 @@ p.fw-wl-hint[role='status'] {
   gap: var(--nds-space-8);
 }
 
+/* A sentence of a page ("… the smallest piece kept: 0.1 m² …") goes on over the lines: only a cell's second line is one line. */
+.fw-wl-text > .fw-stock-sub {
+  white-space: normal;
+}
+
 /* owr-gh-s2-s4v-warehouse (V12-P09): a hold's reason is read whole — it wraps on its line under the hold ("A grain crack across the
    butt, seen when the hide was laid on the ta…" was cut on one line). */
-.fw-st-sub.fw-wl-note {
+.fw-stock-sub.fw-wl-note {
   white-space: normal;
   overflow-wrap: break-word;
 }

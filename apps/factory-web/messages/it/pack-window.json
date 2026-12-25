@@ -150,6 +150,7 @@
     "beforeTheDriver": "Il documento non è uscito: stampalo prima che l'autista vada via.",
     "waitsAsked": "Non può ancora partire: il cliente è oltre il fido. Il sì è stato chiesto.",
     "waitsToAsk": "Non può ancora partire: il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
+    "waitsNo": "Non può ancora partire. {why} Premi “È partita”: lì puoi chiedere di nuovo.",
     "packedNoLabel": "{number} è imballata. L'etichetta NON è stampata: apri il menu della riga, “Ristampa documento ed etichetta (PDF)”. Il documento di trasporto lo fa il magazzino.",
     "stays": "{number} resta: {why}",
     "notTried": "Non ancora provati: {numbers}.",

@@ -214,8 +214,10 @@
       "pinAfter": "Then type your PIN.",
       "letters": "Jump to a letter",
       "all": "All",
-      "emptyTitle": "No one to pick",
-      "empty": "No one is set up for this site yet. Ask the office.",
+      "emptyTitle": "Nobody to pick yet",
+      "empty": "The office adds the people of {site} on the page People. Once a person has a PIN, their name comes here by itself.",
+      "emptyBadge": "You have a badge already? Go back and scan it: you choose your PIN here.",
+      "offline": "No network. The names come when it is back.",
       "back": "Back to the badge"
     },
     "pin": {

@@ -78,6 +78,7 @@ export function JudgeDialog({ model, state, actions }: { model: HealthPageModel;
 
         <Field label={t('judge.from')} required>
           <SegmentedControl
+            wrap
             ariaLabel={t('judge.from')}
             value={draft.from}
             onChange={(from) => set({ from: from as typeof draft.from, visitId: null, employeeId: null })}

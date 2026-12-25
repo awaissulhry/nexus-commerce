@@ -5,7 +5,7 @@ import type { ComposedColumn, ComposedDocument } from '../documents/compose'
 import { formatDate, formatMoney } from '../documents/format'
 import { DOCUMENT_WORDS } from '../documents/i18n'
 import { addressLine, legalFooter, legalLines, legalName, legalProblems } from '../documents/legal'
-import type { CompanyLegal, DocumentLanguage, DocumentType, PostalAddress } from '../documents/model'
+import { clockOf, type CompanyLegal, type DocumentLanguage, type DocumentType, type PostalAddress } from '../documents/model'
 import type { AgeingTotals, Statement, StatementLine } from './ledger'
 import type { ReminderAction } from './ladder'
 
@@ -193,7 +193,7 @@ export function statementDocument(input: StatementDocumentInput): ComposedDocume
       title: `${words.statement} ${input.customer.code} ${statement.to}`,
       author: head.name,
       subject: `${STATEMENT_LAYOUT} ${language}`,
-      createdAt: toUtcIso(businessDayStart(input.printedOn)),
+      createdAt: toUtcIso(businessDayStart(input.printedOn, clockOf(input.company))),
       keywords: ['STATEMENT', input.customer.code, statement.from, statement.to].join(' '),
     },
   }
@@ -256,7 +256,7 @@ export function letterDocument(input: LetterDocumentInput): ComposedDocument {
       title: `${words.letter} ${input.customer.code} ${input.printedOn}`,
       author: head.name,
       subject: `${LETTER_LAYOUT} ${language}`,
-      createdAt: toUtcIso(businessDayStart(input.printedOn)),
+      createdAt: toUtcIso(businessDayStart(input.printedOn, clockOf(input.company))),
       keywords: ['REMINDER_LETTER', input.customer.code, String(input.level), input.printedOn].join(' '),
     },
   }

@@ -448,7 +448,7 @@ describe('step 13 — the design window: "Design page · <what the basket is>", 
   // no icon and is no action bar any more — the DS foot holds the one plain button.
   it('(b) Close alone is the plain (secondary) button', () => {
     const design = src('./basket/design/view/DesignWindowView.tsx')
-    expect(design).toContain('<FloorButton size="sm" variant="secondary" className="fw-fd-close" onClick={() => onAction({ type: \'close\' })}>')
+    expect(design).toContain('<FloorButton size="sm" variant="secondary" className="fw-bdesign-close" onClick={() => onAction({ type: \'close\' })}>')
     expect(design).not.toContain('FloorActionBar')
     expect(src('./tasks/instructions/view/InstructionsView.tsx')).not.toContain('windowActions')
   })

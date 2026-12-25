@@ -103,6 +103,8 @@ export function MockupViewer({ orderId, number, read, source = 'order', attach =
   )
 }
 
+/** How the offer that answered a sent order stands (GET …/order-requests/:id `offer.state`). */
+export type OfferStands = 'PREPARED' | 'SENT' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'TAKEN_BACK'
 /**
  * owr-buildc-f5 (row 15; P rec.js:141 nextBox): what the office's next box says — on hold first (any life), the designer's "Sales prints …",
  * a shipment on its way to our warehouse, at our warehouse without the customer's label; else the life's own words.
@@ -127,14 +129,16 @@ export interface NextFacts {
   readonly shipment?: { readonly number: string; readonly packed: boolean } | null
   /** A draft of our own (absent: the customer's): is something ordered on it yet. */
   readonly draft?: 'EMPTY' | 'FILLED'
-  /** How we answered an order that a customer sent, when that did not confirm it: no, or with an offer. */
-  readonly answered?: 'REFUSED' | 'QUOTE'
+  /** How we answered an order that a customer sent, when that did not confirm it: no, or with an offer, and how that offer stands. */
+  readonly answered?: 'REFUSED' | OfferStands
+  /** The way on from there. */
+  readonly door?: ReactNode
   /** Some pieces left and others are still here: what those wait for — a shipment of theirs, or the work. */
   readonly here?: 'READY' | 'MAKING' | null
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
-  if (next.answered) return next.answered === 'REFUSED' ? 'next.refused' : 'next.offered'
+  if (next.answered) return next.answered === 'REFUSED' ? 'next.refused' : `next.offer.${next.answered}`
   // A draft of our own waits for us: its lines first, then the Confirm.
   if (life === 'DRAFT' && next.draft) return next.draft === 'EMPTY' ? 'next.fillLines' : 'next.confirmOurs'
   // gh-s1-walk2-order (E19, S5's walk 2; adds to E7): printed and started, the order is still CONFIRMED until its released work order
@@ -174,6 +178,7 @@ export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }
           <span className="fw-flow-next-h">{f('next.title')}</span>
           <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next), { count: next?.printStops ?? 0, number: next?.shipment?.number ?? '' })}</span>
         </span>
+        {next?.door ? <span className="fw-flow-next-door">{next.door}</span> : null}
       </span>
       {facts && facts.length > 0 ? (
         <dl className="fw-flow-next-kv">

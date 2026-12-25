@@ -522,14 +522,14 @@ function StepIntrastat({ model, wizard, answer, actions }: { model: AccountingMo
               {blocking.length === 0 && warnings.length === 0 && <Pill tone="success">{t('intrastat.complete')}</Pill>}
               {blocking.length > 0 && <Pill tone="danger">{t('intrastat.blocking', { count: blocking.length })}</Pill>}
               {warnings.length > 0 && <Pill tone="warning">{t('intrastat.warnings', { count: warnings.length })}</Pill>}
-              <span className="fw-fac-ellipsis">{data.flags.map((flag) => t(`flag.${flag.code}`)).join(' · ')}</span>
+              <span className="fw-fac-ellipsis" title={data.flags.map((flag) => t(`flag.${flag.code}`)).join(' · ')}>{data.flags.map((flag) => t(`flag.${flag.code}`)).join(' · ')}</span>
             </span>
             <span className="fw-fac-cell-links">
               {[...fixes.values()].map((fix) => {
                 const number = fix.recordType === 'Style' ? (data.style?.code ?? '') : fix.recordType === 'Party' ? data.partner.code : data.invoice.number
                 const label = fixLabel({ recordType: fix.recordType, number })
                 return (
-                  <Link key={`${fix.recordType}|${fix.recordId}`} className="fw-fac-link fw-fac-fix-link" href={`${model.prefix}${recordAddress({ type: fix.recordType, id: fix.recordId, label: number }, OFFICE_PAGES)}`} target="_blank" rel="noopener noreferrer">
+                  <Link key={`${fix.recordType}|${fix.recordId}`} className="fw-fac-link fw-fac-fix-link" title={t('intrastat.fixIn', { record: t(label.key, label.params) })} href={`${model.prefix}${recordAddress({ type: fix.recordType, id: fix.recordId, label: number }, OFFICE_PAGES)}`} target="_blank" rel="noopener noreferrer">
                     {t('intrastat.fixIn', { record: t(label.key, label.params) })}
                   </Link>
                 )

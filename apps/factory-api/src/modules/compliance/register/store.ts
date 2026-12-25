@@ -1,9 +1,10 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { REGISTER_KINDS, type RegisterKind, type RegisterRisk, type RegisterSourceType, type RegisterStatus } from '@nexus/factory-domain/compliance/register/rules'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The PPE register's ONE storage seam (B-W1-43). Everything the module reads or writes of a PpeRegisterEntry goes
@@ -321,6 +322,6 @@ export async function updateEntry(tools: Pick<CommandTools, 'tx' | 'audit' | 'no
  * series → 404 in words (an admin sets one up under numbering).
  */
 export async function nextReference(tools: Pick<CommandTools, 'tx' | 'context' | 'now' | 'audit'>, companyId: string, reportedAt: Date, entryId: string): Promise<string> {
-  const issued = await allocateNumber(tools, { companyId, kind: 'PPE_REGISTER' }, { type: 'PpeRegisterEntry', id: entryId, date: businessDate(reportedAt) })
+  const issued = await allocateNumber(tools, { companyId, kind: 'PPE_REGISTER' }, { type: 'PpeRegisterEntry', id: entryId, date: await companyDay(tools.tx, companyId, reportedAt) })
   return issued.formatted
 }

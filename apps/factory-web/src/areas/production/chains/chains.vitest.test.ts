@@ -48,7 +48,7 @@ describe('owb-fl9 — Chains (office)', () => {
     const quality = { id: 'dept-5', number: 5, name: 'Quality control', shortName: 'Quality', nameI18n: null, tone: 'violet', icon: 'shield' }
     const withDept: Chain = { ...chain, steps: [{ ...chain.steps[1]!, name: 'Final inspection', department: quality }] }
     const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [CHAINS_NAMESPACE]) }, createElement(ChainsView, { model: { lines: [{ id: 'line-1', code: 'L1', name: 'Chain 1' }], lineId: 'line-1', chain: withDept, state: 'ready', problem: null }, onLine: () => undefined, onRetry: () => undefined })))
-    const head = html.slice(html.indexOf('fw-ch-stepname'), html.indexOf('fw-ch-total'))
+    const head = html.slice(html.indexOf('fw-chains-stepname'), html.indexOf('fw-chains-total'))
     expect(head).toContain('Final inspection')
     expect(head).not.toContain('Quality')
     expect(html).toContain('fw-dept-tone-violet')

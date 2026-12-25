@@ -304,11 +304,12 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
         <CellSaveMark state="saving" />
       )
     }
+    const papersOf = (line: ReturnLine) => [line.order ? `${line.order.number}/${line.order.lineSeq}` : null, line.invoice?.number ? `${line.invoice.number}/${line.invoice.lineSeq}` : null].filter(Boolean).join(' · ')
     const LineCell = ({ data }: ICellRendererParams<ReturnLine>) =>
       data ? (
         <span className="fw-q-cell">
           <span className="fw-q-num">{data.seq}</span>
-          <span className="fw-q-hint fw-q-code">{[data.order ? `${data.order.number}/${data.order.lineSeq}` : null, data.invoice?.number ? `${data.invoice.number}/${data.invoice.lineSeq}` : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-q-hint fw-q-code fw-rr-ellipsis" title={papersOf(data)}>{papersOf(data)}</span>
         </span>
       ) : null
     const GarmentCell = ({ data }: ICellRendererParams<ReturnLine>) =>

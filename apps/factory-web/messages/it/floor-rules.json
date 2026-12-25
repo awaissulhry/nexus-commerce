@@ -521,6 +521,30 @@
         "add": "Aggiungi tipo",
         "done": "{code} è aggiunto all'instradamento."
       }
+    },
+    "names": {
+      "title": "Nomi in reparto",
+      "line": "{site}: quando qualcuno inizia o finisce un lavoro, che cosa scrive il reparto?",
+      "isStation": "Il reparto scrive solo la postazione, nessun nome.",
+      "isNames": "Il reparto scrive i nomi dei lavoratori.",
+      "back": "Torna all’elenco",
+      "change": "Scegli di nuovo…",
+      "other": "Torna alle due risposte",
+      "toDevices": "Scegli le postazioni",
+      "station": {
+        "title": "Solo la postazione, nessun nome",
+        "body": "La registrazione del lavoro dice dove e quando, senza nome. Il programma non chiede prima nessun accordo. Ogni tablet deve avere la sua postazione. Dal telefono personale così non si può registrare il lavoro: per quello il reparto scrive i nomi, con ciò che la legge chiede prima. Puoi scegliere i nomi più avanti.",
+        "same": "Alla stessa postazione lavora sempre la stessa persona? Allora la postazione dice chi è: chiedi al tuo consulente.",
+        "press": "Scrivi solo la postazione"
+      },
+      "names": {
+        "title": "I lavoratori per nome",
+        "body": "La legge chiede prima una di queste cose, con numero e data: un accordo sindacale, l’autorizzazione dell’Ispettorato del lavoro, o il parere scritto del consulente che non servono. Ogni lavoratore legge anche la lettera e la conferma.",
+        "bodyLetter": "I lavoratori ricevono prima la lettera, e ognuno la conferma. Tu scrivi il giorno in cui l’hanno ricevuta. La legge del tuo paese può chiedere di più.",
+        "press": "Ne ho una: scrivi i nomi…",
+        "pressLetter": "Hanno la lettera: scrivi i nomi…"
+      },
+      "either": "In ogni caso servono anche la lettera ai lavoratori e il documento sui dati del lavoro: sono punti a parte dell’elenco."
     }
   }
 }

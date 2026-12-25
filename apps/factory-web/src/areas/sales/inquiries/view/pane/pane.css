@@ -14,9 +14,11 @@
   height: 100%;
 }
 
-/* ---- row 1: identity (48 px) ---- */
+/* ---- row 1: identity (48 px; a second line where the pane is too narrow for one: it never shrinks onto what is under it) ---- */
 .fw-rp-head {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-8);
   min-height: 48px;
@@ -48,7 +50,7 @@
 }
 
 .fw-rp-title {
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -88,6 +90,18 @@
   gap: var(--nds-space-4);
 }
 
+.fw-rp-state {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.fw-rp-state .nds-pill {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
 .fw-rp-wait,
 .fw-rp-owner,
 .fw-rp-of {
@@ -110,6 +124,7 @@
 
 /* ---- row 2: actions + Details ▾ (44 px) ---- */
 .fw-rp-row2 {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -286,7 +301,6 @@
 
   /* Row 1 on a phone: who asks on its own line, then the state and the buttons. */
   .fw-rp-head {
-    flex-wrap: wrap;
     row-gap: var(--nds-space-4);
   }
 

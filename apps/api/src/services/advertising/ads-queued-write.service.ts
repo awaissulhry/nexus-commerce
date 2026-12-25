@@ -239,10 +239,18 @@ export interface CancelOutcome {
 export async function cancelQueuedWrites(writes: readonly QueuedWrite[]): Promise<CancelOutcome> {
   const { cancelPendingMutation } = await import('./ads-mutation.service.js')
   const out: CancelOutcome = { cancelled: [], failed: [] }
-  for (const w of writes) {
-    const r = await cancelPendingMutation(w.queueId)
-    if (r.ok) out.cancelled.push({ queueId: w.queueId, label: w.label, restored: r.restored ?? [], kept: r.kept ?? [] })
-    else out.failed.push({ queueId: w.queueId, label: w.label, why: r.error === 'grace_expired' ? 'its grace window ended' : r.error?.startsWith('not_pending') ? 'it left the queue meanwhile' : r.error ?? 'refused' })
+  // A write that a newer one named here stands on can go only after that one: such writes are asked once more at the end.
+  let left = [...writes]
+  for (let again = false; left.length; again = true) {
+    const wait: QueuedWrite[] = []
+    for (const w of left) {
+      const r = await cancelPendingMutation(w.queueId)
+      if (r.ok) out.cancelled.push({ queueId: w.queueId, label: w.label, restored: r.restored ?? [], kept: r.kept ?? [] })
+      else if (r.error === 'newer_change' && left.length > 1) wait.push(w)
+      else out.failed.push({ queueId: w.queueId, label: w.label, why: r.message ?? (r.error === 'grace_expired' ? 'its grace window ended' : r.error?.startsWith('not_pending') ? 'it left the queue meanwhile' : r.error ?? 'refused') })
+    }
+    if (again && wait.length === left.length) { for (const w of wait) out.failed.push({ queueId: w.queueId, label: w.label, why: 'a newer change stands on it: cancel that one first' }); break }
+    left = wait
   }
   return out
 }

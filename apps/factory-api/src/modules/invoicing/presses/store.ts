@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MAIL_NOT_SENT, PRESS_LATE_MS, pressUndoRefusal, type MailNotSent, type PressKind, type PressOutcome, type PressStatus } from '@nexus/factory-domain/invoicing/presses/rules'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { RECEIVABLES_REMINDERS_APPROVE } from '@nexus/factory-domain/receivables/permissions'
@@ -12,6 +12,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { numberPreview, seriesKindFor } from '../issue'
 import { mayOn, type Reader } from '../store'
 import type { InvoiceDocType } from '@nexus/factory-domain/invoicing/invoices'
+import { companyDay } from '../../../core/zones'
 
 /** The rows of the presses that wait on the server (factory-db money-presses.prisma): read, locked, written, viewed. */
 
@@ -106,7 +107,7 @@ export async function pressViews(db: Reader, context: OfficeContext, rows: reado
     if (row.kind === 'INVOICE_SEND' && row.status === 'WAITING') {
       const invoice = await db.invoice.findUnique({ where: { id: row.recordId }, select: { docType: true } })
       const kind = invoice ? await seriesKindFor(db, row.companyId, invoice.docType as InvoiceDocType) : null
-      number = kind ? await numberPreview(db, row.companyId, kind, businessDate(now)) : null
+      number = kind ? await numberPreview(db, row.companyId, kind, await companyDay(db, row.companyId, now)) : null
     }
     const asked = row.asked as { readonly mail?: boolean; readonly taxOffice?: boolean }
     const back = cameBack.has(row.recordId)

@@ -36,6 +36,12 @@ export type CallStatus = (typeof CALL_STATUSES)[number]
 export const OPEN_CALL_STATUSES = ['SENT', 'SEEN', 'ON_THE_WAY'] as const satisfies readonly CallStatus[]
 export const isOpenCall = (status: string): boolean => (OPEN_CALL_STATUSES as readonly string[]).includes(status)
 
+/**
+ * Open, and nobody has said that they come. "Seen" is no answer: whoever waits is still told what to do, and a call for a person hurt still rings. Of such a
+ * call ./ring.ts hurtStatus says it from who comes now, so it is true again when the last one takes it back.
+ */
+export const nobodyComes = (call: { readonly status: string }): boolean => call.status === 'SENT' || call.status === 'SEEN'
+
 /** The steps a call takes after it is sent. */
 export const CALL_STEPS = ['SEEN', 'ON_THE_WAY', 'SOLVED', 'CANCELLED'] as const
 export type CallStep = (typeof CALL_STEPS)[number]
@@ -92,6 +98,13 @@ export const CALL_LIMITS = Object.freeze({
 
 /** How a call was solved: a code (BROUGHT, FIXED, ADJUSTED…), upper-case letters, digits and underscores. */
 export const RESOLUTION_CODE = /^[A-Z][A-Z0-9_]{1,39}$/
+/**
+ * How a call for a person hurt ended. Everybody who reads the calls reads this, and it stays when the words are erased, so it never says what
+ * happened to the person: that goes into the words, which only who called and the safety people read.
+ */
+export const HURT_RESOLUTIONS = ['HELPED', 'NOBODY_HURT'] as const
+/** What is kept of a code: for a person hurt only one of theirs. Another one is left out, for the end of such a call is never refused for a word. */
+export const resolutionKept = (perPerson: boolean, code: string | null | undefined): string | null => (!code || (perPerson && !(HURT_RESOLUTIONS as readonly string[]).includes(code)) ? null : code)
 
 // ---- what a material call asks (B-W2b-81; MES-137 "request extra material from the floor, with a reason") --------------------
 
@@ -298,7 +311,7 @@ export function median(values: readonly number[]): number | null {
 
 /** Open and nobody on the way yet, for longer than the waiting minutes ("Waiting over 5 minutes"). */
 export function isWaiting(call: CallState, now: Date): boolean {
-  return (call.status === 'SENT' || call.status === 'SEEN') && now.getTime() - call.sentAt.getTime() >= CALL_LIMITS.waitingMinutes * 60_000
+  return nobodyComes(call) && now.getTime() - call.sentAt.getTime() >= CALL_LIMITS.waitingMinutes * 60_000
 }
 
 /** When a call was sent: the tablet's time of a queued call when believable, else the server's. */
@@ -317,7 +330,7 @@ export const isPressedNow = (pressedAt: Date | null, now: Date): boolean => pres
 /** A station's state from its open calls: someone needed (CALLING), everyone coming (COMING), nothing open (CLEAR). */
 export function stationCallState(open: readonly { readonly status: string }[]): StationCallState {
   if (open.length === 0) return 'CLEAR'
-  return open.some((call) => call.status === 'SENT' || call.status === 'SEEN') ? 'CALLING' : 'COMING'
+  return open.some(nobodyComes) ? 'CALLING' : 'COMING'
 }
 
 // ---- calls by hour -------------------------------------------------------------------------------------------------------

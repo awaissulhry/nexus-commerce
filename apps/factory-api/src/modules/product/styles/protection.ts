@@ -1,6 +1,6 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
-import { answerCheck, declaredNo, protectionCheck, protectionLost, ridingWear } from '@nexus/factory-domain/product/styles/protection'
+import { answerCheck, declaredNo, knownOf, protectionCheck, protectionLost, type ToldProduct } from '@nexus/factory-domain/product/styles/protection'
 import { actorOf, type RequestContext } from '../../../core/context'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { CommandTx } from '../../../core/command'
@@ -16,6 +16,11 @@ type Reads = Pick<CommandTx, 'salesOrderLine' | 'workOrder' | 'item' | 'complian
  * where its pieces were sold. Each table is asked once for all of them.
  */
 export async function madeOrSold(tx: Reads, styleIds: readonly string[]): Promise<ReadonlySet<string>> {
+  return new Set([...(await madeHere(tx, styleIds)), ...(await cameFromShop(tx, styleIds))])
+}
+
+/** The same without what only came from the shop. */
+export async function madeHere(tx: Reads, styleIds: readonly string[]): Promise<ReadonlySet<string>> {
   const found = new Set<string>()
   const add = (rows: readonly { readonly styleId: string | null }[]) => rows.forEach((row) => row.styleId && found.add(row.styleId))
   if (styleIds.length === 0) return found
@@ -32,8 +37,14 @@ export async function madeOrSold(tx: Reads, styleIds: readonly string[]): Promis
   add(await tx.serviceCase.findMany(of))
   add(await tx.accidentLogEntry.findMany(of))
   add(await tx.recallAction.findMany(of))
-  add((await tx.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: [...styleIds] }, action: COMMERCE_IMPORT_ACTION }, select: { recordId: true }, distinct: ['recordId'] })).map((row) => ({ styleId: row.recordId })))
   return found
+}
+
+/** The products that the shop's file started. */
+export async function cameFromShop(tx: Pick<Reads, 'auditLog'>, styleIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (styleIds.length === 0) return new Set()
+  const rows = await tx.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: [...styleIds] }, action: COMMERCE_IMPORT_ACTION }, select: { recordId: true }, distinct: ['recordId'] })
+  return new Set(rows.map((row) => row.recordId))
 }
 
 /**
@@ -43,22 +54,29 @@ export async function madeOrSold(tx: Reads, styleIds: readonly string[]): Promis
 export async function protectionStop(
   tx: CommandTx,
   context: RequestContext,
-  style: { readonly id: string; readonly companyId: string | null; readonly name: string; readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+  style: ToldProduct & { readonly id: string; readonly companyId: string | null; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
   to: PpeCategory,
 ): Promise<CheckResult | null> {
   const lost = protectionLost(style.protectionSaid ? style.ppeCategory : 'CATEGORY_II', to)
   if (!lost) return null
   const out = (await madeOrSold(tx, [style.id])).has(style.id)
+  const shop = out && !(await madeHere(tx, [style.id])).has(style.id)
   const mayDeclare = mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId)
   if (style.protectionSaid && out) return protectionCheck(lost, mayDeclare)
-  return out || ridingWear(style.productType) ? answerCheck({ out: out ? [style.name] : [], riding: out ? [] : [style.name], lost, mayDeclare }) : null
+  const named = knownOf(style)
+  if (!out && named === 'HARMLESS') return null
+  const [here, none] = [[style.name], [] as string[]]
+  return answerCheck({ usual: named === 'PROTECTS' ? here : none, unsure: named === 'UNSURE' ? here : none, out: named === 'HARMLESS' && !shop ? here : none, shop: named === 'HARMLESS' && shop ? here : none, lost, mayDeclare })
 }
 
-/** The same for a product that is being made: riding clothing with "no" from the start. */
+/** The same for a product that is being made with "no" from the start, unless it is harmless for sure, by its words or by its `kind`. */
 export function declarationStop(
   context: RequestContext,
-  style: { readonly companyId: string | null; readonly name: string; readonly productType: string; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+  style: ToldProduct & { readonly companyId: string | null; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+  kind?: string | null,
 ): CheckResult | null {
-  const lost = style.protectionSaid ? declaredNo(style.productType, style.ppeCategory) : null
-  return lost ? answerCheck({ out: [], riding: [style.name], lost, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId) }) : null
+  const lost = style.protectionSaid ? declaredNo(style, style.ppeCategory, kind) : null
+  if (!lost) return null
+  const usual = knownOf(style, kind) === 'PROTECTS'
+  return answerCheck({ usual: usual ? [style.name] : [], unsure: usual ? [] : [style.name], out: [], lost, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId) })
 }

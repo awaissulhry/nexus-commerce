@@ -263,6 +263,8 @@ describe('owb-ss-lm1d: the prototype\'s tab — one bar, chips that filter, the 
     expect(nextActOf({ status: 'DRAFT', held: false }, none)).toEqual({ kind: 'open', word: 'pack' })
     expect(nextActOf({ status: 'DRAFT', held: false }, { ...none, send: false })).toEqual({ kind: 'open', word: 'plan' })
     expect(nextActOf({ status: 'DRAFT', held: true }, none)).toBeNull()
+    expect(nextActOf({ status: 'PACKED', held: true }, { ...none, step: { kind: 'held' } })).toBeNull()
+    expect(nextActOf({ status: 'PACKED', held: true }, { ...none, step: { kind: 'step', step: 'hand', tab: 'carrier' } })).toEqual({ kind: 'ship' })
     expect(nextActOf({ status: 'PACKED', held: false }, { ...none, step: { kind: 'step', step: 'ddt', tab: 'documents' } })).toEqual({ kind: 'step', step: 'ddt', tab: 'documents' })
     // owr-s3-5 (ship.js shRow "Ship it"): the papers done, only the hand-over left → Ship it (at once); a planner gets nothing.
     expect(nextActOf({ status: 'PACKED', held: false }, { ...none, step: { kind: 'step', step: 'hand', tab: 'carrier' } })).toEqual({ kind: 'ship' })

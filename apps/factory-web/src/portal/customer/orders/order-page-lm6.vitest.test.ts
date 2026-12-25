@@ -101,8 +101,11 @@ describe('item 4 — Overview in the design’s exact order; Next dates’ six s
 })
 
 describe('items 5, 6, 7 — the phone head, the skip link, the sub-sidebar', () => {
-  it('a narrow card keeps its head on ONE line (the ⓘ and the buttons at its right end)', () => {
-    expect(read('./view/sections.css')).toMatch(/@container fw-pord-sec \(max-width: 560px\) \{\s*\.fw-pord-sec-head \{ flex-wrap: nowrap; \}/)
+  it('a narrow card keeps its head on one line while it fits (the title gives way first); what does not fit goes below and never leaves the card', () => {
+    const narrow = read('./view/sections.css').split('@container fw-pord-sec (max-width: 560px) {')[1]!.split('\n}')[0]!
+    expect(narrow).toContain('.fw-pord-sec-head { flex-wrap: wrap; }')
+    expect(narrow).toMatch(/\.fw-pord-sec-h2 \{ flex: 1 1 min-content;/)
+    expect(narrow).toMatch(/\.fw-pord-sec-acts \{ flex: 0 1 auto; flex-wrap: wrap;[^}]*max-width: 100%;/)
   })
 
   it('the skip link speaks the reader’s language (the portal’s own), the root one hidden while the portal shows', () => {

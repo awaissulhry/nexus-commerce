@@ -1,4 +1,4 @@
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { declarationStateOf, intentAmountOf, intentIssueProblems, intentTreatment, INTENT_LEGAL_REF, takesIntent } from '@nexus/factory-domain/invoicing/intent/intent'
 import { treatmentOf, type CoreLine } from '@nexus/factory-domain/invoicing/invoices'
@@ -16,6 +16,7 @@ import { declarationFactsOf, readDeclaration } from '../intent/declarations'
 import { useDeclarationAtCorrection, useDeclarationAtIssue } from '../intent/use'
 import { recountInCommand } from '../stamp-duty/quarters'
 import { codeFactsOf, dayOf, issueRefusal, lockSwitches, readCodes, readSwitches, type SwitchesRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Where tax rules as data meet the invoice core (B-W2b-392; FIN-100, FIN-101, FIN-107), each called from ONE line of the
@@ -175,8 +176,8 @@ export async function intentAtCorrection(tools: CommandTools, invoice: Pick<Invo
 /** invoices.view: what the company's tax rules say of an invoice (its stamp duty, its declaration, the checks). */
 export async function invoiceTax(caller: CommandCaller, invoiceId: string) {
   const invoice = await officeInvoice(caller, invoiceId)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, invoice.companyId, serverClock.now())
     const lines = await readLines(client, invoice.id)
     const switches = await readSwitches(client, invoice.companyId)
     const decision = stampDecisionOf(invoice, lines, switches) ?? { amount: invoice.stampDutyAmount, charge: false, reason: invoice.stampDutyAmount === null ? ('NOT_DUE' as const) : ('SWITCH_OFF' as const) }

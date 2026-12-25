@@ -70,17 +70,17 @@ function Loading() {
     return () => clearTimeout(timer)
   }, [])
   return (
-    <div className="fw-lp-stack" aria-busy="true">
-      <Card padded className="fw-lp-card">
+    <div className="fw-lpay-stack" aria-busy="true">
+      <Card padded className="fw-lpay-card">
         <Skeleton width="40%" height={22} />
         <Skeleton width="30%" height={36} />
         <Skeleton width="100%" height={72} />
       </Card>
-      <Card padded className="fw-lp-card">
+      <Card padded className="fw-lpay-card">
         <Skeleton width="35%" height={22} />
         <Skeleton width="100%" height={120} />
       </Card>
-      <p className="fw-lp-hint" role="status">
+      <p className="fw-lpay-hint" role="status">
         {slow ? t('loading.slow') : t('loading.now')}
       </p>
     </div>
@@ -111,7 +111,7 @@ function Body({ page, model, actions }: { page: PayPage; model: PayViewModel; ac
   const t = useT('link-pay')
   if (page.status !== 'TO_PAY') return <Done page={page} model={model} />
   return (
-    <div className="fw-lp-stack">
+    <div className="fw-lpay-stack">
       <What page={page} model={model} />
       <BankTransfer page={page} model={model} actions={actions} />
       <CardStep card={model.card} methods={page.card.methods} amount={money(page.what.open, page.what.currency)} held={held ? t(held) : null} actions={actions} />
@@ -140,13 +140,13 @@ function What({ page, model }: { page: PayPage; model: PayViewModel }) {
   const forWhat = forOf(page)
   const settled = (what.settled ?? 0) > 0
   return (
-    <Card padded className="fw-lp-card">
-      <h2 className="fw-lp-h2">
+    <Card padded className="fw-lpay-card">
+      <h2 className="fw-lpay-h2">
         {t('what.title')} <Pill tone={STATUS_TONE[page.status]}>{t(`status.${page.status}`)}</Pill>
       </h2>
-      <div className="fw-lp-due">
-        <span className="fw-lp-due-label">{t('what.open')}</span>
-        <span className="fw-lp-total">{money(what.open, what.currency)}</span>
+      <div className="fw-lpay-due">
+        <span className="fw-lpay-due-label">{t('what.open')}</span>
+        <span className="fw-lpay-total">{money(what.open, what.currency)}</span>
       </div>
       <KeyValue
         dense
@@ -172,8 +172,8 @@ function BankTransfer({ page, model, actions }: { page: PayPage; model: PayViewM
   const copyable = (label: string, value: string, shown = value) => ({
     label,
     value: (
-      <span className="fw-lp-copy">
-        <span className="fw-lp-mono">{shown}</span>
+      <span className="fw-lpay-copy">
+        <span className="fw-lpay-mono">{shown}</span>
         <Button size="sm" variant="quiet" aria-label={t('copy', { what: label })} onClick={() => actions?.onCopy?.(label, value)}>
           <Copy size={14} aria-hidden /> {t('copyShort')}
         </Button>
@@ -182,8 +182,8 @@ function BankTransfer({ page, model, actions }: { page: PayPage; model: PayViewM
   })
   const deposit = page.what.target === 'DEPOSIT_REQUEST'
   return (
-    <Card padded className="fw-lp-card">
-      <h2 className="fw-lp-h2">{t('bank.title')}</h2>
+    <Card padded className="fw-lpay-card">
+      <h2 className="fw-lpay-h2">{t('bank.title')}</h2>
       {bank ? (
         <KeyValue
           dense
@@ -201,7 +201,7 @@ function BankTransfer({ page, model, actions }: { page: PayPage; model: PayViewM
         <Banner tone="info" title={deposit ? t('bank.noneDeposit') : t('bank.noneInvoice')} />
       )}
       {model.copied && (
-        <p className="fw-lp-hint" role="status">
+        <p className="fw-lpay-hint" role="status">
           {t('copied', { what: model.copied })}
         </p>
       )}
@@ -236,7 +236,7 @@ function Done({ page, model }: { page: PayPage; model: PayViewModel }) {
               { label: t('done.amount'), value: amount },
               { label: t('done.method'), value: t(`card.method.${online.method}`) },
               ...(online.finishedAt ? [{ label: t('done.at'), value: formatDateTime(online.finishedAt, { locale, timeZone: model.timeZone }) }] : []),
-              ...(online.providerRef ? [{ label: t('done.reference'), value: <span className="fw-lp-mono">{online.providerRef}</span> }] : []),
+              ...(online.providerRef ? [{ label: t('done.reference'), value: <span className="fw-lpay-mono">{online.providerRef}</span> }] : []),
             ]
           : undefined
       }

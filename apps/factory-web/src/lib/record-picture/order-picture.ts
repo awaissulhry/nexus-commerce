@@ -29,7 +29,7 @@ export interface PictureChoice {
 }
 
 /** Why a save or an upload was refused. */
-export type PictureRefusal = 'STALE' | 'GONE' | 'NOT_ALLOWED' | 'UPLOAD_FAILED' | 'FAILED'
+export type PictureRefusal = 'STALE' | 'GONE' | 'NOT_ALLOWED' | 'UPLOAD_FAILED' | 'ASKS_PASSWORD' | 'FAILED'
 
 /**
  * The window's state. owr-s2-11 (M-115, walks 108 / 109 / 113 / 114; prototype oplus.js `coverModal` — moved on purpose: it was radios +
@@ -127,7 +127,7 @@ export interface OrderPictureView {
 }
 
 const KIND_WORDS: Readonly<Record<PictureFileKind, string>> = Object.freeze({ image: 'window.kind.image', pdf: 'window.kind.pdf', mockup: 'window.kind.mockup' })
-const REFUSAL_WORDS: Readonly<Record<PictureRefusal, string>> = Object.freeze({ STALE: 'window.refused.stale', GONE: 'window.refused.gone', NOT_ALLOWED: 'window.refused.notAllowed', UPLOAD_FAILED: 'window.refused.upload', FAILED: 'window.refused.failed' })
+const REFUSAL_WORDS: Readonly<Record<PictureRefusal, string>> = Object.freeze({ STALE: 'window.refused.stale', GONE: 'window.refused.gone', NOT_ALLOWED: 'window.refused.notAllowed', UPLOAD_FAILED: 'window.refused.upload', ASKS_PASSWORD: 'window.refused.password', FAILED: 'window.refused.failed' })
 
 /** Why the acts wait, in order: a stale version (close and open again), out of reach, a save out, an upload out. */
 export function useHeldOf(state: OrderPictureState): Phrase | null {

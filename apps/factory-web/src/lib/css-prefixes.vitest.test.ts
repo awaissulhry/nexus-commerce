@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
  * a grid in one, a flex row in the other) and `.fw-pch-*` (the capacity Load heatmap AND the portal Home). The price window now
  * owns `fw-cpw-` and the heatmap `fw-ldm-`; capacity keeps `fw-pc-`, the portal Home keeps `fw-pch-`. This test holds the four
  * families to ONE defining file each (comments left out: product-cell.css names `.fw-pc` in its header) and the renamed views to
- * their own family. It is a test of these pairs only, not a check of every prefix.
+ * their own family. It is a test of these pairs only; that every name has one stylesheet is css-owners.vitest.test.ts.
  */
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 const read = (path: string): string => readFileSync(join(SRC, path), 'utf8')
@@ -30,6 +30,7 @@ const wordsOf = (source: string): string[] => [...source.matchAll(/(?<![\w-])(fw
 const idsOf = (source: string): Set<string> => new Set([...source.matchAll(/\bid="(fw-[a-z0-9-]+)"/g)].map((match) => match[1]!))
 
 const PRICE_WINDOW_CSS = 'areas/sales/orders/price-check/price-check.css'
+const LOGINS_CSS = 'areas/sales/customers/logins/logins.css'
 const CAPACITY_CSS = 'areas/planning/capacity/capacity.css'
 const PORTAL_HOME_CSS = 'portal/customer/home/customer-home.css'
 
@@ -39,6 +40,8 @@ const OWNERS: Record<string, string> = {
   'fw-pc': CAPACITY_CSS,
   'fw-ldm': CAPACITY_CSS,
   'fw-pch': PORTAL_HOME_CSS,
+  // Settings draws the logins: with the names of the lines' grid (`fw-lg-cell`) every order sheet stood crooked after it.
+  'fw-cll': LOGINS_CSS,
 }
 
 describe('PR-6 C2 + C3 — each of the two clashing class families has ONE stylesheet', () => {

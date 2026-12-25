@@ -1,5 +1,5 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { chaseMail, chaseProblem, MAX_CHASE_MESSAGE, type ChaseLine } from '@nexus/factory-domain/purchasing/expediting/worklist'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
@@ -12,6 +12,7 @@ import { officeContextOf, officeOrder, readOrder, senderOf, type OrderRow, type 
 import { namesOf, workLinesOf, type WorkLine } from './lines'
 // B-W2b-377: a chase is a CHASE reminder of the order's revision.
 import { recordChase } from '../reminders/chase'
+import { groupToday } from '../../../core/today'
 
 /**
  * Chase a supplier (B-W2b-305; SCM-068; design purchasing.orders pop "Chase Conceria Alfa": "Lines late or unconfirmed;
@@ -24,8 +25,8 @@ import { recordChase } from '../reminders/chase'
  *   POST /purchasing/orders/:purchaseOrderId/chase {version, lineIds?, message?}    purchasing.send: ONE command on the order
  */
 
-export async function chaseFacts(db: Reader, order: OrderRow, today: string, now: Date) {
-  const read = await workLinesOf(db, [{ id: order.id }], today, now)
+export async function chaseFacts(db: Reader, order: OrderRow, now: Date) {
+  const read = await workLinesOf(db, [{ id: order.id }], await groupToday(db, now), now)
   // In the order's own order (line number), as the supplier reads its order.
   const chased = read.lines.filter((line) => line.reasons.length > 0).sort((a, b) => a.seq - b.seq)
   const lines = await db.purchaseOrderLine.findMany({ where: { id: { in: chased.map((line) => line.lineId) } }, select: { id: true, supplierArticleCode: true } })
@@ -48,7 +49,7 @@ export async function chasePreview(caller: CommandCaller, orderId: string, langu
   const order = await officeOrder(caller, orderId)
   const now = serverClock.now()
   return caller.withClient(async (client) => {
-    const facts = await chaseFacts(client, order, businessDate(now), now)
+    const facts = await chaseFacts(client, order, now)
     const mailLanguage = language ?? facts.language
     const lines = facts.chased.map((line) => ({ lineId: line.lineId, seq: line.seq, label: facts.labelOf(line), needDate: line.needDate, confirmedDate: line.confirmedDate, expectedDate: line.expectedDate, daysLate: line.daysLate, confirmedLaterBy: line.confirmedLaterBy, reasons: line.reasons }))
     const problem = chaseProblem(order.status, lines.length) ?? (!facts.contact?.email || facts.contact.status !== 'ACTIVE' ? 'Choose an active contact with an e-mail: the chase goes to them.' : null)
@@ -81,7 +82,7 @@ export interface ChaseBody {
  * the mail on the order's thread, and (B-W2b-377) its PurchaseOrderReminder of kind CHASE. `sentById` null: the daily run.
  */
 export async function chaseInCommand(tools: CommandTools, current: OrderRow, input: { readonly sender: { readonly userId: string; readonly name: string; readonly email: string | null }; readonly sentById: string | null; readonly lineIds: readonly string[] | null; readonly message: string | null }) {
-  const facts = await chaseFacts(tools.tx, current, businessDate(tools.now), tools.now)
+  const facts = await chaseFacts(tools.tx, current, tools.now)
   const named = input.lineIds ? [...input.lineIds] : null
   if (named) {
     const unknown = named.findIndex((id) => !facts.chased.some((line) => line.lineId === id))

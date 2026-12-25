@@ -703,8 +703,8 @@ async function removedFilesOf(writer: DraftWriter, row: RequestRow, lineIds: rea
 const REMOVED_FILES_MAX = 200
 
 /**
- * The order or quote a request became (partner reads: their number). Answered with an offer, the customer's page reads how the offer stands
- * (./offers.ts: one that is not sent says only that it is made), and once their yes made an order, that order.
+ * The order or quote a request became (partner reads: their number). Answered with an offer, both doors read how the offer stands (./offers.ts: one
+ * that is not sent says only that it is made), and the customer's page, once their yes made an order, that order.
  */
 async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId' | 'partyId'>) {
   // owr-s2-9b (the portal series wall): the order it became, by the customer's own number words in the portal (the office: its series).
@@ -712,7 +712,14 @@ async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderI
   if (writer.door !== 'portal' || !row.quoteId) {
     const named = await orderNamed(row.salesOrderId)
     const quote = row.quoteId ? await writer.scoped((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
-    return { salesOrder: named ? { id: named.id, number: orderNumberFor(writer.door, named) } : null, quote, offer: null, orderSeq: named?.customerSeq ?? null }
+    // How the offer stands, for whoever reads that it was made: a no, or its last day, is news on the order's page. By the office's own number.
+    const stands = quote ? (await writer.scoped((client) => offersOf(client, { ids: [quote.id], partyId: row.partyId }))).get(quote.id) : undefined
+    return {
+      salesOrder: named ? { id: named.id, number: orderNumberFor(writer.door, named) } : null,
+      quote,
+      offer: quote && stands ? { id: quote.id, state: stands.state, number: quote.number, validUntil: stands.validUntil, sentTo: null } : null,
+      orderSeq: named?.customerSeq ?? null,
+    }
   }
   const offer = (await writer.inTenant((client) => offersOf(client, { ids: [row.quoteId], partyId: row.partyId }))).get(row.quoteId)
   const order = await orderNamed(row.salesOrderId ?? offer?.orderId)

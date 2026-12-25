@@ -1,0 +1,66 @@
+/*
+ * The columns of a list in the room of its card (FitGrid.tsx). A head that is longer than its column goes on in a second line: the head row has
+ * room for two. In the dense rows it has room for one.
+ */
+.fw-fit:not([data-density='compact']) .ag-header-cell-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* The hidden row in which the cells of a list are measured (lib/grid-fit/measure.ts): each as wide as its own words. */
+.fw-fit-bench.ag-row {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  height: auto;
+  visibility: hidden;
+  pointer-events: none;
+}
+.fw-fit-bench > :is(.ag-cell, .ag-header-cell) {
+  position: static;
+  flex: none;
+  width: max-content;
+  min-width: 0;
+  max-width: none;
+}
+.fw-fit .fw-fit-bench.ag-row .ag-header-cell-text {
+  display: block;
+  white-space: nowrap;
+}
+
+/*
+ * A line of words in a cell ends in dots, also where a page stacks two lines or sets words beside a chip and gave them no dots: "Reported on
+ * 28/10/202" was cut through a figure. Only elements that hold nothing but words; chips and buttons keep their own shape.
+ */
+.fw-fit .ag-cell-value :is(span, a, b, strong, small, em, code, time, p, div):not(:has(*), .nds-vh, .nds-pill, .nds-tag, .nds-btn, :is(.nds-pill, .nds-tag, .nds-btn, button) *) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A list whose columns must share the room shows itself when they do, a moment later: nothing moves under the eye. Whatever happens, it is there
+   after that moment. */
+.fw-fit.wait:not([data-fitted]) .ag-root {
+  opacity: 0;
+  animation: fw-fit-there 0s linear 350ms forwards;
+}
+@keyframes fw-fit-there {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Before a column goes beyond the edge, the cells of the list stand as close as the design system's dense rows. */
+.nds-ag-wrap.fw-fit[data-close] .ag-root-wrapper {
+  --ag-cell-horizontal-padding: var(--nds-grid-cell-pad-x-compact);
+}

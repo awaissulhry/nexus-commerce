@@ -1,6 +1,5 @@
 import { askersOf, chooseRules } from '@nexus/factory-domain/approvals/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { askAnswer, noApproverWords, replacesOwn, standingTotal, standsFor, stillOpen, type SubstituteKind } from '@nexus/factory-domain/inventory/substitutions/rules'
@@ -18,6 +17,7 @@ import { SUBSTITUTION_FIELDS, substitutionFacts } from './facts'
 import { lineFactsOf, readItemsOf, revisionOf, substitutionViews, unitsOf, type LineFacts, type SubstituteItemRow, type SubstitutionRow, SUBSTITUTION_COLUMNS } from './store'
 import { mayPick } from '../issue/picking' // B-PR-10
 import { workOrderBalances } from '../trace/wall' // FR-1g
+import { companyDay } from '../../../core/zones'
 
 /**
  * "Use a substitute" (B-W2b-298; MES-139; design warehouse.picking pop:pk-sub, production.workorders Materials "Substitute…"):
@@ -161,7 +161,7 @@ export async function substituteOptions(caller: CommandCaller, query: { readonly
     const db: Reader = client
     const loaded = await loadLine(db, context, query.workOrderId, query.bomLineId)
     const { header, line, own, site } = loaded
-    const today = businessDate(serverClock.now())
+    const today = await companyDay(client, header.companyId, serverClock.now())
     const standing = await standingOf(db, loaded)
     const ownShort = new Dec(line.short).gt(ZERO)
     const worker = context.audience === 'floor' ? await db.worker.findUnique({ where: { id: context.actorId }, select: { userId: true } }) : null

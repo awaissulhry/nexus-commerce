@@ -1,3 +1,5 @@
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { pressHooks } from '../services/advertising/person-window.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
@@ -36,6 +38,7 @@ import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voi
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
 
 const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
    * RT.0 — invalidate the ads read cache after any successful write from THIS plugin.
    *
@@ -734,6 +737,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         actor: `user:${(request as { authUser?: { id?: string } }).authUser?.id ?? 'anonymous'}` as never,
         reason: typeof b.reason === 'string' && b.reason.trim() ? b.reason.trim() : undefined,
         manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
+        ...stopWindowOf((b as { stopWindow?: string }).stopWindow),
       })
     } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })

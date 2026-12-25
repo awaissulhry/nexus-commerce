@@ -488,8 +488,13 @@
     "createdOn": "Creata il {date}",
     "draft": "Bozza",
     "empty": {
-      "body": "Le fatture nascono dalla merce spedita: scegli i DDT in \"Spedito, da fatturare\".",
-      "title": "Ancora nessuna fattura"
+      "all": "Ancora nessuna fattura",
+      "allLine": "Una fattura nasce dalla merce partita: Da fare la mostra, una pressione la crea.",
+      "unpaid": "Nessuno ti deve niente",
+      "unpaidLine": "Una fattura sta qui dal giorno in cui nasce fino al pagamento.",
+      "paid": "Ancora niente è pagato",
+      "paidLine": "Una fattura sta qui quando i soldi sono arrivati.",
+      "goods": "Guarda che cosa può partire"
     },
     "failed": "Impossibile caricare le fatture",
     "filesPending": "File in preparazione",

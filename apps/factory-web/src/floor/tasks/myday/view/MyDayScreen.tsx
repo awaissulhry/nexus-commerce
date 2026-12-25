@@ -213,7 +213,7 @@ function Screen({ model, onAction, onFrame }: MyDayScreenProps) {
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar actions={actions} label={t('title')} /> : undefined}>
-      <div className="fw-md">
+      <div className="fw-fmyday">
         {/* The warning hides the figures at once: only "I am here" brings them back. */}
         {model.closing ? null : body}
         <IdleOverlay
@@ -252,22 +252,22 @@ function PaceRing({ pace, t }: { pace: MyPace; t: Translate }) {
   const radius = 42
   const length = 2 * Math.PI * radius
   return (
-    <div className="fw-md-ring" data-pace={pace.pace}>
-      <svg viewBox="0 0 100 100" aria-hidden="true" className="fw-md-ring-art">
-        <circle className="fw-md-ring-track" cx="50" cy="50" r={radius} />
-        <circle className="fw-md-ring-fill" cx="50" cy="50" r={radius} strokeDasharray={`${(share / 100) * length} ${length}`} />
+    <div className="fw-fmyday-ring" data-pace={pace.pace}>
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="fw-fmyday-ring-art">
+        <circle className="fw-fmyday-ring-track" cx="50" cy="50" r={radius} />
+        <circle className="fw-fmyday-ring-fill" cx="50" cy="50" r={radius} strokeDasharray={`${(share / 100) * length} ${length}`} />
       </svg>
-      <span className="fw-md-ring-value">{pace.percent === null ? t('pace.none') : `${pace.percent}%`}</span>
+      <span className="fw-fmyday-ring-value">{pace.percent === null ? t('pace.none') : `${pace.percent}%`}</span>
     </div>
   )
 }
 
 function Pace({ pace, performance, t }: { pace: MyPace; performance: NonNullable<MyDay['performance']>; t: Translate }) {
   return (
-    <section className="fw-md-pace" aria-labelledby="fw-md-pace">
+    <section className="fw-fmyday-pace" aria-labelledby="fw-fmyday-pace">
       <PaceRing pace={pace} t={t} />
-      <div className="fw-md-pace-words">
-        <h2 id="fw-md-pace" className="fw-floor-subtitle">
+      <div className="fw-fmyday-pace-words">
+        <h2 id="fw-fmyday-pace" className="fw-floor-subtitle">
           {t('pace.title')}
         </h2>
         <p className="fw-floor-lead">{t(`pace.${pace.pace}`)}</p>
@@ -308,7 +308,7 @@ function Today({ data, model, send, t }: PartProps) {
         <h2 id="fw-md-today" className="fw-floor-subtitle">
           {t('today.title')}
         </h2>
-        <MetricStrip metrics={metrics} className="fw-md-metrics" minTileWidth={170} />
+        <MetricStrip metrics={metrics} className="fw-fmyday-metrics" minTileWidth={170} />
       </section>
       {performance ? (
         performance.traineeDay ? (
@@ -359,7 +359,7 @@ function Records({ data, step, model, send, t }: PartProps & { step: Extract<MyD
           {t(`records.done.${step.done}`)}
         </TaskLine>
       ) : null}
-      <div className="fw-md-span" role="group" aria-label={t('records.title')}>
+      <div className="fw-fmyday-span" role="group" aria-label={t('records.title')}>
         {(['today', 'period'] as const).map((span) => (
           <FloorButton key={span} size="md" variant={step.span === span ? 'primary' : 'secondary'} aria-pressed={step.span === span} onClick={() => send({ type: 'records', span })}>
             {t(`records.span.${span}`)}
@@ -479,11 +479,11 @@ function Disputes({ data, step, model, send, t }: PartProps & { step: Extract<My
         </section>
       ) : null}
       {edits.length > 0 ? (
-        <section className="fw-floor-section" aria-labelledby="fw-md-edits">
-          <h2 id="fw-md-edits" className="fw-floor-subtitle">
+        <section className="fw-floor-section" aria-labelledby="fw-fmyday-edits">
+          <h2 id="fw-fmyday-edits" className="fw-floor-subtitle">
             {t('disputes.edits')}
           </h2>
-          <ul className="fw-md-edits">
+          <ul className="fw-fmyday-edits">
             {edits.map((edit) => (
               <li key={edit.id}>
                 <span className="fw-floor-muted">{formatDate(edit.at, { locale, timeZone: model.timeZone })}</span> {edit.changes.map((change) => t('disputes.change', { from: change.from ?? '—', to: change.to ?? '—' })).join(' · ')}
@@ -530,7 +530,7 @@ function Lines({ statement, t, locale }: { statement: MyStatement; t: Translate;
   return (
     <>
       {rows.length > 0 ? <SummaryTable label={t('statement.title')} columns={[t('statement.operation'), t('statement.pieces'), t('statement.minutes'), t('statement.rate'), t('statement.amount')]} rows={rows} align={[undefined, 'right', 'right', 'right', 'right']} widths={['40%']} stackOnPhone density="roomy" /> : <p className="fw-floor-lead">{t('statement.noLines')}</p>}
-      <dl className="fw-md-totals">
+      <dl className="fw-fmyday-totals">
         <div>
           <dt>{t('statement.earnings')}</dt>
           <dd>{money(earnings)}</dd>
@@ -558,7 +558,7 @@ function Statement({ data, step, model, send, t }: PartProps & { step: Extract<M
   const later = monthAfter(month)
   return (
     <div className="fw-floor-stack">
-      <div className="fw-md-month">
+      <div className="fw-fmyday-month">
         <FloorButton size="md" icon={<ChevronLeft />} aria-label={t('statement.earlier')} heldReason={canGoBack(month, day.today) ? null : t('held.months')} onClick={() => send({ type: 'month', month: earlier })} />
         <h2 className="fw-floor-subtitle">{monthWords(month, locale)}</h2>
         <FloorButton size="md" icon={<ChevronRight />} aria-label={t('statement.later')} heldReason={canGoForward(month, day.today) ? null : t('held.thisMonth')} onClick={() => send({ type: 'month', month: later })} />

@@ -252,3 +252,9 @@
   outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
+
+/* A course and how it stands: a long one goes on a second line, inside its column. */
+.fw-tr-row > :is(.nds-pill, .nds-tag) {
+  max-width: 100%;
+  white-space: normal;
+}

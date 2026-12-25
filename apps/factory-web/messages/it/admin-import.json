@@ -136,7 +136,9 @@
       "fileHint": "Un file .csv o .xlsx, fino a 10 MB e 10.000 righe. La prima riga contiene i nomi delle colonne.",
       "dropHint": ".csv o .xlsx · fino a 10 MB",
       "sheet": "Foglio di lavoro",
-      "sheetHint": "Lascia vuoto per leggere il primo foglio di lavoro del file."
+      "sheetHint": "Lascia vuoto per leggere il primo foglio di lavoro del file.",
+      "fileHintZip": "Il file del negozio, così com’è: .xlsx o .zip, fino a 10 MB e 10.000 SKU.",
+      "dropHintZip": ".xlsx, .zip o .csv · fino a 10 MB"
     },
     "numbers": {
       "it": "Italiano",
@@ -204,7 +206,9 @@
       "skippedRows": "Righe saltate",
       "rowN": "Riga {row}",
       "changedSince": "Cambiata dopo il controllo.",
-      "needsOverride": "Chiede un motivo: non importata."
+      "needsOverride": "Chiede un motivo: non importata.",
+      "products_one": "1 prodotto è dentro",
+      "products_other": "{count} prodotti sono dentro"
     },
     "problem": {
       "importer": "Scegli cosa contiene il foglio.",
@@ -280,8 +284,8 @@
         "fills": "Le regole sull’elenco delle sostanze (di una legge, di una RSL di settore, di un marchio): cosa limita ciascuna, dove, il limite, il metodo e la prova; una regola per riga, trovata dalla sua chiave."
       },
       "product_commerceStyles": {
-        "name": "Modelli da un export di Nexus Commerce",
-        "fills": "Un export prodotti di Nexus Commerce (o un foglio con le stesse colonne), una riga per SKU: ogni famiglia di prodotto diventa un modello in bozza con i suoi colori, taglie, codici SKU e codici a barre. Nulla viene inviato a Nexus Commerce."
+        "name": "Prodotti dal tuo negozio (Nexus Commerce)",
+        "fills": "In Nexus Commerce apri “Products”, premi “Import & export”, poi “Export existing products”. Scegli la famiglia di prodotti, lascia “Edit and re-import” e premi “Download export”. Porta qui il file così com’è, anche uno ZIP. Ogni prodotto diventa una bozza con i suoi colori, le taglie e i codici a barre. Niente torna al negozio."
       },
       "product_pointsOfMeasure": {
         "name": "Punti di misura",
@@ -498,6 +502,28 @@
       "open": "Importa comunque…",
       "act_one": "Importa 1 riga",
       "act_other": "Importa tutte le {count} righe"
+    },
+    "notes": {
+      "title": "In questo file",
+      "PRODUCTS_one": "1 prodotto.",
+      "PRODUCTS_other": "{count} prodotti.",
+      "BRAND_one": "La marca di questo file non viene presa: 1 prodotto ne ha una. Se lo fai per un solo cliente, dillo sul prodotto.",
+      "BRAND_other": "La marca di questo file non viene presa: {count} prodotti ne hanno una. Se ne fai uno per un solo cliente, dillo sul prodotto.",
+      "NO_PARENT_one": "1 prodotto sta da solo nel negozio, senza prodotto padre. Diventa un prodotto a sé.",
+      "NO_PARENT_other": "{count} prodotti stanno da soli nel negozio, senza prodotto padre. Ognuno diventa un prodotto a sé.",
+      "NO_COLOUR_one": "1 prodotto non ha un colore nel negozio. Riceve un solo colore, “–”. Dagli un nome sul prodotto quando vuoi.",
+      "NO_COLOUR_other": "{count} prodotti non hanno un colore nel negozio. Ricevono un solo colore, “–”. Dagli un nome sul prodotto quando vuoi.",
+      "SKU_NO_COLOUR_one": "In 1 prodotto alcuni SKU non hanno un colore nel negozio. Ricevono il colore “–”.",
+      "SKU_NO_COLOUR_other": "In {count} prodotti alcuni SKU non hanno un colore nel negozio. Ricevono il colore “–”.",
+      "ONE_SIZE_one": "1 prodotto non ha una taglia nel negozio. Riceve “Taglia unica”.",
+      "ONE_SIZE_other": "{count} prodotti non hanno una taglia nel negozio. Ricevono “Taglia unica”.",
+      "SIZE_LISTS_one": "Crea anche 1 elenco di taglie che non hai ancora: {names}.",
+      "SIZE_LISTS_other": "Crea anche {count} elenchi di taglie che non hai ancora: {names}.",
+      "stay": "I prodotti e gli elenchi di taglie restano. Quello che non vuoi lo puoi archiviare.",
+      "REFUSED_one": "1 prodotto non entra: {names}. Il perché è accanto alle sue righe.",
+      "REFUSED_other": "{count} prodotti non entrano: {names}. Il perché è accanto alle loro righe.",
+      "PARTLY_one": "Di 1 prodotto non entrano tutti gli SKU: {names}. Il perché è accanto alle sue righe.",
+      "PARTLY_other": "Di {count} prodotti non entrano tutti gli SKU: {names}. Il perché è accanto alle loro righe."
     }
   }
 }

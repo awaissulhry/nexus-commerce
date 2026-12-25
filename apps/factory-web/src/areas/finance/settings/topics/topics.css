@@ -37,7 +37,7 @@
 .fw-frs-step {
   display: grid;
   gap: var(--nds-space-12);
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   padding-block: var(--nds-space-12);
   border-top: 1px solid var(--nds-border-subtle);
@@ -55,6 +55,14 @@
   gap: var(--nds-space-4);
   justify-items: start;
   min-width: 0;
+}
+
+/* Where the card is narrow the words go under the fields, over its whole width: beside them the fields had no room left. */
+@media (max-width: 1279px) {
+  .fw-frs-step > .fw-frs-words {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .fw-frs-choices {

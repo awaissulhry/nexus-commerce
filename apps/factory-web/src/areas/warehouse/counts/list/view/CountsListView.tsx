@@ -80,29 +80,29 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
     const href = (row: CountRow) => `${model.prefix}/warehouse/counts/${encodeURIComponent(row.id)}`
     const NumberCell = ({ data }: ICellRendererParams<CountRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <Link className="fw-st-link fw-cn-code" href={href(data)}>
+        <span className="fw-stock-cell">
+          <Link className="fw-stock-link fw-cn-code" href={href(data)}>
             {data.number}
           </Link>
-          <span className="fw-st-sub">{data.site.code}</span>
+          <span className="fw-stock-sub">{data.site.code}</span>
         </span>
       ) : null
     const KindCell = ({ data }: ICellRendererParams<CountRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <KindTag kind={data.kind} short />
           </span>
-          {data.inventoryDate && <span className="fw-st-sub">{t('list.asOf', { date: formatDate(data.inventoryDate, place) })}</span>}
+          {data.inventoryDate && <span className="fw-stock-sub">{t('list.asOf', { date: formatDate(data.inventoryDate, place) })}</span>}
         </span>
       ) : null
     const ScopeCell = ({ data }: ICellRendererParams<CountRow>) => {
       if (!data) return null
       const scope = scopeText(t, data.scope)
       return (
-        <span className="fw-st-cell fw-st-grow" title={scope}>
-          <span className="fw-st-wrap">{scope}</span>
-          {data.countTeam && <span className="fw-st-sub">{t('list.team', { team: data.countTeam })}</span>}
+        <span className="fw-stock-cell fw-stock-grow" title={scope}>
+          <span className="fw-stock-wrap">{scope}</span>
+          {data.countTeam && <span className="fw-stock-sub">{t('list.team', { team: data.countTeam })}</span>}
         </span>
       )
     }
@@ -117,28 +117,28 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
               ? t('list.sentBack')
               : null
       return (
-        <span className="fw-st-cell">
+        <span className="fw-stock-cell">
           <span>
             <StatusPill status={data.status} />
           </span>
-          {sub && <span className="fw-st-sub">{sub}</span>}
+          {sub && <span className="fw-stock-sub">{sub}</span>}
         </span>
       )
     }
     const LinesCell = ({ data }: ICellRendererParams<CountRow>) =>
       data ? (
-        <span className="fw-st-num" title={t('list.linesTitle', { counted: data.lines.counted, all: data.lines.all })}>
+        <span className="fw-stock-num" title={t('list.linesTitle', { counted: data.lines.counted, all: data.lines.all })}>
           {data.status === 'DRAFT' ? '—' : t('list.lines', { counted: data.lines.counted, all: data.lines.all })}
         </span>
       ) : null
     const DiffCell = ({ data }: ICellRendererParams<CountRow>) => {
       if (!data) return null
-      if (data.status === 'DRAFT') return <span className="fw-st-num">—</span>
+      if (data.status === 'DRAFT') return <span className="fw-stock-num">—</span>
       return (
-        <span className="fw-st-cell">
-          <span className={data.lines.differing > 0 ? 'fw-st-num strong' : 'fw-st-num'}>{t('list.diffs', { count: data.lines.differing })}</span>
+        <span className="fw-stock-cell">
+          <span className={data.lines.differing > 0 ? 'fw-stock-num strong' : 'fw-stock-num'}>{t('list.diffs', { count: data.lines.differing })}</span>
           {model.can.cost && data.differenceAmount !== undefined && data.submittedAt && (
-            <span className="fw-st-sub">
+            <span className="fw-stock-sub">
               <Money minor={data.differenceAmount} currency={data.currency} />
             </span>
           )}
@@ -149,7 +149,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
       (pick: (row: CountRow) => string | null) =>
       ({ data }: ICellRendererParams<CountRow>) => {
         const value = data ? pick(data) : null
-        return <span className="fw-st-num">{value ? formatDate(value, place) : '—'}</span>
+        return <span className="fw-stock-num">{value ? formatDate(value, place) : '—'}</span>
       }
     const base: ColDef<CountRow>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.9, cellRenderer: NumberCell },
@@ -261,7 +261,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
           {' · '}
           {t(`stock:live.${model.live}`)}
         </span>
-        <span className="fw-st-actions">
+        <span className="fw-stock-actions">
           {model.schedules && (
             <Button size="sm" onClick={() => actions?.schedules?.onSchedules?.(true)}>
               <CalendarClock size={14} aria-hidden /> {td('cd.schedule.open')}

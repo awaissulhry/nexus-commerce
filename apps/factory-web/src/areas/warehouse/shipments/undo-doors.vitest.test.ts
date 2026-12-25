@@ -92,6 +92,9 @@ describe('the refusals: the warning opens the window; a hard stop stays the page
     expect(overrideWarningsOf(hard)).toBeNull()
     // the record's refusal (writeProblem): the state's words with the API's own sentence, and the page reads itself again
     expect(writeProblem(hard)).toEqual({ key: 'problem.write.state', reload: true, detail: stop })
+    // over the credit limit: the page's own words, never the server's English ones
+    const held = (path: string) => writeProblem(new ApiError('conflict', 409, 'conflict', 'Held for credit.', 'req-4', [{ path, message: 'Held for credit.' }]))
+    expect([held('credit'), held('credit/ASKED')]).toEqual([{ key: 'problem.write.credit', reload: false }, { key: 'problem.write.creditAsked', reload: false }])
     // a warning beside a hard stop's issue is no passable refusal either
     expect(overrideWarningsOf(new ApiError('conflict', 409, 'conflict', stop, 'req-3', [{ path: 'override/SHIP_UNDO', message: 'x' }, { path: 'check/SHIP_UNDO_DAY', message: stop }]))).toBeNull()
     // no answer of the API: its own words, never a stop's

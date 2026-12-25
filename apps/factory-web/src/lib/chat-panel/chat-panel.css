@@ -26,15 +26,6 @@
   font-size: 15px;
 }
 
-/* The office's body draws the page and the panel side by side only while the panel is beside it (BASE's body stays as it is). */
-.fw-office-body[data-chat='beside'] {
-  display: flex;
-}
-
-.fw-office-body[data-chat='beside'] > .fw-office-page {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
 
 /* owr-s1-10 (look r28, r32): one step UNDER the windows' layer (the DS backdrop is `--nds-z-overlay`), over everything of the page — so
    a window the chat opens (Delete this message?, Delete this group?) draws over the panel, its backdrop dims the panel too, and on a
@@ -638,3 +629,5 @@ button.fw-cp-headb:focus-visible,
     transition: none;
   }
 }
+
+.fw-cp-head.is-chat { container-type: inline-size; }

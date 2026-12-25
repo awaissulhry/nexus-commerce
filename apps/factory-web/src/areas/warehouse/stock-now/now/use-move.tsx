@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -8,9 +8,10 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { move, readItem, readPlaces, takeActBack, type ItemRef, type StockItem, type StockPlace } from './api'
-import { moveBody, moveDraft, moveHeld, problemOf, sourcesOf, thingName, type MoveDraft } from './model'
+import { mayAskWhich, moveBody, moveDraft, moveHeld, problemOf, sourcesOf, thingName, type MoveDraft } from './model'
 import { useSay } from './say'
 import { MoveWindow } from './view/MoveWindow'
+import { NOBODY_ASKS, readWhich, stillThere, type Waits } from './which'
 
 export interface MoveState {
   readonly ref: ItemRef
@@ -18,6 +19,8 @@ export interface MoveState {
   readonly places: readonly StockPlace[]
   readonly failed: boolean
   readonly draft: MoveDraft
+  /** The garments that wait at the place it leaves; null: they are read now. */
+  readonly waits: Waits | null
   readonly busy: boolean
   readonly problem: string | null
 }
@@ -38,21 +41,40 @@ export function useMove({ api, onChanged }: { readonly api: ApiClient; readonly 
       const id = ++read.current
       key.current = newIdempotencyKey()
       setStops(null)
-      setState({ ref, item: null, places: [], failed: false, draft: moveDraft([], comma), busy: false, problem: null })
+      setState({ ref, item: null, places: [], failed: false, draft: moveDraft([], comma), waits: null, busy: false, problem: null })
       Promise.all([readItem(api, ref), readPlaces(api, ref.siteId)])
         .then(([item, places]) => (id === read.current ? setState((current) => (current ? { ...current, item, places, draft: moveDraft(sourcesOf(item.lying), comma, source) } : current)) : undefined))
         .catch(() => (id === read.current ? setState((current) => (current ? { ...current, failed: true } : current)) : undefined))
     },
     [api, comma],
   )
+  const item = state?.item ?? null
+  const leaves = item ? sourcesOf(item.lying).find((entry) => entry.key === state?.draft.source) : undefined
+  const asksAt = item && mayAskWhich(item, leaves, state?.places ?? []) ? leaves.placeId : null
+  useEffect(() => {
+    if (!item) return
+    const found = (waits: Waits) => setState((current) => (current ? { ...current, waits, draft: { ...current.draft, which: stillThere(current.draft.which, waits) } } : current))
+    if (asksAt === null) {
+      found(NOBODY_ASKS)
+      return
+    }
+    let here = true
+    setState((current) => (current ? { ...current, waits: null } : current))
+    // Not read: the press says what the server asks.
+    readWhich(api, { siteId: item.site.id, itemId: item.item.id, locationId: asksAt }).then((waits) => (here ? found(waits) : undefined), () => (here ? found(NOBODY_ASKS) : undefined))
+    return () => {
+      here = false
+    }
+  }, [api, item, asksAt])
+
   const press = async (override?: OverrideInput) => {
-    if (!state?.item || state.busy) return
-    const { item, draft } = state
+    if (!state?.item || !state.waits || state.busy) return
+    const { item, draft, waits } = state
     const source = sourcesOf(item.lying).find((entry) => entry.key === draft.source)
-    if (!source || moveHeld(source, draft)) return
+    if (!source || moveHeld(source, draft, waits)) return
     setState({ ...state, busy: true, problem: null })
     try {
-      const done = await move(api, { ...moveBody(item, source, draft), ...(override ? { override } : {}) }, key.current)
+      const done = await move(api, { ...moveBody(item, source, draft, waits), ...(override ? { override } : {}) }, key.current)
       read.current += 1
       setStops(null)
       setState(null)

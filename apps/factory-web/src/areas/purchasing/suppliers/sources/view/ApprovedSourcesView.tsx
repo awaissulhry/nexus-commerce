@@ -96,15 +96,15 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
     const words = t
     const MaterialCell = ({ data }: ICellRendererParams<Source>) =>
       data ? (
-        <span className="fw-src-cell">
+        <span className="fw-sources-cell">
           {live.current.can.materials ? (
-            <Link className="fw-src-link" href={`${model.prefix}/products/materials/${encodeURIComponent(data.itemId)}?tab=suppliers`} tabIndex={-1}>
+            <Link className="fw-sources-link" href={`${model.prefix}/products/materials/${encodeURIComponent(data.itemId)}?tab=suppliers`} tabIndex={-1}>
               {data.item.code}
             </Link>
           ) : (
             <b>{data.item.code}</b>
           )}
-          <span className="fw-src-sub" title={data.item.name}>
+          <span className="fw-sources-sub" title={data.item.name}>
             {data.item.name} · {data.colour ? `${data.colour.code} ${data.colour.name}` : words('everyColour')}
           </span>
         </span>
@@ -119,10 +119,10 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       if (!data) return null
       const options = [...new Set([data.purchaseUom, data.item.purchaseUom, data.item.baseUom])]
       return (
-        <span className="fw-src-cell">
+        <span className="fw-sources-cell">
           <CellEditor row={data} field="purchaseUom" options={options.map((uom) => ({ value: uom, label: words(`uom.${uom}`) }))} live={live} words={words} />
           {data.unitUsable ? (
-            data.purchaseUom !== data.baseUom && <span className="fw-src-sub">{words('unit.factor', { unit: words(`uom.${data.purchaseUom}`), factor: quantity(data.purchaseFactor, live.current.locale, 4), base: words(`uom.${data.baseUom}`) })}</span>
+            data.purchaseUom !== data.baseUom && <span className="fw-sources-sub">{words('unit.factor', { unit: words(`uom.${data.purchaseUom}`), factor: quantity(data.purchaseFactor, live.current.locale, 4), base: words(`uom.${data.baseUom}`) })}</span>
           ) : (
             <Tag tone="warning">{words('unit.notUsable')}</Tag>
           )}
@@ -131,16 +131,16 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
     }
     const PriceCell = ({ data }: ICellRendererParams<Source>) =>
       data ? (
-        <span className="fw-src-cell">
+        <span className="fw-sources-cell">
           <CellEditor row={data} field="unitPrice" align="right" live={live} words={words} shown={unitPrice(data.unitPrice, data.currency, live.current.locale)} />
-          <span className="fw-src-sub">{words('price.per', { currency: data.currency, unit: words(`uom.${data.purchaseUom}`) })}</span>
+          <span className="fw-sources-sub">{words('price.per', { currency: data.currency, unit: words(`uom.${data.purchaseUom}`) })}</span>
         </span>
       ) : null
     const LeadCell = ({ data }: ICellRendererParams<Source>) =>
       data ? (
-        <span className="fw-src-cell">
+        <span className="fw-sources-cell">
           <CellEditor row={data} field="leadTimeDays" align="right" live={live} words={words} />
-          {data.leadTimeDays === null && <span className="fw-src-sub">{words.say(leadTimeSay(data))}</span>}
+          {data.leadTimeDays === null && <span className="fw-sources-sub">{words.say(leadTimeSay(data))}</span>}
         </span>
       ) : null
     const PreferenceCell = ({ data }: ICellRendererParams<Source>) =>
@@ -148,13 +148,13 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
     const LastCell = ({ data }: ICellRendererParams<Source>) => {
       if (!data) return null
       const last = data.lastPurchase
-      if (!last) return <span className="fw-src-sub">{words('last.none')}</span>
+      if (!last) return <span className="fw-sources-sub">{words('last.none')}</span>
       return (
-        <span className="fw-src-cell">
-          <Link className="fw-src-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(last.purchaseOrderId)}`} tabIndex={-1}>
+        <span className="fw-sources-cell">
+          <Link className="fw-sources-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(last.purchaseOrderId)}`} tabIndex={-1}>
             {last.number}
           </Link>
-          <span className="fw-src-sub">
+          <span className="fw-sources-sub">
             {formatDate(dayAt(last.orderDate), { locale: live.current.locale })}
             {live.current.can.cost && last.unitPrice !== undefined ? ` · ${unitPrice(last.unitPrice, last.currency, live.current.locale)} / ${words(`uom.${last.uom}`)}` : ''}
           </span>
@@ -228,11 +228,11 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
   const bulkBusy = model.dialog?.kind === 'archive' || model.dialog?.kind === 'restore' ? t('held.busy') : null
 
   return (
-    <div className="fw-src">
-      <div className="fw-src-head">
+    <div className="fw-sources">
+      <div className="fw-sources-head">
         <div>
-          <h2 className="fw-src-title">{t('title')}</h2>
-          <p className="fw-src-hint">{t('intro', { supplier: model.supplier.name })}</p>
+          <h2 className="fw-sources-title">{t('title')}</h2>
+          <p className="fw-sources-hint">{t('intro', { supplier: model.supplier.name })}</p>
         </div>
         {importAction}
       </div>
@@ -254,7 +254,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
           {t('readOnly.body')}
         </Banner>
       )}
-      {!model.can.cost && <p className="fw-src-hint">{t('noCost')}</p>}
+      {!model.can.cost && <p className="fw-sources-hint">{t('noCost')}</p>}
 
       <ListFrame<Source>
         label={t('list.label', { supplier: model.supplier.name })}
@@ -332,7 +332,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
       {model.dialog?.kind === 'restore' && <RestoreDialog model={model} actions={actions} />}
       {model.dialog?.kind === 'keys' && (
         <Modal open onClose={() => actions?.onDialog?.(null)} title={t('keys.title')} size="sm">
-          <ul className="fw-src-list">
+          <ul className="fw-sources-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
@@ -402,19 +402,19 @@ function CellEditor({
   if (rowHeld(row, can)) {
     if (pill) return <>{pill}</>
     const text = options ? (options.find((option) => option.value === value)?.label ?? value) : shown ?? (value || '—')
-    return <span className={align === 'right' ? 'fw-src-num' : undefined}>{text}</span>
+    return <span className={align === 'right' ? 'fw-sources-num' : undefined}>{text}</span>
   }
   const markNode = mark ? (
-    <span className={`fw-src-mark ${mark.state}`} role="status" title={mark.state === 'refused' ? words.say(mark.words) : undefined}>
+    <span className={`fw-sources-mark ${mark.state}`} role="status" title={mark.state === 'refused' ? words.say(mark.words) : undefined}>
       {mark.state === 'refused' ? words.say(mark.words) : words(`cell.${mark.state}`)}
     </span>
   ) : null
   if (options) {
     return (
-      <span className={`fw-src-edit${align === 'right' ? ' right' : ''}`}>
+      <span className={`fw-sources-edit${align === 'right' ? ' right' : ''}`}>
         <Select
           size="sm"
-          className="fw-src-edit-field"
+          className="fw-sources-edit-field"
           aria-label={label}
           value={value}
           onKeyDown={(event) => event.stopPropagation()}
@@ -431,11 +431,11 @@ function CellEditor({
     )
   }
   return (
-    <span className={`fw-src-edit${align === 'right' ? ' right' : ''}`}>
+    <span className={`fw-sources-edit${align === 'right' ? ' right' : ''}`}>
       <Input
         key={`${row.id}-${field}-${row.version}-${value}`}
         size="sm"
-        fieldClassName="fw-src-edit-field"
+        fieldClassName="fw-sources-edit-field"
         inputMode={align === 'right' ? 'decimal' : undefined}
         aria-label={label}
         defaultValue={value}
@@ -469,7 +469,7 @@ function BulkBanner({ outcome, onDismiss }: { outcome: NonNullable<ApprovedSourc
       }
     >
       {outcome.refused.length > 0 && (
-        <ul className="fw-src-list">
+        <ul className="fw-sources-list">
           {outcome.refused.map((entry) => (
             <li key={entry.label}>{t('bulk.refusedRow', { label: entry.label, why: t.say(entry.words) })}</li>
           ))}
@@ -506,7 +506,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
       }
     >
       <div
-        className="fw-src-dialog"
+        className="fw-sources-dialog"
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !held) {
             event.preventDefault()
@@ -517,9 +517,9 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
         {!model.can.materials ? (
           <Banner tone="info" title={t('add.noMaterials')} />
         ) : material ? (
-          <div className="fw-src-inline">
+          <div className="fw-sources-inline">
             <b>{material.code}</b>
-            <span className="fw-src-hint">{material.name}</span>
+            <span className="fw-sources-hint">{material.name}</span>
             <Button size="sm" variant="quiet" onClick={() => actions?.add?.onMaterial?.(null)}>
               {t('add.otherMaterial')}
             </Button>
@@ -532,18 +532,18 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             {draft.materialsProblem ? (
               <Banner tone="danger" title={t(draft.materialsProblem)} />
             ) : draft.materials === null ? (
-              <p className="fw-src-hint" role="status">
+              <p className="fw-sources-hint" role="status">
                 <Spinner size={12} /> {t('common.loading')}
               </p>
             ) : draft.materials.length === 0 ? (
-              <p className="fw-src-hint">{t('add.noMaterial')}</p>
+              <p className="fw-sources-hint">{t('add.noMaterial')}</p>
             ) : (
-              <div className="fw-src-options" role="list" aria-label={t('add.material')}>
+              <div className="fw-sources-options" role="list" aria-label={t('add.material')}>
                 {draft.materials.slice(0, 10).map((option) => (
                   <Button key={option.id} size="sm" variant="quiet" onClick={() => actions?.add?.onMaterial?.(option.id)}>
-                    <span className="fw-src-inline">
+                    <span className="fw-sources-inline">
                       <b>{option.code}</b>
-                      <span className="fw-src-hint">{option.name}</span>
+                      <span className="fw-sources-hint">{option.name}</span>
                     </span>
                   </Button>
                 ))}
@@ -553,7 +553,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
           </>
         )}
 
-        <div className="fw-src-fields">
+        <div className="fw-sources-fields">
           <Field label={t('add.colour')} hint={t('add.colourHint')}>
             <Select size="sm" value={draft.itemColourId} disabled={!material} onChange={(event) => change({ itemColourId: event.target.value })}>
               <option value="">{t('everyColour')}</option>
@@ -621,8 +621,8 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
         <Field label={t('add.note')}>
           <Textarea value={draft.note} rows={2} maxLength={1000} onChange={(event) => change({ note: event.target.value })} />
         </Field>
-        {!model.can.cost && <p className="fw-src-hint">{t('add.noCost')}</p>}
-        {draft.preference === 'PRIMARY' && <p className="fw-src-hint">{t('add.primaryNote')}</p>}
+        {!model.can.cost && <p className="fw-sources-hint">{t('add.noCost')}</p>}
+        {draft.preference === 'PRIMARY' && <p className="fw-sources-hint">{t('add.primaryNote')}</p>}
         {draft.problem && <Banner tone="danger" title={t.say(draft.problem)} />}
       </div>
     </Modal>
@@ -651,9 +651,9 @@ function ArchiveDialog({ model, actions }: { model: ApprovedSourcesModel; action
         </>
       }
     >
-      <div className="fw-src-dialog">
-        <p className="fw-src-hint">{t('archive.body')}</p>
-        <ul className="fw-src-list">
+      <div className="fw-sources-dialog">
+        <p className="fw-sources-hint">{t('archive.body')}</p>
+        <ul className="fw-sources-list">
           {rows.map((row) => (
             <li key={row.id}>
               {row.item.code} · {row.colour?.code ?? t('everyColour')} · {row.company?.code ?? t('everyCompany')}
@@ -689,7 +689,7 @@ function RestoreDialog({ model, actions }: { model: ApprovedSourcesModel; action
         </>
       }
     >
-      <p className="fw-src-hint">{t('restore.body')}</p>
+      <p className="fw-sources-hint">{t('restore.body')}</p>
     </Modal>
   )
 }

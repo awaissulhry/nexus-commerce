@@ -47,7 +47,7 @@ export function NewPriceListDialog({ model, actions }: { model: NewListModel; ac
       }
     >
       <div
-        className="fw-pl-dialog"
+        className="fw-plist-dialog"
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault()
@@ -55,8 +55,8 @@ export function NewPriceListDialog({ model, actions }: { model: NewListModel; ac
           }
         }}
       >
-        <p className="fw-pl-hint">{t('new.body')}</p>
-        <div className="fw-pl-fields">
+        <p className="fw-plist-hint">{t('new.body')}</p>
+        <div className="fw-plist-fields">
           <Field label={t('new.name')} required error={draft.name ? error('name') : undefined}>
             <Input autoFocus value={draft.name} maxLength={200} onChange={(event) => set('name', event.target.value)} />
           </Field>

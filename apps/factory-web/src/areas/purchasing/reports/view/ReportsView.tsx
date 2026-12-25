@@ -79,7 +79,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
 
   if (!model.can.view) {
     return (
-      <div className="fw-pr">
+      <div className="fw-purep">
         <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
       </div>
     )
@@ -108,13 +108,13 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
   const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale })
 
   return (
-    <div className="fw-pr">
-      <div className="fw-pr-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-pr-status">
-          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-pr-muted">{t('band.reading')}</span>}
+    <div className="fw-purep">
+      <div className="fw-purep-band" role="group" aria-label={t('band.label')}>
+        <span className="fw-purep-status">
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-purep-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
-        <span className="fw-pr-actions">
+        <span className="fw-purep-actions">
           <Button size="sm" onClick={() => actions?.onArrange?.(true)} aria-keyshortcuts="a">
             <SlidersHorizontal size={14} aria-hidden /> {t('band.arrange')}
           </Button>
@@ -135,8 +135,8 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
         </span>
       </div>
 
-      <div className="fw-pr-scope" role="group" aria-label={t('scope.label')}>
-        <span className="fw-pr-company">{model.scope.company?.name ?? ''}</span>
+      <div className="fw-purep-scope" role="group" aria-label={t('scope.label')}>
+        <span className="fw-purep-company">{model.scope.company?.name ?? ''}</span>
         <ScopeSiteChip model={model.scope} />
         <DateRangePicker
           value={{ start: dateOfDay(model.range.from), end: dateOfDay(model.range.to) }}
@@ -149,10 +149,10 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             },
           }))}
         />
-        <span className="fw-pr-hint">{t('scope.placed', { from: day(model.range.from), to: day(model.range.to) })}</span>
+        <span className="fw-purep-hint">{t('scope.placed', { from: day(model.range.from), to: day(model.range.to) })}</span>
       </div>
 
-      <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-pr-sections">
+      <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-purep-sections">
         {Object.fromEntries(REPORT_SECTIONS.map((id) => [id, panels[id]]))}
       </SectionLayout>
 
@@ -161,7 +161,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
       {model.chase && <ChaseDialog model={model} actions={actions} />}
       {keys && (
         <Modal open onClose={() => setKeys(false)} title={t('keys.title')} size="sm">
-          <dl className="fw-pr-keymap">
+          <dl className="fw-purep-keymap">
             {(
               [
                 ['a', t('keys.arrange')],

@@ -20,6 +20,23 @@ import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey, POINTER_FOCU
 
 const ids = ['a', 'b', 'c', 'd', 'e']
 
+describe('the right edge of a list (Owner 2026-12-24)', () => {
+  it('the strip that the grid keeps for a scroll bar without room of its own has no colour and takes no press: no button lies under it', () => {
+    const css = readFileSync(new URL('../shell/grid-edges.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/:is\(\.ag-body-vertical-scroll, \.ag-body-horizontal-scroll\)\.ag-scrollbar-invisible > \* \{\s*background: none;/)
+    // The strip beside the buttons takes no press at all: awake after the wheel, it lost the next one. Look at it with navigator.platform
+    // "MacIntel": the wheel first, with the pointer on the three dots, then press.
+    expect(css).toMatch(/\.ag-body-vertical-scroll\.ag-scrollbar-invisible,[^{]*\.ag-body-vertical-scroll\.ag-scrollbar-invisible > \*,[^{]*\{\s*pointer-events: none;/)
+    expect(css).toMatch(/\.ag-body-horizontal-scroll\.ag-scrollbar-invisible:not\(\.ag-scrollbar-scrolling, \.ag-scrollbar-active\) > \* \{\s*pointer-events: none;/)
+    // A bar with room of its own (Windows) is not touched: every rule names the other kind.
+    for (const rule of css.match(/[^{}]+(?=\{)/g)!.filter((each) => each.includes('-scroll'))) for (const one of rule.split(/,\n/)) expect(one).toContain('.ag-scrollbar-invisible')
+    // For every grid, on every page.
+    expect(readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8')).toContain("import '../shell/grid-edges.css'")
+    // The two lists to look at it: `long-acts` and, wider than its card, `long-acts-wide`.
+    expect(designScreen.cases.filter((item) => item.model.acts).map((item) => item.id)).toEqual(['long-acts', 'long-acts-wide'])
+  })
+})
+
 describe('selection (header box, one row, a shift range, every loaded row)', () => {
   it('the header box is none, mixed (some) or all of the LOADED rows', () => {
     expect(selectAllState(ids, [])).toBe('none')

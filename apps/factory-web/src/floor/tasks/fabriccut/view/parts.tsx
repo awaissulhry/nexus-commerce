@@ -32,11 +32,11 @@ export interface DoneLine {
 export function DoneStrip({ done, t }: { done: DoneLine | null; t: Translate }) {
   if (!done) return null
   return (
-    <div className="fw-floor-notice fw-fc-done" data-tone="success" role="status">
+    <div className="fw-floor-notice fw-fcut-done" data-tone="success" role="status">
       <span className="fw-floor-inline-icon" aria-hidden="true">
         <Check />
       </span>
-      <span className="fw-fc-done-text">{t(`done.${done.kind}`, { code: done.code, count: done.count ?? 0, line: done.line ?? '' })}</span>
+      <span className="fw-fcut-done-text">{t(`done.${done.kind}`, { code: done.code, count: done.count ?? 0, line: done.line ?? '' })}</span>
       {done.ticks ? <Ticks state={done.ticks} /> : null}
     </div>
   )
@@ -55,21 +55,21 @@ const STEP_ICON: Readonly<Record<LayStep, ReactNode>> = {
 export function LayHead({ card, step, t }: { card: TicketCard; step: LayStep; t: Translate }) {
   const states = stepStates(step)
   return (
-    <header className="fw-fc-head" aria-labelledby="fw-fc-head-code">
-      <p className="fw-fc-head-line">
-        <span className="fw-fc-head-type">{t('ticket.type')}</span>
+    <header className="fw-fcut-head" aria-labelledby="fw-fc-head-code">
+      <p className="fw-fcut-head-line">
+        <span className="fw-fcut-head-type">{t('ticket.type')}</span>
         <span id="fw-fc-head-code" className="fw-floor-card-code">
           {card.ticket.number}
         </span>
         <span className="fw-floor-muted">{card.lay ? t('ticket.layOf', { seq: card.lay.seq, of: card.lay.of }) : card.cutOrder.number}</span>
       </p>
-      <ol className="fw-fc-steps" aria-label={t('steps.label')}>
+      <ol className="fw-fcut-steps" aria-label={t('steps.label')}>
         {states.map((entry) => (
-          <li key={entry.step} className="fw-fc-step" data-state={entry.state} aria-current={entry.state === 'now' ? 'step' : undefined}>
+          <li key={entry.step} className="fw-fcut-step" data-state={entry.state} aria-current={entry.state === 'now' ? 'step' : undefined}>
             <span className="fw-floor-inline-icon" aria-hidden="true">
               {entry.state === 'done' ? <Check /> : entry.state === 'now' ? STEP_ICON[entry.step] : <CircleDashed />}
             </span>
-            <span className="fw-fc-step-word">{t(`steps.${entry.step}`)}</span>
+            <span className="fw-fcut-step-word">{t(`steps.${entry.step}`)}</span>
             <span className="nds-vh">{t(`steps.state.${entry.state}`)}</span>
           </li>
         ))}
@@ -92,7 +92,7 @@ export function TicketFacts({ card, asOf, t, num, day, time, locale }: { card: T
       code={card.ticket.number}
       id="fw-fc-card"
       headingLevel={2}
-      title={<span className="fw-fc-card-title">{styles.join(', ')}</span>}
+      title={<span className="fw-fcut-card-title">{styles.join(', ')}</span>}
       status={{ label: t(`ticketStatus.${card.ticket.status}`), tone: card.ticket.status === 'STARTED' ? 'info' : card.ticket.status === 'DONE' ? 'success' : card.ticket.status === 'VOID' ? 'danger' : 'neutral' }}
       facts={[
         // owr-s5-gh-walkfix (end-to-end walk E11): a lay's ticket shows ITS garments (the cut order's × its plies ÷ the order's), not
@@ -109,21 +109,21 @@ export function TicketFacts({ card, asOf, t, num, day, time, locale }: { card: T
       formatTime={time}
       labels={ds.floorCard}
     >
-      <div className="fw-fc-ticket-row">
+      <div className="fw-fcut-ticket-row">
         {chips.length > 0 ? (
-          <div className="fw-fc-chips" role="list" aria-label={t('ticket.ratio')}>
+          <div className="fw-fcut-chips" role="list" aria-label={t('ticket.ratio')}>
             {chips.map((chip) => (
-              <span key={chip.size} role="listitem" className="fw-fc-chip">
-                <span className="fw-fc-chip-size">{chip.size}</span>
-                <span className="fw-fc-chip-ratio">× {num(chip.ratio)}</span>
+              <span key={chip.size} role="listitem" className="fw-fcut-chip">
+                <span className="fw-fcut-chip-size">{chip.size}</span>
+                <span className="fw-fcut-chip-ratio">× {num(chip.ratio)}</span>
               </span>
             ))}
           </div>
         ) : null}
         {plies !== null ? (
-          <p className="fw-fc-plies">
-            <span className="fw-fc-sum-big">{num(plies)}</span>
-            <span className="fw-fc-sum-of">{t('fact.pliesCount', { count: plies })}</span>
+          <p className="fw-fcut-plies">
+            <span className="fw-fcut-sum-big">{num(plies)}</span>
+            <span className="fw-fcut-sum-of">{t('fact.pliesCount', { count: plies })}</span>
           </p>
         ) : null}
       </div>
@@ -135,31 +135,31 @@ export function TicketFacts({ card, asOf, t, num, day, time, locale }: { card: T
 export function SpreadSums({ lay, t, num }: { lay: LayView; t: Translate; num: Num }) {
   const ply = Number(lay.lay.plyMetres)
   return (
-    <dl className="fw-fc-sums" aria-label={t('spread.sums')}>
-      <div className="fw-fc-sum" data-tone={lay.spread.needed === 0 ? 'success' : 'neutral'}>
+    <dl className="fw-fcut-sums" aria-label={t('spread.sums')}>
+      <div className="fw-fcut-sum" data-tone={lay.spread.needed === 0 ? 'success' : 'neutral'}>
         <dt>{t(lay.lay.status === 'PLANNED' ? 'spread.pliesPlanned' : 'spread.plies')}</dt>
         <dd>
-          <span className="fw-fc-sum-big">{num(lay.spread.plies)}</span>
-          <span className="fw-fc-sum-of">{t('spread.of', { planned: num(lay.lay.plies) })}</span>
+          <span className="fw-fcut-sum-big">{num(lay.spread.plies)}</span>
+          <span className="fw-fcut-sum-of">{t('spread.of', { planned: num(lay.lay.plies) })}</span>
         </dd>
       </div>
-      <div className="fw-fc-sum">
+      <div className="fw-fcut-sum">
         <dt>{t('spread.needed')}</dt>
         <dd>
-          <span className="fw-fc-sum-big">{num(lay.spread.needed)}</span>
+          <span className="fw-fcut-sum-big">{num(lay.spread.needed)}</span>
         </dd>
       </div>
-      <div className="fw-fc-sum">
+      <div className="fw-fcut-sum">
         <dt>{t('spread.length')}</dt>
         <dd>
-          <span className="fw-fc-sum-big">{num(ply, 2)}</span>
-          <span className="fw-fc-sum-of">{t('unit.m')}</span>
+          <span className="fw-fcut-sum-big">{num(ply, 2)}</span>
+          <span className="fw-fcut-sum-of">{t('unit.m')}</span>
         </dd>
       </div>
-      <div className="fw-fc-sum">
+      <div className="fw-fcut-sum">
         <dt>{t('spread.rolls')}</dt>
         <dd>
-          <span className="fw-fc-sum-big">{num(lay.spread.rolls)}</span>
+          <span className="fw-fcut-sum-big">{num(lay.spread.rolls)}</span>
         </dd>
       </div>
     </dl>
@@ -360,7 +360,7 @@ export function printState(job: PrintJob | null, t: Translate): LabelPrintState 
 /** A label drawn as the printer prints it, with its print state. */
 export function Label({ layout, job, t, codeLabel }: { layout: Parameters<typeof LabelPreview>[0]['layout']; job: PrintJob | null; t: Translate; codeLabel?: (value: string) => string }) {
   return (
-    <div className="fw-fc-label">
+    <div className="fw-fcut-label">
       <LabelPreview layout={layout} scale={4} print={printState(job, t)} codeLabel={codeLabel ? (value) => codeLabel(value) : undefined} invalidCodeLabel={(value) => t('print.invalid', { code: value })} />
     </div>
   )

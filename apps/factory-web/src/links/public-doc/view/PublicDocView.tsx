@@ -68,8 +68,8 @@ function PublicDocPageView({ model, actions }: { model: PublicDocViewModel; acti
       ) : model.kind === 'found' && page ? (
         <FoundBody page={page} model={model} actions={actions} />
       ) : (
-        <div className="fw-pd">
-          <p className="fw-pd-hint">{t('intro')}</p>
+        <div className="fw-pubdoc">
+          <p className="fw-pubdoc-hint">{t('intro')}</p>
           <LookupCard model={model} actions={actions} first />
         </div>
       )}
@@ -82,17 +82,17 @@ function PublicDocPageView({ model, actions }: { model: PublicDocViewModel; acti
 function LoadingBody({ slow }: { slow: boolean }) {
   const t = useT('public-doc')
   return (
-    <div className="fw-pd" aria-busy="true">
-      <Card padded className="fw-pd-card">
+    <div className="fw-pubdoc" aria-busy="true">
+      <Card padded className="fw-pubdoc-card">
         <Skeleton width="40%" height={20} />
         <Skeleton height={44} />
         <Skeleton width="70%" height={18} />
       </Card>
-      <Card padded className="fw-pd-card">
+      <Card padded className="fw-pubdoc-card">
         <Skeleton width="50%" height={20} />
         <Skeleton height={320} />
       </Card>
-      <p className="fw-pd-hint" role="status">
+      <p className="fw-pubdoc-hint" role="status">
         {slow ? (
           <>
             <Spinner size={14} /> {t('loading.slow')}
@@ -110,7 +110,7 @@ function LoadingBody({ slow }: { slow: boolean }) {
 function FoundBody({ page, model, actions }: { page: PublicDocPage; model: PublicDocViewModel; actions?: PublicDocActions }) {
   const t = useT('public-doc')
   return (
-    <div className="fw-pd">
+    <div className="fw-pubdoc">
       {/* B-W2b-271: the safety notices first (empty: not drawn). */}
       <PublicDocNotices notices={page.notices ?? []} chain={model.readerLanguages} batch={page.product.batch?.number ?? null} />
       {page.others.length > 0 && <OthersBanner page={page} actions={actions} />}
@@ -122,11 +122,11 @@ function FoundBody({ page, model, actions }: { page: PublicDocPage; model: Publi
       {/* B-W2b-357: Report a problem (absent: not drawn). */}
       {model.report && <PublicReportSection model={model.report} actions={actions?.report} />}
       <LookupCard model={model} actions={actions} />
-      <div className="fw-pd-foot">
-        <p className="fw-pd-hint fw-pd-code">
-          <QrIcon size={14} aria-hidden /> <span className="fw-pd-mono">{page.code}</span>
+      <div className="fw-pubdoc-foot">
+        <p className="fw-pubdoc-hint fw-pubdoc-code">
+          <QrIcon size={14} aria-hidden /> <span className="fw-pubdoc-mono">{page.code}</span>
         </p>
-        <p className="fw-pd-hint">{t('intro')}</p>
+        <p className="fw-pubdoc-hint">{t('intro')}</p>
       </div>
     </div>
   )
@@ -135,12 +135,12 @@ function FoundBody({ page, model, actions }: { page: PublicDocPage; model: Publi
 /** A section's heading row: its icon and title (the card's name for assistive technology), a status, a line of help. */
 function SectionHead({ id, icon, title, hint, extra }: { id: string; icon: ReactNode; title: string; hint?: string; extra?: ReactNode }) {
   return (
-    <div className="fw-pd-head">
-      <h2 className="fw-pd-h2" id={id}>
+    <div className="fw-pubdoc-head">
+      <h2 className="fw-pubdoc-h2" id={id}>
         {icon} {title}
       </h2>
       {extra}
-      {hint && <p className="fw-pd-hint fw-pd-head-hint">{hint}</p>}
+      {hint && <p className="fw-pubdoc-hint fw-pubdoc-head-hint">{hint}</p>}
     </div>
   )
 }
@@ -163,11 +163,11 @@ function ProductSection({ page, model }: { page: PublicDocPage; model: PublicDoc
   const { product } = page
   const items = [
     { label: t('product.style'), value: t('product.styleValue', { name: styleName(page, model.readerLanguages), code: product.style.code }) },
-    ...(product.batch ? [{ label: t('product.batch'), value: <span className="fw-pd-mono">{product.batch.number}</span> }, { label: t('product.made'), value: day(product.batch.releasedOn) }] : []),
+    ...(product.batch ? [{ label: t('product.batch'), value: <span className="fw-pubdoc-mono">{product.batch.number}</span> }, { label: t('product.made'), value: day(product.batch.releasedOn) }] : []),
     {
       label: t('product.maker'),
       value: product.maker ? (
-        <span className="fw-pd-lines">
+        <span className="fw-pubdoc-lines">
           <span>{product.maker.name}</span>
           <span>{product.maker.address}</span>
         </span>
@@ -181,7 +181,7 @@ function ProductSection({ page, model }: { page: PublicDocPage; model: PublicDoc
           {
             label: t('product.importer'),
             value: (
-              <span className="fw-pd-lines">
+              <span className="fw-pubdoc-lines">
                 <span>{product.importer.name}</span>
                 <span>{product.importer.address}</span>
               </span>
@@ -191,9 +191,9 @@ function ProductSection({ page, model }: { page: PublicDocPage; model: PublicDoc
       : []),
   ]
   return (
-    <Card padded className="fw-pd-card" aria-labelledby="fw-pd-product">
+    <Card padded className="fw-pubdoc-card" aria-labelledby="fw-pd-product">
       <SectionHead id="fw-pd-product" icon={<Shirt size={18} aria-hidden />} title={t('product.heading')} extra={<StandingPill page={page} locale={locale} />} />
-      <p className="fw-pd-lead">{product.batch ? t('product.scannedBatch', { batch: product.batch.number }) : t('product.scannedStyle', { code: product.style.code })}</p>
+      <p className="fw-pubdoc-lead">{product.batch ? t('product.scannedBatch', { batch: product.batch.number }) : t('product.scannedStyle', { code: product.style.code })}</p>
       {page.picture && <PublicDocPicture src={model.pictureSrc ?? publicDocPictureUrl(page.path, page.picture.fileId)} alt={styleName(page, model.readerLanguages)} caption={page.picture.caption} />}
       <KeyValue items={items} labelCase="sentence" columns={2} />
     </Card>
@@ -211,7 +211,7 @@ function DeclarationSection({ page, model, actions }: { page: PublicDocPage; mod
     const notPpe = page.missing === 'NOT_PPE'
     const sender = page.sender.companyName
     return (
-      <Card padded className="fw-pd-card" aria-labelledby="fw-pd-declaration">
+      <Card padded className="fw-pubdoc-card" aria-labelledby="fw-pd-declaration">
         <SectionHead id="fw-pd-declaration" icon={<FileCheck2 size={18} aria-hidden />} title={t('declaration.heading')} />
         <EmptyState
           icon={notPpe ? <Info size={28} aria-hidden /> : <FileCheck2 size={28} aria-hidden />}
@@ -224,14 +224,14 @@ function DeclarationSection({ page, model, actions }: { page: PublicDocPage; mod
   const shown = fileIn(declaration.files, model.language)
   const span = declaration.batches ? spanMonths(declaration.batches, locale) : null
   return (
-    <Card padded className="fw-pd-card" aria-labelledby="fw-pd-declaration">
+    <Card padded className="fw-pubdoc-card" aria-labelledby="fw-pd-declaration">
       <SectionHead id="fw-pd-declaration" icon={<FileCheck2 size={18} aria-hidden />} title={t('declaration.heading')} />
-      <p className="fw-pd-hint">
+      <p className="fw-pubdoc-hint">
         {t('declaration.revision', { revision: declaration.revision })}
         {span ? ` · ${'one' in span ? t('declaration.forBatchesOne', { month: span.one }) : t('declaration.forBatches', { from: span.from, to: span.to })}` : ''}
       </p>
       {declaration.standing === 'EARLIER' && declaration.before && <Banner tone="warning" title={t('declaration.earlier', { month: monthOf(declaration.before, locale) })} />}
-      <div className="fw-pd-choose">
+      <div className="fw-pubdoc-choose">
         {declaration.files.length > 1 ? (
           <Field label={t('declaration.language')} hint={t('declaration.languageHint')}>
             <Listbox
@@ -242,7 +242,7 @@ function DeclarationSection({ page, model, actions }: { page: PublicDocPage; mod
             />
           </Field>
         ) : (
-          shown && <p className="fw-pd-hint">{t('language.only', { language: languageName(shown.language, locale) })}</p>
+          shown && <p className="fw-pubdoc-hint">{t('language.only', { language: languageName(shown.language, locale) })}</p>
         )}
       </div>
       {shown && (
@@ -252,12 +252,12 @@ function DeclarationSection({ page, model, actions }: { page: PublicDocPage; mod
             labelCase="sentence"
             columns={2}
             items={[
-              ...(shown.number ? [{ label: t('declaration.number'), value: <span className="fw-pd-mono">{shown.number}</span> }] : []),
+              ...(shown.number ? [{ label: t('declaration.number'), value: <span className="fw-pubdoc-mono">{shown.number}</span> }] : []),
               ...(shown.issuedOn ? [{ label: t('declaration.issued'), value: day(shown.issuedOn) }] : []),
-              { label: t('declaration.fingerprint'), value: <span className="fw-pd-mono fw-pd-sha">{shown.sha256}</span> },
+              { label: t('declaration.fingerprint'), value: <span className="fw-pubdoc-mono fw-pubdoc-sha">{shown.sha256}</span> },
             ]}
           />
-          <div className="fw-pd-actions">
+          <div className="fw-pubdoc-actions">
             <Button asChild variant="primary">
               <a href={publicDocFileUrl(page.path, shown.fileId, true)} download={pdfName(shown.name)}>
                 <Download size={16} aria-hidden /> {t('declaration.download')}
@@ -280,7 +280,7 @@ function PdfArea({ model, file, actions, t, shellLabels }: { model: PublicDocVie
   const pdf = model.pdf?.fileId === file.fileId ? model.pdf : null
   if (pdf?.state === 'ready' && pdf.data) {
     return (
-      <div className="fw-pd-viewer">
+      <div className="fw-pubdoc-viewer">
         <PdfViewer src={pdf.data} title={file.name} fileName={pdfName(file.name)} labels={shellLabels} height="min(70vh, 760px)" />
       </div>
     )
@@ -302,8 +302,8 @@ function PdfArea({ model, file, actions, t, shellLabels }: { model: PublicDocVie
     )
   }
   return (
-    <div className="fw-pd-viewer" aria-busy="true">
-      <p className="fw-pd-hint" role="status">
+    <div className="fw-pubdoc-viewer" aria-busy="true">
+      <p className="fw-pubdoc-hint" role="status">
         <Spinner size={14} /> {t('declaration.pdf.loading')}
       </p>
       <Skeleton height={320} />
@@ -324,7 +324,7 @@ function CertificateSection({ page, ppe }: { page: PublicDocPage; ppe: NonNullab
       ? [
           { label: t('certificate.standard'), value: certificate.ppeClass ? t('certificate.standardClass', { standard: certificate.standard, ppeClass: certificate.ppeClass }) : certificate.standard },
           { label: t('certificate.notifiedBody'), value: t('certificate.notifiedBodyValue', { name: certificate.notifiedBody.name, number: certificate.notifiedBody.number }) },
-          { label: t('certificate.number'), value: <span className="fw-pd-mono">{certificate.number}</span> },
+          { label: t('certificate.number'), value: <span className="fw-pubdoc-mono">{certificate.number}</span> },
           {
             label: t('certificate.validity'),
             value: t('certificate.validityValue', { from: day(certificate.validFrom), to: day(certificate.validTo) }),
@@ -347,13 +347,13 @@ function CertificateSection({ page, ppe }: { page: PublicDocPage; ppe: NonNullab
   ]
   const sender = page.sender.companyName
   return (
-    <Card padded className="fw-pd-card" aria-labelledby="fw-pd-certificate">
+    <Card padded className="fw-pubdoc-card" aria-labelledby="fw-pd-certificate">
       <SectionHead id="fw-pd-certificate" icon={certificate ? <ShieldCheck size={18} aria-hidden /> : <Award size={18} aria-hidden />} title={t('certificate.heading')} hint={t('certificate.hint')} />
       <KeyValue items={items} labelCase="sentence" columns={2} />
       {!ppe.certificateRequired ? (
-        <p className="fw-pd-hint">{t('certificate.selfCertified')}</p>
+        <p className="fw-pubdoc-hint">{t('certificate.selfCertified')}</p>
       ) : (
-        !certificate && <p className="fw-pd-hint">{sender ? t('certificate.none', { sender }) : t('certificate.noneNoSender')}</p>
+        !certificate && <p className="fw-pubdoc-hint">{sender ? t('certificate.none', { sender }) : t('certificate.noneNoSender')}</p>
       )}
     </Card>
   )
@@ -390,10 +390,10 @@ function InstructionsSection({ page, model }: { page: PublicDocPage; model: Publ
   const locale = useLocale()
   const files = readerFirst(page.instructions.files, model.readerLanguages)
   return (
-    <Card padded className="fw-pd-card" aria-labelledby="fw-pd-instructions">
+    <Card padded className="fw-pubdoc-card" aria-labelledby="fw-pd-instructions">
       <SectionHead id="fw-pd-instructions" icon={<Info size={18} aria-hidden />} title={t('instructions.heading')} hint={t('instructions.hint')} />
       {files.length > 0 ? (
-        <div className="fw-pd-rows" role="list">
+        <div className="fw-pubdoc-rows" role="list">
           {files.map((file) => (
             <div role="listitem" key={file.fileId}>
               <PdfRow code={page.path} file={file} label={t('instructions.leaflet', { language: languageName(file.language, locale) })} t={t} />
@@ -401,12 +401,12 @@ function InstructionsSection({ page, model }: { page: PublicDocPage; model: Publ
           ))}
         </div>
       ) : (
-        <p className="fw-pd-hint">{t('instructions.none')}</p>
+        <p className="fw-pubdoc-hint">{t('instructions.none')}</p>
       )}
       {page.instructions.care.length > 0 && (
-        <div className="fw-pd-care">
-          <h3 className="fw-pd-h3">{t('instructions.care')}</h3>
-          <ul className="fw-pd-care-list">
+        <div className="fw-pubdoc-care">
+          <h3 className="fw-pubdoc-h3">{t('instructions.care')}</h3>
+          <ul className="fw-pubdoc-care-list">
             {page.instructions.care.map((line, index) => (
               <li key={`${line.symbol}-${index}`}>{careText(line, model.readerLanguages)}</li>
             ))}
@@ -423,12 +423,12 @@ function VersionsSection({ page, model }: { page: PublicDocPage; model: PublicDo
   const locale = useLocale()
   const day = (value: string) => formatDate(dayInstant(value), { locale, timeZone: 'UTC' })
   return (
-    <Card padded className="fw-pd-card" aria-labelledby="fw-pd-versions">
-      <SectionHead id="fw-pd-versions" icon={<FileCheck2 size={18} aria-hidden />} title={t('versions.heading')} hint={t('versions.hint')} />
+    <Card padded className="fw-pubdoc-card" aria-labelledby="fw-pubdoc-versions">
+      <SectionHead id="fw-pubdoc-versions" icon={<FileCheck2 size={18} aria-hidden />} title={t('versions.heading')} hint={t('versions.hint')} />
       {page.versions.length === 0 ? (
-        <p className="fw-pd-hint">{t('versions.none')}</p>
+        <p className="fw-pubdoc-hint">{t('versions.none')}</p>
       ) : (
-        <div className="fw-pd-versions">
+        <div className="fw-pubdoc-versions">
           {page.versions.map((version) => {
             const span = version.batches ? spanMonths(version.batches, locale) : null
             const parts = [
@@ -438,7 +438,7 @@ function VersionsSection({ page, model }: { page: PublicDocPage; model: PublicDo
             ]
             return (
               <Disclosure key={version.revision} summary={parts.join(' · ')}>
-                <div className="fw-pd-rows" role="list">
+                <div className="fw-pubdoc-rows" role="list">
                   {readerFirst(version.declarations, model.readerLanguages).map((file) => (
                     <div role="listitem" key={file.fileId}>
                       <PdfRow code={page.path} file={file} label={t('versions.declaration', { language: languageName(file.language, locale) })} t={t} />
@@ -464,7 +464,7 @@ function OthersBanner({ page, actions }: { page: PublicDocPage; actions?: Public
   return (
     <Banner tone="info" title={t('others.title')}>
       <span>{t('others.body')}</span>
-      <span className="fw-pd-others">
+      <span className="fw-pubdoc-others">
         {page.others.map((other) => (
           <Button key={other.n} variant="secondary" size="sm" onClick={() => actions?.onPick?.(other.n)}>
             {other.batch ? t('others.batch', { style: other.style.name, batch: other.batch }) : t('others.style', { style: other.style.name })}
@@ -492,9 +492,9 @@ function LookupCard({ model, actions, first = false }: { model: PublicDocViewMod
     actions?.onLookupSubmit?.()
   }
   return (
-    <Card padded className="fw-pd-card fw-pd-lookup" aria-labelledby="fw-pd-lookup">
+    <Card padded className="fw-pubdoc-card fw-pd-lookup" aria-labelledby="fw-pd-lookup">
       <SectionHead id="fw-pd-lookup" icon={lookup.problem === 'unknown' ? <SearchX size={18} aria-hidden /> : <QrIcon size={18} aria-hidden />} title={t('lookup.heading')} hint={t('lookup.hint')} />
-      <form method="post" className="fw-pd-form" onSubmit={submit} noValidate>
+      <form method="post" className="fw-pubdoc-form" onSubmit={submit} noValidate>
         <Field label={t('lookup.label')} error={error}>
           <Input
             value={lookup.text}
@@ -505,7 +505,7 @@ function LookupCard({ model, actions, first = false }: { model: PublicDocViewMod
             spellCheck={false}
             inputMode="text"
             maxLength={40}
-            className="fw-pd-mono"
+            className="fw-pubdoc-mono"
             autoFocus={first}
           />
         </Field>
@@ -515,7 +515,7 @@ function LookupCard({ model, actions, first = false }: { model: PublicDocViewMod
       </form>
       {waitWords && <Banner tone="warning" title={waitWords} />}
       {lookup.checking && (
-        <p className="fw-pd-hint" role="status">
+        <p className="fw-pubdoc-hint" role="status">
           <Spinner size={14} /> {t('lookup.checking')}
         </p>
       )}

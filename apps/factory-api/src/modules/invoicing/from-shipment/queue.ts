@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { chooseAbroad, chooseInvoiceType, immediateDeadline, presetDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { notInvoiced, type NotInvoicedRow } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -21,6 +20,7 @@ import { queueWithoutDdt } from './without-ddt'
 // owb- (order workflow, S3 ss1 step 1.3): our warehouse first.
 import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
 import { noteOfShipments } from '../../shipping/warehouse-parts/store'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * Shipped, not invoiced (B-W1-51; FIN-054, FIN-116; A2 SCR-080 "Shipped, not invoiced"): every live DDT of a SHIPPED or
@@ -55,8 +55,8 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
       query.partyId ? { partyId: query.partyId } : {},
     ],
   }
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     // N33: 500 DDTs at a time until none is left; what is still to invoice of each batch is kept.
     const open: NotInvoicedRow[] = []
     const openDdts: DdtRow[] = []
@@ -111,8 +111,8 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
         valueAmount: asMoney('price', lines.reduce((sum, line) => sum + (line.netAmount ?? 0), 0)),
         depositPaidAmount: asMoney('price', paid.filter((row) => orders.some((order) => order.id === row.depositRequest?.orderId)).reduce((sum, row) => sum + row.amount, 0)),
         drafts: [...new Set(lines.flatMap((line) => line.drafts))],
-        immediate: abroad.has(ddt.companyId) ? null : immediateDeadline({ number: ddt.number, date: ddt.date }, today),
-        deadline: abroad.has(ddt.companyId) ? null : presetDeadline({ number: ddt.number, date: ddt.date }, presets.get(ddt.partyId)?.preset ?? 'TD01', today),
+        immediate: abroad.has(ddt.companyId) ? null : immediateDeadline({ number: ddt.number, date: ddt.date }, today.of(ddt.companyId)),
+        deadline: abroad.has(ddt.companyId) ? null : presetDeadline({ number: ddt.number, date: ddt.date }, presets.get(ddt.partyId)?.preset ?? 'TD01', today.of(ddt.companyId)),
         freight: { amount: asMoney('price', ddt.freightCharge), currency: ddt.orderCurrency, billed: freightTaken.some((row) => row.ddtId === ddt.id) },
       }
     })
@@ -140,7 +140,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
       const preset = presets.get(groupParty) ?? { timing: 'PER_SHIPMENT' as const, preset: 'TD01' as const }
       const months = [...new Set(views.map((view) => monthOf(view.date)))].sort().map((month) => {
         const inMonth = views.filter((view) => monthOf(view.date) === month)
-        const choice = abroad.has(groupCompany) ? chooseAbroad(inMonth) : chooseInvoiceType(inMonth.map((view) => ({ number: view.number, date: view.date })), today, undefined, 'body/docType', preset.preset)
+        const choice = abroad.has(groupCompany) ? chooseAbroad(inMonth) : chooseInvoiceType(inMonth.map((view) => ({ number: view.number, date: view.date })), today.of(groupCompany), undefined, 'body/docType', preset.preset)
         return { month, ddtIds: inMonth.map((view) => view.ddtId), suggested: choice.suggested, allowed: [...choice.allowed], deadline: choice.deadline ?? choice.deferred, words: choice.words }
       })
       return {
@@ -160,6 +160,6 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
       }
     })
     customers.sort((a, b) => a.oldestDate.localeCompare(b.oldestDate) || a.name.localeCompare(b.name))
-    return { asOf: today, customers }
+    return { asOf: dayToSay(today, query.companyId), customers }
   })
 }

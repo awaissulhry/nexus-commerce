@@ -433,7 +433,7 @@ function SplitDialog({ bundleId, bundles, daily, actions }: { bundleId: string; 
         <Field label={t('split.quantity')} hint={bundle ? t('split.quantityHint', { max: bundle.quantity - 1 }) : undefined}>
           <Input size="sm" type="number" inputMode="numeric" min={1} max={bundle ? bundle.quantity - 1 : 1} value={quantity} onChange={(event) => setQuantity(event.target.value)} />
         </Field>
-        <fieldset className="fw-wd-choices">
+        <fieldset className="fw-wodaily-choices">
           <legend className="fw-pr-h3">{t('split.reason')}</legend>
           {SPLIT_REASONS.map((value) => (
             <RadioCard key={value} variant="row" name="fw-wd-split-reason" value={value} checked={reason === value} selected={reason === value} onChange={() => setReason(value)} title={t(`split.reasons.${value}`)} description={t(`split.reasons.${value}Hint`)} />
@@ -469,7 +469,7 @@ function PrintDialog({ what, workOrder, pick, bundles, actions }: { what: 'pick'
         </Footer>
       }
     >
-      <div className="fw-wd-print">
+      <div className="fw-wodaily-print">
         <h2 className="fw-pr-h2">
           {t(`print.${what}.heading`)} · {workOrder.number}
           {workOrder.batchNumber ? ` · ${workOrder.batchNumber}` : ''}
