@@ -39,6 +39,8 @@ export function cutFor(at: HTMLElement): HTMLElement | null {
   if (at.matches('.ag-cell, input, textarea, select')) return null
   const line = at.closest<HTMLElement>(LINE)
   const inside = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('*')].find((x) => endsInDots(boxOf(x)) && !x.closest('.nds-tooltip'))
-  return [at, ...ancestors(at, 2)].find((x) => endsInDots(boxOf(x))) ?? inside(at) ?? (line && !at.closest('.nds-tooltip') ? inside(line) : undefined) ?? null
+  const cut = [at, ...ancestors(at, 2)].find((x) => endsInDots(boxOf(x))) ?? inside(at) ?? (line ? inside(line) : undefined) ?? null
+  // The hint of the button itself says the name ("Remove …"): one bubble is enough.
+  return cut && at.closest('.nds-tooltip') && !at.hasAttribute('aria-disabled') && (at.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').includes(wordsOf(cut)) ? null : cut
 }
 export { wordsOf }
