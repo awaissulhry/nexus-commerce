@@ -13,7 +13,7 @@ describe('the time to stop a change', () => {
     for (const [path, name] of [
       ['apps/api/src/services/advertising/stop-window.ts', 'PERSON_STOP_WINDOW_MS = STOP_WINDOW_MS'],
       ['apps/api/src/services/agent-fleet/approval-inbox.service.ts', 'UNDO_WINDOW_MS = STOP_WINDOW_MS'],
-      ['apps/web/src/app/marketing/ads/rules-automation/keyword-harvest/terms/useTermsReview.ts', 'UNDO_SECONDS = STOP_WINDOW_SECONDS'],
+      ['apps/web/src/app/marketing/ads/_parts/stopTime.ts', 'WAIT_SECONDS = STOP_WINDOW_SECONDS'],
       ['apps/web/src/app/marketing/ads/rules-automation/negative-targeting/waste/useWasteReview.tsx', ': STOP_WINDOW_MS'],
       ['apps/web/src/app/marketing/ads/rules-automation/negative-targeting/waste/protectionModel.ts', '+ STOP_WINDOW_MS'],
     ]) expect(read(path!), path).toContain(name)

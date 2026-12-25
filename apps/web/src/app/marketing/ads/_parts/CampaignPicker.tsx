@@ -105,7 +105,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
             <SegmentedControl size="sm" ariaLabel="Campaign status" value={status} onChange={(v) => { setStatus(v); setPage(1) }} options={[{ value: 'all', label: 'All' }, { value: 'enabled', label: 'Enabled' }, { value: 'paused', label: 'Paused' }]} />
             <Button size="sm" heldReason={fresh(shown).length ? null : 'Nothing more to add here'} onClick={() => add(fresh(shown))}>Add all</Button>
           </div>
-          <ul className="ads-pick-list" style={{ height: groups || read ? height + 48 : height }} aria-busy={read === 'loading'} aria-label="Campaigns to add">
+          <ul className="ads-pick-list" data-lines={left ? undefined : ''} style={{ height: groups || read ? height + 48 : height }} aria-busy={read === 'loading'} aria-label="Campaigns to add">
             {left ? <li className="ads-pick-fill">{left}</li>
               : groups ? groups.map((g) => (
                 <li key={g.id} className="ads-pick-group">
@@ -118,7 +118,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
         </div>
         <div className="ads-pick-r">
           <div className="rh"><b>{many(added.length)} added</b>{added.length > 0 && <Button size="xs" variant="quiet" heldReason={free.length ? null : stays?.why} onClick={() => onPicked(picked.filter((id) => fixed.has(id)))}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
-          <ul className="ads-pick-list" style={{ height: height + 88 }} aria-label="Added campaigns">
+          <ul className="ads-pick-list" data-lines={added.length ? '' : undefined} style={{ height: height + 88 }} aria-label="Added campaigns">
             {added.length ? added.map((c) => <Row key={c.id} c={c} short>{why.has(c.id) && <Tag tone="warning">Not possible</Tag>}{fixed.has(c.id) ? <Button size="xs" variant="quiet" heldReason={stays!.why} aria-label={`Remove ${c.name}`}><X size={14} aria-hidden /></Button> : <ToolbarButton size="sm" icon={<X size={14} />} label={`Remove ${c.name}`} onClick={() => drop(c.id)} />}</Row>)
               : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add on the left." /></li>}
           </ul>

@@ -31,16 +31,19 @@ export function GoesTo({ to }: { to: string }) {
 }
 /** A window keeps its place from the first press in it: what comes in after a choice, or a long refusal, makes it grow down only, and never below the foot of the screen. */
 function stayAt(box: HTMLElement) {
-  const at = box.getBoundingClientRect(), around = box.parentElement
+  // Its own greatest height stays: with more, a long window grew at the first press and its buttons slid away from under the hand.
+  const at = box.getBoundingClientRect(), around = box.parentElement, own = getComputedStyle(box).maxHeight, room = `100dvh - ${Math.round(at.top)}px - 8px`
   if (!around || box.dataset.stays || !at.height || at.height >= window.innerHeight - 2) return
   box.dataset.stays = ''
-  Object.assign(box.style, { alignSelf: 'flex-start', marginTop: `${Math.max(0, at.top - around.getBoundingClientRect().top - parseFloat(getComputedStyle(around).paddingTop))}px`, maxHeight: `calc(100dvh - ${Math.round(at.top)}px - 8px)` })
+  // At once: where movements are switched off, a11y.css makes each change of a style a very short transition, one frame in another place.
+  box.style.transitionProperty = 'none'
+  Object.assign(box.style, { alignSelf: 'flex-start', marginTop: `${Math.max(0, at.top - around.getBoundingClientRect().top - parseFloat(getComputedStyle(around).paddingTop))}px`, maxHeight: own === 'none' ? `calc(${room})` : `min(${own}, ${room})` })
 }
 /** Once per page: it watches the windows for `stayAt`. */
 export function WindowsStay() {
   useEffect(() => {
     const press = (e: Event) => { const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.nds-modal') : null; if (box) stayAt(box) }
-    const free = () => document.querySelectorAll<HTMLElement>('.nds-modal[data-stays]').forEach((box) => { delete box.dataset.stays; Object.assign(box.style, { alignSelf: '', marginTop: '', maxHeight: '' }) })
+    const free = () => document.querySelectorAll<HTMLElement>('.nds-modal[data-stays]').forEach((box) => { delete box.dataset.stays; Object.assign(box.style, { alignSelf: '', marginTop: '', maxHeight: '', transitionProperty: '' }) })
     document.addEventListener('pointerdown', press, true); document.addEventListener('keydown', press, true); document.addEventListener('input', press, true); window.addEventListener('resize', free)
     return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', press, true); document.removeEventListener('input', press, true); window.removeEventListener('resize', free) }
   }, [])

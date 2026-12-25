@@ -20,6 +20,7 @@ import { WhereProvider } from '../_where/WhereProvider'
 import { AdsLink } from './AdsLink'
 import { AdsTrail } from './AdsBand'
 import { AdsTopBar } from './AdsTopBar'
+import { AskAiEsc } from './AskAi'
 import { CutNames } from './CutNames'
 import { FrameFactsProvider, useFrameFacts } from './FrameFacts'
 import { fromRailHref, isTrailOnly, railItems, railPath } from './menu'
@@ -51,6 +52,7 @@ export function AdsFrame({ children }: { children: ReactNode }) {
       <WhereProvider>
         <AdsTopBar />
         <CutNames />
+        <AskAiEsc />
         <div className={styles.host}>
           <MainMenu path={path} />
           <div className={`h10-shell ${styles.shell}`}>

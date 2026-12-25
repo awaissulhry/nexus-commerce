@@ -30,6 +30,9 @@
 .ads-steady { display: inline-block; font-variant-numeric: tabular-nums; text-align: left; }
 /* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
 .ads-long-words { overflow-wrap: break-word; }
+/* Ask AI starts under the top bar. The panel is shared (`components/AiCopilot.tsx`) and starts at the edge of the window, where
+   the bar lies over its head: the button that closes it could not be pressed. This goes away when the panel does it itself. */
+.ads-long-words [role="dialog"][aria-label$=" copilot"] { top: var(--nds-topbar-h); }
 /* The filters on a phone: a choice with a long name takes the lines it needs. */
 .ads-long-words .nds-fbar-sheet-fields .nds-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 /* On a phone the words in the foot of a window have a line of their own: the buttons under them stay where they are when the words change. */
@@ -45,7 +48,7 @@
 .ads-long-words :is(.nds-fbar-sheet-chips, .nds-ms-opt) .nds-ms-count { flex: none; white-space: nowrap; overflow-wrap: normal; }
 /* A saved view has the name a person gave it: a menu is never wider than the screen, and a long name breaks in its line. */
 .ads-long-words .nds-menu { max-width: min(var(--nds-popover-max-w), calc(100vw - var(--nds-space-16))); }
-.ads-long-words .nds-menu > button { white-space: normal; overflow-wrap: anywhere; }
+.ads-long-words .nds-menu > :is([role^='menuitem'], [role='option']) { white-space: normal; overflow-wrap: anywhere; }
 /* A state in the head of a window stands in one line, so the names beside it stay where they are. */
 .nds-detail-meta .ads-two-line { flex-direction: row; align-items: baseline; gap: var(--nds-space-6); }
 /* "Save 1" becomes "Saving…": the button is as wide as the longer one, so Cancel stays where it is. */
@@ -157,6 +160,8 @@
 .ads-pick-tools { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
 .ads-pick-tools > :first-child { flex: 1; min-width: 0; }
 .ads-pick-list { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+/* The scroll bar of a list has its room before it comes: the buttons in the lines stay when one more line needs it. */
+.ads-pick-list[data-lines] { scrollbar-gutter: stable; }
 .ads-pick-list ul { margin: 0; padding: 0; list-style: none; }
 .ads-pick-row { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 38px; padding: var(--nds-space-4) var(--nds-space-12); font-size: var(--nds-font-size-sm-plus); }
 .ads-pick-row:hover { background: var(--nds-surface-hover); }
@@ -173,6 +178,8 @@
 .ads-pick-foot > :first-child { flex: 1 1 0; min-width: 0; }
 .ads-pick-foot .per { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); margin-left: auto; white-space: nowrap; }
 .ads-pick-foot .per > * { min-width: 58px; }
+/* The arrows and the list "Rows" keep their place when there are more or fewer pages: the numbers stand in the middle. */
+.ads-pick-foot > .nds-pager { justify-content: space-between; min-width: 240px; }
 @container (max-width: 470px) {
   .ads-pick-tools { flex-wrap: wrap; }
   .ads-pick-tools > :first-child { flex-basis: 100%; }
