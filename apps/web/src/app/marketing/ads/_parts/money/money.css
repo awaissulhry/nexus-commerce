@@ -134,12 +134,13 @@
 .ads-m-line { display: block; }
 .ads-m-nowrap { flex-wrap: nowrap; }
 .ads-m-lbox { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14) var(--nds-space-14); border: 1px solid color-mix(in srgb, var(--lv) 40%, var(--nds-border)); border-left: 4px solid var(--lv); border-radius: var(--nds-radius-lg); background: color-mix(in srgb, var(--lv) 5%, var(--nds-surface)); }
-.ads-m-lset { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(200px, .8fr) minmax(300px, 1.5fr); gap: var(--nds-space-10); }
+.ads-m-lset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 236px), 1fr)); gap: var(--nds-space-10); }
 .ads-m-lset .c { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); min-width: 0; }
 .ads-m-lset .t { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
 .ads-m-lset em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-m-lset em[data-warn] { color: var(--nds-warning-strong, var(--nds-warning)); }
-.ads-m-eur > span { min-width: 0; max-width: 100%; white-space: nowrap; }
+.ads-m-eur > span { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.ads-m-eur > span > .nds-tooltip { min-width: 0; max-width: 100%; }
 /* Two buttons of an empty state stand in its middle. */
 .nds-empty .ads-row { justify-content: center; }
 .ads-m-eur > span em { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -150,7 +151,6 @@
 .ads-m-copy li { display: flex; align-items: center; gap: var(--nds-space-14); padding: var(--nds-space-10) 0; }
 .ads-m-copy li + li { border-top: 1px solid var(--nds-border-subtle); }
 .ads-m-copy .ads-two-line { flex: 1; }
-@media (max-width: 1240px) { .ads-m-lset { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .ads-m-ready > * { flex-basis: 220px; }
   .ads-m-copy li { flex-wrap: wrap; }

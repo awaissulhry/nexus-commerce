@@ -14,6 +14,7 @@
  * One drag is one step to undo (`onStroke` tells when it is over). Without `onChange` the week is only shown.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { widthIn } from '../money/room'
 import { useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { DAYS, DAYS_LONG, hh, HOURS, paint as paintWeek, type Moment, type Week } from '../../rules-automation/dayparting/_model/week'
@@ -199,7 +200,7 @@ export function LevelPalette<L extends PaintLevel>({ levels, words, brush, onBru
           <div key={l.key} role="radio" aria-checked={brush === l.key} tabIndex={brush === l.key ? 0 : -1} className="ads-level" style={colour(l)} onClick={() => onBrush(l.key)} onKeyDown={pressed(() => onBrush(l.key))}>
             <span className="top"><i className="sw" /><b>{l.name}</b>{i < 9 && <kbd className="nds-kbd">{i + 1}</kbd>}</span>
             <span className="says">{words.says(l)}</span>
-            <span className="cost">{price ? <span><b>{price}</b>{words.unit(price)}</span> : <span />}<em>{count(l.key)} h</em></span>
+            <span className="cost">{price ? <span><b style={{ '--n': widthIn(String(price)).toFixed(1) } as CSSProperties}>{price}</b>{words.unit(price)}</span> : <span />}<em>{count(l.key)} h</em></span>
           </div>
         )
       })}
