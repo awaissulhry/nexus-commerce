@@ -41,8 +41,8 @@ export function WindowsStay() {
   useEffect(() => {
     const press = (e: Event) => { const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.nds-modal') : null; if (box) stayAt(box) }
     const free = () => document.querySelectorAll<HTMLElement>('.nds-modal[data-stays]').forEach((box) => { delete box.dataset.stays; Object.assign(box.style, { alignSelf: '', marginTop: '', maxHeight: '' }) })
-    document.addEventListener('pointerdown', press, true); document.addEventListener('keydown', press, true); window.addEventListener('resize', free)
-    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', press, true); window.removeEventListener('resize', free) }
+    document.addEventListener('pointerdown', press, true); document.addEventListener('keydown', press, true); document.addEventListener('input', press, true); window.addEventListener('resize', free)
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', press, true); document.removeEventListener('input', press, true); window.removeEventListener('resize', free) }
   }, [])
   return null
 }
