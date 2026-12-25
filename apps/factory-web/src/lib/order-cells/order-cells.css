@@ -72,8 +72,9 @@
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-semibold);
 }
-/* In a list's cell and on a card the step stands whole: a long one ("Pronto per la spedizione") takes a second line inside its chip. */
-.ag-cell .nds-pill.fw-sheet-st,
+/* In a list's cell and on a card the step stands whole: a long one ("Pronto per la spedizione") takes a second line inside its chip.
+   Beside another chip of the older list (its box holds two lines) it keeps one: "Late" is never pushed out. */
+.ag-cell .nds-pill.fw-sheet-st:not(.fw-sheet-wi > :not(:only-child)),
 .fw-osh-card .nds-pill.fw-sheet-st {
   max-width: 100%;
   white-space: normal;

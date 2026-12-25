@@ -360,14 +360,16 @@ function Sheet(props: OrdersSheetProps) {
   // The columns take their widths from the room there is (room.ts): "Waits · news" stands whole before the pinned buttons. The room is the grid's own
   // (its middle and the pinned Order), so the ticks, the buttons and a scroll bar are never counted in. A width that a person pulled stays theirs.
   const pulled = useRef<Partial<Record<RoomColumnId, number>>>({})
+  const resizing = useRef(false)
   const fit = useCallback(() => {
     const api = apiRef.current
-    if (!api || api.isDestroyed()) return
+    // Never under a hand that still holds a column's edge.
+    if (!api || api.isDestroyed() || resizing.current) return
     const middle = api.getHorizontalPixelRange()
     const identity = api.getColumn('identity')
     // A column that was taken away and comes back starts anew: its pulled width went with it.
     const shown = api.getAllDisplayedColumns()
-    pulled.current = Object.fromEntries(Object.entries(pulled.current).filter(([id]) => shown.some((column) => column.getColId() === id)))
+    pulled.current = Object.fromEntries(shown.filter((column) => column.getColId() in pulled.current).map((column) => [column.getColId(), column.getActualWidth()]))
     const news = shown.findIndex((column) => column.getColId() === 'news')
     const others = shown.slice(0, Math.max(0, news)).filter((column) => column.getColId().startsWith('extra:')).reduce((sum, column) => sum + column.getActualWidth(), 0)
     const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others)
@@ -383,6 +385,7 @@ function Sheet(props: OrdersSheetProps) {
   useEffect(() => () => cancelAnimationFrame(soon.current), [])
   const onColumnResized = useCallback(
     (event: { readonly finished?: boolean; readonly source?: string; readonly columns?: readonly { getColId(): string; getActualWidth(): number }[] | null }) => {
+      if (event.source === 'uiColumnResized') resizing.current = !event.finished
       if (!event.finished) return
       if (event.source === 'uiColumnResized') for (const column of event.columns ?? []) pulled.current = { ...pulled.current, [column.getColId()]: column.getActualWidth() }
       fit()
