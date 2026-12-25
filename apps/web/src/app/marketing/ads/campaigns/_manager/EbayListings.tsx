@@ -93,7 +93,7 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
   if (!groups) return <Reading label="the listings of eBay" />
   return (
     <>
-      <ManagerList noun={all.length === 1 ? 'listing' : 'listings'} total={all.length} rows={rows} totals={totals} cols={cols} phone={phone} widths={{}} onWidth={() => {}} search={{ words: 'Search a title, a name or an eBay number', value: q, onChange: onWords }}
+      <ManagerList noun={all.length === 1 ? 'listing' : 'listings'} total={all.length} rows={rows} totals={totals} cols={cols} phone={phone} widths={{}} onWidth={() => {}} search={{ words: 'Name or eBay number', value: q, onChange: onWords }}
         filters={{ chips: dims, more, on, onClear: () => { setPicks({}); setRanges({}); onWords('') } }} tools={<>{tools}<Button size="sm" variant="primary" onClick={() => setWin({ kind: 'paste' })}>Promote…</Button></>}
         sort={{ ...sort, onChange: (s, dir) => setSort({ sort: s as 'spend', dir }) }} page={{ number: page, pages: Math.max(1, Math.ceil(fits.length / size)), size, onPage: setPage, onSize: setSize }}
         picked={{ rows: picked, all: false, onChange: setPicked, bar: <><b className="am-picked">{chosen.length} picked</b>{act(`Promote ${chosen.length}…`, () => setWin({ kind: 'promote', list: chosen }), true)}{act(`Rate of ${chosen.length}…`, () => setWin({ kind: 'rate', list: chosen }))}{act('Cost…', () => setWin({ kind: 'cost', l: chosen[0]! }), false, chosen.length === 1 ? null : 'One cost at a time')}{act('Take out of the ads…', () => setWin({ kind: 'out', list: chosen }))}<Button size="sm" variant="link" onClick={() => setPicked([])}>Clear</Button></> }}

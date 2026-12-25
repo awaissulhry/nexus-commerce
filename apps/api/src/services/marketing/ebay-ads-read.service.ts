@@ -259,7 +259,8 @@ export async function ebayAdsCampaigns(q: WindowQuery) {
       startDate: c.startDate,
       endDate: c.endDate,
       lastEntitySyncAt: c.lastEntitySyncAt,
-      budgetUpdatesToday: c.budgetUpdatesToday, // ER3.1 — grid Budget modal meter
+      // ER3.1 — grid Budget modal meter. The counter belongs to its own UTC day (updateBudget): one of an earlier day is 0 now.
+      budgetUpdatesToday: c.budgetUpdatesDay && c.budgetUpdatesDay.getTime() > yday.getTime() ? c.budgetUpdatesToday : 0,
       ads: { ...(adsByCampaign.get(c.id) ?? { total: 0, stale: 0 }), hidden: hiddenByCampaign.get(c.id) ?? 0 },
       metrics: factsByExt.get(c.externalCampaignId) ?? derive(zeroSums),
       // ER3.1 — automation column (rules that apply + policy) + honest

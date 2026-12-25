@@ -24,6 +24,8 @@ export const datesIn = (text: string): string => text.replace(/\b(\d{4})-(\d{2})
 /** The browser found no way to Nexus. */
 export const NO_LINE = 'No answer from Nexus. Look at your internet, then try again'
 const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
+  // ── a question of a rule about something that is gone ──
+  [/^No (?:local )?(?:ad ?group|ad ?target|campaign|keyword|product ad)\S*(?: \w+){0,3} (?:in context|for \w+=)|\bin context\b/i, 'What it asks about is not in Nexus any more. Say No, and the rule looks again'],
   // ── the line to Nexus, and the same press twice (`command-key.ts`) ──
   [/^(?:TypeError: )?(?:failed to fetch|load failed|networkerror\b.*|network request failed)\.?$/i, NO_LINE],
   [/^Your earlier \w+ is still running|^The same request is still running/, 'It is on its way already. Wait a little, then look at the list'],
