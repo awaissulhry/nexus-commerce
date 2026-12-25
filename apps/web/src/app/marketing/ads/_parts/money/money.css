@@ -161,6 +161,10 @@
 @media (max-width: 760px) {
   .ads-m-ready > * { flex-basis: 256px; }
   .ads-m-copy li { flex-wrap: wrap; }
+  /* The name and its hours take the whole width; the week and its button stand under them. */
+  .ads-m-copy .ads-two-line { order: -1; flex: 1 0 100%; }
+  .ads-m-copy .ads-two-line b { white-space: normal; overflow-wrap: anywhere; }
+  .ads-m-copy .nds-btn { margin-left: auto; }
 }
 .ads-m-legend { gap: var(--nds-space-20); }
 .ads-m-pl { margin-right: var(--nds-space-2); font-style: normal; color: var(--nds-text-2); }
