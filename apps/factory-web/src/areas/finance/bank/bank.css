@@ -333,3 +333,11 @@ p.fw-bank-muted[role='status'] {
   max-height: 40vh;
   overflow-y: auto;
 }
+
+/* The chip of a statement holds the bank's own file name, of any length: on a phone it breaks inside the page. */
+.fw-bank .nds-fchip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
