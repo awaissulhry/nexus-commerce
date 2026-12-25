@@ -115,7 +115,9 @@ describe('a garment label holds what stands on it', () => {
 
   it('a label for many products says that it is too narrow for a product with serial numbers', () => {
     const said = (widthMm: number, style: Partial<LabelStyle>, more: Partial<LabelTemplateFacts> = {}) => styleWarnings(template(widthMm, 'STANDARD', 5, more), { ...STYLE, ...style }).map((warning) => warning.path)
-    expect([said(28, { tracking: 'SERIAL' }), said(29, { tracking: 'SERIAL' }), said(28, { tracking: 'BATCH' }), said(28, { tracking: 'SERIAL', ppeCategory: 'NOT_PPE' }), said(28, { tracking: 'SERIAL' }, { kind: 'FIBRE_CARE' })]).toEqual([['widthMm'], [], [], [], []])
+    expect([said(28, { tracking: 'SERIAL' }), said(29, { tracking: 'SERIAL' }), said(28, { tracking: 'BATCH' }), said(28, { tracking: 'SERIAL', ppeCategory: 'NOT_PPE' }), said(28, { tracking: 'SERIAL' }, { kind: 'FIBRE_CARE' }), said(28, { tracking: 'SERIAL' }, { styleId: STYLE.id })]).toEqual([['widthMm'], [], [], ['widthMm'], ['widthMm'], []])
+    // A label that is no protective one carries the number too.
+    expect(renderLabel(template(28, 'STANDARD', 5), { ...values('SN-7K-00001A-4'), style: { ...STYLE, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null } }).printable).toBe(false)
   })
 
   it('a QR whose squares are too small for a phone is not printed on that printer', () => {

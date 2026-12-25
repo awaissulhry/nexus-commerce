@@ -81,7 +81,7 @@ const SESSIONS: Record<string, SessionContext> = {
 }
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PUT'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
 async function force(sql: string, values: unknown[] = []): Promise<void> {
   await admin('SET session_replication_role = replica')
@@ -306,7 +306,7 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
 describe('a product with no garment label: said before the press, and made in one press', () => {
   type Problem = { code: string; class: string; params?: Record<string, string | number> }
   let style: { id: string; code: string; revision: string; label: string }
-  const labelProblems = async () => ((await ok('sales', 'GET', `/production/orders/${ids.label}/print-start`)).problems as Problem[]).filter((problem) => ['NO_LABEL', 'LABEL_NUMBER', 'LABEL_TEMPLATE'].includes(problem.code))
+  const labelProblems = async () => ((await ok('sales', 'GET', `/production/orders/${ids.label}/print-start`)).problems as Problem[]).filter((problem) => ['NO_LABEL', 'LABEL_NUMBER', 'LABEL_ROOM', 'LABEL_TEMPLATE'].includes(problem.code))
 
   beforeAll(async () => {
     ;[style] = (await admin<typeof style>(
@@ -338,9 +338,49 @@ describe('a product with no garment label: said before the press, and made in on
     expect([label!.makerName, label!.makerAddress].every((words) => words !== '')).toBe(true)
     expect((label!.composition as Json[]).map((part) => part.part)).toContain('lining')
     expect(await labelProblems()).toEqual([])
+
+    // Too narrow for the number of its garments, on each road there is: the work does not start with it, and no reason passes it.
+    const width = (labelId: string, mm: number) => force(`UPDATE "LabelTemplate" SET "widthMm" = $2, "heightMm" = 250 WHERE id = $1`, [labelId, mm])
+    const narrow = [expect.objectContaining({ code: 'LABEL_ROOM', class: 'STRUCTURE', said: { en: expect.stringContaining('too narrow: the serial number'), it: expect.stringContaining('troppo stretta') } })]
+    // The product's own label, active since its garments were numbered by batch: by batch it has room, with a number for each it has not.
+    await width(made.label.id, 28)
+    await force(`UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = $1`, [style.id])
+    expect(await labelProblems()).toEqual([])
+    await force(`UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = $1`, [style.id])
+    expect(await labelProblems()).toEqual(narrow)
+    const small = await refused('sales', 'POST', start(ids.label), { version: await versionOf(ids.label), materialReason: 'Test: leather on its way', override: { reason: 'Test: the label is narrow', codes: ['NO_LABEL'] } }, 409)
+    expect((small.issues as Json[]).map((issue) => issue.path)).toContain('problem/LABEL_ROOM')
+    await width(made.label.id, 29)
+    expect(await labelProblems()).toEqual([])
+    // A label for many products, named by the version; also where the product is no protective clothing.
+    await force('UPDATE "StyleRevision" SET "labelTemplateId" = $2 WHERE id = $1', [style.revision, style.label])
+    const [usual] = await admin<{ w: string; h: string }>('SELECT "widthMm"::text AS w, "heightMm"::text AS h FROM "LabelTemplate" WHERE id = $1', [style.label])
+    await width(style.label, 28)
+    expect(await labelProblems()).toEqual(narrow)
+    await width(style.label, 29)
+    expect(await labelProblems()).toEqual([])
+    await force('UPDATE "LabelTemplate" SET "widthMm" = $2::numeric, "heightMm" = $3::numeric WHERE id = $1', [style.label, usual!.w, usual!.h])
+    await force('UPDATE "StyleRevision" SET "labelTemplateId" = NULL WHERE id = $1', [style.revision])
+    await width(made.label.id, 50)
     const printed = await ok('sales', 'POST', start(ids.label), { version: await versionOf(ids.label), materialReason: 'Test: leather on its way' })
     // The released revision is frozen without a label, so the work order names none: its garments use the product's own.
     expect(await admin(`SELECT DISTINCT "labelTemplateId" AS label FROM "WorkOrder" WHERE id = ANY($1::uuid[]) AND "styleId" = $2`, [printed.workOrders.map((workOrder: Json) => workOrder.id), style.id])).toEqual([{ label: null }])
+
+    // Work that runs keeps the label it froze: its product does not become one number for each garment when that number has no room on it.
+    SESSIONS.numbering = office([grant(['product.styles.view', 'product.styles.manage'])])
+    const running = printed.workOrders.find((workOrder: Json) => workOrder.styleCode === style.code || workOrder.style?.id === style.id) ?? printed.workOrders[0]
+    await force('UPDATE "WorkOrder" SET "labelTemplateId" = $2 WHERE id = $1 AND "styleId" = $3', [running.id, made.label.id, style.id])
+    await force(`UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = $1`, [style.id])
+    await width(made.label.id, 28)
+    // The seed's older orders of this product released garments already: for a moment they are another product's.
+    const older = (await admin<{ id: string }>('SELECT id::text AS id FROM "WorkOrder" WHERE "styleId" = $1 AND id <> $2', [style.id, running.id])).map((row) => row.id)
+    const ofStyle = (styleId: string) => force('UPDATE "WorkOrder" SET "styleId" = $2 WHERE id = ANY($1::uuid[])', [older, styleId])
+    await ofStyle(newId())
+    const { version } = (await ok('numbering', 'GET', `/product/styles/${style.id}`)).style
+    expect((await refused('numbering', 'PUT', `/product/styles/${style.id}/garment-tracking`, { version, tracking: 'SERIAL' }, 409)).message).toMatch(/runs already with its label\. The label .* is too narrow: the serial number/)
+    await ofStyle(style.id)
+    await width(made.label.id, 50)
+    await force('UPDATE "WorkOrder" SET "labelTemplateId" = NULL WHERE id = $1', [running.id])
   })
 })
 

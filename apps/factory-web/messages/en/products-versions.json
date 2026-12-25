@@ -164,6 +164,7 @@
     "PROTECTION_NOT_SAID": "Nobody said yet if it protects the rider",
     "LABEL_MISSING": "The version names no garment label template.",
     "LABEL_NOT_ACTIVE": "The garment label template is not active.",
+    "LABEL_NO_ROOM": "The garment label is too narrow for the number of these garments: name a wider one before you release.",
     "CELL_NOT_COVERED": "{colourway} {size}: no valid certificate covers it.",
     "CERTIFICATE_NO_CELLS": "No colourway in a size to check against a certificate yet.",
     "SPEC_MISSING": "The version has no measurement spec.",

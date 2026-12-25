@@ -152,6 +152,7 @@
       "REST_WITHOUT_YES": "Il cliente non ha ancora detto di sì al primo pezzo.",
       "CERTIFICATE_CHECK": "Nessuno ha ancora controllato se il certificato copre questa versione: fino ad allora l’etichetta sarà rifiutata.",
       "LABEL_NUMBER": "{style} non ha un'etichetta del capo. Ogni suo capo porta il proprio numero, e il numero è sull'etichetta: senza etichetta nessun capo si può rilasciare.",
+      "LABEL_ROOM": "{style}: la sua etichetta del capo è troppo stretta. Il numero dei suoi capi non ci sta, quindi non si potrebbe mai stampare. Prendi un’etichetta più larga.",
       "WAY_NO_PLACE": "Riga {line}: il suo percorso passa da {department}, e questa sede non ha un posto di lavoro per questo. Questa tappa resta fuori.",
       "WAY_TWICE": "Riga {line}: il suo percorso va a {department} due volte. Un cesto ci si ferma una volta.",
       "WAY_LAST_STAYS": "Riga {line}: il suo percorso non finisce a {department}. Ogni cesto finisce lì comunque.",

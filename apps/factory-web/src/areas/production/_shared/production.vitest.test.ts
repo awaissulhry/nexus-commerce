@@ -120,6 +120,12 @@ describe('the release check in this app’s words (never the API’s sentences)'
     ])
     expect(byCode.BATCH_NUMBER!.problems).toEqual([])
   })
+  it('a label that is active and too narrow for the number of the garments: said as that, not as "not active"', () => {
+    const check = releaseCheck('blocked')
+    const narrow = { ...check, checks: check.checks.map((entry) => (entry.code === 'LABEL_TEMPLATE' ? { ...entry, state: 'BLOCKED' as const, problems: [{ path: 'checks/LABEL_TEMPLATE/room', message: 'x' }] } : entry)) }
+    expect(checkItems(narrow, workOrder('DRAFT'), 'en').find((item) => item.code === 'LABEL_TEMPLATE')!.words.key).toBe('check.LABEL_TEMPLATE.noRoom')
+    for (const locale of ['en', 'it'] as const) expect(JSON.stringify(messagesFor(locale, ['production']))).toMatch(locale === 'en' ? /The garment label is too narrow/ : /etichetta del capo è troppo stretta/)
+  })
   it('a style without a released revision: the checks that follow from it say so, not a made-up cause', () => {
     const items = checkItems(releaseCheck('noRevision'), workOrder('DRAFT', { revision: null, labelTemplate: null }), 'en')
     const byCode = Object.fromEntries(items.map((item) => [item.code, item.words.key]))
