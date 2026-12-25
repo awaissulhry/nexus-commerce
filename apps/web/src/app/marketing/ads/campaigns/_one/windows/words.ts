@@ -3,6 +3,7 @@ import type { AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import type { AddResult } from '../../../_shared/adsWrite'
 import type { Add } from '../../_manager/adds'
 import { count, money, readNumber } from '../../_manager/format'
+import { highestOf } from '../../_manager/lowest'
 import { MATCH_WORDS } from '../../_manager/levels'
 import { isProductNumber } from '../../_manager/small'
 
@@ -18,6 +19,13 @@ export const kindsOf = (ebay: boolean): ReadonlyArray<readonly [WordsKind, strin
 /** A block takes no broad match; a product has none. */
 export const matchesOf = (k: WordsKind): readonly Match[] => (aimsAtProducts(k) ? ['product'] : blocks(k) ? ['exact', 'phrase'] : ['exact', 'phrase', 'broad'])
 export const lowestBid = (ebay: boolean) => (ebay ? 5 : 2)
+/** Why a new bid cannot be sent: under what the shop takes, or over the most Amazon takes in euros. Null = it can. */
+export function bidWrong(bid: number, ebay: boolean, currency: string | null): string | null {
+  const cents = Math.round(bid * 100)
+  if (cents < lowestBid(ebay)) return `The lowest bid is ${money(lowestBid(ebay), currency)}`
+  const most = ebay || (currency ?? 'EUR') !== 'EUR' ? null : highestOf({ channel: 'AMAZON', market: 'IT' }, 'bid')
+  return most != null && cents > most ? `The highest bid is ${money(most, currency)}` : null
+}
 
 /** One line each, or with commas; the same word twice is one. A product is its number. */
 export function wordsIn(text: string, kind: WordsKind): string[] {
@@ -38,7 +46,7 @@ export function wrong(p: Picked, kind: WordsKind, ebay: boolean, currency: strin
   if (blocks(kind)) return null
   const bid = readNumber(p.bid)
   if (bid == null) return 'Type a bid'
-  return Math.round(bid * 100) < lowestBid(ebay) ? `The lowest bid is ${money(lowestBid(ebay), currency)}` : null
+  return bidWrong(bid, ebay, currency)
 }
 
 const MATCH = { exact: 'EXACT', phrase: 'PHRASE', broad: 'BROAD', product: 'PRODUCT' } as const

@@ -11,7 +11,7 @@ import { Button, Input, Tag } from '@/design-system/primitives'
 import { AdsLink } from '../../../_frame'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isTest, shopHeldWhy } from '../changes'
-import { underLowest } from '../lowest'
+import { outsideShop } from '../lowest'
 import { goesSays } from '../wait'
 import { setterWords } from '../columns'
 import { SETTER_WORDS, isGoingBack, keywordWords, matchOf } from '../levels'
@@ -56,7 +56,7 @@ export function WordWindow({ line, all, onClose, onChanged, onOpen, days }: Wind
   useEffect(() => { setText(k.bid ? (k.bid.bidCents / 100).toFixed(2) : '') }, [k])
   const ideas = useOnce<{ rows: Array<{ targetId: string; low: number | null; mid: number | null; high: number | null }> }>(eb ? null : `/advertising/bids/suggested?adGroupId=${encodeURIComponent(k.group.id)}`), idea = ideas.data?.rows.find((r) => r.targetId === k.id)?.mid ?? null
   const searches = useOnce<{ lines: AdsManagerSearchLine[]; page: { lines: number } }>(`/advertising/manager/lines?${new URLSearchParams({ level: 'searches', group: k.group.id, size: '25', sort: 'spend', ...(days ? { from: days.from, to: days.to } : {}) })}`)
-  const n = readNumber(text), cents = n == null ? null : Math.round(n * 100), low = cents ? underLowest(k, 'bid', cents) : null, plan = cents && !low ? bidPlan(k, cents) : null, step = plan?.state === 'change' ? plan.step : null, done = flow.phase === 'done', mine = k.setBy?.kind === 'person'
+  const n = readNumber(text), cents = n == null ? null : Math.round(n * 100), low = cents ? outsideShop(k, 'bid', cents) : null, plan = cents && !low ? bidPlan(k, cents) : null, step = plan?.state === 'change' ? plan.step : null, done = flow.phase === 'done', mine = k.setBy?.kind === 'person'
   return (
     <>
       <DetailModal open onClose={onClose} nav={{ ids: all.map((x) => x.key), current: k.key, onGo: setAt, noun: 'keyword' }} title={keywordWords(k.name)} subtitle={<AdsLink className="am-link" href={hrefOf(k)}>{k.campaign.name}</AdsLink>} meta={<><Tag>{matchOf(k)}</Tag><Tag tone={k.setBy?.kind === 'nobody' ? 'warning' : mine ? 'neutral' : 'info'}>{setterWords(k.setBy)}</Tag></>}

@@ -18,7 +18,7 @@ import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
 import { getJson } from '../read'
 import type { Outcome } from '../send'
-import { underLowest } from '../lowest'
+import { outsideShop } from '../lowest'
 import { goesSays } from '../wait'
 import { DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import { RulesPart, useBudgetRules } from './RulesPart'
@@ -101,7 +101,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const pair = (x: Array<string | null>) => ({ min: x[0] == null ? null : readNumber(x[0]), max: x[1] == null ? null : readNumber(x[1]) })
   const badOf = (k: Kind): string | null => {
     const n = readNumber(amount), positive = 'Type a number over 0 first'
-    if (k === 'budget') return n == null || n <= 0 ? positive : how === 'set' ? underLowest(first, 'budget', Math.round(n * 100)) : null
+    if (k === 'budget') return n == null || n <= 0 ? positive : how === 'set' ? outsideShop(first, 'budget', Math.round(n * 100)) : null
     if (k === 'rate') { const r = readNumber(rate); return r == null || r <= 0 ? positive : listings.error ? 'The listings could not be read' : !listings.rows ? 'Reading the listings' : null }
     if (k === 'acos') { const a = acos == null ? 1 : readNumber(acos); return a == null || a <= 0 ? positive : null }
     if (k === 'bids' || k === 'limits' || k === 'rates') { const x = k === 'bids' ? bids : k === 'limits' ? limits : rates, v = pair(x); return (x[0] != null && v.min == null) || (x[1] != null && v.max == null) ? 'One of the two is no number' : v.min != null && v.max != null && v.min > v.max ? 'The lowest is over the highest' : null }
