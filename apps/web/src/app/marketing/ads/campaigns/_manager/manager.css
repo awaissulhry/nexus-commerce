@@ -392,3 +392,5 @@
 @media (max-width: 760px) { .nds-modal-f > .am-newline { flex-basis: 100%; } }
 /* The ready choices of the calendar are longer than its months: they slide in their own column. */
 @media (min-width: 661px) { .am-dates .nds-dp-presets { max-height: 330px; overflow-y: auto; } }
+/* A held list is read, not pressed: its box says the whole name to the pointer and to the keyboard. */
+.am-w240[tabindex] > * { pointer-events: none; }
