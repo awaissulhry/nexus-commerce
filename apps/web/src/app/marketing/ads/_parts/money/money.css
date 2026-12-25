@@ -170,7 +170,8 @@
 .ads-m-place .ads-m-held { min-width: 0; padding: 0; text-align: left; }
 /* The cards of the rule maker ask how much room their step has; in a window the window is the step. */
 /* A box with a tick is as high as one without: the rows under it stay. */
-.ads-m-table .nds-check { min-height: 22px; }
+.ads-m-table .nds-check { min-height: 22px; vertical-align: middle; }
+.ads-m-table td > :is(.nds-check, .nds-tooltip) { align-self: start; }
 .ads-m-step { container: ads-step / inline-size; }
 /* ── nothing leaves its place ── */
 .ads-m-empty .nm em { white-space: normal; }
