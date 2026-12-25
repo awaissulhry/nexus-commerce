@@ -54,7 +54,7 @@ describe('the Sheet: the Customer column and the phone cards', () => {
       createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'department', 'record-picture', 'order-life']) }, createElement(ReaderProvider, { reader: 'office' }, createElement(ValueCell, { data: { key: order.key, kind: 'P', order, line: null, index: -1 }, context: ctx, sheetColumn: 'customer' } as never))),
     )
     // gh-s1-visual (V03-P22, pin moved): the name carries itself as a title, read whole on hover when the column cuts it.
-    expect(html).toContain('<span class="fw-osh-ell" title="Alpha Racing">Alpha Racing</span><span class="fw-osh-code">C-ALPHA</span>')
+    expect(html).toContain('<span class="fw-osh-ell" title="Alpha Racing">Alpha Racing</span><span class="fw-osh-code fw-osh-ell" title="C-ALPHA">C-ALPHA</span>')
     expect(html).not.toContain('S.r.l.')
   })
 
