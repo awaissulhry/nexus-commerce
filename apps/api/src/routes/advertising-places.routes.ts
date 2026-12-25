@@ -34,6 +34,8 @@ export const ADS_PLACES_MONEY: Readonly<Record<string, string>> = {
   previousTacos: FIELDS.financialsAdspendView,
   previousGrossRevenueCents: FIELDS.financialsRevenueView,
   revenueChangePct: FIELDS.financialsRevenueView,
+  shopSalesCents: FIELDS.financialsRevenueView,
+  knownSalesCents: FIELDS.financialsRevenueView,
   profitBeforeAdsCents: FIELDS.financialsMarginsView,
   profitAfterAdsCents: FIELDS.financialsMarginsView,
 }
