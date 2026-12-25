@@ -7,23 +7,13 @@ import { stopChange, type Stopped } from '../../../_parts/stopChange'
 import { byPress, queuedIn } from '../../../_parts/press'
 import { stopAtOf, type Queued } from '../../../_parts/stopTime'
 import { decideAsks } from '../../_rules/ruleApi'
+import type { Answer, RowSaid } from '../../_searches/useActs'
 import { applyHarvest, decideWaiting, previewHarvest, skipTerms, takeBackApproval, undoHarvests, unskipTerms, type Sent } from '../_shared/harvestApi'
 import type { DecideAnswer, HarvestTo, PreviewAnswer, PreviewBody, RequestAnswer, SkipAnswer, SkipDays } from '../_shared/types'
 import { takeBack } from '../harvest-to/harvestToApi'
 import { questions, skipAgain, type Row } from './searchModel'
 
-/** What can be stopped, and the rows it stops: one request can hold many searches. */
-export interface Stop extends Queued { rows: string[] }
-export interface RowSaid { ok: boolean; words: string }
-export interface Answer {
-  rows: Record<string, RowSaid>
-  /** What can still be stopped, and until when. `queueId` names the way (`stopOne`). */
-  queued: Stop[]
-  /** Requests that wait for the code of an authenticator app before they go. */
-  codes: string[]
-  /** The answer was lost, and the server had the press already. */
-  known?: true
-}
+export type { Answer, RowSaid, Stop } from '../../_searches/useActs'
 /** The server asks for the approver's code (it does not since October, but it may again). */
 const CODE = new Set(['mfa_required', 'mfa_invalid'])
 const NO_ANSWER = 'No answer for this one'
