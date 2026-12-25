@@ -77,6 +77,16 @@ export const designScreen = defineDesignScreen<ListFrameLabModel>({
       label: 'More than one page loaded: a bounded grid that scrolls inside',
       model: lab({ rows: Array.from({ length: 60 }, (_, index) => ({ ...LAB_ROWS[index % LAB_ROWS.length]!, id: `long-${index}`, code: `L-${String(index + 1).padStart(3, '0')}` })), total: 60 }),
     },
+    {
+      id: 'long-acts',
+      label: 'A list that scrolls inside, with its buttons at the right end: they are whole, whatever scroll bar the computer draws',
+      model: lab({ acts: 'fit', rows: Array.from({ length: 60 }, (_, index) => ({ ...LAB_ROWS[index % LAB_ROWS.length]!, id: `long-${index}`, code: `L-${String(index + 1).padStart(3, '0')}` })), total: 60 }),
+    },
+    {
+      id: 'long-acts-wide',
+      label: 'The same list, wider than its card: it scrolls both ways under its buttons',
+      model: lab({ acts: 'wide', rows: Array.from({ length: 60 }, (_, index) => ({ ...LAB_ROWS[index % LAB_ROWS.length]!, id: `long-${index}`, code: `L-${String(index + 1).padStart(3, '0')}` })), total: 60 }),
+    },
     { id: 'row-locked', label: 'Rows that may not be selected: their box is disabled and says why', model: lab({ blockedLocked: true, selected: ids(1) }), note: 'isRowSelectable: the header box and x skip them.' },
     { id: 'loading', label: 'Loading', model: lab({ rows: null, total: null }) },
     { id: 'failed', label: 'The read failed (never drawn as empty)', model: lab({ state: 'failed' }) },
