@@ -36,7 +36,12 @@ export function cutUnder(at: HTMLElement): HTMLElement | null {
   const el = [at, ...ancestors(at, 2)].find((x) => endsInDots(boxOf(x)))
   return el && !told(el) ? el : null
 }
-/** `at` has the keyboard: the first cut name in it, else around it, else in its line. */
+/** `at` has the keyboard: what is cut in it, else around it, else in its line (there a name and the name under it). */
+export function cutsFor(at: HTMLElement): HTMLElement[] {
+  const first = cutFor(at), line = first && at.closest<HTMLElement>(LINE)
+  if (!first || !line || at.contains(first) || first.contains(at)) return first ? [first] : []
+  return [...line.querySelectorAll<HTMLElement>('*')].filter((x) => endsInDots(boxOf(x)) && !x.closest('.nds-tooltip'))
+}
 export function cutFor(at: HTMLElement): HTMLElement | null {
   if (at.matches('input:not([type="checkbox"], [type="radio"]), textarea, select')) return null
   // The grid says the cut words of its own cells, but not those of a button in a cell, and not of a cell that has a hint already.

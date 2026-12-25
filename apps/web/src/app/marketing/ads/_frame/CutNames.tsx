@@ -7,7 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { bubbleAt, cutFor, cutUnder, wordsOf } from './cutNames'
+import { bubbleAt, cutsFor, cutUnder, wordsOf } from './cutNames'
 
 const OWN = 'data-ads-cut'
 export function CutNames() {
@@ -22,8 +22,8 @@ export function CutNames() {
       if (el && !el.title) { el.title = wordsOf(el); el.setAttribute(OWN, ''); titled = el }
     }
     const onFocus = (e: FocusEvent) => {
-      const at = e.target instanceof HTMLElement && keys && e.target.matches(':focus-visible') ? e.target : null, el = at && cutFor(at)
-      setName(el ? { words: wordsOf(el), at: el } : null)
+      const at = e.target instanceof HTMLElement && keys && e.target.matches(':focus-visible') ? e.target : null, cut = at ? cutsFor(at) : []
+      setName(cut[0] ? { words: cut.map(wordsOf).join(' · '), at: cut[0] } : null)
     }
     const onKey = (e: KeyboardEvent) => { keys = true; if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') setName(null) }
     const off = () => { keys = false; setName(null) }, gone = () => setName(null)
