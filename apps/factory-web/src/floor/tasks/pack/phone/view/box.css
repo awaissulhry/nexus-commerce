@@ -246,6 +246,7 @@
 }
 .nds-floor-scan.fw-px-type .nds-floor-scan-field .nds-floor-btn-label {
   position: absolute;
+  min-width: 0;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;

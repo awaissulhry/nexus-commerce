@@ -767,6 +767,7 @@
   /* …and Help keeps only its icon there, as Home does (its word stays its name for a screen reader), so the person's name shows. */
   .nds-floor-frame .nds-floor-header .nds-floor-help .nds-floor-btn-label {
     position: absolute;
+    min-width: 0;
     inline-size: 1px;
     block-size: 1px;
     overflow: hidden;
