@@ -47,7 +47,9 @@ describe('nothing of the old menus is lost', () => {
     })
   })
   it('every tab of the rules pages has a place', () => {
-    expect(RULES_TABS.map(rulesTabHref).filter((h) => !hrefs.has(h) && !takenOver.has(h))).toEqual([])
+    // A tab that became a view of another page is an address of that page's row (`also`).
+    const places = new Set([...hrefs, ...rows.flatMap((r) => r.also ?? [])])
+    expect(RULES_TABS.map(rulesTabHref).filter((h) => !places.has(h))).toEqual([])
   })
   it('Share of voice is a part of Rank & share now: its address sends on to it, and its rules stay there', () => {
     expect(rowAt(`${ADS_ROOT}/rules-automation/keyword-tracker`)!.row.also).toEqual([`${ADS_ROOT}/rules-automation/share-of-voice`])
@@ -95,7 +97,8 @@ describe('where am I', () => {
     ['/marketing/ads/bulk', 'create', 'excel'],
     ['/marketing/ads/rules-automation/control-room', 'rules', 'control'],
     ['/marketing/ads/rules-automation/bid', 'rules', 'bid'],
-    ['/marketing/ads/rules-automation/budget-schedules', 'rules', 'budget-schedules'],
+    ['/marketing/ads/rules-automation/budget-schedules', 'rules', 'budgets'],
+    ['/marketing/ads/rules-automation/budget/new-schedule', 'rules', 'budgets'],
     ['/marketing/ads/rules-automation/builder/bid', 'rules', 'automations'],
     ['/marketing/ads/autopilot', 'rules', 'map'],
     ['/marketing/ads/amc/audiences', 'analytics', 'audiences'],

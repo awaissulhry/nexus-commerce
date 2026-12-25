@@ -4,7 +4,7 @@
  *
  * RULES
  *   · Nothing is a pause by accident: "sleep" lowers the bids and keeps the old ones, "pause" is its own choice.
- *   · A person's change waits a moment (`wait.ts`), so it can be stopped. What makes ads stop goes at once.
+ *   · A person's change waits a moment (`_parts/stopTime.ts`), so it can be stopped. What makes ads stop goes at once.
  *   · What a shop refuses is left out before it is sent, with the reason; the server has the last word on all others.
  *   · A budget goes with the budget it was worked out from: when that moved, the server refuses it.
  */
@@ -13,7 +13,7 @@ import { adsMarketName, isAdsTestMode } from '@nexus/shared/ads-places'
 import { nextDailyBudget, type BudgetMode } from '../../_shared/budgetInput'
 import { AMAZON_PLACEMENT } from '../../_shared/placementLanes'
 import { DASH, money, percent, unitsOf } from './format'
-import { AT_ONCE, HELD } from './wait'
+import { AT_ONCE, HELD } from '../../_parts/stopTime'
 
 export type Line = AdsManagerCampaignLine
 export type Kind = 'budget' | 'rate' | 'rates' | 'onoff' | 'acos' | 'bids' | 'limits' | 'places' | 'type' | 'may' | 'portfolio' | 'self' | 'algo' | 'rule' | 'agent'
@@ -155,7 +155,7 @@ const guardrails = (l: Line, body: Record<string, unknown>): Req => ({ method: '
 const LANE: Record<Lane, string> = { top: AMAZON_PLACEMENT.tos, rest: AMAZON_PLACEMENT.ros, page: AMAZON_PLACEMENT.pdp }
 const scenario = (l: Line, kind: 'suppress' | 'restore'): Req => ({ method: 'POST', path: `${A}/budget-manager/scenario/commit`, body: { changes: [{ entityType: 'campaign', entityId: l.id, kind }] } })
 const liveWrites = (l: Line, enabled: boolean): Req => ({ method: 'POST', path: `${A}/campaigns/live-writes/bulk`, body: { campaignIds: [l.id], enabled } })
-const PLACES_BODY = (at: Partial<Record<Lane, number>>) => ({ partial: true, reason: 'Ad Manager', adjustments: (Object.keys(at) as Lane[]).map((k) => ({ placement: LANE[k], percentage: at[k]! })) })
+const PLACES_BODY = (at: Partial<Record<Lane, number>>) => ({ partial: true, ...HELD, reason: 'Ad Manager', adjustments: (Object.keys(at) as Lane[]).map((k) => ({ placement: LANE[k], percentage: at[k]! })) })
 
 /** One kind of change for one campaign. */
 export function planOf(l: Line, k: Kind, asked: Asked, o: { budgetRules?: readonly string[] } = {}): Plan {
@@ -265,14 +265,14 @@ export function planOf(l: Line, k: Kind, asked: Asked, o: { budgetRules?: readon
 
 /** One request and the steps it does. Steps that the server takes together go in one. */
 export interface Job { steps: Step[]; req: Req }
-/** At most this many campaigns in one request: the answer still names each one. */
-const TOGETHER = 100
+/** At most this many campaigns in one request, and this many bids (they are one press): the answer still names each one. */
+const TOGETHER = 100, BIDS_TOGETHER = 10_000
 export function jobsOf(steps: readonly Step[]): Job[] {
   const jobs: Job[] = [], open = new Map<string, Job>()
   for (const s of steps) {
     const at = s.many && open.get(s.many)
     if (!s.many) { jobs.push({ steps: [s], req: s.req }); continue }
-    if (!at || at.steps.length >= TOGETHER) { const job = { steps: [s], req: s.req }; open.set(s.many, job); jobs.push(job); continue }
+    if (!at || at.steps.length >= (s.many === 'bids' ? BIDS_TOGETHER : TOGETHER)) { const job = { steps: [s], req: s.req }; open.set(s.many, job); jobs.push(job); continue }
     at.steps.push(s)
     const a = at.req.body, b = s.req.body
     // The one list both bodies carry (`campaignIds`, `changes`, `entries`, `updates`) grows; all else is the same.

@@ -51,7 +51,7 @@ export const sameDaySales = (m: HourNumber) => !!NUMBERS[m].oneDay
 /** `thin`: money spent and no sale, or nothing to divide by at all. Never the same picture, never a 0. */
 export interface HourCell { v: number; words: string; thin?: 'nosale' | 'none' }
 
-const compact = (v: number) => (v >= 10_000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)))
+const compact = (v: number) => (v >= 999_500 ? `${(v / 1_000_000).toFixed(1)}m` : v >= 10_000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)))
 export function hourCell(m: HourNumber, c: HourSums, symbol = '€'): HourCell {
   const d = NUMBERS[m], v = d.read(c)
   if (v === null) return { v: 0, words: '–', thin: 'none' }

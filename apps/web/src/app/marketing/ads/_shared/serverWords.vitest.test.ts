@@ -49,6 +49,7 @@ describe('what else the shop says', () => {
     expect([addedWords({ added: true }), addedWords({ added: false, savedOnly: true, reason: null }), addedWords({ added: false, reason: 'not_found' })]).toEqual(['–', 'Amazon does not have it yet', 'It is not in Nexus any more. Read the page again'])
     expect(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'].map((x) => serverWords(x))).toEqual(Array(3).fill(NO_LINE))
     expect([commandConflictMessage('running', 'add'), commandConflictMessage('reused', 'add')].map((x) => serverWords(x))).toEqual(['It is on its way already. Wait a little, then look at the list', 'Not sent: another one was on its way. Look at the list, then try again'])
+    expect(['No local ad group for externalAdGroupId=fxg00335', 'No adTarget.id in context', 'No ad group in context to scope the negative to — set scope:"CAMPAIGN" explicitly to negate campaign-wide'].map((x) => serverWords(x))).toEqual(Array(3).fill('What it asks about is not in Nexus any more. Say No, and the rule looks again'))
     expect(serverWords(serverWords('target group is busy'))).toBe('Nexus said no. Target group is busy')
   })
 })

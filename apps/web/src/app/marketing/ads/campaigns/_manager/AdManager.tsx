@@ -10,7 +10,7 @@
  *   windows  each one is its own part of the program and comes when it is opened
  */
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Clock, Info, Plus, RefreshCw, Workflow } from 'lucide-react'
 import type { AdsManagerLevel } from '@nexus/shared/ads-manager'
 import { isAdsTestMode } from '@nexus/shared/ads-places'
@@ -19,6 +19,7 @@ import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsPage, useWhere } from '../../_frame'
+import { useSteadyCounts } from '../../_parts/steadyCounts'
 import { whenWords, ymd } from './format'
 import { HeadDates, rangeOf } from './HeadDates'
 import { LEVELS, levelWords } from './levels'
@@ -57,6 +58,8 @@ export function AdManager() {
   // ── reads ──
   const summary = useSummary(query, view.days, where.split, ready)
   const tabs = useTabs(query, view.days, ready)
+  const levels = useRef<HTMLDivElement>(null)
+  useSteadyCounts(levels, JSON.stringify(tabs.data?.tabs ?? null))
   const own = usePlacesIn(view.days, ready && !!view.days)
   const places = view.days ? own.data : where.list.answer
   const testMode = where.places.some((p) => isAdsTestMode(p.whyReadOnly))
@@ -92,7 +95,7 @@ export function AdManager() {
   const age = answer && places ? ageWords(places.places.filter((p) => answer.places.some((x) => x.id === p.id))) : ''
   const shown = <>
     <Stamps channels={where.channels} />
-    <div className="am-levels">
+    <div className="am-levels" ref={levels}>
       <Tabs ariaLabel="Show by" overflow="scroll" active={level} onChange={(l) => set({ level: l as AdsManagerLevel })} tabs={LEVELS.filter((l) => l !== 'portfolios' || !onlyEbay).map((l) => ({ id: l, label: levelWords(l, onlyEbay).tab, count: tabs.data?.tabs[l] ?? undefined }))} />
       <div className="r"><Button size="sm" onClick={() => router.push(`${ADS}/rules-automation/bid/new-bid`)}><Workflow size={13} aria-hidden /> New rule</Button><Button size="sm" variant="primary" onClick={() => router.push(onlyEbay ? `${ADS}/ebay/campaigns/new` : `${ADS}/campaign-builder`)}><Plus size={14} aria-hidden /> New campaign</Button></div>
     </div>

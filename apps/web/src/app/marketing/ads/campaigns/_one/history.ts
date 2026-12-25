@@ -39,7 +39,7 @@ export function fromTo(c: AdsOneChange): string {
 }
 export const whoWords = (c: AdsOneChange): string => (c.who.kind === 'claude' ? 'Claude' : c.who.kind === 'shop' ? 'At the shop' : SETTER_WORDS[c.who.kind])
 export const SHOP_SAYS: Record<AdsOneChange['shop'], { word: string; tone: 'positive' | 'neutral' | 'info' | 'danger' }> = {
-  arrived: { word: 'Arrived', tone: 'positive' }, on_its_way: { word: 'On its way', tone: 'info' }, refused: { word: 'Refused', tone: 'danger' }, nexus: { word: 'In Nexus', tone: 'neutral' }, not_by_us: { word: 'Not by us', tone: 'neutral' }, test: { word: 'Test mode', tone: 'neutral' },
+  arrived: { word: 'Arrived', tone: 'positive' }, on_its_way: { word: 'On its way', tone: 'info' }, refused: { word: 'Refused', tone: 'danger' }, stopped: { word: 'Stopped', tone: 'neutral' }, nexus: { word: 'In Nexus', tone: 'neutral' }, not_by_us: { word: 'Not by us', tone: 'neutral' }, test: { word: 'Test mode', tone: 'neutral' },
 }
 export type HistoryKind = 'all' | 'no_small' | 'refused' | 'past'
 /** `past`: sent past a limit of the person; the reason of the change says so. */

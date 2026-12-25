@@ -26,7 +26,7 @@ export interface MakerPageProps {
   sections: BuilderSection[]
   aside: ReactNode
   asideLabel?: string
-  save: string
+  save: ReactNode
   message: ReactNode
   /** Why it cannot be saved yet; null when it can. */
   held?: string | null

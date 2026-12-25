@@ -27,15 +27,16 @@ export type { DecideResult }
 /**
  * SG.2b — the operator's override, in either of two grammars:
  *   value            replaces the action's own magnitude (the drawer's edit: decPct 15 → 20).
- *   resultBidCents / resultBudgetEur
- *                    replaces the RESULT (H10's inline staging input: type €0.35 in the row).
- *                    Expressed by rewriting the action to the setValue op of its family — the
+ *   resultBidCents / resultBudgetEur / resultPlacementPct
+ *                    replaces the RESULT (H10's inline staging input: type €0.35 in the row). The % only on a placement
+ *                    ask: it names no place of its own, so on another ask it is ignored.
+ *                    Expressed by rewriting the action to the `set` op of its family — the
  *                    one honest translation of "make it exactly this" — with every other field
  *                    (entity ids, context) preserved. The write gate still binds either way,
  *                    and `appliedResult.override` records the edit, which graduation reads as
  *                    agreement-with-correction.
  */
-export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; /** "Send anyway": their own number past their own limits. */ confirmOwnLimits?: boolean }
+export type ApplyOverride = { value?: number; resultBidCents?: number; resultBudgetEur?: number; /** The percent of a place after the change, as the person typed it. */ resultPlacementPct?: number; /** "Send anyway": their own number past their own limits. */ confirmOwnLimits?: boolean }
 
 /**
  * The action an apply runs, with the operator's override (ApplyOverride) — the one translation every caller shares:
@@ -44,16 +45,22 @@ export type ApplyOverride = { value?: number; resultBidCents?: number; resultBud
  */
 export function overriddenAction(proposed: unknown, ov: ApplyOverride = {}): { action: Record<string, unknown>; overridden: boolean; overrideRecord: Record<string, number> | null } {
   let action = { ...((proposed ?? {}) as Record<string, unknown>) }
+  // The op is `set`, the word the rules store and the handlers know (`applyBuilderOp`). It was `setValue`, which they take
+  // for "leave it": an own bid or % changed nothing, and an own budget became the campaign's start value.
   let overridden = false
   let overrideRecord: Record<string, number> | null = null
   if (typeof ov.resultBidCents === 'number' && Number.isFinite(ov.resultBidCents) && ov.resultBidCents > 0) {
-    action = { ...action, type: 'bid_apply', op: 'setValue', value: ov.resultBidCents / 100 }
+    action = { ...action, type: 'bid_apply', op: 'set', value: ov.resultBidCents / 100 }
     overridden = true
     overrideRecord = { resultBidCents: ov.resultBidCents }
   } else if (typeof ov.resultBudgetEur === 'number' && Number.isFinite(ov.resultBudgetEur) && ov.resultBudgetEur > 0) {
-    action = { ...action, type: 'budget_apply', op: 'setValue', value: ov.resultBudgetEur }
+    action = { ...action, type: 'budget_apply', op: 'set', value: ov.resultBudgetEur }
     overridden = true
     overrideRecord = { resultBudgetEur: ov.resultBudgetEur }
+  } else if (typeof ov.resultPlacementPct === 'number' && Number.isFinite(ov.resultPlacementPct) && ov.resultPlacementPct >= 0 && action.type === 'placement_apply') {
+    action = { ...action, op: 'set', value: ov.resultPlacementPct }
+    overridden = true
+    overrideRecord = { resultPlacementPct: ov.resultPlacementPct }
   } else if (typeof ov.value === 'number' && Number.isFinite(ov.value) && ov.value !== action.value) {
     action.value = ov.value
     overridden = true
@@ -317,7 +324,7 @@ export interface BulkDecideInput {
   kind?: string
   /** SG.2b — H10's staged batch: accepts and removals COMMIT TOGETHER on "Apply N Changes",
    *  each accept optionally carrying the operator's inline override. */
-  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; confirmOwnLimits?: unknown }>
+  ops?: Array<{ id?: unknown; kind?: unknown; value?: unknown; resultBidCents?: unknown; resultBudgetEur?: unknown; resultPlacementPct?: unknown; confirmOwnLimits?: unknown }>
   /** Their "Send anyway" for every line of the batch. */
   confirmOwnLimits?: unknown
   /** 'person': every yes of the batch waits 20 seconds, so it can be stopped (stop-window.ts). */
@@ -328,7 +335,7 @@ export interface BulkDecideResult {
   ok: boolean
   okCount: number
   failCount: number
-  results: Array<{ id: string; kind: SuggestionDecision; ok: boolean; refused?: true; error?: string; queued?: QueuedWrite[]; stopUntil?: string | null } & Pick<DecideResult, 'needsConfirmation' | 'warnings' | 'stepped'>>
+  results: Array<{ id: string; kind: SuggestionDecision; ok: boolean; refused?: true; error?: string; queued?: QueuedWrite[]; stopUntil?: string | null; /** Applied, and nothing had to change: it held this value already. */ same?: true } & Pick<DecideResult, 'needsConfirmation' | 'warnings' | 'stepped'>>
 }
 
 /**
@@ -351,7 +358,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput, person?: `user:$
       const kind = String(o?.kind ?? '')
       if (!id || seen.has(id) || !KINDS.includes(kind)) continue
       seen.add(id)
-      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), confirmOwnLimits: o.confirmOwnLimits === true || b.confirmOwnLimits === true } })
+      ops.push({ id, kind: kind as Op['kind'], ov: { value: num(o.value), resultBidCents: num(o.resultBidCents), resultBudgetEur: num(o.resultBudgetEur), resultPlacementPct: num(o.resultPlacementPct), confirmOwnLimits: o.confirmOwnLimits === true || b.confirmOwnLimits === true } })
     }
   } else {
     const ids = Array.isArray(b.ids) ? [...new Set(b.ids.filter((x): x is string => typeof x === 'string'))] : []
@@ -384,7 +391,7 @@ export async function decideSuggestionsBulk(b: BulkDecideInput, person?: `user:$
   await Promise.all([worker(), worker(), worker()])
   const results = ops.map(({ id, kind }) => {
     const out = byId.get(id) ?? { ok: false, error: 'not_processed' }
-    return { id, kind, ok: out.ok, ...(out.refused ? { refused: true as const } : {}), ...(out.error ? { error: out.error } : {}), ...writeSays({ output: out }), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}) }
+    return { id, kind, ok: out.ok, ...(out.refused ? { refused: true as const } : {}), ...(out.error ? { error: out.error } : {}), ...writeSays({ output: out }), ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}), ...(kind === 'apply' && out.ok && (out.result as { output?: { noChange?: unknown } } | undefined)?.output?.noChange === true ? { same: true as const } : {}) }
   })
   const okCount = results.filter((r) => r.ok).length
   return done({ ok: okCount === results.length, okCount, failCount: results.length - okCount, results })
@@ -443,12 +450,13 @@ export async function planSuggestionDecisions(
   const termExtIds = [...new Set(rows.filter((r) => r.entityType === 'SEARCH_TERM').map((r) => termOf(r.entityId).ext))]
   const [targets, campaigns, termCampaigns] = await Promise.all([
     prisma.adTarget.findMany({ where: { id: { in: targetIds } }, select: { id: true, bidCents: true, suppressedFromBidCents: true, adGroup: { select: { campaign: { select: { id: true, marketplace: true } } } } } }),
-    prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, dailyBudget: true, marketplace: true } }),
+    prisma.campaign.findMany({ where: { id: { in: campaignIds } }, select: { id: true, dailyBudget: true, budgetBaselineCents: true, marketplace: true } }),
     termExtIds.length ? prisma.campaign.findMany({ where: { externalCampaignId: { in: termExtIds } }, select: { id: true, externalCampaignId: true, marketplace: true } }) : Promise.resolve([]),
   ])
   const targetById = new Map(targets.map((t) => [t.id, t]))
   const budgetById = new Map(campaigns.map((c) => [c.id, Number(c.dailyBudget)]))
   const campaignById = new Map(campaigns.map((c) => [c.id, c]))
+  const startEurOf = (id: string) => { const cents = campaignById.get(id)?.budgetBaselineCents; return cents == null ? null : cents / 100 }
   /** D7 — where an apply's write lands (DecisionItem.landsOn). */
   const landsOn = (r: (typeof rows)[number]): NonNullable<DecisionItem['landsOn']> => {
     if (r.entityType === 'AD_TARGET') {
@@ -492,7 +500,7 @@ export async function planSuggestionDecisions(
       if (stale) problems.push(`${label}: ${stale}`)
     }
     const current = r.entityType === 'AD_TARGET' ? targetById.get(r.entityId)?.bidCents ?? null : r.entityType === 'CAMPAIGN' ? budgetById.get(r.entityId) ?? null : null
-    const projected = family === 'bids' ? projectBidCents(action, current) : family === 'budget' ? projectBudgetEur(action, current) : null
+    const projected = family === 'bids' ? projectBidCents(action, current) : family === 'budget' ? projectBudgetEur(action, current, startEurOf(r.entityId)) : null
     items.push({ suggestionId: r.id, decide: d.decide, rule: r.ruleName, entity: r.entityName ?? r.entityType, family, status: r.status, proposed: { type: action.type ?? null, op: action.op ?? null, value: action.value ?? null }, current, projected, ...(d.decide === 'apply' ? { landsOn: landsOn(r) } : {}), ...(edit && d.decide === 'apply' ? { override: edit } : {}) })
   }
   if (decisions.some((d) => d.decide === 'apply')) {

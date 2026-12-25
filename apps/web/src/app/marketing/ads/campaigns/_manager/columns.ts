@@ -307,7 +307,7 @@ export function groupColumns(w: World, o: { phone: boolean; sort: { sort: AdsMan
   const sumOr = (k: 'keywords' | 'products', draw: Draw<Row>): Draw<Row> => (r) => { const n = r.kind === 'total' ? w.current.sums?.[k] : null; return n != null ? h('b', 'am-num', count(n)) : draw(r) }
   return build([
     firstCol('Ad group', 250, of<G>('groups', (l) => w.current.inside === 'campaign' ? link(w.current.groupHref(l), l.name) : h('span', 'am-rn', mark(l.channel), h('span', '', link(w.current.groupHref(l), l.name), h('em', '', campaignOf(l, w)))))),
-    runsCol<G>('groups'), { id: 'bid', head: 'Start bid', width: 106, right: true, sort: 'bid', value: val<G>('groups', (l) => `${l.startBid?.bidCents ?? ''}|${l.startBid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}`), draw: of<G>('groups', (l) => bidCell(l.startBid, l, `Start bid of ${l.name}`, w)) },
+    runsCol<G>('groups'), { id: 'bid', head: 'Start bid', width: 126, right: true, sort: 'bid', value: val<G>('groups', (l) => `${l.startBid?.bidCents ?? ''}|${l.startBid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}`), draw: of<G>('groups', (l) => bidCell(l.startBid, l, `Start bid of ${l.name}`, w)) },
     { id: 'targets', head: 'Keywords', width: 96, right: true, value: (r) => (r.kind === 'total' ? w.current.sums?.keywords ?? null : val<G>('groups', (l) => l.keywords)(r)), draw: sumOr('keywords', of<G>('groups', (l) => h('span', 'am-num', count(l.keywords)))) }, { id: 'ads', head: 'Products', width: 96, right: true, value: (r) => (r.kind === 'total' ? w.current.sums?.products ?? null : val<G>('groups', (l) => l.products)(r)), draw: sumOr('products', of<G>('groups', (l) => h('span', 'am-num', count(l.products)))) },
     withShared(MONEY.spend({ width: 100 }), made), MONEY.sales({ width: 110 }), acosCol(() => null, undefined, 84), MONEY.orders(), MONEY.clicks(), ...MORE(), menuCol,
   ], o.phone, o.sort)
@@ -366,7 +366,7 @@ export function adColumns(w: World, o: { phone: boolean; onlyEbay: boolean; sort
   })
   const small = (words: string, what: string, label: string) => { const el = stamp('xs'); el.textContent = words; return attrs(act(el, what, label), {}) }
   return build([
-    firstCol(o.onlyEbay ? 'Listing' : 'Product', 276, of<A>('ads', (l) => h('span', 'am-prod', thumb(l.product?.imageUrl ?? null), twoLines(nameWords(l.product?.name ?? l.name), [l.listing?.label, l.sku ?? l.product?.sku, l.shopItem].filter(Boolean).slice(0, 2).join(' · ') || null, false)))),
+    firstCol(o.onlyEbay ? 'Listing' : 'Product', 294, of<A>('ads', (l) => h('span', 'am-prod', thumb(l.product?.imageUrl ?? null), twoLines(nameWords(l.product?.name ?? l.name), [l.listing?.label, l.sku ?? l.product?.sku, l.shopItem].filter(Boolean).slice(0, 2).join(' · ') || null, false)))),
     ...(own ? [] : [{ id: 'camp', head: 'Campaign', width: 260, value: val<A>('ads', (l) => l.campaign.name), draw: of<A>('ads', (l) => h('span', 'am-lv', mark(l.channel), link(w.current.campaignHref({ channel: l.channel, id: l.campaign.id }), l.campaign.name, 'am-name am-small'))) } satisfies ColumnIn]),
     ...(own && w.current.inside === 'campaign' && !o.onlyEbay ? [{ id: 'g', head: 'Ad group', width: 126, hide: true, value: val<A>('ads', (l) => l.group?.name ?? null), draw: of<A>('ads', (l) => (l.group ? link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small') : muted(DASH))) } satisfies ColumnIn] : []),
     ...(rates ? [{ id: 'rate', head: 'Rate', width: own ? 106 : 92, right: true, value: val<A>('ads', (l) => `${l.listing?.ratePct ?? ''}|${by ?? ''}`), draw: rate } satisfies ColumnIn] : []),
@@ -382,7 +382,7 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
   type P = AdsManagerPortfolioLine
   const sumOf = (r: Row, f: (t: { budgetsCents?: number }) => number | undefined) => (r.kind === 'total' ? f(r.total) ?? null : null)
   return build([
-    firstCol('Portfolio', 236, of<P>('portfolios', (l) => {
+    firstCol('Portfolio', 246, of<P>('portfolios', (l) => {
       const sub = h('em', '', `${l.market ? `${adsMarketName(l.market)} · ` : ''}${l.campaigns.on} of ${l.campaigns.all} campaigns on`)
       if (l.portfolio && !l.portfolio.atShop) sub.append(' · ', attrs(h('span', 'am-warnword', 'only in Nexus'), { title: 'Amazon does not know it yet' }))
       return h('span', 'am-rn', mark(l.channel), h('span', '', l.portfolio ? link(w.current.portfolioHref(l.id), l.name) : h('b', '', 'No portfolio'), sub))
@@ -393,7 +393,7 @@ export function portfolioColumns(w: World, o: { phone: boolean; dock: boolean; s
       id: 'cap', head: 'Cap a month', width: 124, right: true, value: val<P>('portfolios', (l) => `${l.cap?.amountCents ?? ''}|${l.cap?.usedPct ?? ''}`),
       draw: of<P>('portfolios', (l) => (!l.portfolio ? muted(DASH) : editable(l.cap ? money(l.cap.amountCents, l.cap.currency, true) : 'No cap', l.cap ? `${l.cap.reached ? 'used up' : l.cap.usedPct == null ? 'use not known' : `${percent(l.cap.usedPct, 0)} used`}${l.cap.policy === 'dates' && l.cap.to ? `, until ${dayWords(l.cap.to)}` : ''}` : null, { act: 'cap', label: `Cap of ${l.name}`, held: heldWhy(l) }))),
     },
-    { id: 'budget', head: 'Budgets a day', width: 122, right: true, sort: 'budget', value: (r) => sumOf(r, (t) => t.budgetsCents) ?? val<P>('portfolios', (l) => l.budgetsCents)(r), draw: (r) => (r.kind === 'total' ? h('b', 'am-num', money(r.total.budgetsCents ?? null, r.currency, true)) : of<P>('portfolios', (l) => h('span', 'am-num', money(l.budgetsCents, l.currency, true)))(r)) },
+    { id: 'budget', head: 'Budgets a day', width: 134, right: true, sort: 'budget', value: (r) => sumOf(r, (t) => t.budgetsCents) ?? val<P>('portfolios', (l) => l.budgetsCents)(r), draw: (r) => (r.kind === 'total' ? h('b', 'am-num', money(r.total.budgetsCents ?? null, r.currency, true)) : of<P>('portfolios', (l) => h('span', 'am-num', money(l.budgetsCents, l.currency, true)))(r)) },
     MONEY.spend({}, true), MONEY.sales({}, true), acosCol(() => null, undefined, 84), MONEY.orders(),
     { id: 'may', head: 'Nexus may write', width: 132, value: val<P>('portfolios', (l) => `${l.campaigns.mayWrite}/${l.campaigns.all}${l.access.mayWrite}`), draw: of<P>('portfolios', (l) => (l.access.mayWrite === 'read' ? muted(isTest(l) ? 'Test mode' : 'No, only read', l.access.why ?? undefined) : `${l.campaigns.mayWrite} of ${l.campaigns.all}`)) },
     { id: 'rules', head: 'Rules', width: 74, hide: o.dock, value: val<P>('portfolios', (l) => l.rules.length), draw: of<P>('portfolios', (l) => attrs(h('span', l.rules.length ? 'am-num' : 'am-muted', l.rules.length ? String(l.rules.length) : 'None'), { title: l.rules.map((r) => r.name).join('\n') || null })) },

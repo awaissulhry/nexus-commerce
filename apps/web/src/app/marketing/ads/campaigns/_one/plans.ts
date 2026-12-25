@@ -6,7 +6,7 @@
 import type { AdsOneBlocked, AdsOneChange } from '@nexus/shared/ads-one'
 import { heldWhy, isEbay, shopHeldWhy, type StepLine, type Line, type Plan, type Req, type Step } from '../_manager/changes'
 import { dayWords, money, percent } from '../_manager/format'
-import { AT_ONCE, HELD } from '../_manager/wait'
+import { AT_ONCE, HELD } from '../../_parts/stopTime'
 
 const A = '/api/advertising', E = '/api/ebay-ads'
 const amazon = (l: Line, body: Record<string, unknown>): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}`, body: { ...body, ...HELD, reason: 'Page of the campaign' } })

@@ -8,8 +8,9 @@
  *
  * The Ad Manager (`_manager/`, and `_one/`: the pages of one campaign, ad group and portfolio) has a button that stops a
  * change: there an edit waits 20 seconds (`stopWindow: 'person'`), the window counts them down from the time the server gives,
- * and "Stop" takes it out of the queue. The time and what a write asks stand in one file (`_manager/wait.ts`). A stop (sleep,
- * pause, archive), the places and eBay go at once, and the window says so.
+ * and one "Stop" takes the whole press out of the queue. The time and what a write asks stand in one file for all pages of the ads
+ * (`_parts/stopTime.ts`), a press and its stop in another (`_parts/press.ts`). A stop (sleep, pause, archive) and eBay go at once,
+ * and the window says so.
  *
  * Node, no DOM: the screens are read as source, the way the other campaign-manager guards here do.
  */
@@ -18,7 +19,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SEND_NOW } from '../../_shared/adsWrite'
 import type { Step } from '../_manager/changes'
-import { AT_ONCE, HELD, RULE_WAIT_SECONDS, WAIT_SECONDS, goesSays, secondsLeft, stopAtOf, stopSays, waitWords } from '../_manager/wait'
+import { AT_ONCE, HELD, WAIT_SECONDS, secondsLeft, stopAtOf, stopSays, waitWords } from '../../_parts/stopTime'
+import { goesSays } from '../_manager/wait'
 
 const ADS = join(__dirname, '..', '..')
 const SCREENS = [join(ADS, 'campaigns'), join(ADS, '_shared')]
@@ -38,18 +40,20 @@ describe('CM-27 — one timing for a person\'s edit', () => {
     expect(SEND_NOW).toEqual({ applyImmediately: true })
   })
 
-  it('no screen holds an edit for the five minutes of Nexus itself, and only the Ad Manager\'s one file asks for the wait of a person', () => {
+  it('no screen holds an edit for the five minutes of Nexus itself, and no file of these pages asks for the wait of a person by itself', () => {
     const asks = (r: RegExp) => SCREENS.flatMap(sources).filter((p) => r.test(readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''))).map((p) => p.slice(ADS.length + 1))
     expect(asks(/applyImmediately:\s*false/)).toEqual([])
-    expect(asks(/stopWindow/)).toEqual(['campaigns/_manager/wait.ts'])
+    expect(asks(/stopWindow:/)).toEqual([])
+    expect(readFileSync(join(ADS, '_parts', 'stopTime.ts'), 'utf8')).toMatch(/export const HELD = \{ stopWindow: 'person' \} as const/)
     expect([HELD, AT_ONCE]).toEqual([{ stopWindow: 'person' }, { applyImmediately: true }])
   })
 
   it('the Ad Manager may hold one, because it says how long and can stop it; number, words and clock come from one line', () => {
     const src = (f: string) => readFileSync(join(ADS, 'campaigns', '_manager', f), 'utf8')
-    expect(src('send.ts')).toMatch(/method: 'DELETE', path: `\/api\/advertising\/mutations\//)
+    expect(src('send.ts')).toMatch(/import \{[^}]*\bstopAll\b[^}]*\} from '\.\.\/\.\.\/_parts\/press'/)
+    expect(readFileSync(join(ADS, '_parts', 'press.ts'), 'utf8')).toMatch(/\/api\/advertising\/mutations\/stop`, \{ method: 'POST'/)
     expect(WAIT_SECONDS).toBe(20)
-    expect([waitWords(), waitWords(1), waitWords(RULE_WAIT_SECONDS)]).toEqual(['20 seconds', '1 second', '5 minutes'])
+    expect([waitWords(), waitWords(1), waitWords(300)]).toEqual(['20 seconds', '1 second', '5 minutes'])
     expect([stopSays(), stopSays(3, 14), stopSays(1, 9, 3)]).toEqual(['You can stop it for 20 seconds.', 'You can stop them for 14 seconds.', 'You can stop 1 of them for 9 seconds.'])
     // No other file of the Ad Manager writes the time out by itself.
     const alone = [...sources(join(ADS, 'campaigns', '_manager')), ...sources(join(ADS, 'campaigns', '_one'))].filter((p) => !p.endsWith('wait.ts') && /(5|five) minutes(?! keeps| the API)|20 seconds/.test(readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')))
@@ -64,19 +68,19 @@ describe('CM-27 — one timing for a person\'s edit', () => {
   })
 
   it('before the click it says what waits and what goes at once', () => {
-    const s = (kind: Step['kind'], over: { stops?: boolean; channel?: 'EBAY'; to?: 'nexus' } = {}) => ({ kind, to: over.to ?? ('shop' as const), stops: over.stops, line: { channel: over.channel ?? ('AMAZON' as const) } })
+    const s = (_kind: Step['kind'], over: { stops?: boolean; channel?: 'EBAY'; to?: 'nexus' } = {}) => ({ to: over.to ?? ('shop' as const), stops: over.stops, line: { channel: over.channel ?? ('AMAZON' as const) } })
     expect(goesSays([s('budget')])).toBe('Amazon gets it after 20 seconds, so you can stop it.')
     expect(goesSays([s('onoff', { stops: true })])).toBe('A stop goes at once.')
-    expect(goesSays([s('places')])).toBe('The places go to Amazon at once.')
+    expect(goesSays([s('places')])).toBe('Amazon gets it after 20 seconds, so you can stop it.')
     expect(goesSays([s('budget', { channel: 'EBAY' })])).toBe('eBay gets it at once.')
-    expect(goesSays([s('budget'), s('places')])).toBe('Amazon gets it after 20 seconds, so you can stop it. The places go at once.')
-    expect(goesSays([s('budget'), s('onoff', { stops: true }), s('budget', { channel: 'EBAY' })])).toBe('Amazon gets it after 20 seconds, so you can stop it. A stop and eBay’s changes go at once.')
+    expect(goesSays([s('budget'), s('places')])).toBe('Amazon gets them after 20 seconds, so you can stop them.')
+    expect(goesSays([s('budget'), s('onoff', { stops: true }), s('budget', { channel: 'EBAY' })])).toBe('Amazon gets them after 20 seconds, so you can stop them. A stop and eBay’s changes go at once.')
     expect(goesSays([s('may', { to: 'nexus' })])).toBe('')
   })
 
   it('the pages of one campaign, ad group and portfolio ask for the wait only through that file', () => {
     const alone = sources(join(ADS, 'campaigns', '_one')).filter((p) => /applyImmediately|stopWindow/.test(readFileSync(p, 'utf8')))
     expect(alone).toEqual([])
-    expect(readFileSync(join(ADS, 'campaigns', '_one', 'plans.ts'), 'utf8')).toMatch(/import \{ AT_ONCE, HELD \} from '\.\.\/_manager\/wait'/)
+    expect(readFileSync(join(ADS, 'campaigns', '_one', 'plans.ts'), 'utf8')).toMatch(/import \{ AT_ONCE, HELD \} from '\.\.\/\.\.\/_parts\/stopTime'/)
   })
 })

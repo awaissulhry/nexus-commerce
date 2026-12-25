@@ -6,7 +6,7 @@ import { keywordWords } from './levels'
 import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { shopHeldWhy, type Plan, type Req, type Step } from './changes'
 import { money, unitsOf } from './format'
-import { AT_ONCE, HELD } from './wait'
+import { AT_ONCE, HELD } from '../../_parts/stopTime'
 
 export type SmallLine = AdsManagerGroupLine | AdsManagerKeywordLine | AdsManagerAdLine
 export type RunTo = 'on' | 'pause' | 'archive'

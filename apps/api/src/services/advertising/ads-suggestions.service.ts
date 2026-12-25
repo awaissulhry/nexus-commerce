@@ -535,26 +535,36 @@ export function projectBidCents(action: Record<string, unknown>, currentCents: n
   if (type === 'bid_down' && currentCents != null) return Math.round(currentCents * (1 - Number(action.percent ?? 0) / 100))
   if (type === 'bid_up' && currentCents != null) return Math.round(currentCents * (1 + Number(action.percent ?? 0) / 100))
   if (type === 'bid_apply' && Number.isFinite(v)) {
-    if (op === 'setValue') return Math.round(v * 100) // builder bid values are EUR
+    if (op === 'set' || op === 'setValue') return Math.round(v * 100) // builder bid values are EUR; rules store `set`
     if (currentCents == null) return null
     if (op === 'incPct') return Math.round(currentCents * (1 + v / 100))
     if (op === 'decPct') return Math.round(currentCents * (1 - v / 100))
+    if (op === 'incAbs') return Math.round(currentCents + v * 100)
+    if (op === 'decAbs') return Math.round(currentCents - v * 100)
   }
   return null
 }
 
-/** The projected new daily budget for a budget-family action, in EUR. Mirrors the handlers. */
-export function projectBudgetEur(action: Record<string, unknown>, currentEur: number | null): number | null {
+/**
+ * The projected new daily budget for a budget-family action, in EUR. Mirrors the handlers: `budget_apply` counts its step from
+ * the start value of the campaign (`startEur`) when it has one, and holds the result inside the rule's lowest and highest.
+ */
+export function projectBudgetEur(action: Record<string, unknown>, currentEur: number | null, startEur: number | null = null): number | null {
   const type = String(action.type ?? '')
   const op = String(action.op ?? '')
   const v = Number(action.value)
   if (type === 'set_daily_budget' && Number.isFinite(v)) return v
   if (type === 'adjust_ad_budget' && currentEur != null) return Math.max(1, currentEur * (1 + Number(action.percent ?? 0) / 100))
   if (type === 'budget_apply' && Number.isFinite(v)) {
-    if (op === 'setValue') return v
-    if (currentEur == null) return null
-    if (op === 'incPct') return Math.max(1, currentEur * (1 + v / 100))
-    if (op === 'decPct') return Math.max(1, currentEur * (1 - v / 100))
+    const from = startEur ?? currentEur, low = Math.max(1, Number(action.minEur ?? 1) || 1), high = action.maxEur != null && Number.isFinite(Number(action.maxEur)) ? Number(action.maxEur) : Infinity
+    const raw = op === 'set' || op === 'setValue' ? v
+      : from == null ? null
+        : op === 'incPct' ? from * (1 + v / 100)
+          : op === 'decPct' ? from * (1 - v / 100)
+            : op === 'incAbs' ? from + v
+              : op === 'decAbs' ? from - v
+                : null
+    return raw == null ? null : Math.round(Math.min(high, Math.max(low, raw)) * 100) / 100
   }
   return null
 }
@@ -639,7 +649,7 @@ export async function attachDecisionData<T extends DecisionRow>(
     campaignIds.length
       ? prisma.campaign.findMany({
         where: { id: { in: campaignIds } },
-        select: { id: true, dailyBudget: true, status: true, externalCampaignId: true, dynamicBidding: true },
+        select: { id: true, dailyBudget: true, budgetBaselineCents: true, status: true, externalCampaignId: true, dynamicBidding: true },
       })
       : [],
   ])
@@ -809,7 +819,7 @@ export async function attachDecisionData<T extends DecisionRow>(
           current.placementPct = Number.isFinite(Number(pct)) ? Number(pct) : 0
         }
       }
-      suggested.budgetEur = projectBudgetEur(action, current.dailyBudgetEur ?? null)
+      suggested.budgetEur = projectBudgetEur(action, current.dailyBudgetEur ?? null, c?.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : null)
       suggested.placementPct = projectPlacementPct(action, current.placementPct ?? null)
     } else if (it.entityType === 'SEARCH_TERM') {
       const p = perfByTermPair.get(it.entityId)

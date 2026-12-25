@@ -19,7 +19,15 @@ export function widest(rows: readonly Row[], value: (r: Row) => unknown): Row[] 
   return [max, min, words].filter((r): r is Row => !!r)
 }
 
-/** The sides of a cell (and of the button in it) and of a head, and the arrow of the column that gives the order. */
+/** The cells of words that can be the widest: what stands in a cell says more than its value, so the longest drawn ones count. */
+const MOST = 40, longest = (rows: readonly Row[], value: (r: Row) => unknown, draw: Draw<Row>): Drawn[] => {
+  const said = new Map<string, Row>()
+  for (const r of rows) { const v = value(r); if (typeof v === 'string' && said.size < MOST && !said.has(v)) said.set(v, r) }
+  const long = (x: Drawn) => (typeof x === 'string' ? x.length : (x as Node | null)?.textContent?.length ?? 0)
+  return [...said.values()].map((r) => draw(r)).sort((a, b) => long(b) - long(a)).slice(0, 3)
+}
+
+/** The sides of a cell (and of the button in it) and of a head, and the arrow that a column gets when a person orders the list by it. */
 const CELL = 32, HEAD = 30, ARROW = 24
 
 /** What each column of numbers needs, in px. */
@@ -31,8 +39,8 @@ export function roomFor(cols: readonly RoomCol[], rows: readonly Row[], totals: 
   for (const c of cols) {
     const { value, draw, right } = (c.context ?? {}) as RoomContext
     if (!right || !value || !draw || !c.colId || c.hide) continue
-    put(c.colId, c.headerName ?? '', HEAD + (c.sort ? ARROW : 0), 'hd')
-    for (const r of [...widest(rows, value), ...totals]) put(c.colId, draw(r), CELL, 'am-cell')
+    put(c.colId, c.headerName ?? '', HEAD + (c.sortable ? ARROW : 0), 'hd')
+    for (const x of [...longest(rows, value, draw), ...[...widest(rows, value), ...totals].map((r) => draw(r))]) put(c.colId, x, CELL, 'am-cell')
   }
   document.body.append(box)
   const need: Record<string, number> = {}

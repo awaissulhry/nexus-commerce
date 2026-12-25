@@ -9,7 +9,7 @@
  * before. A page built with `AdsPage` follows the theme, and the bar and the rail around it do too: that is why the rail
  * stands beside the light shell and not in it.
  */
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AppRail, type RailLinkProps } from '@/design-system/patterns/shell'
 import { TooltipPortalProvider } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -23,6 +23,7 @@ import { AdsTopBar } from './AdsTopBar'
 import { AskAiEsc } from './AskAi'
 import { CutNames } from './CutNames'
 import { FrameFactsProvider, useFrameFacts } from './FrameFacts'
+import { keepPlace } from './keepPlace'
 import { fromRailHref, isTrailOnly, railItems, railPath } from './menu'
 import styles from './frame.module.css'
 import '../_parts/parts.css'
@@ -46,6 +47,9 @@ export function AdsFrame({ children }: { children: ReactNode }) {
   const path = usePathname() ?? ''
   // On <body>, because windows and menus are drawn beside the page, not in it.
   useEffect(() => { document.body.classList.add('ads-long-words'); return () => document.body.classList.remove('ads-long-words') }, [])
+  // A new page begins at its top, with nothing kept from the one before.
+  const main = useRef<HTMLElement>(null), room = useRef<HTMLDivElement>(null)
+  useEffect(() => (main.current && room.current ? keepPlace(main.current, room.current) : undefined), [path])
   return (
     // A hint is drawn over the window, not in its list or card: there it was cut at the edge.
     <TooltipPortalProvider><FrameFactsProvider>
@@ -56,9 +60,10 @@ export function AdsFrame({ children }: { children: ReactNode }) {
         <div className={styles.host}>
           <MainMenu path={path} />
           <div className={`h10-shell ${styles.shell}`}>
-            <main id="main-content" className="h10-main" tabIndex={-1}>
+            <main id="main-content" className="h10-main" tabIndex={-1} ref={main}>
               {isTrailOnly(path) && <AdsTrail />}
               {children}
+              <div ref={room} aria-hidden />
             </main>
           </div>
         </div>

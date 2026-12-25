@@ -47,7 +47,7 @@ const SHOP: Record<string, AdsOneChange['shop']> = { APPLIED: 'arrived', CONFIRM
 /** These end in Nexus: the log says SUCCESS for them, but no shop ever hears of a lock or a limit. */
 const STAYS = new Set<AdsOneKind>(['locks', 'limits_bid', 'limits_budget', 'target_acos', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'note'])
 const shopOf = (r: ChangeRow): AdsOneChange['shop'] => (STAYS.has(FIELD[r.field] ?? 'other') ? 'nexus' : shopSaid(r))
-const shopSaid = (r: ChangeRow): AdsOneChange['shop'] => (r.source === 'external' ? 'not_by_us' : !r.delivery ? 'nexus' : SHOP[r.delivery.state] ?? 'on_its_way')
+const shopSaid = (r: ChangeRow): AdsOneChange['shop'] => (r.source === 'external' ? 'not_by_us' : r.stopped ? 'stopped' : !r.delivery ? 'nexus' : SHOP[r.delivery.state] ?? 'on_its_way')
 
 /** Names of what lies under the campaigns: a bid is "of a keyword". */
 async function namesOf(rows: ChangeRow[]): Promise<Map<string, string>> {
@@ -71,7 +71,7 @@ async function amazonIds(q: HistoryQuery, at: OneAt | null): Promise<string[]> {
 export function together(changes: AdsOneChange[]): AdsOneChange[] {
   const by = new Map<string, AdsOneChange[]>()
   for (const c of changes) {
-    const key = c.about && (c.what === 'bid' || c.what === 'status') ? `${c.what}|${c.who.kind}|${c.who.name}|${c.campaign?.id}|${c.at.slice(0, 16)}` : c.id
+    const key = c.about && (c.what === 'bid' || c.what === 'status') ? `${c.what}|${c.who.kind}|${c.who.name}|${c.campaign?.id}|${c.shop === 'stopped'}|${c.at.slice(0, 16)}` : c.id
     by.set(key, [...(by.get(key) ?? []), c])
   }
   const same = (list: AdsOneChange[], of: 'before' | 'after') => (list.every((c) => c[of] === list[0]![of]) ? list[0]![of] : null)
@@ -120,7 +120,7 @@ async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean)
   const changes = items.map((r): AdsOneChange => {
     const snap = snaps.get(r.id), what = snap?.what ?? FIELD[r.field] ?? 'other'
     const window = r.field === 'dailyBudget' ? 'AD_BUDGET_UPDATE' : /^PLACEMENT/.test(r.field) ? 'update_placement_bidding' : 'AD_BID_UPDATE'
-    const back: AdsOneBackState = r.undoable && r.undoActionLogId ? { can: 'back', id: r.undoActionLogId, until: new Date(r.at.getTime() + rollbackWindowMsFor(window)).toISOString() } : { can: 'no', why: r.undoBlockedReason ?? 'This kind of change has no way back yet. Change it by hand.' }
+    const back: AdsOneBackState = r.undoable && r.undoActionLogId ? { can: 'back', id: r.undoActionLogId, until: new Date(r.at.getTime() + rollbackWindowMsFor(window)).toISOString() } : { can: 'no', why: r.stopped ? '' : r.undoBlockedReason ?? 'This kind of change has no way back yet. Change it by hand.' }
     const once = valueOf(what, r.newValue, hidden), resend = shopOf(r) === 'refused' && once != null && MONEY.has(what) ? { resend: { way: 'again' as const, id: r.entity.id, value: once } } : {}
     const about = r.entity.type === 'CAMPAIGN' ? null : names.get(r.entity.id) ?? null
     return {

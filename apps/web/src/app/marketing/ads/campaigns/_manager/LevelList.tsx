@@ -24,7 +24,7 @@ import { count, dayWords, money, percent, readNumber } from './format'
 import { levelWords } from './levels'
 import { ManagerList } from './ManagerList'
 import { RowMenu, type MenuAt } from './RowMenu'
-import { Go, NotRead, Reading } from './parts'
+import { Go, NotRead, Reading, useCopy } from './parts'
 import { getJson, linesPath, useChoices, useCompare, useLines } from './read'
 import { isLine, lineRow, productRows, totalRows, type Opened, type Row } from './rows'
 import type { Outcome } from './send'
@@ -406,7 +406,7 @@ function ViewsMenu({ view, onApply, onSave, onManage }: { view: ManagerView; onA
     try { setMine({ views: [...(await listViews()), ...old] }) } catch (e) { setMine({ views: old, error: e instanceof Error ? e.message : String(e) }) }
   }
   const apply = async (query: string) => { const { whereFromAddress } = await import('../../_where/whereModel'); const w = whereFromAddress(new URLSearchParams(query)); if (w) where.set(w); onApply(query) }
-  const copy = () => { void navigator.clipboard?.writeText(window.location.href) }
+  const copyText = useCopy(), copy = () => copyText(window.location.href, 'The link')
   const items: MenuItemDef[] = [
     { id: 'h', heading: true, label: 'My views' } as MenuItemDef, { id: 'start', label: 'Start view', description: 'Every product, most spend first', onSelect: () => onApply('') },
     { id: 'lose', label: 'Loses money', description: 'Products whose ads cost more than they earn', onSelect: () => onApply('level=products&show=loses_money') }, { id: 'used', label: 'Budget used up', description: 'Campaigns with no money left today', onSelect: () => onApply('level=campaigns&status=budget_used_up') },

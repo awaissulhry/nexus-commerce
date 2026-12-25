@@ -5,6 +5,7 @@ const eur = { currency: 'EUR' }
 describe('why a change was made', () => {
   it('by hand and taken back', () => {
     for (const r of ['rollback: Undo: operator undo from the change log', 'rollback: Undo: taken back in the Ad Manager', 'Undo: update_placement_bidding — operator undo from the change log', 'rolled back']) expect(whyWords(r)).toBe('Taken back by hand')
+    expect([whyWords('stopped before it was sent'), whyWords('not sent: Nexus was restarted while you sent it')]).toEqual(['Stopped before it was sent', 'Nexus was restarted while you sent it: nothing went'])
     expect([whyWords('Ad Manager'), whyWords('Page of the campaign'), whyWords('sent past your bid or budget limit by user:cmabcdefghij0123456789xyz: bid 935¢ exceeds the 190¢ ceiling (Campaign.maxBidCents on x)')]).toEqual(['By hand, in the Ad Manager', 'By hand, on the page of the campaign', 'By hand, past your own limit'])
   })
   it('the engines', () => {

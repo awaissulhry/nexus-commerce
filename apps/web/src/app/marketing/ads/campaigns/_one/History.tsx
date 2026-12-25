@@ -46,7 +46,7 @@ export function History({ stamp, of, id, ebay, line, held, onSteps, onChanged, a
     if (at === 'back' || at === 'rule') return <span className="am-ends"><Go size="sm" busy={busy === c.id} onClick={() => void back(c)} aria-label={`Take back: ${whatWords(c)}`}>Take back</Go>{error[c.id] && <span className="am-small am-warnword">{error[c.id]}</span>}</span>
     if (again) return <Button size="sm" heldReason={held ?? undefined} onClick={() => onSteps([again])} aria-label={`${c.resend!.way === 'again' ? 'Send again' : 'Set back'}: ${whatWords(c)}`}>{c.resend!.way === 'again' ? 'Send again…' : `Set it back to ${again.next}…`}</Button>
     if (at === 'late') return <span className="am-small am-muted">Too late</span>
-    const why = c.back.can === 'no' ? plainWords(c.back.why) : ''
+    const why = c.back.can === 'no' && c.shop !== 'stopped' ? plainWords(c.back.why) : ''
     return why && c.before != null ? <Tooltip label={why} portal><span className="am-small am-muted" tabIndex={0}>Change it by hand</span></Tooltip> : null
   }
   const rules = ebay ? 'A change by a rule can go back at any time. Yours you set again: here you see the old value.' : 'A bid can go back for 24 hours, a budget and a place for 7 days, if nothing changed them again. The others you change back by hand.'
