@@ -5,7 +5,7 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from 'react
 import { Check, LockKeyhole, Undo2 } from 'lucide-react'
 import { SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, Tag, Tooltip } from '@/design-system/primitives'
-import { Name } from '../../_parts/money/Fit'
+import { Name, Swap } from '../../_parts/money/Fit'
 import { signOf } from '../../_parts/money/format'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
@@ -69,9 +69,9 @@ export function AskFoot({ shown, a, held, keeps, onDone, more }: { shown: readon
   const c = a.count(shown), d = a.decided, why = held ?? a.busy
   if (d) {
     const all = Object.values(d.results), ok = all.filter((r) => r.ok).length, bad = all.length - ok
-    return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> To take one back, open the History of its rule.</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${bad} refused: the line says why.`}</span><span className="ads-grow" />{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> {a.busy ?? 'Take back'}</Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
+    return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> To take one back, open the History of its rule.</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${bad} refused: the line says why.`}</span><span className="ads-grow" />{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> <Swap words="Take back" busy="Taking back…" now={!!a.busy} /></Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
   }
   return <><span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} {keeps}</span>{more}<span className="ads-grow" />
     <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>
-    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number cannot be sent' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> {a.busy ?? `Yes to ${c.can.length}`}</Button></>
+    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number cannot be sent' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> <Swap words={`Yes to ${c.can.length}`} busy="Sending…" now={a.busy === 'Sending…'} /></Button></>
 }

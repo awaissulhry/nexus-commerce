@@ -48,7 +48,8 @@ export interface PainterProps<L extends PaintLevel = PaintLevel> {
   bars?: Bars | null
   now?: Moment | null
   /** A column of the page's own at the right, in place of the sums of the bars. */
-  end?: { head: string; cell: (d: number) => ReactNode } | null
+  /** The last column; `wide`: its width in px when its words need more than the usual. */
+  end?: { head: string; cell: (d: number) => ReactNode; wide?: number } | null
 }
 
 export function WeekPainter<L extends PaintLevel>(p: PainterProps<L>) {
@@ -134,7 +135,7 @@ function WeekGrid<L extends PaintLevel>({ week, rest, levels, words, brush, onCh
     )
   }
   return (
-    <div className={sums ? 'ads-week has-end' : 'ads-week'} data-only-look={!onChange || undefined} ref={root} role="grid" aria-readonly={!onChange} aria-label="The week, 7 days by 24 hours" onPointerLeave={() => setAt(null)}>
+    <div className={sums ? 'ads-week has-end' : 'ads-week'} style={end?.wide ? ({ '--ew': `${end.wide}px` } as CSSProperties) : undefined} data-only-look={!onChange || undefined} ref={root} role="grid" aria-readonly={!onChange} aria-label="The week, 7 days by 24 hours" onPointerLeave={() => setAt(null)}>
       <div className="ads-week-row head" role="row">
         <span className="day" role="columnheader" aria-label="Day" />
         {HOURS.map((h) => {

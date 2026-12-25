@@ -62,12 +62,12 @@
 .ads-week-tip .lv i { width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
 .ads-week .cell .words.one { width: 100%; left: 0; text-align: center; font-variant-numeric: tabular-nums; }
 .ads-week .hour .sum.best { background: var(--nds-viz-good); } .ads-lowword { display: inline-flex; align-items: center; height: 28px; font-size: var(--nds-font-size-base); }
-.ads-week.has-end .ads-week-row { grid-template-columns: var(--dw) repeat(24, minmax(0, 1fr)) 62px; }
+.ads-week.has-end .ads-week-row { grid-template-columns: var(--dw) repeat(24, minmax(0, 1fr)) var(--ew, 62px); }
 .ads-week.has-end .end { display: flex; align-items: center; justify-content: flex-end; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; color: var(--nds-text-2); }
 .ads-week.has-end .head .end { align-items: flex-end; font-size: var(--nds-font-size-xs); color: var(--nds-text-3); text-align: right; line-height: 1.2; }
 .ads-week.has-end .end b { color: var(--nds-text-strong); }
-.ads-week.has-end .ads-week-tip { left: calc(var(--dw) + (100% - var(--dw) - 62px) / 24 * (var(--c) + 1) + 10px); }
-.ads-week.has-end .ads-week-tip[data-side='left'] { left: auto; right: calc(62px + (100% - var(--dw) - 62px) / 24 * (24 - var(--c)) + 10px); }
+.ads-week.has-end .ads-week-tip { left: calc(var(--dw) + (100% - var(--dw) - var(--ew, 62px)) / 24 * (var(--c) + 1) + 10px); }
+.ads-week.has-end .ads-week-tip[data-side='left'] { left: auto; right: calc(var(--ew, 62px) + (100% - var(--dw) - var(--ew, 62px)) / 24 * (24 - var(--c)) + 10px); }
 
 /* one day of big tiles, on a phone */
 .ads-dayp { display: flex; flex-direction: column; gap: var(--nds-space-12); }

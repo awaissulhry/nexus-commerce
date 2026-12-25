@@ -15,6 +15,8 @@ import './money.css'
 export function Name({ full, href, cell, className }: { full: string; href?: string; /** The grid cell it stands in: it takes the focus of the cell when it is cut. */ cell?: HTMLElement | null; className?: string }) {
   return <FullName full={full} cell={cell} className={`ads-m-name${className ? ` ${className}` : ''}`}>{href ? <AdsLink className="ads-link" href={href}>{full}</AdsLink> : full}</FullName>
 }
+/** A button whose words change while it works: it is as wide as the longer ones, so nothing beside it moves. */
+export const Swap = ({ words, busy, now }: { words: string; /** What it says while it works. */ busy: string; now: boolean }) => <span className="ads-m-swap"><span aria-hidden={now || undefined} data-off={now || undefined}>{words}</span><span aria-hidden={!now || undefined} data-off={!now || undefined}>{busy}</span></span>
 export const Fig = ({ children }: { children: string }) => <span className="ads-m-fig" style={{ '--n': widthIn(children).toFixed(1) } as CSSProperties}>{children}</span>
 export function Tiles({ metrics, ...rest }: ComponentProps<typeof MetricStrip>) {
   return <div className="ads-m-tiles"><MetricStrip {...rest} metrics={metrics.map((m) => (typeof m.value === 'string' || typeof m.value === 'number' ? { ...m, value: <Fig>{typeof m.value === 'number' ? m.value.toLocaleString('en-GB') : m.value}</Fig> } : m))} /></div>

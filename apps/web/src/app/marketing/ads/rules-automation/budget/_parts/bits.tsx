@@ -2,6 +2,7 @@
 
 /** The small pieces of a budget schedule: a level with its colour, the week as a picture, and the painter with the words of money. */
 import { useMemo } from 'react'
+import { roomFor } from '../../../_parts/money/room'
 import { signOf, euro } from '../../../_parts/money/format'
 import { colour, WeekPicture } from '../../../_parts/week/bits'
 import { LevelPalette as Palette, WeekPainter as Painter, type PainterProps, type PaintWords } from '../../../_parts/week/WeekPainter'
@@ -26,7 +27,7 @@ function useWords({ levels, owns, currency }: MoneyKit): PaintWords<MoneyLevel> 
 }
 /** `end`: the highest total of each day stands at the right. */
 export function MoneyPainter({ owns, currency, ...p }: Omit<PainterProps<MoneyLevel>, 'words' | 'rest' | 'end'> & MoneyKit) {
-  const base = total(owns), end = owns.length && currency ? { head: 'Highest a day', cell: (d: number) => { const v = dayMost(p.week[d]!, p.levels, owns); return v > base ? <b>{euro(v, currency)}</b> : euro(base, currency) } } : null
+  const base = total(owns), end = owns.length && currency ? { head: 'Highest a day', wide: roomFor(62, p.week.map((w) => euro(dayMost(w, p.levels, owns), currency)), 12, 10), cell: (d: number) => { const v = dayMost(p.week[d]!, p.levels, owns); return v > base ? <b>{euro(v, currency)}</b> : euro(base, currency) } } : null
   return <Painter {...p} rest="" end={end} words={useWords({ levels: p.levels, owns, currency })} />
 }
 export function MoneyPalette({ owns, currency, ...p }: MoneyKit & { brush: string; onBrush: (key: string) => void; week: Week }) {

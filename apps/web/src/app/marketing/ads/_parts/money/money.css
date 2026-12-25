@@ -168,8 +168,13 @@
 .ads-m-lockt { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .ads-m-place .ads-m-held { min-width: 0; padding: 0; text-align: left; }
 /* ── nothing leaves its place ── */
+.ads-m-empty .nm em { white-space: normal; }
+.ads-m-line { overflow-wrap: anywhere; }
 .ads-m-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-mr-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
+.ads-m-swap { display: inline-grid; justify-items: center; }
+.ads-m-swap > * { grid-area: 1 / 1; }
+.ads-m-swap > [data-off] { visibility: hidden; }
 .ads-m-tiles .nds-metric-body { container-type: inline-size; min-width: 0; }
 .ads-m-tiles .nds-metric .hint, .ads-m-tiles .nds-metric .lbl { min-width: 0; overflow-wrap: anywhere; }
 .ads-m-fig { font-size: min(1em, calc(100cqi / var(--n, 1))); white-space: nowrap; }
