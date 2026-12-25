@@ -127,7 +127,8 @@
 .am-phone .am-end, .am-look-cell .am-end { align-items: flex-start; text-align: left; }
 .am-phone .am-edit { justify-content: flex-start; }
 .am-phone .am-edit .pen { opacity: 1; order: 2; }
-.am-setbox { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.am-setbox > :not(.nds-field-w) { align-self: flex-end; }
+.am-setbox { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-12); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 .am-start { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr); gap: var(--nds-space-16); align-items: stretch; }
 @media (max-width: 1100px) {
   .am-start { grid-template-columns: 1fr; }
