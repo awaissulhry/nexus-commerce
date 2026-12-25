@@ -46,9 +46,20 @@ describe('Waits · news stands whole in sight before the pinned buttons', () => 
     expect(widthsForRoom(500, COLUMNS, 'office')).toEqual(widthsForRoom(600, COLUMNS, 'office'))
   })
 
-  it('without the column, or before the grid is measured, nothing moves', () => {
-    expect(widthsForRoom(1158, COLUMNS.filter((id) => id !== 'news'), 'office')).toEqual({})
+  it('the column taken away: every other is as wide as it starts, but the one a person pulled', () => {
+    const widths = widthsForRoom(900, COLUMNS.filter((id) => id !== 'news'), 'office', { customer: 90 })
+    expect(widths).toMatchObject({ identity: 312, what: 196, where: 160, details: 196 })
+    expect(widths).not.toHaveProperty('customer')
+  })
+
+  it('before the grid is measured nothing moves', () => {
     expect(widthsForRoom(0, COLUMNS, 'office')).toEqual({})
+  })
+
+  it('a column of the door before the news takes its part of the room', () => {
+    const moved: readonly SheetColumnId[] = ['details', ...COLUMNS.filter((id) => id !== 'details')]
+    expect(sum(widthsForRoom(1500, moved, 'portal', {}, 160)) + 160).toBeLessThanOrEqual(1500)
+    expect(widthsForRoom(1500, moved, 'portal', {}, 160).news).toBeLessThan(widthsForRoom(1500, moved, 'portal').news!)
   })
 })
 

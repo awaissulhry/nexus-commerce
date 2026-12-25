@@ -365,10 +365,22 @@ function Sheet(props: OrdersSheetProps) {
     if (!api || api.isDestroyed()) return
     const middle = api.getHorizontalPixelRange()
     const identity = api.getColumn('identity')
-    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current)
+    // A column that was taken away and comes back starts anew: its pulled width went with it.
+    const shown = api.getAllDisplayedColumns()
+    pulled.current = Object.fromEntries(Object.entries(pulled.current).filter(([id]) => shown.some((column) => column.getColId() === id)))
+    const news = shown.findIndex((column) => column.getColId() === 'news')
+    const others = shown.slice(0, Math.max(0, news)).filter((column) => column.getColId().startsWith('extra:')).reduce((sum, column) => sum + column.getActualWidth(), 0)
+    const widths = widthsForRoom(middle.right - middle.left + (identity?.getActualWidth() ?? 0), columns, kind, pulled.current, others)
     const state = Object.entries(widths).flatMap(([colId, width]) => (api.getColumn(colId) && api.getColumn(colId)!.getActualWidth() !== width ? [{ colId, width }] : []))
     if (state.length > 0) api.applyColumnState({ state })
   }, [columns, kind])
+  // More rows can bring a scroll bar, and the middle is then narrower by it: one look more, once it is drawn.
+  const soon = useRef(0)
+  const fitSoon = useCallback(() => {
+    cancelAnimationFrame(soon.current)
+    soon.current = requestAnimationFrame(fit)
+  }, [fit])
+  useEffect(() => () => cancelAnimationFrame(soon.current), [])
   const onColumnResized = useCallback(
     (event: { readonly finished?: boolean; readonly source?: string; readonly columns?: readonly { getColId(): string; getActualWidth(): number }[] | null }) => {
       if (!event.finished) return
@@ -520,6 +532,7 @@ function Sheet(props: OrdersSheetProps) {
             onGridSizeChanged={fit}
             onColumnResized={onColumnResized}
             onDisplayedColumnsChanged={fit}
+            onModelUpdated={fitSoon}
             onCellEditRequest={onCellEditRequest}
             onCellKeyDown={onCellKeyDown}
             onSelectionChanged={onSelectionChanged}

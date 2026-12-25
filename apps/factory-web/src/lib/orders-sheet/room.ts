@@ -18,16 +18,19 @@ const NEWS_MOST = 380
 /** Who gives, in turns; within a turn each gives its part of what it can. */
 const TURNS: readonly (readonly RoomColumnId[])[] = [['what', 'customer', 'identity', 'material', 'sizes', 'details', 'pieces'], ['news'], ['wanted', 'promised', 'where']]
 
-export function widthsForRoom(room: number, columns: readonly SheetColumnId[], kind: SheetKind, pulled: Readonly<Partial<Record<RoomColumnId, number>>> = {}): Partial<Record<RoomColumnId, number>> {
+/** `room`: what the ticks and the pinned buttons leave; `others`: the door's own columns that stand before the news (they keep their widths). */
+export function widthsForRoom(room: number, columns: readonly SheetColumnId[], kind: SheetKind, pulled: Readonly<Partial<Record<RoomColumnId, number>>> = {}, others = 0): Partial<Record<RoomColumnId, number>> {
   const data = columns.filter((id): id is DataColumnId => id !== 'act')
   const at = data.indexOf('news')
-  if (at < 0 || room <= 0) return {}
+  if (room <= 0) return {}
+  // Nothing to keep in sight: every column as wide as it starts.
+  if (at < 0) return Object.fromEntries((['identity', ...data] as const).filter((id) => pulled[id] === undefined).map((id) => [id, id === 'identity' ? IDENTITY_WIDTH[kind] : COLUMN_WIDTH[id]]))
   const inSight: RoomColumnId[] = ['identity', ...data.slice(0, at + 1)]
   const first = (id: RoomColumnId) => pulled[id] ?? (id === 'identity' ? IDENTITY_WIDTH[kind] : COLUMN_WIDTH[id])
   const least = (id: RoomColumnId) => (id === 'identity' ? LEAST_IDENTITY[kind] : LEAST[id])
   const widths = new Map(inSight.map((id) => [id, first(id)]))
   const free = inSight.filter((id) => pulled[id] === undefined)
-  let short = [...widths.values()].reduce((sum, width) => sum + width, 0) - Math.floor(room)
+  let short = [...widths.values()].reduce((sum, width) => sum + width, 0) + others - Math.floor(room)
   for (const turn of TURNS) {
     if (short <= 0) break
     const givers = free.filter((id) => turn.includes(id))
