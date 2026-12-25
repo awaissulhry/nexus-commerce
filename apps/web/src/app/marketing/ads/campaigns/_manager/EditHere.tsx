@@ -11,7 +11,7 @@ import { ToolbarButton } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { readNumber } from './format'
-import { underLowest, type At } from './lowest'
+import { outsideShop, type At } from './lowest'
 import { isLine, type Row } from './rows'
 
 export interface EditAt { row: Row; field: 'budget' | 'acos' | 'bid'; at: DOMRect; el: HTMLElement; /** Smallest unit for money, percent for a target. */ value: number | null }
@@ -26,7 +26,7 @@ export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: s
   const box = useRef<HTMLDivElement>(null), [spot, setSpot] = useState(at.at)
   const n = readNumber(text), line = isLine(at.row) && at.row.line.level !== 'products' ? at.row.line : null
   // Under what the shop takes: said here, before it stands in the list as a change.
-  const low = line && !percent && n !== null && n > 0 ? underLowest(line as At, at.field as 'bid' | 'budget', Math.round(n * 100)) : null, bad = !(n !== null && n > 0) || !!low
+  const low = line && !percent && n !== null && n > 0 ? outsideShop(line as At, at.field as 'bid' | 'budget', Math.round(n * 100)) : null, bad = !(n !== null && n > 0) || !!low
   // Closed by a key, the keyboard goes back to the cell it came from.
   const back = () => { const el = live(at.el), cell = el.closest<HTMLElement>('[role=gridcell]') ?? el; window.setTimeout(() => cell.focus({ preventScroll: true }), 0) }
   const keep = () => { if (percent && !text.trim()) onKeep(null); else if (!bad) onKeep(text); else return; back() }
