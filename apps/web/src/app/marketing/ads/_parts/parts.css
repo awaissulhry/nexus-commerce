@@ -83,6 +83,10 @@
 .ads-phone-bar { display: flex; gap: var(--nds-space-8); overflow-x: auto; }
 .ads-phone-list .nds-cardlist-search { flex: 1; min-width: 0; }
 .ads-phone-list .nds-cardlist-search > * { width: 100%; min-width: 0; }
+/* On a phone a line of a list is a card: its words take as many lines as they need. */
+.nds-cardlist-field .am-look-cell { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.nds-cardlist-field .am-look-cell .gads-clip { display: block; }
+.nds-cardlist-field .am-look-cell .nds-pill { height: auto; max-width: 100%; white-space: normal; }
 .ads-skeleton { display: flex; flex-direction: column; }
 .ads-skeleton > div { display: flex; align-items: center; gap: var(--nds-space-24); min-height: 48px; padding: 0 var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); }
 .ads-skeleton > div > :first-child { flex: 1; }

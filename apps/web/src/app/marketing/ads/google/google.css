@@ -51,9 +51,14 @@
   gap: var(--nds-space-6);
 }
 
-/* In a cell the words of a change take a second line; they are not cut. */
+/* In a cell the words of a change take a second line; they are not cut. A name in them without a place to break ends in "…". */
 .am-look-cell .gads-status {
   white-space: normal;
+}
+.am-look-cell .gads-status > .gads-dim {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gads-dim {
@@ -141,6 +146,19 @@
   display: grid;
   gap: var(--nds-space-10);
   min-width: 0;
+}
+
+/* A name without a place to break stays in its card, and so does a chip with a long sentence. */
+.gads-alert-main,
+.gads-acts-list,
+.gads-card .nds-kv-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gads-card .nds-kv-item .nds-pill {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
 }
 
 /* One alert: its pill and title, Google's sentence, a line of numbers, and "Open" at the end. */
