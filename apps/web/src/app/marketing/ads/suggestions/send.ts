@@ -1,0 +1,130 @@
+/**
+ * The yes, the no and "quiet" of the page Suggestions. The questions come from five places; what a person presses is one thing:
+ *
+ *   yes      Amazon (rules, goals, ideas) goes as ONE press (POST /advertising/press): it waits 20 seconds, and one Stop takes all of
+ *            it back. eBay takes its changes at once: they are sent after the others, and nothing can stop them.
+ *   no       stays in Nexus. The question comes back after 7 days when it is still true.
+ *   quiet    nobody asks about that keyword or campaign for a while, or for good.
+ *   again    a question that was answered, or that stopped being true, waits once more.
+ *
+ * A number of the person's own goes with its yes (`resultBidCents`, `resultBudgetEur`, `resultPlacementPct`): the server sends that one.
+ */
+import type { AdsTodayAsk, AdsTodayDone } from '@nexus/shared/ads-today'
+import { noteChange } from '../campaigns/_manager/read'
+import { noteIn, post } from '../campaigns/_manager/send'
+import { newPress, pressIn, sendPress, STOPPED_WORDS, type Press } from '../_parts/press'
+import type { Queued } from '../_parts/stopTime'
+import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
+import { limitsWords, serverWords } from '../_shared/serverWords'
+import { nameWords, noYesWords, shopName } from './ask'
+
+export interface Told { ok: boolean; words: string; /** Until its time is over it can be stopped, with all of its press. */ queued?: Queued; /** What the server adds. */ note?: string }
+export type Tell = ReadonlyMap<string, Told>
+type Line = { id?: string; ok?: boolean; refused?: boolean; error?: string; blocked?: string; reason?: string; note?: string; queued?: unknown[]; needsConfirmation?: { limits?: OwnLimitLine[] } }
+export interface Req { method: 'POST'; path: string; body: Record<string, unknown> }
+const NO_ANSWER = 'No answer from Nexus. Look at the list again before you say it once more'
+const PART = 200
+const parts = <T,>(all: readonly T[]): T[][] => Array.from({ length: Math.ceil(all.length / PART) }, (_, i) => all.slice(i * PART, (i + 1) * PART))
+
+/** The writes of a yes to what Amazon gets, as the requests of one press. Pure. */
+export function requestsOf(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, over = false): Req[] {
+  const of = (from: AdsTodayAsk['from']) => asks.filter((a) => a.from === from), req = (path: string, body: Record<string, unknown>): Req => ({ method: 'POST', path: `/api/advertising/${path}`, body: { ...body, ...(over ? { confirmOwnLimits: true } : {}) } })
+  const number = (a: AdsTodayAsk) => { const v = own(a); return v === null ? {} : a.does === 'budget' ? { resultBudgetEur: v / 100 } : a.does === 'place' ? { resultPlacementPct: v } : { resultBidCents: v } }
+  return [
+    ...parts(of('rule')).map((p) => req('suggestions/bulk', { ops: p.map((a) => ({ id: a.ref, kind: 'apply', ...number(a) })) })),
+    ...parts(of('goal')).map((p) => req('ai-decisions/bulk', { ops: p.map((a) => ({ id: a.ref, kind: 'approve' })) })),
+    ...parts(of('idea').filter((a) => a.apply)).map((p) => req('today/ideas', { ideas: p.map((a) => ({ id: a.ref, label: nameWords(a).slice(0, 300), ...a.apply! })) })),
+  ]
+}
+const reasonOf = (a: AdsTodayAsk, status: number, b: Line | null | undefined): string | null =>
+  (b && status < 300 && b.ok !== false && !b.refused ? null : b ? serverWords(b.error ?? b.blocked ?? b.reason, { currency: a.currency, shop: shopName(a), status }) : NO_ANSWER)
+
+/** What the answers of a press say about each question. Pure. */
+export function readPress(asks: readonly AdsTodayAsk[], body: unknown, now = Date.now()): { said: Map<string, Told>; past: Array<{ ask: AdsTodayAsk; limits: OwnLimitLine[] }> } {
+  const went = pressIn(body, now), answers = (body as { answers?: Array<{ status: number; body: unknown }> } | null)?.answers ?? [], lines = new Map<string, { status: number; line: Line; note?: string }>(), said = new Map<string, Told>(), past: Array<{ ask: AdsTodayAsk; limits: OwnLimitLine[] }> = []
+  requestsOf(asks, () => null).forEach((r, i) => {
+    const a = answers[i], b = (a?.body ?? null) as { results?: Line[]; error?: string; message?: string; note?: string } | null, from = r.path.endsWith('suggestions/bulk') ? 'rule' : r.path.endsWith('ideas') ? '' : 'goal'
+    const ids = ((r.body.ops ?? r.body.ideas) as Array<{ id: string }>).map((o) => o.id)
+    // A request that failed as a whole says so to each of its questions.
+    for (const id of ids) { const own = b?.results?.find((l) => l.id === id || l.id === `idea:${id}`); if (own || a) lines.set(`${from || 'idea'}:${id}`, { status: own ? 200 : a!.status, line: own ?? { ok: false, error: b?.message ?? b?.error }, ...(own && noteIn(own as Record<string, unknown>) ? { note: noteIn(own as Record<string, unknown>) } : {}) }) }
+  })
+  for (const a of asks) {
+    const l = lines.get(a.id), limits = l?.line.needsConfirmation?.limits ?? []
+    if (limits.length) { past.push({ ask: a, limits }); continue }
+    const why = reasonOf(a, l?.status ?? 0, l?.line)
+    if (why) { said.set(a.id, { ok: false, words: why }); continue }
+    if (went?.stopped && l?.line.queued?.length) { said.set(a.id, { ok: false, words: went.why ?? STOPPED_WORDS }); continue }
+    const waits = !!went?.stopAt && !!l?.line.queued?.length
+    said.set(a.id, { ok: true, words: waits ? 'On its way' : 'Done', ...(l?.note ? { note: l.note } : {}), ...(waits ? { queued: { queueId: went!.pressId, pressId: went!.pressId, stopAt: went!.stopAt! } } : {}) })
+  }
+  return { said, past }
+}
+
+async function amazon(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, press: Press, over = false): Promise<Map<string, Told>> {
+  const all = (t: Told) => new Map(asks.map((a) => [a.id, t]))
+  try {
+    const { status, body, known } = await sendPress('/api/advertising/press', { requests: requestsOf(asks, own, over) }, press)
+    noteChange()
+    if (known) return all({ ok: known.ok, words: known.ok ? 'On its way' : known.words, ...(known.queue ? { queued: known.queue } : {}) })
+    if (status >= 300 || !Array.isArray((body as { answers?: unknown } | null)?.answers)) { const b = body as { message?: string; error?: string } | null; return all({ ok: false, words: b?.message || b?.error ? serverWords(b.message ?? b.error, { status }) : NO_ANSWER }) }
+    const { said, past } = readPress(asks, body)
+    if (past.length) {
+      // Past a limit of the person's own: the same question as everywhere, once for all of them, and then a press of its own.
+      const yes = !over && (await askSendAnyway(past.flatMap((p) => p.limits), past.length)), again = yes ? await amazon(past.map((p) => p.ask), own, newPress(), true) : null
+      for (const p of past) said.set(p.ask.id, again?.get(p.ask.id) ?? { ok: false, words: limitsWords(p.limits.map((l) => l.reason), { currency: p.ask.currency }) })
+    }
+    return said
+  } catch { noteChange(); return all({ ok: false, words: NO_ANSWER }) }
+}
+async function ebay(asks: readonly AdsTodayAsk[]): Promise<Map<string, Told>> {
+  const out = new Map<string, Told>()
+  for (const part of parts(asks)) {
+    try {
+      const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/automation/proposals/decide', body: { ids: part.map((a) => a.ref), decision: 'approve' } }), results = ((body as { results?: Array<Line & { detail?: string }> }).results ?? null)
+      for (const a of part) { const r = results?.find((x) => x.id === a.ref), why = results ? (r ? (r.ok ? null : serverWords(r.error ?? r.detail, { currency: a.currency, shop: 'eBay' })) : NO_ANSWER) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? { ok: false, words: why } : { ok: true, words: 'Done at eBay' }) }
+    } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
+  }
+  noteChange()
+  return out
+}
+
+/** One yes to all of these. `press`: made before, so that a Stop can be there while it is still being sent. */
+export async function sayYes(asks: readonly AdsTodayAsk[], own: (a: AdsTodayAsk) => number | null, press: Press = newPress()): Promise<Tell> {
+  const can = asks.filter((a) => !noYesWords(a)), slow = can.filter((a) => a.channel === 'amazon'), quick = can.filter((a) => a.channel === 'ebay')
+  const first = slow.length ? await amazon(slow, own, press) : new Map<string, Told>()
+  return new Map([...first, ...(quick.length ? await ebay(quick) : [])])
+}
+
+export type Say = 'no' | 'quiet' | 'again' | 'wake' | 'done'
+const SAID: Readonly<Record<Say, string>> = { no: 'No, saved', quiet: 'Quiet', again: 'It waits again', wake: 'Awake again', done: 'Answered too' }
+/** An answer that stays in Nexus. `days`: only with `quiet`; null is for good. */
+export async function answer(say: Say, asks: readonly AdsTodayAsk[], days: number | null = null): Promise<Tell> {
+  const out = new Map<string, Told>()
+  for (const part of parts(asks)) {
+    try {
+      const { status, body } = await post({ method: 'POST', path: '/api/advertising/today/answers', body: { say, days, items: part.map((a) => ({ from: a.from, ref: say === 'wake' && a.quiet && a.from !== 'idea' && a.from !== 'ebay' ? wakes(a) : a.ref, label: nameWords(a).slice(0, 300) })) } }), results = (body as { results?: Line[] }).results
+      part.forEach((a, i) => { const r = results?.[i], why = results ? reasonOf(a, 200, r) : reasonOf(a, status, { ok: false, error: (body as Line).error }); out.set(a.id, why ? { ok: false, words: why } : { ok: true, words: SAID[say] }) })
+    } catch { for (const a of part) out.set(a.id, { ok: false, words: NO_ANSWER }) }
+  }
+  noteChange()
+  return out
+}
+/** What wakes it up: a goal is quiet for a campaign, a rule's question by its own id. */
+const wakes = (a: AdsTodayAsk): string => (a.from === 'goal' ? a.campaign?.id ?? a.ref : a.quiet!.id)
+
+/** A yes goes back: the old value returns to the shop. Null when it worked. */
+export async function takeBack(back: NonNullable<AdsTodayDone['back']>): Promise<string | null> {
+  try {
+    const { status, body } = await post({ method: 'POST', path: back.via === 'log' ? `/api/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/api/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, body: {} }), b = body as Line
+    noteChange()
+    return status < 300 && b.ok !== false ? null : serverWords(b.reason ?? b.error, { status, shop: back.via === 'ebay' ? 'eBay' : 'Amazon' })
+  } catch { return NO_ANSWER }
+}
+/** Pause a keyword, or put it to the lowest bid: a press of its own, beside the answer to the question. Null when it worked. */
+export async function keyword(id: string, change: { status: 'PAUSED'; applyImmediately: true } | { bidCents: number }): Promise<string | null> {
+  try {
+    const { status, body } = await post({ method: 'PATCH', path: `/api/advertising/ad-targets/${encodeURIComponent(id)}`, body: change }), b = body as Line
+    noteChange()
+    return status < 300 && b.ok !== false ? null : serverWords(b.error ?? b.reason, { status })
+  } catch { return NO_ANSWER }
+}
