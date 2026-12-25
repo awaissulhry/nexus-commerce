@@ -293,6 +293,9 @@
     padding-inline: var(--nds-space-6) var(--nds-space-10);
     font-size: 15px;
   }
+  .fw-fhead .fw-fhead-help.nds-floor-btn {
+    padding: 0 var(--nds-space-10);
+  }
   .fw-fhead-dicon {
     display: none;
   }
@@ -330,6 +333,13 @@
   }
   .fw-fhead-chev {
     display: none;
+  }
+  .fw-fhead {
+    gap: var(--nds-space-4);
+  }
+  .fw-fhead .fw-fhead-btn {
+    min-width: 48px;
+    padding: 0 var(--nds-space-6);
   }
 }
 /* a 320 px phone: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:

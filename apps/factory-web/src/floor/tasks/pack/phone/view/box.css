@@ -455,28 +455,32 @@ button.fw-px-line {
   display: grid;
   gap: var(--nds-space-8);
 }
+/* A button is never narrower than its longest word: what has no room beside the other takes the next line. */
 .fw-px-dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--nds-space-8);
   min-width: 0;
 }
 .fw-px-dock > .nds-floor-btn:not(.fw-px-second) {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
 }
 .nds-floor-btn.fw-px-second {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: min-content;
+  max-width: 100%;
 }
 .fw-px-left {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
-  gap: var(--nds-space-10);
-  min-width: 0;
+  gap: var(--nds-space-6);
+  min-width: min-content;
   min-height: 64px;
-  padding: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-6);
   border: 2px dashed var(--nds-border-strong);
   border-radius: var(--nds-radius-2xl);
   background: var(--nds-surface-sunken);
@@ -608,6 +612,15 @@ button.fw-px-line {
   font-size: 13px;
   line-height: 1.2;
 }
+@media (max-width: 379.98px) {
+  .fw-px-number {
+    padding-inline: 2px;
+  }
+  .fw-px-number small {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+}
 .fw-px-number span {
   font-size: 22px;
   font-weight: var(--nds-font-weight-bold);
@@ -629,6 +642,18 @@ button.fw-px-line {
 .fw-px-sizes bdi {
   font-size: 15px;
   white-space: nowrap;
+}
+@media (max-width: 339.98px) {
+  .fw-px-sizes .nds-floor-btn {
+    padding-inline: var(--nds-space-6);
+  }
+  .fw-px-sizes bdi {
+    font-size: 14px;
+    white-space: normal;
+  }
+  .fw-px-sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .fw-px-press {
   display: grid;

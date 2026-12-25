@@ -36,6 +36,7 @@ import { OwnHurtLines } from '../../calls/view/OwnHurtLines'
 import { PhoneBar, PhoneHead, PhoneTabs } from './PhoneBars'
 import { EmergencyLine } from './EmergencyLine'
 import '../../floor.css'
+import '../../texts.css'
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 
 /**
