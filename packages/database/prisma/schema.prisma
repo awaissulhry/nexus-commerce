@@ -10689,6 +10689,10 @@ model YearEndSnapshot {
   // Optional commentary the cron / operator captures (e.g.
   // "manually replayed 2024 after late ECB rate update").
   notes              String?
+  // Written after the sum (apps/api/src/services/year-end-check.ts): the
+  // layers against the shelves, and the goods at Amazon. Null = not kept.
+  layerCheck         Json?
+  amazonFba          Json?
 
   @@unique([workspaceId, year], name: "workspace_year", map: "YearEndSnapshot_workspace_year_key")
   @@index([year])

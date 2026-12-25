@@ -22,6 +22,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import prisma from '../db.js'
+import { saveYearEndNotes } from './year-end-check.js'
 
 export interface YearEndValuation {
   year: number
@@ -216,6 +217,8 @@ export async function snapshotYearEndValuation(
       notes: opts.notes ?? null,
     },
   })
+  // Beside the sum, never instead of it: whether the layers are what lies on the shelves, and the goods at Amazon.
+  await saveYearEndNotes(year)
 
   return { ...computed, source: 'snapshot', notes: opts.notes ?? null }
 }
