@@ -201,6 +201,18 @@ describe('the places of one campaign belong together', () => {
     expect(await inside(() => updatePlacementBidding({ campaignId: 'c', adjustments: [{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 40 }], actor: 'automation:rank-defend-s' }))).toMatchObject({ ok: true })
   })
 
+  it('the logs of the hourly plan and the autopilot say that it waits, and count nothing', async () => {
+    const { applyPlanActions } = await import('./autopilot/apply.js')
+    await setLanes([{ placement: TOP, percentage: 50 }]); await person(80); at(5)
+    await inside(async () => { await db().rankTarget.create({ data: { key: 'top120', name: 'top120', placement: TOP, biasPct: 120 } as never }); await db().adSchedule.create({ data: { id: 's', campaignId: 'c', name: 's', enabled: true, timezone: 'UTC', windows: [], defaultTargetKey: 'top120' } as never }) })
+    const hour = await inside(() => runRankDefendOnce())
+    expect(hour.applied).toBe(0); expect(hour.decisions[0]).toMatchObject({ applied: false, nextPct: 50, reason: expect.stringContaining('waits: a person has just changed a place') })
+    const plan = await inside(() => applyPlanActions({ planId: 'p', goal: 'PROFIT', marketplace: 'IT', guardrails: {} as never, signals: [], actions: [{ module: 'placement', campaignId: 'c', action: 'PLACEMENT', reason: 'test', after: { raiseTosPct: 10 } }] as never }))
+    expect(plan).toMatchObject({ applied: 0, denied: 1, decisions: [{ status: 'DENIED', reason: expect.stringContaining('waits: a person has just changed a place') }] })
+    at(30); await drain(); at(900); const next = await inside(() => runRankDefendOnce())
+    expect(next.decisions[0]).toMatchObject({ applied: true, nextPct: 120 }); expect(live()).toEqual({ [TOP]: 120 })
+  })
+
   describe('a stop had set them to 0 %, and its way back finds a person\'s place that waits', () => {
     const back = () => inside(() => giveBackStopMemory('c', { actor: 'automation:low-bid-finish', reason: 'the stop is over' }))
     const stopped = () => setLanes([{ placement: TOP, percentage: 0 }, { placement: REST, percentage: 0 }], { suppressedFromPlacements: [{ placement: TOP, percentage: 50 }, { placement: REST, percentage: 30 }] })
