@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { ReviewChangesModal, type ReviewResult } from '@/design-system/patterns'
+import { Fig } from './Fit'
 
 export type Results = Record<string, ReviewResult>
 /** The window has no class of its own to give; its size is one. With this one it keeps its head in place when the answer comes (money.css). */
@@ -43,7 +44,9 @@ export function Review({ send, atOnce, back, backLabel, onClose, onSent, ...pass
     const r = await back!(went), all = { ...results, ...r }
     setResults(all); setTaken(true); setBusy(false); onSent?.(all)
   }
-  return <ReviewChangesModal size={STILL} {...pass} {...sent} labels={{ ...(backLabel ? { undo: backLabel, undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
+  // A sum of seven figures takes a smaller letter where its box is narrow (a phone).
+  const sums = (sent ?? pass).metrics?.map((m) => (typeof m.value === 'string' ? { ...m, value: <Fig>{m.value}</Fig> } : m))
+  return <ReviewChangesModal size={STILL} {...pass} {...sent} metrics={sums} labels={{ ...(backLabel ? { undo: backLabel, undoing: 'One moment…' } : {}), ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
 }
 /** Every line of a request that failed as a whole gets the same sentence. */
 export const allFailed = (ids: readonly string[], words: string): Results => Object.fromEntries(ids.map((id) => [id, { ok: false, words }]))

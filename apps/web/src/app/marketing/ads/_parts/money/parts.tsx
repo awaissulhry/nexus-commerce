@@ -54,7 +54,7 @@ export function EditNum({ value, was, unit, label, onChange, bad, held, quiet, n
   return (
     <span className="ads-m-edit" data-new={(changed && !bad) || undefined} data-bad={!!bad || undefined} title={bad ?? undefined} style={wide}>
       <span className="box"><Input size="xs" inputMode="decimal" aria-label={bad ? `${label}. ${bad}` : label} aria-invalid={!!bad || undefined} value={t} placeholder={none} prefix={unit === '€' ? '€' : undefined} suffix={unit === '%' ? '%' : undefined}
-        onChange={(e) => { if (e.target.value.length > MOST_LETTERS) return; setT(e.target.value); onChange(readOf(e.target.value, unit)) }} /></span>
+        onChange={(e) => { if (e.target.value.length > (unit === '%' ? 4 : MOST_LETTERS)) return; setT(e.target.value); onChange(readOf(e.target.value, unit)) }} /></span>
       {changed && !quiet && <span className="was">was {show(was ?? null)}</span>}
     </span>
   )
