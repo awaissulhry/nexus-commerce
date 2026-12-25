@@ -1223,7 +1223,7 @@
     "nothing": "Nothing else is touched.",
     "reason": "Reason",
     "reasonHint": "It stays on the order and in its history.",
-    "reversal": "There is no way back: a cancelled order stays as it is. To start again, copy it as a new quote.",
+    "reversal": "You can take it back later: the menu, Take back… The order then has the step it had. Draft work orders and open questions stay closed.",
     "go": "Cancel order",
     "held": {
       "reading": "Checking what the cancellation would touch first",

@@ -1223,7 +1223,7 @@
     "nothing": "Nient'altro viene toccato.",
     "reason": "Motivo",
     "reasonHint": "Resta sull'ordine e nella sua cronologia.",
-    "reversal": "Non si torna indietro: un ordine annullato resta com'è. Per ripartire, copialo come nuova offerta.",
+    "reversal": "Si annulla anche dopo: menu, Annulla un passo… L’ordine ha allora il passo che aveva. Le bozze degli ordini di lavoro e le domande aperte restano chiuse.",
     "go": "Annulla ordine",
     "held": {
       "reading": "Prima la verifica di cosa toccherebbe l'annullamento",

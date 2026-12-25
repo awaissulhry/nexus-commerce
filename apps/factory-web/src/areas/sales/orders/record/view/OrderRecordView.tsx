@@ -543,7 +543,8 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
         ...(people?.mayNote && order.status === 'IN_PRODUCTION'
           ? [{ id: 'stop', label: f('tb.stop'), disabled: !!askWait, description: askWait ? notes(askWait.key, askWait.params) : undefined, onSelect: () => actions?.people?.onAsk?.({ title: f('tb.stopTitle', { number: order.number }), body: f('tb.stopBody', { number: order.number }), needsAnswer: true, send: f('tb.stopSend') }) }]
           : []),
-        ...(!isFinal(order) && (model.can.manage || model.can.printStart) ? [{ id: 'takeBack', label: f('tb.menu'), description: f('tb.menuHint'), onSelect: () => setBackOpen(true) }] : []),
+        // On an ended order too: its cancel or its close is what can be taken back (the window says who may, and what stands on it).
+        ...(model.can.manage || model.can.printStart ? [{ id: 'takeBack', label: f('tb.menu'), description: f('tb.menuHint'), onSelect: () => setBackOpen(true) }] : []),
       ]
   const more: MenuItemDef[] = model.flow ? bandMenuOf([...all, ...own], shownMenu.danger) : groupedMenu(shownMenu.groups, shownMenu.danger, (group) => t(`menu.group.${group}`))
   const factsMenu: MenuItemDef[] = model.flow ? factsMenuOf(all) : []
