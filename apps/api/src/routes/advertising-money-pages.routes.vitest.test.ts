@@ -12,9 +12,9 @@ import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 const updateCampaign = vi.fn(async (a: { campaignId: string }) => (a.campaignId === 'moved' ? { ok: false, error: 'Changed since: now €9.00', changedSince: { field: 'dailyBudget', now: 9 } } : a.campaignId === 'own' ? { ok: false, error: 'past your limit', needsConfirmation: { limits: [{ limit: 'max_budget', reason: 'over the highest you set' }] } } : { ok: true, error: null, actionLogId: 'log1' }))
 const place = vi.fn(async (a: { campaignId: string }) => (a.campaignId === 'no' ? { ok: false, mode: 'blocked', adjustments: [], reason: 'You locked the places of this campaign.' } : { ok: true, mode: 'live', adjustments: [] }))
 const guardrails = vi.fn(async (id: string, b: { budgetBaselineCents: number | null }) => (id === 'bad' ? { ok: false, status: 400, body: { error: 'over the highest budget' } } : { ok: true, value: b }))
-vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: (a: never) => updateCampaign(a), bulkUpdateAdTargetBids: vi.fn() }))
-const log = vi.hoisted(() => vi.fn())
-vi.mock('../db.js', () => ({ default: { advertisingActionLog: { findFirst: log } } }))
+vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: (a: never) => updateCampaign(a), bulkUpdateAdTargetBids: (a: never) => bids(a) }))
+const { log, bids } = vi.hoisted(() => ({ log: vi.fn(), bids: vi.fn() }))
+vi.mock('../db.js', () => ({ default: { advertisingActionLog: { findFirst: log }, campaign: { findUnique: async () => ({ dynamicBidding: { placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }] } }) }, $queryRaw: async () => [{ id: 't1', cents: 50 }, { id: 't2', cents: 100 }] } }))
 vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
 vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
 vi.mock('../services/advertising/ads-cache.js', async (all) => ({ ...(await all<object>()), flushAdsCache: vi.fn(async () => undefined) }))
@@ -71,6 +71,23 @@ describe('many campaigns in one request', () => {
     log.mockRejectedValueOnce(new Error('no answer'))
     expect((await post('set-places', { changes: [{ id: 'a', top: 60 }] })).json().lines).toEqual([{ id: 'a', ok: true, actionLogId: null }])
     expect((await post('set-places', { changes: [{ id: 'a', top: 950 }] })).statusCode).toBe(400)
+  })
+})
+
+describe('pay less in the weak places', () => {
+  const ask = () => post('pay-less', { campaigns: [{ id: 'a', best: 'top' }], lessPct: 20 })
+  it('every bid down and the best place up in one set and at once, so it is never dearer for long and goes back together', async () => {
+    bids.mockResolvedValueOnce({ outcomes: [{ ok: true, actionLogId: 'b1' }, { ok: true, actionLogId: 'b2' }] }); log.mockResolvedValueOnce({ id: 'p1' })
+    expect((await ask()).json().lines).toEqual([{ id: 'a', ok: true, actionLogId: 'b1', bids: 2, bidsRefused: 0 }])
+    const sent = bids.mock.calls.at(-1)![0]
+    expect(sent).toMatchObject({ entries: [{ adTargetId: 't1', bidCents: 40 }, { adTargetId: 't2', bidCents: 80 }], applyImmediately: true, manual: true, askGate: true, confirmOwnLimits: false, changeSetId: expect.stringMatching(/^pay-less:/) })
+    expect(place).toHaveBeenLastCalledWith(expect.objectContaining({ adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 88 }], changeSetId: sent.changeSetId }))
+  })
+  it('one bid refused: the % stays, and the line says what is lower now', async () => {
+    const before = place.mock.calls.length
+    bids.mockResolvedValueOnce({ outcomes: [{ ok: true, actionLogId: 'b1' }, { ok: false, error: 'You locked the bids.' }] })
+    expect((await ask()).json().lines).toEqual([{ id: 'a', ok: false, actionLogId: 'b1', bids: 1, bidsRefused: 1, error: '1 of 2 bids were refused (You locked the bids.), so the % of the best place stays as it was. 1 bid is lower now: the change log takes it back.' }])
+    expect(place.mock.calls.length).toBe(before)
   })
 })
 

@@ -9,10 +9,12 @@ import { ReviewChangesModal, type ReviewResult } from '@/design-system/patterns'
 
 export type Results = Record<string, ReviewResult>
 type Pass = Omit<ComponentProps<typeof ReviewChangesModal>, 'open' | 'state' | 'onSave' | 'onUndo' | 'undoing' | 'onClose' | 'onDone'>
-export function Review({ send, back, onClose, onSent, ...pass }: Pass & {
+export function Review({ send, back, backLabel = 'Take back', onClose, onSent, ...pass }: Pass & {
   send: () => Promise<Results>
   /** Take back what went; null or absent: there is no way back from here. */
   back?: ((went: string[]) => Promise<Results>) | null
+  /** "Stop" while the change waits. */
+  backLabel?: string
   /** `results`: what the server said, null when nothing was sent. */
   onClose: (results: Results | null) => void
   /** Right after the answer, also when a part was refused: read again. */
@@ -31,7 +33,7 @@ export function Review({ send, back, onClose, onSent, ...pass }: Pass & {
     const r = await back!(went), all = { ...results, ...r }
     setResults(all); setTaken(true); setBusy(false); onSent?.(all)
   }
-  return <ReviewChangesModal {...pass} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
+  return <ReviewChangesModal {...pass} labels={{ undo: backLabel, undoing: 'One moment…', ...pass.labels }} open onClose={() => { if (!busy || results) onClose(results) }} onSave={() => void save()} state={results ? { phase: 'done', results } : busy ? { phase: 'saving' } : { phase: 'ready' }} onUndo={results && back && went.length && !taken ? () => void undo() : undefined} undoing={busy && !!results} onDone={() => onClose(results)} />
 }
 /** Every line of a request that failed as a whole gets the same sentence. */
 export const allFailed = (ids: readonly string[], words: string): Results => Object.fromEntries(ids.map((id) => [id, { ok: false, words }]))

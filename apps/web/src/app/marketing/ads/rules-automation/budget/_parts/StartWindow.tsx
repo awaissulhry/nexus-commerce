@@ -6,6 +6,7 @@ import { AlertTriangle, Undo2 } from 'lucide-react'
 import { Banner, EmptyState, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl } from '@/design-system/primitives'
 import { AdsLink } from '../../../_frame'
+import { WAITS, waitSaid } from '../../../_parts/money/back'
 import { budgetFault, euro, many } from '../../../_parts/money/format'
 import { EditNum, resultsOf, WhoTag, type Line } from '../../../_parts/money/parts'
 import { allFailed, Review, type Results } from '../../../_parts/money/Review'
@@ -53,8 +54,8 @@ export function StartWindow({ board, inside, first, held, onAnchor, onSaid, onCl
         {show === 'moved' && moved.length > 0 && <p className="ads-sub">All others have their start value now. A schedule does not use it: it gives back the budget from just before its hours.</p>}
       </div>
     </Modal>
-    {look && <Review title={`Put back ${many(yes.length, 'budget')}`} saveLabel={`Put back ${yes.length}`} summary="The start value goes to Amazon in about 1 minute." doneVerb="put back" changes={yes.map((c) => ({ id: c.id, where: c.name, what: 'Budget a day', now: euro(c.budgetCents, c.currency), next: euro(c.startCents, c.currency) }))}
-      send={async () => { const ids = yes.map((c) => c.id), r = await call<{ results: Array<{ id: string; outcome: 'restored' | 'skipped' | 'failed'; why?: string }> }>('POST', 'budget-baselines/restore', { campaignIds: ids }); emitAdsChange('ads.schedule.changed'); return r.body?.results ? resultsOf(r.body.results.map((x) => ({ id: x.id, ok: x.outcome !== 'failed', ...(x.outcome === 'skipped' ? { same: true as const } : {}), error: x.why })), 'On its way to Amazon') : allFailed(ids, r.error) as Results }}
+    {look && <Review title={`Put back ${many(yes.length, 'budget')}`} saveLabel={`Put back ${yes.length}`} summary={`${WAITS}. You can take it back for 7 days, in the change log.`} doneVerb="put back" changes={yes.map((c) => ({ id: c.id, where: c.name, what: 'Budget a day', now: euro(c.budgetCents, c.currency), next: euro(c.startCents, c.currency) }))}
+      send={async () => { const ids = yes.map((c) => c.id), r = await call<{ results: Array<{ id: string; outcome: 'restored' | 'skipped' | 'failed'; why?: string }> }>('POST', 'budget-baselines/restore', { campaignIds: ids }); emitAdsChange('ads.schedule.changed'); return r.body?.results ? resultsOf(r.body.results.map((x) => ({ id: x.id, ok: x.outcome !== 'failed', ...(x.outcome === 'skipped' ? { same: true as const } : {}), error: x.why })), `Goes in ${waitSaid()}`) : allFailed(ids, r.error) as Results }}
       onClose={(r) => { setLook(false); if (r) onClose() }} />}
   </>)
 }

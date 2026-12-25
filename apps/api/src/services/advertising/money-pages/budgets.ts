@@ -194,7 +194,7 @@ export async function scheduleHistory(id: string) {
 
 // ── the writes ──────────────────────────────────────────────────────────────────────────────────
 
-export interface Line { id: string; ok: boolean; /** Nothing to change: it has this value. */ same?: true; error?: string; /** Past one of the person's own limits: goes with "Send it anyway". */ asks?: string[]; changedSince?: true; actionLogId?: string | null }
+export interface Line { id: string; ok: boolean; /** Nothing to change: it has this value. */ same?: true; error?: string; /** Past one of the person's own limits: goes with "Send it anyway". */ asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits: DELETE /mutations/:id stops it. */ queueId?: string | null; /** Until when, as the write path says it; absent: its normal waiting time. */ stopUntil?: string }
 /** Runs `one` for each item, three at a time, in order; a throw is that line's own refusal. */
 export async function lines<T extends { id: string }>(items: readonly T[], one: (item: T) => Promise<Line>): Promise<Line[]> {
   const out: Line[] = Array(items.length); let next = 0
@@ -209,7 +209,8 @@ export async function setBudgets(items: ReadonlyArray<{ id: string; budget: numb
   const { updateCampaignWithSync } = await import('../ads-mutation.service.js')
   return lines(items, async (c) => {
     const r = await updateCampaignWithSync({ campaignId: c.id, patch: { dailyBudget: c.budget }, actor: o.actor, reason: o.reason, applyImmediately: false, manual: true, askGate: true, confirmOwnLimits: o.confirmOwnLimits, expected: { dailyBudget: c.saw } })
-    if (r.ok) return { id: c.id, ok: true, actionLogId: r.actionLogId, ...(r.error === 'no_changes' ? { same: true as const } : {}) }
+    const until = (r as { stopUntil?: string | null }).stopUntil
+    if (r.ok) return { id: c.id, ok: true, actionLogId: r.actionLogId, queueId: r.outboundQueueId, ...(until ? { stopUntil: until } : {}), ...(r.error === 'no_changes' ? { same: true as const } : {}) }
     return { id: c.id, ok: false, error: r.error ?? 'Nexus did not take it.', ...(r.needsConfirmation ? { asks: r.needsConfirmation.limits.map((l) => l.reason) } : {}), ...(r.changedSince ? { changedSince: true as const } : {}) }
   })
 }

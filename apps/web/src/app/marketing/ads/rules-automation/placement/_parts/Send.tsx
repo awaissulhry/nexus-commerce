@@ -6,6 +6,7 @@ import { ArrowRight, Check } from 'lucide-react'
 import { EmptyState, Modal, SummaryTable } from '@/design-system/components'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, NumberStepper, RadioCard, SegmentedControl } from '@/design-system/primitives'
+import { wayBack } from '../../../_parts/money/back'
 import { euro, many, pct } from '../../../_parts/money/format'
 import type { Line } from '../../../_parts/money/parts'
 import { Review, type Results } from '../../../_parts/money/Review'
@@ -15,24 +16,17 @@ import { acosAt, at, clickAt, keepBest, lowerBid, placeName, PLACES, weakOf, typ
 import { costSay, manyOf, requestOf, type Edit, type How } from '../_model/draft'
 
 /** New percents to Amazon, in parts of 25 campaigns; the answer for each line of the window. */
-export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | 'place' | 'to'>>, reason?: string): Promise<{ results: Results; back: string[] }> {
+export async function sendPlaces(edits: ReadonlyArray<Pick<Edit, 'key' | 'c' | 'place' | 'to'>>, reason?: string): Promise<{ results: Results; ways: Record<string, Line | undefined> }> {
   const ask = requestOf(edits), said = new Map<string, Line>(); let failed = ''
   for (let i = 0; i < ask.length; i += 25) { const part = ask.slice(i, i + 25), r = await call<{ lines: Line[] }>('POST', 'money-pages/set-places', { changes: part, ...(reason ? { reason } : {}) }); for (const l of r.body?.lines ?? []) said.set(l.id, l); if (!r.body?.lines) failed = r.error }
   emitAdsChange('ads.placement.changed')
-  return { back: [...said.values()].flatMap((l) => l.actionLogId ?? []), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : 'On its way to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
-}
-/** Takes back whole requests: all places of a campaign that went together go back together. */
-async function takeBack(ids: readonly string[], keys: readonly string[]): Promise<Results> {
-  let bad = ''
-  for (const id of ids) { const r = await call<{ reversed?: number; reason?: string }>('POST', `changes/${encodeURIComponent(id)}/undo`, {}); if (!r.ok || !r.body?.reversed) bad = r.body?.reason || r.error || 'It was not taken back' }
-  emitAdsChange('ads.placement.changed')
-  return Object.fromEntries(keys.map((k) => [k, bad ? { ok: false, words: bad } : { ok: true, words: 'Taken back: the old % is on its way', verb: 'taken back' }]))
+  return { ways: Object.fromEntries(edits.map((e) => [e.key, said.get(e.c.id)?.actionLogId ? said.get(e.c.id) : undefined])), results: Object.fromEntries(edits.map((e) => { const l = said.get(e.c.id); return [e.key, !l ? { ok: false, words: failed || 'No answer for this one' } : l.ok ? { ok: true, words: l.same ? 'It has this already' : 'Sent to Amazon' } : { ok: false, words: l.asks?.length ? `Not sent: ${l.asks.join('; ')}` : l.error ?? 'Not sent' }] })) }
 }
 export function SendReview({ edits, title, onSent, onClose }: { edits: readonly Edit[]; title?: string; /** Which lines went. */ onSent: (went: string[]) => void; /** What the server said; null: nothing was sent. */ onClose: (r: Results | null) => void }) {
-  const [fixed] = useState(edits), [back, setBack] = useState<string[]>([]), n = fixed.length
-  return <Review title={title ?? `Look at ${many(n, 'place')}`} saveLabel={`Send ${n} to Amazon`} doneVerb="sent" summary="Goes to Amazon in about 1 minute. You can take it back for 7 days."
+  const [fixed] = useState(edits), [ways, setWays] = useState<Record<string, Line | undefined>>({}), n = fixed.length
+  return <Review title={title ?? `Look at ${many(n, 'place')}`} saveLabel={`Send ${n} to Amazon`} doneVerb="sent" summary="Goes to Amazon at once. You can take it back for 7 days."
     changes={fixed.map((e) => ({ id: e.key, where: e.c.name, what: placeName(e.place), now: `+${e.from}%`, next: `+${e.to}%`, note: costSay(e.c, e.from, e.to!, (c) => euro(c, e.c.currency)) || undefined }))}
-    send={async () => { const r = await sendPlaces(fixed); setBack(r.back); onSent(Object.entries(r.results).filter(([, x]) => x.ok).map(([k]) => k)); return r.results }} back={back.length ? (went) => takeBack(back, went) : null} onClose={onClose} />
+    send={async () => { const r = await sendPlaces(fixed); setWays(r.ways); onSent(Object.entries(r.results).filter(([, x]) => x.ok).map(([k]) => k)); return r.results }} back={Object.values(ways).some(Boolean) ? (went) => wayBack(Object.fromEntries(went.map((k) => [k, ways[k]])), 'the %', 'ads.placement.changed') : null} onClose={onClose} />
 }
 
 export function SetWindow({ rows, onSent, onClose }: { rows: readonly PlaceCamp[]; onSent: () => void; onClose: (r: Results | null) => void }) {
@@ -63,14 +57,14 @@ export function LessBody({ s }: { s: ReturnType<typeof useLess> }) {
     <div className="ads-col ads-gap"><div className="ads-row"><span>In the weak places pay</span><SegmentedControl size="sm" ariaLabel="How much less" value={String(s.less)} onChange={(v) => s.setLess(Number(v))} options={STEPS.map((v) => ({ value: String(v), label: `${v}% less` }))} /><span className="ads-sub">All bids of the campaign go down. The % of the best place goes up by as much, so a click there costs the same.</span></div>
       <SummaryTable label="Pay less in the weak places" density="roomy" stackOnPhone columns={['Pick', 'Campaign', 'Best place', 'Middle bid', 'Best place, %', 'A click there', 'Elsewhere']} widths={['52px', '29%', '15%', '15%', '15%', '12%', '10%']}
         rows={s.list.map((o) => ({ id: o.c.id, tone: o.next == null ? 'muted' as const : undefined, cells: [<Checkbox key="c" checked={o.next != null && !s.no.has(o.c.id)} disabled={o.next == null} aria-label={`Pick ${o.c.name}`} onChange={(e) => s.flip(o.c.id, e.target.checked)} />, <b key="n">{o.c.name}</b>, <span key="w" className="ads-two-line"><span>{placeName(o.best)}</span><em>ACoS {pct(acosAt(o.c, o.best))}</em></span>, <span key="b" className="ads-ba">{euro(o.c.middleBidCents, o.c.currency)} <ArrowRight size={11} aria-label="to" /> <b>{euro(o.bid, o.c.currency)}</b></span>, o.next == null ? <span key="p">Not possible: it would need more than +900%</span> : <span key="p" className="ads-ba">+{o.now}% <ArrowRight size={11} aria-label="to" /> <b>+{o.next}%</b></span>, <span key="s">{euro(clickAt(o.c, o.now), o.c.currency)}, same</span>, <b key="l" className="ads-m-good">{s.less}% less</b>] }))} />
-      <span className="ads-check ok"><Check size={14} aria-hidden /><span>First the bids of all keywords go down; the % goes up only when all of them went. Take back is in the change log: bids 24 hours, places 7 days.</span></span></div>
+      <span className="ads-check ok"><Check size={14} aria-hidden /><span>The % goes up only when Nexus took every lower bid. The bids are at Amazon in about 1 minute, the % at once: in that minute a click at the best place can cost more. You can take back all of it together for 24 hours.</span></span></div>
   )
 }
 export function LessReview({ list, less, onSent, onClose }: { list: readonly Less[]; less: number; onSent: () => void; onClose: () => void }) {
-  const [fixed] = useState(list)
-  return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary="All bids of these campaigns and one % each go to Amazon in about 1 minute."
+  const [fixed] = useState(list), [ways, setWays] = useState<Record<string, Line>>({})
+  return <Review title={`Pay ${less}% less in the weak places of ${many(fixed.length, 'campaign')}`} saveLabel={`Send ${fixed.length} to Amazon`} doneVerb="sent" summary="All bids of these campaigns and one % each go to Amazon now. You can take back all of it together for 24 hours."
     changes={fixed.map((o) => ({ id: o.c.id, where: o.c.name, what: <>All bids, and {placeName(o.best).toLowerCase()}</>, now: `${euro(o.c.middleBidCents, o.c.currency)}, +${o.now}%`, next: `${euro(o.bid, o.c.currency)}, +${o.next}%`, note: `A click at the best place still costs ${euro(clickAt(o.c, o.now), o.c.currency)}` }))}
-    send={async () => { const r = await call<{ lines: LessLine[] }>('POST', 'money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best })), lessPct: less }), by = new Map((r.body?.lines ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: `${many(l.bids ?? 0, 'bid')} and the % are on their way` } : { ok: false, words: l?.error ?? r.error ?? 'No answer for this one' }] })) }} onClose={onClose} />
+    send={async () => { const r = await call<{ lines: LessLine[] }>('POST', 'money-pages/pay-less', { campaigns: fixed.map((o) => ({ id: o.c.id, best: o.best })), lessPct: less }), by = new Map((r.body?.lines ?? []).map((l) => [l.id, l])); emitAdsChange('ads.placement.changed'); emitAdsChange('ads.bid.changed'); setWays(Object.fromEntries([...by].filter(([, l]) => l.ok && l.actionLogId))); onSent(); return Object.fromEntries(fixed.map((o) => { const l = by.get(o.c.id); return [o.c.id, l?.ok ? { ok: true, words: `${many(l.bids ?? 0, 'bid')} and the % are on their way` } : { ok: false, words: l?.error ?? r.error ?? 'No answer for this one' }] })) }} back={Object.keys(ways).length ? () => wayBack(ways, 'the bids and the %', 'ads.placement.changed') : null} onClose={onClose} />
 }
 /** At most this many in one request: every campaign is all its keywords. */
 const AT_ONCE = 20

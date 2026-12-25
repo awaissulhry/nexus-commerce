@@ -8,6 +8,7 @@ import { Button, Checkbox } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsLink } from '../../../_frame'
 import { Card } from '../../../_parts/Card'
+import { WAITS, waitSaid, wayBack } from '../../../_parts/money/back'
 import { acosOf, budgetFault, clock, euro, many, oneCurrency, pct } from '../../../_parts/money/format'
 import { DayTrack, EditNum, resultsOf, type Line } from '../../../_parts/money/parts'
 import { allFailed, Review, type Results } from '../../../_parts/money/Review'
@@ -67,19 +68,19 @@ export function RunsOut({ read, dries, board, hourly, where, held, onStart, onCh
 
 /** New day budgets for some campaigns, looked at first: every line passes the same checks as one typed on the campaign's own page. */
 export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { title: (n: number) => string; save: (n: number) => string; rows: ReadonlyArray<{ c: Camp; next: number; note?: string }>; reason?: string; onClose: () => void; onChanged: () => void }) {
-  const [over, setOver] = useState<Line[] | null>(null), [last, setLast] = useState<Line[]>([]), [fixed] = useState(rows)
+  const [over, setOver] = useState<Line[] | null>(null), [last, setLast] = useState<Line[]>([]), [ways, setWays] = useState<Record<string, Line>>({}), [fixed] = useState(rows)
   const now = over ? fixed.filter((r) => over.some((l) => l.id === r.c.id)) : fixed, currency = oneCurrency(now.map((r) => r.c)), sum = (f: (r: (typeof rows)[number]) => number) => now.reduce((a, r) => a + f(r), 0), asking = last.filter((l) => l.asks?.length)
   const send = async (): Promise<Results> => {
     const r = await call<{ lines: Line[] }>('POST', 'money-pages/set-budgets', { changes: now.map((x) => ({ id: x.c.id, budget: x.next / 100, saw: (x.c.budgetCents ?? 0) / 100 })), ...(reason ? { reason } : {}), ...(over ? { confirmOwnLimits: true } : {}) })
     emitAdsChange('ads.schedule.changed')
-    setLast(over ? [] : r.body?.lines ?? [])
-    return r.body?.lines ? resultsOf(r.body.lines, 'On its way to Amazon') : allFailed(now.map((x) => x.c.id), r.error)
+    setLast(over ? [] : r.body?.lines ?? []); setWays(Object.fromEntries((r.body?.lines ?? []).filter((l) => l.ok && !l.same).map((l) => [l.id, l])))
+    return r.body?.lines ? resultsOf(r.body.lines, `Goes in ${waitSaid(r.body.lines)}`) : allFailed(now.map((x) => x.c.id), r.error)
   }
   return (
     <Review key={over ? 'over' : 'first'} title={over ? `${many(now.length, 'budget')} over your own limits` : title(now.length)} saveLabel={over ? `Send ${now.length === 1 ? 'it' : 'them'} all the same` : save(now.length)}
-      summary="Goes to Amazon in about 1 minute. You can take it back for 7 days, in the change log." metrics={currency ? [{ label: 'Together now', value: `${euro(sum((r) => r.c.budgetCents ?? 0), currency)} a day` }, { label: 'After', value: `${euro(sum((r) => r.next), currency)} a day` }] : undefined}
+      summary={`${WAITS}, so you can stop it. Then you can take it back for 7 days, in the change log.`} backLabel="Stop" metrics={currency ? [{ label: 'Together now', value: `${euro(sum((r) => r.c.budgetCents ?? 0), currency)} a day` }, { label: 'After', value: `${euro(sum((r) => r.next), currency)} a day` }] : undefined}
       changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? over.find((l) => l.id === r.c.id)?.asks?.join('; ') : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
-      send={send} onSent={() => onChanged()} onClose={onClose} />
+      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'the budget', 'ads.schedule.changed') : null} onSent={() => onChanged()} onClose={onClose} />
   )
 }
