@@ -81,3 +81,5 @@ export function useStartNumber(market: string): StartNumber | null {
   return state?.of === market ? state.n : null
 }
 export const SP_LAUNCH = () => `${getBackendUrl()}/api/advertising/campaign-builder/sp-super-wizard/launch`
+export const SINGLE_LAUNCH = () => `${getBackendUrl()}/api/advertising/campaign-builder/single/launch`
+export const EBAY_LAUNCH = () => `${getBackendUrl()}/api/ebay-ads/builder/launch`

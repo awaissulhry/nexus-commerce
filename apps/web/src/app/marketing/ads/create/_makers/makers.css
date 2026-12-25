@@ -171,3 +171,21 @@
 .mk-end { justify-content: flex-end; }
 .mk-indent { flex: none; width: 24px; }
 .ads-pick-row[data-kid] { padding-left: 40px; }
+
+/* An AI goal: where each 100 goes, the aims, what is built. */
+.mk-euro { display: flex; gap: 2px; min-height: 34px; overflow: hidden; border-radius: var(--nds-radius-md); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.mk-euro > span { display: flex; align-items: center; min-width: max-content; padding: var(--nds-space-4) var(--nds-space-10); }
+.mk-euro .cost { background: var(--nds-viz-track); color: var(--nds-text); }
+.mk-euro .ads { background: var(--nds-viz-seq-1); color: var(--nds-text-strong); }
+.mk-euro .keep { background: var(--nds-success-soft); color: var(--nds-success-text); }
+@container (max-width: 420px) { .mk-euro { flex-direction: column; } }
+.mk-aim { display: flex; align-items: baseline; gap: var(--nds-space-6); margin-top: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+.mk-aim b { font-size: var(--nds-font-size-lg); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
+.mk-build { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.mk-build > li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--nds-space-8); padding: var(--nds-space-7) var(--nds-space-10); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
+.mk-build svg { color: var(--nds-text-3); }
+.mk-build em { grid-column: 2 / -1; min-width: 0; font-style: normal; font-size: var(--nds-font-size-xs-plus); line-height: 1.35; color: var(--nds-text-2); }
+.mk-build .m { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--nds-text-2); }
+.mk-drop { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-24); border: 1px dashed var(--nds-border-strong); border-radius: var(--nds-radius-lg); color: var(--nds-text-2); text-align: center; }
+.mk-drop b { color: var(--nds-text-strong); }
+.mk-right { align-items: flex-end; text-align: right; }

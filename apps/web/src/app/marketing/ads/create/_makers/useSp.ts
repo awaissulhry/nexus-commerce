@@ -37,6 +37,8 @@ export interface SpOptions<T extends SpForm> {
   numbers: (f: T, n: { bid?: string; day?: string }) => Partial<T>
   /** Its campaign is there already: there is nothing to ask the shop before the rest of it. */
   begun?: (f: T) => boolean
+  /** Its start is only a part of the press: the maker says itself when the draft can go. */
+  apart?: boolean
   /** What belongs to the old market beside the products and the portfolio. */
   leaves?: (f: T) => { gone: Array<string | false>; form: Partial<T> }
 }
@@ -57,8 +59,8 @@ export function useSp<T extends SpForm>(o: SpOptions<T>): SpMaker<T> {
 
   const own = o.stops(f, currency), body = o.body(f), { checks, checking } = useChecks(own.length || o.begun?.(f) ? null : o.url, body), run = useLaunch(() => undefined), day = o.dayCents(f, currency)
   const { answer, phase } = run, made = useMemo(() => (answer ? madeOf(answer, { name: f.group.trim(), startAt: f.startAt, dayCents: day, currency }) : null), [answer]) // eslint-disable-line react-hooks/exhaustive-deps
-  const { done } = m
-  useEffect(() => { if (phase === 'done' && made?.lines.length && made.lines.every((l) => l.state === 'arrived' || l.state === 'part')) done() }, [phase, made, done])
+  const { done } = m, { apart } = o
+  useEffect(() => { if (!apart && phase === 'done' && made?.lines.length && made.lines.every((l) => l.state === 'arrived' || l.state === 'part')) done() }, [apart, phase, made, done])
   return {
     m, f, set, markets, currency, place, number, stops: [...own, ...refusals(checks)], checks, checking, run, made, build: () => run.press(o.url, body), note, clearNote: () => setNote(null), seen, setSeen,
     changeMarket: (market) => {

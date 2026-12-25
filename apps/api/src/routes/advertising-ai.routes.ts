@@ -60,6 +60,19 @@ const advertisingAiRoutes: FastifyPluginAsync = async (fastify) => {
     return detail
   })
 
+  // What a person changes in a goal that is there: the goal and its plan together. Nothing goes to Amazon.
+  fastify.patch('/advertising/ai-goals/:id', async (request, reply) => {
+    const { changeProductGoal, ValidationError } = await import('../services/advertising/ai-product-goal.service.js')
+    try {
+      const changed = await changeProductGoal((request.params as { id: string }).id, (request.body ?? {}) as object)
+      if (!changed) { reply.status(404); return { ok: false, error: 'This goal is not there any more.' } }
+      return { ok: true, ...changed }
+    } catch (e) {
+      if (e instanceof ValidationError) { reply.status(400); return { ok: false, error: e.message } }
+      throw e
+    }
+  })
+
   // AIAD.1 — materialize a goal: campaign scaffold + harvest/negate rules + AutopilotPlan.
   fastify.post('/advertising/ai-goals/:id/materialize', async (request, reply) => {
     const { id } = request.params as { id: string }
