@@ -742,7 +742,7 @@ app.register(advertisingPlacePicksRoutes, { prefix: '/api' }); // Every ads page
 app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page — the bar on top: is Nexus on, changes today, alerts, questions, what did not arrive
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingOneRoutes, { prefix: '/api' }); // one campaign, one ad group, one portfolio
-  app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
+app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
 app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
 app.register(advertisingMoneyPagesRoutes, { prefix: '/api' }); // Budgets and Placements — each page in one read, the rules of both, many campaigns in one request
 app.register(advertisingIntelRoutes, { prefix: '/api' });

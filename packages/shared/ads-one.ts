@@ -140,17 +140,24 @@ export type AdsOneBackState =
   | { can: 'rule'; id: string }
   /** It cannot, and why. */
   | { can: 'no'; why: string }
+/** Every kind of change the history can say. The API names nothing else (`history-kinds.vitest.test.ts`), the web has words for each. */
+export const ADS_ONE_KINDS = [
+  'budget', 'bid', 'start_bid', 'status', 'name', 'portfolio', 'place_top', 'place_rest', 'place_page', 'places', 'bidding_type', 'first_day', 'last_day', 'target_acos', 'locks', 'limits_bid', 'limits_budget', 'cap', 'currency', 'found',
+  'campaign_new', 'group_new', 'keyword_new', 'product_new', 'ad_new', 'portfolio_new', 'block', 'block_gone', 'kept_off', 'kept_off_over', 'kept_off_no', 'page_one_saw', 'checked', 'harvest_place', 'picture', 'note',
+  'rate', 'rate_cap', 'keywords', 'listings_in', 'listings_out', 'copied', 'accepted', 'matched', 'rule_switch', 'cost', 'other',
+] as const
+export type AdsOneKind = (typeof ADS_ONE_KINDS)[number]
+
 export interface AdsOneChange {
   id: string
   at: string
   who: { kind: AdsManagerSetter | 'claude'; name: string | null }
-  /** budget · bid · start_bid · places · status · rate · … the web has the words. */
-  what: string
+  what: AdsOneKind
   /** The keyword, listing or ad group, when it is not the campaign itself. */
   about: string | null
   campaign: AdsManagerRef | null
-  /** Money in the smallest unit with `unit: 'money'`, percent in points with `percent`, else a word. */
-  unit: 'money' | 'percent' | 'word'
+  /** Money in the smallest unit with `money`, two of them with `range` ("12|190", an open end is empty), percent in points with `percent`, else a word. `locks`: what is locked, "bids,places,budget". */
+  unit: 'money' | 'range' | 'percent' | 'word'
   before: string | null
   after: string | null
   currency: string | null

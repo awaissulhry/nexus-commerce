@@ -21,6 +21,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { AdsPage, ChannelMark } from '../../_frame'
 import { heldWhy, isTest } from '../_manager/changes'
 import { count, dayWords, money, percent } from '../_manager/format'
+import { PORTFOLIO_COLS } from '../_manager/columnSets'
 import { HeadDates } from '../_manager/HeadDates'
 import { useLevelList, type Scope } from '../_manager/LevelList'
 import { metricsOf, twoLines, type MetricKey, type Tile } from '../_manager/overview'
@@ -53,8 +54,8 @@ const MayWindow = pop(() => import('./windows/PortfolioParts').then((m) => m.May
 const PutWindow = pop(() => import('./windows/PortfolioParts').then((m) => m.PutWindow))
 const RulesHereWindow = pop(() => import('./windows/PortfolioParts').then((m) => m.RulesHereWindow))
 
-const ADS = '/marketing/ads', COLS = ['name', 'on', 'budget', 'spend', 'sales', 'acos', 'who', 'bids', 'may']
-const start = (tab: Tab): Partial<ManagerView> => (tab === 'campaigns' ? { sort: 'spend', dir: 'desc', size: 100, cols: COLS } : {})
+const ADS = '/marketing/ads'
+const start = (tab: Tab): Partial<ManagerView> => (tab === 'campaigns' ? { sort: 'spend', dir: 'desc', size: 100, cols: PORTFOLIO_COLS } : {})
 
 export function OnePortfolio({ id }: { id: string }) {
   const router = useRouter(), phone = useCardList()
@@ -112,7 +113,7 @@ export function OnePortfolio({ id }: { id: string }) {
   const alive = line ? line.campaigns.all - line.campaigns.archived : 0, sub: ReactNode = !line ? <Skeleton width={260} /> : <>Portfolio{about?.product && ` of ${about.product.name}`}{line.market && ` · ${adsMarketName(line.market)}`} · {line.campaigns.on} of {alive} campaigns on{line.portfolio?.state === 'archived' && ' · archived'}{head && readWords(head.summary)}</>
   const page = (children: ReactNode) => <AdsPage title={<span className="am-title"><ChannelMark channel="amazon" size={22} /><Name>{name}</Name></span>} subtitle={<Steady className="am-subline">{sub}</Steady>} crumb={name} actions={headButtons}><Stamps channels={['amazon']} />{children}</AdsPage>
   useEffect(() => { if (line && line.id !== id) window.history.replaceState(null, '', window.location.pathname.replace(encodeURIComponent(id), encodeURIComponent(line.id)) + window.location.search) }, [line, id])
-  if (read.error && !head) return page(/404|not found|no such/i.test(read.error) ? <EmptyState title="This portfolio is not here" description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=portfolios`)}>See all portfolios</Button>} /> : <NotRead what="This portfolio" why={read.error} again={() => read.again()} />)
+  if (read.error && !head) return page(read.missing ? <EmptyState title="This portfolio is not here" description="It may belong to another business, or the link is old." action={<Button onClick={() => router.push(`${ADS}/campaigns?level=portfolios`)}>See all portfolios</Button>} /> : <NotRead what="This portfolio" why={read.error} again={() => read.again()} />)
 
   const cap = line?.cap ?? null, spent = head?.spentOfCap ?? null, pct = cap && spent ? (spent.spendCents / cap.amountCents) * 100 : cap?.usedPct ?? null
   const body = (): ReactNode => {
@@ -129,7 +130,7 @@ export function OnePortfolio({ id }: { id: string }) {
         </div>
       )
       case 'products': return <Products id={own} days={days} product={about?.product?.id ?? null} onEarn={(p) => router.push(`${ADS}/campaigns?open=${encodeURIComponent(p)}`)} />
-      default: return <History stamp={stamp} of="portfolio" id={own} ebay={false} line={{ channel: 'AMAZON', access: line.access }} held={held} onSteps={(steps) => open({ kind: 'review', steps })} onChanged={answered} allHref={`${ADS}/changelog`} />
+      default: return <History stamp={stamp} of="portfolio" id={own} ebay={false} line={{ channel: 'AMAZON', access: line.access }} held={held} onSteps={(steps) => open({ kind: 'review', own: true, steps })} onChanged={answered} allHref={`${ADS}/changelog`} />
     }
   }
   return page(<>

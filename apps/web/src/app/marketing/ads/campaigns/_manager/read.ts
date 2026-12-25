@@ -17,14 +17,16 @@ import type { AdsManagerAnswer, AdsManagerChoices, AdsManagerCompareAnswer, AdsM
 import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { Where } from '../../_frame'
+import { NO_LINE, serverWords } from '../../_shared/serverWords'
 import { linesQuery, type Days, type ManagerView } from './view'
 
 export class ReadError extends Error { constructor(message: string, readonly status: number) { super(message) } }
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(`${getBackendUrl()}/api${path}`, { cache: 'no-store', signal })
+  // The browser's own words for "no line" ("Failed to fetch") say nothing to a person. A read that the page stopped itself stays what it is.
+  const r = await fetch(`${getBackendUrl()}/api${path}`, { cache: 'no-store', signal }).catch((e: unknown) => { throw signal?.aborted ? e : new ReadError(NO_LINE, 0) })
   const body = (await r.json().catch(() => null)) as (T & { error?: unknown }) | null
-  if (!r.ok || body === null) throw new ReadError(typeof body?.error === 'string' ? body.error : r.status === 403 ? 'You may not see this.' : `Nexus did not answer (${r.status}).`, r.status)
+  if (!r.ok || body === null) throw new ReadError(r.status === 403 ? 'You may not see this' : r.ok ? 'Nexus gave no answer that can be read' : serverWords(body?.error, { status: r.status }), r.status)
   return body
 }
 
@@ -46,6 +48,8 @@ export interface Read<T> {
   /** The answer on screen belongs to an older question: the next one is on its way. */
   waiting: boolean
   error: string | null
+  /** The server knows no such thing (404): not a fault of the reading. */
+  missing?: boolean
   /** When `data` was read. */
   at: number | null
   again: (fresh?: boolean) => void
@@ -55,7 +59,7 @@ export interface Read<T> {
 export function useRead<T>(path: string | null, o: { /** Show nothing instead of the answer to another question. */ strict?: boolean } = {}): Read<T> {
   const [round, setRound] = useState(0)
   const [got, setGot] = useState<{ path: string; data: T; at: number } | null>(null)
-  const [failed, setFailed] = useState<{ path: string; error: string } | null>(null)
+  const [failed, setFailed] = useState<{ path: string; error: string; missing: boolean } | null>(null)
   const fresh = useRef(false)
   useEffect(() => {
     if (!path) return
@@ -66,13 +70,13 @@ export function useRead<T>(path: string | null, o: { /** Show nothing instead of
     fresh.current = false
     getJson<T>(now && /\/(manager\/lines|one\/\w+\/)/.test(path) ? `${path}&fresh=1` : path, stop.signal)
       .then((data) => { keep(path, data); setGot({ path, data, at: Date.now() }); setFailed(null) })
-      .catch((e: unknown) => { if (!stop.signal.aborted) setFailed({ path, error: e instanceof Error ? e.message : String(e) }) })
+      .catch((e: unknown) => { if (!stop.signal.aborted) setFailed({ path, error: e instanceof Error ? e.message : String(e), missing: e instanceof ReadError && e.status === 404 }) })
     return () => stop.abort()
   }, [path, round])
   const again = useCallback((now = true) => { fresh.current = now; setRound((n) => n + 1) }, [])
   const mine = got && (got.path === path || !o.strict) ? got : null
   return useMemo(() => ({
-    data: path ? mine?.data ?? null : null, waiting: !!path && mine?.path !== path && failed?.path !== path, error: failed && failed.path === path ? failed.error : null, at: mine?.path === path ? mine.at : null, again,
+    data: path ? mine?.data ?? null : null, waiting: !!path && mine?.path !== path && failed?.path !== path, error: failed && failed.path === path ? failed.error : null, missing: failed?.path === path && failed.missing, at: mine?.path === path ? mine.at : null, again,
   }), [path, mine, failed, again])
 }
 

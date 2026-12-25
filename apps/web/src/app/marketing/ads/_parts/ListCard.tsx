@@ -14,11 +14,13 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Columns3, Download, MoreHorizontal, Search } from 'lucide-react'
 import { Menu, ToolbarButton, type MenuItemDef } from '@/design-system/components'
-import { actionsColumn, GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type ColDef, type GridApi, type GridRowKind, type GridStateApi } from '@/design-system/grid'
+import { actionsColumn, GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, rowVerbHeld, type ColDef, type GridApi, type GridRowKind, type GridStateApi, type RowVerb, type RowVerbs } from '@/design-system/grid'
 import { GridCardList, useCardList, type CardFieldOverride } from '@/design-system/grid/card-list'
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { saveCsv, saveExcel } from './listFile'
+import { fitWidth } from './fitWidth'
+import { Swap } from './Swap'
 import './parts.css'
 
 /** The id of the row with the sums of all rows; it holds no box and no control. */
@@ -27,12 +29,14 @@ export const TOTALS_ID = '__all'
 export interface ListCardProps<T extends { id: string }> {
   /** "plans". */
   noun: string
-  /** The same for one: "schedule". Default: `noun` without its s. */
+  /** Its one, when that is not the word without its "s": "search". */
   one?: string
   /** Its rows after the page's filters; null while they are read the first time. */
   rows: readonly T[] | null
   /** How many there are without a filter. */
   total: number
+  /** The longest things the count says in the lists of this page: it keeps the room for them, so nothing beside it moves. */
+  room?: readonly string[]
   cols: ColDef<T>[]
   /** The words a search looks in. */
   searchIn: (row: T) => string
@@ -44,6 +48,8 @@ export interface ListCardProps<T extends { id: string }> {
   actions?: ReactNode
   bulk?: (rows: T[], clear: () => void) => ReactNode
   onOpen?: (row: T) => void
+  /** The buttons of a row (at most two): at the right end of the table, at the foot of a card on a phone. */
+  verbs?: (row: T) => RowVerb<T>[]
   /** The ⋯ of a row, on a phone at the end of its card. Its name for a screen reader: `rowMenuName`. */
   rowMenu?: (row: T) => MenuItemDef[]
   rowMenuName?: (row: T) => string
@@ -56,6 +62,8 @@ export interface ListCardProps<T extends { id: string }> {
   pinned?: readonly T[]
   /** Saved views (`useGridState`): the grid's own memory then holds the columns, and `remember` only names the file. */
   saved?: Pick<GridStateApi<never>, 'initialState' | 'bind'>
+  /** The words in the empty search box: "Search a word". */
+  searchWords?: string
   /** The search, when the page keeps it. */
   q?: string; onQ?: (q: string) => void
   /** The rows of this page in the order shown: for what is read only for the rows a person sees. */
@@ -84,6 +92,25 @@ function kept(name: string): Kept[] | null {
 }
 const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
 
+/** A column is as wide as its own name with the sort arrow and the menu beside it, so that a press on it never cuts the name. */
+const roomy = <T,>(cols: ColDef<T>[]): ColDef<T>[] => cols.map((c) => (typeof c.width === 'number' && named(c) ? { ...c, width: Math.max(c.width, fitWidth([c.headerName], { min: 0, more: c.sortable === false ? 56 : 74, px: 12 })) } : c))
+
+/**
+ * The first list of a page can be drawn a moment before its style is there: the buttons then measure a cell without its
+ * edges, and the last one is cut. This waits until the edges are there, and lets them measure again when one is really cut
+ * (to draw all of them again costs more than the rest of a click).
+ */
+function uncut<T>(api: GridApi<T>, turns = 100) {
+  if (api.isDestroyed()) return
+  const cells = [...document.querySelectorAll<HTMLElement>('.ag-cell[col-id="actions"]')], style = cells[0] && getComputedStyle(cells[0]), edges = style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : 0
+  if (turns > 0 && !edges) { setTimeout(() => uncut(api, turns - 1), 60); return }
+  if (cells.some((x) => (x.querySelector('.nds-cell-actions')?.scrollWidth ?? 0) > x.clientWidth - edges + 1)) {
+    api.refreshCells({ columns: ['actions'], force: true })
+    // The column that takes the rest of the room took it before the buttons grew: it is told to take the rest again.
+    requestAnimationFrame(() => { if (!api.isDestroyed()) api.applyColumnState({ state: api.getColumnState().flatMap((c) => (c.flex ? [{ colId: c.colId, flex: c.flex }] : [])) }) })
+  }
+}
+
 export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const phone = useCardList()
   const [own, setOwn] = useState('')
@@ -102,9 +129,14 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const shown = useMemo(() => (p.rows ?? []).filter((r) => !words || p.searchIn(r).toLowerCase().includes(words)), [p.rows, words, p.searchIn])
   const menu = useRef(p.rowMenu); menu.current = p.rowMenu
   const menuName = useRef(p.rowMenuName); menuName.current = p.rowMenuName
-  const hasMenu = !!p.rowMenu
-  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, actionsColumn<T>({ menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })] : p.cols), [p.cols, hasMenu])
+  // The column of buttons measures itself. Told its first width again with every change of a row it shrank and grew back, which left a gap beside the table: it is told the width it has.
+  const buttonsWidth = useRef<number | null>(null), keepsWidth = (def: ColDef<T>): ColDef<T> => ({ ...def, width: buttonsWidth.current ?? def.width })
+  const hasMenu = !!p.rowMenu, verbs = useRef(p.verbs), hasVerbs = !!p.verbs; verbs.current = p.verbs
+  const allCols = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, { ...keepsWidth(actionsColumn<T>({ ...(hasVerbs ? { primary: (r: T) => (verbs.current?.(r) ?? []) as unknown as RowVerbs<T> } : {}), menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })),
+    // The buttons follow the state of the row: a row that changed draws them again.
+    ...(hasVerbs ? { valueGetter: (x: { data?: T }) => x.data, equals: () => false } : {}) }] : p.cols), [p.cols, hasMenu, hasVerbs])
   const cols = useMemo(() => {
+    const all = roomy(allCols)
     // With saved views a column only STARTS hidden: what a view or a person says later must not be put back by these.
     if (saves) return all.map((c): ColDef<T> => (c.hide === undefined ? c : { ...c, hide: undefined, initialHide: c.hide ?? undefined }))
     if (!layout) return all
@@ -112,7 +144,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
     const place = all.filter(named).map((c, i) => ({ c: { ...c, hide: !(at.get(c.colId!)?.visible ?? !c.hide) }, i: at.get(c.colId!)?.i ?? 100 + i })).sort((a, b) => a.i - b.i).map((x) => x.c)
     let n = 0
     return all.map((c) => (named(c) ? place[n++]! : c))
-  }, [layout, all, saves])
+  }, [layout, allCols, saves])
   const [columnsNow, setColumnsNow] = useState<Kept[] | null>(null)
   /** The columns as the grid has them now (its order, what it shows). */
   const readColumns = useCallback((a: GridApi<T>) => setColumnsNow(a.getColumnState().map((c) => ({ key: c.colId, visible: !c.hide }))), [])
@@ -131,13 +163,15 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   const ticked = useMemo(() => { const now = new Map(shown.map((r) => [r.id, r])); return picked.flatMap((r) => now.get(r.id) ?? []) }, [picked, shown])
 
   const views = p.views && <SegmentedControl size="sm" ariaLabel="View" options={p.views} value={p.view!} onChange={(v) => p.onView?.(v)} wrap={false} />
-  const label = `Search ${p.noun}`
+  const label = p.searchWords ?? `Search ${p.noun}`
   const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={phone ? 'Search' : label} aria-label={label} />
   const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
   const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
   // "7 plans", and while a person searches "2 of 7" in the same room: the field they type in stays under their hands.
   const whole = <><b>{p.total.toLocaleString('en-GB')}</b> {p.total === 1 ? p.one ?? p.noun.replace(/s$/, '') : p.noun}</>
-  const count = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : !narrowed ? whole : <span className="ads-count"><span className="was" aria-hidden>{whole}</span><span><b>{shown.length.toLocaleString('en-GB')}</b> of {p.total.toLocaleString('en-GB')}<span className="noun"> {p.noun}</span></span></span>
+  const said = p.unread ? <>Not read</> : !p.rows ? <>Reading…</> : !narrowed ? whole : <span className="ads-count"><span className="was" aria-hidden>{whole}</span><span><b>{shown.length.toLocaleString('en-GB')}</b> of {p.total.toLocaleString('en-GB')}<span className="noun"> {p.noun}</span></span></span>
+  // `room`: a page with more lists than one keeps the place beside the count from list to list.
+  const count = p.room ? <Swap start now={said} all={p.room.map((x) => <b key={x}>{x}</b>)} /> : said
 
   const sums = useMemo(() => (p.totals && shown.length > 1 ? [p.totals(shown)] : undefined), [p.totals, shown])
   const selection = useMemo(() => gridSelection<T>(), [])
@@ -175,7 +209,11 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
       },
       onPaginationChanged: (e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())); tellSeen(e.api) },
       onModelUpdated: (e) => tellSeen(e.api),
+      onColumnResized: (e) => { const c = e.api.getColumn('actions'); if (!c) return; buttonsWidth.current = c.getActualWidth(); if (e.source !== 'uiColumnResized') requestAnimationFrame(() => uncut(e.api)) },
+      onFirstDataRendered: (e) => { requestAnimationFrame(() => uncut(e.api)) },
       onSelectionChanged: (e) => setPicked(e.api.getSelectedRows()),
+      // The list of a cell closed and left the keyboard on the page: back to its cell. What was opened from it keeps its place.
+      onCellEditingStopped: (e) => { window.setTimeout(() => { if (document.activeElement === document.body && !e.api.isDestroyed() && e.node.rowIndex !== null) e.api.setFocusedCell(e.node.rowIndex, e.column, e.rowPinned) }, 0) },
       onRowClicked: (e) => { if (e.data && e.node.rowPinned !== 'bottom' && !(e.event?.target as HTMLElement | null)?.closest(CONTROL)) open.current?.(e.data) },
       // By keyboard: Enter on a cell opens the row, as a press does.
       onCellKeyDown: (e) => { const key = e.event as KeyboardEvent | null | undefined, cell = (key?.target as HTMLElement | null)?.closest?.('.ag-cell'); if (key?.key === 'Enter' && e.data && e.node.rowPinned !== 'bottom' && cell && !cell.querySelector(CONTROL)) open.current?.(e.data) },
@@ -183,14 +221,14 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
   }, [readColumns, tellSeen])
   if (phone) {
     const under: ColDef<T>[] = p.cardSub ? [{ colId: '__sub', headerName: 'More', cellRenderer: (x: { data: T }) => <span className="ads-small ads-sub">{p.cardSub!(x.data)}</span> }] : []
-    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data); return items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null } }] : []
+    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data), verbs = p.verbs?.(x.data) ?? [], more = items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null; return verbs.length ? <span className="ads-cardverbs">{verbs.map((v, i) => <Button key={i} touch aria-label={v.ariaLabel?.(x.data)} heldReason={rowVerbHeld(v, x.data)} onClick={() => v.onClick?.(x.data)}>{v.label}</Button>)}{more}</span> : more } }] : []
     const many = page * 25, first = [...(top ?? []), ...shown]
     return (
       <div className="ads-phone-list">
         {views && <div className="ads-phone-bar">{views}</div>}
         {p.actions && <div className="ads-phone-bar">{p.actions}</div>}
         <GridCardList<T> label={p.noun} rows={p.rows ? first.slice(0, many + (top?.length ?? 0)) : null} rowId={(r) => r.id} columns={[...p.cols.filter((c) => !c.hide), ...under, ...more]}
-          fields={{ ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
+          fields={{ ...(hasVerbs ? { __menu: { role: 'footer' as const, hideWhileSelecting: true } } : {}), ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
           state={p.rows && !first.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
           selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
       </div>

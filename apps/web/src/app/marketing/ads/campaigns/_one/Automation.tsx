@@ -20,6 +20,7 @@ import { post } from '../_manager/send'
 import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type Posture } from './plans'
 import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
 import { Waiting } from './Waiting'
+import { serverWords } from '../../_shared/serverWords'
 
 const ADS = '/marketing/ads'
 const CHANGES: Record<AdsOneWorker['changes'], string> = { bids: 'Bids', budget: 'Budget', places: 'Places', words: 'New keywords', blocked: 'Blocked words', other: 'Other' }
@@ -120,7 +121,7 @@ export function EbayAutomation({ stamp, line: l, onSteps, onChanged }: Omit<Auto
   const limitStep = bad ? null : rateLimitsPlan(l, { min: p.rateFloorPct, max: p.rateCapPct }, { min: num(min), max: num(max) })
   const repair = async (x: Drift, action: 'reapply' | 'accept') => {
     const key = `${x.kind}${x.listingId ?? ''}`; setBusy(key)
-    try { const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/reconciliation/repair', body: { campaignId: x.campaignId, kind: x.kind, listingId: x.listingId, action } }); setFixed((f) => ({ ...f, [key]: status < 300 && body.ok !== false ? (action === 'accept' ? 'Taken from eBay' : 'Sent again') : `Not done: ${String(body.error ?? body.message ?? status)}` })); noteChange(); onChanged() } catch { setFixed((f) => ({ ...f, [key]: 'No answer from Nexus. Look again.' })) } finally { setBusy(null) }
+    try { const { status, body } = await post({ method: 'POST', path: '/api/ebay-ads/reconciliation/repair', body: { campaignId: x.campaignId, kind: x.kind, listingId: x.listingId, action } }); setFixed((f) => ({ ...f, [key]: status < 300 && body.ok !== false ? (action === 'accept' ? 'Taken from eBay' : 'Sent again') : `Not done: ${serverWords(body.error ?? body.message, { shop: 'eBay', status })}` })); noteChange(); onChanged() } catch { setFixed((f) => ({ ...f, [key]: 'No answer from Nexus. Look again.' })) } finally { setBusy(null) }
   }
   return (
     <div className="am-col am-gap">
