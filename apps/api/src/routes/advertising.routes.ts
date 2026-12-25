@@ -6145,8 +6145,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/autonomy/resume', async (request, reply) => {
     const b = (request.body ?? {}) as { ruleIds?: string[] }
     if (!Array.isArray(b.ruleIds) || b.ruleIds.length === 0) { reply.status(400); return { error: 'ruleIds[] required' } }
-    await prisma.automationRule.updateMany({ where: { id: { in: b.ruleIds }, domain: 'advertising' }, data: { enabled: true } })
-    return { ok: true, resumed: b.ruleIds.length }
+    const { resumeAdsRules } = await import('../services/advertising/ads-rule-crud.service.js')
+    return resumeAdsRules(b.ruleIds.filter((id) => typeof id === 'string').slice(0, 500), personActor(request))
   })
 
   // ── AX2.1: Product / ASIN / category / auto targeting ───────────────

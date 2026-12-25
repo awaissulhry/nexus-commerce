@@ -761,6 +761,30 @@ export async function pauseAllAdsRules(actor: AdsActor): Promise<{ ok: true; pau
 }
 
 /**
+ * POST /advertising/autonomy/resume — switch rules on again after pause-all, each at the level it had, and each through the
+ * same check as the level dial: a rule that may not stand on Auto today (its proof is missing, an hourly plan sets the same
+ * places …) stays off, with the reason. It used to switch every rule on without a look.
+ */
+export async function resumeAdsRules(ids: readonly string[], actor: AdsActor): Promise<{ ok: true; resumed: number; refused: Array<{ ruleId: string; error: string; message: string }> }> {
+  const rules = await prisma.automationRule.findMany({ where: { id: { in: [...new Set(ids)] }, domain: 'advertising' }, select: { id: true, enabled: true, autonomyLevel: true } })
+  const known = new Set(rules.map((r) => r.id))
+  const staysOff = [...new Set(ids)].filter((id) => !known.has(id)).map((ruleId) => ({ ruleId, error: 'not_found', message: 'This rule is not here any more.' }))
+  let resumed = 0
+  for (const r of rules) {
+    if (r.enabled) continue
+    const level = r.autonomyLevel || 'PROPOSE'
+    if (level === 'OFF') { staysOff.push({ ruleId: r.id, error: 'was_off', message: 'It was off before, so it stays off. Give it a level first.' }); continue }
+    const out = await setAdsRuleLevel(r.id, level, actor)
+    if (!isRefused(out)) { resumed++; continue }
+    const body = out.body as { error?: string; message?: string }
+    // The proof for Auto counts only for a rule that is on and asks: so one that was on Auto starts again there.
+    const message = body.error === 'gate_not_open' ? 'It was on Auto. Put it on Ask me first: Auto opens again when its proof is there.' : body.message ?? 'It may not be switched on at this level.'
+    staysOff.push({ ruleId: r.id, error: body.error ?? 'refused', message })
+  }
+  return { ok: true, resumed, refused: staysOff }
+}
+
+/**
  * PATCH /advertising/autonomy/rules/:id — the A12 level dial: OFF · OBSERVE · PROPOSE · AUTO, held under the rule's
  * graduation ceiling (what it DOES) and, for a placement rule at AUTO, the rank engine's lanes (who else writes them).
  * Moved unchanged from advertising.routes.ts (R10), so the route and Claude's turn-up / turn-down share it.
