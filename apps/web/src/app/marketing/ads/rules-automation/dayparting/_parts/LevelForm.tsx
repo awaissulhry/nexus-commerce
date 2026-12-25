@@ -114,7 +114,7 @@ export function OwnLine({ under, own, prices, of, onBack }: { under: LevelRow; o
   const words = ownWords(under, own, prices.money ?? ((c) => (c / 100).toFixed(2)))
   return (
     <div className="ads-row tight ads-ownv">
-      <Tag tone="info">{of === 'plan' ? 'Own value here' : 'Own value of this campaign'}</Tag><span>{words || 'Other settings of this level'}</span>
+      <Tag tone="info">{of === 'plan' ? 'Own value here' : 'Own value of this campaign'}</Tag><span className="ads-grow">{words || 'Other settings of this level'}</span>
       <Button size="sm" variant="quiet" onClick={onBack}><RotateCcw size={13} aria-hidden /> {of === 'plan' ? 'Use the standard again' : 'Use the plan’s value again'}</Button>
     </div>
   )

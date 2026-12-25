@@ -8,6 +8,8 @@
 .ads-lv i { flex: none; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); background: var(--lv); }
 .ads-val { display: inline-flex; width: 96px; }
 .ads-val > * { width: 100%; min-width: 0; }
+/* A number that is longer than its field makes the field longer, so it can be read whole. */
+@supports (field-sizing: content) { .ads-val { width: fit-content; min-width: 96px; max-width: 100%; } .ads-val input { field-sizing: content; } }
 
 /* ── when do my ads sell: 7 days by 24 hours ── */
 .ads-hmap-wrap { overflow-x: auto; }
@@ -105,7 +107,7 @@
 .ads-lset .c[data-on='false'] { background: transparent; border-style: dashed; } .ads-lset .t { font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); min-height: 20px; }
 .ads-lset .off { height: 28px; display: inline-flex; align-items: center; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-3); } .ads-lset em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); } .ads-lset em b { color: var(--nds-text-strong); }
 .ads-lset em[data-warn] { color: var(--nds-warning-strong, var(--nds-warning)); }
-.ads-ownv { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.ads-ownv { align-items: baseline; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-back { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: var(--nds-space-24); }
 .ads-back li { position: relative; display: flex; flex-direction: column; gap: 2px; padding-top: var(--nds-space-10); border-top: 4px solid var(--nds-viz-good); } .ads-back li[data-low='true'] { border-top-color: var(--lv, var(--nds-viz-warn)); }
 .ads-back li + li::before { content: '→'; position: absolute; left: -19px; top: 14px; color: var(--nds-text-3); } .ads-back b { font-size: var(--nds-font-size-base); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; } .ads-back em { font-style: normal; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
@@ -117,7 +119,7 @@
 .ads-lved .side i { flex: none; margin-top: 4px; width: 12px; height: 12px; border-radius: var(--nds-radius-xs); background: var(--lv); }
 .ads-lved .side span { display: flex; flex-direction: column; } .ads-lved .side b { font-size: var(--nds-font-size-base); } .ads-lved .side em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-lved .main { display: flex; flex-direction: column; gap: var(--nds-space-14); }
-.ads-lset .wide .ads-nowrap { width: 100%; }
+.ads-lset .wide .ads-nowrap { flex-wrap: wrap; width: 100%; }
 .ads-lset .wide .ads-nowrap > :first-child { flex: 0 1 auto; min-width: 0; }
 .ads-rest-select { display: inline-block; width: 236px; } .ads-rest-select > .nds-select { width: 100%; }
 
@@ -145,7 +147,7 @@
 @container ads-level (max-width: 895px) { .ads-lset { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ads-lset .wide { grid-column: span 2; } }
 @container ads-level (max-width: 460px) {
   .ads-lset { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); } .ads-lset .wide { grid-column: auto; }
-  .ads-lset .c:not(.wide) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .ads-lset .c:not(.wide) em { grid-column: 1 / -1; } .ads-lset .wide .ads-nowrap { flex-wrap: wrap; }
+  .ads-lset .c:not(.wide) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .ads-lset .c:not(.wide) em { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .ads-levels { display: flex; overflow-x: auto; margin-inline: calc(var(--nds-space-14) * -1); padding: 2px var(--nds-space-14) var(--nds-space-6); }
@@ -159,7 +161,9 @@
 .ads-dayp [aria-readonly='true'] .tile { cursor: default; }
 .ads-bottom { align-items: flex-end; }
 .ads-bottom > .nds-field-w { flex: 0 1 280px; min-width: min(100%, 250px); }
-.ads-field-row { min-height: 34px; }
+/* One line, also with the field of a day in it: the switch stays where it is. */
+.ads-field-row { flex-wrap: nowrap; min-height: 34px; }
+.ads-field-row > :nth-child(3) { flex: 1 1 0; min-width: 0; }
 @media (max-width: 760px) {
   .ads-lved { grid-template-columns: minmax(0, 1fr); }
   .ads-lved .side { flex-direction: row; padding-right: 0; border-right: 0; overflow-x: auto; }
