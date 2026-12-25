@@ -12,6 +12,7 @@ import { AlertTriangle, Check, Copy, ExternalLink, Lock, Plus, Sparkles } from '
 import type { RuleMakerPlaces } from '@nexus/shared/ads-rule-maker'
 import { Banner, Field, Listbox } from '@/design-system/components'
 import { SelectableCard } from '@/design-system/components/SelectableCard'
+import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Input, SegmentedControl, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -80,7 +81,7 @@ const picksOf = (p: RuleMakerPlaces | null): { pool: PickCampaign[]; products: P
 export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerProps) {
   const k = KINDS[kind], router = useRouter(), where = useWhere(), markets = useAdsMarketplaceOptional()
   // The rights of the three routes a save uses: the rule, its mode, a template.
-  const mayRule = usePermission('ads.automation.manage'), mayCampaigns = usePermission('ads.campaigns.manage'), readOnly = !mayRule, mayMode = mayRule && (kind === 'keyword-harvesting' || mayCampaigns)
+  const phone = useCardList(), mayRule = usePermission('ads.automation.manage'), mayCampaigns = usePermission('ads.campaigns.manage'), readOnly = !mayRule, mayMode = mayRule && (kind === 'keyword-harvesting' || mayCampaigns)
   const [raw, setD] = useState<RuleDraft>(() => (stored ? draftOf(kind, stored) : copy ? copyOf(kind, copy) : newDraft(kind, market)))
   const [base, setBase] = useState<RuleDraft>(raw)
   // Who may make a rule but not set a mode makes it off, and sees that before.
@@ -228,7 +229,7 @@ export function RuleMaker({ kind, stored, copy, market = '', pick }: RuleMakerPr
     <Card id="rule-places" step={1} done={!gone.length && !out.length} title={k.groups ? 'Name and ad groups' : 'Name and campaigns'} sub={k.groups ? 'Where Nexus looks for searches.' : k.thing === 'campaign' ? 'The rule checks each of these campaigns.' : `The rule checks every ${k.thing} of these campaigns.`}>
       {noNumbers && <Banner tone="warning" title="No search numbers yet, so this rule could do nothing" action={<Button size="sm" asChild><AdsLink href={makerHref('bid', { market: d.market })}>Make a bid rule</AdsLink></Button>}>Nexus reads how many people search a word once a day, from Amazon’s report of the week. The first one is not here yet. A bid rule works today: it uses ACoS, spend and clicks.</Banner>}
       <div className="ads-two">
-        <Field label="Rule name"><Input value={d.name} disabled={readOnly} onChange={(e) => { named.current = true; set({ name: e.target.value }) }} placeholder={`For example: ${k.name}`} /></Field>
+        <Field label="Rule name"><Input value={d.name} disabled={readOnly} onChange={(e) => { named.current = true; set({ name: e.target.value }) }} placeholder={phone ? `Like “${k.name}”` : `For example: ${k.name}`} /></Field>
         <Field label="Market" hint={d.market ? `You see only the ${k.groups ? 'ad groups' : 'campaigns'} of this market` : 'The rule works in every market'}><Listbox width="100%" ariaLabel="Market" disabled={readOnly} value={d.market} onChange={(m) => set({ market: m })} options={marketOptions} /></Field>
       </div>
       {out.length > 0 && <Banner tone="warning" title={`This rule can never change ${out.length} of its ${k.groups ? plural(allGroups(d).length, 'ad group') : plural(d.campaigns.length, 'campaign')}`} action={readOnly ? undefined : <Button size="sm" onClick={takeOut}>Take out {out.length}</Button>}>{outsideSaid(out)}.{k.groups ? '' : ` Nexus does not save the rule with ${out.length === 1 ? 'it' : 'them'}.`}</Banner>}

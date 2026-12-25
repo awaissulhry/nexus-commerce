@@ -5,7 +5,7 @@
  * pointer and on keyboard focus, a number in a tile takes a smaller letter, a graph counts in thousands when its numbers
  * would not fit beside it, and a column is as wide as its longest number.
  */
-import type { ComponentProps, CSSProperties } from 'react'
+import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { MetricStrip, PerformanceGraph, SummaryTable, type ChartSeries } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import { AdsLink } from '../../_frame'
@@ -18,7 +18,7 @@ export function Name({ full, href, className }: { full: string; href?: string; c
   return <span className={`ads-m-name${className ? ` ${className}` : ''}`}>{href ? <AdsLink className="ads-link" href={href}>{full}</AdsLink> : full}</span>
 }
 /** A button whose words change while it works: it is as wide as the longer ones, so nothing beside it moves. */
-export const Swap = ({ words, busy, now }: { words: string; /** What it says while it works. */ busy: string; now: boolean }) => <span className="ads-m-swap"><span aria-hidden={now || undefined} data-off={now || undefined}>{words}</span><span aria-hidden={!now || undefined} data-off={!now || undefined}>{busy}</span></span>
+export const Swap = ({ words, busy, now }: { words: ReactNode; /** What it says while it works. */ busy: string; now: boolean }) => <span className="ads-m-swap"><span aria-hidden={now || undefined} data-off={now || undefined}>{words}</span><span aria-hidden={!now || undefined} data-off={!now || undefined}>{busy}</span></span>
 /**
  * A small table whose numbers are never broken: a column with a big number takes the room it needs, the names give it. One of
  * six columns and more is the shared table of the ads pages, which becomes one block for each row when it has no room.

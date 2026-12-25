@@ -139,7 +139,7 @@ export function GoogleSearchTermsGrid({ campaignId, account, window: range, curr
         filters={filters}
         filterState={filterState}
         onFilterStateChange={setFilterState}
-        searchPlaceholder="Search the search terms…"
+        searchPlaceholder="Search these terms…"
         searchValue={searchValue}
         showTotal
         totalFirst="Total of the search terms shown"

@@ -10,9 +10,13 @@ export function whenSaid(iso: string | Date, tz = 'Europe/Rome', now: Date = new
   const sameYear = dayKey(d, tz).slice(0, 4) === dayKey(now, tz).slice(0, 4)
   return `${new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).format(d)} ${time}`
 }
+/** A field of a day can be empty: then there is no day to say. */
+export const isDay = (iso: string | null | undefined): iso is string => !!iso && !Number.isNaN(Date.parse(iso))
 /** "Mon 4 Jan 00:00"; an end at midnight is said as the day it closes: "Sun 10 Jan 24:00". */
 export function daySaid(iso: string | Date, tz = 'Europe/Rome', end = false): string {
-  const d = at(iso), clock = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' })
+  const d = at(iso)
+  if (Number.isNaN(d.getTime())) return 'no day'
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' })
   const midnight = end && clock.format(d) === '00:00'
   const day = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(midnight ? new Date(d.getTime() - 60_000) : d).replace(',', '')
   return `${day} ${midnight ? '24:00' : clock.format(d)}`

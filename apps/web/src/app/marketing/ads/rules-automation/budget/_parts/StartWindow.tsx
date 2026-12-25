@@ -14,6 +14,7 @@ import { call } from '../../dayparting/_data/api'
 import { whenSaid } from '../../dayparting/_model/clock'
 import type { Board, Camp, Move, MoverKind } from '../_data/board'
 import { SetBudgets } from './RunsOut'
+import { Steady } from '../../../_parts/Steady'
 import { Table } from '../../../_parts/money/Fit'
 
 export const WHO: Record<MoverKind, string> = { you: 'You', rule: 'Rule', schedule: 'Schedule', plan: 'Hourly plan', manager: 'Budget Manager', pool: 'Budget pool', brain: 'Brain', claude: 'Claude', other: 'Nexus' }
@@ -40,7 +41,7 @@ export function StartWindow({ board, inside, first, held, onAnchor, onSaid, onCl
   }
   return (<>
     <Modal open className="ads-m-top" onClose={onClose} size="xl" title="Start values" subtitle="The start value is the budget you gave a campaign. Every % of a rule counts from it, so it does not add up day after day."
-      footer={<><Button heldReason={held} onClick={onAnchor}>Use today’s budgets as start values…</Button><span className="ads-grow" />{wrong && <span className="ads-m-bad ads-small">{wrong}</span>}<Button onClick={onClose}>Cancel</Button>{n > 0 ? <Button variant="primary" heldReason={held ?? wrong ?? (busy ? 'Saving' : null)} onClick={() => void save()}>Save {many(n, 'start value')}</Button> : show === 'moved' ? <Button variant="primary" heldReason={held ?? (yes.length ? null : 'Pick a campaign first')} onClick={() => setLook(true)}><Undo2 size={14} aria-hidden /> Put back {yes.length}…</Button> : null}</>}>
+      footer={<><Button heldReason={held} onClick={onAnchor}>Use today’s budgets as start values…</Button><span className="ads-grow" />{wrong && <span className="ads-m-bad ads-small">{wrong}</span>}<Button onClick={onClose}>Cancel</Button>{n > 0 ? <Button variant="primary" heldReason={held ?? wrong ?? (busy ? 'Saving' : null)} onClick={() => void save()}>Save {many(n, 'start value')}</Button> : show === 'moved' ? <Button variant="primary" heldReason={held ?? (yes.length ? null : 'Pick a campaign first')} onClick={() => setLook(true)}><Undo2 size={14} aria-hidden /> Put back <Steady n={yes.length} most={moved.length} />…</Button> : null}</>}>
       <div className="ads-col ads-gap">
         <div className="ads-row"><SegmentedControl size="sm" overflow="scroll" ariaLabel="Which campaigns" value={show} onChange={(x) => { setShow(x as StartView); setMore(false) }} options={[{ value: 'moved', label: `Moved away (${moved.length})` }, { value: 'none', label: `No start value (${none.length})` }, { value: 'all', label: `All (${all.length})` }]} />{show !== 'moved' && <><span className="ads-grow" /><span className="ads-search"><Input size="sm" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search campaigns" aria-label="Search campaigns" /></span></>}</div>
         {show === 'none' && none.length > 0 && <Banner tone="warning" title={`${many(none.length, 'campaign')} ${none.length === 1 ? 'has' : 'have'} no start value`}>There a rule counts from the budget of now. With +20% every day it adds up: €5, €6, €7.20, €8.64 … Type a value, or use the budget of today.</Banner>}

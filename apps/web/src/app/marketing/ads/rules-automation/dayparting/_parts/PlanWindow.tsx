@@ -250,7 +250,7 @@ function SpecialTab({ p, touch, specials, may, onChanged }: { p: Plan; touch: To
     <div className="ads-col ads-gap">
       {error && <Banner tone="danger" title="Not changed" onDismiss={() => setError('')}>{error}</Banner>}
       <Table label="Special days" columns={['Special day', 'From', 'To', 'Does', 'Works']} rows={specials.length ? specials.map((s) => { const one = oneLevel(s); return { id: s.id, cells: [
-        may ? <Button key="b" variant="link" inline onClick={() => setOpen(s)}><b>{s.name}</b></Button> : <b key="b">{s.name}</b>, daySaid(s.startsAt, p.timezone), daySaid(s.endsAt, p.timezone, true), one !== null ? <Lv key="l" level={levelIn(p.levels, one)} /> : 'Another week',
+        may ? <Button key="b" variant="link" inline wrap onClick={() => setOpen(s)}><b>{s.name}</b></Button> : <b key="b">{s.name}</b>, daySaid(s.startsAt, p.timezone), daySaid(s.endsAt, p.timezone, true), one !== null ? <Lv key="l" level={levelIn(p.levels, one)} /> : 'Another week',
         new Date(s.endsAt) <= new Date() ? <Tag key="t">Over</Tag> : <Toggle key="t" checked={s.enabled} disabled={!may} onChange={(on) => (on ? setOpen({ ...s, enabled: true }) : void off(s))} aria-label={`${s.name} works`} />] } }) : [{ id: '0', cells: ['None. The week runs every week.', '', '', '', ''] }]} />
       <p className="ads-small ads-sub">Times are said in the clock of the plan: {clockOf(p.timezone).label}.</p>
       {open && <SpecialWindow start={open} others={specials} plan={{ week: p.week, rest: p.rest } as { week: Week; rest: string }} timezone={p.timezone} levels={p.levels} prices={pricesOf(touch)} campaigns={p.size} closed={touch?.closed.length ?? null} running={p.on} onClose={() => setOpen(null)}

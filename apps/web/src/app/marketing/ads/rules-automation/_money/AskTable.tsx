@@ -9,6 +9,7 @@ import { MOST_LETTERS } from '../../_parts/money/parts'
 import { knownPress, newPress, stopRefused, type PressSaid, type StopSaid } from '../../_parts/money/press'
 import { Name, Said, Swap, Table } from '../../_parts/money/Fit'
 import { signOf } from '../../_parts/money/format'
+import { Steady } from '../../_parts/Steady'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call } from '../dayparting/_data/api'
 import { countAsks, faultOf, isOwn, meansOf, opsOf, shownValue, valueOf, valueText, type AskLine } from './asks'
@@ -96,6 +97,6 @@ export function AskFoot({ shown, a, held, keeps, onDone, more }: { shown: readon
     return <><span className="ads-mr-said" data-bad={bad > 0 || undefined}>{d.stopped ? <><b>Stopped.</b> Nothing changed, and the questions wait again.</> : d.yes ? <><b>{ok} on {ok === 1 ? 'its' : 'their'} way.</b> {d.note ?? (d.presses.length ? `You can stop ${ok === 1 ? 'it' : 'them'} for ${PERSON_SECONDS} seconds.` : 'To take one back, open the History of its rule.')}</> : <><b>{ok} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${d.over.length === bad ? `${bad} ${bad === 1 ? 'goes' : 'go'} over a limit you set` : `${bad} refused`}: the line says why.`}</span><span className="ads-grow" />{d.over.length > 0 && <Button heldReason={held ?? a.busy} onClick={() => void a.allTheSame()}><Swap words={`Send ${d.over.length} all the same`} busy="Sending…" now={!!a.busy} /></Button>}{d.yes && d.presses.length > 0 && !d.stopped && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.stop()}><Undo2 size={14} aria-hidden /> <Swap words="Stop" busy="Stopping…" now={a.busy === 'Stopping…'} /></Button>}{d.back && ok > 0 && <Button heldReason={a.busy} onClick={() => void a.back()}><Undo2 size={14} aria-hidden /> <Swap words="Take back" busy="Taking back…" now={!!a.busy} /></Button>}<Button variant="primary" onClick={onDone}>Done</Button></>
   }
   return <><span className="ads-sub">{c.can.length} of {shown.length} picked.{c.shut > 0 && ` ${c.shut} cannot get a yes.`}{c.own > 0 && ` ${c.own} with your own number: it does not count for Auto.`} {keeps}</span>{more}<span className="ads-grow" />
-    <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to {c.picked.length}</Button>
-    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number cannot be sent' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> <Swap words={`Yes to ${c.can.length}`} busy="Sending…" now={a.busy === 'Sending…'} /></Button></>
+    <Button heldReason={why ?? (c.picked.length ? null : 'Pick at least one')} onClick={() => void a.decide(c.picked, false)}>No to <Steady n={c.picked.length} most={shown.length} /></Button>
+    <Button variant="primary" heldReason={why ?? (c.bad ? 'One number cannot be sent' : c.can.length ? null : c.picked[0]?.held ?? 'Pick at least one')} onClick={() => void a.decide(c.can, true)}><Check size={14} aria-hidden /> <Swap words={<>Yes to <Steady n={c.can.length} most={shown.length} /></>} busy="Sending…" now={a.busy === 'Sending…'} /></Button></>
 }
