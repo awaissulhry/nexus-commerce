@@ -18,7 +18,7 @@ import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
 import { getJson } from '../read'
 import type { Outcome } from '../send'
-import { waitWords } from '../wait'
+import { goesSays } from '../wait'
 import { DoneFoot, LeftOut, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import { RulesPart, useBudgetRules } from './RulesPart'
 
@@ -117,14 +117,14 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const bad = now.map(badOf).find(Boolean) ?? null, moved = new Set(steps.map((x) => x.line.key)).size
   const past = steps.filter((x) => x.past), test = lines.some(isTest)
   const more = steps.filter((x) => x.kind === 'budget').reduce((a, x) => a + centsIn(x), 0)
-  const toShop = now.some(goesToShop), stops = now.length === 1 && now[0] === 'onoff' && onoff !== 'on', danger = now.includes('onoff') && onoff === 'archive'
+  const toShop = now.some(goesToShop), danger = now.includes('onoff') && onoff === 'archive'
   const low = lines.filter((l) => l.low), asleep = low.filter((l) => !isGoingBack(l.low)), plan = lines.filter((l) => l.setBy?.kind === 'plan' || l.setBy?.kind === 'brain')
   const done = flow.phase === 'done', shop = eb ? 'eBay' : lines.some(isEbay) ? 'Amazon and eBay' : 'Amazon'
   const back = now.every((k) => ['budget', 'places'].includes(k)) && !eb ? 'A budget and a place can go back for 7 days.' : ''
   const put = <T,>(set: (x: T) => void, k: Kind) => (x: T) => { set(x); touch(k) }
   const labelOf = (k: Kind) => (k === 'onoff' && eb ? 'On, pause, end' : WHATS.find((w) => w.id === k)!.label)
   const yes = danger ? (eb ? 'End for ever' : 'Archive for ever') : now.length > 1 ? `Save ${now.length} kinds of changes${one ? '' : ` for ${moved}`}` : one ? 'Save' : `Save ${moved}`
-  const wait = eb ? 'eBay gets it at once.' : stops ? 'A stop goes at once.' : toShop ? `It waits ${waitWords()} before it goes, so you can stop it.` : 'It stays in Nexus.'
+  const wait = goesSays(now.filter(goesToShop).map((kind) => ({ to: 'shop', kind, stops: kind === 'onoff' && onoff !== 'on', line: first }))) || 'It stays in Nexus.'
 
   return (
     <>

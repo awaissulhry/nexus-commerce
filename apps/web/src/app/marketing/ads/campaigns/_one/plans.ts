@@ -74,7 +74,7 @@ export function blockPlan(b: AdsOneBlocked, l: Line, to: BlockDo): Plan {
   if (why) return { state: 'out', now, why }
   const next = ({ let: 'archived', pause: 'paused', again: 'on' } as const)[to]
   if (next === b.status) return { state: 'same', now }
-  const req = (s: 'on' | 'paused' | 'archived'): Req => ({ method: 'PATCH', path: `${A}/ad-targets/${encodeURIComponent(b.id)}`, body: { status: { on: 'ENABLED', paused: 'PAUSED', archived: 'ARCHIVED' }[s], ...(to === 'again' ? AT_ONCE : HELD), reason: 'Page of the campaign' } })
+  const req = (s: 'on' | 'paused' | 'archived'): Req => ({ method: 'PATCH', path: `${A}/ad-targets/${encodeURIComponent(b.id)}`, body: { status: { on: 'ENABLED', paused: 'PAUSED', archived: 'ARCHIVED' }[s], ...AT_ONCE, reason: 'Page of the campaign' } })
   return { state: 'change', step: { id: `block:${b.id}`, kind: 'run', line: { key: `blocked:${b.id}`, id: b.id, name: b.word, channel: b.channel, access: l.access }, now, next: BLOCK_WORDS[next], to: 'shop', req: req(next), ...(to === 'again' ? { stops: true } : {}), ...(to === 'let' ? {} : { back: req(b.status === 'archived' ? 'on' : b.status) }) } }
 }
 

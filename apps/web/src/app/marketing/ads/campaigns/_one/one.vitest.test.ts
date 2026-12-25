@@ -79,7 +79,7 @@ describe('the six numbers', () => {
 describe('changes only this page makes', () => {
   it('a new name and a last day go to the shop, can be stopped and have a way back', () => {
     const n = step(campaignNamePlan(camp(), ' Boots IT '))
-    expect(n.req).toMatchObject({ method: 'PATCH', path: '/api/advertising/campaigns/c1', body: { name: 'Boots IT', applyImmediately: false } })
+    expect(n.req).toMatchObject({ method: 'PATCH', path: '/api/advertising/campaigns/c1', body: { name: 'Boots IT', stopWindow: 'person' } })
     expect(n.back?.body).toMatchObject({ name: 'Boots | IT | Exact' })
     const e = step(lastDayPlan(general(), '2027-01-31'))
     expect(e).toMatchObject({ what: 'Last day', now: 'Never', next: '31 Jan 2027', req: { method: 'PATCH', path: '/api/ebay-ads/campaigns/e1/identification', body: { endDate: '2027-01-31' } } })
@@ -101,7 +101,7 @@ describe('changes only this page makes', () => {
   })
   const blocked: AdsOneBlocked = { id: 'n1', channel: 'AMAZON', word: 'kids', match: 'exact', where: { kind: 'campaign', id: 'c1', name: 'x' }, status: 'on', by: 'rule', since: null, shop: 'arrived', why: null, before: null }
   it('a block: let it show again has no way back, a pause has one, and to block again goes at once', () => {
-    expect(step(blockPlan(blocked, camp(), 'let'))).toMatchObject({ next: 'Shows again', req: { path: '/api/advertising/ad-targets/n1', body: { status: 'ARCHIVED', applyImmediately: false } } })
+    expect(step(blockPlan(blocked, camp(), 'let'))).toMatchObject({ next: 'Shows again', req: { path: '/api/advertising/ad-targets/n1', body: { status: 'ARCHIVED', applyImmediately: true } } })
     expect(step(blockPlan(blocked, camp(), 'let')).back).toBeUndefined()
     expect(step(blockPlan(blocked, camp(), 'pause')).back?.body).toMatchObject({ status: 'ENABLED' })
     expect(step(blockPlan({ ...blocked, status: 'paused' }, camp(), 'again'))).toMatchObject({ stops: true, req: { body: { status: 'ENABLED', applyImmediately: true } } })
@@ -202,7 +202,7 @@ describe('the history', () => {
     expect(fits(c({ who: { kind: 'engine', name: null } }), 'rule', 'all')).toBe(true)
     expect(fits(c({ what: 'bid' }), 'all', 'no_small')).toBe(false)
     const again = resendStep(c({ what: 'bid', about: 'boots', before: '60', after: '51', shop: 'refused', resend: { way: 'again', id: 't1', value: '51' } }), { channel: 'AMAZON', access: YES })
-    expect(again).toMatchObject({ now: '€0.60', next: '€0.51', req: { path: '/api/advertising/ad-targets/bulk-bid', body: { entries: [{ adTargetId: 't1', bidCents: 51 }], applyImmediately: false } } })
+    expect(again).toMatchObject({ now: '€0.60', next: '€0.51', req: { path: '/api/advertising/ad-targets/bulk-bid', body: { entries: [{ adTargetId: 't1', bidCents: 51 }], stopWindow: 'person' } } })
     const old = resendStep(c({ what: 'rate', unit: 'word', before: '7%', after: '9%', about: 'Trail Boot', resend: { way: 'old', id: '25', value: '7' } }), { channel: 'EBAY', access: YES })
     expect(old).toMatchObject({ now: '9.0%', next: '7.0%', req: { path: '/api/ebay-ads/campaigns/c1/ad-rates', body: { items: [{ listingId: '25', ratePct: 7 }] } } })
     expect(resendStep(c({}), { channel: 'AMAZON', access: YES })).toBeNull()

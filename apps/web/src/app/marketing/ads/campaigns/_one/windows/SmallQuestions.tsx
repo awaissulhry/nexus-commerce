@@ -12,7 +12,6 @@ import { SETTER_WORDS, keywordWords } from '../../_manager/levels'
 import { NotRead, Reading } from '../../_manager/parts'
 import { getJson } from '../../_manager/read'
 import type { Outcome } from '../../_manager/send'
-import { waitsSays } from '../../_manager/wait'
 import { Ask, useFlow } from '../../_manager/windows/flow'
 import { blockPlan, campaignNamePlan, type BlockDo } from '../plans'
 
@@ -48,5 +47,5 @@ export function BlockDoWindow({ to, words, line, onClose, onChanged }: Own & { t
     let: { title: `Let ${it} show again?`, sub: `Your ads may show for ${one ? 'it' : 'them'} again. The block goes for ever: to stop ${one ? 'it' : 'them'} later, block ${one ? 'it' : 'them'} anew.`, yes: 'Let it show again', danger: true },
     pause: { title: `Pause the block of ${it}?`, sub: `Your ads may show for ${one ? 'it' : 'them'} until you block again.`, yes: 'Pause the block' }, again: { title: `Block ${it} again?`, sub: `Your ads stop showing for ${one ? 'it' : 'them'}.`, yes: 'Block again' },
   }[to]
-  return <Ask {...W} flow={flow} {...parts(words.map((w) => blockPlan(w, line, to)), (i) => words[i]!.word)} noun="Word" to={shop} onClose={onClose} test={isTest(line)}>{to !== 'again' && shop === 'Amazon' && <p className="am-sub">{waitsSays('Amazon')}</p>}</Ask>
+  return <Ask {...W} flow={flow} {...parts(words.map((w) => blockPlan(w, line, to)), (i) => words[i]!.word)} noun="Word" to={shop} onClose={onClose} test={isTest(line)}><p className="am-sub">{shop} gets it at once.</p></Ask>
 }

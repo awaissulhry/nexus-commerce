@@ -47,7 +47,7 @@ describe('budget', () => {
   it('goes with the budget it was worked out from, to the cent, and waits', () => {
     const s = step(line(), 'budget', { budget: { mode: 'incPct', value: 15 } })
     expect(s).toMatchObject({ now: '€10.00', next: '€11.50', note: 'Up to €1.50 more a day', to: 'shop' })
-    expect(s.req).toEqual({ method: 'PATCH', path: '/api/advertising/campaigns/c1', body: { dailyBudget: 11.5, expectedDailyBudget: 10, applyImmediately: false, reason: 'Ad Manager' } })
+    expect(s.req).toEqual({ method: 'PATCH', path: '/api/advertising/campaigns/c1', body: { dailyBudget: 11.5, expectedDailyBudget: 10, stopWindow: 'person', reason: 'Ad Manager' } })
     expect(s.stops).toBeUndefined()
   })
   it('past your own limits is said, never refused here', () => {
@@ -72,7 +72,7 @@ describe('on, sleep, pause, archive', () => {
   })
   it('waking up gives the old bids back; turning on a paused one turns it on', () => {
     expect(step(line({ status: 'sleeping' }), 'onoff', { onoff: 'on' }).many).toBe('restore')
-    expect(step(line({ status: 'paused' }), 'onoff', { onoff: 'on' }).req.body).toMatchObject({ status: 'ENABLED', applyImmediately: false })
+    expect(step(line({ status: 'paused' }), 'onoff', { onoff: 'on' }).req.body).toMatchObject({ status: 'ENABLED', stopWindow: 'person' })
   })
   it('a stop goes at once', () => {
     expect(step(line(), 'onoff', { onoff: 'pause' })).toMatchObject({ stops: true, req: { body: { status: 'PAUSED', applyImmediately: true } } })
@@ -123,9 +123,23 @@ describe('requests', () => {
 describe('what the server said', () => {
   const s = step(line(), 'budget', { budget: { mode: 'set', value: 12 } }), job = { steps: [s], req: s.req }
   it('queued is "on its way", with the ways to stop and to take it back', () => {
-    const [o] = readAnswer(job, 200, { ok: true, outboundQueueId: 'q1', actionLogId: 'l1' })
-    expect(o).toMatchObject({ state: 'on_its_way', queueId: 'q1', logId: 'l1' })
-    expect([canStop(o!), canTakeBack(o!)]).toEqual([true, true])
+    const now = Date.parse('2026-01-01T10:00:00Z')
+    const [o] = readAnswer(job, 200, { ok: true, outboundQueueId: 'q1', actionLogId: 'l1', stopUntil: '2026-01-01T10:00:18Z' }, now)
+    expect(o).toMatchObject({ state: 'on_its_way', queueId: 'q1', logId: 'l1', stopAt: now + 18_000 })
+    expect([canStop(o!, now), canStop(o!, now + 18_000), canTakeBack(o!)]).toEqual([true, false, true])
+  })
+  it('an answer without a time went at once: it has no "Stop"', () => {
+    for (const stopUntil of [null, undefined]) {
+      const [o] = readAnswer(job, 200, { ok: true, outboundQueueId: 'q1', actionLogId: 'l1', stopUntil })
+      expect([o!.state, canStop(o!), canTakeBack(o!)]).toEqual(['on_its_way', false, true])
+    }
+  })
+  it('each of many has its own time', () => {
+    const bid = (id: string) => ({ ...s, id, many: 'bids' as const, line: { ...s.line, id } }), now = Date.parse('2026-01-01T10:00:00Z')
+    const out = readAnswer({ steps: [bid('a'), bid('b')], req: s.req }, 200, { ok: true, outcomes: [{ ok: true, outboundQueueId: 'q1', stopUntil: '2026-01-01T10:00:20Z' }, { ok: true, outboundQueueId: 'q2', stopUntil: null }] }, now)
+    expect(out.map((o) => [o.queueId, o.stopAt])).toEqual([['q1', now + 20_000], ['q2', undefined]])
+    const set = readAnswer({ steps: [bid('a')], req: s.req }, 200, { ok: true, results: [{ entityId: 'a', ok: true, outboundQueueId: 'q3', stopUntil: '2026-01-01T10:00:20Z' }] }, now)
+    expect(set[0]).toMatchObject({ state: 'on_its_way', queueId: 'q3', stopAt: now + 20_000 })
   })
   it('200 with ok:false is a refusal, never "saved"', () => expect(readAnswer(job, 200, { ok: false, error: 'the market is closed' })[0]).toMatchObject({ state: 'refused', why: 'the market is closed' }))
   it('past your own limits waits for you', () => expect(readAnswer(job, 409, { ok: false, needsConfirmation: { limits: [{ limit: 'max', reason: 'over your highest' }] } })[0]).toMatchObject({ state: 'waits', limits: ['over your highest'] }))
@@ -155,10 +169,12 @@ describe('sending', () => {
     expect(seen[0]!.body).toMatchObject({ confirmOwnLimits: true })
   })
   it('stops what waits; what has left stays on its way and says so', async () => {
-    const { send } = answers((r) => (r.path.endsWith('q1') ? { status: 200, body: { ok: true } } : { status: 409, body: { ok: false, error: 'grace_expired' } }))
+    const { seen, send } = answers((r) => (r.path.endsWith('q1') ? { status: 200, body: { ok: true } } : { status: 409, body: { ok: false, alreadySent: true, reason: 'Already sent: Amazon has it.' } }))
     const s = step(line(), 'budget', { budget: { mode: 'set', value: 12 } })
-    const out = await stopWaiting([{ step: s, state: 'on_its_way', queueId: 'q1' }, { step: s, state: 'on_its_way', queueId: 'q2' }, { step: s, state: 'refused' }], send)
-    expect(out.map((o) => o.state)).toEqual(['stopped', 'on_its_way', 'refused'])
+    const stopAt = Date.now() + 9000, out = await stopWaiting([{ step: s, state: 'on_its_way', queueId: 'q1', stopAt }, { step: s, state: 'on_its_way', queueId: 'q2', stopAt }, { step: s, state: 'refused' }, { step: s, state: 'on_its_way', queueId: 'q3' }], send)
+    expect(out.map((o) => o.state)).toEqual(['stopped', 'on_its_way', 'refused', 'on_its_way'])
+    expect([out[1]!.why, canStop(out[1]!)]).toEqual(['Already sent: Amazon has it.', false])
+    expect(seen.map((r) => r.path.split('/').at(-1))).toEqual(['q1', 'q2'])
   })
   it('takes back by the change log, or writes the old value again', async () => {
     const { seen, send } = answers(() => ({ status: 200, body: { ok: true } }))

@@ -7,7 +7,7 @@ import { Banner, Field, KeyValue, Modal, SummaryTable } from '@/design-system/co
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isTest, type Plan } from '../changes'
-import { waitsSays } from '../wait'
+import { goesSays } from '../wait'
 import { keywordWords } from '../levels'
 import { money, readNumber, whenWords } from '../format'
 import { Go, GoesTo } from '../parts'
@@ -24,7 +24,7 @@ export function RunWindow({ to, lines, onClose, onChanged }: WindowProps & { to:
   const flow = useFlow(onChanged), { steps, out, same } = useMemo(() => split(lines, (l) => runPlan(l, to)), [lines, to])
   const w = SMALL_WORDS[lines[0]!.level], one = lines.length === 1, it = one ? `“${nameOf(lines[0]!)}”` : `${lines.length} ${w.many}`, shop = shopOf(lines), noun = w.many.charAt(0).toUpperCase() + w.many.slice(1)
   const W = { on: { title: `Turn ${it} on?`, sub: 'The ads can show again.', yes: 'Turn on' }, pause: { title: `Pause ${it}?`, sub: `${shop} stops ${one ? 'it' : 'them'} until you turn ${one ? 'it' : 'them'} on again. The numbers stay.`, yes: one ? 'Pause' : `Pause ${steps.length}` }, archive: { title: `Archive ${it} for ever?`, sub: `${one ? 'It' : 'They'} can never come back. For a short stop use “Pause”.`, yes: `Archive ${one ? `the ${w.one}` : `${steps.length} ${w.many}`} for ever` } }[to]
-  return <Ask {...W} flow={flow} steps={steps} out={out} danger={to === 'archive'} noun={noun} to={shop} onClose={onClose} test={lines.some(isTest)} held={!steps.length && same ? 'They are like this already' : null}>{to === 'on' && <p className="am-sub">{waitsSays('Amazon')}</p>}</Ask>
+  return <Ask {...W} flow={flow} steps={steps} out={out} danger={to === 'archive'} noun={noun} to={shop} onClose={onClose} test={lines.some(isTest)} held={!steps.length && same ? 'They are like this already' : null}>{to === 'on' && steps.length > 0 && <p className="am-sub">{goesSays(steps)}</p>}</Ask>
 }
 
 /** A keyword a person keeps off: a lock, and a question before it runs again. */
@@ -75,7 +75,7 @@ export function BidsWindow({ lines, how: h0, onClose, onChanged }: WindowProps &
   const { steps, out } = split(lines, plan), done = flow.phase === 'done', noun = words ? 'Keyword' : 'Ad group', test = lines.some(isTest), low = lines.filter((l) => bidOf(l)?.lowNowCents != null).length
   return (
     <>
-      <Modal open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : one ? `${words ? 'Bid of' : 'Start bid of'} “${nameOf(lines[0]!)}”` : words ? `Change bid of ${lines.length} keywords` : `Start bid of ${lines.length} ad groups`} subtitle={done ? undefined : `The normal bid of each one. ${lines.some((l) => l.channel === 'AMAZON') ? waitsSays('Amazon') : 'eBay gets it at once.'}`}
+      <Modal open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : one ? `${words ? 'Bid of' : 'Start bid of'} “${nameOf(lines[0]!)}”` : words ? `Change bid of ${lines.length} keywords` : `Start bid of ${lines.length} ad groups`} subtitle={done ? undefined : `The normal bid of each one. ${goesSays(lines.map((line) => ({ to: 'shop', kind: 'bid', line })))}`}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <><GoesTo to={test ? 'Nexus' : shopOf(lines)} /><span className="am-grow" /><Button onClick={onClose}>Cancel</Button><Go variant="primary" busy={flow.phase === 'sending'} heldReason={how === 'idea' && !ideas.ideas ? 'Asking Amazon' : how !== 'idea' && !(n && n > 0) ? 'Type a number over 0 first' : steps.length ? null : out.length ? 'Nothing here can be changed' : 'The bid is the same as now'} onClick={() => flow.start(steps)}>{one ? 'Save the bid' : `Save ${steps.length} bids`}</Go></>}>
         {done ? <Results outcomes={flow.outcomes} noun={noun} /> : (
           <div className="am-col am-gap">

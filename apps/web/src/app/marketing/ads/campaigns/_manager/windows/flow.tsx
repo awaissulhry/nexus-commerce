@@ -11,7 +11,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import { isTest, type Step } from '../changes'
 import { Go, GoesTo as GoesWhere } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
-import { WAIT_SECONDS, backSays, stopSays } from '../wait'
+import { backSays, secondsLeft, stopSays } from '../wait'
 
 export type Phase = 'look' | 'ask' | 'sending' | 'done'
 export interface Flow {
@@ -31,8 +31,6 @@ export interface Flow {
   stop: () => void
   back: () => void
   busy: boolean
-  /** When the last answer came in: from then on the shop's clock runs. */
-  sentAt: number
 }
 
 export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
@@ -41,18 +39,17 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void): Flow {
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [sentAt, setSentAt] = useState(0)
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
     setPhase('sending'); setDone(0)
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length) })).map((o): Outcome => (o.state === 'on_its_way' && isTest(o.step.line) ? { ...o, state: 'saved' } : o))
     const all = [...before, ...got]
-    setSentAt(Date.now()); setOutcomes(all); setPhase('done'); onChanged(all)
+    setOutcomes(all); setPhase('done'); onChanged(all)
   }
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
   const waits = outcomes.filter((o) => o.state === 'waits')
   return {
-    phase, outcomes, done, busy, sentAt, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
+    phase, outcomes, done, busy, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
     start: (steps) => { setAsked(steps); setOutcomes([]); if (pastOf(steps).length) setPhase('ask'); else void run(steps, false, []) },
     trial: (steps) => { setAsked(steps); setOutcomes(steps.map((step) => ({ step, state: 'tested', why: step.past ? `You are asked first: ${step.past}` : 'Only tested. Nothing was sent' }))); setPhase('done') },
@@ -89,6 +86,25 @@ export function outcomeWords(o: readonly Outcome[]): string {
 }
 export const goodOnly = (o: readonly Outcome[]): boolean => o.every((x) => wrote(x) || x.state === 'stopped' || x.state === 'nothing' || x.state === 'tested')
 
+/** After the click: how long it can still be stopped, or that it went. '' when nothing goes to a shop. Pure. */
+export function stopLine(outcomes: readonly Outcome[], now: number): string {
+  const sent = outcomes.filter((o) => o.state === 'on_its_way'), can = sent.filter((o) => canStop(o, now)), it = sent.length === 1 ? 'It' : 'They'
+  if (!sent.length) return ''
+  if (can.length) return stopSays(can.length, secondsLeft(Math.max(...can.map((o) => o.stopAt!)), now), sent.length)
+  return sent.some((o) => o.stopAt) ? `The time to stop ${it === 'It' ? 'it' : 'them'} is over.` : `${it} went at once.`
+}
+/** The time now, once a second, as long as one of these can be stopped. */
+export function useStopClock(outcomes: readonly { stopAt?: number }[]): number {
+  const [now, setNow] = useState(() => Date.now()), last = Math.max(0, ...outcomes.map((o) => o.stopAt ?? 0))
+  useEffect(() => {
+    setNow(Date.now())
+    if (last <= Date.now()) return
+    const t = window.setInterval(() => { const at = Date.now(); setNow(at); if (at >= last) window.clearInterval(t) }, 1000)
+    return () => window.clearInterval(t)
+  }, [last])
+  return now
+}
+
 export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcome[]; noun?: string }) {
   // What went wrong stands first: it is what a person must read.
   const order: Happened[] = ['failed', 'refused', 'waits', 'nothing', 'on_its_way', 'saved', 'tested', 'stopped', 'back']
@@ -105,14 +121,12 @@ export function Results({ outcomes, noun = 'Line' }: { outcomes: readonly Outcom
 /** The foot of a window after sending. */
 export function DoneFoot({ flow, onClose, test }: { flow: Flow; onClose: () => void; test?: boolean }) {
   // When the wait is over the shop has it: "Stop" would only say so, "Take back" works.
-  const [over, setOver] = useState(false)
-  useEffect(() => { setOver(false); const t = window.setTimeout(() => setOver(true), Math.max(0, flow.sentAt + WAIT_SECONDS * 1000 - Date.now())); return () => window.clearTimeout(t) }, [flow.sentAt])
-  const { outcomes } = flow, good = goodOnly(outcomes), stop = !over && outcomes.some(canStop), back = outcomes.some(canTakeBack), waits = outcomes.some((o) => o.state === 'waits')
-  const stoppable = outcomes.filter(canStop), later = backSays(outcomes.filter((o) => canTakeBack(o) && o.logId).map((o) => o.step.kind))
+  const { outcomes } = flow, now = useStopClock(outcomes), good = goodOnly(outcomes), stop = outcomes.some((o) => canStop(o, now)), back = outcomes.some(canTakeBack), waits = outcomes.some((o) => o.state === 'waits')
+  const later = backSays(outcomes.filter((o) => canTakeBack(o) && o.logId).map((o) => o.step.kind))
   if (outcomes.length && outcomes.every((o) => o.state === 'tested')) return <><span className="am-check ok"><CheckCircle2 size={15} aria-hidden /><span><b>Only tested.</b> Nothing was saved or sent.</span></span><span className="am-grow" /><Button onClick={flow.look}>Back to the change</Button><Button variant="primary" onClick={onClose}>Close</Button></>
   return (
     <>
-      <span className={`am-check ${good ? 'ok' : 'warn'}`}>{good ? <CheckCircle2 size={15} aria-hidden /> : <Info size={15} aria-hidden />}<span><b>{outcomeWords(outcomes)}.</b> {test ? 'Test mode: nothing went to the shops.' : [stop && stopSays(stoppable.length), later].filter(Boolean).join(' ')}</span></span>
+      <span className={`am-check ${good ? 'ok' : 'warn'}`}>{good ? <CheckCircle2 size={15} aria-hidden /> : <Info size={15} aria-hidden />}<span><b>{outcomeWords(outcomes)}.</b> {test ? 'Test mode: nothing went to the shops.' : [stopLine(outcomes, now), later].filter(Boolean).join(' ')}</span></span>
       <span className="am-grow" />
       {waits && <Button onClick={flow.again}>Send anyway…</Button>}
       {stop && !test && <Go busy={flow.busy} onClick={flow.stop}><Undo2 size={14} aria-hidden /> Stop</Go>}

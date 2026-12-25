@@ -7,11 +7,11 @@ import { Button, Tag } from '@/design-system/primitives'
 import { Card, Go } from '../_manager/parts'
 import { noteChange } from '../_manager/read'
 import { post } from '../_manager/send'
-import { stopSays } from '../_manager/wait'
+import { RULE_WAIT_SECONDS, stopSays } from '../_manager/wait'
 import type { Ask_ } from './waiting'
 
 type Answered = { said: 'yes' | 'no'; words: string; back?: () => Promise<string | null> } | { said: 'wait' } | { said: 'bad'; words: string }
-const reasonOf = (status: number, b: Record<string, unknown>) => (status < 300 && b.ok !== false && !b.refused ? null : String(b.error ?? b.message ?? `Nexus answered ${status}.`))
+const reasonOf = (status: number, b: Record<string, unknown>) => (status < 300 && b.ok !== false && !b.refused ? null : String(b.reason ?? b.error ?? b.message ?? `Nexus answered ${status}.`))
 /** One write; null when it worked. */
 async function tell(method: string, path: string, body?: Record<string, unknown>): Promise<{ why: string | null; body: Record<string, unknown> }> {
   try { const { status, body: b } = await post({ method, path: `/api${path}`, ...(body ? { body } : {}) }); noteChange(); return { why: reasonOf(status, b as Record<string, unknown>), body: b as Record<string, unknown> } } catch { return { why: 'No answer from Nexus. Look at it again.', body: {} } }
@@ -45,7 +45,7 @@ export function Waiting({ asks, all, of, test, held, more, under, onChanged }: {
   const yesToAll = async () => { setAllBusy(true); for (const a of open) await go(a, true); setAllBusy(false) }
   const where = asks.some((a) => a.where) && of !== 'this campaign'
   return (
-    <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from === 'rule' && !test ? ` After a yes: ${stopSays().replace(/^You/, 'you')}` : ''}` : undefined} right={<span className="am-row am-tight">{asks.length > 1 && <Go size="sm" variant="tonal" busy={allBusy} heldReason={held ?? (open.length ? null : 'All have an answer')} onClick={() => void yesToAll()}>Yes to {open.length === all ? 'all ' : 'these '}{open.length || ''}</Go>}{more}</span>}>
+    <Card title="Waiting for you" sub={asks.length ? `${all === 1 ? 'One change' : `${all} changes`} for ${of}.${asks[0]!.from === 'rule' && !test ? ` After a yes: ${stopSays(1, RULE_WAIT_SECONDS).replace(/^You/, 'you')}` : ''}` : undefined} right={<span className="am-row am-tight">{asks.length > 1 && <Go size="sm" variant="tonal" busy={allBusy} heldReason={held ?? (open.length ? null : 'All have an answer')} onClick={() => void yesToAll()}>Yes to {open.length === all ? 'all ' : 'these '}{open.length || ''}</Go>}{more}</span>}>
       {note && <Banner tone="danger" title="It could not go back">{note}</Banner>}
       {!asks.length ? <p className="am-sub">Nothing waits: no rule asks you something about {of} now.</p> : (
         <SummaryTable label="Waiting for you" density="roomy" stackOnPhone columns={['What', 'Why', 'Now', 'New', '']} widths={['26%', '32%', '11%', '12%', '19%']} align={[undefined, 'left', 'right', 'right', 'right']}
