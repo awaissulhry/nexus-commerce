@@ -659,7 +659,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/cpc-ceiling', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCpcCeiling } = await import('../services/advertising/campaign-settings.service.js')
-    const r = await setCpcCeiling(id, request.body as { enabled?: boolean; multiple?: number })
+    const r = await setCpcCeiling(id, request.body as { enabled?: boolean; multiple?: number }, personActor(request))
     if (r.error) { reply.status(r.status ?? 400); return { error: r.error } }
     return r.value
   })
@@ -743,7 +743,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/guardrails', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCampaignGuardrails } = await import('../services/advertising/campaign-guardrail.service.js')
-    return answer(reply, await setCampaignGuardrails(id, request.body as never, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setCampaignGuardrails(id, request.body as never, personActor(request)))
   })
 
   /**
@@ -867,7 +867,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/automation', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setBidAutomation } = await import('../services/advertising/campaign-settings.service.js')
-    const r = await setBidAutomation(id, request.body as { bidAutomation?: boolean; targetAcos?: number | null; bidAlgorithm?: string | null })
+    const r = await setBidAutomation(id, request.body as { bidAutomation?: boolean; targetAcos?: number | null; bidAlgorithm?: string | null }, personActor(request))
     if (r.error) { reply.status(r.status ?? 400); return { error: r.error } }
     return r.value
   })
@@ -982,7 +982,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
    */
   fastify.post('/advertising/campaign-rule-assignments/bulk', async (request, reply) => {
     const { applyCampaignRuleAssignments } = await import('../services/advertising/rule-campaign-binding.service.js')
-    const out = await applyCampaignRuleAssignments(request.body as import('../services/advertising/rule-campaign-binding.service.js').CampaignRuleAssignmentsBody, actorFromHeaders(request.headers as Record<string, unknown>))
+    const out = await applyCampaignRuleAssignments(request.body as import('../services/advertising/rule-campaign-binding.service.js').CampaignRuleAssignmentsBody, personActor(request))
     if (out.status !== 200) reply.status(out.status)
     return out.body
   })
@@ -5276,19 +5276,19 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // R4 — the logic lives in ads-rule-crud.service.ts (a Claude tool runs the same code); the answer is unchanged.
   fastify.post('/advertising/automation-rules', async (request, reply) => {
     const { createAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await createAdsRule(request.body as AdsRuleCreateInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await createAdsRule(request.body as AdsRuleCreateInput, personActor(request)))
   })
 
   fastify.patch('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { updateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await updateAdsRule(id, request.body as AdsRuleUpdateInput, personActor(request)))
   })
 
   fastify.delete('/advertising/automation-rules/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { deleteAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await deleteAdsRule(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await deleteAdsRule(id, personActor(request)))
   })
 
   // ── B3 (Budget rule builder): reusable rule templates — save a rule's criteria +
@@ -5691,7 +5691,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/advertising/automation-rules/:id/graduate', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { graduateAdsRule } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await graduateAdsRule(id, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await graduateAdsRule(id, personActor(request)))
   })
 
   fastify.post('/advertising/automation-rules/seed-templates', async (_request, _reply) => {
@@ -6001,7 +6001,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     await prisma.automationRule.update({ where: { id }, data: next })
-    const actor = actorFromHeaders(request.headers as Record<string, unknown>)
+    const actor = personActor(request)
     logger.warn('[RA-GRAIN-RULE-SCOPE]', {
       ruleId: id, name: rule.name, ...next, campaigns: reach.campaignIds.length, actor,
     })
@@ -6135,12 +6135,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const body = request.body as { level?: string }
     const { setAdsRuleLevel } = await import('../services/advertising/ads-rule-crud.service.js')
-    return answer(reply, await setAdsRuleLevel(id, body.level, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setAdsRuleLevel(id, body.level, personActor(request)))
   })
 
   fastify.post('/advertising/autonomy/pause-all', async (request) => {
     const { pauseAllAdsRules } = await import('../services/advertising/ads-rule-crud.service.js')
-    return pauseAllAdsRules(actorFromHeaders(request.headers as Record<string, unknown>))
+    return pauseAllAdsRules(personActor(request))
   })
   fastify.post('/advertising/autonomy/resume', async (request, reply) => {
     const b = (request.body ?? {}) as { ruleIds?: string[] }
@@ -6451,7 +6451,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       reply.status(400); return { error: 'pct must be an integer percent between 1 and 500, or null to clear' }
     }
     const { setDefaultTargetAcosPct, getAutomationState } = await import('../services/advertising/ads-automation-state.service.js')
-    await setDefaultTargetAcosPct(b.pct ?? null, actorFromHeaders(request.headers as Record<string, unknown>))
+    await setDefaultTargetAcosPct(b.pct ?? null, personActor(request))
     return getAutomationState()
   })
   fastify.get('/advertising/marketing-stream/subscriptions', async (request, reply) => {
@@ -10307,7 +10307,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/advertising/campaigns/:id/pins', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { setCampaignPins } = await import('../services/advertising/campaign-guardrail.service.js')
-    return answer(reply, await setCampaignPins(id, request.body as never, actorFromHeaders(request.headers as Record<string, unknown>)))
+    return answer(reply, await setCampaignPins(id, request.body as never, personActor(request)))
   })
 
   /**

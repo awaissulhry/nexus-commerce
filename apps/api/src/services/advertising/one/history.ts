@@ -17,7 +17,7 @@ export interface HistoryQuery { campaign?: string; group?: string; portfolio?: s
 export const FIELD: Record<string, AdsOneKind> = {
   dailyBudget: 'budget', AD_BUDGET_UPDATE: 'budget', bid: 'bid', AD_BID_UPDATE: 'bid', defaultBid: 'start_bid', status: 'status', AD_ENTITY_STATE_UPDATE: 'status', name: 'name', portfolioId: 'portfolio', AD_CAMPAIGN_PORTFOLIO_UPDATE: 'portfolio',
   PLACEMENT_TOP: 'place_top', PLACEMENT_REST_OF_SEARCH: 'place_rest', PLACEMENT_PRODUCT_PAGE: 'place_page', update_placement_bidding: 'places', biddingStrategy: 'bidding_type', AD_BIDDING_STRATEGY_UPDATE: 'bidding_type', startDate: 'first_day', endDate: 'last_day', targetAcos: 'target_acos', set_campaign_goal: 'target_acos',
-  dailyBudgetCurrency: 'currency', existence: 'found', AD_CAMPAIGN_NAME_UPDATE: 'name', bid_set_by_engine: 'bid', set_campaign_authority_pins: 'locks', set_campaign_bid_bounds: 'limits_bid', set_campaign_budget_bounds: 'limits_budget',
+  dailyBudgetCurrency: 'currency', existence: 'found', AD_CAMPAIGN_NAME_UPDATE: 'name', bid_set_by_engine: 'bid', set_campaign_authority_pins: 'locks', set_campaign_bid_bounds: 'limits_bid', set_campaign_budget_bounds: 'limits_budget', set_campaign_own_bid_limit: 'limit_own',
   AD_PORTFOLIO_UPDATE: 'cap', AD_PORTFOLIO_CREATE: 'portfolio_new', create_campaign: 'campaign_new', retire_negative: 'block_gone', keep_paused: 'kept_off', release_kept_paused: 'kept_off_over', kept_paused_ended: 'kept_off_over', kept_paused_refused: 'kept_off_no',
   coverage_engine_observe: 'page_one_saw', launch_verification: 'checked', reconcile_verification: 'checked', set_harvest_destination: 'harvest_place', create_sd_creative: 'picture', update_sd_creative: 'picture', create_ad_asset: 'picture', custom_event: 'note',
   bulksheet_create_campaign: 'campaign_new', bulksheet_create_ad_group: 'group_new', bulksheet_create_ad_target: 'keyword_new', bulksheet_create_product_ad: 'ad_new', create_keyword: 'keyword_new', create_target: 'product_new', create_negative_keyword: 'block', create_negative_product_target: 'block', create_product_ad: 'ad_new', create_ad_group: 'group_new',
@@ -98,12 +98,13 @@ export function fromSnapshots(action: string, before: Snap, after: Snap, hidden:
   if (action === 'set_campaign_bid_bounds') return { what: 'limits_bid', unit: 'range', before: hidden ? null : pair(before, 'minBidCents', 'maxBidCents'), after: hidden ? null : pair(next, 'minBidCents', 'maxBidCents') }
   if (action === 'set_campaign_budget_bounds') return { what: 'limits_budget', unit: 'range', before: hidden ? null : pair(before, 'minBudgetCents', 'maxBudgetCents'), after: hidden ? null : pair(next, 'minBudgetCents', 'maxBudgetCents') }
   if (action === 'set_campaign_goal') { const pct = (v: unknown) => (typeof v === 'number' ? valueOf('target_acos', String(v), false) : null); return { what: 'target_acos', unit: 'percent', before: pct(before.targetAcos), after: pct(next.targetAcos) } }
+  if (action === 'set_campaign_own_bid_limit') { const times = (v: unknown) => (typeof v === 'number' ? String(v) : null); return { what: 'limit_own', unit: 'word', before: times(before.multiple), after: times(next.multiple) } }
   if (action !== 'AD_PORTFOLIO_UPDATE') return null
   if (next.name !== before.name) return { what: 'name', unit: 'word', before: String(before.name ?? ''), after: String(next.name ?? '') }
   const cap = (o: Snap) => (o.budgetAmount == null || hidden ? null : String(Math.round(Number(o.budgetAmount) * 100)))
   return { what: 'cap', unit: 'money', before: cap(before), after: cap(next) }
 }
-const SNAPPED = new Set(['set_campaign_authority_pins', 'set_campaign_bid_bounds', 'set_campaign_budget_bounds', 'set_campaign_goal', 'AD_PORTFOLIO_UPDATE'])
+const SNAPPED = new Set(['set_campaign_authority_pins', 'set_campaign_bid_bounds', 'set_campaign_budget_bounds', 'set_campaign_goal', 'set_campaign_own_bid_limit', 'AD_PORTFOLIO_UPDATE'])
 async function snapshotsOf(rows: ChangeRow[], hidden: boolean) {
   const ids = rows.filter((r) => r.id.startsWith('a:') && SNAPPED.has(r.field)).map((r) => r.id.slice(2))
   const logs = ids.length ? await prisma.advertisingActionLog.findMany({ where: { id: { in: ids } }, select: { id: true, actionType: true, payloadBefore: true, payloadAfter: true } }) : []
@@ -139,9 +140,12 @@ async function amazonHistory(q: HistoryQuery, at: OneAt | null, hidden: boolean)
 export const EBAY_WHAT: Record<string, AdsOneKind> = {
   set_campaign_budget: 'budget', bulk_update_ad_rates: 'rate', bulk_update_keywords: 'keywords', bulk_create_ads: 'listings_in', bulk_delete_ads: 'listings_out', pause_campaign: 'status', resume_campaign: 'status', end_campaign: 'status', clone_campaign: 'copied',
   bulk_create_keywords: 'keyword_new', bulk_create_negative_keywords: 'block', create_ad_group: 'group_new', update_campaign_identification: 'name', accept_drift: 'accepted', update_ad_rate_strategy: 'rate_cap',
-  create_campaign: 'campaign_new', match_listing: 'matched', set_automation_policy: 'rule_switch', set_product_cost: 'cost',
+  create_campaign: 'campaign_new', match_listing: 'matched', set_automation_policy: 'rule_switch', set_automation_mode: 'rule_switch', set_product_cost: 'cost',
 }
 export const PROPOSAL_WHAT: Record<string, AdsOneKind> = { adjust_ad_rate: 'rate', bid_down_keyword: 'bid', bid_up_keyword: 'bid', adjust_bid: 'bid', pause_ad: 'listings_out', pause_keyword: 'status', add_negative: 'block', adjust_budget: 'budget', rate_discovery_step: 'rate', reactivate_ad: 'listings_in' }
+
+/** What a line of eBay's log is about, as one word: a state, a name, how far something may go. */
+const wordIn = (o: Record<string, unknown>): string | null => ([o.status, o.name, o.globalMode].find((v) => typeof v === 'string') as string | undefined) ?? null
 
 /** The changes of eBay: its own log, and what its rules did. Of one campaign (`at`), or of all of them. */
 export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>, at: Pick<OneAt, 'campaignId' | 'shopId'> | null, hidden: boolean): Promise<{ changes: AdsOneChange[]; older: string | null; /** Who pressed, by the id of the line. */ actors: Map<string, string | null> }> {
@@ -169,7 +173,7 @@ export async function ebayChanges(q: Pick<HistoryQuery, 'from' | 'to' | 'limit'>
     const span = (r: Record<string, unknown>) => { const xs = keys.map((k) => Number(r[k])).filter(Number.isFinite); return xs.length ? (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}%` : `${Math.min(...xs)}% to ${Math.max(...xs)}%`) : null }
     const mode = String(after._mode ?? ''), results = (after.results ?? []) as Array<{ ok?: boolean; error?: string | null; blocked?: string }>, bad = results.filter((x) => x.ok === false)
     const values: { unit: AdsOneChange['unit']; before: string | null; after: string | null } = what === 'budget' ? { unit: 'money', before: before.dailyBudget != null ? String(Math.round(Number(before.dailyBudget) * 100)) : null, after: after.dailyBudgetCents != null ? String(after.dailyBudgetCents) : null }
-      : what === 'rate' ? { unit: 'word', before: span(was), after: span(rates) } : { unit: 'word', before: typeof before.status === 'string' ? before.status : typeof before.name === 'string' ? before.name : null, after: typeof after.status === 'string' ? after.status : typeof after.name === 'string' ? after.name : null }
+      : what === 'rate' ? { unit: 'word', before: span(was), after: span(rates) } : { unit: 'word', before: wordIn(before), after: wordIn(after) }
     if (hidden && (what === 'budget' || what === 'rate')) { values.before = null; values.after = null }
     const c = byShop.get(a.entityId), said = a.channelResponseStatus?.toUpperCase(), n = what === 'rate' ? keys.length : results.length
     const old = values.before && a.actionType !== 'accept_drift' ? (what === 'budget' ? { id: c?.id ?? at?.campaignId ?? '', value: values.before } : what === 'rate' && keys.length === 1 && /^[\d.]+%$/.test(values.before) ? { id: keys[0]!, value: values.before.replace('%', '') } : null) : null

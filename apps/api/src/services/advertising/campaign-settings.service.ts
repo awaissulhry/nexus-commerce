@@ -85,6 +85,8 @@ export interface AutomationView {
 export async function setBidAutomation(
   campaignId: string,
   patch: AutomationPatch,
+  /** Who asks for it, when no other place writes the line of the change log (a page; Claude's tool writes its own). */
+  actor?: string,
 ): Promise<SettingsResult<AutomationView>> {
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
@@ -103,6 +105,10 @@ export async function setBidAutomation(
     set: Object.fromEntries(keys.filter((k) => k in next).map((k) => [k, next[k]])),
     remove: keys.filter((k) => !(k in next)),
   })
+  if (actor && patch.targetAcos !== undefined) {
+    await logSetting(campaignId, 'set_campaign_goal', actor, { targetAcos: ownNumber(campaign.dynamicBidding, 'targetAcos') }, { targetAcos: (next.targetAcos as number) ?? null },
+      'Saved in Nexus, never sent to Amazon. The bid optimiser and the rules that bid toward a target read it.')
+  }
   return {
     value: {
       ok: true,
@@ -113,6 +119,19 @@ export async function setBidAutomation(
   }
 }
 
+const ownNumber = (settings: unknown, key: string): number | null => {
+  const v = (settings as Record<string, unknown> | null)?.[key]
+  return typeof v === 'number' ? v : null
+}
+
+/** One line of the change log for a setting that ends in Nexus. A press that changes nothing writes none; a line that fails never fails the change. */
+async function logSetting(campaignId: string, actionType: string, actor: string, before: object, after: object, note: string): Promise<void> {
+  if (JSON.stringify(before) === JSON.stringify(after)) return
+  await prisma.advertisingActionLog.create({
+    data: { userId: actor, actionType, entityType: 'CAMPAIGN', entityId: campaignId, payloadBefore: before, payloadAfter: after, amazonResponseStatus: 'SUCCESS', evidence: { metric: 'operator_goal', note } },
+  }).catch((e: unknown) => logger.warn('[ads-settings] the change is saved, its line in the log is not', { campaignId, actionType, error: String(e) }))
+}
+
 /** PURE. The CPC ceiling multiple, clamped 1–10; 1.5 when unspecified. */
 export function clampCpcMultiple(value: unknown): number {
   return value != null ? Math.max(1, Math.min(10, Number(value))) : 1.5
@@ -121,6 +140,7 @@ export function clampCpcMultiple(value: unknown): number {
 export async function setCpcCeiling(
   campaignId: string,
   patch: { enabled?: boolean; multiple?: number },
+  actor?: string,
 ): Promise<SettingsResult<{ ok: true; cpcCeiling: { enabled: boolean; multiple: number } }>> {
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
@@ -133,6 +153,11 @@ export async function setCpcCeiling(
   next.cpcCeiling = cpcCeiling
   // CM-6 — only `cpcCeiling`, into the row as it is now (not `next` whole, read before).
   await patchDynamicBidding(campaignId, { set: { cpcCeiling } })
+  if (actor) {
+    const was = (campaign.dynamicBidding as { cpcCeiling?: { enabled?: boolean; multiple?: number } } | null)?.cpcCeiling
+    await logSetting(campaignId, 'set_campaign_own_bid_limit', actor, { multiple: was?.enabled ? was.multiple ?? null : null }, { multiple: cpcCeiling.enabled ? cpcCeiling.multiple : null },
+      'Saved in Nexus, never sent to Amazon. It holds the bids of people and of Claude; the engines do not read it.')
+  }
   return { value: { ok: true, cpcCeiling } }
 }
 
