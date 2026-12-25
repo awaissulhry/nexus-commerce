@@ -9415,8 +9415,14 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   }
   const STOP_STATUS: Readonly<Record<string, number>> = { not_found: 404, not_yours: 403, not_saved: 503 }
   fastify.post('/advertising/mutations/stop', async (request, reply) => {
-    const { ids, pressId } = (request.body ?? {}) as { ids?: unknown; pressId?: unknown }
+    const { ids, pressId, importJobId } = (request.body ?? {}) as { ids?: unknown; pressId?: unknown; /** Everything of one file that waits, however many lines. */ importJobId?: unknown }
     const byPress = typeof pressId === 'string' && pressId !== ''
+    if (typeof importJobId === 'string' && importJobId) {
+      const waiting = await (await import('../services/advertising/bulksheet/look.js')).waitingOf(importJobId)
+      const out = waiting.length ? await cancelTogether(waiting, stopperOf(request)) : { ok: false, error: 'nothing_to_stop', message: 'Nothing of this file waits any more.', stopped: [], count: 0 }
+      if (!out.ok) reply.code(STOP_STATUS[out.error ?? ''] ?? 409)
+      return out
+    }
     if (!byPress && (!Array.isArray(ids) || !ids.length || ids.length > 10_000 || ids.some((x) => typeof x !== 'string'))) { reply.code(400); return { ok: false, error: 'press_id_or_ids_required' } }
     const result = byPress ? await stopPress(pressId, stopperOf(request)) : await cancelTogether(ids as string[], stopperOf(request))
     if (!result.ok) reply.code(STOP_STATUS[result.error ?? ''] ?? 409)

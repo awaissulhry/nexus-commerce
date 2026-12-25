@@ -180,6 +180,14 @@ export async function linesOf(jobId: string): Promise<{ lines: Map<string, { sta
   return { lines, waiting: [...waiting].map(([outboundQueueId, stopUntil]) => ({ outboundQueueId, stopUntil })) }
 }
 
+/** Every change of a file that can still be stopped, however many: it is stopped as one file, not by a list a page has to hold. */
+export async function waitingOf(jobId: string): Promise<string[]> {
+  const rows = await prisma.$queryRaw<Array<{ id: string; until: Date | null }>>`
+    SELECT DISTINCT q."id", q."holdUntil" AS "until" FROM "AdvertisingActionLog" l JOIN "OutboundSyncQueue" q ON q."id" = l."outboundQueueId"
+    WHERE l."executionId" = ${`import:${jobId}`} AND l."rolledBackAt" IS NULL AND q."syncStatus"::text = 'PENDING'`, now = Date.now()
+  return rows.flatMap((r) => (r.until && r.until.getTime() > now ? [r.id] : []))
+}
+
 /** A line that was stopped before it left was not sent: the same file can send it again (a line that was sent never runs twice). */
 export async function releaseStopped(jobId: string): Promise<void> {
   const stopped = [...(await linesOf(jobId)).lines].flatMap(([entity, l]) => (l.state === 'stopped' ? [entity] : []))

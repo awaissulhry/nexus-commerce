@@ -4,6 +4,7 @@
  *
  *   again    what a stop came before is "not sent", never "failed": the second send takes it, and no list says all when it is not
  *   cut off  a file whose server ended does not say "being sent" for ever, and can go on
+ *   stop     by the file, however many lines wait
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -103,5 +104,16 @@ describe('the server ended while the file was sent', () => {
     expect((await call('GET', `${I}/${id}`)).body.job).toMatchObject({ status: 'FAILED_PARTIAL', successRows: 1, open: 2, errorSummary: expect.stringContaining('Nexus ended') })
     expect(await listed(id)).toMatchObject({ status: 'FAILED_PARTIAL', open: 2 })
     expect((await send(id)).body).toMatchObject({ applied: 2, failed: 0 }); expect(await standAt('Cut', 12)).toBe(3); expect(await listed(id)).toMatchObject({ status: 'COMPLETED', successRows: 3, open: 0 })
+  })
+})
+
+describe('a stop after the send', () => {
+  it('takes the whole file by its name, not a list of lines a page has to hold', async () => {
+    const id = await budgets('Many', 6); expect((await send(id)).body.applied).toBe(6)
+    here = 'other'; expect((await call('POST', STOP, { importJobId: id })).status).toBe(409); here = 'own'; expect(await standAt('Many', 12)).toBe(6)
+    // One of them is on its way already: the others are still stopped.
+    await inside(async () => { const c = await db().campaign.findFirstOrThrow({ where: { name: 'Many 0' } }); const l = await db().advertisingActionLog.findFirstOrThrow({ where: { executionId: `import:${id}`, entityId: c.id } }); await db().outboundSyncQueue.update({ where: { id: l.outboundQueueId! }, data: { holdUntil: new Date(Date.now() - 1000) } }) })
+    expect(await call('POST', STOP, { importJobId: id })).toMatchObject({ status: 200, body: { ok: true, count: 5 } }); expect(await standAt('Many', 8)).toBe(5)
+    expect(await call('POST', STOP, { importJobId: id })).toMatchObject({ status: 409, body: { ok: false, error: 'nothing_to_stop' } })
   })
 })

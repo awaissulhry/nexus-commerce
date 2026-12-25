@@ -130,14 +130,14 @@ export function useFile(wanted: string | null, onJob: (id: string | null) => voi
     } catch { if (mine === turn.current) void follow(id, before, mine, NOT_THERE) }
   }, [follow, look])
 
-  /** While it is being sent it is stopped by its press; after that by its lines, so also after the page was opened again. */
+  /** While it is being sent it is stopped by its press; after that as one file, so also after the page was opened again, and however many lines it has. */
   const stop = useCallback(async (): Promise<string> => {
     const p = now.current
     if (p.at === 'sending' && p.pressId) { setBusy('stop'); const out = await stopPress(p.pressId); setBusy(null); return out.ok ? 'Stopped. Nothing that could wait was sent' : out.words }
     if (p.at !== 'done' || !p.done.waiting.length) return 'Nothing of it waits any more.'
     setBusy('stop')
     let out: PressStop | null = null
-    try { const r = await ask('mutations/stop', { ids: p.done.waiting.map((w) => w.outboundQueueId) }); out = r.ok && (r.body as { ok?: boolean } | null)?.ok !== false ? null : stopRefused(r.status, r.body) } catch { out = { ok: false, sent: false, again: true, words: 'Not stopped: no answer from the server. Try again.', lines: {} } }
+    try { const r = await ask('mutations/stop', { importJobId: p.id }); out = r.ok && (r.body as { ok?: boolean } | null)?.ok !== false ? null : stopRefused(r.status, r.body) } catch { out = { ok: false, sent: false, again: true, words: 'Not stopped: no answer from the server. Try again.', lines: {} } }
     const done = await readDone(p.id).catch(() => null)
     if (now.current.at === 'done' && now.current.id === p.id && done) setPhase({ ...now.current, done })
     setBusy(null); changed.current()
