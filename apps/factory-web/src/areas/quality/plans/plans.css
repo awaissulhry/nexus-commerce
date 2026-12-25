@@ -190,6 +190,17 @@
   gap: var(--nds-space-10);
 }
 
+/* A profile's code and name are words, not a number: two columns, on a phone the whole row. */
+.fw-qp-profile-fields > :has(input[maxlength]) {
+  grid-column: span 2;
+}
+
+@media (max-width: 760px) {
+  .fw-qp-profile-fields > :has(input[maxlength]) {
+    grid-column: 1 / -1;
+  }
+}
+
 .fw-qp-profile-foot {
   display: flex;
   flex-wrap: wrap;
