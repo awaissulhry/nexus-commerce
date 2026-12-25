@@ -18,7 +18,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
 import { limitsWords, plainWords, serverWords, type Told } from '../../_shared/serverWords'
-import { newPress, pressIn, queuedIn, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
+import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
 import { HELD } from '../../_parts/stopTime'
 import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
@@ -62,7 +62,7 @@ const told = (s: Step): Told => ({ currency: s.line.currency, shop: s.line.chann
 export function readAnswer(job: Job, status: number, body: Answer, now = Date.now(), press: PressIn | null = pressIn(body, now)): Outcome[] {
   const read = readLines(job, status, body, now, press)
   // Somebody stopped the press while it was being sent: what was queued went back, and the rest was never queued.
-  return press?.stopped ? read.map((o) => (o.state === 'on_its_way' ? { step: o.step, state: 'stopped' } : o)) : read
+  return press?.stopped ? read.map((o) => (o.state === 'on_its_way' || o.state === 'stopped' ? { step: o.step, state: 'stopped', why: press.why } : o)) : read
 }
 function readLines(job: Job, status: number, body: Answer, now: number, press: PressIn | null): Outcome[] {
   const okay = status >= 200 && status < 300
@@ -108,7 +108,7 @@ function readLines(job: Job, status: number, body: Answer, now: number, press: P
 const NO_ANSWER_YET = 'No answer from Nexus. Look at it again before you send it once more.'
 /** Its answer was lost, and Nexus had the press already. It says how many of its changes wait, not which. Pure. */
 export function readKnown(steps: readonly Step[], known: KnownPress): Outcome[] {
-  if (!known.ok) return steps.map((step) => ({ step, state: /^(Stopped|Nexus stopped)/.test(known.words) ? 'stopped' : 'failed', why: known.words }))
+  if (!known.ok) return steps.map((step) => ({ step, state: saysStopped(known.words) ? 'stopped' : 'failed', why: known.words }))
   const { queue } = known, some = queue && known.lines < steps.length ? `. ${known.lines} of the ${steps.length} are there: look at the list after it` : ''
   return steps.map((step): Outcome => (queue ? { step, state: 'on_its_way', why: `${known.words}${some}`, pressId: queue.pressId, queueId: queue.queueId, stopAt: queue.stopAt } : { step, state: 'failed', why: `${known.words}. Look at the list` }))
 }

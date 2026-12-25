@@ -217,7 +217,10 @@ describe('sending', () => {
     net((_, b) => ({ status: 200, body: { answers: [{ status: 200, body: { ok: true, outboundQueueId: 'q', stopUntil: null } }, { status: 409, body: { ok: false, error: 'the shop is closed' } }, { status: 200, body: { ok: false, error: 'not sent: this was stopped while it was still being sent' } }, { status: 409, body: { ok: false, error: 'press_stopped' } }], pressId: b.pressId, stopped: true, stoppedBy: 'person', stopUntil: null } }))
     expect((await sendSteps([to('a'), to('b'), to('c'), to('d')])).map((o) => o.state)).toEqual(['stopped', 'refused', 'stopped', 'stopped'])
     net((_, b) => ({ status: 409, body: { ok: false, error: 'press_stopped', message: 'You stopped this before it was sent, so nothing was changed.', pressId: b.pressId, stopped: true, stoppedBy: 'person', stopUntil: null } }))
-    expect((await sendSteps([to('a'), to('b')])).map((o) => o.state)).toEqual(['stopped', 'stopped'])
+    expect((await sendSteps([to('a'), to('b')])).map((o) => [o.state, o.why])).toEqual(Array(2).fill(['stopped', 'Stopped. Nothing was sent']))
+    // Nobody pressed "Stop": the words may not say that the person did.
+    net((_, b) => ({ status: 200, body: { answers: b.requests.map(() => ({ status: 200, body: { ok: true, outboundQueueId: 'q' } })), pressId: b.pressId, stopped: true, stoppedBy: 'nexus', stoppedWhy: 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again', stopUntil: null } }))
+    expect((await sendSteps([to('a'), to('b')]))[0]).toMatchObject({ state: 'stopped', why: expect.stringMatching(/^Nexus stopped it: it heard nothing of this for minutes/) })
   })
   it('one "Stop" for the press, however many changes it has: all of them, or none and why', async () => {
     const stopAt = Date.now() + 9000, went = ['q1', 'q2'].map((queueId): Outcome => ({ step: to(queueId), state: 'on_its_way', queueId, pressId: 'P', stopAt })), rest: Outcome[] = [{ step: to('x'), state: 'refused' }, { step: to('y'), state: 'on_its_way', queueId: 'q3' }]

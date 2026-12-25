@@ -36,7 +36,7 @@ async function yesTo(path: string, bodyOf: (ids: readonly string[]) => Body, ids
     noteChange()
     if (known) return all(!known.ok ? { said: 'bad', words: known.words } : { said: 'yes', words: 'On its way', ...(known.queue ? { queued: known.queue } : {}) })
     const said = (b ?? {}) as Body, went = pressIn(said), lines = Array.isArray(said.results) ? (said.results as Line[]) : null
-    if (went?.stopped) return all({ said: 'bad', words: STOPPED_WORDS })
+    if (went?.stopped) return all({ said: 'bad', words: went.why ?? STOPPED_WORDS })
     if (!lines && ids.length > 1) return all({ said: 'bad', words: reasonOf(status, said) ?? NO })
     const lineOf = (id: string) => (lines ? lines.find((l) => l.id === id) : (said as Line)), limits = (id: string) => lineOf(id)?.needsConfirmation?.limits ?? []
     // Past a limit of the person: the same question as everywhere ("Send anyway"), once for all of them, and then a new press.
