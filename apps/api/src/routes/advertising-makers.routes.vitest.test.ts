@@ -168,6 +168,22 @@ describe('a new campaign bids down only, whatever its request says', () => {
     expect(amz.strategies.filter((s) => s !== DOWN)).toEqual([])
     expect(await start('Beta')).toMatchObject({ maker: 'replicate', asked: 1, arrived: 1, by: { you: true }, bids: 'full', setId: 'set-1' })
   }, 40_000)
+  it('a copy into a market with other money: never the same digits, and only with a yes to a rate', async () => {
+    const id = await inside(async () => {
+      await db().marketplace.create({ data: { channel: 'AMAZON', code: 'SE', name: 'Amazon SE', region: 'EU', currency: 'SEK', language: 'sv' } })
+      await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '12.5', asOf: new Date('2026-12-01') } })
+      const c = await db().campaign.create({ data: { name: 'Gamma | SE | Exact', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'SE', dailyBudget: '100.00', startDate: new Date(), externalCampaignId: 'EXT-gamma', biddingStrategy: 'LEGACY_FOR_SALES', targetingType: 'MANUAL' } as never })
+      const g = await db().adGroup.create({ data: { campaignId: c.id, name: 'Gamma group', externalAdGroupId: 'EXT-gamma-g', defaultBidCents: 500 } })
+      await db().adTarget.create({ data: { adGroupId: g.id, kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'gamma jacket', bidCents: 500, externalTargetId: 'EXT-gamma-k' } }); return c.id
+    })
+    const body = { source: { campaignIds: [id], marketplace: 'SE' }, sourceProductToken: 'Gamma', productToken: 'Delta', asins: [PRODUCT.asin], marketplace: 'IT', launchMode: 'live' }, P = '/advertising/blueprints/plan-preview', R = '/advertising/blueprints/replicate'
+    expect((await call('POST', P, body)).body).toMatchObject({ money: { from: 'SEK', to: 'EUR', rate: 0.08, asOf: '2026-12-01' }, plan: { allowed: false, campaigns: [{ dailyBudget: 8, adGroups: [{ defaultBidCents: 40 }] }] } })
+    expect(await call('POST', R, { ...body, dryRun: false })).toMatchObject({ status: 409, body: { blockers: [expect.stringMatching(/^other money: the source is in SEK/)] } }); expect(amz.campaigns).toEqual([])
+    const run = await call('POST', R, { ...body, exchangeRate: 0.09, dryRun: false }); expect(run.body).toMatchObject({ status: 'RUNNING' })
+    await vi.waitFor(async () => expect((await call('GET', `/advertising/blueprint-applications/${run.body.applicationId}`)).body.done).toBe(true), { timeout: 20_000, interval: 200 })
+    expect(amz.campaigns).toMatchObject([{ name: 'Delta | SE | Exact', dailyBudget: 9 }]); expect(amz.bids).toEqual([0.45, 0.45])
+    await inside(() => db().adBlueprintApplication.deleteMany({ where: { productToken: 'Delta' } })) // the list of copies below knows its own only
+  }, 40_000)
   it('a file of changes cannot make a campaign', async () => {
     const { buildPreview } = await import('../services/advertising/bulksheet/preview.js')
     const job = await inside(() => db().importJob.create({ data: { jobName: 'x', source: 'upload', fileKind: 'xlsx', targetEntity: 'adsBulksheet', status: 'PENDING_PREVIEW', onError: 'skip' } as never }))

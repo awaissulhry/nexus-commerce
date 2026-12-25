@@ -26,6 +26,8 @@ export interface PlanAnswer {
   renames: Array<{ from: string; to: string }>
   /** Old campaigns that do not bid "down only". Their copies do. */
   otherBidding?: string[]
+  /** The market has other money: the plan counts with the last rate Nexus has, and the start needs a yes to a rate. */
+  money?: { from: string | null; to: string; rate: number | null; asOf: string | null } | null
 }
 export const verdictOf = (p: PlanAnswer | null): Plan | null => (p ? p.edited ?? p.plan : null)
 

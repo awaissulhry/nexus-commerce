@@ -1211,6 +1211,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       include?: Record<string, boolean>
       bidPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
       budgetPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
+      /** The person's yes to this exchange rate, for a market with other money. */
+      exchangeRate?: number
       edits?: Record<string, unknown>
     }
     if (!b?.source) { reply.code(400); return { error: 'source is required' } }
@@ -1233,6 +1235,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           include: b.include,
           bidPolicy: b.bidPolicy,
           budgetPolicy: b.budgetPolicy,
+          exchangeRate: b.exchangeRate,
         },
         edits: b.edits as never,
         downOnly: true,
@@ -1262,6 +1265,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       include?: Record<string, boolean>
       bidPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
       budgetPolicy?: { mode: 'copy' | 'scale' | 'fixed'; value?: number }
+      /** The person's yes to this exchange rate, for a market with other money. */
+      exchangeRate?: number
       edits?: Record<string, unknown>
       launchMode?: 'live' | 'floor'
       dryRun?: boolean
@@ -1289,6 +1294,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         include: b.include,
         bidPolicy: b.bidPolicy,
         budgetPolicy: b.budgetPolicy,
+        exchangeRate: b.exchangeRate,
       },
       edits: b.edits as never,
       // Defaults to the floor. Spending real money has to be the thing you
