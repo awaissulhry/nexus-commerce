@@ -1,0 +1,32 @@
+/*
+ * SmallPhotoCell.tsx: the line under a SKU. The cell cut it at its edge without a sign, and what stands at the end is the colour and
+ * the size. Now the name gives way and ends in "…"; colour, size and "+n more" stay whole.
+ */
+.line {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.name,
+.variant {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.name {
+  flex: 0 1 auto;
+}
+
+/* It gives way only when it is longer than the whole line. */
+.variant {
+  flex: none;
+  max-width: 100%;
+}
+
+.tail {
+  flex: none;
+  margin-left: var(--nds-space-6);
+}

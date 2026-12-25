@@ -5,6 +5,7 @@ import { FileArchive, RefreshCw, Send, X } from 'lucide-react'
 
 import { Banner, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { AliasMark, Button, Checkbox, Pill, Skeleton } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { LineState } from './BelowBoard'
 import { photoInSlot } from './buyer'
 import { photoLabel, photoOf } from './board'
@@ -104,7 +105,7 @@ function PlaceCard({ read, line, at, place, state, ticked, chooses, takeOff, onT
     {!sent && place?.failed.slice(0, 2).map(bad => <div key={bad.sku} className={w.failed}><div><b className={w.mono}>{bad.sku}</b><span>{bad.message ? `${channelOf(line)} says: “${bad.message}”` : 'No clear answer came.'}</span></div></div>)}
     {sent && !sent.open && sent.lines.length > 1 && sent.bad.length === 0 && <p className={w.small}>{sent.lines.length} SKUs. <LineState status={sent.lines[0].status} /></p>}
     {state.act === 'zip' ? <div className={w.cardRow}><p className={w.small}>Amazon takes photos for one market only by hand.</p><Button className={touch.finger} size="sm" variant="secondary" onClick={onZip}><FileArchive size={14} aria-hidden />Get the ZIP</Button></div>
-      : state.act === 'read' ? <div className={w.cardRow}><p className={w.small}>{state.words}</p><Button className={touch.finger} size="sm" variant="secondary" heldReason={place?.live.state === 'READING' ? 'Nexus reads it now.' : null} onClick={onReadAgain}><RefreshCw size={14} aria-hidden />{place?.live.state === 'READING' ? 'Reading…' : 'Read now'}</Button></div>
+      : state.act === 'read' ? <div className={w.cardRow}><p className={w.small}>{state.words}</p><Button className={touch.finger} size="sm" variant="secondary" heldReason={place?.live.state === 'READING' ? 'Nexus reads it now.' : null} onClick={onReadAgain}><RefreshCw size={14} aria-hidden /><SteadyWords now={place?.live.state === 'READING' ? 'Reading…' : 'Read now'} all={['Read now', 'Reading…']} /></Button></div>
       : <p className={w.small}>{sent?.bad.length ? `Only what failed is sent again.${sent.lines.length > sent.bad.length ? ` The other ${sent.lines.length - sent.bad.length} went.` : ''}` : state.words}</p>}
   </section>
 }

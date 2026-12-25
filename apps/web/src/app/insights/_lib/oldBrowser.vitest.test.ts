@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { forgetOldNotes, oldNotes, oldReports, oldSums } from './oldBrowser'
 import { filtersOf, readView } from './savedView'
 import { START } from './choice'
-import { countryWords, euros, ownMoney, pct, rangeWords, shortTitle, signed } from './words'
+import { countryWords, euros, ownMoney, pct, rangeWords, roomFor, shortTitle, signed } from './words'
 
 const store = (start: Record<string, unknown>) => {
   const map = new Map(Object.entries(start).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]))
@@ -43,5 +43,15 @@ describe('words', () => {
     expect([rangeWords('2026-12-01', '2026-12-24'), rangeWords('2026-11-28', '2026-12-03'), rangeWords('2025-12-01', '2026-01-07'), rangeWords('2026-12-24', '2026-12-24')]).toEqual(['1 to 24 Dec', '28 Nov to 3 Dec', '1 Dec 2025 to 7 Jan 2026', '24 Dec'])
     expect(rangeWords('2026-10-01', '2026-12-31', { long: true, year: true })).toBe('1 October to 31 December 2026')
     expect([shortTitle('Storm jacket, waterproof, CE'), shortTitle(',odd'), countryWords('UK'), countryWords('SE')]).toEqual(['Storm jacket', ',odd', 'United Kingdom', 'Sweden'])
+  })
+})
+
+describe('the room of a column', () => {
+  it('🔴 is as wide as its longest number, and never less than the design says', () => {
+    // Measured in a browser: "€1,136.81" is 66 px wide in a table. Its column has 18 px beside it.
+    expect(roomFor([euros(113_681)], 0)).toBeGreaterThanOrEqual(66 + 16)
+    expect(roomFor([euros(50), euros(1_361_601_000)], 82)).toBeGreaterThan(roomFor([euros(113_681)], 82))
+    expect(roomFor([euros(50)], 82)).toBe(82)
+    expect(roomFor([], 82)).toBe(82)
   })
 })

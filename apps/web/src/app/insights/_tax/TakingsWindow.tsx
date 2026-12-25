@@ -11,11 +11,12 @@ import { Banner, Modal, SummaryTable, useToast } from '@/design-system/component
 import { Button } from '@/design-system/primitives'
 import { saveFile, tabPath } from '../_lib/api'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { orderAddress } from '../../orders/_window/orderTabs'
 import type { DaySums, TakingsAnswer, TakingsOrder } from '../_lib/answers'
 import { ebayTakingsText, OUTSIDE, outsideWords } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { dayWords, euros, ownMoney, plural, ratePct } from '../_lib/words'
+import { dayWords, euros, ownMoney, plural, px, ratePct, roomFor } from '../_lib/words'
 import { Unknown } from '../_parts/parts'
 import { useInsights } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
@@ -30,7 +31,7 @@ function DayOrders({ day, narrow, onBack }: { day: TakingsAnswer['days'][number]
   return (
     <>
       <p className={s.note}><Button size="sm" touch={narrow} onClick={onBack} data-autofocus><ArrowLeft size={14} aria-hidden /> All days</Button></p>
-      <SummaryTable label={`Orders of ${dayWords(day.day)}`} density={narrow ? 'roomy' : undefined} columns={['Order', 'Why', 'Paid']} align={['left', 'left', 'right']} widths={narrow ? ['34%', undefined, '84px'] : ['180px', undefined, '110px']}
+      <SummaryTable label={`Orders of ${dayWords(day.day)}`} density={narrow ? 'roomy' : undefined} columns={['Order', 'Why', 'Paid']} align={['left', 'left', 'right']} widths={[narrow ? '34%' : '180px', undefined, px(roomFor(rows.map(({ o }) => (o.paid === null ? '' : ownMoney(o.paid, o.currency))), narrow ? 84 : 110))]}
         rows={rows.map(({ o, why }) => ({ id: o.id, cells: [<span key="o">{link(o)}</span>, why, o.paid === null ? <Unknown key="p" /> : <span key="p" className={f.num}>{ownMoney(o.paid, o.currency)}</span>] }))} />
       <p className={s.note}>A buyer without a VAT number and without a company name counts as private. Open the order, Money and papers, to mark a buyer as a company.</p>
     </>
@@ -69,7 +70,7 @@ export function TakingsWindow({ query, words, heldExport, onClose }: { query: Re
   }
   const without = (goods: boolean, sums: DaySums) => (goods && sums.sum !== sums.buyersPaid ? `without shipping and discounts; the buyers paid ${euros(sums.buyersPaid)}` : null)
   return (
-    <Modal open onClose={onClose} size="lg" sheet title="Takings by day" subtitle={words} footer={<><Button onClick={onClose}>Close</Button><Button heldReason={ebayDays.length ? null : 'No eBay sale to a private buyer in these days.'} onClick={() => void copy()}><Copy size={14} aria-hidden /> Copy eBay sums</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> {saving ? 'Making the file…' : 'Download'}</Button></>}>
+    <Modal open onClose={onClose} size="lg" sheet title="Takings by day" subtitle={words} footer={<><Button onClick={onClose}>Close</Button><Button heldReason={ebayDays.length ? null : 'No eBay sale to a private buyer in these days.'} onClick={() => void copy()}><Copy size={14} aria-hidden /> Copy eBay sums</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> <SteadyWords now={saving ? 'Making the file…' : 'Download'} all={['Download', 'Making the file…']} /></Button></>}>
       <div className={s.orders}>
         {a?.fileHeld && <Banner tone="warning" title="The file of a day cannot be made yet">{a.fileHeld}</Banner>}
         <p className={s.note}><b>eBay is not in the file of a day.</b> If you add it by hand, take the sums under “Not inside: eBay”: private buyers at home. Nexus does not know what you typed, and changes no file.</p>

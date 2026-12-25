@@ -16,6 +16,7 @@
  * the SAME change as that cell's on-hand, so the server writes and checks them in one transaction.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Redo2, Search, Undo2 } from 'lucide-react'
 
 import { Modal, Combobox, Listbox, MultiSelect } from '@/design-system/components'
@@ -272,11 +273,9 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
           <Combobox options={[...REASON_OPTIONS]} value={reason} onChange={setReason} placeholder="Select reason" className={styles.ieReason} />
           <Input fieldClassName={styles.ieNotes} placeholder="Notes (optional)" title="Stored on every movement in this batch" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Adjustment notes" />
           <GridFooterSpacer />
-          {message && <span className={message.tone === 'danger' ? styles.ieMsgDanger : styles.ieMsgSuccess} role="status">{message.text}</span>}
-          {message?.undo && <Button size="sm" variant="quiet" heldReason={applying ? 'Saving…' : null} title="Put the counts of before back" onClick={() => void undoApplied(message.undo!)}><Undo2 size={13} aria-hidden /> Undo</Button>}
-          <Button size="sm" variant="secondary" onClick={requestClose}>{pendingCount ? 'Cancel' : 'Close'}</Button>
+          <Button size="sm" variant="secondary" onClick={requestClose}><SteadyWords now={pendingCount ? 'Cancel' : 'Close'} all={['Cancel', 'Close']} /></Button>
           <Button size="sm" variant="primary" heldReason={mayNot ?? (applying ? 'Saving…' : pendingCount ? null : 'Type a new count first')} onClick={() => void apply()}>
-            {applying ? 'Applying…' : pendingCount ? `Apply ${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'}` : 'Apply'}
+            <SteadyWords now={applying ? 'Applying…' : pendingCount ? `Apply ${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'}` : 'Apply'} all={['Apply 100 changes']} />
           </Button>
         </>
       )}
@@ -356,7 +355,13 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                 single={single}
               />
             </GridPanel>
-            <p className={styles.ieHint}>Type into a cell to edit · <kbd>Enter</kbd> moves down · <kbd>Tab</kbd> moves right · <kbd>Esc</kbd> reverts · drag a cell's corner to fill · paste a column from a sheet · <kbd>⌘Z</kbd> undo</p>
+            {/* What happened stands right under the button that did it, over the whole width, in the room of the hint: nothing moves. */}
+            <div className={styles.ieUnder}>{message ? (
+              <>
+                <span className={message.tone === 'danger' ? styles.ieMsgDanger : styles.ieMsgSuccess} role="status">{message.text}</span>
+                {message.undo && <Button size="sm" variant="quiet" heldReason={applying ? 'Saving…' : null} title="Put the counts of before back" onClick={() => void undoApplied(message.undo!)}><Undo2 size={13} aria-hidden /> Undo</Button>}
+              </>
+            ) : <p className={styles.ieHint}>Type into a cell to edit · <kbd>Enter</kbd> moves down · <kbd>Tab</kbd> moves right · <kbd>Esc</kbd> reverts · drag a cell's corner to fill · paste a column from a sheet · <kbd>⌘Z</kbd> undo</p>}</div>
           </>
         )
       )}

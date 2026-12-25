@@ -43,6 +43,12 @@ export function NumberCell({ row, now }: { row: ReturnRow; now: Date }) {
 export function BuyerCell({ row }: { row: ReturnRow }) {
   return <IdentityCell noImage title={<span className={s.cut} title={row.buyer ?? undefined}>{row.buyer ?? 'Not known'}</span>} sub={<span className={s.cut} title={row.order?.number}>{row.order?.number ?? 'no order yet'}</span>} />
 }
+/**
+ * The widths of the goods, the money and the clock in a list. A state, a sum and a day are never cut, so they take the room first (a big
+ * `flex` up to `maxWidth`); the names and the words of the buyer get what is left. The smallest widths together fit a 1280 px window.
+ */
+export const FACT_WIDTH = { goods: { flex: 8, minWidth: 176, maxWidth: 206 }, money: { flex: 8, minWidth: 152, maxWidth: 206 }, clock: { flex: 8, minWidth: 226, maxWidth: 240 } } as const
+
 /** Our word for the reason, the buyer's words in English, and under it their own. */
 export function WhyCell({ row }: { row: ReturnRow }) {
   const { en, own } = saysOf(row)
@@ -64,12 +70,14 @@ const MONEY: Record<string, LucideIcon> = { unknown: ShieldQuestion, no_order: S
 
 export function FactCell({ fact, Icon }: { fact: ReturnFact; Icon: LucideIcon }) {
   return (
-    <IdentityCell
-      noImage
-      leading={<span className={s.glyph} data-tone={fact.tone}><Icon size={14} aria-hidden /></span>}
-      title={<span className={`${s.cut} ${s.fact}`} data-tone={fact.tone} title={fact.words}>{fact.words}</span>}
-      sub={fact.sub && <span className={s.cut} title={fact.sub}>{fact.sub}</span>}
-    />
+    <span className={s.factBox}>
+      <IdentityCell
+        noImage
+        leading={<span className={s.glyph} data-tone={fact.tone}><Icon size={14} aria-hidden /></span>}
+        title={<span className={`${s.cut} ${s.fact}`} data-tone={fact.tone} title={fact.words}>{fact.words}</span>}
+        sub={fact.sub && <span className={s.cut} title={fact.sub}>{fact.sub}</span>}
+      />
+    </span>
   )
 }
 export const GoodsCell = ({ row }: { row: ReturnRow }) => <FactCell fact={row.goods} Icon={GOODS[row.goods.code] ?? PackageCheck} />

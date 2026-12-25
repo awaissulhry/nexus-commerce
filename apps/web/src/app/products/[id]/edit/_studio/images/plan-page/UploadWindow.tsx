@@ -60,6 +60,7 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
     <Button touch={phone} variant="secondary" onClick={onClose}>Close</Button>
     <Button touch={phone} variant="primary" heldReason={held} onClick={onPut}><Check size={15} aria-hidden />{goes ? `Put ${goes} photo${goes === 1 ? ' in its place' : 's in their places'}` : 'Put them in their places'}</Button>
   </>}>
+    <div className={w.body}>
     {left.length > 0 && <Banner tone="warning" title={`${left.length} file${left.length === 1 ? ' was' : 's were'} left out`} onDismiss={onLeft}>{left.join(' ')}</Banner>}
     {whole.items.length > 0 && <Banner tone={whole.answer ? 'info' : 'warning'} title={`${whole.items.length} photos are for ${whole.skus.length === 1 ? whole.skus[0] : `${whole.skus.length} single sizes`}`}
       action={<SegmentedControl size="sm" touch={phone} wrap ariaLabel="Add or replace" value={whole.answer ?? ''} onChange={value => store.patch(whole.items.map(i => i.key), { whole: value as 'add' | 'replace' })} options={[{ value: 'add', label: 'Add them' }, { value: 'replace', label: 'Show only these' }]} />}>
@@ -79,10 +80,11 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
           : <Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, { value: 'common', label: 'Common' }, ...board.values.map(v => ({ value: v.ref as string, label: v.label })), { value: 'library', label: 'Library only' }]} />}
       </div>
     </div>
-    {items.length > 0 && <>
+    {items.length > 0 && <div>
       <div className={w.upHead} aria-hidden><span>Photo</span><span /><span>Upload</span><span>Goes to</span></div>
       <ul className={w.ups} aria-label="Files">{order.map(item => <UploadLine key={item.key} read={read} item={item} slot={slots.get(item.key)} rows={rows} lines={lines} store={store} />)}</ul>
-    </>}
+    </div>}
+    </div>
   </Modal>
 }
 

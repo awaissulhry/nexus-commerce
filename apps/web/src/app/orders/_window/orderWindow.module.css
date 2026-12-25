@@ -1,6 +1,8 @@
 /* The one order window: layout only. Its frame (head, next step, tabs, J and K) is the design system's DetailModal. */
 .lead { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+/* What went wrong at the last press: at the end of the buttons, two lines as high as they are, until the next press. */
+.wrong { flex: 1 1 200px; display: -webkit-box; min-inline-size: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.2; overflow-wrap: anywhere; }
 .due { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .heroBtns { display: flex; gap: var(--nds-space-8); }
 .title { display: block; white-space: normal; overflow-wrap: anywhere; }
@@ -10,6 +12,8 @@
 .items, .list { margin: 0; padding: 0; list-style: none; }
 .list { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .list li { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.list .tap { max-inline-size: 100%; min-inline-size: 0; }
+.list li > :last-child:not(:only-child) { flex: none; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item { display: flex; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-16); }
 .item + .item { border-top: 1px solid var(--nds-border-subtle); }
@@ -47,7 +51,7 @@
 .why { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
 
 /* The chat: short, the write box follows the last message; long, the messages scroll and the write box stays in sight. */
-.chat { max-block-size: calc(min(880px, 100dvh - 40px) - 216px); min-block-size: 0; }
+.chat { max-block-size: calc(min(880px, 100dvh - 40px) - 308px); min-block-size: 0; }
 .chat > section { border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); }
 .waitChat { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); }
 .beside > :empty { display: none; }
@@ -68,8 +72,9 @@
   .heroBtns > span > * { flex: 1 1 auto; justify-content: center; }
   .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acts > * { justify-content: center; }
-  .acts > span { display: flex; min-width: 0; }
-  .acts > span > * { flex: 1 1 auto; justify-content: center; }
+  .acts > span:not(.wrong) { display: flex; min-width: 0; }
+  .acts > span:not(.wrong) > * { flex: 1 1 auto; justify-content: center; }
+  .acts > .wrong { grid-column: 1 / -1; justify-content: start; -webkit-line-clamp: 4; }
   .item { padding-inline: var(--nds-space-12); }
   .rate { grid-template-columns: minmax(0, 1fr) auto; }
   .why { grid-template-columns: minmax(0, 1fr); }

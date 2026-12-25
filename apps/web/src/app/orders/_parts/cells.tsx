@@ -8,8 +8,12 @@ import { ORDER_PAYMENT_WORDS, type AllOrdersRow, type OrderRow } from '@nexus/sh
 import { IdentityCell } from '@/design-system/grid'
 import { Pill, Tag } from '@/design-system/primitives'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
-import { boughtWords, dueOf, pieceWords, placeWords, productWords, profitOf, shipsWords, totalWords } from '../_lib/words'
+import { boughtWords, dueOf, otherLines, pieceWords, placeWords, productWords, profitOf, shipsWords, totalWords } from '../_lib/words'
 import s from './cells.module.css'
+
+/** "Prime", "Pay on delivery": what a person must see before they pack. Never cut. */
+const marksOf = (row: Pick<OrderRow, 'prime' | 'payment' | 'state'>): string => [row.prime && 'Prime', row.payment && row.state !== 'NOT_PAID' && ORDER_PAYMENT_WORDS[row.payment]].filter(Boolean).join(' · ')
+const Marks = ({ row }: { row: Pick<OrderRow, 'prime' | 'payment' | 'state'> }) => { const words = marksOf(row); return words ? <b className={`${s.strong} ${s.keep}`}>{words}</b> : null }
 
 export const StatePill = ({ row }: { row: Pick<OrderRow, 'stateWords' | 'stateTone'> }) => <Pill tone={row.stateTone} dot size="sm">{row.stateWords}</Pill>
 
@@ -32,14 +36,16 @@ export function WhyCell({ row }: { row: OrderRow }) {
     <IdentityCell
       noImage leading={<NeedSign need={need} />}
       title={<span className={`${s.cut} ${s.strong}`} title={need.title}>{need.title}</span>}
-      sub={<span className={s.line}><span className={s.cut} title={need.short}>{need.short}</span>{more > 0 && <span className="nds-cell-muted" title="Open the order to see every reason">+{more}</span>}</span>}
+      sub={<span className={s.line}><span className={s.cut} title={need.short}>{need.short}</span><Marks row={row} />{more > 0 && <span className={`nds-cell-muted ${s.keep}`} title="Open the order to see every reason">+{more}</span>}</span>}
     />
   )
 }
 
-export function OrderCell({ row, now }: { row: OrderRow; now: Date }) {
-  return <IdentityCell noImage title={<span className={`${s.strong} ${s.cut}`} title={row.number}>{row.number}</span>} sub={<span className={s.line}><ChannelMark channel={row.channel} market={row.market} /><span className={s.cut}>{boughtWords(row.boughtAt, now)}</span>{row.prime && <b className={s.strong}>Prime</b>}{row.payment && row.state !== 'NOT_PAID' && <b className={s.strong}>{ORDER_PAYMENT_WORDS[row.payment]}</b>}</span>} />
+/** `marks`: only where no other cell of the row carries them. */
+export function OrderCell({ row, now, marks }: { row: OrderRow; now: Date; marks?: boolean }) {
+  return <IdentityCell noImage title={<span className={`${s.strong} ${s.cut}`} title={row.number}>{row.number}</span>} sub={<span className={s.line}><ChannelMark channel={row.channel} market={row.market} /><span className={s.keep}>{boughtWords(row.boughtAt, now)}</span>{marks && <Marks row={row} />}</span>} />
 }
+export const StateCell = ({ row }: { row: OrderRow }) => <IdentityCell noImage title={<StatePill row={row} />} sub={marksOf(row) ? <Marks row={row} /> : undefined} />
 
 export function ProductCell({ row }: { row: OrderRow }) {
   const line = row.lines[0]
@@ -47,15 +53,16 @@ export function ProductCell({ row }: { row: OrderRow }) {
   return (
     <IdentityCell
       image={line?.image ?? null}
-      title={<span className={s.cut} title={productWords(line)}>{productWords(line)}{more > 0 && <span className="nds-cell-muted"> +{more} more</span>}</span>}
+      title={<span className={s.line}><span className={s.cut} title={productWords(line)}>{productWords(line)}</span>{more > 0 && <span className={`nds-cell-muted ${s.keep}`} title={otherLines(row)}>+{more} more</span>}</span>}
       sub={line && <span className={s.line}><b className={s.strong}>{pieceWords(line)}</b><span className={s.cut} title={line.sku}>{line.sku}</span></span>}
     />
   )
 }
 
-export function BuyerCell({ row }: { row: OrderRow }) {
+/** `total`: the sum stands here where the list has no room for a column of it. */
+export function BuyerCell({ row, total }: { row: OrderRow; total?: boolean }) {
   const place = placeWords(row)
-  return <IdentityCell noImage title={<span className={s.cut} title={row.buyer ?? undefined}>{row.buyer ?? 'Not known'}</span>} sub={place && <span className={s.cut} title={place}>{place}</span>} />
+  return <IdentityCell noImage title={<span className={s.cut} title={row.buyer ?? undefined}>{row.buyer ?? 'Not known'}</span>} sub={(place || total) && <span className={s.line}>{total && <b className={`${s.strong} ${s.keep}`}>{totalWords(row)}</b>}<span className={s.cut} title={place}>{place}</span></span>} />
 }
 
 export function DueWords({ row, now }: { row: OrderRow; now: Date }) {
@@ -79,7 +86,7 @@ export function ShipsCell({ row }: { row: AllOrdersRow }) {
 
 export const TagsCell = ({ tags }: { tags: ReadonlyArray<{ id?: string; name: string }> }) => (
   <span className={s.tags} title={tags.map((t) => t.name).join(', ') || undefined}>
-    {tags.length ? tags.slice(0, 1).map((t) => <Tag key={t.id ?? t.name} tone="neutral">{t.name}</Tag>) : <span className="nds-cell-muted">—</span>}
-    {tags.length > 1 && <span className="nds-cell-muted">+{tags.length - 1}</span>}
+    {tags.length ? tags.slice(0, 1).map((t) => <Tag key={t.id ?? t.name} tone="neutral" truncate className={s.tag}>{t.name}</Tag>) : <span className="nds-cell-muted">—</span>}
+    {tags.length > 1 && <span className={`nds-cell-muted ${s.keep}`}>+{tags.length - 1}</span>}
   </span>
 )

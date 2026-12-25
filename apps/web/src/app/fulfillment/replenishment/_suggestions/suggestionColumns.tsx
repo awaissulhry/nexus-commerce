@@ -223,11 +223,11 @@ function SupplierCell({ data }: ICellRendererParams<DisplayRow>) {
   if (data.kind === 'family') return <Stack main={data.family.mixedSuppliers ? 'Several suppliers' : data.family.supplierName ?? '—'} />
   const r = data.row
   if (noSupplier(r)) return <Stack main={<Pill tone="warning">No supplier</Pill>} sub="pick one in the window" />
-  // R01: the supplier's whole name, on two lines when it needs them (never "Shenzhen…").
+  // One line: with the days under it, a name on two lines ran out of its row. The whole name is in the hint.
   const name = supplierWords(r)
   return (
     <div className={s.cellStack} title={name}>
-      <span className={s.clamp2}>{name}</span>
+      <span className={s.cellMain}>{name}</span>
       <span className={s.cellSub}>{r.isManufactured ? 'work order' : `lead time ${r.leadTimeDays} d`}</span>
     </div>
   )
@@ -365,7 +365,7 @@ export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow
     { colId: 'cover', headerName: 'Cover · sales', width: 128, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
     { colId: 'stock', headerName: 'Stock · coming', width: 178, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'suggested', headerName: 'Suggested · value', width: 150, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 170, flex: 1, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 200, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },
     { colId: 'asin', headerName: 'ASIN', width: 130, cellRenderer: AsinCell, sortable: false, hide: true },
   ]

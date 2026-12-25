@@ -81,7 +81,10 @@
 :is(.screen .sheet, .inside) .big { box-sizing: border-box; inline-size: 100%; justify-content: center; min-block-size: 48px; font-size: var(--nds-font-size-md); white-space: normal; }
 
 /* What went wrong: big answers with a sign. */
-.reasons, .wants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+.reasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+/* Short words side by side, the long ones ("Nichts, nur Bescheid sagen") with the room they need: no button in two lines. */
+.wants { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
+.screen .sheet .wants > * { flex: 1 1 auto; }
 .screen .sheet .reason { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--nds-space-6); block-size: auto; min-block-size: 78px; padding: var(--nds-space-10) var(--nds-space-12); text-align: start; white-space: normal; line-height: 1.25; font-size: var(--nds-font-size-md-minus); }
 .reason svg { flex: none; color: var(--nds-primary); }
 .screen .sheet .want { white-space: normal; }

@@ -400,6 +400,12 @@ describe('permission manifest ordering', () => {
     expect(permissionForRoute('PATCH', '/api/products/:id')).toBe('products.edit')
   })
 
+  it('a new search index is for who may repair, a search is for who may look (15-18)', () => {
+    expect(permissionForRoute('POST', '/admin/search/backfill')).toBe('admin.repair')
+    expect(permissionForRoute('GET', '/admin/search/status')).toBe('admin.view')
+    expect(permissionForRoute('GET', '/api/products/search')).toBe('products.view')
+  })
+
   it('PES.5 studio routes inherit the products prefix rule', () => {
     // The studio adds no permission wiring; it relies entirely on living under
     // /api/products. If that ever stops being true these go null (= deny + CI

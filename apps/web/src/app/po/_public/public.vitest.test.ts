@@ -1,7 +1,7 @@
 /** The pages behind a link: words, days, their numbers, the reason that goes to the buyer. All names are invented. */
 import { describe, expect, it } from 'vitest'
 import { countWords, dayWords, moneyWords, publicLang, reasonForBuyer, WORDS } from './publicWords'
-import { numberWords } from './PublicOrder'
+import { columnsThatFit, numberWords } from './PublicOrder'
 
 describe('the page of a supplier', () => {
   it('every language has every word, and the same four reasons', () => {
@@ -36,4 +36,15 @@ describe('numbers and money on the page of a supplier', () => {
     expect(plain(moneyWords(1420, 'USD', 'zh'))).toContain('14.20')
   })
   it('one piece is one piece', () => expect([WORDS.en.piece, WORDS.it.piece, WORDS.zh.piece]).toEqual(['piece', 'pezzo', '件']))
+})
+
+describe('🔴 the sizes of an order stand whole, whatever they cost', () => {
+  const col = (label: string, quantity: number, each = '€41.00') => ({ label, quantity, each })
+  it('as many side by side as fit; the others go on under them', () => {
+    const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'Total'].map((l) => col(l, 40))
+    expect([columnsThatFit(sizes, true), columnsThatFit(sizes, true, true), columnsThatFit(sizes, false, true)]).toEqual([7, 7, 13])
+    // "€1,234.00" needs more room than a seventh of a phone.
+    expect(columnsThatFit([col('M', 40, '€1,234.00'), col('Total', 40, 'each')], true, true)).toBe(5)
+    expect(columnsThatFit([col('M', 12_000), col('Total', 120_000)], true)).toBe(4)
+  })
 })

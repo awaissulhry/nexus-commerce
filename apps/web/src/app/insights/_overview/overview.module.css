@@ -1,8 +1,9 @@
-.grid { display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr) 432px; grid-template-areas: 'chart chart look' 'markets best side'; grid-template-rows: auto minmax(0, 1fr); flex: 1; gap: var(--nds-space-10); align-items: stretch; }
+/* Markets gets the room its longest numbers need; the names of the best products give way ("…"), never a sum */
+.grid { display: grid; grid-template-columns: minmax(var(--n-markets-wide, 0px), 1.36fr) minmax(0, 1fr) 432px; grid-template-areas: 'chart chart look' 'markets best side'; grid-template-rows: auto minmax(0, 1fr); flex: 1; gap: var(--nds-space-10); align-items: stretch; }
 .chart { grid-area: chart; }
 .lookBox { grid-area: look; }
 .markets { grid-area: markets; }
-.bestBox { grid-area: best; }
+.bestBox { grid-area: best; container-type: inline-size; }
 .side { grid-area: side; display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .brief { flex: 1; }
 
@@ -11,7 +12,7 @@
 
 .looks, .best, .briefList, .noteList { margin: 0; padding: 0; list-style: none; }
 .looks { display: flex; flex-direction: column; height: 100%; }
-.look { display: flex; flex: 1; align-items: center; gap: var(--nds-space-10); max-height: 76px; padding: var(--nds-space-2) var(--nds-space-12) var(--nds-space-2) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
+.look { display: flex; flex: 1; align-items: center; gap: var(--nds-space-10); min-height: max-content; max-height: 76px; padding: var(--nds-space-2) var(--nds-space-12) var(--nds-space-2) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
 .look:last-child { border-bottom: 0; }
 .lookIcon { flex: none; }
 .lookIcon[data-tone='bad'] { color: var(--nds-danger-text); }
@@ -23,24 +24,26 @@
 
 .share { padding: var(--nds-space-8) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
 .best { display: flex; flex-direction: column; height: 100%; }
-.bestRow { display: flex; flex: 1; align-items: center; gap: var(--nds-space-10); max-height: 56px; padding: var(--nds-space-3) 0; border-bottom: 1px solid var(--nds-border-subtle); }
+.bestRow { display: flex; flex: 1; align-items: center; gap: var(--nds-space-10); min-height: max-content; max-height: 56px; padding: var(--nds-space-3) 0; border-bottom: 1px solid var(--nds-border-subtle); }
 .bestRow:last-child { border-bottom: 0; }
 .bestRow > :first-child { flex: 1; }
-.bestMoney { display: flex; flex: none; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.spark { flex: none; line-height: 0; }
+@container (max-width: 300px) { .spark { display: none; } }
+.bestMoney { display: flex; flex: none; flex-direction: column; align-items: flex-end; line-height: 1.3; white-space: nowrap; }
 
 .briefList { display: flex; flex-direction: column; gap: var(--nds-space-6); line-height: 1.4; }
 .briefWhy { margin: var(--nds-space-10) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
 .noteList { border-top: 1px solid var(--nds-border-subtle); }
-.noteList li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-8); min-height: 34px; border-bottom: 1px solid var(--nds-border-subtle); }
+.noteList li { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; padding-block: var(--nds-space-3); align-items: center; gap: var(--nds-space-8); min-height: 34px; border-bottom: 1px solid var(--nds-border-subtle); }
 
 /* on a laptop the third column ("= €447.82") would push the margin out of its box: the tip on the sales says it */
-@media (min-width: 1181px) and (max-width: 1400px) { .twoMoneys :is(col, th, td):nth-child(3) { display: none; } }
+@media (min-width: 1181px) and (max-width: 1400px) { .twoMoneys :is(col, th, td):nth-child(3) { display: none; } .grid { grid-template-columns: minmax(var(--n-markets, 0px), 1.36fr) minmax(0, 1fr) 432px; } }
 @media (max-width: 1180px) {
   .grid { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'chart chart' 'look look' 'markets markets' 'best side'; }
 }
 @media (max-width: 760px) {
   .grid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'look' 'chart' 'side' 'markets' 'best'; }
   .look { flex: none; max-height: none; min-height: 56px; padding-block: var(--nds-space-8); }
-  .bestRow { min-height: 44px; }
+  .bestRow { flex: none; min-height: 44px; max-height: none; }
 }

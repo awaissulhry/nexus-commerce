@@ -1,7 +1,10 @@
 /** The mails "your parcel is on its way" and "it has arrived": in the language of the buyer, polite, as the business where they bought. All names are invented. */
 import { describe, expect, it } from 'vitest'
 import { guessLanguage } from '@nexus/shared/message-language'
+import { renderReturnEmail } from '../return-comms/return-emails.service.js'
 import { fallbackReply } from '../reviews/review-reply.service.js'
+import { renderReviewRequestEmail } from '../reviews/review-request-email.service.js'
+import { renderSentimentCheckEmail } from '../reviews/sentiment-check-email.service.js'
 import { __test, type EmailKind, type ShipmentEmailContext } from './index.js'
 
 const LANGUAGES = ['it', 'de', 'fr', 'es', 'en'] as const
@@ -23,6 +26,23 @@ describe('the parcel mails', () => {
     const mail = __test.render('delivered', { ...ctx, locale: 'it', customerName: '', destinationCity: '<b>X</b>' }, other)
     expect(mail.html).not.toContain('<b>X</b>'); expect(mail.html).toContain('&lt;b&gt;X&lt;/b&gt;')
     expect(mail.text.startsWith('Buongiorno,\n')).toBe(true)
+  })
+})
+
+describe('a mail on a phone', () => {
+  it('🔴 no frame is wider than the screen: a fixed width always has "width:100%" beside it, and a long word breaks', () => {
+    const who = { to: 'b@example.test', customerName: 'Anna Beispiel', channelOrderId: 'T-1', channel: 'SHOPIFY' }
+    const mails = [
+      __test.render('shipped', { ...ctx, locale: 'de' }, other).html,
+      renderReturnEmail('received', { ...who, rmaNumber: 'R-1', refundCents: null, currencyCode: 'EUR', reason: null, refundDeadlineDays: 14, locale: 'it' }, other).html,
+      renderReviewRequestEmail({ ...who, marketplace: 'DE', productName: null, productType: null, reviewUrl: null, locale: 'de' }, other).html,
+      renderSentimentCheckEmail({ ...who, productName: null, baseUrl: 'https://x.example.test/r/T', locale: 'de' }, other).html,
+    ]
+    for (const html of mails) {
+      const fixed = [...html.matchAll(/<(?:table|td|div|img)[^>]*\bwidth="\d+"[^>]*>/g)].map((m) => m[0])
+      expect(fixed.length).toBeGreaterThan(0)
+      for (const tag of fixed) expect(tag).toMatch(/style="width:100%;max-width:\d+px;overflow-wrap:anywhere/)
+    }
   })
 })
 

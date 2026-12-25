@@ -291,7 +291,7 @@ const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 
 const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'Shopify colour sync (durable debounce, rollback, claims and stale completion)', file: 'src/services/shopify/colour-products/sync-postgres.vitest.test.ts', expect: 11 },
   { name: 'disposable database teardown (autovacuum retried, a leaked connection fails at once)', file: 'src/test-support/concurrent-database.vitest.test.ts', expect: 4 },
-  { name: 'no answer tells our costs to a person without the money right (every reading address of the whole app)', file: 'src/lib/auth/no-cost-leaks-postgres.vitest.test.ts', expect: 2 },
+  { name: 'no answer tells our costs to a person without the money right (every reading address of the whole app)', file: 'src/lib/auth/no-cost-leaks-postgres.vitest.test.ts', expect: 3 },
   { name: 'saved listing issues (account and profile isolation, live keyset pages)', file: 'src/services/cx/listing-issues-postgres.vitest.test.ts', expect: 7 },
   { name: 'inbound receipt identity (simultaneous delivery and profile isolation)', file: 'src/services/cx/ingress/receipt-postgres.vitest.test.ts', expect: 8 },
   { name: 'retained inbound history (archive/replay races and database deletion guards)', file: 'src/services/cx/ingress/archive-postgres.vitest.test.ts', expect: 14 },

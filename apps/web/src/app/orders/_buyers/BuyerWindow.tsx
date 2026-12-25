@@ -19,7 +19,7 @@ import { copyWords } from '../../messages/_lib/clipboard'
 import { messagesHref } from '../../messages/_lib/messagesRoutes'
 import { dateWords, momentWords } from '../../messages/_lib/timeWords'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
-import { boughtWords, pieceWords, plural, productWords, totalWords } from '../_lib/words'
+import { boughtWords, moreLinesWords, pieceWords, plural, productWords, totalWords } from '../_lib/words'
 import { StatePill } from '../_parts/cells'
 import { useTold } from '../_parts/useTold'
 import { useOrders } from '../_shell/OrdersShell'
@@ -168,7 +168,7 @@ function Body({ buyer, held, narrow, wantsTax }: { buyer: BuyerDetail; held: str
           {shown.map((row) => (
             <div key={row.id} className={w.item}>
               <Thumbnail src={row.lines[0]?.image ?? null} alt="" />
-              <span className={w.grow}><Button variant="link" inline className={w.tap} onClick={() => openOrder(row.id)}>{row.number}</Button><span className={w.sub}>{[productWords(row.lines[0]), row.lines[0] && pieceWords(row.lines[0]), boughtWords(row.boughtAt, now)].filter(Boolean).join(' · ')}</span></span>
+              <span className={w.grow}><Button variant="link" inline className={w.tap} onClick={() => openOrder(row.id)}>{row.number}</Button><span className={w.sub}>{[productWords(row.lines[0]), row.lines[0] && pieceWords(row.lines[0]), moreLinesWords(row), boughtWords(row.boughtAt, now), narrow && totalWords(row)].filter(Boolean).join(' · ')}</span></span>
               <StatePill row={row} />{!narrow && <span className={`${w.name} ${w.right}`}>{totalWords(row)}</span>}
             </div>
           ))}
@@ -256,6 +256,7 @@ function TaxCard({ buyer, held, narrow }: { buyer: BuyerDetail; held: string | n
       <div className={w.kvBtns}>
         {withInvoice && <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant="primary" heldReason={wait ?? (complete ? null : 'Fill in the red fields first')} onClick={() => void save(true)}>Save and make the invoice</Button>}
         <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={wait ?? (changed ? null : 'Nothing is changed')} onClick={() => void save(false)}>{withInvoice ? 'Only save' : 'Save'}</Button>
+        {problem && !problem.field && <span className={w.wrong} role="alert" title={problem.words}>Not saved. {problem.words}</span>}
       </div>
     </Card>
   )

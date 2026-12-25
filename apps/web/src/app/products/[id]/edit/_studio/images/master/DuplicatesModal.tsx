@@ -23,6 +23,7 @@ import { writeSubject } from '../imageWrites'
 import type { MasterAsset } from '../types'
 import styles from './duplicates.module.css'
 import { dayWords } from '@/app/fulfillment/_lib/whenWords'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 export interface DuplicatesModalProps {
   open: boolean
@@ -152,7 +153,7 @@ export function DuplicatesModal({ open, productId, onClose, onDeleted, onLocate,
                     disabled={busyId === img.id}
                     onClick={() => void remove(img)}
                   >
-                    {busyId === img.id ? 'Deleting…' : 'Delete'}
+                    <SteadyWords now={busyId === img.id ? 'Deleting…' : 'Delete'} all={['Delete', 'Deleting…']} />
                   </Button>
                 </div>
               </figure>

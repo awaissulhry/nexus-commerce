@@ -11,8 +11,8 @@
 /* The strip keeps 4 px round its tabs for the focus ring; in the 48 px band that lifts the words off the title's line. */
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
-/* The pages stand in full; the line of the channels takes the room that is left. */
-.nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs { flex: 0 0 auto; }
+/* The pages stand in full, beside the title also before the line of the channels is read; that line takes the room that is left. */
+.nds-area-frame:has([data-messages-area]) .nds-detailhdr-tabs { flex: 0 0 auto; margin-inline-end: auto; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-title { flex: none; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
 .nds-area-frame:has([data-messages-area]) .nds-detailhdr-status { flex: 1 1 0; min-width: 0; }

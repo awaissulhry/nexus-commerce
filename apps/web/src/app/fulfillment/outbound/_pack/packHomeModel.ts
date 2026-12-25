@@ -140,11 +140,6 @@ export function unitWord(n: number): string {
   return n === 1 ? 'unit' : 'units'
 }
 
-/** An Items cell's words under the SKU (board O15a): "Title · Variant" — the units have their own column. */
-export function itemLineWords(line: Pick<OrderLineItem, 'title' | 'variant'>): string {
-  return [line.title?.trim(), line.variant?.trim()].filter(Boolean).join(' · ')
-}
-
 /**
  * The phone's header: "Pack · IT-MAIN" when every picked parcel (held ones too) ships from one warehouse, else "Pack".
  * The code comes from the Picked read's warehouses, as the Pick list's "To pick · IT-MAIN" comes from its read; with

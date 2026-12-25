@@ -778,7 +778,7 @@ function TargetChip({ a, inline }: { a: AssignmentRow; inline?: boolean }) {
   if (!a.targetKind) {
     return (
       <span
-        className={`as-target account${inline ? ' inline' : ''}`}
+        className={`as-target account${inline ? ' inrow' : ''}`}
         title="This worker reads the whole account every time — it has no way to be narrowed."
       >
         <Globe size={11} />
@@ -806,7 +806,7 @@ function TargetChip({ a, inline }: { a: AssignmentRow; inline?: boolean }) {
   const Icon = a.targetKind === 'PORTFOLIO' ? Layers : a.targetKind === 'MARKETPLACE' ? Globe : Target
   return (
     <span
-      className={`as-target${gone ? ' gone' : ''}${inline ? ' inline' : ''}`}
+      className={`as-target${gone ? ' gone' : ''}${inline ? ' inrow' : ''}`}
       title={
         gone
           ? `The ${kindWord} this points at no longer exists${a.targetKind === 'PORTFOLIO' ? ' or holds no campaigns' : ''}. Starting this would stop immediately rather than widen to your whole account — which is exactly what it should do. Make a new assignment against something that is still there.`

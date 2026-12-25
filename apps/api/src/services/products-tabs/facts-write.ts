@@ -19,7 +19,7 @@ export interface FieldChange { id: string; field: string; value: unknown }
 export type FactUndo = { kind: 'fields'; changes: FieldChange[] } | { kind: 'photos'; undo: LibraryUndo }
 export class FactError extends Error { constructor(message: string, readonly rows: Record<string, string> = {}, readonly statusCode = 409) { super(message) } }
 
-async function write(changes: readonly FieldChange[], actor: Actor & { ip?: string | null }): Promise<void> {
+async function write(changes: readonly FieldChange[], actor: Actor & { ip?: string | null; can?: (right: string) => boolean }): Promise<void> {
   // One question for each field: a name is a text in the shop's own language, a price is not.
   const texts = changes.filter((c) => c.field === 'name'), rest = changes.filter((c) => c.field !== 'name')
   for (const part of [texts, rest]) {
@@ -27,7 +27,7 @@ async function write(changes: readonly FieldChange[], actor: Actor & { ip?: stri
     const answer = await saveEdits({
       changes: part.map((c) => ({ ...c, ...(c.field === 'name' ? { contentAddress: { tier: 'source' as const }, contentState: 'reviewed' as const } : {}) })),
       ...(part === texts ? { marketplaceContexts: [{ locale: PRIMARY_CONTENT_LOCALE } as never] } : {}),
-    }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
+    }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, can: actor.can, logger })
     if (answer.errors?.length) throw new FactError(answer.errors[0].error, Object.fromEntries(answer.errors.flatMap((e) => (e.id ? [[e.id, e.error]] : []))))
   }
 }
@@ -42,7 +42,7 @@ async function unitOf(id: string): Promise<Unit> {
   return unit
 }
 
-export async function saveFact(ask: FactAsk, actor: Actor & { ip?: string | null }): Promise<{ saved: number; /** null: it went out to a channel already, so there is nothing to put back. */ undo: FactUndo | null }> {
+export async function saveFact(ask: FactAsk, actor: Actor & { ip?: string | null; can?: (right: string) => boolean }): Promise<{ saved: number; /** null: it went out to a channel already, so there is nothing to put back. */ undo: FactUndo | null }> {
   const unit = await unitOf(ask.id)
   const ids = [...new Set([...(unit.kind === 'family' ? [unit.id] : []), ...unit.sizes.map((s) => s.id)])]
   const rows = await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, brand: true, productType: true, basePrice: true, gtin: true, ean: true, upc: true } })
@@ -96,7 +96,7 @@ export async function saveFact(ask: FactAsk, actor: Actor & { ip?: string | null
 }
 
 /** The door refuses an empty name and a price of 0, and it is right: this is only the way back to what stood there before. */
-async function emptyAgain(changes: readonly FieldChange[], actor: Actor & { ip?: string | null }): Promise<void> {
+async function emptyAgain(changes: readonly FieldChange[], actor: Actor & { ip?: string | null; can?: (right: string) => boolean }): Promise<void> {
   await prisma.$transaction(async (tx) => {
     for (const c of changes) {
       const field = c.field as 'name' | 'basePrice'
@@ -111,7 +111,7 @@ async function emptyAgain(changes: readonly FieldChange[], actor: Actor & { ip?:
 }
 
 const UNDO_FIELDS = new Set(['name', 'brand', 'productType', 'basePrice', 'gtin'])
-export async function undoFact(undo: FactUndo, actor: Actor & { ip?: string | null }): Promise<void> {
+export async function undoFact(undo: FactUndo, actor: Actor & { ip?: string | null; can?: (right: string) => boolean }): Promise<void> {
   if (undo?.kind === 'photos' && undo.undo?.kind === 'add') { await undoLibrary({ kind: 'add', photos: (undo.undo.photos ?? []).filter((id) => typeof id === 'string').slice(0, 200) }); return }
   if (undo?.kind !== 'fields' || !Array.isArray(undo.changes) || !undo.changes.length || undo.changes.length > 1000 || undo.changes.some((c) => typeof c?.id !== 'string' || !UNDO_FIELDS.has(c.field))) throw new FactError('This cannot be taken back.', {}, 400)
   const changes = undo.changes.map((c) => ({ id: c.id, field: c.field, value: c.value })), blank = (c: FieldChange) => (c.field === 'name' && !c.value) || (c.field === 'basePrice' && !(Number(c.value) > 0))

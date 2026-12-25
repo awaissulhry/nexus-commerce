@@ -90,7 +90,7 @@ const NameCell = memo(function NameCell({ data, context }: CellProps) {
       <IdentityCell
         noImage
         title={<Button variant="link" size="sm" inline onClick={() => context.current.edit(data)} heldReason={data.held}>{data.name}</Button>}
-        sub={<span>{data.notes}</span>}
+        sub={data.notes || undefined}
       />
     </span>
   )

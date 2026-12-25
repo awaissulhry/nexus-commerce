@@ -223,7 +223,8 @@
   background: var(--nds-surface-hover);
 }
 
-.pencil svg { color: var(--nds-text-3); }
+.pencil svg { flex: none; color: var(--nds-text-3); }
+.pencil svg.savedMark { color: var(--nds-success-strong); }
 
 .countEdit {
   position: relative;

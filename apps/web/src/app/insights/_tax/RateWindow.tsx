@@ -7,6 +7,7 @@ import { Button, Input } from '@/design-system/primitives'
 import { typedAmount } from '@/lib/typed-money'
 import { send, tabPath } from '../_lib/api'
 import { dayWords, plural, ratePct } from '../_lib/words'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { useOffer } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
@@ -45,7 +46,7 @@ export function RateWindow({ of, firstDay, onClose, onChanged }: { of: RateFor; 
   }
   return (
     <Modal open onClose={onClose} size="sm" sheet title={`VAT rate: ${of.name}`} subtitle={plural(of.orders, 'order')}
-      footer={<>{of.set && <Button variant="quiet" heldReason={busy ? 'Saving…' : null} onClick={() => void takeAway()}>Take away</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : wrong} onClick={() => void save()}>Save rate</Button></>}>
+      footer={<>{of.set && <Button variant="quiet" heldReason={busy ? 'Saving…' : null} onClick={() => void takeAway()}>Take away</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : wrong} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save rate'} all={['Save rate', 'Saving…']} /></Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
         {of.rates && <Banner tone="info" title={`${ratePct(of.rates.counts)} counts here, ${ratePct(of.rates.market)} on prices and invoices`}>The first one was set on this page. The second one stands at the market.</Banner>}

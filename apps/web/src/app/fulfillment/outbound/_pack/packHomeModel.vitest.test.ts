@@ -7,7 +7,7 @@ import type { PickListAnswer } from '../_pick/pickModel'
 import {
   BULK_RATES_MAX, HELD_COUNT_QUERY, PICKED_QUERY, READ_PERMISSION,
   countWords, createCoalescedRead, heldCountFrom, heldWords, hitWords, isCut, labelWords, lookupFailedWords, lookupWords, markReading,
-  itemLineWords, matchPicked, nextToPack, noMatchWords, phoneTitle, queueWords, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords,
+  matchPicked, nextToPack, noMatchWords, phoneTitle, queueWords, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords,
   recheckWords, splitPicked, unitWord, viaWords, whoWords, type LookupAnswer,
   NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, oldestWait, waitMinutes, waitRowSegments,
 } from './packHomeModel'
@@ -83,8 +83,6 @@ describe('nextToPack', () => {
     expect(unitWord(3)).toBe('units')
     expect(phoneTitle(ROWS.filter((r) => r.warehouse))).toBe('Pack · IT-MAIN')
     expect(phoneTitle([])).toBe('Pack')
-    expect(itemLineWords({ title: 'AIREON Rain Trousers', variant: 'Grey · 32' })).toBe('AIREON Rain Trousers · Grey · 32')
-    expect(itemLineWords({ title: ' ', variant: null })).toBe('')
   })
 })
 

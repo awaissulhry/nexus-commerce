@@ -1,6 +1,6 @@
 /* Suppliers › To order: one band for each supplier with the button, its products and sizes under it. */
 .table { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow: hidden; background: var(--nds-surface); font-size: var(--nds-font-size-base); }
-.row { display: grid; grid-template-columns: minmax(280px, 2.4fr) minmax(170px, 1.2fr) 84px 84px 92px 84px 76px 104px 96px 116px; align-items: center; border-top: 1px solid var(--nds-grid-row-rule); min-block-size: 44px; }
+.row { display: grid; grid-template-columns: minmax(230px, 2.4fr) minmax(150px, 1.2fr) 80px 80px 92px 84px 76px 118px 100px 126px; align-items: center; border-top: 1px solid var(--nds-grid-row-rule); min-block-size: 44px; }
 .row > * { min-width: 0; padding: var(--nds-space-4) var(--nds-space-10); }
 .head { border-top: 0; min-block-size: 32px; background: var(--nds-grid-header-bg); color: var(--nds-grid-header-fg); font-size: var(--nds-grid-header-size); font-weight: var(--nds-grid-header-weight); }
 .band { background: var(--nds-surface-sunken); border-top-color: var(--nds-border); }

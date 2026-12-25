@@ -33,19 +33,22 @@ export function GradeSide(props: GradeSideProps) {
         {view.held && <Banner tone="warning" title="This cannot be checked now">{view.held}</Banner>}
         {piece.quantity > 1 && <SegmentedControl size="sm" touch={touch} ariaLabel="All the same or one by one" value={unit.count > 1 ? 'all' : 'one'} onChange={(v) => props.onSplit(v === 'one')} options={[{ value: 'all', label: `All ${piece.quantity} are the same` }, { value: 'one', label: 'One by one' }]} />}
         <Grades view={view} value={given.grade} touch={touch} onPick={props.onGrade} />
-        {given.grade && (
-          <>
+        {/* It has its room before a grade is picked, so that no button moves when the number is pressed. */}
+        {(given.grade || !touch) && (
+          <div className={s.later} data-wait={given.grade ? undefined : ''}>
             <div className={s.after}>
-              <div><span className={s.lbl}>It goes to</span><Listbox value={place ?? undefined} onChange={(v) => { onChange({ place: v as PlaceId }); onFocus() }} options={placesFor(given.grade).map((id) => ({ value: id, label: PLACES.find((p) => p.id === id)!.name }))} ariaLabel="It goes to" searchable={false} width="100%" /></div>
+              <div><span className={s.lbl}>It goes to</span><Listbox value={place ?? undefined} onChange={(v) => { onChange({ place: v as PlaceId }); onFocus() }} options={placesFor(given.grade ?? 'NEW').map((id) => ({ value: id, label: PLACES.find((p) => p.id === id)!.name }))} ariaLabel="It goes to" searchable={false} width="100%" /></div>
               <div>
-                <span className={s.lbl}>{needed ? 'Photo, better with one' : 'Photo'} <span className={s.sub}>· {needed ? 'the proof for a claim' : 'if you want'}</span></span>
+                <span className={s.lbl}>Photo <span className={s.sub}>· {needed ? 'your proof' : 'if you want'}</span></span>
                 <Photos urls={photos} label="Photo from the check" add={taker} />
               </div>
             </div>
             <div className={s.checks} role="group" aria-label="What is there">{CHECKS.map((one) => <Checkbox key={one.id} checked={given.checks.includes(one.id)} onChange={() => tick(one.id)} label={one.name} />)}</div>
+            <div className={s.words}>
             {place === 'SCRAP' && <div className={s.wide}><Input size={touch ? 'md' : 'sm'} value={given.why} maxLength={300} onChange={(e) => onChange({ why: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder="Why is it thrown away? Needed" aria-label="Why is it thrown away?" /></div>}
             <div className={s.wide}><Input size={touch ? 'md' : 'sm'} value={given.note} maxLength={1000} onChange={(e) => onChange({ note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder="Note, if you want" aria-label="Note" /></div>
-          </>
+            </div>
+          </div>
         )}
       </div>
     </>

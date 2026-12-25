@@ -164,8 +164,8 @@ export function retryAnswer(rows: readonly ShipRow[], answered: { status: number
   const skipped = (body.skipped ?? []).map((s) => skipWord(s.reason))
   const skippedLine = skipped.length ? ` Skipped ${skipped.length}: ${[...new Set(skipped)].join('; ')}.` : ''
   if (requeued === 0) return { kind: 'refused', banner: { tone: 'warning', title: 'No upload was queued again', desc: skipped.length ? skippedLine.trim() : 'Nothing was sent.' } }
-  if (one) return { kind: 'done', banner: { tone: 'success', title: `Retry queued for ${one}`, desc: `The paced upload job sends it in the next minutes.${skippedLine}` } }
-  return { kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: `${plural(requeued, 'tracking upload')} ${requeued === 1 ? 'goes' : 'go'} out with the paced job.${skippedLine}` } }
+  if (one) return { kind: 'done', banner: { tone: 'success', title: `Retry queued for ${one}`, desc: `Nexus sends it in the next few minutes.${skippedLine}` } }
+  return { kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: `${plural(requeued, 'tracking upload')} ${requeued === 1 ? 'goes' : 'go'} out in the next few minutes.${skippedLine}` } }
 }
 
 /** Release's answer (POST bulk-release; not keyed: a second press is skipped, never released twice). */

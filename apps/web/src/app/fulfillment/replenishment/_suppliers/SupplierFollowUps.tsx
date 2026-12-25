@@ -42,7 +42,7 @@ export function SupplierFollowUps({ w, narrow, held, onChanged }: { w: SupplierW
             return (
               <div className={s.item} key={f.id}>
                 <Pill tone={tone === 'bad' ? 'danger' : tone === 'warn' ? 'warning' : 'neutral'} size="sm" dot>{relativeDay(f.dueDate)}</Pill>
-                <span className={s.stack}><b className={s.whole}>{f.words}</b>{(f.next || f.by) && <span className={s.sub}>{[f.next, f.by].filter(Boolean).join(' · ')}</span>}</span><span className={s.grow} />
+                <span className={s.stack}><b className={s.whole}>{f.words}</b>{(f.next || f.by) && <span className={`${s.sub} ${s.whole}`}>{[f.next, f.by].filter(Boolean).join(' · ')}</span>}</span><span className={s.grow} />
                 <Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'One moment' : null)} onClick={() => tomorrow(f.id, f.dueDate)}>Tomorrow</Button>
                 <Button size="sm" variant={tone ? 'primary' : 'secondary'} touch={narrow} heldReason={held ?? (busy ? 'One moment' : null)} onClick={() => done(f.id, f.words)}><Check size={13} aria-hidden /> Done</Button>
               </div>

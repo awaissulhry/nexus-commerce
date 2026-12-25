@@ -171,6 +171,24 @@ export function worstChip(chips: readonly ReadinessChip[]): ReadinessChip | null
   return worst
 }
 
+/** The line of a phone card for the markets, on the smallest phone, in pixels; one letter, and what is around the words of a chip. */
+const CARD_LINE = 238, LETTER = 6.7, AROUND = 38, MORE = 66
+/**
+ * The markets on a phone card: one line. The ones that need attention first, each with its whole name ("Amazon DE · 10"), as many as
+ * have room; the others stand together on "+4 more", which names them and opens the listing. (They slid under the edge of the card,
+ * and nothing told that there were more.)
+ */
+export function cardChips(chips: readonly ReadinessChip[], labelOf: (key: string) => string): { shown: PlacedChip[]; more: PlacedChip[] } {
+  const placed = chips.map((chip) => ({ chip, label: labelOf(chip.destinationKey), text: chipText(chip, labelOf(chip.destinationKey)) }))
+    .map((c, i) => ({ c, i, rank: RANK.get(c.chip.state) ?? 99 })).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.c)
+  const widthOf = (c: PlacedChip) => c.text.length * LETTER + AROUND
+  let n = 0, used = 0
+  while (n < placed.length && used + widthOf(placed[n]) + (n + 1 < placed.length ? MORE : 0) <= CARD_LINE) used += widthOf(placed[n++])
+  // The first one always stands there; a name that is too long for the card ends with "…" (its sentence says all of it).
+  n = Math.max(n, placed.length ? 1 : 0)
+  return { shown: placed.slice(0, n), more: placed.slice(n) }
+}
+
 /** The Next step's last line: "Amazon DE · 20 products" (the products on that destination the problem touches). */
 export function nextStepPlace(step: Pick<ReadinessNextStep, 'affected'>, label: string): string {
   return `${label} · ${plural(step.affected, 'product')}`

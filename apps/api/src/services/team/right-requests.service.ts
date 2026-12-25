@@ -144,7 +144,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
   async function mail(to: string, subject: string, words: string, button: string, link: string): Promise<void> {
     await sendEmail({
       to, subject: subject.replace(/\s+/g, ' ').slice(0, 200), tag: 'right-request', text: `${words}\n\n${button}: ${link}`,
-      html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px"><p>${escape(words)}</p><p><a href="${escape(link)}" style="background:#134da3;color:#fff;text-decoration:none;padding:12px 18px;border-radius:7px;display:inline-block;font-weight:600">${escape(button)}</a></p></div>`,
+      html: `<div style="font-family:sans-serif;overflow-wrap:anywhere;max-width:480px;margin:0 auto;padding:24px"><p>${escape(words)}</p><p><a href="${escape(link)}" style="background:#134da3;color:#fff;text-decoration:none;padding:12px 18px;border-radius:7px;display:inline-block;font-weight:600">${escape(button)}</a></p></div>`,
     }).catch(() => undefined)
   }
 

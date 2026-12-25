@@ -12,6 +12,7 @@ import { Banner, useNarrow } from '@/design-system/components'
 import { PortalActionBar } from '@/design-system/patterns/PortalActionBar'
 import { Button, Spinner, Textarea } from '@/design-system/primitives'
 import { centsWords } from '../../../fulfillment/_lib/money'
+import { daysFromToday } from '../../../fulfillment/replenishment/_buying/buyingWords'
 import { PublicEnd, PublicLine, PublicSheet } from '../../_public/PublicOrder'
 import type { ApproverOrderBody } from '../../_public/publicTypes'
 import { dayWords, WORDS } from '../../_public/publicWords'
@@ -27,7 +28,7 @@ export default function PoApproveClient({ token }: { token: string }) {
   const o = link.body
   const [saysNo, setSaysNo] = useState(false)
   const [note, setNote] = useState('')
-  const [failed, setFailed] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const [sent, setSent] = useState<string | null>(null)
 
   if (!o) {
@@ -44,17 +45,23 @@ export default function PoApproveClient({ token }: { token: string }) {
   const press = async (what: 'approve' | 'decline') => {
     const a = await link.send(what, what === 'decline' ? { reason: note.trim() || null } : undefined)
     if (a.code === 'BUSY') return
-    setFailed(!a.ok && a.code === 'FAILED')
+    // The page says by itself that the order was answered or changed; everything else is said in words.
+    const why = typeof a.body.error === 'string' && a.code !== 'FAILED' ? a.body.error : 'Your answer did not arrive. Please press again.'
+    setProblem(a.ok || a.code === 'ANSWERED' || a.code === 'LINK_ENDED' ? null : why)
     if (a.ok) { setSaysNo(false); setSent(sentWords(a.body)) }
   }
+  const over = !!o.expectedDeliveryDate && daysFromToday(o.expectedDeliveryDate) < 0
   const total = o.totalCents === null ? 'total not known' : centsWords(o.totalCents, o.currencyCode)
-  const yes = <Button variant="primary" size="lg" touch className={narrow ? s.barYes : s.big} heldReason={link.busy ? 'Working…' : o.totalCents === null ? 'A line has no price yet. Ask the person who made the order.' : null} onClick={() => void press('approve')}>{link.busy === 'approve' ? <Spinner size={16} /> : <Check size={16} aria-hidden />} Yes, order it · {total}</Button>
+  /** Why nobody can say yes now: it stands on the page too, a phone has no hover. */
+  const stop = o.state !== 'ask' ? null : o.totalCents === null ? 'A line has no price yet. Ask the person who made the order.' : over ? 'The day in this order is over. Ask the person who made it to set a new one.' : null
+  const yes = <Button variant="primary" size="lg" touch className={narrow ? s.barYes : s.big} heldReason={link.busy ? 'Working…' : stop} onClick={() => void press('approve')}>{link.busy === 'approve' ? <Spinner size={16} /> : <Check size={16} aria-hidden />} Yes, order it · {total}</Button>
   const no = <Button size={narrow ? undefined : 'lg'} touch onClick={() => setSaysNo(true)}><X size={16} aria-hidden /> No</Button>
   const place = o.deliverTo
   return (
     <PublicSheet company={o.company}>
       <div className={s.title}><div><p className={s.kicker}>{o.state === 'ask' ? 'This order waits for your yes' : 'Purchase order'}</p><h1>{o.poNumber}</h1>{o.state === 'ask' && <p className={s.sub}>{o.goesOutAfter ? 'After your yes it goes to the supplier by itself.' : 'After your yes a person sends it to the supplier.'}</p>}</div></div>
-      {failed && <Banner variant="danger" title="Your answer did not arrive. Please press again." />}
+      {problem && !(narrow && o.state === 'ask' && !saysNo) && <Banner variant="danger" title={problem} />}
+      {stop && !narrow && <Banner variant="warning" title={stop} />}
       {saysNo && (
         <section className={s.panel} aria-label="Why not?">
           <h2>Why not?</h2>
@@ -77,7 +84,7 @@ export default function PoApproveClient({ token }: { token: string }) {
       {o.groups.map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={{ ...WORDS.en, yourNumber: 'Their number' }} lang="en" />)}
       <p className={s.total}><span>Total · {o.pieces.toLocaleString('en-GB')} {o.pieces === 1 ? 'piece' : 'pieces'}</span><b>{total}</b></p>
       {o.notes && <p className={s.note}><b>Note to the supplier:</b> {o.notes}</p>}
-      {o.state === 'ask' && !saysNo && (narrow ? <PortalActionBar aboveBottomBar={false} className={s.bar} label="Your answer" secondary={<>{no}{yes}</>} /> : <div className={s.actions}>{yes}{no}</div>)}
+      {o.state === 'ask' && !saysNo && (narrow ? <PortalActionBar aboveBottomBar={false} className={s.bar} label="Your answer" note={problem ? <span role="alert" className={s.barProblem}>{problem}</span> : stop ?? undefined} secondary={<>{no}{yes}</>} /> : <div className={s.actions}>{yes}{no}</div>)}
     </PublicSheet>
   )
 }

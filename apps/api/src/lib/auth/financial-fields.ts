@@ -47,7 +47,7 @@ add(FIELDS.financialsCostsView, [
   // no-cost-leaks-postgres.vitest.test.ts turns red until it does.
   'costPriceCents', 'orderedUnitCostCents', 'receivedAvgUnitCostCents', 'landedUnitCentsPoCcy', 'landedUnitCentsEur', 'landedSubtotalCentsEur', 'unitCostCentsEur',
   'landedCostCents', 'goodsEurCents', 'overheadShippingEurCents', 'overheadTotalEurCents', 'orderCostCents', 'annualHoldingCostCents',
-  'totalCostCents', 'avgCostCents', 'estimatedCostCents', 'savingsCentsPerMonth', 'labelCostCents', 'openCommitmentCents', 'spend30dCents', 'spend90dCents', 'spend365dCents',
+  'totalCostCents', 'avgCostCents', 'estimatedCostCents', 'savingsCentsPerMonth', 'labelCostCents', 'openCommitmentCents',
   // The value of the goods is pieces times cost: divided by the pieces it is the cost.
   'currentInventoryValueCents', 'allInventoryValueCents', 'inventoryValueCents', 'valueAtRiskCents', 'totalStockValue', 'stockValue', 'inventoryValue', 'deadStockValue', 'capitalTiedUpCents', 'totalCapitalTiedUpCents', 'cogs',
 ])

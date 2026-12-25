@@ -11,7 +11,12 @@
 .viewTabs { display: flex; align-items: center; gap: var(--nds-space-8); padding: 0 var(--nds-space-16); border-block-end: 1px solid var(--nds-border); background: var(--nds-surface); }
 .viewTabs > :first-child { flex: 1; min-width: 0; }
 .lead { margin: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; color: var(--nds-text-2); }
-@media (max-width: 760px) { .viewTabs, .lead { padding-inline: var(--nds-space-12); } }
+@media (max-width: 760px) {
+  .viewTabs, .lead { padding-inline: var(--nds-space-12); }
+  /* The four parts need the whole line on a phone; the rules of the file stand under them. */
+  .viewTabs { flex-wrap: wrap; gap: 0; }
+  .viewTabs > :first-child { flex: 1 1 100%; }
+}
 
 /* ── two panes: versions | the selected version ─────────────────────────────────────────────────── */
 

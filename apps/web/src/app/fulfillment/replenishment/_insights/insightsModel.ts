@@ -9,6 +9,8 @@
  *   newListingWords          GET …/products/:id/new-listing-demand → like (comparables), first 30 days ≈ units
  */
 
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
+
 const ROME = 'Europe/Rome'
 
 // ── ABC ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -106,8 +108,9 @@ export interface EoqRow {
   thumbnailUrl: string | null
   place: string | null
   yearlyUnits: number
-  orderCostCents: number
-  unitCostCents: number | null
+  /** Both `undefined` when the server kept them back. */
+  orderCostCents: number | undefined
+  unitCostCents: number | null | undefined
   eoq: number | null
   reorderNow: number | null
   note: EoqNote
@@ -124,7 +127,7 @@ export function eoqRows(answer: EoqAnswer | null): EoqRow[] | null {
     place: r.location?.code ?? r.location?.name ?? null,
     yearlyUnits: Math.round(r.inputs.annualDemand),
     orderCostCents: r.inputs.orderCostCents,
-    unitCostCents: r.inputs.costCents > 0 ? r.inputs.costCents : null,
+    unitCostCents: isHidden(r.inputs.costCents) ? undefined : r.inputs.costCents > 0 ? r.inputs.costCents : null,
     eoq: r.recommendation.eoq,
     reorderNow: r.currentReorderQuantity,
     note: eoqNote(r),
@@ -138,6 +141,7 @@ export function filterEoq(rows: readonly EoqRow[], f: { q: string; notes: readon
 
 /** "€3.10", "€34.50" — a unit price keeps its cents; "—" when not known. */
 export function unitEuros(cents: number | null | undefined): string {
+  if (isHidden(cents)) return HIDDEN_WORD
   if (cents == null || !Number.isFinite(cents)) return '—'
   return `€${(cents / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
@@ -156,7 +160,7 @@ function csvCell(v: unknown): string {
 export function eoqCsv(rows: readonly EoqRow[]): string {
   const head = ['SKU', 'Product', 'Place', 'Yearly units', 'Order cost (EUR)', 'Unit cost (EUR)', 'EOQ', 'Reorder qty now', 'Note']
   return [head, ...rows.map(r => [
-    r.sku, r.name, r.place ?? '', r.yearlyUnits, (r.orderCostCents / 100).toFixed(2), r.unitCostCents == null ? '' : (r.unitCostCents / 100).toFixed(2),
+    r.sku, r.name, r.place ?? '', r.yearlyUnits, isHidden(r.orderCostCents) ? HIDDEN_WORD : (r.orderCostCents / 100).toFixed(2), isHidden(r.unitCostCents) ? HIDDEN_WORD : r.unitCostCents === null ? '' : (r.unitCostCents / 100).toFixed(2),
     r.eoq ?? '', r.reorderNow ?? '', EOQ_NOTE_WORDS[r.note].word,
   ])].map(r => r.map(csvCell).join(',')).join('\n')
 }

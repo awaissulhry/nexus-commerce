@@ -160,7 +160,7 @@ export function ProblemsPart({ detail, may, onSignIn, onChanged, onDone, onFaile
         </div>
         {read.error && <Banner tone="danger" title={`${name} could not be read`} action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.at ? `Last good read ${clock(new Date(read.at))}. ` : ''}{read.error}</Banner>}
         {away > 0 && view === 'open' && (
-          <Banner tone="danger" title={away === 1 ? `Nexus could not read 1 order of ${name}` : `Nexus could not read ${away} orders of ${name}`} action={<Button asChild variant="primary" size="sm"><Link href={ordersHref('needsYou')}>Open Orders</Link></Button>}>
+          <Banner tone="danger" title={away === 1 ? `Nexus could not read 1 order of ${name}` : `Nexus could not read ${away} orders of ${name}`} action={<Button asChild variant="primary" size="sm"><Link href={ordersHref('needs')}>Open Orders</Link></Button>}>
             {away === 1 ? 'It stands in Orders, Needs you, with its reason. This leaves when the order is in.' : 'They stand in Orders, Needs you, each with its reason. This leaves when the orders are in.'}
           </Banner>
         )}

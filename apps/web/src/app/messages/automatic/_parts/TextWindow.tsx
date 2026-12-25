@@ -175,7 +175,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
         <div className={s.edit}>
           <div className={s.row}>
             <SegmentedControl ariaLabel="Language" size="sm" touch={narrow} value={language} onChange={(v) => setLanguage(v as MessageLanguage)} overflow="scroll"
-              options={LANGUAGES.map((l) => { const t = view ? shownText(levels, drafts, levels[0].level, l) : null; const bad = !!t && (!t.text || t.old); return { value: l, title: bad ? `${languageName(l)}: ${t!.text ? 'old' : 'missing'}` : languageName(l), label: <span className={s.lang} data-bad={bad ? '' : undefined}>{bad && <AlertTriangle size={12} aria-label={t!.text ? 'old' : 'missing'} />}{languageName(l)}</span> } })} />
+              options={LANGUAGES.map((l) => { const t = view ? shownText(levels, drafts, levels[0].level, l) : null; const bad = !!t && (!t.text || t.old); return { value: l, title: bad ? `${languageName(l)}: ${t!.text ? 'old' : 'missing'}` : languageName(l), label: <span className={s.lang} data-bad={bad ? '' : undefined}>{bad && <AlertTriangle size={12} aria-label={t!.text ? 'old' : 'missing'} />}{narrow ? l.toUpperCase() : languageName(l)}</span> } })} />
           </div>
           {levels.length > 1 && (
             <div className={s.row}>

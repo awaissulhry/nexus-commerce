@@ -18,6 +18,14 @@ export function ownMoney(cents: number, currency: string): string {
   try { return minus(money(currency).format(cents / 100)) } catch { return `${(cents / 100).toFixed(2)} ${currency}` }
 }
 export const count = (n: number) => WHOLE.format(n)
+/**
+ * The width in px of a column whose numbers stand on one line: as much as its longest number needs, and never less than `least`. A
+ * number is never cut and never lies on its neighbour, so no table here says a fixed width for money. `around` = the room beside it.
+ */
+export const roomFor = (texts: readonly string[], least: number, around = 18): number => Math.max(least, ...texts.map((t) => Math.ceil([...t].reduce((w, c) => w + (/[.,: ]/.test(c) ? 4 : 8.3), around))))
+/** For a tile: from a million on without cents, so that it stays on one line. The tile tells the exact sum in its tip. */
+export const tileEuros = (cents: number) => (Math.abs(cents) >= 100_000_000 ? euros0(cents) : euros(cents))
+export const px = (width: number) => `${width}px`
 export const pct = (v: number) => `${minus(TENTH.format(v))} %`
 /** A rate as people write it: 22 %, 8.5 %. */
 export const ratePct = (v: number) => `${RATE.format(v)} %`

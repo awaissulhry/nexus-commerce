@@ -6,7 +6,7 @@
  * are sent (`priceReview.ts`). One press sends; there is no second question, because Undo gives every old price back.
  * The window stays until the answer is there: a press that did not arrive keeps the typed price, and says why.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
@@ -57,6 +57,12 @@ export function SetPriceWindow({ listingIds, place, currency, held, running, onC
   const review = cents === null ? null : seen?.review ?? null
   const looking = cents !== null && seen?.cents !== cents
   const why = running ?? held ?? (typed.ok ? (looking ? 'Looking at the prices…' : review?.held ?? null) : null)
+  // The room under the box only grows while the window is open: what is said there changes, and the buttons stay where they are.
+  const room = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const e = room.current
+    if (e) e.style.minBlockSize = `${Math.max(Number.parseFloat(e.style.minBlockSize) || 0, e.offsetHeight)}px`
+  })
   const submit = () => {
     if (!typed.ok) { setAsked(true); return }
     if (why) return
@@ -73,7 +79,7 @@ export function SetPriceWindow({ listingIds, place, currency, held, running, onC
       subtitle={`${plural(listingIds.length, 'listing')} on ${place}`}
       footer={<>
         <Button onClick={onClose}>{running ? 'Close' : 'Cancel'}</Button>
-        <Button variant="primary" heldReason={why} onClick={submit}>{review && !looking && review.go > 0 ? review.action : 'Set price'}</Button>
+        <Button variant="primary" className={styles.setPriceDo} heldReason={why} onClick={submit}>{review && !looking && review.go > 0 ? review.action : 'Set price'}</Button>
       </>}
     >
       <div className={styles.setPrice}>
@@ -82,9 +88,8 @@ export function SetPriceWindow({ listingIds, place, currency, held, running, onC
             onChange={(e) => { setText(e.target.value); setAsked(false); setProblem(null) }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }} />
         </Field>
-        {problem && <Banner tone="danger">{problem}</Banner>}
-        <div className={styles.priceReview} data-looking={looking || undefined} aria-live="polite">
-          {running ? <p>{running}</p> : review ? (
+        <div ref={room} className={styles.priceReview} data-looking={looking || undefined} aria-live="polite">
+          {running ? <p>{running}</p> : problem ? <Banner tone="danger">{problem}</Banner> : review ? (
             <>
               {review.warning && <Banner tone="warning">{review.warning}</Banner>}
               {review.stays && (

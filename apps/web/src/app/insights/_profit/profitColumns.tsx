@@ -19,12 +19,13 @@ const right = numericColumn as ColDef<ProfitRow>
 /** Prices are changed where all prices of a product stand, with Undo. */
 export const priceHref = (p: Pick<ProfitProduct, 'productId'>) => (p.productId ? `/products/${encodeURIComponent(p.productId)}/edit/studio?tab=matrix` : '/pricing')
 
-const money = (id: string, headerName: string, width: number, get: (x: ProfitNumbers) => number, headerTooltip?: string): ColDef<ProfitRow> => ({
+const moneyColumn = (id: string, headerName: string, width: number, get: (x: ProfitNumbers) => number, headerTooltip?: string): ColDef<ProfitRow> => ({
   colId: id, headerName, width, headerTooltip, ...right, valueGetter: (p) => (p.data ? get(p.data.numbers) : null),
   cellRenderer: (p: P) => (p.value === 0 ? <span className={f.quiet}>—</span> : <span title={euros(p.value as number)}>{euros(p.value as number)}</span>),
 })
 
-export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: number; /** We paid labels of returns in these days: they get a column of their own. */ labels: boolean; onCost: (p: ProfitProduct) => void; heldPrice: string | null; heldCost: string | null }): ColDef<ProfitRow>[] {
+export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: number; /** The width of a column of money: what its longest sum needs, never less than the first number. */ room: (least: number, get: (x: ProfitNumbers) => number | null) => number; /** We paid labels of returns in these days: they get a column of their own. */ labels: boolean; onCost: (p: ProfitProduct) => void; heldPrice: string | null; heldCost: string | null }): ColDef<ProfitRow>[] {
+  const money = (id: string, headerName: string, least: number, get: (x: ProfitNumbers) => number, tip?: string) => moneyColumn(id, headerName, o.room(least, get), get, tip)
   return [
     {
       colId: 'name', headerName: 'Product', flex: 1, minWidth: 176, valueGetter: (p) => p.data?.total ?? p.data?.product.name,
@@ -35,19 +36,19 @@ export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: numbe
         const name = size ? `Size ${size.size ?? size.sku}` : shortTitle(product.name)
         return (
           <RowIdentity tree={o.tree} row={p.data!} image={product.photo} noPhoto={!!size} title={href && !size ? <Link className={f.name} href={href} title={product.name}>{name}</Link> : <span className={f.name} title={size?.sku}>{name}</span>}
-            sub={size ? (size.why ? <span className={s.why}>{size.why}</span> : undefined) : product.why ? <span className={s.why}>{product.why}</span> : product.sizesWithoutCost > 0 && product.profit !== null ? <span className={f.unknown} title={product.sku ?? undefined}>{plural(product.sizesWithoutCost, 'size')} without a cost</span> : <span className={f.quiet}>{[product.sub, product.sku === product.name ? 'not a product in Nexus' : product.sku].filter(Boolean).join(' · ')}</span>} />
+            sub={<span className={f.oneLine}>{size ? (size.why ? <span className={s.why}>{size.why}</span> : undefined) : product.why ? <span className={s.why}>{product.why}</span> : product.sizesWithoutCost > 0 && product.profit !== null ? <span className={f.unknown} title={product.sku ?? undefined}>{plural(product.sizesWithoutCost, 'size')} without a cost</span> : <span className={f.quiet}>{[product.sub, product.sku === product.name ? 'not a product in Nexus' : product.sku].filter(Boolean).join(' · ')}</span>}</span>} />
         )
       },
     },
     { colId: 'pieces', headerName: 'Pieces', width: 64, ...right, valueGetter: (p) => p.data?.numbers.pieces, valueFormatter: (p) => count(Number(p.value ?? 0)) },
-    { ...money('sales', 'Sales', 104, (x) => x.sales), cellRenderer: (p: P) => (p.value === 0 && !p.data!.numbers.noRate ? <span className={f.quiet}>—</span> : <Euros cents={p.value as number} noRate={p.data!.numbers.noRate} />) },
-    money('back', 'Refunds', 96, (x) => x.refunds),
-    money('fees', 'Fees, post', 96, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
+    { ...money('sales', 'Sales', 78, (x) => x.sales), cellRenderer: (p: P) => (p.value === 0 && !p.data!.numbers.noRate ? <span className={f.quiet}>—</span> : <Euros cents={p.value as number} noRate={p.data!.numbers.noRate} />) },
+    money('back', 'Refunds', 78, (x) => x.refunds),
+    money('fees', 'Fees, post', 88, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
     ...(o.labels ? [money('labels', 'Return labels', 96, (x) => x.returnLabels, 'Labels of the way back that you paid, and the parcels with another size')] : []),
-    money('ads', 'Ads', 88, (x) => x.ads),
-    { colId: 'cost', headerName: 'Cost', width: 96, ...right, valueGetter: (p) => p.data?.numbers.goods, cellRenderer: (p: P) => { const v = p.data!.numbers.goods; return v === null ? <span className={f.unknown} title="No cost in Nexus">{NOT_KNOWN}</span> : v === 0 ? <span className={f.quiet}>—</span> : <>{euros(v)}</> } },
+    money('ads', 'Ads', 70, (x) => x.ads),
+    { colId: 'cost', headerName: 'Cost', width: o.room(78, (x) => x.goods), ...right, valueGetter: (p) => p.data?.numbers.goods, cellRenderer: (p: P) => { const v = p.data!.numbers.goods; return v === null ? <span className={f.unknown} title="No cost in Nexus">{NOT_KNOWN}</span> : v === 0 ? <span className={f.quiet}>—</span> : <>{euros(v)}</> } },
     {
-      colId: 'profit', headerName: 'Profit, margin', width: 110, ...right, valueGetter: (p) => p.data?.numbers.profit,
+      colId: 'profit', headerName: 'Profit, margin', width: o.room(108, (x) => x.profit), ...right, valueGetter: (p) => p.data?.numbers.profit,
       cellRenderer: (p: P) => {
         const { profit, margin, noRate } = p.data!.numbers
         if (profit === null && noRate) return <Euros cents={0} noRate={noRate} />

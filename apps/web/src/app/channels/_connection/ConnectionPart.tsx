@@ -172,7 +172,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       {account.channel === 'GOOGLE' && !held && <div className={s.all}><GoogleAccountsCard connectionId={account.id} reloadSignal={signal} onReconnect={onSignIn} /></div>}
       {account.channel === 'META' && !held && <div className={s.all}><MetaConnectionCards connectionId={account.id} reloadSignal={signal} onChanged={changed} /></div>}
       {account.channel === 'SHOPIFY' && !held && <div className={s.all}><Disclosure summary="Orders: compare Nexus with Shopify"><ShopifyShadowReportCard accountId={account.id} /></Disclosure></div>}
-      {quarantine && <div className={s.all}><Disclosure summary={<><CircleAlert size={13} aria-hidden /> eBay messages without an account</>}><EbayQuarantinePanel accounts={full.data?.accounts ?? []} loading={full.loading} error={full.error} workspaceId={activeProfile?.id} workspaceName={activeProfile?.name} onAssigned={changed} /></Disclosure></div>}
+      {quarantine && <div className={s.all}><Disclosure summary={<span className={s.sum}><CircleAlert size={13} aria-hidden /> eBay messages without an account</span>}><EbayQuarantinePanel accounts={full.data?.accounts ?? []} loading={full.loading} error={full.error} workspaceId={activeProfile?.id} workspaceName={activeProfile?.name} onAssigned={changed} /></Disclosure></div>}
       {!held && <div className={s.all}><Disclosure summary="App keys of Nexus: end dates, and the keys for Google and Amazon Ads"><AppSecretsCard /></Disclosure></div>}
 
       <section className={`${s.card} ${s.end}`} aria-label="Disconnect">

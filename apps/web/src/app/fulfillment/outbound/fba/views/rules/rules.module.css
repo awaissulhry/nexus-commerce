@@ -48,7 +48,9 @@
 @media (max-width: 640px) {
   .triple, .keepRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toolbar, .pager { padding: 10px 12px; }
-  .pager { flex-wrap: wrap; }
+  .toolbar, .pager { flex-wrap: wrap; }
+  /* The number of rules and "New rule" in the first line, "Test all" under them: "New rule" stood outside the card. */
+  .toolbar > :nth-child(3) { order: 1; }
 }
 
 /* FW-21 (boards F32–F34): the ladder, the limits card, the do / never lists, Turn on Auto's requirements, the rule window. */

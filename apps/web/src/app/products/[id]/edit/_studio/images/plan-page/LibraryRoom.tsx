@@ -60,6 +60,8 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
         </div>
         <div className={r.find}><span className={page.muted}>Needs work</span>{chips.map(c => <FilterChip className={touch.finger} key={c.id} pressed={query.chip === c.id} count={c.count} onClick={() => setQuery(q => ({ ...q, chip: q.chip === c.id ? 'all' : c.id }))}>{c.label}</FilterChip>)}<span className={page.grow} />
           <span className={page.muted} role="status">{rows.length === (kind === 'videos' ? videos : photos).length ? `${rows.length} ${kind}` : `${rows.length} of ${(kind === 'videos' ? videos : photos).length}`}</span></div>
+        {rows.length ? <ul className={r.grid} aria-label="Library photos">{rows.map(a => <LibraryTile key={a.id} photo={a} on={picked.includes(a.id)} current={side === a.id} use={useWords(facts, a.id)} colour={null} badge={(a.lookalikes?.length ? 'Has a double' : undefined)} onOpen={() => { if (narrow) onOpen(a.id); else setSide(side === a.id ? null : a.id) }} onTick={range => tick(a.id, range)} />)}</ul>
+          : <p className={r.none}>{read.library.length ? 'No photo fits.' : 'This product has no photos yet.'} {read.library.length > 0 && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setQuery(EVERYTHING)}>Show all</Button>}</p>}
         {picked.length > 0 && <div className={r.bar} role="region" aria-label="Chosen photos"><b>{picked.length} chosen</b>
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onBack(picked)}>Put them in slots</Button>
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setTicked(rows.map(a => a.id))}>All {rows.length}</Button>
@@ -67,8 +69,6 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
           <Button className={touch.finger} size="sm" variant="secondary" onClick={() => save(picked)}><Download size={14} aria-hidden />Download</Button>
           <Button className={touch.finger} size="sm" variant="danger-outline" heldReason={held} onClick={() => { onDelete(picked); setTicked([]) }}><Trash2 size={14} aria-hidden />Delete</Button>
           <span className={page.grow} /><Button className={touch.finger} size="sm" variant="quiet" onClick={() => setTicked([])}>Clear</Button></div>}
-        {rows.length ? <ul className={r.grid} aria-label="Library photos">{rows.map(a => <LibraryTile key={a.id} photo={a} on={picked.includes(a.id)} current={side === a.id} use={useWords(facts, a.id)} colour={null} badge={(a.lookalikes?.length ? 'Has a double' : undefined)} onOpen={() => { if (narrow) onOpen(a.id); else setSide(side === a.id ? null : a.id) }} onTick={range => tick(a.id, range)} />)}</ul>
-          : <p className={r.none}>{read.library.length ? 'No photo fits.' : 'This product has no photos yet.'} {read.library.length > 0 && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setQuery(EVERYTHING)}>Show all</Button>}</p>}
       </section>
       {one && !narrow && <aside className={r.side} aria-label={one.label}>
         <div className={r.sideHead}><h2 title={one.fullName}>{one.label}</h2><ToolbarButton className={touch.finger} icon={<X size={15} />} label="Close" onClick={() => setSide(null)} /></div>

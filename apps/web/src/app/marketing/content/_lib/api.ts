@@ -11,7 +11,8 @@ const sentence = (value: unknown): string | null => (typeof value === 'string' &
 export function failureWords(status: number, body: unknown): string {
   if (status === 401) return 'Your sign-in has ended. Sign in again, then try again.'
   const own = body && typeof body === 'object' ? sentence((body as { error?: unknown }).error) ?? sentence((body as { message?: unknown }).message) : null
-  if (own) return own
+  // The gate's own two words help nobody.
+  if (own && !/^Access denied\b/.test(own)) return own
   if (status === 403) return 'You do not have the right to do this. Ask an owner.'
   if (status === 404) return 'This is not here any more. Reload the page.'
   return 'Nexus could not do this. Try again.'

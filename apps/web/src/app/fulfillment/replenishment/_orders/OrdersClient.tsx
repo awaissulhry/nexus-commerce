@@ -153,14 +153,15 @@ function Orders() {
   const set = (next: Partial<OrdersState>) => setState((x) => ({ ...x, ...next, page: 1 }))
   const euroOf = (cents: string) => (cents ? Number(cents) / 100 : null), centsText = (value: number | null) => (value === null ? '' : String(Math.round(value * 100)))
   const totalRange = useTypedRange({ min: euroOf(state.minCents), max: euroOf(state.maxCents) }, ({ min, max }) => set({ minCents: centsText(min), maxCents: centsText(max) }))
+  // Three filters stand in the bar: with more, the chips broke into a second line at 1280 px. The others stand in "More".
   const dimensions: FilterDimension[] = [
     { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'All suppliers', options: suppliers ?? [], value: state.suppliers, onChange: (v) => set({ suppliers: v.length === suppliers?.length ? [] : v }), heldReason: suppliers ? null : 'Reading suppliers' },
     { key: 'place', label: 'Warehouse', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All warehouses' }, ...places], value: state.warehouse, onChange: (v) => set({ warehouse: v }) },
-    { key: 'currency', label: 'Currency', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All currencies' }, ...currencies.map((c) => ({ value: c, label: c }))], value: state.currency, onChange: (v) => set({ currency: v }) },
     { key: 'state', label: 'State', kind: 'multiselect', allLabel: 'All states', options: STATE_CHOICES, value: state.states, onChange: (v) => set({ states: v.length === STATE_CHOICES.length ? [] : v as OrdersState['states'] }) },
-    { key: 'mail', label: 'Mail', kind: 'listbox', placeholder: 'All', options: [...MAIL_CHOICES], value: state.mail, onChange: (v) => set({ mail: v as OrdersState['mail'] }) },
   ]
   const moreDimensions: FilterDimension[] = [
+    { key: 'mail', label: 'Mail', kind: 'listbox', placeholder: 'All', options: [...MAIL_CHOICES], value: state.mail, onChange: (v) => set({ mail: v as OrdersState['mail'] }) },
+    { key: 'currency', label: 'Currency', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All currencies' }, ...currencies.map((c) => ({ value: c, label: c }))], value: state.currency, onChange: (v) => set({ currency: v }) },
     { key: 'due', label: 'Due', kind: 'dateRange', from: state.dueFrom, to: state.dueTo, onChange: (dueFrom, dueTo) => set({ dueFrom, dueTo }) },
     { key: 'value', label: 'Total in euro', kind: 'range', ...totalRange },
   ]
@@ -235,7 +236,7 @@ function Orders() {
     <GridCardList<OrderRow>
       touch label="Purchase orders" rows={board && !stale ? rows : null} rowId={(r) => r.id} columns={CARD_COLUMNS} photo={(r) => ({ src: r.products[0]?.photoUrl ?? null })}
       hrefOf={(r) => `${PO_PAGE}?${withPo(query, r.id)}`} linkAs={Link as never} count={total === null ? 'Reading…' : plural(total, 'order')}
-      search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search orders" placeholder="Order, supplier, product, SKU" value={q} onChange={(e) => setQ(e.target.value)} />}
+      search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search orders" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />}
       tools={<FilterBar layout="inline" dimensions={[...dimensions, ...moreDimensions]} onClear={active ? clear : undefined} activeCount={active} defaultOpen={false} />}
       selection={{ selected: ticked, onChange: setTicked, actions: <div className={s.phoneBulk}>{bulk}</div> }}
       cardMeta={(r) => <StatePill o={r} />}
@@ -257,7 +258,7 @@ function Orders() {
           right={picked.length ? undefined : <AreaToolbarEnd views={gridState} columns={COLUMN_SPECS} defaultVisible={DEFAULT_COLUMNS} visible={shown} onColumns={onColumns} density={density} onDensity={setDensity} onExport={() => exportCsv()} exportHeldReason={total ? null : 'No order to export'} />}>
           {picked.length ? <GridSelectionActions>{bulk}<Button size="sm" variant="link" onClick={clearTicks}>Clear</Button></GridSelectionActions> : (
             <>
-              <GridSearchSlot compact><Input size="sm" type="search" leadingIcon={<Search size={13} />} aria-label="Search orders" placeholder="Order, supplier, product, SKU" value={q} onChange={(e) => setQ(e.target.value)} /></GridSearchSlot>
+              <GridSearchSlot compact><Input size="sm" type="search" leadingIcon={<Search size={13} />} aria-label="Search orders" placeholder="Order, supplier or SKU" value={q} onChange={(e) => setQ(e.target.value)} /></GridSearchSlot>
               <FilterBar layout="chips" dimensions={dimensions} more={{ dimensions: moreDimensions, label: 'More' }} onClear={active ? clear : undefined} activeCount={active}
                 sort={{ options: [{ value: 'due', label: 'Most late first', short: 'Late first' }, { value: 'new', label: 'Newest first', short: 'Newest' }, { value: 'old', label: 'Oldest first', short: 'Oldest' }, { value: 'value', label: 'Highest value first', short: 'Value ↓' }, { value: 'supplier', label: 'By supplier', short: 'Supplier' }, { value: 'number', label: 'By number', short: 'Number' }] as never, value: state.sort, onChange: (v: string) => set({ sort: v as OrdersState['sort'] }) }} />
             </>
@@ -281,16 +282,19 @@ function Orders() {
   )
 
   const ids = rows.map((r) => r.id)
+  // On a phone the band of buttons slides: the main one stands first.
+  const newButton = <Button variant="primary" touch={narrow} heldReason={held} onClick={() => openOrder({ source: 'HAND' })}><Plus size={14} aria-hidden /> New purchase order</Button>
   return (
     <ReplFrame
       kind="sheet" title="Purchase orders"
       actions={(
         <>
+          {narrow && newButton}
           {!narrow && <LiveNote updatedAt={read.updatedAt} live={read.live} failed={read.refreshFailed} reading={read.loading} onRefresh={undefined} pollSeconds={30} />}
           <Button aria-label="Refresh" touch={narrow} heldReason={read.loading ? 'Reading…' : null} onClick={refresh}><RotateCw size={14} aria-hidden /></Button>
           <Button className={s.importFirst} touch={narrow} heldReason={held} onClick={() => setImporting(true)}><Upload size={14} aria-hidden /> Import</Button>
           <Button className={s.importFirst} touch={narrow} onClick={() => exportCsv()}><Download size={14} aria-hidden /> Export</Button>
-          <Button variant="primary" touch={narrow} heldReason={held} onClick={() => openOrder({ source: 'HAND' })}><Plus size={14} aria-hidden /> New purchase order</Button>
+          {!narrow && newButton}
         </>
       )}
     >

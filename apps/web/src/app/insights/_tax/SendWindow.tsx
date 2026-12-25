@@ -10,6 +10,7 @@ import { browserWorkspaceId } from '@/lib/workspaces/paths'
 import type { TaxAnswer } from '../_lib/answers'
 import { send, tabPath } from '../_lib/api'
 import { plural, rangeWords } from '../_lib/words'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { useOffer } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
@@ -40,7 +41,7 @@ export function SendWindow({ a, query, words, onClose, onZip }: { a: TaxAnswer; 
   }
   return (
     <Modal open onClose={onClose} size="md" sheet title="Send to accountant" subtitle={a.part ? `${words}: one ZIP, only ${a.part}` : `${words}: one ZIP with all papers`}
-      footer={<><Button onClick={onClose}>Cancel</Button>{!a.mail.on && <Button onClick={onZip}>Download ZIP</Button>}<Button variant="primary" heldReason={held} onClick={() => void go()}>Send now</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button>{!a.mail.on && <Button onClick={onZip}>Download ZIP</Button>}<Button variant="primary" heldReason={held} onClick={() => void go()}><SteadyWords now={busy ? 'Sending…' : 'Send now'} all={['Send now', 'Sending…']} /></Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
         {!a.mail.on && <Banner tone="info" title="Mail is switched off">{a.mail.why}</Banner>}

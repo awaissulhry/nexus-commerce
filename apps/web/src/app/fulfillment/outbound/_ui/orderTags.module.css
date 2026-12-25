@@ -1,0 +1,38 @@
+/*
+ * OrderTags.tsx: the tags of an order in one line. In a narrow column the last ones were gone without a sign (the line cuts what
+ * runs out of it). Now every tag gives way a little and ends in "…" (the whole word on hover and by keyboard), and the state of the
+ * order, "Not paid yet", stands first and is never shortened.
+ */
+/* Never wider than its line: a cell's under-line does not let its parts give way, so the row of tags does it itself. */
+.tags {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.tags > * {
+  flex: 0 1 auto;
+  min-width: 3ch;
+}
+
+.tags > *,
+.tags > * > :global(.nds-tag-tip) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The ring of a tag that has the focus stands inside it: outside, the line would cut it. */
+.tags > * > :global(.nds-tag-tip:focus-visible) {
+  outline-offset: -2px;
+}
+
+.tags :global(.nds-tag) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tags > .state {
+  flex: none;
+}

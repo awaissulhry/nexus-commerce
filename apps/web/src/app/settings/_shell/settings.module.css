@@ -29,6 +29,8 @@
 .card h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); }
 .used { margin: calc(-1 * var(--nds-space-8)) 0 0; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10); }
+/* An e-mail address needs the whole line on a phone. */
+@media (max-width: 760px) { .pair:has(input[type='email']) { grid-template-columns: minmax(0, 1fr); } }
 .table { overflow: auto; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .lines { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .lines li { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-block-size: 40px; border-block-start: 1px solid var(--nds-border-subtle); }

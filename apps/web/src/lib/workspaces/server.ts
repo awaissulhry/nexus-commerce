@@ -71,6 +71,19 @@ const webWorkspace = cache(async (): Promise<WebWorkspace | undefined> => {
   return { workspaceId, actorUserId: user.id, membershipId: member.id, roleKeys: member.roleKeys, permissions, isOwner: owner }
 })
 
+/**
+ * Which business a read of the database belongs to. Said where the pages live, not only in `instrumentation.ts`: a finished build holds this
+ * package twice, once for the start of the server and once for the pages, and the pages never heard it. So every page that reads the database by
+ * itself failed with "Select a business profile" (Settings › API keys; seen in the finished copy, 25 December 2026).
+ */
+function sayWhichBusiness(): void {
+  if (process.env.NEXT_PUBLIC_WORKSPACES_ENABLED !== '1') return
+  // Both applications must enforce the same rollout state; never allow unscoped SSR data.
+  process.env.NEXUS_WORKSPACES_ENABLED = '1'
+  registerWorkspaceResolver(webWorkspace)
+}
+sayWhichBusiness()
+
 export async function requireWebPermission(permission: string) {
   if (process.env.NEXT_PUBLIC_WORKSPACES_ENABLED !== '1') return
   const access = await webWorkspace()
@@ -102,9 +115,7 @@ export async function requireWebPage() {
 
 export function installWebWorkspaceRuntime() {
   if (process.env.NEXT_PUBLIC_WORKSPACES_ENABLED !== '1') return
-  // Both applications must enforce the same rollout state; never allow unscoped SSR data.
-  process.env.NEXUS_WORKSPACES_ENABLED = '1'
-  registerWorkspaceResolver(webWorkspace)
+  sayWhichBusiness()
   const runtime = globalThis as typeof globalThis & { nexusWorkspaceFetchInstalled?: boolean }
   if (runtime.nexusWorkspaceFetchInstalled) return
   runtime.nexusWorkspaceFetchInstalled = true

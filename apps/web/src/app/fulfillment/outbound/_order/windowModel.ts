@@ -272,7 +272,7 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
   const ship = live.filter((p) => shippable(p) && !needsTracking(p))
   if (ship.length) {
     return { tone: flowTone(o, now), icon: 'go', title: `Ready to hand over${urgent ? ` · ${lower(urgent)}` : ''}`,
-      desc: `${ship.length > 1 ? `All ${ship.length} labels are printed.` : 'The label is printed.'} Mark shipped when the carrier collects; the tracking goes to ${channel}.`,
+      desc: `${ship.some((p) => p.carrierCode === 'MANUAL') ? (ship.length > 1 ? `All ${ship.length} parcels are ready.` : 'The parcel has its tracking number.') : ship.length > 1 ? `All ${ship.length} labels are printed.` : 'The label is printed.'} Mark shipped when the carrier collects; the tracking goes to ${channel}.`,
       action: { kind: 'ship', ids: ship.map((p) => p.id) }, label: ship.length > 1 ? `Mark ${ship.length} parcels shipped` : 'Mark shipped' }
   }
   if (live.every(gone) && !o.deliveredAt && live.some((p) => p.status !== 'DELIVERED')) {

@@ -25,6 +25,7 @@ import { Button, InfoTip, SegmentedControl, Skeleton, Tag } from '@/design-syste
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from '@/lib/workspaces/navigation'
+import { withLock } from '../../../../_shared/hidden/Hidden'
 import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { ReadError } from '../../../_ui/ReadError'
@@ -117,7 +118,7 @@ export default function AnalyticsClient() {
     label: t.estimated
       ? <>{t.label} <EstimatedTag /></>
       : t.label,
-    value: t.value,
+    value: withLock(t.value),
     hint: t.hint || undefined,
     accent: t.hot ? 'var(--nds-danger)' : undefined,
     delta: t.delta ? { value: t.delta.value, tone: t.delta.tone } : undefined,

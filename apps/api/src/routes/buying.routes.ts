@@ -90,6 +90,7 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.put(`${ORDERS}/:id/invoice`, async (request, reply) => buying(reply, () => saveInvoice(idOf(request), body<SaveInvoice>(request), actor(request))))
   fastify.post(`${ORDERS}/:id/invoice/file`, async (request, reply) => buying(reply, async () => {
     const upload = request as unknown as { file: (options: { limits: { fileSize: number } }) => Promise<{ filename: string; toBuffer: () => Promise<Buffer> } | undefined> }
+    if (!request.isMultipart?.()) throw new BuyingError('BAD_INPUT', 'Choose a file first.', 400)
     const file = await upload.file({ limits: { fileSize: INVOICE_MAX_BYTES } })
     if (!file) throw new BuyingError('BAD_INPUT', 'Choose a file first.', 400)
     const bytes = await file.toBuffer().catch(() => { throw new BuyingError('TOO_BIG', 'A file may have at most 20 MB.', 413) })

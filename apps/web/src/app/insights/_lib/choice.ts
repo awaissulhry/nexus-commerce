@@ -33,6 +33,8 @@ const DAY = 86_400_000
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`)
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 export const plusDays = (day: string, n: number) => iso(utc(day) + n * DAY)
+/** The same day some months away; the last day of a shorter month when it has no such day. */
+export const addMonth = (day: string, n: number) => { const [y, m, d] = day.split('-').map(Number); return iso(Date.UTC(y, m - 1 + n, Math.min(d, new Date(Date.UTC(y, m + n, 0)).getUTCDate()))) }
 export const daysIn = (first: string, last: string) => Math.round((utc(last) - utc(first)) / DAY) + 1
 
 /** The first and last day of a period, for the small words in the list. The server decides; this only shows. */
@@ -70,7 +72,7 @@ export function comparesFor(period: PeriodKey, own?: Pick<Choice, 'first' | 'las
   const long = ['90d', 'quarter', 'last_quarter', 'year', 'last_year'].includes(period) || days > 31
   return [
     ...(long ? [] : [{ value: 'month' as const, label: period === 'last_month' ? 'The month before' : 'Same days last month', short: 'vs last month' }]),
-    { value: 'before', label: 'The days before', short: 'vs days before' }, { value: 'year', label: 'Same days last year', short: 'vs last year' }, { value: 'none', label: 'Do not compare', short: 'No compare' },
+    { value: 'before', label: 'The days before', short: 'vs before' }, { value: 'year', label: 'Same days last year', short: 'vs last year' }, { value: 'none', label: 'Do not compare', short: 'No compare' },
   ]
 }
 export function compareOf(period: PeriodKey, asked: CompareKey | null, own?: Pick<Choice, 'first' | 'last'>): CompareKey {

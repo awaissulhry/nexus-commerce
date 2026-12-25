@@ -5,6 +5,7 @@ import { Download } from 'lucide-react'
 
 import { Banner, Modal, useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { channelOf, readTime, slotName, type PlaceLine, type PlaceRead, type SaleRow } from './places'
 import { Photo } from './Press'
 import w from './windows.module.css'
@@ -18,8 +19,8 @@ export function BringInWindow({ line, place, rows, open, onClose, onBring }: { l
   return <Modal open={open} onClose={onClose} closeHeld={wait} size={phone ? 'xxl' : 'xl'} title={`Bring in the photos of ${line.title}`} subtitle={`What ${channel} showed at ${readTime(place?.live.readAt ?? null)}`} footer={<>
     <span className={w.footText}>Nothing changes on {channel}. Undo is there.</span>
     <Button touch={phone} variant="secondary" heldReason={wait} onClick={onClose}>Cancel</Button>
-    <Button touch={phone} variant="secondary" heldReason={wait} onClick={() => void run(false)}>{busy === 'keep' ? 'Bringing in …' : 'Only to the library'}</Button>
-    <Button touch={phone} variant="primary" heldReason={wait ?? (shown.length ? null : `${channel} shows no photos here.`)} onClick={() => void run(true)}><Download size={15} aria-hidden />{busy === 'use' ? 'Bringing in …' : 'Use them here'}</Button>
+    <Button touch={phone} variant="secondary" heldReason={wait} onClick={() => void run(false)}><SteadyWords now={busy === 'keep' ? 'Bringing in…' : 'Only to the library'} all={['Only to the library', 'Bringing in…']} /></Button>
+    <Button touch={phone} variant="primary" heldReason={wait ?? (shown.length ? null : `${channel} shows no photos here.`)} onClick={() => void run(true)}><Download size={15} aria-hidden /><SteadyWords now={busy === 'use' ? 'Bringing in…' : 'Use them here'} all={['Use them here', 'Bringing in…']} /></Button>
   </>}>
     <div className={w.body}>
       {error && <Banner tone="danger" title="Nothing was changed">{error}</Banner>}

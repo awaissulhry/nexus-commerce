@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Tag, Textarea } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { amountError, typedCents } from '@/lib/typed-money'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { DayField } from '../_buying/DayField'
@@ -65,7 +66,7 @@ function NewIdea({ held, onClose, onDone }: { held: string | null; onClose: () =
   const set = (next: Partial<typeof f>) => setF((x) => ({ ...x, ...next }))
   return (
     <Modal open onClose={onClose} size="md" busy={busy} title="New product idea" subtitle="The name is enough. The rest can come later."
-      footer={<div className={s.foot}><span className={s.grow} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={reason} onClick={() => void save()}><Plus size={14} aria-hidden /> {busy ? 'Saving…' : 'Save the idea'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={reason} onClick={() => void save()}><Plus size={14} aria-hidden /> <SteadyWords now={busy ? 'Saving…' : 'Save the idea'} all={['Save the idea', 'Saving…']} /></Button></div>}>
       <div className={s.fields3}>
         <div className={s.wide2}><Field label="Name" required error={error ?? undefined}><Input value={f.name} maxLength={200} placeholder="Summer mesh jacket" onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} /></Field></div>
         <Field label="Kind of product"><Input value={f.productType} maxLength={100} placeholder="Jacket" onChange={(e) => set({ productType: e.target.value })} /></Field>

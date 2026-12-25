@@ -10,6 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
@@ -1636,7 +1637,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       {!phone && <Button size="sm" aria-label="Customise" title="Customise columns" onClick={openCustomize} disabled={!gridApi || !layoutBootstrapped}><SlidersHorizontal size={13} aria-hidden /> <span className={sheetStyles.roomyWords}>Customise</span></Button>}
       {!phone && viewsMenu}
       {!phone && <Button size="sm" aria-label={exporting ? 'Exporting…' : 'Export'} onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Export: download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
-        <Download size={13} aria-hidden /> <span className={sheetStyles.roomyWords}>{exporting ? 'Exporting…' : 'Export'}</span>
+        <Download size={13} aria-hidden /> <span className={sheetStyles.roomyWords}><SteadyWords now={exporting ? 'Exporting…' : 'Export'} all={['Export', 'Exporting…']} /></span>
       </Button>}
       {!phone && bin}
     </>
@@ -1691,7 +1692,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       {listError?.kept ? (
         // The old rows stay; the strip says what failed, since when they are old, and asks again.
         <span className={styles.footError} role="alert">
-          <AlertTriangle size={13} aria-hidden /> {phone ? null : `${readFailure(listError.message).strip} `}{phone ? 'Rows' : 'These rows are'} from {listError.before ? 'before your change' : readTime(readAt)}{phone ? '' : '.'}
+          <AlertTriangle size={13} aria-hidden /> <span className={styles.footSay}>{phone ? null : `${readFailure(listError.message).strip} `}{phone ? 'Rows' : 'These rows are'} from {listError.before ? 'before your change' : readTime(readAt)}{phone ? '' : '.'}</span>
           {!(phone && isSilence(listError.message)) && <Button size="xs" onClick={refetch}>Try again</Button>}
         </span>
       ) : (

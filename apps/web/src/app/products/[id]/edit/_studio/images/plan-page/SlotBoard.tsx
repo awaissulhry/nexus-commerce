@@ -12,6 +12,7 @@ import { clipWords, isVideo, sizeUnknown, tooSmall } from './libraryModel'
 import { CHANNEL_LABEL, valueLabel, type MediaRead } from './model'
 import { Photo, Press } from './Press'
 import { slotName } from './places'
+import { nameInRow } from './shortNames'
 import s from './mediaPage.module.css'
 import touch from './finger.module.css'
 
@@ -285,7 +286,8 @@ function Tile({ read, row, tile, cell, tabbed, small, far, narrow, carry, onOpen
       <span className={s.tileShot}>
         <Photo photo={photo} />
         {tile.language && <span className={s.lang} data-other={!tile.exact || undefined} title={tile.exact ? undefined : 'No version in the language of this place yet'}>{tile.language.toUpperCase()}</span>}
-        {!mine && <span className={s.linked} aria-hidden><Link2 size={11} /></span>}
+        {/* The dashed frame says "a common photo" too: the mark leaves the foot of the picture to a warning. */}
+        {!mine && !warn && tile.slot && <span className={s.linked} aria-hidden><Link2 size={11} /></span>}
         {isNew && <span className={s.newMark}>New</span>}
         {(warn || !tile.slot) && <span className={s.warn}>{tile.slot ? warn : tile.why ?? 'No slot'}</span>}
       </span>
@@ -293,6 +295,6 @@ function Tile({ read, row, tile, cell, tabbed, small, far, narrow, carry, onOpen
     {canMove && <span className={s.tileX}><Press block={false} tabIndex={-1} aria-label={`Take ${label} out of slot ${tile.slot ?? ''} of ${row.label}`} onClick={() => onRemove(row, tile)}><span className={s.round}><X size={12} aria-hidden /></span></Press></span>}
     {mine && <Menu className={s.tileMenu} touch={narrow} open={menu} onOpenChange={setMenu} items={menu ? menuOf(row, tile) : []} label={<MoreHorizontal size={13} aria-hidden />}
       triggerProps={{ className: s.tileDots, tabIndex: narrow ? 0 : -1, 'aria-label': `More for ${label}, ${row.label} ${tile.slot ?? ''}`, title: 'Move · Also use in … (M)' }} />}
-    <span className={s.tileName}>{tile.slot && <b>{tile.slot}</b>}{label}</span>
+    <span className={s.tileName}>{tile.slot && <b>{tile.slot}</b>}{nameInRow(label, row.value && valueLabel(read, row.value))}</span>
   </div>
 }

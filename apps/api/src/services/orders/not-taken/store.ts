@@ -120,11 +120,16 @@ export async function settleArrived(now = new Date()): Promise<number> {
   for (const row of await arrived(open)) if (await settleNotTaken(row.channel as ShopChannel, row.channelOrderId, now)) closed++
   return closed
 }
-async function arrived<T extends { channel: string; channelOrderId: string }>(rows: readonly T[]): Promise<T[]> {
-  if (!rows.length) return []
-  const found = await prisma.order.findMany({ where: { channelOrderId: { in: rows.map((r) => r.channelOrderId) } }, select: { channel: true, channelOrderId: true } })
-  const have = new Set(found.map((o) => `${o.channel} ${o.channelOrderId}`))
-  return rows.filter((r) => have.has(`${r.channel} ${r.channelOrderId}`))
+type Named = { channel: string; channelOrderId: string }
+/** Which of them stand in Nexus, and their id here. */
+async function inNexus(rows: readonly Named[]): Promise<(row: Named) => string | null> {
+  const found = rows.length ? await prisma.order.findMany({ where: { channelOrderId: { in: rows.map((r) => r.channelOrderId) } }, select: { id: true, channel: true, channelOrderId: true } }) : []
+  const ids = new Map(found.map((o) => [`${o.channel} ${o.channelOrderId}`, o.id]))
+  return (row) => ids.get(`${row.channel} ${row.channelOrderId}`) ?? null
+}
+async function arrived<T extends Named>(rows: readonly T[]): Promise<T[]> {
+  const idOf = await inNexus(rows)
+  return rows.filter((row) => idOf(row))
 }
 
 /** "I did it by hand": the row closes and keeps who said it. false = somebody was faster, or the order came in. */
@@ -148,9 +153,9 @@ export async function notTakenByAccount(): Promise<Map<string, number>> {
 /** The orders that wait for a person: told, not in yet, the oldest first. */
 export async function openNotTaken(where: Prisma.OrderNotTakenWhereInput = {}): Promise<NotTakenRow[]> {
   const rows = await prisma.orderNotTaken.findMany({ where: { AND: [{ settledAt: null, toldAt: { not: null } }, where] }, select: SHOWN, orderBy: [{ firstAt: 'asc' }, { id: 'asc' }], take: 200 })
-  const here = new Set((await arrived(rows.filter((r) => !r.partly))).map((r) => r.id))
-  return rows.filter((r) => !here.has(r.id)).map((r) => ({
-    id: r.id, channel: r.channel, channelName: channelLabel(r.channel), account: r.connection?.displayName ?? null, connectionId: r.connectionId, number: hasNumber(r.channelOrderId) ? r.channelOrderId : null, title: titleOf(r), why: r.words,
+  const idOf = await inNexus(rows)
+  return rows.filter((r) => r.partly || !idOf(r)).map((r) => ({
+    id: r.id, channel: r.channel, channelName: channelLabel(r.channel), account: r.connection?.displayName ?? null, connectionId: r.connectionId, number: hasNumber(r.channelOrderId) ? r.channelOrderId : null, title: titleOf(r), orderId: idOf(r), why: r.words,
     since: r.firstAt.toISOString(), times: r.times, nextTryAt: r.nextTryAt?.toISOString() ?? null, link: hasNumber(r.channelOrderId) ? orderOnChannel({ channel: r.channel, marketplace: null, number: r.channelOrderId }) : null,
   }))
 }

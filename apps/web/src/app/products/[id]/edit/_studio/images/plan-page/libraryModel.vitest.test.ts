@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { findPhotos, libraryChips, libraryFacts, pixelWords, placesOf, sizeWords, useLines, useWords, versionStrip } from './libraryModel'
 import { placeLayouts } from './places'
-import { shortLabels } from './shortNames'
+import { nameInRow, shortLabels } from './shortNames'
 import { AMAZON_DE, OUTLET, SHARED_SETS, ids, languages, testPhoto, testRead } from './testRead'
 
 const read = testRead({ SHARED: { ...SHARED_SETS, skus: { 'bk-xl': ids('b1', 'fit') } }, [OUTLET]: { values: { 'color:yellow': ids('spare') } } },
@@ -46,5 +46,9 @@ describe('the library', () => {
     const list = ['Storm Touring Jacket Black front', 'storm touring jacket Yellow 2', 'Storm Touring Jacket', 'Size chart'].map((label, i) => ({ id: String(i), label }))
     expect([...shortLabels(list, 'Storm Touring Jacket')]).toEqual([['0', 'Black front'], ['1', 'Yellow 2']])
     expect([...shortLabels([1, 2, 3].map(n => ({ id: String(n), label: `Old shoot March 2026 ${n}` })), null).values()]).toEqual(['Photo 1', 'Photo 2', 'Photo 3'])
+  })
+  it('does not say the colour again in the row of that colour', () => {
+    expect(['Black front 1', 'black 2', 'Black', 'Blackout 3', 'Size chart'].map(label => nameInRow(label, 'Black'))).toEqual(['Front 1', 'Photo 2', 'Black', 'Blackout 3', 'Size chart'])
+    expect([nameInRow('Dark blue back', 'Dark blue'), nameInRow('Front', null)]).toEqual(['Back', 'Front'])
   })
 })

@@ -27,7 +27,7 @@ import s from './pack.module.css'
 
 /** Item: the 32 px photo · SKU on the title row · "Title · Variant" under it (the station's 49 px rows, board O15). */
 export function ItemIdentity({ item }: { item: PackItem }) {
-  return <SmallPhotoCell image={item.thumbnailUrl} sku={item.sku} words={productWords(item)} />
+  return <SmallPhotoCell image={item.thumbnailUrl} sku={item.sku} title={item.title} variant={item.variant} />
 }
 
 /** Move to new parcel: − n + "of N" (each step held at its end with the reason). */

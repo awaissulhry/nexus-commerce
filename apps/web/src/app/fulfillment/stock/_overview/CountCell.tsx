@@ -6,15 +6,16 @@
  *   view     ✎ 9                       a button: click, Enter or Space opens the editor
  *   edit     9 → [ 7 ] (−2) [Recount ▾]   Enter saves · Esc puts 9 back · leaving the cell saves
  *            9 → [ 12,5 ] Write a whole number, like 12.   in red beside the field: a hint above it hides under the head
- *   saved    7  Saved                    the number shows at once; the page toasts "… set to 7 (−2, Recount) · Undo"
+ *   saved    ✓ 7                       the number shows at once, a mark in the pencil's place (saving: a turning ring), so
+ *                                      nothing moves; the page toasts "… set to 7 (−2, Recount) · Undo"
  *
  * A refusal rolls the number back to the server's (the page shows the 409 banner or the refusal's own words). No pencil
  * without the Adjust stock permission (S14 "View only"), on a family (sizes are counted), or where the product has no own
  * shelf; the cell's title says why. FBA is never in this cell: Amazon's number has its own locked column.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Pencil } from 'lucide-react'
-import { Button, Input, Select, Tag, Tooltip } from '@/design-system/primitives'
+import { Check, Pencil } from 'lucide-react'
+import { Button, Input, Select, Spinner, Tooltip } from '@/design-system/primitives'
 import { countProblem } from '@/lib/typed-count'
 import { COUNT_REASONS, DEFAULT_COUNT_REASON, deltaWords, parseCount, type CountAnswer } from './countModel'
 import type { OverviewRow } from './overviewModel'
@@ -139,31 +140,24 @@ export function CountCell({ row, ctx, touch }: { row: OverviewRow; ctx: CountCel
     )
   }
 
-  if (mode.kind === 'busy') {
-    return (
-      <span className={s.count} aria-live="polite">
-        {n(mode.value)}
-        <Tag tone="neutral">Saving…</Tag>
-      </span>
-    )
-  }
-
-  // View, or just saved: the pencil stays (focus comes back to it after Enter or Esc); "Saved" beside the new number.
-  const shown = mode.kind === 'saved' ? mode.value : row.onHand
+  // View, saving or just saved: one button of one width, only its mark changes, so no number moves. The focus comes back to it.
+  const busy = mode.kind === 'busy'
+  const saved = mode.kind === 'saved'
+  const shown = mode.kind === 'view' ? row.onHand : mode.value
   return (
     <span className={s.count} aria-live="polite">
-      {mode.kind === 'saved' && <Tooltip label="Saved. Undo is in the message below for 30 s."><Tag tone="success">Saved</Tag></Tooltip>}
       <Button
         ref={pencil}
         variant="quiet"
         size="xs"
         touch={touch}
         className={s.pencil}
-        aria-label={`Set the count: ${row.sku} at ${row.locationCode ?? ''}, on hand ${shown}`}
-        title="Set the count (type what is on the shelf)"
-        onClick={(e) => { e.stopPropagation(); open() }}
+        aria-busy={busy || undefined}
+        aria-label={busy ? `Saving ${shown}: ${row.sku} at ${row.locationCode ?? ''}` : `${saved ? 'Saved. ' : ''}Set the count: ${row.sku} at ${row.locationCode ?? ''}, on hand ${shown}`}
+        title={busy ? 'Saving…' : saved ? 'Saved. Undo is in the message below for 30 s.' : 'Set the count (type what is on the shelf)'}
+        onClick={(e) => { e.stopPropagation(); if (!busy) open() }}
       >
-        <Pencil size={12} aria-hidden />
+        {busy ? <Spinner size={12} /> : saved ? <Check size={12} className={s.savedMark} aria-hidden /> : <Pencil size={12} aria-hidden />}
         {n(shown)}
       </Button>
     </span>

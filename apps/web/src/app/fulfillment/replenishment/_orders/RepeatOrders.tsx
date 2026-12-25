@@ -6,6 +6,7 @@ import { Trash2 } from 'lucide-react'
 import { Banner, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Select, Tag } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { DayField } from '../_buying/DayField'
 import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
 import { amount, longDay, plural } from '../_buying/buyingWords'
@@ -49,7 +50,7 @@ export function RepeatOrders({ narrow, held, openOrder, onOpen, onChanged }: { n
         {!data.clock && clocks && <Banner tone="warning" title="Repeat orders do not run by themselves now">Schedules are switched off on the server. Press Order now when you need one.</Banner>}
         {data.rows.length === 0 ? <div className={s.stateBox}><EmptyState title={EMPTY.repeat[0]} description={EMPTY.repeat[1]} /></div> : (
           <section className={s.sheet}>
-            <SummaryTable label="Repeat orders" density="roomy" stackOnPhone columns={['List', 'Supplier', 'Products', 'How often', 'Next', 'Pieces', 'Value', 'Last order', 'Do']} widths={['19%', '16%', '9%', '12%', '11%', '6%', '9%', '7%', '11%']} align={[undefined, undefined, undefined, undefined, undefined, 'right', 'right', undefined, 'right']}
+            <SummaryTable label="Repeat orders" density="roomy" stackOnPhone columns={['List', 'Supplier', 'Products', 'How often', 'Next', 'Pieces', 'Value', 'Last order', 'Do']} widths={['16%', '15%', '9%', '11%', '11%', '6%', '9%', '8%', '15%']} align={[undefined, undefined, undefined, undefined, undefined, 'right', 'right', undefined, 'right']}
               rows={data.rows.map((r) => ({ id: r.id, cells: [
                 <b key="n">{r.name}</b>, r.supplier?.name ?? 'No supplier', <Thumbs key="t" products={r.products} count={r.productCount} />, everyWords(r.schedule),
                 !r.schedule?.isActive ? 'Never by itself' : data.clock ? longDay(r.schedule.nextRunAt) : <span key="x"><span className={s.warn}>{longDay(r.schedule.nextRunAt)}</span> <Tag>switched off</Tag></span>,
@@ -93,7 +94,7 @@ function EditRepeat({ list, clock, narrow, onClose, onDone, onRemove }: { list: 
   }
   return (
     <Modal open onClose={onClose} size="detail" initialFocus="dialog" busy={busy} title={list.name} subtitle={`${list.supplier?.name ?? 'No supplier'}. The clock only makes a draft: nothing is sent by itself.`}
-      footer={<div className={s.foot}><Button variant="danger-outline" touch={narrow} onClick={onRemove}><Trash2 size={14} aria-hidden /> Delete this list</Button><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+      footer={<div className={s.foot}><Button variant="danger-outline" touch={narrow} className={s.footAlone} onClick={onRemove}><Trash2 size={14} aria-hidden /> Delete this list</Button><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save'} all={['Save', 'Saving…']} /></Button></div>}>
       <div className={s.body}>
         {error && <Banner tone="danger" title="This did not work">{error}</Banner>}
         <div className={s.fields}>

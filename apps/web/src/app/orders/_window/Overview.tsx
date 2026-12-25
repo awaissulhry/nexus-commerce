@@ -67,7 +67,7 @@ function Items({ order }: { order: OrderWindowData }) {
       {between && <p className={`${s.note} ${s.sizes}`}>{between}</p>}
       {order.sizes.filter((table) => table.cells.length > 0).map((table) => (
         <div key={table.productId} className={s.sizes}>
-          <h4 className={s.sizesHead}>{order.sizes.length > 1 ? `All sizes: ${table.name}` : 'All sizes'}{table.kept && <span>{table.kept}</span>}</h4>
+          <h4 className={s.sizesHead}>{order.sizes.length > 1 ? `All sizes: ${[table.name, table.colour].filter(Boolean).join(' · ')}` : 'All sizes'}{table.kept && <span>{table.kept}</span>}</h4>
           <SizeStockTable sizes={table} />
           {table.measuresFrom === null && <p className={`${s.note} ${s.gap}`}>No size table of this product yet: no centimetres to show.</p>}
         </div>

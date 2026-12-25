@@ -4,21 +4,22 @@
  * Re-uses the digest data builder from dashboard-digest.service.ts
  * (DO.40) so the PDF and the email show the same numbers. PDFKit
  * doesn't render HTML — it's draw-primitive based — so the layout
- * is hand-laid using text + filled rects + spacing math. Letter
+ * is hand-laid using text + filled rects + spacing math. A4
  * page; left/right margins; one section per concept (KPI tiles,
  * alerts, per-channel, top SKUs).
  *
  * Returned as a Buffer so the route handler can stream it back
  * with Content-Type application/pdf.
  *
- * Italian-first copy mirrors the email digest. Numbers format
- * with the same Intl.NumberFormat helpers so locale rendering
- * stays consistent across surfaces.
+ * The words are the ones of the email digest: simple English, as on
+ * the Today page. The standard PDF fonts know no arrow and no tick.
  */
 
 import PDFDocument from 'pdfkit'
 import {
   buildDigestData,
+  digestDays,
+  digestWaits,
   type DigestFrequency,
 } from './dashboard-digest.service.js'
 
@@ -31,7 +32,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 }
 
 function fmtCurrency(value: number, code: string): string {
-  return new Intl.NumberFormat('it-IT', {
+  return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: code,
     maximumFractionDigits: 0,
@@ -39,7 +40,7 @@ function fmtCurrency(value: number, code: string): string {
 }
 
 function fmtNumber(value: number): string {
-  return new Intl.NumberFormat('it-IT').format(Math.round(value))
+  return new Intl.NumberFormat('en-GB').format(Math.round(value))
 }
 
 export async function buildDashboardPdf(opts: {
@@ -48,12 +49,12 @@ export async function buildDashboardPdf(opts: {
 }): Promise<Buffer> {
   const data = await buildDigestData(opts.frequency, opts.now ?? new Date())
   const doc = new PDFDocument({
-    size: 'LETTER',
+    size: 'A4',
     margins: { top: 50, bottom: 50, left: 54, right: 54 },
     info: {
-      Title: `Nexus Command Center · ${data.windowLabel}`,
+      Title: `Nexus · ${data.windowLabel}`,
       Author: 'Nexus Commerce',
-      Subject: `${opts.frequency} digest`,
+      Subject: digestDays(data),
       CreationDate: new Date(),
     },
   })
@@ -69,7 +70,7 @@ export async function buildDashboardPdf(opts: {
     .fillColor('#64748b')
     .fontSize(9)
     .font('Helvetica-Bold')
-    .text('NEXUS COMMAND CENTER', { characterSpacing: 0.8 })
+    .text('NEXUS COMMERCE', { characterSpacing: 0.8 })
   doc
     .moveDown(0.2)
     .fillColor('#0f172a')
@@ -82,61 +83,37 @@ export async function buildDashboardPdf(opts: {
     .fontSize(10)
     .font('Helvetica')
     .text(
-      `${data.rangeFrom.toLocaleDateString('it-IT')} → ${data.rangeTo.toLocaleDateString('it-IT')}  ·  ${opts.frequency}`,
+      `${digestDays(data)}  ·  Sales are without VAT`,
     )
 
   drawDivider(doc)
 
   // ── KPI tiles row ────────────────────────────────────────────
-  drawSectionHeader(doc, 'KPI principali')
+  drawSectionHeader(doc, 'The numbers')
   drawKpiRow(doc, [
-    { label: 'Fatturato', value: fmtCurrency(data.revenue, data.primaryCurrency) },
-    { label: 'Ordini', value: fmtNumber(data.orders) },
-    { label: 'VMO', value: fmtCurrency(data.aov, data.primaryCurrency) },
-    { label: 'Unità', value: fmtNumber(data.units) },
+    { label: 'Sales', value: fmtCurrency(data.revenue, data.primaryCurrency) },
+    { label: 'Orders', value: fmtNumber(data.orders) },
+    { label: 'Average order', value: fmtCurrency(data.aov, data.primaryCurrency) },
+    { label: 'Pieces', value: fmtNumber(data.units) },
   ])
 
   doc.moveDown(0.8)
 
   // ── Operational alerts ───────────────────────────────────────
-  drawSectionHeader(doc, 'Avvisi operativi')
-  const alerts: Array<{ label: string; count: number; tone: 'rose' | 'amber' }> = []
-  if (data.lateShipments > 0)
-    alerts.push({
-      label: 'Spedizioni in ritardo',
-      count: data.lateShipments,
-      tone: 'rose',
-    })
-  if (data.failedListings > 0)
-    alerts.push({
-      label: 'Annunci con errori',
-      count: data.failedListings,
-      tone: 'rose',
-    })
-  if (data.pendingShipments > 0)
-    alerts.push({
-      label: 'Spedizioni in attesa',
-      count: data.pendingShipments,
-      tone: 'amber',
-    })
-  if (data.outOfStock > 0)
-    alerts.push({
-      label: 'SKU esauriti',
-      count: data.outOfStock,
-      tone: 'amber',
-    })
+  drawSectionHeader(doc, 'What waits')
+  const alerts = digestWaits(data)
 
   if (alerts.length === 0) {
     doc
       .fillColor('#10b981')
       .fontSize(11)
       .font('Helvetica-Bold')
-      .text('✓ Nessun avviso operativo.')
+      .text('Nothing waits.')
   } else {
     drawTable(doc, {
       columns: [
-        { header: 'Avviso', width: 360 },
-        { header: 'Quantità', width: 96, align: 'right' },
+        { header: 'What', width: 360 },
+        { header: 'How many', width: 96, align: 'right' },
       ],
       rows: alerts.map((a) => [
         { text: a.label, color: a.tone === 'rose' ? '#b91c1c' : '#b45309', bold: true },
@@ -149,12 +126,12 @@ export async function buildDashboardPdf(opts: {
 
   // ── Per-channel ──────────────────────────────────────────────
   if (data.byChannel.length > 0) {
-    drawSectionHeader(doc, 'Per canale')
+    drawSectionHeader(doc, 'By channel')
     drawTable(doc, {
       columns: [
-        { header: 'Canale', width: 220 },
-        { header: 'Fatturato', width: 130, align: 'right' },
-        { header: 'Ordini', width: 110, align: 'right' },
+        { header: 'Channel', width: 220 },
+        { header: 'Sales', width: 130, align: 'right' },
+        { header: 'Orders', width: 110, align: 'right' },
       ],
       rows: data.byChannel.map((c) => [
         { text: CHANNEL_LABEL[c.channel] ?? c.channel },
@@ -171,16 +148,16 @@ export async function buildDashboardPdf(opts: {
 
   // ── Top SKUs ─────────────────────────────────────────────────
   if (data.topSkus.length > 0) {
-    drawSectionHeader(doc, 'Top SKU per fatturato')
+    drawSectionHeader(doc, 'Best sellers')
     drawTable(doc, {
       columns: [
         { header: 'SKU', width: 220, font: 'Courier' },
-        { header: 'Unità', width: 110, align: 'right' },
-        { header: 'Fatturato', width: 130, align: 'right' },
+        { header: 'Pieces', width: 110, align: 'right' },
+        { header: 'Sales', width: 130, align: 'right' },
       ],
       rows: data.topSkus.map((s) => [
         { text: s.sku },
-        { text: `${fmtNumber(s.units)} un.`, align: 'right', color: '#64748b' },
+        { text: fmtNumber(s.units), align: 'right', color: '#64748b' },
         {
           text: fmtCurrency(s.revenue, data.primaryCurrency),
           align: 'right',
@@ -197,7 +174,7 @@ export async function buildDashboardPdf(opts: {
     .fontSize(8)
     .font('Helvetica')
     .text(
-      `Generato il ${new Date().toLocaleString('it-IT')} · Nexus Commerce`,
+      `Made on ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })} · Nexus Commerce`,
       { align: 'center' },
     )
 
@@ -211,7 +188,7 @@ function drawDivider(doc: InstanceType<typeof PDFDocument>): void {
   const y = doc.y + 8
   doc
     .moveTo(54, y)
-    .lineTo(558, y)
+    .lineTo(doc.page.width - 54, y)
     .lineWidth(0.5)
     .strokeColor('#e2e8f0')
     .stroke()
@@ -234,8 +211,8 @@ function drawKpiRow(
   doc: InstanceType<typeof PDFDocument>,
   tiles: Array<{ label: string; value: string }>,
 ): void {
-  // 4 tiles equally spaced. Letter page minus margins = 504pt.
-  const pageWidth = 504
+  // 4 tiles equally spaced between the margins.
+  const pageWidth = doc.page.width - 108
   const gap = 8
   const tileWidth = (pageWidth - gap * (tiles.length - 1)) / tiles.length
   const startX = 54
@@ -269,6 +246,7 @@ function drawKpiRow(
       })
   })
 
+  doc.x = startX
   doc.y = startY + tileHeight + 4
 }
 
@@ -314,7 +292,10 @@ function drawTable(
   // Rows
   for (const row of spec.rows) {
     x = startX
-    let rowHeight = 18
+    // As high as its longest cell: a long SKU breaks inside its own row.
+    const rowHeight = Math.max(18, ...spec.columns.map((col, i) =>
+      doc.font(row[i].bold ? 'Helvetica-Bold' : col.font ?? 'Helvetica').fontSize(10).heightOfString(row[i].text, { width: col.width - 8 }) + 7))
+    if (y + rowHeight > doc.page.height - 60) { doc.addPage(); y = doc.y }
     for (let i = 0; i < spec.columns.length; i++) {
       const col = spec.columns[i]
       const cell = row[i]
@@ -336,5 +317,6 @@ function drawTable(
       .strokeColor('#f1f5f9')
       .stroke()
   }
+  doc.x = startX
   doc.y = y + 4
 }

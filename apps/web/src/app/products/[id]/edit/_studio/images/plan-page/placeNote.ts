@@ -8,7 +8,8 @@ export interface PlaceNote {
   strong: string | null
   text: string
   tip: string | null
-  act: { do: 'zip' | 'publish' | 'read'; words: string; short: string } | null
+  /** `wait`: it runs already; the button stays in its place and says so. */
+  act: { do: 'zip' | 'publish' | 'read'; words: string; short: string; wait?: string } | null
 }
 const country = (market: string) => { const code = market === 'UK' ? 'GB' : market; try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? market } catch { return market } }
 export const zipTip = (market: string) => `Make the ZIP here. In Seller Central open Image Manager → Country-Specific Upload, pick ${country(market)} and add the ZIP. Amazon gives Nexus no other way for one market.`
@@ -45,7 +46,7 @@ export function placeNote(line: PlaceLine, place: PlaceRead | null, failure: str
     case 'live': return { ...none, pill, text: `${line.title} shows these photos.${said.readAt ? ` Read ${readTime(said.readAt)}.` : ''}` }
     default: {
       if (line.channel === 'ETSY') return { ...none, pill: { tone: 'neutral', words: 'Not known' }, text: 'Nexus does not read the photos of Etsy yet. Look at them in the Etsy shop.' }
-      if (place?.live.state === 'READING') return { ...none, pill: { tone: 'info', words: 'Reading' }, text: `Nexus reads what is on sale on ${channel} now.` }
+      if (place?.live.state === 'READING') return { ...none, pill: { tone: 'info', words: 'Reading' }, text: `Nexus reads what is on sale on ${channel} now.`, act: { do: 'read', words: 'Reading…', short: 'Reading…', wait: 'One moment.' } }
       const read = { do: 'read' as const, words: said.readAt ? 'Read again' : 'Read now', short: said.readAt ? 'Read again' : 'Read now' }
       if (zip && !said.readAt) return { ...none, pill, text: 'Amazon takes photos of one market only by hand.', tip: zipTip(market), act: { do: 'zip', words: 'Get the ZIP', short: 'Get the ZIP' } }
       return { ...none, pill, text: said.readAt ? 'Nexus could not compare every photo.' : 'Nexus did not see yet what buyers see here.', act: read }

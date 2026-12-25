@@ -5,7 +5,9 @@ export function useRoom(px: number): { ref: (el: HTMLElement | null) => void | (
   const [roomy, setRoomy] = useState(true)
   const ref = useCallback((el: HTMLElement | null) => {
     if (!el) return
-    const observer = new ResizeObserver(([entry]) => setRoomy(entry.contentRect.width >= px))
+    // Known before the first picture, so nothing is drawn wide and then narrow.
+    setRoomy(el.clientWidth >= px)
+    const observer = new ResizeObserver(([entry]) => setRoomy(entry.target.clientWidth >= px))
     observer.observe(el)
     return () => observer.disconnect()
   }, [px])

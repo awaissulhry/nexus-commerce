@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FileSpreadsheet, FilePlus2, Mail, Send, Sparkles, StickyNote, X } from 'lucide-react'
 import { Banner, Listbox, Modal, useNarrow, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { CommandKey } from '@/lib/command-key'
 import { typedCents } from '@/lib/typed-money'
 import { DayField } from './DayField'
@@ -127,14 +128,15 @@ export function OrderDialog({ start, onClose, onDone, onOpenOrder }: {
     </div>
   ) : (
     <div className={s.foot}>
-      <span className={s.stack}>
-        <span><b>{n}</b> {n === 1 ? 'supplier' : 'suppliers'} · <b>{pieces.toLocaleString('en-GB')}</b> pieces · <b>{sideBySide(blocks.map((b) => ({ currency: b.currency, cents: blockTotal(b) })))}</b></span>
-        <span className={s.sub}>{!n ? 'Nothing to order yet' : [together === undefined ? '' : together === null ? 'Euro value not known' : blocks.every((b) => b.currency === 'EUR') ? 'in euro' : `About ${amount(together, 'EUR', 'whole')} together`, rate].filter(Boolean).join(' · ')}</span>
+      {problem && <div className={s.footProblem} role="alert"><Banner tone="warning" onDismiss={() => setProblem(null)}>{problem}</Banner></div>}
+      <span className={`${s.stack} ${s.footAlone}`}>
+        <span className={s.whole}><b>{n}</b> {n === 1 ? 'supplier' : 'suppliers'} · <b>{pieces.toLocaleString('en-GB')}</b> pieces · <b>{sideBySide(blocks.map((b) => ({ currency: b.currency, cents: blockTotal(b) })))}</b></span>
+        <span className={`${s.sub} ${s.whole}`}>{!n ? 'Nothing to order yet' : [together === undefined ? '' : together === null ? 'Euro value not known' : blocks.every((b) => b.currency === 'EUR') ? 'in euro' : `About ${amount(together, 'EUR', 'whole')} together`, rate].filter(Boolean).join(' · ')}</span>
       </span>
       <span className={s.grow} />
       <Button touch={narrow} onClick={close}>Cancel</Button>
-      <Button touch={narrow} heldReason={busy ? 'One moment' : held('draft')} onClick={() => void press('draft')}><FilePlus2 size={14} aria-hidden /> {busy === 'draft' ? 'Saving…' : oneOrder ? 'Save the draft' : 'Draft only'}</Button>
-      <Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : held('send')} onClick={() => void press('send')}><Send size={14} aria-hidden /> {busy === 'send' ? 'Sending…' : `Approve and send · ${n}`}</Button>
+      <Button touch={narrow} heldReason={busy ? 'One moment' : held('draft')} onClick={() => void press('draft')}><FilePlus2 size={14} aria-hidden /> <SteadyWords now={busy === 'draft' ? 'Saving…' : oneOrder ? 'Save the draft' : 'Draft only'} all={[oneOrder ? 'Save the draft' : 'Draft only', 'Saving…']} /></Button>
+      <Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : held('send')} onClick={() => void press('send')}><Send size={14} aria-hidden /> <SteadyWords now={busy === 'send' ? 'Sending…' : `Approve and send · ${n}`} all={[`Approve and send · ${n}`, 'Sending…']} /></Button>
     </div>
   )
 
@@ -146,7 +148,6 @@ export function OrderDialog({ start, onClose, onDone, onOpenOrder }: {
       {results ? <OrderResult rows={results.rows} sent={results.action === 'send'} narrow={narrow} onChange={(row) => { setResults((r) => r && { ...r, rows: r.rows.map((x) => (x.orderId === row.orderId ? { ...x, ...row, key: x.key } : x)) }); onDone?.() }} onAgain={again} onOpenOrder={onOpenOrder} /> : (
         <div className={s.body} aria-busy={reading || undefined}>
           {error && <Banner tone="danger" title="Could not read what to order" action={<Button size="sm" onClick={() => read()}>Try again</Button>}>{error}</Banner>}
-          {problem && <Banner tone="warning" onDismiss={() => setProblem(null)}>{problem}</Banner>}
           {fresh && <FreshLine narrow={narrow} suppliers={suppliers} chosen={blocks[0]?.supplier.id ?? ''} busy={busy !== null} onSupplier={addSupplier} onLines={addLines} onProblem={setProblem} />}
           {reading && <div className={s.reading} role="status">Reading what to order…</div>}
           {!!plan?.withoutSupplier.length && (
@@ -195,8 +196,8 @@ function FreshLine({ narrow, suppliers, chosen, busy, onSupplier, onLines, onPro
     <div className={s.tools}>
       <div className={s.picker}><Listbox ariaLabel="Supplier" size="sm" width="100%" placeholder={suppliers ? '1. Pick a supplier' : 'Reading suppliers…'} searchable disabled={!suppliers?.length || busy} options={(suppliers ?? []).map((x) => ({ value: x.id, label: x.name }))} value={chosen} onChange={onSupplier} /></div>
       <span className={s.muted}>or write it:</span>
-      <Input size="sm" touch={narrow} fieldClassName={s.grow} leadingIcon={<Sparkles size={13} />} aria-label="Write what you need" placeholder="100 black jackets in M and 40 in L, for 1 March" value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && words.trim() && !thinking) void fill() }} />
-      <Button size="sm" touch={narrow} heldReason={thinking ? 'Reading your words' : words.trim() ? null : 'Write what you need first'} onClick={() => void fill()}>{thinking ? 'Reading…' : 'Fill in'}</Button>
+      <Input size="sm" touch={narrow} fieldClassName={s.grow} leadingIcon={<Sparkles size={13} />} aria-label="Write what you need" placeholder={narrow ? '40 black jackets in M' : '100 black jackets in M and 40 in L, for 1 March'} value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && words.trim() && !thinking) void fill() }} />
+      <Button size="sm" touch={narrow} heldReason={thinking ? 'Reading your words' : words.trim() ? null : 'Write what you need first'} onClick={() => void fill()}><SteadyWords now={thinking ? 'Reading…' : 'Fill in'} all={['Fill in', 'Reading…']} /></Button>
       <LinesFromFile narrow={narrow} heldReason={chosen ? null : 'Pick the supplier first'} onLines={(lines, notRead) => onLines(chosen, lines, notRead)} onProblem={onProblem} />
     </div>
   )
@@ -261,11 +262,12 @@ function Block({ block: b, plan, narrow, onChange, onRemove, onAdd, onLines, onP
           </label>
           <span className={`${s.set} ${s.w2}`}><span>We want it by</span><DayField size="sm" ariaLabel={`We want it by, ${b.supplier.name}`} value={b.date?.slice(0, 10) ?? ''} onChange={(date) => onChange({ date: date || null })} /></span>
           <label className={`${s.set} ${s.w3}`}><span>Send to</span><Input size="sm" touch={narrow} type="email" leadingIcon={<Mail size={13} />} value={b.emailTo ?? ''} placeholder="No mail: you get a link to copy" onChange={(e) => onChange({ emailTo: e.target.value })} /></label>
-          <label className={`${s.set} ${s.w4}`}><span>Mail and PDF in</span><Select size="sm" touch={narrow} value={b.language} onChange={(e) => onChange({ language: e.target.value as Language })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}{code === 'zh' ? ' (PDF in English)' : ''}</option>)}</Select></label>
+          <label className={`${s.set} ${s.w4}`}><span>Mail and PDF in</span><Select size="sm" touch={narrow} value={b.language} onChange={(e) => onChange({ language: e.target.value as Language })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></label>
           <span className={`${s.set} ${s.w5}`}>
             <Listbox size="sm" width="100%" searchable={b.more.length > 8} ariaLabel={`Add a product of ${b.supplier.name}`} placeholder={b.more.length ? `+ Add a product · ${b.more.length}` : 'All their products are here'} disabled={!b.more.length} options={b.more.map((p) => ({ value: p.key, label: [p.name, p.colour].filter(Boolean).join(', ') }))} value="" onChange={(id) => { const p = b.more.find((x) => x.key === id); if (p) onAdd(p.productIds) }} />
           </span>
         </div>
+        {b.language === 'zh' && <span className={s.sub}>The mail is in Chinese, the PDF in English.</span>}
         {b.place && (
           <div className={s.place} role="group" aria-label="Another address">
             {PLACE_FIELDS.slice(0, 2).map(([field, label]) => <Input key={field} size="sm" touch={narrow} aria-label={label} placeholder={label} value={b.place?.[field] ?? ''} onChange={(e) => onChange({ place: { ...b.place, [field]: e.target.value } })} />)}
@@ -273,7 +275,7 @@ function Block({ block: b, plan, narrow, onChange, onRemove, onAdd, onLines, onP
             {PLACE_FIELDS.slice(2).map(([field, label]) => <Input key={field} size="sm" touch={narrow} aria-label={label} placeholder={label} value={b.place?.[field] ?? ''} onChange={(e) => onChange({ place: { ...b.place, [field]: e.target.value } })} />)}
           </div>
         )}
-        {b.rows.length === 0 && <LinesFromFile narrow={narrow} heldReason={null} onLines={onLines} onProblem={onProblem} />}
+        {b.rows.length === 0 && <div className={s.tools}><LinesFromFile narrow={narrow} heldReason={null} onLines={onLines} onProblem={onProblem} /></div>}
       </div>
     </section>
   )

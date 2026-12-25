@@ -1,5 +1,7 @@
 .many { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .cut { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; max-width: 100%; white-space: nowrap; }
+.keep { flex: none; }
 .press { flex: 1; min-width: 0; }
 .address { margin: 0; color: var(--nds-text-2); line-height: 1.5; overflow-wrap: anywhere; }
 .address b { color: var(--nds-text); }

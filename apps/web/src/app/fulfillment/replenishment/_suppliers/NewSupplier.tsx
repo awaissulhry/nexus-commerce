@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Select } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { typedWhole } from '@/lib/typed-money'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { LANGUAGES } from '../_buying/buyingWords'
@@ -32,7 +33,7 @@ export function NewSupplier({ onClose, onDone }: { onClose: () => void; onDone: 
   }
   return (
     <Modal open onClose={onClose} size="md" busy={busy} title="New supplier" subtitle="Everything can be changed later."
-      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}><Plus size={14} aria-hidden /> {busy ? 'Saving…' : 'Add supplier'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={held} onClick={() => void save()}><Plus size={14} aria-hidden /> <SteadyWords now={busy ? 'Saving…' : 'Add supplier'} all={['Add supplier', 'Saving…']} /></Button></div>}>
       <div className={s.fields3}>
         <div className={s.full}><Field label="Name" required error={error ?? undefined}><Input touch={narrow} value={f.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} /></Field></div>
         <div className={s.wide2}><Field label="E-mail for orders" hint="Without it, orders go out by link only"><Input touch={narrow} type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} /></Field></div>

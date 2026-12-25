@@ -196,6 +196,9 @@ export function ScanStation() {
   const enterSign = !held && (more || !pays || !!table?.view.pay.picked)
   const size = narrow ? 'md' as const : 'sm' as const
   const unknown = !!table && !table.view.row.order
+  /** The three columns stand there: then the words stand beside the button, and nothing on the table moves. */
+  const working = !!table && !unknown && !choice
+  const wrong = problem && <Banner tone="danger" title={problem.title} action={<Button size="sm" onClick={() => { setProblem(null); focus() }}>OK</Button>}>{problem.words}</Banner>
   return (
     <AreaPage
       title="Scan in"
@@ -213,7 +216,7 @@ export function ScanStation() {
         </div>
         {/* Always there: when the camera cannot start, the part closes itself and says why. */}
         <CameraScan open={cam} onOpenChange={(open) => { setCam(open); if (!open) focus() }} trigger="none" stayOpen scanner={camera} hint={null} className={s.camera} onScan={scan} />
-        {problem && <div role="alert"><Banner tone="danger" title={problem.title} action={<Button size="sm" onClick={() => { setProblem(null); focus() }}>OK</Button>}>{problem.words}</Banner></div>}
+        {!working && wrong}
         {today.error && !today.data && !table && <Banner tone="danger" title="The station could not be read" action={<Button size="sm" onClick={today.again}>Try again</Button>}>{today.error}</Banner>}
         {!has('returns.process') && <Banner tone="info" title="You can look, not check">Ask an owner for the right to work on returns.</Banner>}
         {choice ? (
@@ -223,7 +226,7 @@ export function ScanStation() {
             : unknown ? <UnknownParcel row={table.view.row} touch={narrow} onOpen={(returnId) => { kept.current.delete(returnId); setTable(null); put(returnId) }} onWindow={(returnId) => openReturn(returnId)} onClose={() => put(null)} /> : (
               <div className={s.three} data-busy={busy || undefined}>
                 <section className={s.col} data-part="item" aria-label="The right item" ref={item}>
-                  <ItemSide row={table.view.row} unit={unit!} seen={table.seen} odd={given.odd} touch={narrow} held={table.view.held} onOdd={pickOdd} onOpen={() => openReturn(table.view.row.id)} />
+                  <ItemSide notes={table.view.teamNotes ?? []} row={table.view.row} unit={unit!} seen={table.seen} odd={given.odd} touch={narrow} held={table.view.held} onOdd={pickOdd} onOpen={() => openReturn(table.view.row.id)} />
                 </section>
                 <section className={s.col} data-part="grade" aria-label="How is it?">
                   <GradeSide
@@ -234,9 +237,9 @@ export function ScanStation() {
                   />
                 </section>
                 <section className={s.col} data-part="does" aria-label="What Done does">
-                  <DoesSide view={table.view} given={given} list={list} pay={table.pay} note={table.note} words={words} held={held} more={more} waits={waits.length} busy={busy} enter={enterSign} payHint={pays && !table.view.pay.picked} touch={narrow} onPay={(pay) => { setTable({ ...table, pay }); setProblem(null); focus() }} onNote={(note) => { setTable({ ...table, note }); focus() }} onDone={() => finish(false)} />
+                  <DoesSide wrong={narrow ? null : wrong} view={table.view} given={given} list={list} pay={table.pay} note={table.note} words={words} held={held} more={more} waits={waits.length} busy={busy} enter={enterSign} payHint={pays && !table.view.pay.picked} touch={narrow} onPay={(pay) => { setTable({ ...table, pay }); setProblem(null); focus() }} onNote={(note) => { setTable({ ...table, note }); focus() }} onDone={() => finish(false)} />
                 </section>
-                {narrow && <PhoneBar view={table.view} given={given} list={list} pay={table.pay} note={table.note} words={words} held={held} busy={busy} onDone={() => finish(false)} />}
+                {narrow && <PhoneBar wrong={wrong} view={table.view} given={given} list={list} pay={table.pay} note={table.note} words={words} held={held} busy={busy} onDone={() => finish(false)} />}
               </div>
             )}
         {table && waits.length > 0 && <Next rows={waits} onOpen={put} />}

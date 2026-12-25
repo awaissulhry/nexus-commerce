@@ -144,7 +144,7 @@ export function LibraryClient() {
               : <>
                 <div className={s.find}>
                   <SegmentedControl size="sm" touch={narrow} ariaLabel="Kind" value={filters.kind} onChange={v => { change({ kind: v as Kind, problem: null }); setPicked([]) }} options={(['photo', 'video', 'file'] as Kind[]).map(k => ({ value: k, label: `${nounOf(k).replace(/^./, c => c.toUpperCase())} ${read?.kinds[k] ?? ''}`.trim() }))} />
-                  <Input ref={search} size="sm" type="search" fieldClassName={s.search} aria-label="Find a file" placeholder="Find by name, product, tag …" leadingIcon={<Search size={14} aria-hidden />} value={text} onChange={e => setText(e.target.value)} />
+                  <Input ref={search} size="sm" type="search" fieldClassName={s.search} aria-label="Find a file by name, product or tag" placeholder={panel && !narrow ? 'Find …' : 'Find by name, product, tag …'} leadingIcon={<Search size={14} aria-hidden />} value={text} onChange={e => setText(e.target.value)} />
                   <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Product" value={filters.product} onChange={v => change({ product: v })} className={s.product} options={[{ value: '', label: 'Every product' }, ...(read?.products ?? []).map(p => ({ value: p.id, label: p.name }))]} />
                   <Button size={narrow ? 'md' : 'sm'} variant={extra ? 'tonal' : 'quiet'} aria-expanded={wide} onClick={() => setWide(w => !w)}><SlidersHorizontal size={14} aria-hidden />{extra ? `${plural(extra, 'filter')} more` : 'More'}</Button>
                   <span className={s.grow} />
@@ -160,6 +160,12 @@ export function LibraryClient() {
                   {PROBLEMS.filter(p => filters.kind === 'photo' || p.id === 'unused').map(p => <FilterChip key={p.id} className={touch.finger} pressed={filters.problem === p.id} count={read?.problems[p.id] ?? 0} onClick={() => change({ problem: filters.problem === p.id ? null : p.id })}>{p.label}</FilterChip>)}
                   <span className={s.grow} /><span className={s.count} role="status">{read ? plural(read.total, nounOf(filters.kind, 1)) : 'Reading…'}</span>
                 </div>
+                {error && <Banner tone="danger" title="The library could not be read." action={<Button size="sm" onClick={reload}>Try again</Button>}>{error}</Banner>}
+                {!read && !error ? <div className={s.waiting} aria-busy="true">{Array.from({ length: 24 }, (_, i) => <Skeleton key={i} height={114} radius={10} />)}</div>
+                  : read && <FileGrid items={items} view={narrow ? 'grid' : view} picked={picked} open={file} busy={busy} more={read.next !== null} onMore={() => void more()} onOpen={id => setFile(file === id && !narrow ? null : id)} onTick={(id, range) => { setPicked(p => tickTo(items.map(i => i.id), p, id, last, range)); setLast(id) }}
+                    empty={read.all === 0 && !isFiltered(filters) ? <><b>There are no {noun} yet.</b><Button size="sm" variant="primary" onClick={() => setOpen({ what: 'upload' })}><Upload size={14} aria-hidden />Upload</Button></>
+                      : <><b>No {nounOf(filters.kind, 1)} fits.</b><Button size="sm" variant="secondary" onClick={() => { setFilters({ ...EVERYTHING, kind: filters.kind }); setText('') }}>Show all</Button></>} />}
+                {/* Under the files and always in sight: a tick must not push the files away from under the pointer. */}
                 {picked.length > 0 && <div className={s.bulk} role="region" aria-label="Chosen files">
                   <b>{picked.length} chosen</b>
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'tag', ids: picked })}><TagIcon size={14} aria-hidden />Tag</Button>
@@ -173,11 +179,6 @@ export function LibraryClient() {
                   {picked.length < items.length && (!file || narrow) && <Button size="sm" touch={narrow} variant="quiet" onClick={() => setPicked(items.map(i => i.id))}>All {items.length}</Button>}
                   <Button size="sm" touch={narrow} variant="quiet" onClick={() => setPicked([])}>Clear</Button>
                 </div>}
-                {error && <Banner tone="danger" title="The library could not be read." action={<Button size="sm" onClick={reload}>Try again</Button>}>{error}</Banner>}
-                {!read && !error ? <div className={s.waiting} aria-busy="true">{Array.from({ length: 24 }, (_, i) => <Skeleton key={i} height={114} radius={10} />)}</div>
-                  : read && <FileGrid items={items} view={narrow ? 'grid' : view} picked={picked} open={file} busy={busy} more={read.next !== null} onMore={() => void more()} onOpen={id => setFile(file === id && !narrow ? null : id)} onTick={(id, range) => { setPicked(p => tickTo(items.map(i => i.id), p, id, last, range)); setLast(id) }}
-                    empty={read.all === 0 && !isFiltered(filters) ? <><b>There are no {noun} yet.</b><Button size="sm" variant="primary" onClick={() => setOpen({ what: 'upload' })}><Upload size={14} aria-hidden />Upload</Button></>
-                      : <><b>No {nounOf(filters.kind, 1)} fits.</b><Button size="sm" variant="secondary" onClick={() => { setFilters({ ...EVERYTHING, kind: filters.kind }); setText('') }}>Show all</Button></>} />}
               </>}
         </section>
         {panel}

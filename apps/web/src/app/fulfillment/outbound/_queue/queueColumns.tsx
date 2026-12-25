@@ -339,26 +339,27 @@ function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 150, flex: 0.6, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 120, flex: 0.6, sortable: false },
     {
       colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
     },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 240, flex: 1, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 210, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
       minWidth: STOCK_WIDTH.ready, width: STOCK_WIDTH.ready, sortable: false,
     },
     {
       colId: 'value', headerName: 'Value', valueGetter: (p) => (p.data ? moneyWords(p.data.totalPrice, p.data.currencyCode) : ''),
-      // 96: the widest value the board draws ("€1,347.00") stays whole.
-      minWidth: 96, width: 96, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
+      // 108: "€12,347.00" and "CHF 1,347.00" stay whole.
+      minWidth: 108, width: 108, sortable: false, type: 'rightAligned', suppressHeaderMenuButton: true,
     },
     { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipByDate ?? '', cellRenderer: ShipByCell, minWidth: SHIP_BY_WIDTH, width: SHIP_BY_WIDTH, sortable: false },
     { colId: 'rate', headerName: 'Carrier · rate', cellRenderer: live(RateCell, verbs, 'QueueRateCell'), minWidth: RATE_WIDTH.one, width: RATE_WIDTH.one, sortable: false },
     {
       colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'QueueActionCell'), minWidth: ACTION_WIDTH.held, width: ACTION_WIDTH.one,
-      sortable: false, resizable: false, suppressHeaderMenuButton: true,
+      // Always in sight, as in Shipments: on a small screen (and on Waiting for stock) the row's button slid out at the right.
+      pinned: 'right', sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
 }

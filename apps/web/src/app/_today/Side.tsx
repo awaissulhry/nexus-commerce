@@ -45,13 +45,13 @@ export function Sales({ read, narrow }: { read: Reading<TodaySales>; narrow: boo
             {saleNumbers(sales, clock).map((one) => (
               <div key={one.id} className={s.sale}>
                 <span className={s.saleNote}><b>{one.name}</b> · {one.orders}</span>
-                <span className={s.saleValue}>{one.value}</span>
+                <span className={s.saleValue} data-long={one.value.length > 11 || undefined}>{one.value}</span>
                 {one.delta ? <span className={s.delta} data-up={one.delta.up}>{one.delta.words}</span> : <span className={s.muted}>Nothing to compare with</span>}
               </div>
             ))}
             <div className={s.sale}>
               <span className={s.saleNote}><b>{profit.name}</b>{profit.note && ` · ${profit.note}`}</span>
-              <span className={s.saleValue}>{profit.value ?? (sales.seesMoney ? 'Not known' : 'Hidden')}</span>
+              <span className={s.saleValue} data-long={(profit.value?.length ?? 0) > 11 || undefined}>{profit.value ?? (sales.seesMoney ? 'Not known' : 'Hidden')}</span>
               {!sales.seesMoney ? <span className={s.muted}>You need the right to see money</span>
                 : noCost ? mayOpen('/insights') ? <Button asChild size="xs" variant="link" inline className={s.tap}><Link href="/insights/profit?show=nocost&amp;period=month">{noCost}</Link></Button> : <span className={s.muted}>{noCost}</span>
                   : <span className={s.muted}>{profit.value === null ? 'No sold size has a cost yet' : 'Every size has a cost'}</span>}
@@ -72,7 +72,7 @@ export function Strip({ read }: { read: Reading<TodaySales> }) {
   if (!read.data) return read.error ? null : <Skeleton height={76} radius={12} />
   return (
     <div className={s.strip}>
-      {saleNumbers(read.data, clockAt(read.data.readAt, read.data.timeZone)).map((one) => <div key={one.id}><span className={s.saleNote}>{one.name}</span><span className={s.saleValue}>{one.short}</span>{one.delta ? <span className={s.delta} data-up={one.delta.up}>{one.delta.short}</span> : <span className={s.muted}>{one.orders}</span>}</div>)}
+      {saleNumbers(read.data, clockAt(read.data.readAt, read.data.timeZone)).map((one) => <div key={one.id}><span className={s.saleNote}>{one.name}</span><span className={s.saleValue} data-long={one.short.length > 8 || undefined}>{one.short}</span>{one.delta ? <span className={s.delta} data-up={one.delta.up}>{one.delta.short}</span> : <span className={s.muted}>{one.orders}</span>}</div>)}
     </div>
   )
 }

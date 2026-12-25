@@ -19,6 +19,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button, SegmentedControl, Textarea } from '@/design-system/primitives'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { apiSend, routes, type ApiResult } from '../api'
 import { writeSubject } from '../imageWrites'
 import {
@@ -42,10 +43,15 @@ export interface LifestyleGeneratorProps {
  * operator, which is why they end mid-sentence rather than pretending to be complete.
  */
 const OPENERS = [
-  'Worn by a rider on a coastal road at golden hour, ',
-  'On a plain studio backdrop with soft directional light, ',
-  'Laid flat on weathered wood beside a helmet and gloves, ',
+  { name: 'Coastal road', text: 'Worn by a rider on a coastal road at golden hour, ' },
+  { name: 'Studio backdrop', text: 'On a plain studio backdrop with soft directional light, ' },
+  { name: 'Flat on wood', text: 'Laid flat on weathered wood beside a helmet and gloves, ' },
 ]
+/** The opener goes in front of what was typed; another opener takes its place. */
+const withOpener = (prompt: string, opener: string) => {
+  const old = OPENERS.find((o) => prompt.startsWith(o.text))
+  return opener + (old ? prompt.slice(old.text.length) : prompt)
+}
 
 export function LifestyleGenerator({
   open, productId, productName, onClose, onGenerated, write,
@@ -103,7 +109,7 @@ export function LifestyleGenerator({
         <>
           <Button size="sm" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
           <Button size="sm" variant="primary" disabled={!canGenerate} onClick={() => void generate()}>
-            {busy ? 'Generating…' : 'Generate'}
+            <SteadyWords now={busy ? 'Generating…' : 'Generate'} all={['Generate', 'Generating…']} />
           </Button>
         </>
       }
@@ -122,9 +128,9 @@ export function LifestyleGenerator({
         </div>
         <div className={styles.openers}>
           {OPENERS.map((o) => (
-            <Button key={o} size="sm" variant="ghost" disabled={busy}
-              onClick={() => setPrompt((p) => (p ? p : o))}>
-              {o.slice(0, 28).trim()}…
+            <Button key={o.name} size="sm" variant="ghost" disabled={busy} title={o.text.trim()}
+              onClick={() => setPrompt((p) => withOpener(p, o.text))}>
+              {o.name}
             </Button>
           ))}
         </div>

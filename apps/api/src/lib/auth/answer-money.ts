@@ -22,7 +22,7 @@ const MONEY_BY_ADDRESS: ReadonlyArray<{ address: RegExp; names: Names }> = [
   // Stock: the value of the goods is pieces times cost.
   { address: /^\/api\/stock\//, names: under(COSTS, ['valueEurCents', 'originalValueCents', 'onTopEurCents', 'layersValueCents', 'beforeValueCents', 'afterValueCents', 'averageCents', 'valueCents']) },
   // Deliveries and what to buy: sums of supplier orders, their payments, the goods at cost.
-  { address: /^\/api\/fulfillment\/(inbound|replenishment|auto-po)(\/|$)/, names: under(COSTS, ['totalCents', 'goodsCents', 'shippingCents', 'invoiceCents', 'eurCents', 'cents', 'amountCents', 'valueCents', 'outflowCents', 'netCents', 'startingBalanceCents', 'endingBalanceCents', 'minOrderCents', 'atStake']) },
+  { address: /^\/api\/fulfillment\/(inbound|replenishment|auto-po)(\/|$)/, names: under(COSTS, ['totalCents', 'goodsCents', 'shippingCents', 'invoiceCents', 'eurCents', 'cents', 'amountCents', 'valueCents', 'outflowCents', 'netCents', 'startingBalanceCents', 'endingBalanceCents', 'minOrderCents', 'atStake', 'spend30dCents', 'spend90dCents', 'spend365dCents']) },
   { address: /^\/api\/fba\/inbound(\/|$)/, names: under(COSTS, ['totalCostPrice', 'totalCostEur']) },
   { address: /^\/api\/dashboard\//, names: under(FIELDS.financialsMarginsView, ['margin', 'marginPct']) },
 ]

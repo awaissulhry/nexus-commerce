@@ -10,6 +10,7 @@ import type { DayNote } from '../_lib/answers'
 import { send, tabPath } from '../_lib/api'
 import { oldNotes, forgetOldNotes, type OldNote } from '../_lib/oldBrowser'
 import { dayWords, plural } from '../_lib/words'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { useInsights, useOffer } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './overview.module.css'
@@ -59,7 +60,7 @@ export function NotesWindow({ notes, last, canWrite, onClose, onChanged }: { not
   const own = notes.filter((n) => n.kind === 'PERSON')
   return (
     <Modal open onClose={onClose} title={canWrite ? 'Add a note to a day' : 'Notes on days'} subtitle="Everybody in this business sees it on the chart." size="sm" sheet
-      footer={<><Button onClick={onClose}>{canWrite ? 'Cancel' : 'Close'}</Button>{canWrite && <Button variant="primary" heldReason={busy ? 'Saving…' : !text.trim() ? 'Write some words first' : null} onClick={() => void add()}>Add note</Button>}</>}>
+      footer={<><Button onClick={onClose}>{canWrite ? 'Cancel' : 'Close'}</Button>{canWrite && <Button variant="primary" heldReason={busy ? 'Saving…' : !text.trim() ? 'Write some words first' : null} onClick={() => void add()}><SteadyWords now={busy ? 'Saving…' : 'Add note'} all={['Add note', 'Saving…']} /></Button>}</>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
         {canWrite && old.length > 0 && <Banner tone="info" title={`${plural(old.length, 'note')} of the old notebook ${old.length === 1 ? 'is' : 'are'} only in this browser`} action={<Button size="sm" heldReason={busy ? 'Saving…' : null} onClick={() => void bring()}>Bring them here</Button>}>Then everybody sees them on the chart.</Banner>}

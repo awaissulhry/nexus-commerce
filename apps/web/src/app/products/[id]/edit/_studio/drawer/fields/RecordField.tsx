@@ -341,9 +341,7 @@ function RecordFieldImpl({
       <span className={styles.fieldActions}>
         {state?.state === 'saving' && <span className={`${styles.state} ${styles.stateSaving}`}>saving…</span>}
         {state?.state === 'saved' && <span className={`${styles.state} ${styles.stateSaved}`}>saved</span>}
-        {state?.state === 'refused' && (
-          <span className={`${styles.state} ${styles.stateRefused}`}>{state.message ?? 'refused'}</span>
-        )}
+        {state?.state === 'refused' && <span className={`${styles.state} ${styles.stateRefused}`}>not saved</span>}
         {/* 🔴 The ƒ entry point is not a convenience — on three of the six column kinds it is the
             ONLY way in. `=` can be typed into a text field, but a `number` input drops the
             character before React sees it (the browser rejects it as non-numeric), and a select and
@@ -677,6 +675,10 @@ function RecordFieldImpl({
       {blockedFormula && (
         <div className={`${styles.issue} ${styles.issueWarn}`}>{FORMULA_BLOCKED_REASON}</div>
       )}
+
+      {/* The server's words can be long: a line of their own under the field, never between its buttons. */}
+      {state?.state === 'refused' && state.message && <div className={`${styles.issue} ${styles.issueError}`} role="alert">{state.message}</div>}
+      {state?.state === 'saved' && state.message && <div className={`${styles.issue} ${styles.issueWarn}`} role="status">Saved. {state.message}</div>}
 
       {numberProblem && <div className={`${styles.issue} ${styles.issueError}`} role="alert">{numberProblem}</div>}
       {formulaError && <div className={`${styles.issue} ${styles.issueError}`}>{formulaError}</div>}

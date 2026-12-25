@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Banner, Field, MediaPreview, Modal } from '@/design-system/components'
 import { Button, Radio, SegmentedControl, Select } from '@/design-system/primitives'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { defaultKeep, guessLanguage, languageName, photoPlacements, photoSource, sharedPlacements, versionLanguages, type LibraryAsset, type MediaRead } from './model'
 import styles from './planPage.module.css'
 
@@ -88,10 +89,10 @@ export function SamePhotoDialog({ read, pair, onClose, onSame, onVersions, onDis
     subtitle="These two photos look alike. Nothing is deleted and nothing is sent to a channel."
     footer={<>
       <Button size="sm" disabled={!!busy} onClick={onClose}>Cancel</Button>
-      <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void run('distinct')}>{busy === 'distinct' ? 'Saving…' : 'Not the same'}</Button>
+      <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void run('distinct')}><SteadyWords now={busy === 'distinct' ? 'Saving…' : 'Not the same'} all={['Not the same', 'Saving…']} /></Button>
       {mode === 'same'
-        ? <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void run('same')}>{busy === 'same' ? 'Saving…' : `Same photo — keep ${keep.label}`}</Button>
-        : <Button size="sm" variant="primary" disabled={!!busy || !!versionsProblem} onClick={() => void run('versions')}>{busy === 'versions' ? 'Saving…' : 'Make them language versions'}</Button>}
+        ? <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void run('same')}><SteadyWords now={busy === 'same' ? 'Saving…' : `Same photo — keep ${keep.label}`} all={[`Same photo — keep ${keep.label}`, 'Saving…']} /></Button>
+        : <Button size="sm" variant="primary" disabled={!!busy || !!versionsProblem} onClick={() => void run('versions')}><SteadyWords now={busy === 'versions' ? 'Saving…' : 'Make them language versions'} all={['Make them language versions', 'Saving…']} /></Button>}
     </>}>
     <div className={styles.sameBody}>
       <SegmentedControl ariaLabel="These two photos are" size="sm" wrap value={mode} disabled={!!busy} onChange={value => { setMode(value as LookalikeMode); setError('') }}

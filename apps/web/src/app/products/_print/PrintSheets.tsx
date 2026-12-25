@@ -6,6 +6,7 @@
  * stock, never to be given away), or for everybody. It took the place of the two datasheet pages.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { ChevronLeft, ChevronRight, Download, Mail, Printer } from 'lucide-react'
 import { Banner, DateField, EmptyState, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Select, Skeleton, Textarea } from '@/design-system/primitives'
@@ -75,7 +76,7 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
         <span className={s.quiet}>{FOOT_WORDS[c.who]}</span><span className="grow" />
         <Button touch={narrow} heldReason={wait ?? view?.mail.words ?? null} onClick={() => setMail({ to: '', words: '' })}><Mail size={14} aria-hidden /> Send by mail</Button>
         <Button touch={narrow} heldReason={wait} onClick={() => void make('print')}><Printer size={14} aria-hidden /> Print</Button>
-        <Button touch={narrow} variant="primary" heldReason={wait} onClick={() => void make('pdf')}><Download size={14} aria-hidden /> Download PDF{n ? ` · ${plural(n, 'page')}` : ''}</Button>
+        <Button touch={narrow} variant="primary" heldReason={wait} onClick={() => void make('pdf')}><Download size={14} aria-hidden /> <SteadyWords now={`Download PDF${n ? ` · ${plural(n, 'page')}` : ''}`} all={['Download PDF · 10 pages']} /></Button>
       </>}>
       <div className={s.wrap}>
         <div className={s.set}>

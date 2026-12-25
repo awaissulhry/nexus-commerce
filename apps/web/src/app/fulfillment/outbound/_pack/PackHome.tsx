@@ -55,7 +55,7 @@ import {
   SCAN_HINT_DESKTOP, SCAN_HINT_PHONE, SCAN_LABEL_DESKTOP, SCAN_LABEL_PHONE, SHELF_TITLE,
   PACK_HOME_LIMIT, READ_PERMISSION,
   countWords, createCoalescedRead, heldCountFrom, isCut, lookupFailedWords, lookupWords, markReading, matchPicked, noMatchWords,
-  NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, itemLineWords, oldestWait, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
+  NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, oldestWait, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
   type BulkRate, type CoalescedRead, type HeldRow, type LookupAnswer, type PackRow, type RateRead, type ScanMatch, type SearchShipment,
 } from './packHomeModel'
 import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, WaitBar, WaitRow, stationHref, type Notice } from './PackHomeParts'
@@ -101,7 +101,8 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
     <SmallPhotoCell
       image={first.image}
       sku={first.sku}
-      words={itemLineWords(first)}
+      title={first.title}
+      variant={first.variant}
       tail={more > 0 ? <MoreLines lines={data.lines} more={more} /> : null}
     />
   )

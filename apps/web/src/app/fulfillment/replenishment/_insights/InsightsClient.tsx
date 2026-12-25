@@ -29,6 +29,7 @@ import { Button, Checkbox, Input, Pill, Select, Skeleton, Tag } from '@/design-s
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
@@ -195,8 +196,8 @@ function InsightsPage() {
       ),
     },
     { key: 'yearly', label: 'Yearly units', numeric: true, render: r => r.yearlyUnits.toLocaleString('en-GB') },
-    { key: 'orderCost', label: 'Order cost', numeric: true, render: r => unitEuros(r.orderCostCents) },
-    { key: 'unitCost', label: 'Unit cost', numeric: true, render: r => unitEuros(r.unitCostCents) },
+    { key: 'orderCost', label: 'Order cost', numeric: true, render: r => withLock(unitEuros(r.orderCostCents)) },
+    { key: 'unitCost', label: 'Unit cost', numeric: true, render: r => withLock(unitEuros(r.unitCostCents)) },
     { key: 'eoq', label: 'EOQ', numeric: true, render: r => <strong>{r.eoq ?? '—'}</strong> },
     { key: 'now', label: 'Reorder qty now', numeric: true, render: r => r.reorderNow ?? '—' },
     { key: 'note', label: 'Note', render: r => <Pill tone={EOQ_NOTE_WORDS[r.note].tone}>{EOQ_NOTE_WORDS[r.note].word}</Pill> },

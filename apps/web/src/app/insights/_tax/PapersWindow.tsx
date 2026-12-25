@@ -13,11 +13,12 @@ import Link from '@/lib/workspaces/Link'
 import { saveFile, tabPath } from '../_lib/api'
 import type { WrongPaper, WrongPapersAnswer } from '../_lib/answers'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, ownMoney, plural, rangeWords } from '../_lib/words'
+import { count, ownMoney, plural, px, rangeWords, roomFor } from '../_lib/words'
 import { Unknown } from '../_parts/parts'
 import { useInsights } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { orderAddress } from '../../orders/_window/orderTabs'
 
 const SHOWN = 100
@@ -35,9 +36,10 @@ export function PapersWindow({ show, title, detail, heldExport, onClose }: { sho
   const save = async () => { setSaving(true); setProblem(await saveFile(tabPath('/tax/export/wrong-papers'), 'papers-to-check.csv')); setSaving(false) }
   const money = (cents: number | null, currency: string) => (cents === null ? <Unknown /> : <span className={f.num}>{ownMoney(cents, currency)}</span>)
   const order = (o: { id: string; number: string }) => <Link href={orderAddress(o.id, 'money')}>{o.number}</Link>
+  const room = (of: (p: WrongPaper) => number | null) => px(roomFor(papers.slice(0, SHOWN).map((p) => { const v = of(p); return v === null ? '' : ownMoney(v, p.currency) }), 84))
   const both = (p: { onPaper: number; right: number | null; currency: string }) => <span className={f.num}>{ownMoney(p.onPaper, p.currency)}<br /><b>{p.right === null ? 'Not known' : ownMoney(p.right, p.currency)}</b></span>
   return (
-    <Modal open onClose={onClose} size="lg" sheet title={title} subtitle={detail} footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> {saving ? 'Making the file…' : 'Download for the accountant'}</Button></>}>
+    <Modal open onClose={onClose} size="lg" sheet title={title} subtitle={detail} footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> <SteadyWords now={saving ? 'Making the file…' : 'Download for the accountant'} all={['Download for the accountant', 'Making the file…']} /></Button></>}>
       <div className={s.orders}>
         {problem && <Banner tone="danger" title="The file was not made">{problem}</Banner>}
         {wrong && (!a || papers.length > 0) && <p className={s.note}>Nexus counted these papers wrong. They stay as they are: a paper with a number may not change. Send the list to your accountant, who says what to do.</p>}
@@ -45,7 +47,7 @@ export function PapersWindow({ show, title, detail, heldExport, onClose }: { sho
         {!a && (read.error ? <Banner tone="danger" title="The list could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading the papers…</p>)}
         {a && papers.length > 0 && (
           <SummaryTable label={title} density={narrow ? 'roomy' : undefined}
-            columns={narrow ? ['Paper', wrong ? 'On it, and right' : 'On it, and paid'] : ['Paper', 'Day', 'Order', 'On it', ...(wrong ? ['Right', 'Too much'] : ['Paid', 'Difference'])]} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right', 'right', 'right']} widths={narrow ? ['58%'] : [undefined, '88px', '118px', '84px', '84px', '84px']}
+            columns={narrow ? ['Paper', wrong ? 'On it, and right' : 'On it, and paid'] : ['Paper', 'Day', 'Order', 'On it', ...(wrong ? ['Right', 'Too much'] : ['Paid', 'Difference'])]} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right', 'right', 'right']} widths={narrow ? ['58%'] : [undefined, '96px', '118px', room((p) => p.onPaper), room((p) => p.right), room((p) => p.difference)]}
             rows={papers.slice(0, SHOWN).map((p) => ({
               id: `${p.kind}${p.number}`,
               cells: narrow

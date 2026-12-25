@@ -113,7 +113,7 @@ export function ApplyDialog({ preview, locationCode, atStartOf, onConfirm, onClo
       <ul className={s.applyList} aria-label="What Apply books">
         {preview.lines.map((l) => (
           <li key={l.id} className={s.applyRow}>
-            <span className={s.applyWhat}>{l.sku} · {l.now} now → {l.after}{l.movedSince !== 0 && <span className={s.applySince}>Counted {l.counted} · {sinceCountWords(l.movedSince)}</span>}</span>
+            <span className={s.applyWhat}><span className={s.applySku} title={l.sku}>{l.sku}</span><span className={s.applyNow}>{l.now} now → {l.after}</span>{l.movedSince !== 0 && <span className={s.applySince}>Counted {l.counted} · {sinceCountWords(l.movedSince)}</span>}</span>
             <span className={s.applyBar} aria-hidden><span className={l.books < 0 ? s.applyBarOut : s.applyBarIn} style={{ width: `${Math.max(2, (Math.abs(l.books) / max) * 100)}%` }} /></span>
             <span className={s.applyBooks}>{l.books === 0 ? '0 (nothing to book)' : signed(l.books)}</span>
           </li>

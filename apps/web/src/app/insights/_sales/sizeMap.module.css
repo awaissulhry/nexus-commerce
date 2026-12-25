@@ -16,7 +16,7 @@
 .name :global(.nds-thumb), .name :global(.nds-thumb-img), .name :global(.nds-thumb-skel) { width: 28px !important; height: 28px !important; }
 .nameWords { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
 .nameLine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.colour { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.colour { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .none { height: 28px; }
 .cell { position: relative; display: flex; align-items: center; justify-content: center; height: 28px; border-radius: var(--nds-radius-xs); background: var(--nds-surface-sunken); color: var(--nds-text); font-size: var(--nds-font-size-sm-plus); font-variant-numeric: tabular-nums; cursor: pointer; }
 .cell[data-long] { font-size: var(--nds-font-size-xs); }
@@ -41,8 +41,9 @@
 :global(.dark) .cell[data-tone='s4'], :global(.dark) .key[data-tone='s4'] { background: color-mix(in srgb, var(--nds-viz-cat-1) 36%, var(--nds-surface)); }
 
 .more { padding: var(--nds-space-4) 0; }
-.foot { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 44px; margin-top: var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
-.footWords { flex: 1; min-width: 0; }
+/* room for the three lines of a pressed size: nothing under the map moves when one is pressed */
+.foot { display: flex; align-items: center; gap: var(--nds-space-8); box-sizing: border-box; min-height: 76px; margin-top: var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.footWords { flex: 1; min-width: 0; line-height: 1.35; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-5); color: var(--nds-text-2); }
 .legend .key, .legend .mark { margin-inline-start: var(--nds-space-6); }
 .legend > :first-child { margin-inline-start: 0; }
@@ -54,8 +55,13 @@
   /* the name stands on its own line, the sizes under it */
   .row { grid-template-columns: repeat(var(--n-cols), minmax(0, 1fr)); }
   .name { grid-column: 1 / -1; margin-top: var(--nds-space-6); }
+  /* very many sizes: the cells keep the width of a finger and slide, the name stays */
+  .block[data-wide] .row { grid-template-columns: repeat(var(--n-own), 44px); }
+  .block[data-wide] .name { justify-self: start; max-width: calc(100vw - 120px); }
   .row[data-head] .name { display: none; }
   .nameWords { flex-direction: row; gap: var(--nds-space-6); align-items: baseline; }
+  .nameLine { min-width: 0; }
+  .colour { flex: none; max-width: 45%; }
   .cell { height: 44px; }
   .none { height: 44px; }
   .foot { flex-wrap: wrap; }

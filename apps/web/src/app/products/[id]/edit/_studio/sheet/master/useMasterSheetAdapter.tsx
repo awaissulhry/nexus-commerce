@@ -51,6 +51,7 @@ import { useFamilyProductPicker } from './FamilyProductPicker';
 import { familyActions } from './familyActions';
 import { familyOps } from './familyOps';
 import { FamilySelectionVerbs } from './FamilySelectionBar';
+import { VerbProblem } from './VerbProblem';
 import { useFamily } from './useFamily';
 import { useCellFormulas } from '../../useCellFormulas';
 import { sheetFormulaLine } from '../formulaWriteLine';
@@ -283,6 +284,8 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     const deleteRows = useDeleteRows<StudioRow>({ productId, target: (row) => ({ productId: row.id, aliasId: null }), onChanged: () => onFamilyChangedRef.current(), hostReloads: true });
     const sheetActions = useMemo(() => [...famActions.filter((action) => action.id !== 'delete-variant'), deleteRows], [famActions, deleteRows]);
     const rowPress = useActionPress<StudioRow>(() => onFamilyChangedRef.current());
+    /** What went wrong with a verb of the ticked rows; the row menu's own stands beside it. */
+    const [verbProblem, setVerbProblem] = useState<string | null>(null);
     const rowMenuRef = useRef<(row: StudioRow) => MenuItemDef[]>(() => []);
     rowMenuRef.current = useMemo(() => actionMenuItems<StudioRow>({
         actions: sheetActions,
@@ -1038,7 +1041,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             total: rows.length,
             selected: selected,
             /* SHEET-VIEWS (2026-09-26): the selection verbs live in the toolbar while rows are selected. */
-            selectionActions: <FamilySelectionVerbs rows={selectedRows} actions={sheetActions} onDone={onFamilyChanged}>
+            selectionActions: <FamilySelectionVerbs rows={selectedRows} actions={sheetActions} onDone={onFamilyChanged} onProblem={setVerbProblem}>
                 {/* Build shape v2, P9 — Action ▾ after "Delete…": fills Status or Action on every market of the ticked products. */}
                 <PublishActionMenu entries={actionEntries} selected={selected} onChoose={(change) => fillPublishCells(change, selectedRows)} disabled={publishActions.status !== 'ready'}/>
             </FamilySelectionVerbs>,
@@ -1084,7 +1087,6 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         findReplace: titles ? { ...titles, rowLabel: (row: StudioRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
         footerBefore: <>
-        {rowPress.problem && <div className="nds-grid-footstrip" role="alert"><span className="nds-cell-stock-out">{rowPress.problem}</span></div>}
         {rowPress.confirmElement}
         {familyVerbs.dialogs}
         {reloadConfirm.element}
@@ -1098,7 +1100,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     {conflicts.length > 0 && (<Button size="sm" variant="link" onClick={reload}>
                 {conflicts.length} {conflicts.length === 1 ? 'row' : 'rows'} changed elsewhere — refresh
               </Button>)}</>,
-        notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{contractProblems.length > 0 && <Banner tone="warning" title="The sheet read did not match its contract">{contractProblems.join(" · ")}</Banner>}
+        notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/><VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)}/><VerbProblem problem={rowPress.problem} onClose={rowPress.clearProblem}/>{contractProblems.length > 0 && <Banner tone="warning" title="The sheet read did not match its contract">{contractProblems.join(" · ")}</Banner>}
           {setupNotice}</>,
         grid: {
             noRowsOverlayComponentParams: emptyState,
@@ -1135,7 +1137,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             onCellFocused: onCellFocused,
         },
         gridOverlay: null,
-        drawer: <StudioDock resolveRow={resolveRow} columns={sheet?.columns ?? []} scope={drawerScope} compareTargets={compareTargets} loading={loading} error={error} onWrite={onDrawerWrite} onRevealCell={revealCell} formulas={formulas} selling={drawerSelling}/>,
+        drawer: <StudioDock resolveRow={resolveRow} columns={sheet?.columns ?? []} scope={drawerScope} compareTargets={compareTargets} loading={loading} error={error} onWrite={onDrawerWrite} onRevealCell={revealCell} formulas={formulas} selling={drawerSelling} saves={tracker}/>,
         preferences: preferences,
         before: <>{mediaEditor.element}
     {formulaHistoryOpen && <FormulaHistoryDialog familyProductId={productId} coordinate={{ scope: 'master', market, locale }} onClose={() => setFormulaHistoryOpen(false)} onApplied={() => { formulas.reload(); refresh(); }}/>}

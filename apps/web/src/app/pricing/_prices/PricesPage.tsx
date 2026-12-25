@@ -236,7 +236,7 @@ export function PricesPage() {
     const box = data?.counts.buyBox
     const base = { suppressHeaderMenuButton: true, sortable: true } as const
     const market = (c: PriceColumn): ColDef<GridRow> => ({
-      ...base, colId: c.key, headerName: `${c.account ?? (c.market === 'GLOBAL' ? 'All countries' : c.name)} · ${signOf(c.currency)}`, headerTooltip: placeName(c), cellRenderer: PriceCell, cellStyle: FLUSH, flex: 1, minWidth: 112,
+      ...base, colId: c.key, headerName: `${c.account ?? (c.market === 'GLOBAL' ? 'All countries' : c.name)} · ${signOf(c.currency)}`, headerTooltip: placeName(c), cellRenderer: PriceCell, cellStyle: FLUSH, flex: 1, minWidth: 136,
       valueGetter: (p) => (p.data ? cellOf(sizesOf(p.data), c.key, p.data.kind === 'family', true).priceCents : null), comparator: sortBy((r) => oneOf(r.sizes.map((z) => z.cells[c.key]?.priceCents))),
       suppressKeyboardEvent: (p) => priceKeys(apiRef.current, p.data, c.key, p.event),
     })
@@ -247,10 +247,10 @@ export function PricesPage() {
     const groups = new Map<string, PriceColumn[]>()
     for (const c of markets) groups.set(c.channel, [...(groups.get(c.channel) ?? []), c])
     const numbers = [
-      limit('cost', 'Cost', 66, 'What one piece costs you, without VAT', (z) => z.costCents),
-      limit('floor', `Floor${firstMarket && firstMarket.market !== 'GLOBAL' ? ` ${firstMarket.market}` : ''}`, 66, firstMarket ? `The lowest price on ${placeName(firstMarket)}. Each market has its own floor: press the reason in a cell to see it.` : '', (z) => (firstMarket ? z.cells[firstMarket.key]?.floorCents ?? z.floorCents : z.floorCents)),
-      limit('ceiling', 'Ceiling', 63, 'No price goes over it, on any market', (z) => z.ceilingCents),
-      limit('master', 'Master', 70, 'The price the markets follow', (z) => z.masterCents),
+      limit('cost', 'Cost', 82, 'What one piece costs you, without VAT', (z) => z.costCents),
+      limit('floor', `Floor${firstMarket && firstMarket.market !== 'GLOBAL' ? ` ${firstMarket.market}` : ''}`, 82, firstMarket ? `The lowest price on ${placeName(firstMarket)}. Each market has its own floor: press the reason in a cell to see it.` : '', (z) => (firstMarket ? z.cells[firstMarket.key]?.floorCents ?? z.floorCents : z.floorCents)),
+      limit('ceiling', 'Ceiling', 82, 'No price goes over it, on any market', (z) => z.ceilingCents),
+      limit('master', 'Master', 82, 'The price the markets follow', (z) => z.masterCents),
     ].filter((c) => shown.includes(c.colId!))
     return [
       { headerName: '', children: [{ ...base, colId: 'product', headerName: 'Product', cellRenderer: ProductCell, width: 230, minWidth: 190, pinned: 'left', valueGetter: (p) => p.data?.row.name, comparator: sortBy((r) => shortTitle(r.name)) }] },

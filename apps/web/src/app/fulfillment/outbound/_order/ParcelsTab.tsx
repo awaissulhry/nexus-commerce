@@ -488,7 +488,6 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                 {v.gone && (
                   <>
                     <Timeline labels={TIMELINE_NOT_YET} className={styles.actions} label={`Tracking of parcel ${v.n}`} steps={stepsWithWhen(parcelEvents(p, channel))} />
-                    <p className={`${styles.note} ${styles.noteGap}`}><Tag tone="neutral">Coming later</Tag> Mark one parcel delivered: today Mark delivered sets the whole order.</p>
                   </>
                 )}
 

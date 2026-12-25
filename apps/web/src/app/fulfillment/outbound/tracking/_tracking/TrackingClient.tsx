@@ -119,7 +119,7 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
       </OrderTags>
     </span>
   ) : null
-  return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
+  return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub || undefined} />
 })
 
 /**
@@ -142,12 +142,12 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
     const next = <TriesNext tries={data.tries} />
     return <IdentityCell noImage title={<TriesDots tries={data.tries} />} sub={next} />
   }
-  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={<span>{data.status.sub}</span>} />
+  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={data.status.sub} />
 })
 
 const TabColumnCell = memo(function TabColumnCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={<span className={s.clip} title={data.a.text}>{data.a.text}</span>} sub={<span>{data.a.sub}</span>} />
+  return <IdentityCell noImage title={<span className={s.clip} title={data.a.text}>{data.a.text}</span>} sub={data.a.sub} />
 })
 
 function ActionCell({ data, verbs }: Cell) {
@@ -184,13 +184,14 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
     // "3 of 8 tries"; the tab's own column (Last error, Shipped …) takes what is left, and the Action column always fits
     // at 1440 (Missing: Send + Open the order).
     { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, width: 245, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 285, width: 285, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 210, flex: 1.6, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 225, width: 225, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 1, sortable: false, suppressHeaderMenuButton: true },
     {
       colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: params, minWidth: 180, width: tab === 'missing' ? 228 : 180,
-      sortable: false, resizable: false, suppressHeaderMenuButton: true,
+      // Always in sight, as in Shipments.
+      pinned: 'right', sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
 }

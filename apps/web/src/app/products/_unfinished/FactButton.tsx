@@ -59,7 +59,7 @@ function FactForm({ row, fact, page, touch, held, onSave, onAmazon, close }: { r
       {fact === 'code' && row.noCode.length > 0 && (
         <form className={u.form} onSubmit={(e) => { e.preventDefault(); if (typed.length && !bad && !busy && !held) void save({ codes: Object.fromEntries(typed) }) }}>
           <h3>{row.noCode.length < row.sizes ? `Bar code for ${row.noCode.length} of ${row.sizes} sizes` : row.sizes === 1 ? 'Bar code' : `Bar code for ${row.sizes} sizes`}</h3>
-          <div className={u.codes}>
+          <div className={u.codes} style={{ ['--label' as string]: `${Math.min(15, Math.max(4, ...row.noCode.map((z) => z.label.length))) + 1}ch` }}>
             {row.noCode.map((z, i) => { const no = codeProblem(codes[z.id] ?? '') ?? wrong?.rows[z.id] ?? null, done = digits(codes[z.id] ?? '').length >= 8; return (
               <label className={s.popRow} key={z.id}><b title={z.sku}>{z.label}</b><span><Input size={size} touch={touch} autoFocus={i === 0} inputMode="numeric" className={s.mono} aria-label={`Bar code of ${z.label}`} aria-invalid={!!no && done} placeholder="13 numbers" value={codes[z.id] ?? ''} onChange={(e) => { setCodes((c) => ({ ...c, [z.id]: e.target.value })); setWrong(null) }} />{no && done && <small className={u.wrong} role="alert">{no}</small>}</span></label>
             ) })}

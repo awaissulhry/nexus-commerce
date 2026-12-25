@@ -167,11 +167,14 @@ export function useMatrix(opts: UseMatrixOptions): MatrixState {
     readRef.current = next
     if (fresh !== undefined && next?.source === 'live') {
       const marks = optsRef.current.tracker
+      let answered = false
       for (const [key, u] of unanswered.current) {
         if (u.failedAt >= fresh) continue
         unanswered.current.delete(key)
-        if (marks.get(u.rowId, u.colId)?.state === 'unknown') marks.clear(u.rowId, u.colId)
+        if (marks.get(u.rowId, u.colId)?.state === 'unknown') { marks.clear(u.rowId, u.colId); answered = true }
       }
+      // The typed value goes from the cell with this read: before, without a word.
+      if (answered) optsRef.current.onRefused?.('The server failed while it saved. The table shows what is saved now. Type your change again if it is not there.')
     }
     liveMembers.current.clear()
     liveVersions.current.clear()

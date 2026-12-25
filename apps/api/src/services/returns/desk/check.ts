@@ -96,7 +96,7 @@ export async function stationView(id: string, viewer: Viewer): Promise<StationVi
   const { desk, context } = read
   const { row, facts } = desk
   const productIds = row.pieces.flatMap((p) => p.productId ?? [])
-  const [stock, note, listings] = await Promise.all([freeHere(productIds), noteState(desk), prisma.channelListing.findMany({ where: { productId: { in: productIds }, listingStatus: 'ACTIVE' }, select: { channel: true }, distinct: ['channel'] })])
+  const [stock, note, notes, listings] = await Promise.all([freeHere(productIds), noteState(desk), prisma.returnNote.findMany({ where: { returnId: id, deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 3, select: { body: true } }), prisma.channelListing.findMany({ where: { productId: { in: productIds }, listingStatus: 'ACTIVE' }, select: { channel: true }, distinct: ['channel'] })])
   const { channelLabel } = await import('../../pim/matrix-cells.js')
   const listed = [...new Set(listings.map((l) => channelLabel(l.channel)))].sort()
   const pay = payMode(desk, viewer)
@@ -119,7 +119,7 @@ export async function stationView(id: string, viewer: Viewer): Promise<StationVi
   const amazon = row.channel === 'AMAZON'
   const moneyComes = pay.mode === 'NOW'
   return {
-    row, waits: row.pieces.filter((p) => !p.grade && !p.odd).reduce((n, p) => n + p.quantity, 0), held: viewer.can('returns.process') ? checkHeld(desk) : 'You need the right: work on returns.', stock: here,
+    row, teamNotes: notes.map((n) => n.body), waits: row.pieces.filter((p) => !p.grade && !p.odd).reduce((n, p) => n + p.quantity, 0), held: viewer.can('returns.process') ? checkHeld(desk) : 'You need the right: work on returns.', stock: here,
     grades: GRADES.map(({ id: grade }) => { const i = grades.findIndex((g) => g.grade === grade); return effect(grades[i], i) }), pay,
     odd: {
       happens: [

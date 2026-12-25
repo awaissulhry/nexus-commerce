@@ -127,3 +127,6 @@ export function causeWords(cause: Cause, channel: string, count: CauseCount): { 
     default: return { title: `${count.changes > 0 ? what(count) : products} refused by ${name}`, why: 'Open them to see what to change. Sending the same again gives the same answer.' }
   }
 }
+
+/** The inner number of an account says nothing to a person: "Connection cmx81… has no credentials" is "this account has no credentials". */
+export const withoutNumbers = (text: string): string => text.replace(/\b(?:Channel)?Connection [\w-]{6,}(?= (?:is|has|not)\b)/g, 'this account')

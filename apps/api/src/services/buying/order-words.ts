@@ -110,7 +110,7 @@ export function orderMail(f: MailFacts, language: OrderLanguage): { subject: str
   const extras = f.kind === 'CANCEL' ? [] : [f.withPdf ? w.pdf : w.noPdf, w.until(f.linkDays)]
   const text = [body, ...(f.note && f.kind !== 'CANCEL' ? [`${w.noteHead}: ${f.note}`] : []), f.link, ...extras, ...(english ? [`English: ${english}`] : []), f.company].join('\n\n')
   const p = (inner: string, style = '') => `<p style="margin:0 0 16px;${style}">${inner}</p>`
-  const html = `<!doctype html><html lang="${language === 'zh' ? 'zh-CN' : language}"><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a2230;max-width:600px;margin:0 auto;padding:24px">`
+  const html = `<!doctype html><html lang="${language === 'zh' ? 'zh-CN' : language}"><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow-wrap:anywhere;word-break:break-word;font-size:16px;line-height:1.5;color:#1a2230;max-width:600px;margin:0 auto;padding:24px">`
     + p(escape(body))
     + (f.note && f.kind !== 'CANCEL' ? p(`<b>${escape(w.noteHead)}:</b> ${escape(f.note)}`, 'white-space:pre-wrap;') : '')
     + p(`<a href="${escape(f.link)}" style="display:inline-block;background:#124b9f;color:#fff;padding:14px 24px;text-decoration:none;border-radius:8px;font-weight:600">${escape(w.button[f.kind])}</a>`)

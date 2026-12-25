@@ -4,7 +4,7 @@
  * The frame of every question of Returns, and how one is read. A question says who, how much, on which channel, and what happens, before
  * the press. While a press runs the window cannot close and the button cannot be pressed again.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ReturnRow } from '@nexus/shared/returns'
 import { Banner, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
@@ -38,11 +38,33 @@ export function AskWindow({ title, about, size = 'lg', busy, foot, main, no = 'N
   )
 }
 
+/**
+ * Words that come after a press, or while a person types, above what they work on. A window stands in the middle, so it would move every
+ * field and button by half of the height of these words. Here it grows upwards: what stands under the words stays where it was.
+ */
+export function InPlace({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const own = box.current, frame = own?.closest<HTMLElement>('.nds-modal')
+    if (!own || !frame) return
+    const shifted = () => Number.parseFloat(frame.style.translate.split(' ')[1] ?? '0') || 0
+    const shift = (by: number) => { const to = shifted() + by; frame.style.translate = Math.abs(to) < 1 ? '' : `0 ${to}px` }
+    const withWords = frame.getBoundingClientRect()
+    own.style.display = 'none'
+    const without = frame.getBoundingClientRect()
+    own.style.display = ''
+    const up = Math.min(withWords.bottom - without.bottom, Math.max(0, withWords.top - 12))
+    if (up < 1) return
+    shift(-up)
+    return () => shift(up)
+  }, [])
+  return <div ref={box}>{children}</div>
+}
 /** What went wrong with the press, at the top of the question: it comes into sight, however far down a person had scrolled. */
 export function Problem({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }) }, [])
-  return <div ref={box}><Banner tone="danger" title={title} action={action}>{children}</Banner></div>
+  return <InPlace><div ref={box}><Banner tone="danger" title={title} action={action}>{children}</Banner></div></InPlace>
 }
 
 export interface Question<T> { data: T | null; error: string | null; reading: boolean; again: () => void }

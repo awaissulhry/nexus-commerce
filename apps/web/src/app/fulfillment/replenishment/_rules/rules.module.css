@@ -24,7 +24,12 @@
 
 .toolbarSearch {
   min-width: 200px;
-  flex: 0 1 300px;
+  flex: 0 1 220px;
+}
+/* The field fills its place: else an empty stretch stands between it and the filters. */
+.toolbarSearch > :global(.nds-field) {
+  width: 100%;
+  min-width: 0;
 }
 
 .cellStack {

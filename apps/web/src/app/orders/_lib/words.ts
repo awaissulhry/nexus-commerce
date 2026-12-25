@@ -68,6 +68,12 @@ export const productWords = (line: OrderLine | undefined): string => (line ? [li
 /** "43 × 1", "× 2" when the product has no size. */
 export const pieceWords = (line: Pick<OrderLine, 'size' | 'quantity'>): string => `${line.size ? `${line.size} ` : ''}× ${line.quantity}`
 
+/** What "+2 more" stands for: "Rain Gloves · Black, L × 1; Track Boots, 43 × 1". */
+export const otherLines = (row: Pick<OrderRow, 'lines' | 'moreLines'>): string =>
+  [...row.lines.slice(1).map((line) => `${productWords(line)}, ${pieceWords(line)}`), row.moreLines > 0 && `${row.moreLines} more in the order`].filter(Boolean).join('; ')
+/** The same on a phone, where nothing can be pointed at: "+2 more". */
+export const moreLinesWords = (row: Pick<OrderRow, 'lines' | 'moreLines'>): string | null => { const more = row.lines.length + row.moreLines - 1; return more > 0 ? `+${more} more` : null }
+
 /** "We · DHL", "Amazon". */
 export const shipsWords = (row: Pick<AllOrdersRow, 'ships' | 'tracking'>): string => (row.ships === 'AMAZON' ? 'Amazon' : `We${row.tracking?.carrier ? ` · ${row.tracking.carrier}` : ''}`)
 

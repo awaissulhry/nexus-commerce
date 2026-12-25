@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { AlertTriangle, Check, CheckCircle2, Clock3, Copy, FileText, Link2, RotateCcw } from 'lucide-react'
 import { Card, useToast } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { copyWords } from '@/app/messages/_lib/clipboard'
 import { ORDERS_API, openFile, request, wordsOf } from './api'
@@ -54,14 +55,14 @@ function Row({ row: r, narrow, onChange, onAgain, onOpenOrder }: { row: SendResu
   return (
     <div className={s.result}>
       <Icon size={20} className={tone} aria-hidden />
-      <span className={s.stack}><b>{r.supplier?.name ?? 'No supplier'}</b><span className={s.sub}>{[r.number, plural(r.pieces, 'piece'), amount(r.totalCents, r.currency)].filter(Boolean).join(' · ')}</span></span>
+      <span className={s.stack}><b>{r.supplier?.name ?? 'No supplier'}</b><span className={`${s.sub} ${s.whole}`}>{[r.number, plural(r.pieces, 'piece'), amount(r.totalCents, r.currency)].filter(Boolean).join(' · ')}</span></span>
       <span className={s.stack} role="status"><b className={tone}>{r.title}</b><span className={`${s.sub} ${s.whole}`}>{r.words}</span></span>
       <span className={`${s.row} ${s.resultButtons}`}>
-        {r.outcome === 'NOT_SENT' && r.mail?.link && <Button variant="primary" size="sm" touch={narrow} onClick={() => void copy()}><Copy size={13} aria-hidden /> {copied ? 'Link copied' : 'Copy the link'}</Button>}
+        {r.outcome === 'NOT_SENT' && r.mail?.link && <Button variant="primary" size="sm" touch={narrow} onClick={() => void copy()}><Copy size={13} aria-hidden /> <SteadyWords now={copied ? 'Link copied' : 'Copy the link'} all={['Copy the link', 'Link copied']} /></Button>}
         {failed && email === null && <Button size="sm" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void sendTo()}><RotateCcw size={13} aria-hidden /> Send again</Button>}
         {r.outcome === 'NOT_SENT' && r.mail && email === null && r.mail.state !== 'OFF' && <Button size="sm" touch={narrow} onClick={() => setEmail(r.mail?.to ?? '')}>{r.mail.to ? 'Other e-mail' : 'Add e-mail'}</Button>}
         {r.outcome === 'WAITS_FOR_YES' && r.orderId && mayApprove && <Button variant="primary" size="sm" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void run(async () => { const { results } = await request<{ results: SendResult[] }>('POST', `${ORDERS_API}/send`, { ids: [r.orderId] }); onChange({ ...results[0], key: r.key }) })}><Check size={13} aria-hidden /> Say yes and send</Button>}
-        {r.outcome === 'WAITS_FOR_YES' && r.orderId && <Button size="sm" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void run(async () => { const a = await request<{ words: string; sent: boolean }>('POST', `${ORDERS_API}/${r.orderId}/remind`); toast(a.words, a.sent ? 'success' : 'warning') })}>{r.asked?.name ? `Remind ${r.asked.name}` : 'Remind the approver'}</Button>}
+        {r.outcome === 'WAITS_FOR_YES' && r.orderId && <Button size="sm" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void run(async () => { const a = await request<{ words: string; sent: boolean }>('POST', `${ORDERS_API}/${r.orderId}/remind`); toast(a.words, a.sent ? 'success' : 'warning') })}>Remind the approver</Button>}
         {r.code === 'SAME_ORDER' && r.key && onAgain && <Button size="sm" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void run(() => onAgain(r.key!))}>Order again on purpose</Button>}
         {r.orderId && <Button size="sm" touch={narrow} onClick={() => onOpenOrder(r.orderId)}>Open order</Button>}
       </span>

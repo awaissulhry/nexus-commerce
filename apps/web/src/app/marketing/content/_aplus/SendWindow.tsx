@@ -22,8 +22,8 @@ export function SendWindow({ open, kinds, story, modules, checks, held, onWord, 
   const press = async () => { const r = await run<SendView>('POST', `${open.path}/send`, { requestKey: key.current, revision: seen!.revision, replaces: seen!.keys }); if (r) onSent(); else key.current = crypto.randomUUID() }
   const others = seen?.others.reduce((n, o) => n + o.asins, 0) ?? 0
   return <Modal open onClose={onClose} size="xl" title={`Send to Amazon ${doc.marketName}?`} subtitle={`${doc.name} · only ${doc.host.replace(/^a/, 'A')}. The other countries stay as they are.`}
-    footer={<Foot busy={busy} onClose={onClose} left={bad.length ? `Repair ${plural(bad.length, 'point')} first.` : seen?.why ?? 'Amazon checks it. That takes up to 7 working days.'}><Button variant="primary" heldReason={why} onClick={() => void press()}><Send size={15} aria-hidden />Send to Amazon</Button></Foot>}>
-    {(error ?? wrong) && <p className={s.wrong} role="alert">{error ?? wrong}</p>}
+    footer={<Foot busy={busy} onClose={onClose} error={wrong} left={bad.length ? `Repair ${plural(bad.length, 'point')} first.` : seen?.why ?? 'Amazon checks it. That takes up to 7 working days.'}><Button variant="primary" heldReason={why} onClick={() => void press()}><Send size={15} aria-hidden />Send to Amazon</Button></Foot>}>
+    {error && <p className={s.wrong} role="alert">{error}</p>}
     <div className={s.send}>
       <section>
         <h3>{bad.length ? 'Repair first' : 'All good'} <Pill tone={bad.length ? 'warning' : 'success'} dot>{bad.length ? `${bad.length} open` : fixed.length ? `${fixed.length} repaired` : 'Nothing to repair'}</Pill></h3>

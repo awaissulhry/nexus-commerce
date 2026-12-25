@@ -12,6 +12,7 @@ import { AlertOctagon, ArrowLeftRight, ClipboardCheck, History, Lock, PackageOpe
 import { MetricStrip, Menu, type MenuItemDef, type Metric } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { stockLink } from './overviewLinks'
 import { tilesOf, type LookChip, type StockKpis, type Tile } from './overviewModel'
 import s from './overview.module.css'
@@ -33,7 +34,7 @@ const ACCENT: Record<string, string> = { reserved: 'var(--nds-warning)', inTrans
 function metric(t: Tile): Metric {
   const href = TILE_LINKS[t.id]?.() ?? null
   const label = t.locked ? <span className={s.lockLabel}><Lock size={12} aria-hidden />{t.label}</span> : t.label
-  const base = { label, value: t.value, hint: t.hint, accent: ACCENT[t.id], title: t.locked ? `${t.label}: shown apart, never added to own stock` : undefined }
+  const base = { label, value: withLock(t.value), hint: t.hint, accent: ACCENT[t.id], title: t.locked ? `${t.label}: shown apart, never added to own stock` : undefined }
   return href ? { ...base, href } : base
 }
 
@@ -85,7 +86,7 @@ export function OverviewTiles({ kpis, warehouses, chips, readFailed, phone, supp
     return (
       <>
         <div className={s.phoneTiles} role="group" aria-label="Own warehouses (scrolls sideways)">
-          <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: t.value }))} />
+          <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: withLock(t.value) }))} />
         </div>
         <div className={s.apartLine}>
           <Lock size={12} aria-hidden /> <b>Kept apart:</b>

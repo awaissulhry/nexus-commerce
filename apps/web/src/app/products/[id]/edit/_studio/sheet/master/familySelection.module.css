@@ -1,0 +1,6 @@
+/* The selection bar has two forms of the quiet verbs: a button each, or one menu when they do not fit on the line. The bar measures
+   itself and says which (`GridSelectionActions`, data-fit). */
+.verbs { display: contents; }
+.menu.menu { display: none; }
+:global(.nds-grid-selbar[data-fit~='icons']) .verbs { display: none; }
+:global(.nds-grid-selbar[data-fit~='icons']) .menu.menu { display: inline-flex; }

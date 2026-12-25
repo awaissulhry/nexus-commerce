@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { amount, answerLines, currencyName, dueLine, inEuroWords, invoiceWords, longDay, madeWords, mailLines, openBoxes, relativeDay, sideBySide, toEuro } from './buyingWords'
 import { blockOf, linesOfSheet, needsYes, placeBody, rateWords, whyNot as whyNotAt, type OrderBlock } from './orderModel'
+import { footSplit } from './FootActions'
 import { readCsv } from './sheetFile'
 import { addPieces, isShort, piecesToMinimum, putInto, roundUp, rowDays, rowTotal, sizeGroups, sizesUnderMinimum, splitBySold, totalOf, typeCost, typeSizeCost, typeTotal } from './sizeModel'
 import { typedCents } from '@/lib/typed-money'
@@ -115,5 +116,14 @@ describe('the Order window', () => {
     expect(linesOfSheet(sheet, typedCents)).toEqual({ problem: null, notRead: [], lines: [{ sku: 'T-S', quantity: 1200, unitCostCents: 1250 }, { sku: 'T-L', quantity: 3 }] })
     expect(linesOfSheet(readCsv('a,b\n1,2'), typedCents).problem).toMatch(/SKU/)
     expect(readCsv('a,b\r\n"x, ""y""",2\r\n')).toEqual([['a', 'b'], ['x, "y"', '2']])
+  })
+})
+
+describe('the foot of a window with many buttons', () => {
+  it('🔴 more than fit: the first ones stay and the rest goes into "More" as a whole; on a phone all of them', () => {
+    expect(footSplit(['link', 'pdf', 'print', 'trash'], 4)).toEqual({ shown: ['link', 'pdf', 'print', 'trash'], more: [] })
+    expect(footSplit(['link', 'heard', 'here', 'pdf', 'print', 'cancel'], 4)).toEqual({ shown: ['link', 'heard', 'here'], more: ['pdf', 'print', 'cancel'] })
+    expect(footSplit(['link', 'pdf'], 1)).toEqual({ shown: [], more: ['link', 'pdf'] })
+    expect(footSplit(['link'], 1)).toEqual({ shown: ['link'], more: [] })
   })
 })

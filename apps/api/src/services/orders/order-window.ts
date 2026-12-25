@@ -22,7 +22,7 @@ import { blockedBy, buyerIds } from '../customers/buyer-decision.js'
 import { taxMissing } from '../customers/tax-data.js'
 import { languageOf } from '../messages/automation/facts.js'
 import { actionsOf, loadPanelOrder } from '../messages/order-panel.js'
-import { sizeStock } from '../messages/size-stock.js'
+import { colourOfVariant, sizeStock } from '../messages/size-stock.js'
 import { ownEmail, shownName } from '../messages/thread-rules.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts } from '../supply/inbound-line-product.js'
@@ -176,7 +176,7 @@ export async function orderWindow(orderId: string, viewer: Viewer, now = new Dat
   const sized = order.items.filter((i) => i.product && sizeOfVariant(i.product))
   const open = !hasLeftOrder(order) && order.status !== 'CANCELLED'
   // One table per product and colour: two sizes of one jacket are one table with both marked.
-  const tables = [...new Map(sized.map((i) => [i.product!.parentId ?? i.product!.id, i.productId!])).values()].slice(0, SIZES_MAX)
+  const tables = [...new Map(sized.map((i) => [`${i.product!.parentId ?? i.product!.id} ${colourOfVariant(i.product!) ?? ''}`, i.productId!])).values()].slice(0, SIZES_MAX)
   const want = fact.facts.chat?.wants?.size ?? null
   const [change, buyer, sizes, photos, names] = await Promise.all([
     sizeChangeView(orderId),

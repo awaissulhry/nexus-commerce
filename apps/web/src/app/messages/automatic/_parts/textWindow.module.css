@@ -9,7 +9,8 @@
 .note { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
 .note[data-warn] { color: var(--nds-warning-text); }
 .parts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-6); }
-.checks { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-raised); }
+/* One line for each of the four channels: the window keeps its height while they are asked. */
+.checks { min-height: 116px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-raised); }
 .checks > div { display: grid; grid-template-columns: 16px 66px minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
 .checks svg { color: var(--nds-success-text); }
 .checks [data-bad], .checks [data-bad] svg { color: var(--nds-danger-text); }

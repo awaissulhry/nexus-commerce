@@ -20,6 +20,12 @@ export function readFailedTitle(thing: string): string {
   return `Could not read ${thing.trim()}`
 }
 
+/** The server refused because of a missing right: `HTTP 403` of a polled list, `Access denied` of the gate. Trying again does not help. */
+export const isNoRight = (error: string | null | undefined): boolean => /^(HTTP 403|Access denied)\b/.test(error?.trim() ?? '')
+/** "You cannot see the ship queue". */
+export const noRightTitle = (thing: string): string => `You cannot see ${thing.trim()}`
+export const NO_RIGHT_WORDS = 'You do not have the right for this. Ask an owner of this business.'
+
 /** "Could not refresh the ship queue". */
 export function refreshFailedTitle(thing: string): string {
   return `Could not refresh ${thing.trim()}`

@@ -8,6 +8,7 @@ import { NOT_AN_AMOUNT, amountError, typedCents } from '@/lib/typed-money'
 import type { ProfitProduct } from '../_lib/answers'
 import { send } from '../_lib/api'
 import { euros, plural, shortTitle } from '../_lib/words'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { useOffer } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './profit.module.css'
@@ -41,7 +42,7 @@ export function CostWindow({ product, onClose, onChanged }: { product: ProfitPro
   }
   return (
     <Modal open onClose={onClose} size="sm" sheet title={`Add cost: ${shortTitle(product.name)}`} subtitle={[product.sub, product.sku].filter(Boolean).join(' · ') || undefined}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : cents === null ? 'Type the cost first' : !good ? amountError(typed) ?? NOT_AN_AMOUNT : null} onClick={() => void save()}>Save cost</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : cents === null ? 'Type the cost first' : !good ? amountError(typed) ?? NOT_AN_AMOUNT : null} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save cost'} all={['Save cost', 'Saving…']} /></Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
         <Field label="What one piece costs you, without VAT" hint={`${ids.length === 1 ? 'For the one size' : `For the ${plural(ids.length, 'size')}`} without a cost. You can give one size its own cost in the product.`} error={typed.trim() && !good ? amountError(typed) ?? NOT_AN_AMOUNT : undefined}>

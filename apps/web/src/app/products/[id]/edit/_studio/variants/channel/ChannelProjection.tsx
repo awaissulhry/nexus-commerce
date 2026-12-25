@@ -3,6 +3,7 @@
 import { useVariantTransfer } from '../../import/VariantTransfer'
 import { useVariantRowMenu } from '../useVariantRowMenu'
 import { FamilySelectionVerbs } from '../../sheet/master/FamilySelectionBar'
+import { VerbProblem } from '../../sheet/master/VerbProblem'
 
 /** Channel projection of the family, using the shared Information read, controls and writers. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -73,6 +74,7 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
   const rowActions = useVariantRowMenu(productId, state.reload)
   const [search, setSearch] = useState('')
   const [selectedRows, setSelectedRows] = useState<ProjectionRow[]>([])
+  const [verbProblem, setVerbProblem] = useState<string | null>(null)
   const rowSelection = useMemo(() => gridSelection<ProjectionRow>(), [])
   const { gridApi, getApi, bind, onGridPreDestroyed } = useGridLifetime<GridApi<ProjectionRow>>()
   const onSelectionChanged = useCallback((event: { api: GridApi<ProjectionRow> }) => setSelectedRows(event.api.getSelectedRows()), [])
@@ -268,6 +270,12 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
           <Banner tone="warning" title="These rows may be old" action={<Button size="sm" onClick={state.reload}>Try again</Button>}>{state.error}</Banner>
         </div>
       )}
+      {(verbProblem || rowActions.problem) && (
+        <div className="nds-vp-notice">
+          <VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)} />
+          <VerbProblem problem={rowActions.problem} onClose={rowActions.clearProblem} />
+        </div>
+      )}
       {page && <MappingBand page={page} editing={dockOpen} onEditMapping={() => setDockOpen(true)} />}
 
       <GridSheet
@@ -290,7 +298,7 @@ function Projection({ source, productId }: { source: ProjectionSource; productId
             onReload={state.reload}
             overflow={overflow}
             /* Selection in the TOOLBAR, as on the sheet (Owner, 2026-09-26): the same verbs, their reasons and confirm. */
-            selectionActions={page ? <FamilySelectionVerbs rows={selectedRows.map(row => projectionActionRow(row, page))} actions={rowActions.actions} onDone={state.reload} /> : null}
+            selectionActions={page ? <FamilySelectionVerbs rows={selectedRows.map(row => projectionActionRow(row, page))} actions={rowActions.actions} onDone={state.reload} onProblem={setVerbProblem} /> : null}
             onClearSelection={clearSelection}
           />
         }

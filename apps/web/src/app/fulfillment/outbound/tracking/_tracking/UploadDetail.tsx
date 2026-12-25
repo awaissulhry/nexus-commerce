@@ -103,7 +103,7 @@ function Items({ v }: { v: UploadDetailView }) {
               <Thumbnail src={l.image} alt={l.heading} hoverPreview={false} />
               <div className={s.grow}>
                 <div>{l.heading}</div>
-                <div className={s.muted}>
+                <div className={s.dlineSub}>
                   <span className="nds-cell-sku">{l.sku}</span> · {v.chmk}
                   {v.fulfilment && <> · <Tag tone="neutral" title={fulfilmentTitle(v.fulfilment)}>{v.fulfilment}</Tag></>}
                 </div>

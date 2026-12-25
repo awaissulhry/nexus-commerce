@@ -104,12 +104,8 @@
   vertical-align: middle;
 }
 
-.tags :global(.nds-tag) {
-  flex: 0 1 auto;
-  min-width: 3ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.tags > * {
+  min-width: 0;
 }
 
 .actions {
@@ -125,6 +121,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The line under a name in the window: a long SKU goes on in the next line, it never runs under the quantity. */
+.dlineSub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
 }
 
 .muted {

@@ -77,7 +77,7 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
   }
   const short = (t: string, w: number, z: number, b = false) => { if (measure(t, z, b) <= w) return t; let s = t.replace(/…$/, ''); while (s && measure(`${s}…`, z, b) > w) s = s.slice(0, -1); return `${s.trimEnd()}…` }
   /** Smaller letters before a cut one: "14 de febrero de…" would lose the year of the price list. */
-  const fitting = (t: string, w: number, z: number, least: number) => Math.max(least, Math.min(z, (z * w) / Math.max(1, measure(t, z, true))))
+  const fitting = (t: string, w: number, z: number, least: number) => Math.max(least, Math.min(z, (z * w * 0.998) / Math.max(1, measure(t, z, true)))) // a hair less, or the sum of the letters rounds over the edge
   const say = (m: Mark[], x: number, y: number, t: string, z: number, c = INK, more: { b?: boolean; a?: 'end' | 'middle' } = {}) => { m.push({ k: 'text', x, y, t, z, c, ...(more.b ? { b: 1 as const } : {}), ...(more.a ? { a: more.a } : {}) }) }
   const photo = (m: Mark[], x: number, y: number, w: number, src: string | null, r: number, ground = WASH) => { m.push({ k: 'box', x, y, w, h: w, r, fill: ground }); if (src) m.push({ k: 'photo', x, y, w, h: w, r, src }) }
   const page = (lang: SheetLang, label: string, wash = 0): Mark[] => {

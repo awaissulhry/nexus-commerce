@@ -26,11 +26,12 @@ import { amountText, askOf, COLUMNS, fileOf, filtersOn, headOrders, headSort, OR
 import { saveOrdersFile } from '../_lib/file'
 import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
-import { NOT_KNOWN, pieceWords, plural, productWords, totalWords } from '../_lib/words'
-import { BuyerCell, DueWords, OrderCell, ProductCell, Profit, ShipsCell, StatePill, TagsCell } from '../_parts/cells'
+import { moreLinesWords, NOT_KNOWN, pieceWords, plural, productWords, totalWords } from '../_lib/words'
+import { BuyerCell, DueWords, MoneyLines, OrderCell, ProductCell, Profit, ShipsCell, StateCell, StatePill, TagsCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
 import { useBulk } from '../_parts/useBulk'
+import { useWide } from '../_parts/useWide'
 import { useOrders } from '../_shell/OrdersShell'
 import * as act from '../_window/acts'
 import { openOrder } from '../_window/orderDoor'
@@ -40,6 +41,8 @@ import { useOrderActs } from '../_window/useOrderActs'
 import s from '../_parts/lists.module.css'
 
 type Cell = ICellRendererParams<AllOrdersRow>
+/** From here on the total and the profit have a column each; below, the profit stands under the total. */
+const WIDE = 1330
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 const HINTS = [{ keyLabel: 'J K', label: 'next and previous order' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'X', label: 'tick the order' }, { keyLabel: 'O', label: 'open it in Outbound' }, { keyLabel: `1–${ORDER_VIEWS.length}`, label: 'the views' }, { keyLabel: '/', label: 'search' }]
 const SHORT_SORT: Record<OrderSort, string> = { newest: 'Newest', oldest: 'Oldest', ship_by: 'Ship by', total_high: 'Total ↓', total_low: 'Total ↑', buyer: 'Buyer' }
@@ -93,6 +96,8 @@ export function AllOrders() {
   // ── The search follows a moment after the last key ──
   const [typed, setTyped] = useState(at.search)
   const box = useRef<HTMLInputElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const wide = useWide(sheet, WIDE)
   useEffect(() => { setTyped(at.search) }, [at.search])
   useEffect(() => {
     if (typed.trim() === at.search) return
@@ -138,23 +143,26 @@ export function AllOrders() {
     const cell = (draw: (row: AllOrdersRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     const words = (id: string, headerName: string, width: number, of: (row: AllOrdersRow) => string | null | undefined): ColDef<AllOrdersRow> => ({ ...still, colId: id, headerName, width, cellRenderer: cell((row) => of(row) ?? <span className="nds-cell-muted">—</span>) })
     const money = (id: string, headerName: string, of: (row: AllOrdersRow) => number | null | undefined): ColDef<AllOrdersRow> => ({ ...still, ...numericColumn, colId: id, headerName, width: 104, cellRenderer: cell((row) => { const value = of(row); return value == null ? <span className="nds-cell-muted">{NOT_KNOWN}</span> : euros(value) }) })
+    const together = !wide && columnsNow.includes('total') && columnsNow.includes('profit')
     const all: Record<string, ColDef<AllOrdersRow>> = {
-      order: { ...still, colId: 'order', headerName: 'Order', width: 178, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
-      items: { ...still, colId: 'items', headerName: 'Products', flex: 1.5, minWidth: 190, cellRenderer: cell((row) => <ProductCell row={row} />) },
-      buyer: { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 120, cellRenderer: cell((row) => <BuyerCell row={row} />) },
-      state: { ...still, colId: 'state', headerName: 'State', width: 144, cellRenderer: cell((row) => <StatePill row={row} />) },
+      order: { ...still, colId: 'order', headerName: 'Order', width: columnsNow.includes('state') ? 176 : 270, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} marks={!columnsNow.includes('state')} />) },
+      items: { ...still, colId: 'items', headerName: 'Products', flex: 1.5, minWidth: wide ? 190 : 172, cellRenderer: cell((row) => <ProductCell row={row} />) },
+      buyer: { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: wide ? 120 : 112, cellRenderer: cell((row) => <BuyerCell row={row} />) },
+      state: { ...still, colId: 'state', headerName: 'State', width: 144, cellRenderer: cell((row) => <StateCell row={row} />) },
       shipBy: { ...still, colId: 'shipBy', headerName: 'Ship by', width: 140, cellRenderer: cell((row) => <DueWords row={row} now={nowRef.current} />) },
-      ships: { ...still, colId: 'ships', headerName: 'Who ships', width: 98, cellRenderer: cell((row) => <ShipsCell row={row} />) },
-      total: { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 88, cellRenderer: cell((row) => totalWords(row)) },
+      ships: { ...still, colId: 'ships', headerName: 'Who ships', width: wide ? 98 : 88, cellRenderer: cell((row) => <ShipsCell row={row} />) },
+      total: together
+        ? { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 110, cellRenderer: cell((row) => <MoneyLines row={row} />) }
+        : { ...still, ...numericColumn, colId: 'total', headerName: 'Total', width: 96, cellRenderer: cell((row) => totalWords(row)) },
       profit: { ...still, ...numericColumn, colId: 'profit', headerName: 'Profit', width: 94, cellRenderer: cell((row) => <Profit row={row} />) },
-      tags: { ...still, colId: 'tags', headerName: 'Tags', width: 104, cellRenderer: cell((row) => <TagsCell tags={row.tags} />) },
+      tags: { ...still, colId: 'tags', headerName: 'Tags', width: wide ? 104 : 84, cellRenderer: cell((row) => <TagsCell tags={row.tags} />) },
       vat: money('vat', 'VAT', (row) => row.money?.vat), fees: money('fees', 'Channel fees', (row) => row.money?.fees),
       tracking: words('tracking', 'Tracking number', 168, (row) => row.tracking?.number), invoice: words('invoice', 'Invoice', 116, (row) => row.invoice), country: words('country', 'Country', 116, (row) => row.country && countryWords(row.country)), account: words('account', 'Account', 150, (row) => row.account), warehouse: words('warehouse', 'Warehouse', 110, (row) => row.warehouse),
     }
     // The server sorts, over all pages: the grid only shows the arrow and hears the press.
     const sorted = (id: string): ColDef<AllOrdersRow> => (headOrders(id).length ? { ...all[id], sortable: true, comparator: () => 0, sortingOrder: [...headOrders(id), null], sort: headSort(id, at.sort) } : all[id])
     return [
-      ...columnsNow.filter((id) => !(inTrash && id === 'shipBy')).map(sorted),
+      ...columnsNow.filter((id) => !(inTrash && id === 'shipBy') && !(together && id === 'profit')).map(sorted),
       actionsColumn<AllOrdersRow>({ primary: (row): never => {
         if (!row) return [] as never
         if (inTrash) return [{ id: 'back', label: 'Put back', ariaLabel: () => `Put back ${row.number}`, onClick: () => void back(row) }] as never
@@ -163,7 +171,7 @@ export function AllOrders() {
         return (verb ? [{ id: verb.id, label: verb.label, disabled: () => verb.held ?? null, ariaLabel: () => `${verb.label}: ${row.number}`, onClick: () => void press(row, verb.id, about) } satisfies RowVerb<AllOrdersRow>] : []) as never
       } }),
     ]
-  }, [columnsNow, inTrash, press, back, at.sort])
+  }, [columnsNow, wide, inTrash, press, back, at.sort])
   const onSortChanged = useCallback((event: { api: GridApi<AllOrdersRow>; source?: string }) => {
     if (event.source === 'uiColumnSorted') go({ sort: sortOfHeads(event.api.getColumnState()) })
   }, [go])
@@ -223,7 +231,7 @@ export function AllOrders() {
 
   return (
     <AreaPage title="All orders" actions={<LiveNote updatedAt={read.at} live={live} pollSeconds={60} failed={!!read.error && !!view} reading={read.reading} onRefresh={refresh} />}>
-      <div className={s.page} data-orders-fill="">
+      <div ref={sheet} className={s.page} data-orders-fill="">
         <div className={s.above}>
           {chips}
           {read.error && view && <Banner tone="warning" title={`Not read since ${read.at ? clockWords(read.at) : 'the start'}`} action={<Button size="sm" onClick={read.again}>Read again</Button>}>{read.error}</Banner>}
@@ -238,7 +246,7 @@ export function AllOrders() {
               fields={{
                 order: { role: 'title', draw: (row) => row.number },
                 state: { role: 'aside', draw: (row) => <StatePill row={row} /> },
-                items: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>}</span> },
+                items: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>} {moreLinesWords(row)}</span> },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {row.buyer ?? NOT_KNOWN}</span> },
                 due: { role: 'field', draw: (row) => <DueWords row={row} now={now} /> },
                 total: { role: 'field', draw: (row) => <span>{totalWords(row)}{row.money !== undefined && <> · profit <Profit row={row} /></>}</span> },

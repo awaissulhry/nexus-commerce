@@ -77,6 +77,8 @@ export interface NotTakenRow {
   number: string | null
   /** "Etsy sent an order that Nexus could not read: 1234567890". */
   title: string
+  /** It is in Nexus, but not as the channel has it now: its id here; null = it is not in Nexus at all. */
+  orderId: string | null
   /** The reason, in words. */
   why: string
   since: string

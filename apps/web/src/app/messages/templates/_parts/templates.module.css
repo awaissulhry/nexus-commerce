@@ -23,7 +23,7 @@
 .title > input { font-weight: var(--nds-font-weight-bold); }
 .grow { flex: 1; min-width: 0; }
 .langs { width: 100%; }
-.langs :global(.nds-seg-opt) { flex: 1 1 auto; padding-inline: var(--nds-space-6); }
+.langs :global(.nds-seg-opt) { flex: 1 1 auto; padding-inline: var(--nds-space-3); }
 .lang { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .lang[data-bad] { color: var(--nds-danger-text); }
 .note { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-warning-text); }
@@ -39,10 +39,12 @@
 .why svg { flex: none; margin-top: 1px; }
 .facts { display: flex; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-16); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .facts b { color: var(--nds-text); }
-.foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); margin-top: auto; padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+/* Save stays in sight while the words above it scroll; it covers the padding of the box it stands in. */
+.foot { --under: var(--nds-space-14); position: sticky; z-index: 1; bottom: calc(-1 * var(--under)); display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); margin: auto 0 calc(-1 * var(--under)); padding: var(--nds-space-12) 0 var(--under); border-top: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
 .waiting { display: grid; gap: var(--nds-space-8); padding: var(--nds-space-14); }
 @media (max-width: 1100px) { .page { grid-template-columns: minmax(0, 1fr) 340px; } }
 @media (max-width: 719px) {
   .phone :global(.nds-fchip), .edit :global(.nds-listbox-btn), .parts :global(.nds-token), .parts :global(.nds-token .t) { min-height: 44px; }
   .head :global(.nds-tbtn) { min-width: 44px; min-height: 44px; }
+  .foot { --under: var(--nds-space-12); }
 }

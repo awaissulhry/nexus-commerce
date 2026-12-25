@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ExternalLink, Lock } from 'lucide-react'
 import type { ProductRow } from '../_types'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { poolSourceSentence } from '@/app/_shared/stock-pool/PoolSourceTag'
 import { DetailPopover, Listbox, useNarrow } from '@/design-system/components'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
@@ -162,7 +163,7 @@ function StockPanel({ row, close }: { row: ProductRow; close: (options?: { retur
       {model && (
         <div className={styles.stockFoot}>
           <Listbox size="sm" width={156} ariaLabel="Reason" options={[...REASON_OPTIONS]} value={reason} onChange={setReason} />
-          <Button size="sm" touch={phone} variant="primary" heldReason={saving ? 'Saving…' : bad ? 'Type a whole number first' : moved ? 'The stock moved: say yes or no first' : changes.length === 0 ? 'Type a new count first' : null} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+          <Button size="sm" touch={phone} variant="primary" heldReason={saving ? 'Saving…' : bad ? 'Type a whole number first' : moved ? 'The stock moved: say yes or no first' : changes.length === 0 ? 'Type a new count first' : null} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save'} all={['Save', 'Saving…']} /></Button>
         </div>
       )}
       <p className={styles.stockNote}>A saved count goes to the channels.

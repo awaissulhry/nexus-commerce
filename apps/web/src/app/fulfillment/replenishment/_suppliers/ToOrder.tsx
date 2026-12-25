@@ -34,7 +34,7 @@ export function ToOrder({ plan, urgent, late, fills, narrow, held, onOrder, onTo
     <GridDensityProvider value="compact">
       <div className={s.above}>
         <section className={s.bar} aria-label="Value to order"><div className={s.grow}>
-          {known ? <StageBar title="Value to order" label="Value to order in euro" size="sm" variant="share" phone="scroll" summary={`${sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}${bands.some((b) => b.block.currency !== 'EUR') ? ' · in euro below' : ''}`} segments={euro.map((e) => ({ id: e.id, label: e.label, value: Math.round((e.cents as number) / 100) }))} />
+          {known ? <StageBar title="Value to order" label="Value to order in euro" size="sm" variant="share" summary={`${sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}${bands.some((b) => b.block.currency !== 'EUR') ? ' · in euro below' : ''}`} segments={euro.map((e) => ({ id: e.id, label: e.label, value: Math.round((e.cents as number) / 100) }))} />
             : <span><b>Value to order</b> {sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}</span>}
         </div></section>
         <div role="table" aria-label="To order, by supplier" className={narrow ? `${t.table} ${t.phone}` : t.table}>
@@ -72,7 +72,7 @@ function Band({ b, plan, late, fill, narrow, held, onOrder, onTopUp, onOpen }: {
         <span role="cell" data-label="Order" className={t.num}><b>{b.pieces}</b></span>
         <span role="cell" data-label="Value" className={t.num} title={inEuroWords(toEuro(total, b.block.currency, plan.rates), b.block.currency)}><b>{amount(total, b.block.currency)}</b></span>
         <span role="cell" data-label="Order by" className={by.tone === 'bad' ? s.bad : by.tone === 'warn' ? s.warn : undefined}>{by.words}</span>
-        <span role="cell" className={t.do}><Button variant="primary" size="sm" touch={narrow} heldReason={held ?? (x.active ? null : 'This supplier is paused')} aria-label={`Order ${b.pieces} pieces from ${x.name}`} onClick={() => onOrder(x.id)}>Order · {b.pieces}</Button></span>
+        <span role="cell" className={t.do}><Button variant="primary" size="sm" touch={narrow} heldReason={held ?? (x.active ? null : 'This supplier is paused')} aria-label={`Order ${b.pieces} pieces from ${x.name}`} onClick={() => onOrder(x.id)}>Order · {b.pieces.toLocaleString('en-GB')}</Button></span>
       </div>
       {b.rows.map((r) => (
         <div role="row" key={r.row.key} className={t.row}>

@@ -1,6 +1,8 @@
 /* The shared cells of an order (Needs you, All orders, the phone cards, Today): layout only. */
 .line { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A number, a day, a sum, a state: it stays whole, and the name beside it gives way. */
+.keep { flex: none; white-space: nowrap; }
 .strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .due { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
@@ -12,4 +14,5 @@
 .glyph[data-tone='danger'] { background: var(--nds-danger-soft); color: var(--nds-danger-text); }
 .glyph[data-tone='warning'] { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
 .glyph[data-tone='info'] { background: var(--nds-info-soft); color: var(--nds-info-text); }
-.tags { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; }
+.tags { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; max-width: 100%; }
+.tag { min-width: 0; }

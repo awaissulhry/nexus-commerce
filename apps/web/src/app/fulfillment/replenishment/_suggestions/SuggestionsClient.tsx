@@ -40,6 +40,7 @@ import { usePoEvents } from '@/lib/sync/use-po-events'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -417,9 +418,9 @@ function SuggestionsPage() {
   const tileFilter: Record<string, SuggestionsState['filter']> = { orderByPassed: 'ORDER_BY_PASSED', stockout7: 'COVER_UNDER_7' }
   const metrics = tileList.map(t => {
     const f = tileFilter[t.id]
-    if (f) return { label: t.label, value: t.value, hint: t.hint, active: state.filter === f, onClick: () => setState(q => ({ ...q, filter: q.filter === f ? null : f, page: 1 })) }
-    if (t.id === 'lost') return { label: t.label, value: t.value, hint: t.hint, href: '/fulfillment/stock/insights' }
-    return { label: t.label, value: t.value, hint: t.hint }
+    if (f) return { label: t.label, value: withLock(t.value), hint: t.hint, active: state.filter === f, onClick: () => setState(q => ({ ...q, filter: q.filter === f ? null : f, page: 1 })) }
+    if (t.id === 'lost') return { label: t.label, value: withLock(t.value), hint: t.hint, href: '/fulfillment/stock/insights' }
+    return { label: t.label, value: withLock(t.value), hint: t.hint }
   })
   const ladder = ladderCounts(beforeLevel)
   const presets = presetCounts(beforeLevel)
@@ -678,7 +679,7 @@ function SuggestionsPage() {
               {bulkActions ?? (
                 <>
                   <span className={s.search}>
-                    <Input ref={searchRef} size="sm" type="search" fieldClassName={s.searchField} aria-label="Search SKU, title or supplier" placeholder="SKU, title, supplier" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
+                    <Input ref={searchRef} size="sm" type="search" fieldClassName={s.searchField} aria-label="Search SKU, title or supplier" placeholder="SKU or title" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
                   </span>
                   <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />
                 </>

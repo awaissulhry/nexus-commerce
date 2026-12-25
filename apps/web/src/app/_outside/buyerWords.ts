@@ -134,7 +134,7 @@ export const BUYER: Record<Lang, BuyerWords> = {
     },
     unhappy: {
       title: 'Nous sommes désolés. Qu’est-ce qui ne va pas ?', sub: 'Votre réponse est lue par une personne, pas par une machine ({shop}).', words: 'Dites-nous en plus (si vous voulez)', want: 'Que souhaitez-vous ?',
-      reasons: { SIZE: 'Mauvaise taille', LATE: 'Arrivé en retard', BROKEN: 'Cassé', PHOTO: 'Pas comme sur la photo', WRONG_ITEM: 'Mauvais article', OTHER: 'Autre chose' }, wishes: { SIZE: 'Une autre taille', MONEY: 'Un remboursement', ANSWER: 'Une réponse', NOTHING: 'Rien de plus' },
+      reasons: { SIZE: 'Mauvaise taille', LATE: 'Arrivé en retard', BROKEN: 'Cassé', PHOTO: 'Pas comme sur la photo', WRONG_ITEM: 'Mauvais article', OTHER: 'Autre chose' }, wishes: { SIZE: 'Une autre taille', MONEY: 'Remboursement', ANSWER: 'Une réponse', NOTHING: 'Rien de plus' },
       photo: 'Ajouter une photo', photoOff: 'Retirer cette photo', photoMax: '{n} photos au maximum', photoBig: 'Cette photo est trop lourde (10 Mo au maximum).', photoKind: 'Ce fichier n’est pas une photo.', send: 'Envoyer', sending: 'Envoi…', pick: 'Choisissez d’abord ce qui ne va pas',
       review: 'Vous pouvez aussi écrire un avis public :', reviewButton: 'Écrire un avis', failed: 'Votre message n’est pas arrivé. Vos mots restent ici : merci de réessayer.', done: 'Merci. Nous avons bien reçu votre réponse.', doneS: 'Nous vous écrivons dès que possible, à l’adresse de votre commande.', doneNothing: 'Vous n’avez rien d’autre à faire.', more: 'Nous dire encore une chose',
     },

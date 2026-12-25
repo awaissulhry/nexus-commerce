@@ -177,7 +177,7 @@ function Suppliers() {
   const allView = failed ? <div className={s.stateBox}><ReadError thing="the suppliers" error={board.error} shown={false} onRetry={refresh} reading={board.loading} /></div> : narrow ? (
     <GridCardList<SupplierRow>
       touch label="Suppliers" rows={all ? rows : null} rowId={(r) => r.id} columns={CARD_COLUMNS} hrefOf={(r) => `${SUPPLIERS_PAGE}?${withSupplier(query, { id: r.id })}`} linkAs={Link as never} count={all ? plural(rows.length, 'supplier') : 'Reading…'}
-      search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search suppliers" placeholder="Supplier, person, country" value={q} onChange={(e) => setQ(e.target.value)} />}
+      search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search suppliers" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />}
       tools={<FilterBar layout="inline" dimensions={dimensions} onClear={active ? clear : undefined} activeCount={active} defaultOpen={false} />}
       selection={{ selected: ticked, onChange: setTicked, actions: <div className={s.phoneBulk}>{bulk}</div> }} cardMeta={(r) => <SupplierState state={r.state} />}
       fields={{
@@ -197,7 +197,7 @@ function Suppliers() {
           right={picked.length ? undefined : <AreaToolbarEnd views={gridState} columns={COLUMN_SPECS} defaultVisible={DEFAULT_COLUMNS} visible={shown} onColumns={onColumns} density={density} onDensity={setDensity} onExport={() => downloadCsv(csvFileName('suppliers', { filtered: active > 0 }), suppliersCsv(rows))} exportHeldReason={rows.length ? null : 'No supplier to export'} />}>
           {picked.length ? <GridSelectionActions>{bulk}<Button size="sm" variant="link" onClick={clearTicks}>Clear</Button></GridSelectionActions> : (
             <>
-              <GridSearchSlot compact><Input size="sm" type="search" leadingIcon={<Search size={13} />} aria-label="Search suppliers" placeholder="Supplier, person, country" value={q} onChange={(e) => setQ(e.target.value)} /></GridSearchSlot>
+              <GridSearchSlot compact><Input size="sm" type="search" leadingIcon={<Search size={13} />} aria-label="Search suppliers" placeholder="Supplier or person" value={q} onChange={(e) => setQ(e.target.value)} /></GridSearchSlot>
               <FilterBar layout="chips" dimensions={dimensions} activeCount={active} onClear={active ? clear : undefined} sort={{ value: state.sort, onChange: (v: string) => setState({ sort: v as SuppliersState['sort'] }), options: [...SUPPLIER_SORTS] as never }} />
             </>
           )}
@@ -231,7 +231,8 @@ function Suppliers() {
         <>
           {narrow && view === 'order' && orderButton}
           {!narrow && <LiveNote updatedAt={board.updatedAt} live={board.live} failed={board.refreshFailed} reading={board.loading} pollSeconds={60} />}
-          <Button aria-label="Refresh" touch={narrow} heldReason={board.loading ? 'Reading…' : null} onClick={refresh}><RotateCw size={14} aria-hidden /></Button>
+          {/* On a phone the list reads itself again; without this button the three words fit in one line. */}
+          {!(narrow && view === 'all') && <Button aria-label="Refresh" touch={narrow} heldReason={board.loading ? 'Reading…' : null} onClick={refresh}><RotateCw size={14} aria-hidden /></Button>}
           {view === 'new' ? <Button variant="primary" touch={narrow} heldReason={mayManage} onClick={() => setAdding('idea')}><Plus size={14} aria-hidden /> New product idea</Button>
             : view === 'made' ? <Button variant="primary" touch={narrow} heldReason={authed && has('replenishment.run') ? (suggested.some((r) => r.isManufactured) ? null : 'No product is marked as made by us') : NO_RUN} onClick={() => setAdding('work')}><Hammer size={14} aria-hidden /> New work order</Button> : (
               <>
@@ -266,7 +267,7 @@ function Suppliers() {
         {view === 'made' && (list.error && !list.data ? <div className={s.stateBox}><ReadError thing="what to make" error={list.error} shown={false} onRetry={list.refetch} reading={list.loading} /></div> : !list.data ? reading
           : <div className={s.above}><InHouseView rows={suggested} orders={woRows} ordersFailed={orders.error} windowHref={(sku) => areaWindowHref(SKU_WINDOW, `${SUPPLIERS_PAGE}?${refs.current.query}`, sku, undefined, null)} heldReason={authed && has('replenishment.run') ? null : NO_RUN} onChanged={refresh} /></div>)}
         {view === 'new' && <NewProducts narrow={narrow} adding={adding === 'idea'} onAdded={() => setAdding(null)} held={mayManage} onOpen={(id, t) => go(withSupplier(query, { project: id, tab: t === 'overview' ? null : t }))} />}
-        {authed && !has('suppliers.view') && <Banner tone="warning" title="You cannot see suppliers">Ask an owner of this business for the right to see them.</Banner>}
+        {authed && !has('suppliers.view') && !plan.error && !list.error && <Banner tone="warning" title="You cannot see suppliers">Ask an owner of this business for the right to see them.</Banner>}
       </div>
       {win.id && <SupplierWindow key={win.id} id={win.id} row={all?.find((r) => r.id === win.id) ?? null} ids={rows.some((r) => r.id === win.id) ? rows.map((r) => r.id) : [win.id]} tab={SUPPLIER_TABS.includes(tab as SupplierTab) ? (tab as SupplierTab) : 'products'} narrow={narrow} held={mayManage} mayOrder={mayOrder} onTab={(t) => go(withSupplier(query, { id: win.id, tab: t === 'products' ? null : t }))} onGo={(id) => go(withSupplier(query, { id, tab }))} onClose={() => go(withSupplier(query, {}))} onOrder={(id) => order([id])} onPo={(id) => router.push(poHref(id))} onChanged={refresh} />}
       {win.project && <ProjectWindow id={win.project} tab={PROJECT_TABS.includes(tab as ProjectTab) ? (tab as ProjectTab) : 'overview'} narrow={narrow} held={mayManage} onTab={(t) => go(withSupplier(query, { project: win.project, tab: t === 'overview' ? null : t }))} onClose={() => go(withSupplier(query, {}))} onChanged={refresh} onPo={(id) => router.push(poHref(id))} />}

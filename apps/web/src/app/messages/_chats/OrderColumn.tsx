@@ -106,7 +106,7 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
         <ShipToModal
           orderId={address.orderId} initial={formFromShipTo(address.shipTo)} onClose={() => setAddress(null)}
           onSaved={(warnings) => { setAddress(null); toast(warnings[0] ? `Address saved. ${warnings[0]}` : 'Address saved. The label uses it.', warnings[0] ? 'warning' : 'success', { duration: 7_000 }); void refresh() }}
-          onUnsure={() => { setAddress(null); toast('Nexus is not sure the address was saved. Open it again and look.', 'warning', { duration: 7_000 }); void refresh() }}
+          onUnsure={() => void refresh()}
         />
       )}
     </div>

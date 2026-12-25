@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadinessChip, ReadinessDestination } from '@nexus/shared/listing-readiness'
 import {
-  foldNotListed, storeOptions,
+  cardChips, foldNotListed, storeOptions,
   chipAriaLabel,
   chipLines,
   destinationLines,
@@ -131,6 +131,21 @@ describe('chip lines', () => {
   })
   it('has no first line when every destination has a market', () => {
     expect(chipLines([chip('a-it')], lookup).map((l) => l.label)).toEqual(['Amazon'])
+  })
+})
+
+describe('the markets on a phone card', () => {
+  const label = (key: string) => ({ s: 'Shopify', e: 'Etsy', de: 'Amazon DE', fr: 'Amazon FR', it: 'eBay IT' })[key] ?? key
+  it('🔴 one line: what needs attention first, whole names, and "+N more" for the rest; no chip is lost', () => {
+    const chips = [chip('s'), chip('e', { state: 'absent' }), chip('de', { state: 'blocked', issueCount: 10 }), chip('fr', { state: 'absent' }), chip('it', { state: 'warn', issueCount: 1 })]
+    const { shown, more } = cardChips(chips, label)
+    expect(shown.map((c) => c.text)).toEqual(['Amazon DE · 10'])
+    expect(more.map((c) => c.text)).toEqual(['eBay IT · 1', 'Shopify', 'Etsy', 'Amazon FR'])
+  })
+  it('all of them when they fit; a very long store name still stands there alone', () => {
+    expect(cardChips([chip('s'), chip('e')], label)).toMatchObject({ shown: [{ text: 'Shopify' }, { text: 'Etsy' }], more: [] })
+    expect(cardChips([chip('eBay IT · a shop with a name that is much too long for a phone')], label).shown).toHaveLength(1)
+    expect(cardChips([], label)).toEqual({ shown: [], more: [] })
   })
 })
 

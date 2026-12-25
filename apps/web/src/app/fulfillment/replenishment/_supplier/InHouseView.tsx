@@ -22,6 +22,7 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, NumberStepper, Pill, Select, Tag } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -68,7 +69,7 @@ function MadeProduct({ sku, name, image, href }: { sku: string | null; name: str
 function MakeAction({ m: { row, open }, ctx, touch }: { m: MakeRow; ctx: MakeCell['ctx']; touch?: boolean }) {
   if (open) return <span>{openWords(open)}</span>
   const busy = ctx.busy.has(row.productId)
-  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => ctx.plan(row)}>{busy ? 'Planning…' : 'Plan work order'}</Button>
+  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => ctx.plan(row)}><SteadyWords now={busy ? 'Planning…' : 'Plan work order'} all={['Plan work order', 'Planning…']} /></Button>
 }
 
 function WoAction({ r, touch }: { r: WorkOrderRow; touch?: boolean }) {
@@ -350,7 +351,7 @@ export function NewWorkOrderModal({ rows, heldReason, onClose, onChanged }: { ro
       footer={(
         <>
           <Button onClick={onClose} heldReason={running ? 'The work order is being planned' : null}>Cancel</Button>
-          <Button variant="primary" heldReason={held} onClick={() => { if (row) void plan(row, qty, note || 'Planned by hand').then(ok => { if (ok) onClose() }) }}>{running ? 'Planning…' : `Plan ${qty} units`}</Button>
+          <Button variant="primary" heldReason={held} onClick={() => { if (row) void plan(row, qty, note || 'Planned by hand').then(ok => { if (ok) onClose() }) }}><SteadyWords now={running ? 'Planning…' : `Plan ${qty} units`} all={[`Plan ${qty} units`, 'Planning…']} /></Button>
         </>
       )}
     >

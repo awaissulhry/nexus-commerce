@@ -194,17 +194,17 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
       ),
     },
     {
-      key: 'qty', label: 'Most units a PO', width: 170, render: x => {
+      key: 'qty', label: 'Most units a PO', width: 190, render: x => {
         const e = editOf(x)
         const err = editErrors(e).qty
         return <Input size="sm" aria-label={`Most units a PO, ${x.name}`} inputMode="numeric" value={e.qty} placeholder={qtyDefault != null ? `${qtyDefault.toLocaleString('en-GB')} (default)` : 'default'} suffix="u" disabled={!!ctx.heldReason} aria-invalid={!!err} title={err} onChange={ev => setEdit(x, { qty: ev.target.value })} />
       },
     },
     {
-      key: 'eur', label: 'Most € a PO', width: 170, render: x => {
+      key: 'eur', label: 'Most € a PO', width: 200, render: x => {
         const e = editOf(x)
         const err = editErrors(e).euros
-        return <Input size="sm" aria-label={`Most euros a PO, ${x.name}`} inputMode="numeric" value={e.euros} placeholder={costDefault != null ? `${euros(costDefault)} (default)` : 'default'} prefix="€" disabled={!!ctx.heldReason} aria-invalid={!!err} title={err} onChange={ev => setEdit(x, { euros: ev.target.value })} />
+        return <Input size="sm" aria-label={`Most euros a PO, ${x.name}`} inputMode="numeric" value={e.euros} placeholder={costDefault != null ? `${euros(costDefault).replace('€', '')} (default)` : 'default'} prefix="€" disabled={!!ctx.heldReason} aria-invalid={!!err} title={err} onChange={ev => setEdit(x, { euros: ev.target.value })} />
       },
     },
     {

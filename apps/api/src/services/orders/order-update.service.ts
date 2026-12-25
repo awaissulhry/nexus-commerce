@@ -112,6 +112,8 @@ export async function setOrderTags(orderId: string, add: string[], remove: strin
  */
 export async function tagOrders(orderIds: readonly string[], name: string, on: boolean): Promise<{ tag: { id: string; name: string; colour: string | null } | null; orders: string[] }> {
   const found = await prisma.tag.findFirst({ where: { name: { equals: name, mode: 'insensitive' } }, select: { id: true, name: true, color: true } })
+  // A tag for nobody is not made: the orders are looked for first.
+  if (!found && on && !(await prisma.order.count({ where: { id: { in: [...orderIds] } } }))) return { tag: null, orders: [] }
   const tag = found ?? (on ? await prisma.tag.create({ data: { name }, select: { id: true, name: true, color: true } }) : null)
   if (!tag) return { tag: null, orders: [] }
   const here = await prisma.order.findMany({ where: { id: { in: [...orderIds] }, tags: on ? { none: { tagId: tag.id } } : { some: { tagId: tag.id } } }, select: { id: true } })

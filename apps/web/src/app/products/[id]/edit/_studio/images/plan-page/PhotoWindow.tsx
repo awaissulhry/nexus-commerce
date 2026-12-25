@@ -6,6 +6,7 @@ import { ArrowLeftRight, Copy, Crop, Download, FlipHorizontal2, RotateCw, Sparkl
 import { cdnFit } from '@/design-system/lib/cdn-image'
 import { Banner, Listbox, Menu, Modal, type MenuItemDef, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, Pill, SegmentedControl, Tag } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { chooseFiles } from './chooseFiles'
 import { framePixels, moveFrame, pullFrame, startFrame, wholeFrame, type Corner, type CropFrame } from './cropFrame'
 import type { PhotoChange } from './imagesApi'
@@ -58,6 +59,7 @@ export function PhotoWindow(props: PhotoWindowProps) {
   const [change, setChange] = useState<Change>(NONE), [everywhere, setEverywhere] = useState(true), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
   const id = photo?.id ?? null
   useEffect(() => { setChange(NONE); setEverywhere(true); setBusy(null); setError(null) }, [id])
+  useEffect(() => { if (props.said) setError(null) }, [props.said])
   const uses = id ? facts.uses.get(id) ?? [] : [], used = useLines(uses)
   // A place that changed is looked at slot by slot, so "On sale" is a fact about this photo.
   useEffect(() => { for (const line of used) if (lines.find(l => l.id === placeId(line.at))?.summary?.readAt) places.load(line.at) }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,12 +86,12 @@ export function PhotoWindow(props: PhotoWindowProps) {
 
   return <Modal open onClose={onClose} size="xxl" title={title} subtitle={[file, video ? null : pixelWords(photo), sizeWords(photo.fileSize), addedWords(photo.createdAt)].filter(Boolean).join(' · ')} footer={<>
     <Button touch={phone} variant="danger-outline" aria-label={phone ? 'Delete' : undefined} heldReason={held} onClick={() => props.onDelete(photo)}><Trash2 size={15} aria-hidden />{!phone && 'Delete'}</Button>
-    <span className={w.footText} role="status">{props.said ? <>{props.said.text} {props.said.undo && <Button className={touch.finger} size="xs" variant="secondary" onClick={props.said.undo}>Undo</Button>}</> : 'Changes reach buyers only when you publish.'}</span>
+    {/* The foot is in sight wherever the window is scrolled to, and nothing moves when it says a refusal. */}
+    <span className={w.footText} role="status">{error ? <span data-tone="danger"><b>This did not work.</b> {error}</span> : props.said ? <>{props.said.text} {props.said.undo && <Button className={touch.finger} size="xs" variant="secondary" onClick={props.said.undo}>Undo</Button>}</> : 'Changes reach buyers only when you publish.'}</span>
     <Button touch={phone} variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer" aria-label={phone ? 'Download' : undefined}><Download size={15} aria-hidden />{!phone && 'Download'}</a></Button>
     <Button touch={phone} variant="primary" heldReason={held} onClick={() => props.onReplace(photo)}><ArrowLeftRight size={15} aria-hidden />Replace everywhere</Button>
   </>}>
     <div className={w.photo} onKeyDown={onKeyDown}>
-      {error && <div style={{ gridColumn: '1 / -1' }}><Banner tone="danger" title="This did not work" onDismiss={() => setError(null)}>{error}</Banner></div>}
       <div className={w.photoLeft}>
         <BigPicture photo={photo} change={change} onChange={setChange} />
         {!video && <div className={w.photoTools}>
@@ -103,7 +105,7 @@ export function PhotoWindow(props: PhotoWindowProps) {
             <span>{(p => `${p.width.toLocaleString('en-US')} × ${p.height.toLocaleString('en-US')} px`)(framePixels(change.frame, sized.width, sized.height))}</span></div>}
           <div>{used.length > 0 && <Checkbox checked={everywhere} onChange={e => setEverywhere(e.target.checked)} label={`Use it in the ${used.length} place${used.length === 1 ? '' : 's'} of this photo`} />}
             <Button className={touch.finger} size="sm" variant="quiet" active={change.flip} aria-pressed={change.flip} onClick={() => setChange(c => ({ ...c, flip: !c.flip }))}><FlipHorizontal2 size={14} aria-hidden />Mirror</Button></div>
-          <div><Button className={touch.finger} size="sm" variant="primary" heldReason={busy ? 'One moment.' : changed ? null : 'Nothing is changed yet.'} onClick={() => void save()}>{busy === 'save' ? 'Saving …' : 'Save as a new photo'}</Button><Button className={touch.finger} size="sm" variant="secondary" onClick={() => setChange(NONE)}>Cancel</Button><span className={w.small}>The original stays.</span></div>
+          <div><Button className={touch.finger} size="sm" variant="primary" heldReason={busy ? 'One moment.' : changed ? null : 'Nothing is changed yet.'} onClick={() => void save()}><SteadyWords now={busy === 'save' ? 'Saving…' : 'Save as a new photo'} all={['Save as a new photo', 'Saving…']} /></Button><Button className={touch.finger} size="sm" variant="secondary" onClick={() => setChange(NONE)}>Cancel</Button><span className={w.small}>The original stays.</span></div>
         </div>}
         {strip.length > 0 && <section>
           <h3 className={w.h}>Language versions <small>Nexus shows the right one in each country.</small></h3>

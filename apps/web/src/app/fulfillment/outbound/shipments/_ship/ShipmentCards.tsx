@@ -14,7 +14,7 @@
  *   [ Mark shipped ]                                                 Label printed
  *   [ Open ]                                                         In transit · Delivered · Exceptions · Trash
  *
- * The bar holds the search ("Search or scan"), Filters and Select; under it the count and the cards' own sort ("Newest
+ * The bar holds the search ("Search"), Filters and Select; under it the count and the cards' own sort ("Newest
  * first / Oldest first", the page's one sort; not in the phone's Filters), with the "Trash n" chip beside the count. While Select is on, the cards' buttons step
  * aside (the board's `showAct`) and the bar offers the tab's bulk button. Five cards, then "Show n more". No key hint.
  */

@@ -5,6 +5,7 @@
  * line, one receipt and one key per line, in one request (`scanEdges.cartonBody`). Lines stay at their booked count until
  * the carton is saved. "+1 case (12)" adds the product's own units per case (IB-8); held when none is saved.
  */
+import type { ReactNode } from 'react'
 import { Check, Minus, Package, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { Card, DateField, Field, Thumbnail } from '@/design-system/components'
@@ -25,10 +26,12 @@ export interface CartonCardProps {
   onEmpty: () => void
   onSave: () => void
   saveHeld: string | null
+  /** What became of the last press; it stands in the foot, beside the buttons. */
+  note?: ReactNode
   phone?: boolean
 }
 
-export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onDamaged, onEmpty, onSave, saveHeld, phone = false }: CartonCardProps) {
+export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onDamaged, onEmpty, onSave, saveHeld, note = null, phone = false }: CartonCardProps) {
   const { units, lines: n } = cartonUnits(carton)
   const last = carton.lastLineId ? lines.find((l) => l.id === carton.lastLineId) ?? null : null
   const lastIn = last ? carton.lines[last.id] : null
@@ -107,7 +110,7 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
 
       {!phone && (
         <div className={s.saveBar}>
-          <span className={s.saveLine} role="status">{units} {units === 1 ? 'unit' : 'units'} · {n} {n === 1 ? 'line' : 'lines'} · one save</span>
+          <span className={s.saveLine} role="status">{note ?? `${units} ${units === 1 ? 'unit' : 'units'} · ${n} ${n === 1 ? 'line' : 'lines'} · one save`}</span>
           <Button touch size="lg" variant="quiet" onClick={onEmpty} heldReason={n ? null : 'The carton is empty'}><Trash2 size={16} aria-hidden /> Empty</Button>
           <Button touch size="lg" variant="primary" onClick={onSave} heldReason={saveHeld}><Check size={16} aria-hidden /> Save carton · {units}</Button>
         </div>

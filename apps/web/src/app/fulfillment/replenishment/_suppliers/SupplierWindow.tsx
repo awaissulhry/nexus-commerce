@@ -9,6 +9,7 @@ import { Mail, Phone, Save, ShoppingCart } from 'lucide-react'
 import { Banner, useActionConfirm, useToast } from '@/design-system/components'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Tag } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { daysFromToday, plural, relativeDay } from '../_buying/buyingWords'
 import { leaveQuestion } from '../_buying/questions'
@@ -59,17 +60,16 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
   if (!w) return <DetailModal open onClose={onClose} fixedHeight title={row?.name ?? 'Supplier'} nav={{ ids, current: id, onGo, noun: 'supplier' }} loading={!read.error} error={read.error ?? undefined} onRetry={read.reload} />
   const x = w.supplier
   const follow = w.followUps.find((f) => f.status === 'OPEN')
-  const days = x.productionTimeDays ?? x.leadTimeDays
   const phone = x.phone ?? w.contacts.find((c) => c.phone)?.phone ?? null
   const state = row?.state ?? (x.isActive ? 'active' : 'paused')
-  const costsOnly = changed.every((c) => c.fields.every((f) => f === 'cost'))
+  const saveWords = `Save ${plural(changed.length, changed.every((c) => c.fields.every((f) => f === 'cost')) ? 'new cost' : 'product')}`
   return (
     <><DetailModal
       open onClose={() => void leave(onClose)} fixedHeight title={x.name}
       subtitle={[x.country, `with us since ${month(x.since)}`, x.contactName ? `${x.contactName} is the contact` : 'no contact person yet'].filter(Boolean).join(' · ')}
       meta={(
         <>
-          <SupplierState state={state} size="md" /><Tag>{x.currency}</Tag><Tag>here in {plural(row?.days ?? days, 'day')}</Tag>
+          <SupplierState state={state} size="md" /><Tag>{x.currency}</Tag>{row && <Tag>here in {plural(row.days, 'day')}</Tag>}
           {!!row?.lateByDays && <Tag tone="warning">{plural(row.lateByDays, 'day')} late on average</Tag>}
           {row && <Tag>{plural(row.openOrders.count, 'open order')}</Tag>}
           {follow && <Tag tone={followTone(follow.dueDate) === 'bad' ? 'danger' : daysFromToday(follow.dueDate) === 0 ? 'warning' : undefined}>{relativeDay(follow.dueDate)}: {follow.words}</Tag>}
@@ -87,7 +87,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
           <Button touch={narrow} onClick={() => onTab('messages')}><Mail size={14} aria-hidden /> Message</Button>
           {phone ? <Button touch={narrow} asChild><a href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Phone size={14} aria-hidden /> Call</a></Button> : <Button touch={narrow} heldReason="No phone number yet"><Phone size={14} aria-hidden /> Call</Button>}
           <span className={s.grow} />
-          {(changed.length > 0 || unread) && <><Button touch={narrow} onClick={() => setEdits({})}>Undo changes</Button><Button variant="primary" touch={narrow} heldReason={held ?? (saving ? 'Saving…' : unread ?? (changed.length ? null : 'Nothing was changed'))} onClick={() => void save()}><Save size={14} aria-hidden /> {saving ? 'Saving…' : costsOnly ? `Save ${plural(changed.length, 'new cost')}` : `Save ${plural(changed.length, 'product')}`}</Button></>}
+          {(changed.length > 0 || unread) && <><Button touch={narrow} onClick={() => setEdits({})}>Undo changes</Button><Button variant="primary" touch={narrow} heldReason={held ?? (saving ? 'Saving…' : unread ?? (changed.length ? null : 'Nothing was changed'))} onClick={() => void save()}><Save size={14} aria-hidden /> <SteadyWords now={saving ? 'Saving…' : saveWords} all={[saveWords, 'Saving…']} /></Button></>}
           <Button variant={changed.length ? 'secondary' : 'primary'} touch={narrow} heldReason={mayOrder ?? (x.isActive ? null : 'This supplier is paused')} onClick={() => onOrder(id)}><ShoppingCart size={14} aria-hidden /> Order from them</Button>
         </div>
       )}

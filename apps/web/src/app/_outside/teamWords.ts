@@ -10,7 +10,7 @@ const EN = {
     network: 'Too many wrong tries from this place. Wait 15 minutes, then try again.', off: 'This sign-in is switched off. Ask an owner of your business.', page: 'This page was open for too long. Press again.', failed: 'You could not be signed in. Try again.', done: 'Your new password works now. Sign in with it.', needMail: 'Type your e-mail', needPass: 'Type your password',
   },
   code: {
-    title: 'One more step', sub: 'Your app on the phone shows 6 numbers.', label: 'The 6 numbers', hint: 'They change every 30 seconds. You can paste them.', go: 'Go on', spare: 'My phone is not here: use a spare code', back: 'Back', wrong: 'These numbers are not right. Take the ones that the app shows now.', need: 'Type the 6 numbers',
+    title: 'One more step', sub: 'Your app on the phone shows 6 numbers.', label: 'The 6 numbers', hint: 'They change every 30 seconds. You can paste them.', go: 'Go on', spare: 'No phone here: use a spare code', back: 'Back', wrong: 'These numbers are not right. Take the ones that the app shows now.', need: 'Type the 6 numbers',
     spareTitle: 'Use a spare code', spareSub: 'You got 10 of them when you set up the second step.', spareLabel: 'Spare code', spareHint: 'It looks like A1B2-C3D4. Each one works once.', spareWrong: 'This spare code is not right, or it was used already.', spareNeed: 'Type a spare code', phone: 'My phone is here: use the 6 numbers', checking: 'Checking the code…',
   },
   forgot: {
@@ -56,7 +56,7 @@ export const TEAM: Record<TeamLang, TeamWords> = {
       network: 'Troppi tentativi sbagliati da questo posto. Aspetta 15 minuti, poi riprova.', off: 'Questo accesso è spento. Chiedi a un titolare della tua azienda.', page: 'Questa pagina era aperta da troppo tempo. Premi ancora.', failed: 'Non è stato possibile entrare. Riprova.', done: 'La nuova password funziona. Usala per accedere.', needMail: 'Scrivi la tua e-mail', needPass: 'Scrivi la tua password',
     },
     code: {
-      title: 'Ancora un passo', sub: 'La tua app sul telefono mostra 6 numeri.', label: 'I 6 numeri', hint: 'Cambiano ogni 30 secondi. Puoi incollarli.', go: 'Avanti', spare: 'Non ho il telefono: uso un codice di riserva', back: 'Indietro', wrong: 'Questi numeri non sono giusti. Prendi quelli che l’app mostra adesso.', need: 'Scrivi i 6 numeri',
+      title: 'Ancora un passo', sub: 'La tua app sul telefono mostra 6 numeri.', label: 'I 6 numeri', hint: 'Cambiano ogni 30 secondi. Puoi incollarli.', go: 'Avanti', spare: 'Senza telefono: codice di riserva', back: 'Indietro', wrong: 'Questi numeri non sono giusti. Prendi quelli che l’app mostra adesso.', need: 'Scrivi i 6 numeri',
       spareTitle: 'Usa un codice di riserva', spareSub: 'Ne hai ricevuti 10 quando hai attivato il secondo passo.', spareLabel: 'Codice di riserva', spareHint: 'È fatto così: A1B2-C3D4. Ognuno funziona una volta.', spareWrong: 'Questo codice non è giusto, o è già stato usato.', spareNeed: 'Scrivi un codice di riserva', phone: 'Ho il telefono: uso i 6 numeri', checking: 'Controllo il codice…',
     },
     forgot: {

@@ -18,6 +18,8 @@ describe('the line above the board', () => {
     expect(placeNote(at(EBAY, null, 'changed', {}, 3), null).act).toEqual({ do: 'publish', words: 'Publish 3', short: 'Publish 3' })
     expect(placeNote(at(EBAY, null, 'unknown', { readAt: null }), seen(EBAY, null, 'NEVER')).act).toMatchObject({ do: 'read', words: 'Read now' })
     expect(placeNote(at(EBAY, null, 'live'), seen(EBAY, '2026-12-24T08:52:00Z')).act).toBeNull()
+    // While it reads, the button stands where it stood.
+    expect(placeNote(at(EBAY, null, 'unknown', { readAt: null }), seen(EBAY, null, 'READING')).act).toMatchObject({ do: 'read', words: 'Reading…', wait: 'One moment.' })
   })
   it('the Shared photos say which places have photos of their own: a change here does not reach them', () => {
     const shared = placeLines(read, null as never, layouts)[0]

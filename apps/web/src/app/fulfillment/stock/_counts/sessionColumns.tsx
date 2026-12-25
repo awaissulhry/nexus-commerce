@@ -77,7 +77,7 @@ const CountedCell = memo(function CountedCell({ data, context }: Cell) {
     else if (e.key === 'Escape') { e.preventDefault(); setText(shown); box.current?.blur() }
   }
   return (
-    <span className={s.twoLine}>
+    <span className={s.countLine}>
       <Input
         ref={box}
         size="sm"
@@ -140,9 +140,9 @@ export function sessionColumns(snapshotAt: string, blind: boolean): ColDef<Sessi
   const cols: ColDef<SessionRow>[] = [
     { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 260, flex: 2 },
     { colId: 'atStart', headerName: `At start ${clock(snapshotAt)}`, valueGetter: (p) => p.data?.atStart, width: 110, ...numericColumn },
-    { colId: 'now', headerName: 'On hand now', cellRenderer: NowCell, width: 150, ...numericColumn },
-    { colId: 'counted', headerName: 'Counted', cellRenderer: CountedCell, width: 110, suppressKeyboardEvent: rendererOwnsKeyboard },
-    { colId: 'books', headerName: 'Apply books', cellRenderer: BooksCell, minWidth: 170, flex: 1, ...numericColumn },
+    { colId: 'now', headerName: 'On hand now', cellRenderer: NowCell, width: 136, ...numericColumn },
+    { colId: 'counted', headerName: 'Counted', cellRenderer: CountedCell, width: 148, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'books', headerName: 'Apply books', cellRenderer: BooksCell, minWidth: 150, flex: 1, ...numericColumn },
     { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, minWidth: 180, flex: 1 },
     { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 170, suppressKeyboardEvent: rendererOwnsKeyboard },
   ]

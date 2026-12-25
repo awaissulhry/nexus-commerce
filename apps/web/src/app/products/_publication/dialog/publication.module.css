@@ -1,4 +1,7 @@
 .body { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+/* The window keeps its size while a person goes from tab to tab: before, it shrank and grew around its middle, and the buttons at
+   its foot moved away under the pointer. */
+@media (min-width: 761px) { .steadyWindow { min-height: min(52vh, 480px); } }
 .payload { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .body p { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }

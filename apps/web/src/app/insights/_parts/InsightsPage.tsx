@@ -17,7 +17,7 @@ import { usePageKeys } from '@/lib/page-keys'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import type { CompareKey, PeriodKey, PeriodView } from '../_lib/answers'
 import { saveFile } from '../_lib/api'
-import { compareOf, comparesFor, daysHint, daysOfPeriod, PERIODS, todayIn } from '../_lib/choice'
+import { addMonth, compareOf, comparesFor, daysHint, daysOfPeriod, PERIODS, todayIn, versusWords } from '../_lib/choice'
 import type { Read } from '../_lib/useAnswer'
 import { clockWords, countryWords, rangeWords } from '../_lib/words'
 import { useInsights } from '../_shell/InsightsShell'
@@ -43,6 +43,9 @@ function OwnDates({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** "vs Nov" and not "vs last mo…": the list is 126 px wide on a phone. */
+const shortCompare = (c: { value: CompareKey; short: string }, monthBefore: string | null) => (c.value === 'month' && monthBefore ? monthBefore : c.short)
+
 function ChoiceLists({ tax, touch }: { tax?: boolean; touch: boolean }) {
   const { choice, set, choices, timeZone } = useInsights()
   const [own, setOwn] = useState(false)
@@ -55,13 +58,14 @@ function ChoiceLists({ tax, touch }: { tax?: boolean; touch: boolean }) {
     return { ...p, trailing: days ? daysHint(days, today) : '' }
   }), [today, choice, period])
   const compares = comparesFor(period, choice)
+  const days = daysOfPeriod(period, today, choice), monthBefore = days ? versusWords({ key: 'month', firstDay: days.first, lastDay: addMonth(days.last, -1) }) : null
   // A channel or a market of an old address that sold nothing lately stays readable.
   const channels = choice.channel && !choices.channels.some((c) => c.channel === choice.channel) ? [...choices.channels, { channel: choice.channel, name: choice.channel }] : choices.channels
   const markets = choice.market && !choices.markets.some((m) => m.market === choice.market) ? [...choices.markets, { market: choice.market, name: countryWords(choice.market) }] : choices.markets
   return (
     <>
       <Listbox size={size} width={touch ? '100%' : 132} ariaLabel="Period" value={period} onChange={(v) => (v === 'custom' ? setOwn(true) : set({ period: v as PeriodKey, first: null, last: null }))} options={periods} searchable={false} />
-      {!tax && <Listbox size={size} width={touch ? '100%' : 184} ariaLabel="Compare with" value={compareOf(period, choice.compare, choice)} onChange={(v) => set({ compare: v as CompareKey })} options={compares.map((c) => ({ value: c.value, label: touch ? c.short : c.label }))} searchable={false} />}
+      {!tax && <Listbox size={size} width={touch ? '100%' : 184} ariaLabel="Compare with" value={compareOf(period, choice.compare, choice)} onChange={(v) => set({ compare: v as CompareKey })} options={compares.map((c) => ({ value: c.value, label: touch ? shortCompare(c, monthBefore) : c.label }))} searchable={false} />}
       <Listbox size={size} width={touch ? '100%' : 130} ariaLabel="Channel" value={choice.channel} onChange={(v) => set({ channel: v })} emptyLabel="All channels" searchable={false}
         options={channels.map((c) => ({ value: c.channel, label: c.name, leading: <ChannelDot channel={c.channel} /> }))} />
       <Listbox size={size} width={touch ? '100%' : 138} ariaLabel="Market" value={choice.market} onChange={(v) => set({ market: v })} emptyLabel="All markets" searchable={markets.length > 8}

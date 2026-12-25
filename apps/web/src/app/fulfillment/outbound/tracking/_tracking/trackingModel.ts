@@ -559,7 +559,7 @@ export function retryConfirm(rows: readonly TrackingRowView[]): ConfirmWords {
   const n = rows.length
   return {
     title: `Retry ${n} ${n === 1 ? 'upload' : 'uploads'}?`,
-    subtitle: 'Each goes back into the queue; the paced job sends it to its channel within 2 minutes.',
+    subtitle: 'Nexus sends each one to its channel again, within 2 minutes.',
     lines: rows.map((r) => r.confirmLine),
     asides: [
       ...(rows.some((r) => r.etsy) ? ['Etsy keeps the first tracking number it gets: check the number before you send.'] : []),
@@ -573,7 +573,7 @@ export function sendConfirm(rows: readonly TrackingRowView[]): ConfirmWords {
   const n = rows.length
   return {
     title: `Send tracking for ${n} ${n === 1 ? 'shipment' : 'shipments'}?`,
-    subtitle: 'Each goes into the queue; the paced job sends it to its channel within 2 minutes.',
+    subtitle: 'Nexus sends each one to its channel within 2 minutes.',
     lines: rows.map((r) => r.confirmLine),
     asides: ['A shipment that already has an upload, or that Amazon ships, is skipped with its reason.'],
     confirm: `Send ${n}`,
@@ -609,7 +609,7 @@ export function retryResult(answer: RetryAnswer): Notice {
   if (ok === 0) {
     return { tone: 'warning', title: 'No upload was queued again', description: skipped.length ? skippedWords(skipped) : 'Nothing was sent.' }
   }
-  const d = `The paced job sends ${ok === 1 ? 'it' : 'them'} within 2 minutes, a few per channel account at a time. Tries count again from 0.`
+  const d = `Nexus sends ${ok === 1 ? 'it' : 'them'} within 2 minutes. Many go one after the other. The tries count again from 0.`
   return {
     tone: 'success',
     title: `${plural(ok, 'upload', 'uploads')} queued again`,

@@ -145,7 +145,7 @@ describe('small words', () => {
   it('weight, size, upload', () => {
     expect(weightWords({ weightGrams: 900 })).toBe('0.9 kg')
     expect(weightWords({ weightGrams: 2000 })).toBe('2.0 kg')
-    expect(weightWords({ weightGrams: null })).toBe('Not weighed (rates use 1.5 kg)')
+    expect(weightWords({ weightGrams: null })).toBe('Not weighed yet')
     expect(sizeWords({ lengthCm: '35', widthCm: 25, heightCm: 8 })).toBe('35 × 25 × 8 cm')
     expect(sizeWords({ lengthCm: null, widthCm: 25, heightCm: 8 })).toBe('Size not set')
     expect(uploadWords(parcel({ status: 'SHIPPED' }), 'eBay').word).toBe('Upload pending')

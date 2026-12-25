@@ -197,13 +197,13 @@ function renderHtml(ctx: Ctx): string {
     ? `<p style="font-size: 14px; color: #64748b;">Exceeds the configured approval threshold of <strong>${escapeHtml(ctx.thresholdLabel)}</strong>.</p>`
     : ''
   return `<!doctype html>
-<html><body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
+<html><body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; overflow-wrap: anywhere; max-width: 600px; margin: 0 auto; padding: 24px;">
   <h1 style="font-size: 20px; margin: 0 0 8px;">Approval needed: ${escapeHtml(ctx.poNumber)}</h1>
   <p>${escapeHtml(ctx.companyName)} has a purchase order awaiting your approval.</p>
   <table style="border-collapse: collapse; margin: 16px 0; font-size: 14px;">
-    <tr><td style="padding: 4px 12px 4px 0; color: #64748b;">Supplier</td><td style="padding: 4px 0;">${escapeHtml(ctx.supplierName)}</td></tr>
-    <tr><td style="padding: 4px 12px 4px 0; color: #64748b;">Total</td><td style="padding: 4px 0;"><strong>${escapeHtml(ctx.totalLabel)}</strong></td></tr>
-    <tr><td style="padding: 4px 12px 4px 0; color: #64748b;">Lines</td><td style="padding: 4px 0;">${ctx.lineCount} (${ctx.totalUnits} units)</td></tr>
+    <tr><td style="padding: 4px 12px 4px 0; color: #64748b; white-space: nowrap;">Supplier</td><td style="padding: 4px 0;">${escapeHtml(ctx.supplierName)}</td></tr>
+    <tr><td style="padding: 4px 12px 4px 0; color: #64748b; white-space: nowrap;">Total</td><td style="padding: 4px 0;"><strong>${escapeHtml(ctx.totalLabel)}</strong></td></tr>
+    <tr><td style="padding: 4px 12px 4px 0; color: #64748b; white-space: nowrap;">Lines</td><td style="padding: 4px 0;">${ctx.lineCount} (${ctx.totalUnits} units)</td></tr>
   </table>
   ${thresholdLine}
   <p style="margin: 24px 0;">

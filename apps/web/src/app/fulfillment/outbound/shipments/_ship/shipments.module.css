@@ -47,20 +47,17 @@
   white-space: nowrap;
 }
 
-/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). When the column is too narrow for every tag,
-   the last ones wrap to a second line that is out of sight: a tag is whole or gone, never cut mid-word ("Busi", lead L9). */
+/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). In a narrow column they end in "…" (_ui/orderTags.module.css):
+   before, the last ones were gone without a sign. */
 .tags {
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px 4px;
+  flex: 0 1 auto;
+  gap: 4px;
   min-width: 0;
-  max-height: 22px;
-  overflow: hidden;
 }
 
-/* A tag is whole or out of sight, never squeezed to "F…". */
 .tags > * {
-  flex: none;
+  min-width: 0;
 }
 
 /* The row's buttons (board .kit-actions). */

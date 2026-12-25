@@ -17,7 +17,7 @@
 .table [role='columnheader'] { display: table-cell; vertical-align: middle; padding: var(--nds-space-8); border-block-end: 1px solid var(--nds-border); background: var(--nds-surface-raised); color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); text-align: start; white-space: nowrap; }
 .table [role='cell'] { display: table-cell; vertical-align: middle; block-size: 46px; box-sizing: border-box; padding: var(--nds-space-4) var(--nds-space-8); border-block-end: 1px solid var(--nds-border-subtle); line-height: 1.3; }
 .table > :last-child [role='cell'] { border-block-end: 0; }
-.table [role='cell'] small { display: block; max-inline-size: 116px; overflow: hidden; text-overflow: ellipsis; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); white-space: nowrap; }
+.table [role='cell'] small { display: -webkit-box; overflow: hidden; max-inline-size: 128px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 .table [data-tone] { white-space: nowrap; }
 .table [data-tone='warn'] { background: var(--nds-warning-soft); color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
 .table [data-tone='bad'] { background: var(--nds-danger-soft); color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
@@ -72,6 +72,7 @@
 .asks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
 /* What the product says in another language, beside the empty box. */
 .otherWords { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); margin-block-start: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.noWord { flex-basis: 100%; color: var(--nds-danger-text); }
 .noRows { display: grid; flex: 1; place-items: center; min-block-size: 240px; }
 .preview { display: flex; flex-direction: column; gap: var(--nds-space-10); }
 .shot { display: flex; flex-direction: column; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); overflow: hidden; }

@@ -172,7 +172,7 @@ describe('🔴 what only one channel does', () => {
     await database.db.exec(`CREATE OR REPLACE FUNCTION test_break_line() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test line'; END $$; CREATE TRIGGER test_break_line BEFORE INSERT ON "OrderItem" FOR EACH ROW EXECUTE FUNCTION test_break_line()`)
     await read('AMAZON')
     await database.db.exec('DROP TRIGGER test_break_line ON "OrderItem"')
-    expect([await orders(), await inside(() => openNotTaken())]).toMatchObject([1, [{ title: `Nexus could not read all of Amazon order ${NUMBER.AMAZON}` }]])
+    expect([await orders(), await inside(() => openNotTaken())]).toMatchObject([1, [{ title: `Nexus could not read all of Amazon order ${NUMBER.AMAZON}`, orderId: expect.any(String) }]])
     expect(await inside(() => lookAtNotTaken(later(HOUR)))).toEqual({ asked: 1, in: 1 })
     expect(await inside(() => db().orderItem.count())).toBe(1)
   })
@@ -190,7 +190,7 @@ describe('🔴 where a person sees it', () => {
     const [{ needsYou, needsYouCount }, { today }] = [await import('../needs-you.js'), await import('../../today/today.js')]
     await breaks('P0001'); await read('ETSY'); await works()
     const view = await inside(() => needsYou(owner, {}))
-    expect(view).toMatchObject({ count: 1, rows: [], notTaken: [{ number: NUMBER.ETSY, account: 'Shop ETSY', link: { words: 'Open on Etsy' } }] })
+    expect(view).toMatchObject({ count: 1, rows: [], notTaken: [{ number: NUMBER.ETSY, orderId: null, account: 'Shop ETSY', link: { words: 'Open on Etsy' } }] })
     expect([await inside(() => needsYouCount()), (await inside(() => needsYou(owner, { channel: 'EBAY' }))).count]).toEqual([1, 0])
     expect((await inside(() => today(owner))).lines.find((line) => line.id === 'waits')).toMatchObject({ count: 1, tone: 'danger', words: 'Not read by Nexus 1' })
   })

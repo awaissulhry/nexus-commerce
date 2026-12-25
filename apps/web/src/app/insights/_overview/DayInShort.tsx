@@ -11,6 +11,7 @@ import { Button, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import type { DayText } from '../_lib/answers'
 import { get, send, tabPath } from '../_lib/api'
 import { clockWords } from '../_lib/words'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { Box } from '../_parts/parts'
 import { useInsights } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
@@ -64,7 +65,7 @@ export function DayInShort({ touch, canWrite, timeZone }: { touch: boolean; canW
     <Box className={s.brief} title="The day in short" sub={sub}
       action={<>
         <SegmentedControl size="sm" ariaLabel="Language" value={language} onChange={(v) => { setLanguage(v as 'en' | 'it'); try { localStorage.setItem(KEY, v) } catch { /* Not kept. */ } }} options={[{ value: 'en', label: 'EN' }, { value: 'it', label: 'IT' }]} />
-        {text && text.state !== 'AI_OFF' && canWrite && <Button size="sm" touch={touch} heldReason={busy ? 'The AI is writing' : null} onClick={() => void write(language, true)}>{busy ? 'Writing…' : 'Write again'}</Button>}
+        {text && text.state !== 'AI_OFF' && canWrite && <Button size="sm" touch={touch} heldReason={busy ? 'The AI is writing' : null} onClick={() => void write(language, true)}><SteadyWords now={busy ? 'Writing…' : 'Write again'} all={['Write again', 'Writing…']} /></Button>}
       </>}>
       {!text && !problem ? <div className={s.briefList}><Skeleton height={14} /><Skeleton height={14} /><Skeleton height={14} width="60%" /></div>
         : !text ? <p className={f.quiet}>{problem} <Button size="xs" onClick={() => void read(language)}>Try again</Button></p>

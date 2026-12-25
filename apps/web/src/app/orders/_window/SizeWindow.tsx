@@ -5,12 +5,13 @@
  * The stock, the pick list and the label follow (the server moves them in one step). One size table per product.
  */
 import { useState } from 'react'
-import { ExternalLink } from 'lucide-react'
 import type { OrderWindowData } from '@nexus/shared/orders'
-import { Banner, Modal } from '@/design-system/components'
+import { Modal } from '@/design-system/components'
 import { SelectableCardGroup } from '@/design-system/components/SelectableCard'
 import { Button, Checkbox, RadioCard } from '@/design-system/primitives'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { changeSize, type SizeAnswer } from './acts'
+import { Foot } from './Foot'
 import s from './windows.module.css'
 
 export function SizeWindow({ order, start, onClose, onDone, onWrite }: {
@@ -48,10 +49,9 @@ export function SizeWindow({ order, start, onClose, onDone, onWrite }: {
   return (
     <Modal
       open onClose={() => { if (!busy) onClose() }} size="md" sheet title={line ? `Send another size than ${line.size}` : 'Change size'} subtitle={`${order.row.number}${order.row.buyer ? ` · ${order.row.buyer}` : ''}`}
-      footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={change.held ?? held} onClick={() => void press()}>{busy ? 'One moment…' : size ? `Send ${size}` : 'Send'}</Button></>}
+      footer={<Foot problem={problem && <>{problem.words} {problem.link && <a className="nds-cell-title-link" href={problem.link.url} target="_blank" rel="noopener noreferrer">{problem.link.words}</a>}</>}><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={change.held ?? held} onClick={() => void press()}><SteadyWords now={busy ? 'One moment…' : size ? `Send ${size}` : 'Send'} all={['One moment…']} /></Button></Foot>}
     >
       <div className={s.form}>
-        {problem && <Banner tone="danger" title="The size did not change" action={problem.link ? <Button size="sm" asChild><a href={problem.link.url} target="_blank" rel="noopener noreferrer">{problem.link.words}<ExternalLink size={13} aria-hidden /></a></Button> : undefined}>{problem.words}</Banner>}
         {lines.length > 1 && (
           <div role="radiogroup" aria-label="Which product" className={s.choices}>
             {lines.map((one) => <RadioCard key={one.lineId} name="size-line" checked={one.lineId === lineId} selected={one.lineId === lineId} onChange={() => { setLineId(one.lineId); setProductId(null) }} title={`${named(one.lineId)?.name ?? 'Product'} · ${one.size}`} description={one.held ?? undefined} />)}

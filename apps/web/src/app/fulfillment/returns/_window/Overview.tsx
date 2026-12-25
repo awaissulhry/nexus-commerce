@@ -15,7 +15,7 @@ import { deskOf, drop, press } from '../_lib/api'
 import { printPapers } from '../_lib/returnPaper'
 import { useTold } from '../_lib/useTold'
 import { buyerOf, cash, eur, firstName, moment, photosOf, pieceTitle, plural, quoted, saysOf } from '../_lib/words'
-import { Photos, pieceSub, SizeTile } from '../_parts/parts'
+import { NameLine, Photos, pieceSub, SizeTile } from '../_parts/parts'
 import type { ReturnTab } from './returnDoor'
 import { changedReturn } from './useReturn'
 import s from './returnWindow.module.css'
@@ -37,7 +37,7 @@ export function Overview({ data, acts, onTab }: { data: ReturnWindow; acts: Retu
           {row.pieces.map((piece) => (
             <div className={s.item} key={piece.id}>
               <Thumbnail src={piece.image} alt="" size="lg" /><SizeTile size={piece.size} />
-              <span className={s.grow}><span className={s.name} title={piece.name}>{pieceTitle(piece)}</span><span className={s.sub}>{pieceSub(piece)}</span></span>
+              <span className={s.grow}><NameLine name={pieceTitle(piece)} full={piece.name} /><span className={s.sub}>{pieceSub(piece)}</span></span>
               {piece.grade && <Tag tone={GRADE_TONE[piece.grade]}>{gradeName(piece.grade)}</Tag>}
               <span className={`${s.name} ${s.right}`}>{cash(piece.paid)}</span>
             </div>
@@ -69,7 +69,7 @@ export function Overview({ data, acts, onTab }: { data: ReturnWindow; acts: Retu
 /** Paid once, and not all of it: what is left, and the page where a person pays it. */
 export function MoreToPay({ data }: { data: ReturnWindow }) {
   const { more } = data.money
-  return more && <p className={`${s.note} ${s.foot}`}>{more.words}{more.page && <> <a href={more.page.url} target="_blank" rel="noopener noreferrer">{more.page.words}</a></>}</p>
+  return more && <p className={`${s.note} ${s.foot}`}>{more.words}{more.page && <> <Button variant="link" inline wrap asChild><a href={more.page.url} target="_blank" rel="noopener noreferrer">{more.page.words}</a></Button></>}</p>
 }
 
 export function SumList({ data }: { data: ReturnWindow }) {
@@ -198,7 +198,7 @@ function Way({ data, acts }: { data: ReturnWindow; acts: ReturnActs }) {
         {row.goods.code === 'label' && <Button size="sm" touch={narrow} onClick={() => acts.ask('posted', row)}><Truck size={13} aria-hidden />The buyer posted it</Button>}
         {early && <Button size="sm" touch={narrow} heldReason={busy ? WAIT : null} onClick={() => void here()}>It is here</Button>}
       </div>
-      {data.claims.length > 0 && <p className={`${s.note} ${s.foot}`}>{plural(data.claims.length, 'claim')}: {data.claims.map((claim) => <Link key={claim.id} href={`/fulfillment/returns/claims?id=${encodeURIComponent(claim.id)}`}>{claim.words}</Link>)}</p>}
+      {data.claims.length > 0 && <p className={`${s.note} ${s.foot}`}>{plural(data.claims.length, 'claim')}: {data.claims.map((claim, i) => <span key={claim.id}>{i > 0 && ', '}<Button variant="link" inline wrap asChild><Link href={`/fulfillment/returns/claims?id=${encodeURIComponent(claim.id)}`}>{claim.words}</Link></Button></span>)}</p>}
     </Card>
   )
 }

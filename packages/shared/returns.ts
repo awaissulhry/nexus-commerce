@@ -295,6 +295,8 @@ export interface StationView {
   row: ReturnRow
   /** The pieces that wait for a grade. */
   waits: number
+  /** What the team wrote at this return, the newest first: the person at the table reads it before the check. */
+  teamNotes: string[]
   grades: GradeEffect[]
   odd: { happens: Happens[]; done: string }
   pay: { mode: 'NOW' | 'THERE' | 'SWAP' | 'PAID' | 'NONE'; picked: boolean; held: string | null; words: string }

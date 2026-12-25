@@ -65,6 +65,7 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
 
   const rows = useMemo<Row[]>(() => (view ? [...view.rules.map((r) => ({ ...r, pending: busy === r.id })), ...(view.review ? [{ id: 'review' as const, name: 'Review request', isOn: view.review.isOn, sent: view.review.sent }] : [])] : []), [view, busy])
   // Every column stands beside the others at 1,280 px too; with less room than that the grid slides.
+  // A grid keeps the widths it was born with, so with other widths it is born again (its `key`).
   const { ref: room, roomy } = useRoom(1_290)
   const columns = useMemo<ColDef<Row>[]>(() => {
     const cell = (draw: (rule: RuleView) => React.ReactNode, review: React.ReactNode) => ({ data }: Cell) => data && (isRule(data) ? draw(data) : review)
@@ -93,7 +94,7 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
       <StateBar page={page} narrow={narrow} />
       {view.state.engineHeld && view.state.mode !== 'OFF' && !view.state.pausedAt && <Banner tone="info" title="Nothing is planned yet.">{view.state.engineHeld}</Banner>}
       {narrow ? <RuleCards rows={rows} held={held} busy={busy} onFlip={flip} onEdit={(id) => setOpen({ ruleId: id })} onNew={() => setOpen({ ruleId: null })} /> : (
-        <GridCard><NexusGrid<Row> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={rowId} columnDefs={columns} suppressCellFocus={false} context={latest} /></GridCard>
+        <GridCard key={roomy ? 'roomy' : 'tight'}><NexusGrid<Row> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={rowId} columnDefs={columns} suppressCellFocus={false} context={latest} /></GridCard>
       )}
       <div className={s.halves}>
         <Texts rules={view.rules} rule={shownRule} texts={texts} held={held} aiHeld={view.state.aiHeld ?? null} narrow={narrow} onRule={setRuleId} onOpen={setTextOpen} onSaved={saved} />

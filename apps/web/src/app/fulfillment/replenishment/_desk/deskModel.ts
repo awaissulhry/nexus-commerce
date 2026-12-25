@@ -29,7 +29,7 @@ export const WHERE_LANES = ['OWN', 'FBA', 'BOTH'] as const satisfies readonly Su
 export const DESK_SORTS = ['level', 'cover', 'sku'] as const
 export type DeskSort = (typeof DESK_SORTS)[number]
 export const SORT_CHOICES: ReadonlyArray<{ value: DeskSort; label: string; short: string }> = [
-  { value: 'level', label: 'Level, then cover', short: 'Level, then cover' },
+  { value: 'level', label: 'Level, then cover', short: 'Level' },
   { value: 'cover', label: 'Cover, shortest first', short: 'Cover ↑' },
   { value: 'sku', label: 'SKU, A to Z', short: 'SKU' },
 ]

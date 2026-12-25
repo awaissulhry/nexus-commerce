@@ -26,7 +26,7 @@ import { useAddress } from '../_lib/address'
 import { returnAddress } from '../_lib/returnsRoutes'
 import { useTold } from '../_lib/useTold'
 import { cash, dayIn, eur, pieceName, plural, quoted, rowHas, saysOf, sizeWords } from '../_lib/words'
-import { ClockCell, DueWords, GoodsCell, MoneyCell, OrderCell, ProductCell, WhyCell } from '../_parts/cells'
+import { ClockCell, DueWords, FACT_WIDTH, GoodsCell, MoneyCell, OrderCell, ProductCell, WhyCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { useBulk } from '../_parts/useBulk'
 import { useReturns } from '../_shell/ReturnsShell'
@@ -60,12 +60,12 @@ export function ToDo() {
 
   const { press } = acts
   const columns = useMemo<ColDef<ReturnRow>[]>(() => [
-    { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 196, cellRenderer: cell(ProductCell) },
-    { ...still, colId: 'order', headerName: 'Order and buyer', width: 190, cellRenderer: cell(OrderCell) },
-    { ...still, colId: 'why', headerName: 'What the buyer says', flex: 1.3, minWidth: 200, cellRenderer: cell(WhyCell) },
-    { ...still, colId: 'goods', headerName: 'The goods', width: 184, cellRenderer: cell(GoodsCell) },
-    { ...still, colId: 'money', headerName: 'The money', width: 172, cellRenderer: cell(MoneyCell) },
-    { ...still, colId: 'clock', headerName: 'Clock', flex: 1, minWidth: 212, cellRenderer: cell(ClockCell) },
+    { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 172, cellRenderer: cell(ProductCell) },
+    { ...still, colId: 'order', headerName: 'Order and buyer', flex: 0.7, minWidth: 148, maxWidth: 200, cellRenderer: cell(OrderCell) },
+    { ...still, colId: 'why', headerName: 'What the buyer says', flex: 1.3, minWidth: 112, cellRenderer: cell(WhyCell) },
+    { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell(GoodsCell) },
+    { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell(MoneyCell) },
+    { ...still, colId: 'clock', headerName: 'Clock', ...FACT_WIDTH.clock, cellRenderer: cell(ClockCell) },
     actionsColumn<ReturnRow>({ primary: (row) => (row?.verb ? [{ id: 'go', label: row.verb.label, tone: 'primary' as const, disabled: () => row.verb!.held ?? null, ariaLabel: () => `${row.verb!.label}: ${row.order?.number ?? row.number}`, onClick: () => press(row) }] : []) as never }),
   ], [press])
 
@@ -92,7 +92,7 @@ export function ToDo() {
       {soon!.count > 0 && <Button size={size} touch={narrow} active={at.chip === 'monday' && !step} aria-pressed={at.chip === 'monday' && !step} onClick={() => { clear(); go(at.chip === 'monday' && !step ? { chip: null } : { step: null, chip: 'monday' }) }}><SteadyWords now={at.chip === 'monday' && !step ? 'Show all' : showThem} all={['Show all', showThem]} /></Button>}
     </div>
   )
-  const search = <Input ref={box} size={size} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => { setTyped(e.target.value); go({ search: e.target.value.trim() || null }) }} placeholder="Order, buyer or product" aria-label="Search the open returns" />
+  const search = <Input ref={box} size={size} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => { setTyped(e.target.value); go({ search: e.target.value.trim() || null }) }} placeholder={narrow ? 'Order or buyer' : 'Order, buyer or product'} aria-label="Search the open returns" />
   const chips = view && (
     <div className={s.chips} role="group" aria-label="Show less">
       {view.chips.map((chip, i) => [
@@ -168,7 +168,7 @@ export function ToDo() {
   )
 }
 /** The name of a card: also the words of its link. */
-export const cardTitle = (row: ReturnRow | undefined): string => (row?.pieces[0] ? [pieceName(row.pieces[0]), sizeWords(row.pieces[0])].filter(Boolean).join(' · ') : 'Not known yet')
+export const cardTitle = (row: ReturnRow | undefined): string => (row?.pieces[0] ? [pieceName(row.pieces[0]), sizeWords(row.pieces[0])].filter(Boolean).join('\u00a0·\u00a0') : 'Not known yet')
 export const CardTitle = ({ row }: { row: ReturnRow }) => <span className={s.wrap}>{cardTitle(row)}</span>
 export function CardWhy({ row }: { row: ReturnRow }) {
   const { en, own } = saysOf(row)

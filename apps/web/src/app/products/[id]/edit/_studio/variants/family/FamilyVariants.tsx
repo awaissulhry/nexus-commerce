@@ -61,6 +61,7 @@ import { useVariantTransfer } from '../../import/VariantTransfer'
 import { familyActions } from '../../sheet/master/familyActions'
 import { familyOps } from '../../sheet/master/familyOps'
 import { FamilySelectionVerbs } from '../../sheet/master/FamilySelectionBar'
+import { VerbProblem } from '../../sheet/master/VerbProblem'
 import { useFamilyVerbs } from '../../sheet/master/FamilyBar'
 import { useFamilyProductPicker } from '../../sheet/master/FamilyProductPicker'
 import { useFamily } from '../../sheet/master/useFamily'
@@ -326,6 +327,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
   const canEdit = has('products.edit')
   const onFamilyChangedRef = useRef<() => void>(() => {})
   const rowPress = useActionPress<StudioRow>(() => onFamilyChangedRef.current())
+  const [verbProblem, setVerbProblem] = useState<string | null>(null)
   const famActions = useMemo(
     () =>
       familyActions({
@@ -597,7 +599,7 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
             /* Selection in the TOOLBAR, as on the sheet (Owner, 2026-09-26: "go with your recommendation"): while rows
                are selected the bar reads "Selected N rows" and the family verbs + Clear take the search field's place.
                The same `FamilySelectionVerbs` the sheet shows — one definition of the verbs, their reasons and confirm. */
-            selectionActions={<FamilySelectionVerbs rows={selectedRows} actions={famActions} onDone={onFamilyChanged} />}
+            selectionActions={<FamilySelectionVerbs rows={selectedRows} actions={famActions} onDone={onFamilyChanged} onProblem={setVerbProblem} />}
             onClearSelection={() => getGridApi()?.deselectAll()}
             /* §3.2's count, verbatim: `21 rows · 1 parent · 20 variants`. */
             descriptor={!firstRead && !error ? <span className="nds-cell-muted"> · {parent ? '1 parent' : 'no parent'} · {variants} {variants === 1 ? 'variant' : 'variants'}</span> : null}
@@ -635,7 +637,6 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
         footer={
           (!loading || reloading) && !error && (
             <>
-              {rowPress.problem && <div className="nds-grid-footstrip" role="alert"><span className="nds-cell-stock-out">{rowPress.problem}</span></div>}
               {rowPress.confirmElement}
               {familyVerbs.dialogs}
               {/* The selection is counted ONCE, on the toolbar ("Selected N rows"), not again here. */}
@@ -655,6 +656,8 @@ function FamilyVariantsSurface({ productId, market, locale }: { productId: strin
           <SheetLoadError label="this family" onRetry={reload} />
         ) : (
           <>
+            <VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)} />
+            <VerbProblem problem={rowPress.problem} onClose={rowPress.clearProblem} />
             {contractProblems.length > 0 && (
               <Banner tone="warning" title="Some data of this family is not complete">{contractProblems.join(' · ')}</Banner>
             )}

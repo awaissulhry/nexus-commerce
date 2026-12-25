@@ -6,10 +6,11 @@
  */
 import { useState } from 'react'
 import type { InvoiceBuyer, WindowPapers } from '@nexus/shared/orders'
-import { Banner, Modal } from '@/design-system/components'
+import { Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { saveTax } from './acts'
 import { BuyerFields } from './BuyerFields'
+import { Foot } from './Foot'
 import { TaxFields, taxFormOf, type TaxStart } from './TaxFields'
 import s from './windows.module.css'
 
@@ -36,10 +37,9 @@ export function TaxWindow({ path, who, start, buyer, onClose, onSaved }: { path:
   return (
     <Modal
       open onClose={() => { if (!busy) onClose() }} size="md" sheet title="Tax data for the invoice" subtitle={who ? `${who}. An invoice with a number never changes.` : 'An invoice with a number never changes.'}
-      footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save</Button></>}
+      footer={<Foot problem={problem && !problem.field && `Not saved. ${problem.words}`}><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>Save</Button></Foot>}
     >
       <div className={s.form}>
-        {problem && !problem.field && <Banner tone="danger" title="Not saved">{problem.words}</Banner>}
         {person && buyer && <BuyerFields form={person} onForm={setPerson} problem={ofBuyer ? problem : null} onEnter={() => void save()} note={buyer.hint ?? (buyer.typed ? 'A person typed this. It counts for this order only.' : 'From the channel. What you type here counts for this order only.')} />}
         <TaxFields form={form} onForm={setForm} problem={ofBuyer || !problem?.field ? null : problem} onEnter={() => void save()} />
       </div>

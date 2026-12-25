@@ -99,12 +99,12 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 })
 
 export const COUNTS_COLUMNS: ColDef<CountRow>[] = [
-  { colId: 'name', headerName: 'Count', cellRenderer: NameCell, width: 280, lockVisible: true, pinned: 'left' },
-  { colId: 'location', headerName: 'Location', valueGetter: (p) => (p.data?.line || p.data?.more ? '' : p.data?.locationCode), width: 130 },
-  { colId: 'lines', headerName: 'Lines', cellRenderer: LinesCell, minWidth: 280, flex: 1 },
-  { colId: 'booked', headerName: 'Booked', cellRenderer: BookedCell, width: 84, ...numericColumn },
-  { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 130 },
-  { colId: 'lastStep', headerName: 'Last step', valueGetter: (p) => (p.data?.more ? '' : p.data?.lastStep), minWidth: 220, flex: 1, tooltipValueGetter: (p) => p.data?.lastStep },
+  { colId: 'name', headerName: 'Count', cellRenderer: NameCell, width: 240, lockVisible: true, pinned: 'left' },
+  { colId: 'location', headerName: 'Location', valueGetter: (p) => (p.data?.line || p.data?.more ? '' : p.data?.locationCode), width: 110 },
+  { colId: 'lines', headerName: 'Lines', cellRenderer: LinesCell, minWidth: 256, flex: 1 },
+  { colId: 'booked', headerName: 'Booked', cellRenderer: BookedCell, width: 76, ...numericColumn },
+  { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 116 },
+  { colId: 'lastStep', headerName: 'Last step', valueGetter: (p) => (p.data?.more ? '' : p.data?.lastStep), minWidth: 200, flex: 1, tooltipValueGetter: (p) => p.data?.lastStep },
   { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 116, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 

@@ -139,7 +139,7 @@ async function earlierOf(thread: PanelThread, order: PanelOrder | null): Promise
   ])
   const earlier: EarlierView[] = [
     ...orders.map((o): EarlierView => { const p = o.items[0]?.product; const size = p ? sizeOfVariant(p) : null; return { kind: 'ORDER', id: o.id, words: [p?.parent?.name ?? p?.name ?? o.items[0]?.sku ?? 'Order', size].filter(Boolean).join(' · '), at: iso(o.purchaseDate ?? o.createdAt), amount: money(Math.round(Number(o.totalPrice) * 100), o.currencyCode ?? 'EUR'), state: orderStatusWords(o.status) } }),
-    ...chats.map((c): EarlierView => ({ kind: 'CHAT', id: c.id, words: `${c.channel === thread.channel ? '' : `${channelName(c.channel)}: `}${c.lastWords ?? 'Chat'}`, at: iso(c.lastAt), amount: null, state: c.state === 'DONE' ? { words: 'Done', tone: 'neutral' } : c.state === 'WAITING' ? { words: 'Waiting', tone: 'neutral' } : { words: 'To answer', tone: 'warning' } })),
+    ...chats.map((c): EarlierView => ({ kind: 'CHAT', id: c.id, words: `${c.channel === thread.channel ? '' : `${channelName(c.channel)}: `}${c.lastWords ?? 'No words yet'}`, at: iso(c.lastAt), amount: null, state: c.state === 'DONE' ? { words: 'Done', tone: 'neutral' } : c.state === 'WAITING' ? { words: 'Waiting', tone: 'neutral' } : { words: 'To answer', tone: 'warning' } })),
   ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
   const total = count + (order ? 1 : 0)
   const words = amazon ? 'Amazon does not say which orders belong to one buyer.' : !same.length ? (order ? 'Nexus does not know this buyer yet.' : 'No order yet.')

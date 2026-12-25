@@ -40,7 +40,7 @@
 
 /* "Not set up" is an outline, not a fill: it is an absence, and it should not
    look like a state the operator chose. */
-.sbw-badge.outline { background: transparent; border-style: dashed; border-color: var(--nds-grey-300); color: #6b7684; }
+.sbw-badge.unset { background: transparent; border-style: dashed; border-color: var(--nds-grey-300); color: #6b7684; }
 
 .sbw-badge.busy .dot { animation: sbw-pulse 1.4s ease-in-out infinite; }
 @keyframes sbw-pulse {
@@ -302,7 +302,7 @@ button.acr-pg-stat {
   border-radius: 6px;
 }
 .sbw-colsrow:hover { background: var(--nds-grey-50); }
-.sbw-colsrow.fixed { color: var(--nds-grey-500); cursor: default; }
+.sbw-colsrow.always { color: var(--nds-grey-500); cursor: default; }
 .sbw-colsrow .sbw-note { margin-left: auto; }
 .sbw-colspop .acr-btn { width: 100%; margin-top: 8px; justify-content: center; }
 

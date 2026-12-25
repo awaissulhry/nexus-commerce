@@ -11,7 +11,7 @@ import { usePress, WAIT } from '../_asks/ask'
 import { dropPhoto } from '../_lib/api'
 import { useTold } from '../_lib/useTold'
 import { pieceTitle, quoted } from '../_lib/words'
-import { Photos, pieceSub, SizeTile } from '../_parts/parts'
+import { NameLine, Photos, pieceSub, SizeTile } from '../_parts/parts'
 import { PhotoTaker } from '../_parts/PhotoTaker'
 import { changedReturn } from './useReturn'
 import s from './returnWindow.module.css'
@@ -31,7 +31,7 @@ function Piece({ returnId, number, piece, action, held }: { returnId: string; nu
   const place = placeOf(piece.place)
   const remove = (url: string) => run(async () => { const answer = await dropPhoto(returnId, piece.id, url); if (answer.error) told.fail(answer.error); else { changedReturn(returnId); told.done('The photo is gone.') } })
   return (
-    <Card header={<span className={s.pieceHead}><SizeTile size={piece.size} /><span><span className={s.name}>{pieceTitle(piece)}</span><span className={s.sub}>{pieceSub(piece)}</span></span></span>} headingLevel={3} headerAction={action}>
+    <Card header={<span className={s.pieceHead}><SizeTile size={piece.size} /><span className={s.grow}><NameLine name={pieceTitle(piece)} full={piece.name} /><span className={s.sub}>{pieceSub(piece)}</span></span></span>} headingLevel={3} headerAction={action}>
       <dl className={s.sum}>
         <dt>How is it</dt><dd>{piece.odd ? <Tag tone="danger">{ODDS[piece.odd]}</Tag> : piece.grade ? gradeName(piece.grade) : 'Not checked yet'}</dd>
         <dt>Where is it</dt><dd>{place ? <Tag tone={place.tone === 'neutral' ? 'neutral' : place.tone}>{place.done}</Tag> : piece.grade ? 'In stock' : '–'}</dd>

@@ -7,16 +7,18 @@
 import { useState } from 'react'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, Checkbox } from '@/design-system/primitives'
+import { Foot } from '../../../orders/_window/Foot'
+import s from '../../../orders/_window/windows.module.css'
 
-export function CancelAnswer({ number, channel, open, busy, onClose, onAnswer }: { number: string; channel: string; open: boolean; busy: boolean; onClose: () => void; onAnswer: (cancelled: boolean) => void }) {
+export function CancelAnswer({ number, channel, open, busy, problem, onClose, onAnswer }: { problem?: string | null; number: string; channel: string; open: boolean; busy: boolean; onClose: () => void; onAnswer: (cancelled: boolean) => void }) {
   const held = busy ? 'Working…' : null
   return (
     <Modal open={open} onClose={onClose} size="md" title={`Is order ${number} cancelled on ${channel}?`} subtitle={`Look at the order on ${channel} first.`}
-      footer={<>
+      footer={<Foot problem={problem}>
         <Button data-autofocus onClick={onClose}>I look first</Button>
         <Button heldReason={held} onClick={() => onAnswer(false)}>No, it is open there</Button>
         <Button variant="danger" heldReason={held} onClick={() => onAnswer(true)}>Yes, it is cancelled</Button>
-      </>}>
+      </Foot>}>
       <Banner tone="info" title="What happens then">
         Yes: Nexus cancels the order too, voids its parcels and puts the stock back. No: the parcel may ship again, and you can cancel once more.
       </Banner>
@@ -41,19 +43,21 @@ export function wentWords(answer: { part: boolean; took: number; look: number })
 }
 
 /** Cancelled in Nexus, but the channel says it shipped: a person looks there, and one answer ends it (cancelled-but-shipped.ts). */
-export function ShippedAnswer({ number, channel, went, busy, onClose, onShipped }: { number: string; channel: string; went: { part: boolean; pieces: number; shared: number }; busy: boolean; onClose: () => void; onShipped: (takePieces: boolean) => void }) {
+export function ShippedAnswer({ number, channel, went, busy, problem, onClose, onShipped }: { problem?: string | null; number: string; channel: string; went: { part: boolean; pieces: number; shared: number }; busy: boolean; onClose: () => void; onShipped: (takePieces: boolean) => void }) {
   const [take, setTake] = useState(false)
   const { tick, note } = wentQuestion(went)
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" title={`Did order ${number} ship?`} subtitle={`Nexus cancelled it, but ${channel} says that it shipped. Look at the order on ${channel} first.`}
-      footer={<>
+      footer={<Foot problem={problem}>
         <Button data-autofocus heldReason={busy ? 'Working…' : null} onClick={onClose}>I look first</Button>
         <Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={() => onShipped(take)}>Yes, it shipped</Button>
-      </>}>
+      </Foot>}>
+      <div className={s.form}>
       {tick && <Checkbox label={tick} checked={take} onChange={() => setTake(!take)} />}
       <Banner tone="info" title="What happens then">
         The order is shipped in Nexus too, and its sale counts again. {tick && 'Without the tick the stock stays as it is. '}{note && `${note} `}If it did not ship, correct it on {channel}: Nexus reads it again by itself.
       </Banner>
+      </div>
     </Modal>
   )
 }

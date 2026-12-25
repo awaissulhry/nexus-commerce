@@ -22,7 +22,7 @@ import { outboundHref } from '../_lib/outboundRoutes'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { OnHandMeter, ShipByWhen } from './WalkParts'
-import { itemWords, lineForWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
+import { lineForWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
 import s from './pick.module.css'
 
 /** What a cell needs from the page now. */
@@ -68,7 +68,7 @@ const BinCell = memo(function BinCell({ data }: Cell) {
 })
 
 const ItemCell = memo(function ItemCell({ data }: Cell) {
-  return data ? <SmallPhotoCell image={data.thumbnailUrl} sku={data.sku} words={itemWords(data)} /> : null
+  return data ? <SmallPhotoCell image={data.thumbnailUrl} sku={data.sku} title={data.title} variant={data.variant} /> : null
 })
 
 const QtyCell = memo(function QtyCell({ data }: Cell) {

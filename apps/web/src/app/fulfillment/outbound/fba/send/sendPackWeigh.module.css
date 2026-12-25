@@ -131,13 +131,12 @@
   padding-left: var(--nds-space-16);
 }
 
-/* Contents in the box list: one line, cut, the whole text in its tooltip (the cell's measured width stays 174 px). */
-.cut {
+/* Contents in the box list: every SKU with its size and its number, whole, in as many lines as it needs (it was cut after 174 px,
+   and the size stands at the end of a SKU). */
+.contents {
   display: block;
-  max-width: 174px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
 }

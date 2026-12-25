@@ -77,13 +77,13 @@ const contentLibraryRoutes: FastifyPluginAsync = async app => {
   route('GET', '/storage', 'The storage could not be loaded. Try again.', () => storageReport())
 
   route('POST', '/upload', 'The file could not be saved. Try again.', async (r, reply) => {
-    const folderId = z.object({ folderId: id.optional() }).parse(r.query).folderId ?? null, file = await r.file({ limits: { files: 1, fileSize: FILE_MAX_BYTES } })
+    const folderId = z.object({ folderId: id.optional() }).parse(r.query).folderId ?? null, file = !r.isMultipart() ? undefined : await r.file({ limits: { files: 1, fileSize: FILE_MAX_BYTES } })
     if (!file) return reply.code(400).send({ error: 'No file arrived. Choose the file again.' })
     const buffer = await file.toBuffer()
     return kept(() => storeFile({ buffer, name: file.filename || 'File', folderId }))
   })
   route('POST', '/upload-zip', 'The ZIP could not be read. Try again.', async (r, reply) => {
-    const folderId = z.object({ folderId: id.optional() }).parse(r.query).folderId ?? null, file = await r.file({ limits: { files: 1, fileSize: ZIP_MAX_BYTES } })
+    const folderId = z.object({ folderId: id.optional() }).parse(r.query).folderId ?? null, file = !r.isMultipart() ? undefined : await r.file({ limits: { files: 1, fileSize: ZIP_MAX_BYTES } })
     if (!file) return reply.code(400).send({ error: 'No file arrived. Choose the ZIP again.' })
     const buffer = await file.toBuffer()
     return kept(() => storeZip(buffer, folderId))

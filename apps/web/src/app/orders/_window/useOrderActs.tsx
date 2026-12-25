@@ -18,7 +18,9 @@ import { formFromShipTo, type ShipTo } from '../../fulfillment/outbound/_shipto/
 import { UndoWords } from '../../insights/_parts/UndoWords'
 import { CancelWindow } from '../../messages/_chats/CancelWindow'
 import { get } from '../../messages/_lib/api'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import * as act from './acts'
+import { Foot } from './Foot'
 import type { OrderHint, OrderTab } from './orderTabs'
 import { HoldWindow } from './HoldWindow'
 import { NewReturn } from '../../fulfillment/returns/_asks/NewReturn'
@@ -47,6 +49,10 @@ export interface OrderActs {
   busy: string | null
   offer: (words: string, undo?: () => Promise<string | null>) => void
   fail: (words: string) => void
+  /** What went wrong at the last press; it stays until the next one. In the foot of the open window, else in the window of the order. */
+  wrong: string | null
+  /** Another order stands on the screen: what went wrong was not about it. */
+  clear: () => void
   windows: ReactNode
 }
 
@@ -54,10 +60,10 @@ const SPEEDS = [
   { id: 'Standard', title: 'Standard', what: 'The cheapest. 3 to 5 days' }, { id: 'Expedited', title: 'Faster', what: 'About 2 days' }, { id: 'Priority', title: 'Fastest', what: 'The next day, where Amazon can' },
 ] as const
 
-function AskOnce({ title, sub, list, yes, no = 'No', tone, busy, onClose, onYes, children }: { title: string; sub?: string; list?: string[]; yes: string; no?: string; tone?: 'danger'; busy: boolean; onClose: () => void; onYes: () => void; children?: ReactNode }) {
+function AskOnce({ title, sub, list, yes, no = 'No', tone, busy, problem, onClose, onYes, children }: { problem?: string | null; title: string; sub?: string; list?: string[]; yes: string; no?: string; tone?: 'danger'; busy: boolean; onClose: () => void; onYes: () => void; children?: ReactNode }) {
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" sheet title={title} subtitle={sub}
-      footer={<><Button data-autofocus onClick={onClose}>{no}</Button><Button variant={tone ?? 'primary'} heldReason={busy ? 'One moment…' : null} onClick={onYes}>{busy ? 'One moment…' : yes}</Button></>}>
+      footer={<Foot problem={problem}><Button data-autofocus onClick={onClose}>{no}</Button><Button variant={tone ?? 'primary'} heldReason={busy ? 'One moment…' : null} onClick={onYes}><SteadyWords now={busy ? 'One moment…' : yes} all={[yes, 'One moment…']} /></Button></Foot>}>
       <div className={s.form}>{children}{list && <ul className="nds-grid-confirm-list">{list.map((line) => <li key={line}>{line}</li>)}</ul>}</div>
     </Modal>
   )
@@ -71,12 +77,16 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
   const [busy, setBusy] = useState<string | null>(null)
   const [speed, setSpeed] = useState<string>('Standard')
 
-  const fail = useCallback((words: string) => toast(words, 'danger', { duration: 8_000 }), [toast])
+  const [wrong, setWrong] = useState<string | null>(null)
+  const asking = useRef(false)
+  useEffect(() => { asking.current = ask !== null }, [ask])
+  const clear = useCallback(() => setWrong(null), [])
+  const fail = useCallback((words: string) => { setWrong(words); if (!asking.current) toast(words, 'danger', { duration: 8_000 }) }, [toast])
   const offer = useCallback((words: string, undo?: () => Promise<string | null>) => toast(undo ? <UndoWords words={words} undo={undo} /> : words, 'success', { duration: undo ? 10_000 : 5_000 }), [toast])
 
   /** One press: busy while it runs, the answer in words, then everybody who shows the order reads it again. */
   const step = useCallback(async (order: ActOrder, work: () => Promise<act.Problem>, done: string, undo?: () => Promise<act.Problem>): Promise<boolean> => {
-    setBusy(order.id)
+    setBusy(order.id); setWrong(null)
     const problem = await work()
     setBusy(null)
     if (problem) fail(problem)
@@ -111,6 +121,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
 
   const run = useCallback((id: ActId, order: ActOrder, about?: string | null) => {
     if (busy) return
+    setWrong(null)
     const with_ = async (make: (data: OrderWindowData) => Ask) => { const data = await reading(order); if (data) setAsk({ order, ask: make(data) }) }
     switch (id) {
       case 'label': open(order, 'parcels', { label: true }); return
@@ -176,7 +187,7 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
   }, [busy, open, reading, step, moveAway, decide, fail, toast, router])
 
   const press = useCallback((verb: Verb, order: ActOrder) => { if (!verb.held) run(verb.id, order, verb.about) }, [run])
-  const close = () => setAsk(null)
+  const close = () => { setAsk(null); setWrong(null) }
   const working = busy !== null
 
   let windows: ReactNode = null
@@ -193,8 +204,8 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
         }} />
       ); break
       case 'went': windows = (
-        <ShippedAnswer number={order.number} channel={order.channelName} went={now.went} busy={working} onClose={close} onShipped={(takePieces) => void (async () => {
-          setBusy(order.id)
+        <ShippedAnswer problem={wrong} number={order.number} channel={order.channelName} went={now.went} busy={working} onClose={close} onShipped={(takePieces) => void (async () => {
+          setBusy(order.id); setWrong(null)
           const answer = await act.sayItShipped(order.id, takePieces)
           setBusy(null)
           if (answer.error !== null) fail(answer.error)
@@ -206,20 +217,20 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
           changedOrder(order.id)
         })()} />
       ); break
-      case 'answer': windows = <CancelAnswer number={order.number} channel={order.channelName} open busy={working} onClose={close} onAnswer={(cancelled) => void step(order, () => act.answerCancel(order.id, cancelled), cancelled ? 'The order is cancelled. The stock is back.' : 'The order stands. It can ship.')} />; break
+      case 'answer': windows = <CancelAnswer problem={wrong} number={order.number} channel={order.channelName} open busy={working} onClose={close} onAnswer={(cancelled) => void step(order, () => act.answerCancel(order.id, cancelled), cancelled ? 'The order is cancelled. The stock is back.' : 'The order stands. It can ship.')} />; break
       case 'hold': windows = (
-        <HoldWindow number={order.number} who={who} shipBy={order.shipBy?.at ?? null} noParcel={now.noParcel} busy={working} onClose={close} onHold={({ reason, until, note }) => void (async () => {
+        <HoldWindow problem={wrong} number={order.number} who={who} shipBy={order.shipBy?.at ?? null} noParcel={now.noParcel} busy={working} onClose={close} onHold={({ reason, until, note }) => void (async () => {
           const held = await step(order, () => act.hold([order.id], reason, until), until ? 'On hold. It ends by itself before the ship-by time.' : 'On hold until you release it.', () => act.release([order.id]))
           if (held && note) { const wrong = await act.addNote(order.id, note); if (wrong) fail(`The note was not saved. ${wrong}`); changedOrder(order.id) }
         })()} />
       ); break
       case 'tag': windows = (
-        <TagWindow count={1} has={(knownOrder(order.id)?.row.tags ?? order.tags ?? []).map((t) => t.name)} busy={working} onClose={close} onTag={(name, on) => void step(order, async () => (await act.tagOrders([order.id], name, on)).error, on ? `Tag “${name}” is on this order.` : `Tag “${name}” is off.`, async () => (await act.tagOrders([order.id], name, !on)).error)} />
+        <TagWindow problem={wrong} count={1} has={(knownOrder(order.id)?.row.tags ?? order.tags ?? []).map((t) => t.name)} busy={working} onClose={close} onTag={(name, on) => void step(order, async () => (await act.tagOrders([order.id], name, on)).error, on ? `Tag “${name}” is on this order.` : `Tag “${name}” is off.`, async () => (await act.tagOrders([order.id], name, !on)).error)} />
       ); break
       case 'address': windows = (
         <ShipToModal orderId={order.id} initial={formFromShipTo(now.shipTo)} onClose={close}
           onSaved={(warnings) => { setAsk(null); toast(warnings[0] ? `Address saved. ${warnings[0]}` : 'Address saved. The label uses it.', warnings[0] ? 'warning' : 'success', { duration: 7_000 }); changedOrder(order.id) }}
-          onUnsure={() => { setAsk(null); toast('Nexus is not sure the address was saved. Open it again and look.', 'warning', { duration: 7_000 }); changedOrder(order.id) }} />
+          onUnsure={() => changedOrder(order.id)} />
       ); break
       case 'tax': windows = (
         <TaxWindow path={`/orders/${encodeURIComponent(order.id)}/tax`} who={now.data.buyer.name} start={{ ...now.data.buyer.tax, fiscalKind: now.data.buyer.company ? 'B2B' : 'B2C' }} buyer={now.data.papers.buyer} onClose={close} onSaved={() => {
@@ -236,12 +247,12 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
           changedOrder(order.id)
         }} />
       ); break
-      case 'block': windows = <AskOnce title={`Block ${now.data.buyer.name ?? 'this buyer'}?`} list={['Their open orders get no label until somebody presses “Ship anyway”', 'New orders of theirs wait on hold too', 'Your name and the day stand beside it. You can take it back']} yes="Block the buyer" tone="danger" busy={working} onClose={close} onYes={() => void decide(order, 'BLOCKED')} />; break
-      case 'anyway': windows = <AskOnce title="Ship it although the buyer is blocked?" sub={`${order.number}${who ? ` · ${who}` : ''}`} list={['Only this order can ship', 'The buyer stays blocked: their next order waits again']} yes="Ship anyway" busy={working} onClose={close} onYes={() => void step(order, () => act.release([order.id], true), 'This order can ship. The buyer stays blocked.')} />; break
-      case 'trash': windows = <AskOnce title={`Move order ${order.number} to the trash?`} list={['It must still ship: in the trash no ship queue shows it', 'You can put it back any time']} yes="Move to trash" tone="danger" busy={working} onClose={close} onYes={() => void moveAway(order)} />; break
-      case 'part': windows = <AskOnce title="Ship what is here now?" sub={`${order.number}${who ? ` · ${who}` : ''}`} list={['One parcel leaves with what is here', 'The rest waits on hold for the stock, in a second parcel']} yes="Ship what we have" busy={working} onClose={close} onYes={() => void (async () => { if (await step(order, () => act.shipPart(order.id), 'Two parcels: the first can leave now.')) open(order, 'parcels') })()} />; break
+      case 'block': windows = <AskOnce problem={wrong} title={`Block ${now.data.buyer.name ?? 'this buyer'}?`} list={['Their open orders get no label until somebody presses “Ship anyway”', 'New orders of theirs wait on hold too', 'Your name and the day stand beside it. You can take it back']} yes="Block the buyer" tone="danger" busy={working} onClose={close} onYes={() => void decide(order, 'BLOCKED')} />; break
+      case 'anyway': windows = <AskOnce problem={wrong} title="Ship it although the buyer is blocked?" sub={`${order.number}${who ? ` · ${who}` : ''}`} list={['Only this order can ship', 'The buyer stays blocked: their next order waits again']} yes="Ship anyway" busy={working} onClose={close} onYes={() => void step(order, () => act.release([order.id], true), 'This order can ship. The buyer stays blocked.')} />; break
+      case 'trash': windows = <AskOnce problem={wrong} title={`Move order ${order.number} to the trash?`} list={['It must still ship: in the trash no ship queue shows it', 'You can put it back any time']} yes="Move to trash" tone="danger" busy={working} onClose={close} onYes={() => void moveAway(order)} />; break
+      case 'part': windows = <AskOnce problem={wrong} title="Ship what is here now?" sub={`${order.number}${who ? ` · ${who}` : ''}`} list={['One parcel leaves with what is here', 'The rest waits on hold for the stock, in a second parcel']} yes="Ship what we have" busy={working} onClose={close} onYes={() => void (async () => { if (await step(order, () => act.shipPart(order.id), 'Two parcels: the first can leave now.')) open(order, 'parcels') })()} />; break
       case 'mcf': windows = (
-        <AskOnce title="Let Amazon ship it?" sub={`${order.number}${who ? ` · ${who}` : ''}`} yes="Let Amazon ship" busy={working} onClose={close} onYes={() => void step(order, () => act.letAmazonShip(order.id, speed), 'Amazon has it. The tracking comes by itself.')}>
+        <AskOnce problem={wrong} title="Let Amazon ship it?" sub={`${order.number}${who ? ` · ${who}` : ''}`} yes="Let Amazon ship" busy={working} onClose={close} onYes={() => void step(order, () => act.letAmazonShip(order.id, speed), 'Amazon has it. The tracking comes by itself.')}>
           <Banner tone="info" title="Amazon packs it from its own warehouse">Amazon asks money for it, as in its price list. Its stock goes down, yours does not.</Banner>
           <div role="radiogroup" aria-label="How fast" className={s.choices}>{SPEEDS.map((one) => <RadioCard key={one.id} name="mcf-speed" checked={speed === one.id} selected={speed === one.id} onChange={() => setSpeed(one.id)} title={one.title} description={one.what} />)}</div>
         </AskOnce>
@@ -251,5 +262,5 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       case 'payback': windows = <PayOneReturn returnId={now.returnId} onClose={() => { changedOrder(order.id); close() }} />
     }
   }
-  return { run, press, busy, offer, fail, windows }
+  return { run, press, busy, offer, fail, wrong, clear, windows }
 }

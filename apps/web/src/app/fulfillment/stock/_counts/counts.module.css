@@ -67,7 +67,9 @@
 /* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
 .chips { display: inline-flex; gap: 4px; }
 .productLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
-.countInput { width: 64px; }
+/* The field stands still: what became of the number is said beside it, in room that is always there. */
+.countLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); white-space: nowrap; }
+.countInput { flex: none; width: 64px; }
 .countInput > input { text-align: right; font-variant-numeric: tabular-nums; }
 .saving { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .notSaved { font-size: var(--nds-font-size-xs); color: var(--nds-danger-strong); font-weight: 600; }
@@ -127,8 +129,11 @@
 .confirmLine { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.5; }
 .applyList { list-style: none; margin: var(--nds-space-12) 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .applyRow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
-.applyWhat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.applySince { display: block; overflow: hidden; text-overflow: ellipsis; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+/* A long SKU gives way with "…"; the numbers never do. */
+.applyWhat { display: flex; flex-wrap: wrap; column-gap: var(--nds-space-6); min-width: 0; }
+.applySku { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.applyNow { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.applySince { flex: 1 0 100%; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .applyBar { display: block; height: 10px; }
 .applyBarOut { display: block; height: 100%; background: var(--nds-warning); border-radius: var(--nds-radius-sm); }
 .applyBarIn { display: block; height: 100%; background: var(--nds-primary); border-radius: var(--nds-radius-sm); }

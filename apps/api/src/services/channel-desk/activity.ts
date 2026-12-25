@@ -11,7 +11,7 @@ import { placeName } from '@nexus/shared/listing-readiness'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { UNKNOWN_WORD_JOB } from '../channel-word.js'
-import { channelName, causeOf, causeWords } from './cause.js'
+import { channelName, causeOf, causeWords, withoutNumbers } from './cause.js'
 import { changeOfRow, marketCurrencies, SHOPS, type FaultChange } from './faults.js'
 import { namesOf, whoOf, type Who } from './people.js'
 
@@ -202,7 +202,7 @@ async function rowsOf(raw: readonly Raw[], viewer: string | null): Promise<Activ
       const face = productOf(faces, c.productId)
       return [{
         ...base, title: plainName(c.operation), detail: c.orderId ? `Order ${c.orderId}` : face.title ?? (c.endpoint ?? '').slice(0, 80), photo: null, productId: c.productId,
-        what: { words: c.success ? `Answered in ${(c.latencyMs / 1000).toFixed(1)} s` : c.errorMessage ?? (c.statusCode ? `Answer ${c.statusCode}` : 'No answer'), change: null },
+        what: { words: c.success ? `Answered in ${(c.latencyMs / 1000).toFixed(1)} s` : c.errorMessage ? withoutNumbers(c.errorMessage) : c.statusCode ? `Answer ${c.statusCode}` : 'No answer', change: null },
         channel: c.channel, place: place(c.channel, c.marketplace && c.marketplace.length === 2 ? c.marketplace : null), accountId: c.connectionId, word: WORD.call[r.state], tries: c.attempts, who: null, act: null,
       }]
     }

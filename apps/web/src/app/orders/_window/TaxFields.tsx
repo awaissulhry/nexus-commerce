@@ -1,7 +1,7 @@
 'use client'
 
 /** The five fields of an Italian company invoice: the same in the order window and in the buyer window. */
-import { Banner, Field, useNarrow } from '@/design-system/components'
+import { Field, useNarrow } from '@/design-system/components'
 import { Input, SegmentedControl } from '@/design-system/primitives'
 import type { TaxForm } from './acts'
 import s from './windows.module.css'
@@ -21,7 +21,6 @@ export function TaxFields({ form, onForm, problem, onEnter }: { form: TaxForm; o
   const noAddress = company && !abroad && !form.codiceDestinatario.trim() && !form.pecEmail.trim()
   return (
     <div className={s.two}>
-      {problem && !problem.field && <Banner className={s.wide} tone="danger" title="Not saved">{problem.words}</Banner>}
       <div className={s.wide}><SegmentedControl ariaLabel="Who buys" size="sm" value={form.fiscalKind} onChange={(v) => onForm({ ...form, fiscalKind: v as TaxForm['fiscalKind'] })} options={[{ value: 'B2B', label: 'Company' }, { value: 'B2C', label: 'Person' }]} /></div>
       <Field label="VAT number" hint="From another country: with its letters, for example DE123456789" error={wrong('partitaIva', company && !form.partitaIva.trim() ? 'Missing' : undefined)}>{input('partitaIva', '11 digits')}</Field>
       <Field label="Tax code" hint="Leave it empty when it is the VAT number" error={wrong('codiceFiscale')}>{input('codiceFiscale', '11 or 16 signs', { maxLength: 20 })}</Field>

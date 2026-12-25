@@ -31,7 +31,7 @@ import { useSay } from '../../products/_tabs/useUndoBar'
 import { readinessPath, type ReadinessLock } from '../_readiness/readinessScope'
 import { MakeReady } from './MakeReady'
 import { ProductMarkets, startKeys } from './ProductMarkets'
-import { inJob, missWords, rulesOf, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
+import { fromTo, inJob, missWords, rulesOf, shown, studioAt, type GapRow, type Job, type MissingPage, type MissId } from './model'
 import s from '../../products/_tabs/lists.module.css'
 import l from './listings.module.css'
 import { keptLong } from '@/lib/workspaces/kept'
@@ -87,7 +87,7 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   const oneByOne = !!w && !['AMAZON', 'EBAY'].includes(w.channel)
   const publish = useCallback((list: readonly GapRow[]) => { const place = page?.spots.find((x) => x.key === page.spot); if (place && oneByOne) router.push(studioAt(list[0].id, place)); else if (place) setPublishing({ ids: list.flatMap((r) => r.productIds), families: list.length, keys: startKeys([{ spot: place.key, accountId: place.accountId }]) }) }, [page, oneByOne, router])
   const open = useCallback((r: GapRow, m: MissId) => { if (m === 'text' || m === 'review') router.push(textsFor([r.id], page?.spot ?? undefined)); else if (m === 'code' || m === 'ship') router.push(studio(r.id)); else if (m === 'rules' && w) router.push(rulesOf(w)); else setReady(r) }, [router, page, w])
-  const chip = useCallback((row: GapRow, m: GapRow['miss'][number], touch?: boolean) => (m.id === 'stock' ? <span key={m.id} className={s.quiet}>{m.label}. Not now</span> : m.id === 'check' ? <span key={m.id} className={s.quiet}>{m.label}</span>
+  const chip = useCallback((row: GapRow, m: GapRow['miss'][number], touch?: boolean) => (m.id === 'stock' ? <span key={m.id} className={s.quiet} title="Buy it first: without a piece in your own house it cannot be sold there.">{m.label}</span> : m.id === 'check' ? <span key={m.id} className={s.quiet}>{m.label}</span>
     : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={missWords(m, row.name)} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}{m.label}</Button>), [open])
   const Miss = useCallback(({ row, touch }: { row: GapRow; touch?: boolean }) => {
     if (!row.miss.length) return <span className={l.readyWord}><CircleCheck size={14} aria-hidden /> Nothing. It is ready</span>
@@ -99,12 +99,12 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   const noStock = useCallback((g: GapRow) => (g.here ? null : `There is no stock in your own house.${g.amazon ? ` ${channel} cannot sell what is at Amazon.` : ''}`), [channel])
   const onReady = useCallback((e: GridReadyEvent<GapRow>) => { grid.current = e.api }, []), onSelect = useCallback((e: { api: GridReadyEvent<GapRow>['api'] }) => setPicked(e.api.getSelectedRows().map((r) => r.id)), [])
   const columns = useMemo<ColDef<GapRow>[]>(() => [
-    { ...still, colId: 'item', headerName: 'Product', flex: 1.15, minWidth: 270, cellRenderer: cell(({ row }) => <IdentityCell image={row.photo} title={<span className={`${s.cut} ${s.strong}`} title={row.name}>{row.name || 'No name yet'}</span>} sub={<span className={s.line}><span className={s.cut}>{[row.colours, plural(row.sizes, 'size')].filter(Boolean).join(' · ')}</span><span className={s.mono}>{row.sku}</span></span>} />) },
-    { ...still, colId: 'sold', headerName: 'Sells on your other places', flex: 1, minWidth: 230, cellRenderer: cell(({ row }) => <span className={l.sells}><span className={l.barLine}><b>{row.sold ? plural(row.sold, 'piece') : '—'}</b>{row.sold > 0 && <span className={l.track}><i style={{ inlineSize: `${Math.max(3, (row.sold / most) * 100)}%` }} /></span>}</span><small className={`${s.cut} ${s.quiet}`} title={row.soldAt ?? undefined}>{row.sold ? `30 days · ${row.soldAt}` : row.note}</small></span>) },
+    { ...still, colId: 'item', headerName: 'Product', flex: 1.15, minWidth: 244, cellRenderer: cell(({ row }) => <IdentityCell image={row.photo} title={<span className={`${s.cut} ${s.strong}`} title={row.name}>{row.name || 'No name yet'}</span>} sub={<span className={s.line}><span className={s.cut}>{[row.colours, plural(row.sizes, 'size')].filter(Boolean).join(' · ')}</span><span className={s.mono}>{row.sku}</span></span>} />) },
+    { ...still, colId: 'sold', headerName: 'Sells on your other places', flex: 1, minWidth: 196, cellRenderer: cell(({ row }) => <span className={l.sells}><span className={l.barLine}><b>{row.sold ? plural(row.sold, 'piece') : '—'}</b>{row.sold > 0 && <span className={l.track}><i style={{ inlineSize: `${Math.max(3, (row.sold / most) * 100)}%` }} /></span>}</span><small className={`${s.cut} ${s.quiet}`} title={row.soldAt ?? undefined}>{row.sold ? `30 days · ${row.soldAt}` : row.note}</small></span>) },
     { ...still, colId: 'price', headerName: 'Price there', width: 118, cellRenderer: cell(({ row }) => <IdentityCell noImage title={row.priceCents === null ? <span className={s.quiet}>Not known</span> : <b className={s.strong}>{money(row.priceCents)}</b>} sub={<span className={row.keepCents !== null && row.keepCents < 0 ? s.bad : undefined}>{page?.hidden ? 'Hidden for you' : row.keepCents === null ? 'cost not known' : `you keep ${money(row.keepCents)}`}</span>} />) },
     { ...still, colId: 'here', headerName: 'Here', width: 74, cellRenderer: cell(({ row }) => <b className={row.here ? s.strong : s.bad} title={row.amazon ? `${row.amazon} more at Amazon: they stay there` : undefined}>{row.here}</b>) },
-    { ...still, colId: 'miss', headerName: 'What is missing', flex: 1.6, minWidth: 262, cellRenderer: cell(({ row }) => <Miss row={row} />) },
-    { ...still, colId: 'also', headerName: `Also not on ${channel}`, width: 128, hide: !page?.rows.some((r) => r.also.length), cellRenderer: cell(({ row }) => <span className={s.quiet}>{row.also.join(', ') || '—'}</span>) },
+    { ...still, colId: 'miss', headerName: 'What is missing', flex: 1.6, minWidth: 250, cellRenderer: cell(({ row }) => <Miss row={row} />) },
+    { ...still, colId: 'also', headerName: 'Also not on', width: 122, hide: !page?.rows.some((r) => r.also.length), cellRenderer: cell(({ row }) => <span className={s.quiet}>{row.also.join(', ') || '—'}</span>) },
     actionsColumn<GapRow>({
       primary: (g: GapRow) => (g.miss.length ? [{ id: 'fix', label: 'Make ready', ariaLabel: () => `Make ${g.name} ready`, heldReason: noStock(g), onClick: () => setReady(g) }] : [{ id: 'pub', label: 'Publish…', ariaLabel: () => `Publish ${g.name}`, tone: 'primary' as const, onClick: () => publish([g]) }]),
       items: (g: GapRow) => [{ id: 'look', label: 'What the place asks…', onSelect: () => setReady(g) }, { id: 'all', label: 'All markets of this product', onSelect: () => setMarkets(g.id) }, { id: 'studio', label: 'Open in the studio', onSelect: () => router.push(studio(g.id)) }, { id: 'no', label: 'Never on this place', disabled: !!held, onSelect: () => void neverHere([g]) }],
@@ -115,10 +115,10 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   // The cards count and publish what the search leaves on the screen, never a product that nobody sees.
   const seen = shown(all, null, q), of = (j: Job) => seen.filter((r) => inJob(r, j)), n = (list: readonly unknown[]) => (page ? list.length : null), full = of('ready'), text = of('text'), category = of('category'), more = of('more'), stock = of('stock')
   const cards: JobCard[] = [
-    { id: 'ready', n: n(full), what: 'Ready', small: plural(full.reduce((k, r) => k + r.sizes, 0), 'size'), button: <><Send size={13} aria-hidden /> Publish {full.length || ''}…</>, primary: true, held: oneByOne && full.length > 1 ? `${channel} is published one by one. Press Publish on a row.` : null, onDo: () => publish(full) },
-    { id: 'text', n: n(text), what: 'Only the text', small: 'AI writes, you read', button: <><Sparkles size={13} aria-hidden /> Write {text.length || ''}</>, onDo: () => router.push(textsFor(text.map((r) => r.id), page?.spot ?? undefined)) },
+    { id: 'ready', n: n(full), what: 'Ready', small: plural(full.reduce((k, r) => k + r.sizes, 0), 'size'), button: <><Send size={13} aria-hidden /> Publish{full.length ? ` ${full.length}` : ''}…</>, primary: true, held: oneByOne && full.length > 1 ? `${channel} is published one by one. Press Publish on a row.` : null, onDo: () => publish(full) },
+    { id: 'text', n: n(text), what: 'Only the text', small: 'AI writes, you read', button: <><Sparkles size={13} aria-hidden /> Write{text.length ? ` ${text.length}` : ''}</>, onDo: () => router.push(textsFor(text.map((r) => r.id), page?.spot ?? undefined)) },
     { id: 'category', n: n(category), what: w?.channel === 'AMAZON' ? 'Only the kind' : 'Only the category', small: 'with a suggestion', button: 'Choose', onDo: () => { setJob('category'); if (category[0]) setReady(category[0]) } },
-    { id: 'more', n: n(more), what: more.some((r) => r.miss.length === 1) ? 'Something else' : 'More than one', small: more.length ? `${Math.min(...more.map((r) => r.miss.length))} to ${Math.max(...more.map((r) => r.miss.length))} things` : 'things missing', button: 'Show' },
+    { id: 'more', n: n(more), what: more.some((r) => r.miss.length === 1) ? 'Something else' : 'More than one', small: more.length ? fromTo(more.map((r) => r.miss.length)) : 'things missing', button: 'Show' },
     { id: 'stock', n: n(stock), what: 'No stock here', small: 'buy it first', button: 'Show' },
   ]
   const search = <Input size={narrow ? 'md' : 'sm'} touch={narrow} type="search" leadingIcon={<Search size={13} aria-hidden />} placeholder="Name or SKU" aria-label="Search what is not listed" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -131,7 +131,7 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   )
   const ticked = all.filter((g) => picked.includes(g.id)), can = ticked.filter((g) => !g.miss.length), noText = ticked.filter((g) => g.miss.some((m) => m.id === 'text'))
   const bulk = <GridToolbar count={`${picked.length} ticked`}><GridSelectionActions>
-    <Button size="sm" variant="primary" heldReason={!can.length ? 'None of the ticked products is ready.' : oneByOne && can.length > 1 ? `${channel} is published one by one. Press Publish on a row.` : null} onClick={() => publish(can)}><Send size={13} aria-hidden /> <SelectionLabel>Publish {can.length || ''}…</SelectionLabel></Button>
+    <Button size="sm" variant="primary" heldReason={!can.length ? 'None of the ticked products is ready.' : oneByOne && can.length > 1 ? `${channel} is published one by one. Press Publish on a row.` : null} onClick={() => publish(can)}><Send size={13} aria-hidden /> <SelectionLabel>Publish{can.length ? ` ${can.length}` : ''}…</SelectionLabel></Button>
     <Button size="sm" heldReason={noText.length ? null : 'All ticked products have their text.'} onClick={() => router.push(textsFor(noText.map((r) => r.id), page?.spot ?? undefined))}><Sparkles size={13} aria-hidden /> <SelectionLabel>Write the texts</SelectionLabel></Button>
     <Button size="sm" heldReason={held} onClick={() => void neverHere(ticked)}><SelectionLabel>Never on {name}</SelectionLabel></Button>
     <Button size="sm" variant="link" onClick={() => grid.current?.deselectAll()}>Clear</Button>
@@ -161,10 +161,10 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
                 sold: { role: 'field', draw: (r) => <span>{r.sold ? `${r.sold} in 30 days, ${r.soldAt}` : r.note}</span> }, miss: { role: 'field', draw: (r) => <Miss row={r} touch /> },
                 act: { role: 'footer', draw: (r) => <span className={s.cardBtns}><Button touch variant={r.miss.length ? 'secondary' : 'primary'} heldReason={r.miss.length ? noStock(r) : null} onClick={() => (r.miss.length ? setReady(r) : publish([r]))}>{r.miss.length ? 'Make ready' : 'Publish…'}</Button></span> },
               }}
-              count={<><b>{rows.length}</b> products are not on {name}</>}
+              count={<><b>{rows.length}</b> {rows.length === 1 ? 'product is' : 'products are'} not on {name}</>}
             />}</div>
           ) : (
-            <GridCard dock toolbar={picked.length ? bulk : <GridToolbar count={page ? <><b>{rows.length}</b> {rows.length === 1 ? 'product' : 'products'}, {plural(rows.reduce((k, g) => k + g.sizes, 0), 'size')} are not on {name}. What sells best elsewhere is on top</> : '…'} right={<GridSearchSlot compact>{search}</GridSearchSlot>} />}
+            <GridCard dock toolbar={picked.length ? bulk : <GridToolbar count={page ? <><b>{rows.length}</b> {rows.length === 1 ? 'product' : 'products'}, {plural(rows.reduce((k, g) => k + g.sizes, 0), 'size')} {rows.length === 1 ? 'is' : 'are'} not on {name}. What sells best elsewhere is on top</> : '…'} right={<GridSearchSlot compact>{search}</GridSearchSlot>} />}
               footer={<GridSheetFooter count={page ? `${rows.length} of ${plural(all.length, 'product')}` : '…'} hints={KEYS} />}>
               {/* The words of an empty list stand in place of the grid: the grid draws its own only once, so "Reading…" stayed there after an error. */}
               {rows.length ? <NexusGrid<GapRow> fill rows="media" rowData={rows} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false}

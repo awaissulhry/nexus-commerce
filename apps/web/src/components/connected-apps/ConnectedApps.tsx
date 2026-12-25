@@ -23,6 +23,7 @@ import {
   type ConnectedAppsState,
 } from './connectedAppsModel'
 import './connected-apps.css'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 export interface ConnectedAppsViewProps {
   scope: ConnectedAppsScope
@@ -115,7 +116,7 @@ function RevokeDialog({ scope, grant, busy, error, onCancel, onConfirm }: {
     <Modal open onClose={() => { if (!busy) onCancel() }} size="sm" title={`Revoke ${grant.appName}?`} subtitle={subtitle}
       footer={<>
         <Button data-autofocus disabled={busy} onClick={onCancel}>Cancel</Button>
-        <Button variant="danger" disabled={busy} onClick={onConfirm}>{busy ? 'Revoking…' : 'Revoke access'}</Button>
+        <Button variant="danger" disabled={busy} onClick={onConfirm}><SteadyWords now={busy ? 'Revoking…' : 'Revoke access'} all={['Revoke access', 'Revoking…']} /></Button>
       </>}>
       <div className="connected-apps-dialog">
         {error && <Banner tone="danger">{error}</Banner>}

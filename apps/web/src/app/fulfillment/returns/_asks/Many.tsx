@@ -10,7 +10,7 @@ import { useCommandKey } from '@/lib/command-key'
 import { DESK, deskOf, press, read } from '../_lib/api'
 import { useTold } from '../_lib/useTold'
 import { buyerOf, cash, pieceName, plural } from '../_lib/words'
-import { FootWords, partStyles as s, Reading, SizeTile } from '../_parts/parts'
+import { FootWords, NameLine, partStyles as s, Reading, SizeTile } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
 import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
@@ -76,7 +76,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
               <div key={row.id} className={s.line}>
                 {results ? result?.ok ? <CheckCircle2 size={18} role="img" aria-label="Done" /> : <CircleAlert size={18} role="img" aria-label="Not done" /> : <Checkbox checked={!held && !off.has(row.id)} disabled={!!held} onChange={() => setOff((was) => { const next = new Set(was); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next })} aria-label={buyerOf(row)} />}
                 <Thumbnail src={piece?.image ?? null} alt="" /><SizeTile size={piece?.size ?? null} />
-                <span className={s.grow}><span className={s.name}>{buyerOf(row)}</span><span className={s.sub}>{result ? result.words : results ? 'Not picked' : held ?? one?.says ?? [row.channelName, piece && pieceName(piece), piece?.grade && gradeName(piece.grade)?.toLowerCase()].filter(Boolean).join(' · ')}</span></span>
+                <span className={s.grow}><NameLine name={buyerOf(row)} /><span className={s.sub}>{result ? result.words : results ? 'Not picked' : held ?? one?.says ?? [row.channelName, piece && pieceName(piece), piece?.grade && gradeName(piece.grade)?.toLowerCase()].filter(Boolean).join(' · ')}</span></span>
                 <span className={s.money}>{cash(act === 'pay' ? one?.amount ?? row.toPay : row.paid)}</span>
               </div>
             )

@@ -30,7 +30,7 @@ import { askOf, COLUMNS, daysWords, fileOf, filtersOn, GRADE_CHOICES, readState,
 import { returnAddress } from '../_lib/returnsRoutes'
 import { useTold } from '../_lib/useTold'
 import { cash, eur, plural } from '../_lib/words'
-import { BuyerCell, ClockCell, GoodsCell, MoneyCell, NumberCell, ProductCell, StepPill, WhyCell } from '../_parts/cells'
+import { BuyerCell, ClockCell, FACT_WIDTH, GoodsCell, MoneyCell, NumberCell, ProductCell, StepPill, WhyCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { useBulk } from '../_parts/useBulk'
 import { useReturns } from '../_shell/ReturnsShell'
@@ -94,15 +94,15 @@ export function AllReturns() {
     const cell = (draw: (row: ReturnRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     const all: Record<string, ColDef<ReturnRow>> = {
       return: { ...still, colId: 'return', headerName: 'Return', width: 148, cellRenderer: cell((row) => <NumberCell row={row} now={nowRef.current} />) },
-      item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 190, cellRenderer: cell((row) => <ProductCell row={row} />) },
+      item: { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 176, cellRenderer: cell((row) => <ProductCell row={row} />) },
       buyer: { ...still, colId: 'buyer', headerName: 'Buyer and order', width: 156, cellRenderer: cell((row) => <BuyerCell row={row} />) },
-      why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 138, cellRenderer: cell((row) => <WhyCell row={row} />) },
+      why: { ...still, colId: 'why', headerName: 'Why', flex: 0.7, minWidth: 116, cellRenderer: cell((row) => <WhyCell row={row} />) },
       step: { ...still, colId: 'step', headerName: 'Step', width: 142, cellRenderer: cell((row) => <StepPill row={row} />) },
-      goods: { ...still, colId: 'goods', headerName: 'The goods', width: 182, cellRenderer: cell((row) => <GoodsCell row={row} />) },
-      money: { ...still, colId: 'money', headerName: 'The money', width: 164, cellRenderer: cell((row) => <MoneyCell row={row} />) },
+      goods: { ...still, colId: 'goods', headerName: 'The goods', ...FACT_WIDTH.goods, cellRenderer: cell((row) => <GoodsCell row={row} />) },
+      money: { ...still, colId: 'money', headerName: 'The money', ...FACT_WIDTH.money, cellRenderer: cell((row) => <MoneyCell row={row} />) },
       cost: { ...still, ...numericColumn, colId: 'cost', headerName: 'Costs us', width: 88, cellRenderer: cell((row) => (row.costEur == null ? quiet(row.step === 'done' || row.step === 'pay' ? 'Not known' : 'not yet') : eur(row.costEur))) },
       grade: { ...still, colId: 'grade', headerName: 'Grade', width: 100, cellRenderer: cell((row) => gradeName(row.pieces[0]?.grade) ?? quiet('–')) },
-      clock: { ...still, colId: 'clock', headerName: 'Clock', width: 196, cellRenderer: cell((row) => <ClockCell row={row} />) },
+      clock: { ...still, colId: 'clock', headerName: 'Clock', ...FACT_WIDTH.clock, cellRenderer: cell((row) => <ClockCell row={row} />) },
       paid: { ...still, ...numericColumn, colId: 'paid', headerName: 'The buyer paid', width: 118, cellRenderer: cell((row) => (row.paid ? cash(row.paid) : quiet('Not known'))) },
       back: { ...still, ...numericColumn, colId: 'back', headerName: 'Went back', width: 104, cellRenderer: cell((row) => (row.back ? cash(row.back) : quiet('–'))) },
       country: { ...still, colId: 'country', headerName: 'Country', width: 116, cellRenderer: cell((row) => (row.country ? countryWords(row.country) : quiet('Not known'))) },
@@ -149,7 +149,7 @@ export function AllReturns() {
       {view && !narrow && <span className={`${s.push} ${s.live}`}>{period.words} · {plural(view.pieces, 'piece')}{periodPress}</span>}
     </div>
   )
-  const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, product, SKU, EAN" aria-label="Search all returns" />
+  const search = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={narrow ? 'Order or SKU' : 'Order, product, SKU, EAN'} aria-label="Search all returns" />
   const bar = (
     <FilterBar
       layout="chips" dimensions={dims} more={{ dimensions: more }} activeCount={active} onClear={active ? () => go(withoutFilters(at)) : undefined}

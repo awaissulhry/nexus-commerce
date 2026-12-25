@@ -14,6 +14,7 @@ import { START } from '../_lib/choice'
 import { oldReports } from '../_lib/oldBrowser'
 import { filtersOf, readView, type CurrentView, type KeptView, type SalesView } from '../_lib/savedView'
 import { useInsights, useOffer } from '../_shell/InsightsShell'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 
 const SURFACE = 'insights-sales'
 const VIEWS = '/saved-views'
@@ -65,7 +66,7 @@ export function ViewPicker({ views, value, onPick, current, narrow }: { views: V
         actions={[{ id: 'save', label: 'Save this view', icon: <Plus size={13} aria-hidden />, onSelect: () => { setProblem(null); setNaming('') } }, ...(picked && !picked.old ? [{ id: 'delete', label: `Delete "${picked.name}"`, icon: <Trash2 size={13} aria-hidden />, onSelect: () => void remove(picked) }] : [])]} />
       {naming !== null && (
         <Modal open onClose={() => setNaming(null)} size="sm" sheet title="Save this view" subtitle="The grouping, the search and the choices on top."
-          footer={<><Button onClick={() => setNaming(null)}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : !naming.trim() ? 'Give it a name first' : null} onClick={() => void save()}>Save view</Button></>}>
+          footer={<><Button onClick={() => setNaming(null)}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : !naming.trim() ? 'Give it a name first' : null} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : 'Save view'} all={['Save view', 'Saving…']} /></Button></>}>
           <Field label="Name" error={problem ?? undefined}><Input value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && naming.trim() && !busy) void save() }} maxLength={60} placeholder="Germany by day" data-autofocus /></Field>
         </Modal>
       )}

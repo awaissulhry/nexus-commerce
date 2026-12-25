@@ -16,7 +16,8 @@ import { askedFor, versusWords } from '../_lib/choice'
 import { matches } from '../_lib/model'
 import { SALES_PICKS, type SalesPick, type SalesView } from '../_lib/savedView'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, euros, noRateWhy, NOT_KNOWN, pct, plural, zoneWords } from '../_lib/words'
+import { useLaptop } from '../_lib/useLaptop'
+import { count, euros, noRateWhy, NOT_KNOWN, pct, plural, tileEuros, zoneWords } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box } from '../_parts/parts'
@@ -71,7 +72,8 @@ export function SalesClient() {
     if (pick === 'worst') return [...found].filter((r) => r.pieces > 0 && !r.noRate).sort((a, b) => a.sales - b.sales).slice(0, 5)
     return found
   }, [all, typed, pick, shownBy])
-  const columns = useMemo(() => salesColumns(shownBy, read.data && shownBy !== 'day' ? versusWords(read.data.period.compare) : ''), [shownBy, read.data])
+  const laptop = useLaptop()
+  const columns = useMemo(() => salesColumns(shownBy, read.data && shownBy !== 'day' ? versusWords(read.data.period.compare) : '', read.data ? [...read.data.rows, { ...read.data.totals, perPiece: null }] : [], laptop), [shownBy, read.data, laptop])
   const total = useMemo<TableRow[]>(() => {
     if (!read.data) return []
     const whole = rows.length === all.length
@@ -100,7 +102,7 @@ export function SalesClient() {
     <InsightsPage read={read} name="Sales" file={{ path: tabPath('/export', { tab: 'sales', by, ...query }), name: `insights-sales-by-${by}.csv`, make: pick === 'none' ? saveNotSold : undefined }}>
       {(a) => {
         const strip: Metric[] = [
-          { label: 'Sales', value: a.totals.noRate ? NOT_KNOWN : euros(a.totals.sales), title: a.totals.noRate ? noRateWhy(a.totals.noRate) : undefined }, { label: 'Orders', value: count(a.totals.orders) }, { label: 'Pieces', value: count(a.totals.pieces) },
+          { label: 'Sales', value: a.totals.noRate ? NOT_KNOWN : tileEuros(a.totals.sales), title: a.totals.noRate ? noRateWhy(a.totals.noRate) : euros(a.totals.sales) }, { label: 'Orders', value: count(a.totals.orders) }, { label: 'Pieces', value: count(a.totals.pieces) },
           { label: 'Per order', value: a.totals.perOrder === null ? '—' : euros(a.totals.perOrder) }, { label: 'Sent back', value: a.totals.sentBackPercent === null ? NOT_KNOWN : pct(a.totals.sentBackPercent), title: 'Pieces sent back of the pieces sold in the last 90 days' },
         ]
         const chips = (

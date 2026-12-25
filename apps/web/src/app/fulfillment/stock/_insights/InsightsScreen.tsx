@@ -35,6 +35,8 @@ import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/pa
 import { Button, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
+import { Hidden } from '../../../_shared/hidden/Hidden'
+import { isHidden } from '../../../_shared/hidden/hiddenMoney'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
@@ -362,7 +364,7 @@ export function InsightsScreen() {
   const slowMetrics: Metric[] = [
     { label: 'Dormant · no movement in 180 d', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? tiedUpWords(sTiles.dormantCapital, whole) : 'not read', accent: 'var(--nds-danger)' },
     { label: 'Slow · no movement in 90 d', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? tiedUpWords(sTiles.slowCapital, whole) : 'not read', accent: 'var(--nds-warning)' },
-    { label: 'Capital tied up', value: sTiles ? whole(sTiles.capital.cents) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})${withoutCostWords(sTiles.capital)}` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
+    { label: 'Capital tied up', value: sTiles ? (sTiles.capital.hidden ? <Hidden /> : whole(sTiles.capital.cents)) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})${withoutCostWords(sTiles.capital)}` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
     { label: <span className={s.tileLabel}>Marked for write-off <Tag tone="neutral">Coming later</Tag></span>, value: marked.size ? n(marked.size) : dash, hint: marked.size ? 'marked on this screen' : MARKED_HELD },
   ]
   const ageCard = ages && (
@@ -576,7 +578,7 @@ export function InsightsScreen() {
                 fields={{
                   group: { role: 'aside', draw: (r: SlowRow) => <Tag tone={r.group === 'dormant' ? 'danger' : r.group === 'slow' ? 'warning' : 'neutral'}>{GROUP_WORDS[r.group]}</Tag> },
                   line: { role: 'subtitle', draw: (r: SlowRow) => <span className={s.cardLine}>{r.sku} · {n(r.units)} own · last move {lastMoveWords(r.days)}</span> },
-                  capital: { role: 'footer', draw: (r: SlowRow) => <span className={s.cardMoney}><span>Capital at cost</span><b>{whole(r.capital)}</b></span> },
+                  capital: { role: 'footer', draw: (r: SlowRow) => <span className={s.cardMoney}><span>Capital at cost</span><b>{isHidden(r.capital) ? <Hidden /> : whole(r.capital)}</b></span> },
                 }}
                 hrefOf={(r) => productHref(r.sku)}
                 linkAs={Link}

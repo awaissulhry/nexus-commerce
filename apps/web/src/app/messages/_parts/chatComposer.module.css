@@ -35,6 +35,19 @@
 .sendingWords { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--nds-space-2); font-size: var(--nds-font-size-base); font-variant-numeric: tabular-nums; color: var(--nds-text); }
 .sendingWords span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
 
+/* The list of saved answers is as wide as both boxes: a name stands in one line. */
+.pane:not(:only-child) .suggest { width: calc(200% + var(--nds-space-10)); }
+.pane:not(:only-child)[data-pane='local'] .suggest { inset-inline-start: auto; }
+/* Beside the list and the order: the reason and the check line have a line of their own, so that other words in a button move nothing. */
+@container composer (max-width: 660px) {
+  .box > * { --pane-h: 100px; }
+  .why { flex-basis: 100%; }
+  .reason { justify-content: flex-end; }
+  .foot { flex-wrap: wrap; justify-content: flex-end; }
+  .check { flex: 1 0 100%; }
+  .foot > .grow { display: none; }
+}
+
 /* A narrow column (a phone, or a small window): one text at a time, the tools slide, the buttons take their own row. */
 @container composer (max-width: 480px) {
   .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -43,12 +56,10 @@
   .panes { grid-template-columns: minmax(0, 1fr); }
   .panes[data-side='local'] [data-pane='en'], .panes[data-side='en'] [data-pane='local'] { display: none; }
   .cap { display: none; }
-  .suggest { bottom: calc(100% + 4px); }
+  .pane:not(:only-child) .suggest { bottom: calc(100% + 4px); width: auto; }
+  .pane:not(:only-child)[data-pane='local'] .suggest { inset-inline-start: 0; }
   .long { display: none; }
   .short { display: inline; }
-  .foot { flex-wrap: wrap; }
-  .check { flex: 1 0 100%; }
-  .foot > .grow { display: none; }
   .foot > :global(.nds-btn), .foot > :global(.nds-tooltip) { display: flex; flex: 1 1 auto; justify-content: center; }
   .foot > :global(.nds-tooltip) > :global(.nds-btn) { flex: 1; justify-content: center; }
   .check[data-tone='empty'] { display: none; }

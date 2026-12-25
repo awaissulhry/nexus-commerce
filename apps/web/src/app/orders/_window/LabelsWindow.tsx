@@ -20,6 +20,7 @@ import { readUnrecorded, writeUnrecorded } from '../../fulfillment/outbound/ship
 import { send } from '../../messages/_lib/api'
 import { plural } from '../_lib/words'
 import { changedOrder, readOrder } from './useOrder'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import s from './windows.module.css'
 
 export interface LabelOrder { id: string; number: string; who: string | null }
@@ -75,7 +76,9 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
 
   const buyable = (lines ?? []).filter((line) => line.state === 'READY' && line.rate && !out.has(line.id))
   const total = buyable.reduce((sum, line) => sum + (line.rate?.priceEur ?? 0), 0)
+  const spent = useRef(0)
   const buy = async () => {
+    spent.current = total
     setPhase('buying')
     for (const line of buyable) {
       setLines((all) => all!.map((one) => (one.id === line.id ? { ...one, state: 'BUYING' } : one)))
@@ -115,7 +118,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
         <><Button asChild><Link href={outboundHref('shipments', { tab: 'label_printed' })}>See them in Outbound</Link></Button>{bought.some((line) => line.url) ? <Button variant="primary" onClick={openAll}><Printer size={14} aria-hidden />Open {plural(bought.length, 'label')}</Button> : <Button variant="primary" onClick={close}>Close</Button>}</>
       ) : (
         <><Button data-autofocus heldReason={phase === 'buying' ? 'The labels are bought now' : phase === 'reading' ? 'The prices are read…' : null} onClick={close}>Not now</Button>
-          <Button variant="primary" heldReason={phase === 'reading' ? 'The prices are read…' : phase === 'buying' ? 'One moment…' : buyable.length ? null : 'There is no label to buy'} onClick={() => void buy()}>{phase === 'buying' ? `${bought.length} of ${buyable.length + bought.length}…` : buyable.length ? `Buy and print · ${moneyWords(total)}` : 'Buy and print'}</Button></>
+          <Button variant="primary" heldReason={phase === 'reading' ? 'The prices are read…' : phase === 'buying' ? 'One moment…' : buyable.length ? null : 'There is no label to buy'} onClick={() => void buy()}><SteadyWords now={phase === 'buying' ? `${bought.length} of ${buyable.length + bought.length}…` : buyable.length ? `Buy and print · ${moneyWords(total)}` : 'Buy and print'} all={[`Buy and print · ${moneyWords(spent.current || total)}`]} /></Button></>
       )}
     >
       <div className={s.form}>
@@ -125,7 +128,7 @@ export function LabelsWindow({ orders, onClose }: { orders: readonly LabelOrder[
               <li key={line.id} data-off={line.state === 'NO' || out.has(line.id) ? '' : undefined}>
                 {phase === 'ask' && line.rate ? <Checkbox label={<b>{line.number}</b>} checked={!out.has(line.id)} onChange={() => setOut((old) => { const next = new Set(old); if (next.has(line.id)) next.delete(line.id); else next.add(line.id); return next })} /> : <b>{line.number}</b>}
                 <span className={s.note}>{[line.who, line.rate ? carrierText(line.rate.source, line.rate.serviceName) : null, line.rate?.notPaid && phase === 'ask' ? 'Not paid yet, says the channel. Tick it when it is paid on delivery, or when you know that the money came' : null, line.why].filter(Boolean).join(' · ')}</span>
-                {line.state === 'BUYING' ? <Tag tone="info">Buying…</Tag> : line.state in DONE_WORDS ? <Tag tone={DONE_WORDS[line.state as keyof typeof DONE_WORDS].tone}>{DONE_WORDS[line.state as keyof typeof DONE_WORDS].words}</Tag> : null}
+                <span className={s.state}>{line.state === 'BUYING' ? <Tag tone="info">Buying…</Tag> : line.state in DONE_WORDS ? <Tag tone={DONE_WORDS[line.state as keyof typeof DONE_WORDS].tone}>{DONE_WORDS[line.state as keyof typeof DONE_WORDS].words}</Tag> : null}</span>
                 {line.url ? <Button size={narrow ? 'md' : 'xs'} touch={narrow} asChild><a href={line.url} target="_blank" rel="noopener noreferrer">Open the label</a></Button> : <b className={s.price}>{line.rate ? moneyWords(line.rate.priceEur) : ''}</b>}
               </li>
             ))}

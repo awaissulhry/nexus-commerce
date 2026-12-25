@@ -4,6 +4,7 @@ import { CopyPlus, Download, FileArchive, RefreshCw } from 'lucide-react'
 
 import { Menu, type MenuItemDef } from '@/design-system/components'
 import { AliasMark, Button, InfoTip, Pill } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { photoOf } from './board'
 import type { MediaRead } from './model'
 import { Photo, Press } from './Press'
@@ -46,11 +47,12 @@ export function PlaceList({ read, lines, active, onPick, copyMenu, onBringIn, br
 /** The line above the board: the state, what it means, and the button that solves it. */
 export function PlaceNote({ note, onAct, short }: { note: Note; onAct(act: 'zip' | 'publish' | 'read'): void; short?: boolean }) {
   const icon = (size: number) => note.act?.do === 'zip' ? <FileArchive size={size} aria-hidden /> : note.act?.do === 'read' || note.act?.words === 'Try again' ? <RefreshCw size={size} aria-hidden /> : null
-  if (short) return note.act ? <Button size="sm" variant="secondary" touch onClick={() => onAct(note.act!.do)}>{icon(14)}{note.act.short}</Button> : note.pill ? <Pill tone={note.pill.tone} dot>{note.pill.words}</Pill> : null
+  const words = (now: string) => note.act?.do === 'read' ? <SteadyWords now={now} all={['Read now', 'Read again', 'Reading…']} /> : now
+  if (short) return note.act ? <Button size="sm" variant="secondary" touch heldReason={note.act.wait ?? null} onClick={() => onAct(note.act!.do)}>{icon(14)}{words(note.act.short)}</Button> : note.pill ? <Pill tone={note.pill.tone} dot>{note.pill.words}</Pill> : null
   return <p className={s.note}>
     {note.pill && <Pill tone={note.pill.tone} dot>{note.pill.words}</Pill>}
     <span className={s.noteText} title={`${note.strong ? `${note.strong} ` : ''}${note.text}`}>{note.strong && <><b>{note.strong}</b>{' '}</>}{note.text}</span>
     {note.tip && <InfoTip tip={note.tip} />}
-    {note.act && <Button size="xs" variant="secondary" onClick={() => onAct(note.act!.do)}>{icon(12)}{note.act.words}</Button>}
+    {note.act && <Button size="xs" variant="secondary" heldReason={note.act.wait ?? null} onClick={() => onAct(note.act!.do)}>{icon(12)}{words(note.act.words)}</Button>}
   </p>
 }

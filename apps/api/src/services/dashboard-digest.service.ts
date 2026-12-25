@@ -171,7 +171,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 }
 
 function fmtCurrency(value: number, code: string): string {
-  return new Intl.NumberFormat('it-IT', {
+  return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: code,
     maximumFractionDigits: 0,
@@ -179,7 +179,25 @@ function fmtCurrency(value: number, code: string): string {
 }
 
 function fmtNumber(value: number): string {
-  return new Intl.NumberFormat('it-IT').format(Math.round(value))
+  return new Intl.NumberFormat('en-GB').format(Math.round(value))
+}
+
+/** "24 Dec 2026", or "18 Dec 2026 to 24 Dec 2026": the days in the numbers, the last one included. */
+export function digestDays(data: Pick<DigestData, 'rangeFrom' | 'rangeTo'>): string {
+  const day = (at: Date) => at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: OPERATOR_TIMEZONE })
+  const [first, last] = [day(data.rangeFrom), day(new Date(data.rangeTo.getTime() - 1))]
+  return first === last ? first : `${first} to ${last}`
+}
+
+/** What waits, in the words of the mail and of the PDF. */
+export function digestWaits(data: Pick<DigestData, 'lateShipments' | 'failedListings' | 'pendingShipments' | 'outOfStock'>): Array<{ label: string; count: number; tone: 'rose' | 'amber' }> {
+  const all = [
+    { label: 'Orders that are late to send', count: data.lateShipments, tone: 'rose' as const },
+    { label: 'Listings with an error', count: data.failedListings, tone: 'rose' as const },
+    { label: 'Orders to send', count: data.pendingShipments, tone: 'amber' as const },
+    { label: 'Products with no stock', count: data.outOfStock, tone: 'amber' as const },
+  ]
+  return all.filter((one) => one.count > 0)
 }
 
 function escapeHtml(s: string): string {
@@ -196,14 +214,9 @@ interface RenderedDigest {
   text: string
 }
 
-export function renderDigest(
-  data: DigestData,
-  frequency: DigestFrequency,
-): RenderedDigest {
-  // Italian-first headline; English fallback in subject only so
-  // inbox preview reads cleanly for stakeholders not on IT.
+export function renderDigest(data: DigestData): RenderedDigest {
   const headline = `Nexus · ${data.windowLabel}`
-  const subject = `${headline} — ${fmtCurrency(data.revenue, data.primaryCurrency)} · ${fmtNumber(data.orders)} ordini`
+  const subject = `${headline} — ${fmtCurrency(data.revenue, data.primaryCurrency)} · ${fmtNumber(data.orders)} orders`
 
   const tableStyle = `
     border-collapse:collapse;
@@ -228,11 +241,11 @@ export function renderDigest(
       (c) => `
     <tr>
       <td style="${tdStyle}">${escapeHtml(CHANNEL_LABEL[c.channel] ?? c.channel)}</td>
-      <td style="${tdStyle}text-align:right;font-variant-numeric:tabular-nums;">
+      <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">
         ${fmtCurrency(c.revenue, data.primaryCurrency)}
       </td>
-      <td style="${tdStyle}text-align:right;font-variant-numeric:tabular-nums;color:#64748b;">
-        ${fmtNumber(c.orders)} ordini
+      <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#64748b;">
+        ${fmtNumber(c.orders)} orders
       </td>
     </tr>
   `,
@@ -244,42 +257,18 @@ export function renderDigest(
       (s) => `
     <tr>
       <td style="${tdStyle}font-family:ui-monospace,'SF Mono',monospace;font-size:13px;">${escapeHtml(s.sku)}</td>
-      <td style="${tdStyle}text-align:right;font-variant-numeric:tabular-nums;color:#64748b;">${fmtNumber(s.units)} un.</td>
-      <td style="${tdStyle}text-align:right;font-variant-numeric:tabular-nums;font-weight:600;">${fmtCurrency(s.revenue, data.primaryCurrency)}</td>
+      <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#64748b;">${fmtNumber(s.units)} pieces</td>
+      <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600;">${fmtCurrency(s.revenue, data.primaryCurrency)}</td>
     </tr>
   `,
     )
     .join('')
 
-  const alerts: Array<{ label: string; count: number; tone: 'rose' | 'amber' }> = []
-  if (data.lateShipments > 0)
-    alerts.push({
-      label: 'Spedizioni in ritardo',
-      count: data.lateShipments,
-      tone: 'rose',
-    })
-  if (data.failedListings > 0)
-    alerts.push({
-      label: 'Annunci con errori',
-      count: data.failedListings,
-      tone: 'rose',
-    })
-  if (data.pendingShipments > 0)
-    alerts.push({
-      label: 'Spedizioni in attesa',
-      count: data.pendingShipments,
-      tone: 'amber',
-    })
-  if (data.outOfStock > 0)
-    alerts.push({
-      label: 'SKU esauriti',
-      count: data.outOfStock,
-      tone: 'amber',
-    })
+  const alerts = digestWaits(data)
 
   const alertsBlock =
     alerts.length === 0
-      ? `<p style="color:#10b981;font-weight:600;">✓ Nessun avviso operativo.</p>`
+      ? `<p style="color:#10b981;font-weight:600;">Nothing waits.</p>`
       : `
         <table style="${tableStyle}">
           ${alerts
@@ -289,7 +278,7 @@ export function renderDigest(
               <td style="${tdStyle}font-weight:600;color:${a.tone === 'rose' ? '#b91c1c' : '#b45309'};">
                 ${escapeHtml(a.label)}
               </td>
-              <td style="${tdStyle}text-align:right;font-variant-numeric:tabular-nums;font-weight:700;">
+              <td style="${tdStyle}text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700;">
                 ${fmtNumber(a.count)}
               </td>
             </tr>
@@ -301,54 +290,54 @@ export function renderDigest(
 
   const html = `
     <!DOCTYPE html>
-    <html lang="it">
+    <html lang="en">
     <head>
       <meta charset="utf-8" />
       <title>${escapeHtml(subject)}</title>
     </head>
     <body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0f172a;">
-      <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      <div style="max-width:600px;margin:0 auto;overflow-wrap:anywhere;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
         <div style="padding:20px 24px;border-bottom:1px solid #e2e8f0;">
           <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b;font-weight:600;">
-            Nexus Command Center
+            Nexus Commerce
           </div>
           <h1 style="margin:4px 0 0 0;font-size:20px;font-weight:700;">${escapeHtml(headline)}</h1>
         </div>
         <div style="padding:20px 24px;">
           <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
             <div style="flex:1 1 140px;">
-              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Fatturato</div>
+              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Sales</div>
               <div style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;">${fmtCurrency(data.revenue, data.primaryCurrency)}</div>
             </div>
             <div style="flex:1 1 140px;">
-              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Ordini</div>
+              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Orders</div>
               <div style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;">${fmtNumber(data.orders)}</div>
             </div>
             <div style="flex:1 1 140px;">
-              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">VMO</div>
+              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Average order</div>
               <div style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;">${fmtCurrency(data.aov, data.primaryCurrency)}</div>
             </div>
             <div style="flex:1 1 140px;">
-              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Unità</div>
+              <div style="font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;">Pieces</div>
               <div style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;">${fmtNumber(data.units)}</div>
             </div>
           </div>
 
-          <h2 style="margin:24px 0 8px 0;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">Avvisi operativi</h2>
+          <h2 style="margin:24px 0 8px 0;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">What waits</h2>
           ${alertsBlock}
 
           ${data.byChannel.length > 0 ? `
-          <h2 style="margin:24px 0 8px 0;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">Per canale</h2>
+          <h2 style="margin:24px 0 8px 0;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">By channel</h2>
           <table style="${tableStyle}">${channelRows}</table>
           ` : ''}
 
           ${data.topSkus.length > 0 ? `
-          <h2 style="margin:24px 0 8px 0;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">Top SKU per fatturato</h2>
+          <h2 style="margin:24px 0 8px 0;font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:#64748b;">Best sellers</h2>
           <table style="${tableStyle}">${topSkuRows}</table>
           ` : ''}
         </div>
         <div style="padding:16px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-          Digest ${frequency} · ${data.rangeFrom.toLocaleDateString('it-IT')} → ${data.rangeTo.toLocaleDateString('it-IT')}.
+          ${digestDays(data)}. Sales are without VAT. Change who gets this mail in Nexus: Today, then By e-mail or PDF.
         </div>
       </div>
     </body>
@@ -359,26 +348,26 @@ export function renderDigest(
   const text = [
     headline,
     '',
-    `Fatturato: ${fmtCurrency(data.revenue, data.primaryCurrency)}`,
-    `Ordini: ${fmtNumber(data.orders)}`,
-    `VMO: ${fmtCurrency(data.aov, data.primaryCurrency)}`,
-    `Unità: ${fmtNumber(data.units)}`,
+    `Sales: ${fmtCurrency(data.revenue, data.primaryCurrency)}`,
+    `Orders: ${fmtNumber(data.orders)}`,
+    `Average order: ${fmtCurrency(data.aov, data.primaryCurrency)}`,
+    `Pieces: ${fmtNumber(data.units)}`,
     '',
-    'Avvisi:',
+    'What waits:',
     ...(alerts.length === 0
-      ? ['  Nessun avviso operativo.']
+      ? ['  Nothing waits.']
       : alerts.map((a) => `  ${a.label}: ${fmtNumber(a.count)}`)),
     '',
-    'Per canale:',
+    'By channel:',
     ...data.byChannel.map(
       (c) =>
-        `  ${CHANNEL_LABEL[c.channel] ?? c.channel}: ${fmtCurrency(c.revenue, data.primaryCurrency)} (${fmtNumber(c.orders)} ordini)`,
+        `  ${CHANNEL_LABEL[c.channel] ?? c.channel}: ${fmtCurrency(c.revenue, data.primaryCurrency)} (${fmtNumber(c.orders)} orders)`,
     ),
     '',
-    'Top SKU:',
+    'Best sellers:',
     ...data.topSkus.map(
       (s) =>
-        `  ${s.sku}: ${fmtCurrency(s.revenue, data.primaryCurrency)} (${fmtNumber(s.units)} un.)`,
+        `  ${s.sku}: ${fmtCurrency(s.revenue, data.primaryCurrency)} (${fmtNumber(s.units)} pieces)`,
     ),
   ].join('\n')
 
@@ -396,7 +385,7 @@ export async function sendDigest(opts: {
   now?: Date
 }): Promise<SendResult> {
   const data = await buildDigestData(opts.frequency, opts.now)
-  const rendered = renderDigest(data, opts.frequency)
+  const rendered = renderDigest(data)
   return sendEmail({
     to: opts.recipients,
     subject: rendered.subject,

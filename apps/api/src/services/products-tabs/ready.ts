@@ -149,7 +149,7 @@ export function factValue(ask: { key: string; options: AskedFact['options']; lab
 /** One value that was changed. `wrote`: what this saving put there — Undo touches it only while it still stands. `fact`: the column of the sheet. */
 interface Was { id: string; field: string; value: unknown; address?: unknown; fact?: string; wrote?: string }
 export interface ReadyUndo { drafts: string[]; before: Was[]; channel: string; market: string; accountId: string; language?: string }
-type Who = Actor & { ip?: string | null }
+type Who = Actor & { ip?: string | null; can?: (right: string) => boolean }
 interface Change { id: string; field: string; value: unknown; address?: unknown }
 type At = Pick<ReadyUndo, 'channel' | 'market' | 'accountId'>
 /** `language`: the words are saved in the language of the place, not in the one of the product. */
@@ -160,7 +160,7 @@ async function write(changes: readonly Change[], at: At & { language?: string },
     const answer = await saveEdits({
       changes: part.map(({ address, ...c }) => ({ ...c, ...(part === own ? { target: 'channel' as const, intent: c.value === null ? 'reset' as const : 'set' as const, ...(address ? ofThisPlace(address) : {}) } : {}) })) as never,
       ...(part === own ? { marketplaceContexts: [{ channel: at.channel, marketplace: at.market, accountId: at.accountId, ...(at.language ? { locale: at.language } : {}) } as never] } : {}),
-    }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
+    }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, can: actor.can, logger })
     if (answer.errors?.length) throw new ReadyError(answer.errors[0].error)
   }
 }

@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, RotateCcw, Search, Trash2 } from 'lucide-react'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { PURGE_HELD, PURGE_PERMISSION, needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { Banner, EmptyState, Modal, Thumbnail, useNarrow, useToast } from '@/design-system/components'
 import { GridLoadingOverlay, GridSearchSlot, GridSelectionActions, GridSheet, GridSheetFooter, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, actionsColumn, type ColDef, type GridApi, type ICellRendererParams } from '@/design-system/grid'
@@ -54,8 +55,8 @@ function NameCell({ data, context }: ICellRendererParams<DeletedRow, unknown, Ce
         <span className={styles.title} title={data.name}>{data.name}</span>
         <span className={styles.sub}>
           <span className={styles.sku}>{data.sku}</span>
-          {data.of && <span>a variation of {data.of.sku}</span>}
-          {back && <span>{back}</span>}
+          {data.of && <span className={styles.cut}>a variation of {data.of.sku}</span>}
+          {back && <span className={styles.cut}>{back}</span>}
           {onSale && (
             <span className={styles.sale}>
               <Tag tone="danger">{onSale}</Tag>
@@ -291,7 +292,7 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
           footer={<>
             <Button data-autofocus onClick={() => setForGood(null)}>{plan.goes.length ? 'Cancel' : 'Close'}</Button>
             <span className="grow" />
-            {plan.goes.length > 0 && <Button variant="danger" heldReason={busy ? 'Deleting…' : null} onClick={() => void deleteForGood(plan.goes)}><Trash2 size={13} aria-hidden /> {busy ? 'Deleting…' : 'Delete for good'}</Button>}
+            {plan.goes.length > 0 && <Button variant="danger" heldReason={busy ? 'Deleting…' : null} onClick={() => void deleteForGood(plan.goes)}><Trash2 size={13} aria-hidden /> <SteadyWords now={busy ? 'Deleting…' : 'Delete for good'} all={['Deleting…', 'Delete for good']} /></Button>}
           </>}>
           <div className={styles.question}>
             {plan.goes.length > 0 && (

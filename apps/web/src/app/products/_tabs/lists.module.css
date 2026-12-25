@@ -31,8 +31,10 @@
 .pop { display: flex; flex-direction: column; gap: var(--nds-space-10); inline-size: 270px; font-size: var(--nds-font-size-base); }
 .pop h3 { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
 .pop p { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.4; }
-.popRow { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); }
+/* The words of the longest row make the column ("Nero opaco XL"); a longer one ends in "…". */
+.popRow { display: grid; grid-template-columns: var(--label, 44px) minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); }
 .popRow > * { min-inline-size: 0; }
+.popRow > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popBtns { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 @media (max-width: 760px) {
   .docked, .docked > :last-child { flex: none; block-size: auto; min-block-size: 0; }

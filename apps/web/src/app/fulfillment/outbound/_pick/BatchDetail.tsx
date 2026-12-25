@@ -53,7 +53,7 @@ import { batchTotal, type PickBatchListAnswer, type PickBatchRow } from './batch
 import { PickerField } from './NewBatchModal'
 import { PICK_DEFAULT_COLDEF, pileColumns } from './pickColumns'
 import { PickFloor } from './PickFloor'
-import { itemWords, lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
+import { lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
 import { asSentence } from '../../_lib/sentence'
@@ -640,12 +640,11 @@ function OrderCard({ order, held, link, remove }: { order: BatchShipment; held: 
     >
       <ul className={s.orderLines} aria-label={`Lines of ${order.orderRef}`}>
         {order.items.map((it) => {
-          const words = itemWords({ title: it.productName, variant: it.variant ?? null })
           const bin = it.location?.binCode ?? null
           return (
             <li key={it.shipmentItemId} className={s.orderLine}>
               <span className={s.grow}>
-                <SmallPhotoCell image={it.thumbnailUrl} sku={it.sku} words={words} />
+                <SmallPhotoCell image={it.thumbnailUrl} sku={it.sku} title={it.productName} variant={it.variant ?? null} />
               </span>
               <Tag tone={bin ? 'neutral' : 'warning'} className={s.mono}>{bin ?? 'No bin'}</Tag>
               <span className={`nds-cell-strong ${s.qty}`}>×{it.quantity}</span>

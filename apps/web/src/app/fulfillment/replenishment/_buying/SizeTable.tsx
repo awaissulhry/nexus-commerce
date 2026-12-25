@@ -14,7 +14,7 @@ import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { amount, HIDDEN_WHY } from './buyingWords'
-import { awayFromLast, cartonOf, costOf, isFree, isShort, isUnderMinimum, needsPrice, roundUp, rowDays, rowNeedsPrice, rowPieces, rowTotal, setFree, settleRow, sizeGroups, sizesUnderMinimum, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText } from './sizeModel'
+import { awayFromLast, cartonOf, costOf, isFree, isShort, isUnderMinimum, needsPrice, roundUp, rowDays, rowNeedsPrice, rowPieces, rowTotal, setFree, settleRow, sizeGroups, sizesUnderMinimum, totalOf, typeCostText, typeQuantityText, typeSizeCostText, typeTotalText } from './sizeModel'
 import type { SizeRow } from './types'
 import s from './sizeTable.module.css'
 
@@ -30,6 +30,8 @@ export interface SizeTableProps {
 }
 /** A field whose text Nexus cannot read as pieces. */
 const notWhole = (text: string | undefined) => text !== undefined && typedWhole(text) === undefined
+/** The column Total is as wide as its longest amount: no sum is cut or runs into the next column. */
+const sumRoom = (rows: readonly SizeRow[], currency: string) => `calc(${Math.max(...rows.map((r) => amount(rowTotal(r), currency).length), amount(totalOf(rows), currency).length)} * 0.62 * var(--nds-font-size-base) + var(--nds-space-14))`
 const nameOf = (r: SizeRow) => [r.name, r.colour].filter(Boolean).join(' ')
 
 export function SizeTable({ rows, currency, label, readOnly, narrow, came, onChange }: SizeTableProps) {
@@ -45,7 +47,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
   }
   return (
     <GridDensityProvider value="cozy">
-      <div ref={root} className={narrow ? `${s.table} ${s.phone}` : s.table} role="table" aria-label={label}>
+      <div ref={root} className={narrow ? `${s.table} ${s.phone}` : s.table} data-read-only={readOnly || undefined} style={{ '--sum': sumRoom(rows, currency) } as CSSProperties} role="table" aria-label={label}>
         {sizeGroups(rows).map((group) => {
           const cols = Math.max(6, group.labels.length)
           const pad = Array.from({ length: cols - group.labels.length }, (_, i) => i)
@@ -87,7 +89,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                               <span className={s.stat}>sold <b>{c.sold ?? 0}</b></span>
                               {carton && <span className={s.stat} title={carton.words}>carton <b data-low={!carton.whole || undefined}>{carton.size}</b></span>}
                               {!readOnly && isUnderMinimum(c) && <span className={s.stat}><b data-low>min {c.minimum}</b></span>}
-                              <span className={s.stat} title={c.fba ? `${c.own ?? 0} own, ${c.fba} at Amazon FBA${c.toFba ? `, ${c.toFba} between us and Amazon` : ''}` : undefined}><b data-bad={(c.here ?? 0) <= 0 || undefined}>{c.here ?? 0}</b> here{c.way ? <> +<b>{c.way}</b></> : ''}</span>
+                              <span className={s.stat} title={c.fba ? `${c.own ?? 0} own, ${c.fba} at Amazon FBA${c.toFba ? `, ${c.toFba} between us and Amazon` : ''}` : undefined}><span><b data-bad={(c.here ?? 0) <= 0 || undefined}>{c.here ?? 0}</b> here</span>{c.way ? <span>+<b>{c.way}</b></span> : null}</span>
                             </>
                           )}
                         </span>

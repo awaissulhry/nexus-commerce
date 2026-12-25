@@ -83,3 +83,12 @@ it('tells the page the whole address the browser shows, so that the sign-in come
   const response = proxy(new NextRequest('https://web.example.test/w/ws_test123/messages?chat=c1&_rsc=abc', { headers: { 'x-nexus-page-address': '//other.example.test' } }))
   expect(response.headers.get('x-middleware-request-x-nexus-page-address')).toBe('/w/ws_test123/messages?chat=c1')
 })
+
+it('a link cut in the middle of a letter opens a page that can say so, not an error of the server', () => {
+  const response = at('/r/%E0%A4%A/positive')
+  expect(response.status).toBe(307)
+  const to = new URL(response.headers.get('location')!)
+  expect(to.pathname).toBe('/r/%25E0%25A4%25A/positive')
+  // The way on is the usual one: no second redirect.
+  expect(at(to.pathname).headers.get('location')).toBeNull()
+})

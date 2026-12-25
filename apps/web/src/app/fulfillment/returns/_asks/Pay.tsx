@@ -17,10 +17,10 @@ import { copyWords } from '../../../messages/_lib/clipboard'
 import { deskOf, press } from '../_lib/api'
 import { useTold } from '../_lib/useTold'
 import { firstName, moneySign, photosOf } from '../_lib/words'
-import { FootWords, partStyles as s, Photos, PiecesBox, Reading, SizeTile, Step, WhatHappens } from '../_parts/parts'
+import { FootWords, NameLine, partStyles as s, Photos, PiecesBox, Reading, SizeTile, Step, WhatHappens } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
 import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
-import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
+import { AboutLine, AskWindow, InPlace, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 import { savePhotos } from './savePhotos'
 
 interface Choice { offPercent?: number; pieces?: Array<{ itemId: string; cents: number }>; firstShipping?: boolean; wayBack?: 'US' | 'BUYER'; how?: PayHow }
@@ -89,7 +89,7 @@ function PayHere({ row, onClose, onNext, data, reading, failed, choice, setChoic
           {problem && <Problem title={problem.title} action={problem.compare ? <Button size="sm" onClick={() => onNext('compare')}>Compare with {row.channelName}</Button> : undefined}>{problem.words}</Problem>}
           {!problem && data.failed && <Banner tone="danger" title="The last try failed">{row.channelName}: “{data.failed}”. Nothing was paid. Pay another way.</Banner>}
           {failed && <Banner tone="danger" title="The amount could not be read" action={<Button size="sm" onClick={again}>Try again</Button>}>{failed}</Banner>}
-          {data.warn && <Banner tone="warning" title="Look first">{data.warn}</Banner>}
+          {data.warn && <InPlace><Banner tone="warning" title="Look first">{data.warn}</Banner></InPlace>}
           <div className={s.box}>
             {data.pieces.map((piece) => <AmountLine key={piece.itemId} piece={piece} currency={data.currency} text={typed[piece.itemId]} onText={(text) => setTyped({ ...typed, [piece.itemId]: text })} />)}
             <WearLine data={data} narrow={narrow} onPick={(offPercent) => { setTyped({}); change({ offPercent, pieces: undefined }) }} />
@@ -122,7 +122,7 @@ function WearLine({ data, narrow, onPick }: { data: PayQuestion; narrow: boolean
   const differ = new Set(data.pieces.map((p) => p.grade)).size > 1
   const percents = data.offChoices.filter((v) => v <= 50 || v === data.offPercent).map((v) => ({ value: String(v), label: v === 0 ? 'Nothing' : `${v} %` }))
   return (
-    <div className={s.line}>
+    <div className={`${s.line} ${s.under}`}>
       <span className={s.grow}><span className={s.name}>Take off for wear</span><span className={s.sub}>{data.offPercent === null ? `Each piece by its own grade. ${data.offWords}` : data.offWords}</span></span>
       <SegmentedControl size="sm" touch={narrow} wrap={narrow} ariaLabel="Take off for wear" value={data.offPercent === null ? 'grade' : String(data.offPercent)} onChange={(v) => onPick(v === 'grade' ? undefined : Number(v))} options={differ ? [{ value: 'grade', label: 'By grade' }, ...percents] : percents} />
     </div>
@@ -145,7 +145,9 @@ function AmountLine({ piece, currency, text, onText }: { piece: PayPiece; curren
   return (
     <div className={s.line}>
       <Thumbnail src={piece.image} alt="" size="lg" /><SizeTile size={piece.size} />
-      <span className={s.grow}><span className={s.name} title={piece.name}>{piece.name.split(',')[0]}{piece.quantity > 1 ? ` × ${piece.quantity}` : ''}</span><span className={s.sub} role={wrong ? 'alert' : undefined}>{wrong ?? [piece.grade ? `checked: ${gradeName(piece.grade)?.toLowerCase()}` : 'not checked', piece.paid ? `paid ${centsWords(piece.paid.cents, currency)}` : 'price not known', ...(piece.offPercent ? [`${piece.offPercent} % off`] : [])].join(' · ')}</span></span>
+      <span className={s.grow}><NameLine name={piece.name.split(',')[0]} full={piece.name} count={piece.quantity} /><span className={s.sub} role={wrong ? 'alert' : undefined}>{wrong ?? [piece.grade ? gradeName(piece.grade)?.toLowerCase() : 'not checked', piece.paid ? `paid ${centsWords(piece.paid.cents, currency)}` : 'price not known'].join(' · ')}</span></span>
+      {/* Always there, so that another percent moves nothing. */}
+      <span className={s.offSlot}>{piece.offPercent ? `−${piece.offPercent} %` : ''}</span>
       <span className={s.amount}><Input size="sm" value={text ?? (piece.to.cents / 100).toFixed(2)} inputMode="decimal" style={{ minInlineSize: 0, textAlign: 'right' }} prefix={moneySign(currency)} aria-label={`Amount for ${piece.name}`} aria-invalid={wrong ? true : undefined} onChange={(e) => onText(e.target.value)} /></span>
     </div>
   )
@@ -222,7 +224,7 @@ function PayThere({ row, onClose, data, reading, choice, setChoice }: AskProps &
     >
       <div className={s.ask}>
         {problem && <Problem title="It was not noted">{problem}</Problem>}
-        {data.warn && <Banner tone="warning" title="Look first">{data.warn}</Banner>}
+        {data.warn && <InPlace><Banner tone="warning" title="Look first">{data.warn}</Banner></InPlace>}
         <PiecesBox row={row} />
         {!odd && <div className={s.box}><WearLine data={data} narrow={narrow} onPick={(offPercent) => { setTyped(null); setChoice({ ...choice, offPercent }) }} /><ShippingLine data={data} onPick={(firstShipping) => { setTyped(null); setChoice({ ...choice, firstShipping }) }} /></div>}
         <ol className={s.steps}>
@@ -234,7 +236,7 @@ function PayThere({ row, onClose, data, reading, choice, setChoice }: AskProps &
         {(photos.length > 0 || there?.photoNeeded) && (
           <div>
             <h3 className={s.h}>{odd ? 'The photos of what was in the box' : there?.photoNeeded ?? 'The photos of the check'}</h3>
-            <div className={s.btns}><Photos urls={photos} label="Photo from the check" />{photos.length > 0 ? <Button size="sm" onClick={() => void savePhotos(photos, row.number).then((wrong) => { if (wrong) told.fail(wrong) })}>{photos.length === 1 ? 'Save the photo' : `Save the ${photos.length} photos`}</Button> : <span className={s.note}>There is no photo yet. Take one in Scan in.</span>}</div>
+            <div className={s.btns}>{photos.length > 0 && <Photos urls={photos} label="Photo from the check" />}{photos.length > 0 ? <Button size="sm" onClick={() => void savePhotos(photos, row.number).then((wrong) => { if (wrong) told.fail(wrong) })}>{photos.length === 1 ? 'Save the photo' : `Save the ${photos.length} photos`}</Button> : <span className={s.note}>There is no photo yet. Take one in Scan in.</span>}</div>
           </div>
         )}
         {!odd && <Banner tone="info" title="“Paid back” comes later">Until {row.channelName} shows the payment, the return says “You said: paid”.{row.channel === 'AMAZON' ? ' Amazon can need two days for it.' : ''}</Banner>}

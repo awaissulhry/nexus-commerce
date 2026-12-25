@@ -25,6 +25,8 @@ export function WhatHappens({ items, title = 'What happens' }: { items: readonly
   )
 }
 
+/** A name on one line. What does not fit ends in "…" and is told by hover and by keyboard (_shared/cut-words); how many there are is never cut. */
+export const NameLine = ({ name, full, count = 1, more }: { name: string; full?: string; count?: number; /** Stands behind the name, never cut: the mark of the channel. */ more?: ReactNode }) => <span className={s.nameLine}><span className={s.cut} title={full}>{name}</span>{count > 1 && <span>× {count}</span>}{more}</span>
 export const SizeTile = ({ size }: { size: string | null }) => (size ? <span className={s.size} title={`Size ${size}`}>{size}</span> : null)
 /** photo · size · name · why, and what stands at the right. */
 export function PieceLine({ piece, sub, right }: { piece: Pick<ReturnPiece, 'image' | 'size' | 'name' | 'colour' | 'quantity'>; sub?: ReactNode; right?: ReactNode }) {
@@ -32,7 +34,7 @@ export function PieceLine({ piece, sub, right }: { piece: Pick<ReturnPiece, 'ima
     <div className={s.line}>
       <Thumbnail src={piece.image} alt="" size="lg" />
       <SizeTile size={piece.size} />
-      <span className={s.grow}><span className={s.name} title={piece.name}>{pieceTitle(piece)}{piece.quantity > 1 ? ` × ${piece.quantity}` : ''}</span>{sub && <span className={s.sub}>{sub}</span>}</span>
+      <span className={s.grow}><NameLine name={pieceTitle(piece)} full={piece.name} count={piece.quantity} />{sub && <span className={s.sub}>{sub}</span>}</span>
       {right}
     </div>
   )

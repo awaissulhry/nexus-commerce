@@ -20,7 +20,8 @@ const WAIT = 900
 /** A field nobody can read, or a new day that is over: the server saves neither. */
 const cannotSave = (now: OrderDraft, saved: OrderDraft) => unreadWords(now.rows) ?? (now.date !== saved.date ? dayIsOver(now.date) : null)
 
-export function useOrderEdit(w: OrderWindow | null, onSaved: () => void) {
+/** `onLost`: the window went away by another road (the Back button of the browser), and its last save did not arrive. */
+export function useOrderEdit(w: OrderWindow | null, onSaved: () => void, onLost?: (number: string) => void) {
   const [edit, setEditState] = useState<Edit | null>(null)
   const [state, setState] = useState<SaveState>('idle')
   const [problem, setProblem] = useState<{ words: string; theirs: boolean } | null>(null)
@@ -95,8 +96,9 @@ export function useOrderEdit(w: OrderWindow | null, onSaved: () => void) {
   // Everything typed is on the server and a newer version came: somebody else changed the order, theirs is shown.
   useEffect(() => { const e = ref.current; if (e && w && e.id === w.id && w.version > e.version && !isChanged(e.now, e.saved)) setEdit(null) }, [w, setEdit])
   // Another order, or the window closes: what waits is written first.
-  const id = w?.id
-  useEffect(() => () => { if (timer.current) void save(true) }, [id, save])
+  const id = w?.id, number = w?.number
+  const lost = useRef(onLost); lost.current = onLost
+  useEffect(() => () => { if (timer.current) void save(true).then((ok) => { if (!ok && number) lost.current?.(number) }) }, [id, number, save])
 
   /** Typed, and lost when the window closes now: a change of an order the supplier has, or a field nobody can read. */
   const wouldLose = unsaved && (!byItself || !!(mine && cannotSave(mine.now, mine.saved)))

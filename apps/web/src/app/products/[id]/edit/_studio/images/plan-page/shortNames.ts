@@ -29,6 +29,14 @@ export function shortLabels(labels: ReadonlyArray<{ id: string; label: string }>
   return out
 }
 
+/** In the row of a colour its photos need not say the colour again: on a small screen "Black front 1" and "Black front 2" both read "Black fr…". */
+export function nameInRow(label: string, value: string | null): string {
+  const own = words(value ?? ''), all = words(label)
+  if (!own.length || all.length <= own.length || !own.every((w, i) => same(w, all[i]))) return label
+  const text = clean(all.slice(own.length).join(' '))
+  return !text ? label : /^\d+$/.test(text) ? `Photo ${text}` : text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 /** The read with names a person can read under a small photo. */
 export function withShortNames(raw: MediaRead): MediaRead {
   const read = withReadableNames(raw), short = shortLabels(read.library, read.name)

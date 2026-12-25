@@ -12,7 +12,7 @@ import { deskOf, press, read } from '../_lib/api'
 import { stationAddress } from '../_lib/returnsRoutes'
 import { useTold } from '../_lib/useTold'
 import { buyerOf } from '../_lib/words'
-import { FootWords, partStyles as s, PiecesBox, Reading } from '../_parts/parts'
+import { FootWords, NameLine, partStyles as s, PiecesBox, Reading } from '../_parts/parts'
 import { changedReturn, useReturn } from '../_window/useReturn'
 import { AboutLine, AskWindow, Problem, usePress, useQuestion, WAIT, type AskProps } from './ask'
 
@@ -57,7 +57,7 @@ export function OrderChoices({ returnId, onPicked, touch }: { returnId: string; 
           {data.orders.map((order) => (
             <div key={order.id} className={s.line}>
               <Thumbnail src={order.image} alt="" size="lg" />
-              <span className={s.grow}><span className={s.name}>{order.number} <ChannelMark channel={order.channel} /></span><span className={s.sub}>{[order.buyer, order.city].filter(Boolean).join(', ')} · {order.words}</span></span>
+              <span className={s.grow}><NameLine name={order.number} more={<ChannelMark channel={order.channel} />} /><span className={s.sub}>{[order.buyer, order.city].filter(Boolean).join(', ')} · {order.words}</span></span>
               <Button size="sm" touch={touch} heldReason={busy ? WAIT : order.held} onClick={() => void pick(order.id)}>It is this one</Button>
             </div>
           ))}

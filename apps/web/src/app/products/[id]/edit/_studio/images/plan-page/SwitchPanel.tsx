@@ -8,6 +8,7 @@ import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Spinner } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { apiGet, apiSend } from '../api'
 import { CHANNEL_LABEL, checkCounts, layoutSummary, type MediaChannel } from './model'
 import { decideRows, type DecideRow, type PlaceToDecide } from './switchWords'
@@ -114,7 +115,7 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
       emptyState={<span className={styles.muted}>This product has no listings yet. The plan starts from the library order.</span>} />
     {error && <Banner tone="danger" title="Not started">{error}</Banner>}
     <div className={styles.switchActions}>
-      <Button variant="primary" disabled={busy} onClick={() => void start(preview.revision)}>{busy ? 'Starting…' : 'Start'}</Button>
+      <Button variant="primary" disabled={busy} onClick={() => void start(preview.revision)}><SteadyWords now={busy ? 'Starting…' : 'Start'} all={['Start', 'Starting…']} /></Button>
       <Button variant="ghost" onClick={() => void load()} disabled={busy}>Refresh the preview</Button>
     </div>
   </section>

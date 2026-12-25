@@ -199,6 +199,9 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  /* A word longer than its box (an address, a SKU, a German noun) breaks instead of running out of it, on every page.
+     `break-word` leaves the least width of a box as it was, so nothing that fits moves. */
+  overflow-wrap: break-word;
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -267,6 +270,10 @@ body {
 ):not([class*="dark:bg-"]) *)) {
   background-color: var(--nds-surface);
   border-color: var(--nds-border);
+}
+/* A value or a hint that is longer than its box ends in "…", never in half a letter ("Order, buyer or produ"). */
+input {
+  text-overflow: ellipsis;
 }
 input::placeholder,
 textarea::placeholder {

@@ -9,6 +9,7 @@ import { ExternalLink, FileText, Mail, Save, Wand2 } from 'lucide-react'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, Card, Field, FileDropzone, FileRow, SummaryTable, useActionConfirm, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Toggle } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { amountError, typedCents, typedRate } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
@@ -112,10 +113,10 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
         {costs.earlier.map((e) => {
           const say = earlierWords(e, typed.rate !== undefined && !!typedRate(typed.rate))
           return (
-            <Banner key={e.why} tone="warning" title={say.title} action={<span className={s.row}>
+            <Banner key={e.why} tone="warning" title={say.title}>{say.why}<span className={`${s.tools} ${s.gapTop}`}>
               {e.why === 'NO_PRICE' && e.newCents === null && <Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : null)} onClick={() => void setEarlier('FREE', e)}>They were free</Button>}
               <Button size="sm" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : say.held)} onClick={() => void setEarlier(e.why, e)}><Wand2 size={13} aria-hidden /> Set their cost</Button>
-            </span>}>{say.why}</Banner>
+            </span></Banner>
           )
         })}
         <Card header="Real cost of one piece" description={piece ? `Goods and all costs on top, for ${plural(costs.pieces, 'piece')}${costs.counted === 'received' ? ' that came' : costs.piecesHere ? `, ${costs.piecesHere} are here` : ''}` : undefined}>
@@ -127,7 +128,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
               id: c.key, cells: [<span key="p" className={s.stack}><b>{c.name}</b><span className={s.sub}>{c.colour}</span></span>, amount(c.nowCents, 'EUR'), <b key="n">{amount(c.newCents, 'EUR')}</b>, <Profit key="m" now={c.profitNowCents} next={c.profitNewCents} />],
             }))} />
             <label className={`${s.row} ${s.tall}`}><Toggle checked={use && canUse} disabled={!canUse || !!held} onChange={setUse} aria-label="Use the new cost" /><span className={s.stack}><b>Use the new cost</b><span className={`${s.sub} ${s.whole}`}>{canUse ? 'In Profit, Pricing and Replenishment. Old orders keep their cost.' : 'Possible when the first pieces are here. Until then the costs are only kept.'}</span></span></label>
-            <Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : hidden ? 'You need the right to see what we pay suppliers.' : bad ? 'Look at the red field first' : costs.piece === null && !typed.rate ? why : !changed && !(use && canUse) ? 'Nothing was changed' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> {busy ? 'Saving…' : 'Save costs'}</Button>
+            <Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : hidden ? 'You need the right to see what we pay suppliers.' : bad ? 'Look at the red field first' : costs.piece === null && !typed.rate ? why : !changed && !(use && canUse) ? 'Nothing was changed' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> <SteadyWords now={busy ? 'Saving…' : 'Save costs'} all={['Save costs', 'Saving…']} /></Button>
             {costs.piecesAtOldCost > 0 && costs.usedAt && <span className={s.sub}>{plural(costs.piecesAtOldCost, 'piece')} that {costs.piecesAtOldCost === 1 ? 'is' : 'are'} here {costs.piecesAtOldCost === 1 ? 'counts' : 'count'} at another cost. Press Save costs to give {costs.piecesAtOldCost === 1 ? 'it' : 'them'} this one.</span>}
             {costs.usedAt && costs.piecesAtOldCost === 0 && <span className={s.sub}>The new cost is used since {shortDay(costs.usedAt)}.</span>}
             {more && more.cents !== 0 && <span className={s.sub}>No price changes by itself. {amount(Math.abs(Math.round(more.cents / Math.max(1, more.pieces))), 'EUR')} {more.cents > 0 ? 'more' : 'less'} per piece on {plural(more.pieces, 'piece')} is about {amount(Math.abs(more.cents), 'EUR', 'whole')}.</span>}
@@ -165,7 +166,6 @@ function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow
   const d = f.differenceCents
   const early = w.group === 'to-send' ? 'Send the order first' : null
   const readOnly = !!held || !!early
-  const who = w.supplierCard?.contact ?? 'the supplier'
   return (
     <Card header="Invoice from the supplier" headerAction={f.state === 'missing' ? <Pill tone="neutral" size="sm">No invoice yet</Pill> : f.state === 'matches' ? <Pill tone="success" size="sm" dot>Matches the order</Pill> : f.state === 'checked' ? <Pill tone="success" size="sm" dot>Checked{f.checkedBy ? ` by ${f.checkedBy}` : ''}</Pill> : <Pill tone="warning" size="sm" dot>{d == null ? 'Differs from the order' : `${amount(Math.abs(d), w.currency)} ${d > 0 ? 'more' : 'less'} than the order`}</Pill>}>
       <div className={s.col}>
@@ -180,7 +180,7 @@ function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow
         ) : held ? null : <FileDropzone onFiles={(files) => upload(files[0])} accept={INVOICE_TYPES} disabled={busy} hint="PDF or photo of the invoice" />}
         {changed && <div className={s.tools}><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => setTyped({})}>Undo</Button><Button size="sm" variant="primary" touch={narrow} heldReason={busy ? 'Saving…' : bad ? amountError(cents)! : null} onClick={() => void save()}><Save size={13} aria-hidden /> Save invoice</Button></div>}
         {f.state === 'differs' && !changed && (
-          <Banner tone="warning" title={`Order ${amount(f.expectedCents, w.currency)} · invoice ${amount(f.cents, w.currency)}`} action={<Button size="sm" touch={narrow} onClick={onAsk}><Mail size={13} aria-hidden /> Ask {who}</Button>}>
+          <Banner tone="warning" title={`Order ${amount(f.expectedCents, w.currency)} · invoice ${amount(f.cents, w.currency)}`} action={<Button size="sm" touch={narrow} onClick={onAsk}><Mail size={13} aria-hidden /> Ask them</Button>}>
             {d == null ? 'The two differ.' : `The invoice has ${amount(Math.abs(d), w.currency)} ${d > 0 ? 'more than' : 'less than'} the order.`} Press "The invoice is right" when you agree.
           </Banner>
         )}

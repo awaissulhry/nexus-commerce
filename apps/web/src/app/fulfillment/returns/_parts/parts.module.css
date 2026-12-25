@@ -1,7 +1,10 @@
 /* Shared parts of Returns and its questions, layout only. */
 .h { margin: 0 0 var(--nds-space-8); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
 .name { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
-.sub { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
+.nameLine { display: flex; align-items: baseline; gap: var(--nds-space-5); min-width: 0; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
+.nameLine > * { flex: none; }
+.nameLine > .cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { display: block; overflow-wrap: anywhere; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
 .note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
 .grow { flex: 1; min-width: 0; }
 .size { display: grid; flex: none; place-items: center; min-inline-size: 40px; block-size: 40px; padding: 0 var(--nds-space-8); border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-lg); color: var(--nds-text); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); white-space: nowrap; }
@@ -15,10 +18,16 @@
 .box { overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); }
 .box > * + * { border-top: 1px solid var(--nds-border-subtle); }
 .line { display: flex; align-items: center; gap: var(--nds-space-12); min-block-size: 52px; padding: var(--nds-space-8) var(--nds-space-14); }
+/* The choices stand under their words: beside them the words would have no room. */
+.under { flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); }
+.under > .grow { flex: none; }
 .money { flex: none; min-inline-size: 88px; padding-inline-end: var(--nds-space-10); color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
 .money b { font-size: var(--nds-font-size-lg); }
 .amount { flex: none; inline-size: 118px; }
 .amount > * { inline-size: 100%; min-inline-size: 0; }
+/* The room for two lines: another amount never makes the window taller or lower. */
+.total .sub { min-block-size: 2.8em; }
+.offSlot { flex: none; min-inline-size: 44px; color: var(--nds-text-2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .total { background: var(--nds-surface-sunken); }
 
 .photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
@@ -28,6 +37,8 @@
 
 .ask { display: flex; flex-direction: column; gap: var(--nds-space-14); font-size: var(--nds-font-size-base); }
 .askTwo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: var(--nds-space-16); align-items: start; font-size: var(--nds-font-size-base); }
+/* A choice in a field is as wide as its words, not as the window. */
+.ask :global(.nds-field-w) > :global(.nds-seg) { align-self: flex-start; max-inline-size: 100%; }
 .reading { display: flex; flex-direction: column; gap: var(--nds-space-12); }
 .foot { display: inline-flex; align-items: center; gap: var(--nds-space-6); margin-inline-end: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); text-align: start; }
 .foot svg { flex: none; }
@@ -42,9 +53,9 @@
 .side[data-tone='success'] { border-color: var(--nds-success); }
 .side[data-tone='danger'] { border-color: var(--nds-danger); }
 .sizes { padding: var(--nds-space-10) var(--nds-space-14) var(--nds-space-12); }
-.facts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-5) 0; margin: 0; }
+.facts { display: grid; grid-template-columns: minmax(min-content, 1fr) fit-content(72%); gap: var(--nds-space-5) 0; margin: 0; }
 .facts dt { color: var(--nds-text-2); }
-.facts dd { margin: 0; padding-inline-start: var(--nds-space-12); color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
+.facts dd { overflow-wrap: anywhere; margin: 0; padding-inline-start: var(--nds-space-12); color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
   .askTwo, .two, .three { grid-template-columns: minmax(0, 1fr); }

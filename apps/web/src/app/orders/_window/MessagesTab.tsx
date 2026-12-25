@@ -59,7 +59,8 @@ export function MessagesTab({ order, hint, onLeave }: { order: OrderWindowData; 
     setMaking(true)
     const answer = await send<{ threadId: string }>('POST', paths.forOrder(row.id))
     setMaking(false)
-    if (answer.data) setMade(answer.data.threadId)
+    // The order is read again: closed and opened, it still knows the chat.
+    if (answer.data) { setMade(answer.data.threadId); changedOrder(row.id) }
     else toast(`The chat could not be opened. ${answer.error}`, 'danger', { duration: 7_000 })
   }, [making, row.id, toast])
   const wanted = useRef(!!hint?.write)
@@ -85,6 +86,10 @@ export function MessagesTab({ order, hint, onLeave }: { order: OrderWindowData; 
     const words = template && templateBox(template, detail)
     if (words) suggest(words, `Template: ${template.name}`)
   }, [detail, state, more.templates, suggest])
+
+  // "Write to buyer" while the chat is open: the write box takes the keys. Not on a phone, where the keyboard would hide the chat.
+  const ready = !!detail
+  useEffect(() => { if (hint?.write && ready && canSend && !narrow) conversation.current?.write() }, [hint, ready, canSend, narrow])
 
   const start = useRef(hint?.text ?? null)
   useEffect(() => {

@@ -165,7 +165,7 @@ async function mailOwnersAndAdmins(account: Account, alert: { title: string; bod
     const result = await sendEmail({
       to: email, subject: alert.title, tag: 'connection-sign-in-ended',
       text: `${alert.title}\n\n${alert.body}${link ? `\n\nSign in again: ${link}` : '\n\nOpen Settings, then Connections, and sign in again.'}`,
-      html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a"><h1 style="font-size:18px;margin:0 0 16px">${html(alert.title)}</h1><p>${html(alert.body)}</p>${link ? `<p style="margin:20px 0"><a href="${html(link)}">Sign in again</a></p>` : '<p>Open Settings, then Connections, and sign in again.</p>'}</div>`,
+      html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:anywhere;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a"><h1 style="font-size:18px;margin:0 0 16px">${html(alert.title)}</h1><p>${html(alert.body)}</p>${link ? `<p style="margin:20px 0"><a href="${html(link)}">Sign in again</a></p>` : '<p>Open Settings, then Connections, and sign in again.</p>'}</div>`,
     })
     if (result.dryRun) answer = 'off'
     else if (!result.ok) { answer = 'failed'; refused.push(...people.filter((p) => p.email.trim() === email).map((p) => p.id)); logger.warn('[sign-in-ended] an e-mail was refused', { connectionId: account.id, error: result.error }) }

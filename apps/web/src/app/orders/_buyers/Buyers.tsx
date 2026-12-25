@@ -27,12 +27,14 @@ import { useListGrid } from '../_lib/usePageKeys'
 import { useOwnViews } from '../_lib/useOwnViews'
 import { boughtWords, plural } from '../_lib/words'
 import { TagsCell } from '../_parts/cells'
+import { useWide } from '../_parts/useWide'
 import { buyerAddress, RowLink } from '../_parts/RowLink'
 import { SaveView } from '../_parts/SaveView'
 import { useTold } from '../_parts/useTold'
 import { useOrders } from '../_shell/OrdersShell'
 import * as act from '../_window/acts'
 import { openOrder } from '../_window/orderDoor'
+import { Foot } from '../_window/Foot'
 import { TagWindow } from '../_window/TagWindow'
 import { changedOrder } from '../_window/useOrder'
 import s from '../_parts/lists.module.css'
@@ -50,7 +52,11 @@ const NO_RIGHT = 'You do not have the right to change buyers. Ask the owner.'
 const muted = (words: string) => <span className="nds-cell-muted">{words}</span>
 const nameOf = (row: Pick<BuyerRow, 'name' | 'email'>) => row.name ?? row.email
 
-const Name = ({ row, now }: { row: BuyerRow; now: Date }) => <IdentityCell noImage title={<b className={b.cut} title={nameOf(row)}>{nameOf(row)}</b>} sub={<span className={s.tags}>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)}<span className={b.cut}>{sinceWords(row, now)}{row.joined > 0 && ` · ${row.joined + 1} joined`}</span></span>} />
+/** Where they buy: two channels by name, the others as a number that tells them. */
+const Marks = ({ row }: { row: BuyerRow }) => <>{row.channels.slice(0, 2).map((one) => <ChannelMark key={one.id} channel={one.id} market={one.id === row.newest?.channel ? row.market : null} />)}{row.channels.length > 2 && <b title={row.channels.slice(2).map((one) => one.label).join(', ')}>+{row.channels.length - 2}</b>}</>
+const Name = ({ row, now }: { row: BuyerRow; now: Date }) => <IdentityCell noImage title={<b className={b.cut} title={nameOf(row)}>{nameOf(row)}</b>} sub={<span className={b.line}><Marks row={row} /><span className={b.keep}>{sinceWords(row, now)}</span>{row.joined > 0 && <span className={b.cut} title={`${row.joined + 1} buyers joined into one`}>· {row.joined + 1} joined</span>}</span>} />
+/** From here on every column has its own room; below, each gives a little, so that "State" and the button never hide each other. */
+const WIDE = 1330
 const From = ({ row }: { row: BuyerRow }) => <IdentityCell noImage title={row.city ?? muted('Not known')} sub={row.country ? countryWords(row.country) : undefined} />
 const Back = ({ row }: { row: BuyerRow }) => (row.returns ? <span className={row.returns >= RETURNS_A_LOT ? b.many : undefined}>{row.returns} of {row.sentBackOf}</span> : muted('0'))
 const Spent = ({ row }: { row: BuyerRow }) => (row.spentCents === undefined ? <span className="nds-cell-muted" title="Ask an owner for the right to see money">Hidden for you</span> : <>{euros(row.spentCents)}</>)
@@ -92,6 +98,8 @@ export function Buyers() {
 
   const [typed, setTyped] = useState(at.search)
   const box = useRef<HTMLInputElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const wide = useWide(sheet, WIDE)
   useEffect(() => { setTyped(at.search) }, [at.search])
   useEffect(() => {
     if (typed.trim() === at.search) return
@@ -118,15 +126,15 @@ export function Buyers() {
   const defs = useMemo<ColDef<BuyerRow>[]>(() => {
     const cell = (draw: (row: BuyerRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     const all: Record<string, ColDef<BuyerRow>> = {
-      name: { ...still, colId: 'name', headerName: 'Buyer', flex: 1.3, minWidth: 196, cellRenderer: cell((row) => <Name row={row} now={nowRef.current} />) },
-      from: { ...still, colId: 'from', headerName: 'From', flex: 0.7, minWidth: 110, cellRenderer: cell((row) => <From row={row} />) },
+      name: { ...still, colId: 'name', headerName: 'Buyer', flex: 1.3, minWidth: 206, cellRenderer: cell((row) => <Name row={row} now={nowRef.current} />) },
+      from: { ...still, colId: 'from', headerName: 'From', flex: 0.7, minWidth: wide ? 110 : 96, cellRenderer: cell((row) => <From row={row} />) },
       orders: { ...still, ...numericColumn, colId: 'orders', headerName: 'Orders', headerTooltip: 'Without cancelled and paid-back orders', width: 74, cellRenderer: cell((row) => row.orders) },
-      spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: 104, cellRenderer: cell((row) => <Spent row={row} />) },
+      spent: { ...still, ...numericColumn, colId: 'spent', headerName: 'Bought for', width: wide ? 104 : 96, cellRenderer: cell((row) => <Spent row={row} />) },
       returns: { ...still, ...numericColumn, colId: 'returns', headerName: 'Sent back', width: 94, cellRenderer: cell((row) => <Back row={row} />) },
-      last: { ...still, colId: 'last', headerName: 'Last order', width: 116, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
-      sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: 140, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
-      tags: { ...still, colId: 'tags', headerName: 'Tags', width: 122, cellRenderer: cell((row) => <TagsCell tags={[...(row.company ? ['Company'] : []), ...row.tags].map((name) => ({ id: name, name, colour: null }))} />) },
-      state: { ...still, colId: 'state', headerName: 'State', flex: 1.4, minWidth: 204, cellRenderer: cell((row) => <State row={row} />) },
+      last: { ...still, colId: 'last', headerName: 'Last order', width: wide ? 116 : 104, cellRenderer: cell((row) => (row.lastOrderAt ? boughtWords(row.lastOrderAt, nowRef.current) : muted('Not known'))) },
+      sizes: { ...still, colId: 'sizes', headerName: 'Usual size', flex: 1, minWidth: wide ? 140 : 108, cellRenderer: cell((row) => (row.sizes ? <span className={b.cut} title={row.sizes}>{row.sizes}</span> : muted('Not known'))) },
+      tags: { ...still, colId: 'tags', headerName: 'Tags', width: wide ? 122 : 92, cellRenderer: cell((row) => <TagsCell tags={[...(row.company ? ['Company'] : []), ...row.tags].map((name) => ({ id: name, name, colour: null }))} />) },
+      state: { ...still, colId: 'state', headerName: 'State', flex: 1.4, minWidth: wide ? 204 : 178, cellRenderer: cell((row) => <State row={row} />) },
       first: { ...still, colId: 'first', headerName: 'First order', width: 116, cellRenderer: cell((row) => (row.firstOrderAt ? boughtWords(row.firstOrderAt, nowRef.current) : muted('Not known'))) },
       email: { ...still, colId: 'email', headerName: 'E-mail', width: 210, cellRenderer: cell((row) => <span className={b.cut} title={row.email}>{row.email}</span>) },
     }
@@ -134,7 +142,7 @@ export function Buyers() {
       ...columnsNow.map((id) => all[id]),
       actionsColumn<BuyerRow>({ primary: (row) => (row ? [{ id: row.verb.id, label: row.verb.label, tone: row.verb.id === 'write' ? undefined : 'primary', ariaLabel: () => `${row.verb.label}: ${nameOf(row)}`, disabled: () => (row.verb.id === 'write' && !row.newest ? 'This buyer has no order to write about' : null), onClick: () => press(row) } satisfies RowVerb<BuyerRow>] : []) }),
     ]
-  }, [columnsNow, press])
+  }, [columnsNow, wide, press])
 
   // ── Filters and what the ticked ones can do ──
   const many = (key: 'channel' | 'country', label: string, options: Array<{ id: string; label: string }> | undefined): FilterDimension => ({ key, label, kind: 'multiselect', options: (options ?? []).map((one) => ({ value: one.id, label: one.label })), value: at[key].split(',').filter(Boolean), onChange: (next) => go({ [key]: next.join(',') }), heldReason: options ? null : 'The list is read…' })
@@ -144,6 +152,9 @@ export function Buyers() {
   const [saving, setSaving] = useState(false)
   const [asked, setAsked] = useState<'tag' | 'join' | null>(null)
   const [busy, setBusy] = useState(false)
+  /** What stopped a question: it stands in its foot until the next press. */
+  const [stopped, setStopped] = useState<string | null>(null)
+  const question = (what: 'tag' | 'join' | null) => { setStopped(null); setAsked(what) }
   const chosen = rows.filter((row) => ticked.includes(row.id))
   const held = !has('customers.edit') ? NO_RIGHT : busy ? 'One moment…' : null
   const knownTags = useMemo(() => [...new Set(rows.flatMap((row) => row.tags))].sort(), [rows])
@@ -155,21 +166,24 @@ export function Buyers() {
     if (file.problem) told.fail(`The file was not made. ${file.problem}`); else told.done(`${plural(ids.length || view?.total || 0, 'buyer')} in the file.`)
   }
   const forAll = async (work: (row: BuyerRow) => Promise<string | null>, words: string, undo?: (row: BuyerRow) => Promise<string | null>) => {
-    setBusy(true)
+    setBusy(true); setStopped(null)
     const list = chosen
     const wrong: string[] = []
     for (const row of list) { const problem = await work(row); if (problem) wrong.push(problem) }
-    setBusy(false); setAsked(null); clear()
-    if (wrong.length < list.length) told.done(`${plural(list.length - wrong.length, 'buyer')}: ${words}`, undo && (async () => { for (const row of list) { const problem = await undo(row); if (problem) return problem } return null }))
+    setBusy(false)
+    // Nothing changed at all: the window stays with what was typed, and the buyers stay ticked.
+    if (asked && list.length && wrong.length === list.length) { setStopped([...new Set(wrong)].slice(0, 2).join(' ')); changedOrder(null); return }
+    setAsked(null)
+    if (wrong.length < list.length) { clear(); told.done(`${plural(list.length - wrong.length, 'buyer')}: ${words}`, undo && (async () => { for (const row of list) { const problem = await undo(row); if (problem) return problem } return null })) }
     if (wrong.length) told.fail(`${plural(wrong.length, 'buyer')} not: ${[...new Set(wrong)].slice(0, 2).join(' ')}`)
     changedOrder(null)
   }
   const before = (row: BuyerRow) => act.decide(row.id, row.decision?.id === 'OLD_MARK' ? null : row.decision?.id ?? null)
   const bulk = (
     <>
-      <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant="primary" heldReason={held} onClick={() => setAsked('tag')}><TagIcon size={13} aria-hidden /> <SelectionLabel>Tag</SelectionLabel></Button>
+      <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant="primary" heldReason={held} onClick={() => question('tag')}><TagIcon size={13} aria-hidden /> <SelectionLabel>Tag</SelectionLabel></Button>
       <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={held} onClick={() => void forAll((row) => act.decide(row.id, 'SAFE'), 'safe.', before)}><ShieldCheck size={13} aria-hidden /> <SelectionLabel>Mark safe</SelectionLabel></Button>
-      <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={held ?? (ticked.length === 2 ? null : 'Tick exactly 2 buyers: they become one')} onClick={() => setAsked('join')}><Merge size={13} aria-hidden /> <SelectionLabel>Join two into one</SelectionLabel></Button>
+      <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={held ?? (ticked.length === 2 ? null : 'Tick exactly 2 buyers: they become one')} onClick={() => question('join')}><Merge size={13} aria-hidden /> <SelectionLabel>Join two into one</SelectionLabel></Button>
       <Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={saving ? 'Making the file…' : null} onClick={() => void save(ticked)}><Download size={13} aria-hidden /> <SelectionLabel>Export</SelectionLabel></Button>
     </>
   )
@@ -177,10 +191,11 @@ export function Buyers() {
   const [into, other] = [...chosen].sort((x, y) => y.orders - x.orders)
   const join = async () => {
     if (!into || !other) return
-    setBusy(true)
+    setBusy(true); setStopped(null)
     const wrong = await act.joinBuyers(into.id, other.id)
-    setBusy(false); setAsked(null)
-    if (wrong) { told.fail(wrong); return }
+    setBusy(false)
+    if (wrong) { setStopped(wrong); return }
+    setAsked(null)
     clear()
     told.done(`${nameOf(into)} and ${nameOf(other)} are one buyer now.`, () => act.takeApart(other.id))
     changedOrder(null)
@@ -208,7 +223,7 @@ export function Buyers() {
 
   return (
     <AreaPage title="Buyers" actions={<LiveNote updatedAt={read.at} live={live} pollSeconds={60} failed={!!read.error && !!view} reading={read.reading} onRefresh={refresh} />}>
-      <div className={s.page} data-orders-fill="">
+      <div ref={sheet} className={s.page} data-orders-fill="">
         <div className={s.above}>
           {chips}
           {read.error && view && <Banner tone="warning" title={`Not read since ${read.at ? clockWords(read.at) : 'the start'}`} action={<Button size="sm" onClick={read.again}>Read again</Button>}>{read.error}</Banner>}
@@ -252,10 +267,10 @@ export function Buyers() {
         )}
       </div>
       {buyerId && <BuyerWindow buyerId={buyerId} ids={rows.map((row) => row.id)} listName={at.view === 'all' ? 'Buyers' : BUYER_VIEW_LABELS[at.view]} offset={view ? (view.page - 1) * view.pageSize : 0} total={view?.total ?? null} tags={knownTags} away={!!params?.get('order')} wantsTax={wantsTax} onGo={openBuyer} onClose={closeBuyer} />}
-      {asked === 'tag' && <TagWindow count={chosen.length} what="buyer" used={knownTags} has={chosen.length === 1 ? chosen[0].tags : []} busy={busy} onClose={() => setAsked(null)} onTag={(name, on) => void forAll((row) => act.buyerTags(row.id, on ? [...new Set([...row.tags, name])] : row.tags.filter((tag) => tag !== name)), on ? `tag “${name}” on.` : `tag “${name}” off.`, (row) => act.buyerTags(row.id, row.tags))} />}
+      {asked === 'tag' && <TagWindow count={chosen.length} what="buyer" used={knownTags} has={chosen.length === 1 ? chosen[0].tags : []} busy={busy} problem={stopped} onClose={() => question(null)} onTag={(name, on) => void forAll((row) => act.buyerTags(row.id, on ? [...new Set([...row.tags, name])] : row.tags.filter((tag) => tag !== name)), on ? `tag “${name}” on.` : `tag “${name}” off.`, (row) => act.buyerTags(row.id, row.tags))} />}
       {asked === 'join' && into && other && (
-        <Modal open onClose={() => { if (!busy) setAsked(null) }} size="sm" sheet title="Are these two the same person?" subtitle="Their orders, chats and notes stand together then. You can take them apart again."
-          footer={<><Button data-autofocus onClick={() => setAsked(null)}>No</Button><Button variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void join()}>Yes, join them</Button></>}>
+        <Modal open onClose={() => { if (!busy) question(null) }} size="sm" sheet title="Are these two the same person?" subtitle="Their orders, chats and notes stand together then. You can take them apart again."
+          footer={<Foot problem={stopped}><Button data-autofocus onClick={() => question(null)}>No</Button><Button variant="primary" heldReason={busy ? 'One moment…' : null} onClick={() => void join()}>Yes, join them</Button></Foot>}>
           <p className={b.address}><b>{nameOf(into)}</b><br />{into.email} · {plural(into.orders, 'order')} · this name stays</p>
           <p className={b.address}><b>{nameOf(other)}</b><br />{other.email} · {plural(other.orders, 'order')}</p>
         </Modal>

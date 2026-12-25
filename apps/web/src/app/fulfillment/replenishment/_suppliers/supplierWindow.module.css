@@ -12,7 +12,7 @@
 .row :global(.nds-field) { min-inline-size: 0; inline-size: 100%; }
 @media (max-width: 760px) {
   .head { display: none; }
-  .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .row > .who { grid-column: 1 / -1; }
   .row > .num { align-items: flex-start; text-align: left; }
   .row > [data-label]::before { content: attr(data-label); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }

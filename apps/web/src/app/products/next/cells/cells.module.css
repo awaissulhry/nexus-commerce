@@ -49,12 +49,20 @@
   .link, .found { position: relative; z-index: 1; }
 }
 
-/* One line. What does not fit whole wraps under it and is not drawn: a type cut to "O…" says nothing. */
-.sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-8); min-width: 0; height: 19px; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); line-height: 19px; white-space: nowrap; }
-.sku { flex: none; font-family: var(--nds-font-mono, ui-monospace, monospace); }
-.link, .found { display: inline-flex; flex: none; align-items: center; gap: 3px; color: inherit; text-decoration: none; }
+/* One line. Nothing is left out without a sign: the SKU is whole, a type or a business that has no room ends in "…" (the cell tells all
+   of it on hover and focus), then the number of variations. */
+.sub { display: flex; align-items: center; gap: 0 var(--nds-space-8); min-width: 0; height: 19px; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); line-height: 19px; white-space: nowrap; }
+.sku { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-family: var(--nds-font-mono, ui-monospace, monospace); }
+.link, .found { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 3px; min-width: 0; color: inherit; text-decoration: none; }
 .link:hover, .found:hover { color: var(--nds-text); text-decoration: underline; }
 .found { padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-info-soft); color: var(--nds-info-text); font-weight: var(--nds-font-weight-semibold); }
+/* A phone's card has the height: what does not fit beside the SKU stands under it, whole. */
+@media (max-width: 760px) { .sub { flex-wrap: wrap; height: auto; } }
+/* The words of a link that has no room; its sign stays. */
+.cut { overflow: hidden; text-overflow: ellipsis; }
+.link svg { flex: none; }
+/* Room for two letters and the "…"; it gives way long before the links do. */
+.chip { flex: 0 1000 auto; min-width: 36px; line-height: 1.35; }
 /* A variation's long name takes what is left of the line, and ends in "…"; the whole name is its title. */
 .gives { flex: 1 1 0; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
 

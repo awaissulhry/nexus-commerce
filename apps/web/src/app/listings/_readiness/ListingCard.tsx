@@ -2,8 +2,8 @@
 
 /**
  * A product of the Listings page on a phone: one card instead of a row of columns, so nothing is pushed sideways. The same
- * cells as the desktop (the product, its markets, the next step), the same tick, the same menu. The markets slide inside
- * their own line. It is a full-width row of the page's grid, so filters, pages and open families are the grid's own.
+ * cells as the desktop (the product, its markets, the next step), the same tick, the same menu. The markets keep to
+ * one line: the ones that need attention, and "+4 more". It is a full-width row of the page's grid, so filters, pages and open families are the grid's own.
  */
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react'
@@ -52,7 +52,7 @@ function ListingCard(p: ICellRendererParams<ReadinessGridRow>) {
           <div className={styles.cardProduct}><ReadinessTreeCell {...p} card /></div>
           <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} items={ctx.rowMenu(data, null)} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More actions for ${data.sku}` }} />
         </div>
-        <div className={styles.cardMarkets}><MarketChipsCell {...p} /></div>
+        <div className={styles.cardMarkets}><MarketChipsCell {...p} card /></div>
         <div className={styles.cardStep}>
           <NextStepCell {...p} />
           <Button size="sm" touch heldReason={openHeldReason(data)} aria-label={`Open ${data.sku}`}

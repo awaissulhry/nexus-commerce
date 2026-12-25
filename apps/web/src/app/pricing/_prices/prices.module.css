@@ -31,7 +31,7 @@
 .margin { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; }
 .margin[data-tone='bad'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .margin[data-tone='warn'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
-.cell .why { display: block; overflow: hidden; min-width: 0; text-align: left; text-overflow: ellipsis; }
+.cell .why { display: block; flex: 0 1 auto; overflow: hidden; min-width: 0; text-align: left; text-overflow: ellipsis; }
 .cell .why:hover { color: var(--nds-text-link); text-decoration: underline; }
 .sub .act.act, .missing .act.act, .actWords { flex: none; color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); text-decoration: underline; text-underline-offset: 2px; }
 .cell[data-tone='warning'] .act.act, .cell[data-tone='warning'] .actWords { color: var(--nds-warning-text); }
@@ -57,7 +57,8 @@
 .nameCell .name:hover { text-decoration: underline; }
 
 /* ── typing ── */
-.typing { display: flex; align-items: center; height: 100%; min-width: 0; padding: 0 var(--nds-space-6); box-shadow: inset 0 0 0 2px var(--nds-primary); }
+/* The box is wider than a narrow column: a number that is typed is seen whole. */
+.typing { position: absolute; inset: 0 auto 0 0; z-index: 3; display: flex; align-items: center; width: 100%; min-width: 132px; padding: 0 var(--nds-space-6); background: var(--nds-surface); box-shadow: inset 0 0 0 2px var(--nds-primary); }
 .typing > * { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-semibold); }
 .pop { position: fixed; z-index: var(--nds-z-popover); display: flex; flex-direction: column; gap: var(--nds-space-8); width: 300px; padding: var(--nds-space-12); border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-lg); background: var(--nds-surface); box-shadow: var(--nds-shadow-menu); color: var(--nds-text); font-size: var(--nds-font-size-base); line-height: 1.4; }
 .pop[data-tone='danger'] { border-color: var(--nds-viz-bad); }

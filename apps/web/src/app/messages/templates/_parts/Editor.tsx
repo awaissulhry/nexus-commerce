@@ -86,11 +86,11 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
     <div className={s.edit}>
       <div className={s.head}>
         <Input touch={touch} autoFocus={!row} data-autofocus={row ? undefined : ''} value={draft.name} maxLength={80} readOnly={!!held} onChange={(e) => onDraft((d) => ({ ...d, name: e.target.value }))} aria-label="Name" placeholder="Name of the answer" fieldClassName={s.title} />
-        <ToolbarButton variant="boxed" icon={<Copy size={15} />} label="Copy the text" disabled={!text.trim()} onClick={() => void copy()} />
-        {row ? <ToolbarButton variant="boxed" icon={<Trash2 size={15} />} label={held ?? 'Delete'} disabled={!!held} onClick={onDelete} /> : onCancel && <ToolbarButton variant="boxed" icon={<Trash2 size={15} />} label="Throw this new answer away" onClick={onCancel} />}
+        <ToolbarButton variant="boxed" tooltipAlign="end" icon={<Copy size={15} />} label="Copy the text" disabled={!text.trim()} onClick={() => void copy()} />
+        {row ? <ToolbarButton variant="boxed" tooltipAlign="end" icon={<Trash2 size={15} />} label={held ?? 'Delete'} disabled={!!held} onClick={onDelete} /> : onCancel && <ToolbarButton variant="boxed" tooltipAlign="end" icon={<Trash2 size={15} />} label="Throw this new answer away" onClick={onCancel} />}
       </div>
       <SegmentedControl ariaLabel="Language" size="sm" touch={touch} value={language} onChange={(v) => setLanguage(v as MessageLanguage)} overflow="scroll" className={s.langs}
-        options={LANGUAGES.map((l) => { const st = state(l); return { value: l, title: stateHelp(st, l), label: <span className={s.lang} data-bad={st === 'ok' ? undefined : ''}>{st !== 'ok' && <AlertTriangle size={12} aria-label={st === 'old' ? 'old' : 'missing'} />}{languageName(l)}</span> } })} />
+        options={LANGUAGES.map((l) => { const st = state(l); return { value: l, title: stateHelp(st, l), label: <span className={s.lang} data-bad={st === 'ok' ? undefined : ''}>{st !== 'ok' && <AlertTriangle size={12} aria-label={st === 'old' ? 'old' : 'missing'} />}{touch ? l.toUpperCase() : languageName(l)}</span> } })} />
       <Textarea ref={box} rows={8} honourRows value={text} readOnly={!!held} lang={language} maxLength={5000} onChange={(e) => put(language, e.target.value)} aria-label={`The ${languageName(language)} text`} placeholder={`No ${languageName(language)} text yet.`} />
       {state(language) === 'old' && <p className={s.note}>The words this was translated from have changed. <Button {...size} heldReason={held} onClick={() => put(language, text, { seen: true })}>It is still right</Button></p>}
       {english.trim() && <p className={s.en}><b>In English</b>{english}</p>}

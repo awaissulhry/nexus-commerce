@@ -8,7 +8,7 @@ import { MediaRequestError } from '../ebay/transport'
 import { Banner, Disclosure, Listbox, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, SegmentedControl, Tag } from '@/design-system/primitives'
 import { downloadArchive, prepareArchive, requestArchivePreview } from './archiveApi'
-import { aboutBytes, filesByAsin, filesInWords, shrunk, zipBytes, type ArchivePreview, type ArchiveProfile, uploadSteps } from './archiveModel'
+import { aboutBytes, filesByAsin, filesInWords, shrunk, zipBytes, type ArchivePreview, type ArchiveProfile, uploadSteps, unread } from './archiveModel'
 import { photoOf } from './board'
 import { sizeWords } from './libraryModel'
 import type { MediaDestinationRow, MediaRead } from './model'
@@ -102,7 +102,7 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
       {phone && <div className={w.zipSize}>{choices}</div>}
       {error && <Banner tone="danger" title="The list could not be made" action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{error}</Banner>}
       {issues.length > 0 && <Banner tone="danger" title="Repair these photos first"><ul className={w.zipList}>{issues.map(x => <li key={x}>{x}</li>)}</ul></Banner>}
-      {broken.length > 0 && <Banner tone="danger" title={`${broken.length} photo${broken.length === 1 ? '' : 's'} could not be read`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{broken.map(b => `${b.photo}: ${b.error ?? 'not readable'}`).join(' ')}</Banner>}
+      {broken.length > 0 && <Banner tone="danger" title={`${broken.length} photo${broken.length === 1 ? '' : 's'} could not be read`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}><ul className={w.zipList}>{unread(broken.map(b => ({ name: photoOf(read, b.assetId)?.label ?? b.photo, why: b.error ?? 'It is not readable.' }))).map(x => <li key={x}>{x}</li>)}</ul></Banner>}
       <div className={w.zipFacts} role="status">
         <div><b>{loading ? '…' : files.toLocaleString('en-US')}</b><span>file{files === 1 ? '' : 's'}</span></div>
         <div><b>{loading ? '…' : different.toLocaleString('en-US')}</b><span>different photos</span></div>

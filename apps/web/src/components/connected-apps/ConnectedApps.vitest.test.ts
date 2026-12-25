@@ -124,7 +124,7 @@ describe('MCP.6 — revoking', () => {
     const busy = run(asked, { type: 'revoking' })
     const busyHtml = render(busy)
     expect(text(busyHtml)).toContain('Revoking…')
-    expect(busyHtml.match(/<button[^>]*disabled=""[^>]*>(Cancel|Revoking…)<\/button>/g)).toHaveLength(2)
+    expect(busyHtml.match(/<button[^>]*disabled=""[^>]*>(Cancel|<span[^>]*><span aria-hidden="true"[^>]*>Revoke access<\/span><span>Revoking…<\/span><\/span>)<\/button>/g)).toHaveLength(2)
     expect(run(busy, { type: 'cancel' })).toBe(busy) // Escape or Cancel cannot drop an answer in flight
 
     const done = run(busy, { type: 'revoked', result: { kind: 'revoked' } })

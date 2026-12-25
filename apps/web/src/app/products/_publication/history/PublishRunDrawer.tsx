@@ -20,6 +20,7 @@ import { Copy } from 'lucide-react'
 import type { HistoryProduct, HistoryRun, HistoryRunDetail } from '@nexus/shared/publication-history'
 import type { StudioPublishChange, StudioRetrySelection } from '@nexus/shared/studio-publication'
 import { DELETE_OLD_SKU_AGAIN } from '@nexus/shared/publish-actions'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Button, FilterChip, Textarea } from '@/design-system/primitives'
 import {
   Banner, ChangeReview, Disclosure, Drawer, DrawerOverlayCard, EmptyState, Field, JobProgress, KeyValue, ProgressBar, Timeline, useToast,
@@ -198,10 +199,10 @@ export function PublishRunDrawer({ runId, mode, onClose, onRunChanged, onOpenPar
 
   const footer = run && visibility ? (
     <div className={styles.footer}>
-      {visibility.checkNow && <Button size="md" onClick={onCheckNow} disabled={busy !== null}>{busy === 'check' ? 'Checking…' : 'Check now'}</Button>}
+      {visibility.checkNow && <Button size="md" onClick={onCheckNow} disabled={busy !== null}><SteadyWords now={busy === 'check' ? 'Checking…' : 'Check now'} all={['Checking…', 'Check now']} /></Button>}
       {visibility.markChecked && <Button size="md" onClick={() => { setConfirming(true); setActionError(null) }} disabled={busy !== null}>Mark as checked…</Button>}
-      {visibility.publishAgain && <Button size="md" variant="primary" onClick={onPublishAgain} disabled={busy !== null}>{busy === 'again' ? 'Preparing…' : 'Publish failed products again…'}</Button>}
-      {visibility.deleteOldAgain && <Button size="md" variant="danger" onClick={onDeleteOldAgain} disabled={busy !== null}>{busy === 'old-sku' ? 'Deleting…' : DELETE_OLD_SKU_AGAIN}</Button>}
+      {visibility.publishAgain && <Button size="md" variant="primary" onClick={onPublishAgain} disabled={busy !== null}><SteadyWords now={busy === 'again' ? 'Preparing…' : 'Publish failed products again…'} all={['Preparing…', 'Publish failed products again…']} /></Button>}
+      {visibility.deleteOldAgain && <Button size="md" variant="danger" onClick={onDeleteOldAgain} disabled={busy !== null}><SteadyWords now={busy === 'old-sku' ? 'Deleting…' : DELETE_OLD_SKU_AGAIN} all={['Deleting…', DELETE_OLD_SKU_AGAIN]} /></Button>}
       {visibility.download && <Button size="md" onClick={onDownload}>Download results</Button>}
       {visibility.copyFailed && <Button size="md" onClick={() => void onCopyFailed()}>Copy failed SKUs</Button>}
     </div>
@@ -222,7 +223,7 @@ export function PublishRunDrawer({ runId, mode, onClose, onRunChanged, onOpenPar
       {actionError && <Banner tone="danger" title="Not marked">{actionError}</Banner>}
       <div className={styles.footer}>
         <Button size="md" onClick={cancelConfirm} disabled={busy === 'mark'}>Cancel</Button>
-        <Button size="md" variant="primary" onClick={onMarkChecked} disabled={busy === 'mark'}>{busy === 'mark' ? 'Marking…' : 'Mark as checked'}</Button>
+        <Button size="md" variant="primary" onClick={onMarkChecked} disabled={busy === 'mark'}><SteadyWords now={busy === 'mark' ? 'Marking…' : 'Mark as checked'} all={['Marking…', 'Mark as checked']} /></Button>
       </div>
     </DrawerOverlayCard>
   ) : undefined
@@ -435,7 +436,7 @@ function RunBody({ detail, run, products, stale, onRetry, actionError, publishAg
                 {undo.kind === 'none'
                   ? <span className={styles.muted}>{undo.label}</span>
                   : onUndo
-                    ? <Button size="sm" onClick={() => onUndo(undo)} disabled={undoBusy}>{undoBusy ? 'Preparing…' : undo.label}</Button>
+                    ? <Button size="sm" onClick={() => onUndo(undo)} disabled={undoBusy}><SteadyWords now={undoBusy ? 'Preparing…' : undo.label} all={['Preparing…', undo.label]} /></Button>
                     : <span className={styles.muted}>Undo from the product&apos;s Activity tab.</span>}
               </li>
             ))}

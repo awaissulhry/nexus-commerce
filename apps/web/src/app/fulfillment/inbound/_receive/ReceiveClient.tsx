@@ -72,7 +72,7 @@ import {
 } from './scanEdges'
 import { UndoLastModal } from './undoLast'
 import { WrongItemModal } from './wrongItem'
-import { DoneSummaryModal, LineTile, OverReceiptModal, QualitySplit, SessionLog, ShipmentTile, SoundSwitch, ScanBox } from './ReceiveParts'
+import { DoneSummaryModal, LineTile, OverReceiptModal, QualitySplit, RefusalNote, SessionLog, ShipmentTile, SoundSwitch, ScanBox, type Refusal } from './ReceiveParts'
 import s from './receive.module.css'
 
 const EVENTS: InvalidationType[] = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
@@ -529,7 +529,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   // ── States of a write ──
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState<{ title: string; detail: string; now: number; was: number } | null>(null)
-  const [refusal, setRefusal] = useState<{ title: string; words: string; retry: boolean } | null>(null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   const [retrySave, setRetrySave] = useState<PendingSave | null>(null)
   const [overAsk, setOverAsk] = useState<OverReceipt | null>(null)
   const [scrapAsk, setScrapAsk] = useState<{ choice: OverChoice | null } | null>(null)
@@ -990,6 +990,11 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       onAside={() => { setNoMatch(null); setNote(null); focusScan() }}
     />
   ) : null
+  // Where the Save button is: the foot of the open line or of the carton, the bar of the phone. With none of them on the page, the banner on top says it.
+  const footNote = refusal && (narrow || cartonMode || (open && liveLine)) ? (
+    <RefusalNote refusal={refusal} busy={busy} onDismiss={() => setRefusal(null)}
+      onRetry={cartonRetry ? () => void sendCarton(cartonRetry.key, cartonRetry.carton, cartonRetry.report) : retrySave ? () => void send(retrySave) : undefined} />
+  ) : null
   const cartonInfo = cartonUnits(carton)
   const cartonHeld = held ?? notReceivable ?? (busy ? 'Saving…' : cartonInfo.units === 0 ? 'Scan the items of the carton first' : null)
   const cartonCard = (
@@ -1004,6 +1009,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       onEmpty={() => { setCarton((c) => newCarton(c.no, Date.now())); setCartonDecided({}); focusScan() }}
       onSave={() => saveCarton()}
       saveHeld={cartonHeld}
+      note={footNote}
       phone={narrow}
     />
   )
@@ -1138,10 +1144,10 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             <div className={s.saveBar}>
               <span className={s.saveLine} role="status">
                 {/* A number that is not clear is said here too: the line under the field can lie behind this bar. */}
-                {conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : open.odd != null ? <b>{countProblem(open.odd)}</b> : saveLine(open.split, open.lotBin.bin, after?.over ?? 0)}
+                {open.odd != null ? <b>{countProblem(open.odd)}</b> : footNote ?? (conflict ? `Not saved · line moved from ${conflict.was} to ${conflict.now}` : saveLine(open.split, open.lotBin.bin, after?.over ?? 0))}
               </span>
               <Button touch size="lg" onClick={damaged} heldReason={held ?? notReceivable}><ShieldAlert size={16} aria-hidden /> Damaged</Button>
-              <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {saveWords(open.split)}</Button>
+              <Button touch size="lg" variant="primary" onClick={() => void save()} heldReason={saveHeldWords} aria-label={saveWords(open.split)}><Check size={16} aria-hidden /> Save</Button>
             </div>
             )}
           </Card>
@@ -1252,19 +1258,23 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       </div>
     </Card>
   ) : null
+  const phoneNote = refusal && <p className={s.phoneNote}>{footNote}</p>
   const phoneBar = cartonMode ? (
     <div className={s.phoneBar}>
+      {phoneNote}
       <Button touch onClick={() => { setCarton((c) => newCarton(c.no, Date.now())); setCartonDecided({}) }} heldReason={cartonInfo.units ? null : 'The carton is empty'}>Empty</Button>
       <Button touch variant="primary" className={s.phoneGrow} onClick={() => saveCarton()} heldReason={cartonHeld}><Check size={16} aria-hidden /> Save carton · {cartonInfo.units}</Button>
     </div>
   ) : open && liveLine ? (
     <div className={s.phoneBar}>
+      {phoneNote}
       <Button touch onClick={() => setCount(leftToCome)} heldReason={restHeld}>Rest {leftToCome}</Button>
       {!cameraScan && <Button touch onClick={damaged} heldReason={held ?? notReceivable}>Damaged</Button>}
       <Button touch variant="primary" className={s.phoneGrow} onClick={() => void save()} heldReason={saveHeldWords}><Check size={16} aria-hidden /> {phoneSave}</Button>
     </div>
   ) : (
     <div className={s.phoneBar}>
+      {phoneNote}
       <Button touch onClick={() => setFillAsk(true)} heldReason={fillHeld}><ListChecks size={16} aria-hidden /> Fill all</Button>
       <Button touch variant="primary" className={s.phoneGrow} onClick={() => setDoneOpen(true)}><Check size={16} aria-hidden /> Done</Button>
     </div>
@@ -1274,7 +1284,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       <RefreshFailedBanner thing="the shipment" error={read.refreshFailed ? read.readError?.words ?? 'Nexus did not answer.' : null} at={read.updatedAt} onRetry={read.refresh} reading={read.loading} />
       {closedNote && <Banner tone="success" title={closedNote} onDismiss={() => setClosedNote(null)} />}
       {notReceivable && <Banner tone="warning" title={notReceivable} />}
-      {refusal && (
+      {refusal && !footNote && (
         <Banner
           tone={refusal.retry ? 'warning' : 'danger'}
           title={refusal.title}

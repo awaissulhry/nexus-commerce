@@ -33,6 +33,11 @@ export const CELLS = [['Text', 'text'], ['Photos', 'photos'], ['Price', 'price']
 
 /** Where the rules of a channel are downloaded. */
 export const rulesOf = (at: { channel: string; market: string }) => `/channels/mapping?${new URLSearchParams({ channel: at.channel, market: at.market })}`
+/** "2 to 6 things", "2 things", "1 thing". */
+export function fromTo(counts: readonly number[]): string {
+  const low = Math.min(...counts), high = Math.max(...counts)
+  return low === high ? `${low} ${low === 1 ? 'thing' : 'things'}` : `${low} to ${high} things`
+}
 /** What the button of a missing thing says to a screen reader. */
 export const missWords = (m: { id: MissId; label: string }, name: string) => (m.id === 'review' ? `${m.label}: ${name}` : `${m.label} is missing for ${name}`)
 /** The studio on the page of this place. */

@@ -5,8 +5,10 @@
 .words { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.4; }
 .title { overflow: hidden; font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .sub { display: flex; align-items: center; gap: var(--nds-space-8); overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs-plus); white-space: nowrap; }
-.sku { font-family: var(--nds-font-mono, ui-monospace, monospace); }
-.sale { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+/* What comes back with it gives way first ("with 3 variations a…"); the SKU, the warning and its way out never do. */
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sku { flex: none; font-family: var(--nds-font-mono, ui-monospace, monospace); }
+.sale { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); }
 .question { display: flex; flex-direction: column; gap: var(--nds-space-10); font-size: var(--nds-font-size-base); }
 .question ul { max-height: 220px; margin: 0; padding-inline-start: var(--nds-space-18); overflow-y: auto; }
 .question p { margin: 0; color: var(--nds-text-2); }

@@ -148,6 +148,11 @@
   overflow-x: hidden;
   overflow-y: auto;
 }
+/* A phone: the head and the bar of a sheet took 690 of 844 px, and two rows were left. The sheet is higher than the room now, so
+   its bar scrolls away and the rows fill the screen. */
+@media (max-width: 760px) {
+  .tabPanel { --nds-grid-sheet-min: 640px; }
+}
 
 /* The way up to the family, in the identity line. A link, not a pill: it navigates. */
 .familyLink {

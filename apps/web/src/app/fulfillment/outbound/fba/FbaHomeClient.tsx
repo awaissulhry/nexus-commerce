@@ -68,6 +68,7 @@ import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { ExceptionWindow } from './views/exceptions/ExceptionWindow'
 import { ExceptionsList } from './views/exceptions/ExceptionsList'
 import { codeFilter, exceptionsListRoute, listCards, readExceptionList } from './views/exceptions/exceptionsModel'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useGet } from './views/useGet'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
 import { ReadError } from '../../_ui/ReadError'
@@ -447,7 +448,7 @@ export default function FbaHomeClient() {
       {automationMenu}
       {stopButton}
       <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {starting ? 'Opening…' : HOME_COPY.newDraft}</Button>
+      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> <SteadyWords now={starting ? 'Opening…' : HOME_COPY.newDraft} all={[HOME_COPY.newDraft, 'Opening…']} /></Button>
     </>
   )
 

@@ -4,9 +4,13 @@
  * Edit ship-to address — the form of the order popup's "Edit address" (Outbound v2 Overview, board O07; before a label is
  * bought; held on Amazon orders). Nothing is written to the channel. PUT /api/orders/:id/ship-to
  * (apps/api services/orders/ship-to-edit.service.ts).
+ *
+ * What went wrong stands in the foot, beside the buttons: it is seen wherever the form was scrolled to, and nothing moves. When
+ * the answer does not say whether the address was saved, the window stays open with what was typed: the save writes the whole
+ * address, so pressing it again does the same thing, never a second one.
  */
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { Banner, Field, Modal } from '@/design-system/components'
+import { Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { unknownOutcome } from '../_order/refusals'
@@ -31,7 +35,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
   initial: ShipToForm
   onClose: () => void
   onSaved: (warnings: string[]) => void
-  /** The answer did not say whether the address was saved (no answer, 502-504, a 500 without a code): read the order again. */
+  /** The answer did not say whether the address was saved (no answer, 502-504, a 500 without a code): read the order again. The window stays open. */
   onUnsure: () => void
 }) {
   const formId = useId()
@@ -40,6 +44,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof ShipToForm, string>>>({})
   const inFlight = useRef(false)
+  const notSure = () => { setError('Nexus is not sure it was saved. Press “Save address” again.'); onUnsure() }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -54,7 +59,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
         body: JSON.stringify(form),
       })
       const out = await res.json().catch(() => null)
-      if (!res.ok && unknownOutcome(res.status, out)) { onUnsure(); return }
+      if (!res.ok && unknownOutcome(res.status, out)) { notSure(); return }
       if (!res.ok) {
         const issues: Array<{ field: string; severity: string; message: string }> = out?.issues ?? []
         const byField: Partial<Record<keyof ShipToForm, string>> = {}
@@ -66,7 +71,7 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
       }
       onSaved((out?.warnings ?? []).map((w: { message: string }) => w.message))
     } catch {
-      onUnsure()
+      notSure()
     } finally {
       setBusy(false); inFlight.current = false
     }
@@ -76,9 +81,8 @@ export function ShipToModal({ orderId, initial, onClose, onSaved, onUnsure }: {
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" title="Edit ship-to address"
       subtitle="Labels, rates and the packing slip use this address. The channel's order and the invoice keep the original."
       busy={busy}
-      footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}><SteadyWords now={busy ? 'Saving…' : 'Save address'} all={['Save address', 'Saving…']} /></Button></>}>
+      footer={<><p className={styles.wrong} role="alert">{error}</p><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}><SteadyWords now={busy ? 'Saving…' : 'Save address'} all={['Save address', 'Saving…']} /></Button></>}>
       <form id={formId} className={styles.form} onSubmit={submit} aria-busy={busy}>
-        {error && <Banner tone="danger">{error}</Banner>}
         {FIELDS.map((f) => (
           <Field key={f.key} label={f.label} required={f.required} hint={f.hint} error={fieldErrors[f.key]}>
             <Input

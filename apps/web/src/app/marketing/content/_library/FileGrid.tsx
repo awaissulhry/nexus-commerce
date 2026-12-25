@@ -12,8 +12,11 @@ export function FileGrid({ items, view, picked, open, busy, more, onMore, onOpen
   const end = useRef<HTMLLIElement>(null), next = useRef(onMore)
   next.current = onMore
   useEffect(() => { const node = end.current; if (!node || !more) return; const seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) next.current() }, { rootMargin: '600px' }); seen.observe(node); return () => seen.disconnect() }, [more, items.length])
+  // The panel of a file takes three columns: the photo that was pressed may stand further down now.
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => { if (open) list.current?.querySelector('[data-open]')?.scrollIntoView({ block: 'nearest' }) }, [open])
   const chosen = new Set(picked)
-  return <ul className={s.grid} data-list={view === 'list' || undefined} aria-label="Files" aria-busy={busy || undefined}>
+  return <ul ref={list} className={s.grid} data-list={view === 'list' || undefined} aria-label="Files" aria-busy={busy || undefined}>
     {items.map(f => {
       const mark = markOf(f), on = chosen.has(f.id)
       return <li key={f.id} data-on={on || undefined} data-open={open === f.id || undefined}>

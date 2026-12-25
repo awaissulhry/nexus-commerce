@@ -81,7 +81,7 @@ type CellProps = ICellRendererParams<LogRow> & { context: { current: { hrefFor: 
 const OrderCell = memo(function OrderCell({ data, context }: CellProps) {
   if (!data) return null
   const link = <Link href={context.current.hrefFor(data.orderId)} className="nds-cell-title-link" title={`Opens Orders in Nexus: order ${data.order}`} onClick={(e) => e.stopPropagation()}>{data.order}</Link>
-  return <IdentityCell noImage title={link} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
+  return <IdentityCell noImage title={link} sub={data.orderSub || undefined} />
 })
 
 const MethodCell = memo(function MethodCell({ data }: CellProps) {

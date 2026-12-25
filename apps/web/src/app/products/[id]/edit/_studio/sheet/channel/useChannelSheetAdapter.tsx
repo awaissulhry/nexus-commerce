@@ -113,6 +113,7 @@ import { STATUS_COLUMN, statusColumn, statusSheetColumn, type PublishCellReadSta
 import { ACTION_COLUMN, PublishActionMenu, actionColumn, actionSheetColumn } from './actionColumn';
 import { useDeleteRows } from '../deleteRows/useDeleteRows';
 import { FamilySelectionVerbs } from '../master/FamilySelectionBar';
+import { VerbProblem } from '../master/VerbProblem';
 import type { PublishActionChange } from '@nexus/shared/publish-actions';
 import { ExpandSlot, SELLING_ROW_MARK_CLASS, UNSAVED_ROW_CLASS, isUnsavedRowData, rowCarriesInactiveMark } from '@/design-system/grid';
 import { aliasKeyOf, wireAliasKey, type ChannelScopeChannel, type ChannelSheetRow, type StudioCellValue, type StudioRow } from './types';
@@ -777,6 +778,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     }), [record.open, record.rowId, channel]);
     const verbs = useMemo(() => data ? [...channelActions(recordDeps), deleteRows] : [], [data, recordDeps, deleteRows]);
     const { press, problem, clearProblem, confirmElement } = useActionPress<ChannelSheetRow>();
+    const [verbProblem, setVerbProblem] = useState<string | null>(null);
     const isRecordRow = useCallback((r: ChannelSheetRow) => r.rowKind === 'variant', []);
     const menuItems = useMemo(() => actionMenuItems<ChannelSheetRow>({ actions: verbs, onSelect: press, isRecord: isRecordRow }), [verbs, press, isRecordRow]);
     /* Aliases (Owner 2026-10-05) — a listing band's own verbs: show this listing alone (or every listing again) and
@@ -1191,7 +1193,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
             selected: selected.length,
             /* P8 — while rows are ticked: Action ▾ fills their Status or Action (it replaces "Mark paused / active").
                Broadcast and Open record stay where they were: the row menus and the drawer. */
-            selectionActions: <FamilySelectionVerbs rows={selected} actions={deleteVerbs}>
+            selectionActions: <FamilySelectionVerbs rows={selected} actions={deleteVerbs} onProblem={setVerbProblem}>
                 <PublishActionMenu entries={actionEntries} selected={selected.length} onChoose={(change) => fillPublishCells(change, selected)} disabled={publishActions.status !== 'ready'}/>
             </FamilySelectionVerbs>,
             onClearSelection: clearSelection,
@@ -1303,7 +1305,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         notice: <><FamilyOrderNotice error={familyOrder.error} onRetry={familyOrder.reload}/>{startsDraftHere && <Banner tone={noAccount ? 'warning' : 'info'} title={noAccount ? noAccountTitle(channel) : notListedTitle(channel, marketplace)}>{noAccount ? connectAccountSentence(channel, marketplace) : draftStartSentence(channel, 'edit')}</Banner>}
             {fieldsBanner}
             {mappingBanner}
-            {problem && <Banner tone="warning" onDismiss={clearProblem}>{problem}</Banner>}
+            <VerbProblem problem={verbProblem} onClose={() => setVerbProblem(null)}/>
+            <VerbProblem problem={problem} onClose={clearProblem}/>
             {/* 2026-09-24 — never a silent short sheet: while the store's field list is not available, say so. The sheet reloads
                 itself when the list arrives (`schemaRevision`), and the metafield columns appear then. */}
             {channel === 'SHOPIFY' && data && !loading && data.meta.schemaMissing.includes(SHOPIFY_FIELDS_UNREAD) && <Banner tone="info" title="Loading this store's Shopify fields">

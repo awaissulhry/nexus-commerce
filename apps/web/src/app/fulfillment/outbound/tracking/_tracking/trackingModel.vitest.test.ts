@@ -219,7 +219,7 @@ describe('confirms and results', () => {
   it('the retry answer in words, skips included', () => {
     expect(retryResult({ requeued: 2, skipped: [] })).toEqual({
       tone: 'success', title: '2 uploads queued again',
-      description: 'The paced job sends them within 2 minutes, a few per channel account at a time. Tries count again from 0.',
+      description: 'Nexus sends them within 2 minutes. Many go one after the other. The tries count again from 0.',
     })
     expect(retryResult({ requeued: 1, skipped: [{ id: 'x', reason: 'NOT_RETRYABLE_PENDING' }] }).description).toMatch(/sends it .* Skipped 1: not failed or stopped\.$/)
     expect(retryResult({ requeued: 0, skipped: [{ id: 'x', reason: 'ALREADY_QUEUED' }, { id: 'y', reason: 'NOT_FOUND' }] })).toEqual({

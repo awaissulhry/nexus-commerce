@@ -53,6 +53,11 @@ function sharedAllowedSet(): { fields: string[]; problem: string | null } {
   return { fields: [...block.matchAll(/'([A-Za-z_][A-Za-z0-9_]*)'/g)].map((m) => m[1]), problem: null }
 }
 
+it('🔴 a restore says which text it means: without an address the text door refused every lost description (25 December 2026)', () => {
+  const drawer = readFileSync(join(__dirname, 'RecordDrawer.tsx'), 'utf8')
+  expect(drawer.slice(drawer.indexOf('/api/products/${row.id}/restore`')).slice(0, 700)).toContain("contentAddress: { tier: 'source' }")
+})
+
 describe('RESTORABLE_FIELDS mirrors the restore allow-list', () => {
   const { fields: allowed, problem } = sharedAllowedSet()
 

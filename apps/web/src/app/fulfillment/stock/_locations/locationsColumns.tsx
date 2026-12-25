@@ -95,16 +95,16 @@ const EditCell = memo(function EditCell({ data, context }: Cell<LocationRow>) {
 })
 
 export const LOCATION_COLUMNS: ColDef<LocationRow>[] = [
-  { colId: 'code', headerName: 'Code', cellRenderer: CodeCell, width: 170, lockVisible: true },
-  { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeWord, width: 130 },
-  { colId: 'address', headerName: 'Address', valueGetter: (p) => p.data?.address ?? '—', tooltipValueGetter: (p) => p.data?.address ?? null, minWidth: 200, flex: 1 },
-  { colId: 'active', headerName: 'Active', cellRenderer: ActiveCell, width: 160, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 100, ...numericColumn },
-  { colId: 'reserved', headerName: 'Reserved', cellRenderer: ReservedCell, width: 100, ...numericColumn },
-  { colId: 'available', headerName: 'Available', cellRenderer: AvailableCell, width: 100, ...numericColumn },
-  { colId: 'bins', headerName: 'Bins', cellRenderer: BinsCell, width: 80, ...numericColumn },
-  { colId: 'routes', headerName: 'Sync routes', cellRenderer: RoutesCell, minWidth: 220, flex: 1, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'edit', headerName: '', cellRenderer: EditCell, width: 90, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'code', headerName: 'Code', cellRenderer: CodeCell, width: 164, lockVisible: true },
+  { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeWord, width: 112 },
+  { colId: 'address', headerName: 'Address', valueGetter: (p) => p.data?.address ?? '—', tooltipValueGetter: (p) => p.data?.address ?? null, minWidth: 180, flex: 1 },
+  { colId: 'active', headerName: 'Active', cellRenderer: ActiveCell, width: 144, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 84, ...numericColumn },
+  { colId: 'reserved', headerName: 'Reserved', cellRenderer: ReservedCell, width: 84, ...numericColumn },
+  { colId: 'available', headerName: 'Available', cellRenderer: AvailableCell, width: 84, ...numericColumn },
+  { colId: 'bins', headerName: 'Bins', cellRenderer: BinsCell, width: 60, ...numericColumn },
+  { colId: 'routes', headerName: 'Sync routes', cellRenderer: RoutesCell, minWidth: 160, flex: 1, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'edit', headerName: '', cellRenderer: EditCell, width: 90, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 // ── Shopify locations ──
@@ -167,7 +167,7 @@ export const BIN_COLUMNS: ColDef<BinRow>[] = [
   { colId: 'units', headerName: 'Units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 80, ...numericColumn },
   { colId: 'skus', headerName: 'SKUs', valueGetter: (p) => (p.data ? n(p.data.skus) : ''), width: 80, ...numericColumn },
   { colId: 'active', headerName: 'Active', cellRenderer: BinActiveCell, width: 120, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'actions', headerName: '', cellRenderer: BinActionsCell, width: 230, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'actions', headerName: '', cellRenderer: BinActionsCell, width: 230, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 export const LOCATIONS_DEFAULT_COLDEF = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

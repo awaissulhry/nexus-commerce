@@ -7,6 +7,7 @@ import { Banner, Card, Field, FileDropzone, Listbox, Modal, Thumbnail, useToast 
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { NOT_AN_AMOUNT, amountError, typedCents, typedWhole } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
@@ -228,7 +229,7 @@ function Pack({ p, url, run, narrow, held }: Part & { email: string | null }) {
           <Field label="Send to"><Input size="sm" touch={narrow} type="email" placeholder="name@factory.com" value={address} onChange={(e) => setTo(e.target.value)} /></Field>
           <Field label="Subject"><Input size="sm" touch={narrow} placeholder={`${p.name}, version ${p.revision}`} maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           <Field label="Message"><Textarea rows={3} maxLength={4000} placeholder="Please send your price and the smallest order." value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
-          <Button variant="primary" touch={narrow} heldReason={held ?? (busy ? 'Sending…' : EMAIL.test(address.trim()) ? null : 'Write a whole e-mail address')} onClick={() => void send()}><Send size={14} aria-hidden /> {busy ? 'Sending…' : 'Send the pack'}</Button>
+          <Button variant="primary" touch={narrow} heldReason={held ?? (busy ? 'Sending…' : EMAIL.test(address.trim()) ? null : 'Write a whole e-mail address')} onClick={() => void send()}><Send size={14} aria-hidden /> <SteadyWords now={busy ? 'Sending…' : 'Send the pack'} all={['Send the pack', 'Sending…']} /></Button>
         </div>
       </Card>
     </div>
@@ -249,9 +250,10 @@ function Sample({ p, url, name, narrow, onClose, onDone }: { p: Project; url: st
   }
   return (
     <Modal open onClose={onClose} size="sm" busy={busy} title="Order a sample" subtitle={`A draft to ${name}. You see it before it goes out.`}
-      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !pieces ? 'Type how many pieces first' : cents === undefined ? amountError(cost) : null} onClick={() => void go()}><Plus size={14} aria-hidden /> {busy ? 'Making…' : 'Make the draft'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !pieces ? 'Type how many pieces first' : cents === undefined ? amountError(cost) : null} onClick={() => void go()}><Plus size={14} aria-hidden /> <SteadyWords now={busy ? 'Making…' : 'Make the draft'} all={['Make the draft', 'Making…']} /></Button></div>}>
       <div className={s.fields3}>
-        <Field label="Pieces" error={error ?? undefined}><Input inputMode="numeric" touch={narrow} value={n} aria-invalid={pieces === undefined || undefined} onChange={(e) => setN(e.target.value)} /></Field>
+        {error && <div className={s.full}><Banner tone="danger" title="No draft was made">{error}</Banner></div>}
+        <Field label="Pieces"><Input inputMode="numeric" touch={narrow} value={n} aria-invalid={pieces === undefined || undefined} onChange={(e) => setN(e.target.value)} /></Field>
         <Field label="Size"><Input touch={narrow} placeholder="M" maxLength={40} value={size} onChange={(e) => setSize(e.target.value)} /></Field>
         <Field label="Cost each" hint="In euro. 0 = free of charge" error={amountError(cost)}>{chosen.quotedCostCents === undefined ? <Input readOnly value="Hidden" /> : <Input touch={narrow} inputMode="decimal" prefix="€" aria-label="Cost of one sample in euro" placeholder={chosen.quotedCostCents == null ? 'Not known' : `${(chosen.quotedCostCents / 100).toFixed(2)}, their price`} value={cost} onChange={(e) => setCost(e.target.value)} />}</Field>
       </div>
@@ -277,7 +279,7 @@ function Launch({ p, url, narrow, onClose, onDone }: { p: Project; url: string; 
   }
   return (
     <Modal open onClose={onClose} size="sm" busy={busy} title="Make the product" subtitle={chosen ? `It is bought from ${chosen.supplier.name}${chosen.quotedCostCents != null ? ` at ${amount(chosen.quotedCostCents, 'EUR')}` : ''}.` : 'No factory is chosen: you can set the supplier later.'}
-      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !sku.trim() ? 'Write a SKU first' : cents === undefined ? amountError(price) : null} onClick={() => void go()}><Rocket size={14} aria-hidden /> {busy ? 'Making…' : 'Make the product'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !sku.trim() ? 'Write a SKU first' : cents === undefined ? amountError(price) : null} onClick={() => void go()}><Rocket size={14} aria-hidden /> <SteadyWords now={busy ? 'Making…' : 'Make the product'} all={['Make the product', 'Making…']} /></Button></div>}>
       <div className={s.body}>
         <Field label="SKU" required error={error ?? undefined}><Input touch={narrow} value={sku} maxLength={60} onChange={(e) => setSku(e.target.value)} /></Field>
         <Field label="Selling price" hint={price.trim() ? 'What a buyer pays, with VAT' : 'What a buyer pays. Empty: the product has no price yet, and is not sold'}><Input touch={narrow} prefix="€" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>

@@ -254,7 +254,8 @@ export default function AutomationListClient({
         </div>
       </div>
 
-      {rules.length === 0 ? (
+      {/* Not read is not "none yet". */}
+      {error && rules.length === 0 ? null : rules.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-slate-300 bg-white py-16 text-center dark:border-slate-700 dark:bg-slate-900">
           <Zap className="w-8 h-8 text-tertiary" />
           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">

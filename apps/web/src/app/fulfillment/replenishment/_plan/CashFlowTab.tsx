@@ -19,7 +19,7 @@
  * number stays in the field) · no permission (Save held with the reason).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Info, Search } from 'lucide-react'
+import { Info, Lock, Search } from 'lucide-react'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { Banner, Card, EmptyState, MetricStrip, SummaryTable, useToast } from '@/design-system/components'
 import { LimitMeter } from '@/design-system/components/LimitMeter'
@@ -37,7 +37,7 @@ import { PLAN_API, type PlanContext } from './PlanClient'
 import { PlanFooter } from './PlanFooter'
 import {
   BAR_KEYS, DEFAULT_HORIZON, HORIZONS, KIND_WORDS, STATE_TONE, STATE_WORDS, WEEK_KIND_WORDS, barDays, cashConflict, cashText, cashTiles,
-  filterWeeks, isProjection, lowestPoint, lowestWords, parseCash, payments, phonePaymentsLine, weekLine, weekRows, weeksCsv,
+  cashHidden, filterWeeks, isProjection, lowestPoint, lowestWords, parseCash, payments, phonePaymentsLine, weekLine, weekRows, weeksCsv,
   type CashProjection, type Horizon, type WeekKind, type WeekRow,
 } from './cashFlowModel'
 import { answerError, dayWords, euros, plural, readFailedWords, weekWords } from './planWords'
@@ -267,6 +267,8 @@ export function CashFlowTab({ ctx, enabled, onOpenWhatIf }: CashFlowTabProps) {
       </>
     ))
   }
+
+  if (cashHidden(projection)) return ctx.frame(head, <>{banners}<EmptyState icon={<Lock size={20} aria-hidden />} title="Cash flow is hidden" description="It shows what you pay and what is left. Ask an owner for the right to see money." /></>)
 
   // ── Phone (R12P) ──
   if (ctx.narrow) {

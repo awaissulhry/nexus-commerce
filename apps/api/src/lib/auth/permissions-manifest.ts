@@ -705,6 +705,8 @@ export const ENTRIES: Entry[] = [
   // PSIE — the product sheet's export; its import routes fall under the catalog-transfer prefix below.
   P(F.productsExport, (m, p) => m === 'POST' && /^\/api\/catalog-transfer\/sheet\/products\/[^/]+\/export$/.test(p)),
   P(F.productsImport, pfx('/api/catalog-transfer')),
+  // The search index of the whole shop is made new here: not for everybody who may look for a product.
+  RW(F.adminView, F.adminRepair, pfx('/admin/search')),
   P(F.productsView, (m, p) => has('/bulk-fetch')(m, p) || has('/search')(m, p)),
 
   // PH.3 — the product graph. ONE route, so this is the only route-level

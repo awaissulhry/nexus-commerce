@@ -1,5 +1,8 @@
 /* The small windows of an order (hold, size, tax data, tag, return, pay back): layout only. */
 .form { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); }
+/* In the foot, left of the buttons: two lines are as high as a button, so nothing moves when it comes. */
+.wrong { flex: 1 1 0; min-inline-size: 0; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .wrong { flex-basis: 100%; } .wrong:empty { display: none; } }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); }
 .wide { grid-column: 1 / -1; }
 .note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
@@ -12,9 +15,16 @@
 
 /* The labels to buy: number, what and who, state, price. */
 .labels { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.labels li { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto auto; align-items: center; gap: var(--nds-space-10); min-height: 40px; padding: var(--nds-space-4) 0; }
+.labels li { display: grid; grid-template-columns: 190px minmax(0, 1fr) 96px 108px; align-items: center; gap: var(--nds-space-10); min-height: 40px; padding: var(--nds-space-4) 0; }
 .labels li + li { border-top: 1px solid var(--nds-border-subtle); }
 .labels li[data-off] { color: var(--nds-text-2); }
 .labels li > b { color: var(--nds-text); overflow-wrap: anywhere; }
+/* The state and the price keep their columns: nothing in the row moves when "Buying…" becomes "Bought". */
+.labels li > :last-child { justify-self: end; }
 .price { font-variant-numeric: tabular-nums; }
-@media (max-width: 719px) { .labels li { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; } .labels li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 719px) {
+  .labels li { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; }
+  .labels li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .state { grid-column: 1; grid-row: 3; }
+  .state:empty { display: none; }
+}

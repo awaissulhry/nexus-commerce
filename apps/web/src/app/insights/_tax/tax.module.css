@@ -19,7 +19,8 @@
 .warn { color: var(--nds-warning-text); }
 .good { color: var(--nds-success-text); }
 
-.files li { display: grid; grid-template-columns: 15px 168px minmax(0, 1fr) 154px; align-items: center; gap: var(--nds-space-8); min-height: 28px; border-bottom: 1px solid var(--nds-border-subtle); }
+.files { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr) fit-content(45%); column-gap: var(--nds-space-8); }
+.files li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 28px; border-bottom: 1px solid var(--nds-border-subtle); }
 .fileName { justify-self: start; font-weight: var(--nds-font-weight-medium); }
 span.fileName { padding-inline-start: var(--nds-space-10); }
 .state { color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); text-align: right; }
@@ -30,10 +31,10 @@ span.fileName { padding-inline-start: var(--nds-space-10); }
 .in { padding-inline-start: var(--nds-space-14); }
 .cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vat :global(.nds-summary-table) :global(button) { margin-block: -1px; }
-.form { display: flex; flex-direction: column; gap: var(--nds-space-14); }
+.form { display: flex; flex-direction: column; gap: var(--nds-space-14); overflow-wrap: break-word; }
 .form p { margin: 0; }
 .short { max-width: 120px; }
-.orders { max-height: min(60vh, 520px); overflow-y: auto; }
+.orders { max-height: min(60vh, 520px); overflow-y: auto; overflow-wrap: break-word; }
 
 @media (max-width: 1180px) { .gridOne { grid-template-columns: minmax(0, 1fr); } .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'left' 'vat' 'inv' 'cre' 'mon'; } }
-@media (max-width: 760px) { .files li { grid-template-columns: 15px minmax(0, 1fr); row-gap: 0; padding-bottom: var(--nds-space-6); } .files li > :nth-child(3) { display: none; } .state { grid-column: 2; padding-inline-start: var(--nds-space-10); text-align: left; } span.fileName { padding-block: var(--nds-space-10); } .orders { max-height: none; } }
+@media (max-width: 760px) { .files { display: block; } .files li { grid-template-columns: 15px minmax(0, 1fr); column-gap: var(--nds-space-8); row-gap: 0; padding-bottom: var(--nds-space-6); } .files li > :nth-child(3) { display: none; } .state { grid-column: 2; padding-inline-start: var(--nds-space-10); text-align: left; } span.fileName { padding-block: var(--nds-space-10); } .orders { max-height: none; } }

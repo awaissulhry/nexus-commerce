@@ -127,7 +127,7 @@
 .as-target.gone { color: #a11d2b; background: #fdecee; border-color: #f6d4d9; }
 .as-gonemark { font-weight: 700; flex: none; }
 .as-target.account { color: var(--nds-grey-600); background: var(--nds-grey-50); border-color: var(--nds-grey-150); }
-.as-target.inline { max-width: 26ch; }
+.as-target.inrow { max-width: 26ch; }
 
 .as-outcome {
   display: block;

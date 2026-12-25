@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Plus, Search, Trash2, Upload } from 'lucide-rea
 import { Banner, Card, EmptyState, Field, FileDropzone, FileRow, Modal, Sparkline, Thumbnail, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { amountError, NOT_WHOLE, typedCents, typedWhole } from '@/lib/typed-money'
 import { pickFile } from '../_buying/pickFile'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
@@ -133,13 +134,13 @@ function Row({ r, p, edits, narrow, held, open, onOpen, type, onMain, onRemove }
         <span role="cell" data-label="Their number"><Input size="sm" touch={narrow} readOnly={!!held} aria-label={`Their number for ${nameOf(r)}`} placeholder={r.each.some((x) => x.supplierSku) ? 'by size' : 'Not known'} value={(sameOf(r, edits, 'supplierSku') as string | null) ?? ''} onChange={(ev) => type.set(r.each, { supplierSku: ev.target.value })} /></span>
         <span role="cell" data-label="Cost each" className={w.num}>
           {r.costCents === undefined && !r.costPerSize ? <span title={HIDDEN_WHY}>Hidden</span> : held ? <b>{cost == null ? (r.costPerSize ? 'by size' : 'Not known') : amount(cost, currency)}</b> : <CostField cents={cost ?? null} text={rowText(r, edits, 'costCents')} narrow={narrow} placeholder={r.costPerSize ? 'by size' : 'Not known'} label={`Cost of ${nameOf(r)} in ${currency}`} onText={(t) => type.text(r.each, 'costCents', t)} onLeave={() => type.leave(r.each)} />}
-          <span className={`${s.sub} ${diff > 0 ? s.bad : diff < 0 ? s.good : ''}`}>{diff ? `${signed(diff, currency)} · not saved` : r.costSince ? `since ${shortDay(r.costSince)}` : ''}</span>
+          <span className={`${s.sub} ${diff > 0 ? s.bad : diff < 0 ? s.good : ''}`}>{diff ? `${signed(diff, currency)} new` : r.costSince ? `since ${shortDay(r.costSince)}` : ''}</span>
         </span>
         <span role="cell" data-label="Last 4 orders">{past.length > 1 ? <><Sparkline values={past} label={`Cost of ${nameOf(r)}, last ${past.length} orders`} shape="step" width={96} height={24} format={(v) => amount(v, currency)} /><span className={s.sub}>{first === last ? 'no change' : `${amount(first, currency)} → ${amount(last, currency)}`}</span></> : <span className={s.sub}>{past.length ? `once, ${amount(first, currency)}` : 'no order yet'}</span>}</span>
         <span role="cell" data-label="Real cost" className={w.num}><b>{amount(e.real, 'EUR')}</b><span className={s.sub}>{e.real == null ? (p.perEuro ? '' : 'no rate') : r.onTopCents ? 'all costs in' : 'goods only'}</span></span>
         <span role="cell" data-label="Profit of one sale" className={w.num}><b className={diff && typeof e.profit === 'number' && typeof e.before === 'number' ? (e.profit < e.before ? s.bad : s.good) : undefined}>{amount(e.profit, 'EUR')}</b><span className={s.sub}>{diff && e.before != null ? `was ${amount(e.before, 'EUR')}` : r.sale?.priceCents != null ? `at ${amount(r.sale.priceCents, 'EUR')}` : 'no price yet'}</span></span>
         <span role="cell" data-label="Minimum" className={w.num}>{sameOf(r, edits, 'moq') ?? 'by size'}<span className={s.sub}>{r.each.length > 1 ? 'per size' : 'pieces'}</span></span>
-        <span role="cell" data-label="Carton" className={w.num}>{r.each.some((x) => valueOf(x, edits, 'casePack') != null) ? sameOf(r, edits, 'casePack') ?? 'by size' : <span className={s.muted}>Not known</span>}<span className={s.sub}>pieces</span></span>
+        <span role="cell" data-label="Carton" className={w.num}>{r.each.some((x) => valueOf(x, edits, 'casePack') != null) ? sameOf(r, edits, 'casePack') ?? 'by size' : <span className={s.muted} title="Not known">–</span>}<span className={s.sub}>pieces</span></span>
         <span role="cell" data-label="Days" className={w.num}>{r.days}<span className={s.sub}>until here</span></span>
         <span role="cell" data-label="Buy here">{r.main ? <Pill tone="success" size="sm" dot>Main</Pill> : <Button size="sm" touch={narrow} heldReason={held} onClick={onMain}>Make main</Button>}</span>
       </div>
@@ -198,6 +199,7 @@ function AddProduct({ id, currency, onClose, onDone }: { id: string; currency: s
   const [error, setError] = useState<string | null>(null)
   const list = [...new Set(skus.split(/[\s,;]+/).filter(Boolean))]
   const cents = typedCents(cost)
+  const addWords = list.length > 1 ? `Add ${list.length} products` : 'Add'
   const held = busy ? 'Saving…' : !list.length ? 'Write a SKU first' : cents === undefined ? amountError(cost)! : null
   const save = async () => {
     if (held) return
@@ -208,7 +210,7 @@ function AddProduct({ id, currency, onClose, onDone }: { id: string; currency: s
   }
   return (
     <Modal open onClose={onClose} size="sm" busy={busy} title="Add a product" subtitle="They make it for us. One or more SKUs."
-      footer={<div className={s.foot}><span className={s.grow} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>{busy ? 'Saving…' : list.length > 1 ? `Add ${list.length} products` : 'Add'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}><SteadyWords now={busy ? 'Saving…' : addWords} all={[addWords, 'Saving…']} /></Button></div>}>
       <div className={s.body}>
         <Field label="SKU" error={error ?? undefined}><Input value={skus} placeholder="SKU-001 SKU-002" onChange={(e) => setSkus(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} /></Field>
         <Field label="Cost each" hint="Leave it empty when you do not know it"><Input inputMode="decimal" suffix={currency} value={cost} onChange={(e) => setCost(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} /></Field>

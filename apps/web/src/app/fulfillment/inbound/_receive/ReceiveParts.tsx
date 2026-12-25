@@ -74,6 +74,19 @@ export const ScanBox = forwardRef<HTMLInputElement, ScanBoxProps>(function ScanB
   )
 })
 
+/** What became of the last press, said beside the buttons it was pressed on: a person who scrolled down to them sees it, and no button moves. */
+export interface Refusal { title: string; words: string; retry: boolean }
+export function RefusalNote({ refusal, onRetry, busy, onDismiss }: { refusal: Refusal; onRetry?: () => void; busy: boolean; onDismiss: () => void }) {
+  return (
+    <span className={s.refusal} data-tone={refusal.retry ? 'warn' : undefined}>
+      <span role="alert"><b>{refusal.title}.</b> {refusal.words}</span>
+      {refusal.retry && onRetry
+        ? <Button size="sm" onClick={onRetry} heldReason={busy ? 'Saving…' : null}>Try again</Button>
+        : !refusal.retry && <Button size="sm" variant="quiet" onClick={onDismiss}>OK</Button>}
+    </span>
+  )
+}
+
 export function SoundSwitch({ on, onChange, phone = false }: { on: boolean; onChange: (next: boolean) => void; phone?: boolean }) {
   // A phone header has room for 44 px icons only (as Arrivals, board I40): the switch becomes one pressed/not icon.
   if (phone) {
@@ -105,7 +118,7 @@ export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href
     >
       <span className={s.tileIcon} aria-hidden>{row.here ? <Box size={18} /> : <Truck size={18} />}</span>
       <span className={s.tileMain}>
-        <span className={s.tileTitle}>{title}</span>
+        <span className={s.tileTitle} title={title}>{title}</span>
         {row.urgent && row.urgent.out + row.urgent.critical > 0 && <span className={s.tileTags}><UrgentTag urgent={row.urgent} /></span>}
         <span className={s.tileSub}>{row.sub}</span>
       </span>
@@ -139,7 +152,7 @@ export function LineTile({ line, open, moved, href, onOpen }: { line: ReceiveLin
     <Link href={href} replace scroll={false} className={s.tile} data-tone={lineTone(line)} aria-current={open ? 'true' : undefined} onClick={onOpen}>
       <span className={s.tileThumb}><Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} size="lg" hoverPreview={false} /></span>
       <span className={s.tileMain}>
-        <span className={s.tileTitle}>{lineTitle(line)}</span>
+        <span className={s.tileTitle} title={lineTitle(line)}>{lineTitle(line)}</span>
         <span className={s.tileSku}>{line.sku}</span>
         <LineTagList tags={tags} />
       </span>

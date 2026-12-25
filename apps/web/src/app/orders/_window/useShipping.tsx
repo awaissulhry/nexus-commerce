@@ -5,6 +5,7 @@
  * the window for an order we ship: the next step of an order that waits for nothing is Outbound's ("Print label · €5.90").
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useActionConfirm } from '@/design-system/components'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { PriceChangedModal, sendKeyed, useParcels, type Flash, type ParcelOrder, type ParcelsControl } from '../../fulfillment/outbound/_order/ParcelsTab'
 import { refusalBanner, type RefusalBody } from '../../fulfillment/outbound/_order/refusals'
@@ -32,6 +33,11 @@ export interface Shipping {
   windows: ReactNode
 }
 const at = encodeURIComponent
+/** Nothing takes "delivered" back, and it is said of the whole order. */
+const DELIVER_ASK = (parcels: number, ownCourier: boolean) => ({
+  level: 'confirm' as const, title: parcels > 1 ? 'Did the buyer get all parcels?' : 'Did the buyer get the parcel?', confirmLabel: 'Yes, delivered',
+  consequences: [`${parcels > 1 ? `All ${parcels} parcels of this order are` : 'The order is'} marked delivered today. You cannot take it back.`, ownCourier ? 'Your own courier tells Nexus nothing: look at their page first.' : 'The carrier tells Nexus by itself when a parcel arrives: press this only when it did not.'],
+})
 
 export function useShipping(id: string, on: boolean, channel: string, to: { parcels: () => void; address: () => void; answer: () => void; anyway: () => void }): Shipping {
   const [read, setRead] = useState<{ id: string; data: WindowOrder | null; error: Shipping['error'] } | null>(null)
@@ -55,6 +61,7 @@ export function useShipping(id: string, on: boolean, channel: string, to: { parc
   }, [id])
   const data = read?.id === id ? read.data : null
   const parcels = useParcels(data as unknown as ParcelOrder | null, run, channel)
+  const confirm = useActionConfirm()
   const said = (problem: act.Problem, done: Flash): Flash => (problem ? { tone: 'danger', title: problem, desc: 'Nothing was changed.' } : done)
 
   const create = useCallback(() => { to.parcels(); void run(async () => said(await act.createParcel(id), { tone: 'success', title: 'The parcel is made', desc: 'Pick a price and buy the label, or let the warehouse pick it.' })) }, [id, run, to])
@@ -69,7 +76,12 @@ export function useShipping(id: string, on: boolean, channel: string, to: { parc
       case 'edit_address': to.address(); return
       case 'tracking': to.parcels(); setTrack(action.shipmentId); return
       case 'check_void': to.parcels(); return
-      case 'deliver': void run(async () => said(await act.markDelivered(id), { tone: 'success', title: 'Delivered', desc: 'Set by hand now. The date of the channel never replaces it.' })); return
+      // It takes the place of "Mark shipped" as soon as that is done: a second press there must never deliver a parcel that just left.
+      case 'deliver': void (async () => {
+        const live = (data?.shipments ?? []).filter((p) => p.status !== 'CANCELLED')
+        if (!(await confirm.ask(DELIVER_ASK(live.length, live.some((p) => p.carrierCode === 'MANUAL'))))) return
+        await run(async () => said(await act.markDelivered(id), { tone: 'success', title: 'Delivered', desc: 'Set by hand now. This date stays, also when the carrier says another one.' }))
+      })(); return
       case 'send_missing': void run(async () => {
         const r = await sendKeyed(`send-missing:${action.shipmentIds.join(',')}`, 'POST', '/fulfillment/outbound/tracking-uploads/send-missing', { shipmentIds: action.shipmentIds })
         if (!r.ok) return r.status == null ? { tone: 'warning', title: 'Not sure the tracking was queued', desc: 'Press again: it cannot be queued twice.', reload: true } : refusalBanner(r.status, r.body as RefusalBody | null, { channel })
@@ -102,6 +114,6 @@ export function useShipping(id: string, on: boolean, channel: string, to: { parc
 
   return {
     data, reading: on && !data && read?.id !== id, error: read?.id === id ? read.error : null, again: () => void load(), flash, setFlash, busy, run, parcels, hero: data ? heroOf(data, { now: Date.now(), channel }) : null, step, create,
-    windows: <PriceChangedModal ctl={parcels} busy={busy} />,
+    windows: <><PriceChangedModal ctl={parcels} busy={busy} />{confirm.element}</>,
   }
 }

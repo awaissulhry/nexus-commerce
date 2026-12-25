@@ -723,7 +723,7 @@ test.describe('Shipments @outbound', () => {
       await exceptions(page)
       await (await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' }).click()
       await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()
-      await expect(page.getByText('The paced upload job sends it in the next minutes.')).toBeVisible()
+      await expect(page.getByText('Nexus sends it in the next few minutes.')).toBeVisible()
       await menuOf(page, UPLOAD)
       await page.getByRole('menuitem', { name: 'Retry tracking' }).click()
       await expect(page.getByText(`Retry queued for ${UPLOAD}`)).toBeVisible()

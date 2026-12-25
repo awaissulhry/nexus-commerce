@@ -25,6 +25,7 @@
 .counts > * { padding: var(--nds-space-9) var(--nds-space-2); }
 .small { border-block-start: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .small > * { padding: var(--nds-space-5) var(--nds-space-2); overflow-wrap: anywhere; }
+.total > b, .price > b { flex: none; white-space: nowrap; }
 .all { background: var(--nds-surface-sunken); }
 .price { padding: var(--nds-space-10) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); }
 .lineNote { display: flex; flex-direction: column; padding: 0 var(--nds-space-12) var(--nds-space-10); color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
@@ -45,4 +46,6 @@
 /* The thumb bar on the phone: the yes takes the rest of the row, every button 44 px. */
 .bar > div > div { flex: 1 1 auto; min-inline-size: 0; }
 .bar .barYes { flex: 1 1 auto; justify-content: center; }
+/* On a phone the answer is given in the bar at the foot: what went wrong stands there too, not only far up in the page. */
+.barProblem { display: block; padding: var(--nds-space-6) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-danger-soft); color: var(--nds-danger-text); font-size: var(--nds-font-size-base); }
 .reading { display: grid; place-items: center; min-block-size: 40dvh; color: var(--nds-text-2); }

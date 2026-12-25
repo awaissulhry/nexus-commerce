@@ -11,6 +11,33 @@
   .nds-phone-touch .ag-row .nds-fchip {
     min-height: 32px;
   }
+  /* The bar and the foot of a table: their boxes grow with the 44 px controls in them. Before, the search box and the switch
+     "Compact / Cozy / Spacious" stood in 28 px and were cut through the middle. */
+  .nds-phone-touch :is(.nds-ag-wrap, .nds-gridcard, .nds-grid-sheet) {
+    --nds-grid-toolbar-slot-h: 44px;
+  }
+  .nds-phone-touch .nds-toolbar .nds-seg {
+    height: auto;
+  }
+  .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip {
+    height: auto;
+    min-height: 36px;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+  /* "37 products selected · reaches 2,253 listings", "Saved column layout unavailable": a finger cannot ask for the rest. */
+  .nds-phone-touch .nds-grid-sheet .nds-toolbar > .cnt,
+  .nds-phone-touch .nds-grid-sheet .nds-grid-sheet-note-text {
+    white-space: normal;
+  }
+  .nds-phone-touch .nds-grid-sheet .nds-grid-footstrip .cnt {
+    white-space: nowrap;
+  }
+  /* The help about keys (Enter, arrows, Tab) is for a keyboard. */
+  .nds-phone-touch .nds-grid-sheet-note.hint {
+    display: none;
+  }
   /* The old kit (components/ui) and pages with sizes of their own: `h-6` to `h-9` are 24 to 36 px. */
   .nds-phone-touch :is(button, a, select, input):is(.h-6, .h-7, .h-8, .h-9) {
     min-height: 40px;

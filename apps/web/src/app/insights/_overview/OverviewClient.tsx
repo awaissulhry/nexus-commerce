@@ -1,7 +1,7 @@
 'use client'
 
 /** Insights › Overview: how the business does, why, and what to do about it. */
-import { useMemo } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 import { EmptyState, MetricStrip, Sparkline, SummaryTable, type Metric } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -13,7 +13,7 @@ import { tabPath } from '../_lib/api'
 import { askedFor, versusWords } from '../_lib/choice'
 import { changeTone, lookTarget } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, euros, euros0, noRateWhy, NOT_KNOWN, ownMoney, pct, plural, rangeWords, signed } from '../_lib/words'
+import { count, euros, euros0, noRateWhy, NOT_KNOWN, ownMoney, pct, plural, px, rangeWords, roomFor, signed, tileEuros } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, Change, Euros, ProductLine, productHref, Unknown } from '../_parts/parts'
@@ -38,16 +38,16 @@ function tilesOf(o: OverviewAnswer, phone: boolean): Metric[] {
   const tile = (label: string, t: Tile, write: (n: number) => string, good: 'up' | 'down', get: (d: DayPoint) => number | null, hint?: string): Metric => ({
     label, value: t.now === null ? NOT_KNOWN : write(t.now), hint,
     delta: t.change === null || t.now === null ? undefined : { value: signed(t.change), tone: changeTone(t.change, good) },
-    title: before && t.before !== null ? `${write(t.before)} in the days ${before}` : undefined, trend: line(label, get, write),
+    title: [write === tileEuros && t.now !== null && tileEuros(t.now) !== euros(t.now) ? euros(t.now) : null, before && t.before !== null ? `${write(t.before)} in the days ${before}` : null].filter(Boolean).join(', ') || undefined, trend: line(label, get, write),
   })
   const { tiles: t } = o
-  const sales = tile('Sales, without VAT', t.sales, euros, 'up', (d) => d.sales)
+  const sales = tile('Sales, without VAT', t.sales, tileEuros, 'up', (d) => d.sales)
   const orders = tile('Orders', t.orders, count, 'up', (d) => d.orders, phone ? `${plural(t.pieces.now ?? 0, 'piece')}` : undefined)
   const pieces = tile('Pieces', t.pieces, count, 'up', (d) => d.pieces)
-  const refunds = tile('Refunds', t.refunds, euros, 'down', (d) => d.refunds)
+  const refunds = tile('Refunds', t.refunds, tileEuros, 'down', (d) => d.refunds)
   if (!t.profit || !t.ads || !t.margin) return phone ? [sales, orders, refunds] : [sales, orders, pieces, refunds]
-  const ads = tile('Ads', t.ads, euros, 'down', (d) => d.ads ?? 0)
-  const profit = tile('Profit', t.profit, euros, 'up', (d) => d.profit ?? null)
+  const ads = tile('Ads', t.ads, tileEuros, 'down', (d) => d.ads ?? 0)
+  const profit = tile('Profit', t.profit, tileEuros, 'up', (d) => d.profit ?? null)
   const { now: margin, before: marginBefore, points } = t.margin
   const marginTile: Metric = {
     label: 'Margin', value: margin === null ? NOT_KNOWN : pct(margin), title: before && marginBefore !== null ? `${pct(marginBefore)} in the days ${before}` : undefined,
@@ -78,19 +78,29 @@ function LookRow({ line }: { line: LookLine }) {
 const num = (v: React.ReactNode) => <span className={f.num}>{v}</span>
 const known = (v: number | null | undefined, write: (n: number) => string) => (v === null || v === undefined ? <Unknown why="Some sizes have no cost" /> : num(write(v)))
 
+/** The room that each column of Markets needs, by its longest number; and all of them together. */
+function marketRoom(o: OverviewAnswer) {
+  const own = o.markets.map((m) => (m.own ? ownMoney(m.own.cents, m.own.currency) : euros(m.sales))), all = euros(o.tiles.sales.now ?? 0)
+  const room = { market: 96, sales: roomFor([...own, all], 82, 12), change: roomFor([...o.markets.map((m) => m.change), o.tiles.sales.change].map((v) => signed(v ?? 0)), 62, 12), orders: roomFor([...o.markets.map((m) => count(m.orders)), count(o.tiles.orders.now ?? 0)], 56, 12), profit: roomFor([...o.markets.map((m) => euros(m.profit ?? 0)), euros(o.tiles.profit?.now ?? 0)], 78, 12), margin: 56 }
+  // 30 = the edges of the box. On a wide window foreign money also says its euros ("= €447.82").
+  const box0 = 30 + room.market + room.sales + (o.period.compare ? room.change : 0) + room.orders + (o.money ? room.profit + room.margin : 0)
+  return { ...room, box: box0, wideBox: box0 + (o.markets.some((m) => m.own) ? roomFor(o.markets.filter((m) => m.own).map((m) => `= ${euros(m.sales)}`), 0, 12) : 0) }
+}
+
 function Markets({ o, narrow }: { o: OverviewAnswer; narrow: boolean }) {
   const { money, tiles } = o
+  const room = marketRoom(o)
   const compare = !!o.period.compare
   const own = o.markets.some((m) => m.own), noRate = o.markets.some((m) => m.noRate)
   type Col = { head: string; width?: string; align: 'left' | 'right'; cell: (m: MarketRow) => React.ReactNode; all: React.ReactNode }
   const cols: Col[] = [
-    { head: 'Market', width: narrow ? '34%' : '96px', align: 'left', cell: (m) => (m.market === 'UK' ? 'UK' : m.name), all: noRate ? <span title="Money without an exchange rate is not in this sum">All with a rate, in euro</span> : 'All, in euro' },
-    { head: 'Sales', width: narrow ? undefined : '82px', align: 'right', cell: (m) => num(m.own ? <span title={m.noRate ? noRateWhy(m.noRate) : `= ${euros(m.sales)}`}>{ownMoney(m.own.cents, m.own.currency)}</span> : <Euros cents={m.sales} noRate={m.noRate} />), all: tiles.sales.now === null ? <Unknown why="Nexus has no exchange rate for this money" /> : num(euros(tiles.sales.now)) },
+    { head: 'Market', width: narrow ? undefined : px(room.market), align: 'left', cell: (m) => (m.market === 'UK' ? 'UK' : m.name), all: noRate ? <span title="Money without an exchange rate is not in this sum">All with a rate, in euro</span> : 'All, in euro' },
+    { head: 'Sales', width: px(room.sales), align: 'right', cell: (m) => num(m.own ? <span title={m.noRate ? noRateWhy(m.noRate) : `= ${euros(m.sales)}`}>{ownMoney(m.own.cents, m.own.currency)}</span> : <Euros cents={m.sales} noRate={m.noRate} />), all: tiles.sales.now === null ? <Unknown why="Nexus has no exchange rate for this money" /> : num(euros(tiles.sales.now)) },
     ...(narrow ? [] : [{ head: '', align: 'left' as const, cell: (m: MarketRow) => (m.own ? <span className={f.small}>{m.noRate ? '' : '= '}<Euros cents={m.sales} noRate={m.noRate} /></span> : ''), all: '' }]),
-    ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: '62px', align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : <Change value={m.change} />), all: <Change value={tiles.sales.change} /> }]),
-    ...(narrow && money ? [] : [{ head: 'Orders', width: '56px', align: 'right' as const, cell: (m: MarketRow) => num(count(m.orders)), all: num(count(tiles.orders.now ?? 0)) }]),
-    ...(money ? [{ head: 'Profit', width: narrow ? undefined : '78px', align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? <Euros cents={0} noRate={m.noRate} /> : known(m.profit, euros)), all: known(tiles.profit?.now, euros) }] : []),
-    ...(money && !narrow ? [{ head: 'Margin', width: '56px', align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : known(m.margin, pct)), all: known(tiles.margin?.now, pct) }] : []),
+    ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: px(room.change), align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : <Change value={m.change} />), all: <Change value={tiles.sales.change} /> }]),
+    ...(narrow && money ? [] : [{ head: 'Orders', width: px(room.orders), align: 'right' as const, cell: (m: MarketRow) => num(count(m.orders)), all: num(count(tiles.orders.now ?? 0)) }]),
+    ...(money ? [{ head: 'Profit', width: px(room.profit), align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? <Euros cents={0} noRate={m.noRate} /> : known(m.profit, euros)), all: known(tiles.profit?.now, euros) }] : []),
+    ...(money && !narrow ? [{ head: 'Margin', width: px(room.margin), align: 'right' as const, cell: (m: MarketRow) => (m.noRate ? '' : known(m.margin, pct)), all: known(tiles.margin?.now, pct) }] : []),
   ]
   // Without foreign money the empty column only takes room.
   const shown = own || narrow ? cols : cols.filter((c) => c.head !== '')
@@ -106,7 +116,7 @@ function Best({ rows, money, narrow }: { rows: readonly BestRow[]; money: boolea
       {rows.map((r) => (
         <li key={r.key} className={s.bestRow}>
           <ProductLine photo={r.photo} name={r.name} sub={[r.sub, plural(r.pieces, 'piece')].filter(Boolean).join(' · ')} href={productHref(r.productId)} />
-          {!narrow && r.line.length > 1 && <Sparkline values={r.line} label={`${r.name}, sales`} shape="line" width={64} height={20} domain={[0, null]} format={euros0} />}
+          {!narrow && r.line.length > 1 && <span className={s.spark}><Sparkline values={r.line} label={`${r.name}, sales`} shape="line" width={64} height={20} domain={[0, null]} format={euros0} /></span>}
           <span className={s.bestMoney}><b><Euros cents={r.sales} noRate={r.noRate} /></b>{money && !r.noRate && <span className={f.small}>{r.profit == null ? 'no cost' : `${euros(r.profit)} profit`}</span>}</span>
         </li>
       ))}
@@ -125,13 +135,14 @@ export function OverviewClient() {
   return (
     <InsightsPage read={read} name="Overview" file={{ path: tabPath('/export', { tab: 'overview', ...query }), name: 'insights-overview.csv' }}>
       {(o) => {
+        const room = marketRoom(o)
         const nothing = !o.tiles.orders.now && !o.tiles.refunds.now
         const never = nothing && !o.days.some((d) => d.orders) && !choice.channel && !choice.market
         return (
           <>
             <MetricStrip size="sm" minTileWidth={150} metrics={tilesOf(o, narrow)} />
             {narrow && <About about={o.about} period={o.period} />}
-            <div className={s.grid}>
+            <div className={s.grid} style={{ '--n-markets': px(room.box), '--n-markets-wide': px(room.wideBox) } as CSSProperties}>
               <DayChart o={o} query={query} canWrite={has('reports.run')} />
               <Box className={s.lookBox} title="What to look at" sub="the most money first" pad={false}>
                 {o.lookAt.length

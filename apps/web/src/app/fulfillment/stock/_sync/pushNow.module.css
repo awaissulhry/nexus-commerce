@@ -6,3 +6,6 @@
 .stays { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
 .stays b { font-weight: var(--nds-font-weight-semibold); }
 .stays span { overflow-wrap: anywhere; }
+
+/* "Cancel" becomes "Close" while it sends: the same width, so the button beside it stays. */
+.steady { min-width: 84px; }

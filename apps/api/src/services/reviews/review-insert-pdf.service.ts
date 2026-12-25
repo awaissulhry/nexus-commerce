@@ -19,6 +19,7 @@ import { marketLanguages } from '../pim/market-languages.js'
 import PDFDocument from 'pdfkit'
 import QRCode from 'qrcode'
 import { logger } from '../../utils/logger.js'
+import { fitWords } from '../pdf-table.js'
 
 export interface InsertProduct {
   name: string
@@ -96,40 +97,54 @@ function drawCard(doc: PDFKit.PDFDocument, brand: string, p: InsertProduct, qr: 
   const copy = COPY[lang]
   const name = p.name.length > 64 ? `${p.name.slice(0, 61)}…` : p.name
 
-  // Every text() below is absolutely positioned and single-line except the
-  // body, so we pass lineBreak:false to stop pdfkit from auto-appending a page
-  // if a glyph nudges past the bottom margin (which would print a blank back).
+  // The parts stand under each other. The card is small and the QR code keeps its size and its white edge, so the words above it
+  // get smaller until all of them fit: the name in at most two lines, then the text. Nothing reaches the bottom margin, where
+  // pdfkit would add an empty back.
+  const qrSize = 132
+  const footerY = doc.page.height - 56
+  const qrLowest = footerY - 32 - qrSize
+  const middle = { width: innerW, align: 'center' as const }
 
   // brand wordmark
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(22)
-  doc.text(brand.toUpperCase(), M, 32, { width: innerW, align: 'center', characterSpacing: 2, lineBreak: false })
+  const title = brand.toUpperCase(), spaced = { ...middle, characterSpacing: 2 }
+  doc.fillColor(INK).font('Helvetica-Bold')
+  const tooBig = (size: number) => { doc.fontSize(size); return title.split(/\s+/).some((word) => doc.widthOfString(word, { characterSpacing: 2 }) > innerW) || doc.heightOfString(title, spaced) > doc.currentLineHeight(true) * 2.1 }
+  let size = 22
+  while (size > 8 && tooBig(size)) size -= 0.5
+  // Still too long at the smallest size: "…" says that there is more.
+  doc.fontSize(size).text(title, M, 32, { ...spaced, height: doc.currentLineHeight(true) * 2.1, ellipsis: '…' })
+  let y = 32 + Math.min(doc.heightOfString(title, spaced), doc.currentLineHeight(true) * 2.1) + 7
 
   // accent rule
-  doc.moveTo(cx - 26, 64).lineTo(cx + 26, 64).lineWidth(2).strokeColor(ACCENT).stroke()
+  doc.moveTo(cx - 26, y).lineTo(cx + 26, y).lineWidth(2).strokeColor(ACCENT).stroke()
+  y += 14
 
   // headline
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(13)
-  doc.text(copy.headline, M, 78, { width: innerW, align: 'center', lineBreak: false })
+  doc.text(copy.headline, M, y, { ...middle, lineBreak: false })
+  y += 22
 
-  // body (the only wrapping block — sits high so it can never reach the margin)
-  doc.fillColor(MUTED).font('Helvetica').fontSize(9.5)
-  doc.text(copy.body(brand), M, 100, { width: innerW, align: 'center', lineGap: 1.5 })
+  // body
+  const body = copy.body(brand), lines = { ...middle, lineGap: 1.5 }
+  doc.fillColor(MUTED).font('Helvetica')
+  let small = 9.5
+  while (small > 6 && y + doc.fontSize(small).heightOfString(body, lines) + 8 > qrLowest) small -= 0.25
+  doc.fontSize(small).text(body, M, y, { ...lines, height: qrLowest - y - 6, ellipsis: '…' })
+  y += Math.min(doc.heightOfString(body, lines), qrLowest - y - 6) + 8
 
   // QR centred
-  const qrSize = 132
-  const qrY = 154
+  const qrY = Math.min(qrLowest, Math.max(154, y))
   doc.image(qr, cx - qrSize / 2, qrY, { width: qrSize, height: qrSize })
 
   // CTA under the QR
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(9)
-  doc.text(copy.cta, M, qrY + qrSize + 8, { width: innerW, align: 'center', lineBreak: false })
+  doc.fillColor(INK).font('Helvetica-Bold')
+  doc.fontSize(fitWords(doc, copy.cta.replace(/ /g, '\u00a0'), innerW, 9)).text(copy.cta, M, qrY + qrSize + 8, { ...middle, lineBreak: false })
 
   // footer: product name + the marketplace site (kept above the bottom margin)
-  const footerY = doc.page.height - 56
   doc.fillColor(MUTED).font('Helvetica').fontSize(7.5)
-  doc.text(name, M, footerY, { width: innerW, align: 'center', lineBreak: false, ellipsis: true })
+  doc.text(name, M, footerY, { ...middle, height: doc.currentLineHeight(true), ellipsis: '…' })
   doc.fillColor(FAINT).fontSize(7)
-  doc.text(`amazon.${tldFor(marketplace)}`, M, footerY + 14, { width: innerW, align: 'center', lineBreak: false })
+  doc.text(`amazon.${tldFor(marketplace)}`, M, footerY + 14, { ...middle, lineBreak: false })
 }
 
 export async function buildReviewInsertPdf(input: ReviewInsertInput): Promise<Buffer> {

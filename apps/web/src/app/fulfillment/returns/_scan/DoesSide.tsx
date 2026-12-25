@@ -1,7 +1,7 @@
 'use client'
 
 /** At the right: in words, what "Done" does, before it does it. The money and the note are two questions; what a channel cannot do is said in the same place. */
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { Check, CornerDownLeft } from 'lucide-react'
 import { placeOf, type Happens, type StationView } from '@nexus/shared/returns'
 import { Button, SegmentedControl } from '@/design-system/primitives'
@@ -10,8 +10,8 @@ import { HappensSign } from '../_parts/parts'
 import { goodsLine, oneGrade, paysNow, placeFor, type Given, type PayChoice } from './stationModel'
 import s from './scan.module.css'
 
-interface Shared { view: StationView; given: Given; list: ReadonlyArray<Given | undefined>; pay: PayChoice; note: boolean; words: string; held: string | null; busy: boolean; onDone: () => void }
-export function DoesSide({ view, given, list, pay, note, words, held, more, waits, busy, enter, payHint, touch, onPay, onNote, onDone }: Shared & { more: boolean; waits: number; /** Enter does what the button says. */ enter: boolean; /** The button pays by a "Yes" of this moment: it wants a press, not Enter. */ payHint: boolean; touch: boolean; onPay: (pay: PayChoice) => void; onNote: (note: boolean) => void }) {
+interface Shared { /** What went wrong with the press, in a place of its own above the button. */ wrong: ReactNode; view: StationView; given: Given; list: ReadonlyArray<Given | undefined>; pay: PayChoice; note: boolean; words: string; held: string | null; busy: boolean; onDone: () => void }
+export function DoesSide({ wrong, view, given, list, pay, note, words, held, more, waits, busy, enter, payHint, touch, onPay, onNote, onDone }: Shared & { more: boolean; waits: number; /** Enter does what the button says. */ enter: boolean; /** The button pays by a "Yes" of this moment: it wants a press, not Enter. */ payHint: boolean; touch: boolean; onPay: (pay: PayChoice) => void; onNote: (note: boolean) => void }) {
   const ready = !!(given.grade || given.odd)
   const effect = view.grades.find((g) => g.grade === given.grade)
   const odd = list.some((g) => g?.odd)
@@ -48,7 +48,8 @@ export function DoesSide({ view, given, list, pay, note, words, held, more, wait
             ))}
           </ul>
         )}
-        {ready && !odd && effect && effect.costEur !== undefined && <div className={s.cost}><span>This return costs us</span><b>{eur(effect.costEur)}</b><small>{effect.costWords}</small></div>}
+        {!wrong && ready && !odd && effect && effect.costEur !== undefined && <div className={s.cost}><span>This return costs us</span><b>{eur(effect.costEur)}</b><small>{effect.costWords}</small></div>}
+        {wrong && <div className={s.wrongHere}>{wrong}</div>}
         <div className={s.done}>
           <Button variant="primary" size="lg" heldReason={held} onKeyDown={key} onClick={onDone}><Check size={17} aria-hidden /> {busy ? 'One moment…' : words} {enter && <CornerDownLeft size={15} role="img" aria-label="Enter" />}</Button>
           <span className={s.sub} role="status">{!ready ? (waits ? `${plural(waits, 'more')} ${waits === 1 ? 'waits' : 'wait'} after this one.`.replace('mores', 'more') : 'This is the last one that waits.') : payHint && !more ? 'Press the button: Enter does not pay. Money cannot be taken back.' : 'Grade and stock: Undo for 10 seconds. Money: no.'}</span>
@@ -59,10 +60,10 @@ export function DoesSide({ view, given, list, pay, note, words, held, more, wait
 }
 
 /** On the phone: one line of what happens, and the button, always in reach of the thumb. */
-export function PhoneBar({ view, given, list, pay, note, words, held, busy, onDone }: Shared) {
+export function PhoneBar({ wrong, view, given, list, pay, note, words, held, busy, onDone }: Shared) {
   const odd = list.some((g) => g?.odd)
   const paid = paysNow(view, list, pay)
   const place = placeOf(placeFor(given, view.grades))
   const line = odd ? 'No stock, no money. The photos go to the claim.' : given.grade ? [`${place?.short ?? ''}${place?.id === 'SELLABLE' ? ` +${view.row.count}` : ''}`, paid && `pays ${firstName(view.row)} ${cash(paid.toPay)}`, note && !view.note.held && view.note.mode !== 'NONE' && 'sends a note'].filter(Boolean).join(' · ') : null
-  return <div className={s.bar}>{line && <span>{line}</span>}<Button variant="primary" touch heldReason={held} onClick={onDone}><Check size={17} aria-hidden /> {busy ? 'One moment…' : words}</Button></div>
+  return <div className={s.bar}>{wrong ?? (line && <span>{line}</span>)}<Button variant="primary" touch heldReason={held} onClick={onDone}><Check size={17} aria-hidden /> {busy ? 'One moment…' : words}</Button></div>
 }

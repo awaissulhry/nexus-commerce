@@ -11,8 +11,9 @@ import type { RuleLook } from '../_lib/answers'
 import { send, tabPath } from '../_lib/api'
 import { ruleRows } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { dayWords, euros, rangeWords } from '../_lib/words'
+import { dayWords, euros, px, rangeWords, roomFor } from '../_lib/words'
 import { useInsights, useOffer } from '../_shell/InsightsShell'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
 
@@ -39,7 +40,7 @@ export function RuleWindow({ onClose, onChanged }: { onClose: () => void; onChan
   const held = !a ? 'Reading…' : !a.canChange ? 'You need the right to change the settings of the business. Ask an owner.' : busy ? 'One moment…' : null
   return (
     <Modal open onClose={() => { if (!busy) onClose() }} size="md" sheet title={a?.on ? 'Count the goods only again?' : 'Count shipping and discounts?'} subtitle="For new invoices, credit notes and takings"
-      footer={<><Button data-autofocus onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void press()}>{a?.on ? 'Turn off' : 'Turn on'}</Button></>}>
+      footer={<><Button data-autofocus onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void press()}><SteadyWords now={busy ? 'One moment…' : a?.on ? 'Turn off' : 'Turn on'} all={['Turn off', 'Turn on', 'One moment…']} /></Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title="Nothing was changed">{problem}</Banner>}
         {!a && (read.error ? <Banner tone="danger" title="This could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading…</p>)}
@@ -49,7 +50,7 @@ export function RuleWindow({ onClose, onChanged }: { onClose: () => void; onChan
             {a.example
               ? <div>
                   <p className={f.small}>One of your orders: {a.example.channel} {a.example.number}, {longDay(a.example.day)}. With VAT.</p>
-                  <SummaryTable label="One order, both ways" columns={['On the paper', 'Today', 'From now on']} align={['left', 'right', 'right']} widths={[undefined, '104px', '112px']}
+                  <SummaryTable label="One order, both ways" columns={['On the paper', 'Today', 'From now on']} align={['left', 'right', 'right']} widths={[undefined, px(roomFor([euros(a.example.goods), euros(a.example.paid)], 104)), px(roomFor([euros(a.example.goods), euros(a.example.paid)], 112))]}
                     rows={ruleRows(a.example, a.on).map((r) => ({ id: r.id, ...(r.id === 'all' ? { tone: 'total' as const } : {}), cells: [r.name, ...[r.today, r.then].map((v, i) => (v === null ? <span key={i} className={f.quiet}>not on it</span> : <span key={i} className={f.num}>{euros(v)}</span>))] }))} />
                 </div>
               : <p className={s.note}>None of your last orders has shipping or a discount. For goods of €100.00 with €8.90 shipping, the two sums are €100.00 and €108.90.</p>}

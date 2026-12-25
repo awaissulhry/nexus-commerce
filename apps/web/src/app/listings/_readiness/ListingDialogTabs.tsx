@@ -25,6 +25,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import type { ReadinessChannelListing, ReadinessChannelSection, ReadinessDestination } from '@nexus/shared/listing-readiness'
 import { pricingRuleLabel } from '@nexus/shared/listing-price'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import Link from '@/lib/workspaces/Link'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@/design-system/primitives'
@@ -248,7 +249,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
                     <span className={styles.actionsEnd}>
                       {amazon && (
                         <Button size="sm" heldReason={refused.diagnose ?? (diag?.busy ? 'Diagnosing…' : null)} onClick={() => void diagnose(listing)}>
-                          <Sparkles size={13} aria-hidden /> {diag?.result ? 'Diagnose again…' : 'Diagnose with AI…'}
+                          <Sparkles size={13} aria-hidden /> <SteadyWords now={diag?.result ? 'Diagnose again…' : 'Diagnose with AI…'} all={['Diagnose again…', 'Diagnose with AI…']} />
                         </Button>
                       )}
                       {amazon && (

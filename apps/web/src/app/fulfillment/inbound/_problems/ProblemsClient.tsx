@@ -36,6 +36,7 @@ import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
@@ -474,7 +475,7 @@ function Problems() {
     </span>
   ) : null
   const metrics = tiles.map((t) => ({
-    label: t.label, value: t.value, hint: t.hint, title: t.status ? `Show ${t.label.toLowerCase()}` : undefined,
+    label: t.label, value: withLock(t.value), hint: t.hint, title: t.status ? `Show ${t.label.toLowerCase()}` : undefined,
     onClick: t.status ? () => pickStatus(t.status!) : undefined,
     active: t.id === 'open' ? state.status === 'open' : t.id === 'disputed' ? state.status === 'disputed' : t.id === 'closed' ? state.status === 'closed' : false,
   }))
@@ -570,7 +571,7 @@ function Problems() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the problems" error={refreshFailed ? errorWords : null} at={updatedAt} onRetry={refreshAll} reading={loading} />
           <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={loading} />
-          {readOnly && <ReadOnlyBanner />}
+          {readOnly && !noAccess && <ReadOnlyBanner />}
           <ArrivedBanner
             rows={arrivals}
             touch={narrow}

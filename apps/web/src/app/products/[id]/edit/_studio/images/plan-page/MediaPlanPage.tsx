@@ -293,12 +293,15 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const note = placeNote(line, place, places.error, apart), choice = lines.map(l => ({ value: l.id, label: l.title, trailing: l.state?.words, ...(l.mark !== null ? { leading: <AliasMark position={l.mark} /> } : {}) }))
   const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
   const market = d?.channel === 'AMAZON' && d.markets.length ? line.at.market ?? (d.markets.includes(zip.market ?? '') ? zip.market! : d.markets[0]) : null
-  const alerts = [
+  const alerts = d?.targetable && !d.accountActive ? <Banner tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner> : null
+  // What just happened stands at the foot of the board: above it, it would push the slots away from under the pointer.
+  const news = [
     plan.writeError && <Banner key="write" tone="danger" title="Not saved" onDismiss={plan.clearWriteError} action={plan.writeError.retry ? <Button className={touch.finger} size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>,
     plan.notice && <Banner key="notice" tone="warning" onDismiss={plan.clearNotice}>{plan.notice}</Banner>,
-    d?.targetable && !d.accountActive && <Banner key="paused" tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner>,
     waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
+    carry && !room && <div key="carry" className={s.carry} role="region" aria-label="Moving a photo"><Hand size={15} aria-hidden /><span><b>{carry.label}</b> · press a slot</span><Button size="sm" variant="secondary" touch={narrow} onClick={() => setCarry(null)}>Stop</Button></div>,
   ].filter(Boolean)
+  const foot = news.length > 0 && <div className={s.news}>{news}</div>
 
   const opened = photoId ? read.library.find(a => a.id === photoId) ?? null : null
   const windows = <>
@@ -321,6 +324,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
 
   if (room) return <div ref={box} className={page.page}><div className={s.shell} data-narrow={narrow || undefined} onDragOver={onDragOver} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>
     <LibraryRoom read={read} facts={facts} lines={lines} held={editHeld} narrow={narrow} onBack={ids => { setRoom(false); if (ids) { setPicked(ids); if (!wide) setDrawer(true) } }} onOpen={setPhotoId} onDelete={removePhotos} onReplace={replacePhoto} onPair={(a, b) => setPair({ a, b })} onFiles={filesToLibrary} onNexus={() => setWin('nexus')} onScene={() => setWin('scene')} onVideos={() => setWin('videos')} />
+    {foot}
   </div>{windows}</div>
 
   return <div ref={box} className={page.page} tabIndex={-1} data-dropping={dropping || undefined} onDragOver={onDragOver} onDrop={onDrop}>
@@ -333,7 +337,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
         {!wide && <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button>}
         <Button className={touch.finger} size="sm" variant="tonal" heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>
       </div>}
-      {alerts.length > 0 && <div className={s.banners}>{alerts}</div>}
+      {alerts && <div className={s.banners}>{alerts}</div>}
       <div className={s.columns} data-library={wide ? undefined : 'drawer'}>
         {!narrow && <PlaceList read={read} lines={lines} active={missing ? '' : line.id} onPick={pick} copyMenu={copyMenu} onBringIn={startBring} bringInHeld={bringHeld} failed={places.places ? null : places.error} onRetry={places.refresh} />}
         <section className={s.middle} aria-label={`Photos of ${line.title}`}>
@@ -347,12 +351,12 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
             {!read.library.length && !editHeld && <div className={s.banners}><FileDropzone multiple onFiles={files => { openUpload(); addFiles(files) }} hint="Drop all photos of this product here. Names like “black_1.jpg” find their slots by themselves." /></div>}
             <SlotBoard read={read} board={board} sku={sku} allSkus={allSkus} narrow={narrow} carry={carry} coming={coming} onCarry={setCarry} onAllSkus={setAllSkus} onSku={setOpenSku} onOpen={setPhotoId} onPut={putPhotos} onRemove={takeOut} onReset={reset} onFiles={filesTo} menuOf={menuOf} swatchMenu={swatchMenu} onDragging={plan.hold}
               onSwatch={(value, drop) => { if (editHeld) toast(editHeld, 'info'); else if (drop.files) swatchFiles(value, drop.files); else if (drop.ids) setSwatch(value, drop.ids[0]) }} />
-            {carry && <div className={s.carry} role="region" aria-label="Moving a photo"><Hand size={15} aria-hidden /><span><b>{carry.label}</b> · press a slot</span><Button size="sm" variant="secondary" touch={narrow} onClick={() => setCarry(null)}>Stop</Button></div>}
             {narrow && <div className={s.phoneMore}>{varyBy}{more}<Menu items={copyMenu} touch label="Copy from a place" triggerProps={{ className: `nds-btn sm ${s.pressed}` }} /><Button size="sm" variant="secondary" touch heldReason={bringHeld} onClick={startBring}>Bring in live photos</Button></div>}
             <BelowBoard narrow={narrow} read={read} line={line} board={board} at={at} place={place} failure={places.failure(line.at)} tab={tab} onTab={setBelow} publishing={publishing} onOpen={id => setPhotoId(photoOf(read, id)?.id ?? null)} onReadAgain={() => readNow(line)}
               onRetry={(runId, lineIds) => { if (publishHeld) { toast(publishHeld, 'info'); return } void publishing.retry(runId, lineIds).then(() => setWin('publish'), (e: Error) => actions.refuse(e.message)) }}
               onShopify={next => setTab(next, 'SHOPIFY')} onSheet={() => setTab('sheet', d?.channel ?? MASTER_SCOPE)} />
           </>}
+          {foot}
         </section>
         {wide && <aside className={s.library} aria-label="Library" onDragOver={event => { if (hasFiles(event)) { event.preventDefault() } }} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); event.stopPropagation(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>{library}</aside>}
       </div>

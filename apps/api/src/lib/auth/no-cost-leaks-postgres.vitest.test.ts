@@ -15,6 +15,8 @@
  * A new kind of money (a new table) needs its number planted here. An address that does not name the numbers to the OWNER either
  * proves nothing; their count is printed.
  *
+ * While you repair one place, ask only that: COST_GUARD_ONLY='/api/stock' (a pattern of addresses).
+ *
  * Real PostgreSQL (scripts/run-real-postgres-tests.mjs). The app gets no network: every connection that is not to this machine fails.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -49,7 +51,7 @@ function numbersIn(body: string): Array<{ place: string; text: string; what: str
   const found: Array<{ place: string; text: string; what: string }> = []
   const look = (text: string, place: string) => {
     const plain = text.replace(/\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?/g, ' ')
-    for (const [token] of plain.matchAll(/(?<![\w.,-])\d[\d.,]*\d(?!\w)/g)) {
+    for (const [token] of plain.matchAll(/(?<![\w.,])(?<!\w-)\d[\d.,]*\d(?!-?\w)/g)) {
       // 2,861.23 · 2.861,23 · 2861.23 · 286123
       const decimal = /[.,](\d{1,2})$/.exec(token), whole = token.slice(0, decimal ? -decimal[0].length : undefined).replace(/[.,]/g, '')
       const cents = decimal ? [Number(whole) * 100 + Number(decimal[1].padEnd(2, '0'))] : [Number(whole), ...(/^\d+\.\d{3,}$/.test(token) ? [Math.round(Number(token) * 100)] : [])]
@@ -63,14 +65,25 @@ function numbersIn(body: string): Array<{ place: string; text: string; what: str
     else if (value && typeof value === 'object') for (const [key, one] of Object.entries(value)) walk(one, place ? `${place}.${key}` : key)
   }
   let json: unknown
-  try { json = JSON.parse(body) } catch { look(body, 'text'); return found }
+  // A file: as it stands, and cell by cell (in a CSV the comma ends a number).
+  try { json = JSON.parse(body) } catch { look(body, 'text'); for (const cell of body.split(/[,;\t\n"]/)) look(cell, 'text'); return found }
   walk(json, '')
   return found
 }
 
+describe('the eye of this test', () => {
+  it('finds a planted number as cents, euro, text, minus, a multiple and in a file; not in a day, an id or another number', () => {
+    const seen = (value: unknown) => numbersIn(typeof value === 'string' ? value : JSON.stringify(value)).map((one) => one.place)
+    expect(seen({ a: 71377, b: [{ c: '713.77' }], d: -71377, e: 'The cost is €713.77.', f: '7.137,70', g: 1427.54, h: 713.7700001 })).toEqual(['a', 'b[].c', 'd', 'e', 'f', 'g', 'h'])
+    expect(seen('sku,cost,pieces\nA,713.77,9\n').length).toBeGreaterThan(0)
+    expect(seen({ a: '2026-12-25T07:13:77.713Z', b: 'cm71377ab', c: 713, d: 171377, e: '71377-a' , f: 71.38 })).toEqual([])
+  })
+})
+
 let database: Awaited<ReturnType<typeof concurrentDatabase>>
 let app: FastifyInstance
 let addresses: string[] = []
+const only = process.env.COST_GUARD_ONLY ? new RegExp(process.env.COST_GUARD_ONLY) : null
 const cookie = { owner: '', other: '' }
 const connect = Socket.prototype.connect
 const saved = { ...process.env }
@@ -86,22 +99,24 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
     } as typeof connect
     database = await concurrentDatabase({ maxConnections: 8 })
     Object.assign(process.env, {
-      DATABASE_URL: database.runtimeUrl, DIRECT_DATABASE_URL: database.runtimeUrl, REDIS_URL: 'redis://127.0.0.1:1', RBAC_COVERAGE: '1', NEXUS_WORKSPACES_ENABLED: '1', NEXUS_RBAC_MODE: 'enforce',
+      REDIS_URL: 'redis://127.0.0.1:1', RBAC_COVERAGE: '1', NEXUS_WORKSPACES_ENABLED: '1', NEXUS_RBAC_MODE: 'enforce',
       NEXUS_DISABLE_RATE_LIMIT: '1', ENABLE_QUEUE_WORKERS: '0', NEXUS_CREDENTIAL_ENC_KEY: '0'.repeat(64), NEXUS_PUBLIC_LINK_SECRET: 'test-only', LOG_LEVEL: 'silent',
     })
     await seed()
+    // The app takes this client in place of its own (packages/database/index.ts): the throwaway database, with the restricted login.
+    Object.assign(globalThis, { workspacePrisma: database.client })
     const index = await import('../../index.js')
     app = index.app as unknown as FastifyInstance
     await app.ready()
-    addresses = [...new Set(index.REGISTERED_ROUTES.filter((r) => r.method === 'GET').map((r) => r.url))].filter((url) => !NOT_ASKED.test(url)).sort()
+    addresses = [...new Set(index.REGISTERED_ROUTES.filter((r) => r.method === 'GET').map((r) => r.url))].filter((url) => !NOT_ASKED.test(url) && (!only || only.test(url))).sort()
     const { createSession } = await import('./session.js')
     const { sessionCookieName } = await import('./cookies.js')
     for (const who of ['owner', 'other'] as const) cookie[who] = `${sessionCookieName()}=${(await createSession({ userId: `person-${who}`, mfaSatisfied: true } as never)).rawToken}`
   }, 600_000)
   afterAll(async () => {
     await app?.close()
-    await (await import('@nexus/database')).default.$disconnect()
     await database?.close()
+    delete (globalThis as { workspacePrisma?: unknown }).workspacePrisma
     Socket.prototype.connect = connect
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
     Object.assign(process.env, saved)
@@ -119,17 +134,18 @@ describe.skipIf(!concurrentDatabaseUrl())('no answer tells our costs to a person
   }
 
   it('every reading address: the owner reads the numbers, a person without the money right reads none', async () => {
-    const owner = await each((address) => ask('owner', urlOf(address)))
     const other = await each((address) => ask('other', urlOf(address)))
+    const owner = await each((address) => ask('owner', urlOf(address)))
     const says = [...owner].filter(([, answer]) => answer && numbersIn(answer.body).length > 0).map(([address]) => address)
     const leaks = [...other].flatMap(([address, answer]) => (!answer ? [] : numbersIn(answer.body).filter((one) => !OPEN.some((open) => open.address.test(address) && open.place.test(one.place))).map((one) => `${address} → ${one.place}: ${one.text} (${one.what})`)))
     // eslint-disable-next-line no-console
     console.log(`[no cost leaks] ${addresses.length} addresses asked · ${says.length} name a planted number to the owner · ${[...other.values()].filter((a) => a && a.status < 300).length} answered the other person · ${[...other.values()].filter((a) => !a).length} gave no answer in time`)
+    for (const leak of new Set(leaks)) console.log(`[no cost leaks] ${leak}`)
     // The eye works: these name the numbers to the owner. One that is missing here means that the seed, not the filter, went blind.
     expect(says).toEqual(expect.arrayContaining([
       '/api/products/:id', '/api/products/:id/activity', '/api/stock/cost-layers/:productId', '/api/stock/analytics/turnover', '/api/stock/kpis', '/api/fulfillment/purchase-orders/:id', '/api/fulfillment/purchase-orders/:id/match',
       '/api/fulfillment/inbound/:id', '/api/fulfillment/suppliers/:id', '/api/orders/:id/export.json', '/api/returns/desk/claims', '/api/pricing/auto',
-    ]))
+    ].filter((address) => !only || only.test(address))))
     expect([...new Set(leaks)].sort()).toEqual([])
   }, 1_200_000)
 
@@ -183,6 +199,7 @@ async function seed(): Promise<void> {
     await put('warehouse', { id: 'cg-house', code: 'CG', name: 'Test house', isDefault: true })
     await put('stockLocation', { id: 'cg-place', code: 'CG', name: 'Test house', type: 'WAREHOUSE', warehouseId: 'cg-house' })
     await put('product', { id: 'cg-product', sku: 'COST-GUARD-M', name: 'Test jacket M', status: 'ACTIVE', basePrice: PRICE, costPrice: COST, weightedAvgCostCents: cents(LAYER), totalStock: 9, lowStockThreshold: 12, fulfillmentMethod: 'FBM', productType: 'JACKET' })
+    await put('productReadCache', { id: 'cg-product', sku: 'COST-GUARD-M', name: 'Test jacket M', status: 'ACTIVE', basePrice: PRICE, createdAt: ago(300), updatedAt: ago(1) })
     await put('stockLevel', { productId: 'cg-product', locationId: 'cg-place', quantity: 9, available: 9, reserved: 0 })
     await put('stockCostLayer', { productId: 'cg-product', locationId: 'cg-place', unitCost: LAYER, unitsReceived: 9, unitsRemaining: 9, receivedAt: ago(200) })
     await put('stockMovement', { productId: 'cg-product', locationId: 'cg-place', change: -1, balanceAfter: 9, reason: 'ORDER_PLACED', cogsCents: cents(COST) })

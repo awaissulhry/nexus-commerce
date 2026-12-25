@@ -219,6 +219,7 @@ export function eventWords(action: string, before: Bag, after: Bag, meta: Bag): 
     case 'restock': return { words: 'Back in stock', sub: Array.isArray(more.restockedItems) ? ((n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`)((more.restockedItems as Array<{ qty?: number }>).reduce((n, i) => n + (i.qty ?? 0), 0)) : null, tone: 'success' }
     case 'scrap': return { words: 'Written off', tone: 'neutral' }
     case 'join-channel': return { words: 'The channel told us of this return too', sub: text(more.channelReturnId), tone: 'info' }
+    case 'refund-rest': return { words: `${Number(more.amountCents) > 0 ? `${cash({ cents: Number(more.amountCents), currency: text(more.currencyCode) ?? 'EUR' })} more` : 'More'} was paid on the page of the channel`, tone: 'success' }
     case 'refund-confirmed': return more.how === 'AMAZON_RECORD' ? { words: `Closed: Amazon paid ${cash({ cents: Number(more.amountCents ?? 0), currency: text(more.currencyCode) ?? 'EUR' })} on ${longDay(more.paidAt)}`, sub: 'as Amazon’s money list says', tone: 'success' } : { words: !more.how || more.how === 'PERSON' ? 'A person said: the money is paid' : 'The channel shows it: the money is paid', tone: 'success' }
     case 'refund-sure': return { words: 'Said again: the money is paid', tone: 'success' }
     case 'swap': return { words: `Swap: ${text(more.from) ?? 'the old size'} for ${text(more.to) ?? 'another size'}`, tone: 'success' }
@@ -258,7 +259,8 @@ export async function returnHistory(id: string): Promise<{ events: ReturnEvent[]
   const names = await userNames([...logs.map((l) => l.userId), ...refunds.map((r) => r.actor)])
   const who = (userId: string | null) => (userId && names.get(userId)) || null
   const events: ReturnEvent[] = [
-    ...logs.map((l): ReturnEvent => { const said = eventWords(l.action, bag(l.before), bag(l.after), bag(l.metadata)); return { id: l.id, at: l.createdAt.toISOString(), who: who(l.userId), words: said.words, sub: said.sub ?? null, tone: said.tone ?? 'neutral' } }),
+    // `refund` = the log line of a payment whose tries stand below, with their sums.
+    ...logs.filter((l) => l.action !== 'refund').map((l): ReturnEvent => { const said = eventWords(l.action, bag(l.before), bag(l.after), bag(l.metadata)); return { id: l.id, at: l.createdAt.toISOString(), who: who(l.userId), words: said.words, sub: said.sub ?? null, tone: said.tone ?? 'neutral' } }),
     ...refunds.flatMap((r): ReturnEvent[] => {
       const amount = cash({ cents: r.amountCents, currency: r.currencyCode })
       if (!r.attempts.length) return [{ id: r.id, at: r.createdAt.toISOString(), who: who(r.actor), words: r.channelStatus === 'POSTED' ? `${amount} paid back` : `${amount} to be paid back`, sub: r.notes, tone: r.channelStatus === 'POSTED' ? 'success' : 'warning' }]

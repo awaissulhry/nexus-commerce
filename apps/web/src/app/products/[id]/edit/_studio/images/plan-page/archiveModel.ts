@@ -87,3 +87,10 @@ export function uploadSteps(kind: 'slots' | 'country', market: string, on: { pho
     `Drop ${own && both ? 'the photos ZIP' : both ? 'both ZIPs' : 'the ZIP'} there. Come back and press “Read again” to see it live.`]
   return { steps, care: own ? `Never use the normal upload for the photos of ${countryName(market)}: it changes the photos of all markets.${both ? ' Only the safety ZIP goes there: Catalog → Upload images.' : ''} Amazon does not promise to show them instead of the photos of all markets.` : 'These photos are for every market.' }
 }
+
+/** One line for each reason, with the photos it is about: the same sentence never stands there 16 times. */
+export function unread(broken: ReadonlyArray<{ name: string; why: string }>, most = 8): string[] {
+  const by = new Map<string, string[]>()
+  for (const { name, why } of broken) by.set(why, [...(by.get(why) ?? []), name])
+  return [...by].map(([why, names]) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}: ${why}`)
+}

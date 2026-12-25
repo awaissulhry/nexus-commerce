@@ -8,18 +8,28 @@
  */
 import type { ReactNode } from 'react'
 import { GridDensityProvider, IdentityCell } from '@/design-system/grid'
+import s from './smallPhotoCell.module.css'
 
 export interface SmallPhotoCellProps {
   image: string | null | undefined
   sku: string
-  /** The line under the SKU as plain words (also its tooltip). */
-  words?: string
+  /** The line under the SKU: the name ends in "…" in a narrow column, the variant (colour, size) stays whole. */
+  title?: string | null
+  variant?: string | null
   /** Drawn after the words (Pack home: the "+n more" trigger). */
   tail?: ReactNode
 }
 
-export function SmallPhotoCell({ image, sku, words, tail }: SmallPhotoCellProps) {
-  const sub = words || tail ? <span title={words || undefined}>{words}{words && tail ? ' ' : null}{tail}</span> : undefined
+export function SmallPhotoCell({ image, sku, title, variant, tail }: SmallPhotoCellProps) {
+  const name = title?.trim() ?? ''
+  const kind = variant?.trim() ?? ''
+  const sub = name || kind || tail ? (
+    <span className={s.line} title={[name, kind].filter(Boolean).join(' · ') || undefined}>
+      {name && <span className={s.name}>{name}</span>}
+      {kind && <span className={s.variant}>{name ? ' · ' : ''}{kind}</span>}
+      {tail && <span className={s.tail}>{tail}</span>}
+    </span>
+  ) : undefined
   return (
     <GridDensityProvider value="compact">
       <IdentityCell image={image ?? null} title={<span className="nds-cell-sku" title={sku}>{sku}</span>} sub={sub} />

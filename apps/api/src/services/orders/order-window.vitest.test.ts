@@ -47,6 +47,13 @@ beforeAll(async () => {
       await db().stockLevel.create({ data: { productId: `boots-${size}`, locationId: 'here', quantity: here, available: here } })
       await db().stockLevel.create({ data: { productId: `boots-${size}`, locationId: 'fba', quantity: amazon, available: amazon } })
     }
+    await db().product.create({ data: { id: 'jacket', sku: 'jacket', name: 'Giacca Prova', basePrice: '1', isParent: true } })
+    for (const [colour, here] of [['Nero', 3], ['Giallo', 7]] as const) {
+      const id = `jacket-${colour}-M`
+      await db().product.create({ data: { id, sku: id, name: `Giacca ${colour} M`, basePrice: '1', parentId: 'jacket', variantAttributes: { Taglia: 'M', Colore: colour } } })
+      await db().stockLevel.create({ data: { productId: id, locationId: 'here', quantity: here, available: here } })
+    }
+    await order('w-colours', { items: { create: ['Nero', 'Giallo'].map((colour) => ({ sku: `jacket-${colour}-M`, productId: `jacket-${colour}-M`, quantity: 1, price: '61' })) } })
     await db().customer.create({ data: { id: 'c1', email: 'marco@example.test', name: 'Marco Prova' } })
     await order('w-open', { customerId: 'c1' })
     await db().orderNote.create({ data: { orderId: 'w-open', body: 'Pack it as a gift', pinned: true, authorUserId: 'user-1' } })
@@ -76,6 +83,10 @@ describe('the order window', () => {
     expect(w.steps.map((s) => [s.id, s.state])).toEqual([['placed', 'done'], ['label', 'current'], ['shipped', 'todo'], ['delivered', 'todo']])
     expect(w.row.money).toMatchObject({ paid: 12200, vat: 2200 })
     expect(w.notRead).toEqual([])
+  })
+  it('🔴 two colours of one jacket: a table for each, with its own colour and its own pieces', async () => {
+    const { sizes } = await open('w-colours')
+    expect(sizes.map((table) => [table.name, table.colour, table.cells.map((cell) => [cell.size, cell.here])])).toEqual([['Giacca Prova', 'Nero', [['M', 3]]], ['Giacca Prova', 'Giallo', [['M', 7]]]])
   })
   it('🔴 a grey button says why: before it left, after it left, and when Amazon ships it', async () => {
     const [before, after, amazon] = [await open('w-open'), await open('w-gone'), await open('w-amazon')]

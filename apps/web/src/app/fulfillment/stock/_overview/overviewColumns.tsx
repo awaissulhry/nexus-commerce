@@ -156,7 +156,7 @@ const COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 76, ...numericColumn },
   { colId: 'abc', headerName: 'ABC', cellRenderer: AbcCell, width: 48 },
   { colId: 'lastMove', headerName: 'Last move', cellRenderer: LastMoveCell, width: 84 },
-  { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 44, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 56, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 /**

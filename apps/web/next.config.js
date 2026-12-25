@@ -5,7 +5,8 @@ const { tabRedirects, bareIndexRedirect } = require('./src/app/marketing/ads/rul
 // The browser's /backend API calls as an external rewrite that `next start` proxies to the API (see the module's header).
 const { backendRewrites } = require('./src/lib/workspaces/backendRewrite.cjs');
 // MCP.5 — connecting Claude: the OAuth metadata rewrite and the consent page's headers.
-const { oauthRewrites, oauthHeaders } = require('./src/lib/oauth/oauthRoutes.cjs');
+const { oauthRewrites } = require('./src/lib/oauth/oauthRoutes.cjs');
+const { pageHeaders } = require('./src/lib/page-headers.cjs');
 // Outbound v2 (P1 §2g) — pages that move into the Outbound area; only the moves a unit flipped live redirect.
 const { fulfillmentRedirects } = require('./src/app/fulfillment/_area/moves.cjs');
 // Content 2026-12-24 — the old addresses of the library, A+ content, Brand Story and the brand kit.
@@ -71,7 +72,7 @@ const nextConfig = {
     }
   },
   async headers() {
-    return oauthHeaders()
+    return pageHeaders()
   },
   // CI's smoke build (docs/ci-plan.md §3) and the Docker image (apps/web/Dockerfile): the `checks` job already
   // type-checks the app, so these builds skip that step. Unset in Railway's Railpack build, where next build still

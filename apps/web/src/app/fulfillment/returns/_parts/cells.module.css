@@ -3,6 +3,8 @@
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 .plain { font-weight: var(--nds-font-weight-normal); }
+/* The sign goes when the cell is narrow: the words say it, and a state is never cut. */
+.factBox { display: block; inline-size: 100%; min-width: 0; container-type: inline-size; }
 .glyph { display: grid; place-items: center; flex: none; inline-size: 26px; block-size: 26px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
 .glyph[data-tone='danger'] { background: var(--nds-danger-soft); color: var(--nds-danger-text); }
 .glyph[data-tone='warning'] { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
@@ -20,3 +22,4 @@
 .said svg { flex: none; }
 .photos { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .none { color: var(--nds-text-2); }
+@container (max-width: 183px) { .factBox .glyph { display: none; } }

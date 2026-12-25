@@ -368,7 +368,7 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
     )
     : (
       <GridToolbar
-        count={rows ? `${filtered ? `${shown.length.toLocaleString('en-GB')} of ` : ''}${plural(rows.length, 'SKU', 'SKUs')} with reorder settings` : failed ? 'Not read' : 'Reading…'}
+        count={rows ? `${filtered ? `${shown.length.toLocaleString('en-GB')} of ` : ''}${plural(rows.length, 'SKU', 'SKUs')}` : failed ? 'Not read' : 'Reading…'}
         right={viewsAndExport}
       >
         <span className={s.toolbarSearch}>

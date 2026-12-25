@@ -1,5 +1,5 @@
 /**
- * Outbound v2 ui-kit — server markup of OrderTags, StatusTags and OrderLine (Node, no DOM). Closed popovers and tips
+ * Outbound v2 ui-kit — server markup of OrderTags, StatusTags, SmallPhotoCell and OrderLine (Node, no DOM). Closed popovers and tips
  * draw no portal, so nothing here needs `document`.
  */
 import { createElement } from 'react'
@@ -13,6 +13,7 @@ vi.mock('next/link', () => ({
 const { OrderTags, PRIME_TIP, BUSINESS_TIP, GIFT_TIP } = await import('./OrderTags')
 const { ShipByTag, StockTag, ShipmentStatusTag } = await import('./StatusTags')
 const { OrderLine } = await import('./OrderLine')
+const { SmallPhotoCell } = await import('./SmallPhotoCell')
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -49,6 +50,15 @@ describe('OrderTags', () => {
   it('hideChannel leaves the words out; children come last', () => {
     const out = html(createElement(OrderTags, { channel: 'ETSY', fulfilment: 'OWN', hideChannel: true }, createElement('b', null, 'extra')))
     expect(text(out)).toBe('Own warehouse extra')
+  })
+})
+
+describe('SmallPhotoCell', () => {
+  it('the name and the variant are two parts, so a narrow column shortens the name and never the size', () => {
+    const out = html(createElement(SmallPhotoCell, { image: null, sku: 'RAIN-TRS-GRY-32', title: 'AIREON Rain Trousers', variant: 'Grey · 32' }))
+    expect(out).toMatch(/<span class="[^"]*name[^"]*">AIREON Rain Trousers<\/span><span class="[^"]*variant[^"]*"> · Grey · 32<\/span>/)
+    expect(out).toContain('title="AIREON Rain Trousers · Grey · 32"')
+    expect(text(html(createElement(SmallPhotoCell, { image: null, sku: 'A', title: ' ', variant: null })))).toBe('A')
   })
 })
 

@@ -10,8 +10,8 @@ const drawer = '[role="dialog"]'
 test.describe('Order address @outbound', () => {
   test('a queue row opens ?order=, Esc closes it and keeps the view', async ({ page }) => {
     await page.goto(outbound('?tab=ready'))
-    // The first order row (row 0 is the header); a click on its Customer cell opens the order.
-    const row = page.getByRole('grid').getByRole('row').nth(1)
+    // The first order row; a click on its Customer cell opens the order.
+    const row = page.getByRole('grid').locator('.ag-row:has([col-id="order"])').first()
     await expect(row).toBeVisible()
     await row.getByRole('gridcell').nth(2).click()
     await expect(page).toHaveURL(/[?&]order=ov2_order_\d+/)

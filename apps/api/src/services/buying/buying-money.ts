@@ -17,7 +17,7 @@ const names = (right: string, keys: readonly string[]) => Object.fromEntries(key
 export const BUYING_MONEY: Readonly<Record<string, string>> = Object.freeze({
   // What we pay a supplier: totals, their minimum, the limit, invoices, the tax on an order.
   ...names(FIELDS.financialsSuppliersView, [
-    'totalCents', 'euroCents', 'cents', 'amountCents', 'limitCents', 'minOrderCents', 'expectedCents', 'differenceCents', 'fromCents', 'toCents', 'totalNetCents', 'ivaCents', 'totalGrossCents', 'fullText', 'fullEnglish', 'costPerCbmCents', 'costPerKgCents', 'fixedCostCents',
+    'totalCents', 'invoiceCents', 'euroCents', 'cents', 'amountCents', 'limitCents', 'minOrderCents', 'expectedCents', 'differenceCents', 'fromCents', 'toCents', 'totalNetCents', 'ivaCents', 'totalGrossCents', 'fullText', 'fullEnglish', 'costPerCbmCents', 'costPerKgCents', 'fixedCostCents',
     // The older routes of an order and a supplier (fulfillment.routes.ts): sums of orders and what is open.
     'orderedCents', 'receivedCents', 'varianceCents', 'orderedSubtotalCents', 'receivedSubtotalCents', 'openValueCents', 'inTransitValueCents', 'thisMonthCommitCents', 'valueCents', 'eurCents',
     // The supplier's link: who holds it reads every price, and answers in the supplier's name.

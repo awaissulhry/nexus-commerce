@@ -10,6 +10,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { NewProductField, NewProductKind } from '@nexus/shared/product-create'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Banner, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -123,7 +124,7 @@ export function NewProductDialog({ open, onClose }: { open: boolean; onClose: ()
       subtitle="It starts as a draft. Nothing is sent to a channel until you publish it."
       footer={<>
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Creating…' : 'Create product'}</Button>
+        <Button variant="primary" type="submit" form={formId} disabled={busy}><SteadyWords now={busy ? 'Creating…' : 'Create product'} all={['Creating…', 'Create product']} /></Button>
       </>}
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>

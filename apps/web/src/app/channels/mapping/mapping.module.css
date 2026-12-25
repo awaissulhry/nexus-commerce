@@ -450,8 +450,9 @@
 
 @media (max-width: 1000px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
-  .rail { position: static; max-height: 240px; border-right: 0; border-bottom: 1px solid var(--nds-border); }
-  .railList { max-height: 120px; }
+  /* Above the fields the list scrolls in itself, and nothing of the rail lies on it. */
+  .rail { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--nds-border); }
+  .railList { flex: none; max-height: 200px; }
   .previewPicker { min-width: 0; width: 100%; flex-wrap: wrap; }
   .contextBar, .filterRow { padding: var(--nds-space-10); }
   .gridWrap { padding: var(--nds-space-10); }

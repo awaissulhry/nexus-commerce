@@ -102,7 +102,7 @@ export const kgWords = (g: number) => `${(g / 1000).toLocaleString('en-GB', { mi
 const cm = (v: number | string | null | undefined) => (v == null || v === '' ? null : Number(v))
 
 export function weightWords(p: Pick<ParcelShipment, 'weightGrams'>): string {
-  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed (rates use 1.5 kg)'
+  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed yet'
 }
 
 export function sizeWords(p: Pick<ParcelShipment, 'lengthCm' | 'widthCm' | 'heightCm'>): string {
@@ -129,7 +129,7 @@ export function peopleWords(p: Pick<ParcelShipment, 'pickedByName' | 'packedByNa
 export function uploadWords(p: ParcelShipment, channel: string): { tone: Tone; word: string; hint: string } {
   if (p.trackingPushError) return { tone: 'danger', word: 'Upload failed', hint: p.trackingPushError }
   if (p.trackingPushedAt) return { tone: 'success', word: 'Uploaded', hint: `${channel} has the tracking` }
-  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Queued; the paced job sends it' }
+  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Nexus sends it in the next few minutes' }
   return { tone: 'neutral', word: 'Not sent yet', hint: `Sent to ${channel} when the parcel is marked shipped` }
 }
 
@@ -390,7 +390,7 @@ export function parcelEvents(p: ParcelShipment, channel: string, now: number = D
   const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
   const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', when: when(p.shippedAt), detail: `Tracking queued for ${channel}` }
   // No scan yet: the board's two steps (shipped, then the wait). Scans: newest first, shipped last.
-  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
+  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null }] as Step[]
   return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: when(e.occurredAt), detail: e.location ?? undefined })), shipped]
 }
 

@@ -303,6 +303,7 @@ import teamRoutes from "./routes/team.routes.js";
 import { rbacHook } from "./lib/auth/rbac-hook.js";
 // Phase S2 (RBAC engine) — field-level financial stripping (enforce mode).
 import { financialFilterHook } from "./lib/auth/field-filter.js";
+import { installPlainQuery } from "./lib/plain-query.js";
 // Phase S2 (RBAC engine) — converge system roles on boot.
 import { seedSystemRoles } from "./services/team-access.service.js";
 import { closeQueue } from "./lib/queue.js";
@@ -605,6 +606,8 @@ app.register(cookie);
 // the route→permission manifest; runs in shadow mode (log-only) until S3
 // flips NEXUS_RBAC_MODE=enforce. Registered as a preHandler so it sits
 // after body parsing and can read cookies / short-circuit with a reply.
+// Before everything reads the address: no zero byte, one search text.
+installPlainQuery(app);
 app.addHook('preHandler', workspaceHook);
 app.addHook('preHandler', rbacHook);
 

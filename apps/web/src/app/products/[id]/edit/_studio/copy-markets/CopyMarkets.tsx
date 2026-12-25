@@ -13,6 +13,7 @@ import { Banner, EmptyState, Modal, useNarrow, useToast } from '@/design-system/
 import { Button, Checkbox, Input, Pill, Select, Skeleton } from '@/design-system/primitives'
 import { send } from '../../../../_tabs/api'
 import { plural } from '../../../../_tabs/places'
+import { SteadyWords } from '../../../../../_shared/steady-words/SteadyWords'
 import { UndoMessage } from '../../../../next/UndoMessage'
 import { canTake, forWhom, keptTicks, placeName, readyKeys, stopOf, toAsk, valueOf, writesOf, type CopyItem, type CopyPlan } from './model'
 import s from './copy.module.css'
@@ -63,9 +64,9 @@ export function CopyMarkets({ target, held, onClose, onSaved }: { target: CopyTa
   const wait = busy && (!plan || to === null || busy.startsWith('Nexus reads'))
   return (
     <Modal open onClose={onClose} size="xxl" sheet={narrow} title="Copy to other markets" subtitle={plan ? `From ${placeName(plan.from)}. Prices, stock, colours and sizes are never copied.` : undefined}
-      footer={<><span className={s.quiet}>Saved in Nexus only. “Publish” sends it when you say so.</span><span className="grow" /><Button touch={narrow} onClick={onClose}>Not now</Button><Button touch={narrow} variant="primary" heldReason={held ?? busy ?? (writes.length ? null : 'Tick at least one value.')} onClick={() => void save()}>Copy {writes.length ? plural(writes.length, 'value') : ''}</Button></>}>
+      footer={<><span className={s.quiet}>Saved in Nexus only. “Publish” sends it when you say so.</span><span className="grow" /><Button touch={narrow} onClick={onClose}>Not now</Button><Button touch={narrow} variant="primary" heldReason={held ?? busy ?? (writes.length ? null : 'Tick at least one value.')} onClick={() => void save()}><SteadyWords now={writes.length ? `Copy ${plural(writes.length, 'value')}` : 'Copy'} all={['Copy', `Copy ${plural(items.length, 'value')}`]} /></Button></>}>
       {problem && <Banner tone="warning" action={!plan && <Button size="sm" onClick={() => { setProblem(null); void load(null, null, onlyEmpty) }}>Try again</Button>}>{problem}</Banner>}
-      <div className={s.two}>
+      {(plan || !problem) && <div className={s.two}>
         <div className={s.choose}>
           <section aria-label="Which places"><h3>Where to</h3>{!plan ? <Skeleton height={90} /> : plan.places.length ? plan.places.map((p) => <Checkbox key={p.spot} label={`${placeName(p)}${p.listed ? '' : ', not listed yet'}`} checked={to?.includes(p.spot) ?? false} onChange={() => setTo((x) => flip(x ?? [], p.spot))} />) : <p className={s.quiet}>No other market of Amazon or eBay is connected.</p>}</section>
           <Checkbox label="Only fields that are empty there" checked={onlyEmpty} onChange={() => setOnlyEmpty((x) => !x)} />
@@ -97,7 +98,7 @@ export function CopyMarkets({ target, held, onClose, onSaved }: { target: CopyTa
             </>
           )}
         </div>
-      </div>
+      </div>}
     </Modal>
   )
 }

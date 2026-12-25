@@ -6,6 +6,7 @@
  *   the mouse      the cut text carries a `title` while the pointer is on it (read at that moment, so it is never an old one)
  *   the keyboard   the focused button, link, tab, row or choice shows the bubble of the design system with every word it cuts; Esc or the
  *                  next key takes it away
+ *   the finger     a tap on a cut text that opens nothing shows the same bubble; the next tap takes it away
  *
  * Left alone: what has a hint of its own, and the cells of a grid (they tell their words themselves, NexusGrid).
  */
@@ -62,10 +63,17 @@ export function CutWords() {
     const focus = (event: FocusEvent) => { if (byMouse || !(event.target instanceof Element) || !event.target.matches(':focus-visible')) setTip(null); else show(event.target) }
     const blur = () => setTip(null)
     const down = () => { byMouse = true; forget(); setTip(null) }
+    const tap = (event: PointerEvent) => {
+      const at = event.target
+      if (event.pointerType === 'mouse' || !(at instanceof Element) || at.closest(`${NOT_HERE}, ${CONTROL}, label, input, textarea`) || getComputedStyle(at).cursor === 'pointer') return
+      const box = cutBoxAt(at)
+      // After the tap the browser still takes the focus away from a field, and that closes a bubble.
+      if (box?.words) setTimeout(() => setTip({ words: box.words, at: box.el }), 50)
+    }
     const key = (event: KeyboardEvent) => { byMouse = false; if (event.key === 'Escape' || event.key === 'Enter') setTip(null) }
     // A list whose focus stays in its field names the choice it stands on.
     const moved = () => { const id = document.activeElement?.getAttribute('aria-activedescendant'); if (id) show(document.getElementById(id)) }
-    const listen = [['pointerover', over], ['focusin', focus], ['focusout', blur], ['pointerdown', down], ['keydown', key], ['keyup', moved]] as Array<[string, EventListener]>
+    const listen = [['pointerover', over], ['focusin', focus], ['focusout', blur], ['pointerdown', down], ['pointerup', tap], ['keydown', key], ['keyup', moved]] as Array<[string, EventListener]>
     for (const [name, work] of listen) document.addEventListener(name, work, true)
     return () => { forget(); for (const [name, work] of listen) document.removeEventListener(name, work, true) }
   }, [])

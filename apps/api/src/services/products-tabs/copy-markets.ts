@@ -138,12 +138,12 @@ export async function proposeWords(productId: string, list: readonly WordAsk[]):
 
 export interface CopyWrite { spot: string; fact: string; productIds: string[]; value: string; was: string }
 export interface CopyUndo { places: Array<{ channel: string; market: string; accountId: string; drafts: string[]; before: Array<{ id: string; field: string; value: unknown; address: unknown; /** The column, and what the copy wrote there: Undo touches it only while it still stands. */ fact?: string; wrote?: string }> }>; root: string }
-type Who = Actor & { ip?: string | null }
+type Who = Actor & { ip?: string | null; can?: (right: string) => boolean }
 async function save(place: CopyUndo['places'][number], changes: ReadonlyArray<{ id: string; field: string; value: unknown; address: unknown }>, actor: Who) {
   const answer = await saveEdits({
     changes: changes.map((c) => ({ id: c.id, field: c.field, value: c.value as never, target: 'channel' as const, intent: c.value === null ? 'reset' as const : 'set' as const, ...(c.address ? ofThisPlace(c.address) : {}) })) as never,
     marketplaceContexts: [{ channel: place.channel, marketplace: place.market, accountId: place.accountId } as never],
-  }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
+  }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, can: actor.can, logger })
   if (answer.errors?.length) throw new CopyError(answer.errors[0].error)
 }
 /** Saves what a person looked at. A value that changed there meanwhile stops its place, and nothing of that place is saved. */

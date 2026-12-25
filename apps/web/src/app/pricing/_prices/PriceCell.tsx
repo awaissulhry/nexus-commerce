@@ -70,7 +70,7 @@ function Face({ row, column }: { row: GridRow; column: PriceColumn }) {
         {view.margin !== null && <span className={s.margin} data-tone={view.marginTone}>{pct(view.margin)}</span>}
       </span>
       <span className={s.sub}>
-        {!short && <Button variant="quiet" inline tabIndex={-1} className={s.why} title={`Why this price on ${placeName(column)}?`} onClick={(e) => { own(e); api.why(row, column.key) }}>{view.why}</Button>}
+        {!short && <Button variant="quiet" inline tabIndex={-1} className={s.why} title={`${view.why}. Why this price on ${placeName(column)}?`} onClick={(e) => { own(e); api.why(row, column.key) }}>{view.why}</Button>}
         {end?.kind === 'ACT' ? <Button variant="quiet" inline tabIndex={-1} className={s.act} title={end.title} onClick={act}>{end.words}</Button> : <EndWords view={view} />}
       </span>
     </div>

@@ -13,12 +13,12 @@ import { Button, FilterChip, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePageKeys } from '@/lib/page-keys'
 import { useChildRows } from '../../fulfillment/_ui/table/useChildRows'
-import type { How, ProfitAnswer, ProfitProduct } from '../_lib/answers'
+import type { How, ProfitAnswer, ProfitNumbers, ProfitProduct } from '../_lib/answers'
 import { tabPath } from '../_lib/api'
 import { askedFor } from '../_lib/choice'
 import { matches } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { euros, pct, plural, shortTitle } from '../_lib/words'
+import { euros, NO_RATE, NOT_KNOWN, pct, plural, px, roomFor, shortTitle } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, ChannelName, Unknown } from '../_parts/parts'
@@ -50,6 +50,9 @@ const MORE: Partial<Record<Step['key'], string>> = {
   GOODS: 'What the sold pieces cost you: the cost that the order kept, else the cost of today. Pieces that came back into stock are taken off.', ADS: 'Ads of Google and Meta belong to no channel: they stand in a line of their own.',
 }
 
+/** Wide enough for its longest sum. */
+const moneyRoom = (cents: readonly number[], least: number) => roomFor(cents.map(euros), least)
+
 function stepsOf(a: ProfitAnswer, onNoCost: () => void): WaterfallStep[] {
   const without = a.products.filter((p) => p.sizesWithoutCost > 0)
   return a.steps.filter((x) => x.key !== 'NOT_COUNTED' || x.eur !== 0).map((x): WaterfallStep => {
@@ -64,7 +67,7 @@ function stepsOf(a: ProfitAnswer, onNoCost: () => void): WaterfallStep[] {
     ) : kind === 'step' && x.key !== 'VAT' && x.eur !== 0 ? (
       <div className={s.pop}>
         {MORE[x.key] && <p>{MORE[x.key]}</p>}
-        <SummaryTable label={`${LABEL[x.key]} by channel`} columns={['Channel', 'How we know', 'Money']} align={['left', 'left', 'right']} widths={['104px', undefined, '76px']}
+        <SummaryTable label={`${LABEL[x.key]} by channel`} columns={['Channel', 'How we know', 'Money']} align={['left', 'left', 'right']} widths={['104px', undefined, px(moneyRoom(x.channels.map((c) => c.eur), 76))]}
           rows={x.channels.map((c) => ({ id: c.channel ?? 'ads', cells: [<ChannelName key="c" channel={c.channel} name={c.name} />, HOW[c.how], <span key="m" className={f.num}>{euros(c.eur)}</span>] }))} />
       </div>
     ) : undefined
@@ -111,7 +114,9 @@ export function ProfitClient() {
   })
   const prices = has('pricing.edit'), costs = has('pricing.costs.edit')
   const labels = !!read.data?.totals.returnLabels
-  const columns = useMemo(() => profitColumns({ tree: tree.control, low: LOW, labels, onCost: setCost, heldPrice: prices ? null : 'You do not have the right to change prices. Ask an owner.', heldCost: costs ? null : 'You do not have the right to change costs. Ask an owner.' }), [tree.control, labels, prices, costs])
+  /** One room for each column of money: of the products and their sum. */
+  const room = useMemo(() => (least: number, get: (x: ProfitNumbers) => number | null) => roomFor([...(read.data?.products ?? []), ...(read.data ? [read.data.totals] : [])].map((x) => { const v = get(x); return x.noRate ? NO_RATE : v === null ? NOT_KNOWN : euros(v) }), least, 26), [read.data])
+  const columns = useMemo(() => profitColumns({ tree: tree.control, low: LOW, labels, room, onCost: setCost, heldPrice: prices ? null : 'You do not have the right to change prices. Ask an owner.', heldCost: costs ? null : 'You do not have the right to change costs. Ask an owner.' }), [tree.control, labels, room, prices, costs])
 
   return (
     <InsightsPage read={read} name="Profit" file={{ path: tabPath('/profit/export', query), name: 'insights-profit.csv' }} className={f.fixed}>

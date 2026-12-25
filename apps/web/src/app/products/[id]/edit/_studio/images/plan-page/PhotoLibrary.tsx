@@ -55,6 +55,13 @@ export function PhotoLibrary(props: PhotoLibraryProps) {
       <Input size="sm" type="search" aria-label="Find a photo" placeholder="Find: front, yellow, DE …" leadingIcon={<Search size={14} aria-hidden />} value={query.text} onChange={e => onQuery({ ...query, text: e.target.value })} />
       <div className={s.chips} role="group" aria-label="Show">{chips.map(c => <FilterChip className={touch.finger} key={c.id} pressed={query.chip === c.id} count={c.count} onClick={() => onQuery({ ...query, chip: query.chip === c.id ? 'all' : c.id })}>{c.label}</FilterChip>)}</div>
     </div>
+    <ul className={s.libGrid} aria-label="Library photos">
+      {rows.map(photo => <LibraryTile key={photo.id} photo={photo} on={ticked.has(photo.id)} use={useWords(facts, photo.id)} colour={facts.values.get(photo.id) ? valueLabel(read, facts.values.get(photo.id)!) : null}
+        onOpen={() => onOpen(photo.id)} onTick={range => tick(photo.id, range)} onDragging={onDragging}
+        carry={() => { const ids = ticked.has(photo.id) ? picked : [photo.id]; return { ids, from: null, label: ids.length > 1 ? `${ids.length} photos` : photo.label } }} />)}
+      {!rows.length && <li className={s.libEmpty}>{all ? <>No photo fits.<Button className={touch.finger} size="xs" variant="secondary" onClick={() => onQuery({ chip: 'all', text: '' })}>Show all {all}</Button></> : <>This product has no photos yet.<Button className={touch.finger} size="sm" variant="tonal" onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload photos</Button></>}</li>}
+    </ul>
+    {/* Below the photos: a tick must not push the photos away from under the pointer. */}
     {picked.length > 0 && <div className={s.libBar} role="region" aria-label="Chosen photos">
       <div className={s.libBarLine}><b title={first?.fullName}>{picked.length === 1 && first ? [first.label, colour && !first.label.toLowerCase().includes(valueLabel(read, colour).toLowerCase()) ? valueLabel(read, colour) : null].filter(Boolean).join(' · ') : `${picked.length} photos`}</b>
         <span>{places ? `in ${places} place${places === 1 ? '' : 's'}` : 'not used'}</span><span className={s.grow} /><Button className={touch.finger} size="xs" variant="quiet" onClick={() => onPicked([])}>Clear</Button></div>
@@ -70,12 +77,6 @@ export function PhotoLibrary(props: PhotoLibraryProps) {
         <Button className={touch.finger} size="sm" variant="danger-outline" onClick={() => onDelete(picked)}><Trash2 size={14} aria-hidden />Delete</Button>
       </div>
     </div>}
-    <ul className={s.libGrid} aria-label="Library photos">
-      {rows.map(photo => <LibraryTile key={photo.id} photo={photo} on={ticked.has(photo.id)} use={useWords(facts, photo.id)} colour={facts.values.get(photo.id) ? valueLabel(read, facts.values.get(photo.id)!) : null}
-        onOpen={() => onOpen(photo.id)} onTick={range => tick(photo.id, range)} onDragging={onDragging}
-        carry={() => { const ids = ticked.has(photo.id) ? picked : [photo.id]; return { ids, from: null, label: ids.length > 1 ? `${ids.length} photos` : photo.label } }} />)}
-      {!rows.length && <li className={s.libEmpty}>{all ? <>No photo fits.<Button className={touch.finger} size="xs" variant="secondary" onClick={() => onQuery({ chip: 'all', text: '' })}>Show all {all}</Button></> : <>This product has no photos yet.<Button className={touch.finger} size="sm" variant="tonal" onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload photos</Button></>}</li>}
-    </ul>
     <div className={s.libFoot}><Upload size={14} aria-hidden /><span>Drop photos anywhere</span><InfoTip tip="Keys: Ctrl+Z undo · U upload · arrows go from slot to slot · Space picks a photo up and puts it down · Alt+arrow moves it one slot · M opens its menu · Delete takes it out" />
       <span className={s.grow} /><Button className={touch.finger} size="xs" variant="quiet" onClick={onManage}>Edit library</Button></div>
   </>

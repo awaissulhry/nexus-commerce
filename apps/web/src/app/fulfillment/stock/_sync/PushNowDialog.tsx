@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
-import { Button, Skeleton } from '@/design-system/primitives'
+import { Button, Skeleton, Spinner } from '@/design-system/primitives'
 import { postPushNow, readPushNow, readPushNowJob } from './syncPushApi'
 import {
   going, jobDone, newlyLeft, notQueued, progressWords, pushNowButton, pushNowTitle, resultWords, stayCount, stayNames, staying,
@@ -80,10 +80,10 @@ export function PushNowDialog({ listingIds, scope, onClose, onDone }: PushNowDia
       open onClose={close} size="md" sheet initialFocus="dialog" busy={!plan && !error} subtitle={scope}
       title={done ? 'Push now' : pushNowTitle(plan)}
       footer={<>
-        <Button onClick={close}>{done || nothing || sending ? 'Close' : 'Cancel'}</Button>
+        <Button className={css.steady} onClick={close}>{done || nothing || sending ? 'Close' : 'Cancel'}</Button>
         {!done && !nothing && (
           <Button variant="primary" onClick={() => void send()} aria-busy={sending || undefined} disabled={sending} heldReason={!plan ? (error ? 'The numbers could not be read.' : 'Reading the numbers first.') : null}>
-            <Send size={14} aria-hidden />{sending ? 'Queuing' : plan ? pushNowButton(plan) : 'Send again'}
+            {sending ? <Spinner size={14} /> : <Send size={14} aria-hidden />}{plan ? pushNowButton(plan) : 'Send again'}
           </Button>
         )}
       </>}

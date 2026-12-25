@@ -121,11 +121,11 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
 
   const list = useMemo<ListRow[]>(() => shown.map((r) => ({ ...r, isOpen: r.id === id, unsaved: unsaved.has(r.id) })), [shown, id, unsaved])
   const columns = useMemo<ColDef<ListRow>[]>(() => [
-    { ...still, colId: 'name', valueGetter: (p) => p.data && `${p.data.name}${p.data.unsaved ? ' (not saved)' : ''}`, headerName: 'Saved answer', flex: 1, minWidth: 194, cellRenderer: ({ data }: Cell) => data && <span className={s.two}><span className={s.strong} title={data.name}>{data.name}</span><span className={s.sub} title={firstWords(data.texts)}>{data.unsaved && <b className={s.unsaved}>Not saved yet · </b>}{firstWords(data.texts)}</span></span> },
-    { ...still, colId: 'topic', field: 'topic', headerName: 'Topic', width: 96, cellRenderer: ({ data }: Cell) => data?.topic && <Tag tone="neutral">{TOPIC_WORDS[data.topic].words}</Tag> },
-    { ...still, colId: 'shortcut', field: 'shortcut', headerName: 'Type this', width: 90, cellRenderer: ({ data }: Cell) => data?.shortcut && <Kbd>/{data.shortcut}</Kbd> },
-    ...LANGUAGES.map((l): ColDef<ListRow> => ({ ...still, colId: l, headerName: l.toUpperCase(), headerTooltip: languageName(l), width: 52, sortable: false, cellRenderer: ({ data }: Cell) => data && <LanguageMark row={data} language={l} /> })),
-    { ...still, ...integerColumn<ListRow>('used30'), colId: 'used', headerName: 'Used', headerTooltip: 'In the last 30 days', width: 70, sort: 'desc' },
+    { ...still, colId: 'name', valueGetter: (p) => p.data && `${p.data.name}${p.data.unsaved ? ' (not saved)' : ''}`, headerName: 'Saved answer', flex: 1, minWidth: 188, cellRenderer: ({ data }: Cell) => data && <span className={s.two}><span className={s.strong} title={data.name}>{data.name}</span><span className={s.sub} title={firstWords(data.texts)}>{data.unsaved && <b className={s.unsaved}>Not saved yet · </b>}{firstWords(data.texts)}</span></span> },
+    { ...still, colId: 'topic', field: 'topic', headerName: 'Topic', width: 92, cellRenderer: ({ data }: Cell) => data?.topic && <Tag tone="neutral">{TOPIC_WORDS[data.topic].words}</Tag> },
+    { ...still, colId: 'shortcut', field: 'shortcut', headerName: 'Type this', width: 86, cellRenderer: ({ data }: Cell) => data?.shortcut && <Kbd>/{data.shortcut}</Kbd> },
+    ...LANGUAGES.map((l): ColDef<ListRow> => ({ ...still, colId: l, headerName: l.toUpperCase(), headerTooltip: languageName(l), width: 48, sortable: false, cellRenderer: ({ data }: Cell) => data && <LanguageMark row={data} language={l} /> })),
+    { ...still, ...integerColumn<ListRow>('used30'), colId: 'used', headerName: 'Used', headerTooltip: 'In the last 30 days', width: 84, sort: 'desc' },
     actionsColumn<ListRow>({ primary: { label: 'Copy', onClick: (r) => void copy(r), ariaLabel: (r) => `Copy ${r.name}` } }),
   ], [copy])
 

@@ -90,15 +90,15 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
 })
 
 export const RESERVED_COLUMNS: ColDef<ReservedRow>[] = [
-  { colId: 'kind', headerName: 'Kind', cellRenderer: KindCell, width: 120 },
-  { colId: 'source', headerName: 'Source', valueGetter: (p) => p.data?.source, width: 116 },
-  { colId: 'for', headerName: 'For', cellRenderer: ForCell, width: 200 },
-  { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 240, flex: 1, lockVisible: true },
-  { colId: 'where', headerName: 'Where', valueGetter: (p) => p.data?.where, width: 96 },
+  { colId: 'kind', headerName: 'Kind', cellRenderer: KindCell, width: 104 },
+  { colId: 'source', headerName: 'Source', valueGetter: (p) => p.data?.source, width: 96 },
+  { colId: 'for', headerName: 'For', cellRenderer: ForCell, width: 176 },
+  { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 220, flex: 1, lockVisible: true },
+  { colId: 'where', headerName: 'Where', valueGetter: (p) => p.data?.where, width: 88 },
   { colId: 'units', headerName: 'Units', valueGetter: (p) => p.data?.units, width: 64, ...numericColumn },
-  { colId: 'ends', headerName: 'Ends', cellRenderer: EndsCell, width: 150 },
-  { colId: 'state', headerName: 'State', cellRenderer: StateCell, width: 96 },
-  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 176, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'ends', headerName: 'Ends', cellRenderer: EndsCell, width: 136 },
+  { colId: 'state', headerName: 'State', cellRenderer: StateCell, width: 88 },
+  { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 176, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 export const RESERVED_DEFAULT_COLDEF: ColDef<ReservedRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

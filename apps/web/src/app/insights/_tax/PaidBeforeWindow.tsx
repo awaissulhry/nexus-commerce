@@ -11,10 +11,11 @@ import { Download } from 'lucide-react'
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { orderAddress } from '../../orders/_window/orderTabs'
 import type { TaxAnswer } from '../_lib/answers'
 import { saveFile, tabPath } from '../_lib/api'
-import { ownMoney, plural, rangeWords } from '../_lib/words'
+import { ownMoney, plural, px, rangeWords, roomFor } from '../_lib/words'
 import { useInsights } from '../_shell/InsightsShell'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
@@ -28,11 +29,11 @@ export function PaidBeforeWindow({ rows, words, query, heldExport, onClose }: { 
   const money = (cents: number, currency: string) => <span className={f.num}>{ownMoney(cents, currency)}</span>
   return (
     <Modal open onClose={onClose} size="lg" sheet title="Paid back before, without a number" subtitle={`${words}, ${plural(rows.length, 'refund')}`}
-      footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> {saving ? 'Making the file…' : 'Download for the accountant'}</Button></>}>
+      footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> <SteadyWords now={saving ? 'Making the file…' : 'Download for the accountant'} all={['Download for the accountant', 'Making the file…']} /></Button></>}>
       <div className={s.orders}>
         {problem && <Banner tone="danger" title="The file was not made">{problem}</Banner>}
         <p className={s.note}>This money went back on the day beside it. It has no credit note number, and Nexus gives it none by itself. Ask your accountant. When you take the number in the return, the line goes.</p>
-        <SummaryTable label="Paid back before, without a number" density={narrow ? 'roomy' : undefined} columns={narrow ? ['Refund', 'Written, and by Amazon'] : ['Day', 'Order', 'Return', 'Channel', 'A person wrote', 'Amazon says']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'left', 'right', 'right']} widths={narrow ? ['56%'] : ['92px', undefined, '132px', '84px', '104px', '104px']}
+        <SummaryTable label="Paid back before, without a number" density={narrow ? 'roomy' : undefined} columns={narrow ? ['Refund', 'Written, and by Amazon'] : ['Day', 'Order', 'Return', 'Channel', 'A person wrote', 'Amazon says']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'left', 'right', 'right']} widths={narrow ? ['56%'] : ['96px', undefined, '132px', '84px', px(roomFor(rows.map((r) => ownMoney(r.amountCents, r.currencyCode)), 104)), px(roomFor(rows.map((r) => ownMoney(r.amazonCents ?? 0, r.currencyCode)), 104))]}
           rows={rows.map((r) => {
             const order = r.orderId ? <Link key="o" href={orderAddress(r.orderId, 'money')} className={s.cut}>{r.orderNumber ?? 'Open'}</Link> : 'No order'
             const amazon = r.amazonCents === null ? <span className={f.quiet}>—</span> : money(r.amazonCents, r.currencyCode)

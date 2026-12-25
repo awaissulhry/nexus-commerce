@@ -430,7 +430,7 @@ async function sendOneEmail(to: string, msg: { from: string | undefined; subject
 function mailFrame(title: string, inner: string, footer: string): string {
   // Plain HTML, no app styles (X16): readable on white in light and dark mail clients.
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#ffffff;color:#0f172a;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5">
-<div style="max-width:600px;margin:0 auto">
+<div style="max-width:600px;margin:0 auto;overflow-wrap:anywhere">
 <h1 style="font-size:18px;margin:0 0 12px">${esc(title)}</h1>
 ${inner}
 <p style="margin:24px 0 0;font-size:12px;color:#475569">${esc(footer)}</p>
@@ -763,7 +763,7 @@ export function renderDigest(i: {
   const byPage: Record<string, number> = {}
   const htmlParts: string[] = []
   const textParts: string[] = []
-  const tile = (n: number, words: string) => `<td style="padding:8px 12px;border:1px solid #e2e8f0"><div style="font-size:20px;font-weight:700">${n}</div><div style="color:#475569">${esc(words)}</div></td>`
+  const tile = (n: number, words: string) => `<td style="padding:8px 12px;border:1px solid #e2e8f0;overflow-wrap:normal"><div style="font-size:20px;font-weight:700">${n}</div><div style="color:#475569">${esc(words)}</div></td>`
   htmlParts.push(`<p style="margin:0 0 12px">Good morning. ${rows.length} SKU${rows.length === 1 ? ' needs' : 's need'} a step today.</p>`)
   htmlParts.push(`<table style="border-collapse:collapse;margin:0 0 16px"><tr>${tile(counts.OUT, 'Out')}${tile(counts.CRITICAL, 'Critical')}${tile(counts.LOW, 'Low')}${tile(counts.BACK_TO_OK, 'Back to OK since yesterday')}</tr></table>`)
   textParts.push(`Good morning. ${rows.length} SKU${rows.length === 1 ? ' needs' : 's need'} a step today.`, `${counts.OUT} Out · ${counts.CRITICAL} Critical · ${counts.LOW} Low · ${counts.BACK_TO_OK} Back to OK since yesterday`)

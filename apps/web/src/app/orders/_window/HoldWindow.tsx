@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Textarea } from '@/design-system/primitives'
 import { waitChoices } from '../../fulfillment/outbound/_order/orderModalModel'
+import { Foot } from './Foot'
 import s from './windows.module.css'
 
 export const HOLD_REASONS = ['Wait for the size', 'Wait for the address', 'Wait for stock', 'Check the buyer', 'Another reason'] as const
@@ -13,7 +14,8 @@ const NO_END = 'open'
 const endWords = (e: { id: string; when: string }) => (e.id === 'latest' ? `${e.when}, 2 h before ship-by` : e.id === '4h' ? `In 4 hours: ${e.when}` : e.when)
 
 export interface HoldPress { reason: string; until: string | null; note: string }
-export function HoldWindow({ number, who, count = 1, shipBy, noParcel, busy, onClose, onHold }: {
+export function HoldWindow({ number, who, count = 1, shipBy, noParcel, busy, problem, onClose, onHold }: {
+  problem?: string | null
   number: string; who: string | null; count?: number; shipBy: string | null
   /** No parcel is made yet: then only a time can end the hold. */
   noParcel: boolean
@@ -33,7 +35,7 @@ export function HoldWindow({ number, who, count = 1, shipBy, noParcel, busy, onC
   return (
     <Modal
       open onClose={() => { if (!busy) onClose() }} size="sm" sheet title={count > 1 ? `Hold ${count} orders` : 'Hold this order'} subtitle={count > 1 ? undefined : [number, who].filter(Boolean).join(' · ')}
-      footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={held} onClick={() => onHold({ reason: why === 'Another reason' ? note.trim() : why, until, note: why === 'Another reason' ? '' : note.trim() })}>Hold</Button></>}
+      footer={<Foot problem={problem}><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={held} onClick={() => onHold({ reason: why === 'Another reason' ? note.trim() : why, until, note: why === 'Another reason' ? '' : note.trim() })}>Hold</Button></Foot>}
     >
       <div className={s.form}>
         <Field label="Why"><Listbox value={why} onChange={(v) => setWhy(String(v))} options={HOLD_REASONS.map((r) => ({ value: r, label: r }))} ariaLabel="Why" searchable={false} width="100%" /></Field>

@@ -24,6 +24,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import type { CellSaveTracker } from '@/design-system/grid'
 import type { GridAction } from '@/design-system/grid/actions/registry'
 import { Drawer } from '@/design-system/components/Drawer'
 import { Tabs } from '@/design-system/components/Tabs'
@@ -41,6 +42,7 @@ import { useCompare } from './useCompare'
 import { matchesOpenRecord } from '../sheet/compareTargets'
 import { useRecordState } from './useRecordState'
 import { fieldHistorySelection } from './fieldHistorySelection'
+import { fieldSave } from './fieldSaves'
 import { useRestorePoints } from './useRestorePoints'
 import { useRecordImages } from '../images/record'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -164,6 +166,8 @@ export interface RecordDrawerProps<R extends SheetRow = SheetRow> {
    * studio (it is "Catalog status" in the Products list). Absent: the head keeps the catalog status.
    */
   selling?: RecordSelling
+  /** The sheet's save marks: the drawer writes through the sheet, so a refusal lands there. */
+  saves?: CellSaveTracker
 }
 
 export function RecordDrawer<R extends SheetRow = SheetRow>({
@@ -186,10 +190,24 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
   onFormulaSaved,
   writesRefused,
   selling,
+  saves,
 }: RecordDrawerProps<R>) {
   const [tab, setTab] = useState<TabId>('record')
   const [inspecting, setInspecting] = useState<SheetColumn | null>(null)
-  const [writeStates, setWriteStates] = useState<Record<string, RecordWriteResult>>({})
+  const [ownStates, setWriteStates] = useState<Record<string, RecordWriteResult>>({})
+  const [saveTick, setSaveTick] = useState(0)
+  useEffect(() => {
+    if (!saves) return
+    const stop = saves.subscribe(() => setSaveTick((n) => n + 1))
+    return () => { stop() }
+  }, [saves])
+  const writeStates = useMemo(() => {
+    if (!saves || !row) return ownStates
+    const all: Record<string, RecordWriteResult> = {}
+    for (const { key } of columns) { const state = fieldSave(saves.get(row.id, key), ownStates[key]); if (state) all[key] = state }
+    return all
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the tracker changes in place; its tick says when
+  }, [saves, row?.id, columns, ownStates, saveTick])
   const confirm = useDrawerConfirm()
 
   // PES.5 §3.2 sends `scope.label` ("eBay · IT"). Preferred over anything assembled here, so the
@@ -263,7 +281,9 @@ export function RecordDrawer<R extends SheetRow = SheetRow>({
         const res = await fetch(`${getBackendUrl()}/api/products/${row.id}/restore`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ at, fields, expectedVersion: row.version }),
+          // The record at a moment holds the shared texts of the first language. The text door refuses a text that does not say
+          // which one it is, so no lost description could be put back here.
+          body: JSON.stringify({ at, fields, expectedVersion: row.version, contentAddress: { tier: 'source' } }),
         })
         if (res.status === 409) {
           // Same contract as a cell write: someone else moved the record under us.

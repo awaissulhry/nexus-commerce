@@ -21,18 +21,26 @@
 .together { max-width: 320px; line-height: 1.45; }
 .together ul { margin: var(--nds-space-4) 0 0; padding-inline-start: var(--nds-space-18); }
 
-.notSold { margin: 0; padding: 0; list-style: none; }
-.notRow { display: grid; grid-template-columns: minmax(0, 1fr) 130px 84px 104px auto; align-items: center; gap: var(--nds-space-14); min-height: 44px; padding: var(--nds-space-4) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
-.notRow > :first-child { min-width: 0; }
-.notRow > :first-child a { display: block; white-space: nowrap; }
-.notMore { padding: var(--nds-space-10) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+/* the numbers say how wide their columns are; the name takes the rest and is cut with "…" */
+.notSold { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, max-content); column-gap: var(--nds-space-14); margin: 0; padding: 0; list-style: none; }
+.notRow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 44px; padding: var(--nds-space-4) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+.notRow > :first-child { position: relative; min-width: 0; }
+.notRow > :last-child { grid-column-end: -1; }
+.notRow > :first-child a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notMore { grid-column: 1 / -1; padding: var(--nds-space-10) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
 .notPhone { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .phoneChips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 
 @media (max-width: 1180px) { .facts { flex: 1 0 100%; justify-content: flex-start; } .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'table' 'sizes' 'cross' 'hours'; } }
 @media (max-width: 760px) {
+  /* on a card every value begins at the same edge */
+  .barTrack { display: none; }
+  .barCell { justify-content: flex-start; }
+  .stock { align-items: flex-start; }
   .strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-8); }
   .search { width: 100%; }
+  .notSold { display: block; }
   .notRow { grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-4) var(--nds-space-8); padding: var(--nds-space-8) 0; }
+  .notRow > :last-child { grid-column-end: auto; }
   .notRow > :first-child { grid-column: 1 / -1; }
 }

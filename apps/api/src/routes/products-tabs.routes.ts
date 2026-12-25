@@ -52,7 +52,8 @@ const kindsOf = (value: unknown): TextKind[] => TEXT_KINDS.filter((k) => Array.i
 const textsOf = (value: unknown): Partial<Record<TextKind, string>> => Object.fromEntries(Object.entries((value ?? {}) as Record<string, unknown>).filter((e): e is [TextKind, string] => TEXT_KINDS.includes(e[0] as TextKind) && typeof e[1] === 'string').map(([k, v]) => [k, v.slice(0, 20_000)]))
 /** A store or a market in an address: letters only, else nothing. */
 const scopeWord = (value: unknown) => { const w = text(value).toUpperCase(); return /^[A-Z]{2,12}$/.test(w) ? w : null }
-const person = (request: FastifyRequest) => ({ ...actor(request), ip: request.ip })
+/** Who writes, and what they may do: a price or a cost in the change asks its own right, also when an Undo brings it. */
+const person = (request: FastifyRequest) => ({ ...actor(request), ip: request.ip, can: permissionCheckerFor(request) })
 
 export default async function productsTabsRoutes(fastify: FastifyInstance) {
   // ── Families ───────────────────────────────────────────────────────────────────────────────────
@@ -131,9 +132,10 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
     const page = await missingPage(text(request.query.place).toUpperCase() || null, scopeWord(request.query.channel))
     return seesMoney(request) ? page : { ...page, rows: page.rows.map((r) => ({ ...r, keepCents: null })), hidden: true }
   })
-  fastify.post('/products-tabs/missing/never', async (request) => {
-    const b = body(request)
-    await sayNeverHere({ productIds: texts(b.productIds, 500), spot: text(b.place).toUpperCase(), undo: b.undo === true, actor: actor(request) })
+  fastify.post('/products-tabs/missing/never', async (request, reply) => {
+    const b = body(request), productIds = texts(b.productIds, 500), place = text(b.place)
+    if (!productIds.length || !place.includes(':')) return reply.code(400).send({ error: 'Say which products, and for which place.' })
+    await sayNeverHere({ productIds, spot: place.toUpperCase(), undo: b.undo === true, actor: actor(request) })
     return { ok: true }
   })
 

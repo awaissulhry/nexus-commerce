@@ -6,6 +6,7 @@ import type { ChannelMediaLayout } from '@nexus/shared/media-plan-channels'
 
 import { Tabs, tabPanelProps } from '@/design-system/components'
 import { Button, ExpandToggle, Pill, SegmentedControl } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { capital, COLUMNS, photoLabel, photoOf, type Board } from './board'
 import { buyerViews, photoInSlot } from './buyer'
 import { checkCounts, type MediaRead } from './model'
@@ -58,7 +59,7 @@ function OnSaleNow({ read, line, at, place, failure, onOpen, onReadAgain }: Belo
   if (!line.d.targetable) return <p className={s.belowText}>{line.d.refusal}</p>
   if (!place) return <p className={s.belowText} role="status">{failure ?? 'Looking up what was read last…'}</p>
   const live = place.live, channel = channelOf(line), reading = live.state === 'READING'
-  const again = <Button className={touch.finger} size="xs" variant="quiet" heldReason={reading ? `Nexus reads ${channel} now.` : null} onClick={onReadAgain}><RefreshCw size={12} aria-hidden />{reading ? 'Reading…' : live.readAt ? 'Read again' : 'Read now'}</Button>
+  const again = <Button className={touch.finger} size="xs" variant="quiet" heldReason={reading ? `Nexus reads ${channel} now.` : null} onClick={onReadAgain}><RefreshCw size={12} aria-hidden /><SteadyWords now={reading ? 'Reading…' : live.readAt ? 'Read again' : 'Read now'} all={['Read again', 'Read now', 'Reading…']} /></Button>
   if (line.channel === 'ETSY') return <p className={s.belowText}>Nexus does not read the photos of Etsy yet. Look at them in the Etsy shop.</p>
   if (!live.readAt) return <div className={s.liveLine}><span role="status">{reading ? `Nexus reads ${channel} now. The photos come in a moment.` : live.state === 'FAILED' ? <><b>Not known.</b> {live.error}</> : line.state?.tone === 'draft' ? `Nothing is on ${channel} yet.` : <><b>Not known.</b> Nexus did not read {channel} yet, so it does not say what buyers see.</>}</span><span className={s.grow} />{line.state?.tone !== 'draft' && again}</div>
   const different = rows.reduce((n, r) => n + r.different, 0), unknown = rows.reduce((n, r) => n + r.unknown, 0)

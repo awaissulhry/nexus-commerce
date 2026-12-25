@@ -96,11 +96,11 @@ describe('Retry tracking: every answer kind', () => {
   const one = [failed()]
   it('done: the board’s notice for a row and for the ticked rows; skipped rows named', () => {
     expect(retryAnswer(one, { status: 200, body: { requeued: 1, skipped: [] }, conflict: null })).toEqual({
-      kind: 'done', banner: { tone: 'success', title: 'Retry queued for 13-11901-88730', desc: 'The paced upload job sends it in the next minutes.' },
+      kind: 'done', banner: { tone: 'success', title: 'Retry queued for 13-11901-88730', desc: 'Nexus sends it in the next few minutes.' },
     })
     const two = retryAnswer([failed('a'), failed('b'), failed('c')], { status: 200, body: { requeued: 2, skipped: [{ id: 'u-c', reason: 'ALREADY_SENT' }] }, conflict: null })
-    expect(two).toEqual({ kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: '2 tracking uploads go out with the paced job. Skipped 1: already sent.' } })
-    expect(retryAnswer([failed('a'), failed('b')], { status: 200, body: { requeued: 1, skipped: [] }, conflict: null }).banner.desc).toBe('1 tracking upload goes out with the paced job.')
+    expect(two).toEqual({ kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: '2 tracking uploads go out in the next few minutes. Skipped 1: already sent.' } })
+    expect(retryAnswer([failed('a'), failed('b')], { status: 200, body: { requeued: 1, skipped: [] }, conflict: null }).banner.desc).toBe('1 tracking upload goes out in the next few minutes.')
   })
   it('refused: nothing queued (with why), a refusal, a reused key', () => {
     expect(retryAnswer(one, { status: 200, body: { requeued: 0, skipped: [{ id: 'u-s1', reason: 'NOT_RETRYABLE_PENDING' }] }, conflict: null })).toEqual({

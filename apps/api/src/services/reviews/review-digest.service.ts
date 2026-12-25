@@ -103,7 +103,7 @@ function renderDigestHtml(d: ReviewDigest): string {
           .map((c) => `<li>${CATEGORY_LABEL[c.category] ?? c.category} — ${c.count}</li>`)
           .join('')
       : '<li>None</li>'
-  return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;max-width:560px;margin:0 auto;padding:16px">
+  return `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;overflow-wrap:anywhere;max-width:560px;margin:0 auto;padding:16px">
   <h2 style="margin:0 0 4px">Daily review digest</h2>
   <p style="color:#64748b;margin:0 0 16px">Last ${d.windowHours}h across Amazon · eBay · Shopify</p>
   ${d.pipelineWarnings.length > 0 ? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:12px;margin:0 0 16px"><strong style="color:#b91c1c">⚠ Pipeline needs attention</strong><ul style="margin:6px 0 0;color:#7f1d1d">${d.pipelineWarnings.map((w) => `<li>${w}</li>`).join('')}</ul></div>` : ''}

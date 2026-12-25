@@ -4,8 +4,8 @@
 .muted a { color: var(--nds-primary); text-decoration: underline; }
 .wrong { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
-.form { display: grid; gap: var(--nds-space-12); align-content: start; min-width: 0; }
-.stack { display: grid; gap: var(--nds-space-8); }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); align-content: start; min-width: 0; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-8); }
 .page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .line { padding: var(--nds-space-12) var(--nds-space-16); }
 .kit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
@@ -32,7 +32,7 @@
 .colours figcaption > :last-child { position: absolute; top: 4px; right: 4px; border-radius: var(--nds-radius-md); background: var(--nds-surface); opacity: 0; }
 .colours figure:is(:hover, :focus-within) figcaption > :last-child { opacity: 1; }
 .fonts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
-.font { display: grid; align-content: start; gap: var(--nds-space-4); width: 100%; height: 100%; min-height: 72px; padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); text-align: left; font-weight: 400; }
+.font { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--nds-space-4); width: 100%; height: 100%; min-height: 72px; padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); text-align: left; font-weight: 400; }
 .fonts > * { align-self: stretch; }
 .font:hover { border-color: var(--nds-primary); }
 .font > span { line-height: 1.25; color: var(--nds-text-strong); }
@@ -40,7 +40,7 @@
 .marks { margin: 0; padding: 0; list-style: none; }
 .marks li { display: flex; align-items: center; gap: var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); }
 .marks li > :first-child { flex: 1; min-width: 0; }
-.markLine { display: grid; width: 100%; padding: var(--nds-space-6) 0; text-align: left; line-height: 1.35; font-size: var(--nds-font-size-base); }
+.markLine { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; padding: var(--nds-space-6) 0; text-align: left; line-height: 1.35; font-size: var(--nds-font-size-base); }
 .markLine b { font-weight: 550; }
 .markLine small { font-size: var(--nds-font-size-xs-plus); font-weight: 400; color: var(--nds-text-3); }
 .kit .english { padding: 2px 4px; border-color: transparent; background: none; font-size: var(--nds-font-size-sm); color: var(--nds-text-3); resize: none; }

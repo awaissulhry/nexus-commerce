@@ -658,7 +658,7 @@ export function WorkersClient() {
       render: (r) => (
         <div className="sbw-status">
           <span
-            className={`sbw-badge ${r.status.tone}${r.status.word === 'not-set-up' ? ' outline' : ''}`}
+            className={`sbw-badge ${r.status.tone}${r.status.word === 'not-set-up' ? ' unset' : ''}`}
           >
             <span className="dot" aria-hidden />
             {r.status.label}
@@ -1253,7 +1253,7 @@ export function WorkersClient() {
                 {COLUMNS.map((c) => {
                   const on = cols.includes(c.key)
                   return (
-                    <label key={c.key} className={`sbw-colsrow ${c.fixed ? 'fixed' : ''}`}>
+                    <label key={c.key} className={`sbw-colsrow${c.fixed ? ' always' : ''}`}>
                       <input
                         type="checkbox"
                         checked={on}

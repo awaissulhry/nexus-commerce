@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { aboutBytes, archivePreviewSchema, countryName, filesByAsin, filesInWords, shrunk, uploadSteps, type ArchivePreview } from './archiveModel'
+import { unread, aboutBytes, archivePreviewSchema, countryName, filesByAsin, filesInWords, shrunk, uploadSteps, type ArchivePreview } from './archiveModel'
 
 const file = (asin: string, slot: string, skus: string[], photo = slot.toLowerCase()) => ({ name: `${asin}.${slot}.jpg`, asin, slot, skus, assetId: `a-${photo}`, photo })
 const preview = (extra: Partial<ArchivePreview> = {}): ArchivePreview => ({ market: 'DE', kind: 'slots', language: 'de', apiLanguage: 'it', apiMarket: 'IT', digest: 'a'.repeat(64),
@@ -38,5 +38,9 @@ describe('Amazon ZIP window (P4d)', () => {
   it('tells how the files come together', () => {
     const files = ['M', 'L'].flatMap(z => [file(`B0NERO${z}`, 'MAIN', [`NERO-${z}`]), file(`B0NERO${z}`, 'PT01', [`NERO-${z}`]), file(`B0GIAL${z}`, 'MAIN', [`GIALLO-${z}`])])
     expect(filesInWords(files, sku => sku.startsWith('NERO') ? 'Nero' : 'Giallo', n => `size${n === 1 ? '' : 's'}`)).toBe('Nero 2 × 2 sizes, Giallo 1 × 2 sizes')
+  })
+  it('says each reason once, with the photos it is about', () => {
+    const broken = (n: number, why: string) => Array.from({ length: n }, (_, i) => ({ name: `Black ${i + 1}`, why }))
+    expect(unread([...broken(10, 'The store does not answer.'), { name: 'Chart', why: 'It is not readable.' }])).toEqual(['Black 1, Black 2, Black 3, Black 4, Black 5, Black 6, Black 7, Black 8 and 2 more: The store does not answer.', 'Chart: It is not readable.'])
   })
 })

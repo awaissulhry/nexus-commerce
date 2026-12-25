@@ -14,6 +14,7 @@ import { ORDER_PAYMENT_WORDS, type OrderPayment } from '@nexus/shared/orders'
 import type { TagTone } from '@/design-system/primitives'
 import { InfoTip, Tag } from '@/design-system/primitives'
 import { channelWords, fulfilmentTitle, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
+import s from './orderTags.module.css'
 
 export interface OrderTagsProps {
   channel: string
@@ -53,10 +54,10 @@ export function TipTag({ tone, label, tip }: { tone: TagTone; label: string; tip
 export function OrderTags({ channel, market, fulfilment, prime, business, payment, gift, hideChannel, children }: OrderTagsProps) {
   const f = fulfilmentWord(channel, fulfilment)
   return (
-    <span className="nds-cell-tags">
+    <span className={`nds-cell-tags ${s.tags}`}>
+      {payment && <span className={s.state}><TipTag tone={payment === 'NOT_PAID' ? 'warning' : 'neutral'} label={ORDER_PAYMENT_WORDS[payment]} tip={PAYMENT_TIP[payment]} /></span>}
       {!hideChannel && <span>{channelWords(channel, market)}</span>}
       {f && <Tag tone="neutral" title={fulfilmentTitle(f)}>{f}</Tag>}
-      {payment && <TipTag tone={payment === 'NOT_PAID' ? 'warning' : 'neutral'} label={ORDER_PAYMENT_WORDS[payment]} tip={PAYMENT_TIP[payment]} />}
       {prime && <TipTag tone="info" label="Prime" tip={PRIME_TIP} />}
       {business && <TipTag tone="neutral" label="Business" tip={BUSINESS_TIP} />}
       {gift && channel === 'ETSY' && <TipTag tone="info" label="Gift" tip={GIFT_TIP} />}

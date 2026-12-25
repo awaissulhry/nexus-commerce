@@ -552,12 +552,12 @@ export function sortRows(rows: readonly SuggestionRow[], sorts: readonly string[
 
 /** The Sort chip's choices: each one a multi-sort (kept in `?sorts=`). */
 export const SORT_CHOICES: ReadonlyArray<{ value: string; label: string; short: string }> = [
-  { value: 'urgency.asc,orderBy.asc', label: 'Supply status, then order by', short: 'Supply status, Order by' },
+  { value: 'urgency.asc,orderBy.asc', label: 'Supply status, then order by', short: 'Supply status' },
   { value: 'orderBy.asc,urgency.asc', label: 'Order by, soonest first', short: 'Order by ↑' },
   { value: 'value.desc,urgency.asc', label: 'Value to order, highest first', short: 'Value ↓' },
   { value: 'cover.asc,urgency.asc', label: 'Cover, lowest first', short: 'Cover ↑' },
   { value: 'qty.desc', label: 'Suggested quantity, highest first', short: 'Qty ↓' },
-  { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then supply status', short: 'Supplier, Supply status' },
+  { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then supply status', short: 'Supplier A–Z' },
   { value: 'sku.asc', label: 'SKU A–Z', short: 'SKU ↑' },
 ]
 

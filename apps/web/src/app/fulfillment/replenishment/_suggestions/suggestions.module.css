@@ -85,6 +85,7 @@
 
 .searchField > input {
   min-width: 0;
+  text-overflow: ellipsis;
 }
 
 /* ── cells ── */
@@ -100,15 +101,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.clamp2 {
-  display: -webkit-box;
-  overflow: hidden;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-height: 1.2;
 }
 
 .cellSub {
@@ -159,22 +151,18 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
-  flex-wrap: wrap;
-  align-content: flex-start;
-  row-gap: var(--nds-space-8);
   min-width: 0;
   max-width: 100%;
-  max-height: 20px;
   overflow: hidden;
 }
 
-/* One line: the SKU and the tag stay whole. The channels end in "…"; with no room for a word they wrap out of sight
-   (the whole line is in the title). */
+/* One line: the SKU and the tag stay whole. The channels end in "…", also when there is room for that sign only: nothing goes
+   away without a word (the whole line is in the title). */
 .productSub > * { flex: none; }
 
 .productSub > .productChannels {
-  flex: 1 1 10ch;
-  min-width: 10ch;
+  flex: 1 1 0;
+  min-width: 1.4em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -68,7 +68,7 @@ import {
   type ListingFacts,
   type PageScope,
 } from './listingColumns'
-import { chipAriaLabel, chipLines, chipText, foldNotListed, nextStepPlace, orderedChips, type PlacedChip } from './marketChips'
+import { cardChips, chipAriaLabel, chipLines, chipText, foldNotListed, nextStepPlace, orderedChips, type PlacedChip } from './marketChips'
 import { openDestination, openHeldReason, tabForChip, type ListingTab } from './listingDialogModel'
 import { MARKETS_MIN_WIDTH } from './marketsWidth'
 import { absoluteTime, relativeTime } from './relativeTime'
@@ -172,7 +172,7 @@ const GLYPH_ICON: Record<Exclude<ChipGlyph, 'dot' | 'none'>, ReactElement> = {
   problem: <TriangleAlert size={10} strokeWidth={2.5} aria-hidden />,
 }
 
-export function MarketChipsCell(p: CellParams) {
+export function MarketChipsCell(p: CellParams & { card?: boolean }) {
   const density = useGridDensity()
   const data = dataOf(p)
   if (!data) return null
@@ -199,6 +199,19 @@ export function MarketChipsCell(p: CellParams) {
       <Pill key={chip.destinationKey} tone={tone} icon={GLYPH_ICON[glyph]} onClick={open} aria-label={sentence} title={sentence} data-destination-key={chip.destinationKey}>
         {text}
       </Pill>
+    )
+  }
+  if (p.card) {
+    const { shown, more } = cardChips(all, (key) => ctx.destinationOf(key).label)
+    return (
+      <div className={styles.markets} role="group" aria-label={`Markets for ${data.sku}`}>
+        {shown.map(pill)}
+        {more.length > 0 && (
+          <Pill tone="neutral" onClick={() => ctx.openListing(data, more[0].chip.destinationKey, { rowId: p.node.id ?? null })} title={`Also: ${more.map((c) => c.text).join(', ')}`}>
+            +{more.length} more
+          </Pill>
+        )}
+      </div>
     )
   }
   // One group per store ("Amazon", "eBay · second shop") with its markets, and the groups follow each other on the line: two

@@ -90,7 +90,8 @@ export function OrderWindow(props: OrderWindowProps) {
   const place = ids.indexOf(id)
   const ready = !!order
   useEffect(() => { if (!ready) return; prefetchOrder(ids[place + 1]); if (place > 0) prefetchOrder(ids[place - 1]) }, [ready, ids, place])
-  useEffect(() => { setInvoice(false) }, [id])
+  const { clear } = acts
+  useEffect(() => { setInvoice(false); clear() }, [id, clear])
 
   const to = useRef({ parcels: () => {}, address: () => {}, answer: () => {}, anyway: () => {} })
   useEffect(() => { to.current = { parcels: () => { if (tab !== 'parcels') setTab('parcels') }, address: () => { if (row) acts.run('address', row) }, answer: () => { if (row) acts.run('answer_cancel', row) }, anyway: () => { if (row) acts.run('ship_anyway', row) } } })
@@ -135,7 +136,8 @@ export function OrderWindow(props: OrderWindowProps) {
   } else {
     lead = (
       <div className={s.lead}>
-        {tab !== 'messages' && (order.inTrash ? (
+        {/* On every tab, so that no button and no tab moves under the pointer; a phone gives the chat the room. */}
+        {!(narrow && tab === 'messages') && (order.inTrash ? (
           <NextStepHero tone="warning" icon="alert" title="This order is in the trash" description="No list and no ship queue shows it." action={<Button variant="primary" touch={narrow} heldReason={has('orders.edit') ? working : 'You do not have the right for this. Ask the owner.'} onClick={() => acts.run('put_back', order.row)}>Put back</Button>} />
         ) : need ? (
           <NextStepHero tone={need.tone === 'success' ? 'neutral' : need.tone} title={need.title} description={needWords(order.needs)}
@@ -143,10 +145,11 @@ export function OrderWindow(props: OrderWindowProps) {
         ) : <ShipHero order={order} shipping={shipping} narrow={narrow} />)}
         {!(narrow && tab === 'messages') && (
           <div className={s.acts} role="group" aria-label="What you can do with this order">
-            {shownActions(order.actions).filter((action) => !(tab === 'messages' && action === 'write')).map((action) => {
+            {shownActions(order.actions).map((action) => {
               const Icon = ICON[action]
               return <Button key={action} size={size} touch={narrow} heldReason={action === 'invoice' || action === 'write' ? null : order.actions[action].held ?? working} onClick={() => press(action)}><Icon size={14} aria-hidden />{ACTION_WORDS[action]}</Button>
             })}
+            {acts.wrong && !acts.windows && <span className={s.wrong} title={acts.wrong}>{acts.wrong}</span>}
           </div>
         )}
       </div>

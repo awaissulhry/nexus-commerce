@@ -32,7 +32,7 @@ const EN = {
   freshSent: 'A new link is on its way to your mail.', freshAsked: '{company} knows it now and sends you a new link.',
   unknown: 'This link does not work.', unknownSub: 'Please ask the buyer for a new one.',
   loadFailed: 'The order did not load.', loadFailedSub: 'Check your internet and try again.', again: 'Try again',
-  notSaved: 'Your answer did not arrive. Please press again.', moving: 'Goods of this order are on the way already. Please write to the buyer.', questions: 'Questions?', buyer: 'The buyer',
+  notSaved: 'Your answer did not arrive. Please press again.', refused: 'This is not possible for this order any more. Please write to the buyer.', moving: 'Goods of this order are on the way already. Please write to the buyer.', questions: 'Questions?', buyer: 'The buyer',
 }
 export type PublicWords = typeof EN
 export type WordKey = Exclude<keyof PublicWords, 'reasons' | 'weekdays'>
@@ -54,7 +54,7 @@ export const WORDS: Record<PublicLang, PublicWords> = {
     freshSent: 'Un nuovo link sta arrivando nella vostra posta.', freshAsked: '{company} ora lo sa e vi manda un nuovo link.',
     unknown: 'Questo link non funziona.', unknownSub: 'Chiedete un nuovo link al cliente.',
     loadFailed: 'L’ordine non si è caricato.', loadFailedSub: 'Controllate internet e riprovate.', again: 'Riprova',
-    notSaved: 'La risposta non è arrivata. Premete di nuovo.', moving: 'La merce di questo ordine è già in viaggio. Scrivete al cliente.', questions: 'Domande?', buyer: 'Il cliente',
+    notSaved: 'La risposta non è arrivata. Premete di nuovo.', refused: 'Per questo ordine non è più possibile. Scrivete al cliente.', moving: 'La merce di questo ordine è già in viaggio. Scrivete al cliente.', questions: 'Domande?', buyer: 'Il cliente',
   },
   zh: {
     hello: '给您的采购订单', by: '交货日期', to: '送货地址', pay: '付款', pieces: '件', piece: '件', each: '每件', total: '合计', note: '备注', pdf: 'PDF', yourNumber: '您的货号', andSize: '+ 尺码', notSet: '未注明', free: '免费', notKnown: '未知',
@@ -71,7 +71,7 @@ export const WORDS: Record<PublicLang, PublicWords> = {
     freshSent: '新链接正在发送到您的邮箱。', freshAsked: '{company} 已得到通知，会给您发送新链接。',
     unknown: '此链接无效。', unknownSub: '请向买方索取新链接。',
     loadFailed: '订单未能加载。', loadFailedSub: '请检查网络后重试。', again: '重试',
-    notSaved: '您的答复未送达。请再按一次。', moving: '此订单的货物已在途中。请写信给买方。', questions: '有问题？', buyer: '买方',
+    notSaved: '您的答复未送达。请再按一次。', refused: '此订单已无法这样操作。请写信给买方。', moving: '此订单的货物已在途中。请写信给买方。', questions: '有问题？', buyer: '买方',
   },
 }
 

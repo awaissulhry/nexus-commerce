@@ -13,7 +13,7 @@ import { ChannelMark } from '../../../messages/_parts/ChannelMark'
 import { moneyWords } from '../../_lib/money'
 import { DESK, press, read } from '../_lib/api'
 import { useTold } from '../_lib/useTold'
-import { FootWords, partStyles as s, Reading, SizeTile } from '../_parts/parts'
+import { FootWords, NameLine, partStyles as s, Reading, SizeTile } from '../_parts/parts'
 import { changedReturn } from '../_window/useReturn'
 import { SteadyWords } from '../../../_shared/steady-words/SteadyWords'
 import { AskWindow, Problem, usePress, useQuestion, WAIT } from './ask'
@@ -47,7 +47,7 @@ function PickOrder({ onPick, onClose }: { onPick: (orderId: string) => void; onC
             {data.map((hit) => (
               <div key={hit.id} className={s.line}>
                 <Thumbnail src={hit.image} alt="" size="lg" />
-                <span className={s.grow}><span className={s.name}>{hit.number} <ChannelMark channel={hit.channel} /></span><span className={s.sub}>{[hit.buyer, hit.words].filter(Boolean).join(' · ')}</span></span>
+                <span className={s.grow}><NameLine name={hit.number} more={<ChannelMark channel={hit.channel} />} /><span className={s.sub}>{[hit.buyer, hit.words].filter(Boolean).join(' · ')}</span></span>
                 <Button size="sm" touch={narrow} heldReason={hit.held} onClick={() => onPick(hit.id)}>Take this order</Button>
               </div>
             ))}
@@ -94,10 +94,10 @@ function Lines({ orderId, onBack, onClose, onMade }: { orderId: string; onBack: 
         <div className={s.box}>
           {order.lines.map((line) => (
             <div key={line.id} className={s.line}>
-              <Checkbox checked={(take[line.id] ?? 0) > 0} onChange={() => setTake({ ...take, [line.id]: take[line.id] ? 0 : line.quantity })} aria-label={`${line.name} comes back`} />
+              <Checkbox checked={(take[line.id] ?? 0) > 0} onChange={() => setTake({ ...take, [line.id]: take[line.id] ? 0 : line.quantity })} aria-label={`${[line.name, line.colour, line.size && `size ${line.size}`].filter(Boolean).join(', ')} comes back`} />
               <Thumbnail src={line.image} alt="" size="lg" /><SizeTile size={line.size} />
-              <span className={s.grow}><span className={s.name} title={line.name}>{[line.name.split(',')[0], line.colour].filter(Boolean).join(' · ')}</span><span className={s.sub}>{line.sku}</span></span>
-              {line.quantity > 1 && <Select size="sm" aria-label={`How many of ${line.name} come back`} value={String(take[line.id] ?? 0)} onChange={(e) => setTake({ ...take, [line.id]: Number(e.target.value) })}>{Array.from({ length: line.quantity + 1 }, (_, n) => <option key={n} value={n}>{n === 0 ? 'None' : `${n} of ${line.quantity}`}</option>)}</Select>}
+              <span className={s.grow}><NameLine name={[line.name.split(',')[0], line.colour].filter(Boolean).join(' · ')} full={line.name} /><span className={s.sub}>{line.sku}</span></span>
+              {line.quantity > 1 && <Select size="sm" aria-label={`How many of ${[line.name, line.colour, line.size && `size ${line.size}`].filter(Boolean).join(', ')} come back`} value={String(take[line.id] ?? 0)} onChange={(e) => setTake({ ...take, [line.id]: Number(e.target.value) })}>{Array.from({ length: line.quantity + 1 }, (_, n) => <option key={n} value={n}>{n === 0 ? 'None' : `${n} of ${line.quantity}`}</option>)}</Select>}
               <span className={s.money}>{moneyWords(line.amount, order.row.total.currency)}</span>
             </div>
           ))}

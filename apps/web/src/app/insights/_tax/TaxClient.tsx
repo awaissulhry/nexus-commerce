@@ -11,7 +11,7 @@ import type { TaxAnswer, TaxFix, TaxRow } from '../_lib/answers'
 import { saveFile, tabPath } from '../_lib/api'
 import { askedFor } from '../_lib/choice'
 import { useAnswer } from '../_lib/useAnswer'
-import { count, dayWords, euros, monthWords, ownMoney, plural, rangeWords, ratePct } from '../_lib/words'
+import { count, dayWords, euros, monthWords, ownMoney, plural, px, rangeWords, ratePct, roomFor } from '../_lib/words'
 import { About } from '../_parts/About'
 import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, Unknown } from '../_parts/parts'
@@ -25,11 +25,14 @@ import { SendWindow } from './SendWindow'
 import { TakingsWindow } from './TakingsWindow'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
+import { SteadyWords } from '../../_shared/steady-words/SteadyWords'
 import { orderAddress } from '../../orders/_window/orderTabs'
 
 const num = (v: ReactNode, key?: string) => <span key={key} className={f.num}>{v}</span>
 const minus = (cents: number) => (cents ? `−${euros(cents)}` : '—')
 const HOME = 'Italian VAT return'
+/** The room of a column of papers' sums. */
+const money = (papers: readonly { net: number; currency: string }[], least: number) => roomFor(papers.map((p) => ownMoney(p.net, p.currency)), least)
 
 // ── the table ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -49,8 +52,10 @@ function VatTable({ a, narrow, onRate }: { a: TaxAnswer; narrow: boolean; onRate
   /** The rate that a person set here and that this row takes: it can be changed, and taken away. */
   const setRate = (r: TaxRow) => { const mine = setOf(a, r.country, r.area); return mine?.percent === r.ratePercent && mine && <Button variant="link" size="sm" inline aria-label={`Change the VAT rate of ${r.name}, ${ratePct(r.ratePercent!)}`} title="You set this rate. Press to change it" onClick={() => onRate({ country: r.country!, area: r.area, name: r.name, orders: r.orders, usual: a.rates.find((x) => x.country === r.country && x.area === r.area)?.usualPercent ?? null, set: mine })}>{num(ratePct(r.ratePercent!))}</Button> }
   const rate = (r: TaxRow) => (r.ratePercent !== null ? setRate(r) || num(ratePct(r.ratePercent)) : r.country ? <Button size="xs" touch={narrow} aria-label={`Set the VAT rate of ${r.name}`} onClick={() => onRate({ country: r.country!, area: r.area, name: r.name, orders: r.orders, usual: a.fix.find((x) => x.kind === 'NO_RATE' && x.country === r.country && (x.area ?? null) === r.area)?.usualPercent ?? null })}>Set rate</Button> : '—')
+  /** On a phone the VAT stands under the sales: two sums beside each other left no room for the name of a country. */
+  const both = (sales: ReactNode, vat: ReactNode) => <span key="m">{sales}<br /><span className={f.small}>VAT {vat}</span></span>
   const line = (r: TaxRow, name: ReactNode, goes: ReactNode) => (narrow
-    ? [<span key="n">{name}{r.ratePercent !== null && <span className={f.small}> {setRate(r) || ratePct(r.ratePercent)}</span>}</span>, num(euros(r.sales)), r.vat === null && r.country ? rate(r) : num(vatWords(r))]
+    ? [<span key="n">{name}{r.ratePercent !== null && <span className={f.small}> {setRate(r) || ratePct(r.ratePercent)}</span>}</span>, both(num(euros(r.sales)), r.vat === null && r.country ? rate(r) : num(vatWords(r)))]
     : [name, rate(r), num(count(r.orders)), num(euros(r.sales)), num(minus(r.refunds)), num(vatWords(r)), goes])
   const rows = GROUPS.flatMap((g) => {
     const own = a.rows.filter((r) => r.group === g.id)
@@ -62,15 +67,19 @@ function VatTable({ a, narrow, onRate }: { a: TaxAnswer; narrow: boolean; onRate
     const vat = g.id === 'OUTSIDE' || g.id === 'COMPANY' ? '—' : `${euros(add((r) => r.vat ?? 0))}${open ? '*' : ''}`
     const head = <b>{g.name || own[0].name}</b>
     return [
-      { id: g.id, tone: 'muted' as const, cells: narrow ? [head, num(<b>{euros(add((r) => r.sales))}</b>), num(<b>{vat}</b>)] : [head, '', num(<b>{count(add((r) => r.orders))}</b>), num(<b>{euros(add((r) => r.sales))}</b>), num(<b>{minus(add((r) => r.refunds))}</b>), num(<b>{vat}</b>), goes] },
+      { id: g.id, tone: 'muted' as const, cells: narrow ? [head, both(num(<b>{euros(add((r) => r.sales))}</b>), num(<b>{vat}</b>))] : [head, '', num(<b>{count(add((r) => r.orders))}</b>), num(<b>{euros(add((r) => r.sales))}</b>), num(<b>{minus(add((r) => r.refunds))}</b>), num(<b>{vat}</b>), goes] },
       ...own.map((r) => ({ id: `${g.id}${r.country}${r.area}${r.ratePercent}`, cells: line(r, <span className={s.in}>{r.name}</span>, '') })),
     ]
   })
   const t = a.totals
   const star = a.rows.some((r) => r.vat === null) ? '*' : ''
+  // The sums say how wide their columns are. The country and "Where it goes" are words: they share what is left and break between words.
+  const lines = [...a.rows, { orders: t.orders, sales: t.sales, refunds: t.refunds, vat: t.vatToPay, vatOwn: null }]
+  const orders = roomFor(lines.map((r) => count(r.orders)), 54, 14), sales = roomFor(lines.map((r) => euros(r.sales)), 80, 14), refunds = roomFor(lines.map((r) => minus(r.refunds)), 72, 14)
+  const vat = roomFor(lines.map((r) => (r.vatOwn ? ownMoney(r.vatOwn.cents, r.vatOwn.currency) : `${euros(r.vat ?? 0)}*`)), 80, 16)
   return (
-    <SummaryTable label="VAT by country and rate" columns={narrow ? ['Country', 'Sales', 'VAT'] : ['Country', 'Rate', 'Orders', 'Sales', 'Refunds', 'VAT', 'Where it goes']} widths={narrow ? ['42%'] : [undefined, '78px', '60px', '104px', '100px', '104px', '176px']} align={narrow ? ['left', 'right', 'right'] : ['left', 'right', 'right', 'right', 'right', 'right', 'left']}
-      rows={[...rows, { id: 'all', tone: 'total' as const, cells: narrow ? [<b key="a">All</b>, num(<b>{euros(t.sales)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>)] : [<b key="a">All</b>, '', num(<b>{count(t.orders)}</b>), num(<b>{euros(t.sales)}</b>), num(<b>{minus(t.refunds)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>), <span key="w" className={f.small}>{a.part ? `only ${a.part}` : 'you pay this'}</span>] }]} />
+    <SummaryTable label="VAT by country and rate" columns={narrow ? ['Country', 'Sales and VAT'] : ['Country', 'Rate', 'Orders', 'Sales', 'Refunds', 'VAT', 'Where it goes']} widths={narrow ? [undefined, px(Math.max(116, sales, vat + 24))] : [undefined, '78px', px(orders), px(sales), px(refunds), px(vat), undefined]} align={narrow ? ['left', 'right'] : ['left', 'right', 'right', 'right', 'right', 'right', 'left']}
+      rows={[...rows, { id: 'all', tone: 'total' as const, cells: narrow ? [<b key="a">All</b>, both(num(<b>{euros(t.sales)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>))] : [<b key="a">All</b>, '', num(<b>{count(t.orders)}</b>), num(<b>{euros(t.sales)}</b>), num(<b>{minus(t.refunds)}</b>), num(<b>{euros(t.vatToPay)}{star}</b>), <span key="w" className={f.small}>{a.part ? `only ${a.part}` : 'you pay this'}</span>] }]} />
   )
 }
 
@@ -140,7 +149,7 @@ export function TaxClient() {
         const hasOss = a.rows.some((r) => r.group === 'EU')
         const oneYear = new Set(a.months.map((m) => m.month.slice(0, 4))).size === 1
         const table = (
-          <Box className={s.vat} title="VAT by country and rate" sub={narrow ? undefined : `${words}, in euro`} action={<>{!narrow && <About about={a.about} period={a.period} />}{hasOss && <Button size="sm" touch={narrow} onClick={() => void copyOss(a)}><Copy size={13} aria-hidden /> Copy OSS table</Button>}</>}>
+          <Box className={`${s.vat} ${f.tight}`} title="VAT by country and rate" sub={narrow ? undefined : `${words}, in euro`} action={<>{!narrow && <About about={a.about} period={a.period} />}{hasOss && <Button size="sm" touch={narrow} onClick={() => void copyOss(a)}><Copy size={13} aria-hidden /> Copy OSS table</Button>}</>}>
             {a.rows.length ? <VatTable a={a} narrow={narrow} onRate={setRate} /> : <EmptyState title="No sale in these days" description="Take another period, channel or market." />}
             {(missing.length > 0 || nowhere > 0 || uk) && <p className={s.note}>{missing.length > 0 && <>* Without {missing.join(', ')}: no rate yet. </>}{nowhere > 0 && <>* Without {plural(nowhere, 'order')} that {nowhere === 1 ? 'has' : 'have'} no country: nobody knows the VAT. </>}{uk && <>Without the UK sales on Amazon: Amazon pays their VAT.</>}</p>}
             {narrow && <About about={a.about} period={a.period} />}
@@ -180,7 +189,7 @@ export function TaxClient() {
               </ul>
               <div className={s.sendRow}>
                 <Button variant="primary" touch={narrow} heldReason={heldExport} onClick={() => setSending(true)}><Send size={14} aria-hidden /> Send to accountant</Button>
-                <Button touch={narrow} heldReason={heldExport ?? (zipping ? 'Making the ZIP…' : null)} onClick={() => void zip()}><Download size={14} aria-hidden /> {zipping ? 'Making the ZIP…' : 'Download ZIP'}</Button>
+                <Button touch={narrow} heldReason={heldExport ?? (zipping ? 'Making the ZIP…' : null)} onClick={() => void zip()}><Download size={14} aria-hidden /> <SteadyWords now={zipping ? 'Making the ZIP…' : 'Download ZIP'} all={['Download ZIP', 'Making the ZIP…']} /></Button>
               </div>
               <p className={s.note}>The accountant must check it. Nexus sends nothing to the tax office.</p>
             </Box>
@@ -206,18 +215,26 @@ export function TaxClient() {
                 {side}
                 {table}
                 <Box className={s.invoices} title="Business invoices" sub={a.invoices.length > LAST ? `last ${LAST} of ${a.invoices.length}` : a.invoices.length ? count(a.invoices.length) : undefined}>
-                  {a.invoices.length ? <SummaryTable label="Business invoices" columns={narrow ? ['Company', 'Money', 'State'] : ['Number', 'Company', 'Without VAT', 'VAT', 'State']} align={narrow ? ['left', 'right', 'left'] : ['left', 'left', 'right', 'right', 'left']} widths={narrow ? ['44%'] : ['96px', undefined, '92px', '72px', '104px']}
-                    rows={a.invoices.slice(0, LAST).map((i) => { const who = [i.company, i.country].filter(Boolean).join(', ') || 'Not known', state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [who, num(ownMoney(i.net, i.currency)), state] : [<Link key="n" href={orderAddress(i.orderId, 'money')}>{i.number}</Link>, who, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
+                  {a.invoices.length ? <SummaryTable label="Business invoices" columns={narrow ? ['Company', 'Without VAT'] : ['Number', 'Company', 'Without VAT', 'VAT', 'State']} align={narrow ? ['left', 'right'] : ['left', 'left', 'right', 'right', 'left']} widths={narrow ? [undefined, px(money(a.invoices.slice(0, LAST), 92))] : ['102px', undefined, px(money(a.invoices.slice(0, LAST), 84)), px(roomFor(a.invoices.slice(0, LAST).map((i) => (i.vat ? ownMoney(i.vat, i.currency) : '0 %')), 66)), '104px']}
+                    rows={a.invoices.slice(0, LAST).map((i) => { const who = [i.company, i.country].filter(Boolean).join(', ') || 'Not known', state = <Pill key="p" size="sm" tone={STATE_TONE[i.state] ?? 'neutral'}>{i.state}</Pill>; return { id: i.id, cells: narrow ? [<span key="w"><span className={s.cut}>{who}</span><Link href={orderAddress(i.orderId, 'money')}>{num(i.number)}</Link> {state}</span>, num(ownMoney(i.net, i.currency))] : [<Link key="n" href={orderAddress(i.orderId, 'money')}>{i.number}</Link>, <span key="w" className={s.cut}>{who}</span>, num(ownMoney(i.net, i.currency)), num(i.vat ? ownMoney(i.vat, i.currency) : '0 %'), state] } })} />
                     : <p className={f.quiet}>No invoice to a company in these days.</p>}
                 </Box>
                 <Box className={s.credits} title="Credit notes" sub={a.creditNotes.length > LAST ? `last ${LAST} of ${a.creditNotes.length}` : a.creditNotes.length ? count(a.creditNotes.length) : undefined}>
-                  {a.creditNotes.length ? <SummaryTable label="Credit notes" columns={['Number', 'Order', 'Why', 'Without VAT']} align={['left', 'left', 'left', 'right']} widths={['84px', '104px', undefined, '96px']}
-                    rows={a.creditNotes.slice(0, LAST).map((n) => ({ id: n.id, cells: [n.number, n.orderId ? <Link key="o" href={orderAddress(n.orderId, 'money')} className={s.cut} title={n.orderNo ?? undefined}>{n.orderNo ?? 'Open'}</Link> : '—', n.why ? n.why.charAt(0) + n.why.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not known', num(`−${ownMoney(n.net, n.currency)}`)] }))} />
+                  {a.creditNotes.length ? <SummaryTable label="Credit notes" columns={narrow ? ['Number', 'Without VAT'] : ['Number', 'Order', 'Why', 'Without VAT']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right']}
+                    widths={narrow ? [undefined, px(money(a.creditNotes.slice(0, LAST), 92) + 8)] : [px(roomFor(a.creditNotes.slice(0, LAST).map((n) => n.number), 84)), undefined, undefined, px(money(a.creditNotes.slice(0, LAST), 92) + 8)]}
+                    rows={a.creditNotes.slice(0, LAST).map((n) => {
+                      const order = n.orderId ? <Link key="o" href={orderAddress(n.orderId, 'money')} className={s.cut} title={n.orderNo ?? undefined}>{n.orderNo ?? 'Open'}</Link> : '—', why = n.why ? n.why.charAt(0) + n.why.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not known', sum = num(`−${ownMoney(n.net, n.currency)}`)
+                      return { id: n.id, cells: narrow ? [<span key="n">{num(n.number)}{order}<span className={f.small}>{why}</span></span>, sum] : [num(n.number, 'n'), order, why, sum] }
+                    })} />
                     : <p className={f.quiet}>No credit note in these days.</p>}
                 </Box>
-                <Box className={s.months} title="By month" sub="without VAT">
-                  <SummaryTable label="By month" columns={['Month', 'Orders', 'Sales', 'Refunds']} align={['left', 'right', 'right', 'right']} widths={['112px']}
-                    rows={[...a.months.map((m) => ({ id: m.month, cells: [oneYear ? monthWords(m.month).split(' ')[0] : monthWords(m.month), num(count(m.orders)), num(euros(m.sales)), num(minus(m.refunds))] })), { id: 'all', tone: 'total' as const, cells: ['All', num(count(a.totals.orders)), num(euros(a.totals.sales)), num(minus(a.totals.refunds))] }]} />
+                <Box className={`${s.months} ${f.tight}`} title="By month" sub="without VAT">
+                  <SummaryTable label="By month" columns={narrow ? ['Month', 'Sales and refunds'] : ['Month', 'Orders', 'Sales', 'Refunds']} align={narrow ? ['left', 'right'] : ['left', 'right', 'right', 'right']}
+                    widths={narrow ? [undefined, px(Math.max(124, roomFor([euros(a.totals.sales)], 0, 14)))] : [undefined, px(roomFor([count(a.totals.orders)], 58, 14)), px(roomFor([euros(a.totals.sales)], 84, 14)), px(roomFor([minus(a.totals.refunds)], 76, 14))]}
+                    rows={[...a.months.map((m) => ({ id: m.month, name: oneYear ? monthWords(m.month).split(' ')[0] : monthWords(m.month), orders: m.orders, sales: m.sales, refunds: m.refunds })), { id: 'all', name: 'All', orders: a.totals.orders, sales: a.totals.sales, refunds: a.totals.refunds }].map((m) => ({
+                      id: m.id, ...(m.id === 'all' ? { tone: 'total' as const } : {}),
+                      cells: narrow ? [<span key="m">{m.name}<br /><span className={f.small}>{plural(m.orders, 'order')}</span></span>, <span key="s">{num(euros(m.sales))}{m.refunds !== 0 && <><br /><span className={f.small}>{num(minus(m.refunds))}</span></>}</span>] : [m.name, num(count(m.orders)), num(euros(m.sales)), num(minus(m.refunds))],
+                    }))} />
                 </Box>
               </div>
             )}

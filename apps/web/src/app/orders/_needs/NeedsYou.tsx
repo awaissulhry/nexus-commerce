@@ -5,7 +5,7 @@
  * empty list = nothing to do. Plain shipping stays in Outbound (the bar on top leads there). A row that a press solved leaves at
  * once; when the server says no, it is back.
  */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PackageOpen, RotateCw, Search } from 'lucide-react'
 import { WENT_CHIP } from '@nexus/shared/order-needs'
 import type { NeedsYouView, OrderRow } from '@nexus/shared/orders'
@@ -25,10 +25,11 @@ import { useNow } from '../../messages/_lib/useNow'
 import { ChannelMark } from '../../messages/_parts/ChannelMark'
 import { ordersHref } from '../_lib/ordersRoutes'
 import { useListGrid } from '../_lib/usePageKeys'
-import { pieceWords, plural, productWords, rowHas, totalWords } from '../_lib/words'
+import { moreLinesWords, pieceWords, plural, productWords, rowHas, totalWords } from '../_lib/words'
 import { BuyerCell, DueLines, DueWords, MoneyLines, OrderCell, ProductCell, WhyCell } from '../_parts/cells'
 import { RowLink } from '../_parts/RowLink'
 import { useBulk } from '../_parts/useBulk'
+import { useWide } from '../_parts/useWide'
 import { useOrders } from '../_shell/OrdersShell'
 import { openOrder } from '../_window/orderDoor'
 import { orderAddress } from '../_window/orderTabs'
@@ -37,6 +38,8 @@ import { useOrderActs } from '../_window/useOrderActs'
 import { NotTaken } from './NotTaken'
 import s from '../_parts/lists.module.css'
 
+/** From here on the sum has a column of its own; below, it stands under the buyer. */
+const WIDE = 1330
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 type Cell = ICellRendererParams<OrderRow>
 const HINTS = [{ keyLabel: 'J K', label: 'next and previous order' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'X', label: 'tick the order' }, { keyLabel: '/', label: 'search' }]
@@ -70,6 +73,8 @@ export function NeedsYou() {
   const [chip, setChip] = useState<string | null>(() => search?.get('chip') ?? null)
   const [typed, setTyped] = useState(() => search?.get('search') ?? '')
   const box = useRef<HTMLInputElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const wide = useWide(sheet, WIDE)
   const list = useListGrid<OrderRow>(box, useCallback((row: OrderRow) => openOrder(row.id), []))
   usePageKeys(narrow ? null : HINTS)
   const { ticked, setTicked, clear } = list
@@ -91,15 +96,15 @@ export function NeedsYou() {
   const columns = useMemo<ColDef<OrderRow>[]>(() => {
     const cell = (draw: (row: OrderRow) => React.ReactNode) => ({ data }: Cell) => (data ? <>{draw(data)}</> : null)
     return [
-      { ...still, colId: 'why', headerName: 'Why it waits', flex: 1.9, minWidth: 296, cellRenderer: cell((row) => <WhyCell row={row} />) },
-      { ...still, colId: 'items', headerName: 'Products', flex: 1.4, minWidth: 200, cellRenderer: cell((row) => <ProductCell row={row} />) },
+      { ...still, colId: 'why', headerName: 'Why it waits', flex: 1.9, minWidth: 284, cellRenderer: cell((row) => <WhyCell row={row} />) },
+      { ...still, colId: 'items', headerName: 'Products', flex: 1.4, minWidth: 196, cellRenderer: cell((row) => <ProductCell row={row} />) },
       { ...still, colId: 'order', headerName: 'Order', width: 178, cellRenderer: cell((row) => <OrderCell row={row} now={nowRef.current} />) },
-      { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 130, cellRenderer: cell((row) => <BuyerCell row={row} />) },
+      { ...still, colId: 'buyer', headerName: 'Buyer', flex: 1, minWidth: 130, cellRenderer: cell((row) => <BuyerCell row={row} total={!wide} />) },
       { ...still, colId: 'due', headerName: 'Ship by', width: 146, cellRenderer: cell((row) => <DueLines row={row} now={nowRef.current} />) },
-      { ...still, ...numericColumn, colId: 'money', headerName: 'Total', width: 116, cellRenderer: cell((row) => <MoneyLines row={row} />) },
+      ...(wide ? [{ ...still, ...numericColumn, colId: 'money', headerName: 'Total', width: 116, cellRenderer: cell((row) => <MoneyLines row={row} />) }] : []),
       actionsColumn<OrderRow>({ primary: (row) => (row ? verbsOf(row) as never : []) }),
     ]
-  }, [verbsOf])
+  }, [verbsOf, wide])
 
   const bulk = useBulk({ ids: ticked, rows: all, clear, narrow })
   const searchBox = <Input ref={box} size={narrow ? 'md' : 'sm'} type="search" leadingIcon={<Search size={14} aria-hidden />} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Order, buyer or SKU" aria-label="Search the orders that wait" />
@@ -108,6 +113,8 @@ export function NeedsYou() {
   const notTaken = view?.notTaken ?? []
   const plain = view ? view.count - notTaken.length - (wentCount ? 1 : 0) : 0
   const total = view ? plain + view.others : 0
+  // The last one of that group is answered: the whole list again, not an empty one.
+  useEffect(() => { if (view && !view.went) setChip((now) => (now === WENT_CHIP ? null : now)) }, [view])
   const chips = view && (total > 0 || !!chip) && (
     <div className={s.chips} role="group" aria-label="Show one reason">
       <FilterChip pressed={!chip} count={total} onClick={() => setChip(null)}>All</FilterChip>
@@ -124,7 +131,7 @@ export function NeedsYou() {
 
   return (
     <AreaPage title="Needs you" actions={<LiveNote updatedAt={needs.at} live={live} pollSeconds={60} failed={!!needs.error && !!view} reading={needs.reading} onRefresh={refresh} />}>
-      <div className={s.page} data-orders-fill="">
+      <div ref={sheet} className={s.page} data-orders-fill="">
         <div className={s.above}>
           {view ? <ShipBar view={view} narrow={narrow} onPrint={() => setLabels(view.top.canGo!.orders.map((one) => ({ id: one.id, number: one.number, who: one.buyer })))} held={has('outbound.manage') ? null : 'You do not have the right to print labels. Ask the owner.'} /> : authed && !needs.error ? <Skeleton height={46} radius={12} /> : null}
           {needs.error && view && <Banner tone="warning" title={`Not read since ${needs.at ? clockWords(needs.at) : 'the start'}`} action={<Button size="sm" onClick={needs.again}>Read again</Button>}>{needs.error}</Banner>}
@@ -146,7 +153,7 @@ export function NeedsYou() {
                 why: { role: 'title', draw: (row) => row.need?.title ?? row.number },
                 due: { role: 'aside', draw: (row) => <DueWords row={row} now={now} /> },
                 short: { role: 'subtitle', draw: (row) => <span className={s.wrap}>{row.need?.short}</span> },
-                items: { role: 'field', draw: (row) => <span>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>}</span> },
+                items: { role: 'field', draw: (row) => <span>{productWords(row.lines[0])}{row.lines[0] && <> · <b>{pieceWords(row.lines[0])}</b></>} {moreLinesWords(row)}</span> },
                 buyer: { role: 'field', draw: (row) => <span className={s.tags}><ChannelMark channel={row.channel} market={row.market} /> {[row.buyer, totalWords(row)].filter(Boolean).join(' · ')}</span> },
                 act: { role: 'footer', draw: (row) => { const verbs = (row.need?.verbs ?? []).slice(0, 2); return verbs.length ? <span className={s.cardBtns}>{verbs.map((verb, i) => <Button key={verb.id} touch variant={i === 0 ? 'primary' : 'secondary'} heldReason={verb.held ?? (acts.busy ? 'One moment…' : null)} aria-label={`${verb.label}: ${row.number}`} onClick={() => press(verb, row)}>{verb.label}</Button>)}</span> : <Button touch onClick={() => openOrder(row.id)}>Open</Button> } },
               }}

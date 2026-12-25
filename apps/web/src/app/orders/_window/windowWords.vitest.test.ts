@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Need } from '@nexus/shared/order-needs'
 import type { OrderMoney, OrderRow, WindowActions } from '@nexus/shared/orders'
 import { sinceWords, stateOf } from '../_buyers/words'
-import { boughtWords, dueOf, keptWords, mustShip, pieceWords, placeWords, profitOf, rowHas, shipsWords, totalInWindow, totalWords } from '../_lib/words'
+import { boughtWords, dueOf, keptWords, moreLinesWords, mustShip, otherLines, pieceWords, placeWords, profitOf, rowHas, shipsWords, totalInWindow, totalWords } from '../_lib/words'
 import { wentQuestion, wentWords } from '../../fulfillment/outbound/_order/CancelAnswer'
 import { dropHint, hintOf, leaveHint, orderAddress, orderTabOf } from './orderTabs'
 import { beforeWords, betweenWords, moneyLines, needWords, noMoneyWords, shownActions, wantedSize } from './windowWords'
@@ -18,6 +18,10 @@ describe('a row', () => {
     expect([boughtWords('2027-01-07T06:58:00Z', NOW), boughtWords('2027-01-06T17:02:00Z', NOW), boughtWords('2026-11-03T10:00:00Z', NOW), boughtWords(null, NOW)]).toEqual(['Today 07:58', 'Wed 18:02', '3 Nov 2026', 'Not known'])
     expect([placeWords(row()), placeWords(row({ buyerOrders: 4 })), placeWords(row({ city: null, country: null }))]).toEqual(['Kassel · Germany', 'Kassel · 4 orders', ''])
     expect([pieceWords({ size: '43', quantity: 1 }), pieceWords({ size: null, quantity: 2 })]).toEqual(['43 × 1', '× 2'])
+    // The other products of the order are never dropped without a word.
+    const line = (name: string, size: string | null, colour: string | null = null) => ({ name, size, colour, quantity: 1 }) as never
+    expect([otherLines({ lines: [line('Boots', '43'), line('Gloves', 'L', 'Black')], moreLines: 2 }), moreLinesWords({ lines: [line('Boots', '43'), line('Gloves', 'L')], moreLines: 2 }), moreLinesWords({ lines: [line('Boots', '43')], moreLines: 0 }), moreLinesWords({ lines: [], moreLines: 0 })])
+      .toEqual(['Gloves · Black, L × 1; 2 more in the order', '+3 more', null, null])
     expect([shipsWords({ ships: 'AMAZON', tracking: null }), shipsWords({ ships: 'US', tracking: { number: '1', carrier: 'DHL', url: null } } as never), shipsWords({ ships: 'US', tracking: null })]).toEqual(['Amazon', 'We · DHL', 'We'])
   })
   it('the clock: how long is left, and "late" only after the hour', () => {

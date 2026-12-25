@@ -8,6 +8,9 @@ import type { Board, OrderCosts, OrderWindow, SizeRow } from '../_buying/types'
 const person = (w: OrderWindow) => w.supplierCard?.contact ?? w.supplier?.name ?? 'the supplier'
 const near = (at: string | null | undefined, now: Date) => { if (!at) return null; const d = daysFromToday(at, now); return d === 0 ? 'today' : d === -1 ? 'yesterday' : shortDay(at, now) }
 
+/** " 12 days ago": from the mail, or from the day it was sent by hand. */
+const since = (w: OrderWindow, now: Date) => { const days = w.mail.days ?? (w.sentAt ? -daysFromToday(w.sentAt, now) : null); return days ? ` ${plural(days, 'day')} ago` : days === 0 ? ' today' : '' }
+
 export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: string; why: string } {
   const goes = !w.mailOn && w.details.emailTo ? 'is not mailed: sending is switched off. You get a link to copy' : w.details.emailTo ? `goes to ${w.details.emailTo}` : w.details.emailTo === '' ? 'is not mailed: the e-mail field is empty. You get a link to copy' : 'goes nowhere yet: there is no e-mail address'
   const minimum = w.details.minOrderCents
@@ -36,7 +39,7 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
       if (w.newLinkAsked) return { tone: 'warning', title: `${person(w)} asked for a new link`, why: `The old link ended. They asked ${near(w.newLinkAsked, now)}. Send the order again.` }
       if (w.mail.word === 'change_failed') return { tone: 'danger', title: 'They do not know the change', why: `The mail with the change did not arrive. ${w.mail.reason ?? 'It came back.'} Send again, or copy the link.` }
       return w.mail.word === 'failed' ? { tone: 'danger', title: 'The mail did not arrive', why: `${w.mail.reason ?? 'It came back.'} Send again, or use another address.` }
-        : { tone: 'warning', title: `${person(w)} did not open the order`, why: `It was sent ${plural(w.mail.days ?? 0, 'day')} ago. Send it again, or copy the link for WhatsApp.` }
+        : { tone: 'warning', title: `${person(w)} did not open the order`, why: `It was sent${since(w, now)}. Send it again, or copy the link for WhatsApp.` }
     case 'add_email': return { tone: 'danger', title: 'This supplier has no e-mail address', why: 'Add one to send the order, or copy the link and send it yourself.' }
     case 'by_hand': return w.mail.word === 'change_not_told' ? { tone: 'warning', title: 'They do not know the change', why: `${w.mailOn ? 'No mail went out.' : 'Sending mail is switched off.'} Copy the new link and send it, then press "I sent it".` }
       : { tone: 'warning', title: 'Approved, but not mailed', why: `${w.mail.word === 'no_mail' ? 'The e-mail field was left empty.' : 'Sending mail is switched off.'} Copy the link and send it by phone or WhatsApp, then press "I sent it".` }

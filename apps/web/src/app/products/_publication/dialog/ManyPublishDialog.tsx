@@ -41,6 +41,7 @@ import { PublishStatusPill } from '@/design-system/grid'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { publicationRequest as request } from './request'
 import { publicationEventOf } from './outcome'
 import { batchCancellable, batchChildMeta, batchProgress, batchSentence, batchTone, euRefusal, MAX_BATCH_DESTINATIONS } from './destinations'
@@ -308,17 +309,17 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   const primary = (() => {
     if (!batch) {
       return <Button size="sm" variant="primary" disabled={!!busy || !tickedOptions.length || !!cap || !canPublish || loadingDestinations} onClick={() => void check()}>
-        {busy === 'check' ? 'Starting the check…' : manyCheckButtonText(familyCount, tickedOptions.length)}</Button>
+        <SteadyWords now={busy === 'check' ? 'Starting the check…' : manyCheckButtonText(familyCount, tickedOptions.length)} all={['Starting the check…', manyCheckButtonText(familyCount, tickedOptions.length)]} /></Button>
     }
     // One button (One-click O5): while the server checks (and builds every request), it says how far it is.
     if (reviewing) return <Button size="sm" variant="primary" disabled>{manyCheckingText(batch.children, marketKeys, families)}</Button>
     if (reviewed && status) {
       return <Button size="sm" variant={status === 'ended' ? 'danger' : 'primary'} disabled={!!busy || !statusPlan.listings || !canPublish}
-        onClick={() => void submit()}>{busy === 'submit' ? 'Sending…' : manyStatusButtonText(statusPlan, status)}</Button>
+        onClick={() => void submit()}><SteadyWords now={busy === 'submit' ? 'Sending…' : manyStatusButtonText(statusPlan, status)} all={['Sending…', manyStatusButtonText(statusPlan, status)]} /></Button>
     }
     if (reviewed) {
       return <Button size="sm" variant="primary" disabled={!!busy || !plan.listings || !canPublish} onClick={() => void submit()}>
-        {busy === 'submit' ? 'Publishing…' : manyPublishButtonText(plan)}</Button>
+        <SteadyWords now={busy === 'submit' ? 'Publishing…' : manyPublishButtonText(plan)} all={['Publishing…', manyPublishButtonText(plan)]} /></Button>
     }
     return null
   })()

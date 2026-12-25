@@ -6,6 +6,7 @@
 
 import PDFDocument from 'pdfkit'
 import { dayWords, moneyWords } from './buying/order-words.js'
+import { room } from './pdf-table.js'
 
 const PAGE_MARGIN = 50
 const LINE_GAP = 4
@@ -149,6 +150,9 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
       if (d.costImpactCents != null) totalCostImpactCents += d.costImpactCents
 
       const tone = REASON_TONE[d.reasonCode] ?? TEXT_GREY
+      // The title of a problem stays with its piece and its numbers; a long note may go on on the next page.
+      const piece = d.sku ? `${d.productName ? `${d.productName} · ` : ''}${w.code} ${d.sku}` : ''
+      room(doc, 16 + (piece ? doc.fontSize(10).font('Helvetica').heightOfString(piece, { indent: 10 }) : 0) + 14)
       doc
         .fontSize(11)
         .fillColor(tone)
@@ -164,7 +168,7 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
           .fontSize(10)
           .fillColor(HEADER_DARK)
           .font('Helvetica')
-          .text(`${d.productName ? `${d.productName} · ` : ''}${w.code} ${d.sku}`, { indent: 10 })
+          .text(piece, { indent: 10 })
       }
 
       const detailParts: string[] = []
@@ -190,6 +194,7 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
     })
 
     // ── Totals ────────────────────────────────────────────────
+    room(doc, 30)
     drawHorizontalRule(doc)
     doc.moveDown(0.4)
     const totalParts: string[] = []
@@ -205,6 +210,7 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
   }
 
   // ── Signature block ───────────────────────────────────────────
+  room(doc, 70)
   doc.moveDown(2)
   drawHorizontalRule(doc)
   doc.moveDown(0.8)
@@ -219,22 +225,25 @@ export async function renderInboundDiscrepancyPdf(input: DiscrepancyPdfInput): P
 }
 
 function drawMetaRow(doc: PDFKit.PDFDocument, pairs: Array<[string, string]>): void {
+  const colWidth = (doc.page.width - PAGE_MARGIN * 2) / pairs.length, inner = colWidth - 12
+  // The row is as high as its longest value: a name of three lines pushes the next row down.
+  const height = Math.max(...pairs.map(([, value]) => doc.fontSize(11).font('Helvetica-Bold').heightOfString(value, { width: inner })))
+  room(doc, height + 18)
   const startY = doc.y
-  const colWidth = (doc.page.width - PAGE_MARGIN * 2) / pairs.length
   pairs.forEach(([label, value], i) => {
     const x = PAGE_MARGIN + colWidth * i
     doc
       .fontSize(8)
       .fillColor(TEXT_GREY)
       .font('Helvetica')
-      .text(label, x, startY, { width: colWidth, continued: false })
+      .text(label, x, startY, { width: inner, continued: false })
     doc
       .fontSize(11)
       .fillColor(HEADER_DARK)
       .font('Helvetica-Bold')
-      .text(value, x, startY + 10, { width: colWidth })
+      .text(value, x, startY + 10, { width: inner })
   })
-  doc.y = startY + 28
+  doc.y = startY + height + 18
   doc.x = PAGE_MARGIN
 }
 

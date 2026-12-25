@@ -71,7 +71,8 @@ export default function PoAckClient({ token, lang: asked }: { token: string; lan
   const answered = (a: Answered) => {
     if (a.code === 'BUSY') return
     if (a.ok) { setPanel(null); setProblem(null); return }
-    setProblem(a.code === 'ARRIVED' || a.code === 'ON_THE_WAY' ? 'moving' : 'notSaved')
+    // FAILED = no network, or our fault: pressing again can help. Every other code is an answer.
+    setProblem(a.code === 'ARRIVED' || a.code === 'ON_THE_WAY' ? 'moving' : a.code && a.code !== 'FAILED' ? 'refused' : 'notSaved')
     if (['CANCELLED', 'LINK_REPLACED', 'LINK_ENDED', 'ARRIVED'].includes(a.code ?? '')) { setPanel(null); if (a.code !== 'ARRIVED') setProblem(null) } // the page now says what is so
   }
   const askedDay = o.expectedDeliveryDate?.slice(0, 10) ?? ''
@@ -103,7 +104,7 @@ export default function PoAckClient({ token, lang: asked }: { token: string; lan
       </div>
 
       {o.state === 'changed' && panel === null && <Banner variant="warning" title={say('changed')}>{also('changed')}</Banner>}
-      {problem && <Banner variant="danger" title={say(problem)}>{also(problem)}</Banner>}
+      {problem && !(narrow && asking && o.canAnswer) && <Banner variant="danger" title={say(problem)}>{also(problem)}</Banner>}
 
       {panel === 'date' && (
         <section className={s.panel} aria-label={t.askDate}>
@@ -165,7 +166,7 @@ export default function PoAckClient({ token, lang: asked }: { token: string; lan
       )}
 
       {asking && o.canAnswer && (narrow
-        ? <PortalActionBar aboveBottomBar={false} className={s.bar} label={company} secondary={<>{otherButton}{noButton}{yesButton}</>} />
+        ? <PortalActionBar aboveBottomBar={false} className={s.bar} label={company} note={problem && <span role="alert" className={s.barProblem}>{say(problem)}{also(problem)}</span>} secondary={<>{otherButton}{noButton}{yesButton}</>} />
         : <div className={s.actions}>{yesButton}{otherButton}{noButton}</div>)}
     </PublicSheet>
   )

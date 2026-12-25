@@ -277,12 +277,12 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
   const w = SHIP_WIDTHS[tab]
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: w.order, flex: 1.3 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: w.items, flex: 1.3 },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, ...share(w.order) },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, ...share(w.items) },
     { colId: 'status', headerName: c.statusHead, valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.exceptionReason ?? ''}`, cellRenderer: StatusCell, minWidth: 86, width: w.status, hide: !c.showStatus },
     // The value carries the status and the step's start, so the cell redraws when the parcel moves on.
     { colId: 'stage', headerName: 'Where it is', valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.lastTrackingAt ?? ''}|${p.data?.shippedAt ?? ''}`, cellRenderer: StageCell, minWidth: 140, width: w.stage, hide: !c.showStage },
-    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, minWidth: w.carrier, flex: 1.2 },
+    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: CarrierCell, ...share(w.carrier) },
     { colId: 'date', headerName: c.dateHead, valueGetter: (p) => p.data?.deletedAt ?? p.data?.createdAt ?? '', cellRenderer: DateCell, minWidth: 100, width: w.date, hide: !c.showDate },
     { colId: 'money', headerName: c.moneyHead, valueGetter: (p) => p.data?.costCents ?? null, cellRenderer: MoneyCell, minWidth: 88, width: w.money, type: 'rightAligned', hide: !c.showMoney },
     { colId: 'upload', headerName: 'To channel', valueGetter: (p) => p.data?.trackingUpload?.status ?? '', cellRenderer: UploadCell, minWidth: 80, width: w.upload, hide: !c.showTrack },
@@ -292,19 +292,22 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
 
 /**
  * The widths per tab (boards O18–O21 at 1440): every column the tab shows fits the 1372 px sheet without a sideways
- * scroll or a column under the pinned Action. Order, Items and Carrier are minimums (they share what is left); the rest
- * are fixed. Action holds its buttons whole (Label printed: Mark shipped + Reprint; Exceptions: Retry tracking + ⋯; In
+ * scroll or a column under the pinned Action. Order, Items and Carrier share what is left in the proportion of their numbers,
+ * and give way together on a screen of 1280 (as minimums they pushed the rest under the pinned Action there); the rest are fixed. Action holds its buttons whole (Label printed: Mark shipped + Reprint; Exceptions: Retry tracking + ⋯; In
  * transit: Mark delivered). Audit V: the Order column holds "number FBM Prime Business" whole on every tab (≥ 300 px);
  * the sum stays under 1372 − the 40 px tick column, so nothing sits under the pinned Action.
  */
 const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; stage: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
-  label_to_buy: { order: 331, items: 280, status: 0, stage: 200, carrier: 230, date: 0, money: 0, upload: 0, action: 222 },
+  label_to_buy: { order: 331, items: 280, status: 0, stage: 176, carrier: 230, date: 0, money: 0, upload: 0, action: 222 },
   label_printed: { order: 340, items: 250, status: 0, stage: 180, carrier: 220, date: 0, money: 110, upload: 0, action: 190 },
   in_transit: { order: 300, items: 230, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 160 },
   delivered: { order: 300, items: 240, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 130 },
-  exceptions: { order: 300, items: 220, status: 140, stage: 140, carrier: 190, date: 0, money: 100, upload: 0, action: 190 },
+  exceptions: { order: 300, items: 220, status: 168, stage: 140, carrier: 190, date: 0, money: 100, upload: 0, action: 190 },
   trash: { order: 330, items: 290, status: 128, stage: 0, carrier: 250, date: 156, money: 0, upload: 0, action: 130 },
 }
+
+/** A column that shares the room: its board width as its part, and a fifth less at the least. */
+function share(width: number) { return { minWidth: Math.round(width * 0.8), flex: width / 100 } }
 
 /** The cells, for the markup test. */
 export const SHIP_CELLS = { OrderCell, ItemsCell, StatusCell, StageCell, CarrierCell, CarrierServiceCell, DateCell, MoneyCell, UploadCell, ActionCell }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Box, FileText, Film, Image as ImageIcon, RefreshCw, Upload } from 'lucide-react'
 import { Banner, EmptyState, Field, FileDropzone, Listbox, MediaCard, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { SHOPIFY_UPLOAD_ACCEPT, SHOPIFY_UPLOAD_MAX_BYTES, type ShopifyFile, type ShopifyFilesResponse, type ShopifyFileReference, type ShopifyFileType, type ShopifyMediaSource } from '@nexus/shared/shopify-media'
 import { formatBytes } from '@/app/marketing/content/_lib/format'
 import { mediaRequest } from './media-api'
@@ -110,7 +111,7 @@ export function ShopifyLibrary({ store, imagesOnly = false, onUse, onBusyChange 
 
   return <div className={styles.library}>
     <div className={styles.heading}>
-      <div><h2>{store.label}</h2><p>{store.domain} · Files load directly from Shopify</p></div>
+      <div><h2>{store.label}</h2><p>{store.domain ? `${store.domain} · ` : ''}Files load directly from Shopify</p></div>
       <div className={styles.actions}>
         <Button disabled={loading || busy || !!store.readIssue} onClick={() => { setUsed(new Set()); setRevision(value => value + 1) }}><RefreshCw size={14} aria-hidden />Refresh</Button>
         {!imagesOnly && <Button variant="primary" disabled={!!store.uploadIssue || !!store.readIssue || busy} onClick={() => setUploadOpen(true)}><Upload size={14} aria-hidden />Upload to Shopify</Button>}
@@ -132,15 +133,15 @@ export function ShopifyLibrary({ store, imagesOnly = false, onUse, onBusyChange 
         {items.map(file => { const Icon = icons[file.type]; return <li key={file.id}>
           <MediaCard src={file.previewUrl} label={file.label} placeholder={<><Icon size={28} aria-hidden />{typeLabels[file.type]}</>} marker={typeLabels[file.type]} onPreview={() => setPreview(file)}
             detail={<div className={styles.cardFacts}><span>{statusLabel(file)}</span>{file.width && file.height ? <span>{file.width} × {file.height} px</span> : null}{file.sizeBytes !== null && <span>{formatBytes(file.sizeBytes)}</span>}</div>}
-            actions={onUse ? <Button size="sm" disabled={busy || used.has(file.id) || file.status !== 'READY' || !file.url || file.type !== 'image'} onClick={() => void useFile(file)}>{used.has(file.id) ? 'Added' : using === file.id ? 'Adding…' : 'Add image'}</Button> : undefined} />
+            actions={onUse ? <Button size="sm" disabled={busy || used.has(file.id) || file.status !== 'READY' || !file.url || file.type !== 'image'} onClick={() => void useFile(file)}><SteadyWords now={used.has(file.id) ? 'Added' : using === file.id ? 'Adding…' : 'Add image'} all={['Add image', 'Adding…', 'Added']} /></Button> : undefined} />
         </li> })}
       </ul>
-      {matches && snapshot.data.nextCursor && <div className={styles.more}><Button disabled={loading || busy} onClick={() => void loadMore()}>{loading ? 'Loading…' : 'Load more files'}</Button></div>}
+      {matches && snapshot.data.nextCursor && <div className={styles.more}><Button disabled={loading || busy} onClick={() => void loadMore()}><SteadyWords now={loading ? 'Loading…' : 'Load more files'} all={['Load more files', 'Loading…']} /></Button></div>}
       {matches && items.some(file => !['READY', 'FAILED'].includes(file.status)) && <Banner tone="neutral">Some files are still processing in Shopify. Refresh to check their progress.</Banner>}
     </>}
     {preview && <FilePreview key={preview.id} file={preview} onClose={() => setPreview(null)} />}
     <Modal open={uploadOpen} onClose={() => { if (!uploading) setUploadOpen(false) }} size="lg" readable title="Upload to Shopify" subtitle={store.label}
-      footer={<Button disabled={uploading} onClick={() => setUploadOpen(false)}>{uploading ? 'Uploading…' : 'Done'}</Button>}>
+      footer={<Button disabled={uploading} onClick={() => setUploadOpen(false)}><SteadyWords now={uploading ? 'Uploading…' : 'Done'} all={['Done', 'Uploading…']} /></Button>}>
       <div className={styles.library}>
         <p>Files will be publicly accessible from Shopify. Choose up to 20 files: images and documents up to 20 MB each; videos and 3D models up to 200 MB each.</p>
         {uploadError && <Banner tone="danger">{uploadError}</Banner>}
