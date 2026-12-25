@@ -186,7 +186,7 @@
     "PERSON_CHANGED": "Le misure sono state prese di nuovo il {day}. Non sono le stesse: {points}. Scrivi una scheda nuova con le misure con cui è tagliato questo capo.",
     "OPEN_MEASURES": "La taglia {size} ha solo un estremo di: {points}. L'etichetta vuole da e a.",
     "NO_LANGUAGE": "L'etichetta non è nella lingua del cliente: {languages}.",
-    "NO_ROOM": "Le parole non entrano nell'etichetta.",
+    "NO_ROOM": "Qualcosa non sta sull'etichetta.",
     "RETIRED": "L'etichetta del capo di questo ordine è stata messa via.",
     "LABEL_CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
     "RULE": "Una regola ferma la sua etichetta.",

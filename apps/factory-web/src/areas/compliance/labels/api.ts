@@ -117,6 +117,9 @@ export const valuesSchema = z.object({
     ppeStandard: z.string().nullable(),
     ppeClass: z.string().nullable(),
     brandPartyId: z.string().nullable(),
+    /** What its garments carry as bars, and a number as they get it. */
+    tracking: z.enum(['BATCH', 'SERIAL']).optional(),
+    numberLike: z.string().optional(),
   }),
   colourway: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable(),
   size: z.object({ code: z.string(), label: z.string().nullable(), scaleId: z.string(), scaleCode: z.string(), bodyMeasures: z.record(z.string(), measure).nullable(), toMeasure: z.boolean().optional() }).nullable(),

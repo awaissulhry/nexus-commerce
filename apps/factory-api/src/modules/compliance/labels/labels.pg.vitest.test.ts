@@ -301,6 +301,23 @@ describe('building, activating and revising a label', () => {
     // Text too long for the layout.
     const tiny = (await ok('manager', 'POST', '/compliance/labels', jacketBody({ widthMm: '30', heightMm: '30' }), 201)).template
     expect(paths((await refused('manager', 'POST', `/compliance/labels/${tiny.id}/activate`, { version: tiny.version }, 409)).issues)).toEqual(['heightMm'])
+    // Too narrow for the bars of the number that its garments will get: a batch in the company's own pattern, or a serial number for each garment.
+    const [{ company }] = (await admin<{ company: string | null }>('SELECT "companyId"::text AS company FROM "Style" WHERE id = $1', [jacket])) as [{ company: string | null }]
+    const narrow = async (widthMm: string) => {
+      const { template } = await ok('manager', 'POST', '/compliance/labels', jacketBody({ widthMm, heightMm: '250' }), 201)
+      const answer = await call('manager', 'POST', `/compliance/labels/${template.id}/activate`, { version: template.version })
+      const said = answer.json() as Json
+      if (answer.statusCode === 200) await ok('manager', 'POST', `/compliance/labels/${template.id}/retire`, { version: said.template.version, reason: 'Only a test (made up).' })
+      return answer.statusCode === 200 ? 'ACTIVE' : (paths(said.error.issues) as string[]).join()
+    }
+    const series = newId()
+    await admin(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) VALUES ($1, $2, $3, 'BATCH', 'LONG', '2026', 'YEARLY', 'MADE-UP-{YYYY}-{N:6}', false)`, [series, tenant, company ?? companyA])
+    // 19 letters: 35.5 mm with the margins.
+    expect([await narrow('35'), await narrow('36')]).toEqual(['widthMm', 'ACTIVE'])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "NumberSeries" WHERE id = '${series}'; COMMIT;`)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'SERIAL' WHERE id = '${jacket}'; COMMIT;`)
+    expect([await narrow('28'), await narrow('29')]).toEqual(['widthMm', 'ACTIVE'])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = '${jacket}'; COMMIT;`)
     // Malformed bodies are refused before anything is saved.
     expect(paths((await refused('manager', 'POST', '/compliance/labels', jacketBody({ code: 'lbl bad' }), 400)).issues)).toEqual(['body/code'])
     expect((await refused('manager', 'POST', '/compliance/labels', jacketBody({ widthMm: '50mm' }), 400)).code).toBe('validation_failed')

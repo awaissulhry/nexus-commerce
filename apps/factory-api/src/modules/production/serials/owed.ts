@@ -21,7 +21,7 @@ import { finalWorkOrder, inspectorOf, mayOn } from '../../quality/final/access'
 import { holdOnLabels } from '../../quality/holds/checks'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
-import { asTenantSystem, forWhomOf, pressPrinter } from './facts'
+import { asTenantSystem, dpiOf, forWhomOf, pressPrinter } from './facts'
 import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog, releaseEvents } from './label-log'
 import { gatedLabel, namedBy, pdfOf, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine } from './labels'
 import { batchLooks, lookedBackId, lookedBy, saidOf, serialLooks, toLookAt, type LookSubject, type SaidLook, type SerialLook } from './looks'
@@ -340,7 +340,7 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
   // Why a size prints none now: read with the caller's own eyes, before the command opens.
   const stops = new Map<string, OwedWait>()
   for (const cell of cells) {
-    const stop = await labelStopOf(caller, header, { cellId: cell.id, tracking, printer: printer.refusal, forWhom, gate, certificateSaid: false })
+    const stop = await labelStopOf(caller, header, { cellId: cell.id, tracking, printer: printer.refusal, dpi: dpiOf(printer.printer), forWhom, gate, certificateSaid: false })
     if (stop) stops.set(cell.id, { workOrderSizeId: cell.id, label: stop.wait, labelWhy: labelWhyOf(stop.refusal.why) })
   }
   const { result } = await command(caller, { name: 'production.printLabelsOwed', idempotencyKey, input: { ...body } }, async (tools) => {
@@ -584,7 +584,7 @@ export async function printNotGood(caller: CommandCaller, body: { readonly workO
   if (!line || body.quantity > line.toLook || named.some((id) => !line.looks.some((look) => look.id === id))) throw notAsShown(line?.toLook ?? 0, body.quantity)
   if (line.tracking === 'SERIAL' && named.length !== body.quantity) throw new ValidationError('Say which garment.', [{ path: 'body/serialIds', message: 'Name the garments whose label is not good.' }])
   const printer = await pressPrinter(caller, header, body.printerId)
-  const stop = await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: line.tracking, printer: printer.refusal, certificateSaid: false })
+  const stop = await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: line.tracking, printer: printer.refusal, dpi: dpiOf(printer.printer), certificateSaid: false })
   if (stop || !printer.printer) return { printed: 0, problem: !stop, waits: stop ? [{ workOrderSizeId: body.workOrderSizeId, label: stop.wait, labelWhy: labelWhyOf(stop.refusal.why) }] : [], pdf: [] }
   const to = { reason: body.reason, ...(printer.printer.id ? { printerId: printer.printer.id } : {}) }
   if (line.tracking === 'BATCH') {

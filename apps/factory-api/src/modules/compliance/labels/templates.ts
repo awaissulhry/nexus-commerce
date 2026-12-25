@@ -40,6 +40,7 @@ import {
   type StyleRow,
   type TemplateRow,
 } from './store'
+import { usualNumberOf } from './usual-number'
 import { optionalStyleWall } from '../../product/styles/store'
 
 /**
@@ -349,7 +350,8 @@ export async function activateTemplate(caller: CommandCaller, templateId: string
       // The style FOR SHARE: its classification cannot change under the check.
       if (row.styleId) await tx.$queryRaw`SELECT "id" FROM "Style" WHERE "id" = ${row.styleId}::uuid FOR SHARE`
       const style = await findStyle(tx, row.styleId)
-      const problems = activationProblems(factsOf(row), style ? labelStyleOf(style) : null, businessDate(now))
+      const numberLike = await usualNumberOf(tx, style, row.companyId)
+      const problems = activationProblems(factsOf(row), style ? labelStyleOf(style, numberLike) : null, businessDate(now), numberLike)
       if (problems.length > 0) {
         throw new DomainError('invalid_state', `Label ${row.code} r${row.revision} cannot be activated yet: ${problems.length} problem(s) to fix first.`, problems)
       }

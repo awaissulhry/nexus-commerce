@@ -1605,9 +1605,28 @@ describe('a label that cannot print is no dead end: the screen says why before t
     expect((await basketRead(bench, basket)).check.rights.waits).toEqual(stuck('NO_PRINTER', null))
     await printerIs(`status = 'ACTIVE', "labelHeightMm" = 100`)
     expect((await basketRead(bench, basket)).check.rights.waits).toEqual([])
-    await tickAll(basket)
-    // Its own label, and those of the two pieces of this size that went without one: they can still go on before the goods leave.
-    expect(await pressBench(basket)).toMatchObject({ released: true, waits: [], labels: { printed: 3, problem: null } })
+    // A narrow label, whose bars have room in the fine steps of one printer and not in the coarse ones of the other.
+    const [label] = await admin<{ id: string; w: string; h: string; number: string }>(`SELECT l.id::text AS id, l."widthMm"::text AS w, l."heightMm"::text AS h, o."batchNumber" AS number FROM "LabelTemplate" l JOIN "WorkOrder" o ON o."labelTemplateId" = l.id WHERE o.id = $1`, [WO.stuck.id])
+    const labelIs = (widthMm: string, heightMm: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "LabelTemplate" SET "widthMm" = ${widthMm}, "heightMm" = ${heightMm} WHERE id = '${label!.id}'; COMMIT;`)
+    const modules = (label!.number.length + 2) * 11 + 13
+    const other = newId()
+    try {
+      await labelIs(String(Math.ceil(modules * 0.147) + 5), '200')
+      await printerIs('dpi = 300, "labelHeightMm" = 200')
+      // The only printer cannot print it: said before the check, not after the signature.
+      expect((await basketRead(bench, basket)).check.rights.waits).toEqual(stuck('NO_ROOM', NOTHING))
+      // Another one can: the press takes that one, though the first printed this site's last labels.
+      await admin(`INSERT INTO "Printer" (id, "tenantId", "companyId", "siteId", code, name, kind, relay, "relayTarget", dpi, "labelWidthMm", "labelHeightMm") SELECT $1, "tenantId", "companyId", "siteId", 'LBL-CO-2', 'Made-up second label printer', kind, relay, 'test-second:9100', 203, "labelWidthMm", 200 FROM "Printer" WHERE id = $2`, [other, A.printer])
+      expect((await basketRead(bench, basket)).check.rights.waits).toEqual([])
+      await tickAll(basket)
+      // Its own label, and those of the two pieces of this size that went without one: they can still go on before the goods leave.
+      expect(await pressBench(basket)).toMatchObject({ released: true, waits: [], labels: { printed: 3, problem: null } })
+      expect(await admin(`SELECT sum(copies)::int AS labels FROM "PrintJob" WHERE "printerId" = $1`, [other])).toEqual([{ labels: 3 }])
+    } finally {
+      await labelIs(label!.w, label!.h)
+      await printerIs('dpi = 203, "labelHeightMm" = 100')
+      await admin(`UPDATE "Printer" SET status = 'ARCHIVED' WHERE id = $1`, [other])
+    }
   })
 })
 

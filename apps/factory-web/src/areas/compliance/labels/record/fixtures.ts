@@ -71,7 +71,7 @@ export const designScreen = defineDesignScreen<LabelRecordModel>({
     { id: 'vest-cat3', label: 'Category III vest: no notified body', model: of(VEST_R1, 'vest'), note: 'The CE mark needs the notified-body number (art. 17(2)); no certificate covers the vest today (this garment only).' },
     { id: 'not-ppe', label: 'Not PPE (t-shirt)', model: of(TSHIRT_R1, 'tshirt'), note: 'No CE mark, no pictogram: the label prints the model, size, batch and maker.' },
     { id: 'does-not-fit', label: 'Text too long for the label', model: { ...base, draft: tall }, note: 'Five languages on 40 mm: "Does not fit" with the heights; the size check opens.' },
-    { id: 'too-narrow', label: 'Care symbols over the side of a narrow label', model: { ...base, draft: { ...draftOf(JACKET_R2), widthMm: '28', heightMm: '120' } }, note: 'Five symbols on 28 mm: the last one is seen over the side, and the label is not called whole.' },
+    { id: 'too-narrow', label: 'A narrow label: the care symbols in two rows', model: { ...base, draft: { ...draftOf(JACKET_R2), widthMm: '28', heightMm: '120' } }, note: 'Five symbols on 28 mm take two rows.' },
     { id: 'compact', label: 'Compact preset', model: { ...glovesReady, draft: compact } },
     { id: 'saving', label: 'Saving', model: { ...base, draft: typed, save: { state: 'saving', at: NOW } } },
     { id: 'save-refused', label: 'Save refused', model: { ...base, draft: typed, save: { state: 'failed', at: NOW }, notice: { key: 'notice.saveRefused', tone: 'danger', detail: ['body/widthMm: A label is 20 to 150 mm wide (at most 2 decimals).'] } } },

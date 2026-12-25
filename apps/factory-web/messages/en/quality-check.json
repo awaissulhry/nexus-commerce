@@ -186,7 +186,7 @@
     "PERSON_CHANGED": "The person was measured again on {day}. Not the same: {points}. Write a new record with the measures this garment was cut to.",
     "OPEN_MEASURES": "Size {size} says one end only of: {points}. The label needs from and to.",
     "NO_LANGUAGE": "The label is not in the language of the customer: {languages}.",
-    "NO_ROOM": "The words do not fit on the label.",
+    "NO_ROOM": "Something does not fit on the label.",
     "RETIRED": "The garment label of this order was put away.",
     "LABEL_CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
     "RULE": "A rule stops its garment label.",

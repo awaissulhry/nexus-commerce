@@ -179,7 +179,7 @@ describe('the label template (PRD-331)', () => {
     const compact = { ...TEMPLATE, heightMm: '62', layout: { ...TEMPLATE.layout, preset: 'COMPACT' as const } }
     expect(activationProblems(compact, STYLE, '2026-10-29')).toEqual([])
     expect(activationProblems({ ...compact, layout: { ...compact.layout, preset: 'STANDARD' } }, STYLE, '2026-10-29').map((problem) => problem.path)).toEqual(['heightMm'])
-    expect(paths(activationProblems({ ...TEMPLATE, widthMm: '20', heightMm: '300' }, STYLE, '2026-10-29'))).toEqual(['widthMm'])
+    expect(paths(activationProblems({ ...TEMPLATE, widthMm: '20', heightMm: '300' }, STYLE, '2026-10-29'))).toEqual(['widthMm', 'widthMm'])
   })
 
   it('moves DRAFT → ACTIVE | RETIRED and ACTIVE → RETIRED only', () => {

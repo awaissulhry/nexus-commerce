@@ -26,6 +26,8 @@ export interface LabelStopQuestion {
   readonly tracking: GarmentTracking
   /** What the printer says (facts.ts pressPrinter); null: it prints, or nobody asked. */
   readonly printer: LabelRefusal | null
+  /** The resolution of the printer the label goes to (facts.ts dpiOf): what its dots cannot print is said here; null: a PDF, or none. */
+  readonly dpi?: number | null
   readonly forWhom?: ForWhom | undefined
   readonly gate?: LabelGate | undefined
   /** The release says itself that no certificate covers the garment: it is not said twice. */
@@ -34,7 +36,7 @@ export interface LabelStopQuestion {
 
 export async function labelStopOf(caller: CommandCaller, header: LabelHeader, question: LabelStopQuestion): Promise<LabelStop | null> {
   const named = header.labelTemplateId !== null
-  const label = await cellLabelRefusal(caller, header, question.cellId, question.tracking, question.forWhom)
+  const label = await cellLabelRefusal(caller, header, question.cellId, question.tracking, question.forWhom, question.dpi)
   const rule = named ? (question.gate ?? (await labelPrintGate(caller, gatedLabel(header), [question.cellId]))).refusalFor(question.cellId) : null
   const own = label && !(label.code === 'CERTIFICATE' && question.certificateSaid) ? label : null
   const stops = [question.printer, own, rule].flatMap((refusal) => (refusal ? [{ refusal, wait: labelWaitOf(refusal, named) }] : []))
