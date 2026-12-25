@@ -222,12 +222,48 @@
   min-width: 0;
 }
 
+/* The label's paper: white with black print in both themes, never wider than its room. */
 .fw-lb-sheet-paper {
+  display: grid;
+  gap: var(--nds-space-8);
+  justify-items: center;
+  padding: var(--nds-space-12);
   min-width: 0;
+  border-radius: var(--nds-density-radius);
+  background: var(--nds-surface-sunken);
 }
 
-.fw-lb-standin {
+.fw-lb-bands {
+  display: grid;
+  gap: var(--nds-space-2);
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+  text-align: center;
+}
+
+.fw-lb-paper {
   display: block;
+  width: min(100%, var(--fw-lb-paper-w));
+  height: auto;
+  border: 1px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-tooltip-light-bg);
+  color: var(--nds-tooltip-light-fg);
+  font-family: var(--nds-font-sans);
+  box-shadow: var(--nds-shadow-card);
+}
+
+.fw-lb-paper-over {
+  fill: var(--nds-danger);
+  opacity: 0.12;
+}
+
+.fw-lb-paper-end {
+  stroke: var(--nds-danger);
+  stroke-width: 24;
+  stroke-dasharray: 160 90;
 }
 
 .fw-lb-fit {
