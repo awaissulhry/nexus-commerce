@@ -7,7 +7,7 @@ import { Banner, Field, KeyValue, Modal, SummaryTable } from '@/design-system/co
 import { Input, SegmentedControl } from '@/design-system/primitives'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { isTest, type Plan } from '../changes'
-import { underLowest } from '../lowest'
+import { outsideShop } from '../lowest'
 import { goesSays } from '../wait'
 import { keywordWords } from '../levels'
 import { money, readNumber, whenWords } from '../format'
@@ -69,7 +69,7 @@ export function BidsWindow({ lines, how: h0, onClose, onChanged }: WindowProps &
   const flow = useFlow(onChanged), words = lines.every((l) => l.level === 'keywords'), one = lines.length === 1, cur = lines[0]!.currency ?? 'EUR', sign = currencySymbol(cur)
   const [how, setHow] = useState<How>(h0 ?? (one ? 'set' : 'up')), [text, setText] = useState(one ? ((bidOf(lines[0]!)?.bidCents ?? 0) / 100).toFixed(2) : '10')
   const ideas = useIdeas(lines, words && how === 'idea'), n = readNumber(text)
-  const tooLow = how === 'set' && n ? underLowest(lines[0]!, 'bid', Math.round(n * 100)) : null
+  const tooLow = how === 'set' && n ? outsideShop(lines[0]!, 'bid', Math.round(n * 100)) : null
   const plan = (l: SmallLine): Plan => {
     const now = bidOf(l)?.bidCents ?? 0
     if (how === 'idea') { const idea = ideas.ideas?.get(l.id)?.mid; return idea == null ? { state: 'out', now: money(now, l.currency), why: l.channel === 'EBAY' ? 'eBay gives its ideas on the page of the campaign' : ideas.ideas ? 'Amazon has no idea for it now' : 'Asking Amazon…' } : bidPlan(l, idea) }

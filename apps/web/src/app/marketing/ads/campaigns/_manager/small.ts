@@ -6,6 +6,7 @@ import { keywordWords } from './levels'
 import type { AdsManagerAdLine, AdsManagerGroupLine, AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { shopHeldWhy, type Plan, type Req, type Step } from './changes'
 import { money, unitsOf } from './format'
+import { highestOf, outsideShop } from './lowest'
 import { AT_ONCE, HELD } from '../../_parts/stopTime'
 
 export type SmallLine = AdsManagerGroupLine | AdsManagerKeywordLine | AdsManagerAdLine
@@ -35,6 +36,8 @@ export function bidPlan(l: SmallLine, cents: number): Plan {
   const why = shopHeldWhy(l) ?? (!bid ? 'It has no bid of its own' : ebay(l) && l.level === 'groups' ? 'eBay: the start bid is changed on the page of the campaign' : null)
   if (why) return { state: 'out', now, why }
   if (cents === bid!.bidCents) return { state: 'same', now }
+  const most = highestOf(l, 'bid')
+  if (most != null && cents > most) return { state: 'out', now, why: outsideShop(l, 'bid', cents)! }
   const note = bid!.lowNowCents != null ? `Held low now (${money(bid!.lowNowCents, l.currency)}). Your new bid waits, and comes when the stop ends` : `${cents > bid!.bidCents ? '+' : '−'}${money(Math.abs(cents - bid!.bidCents), l.currency)} for a click`
   const next = money(cents, l.currency), past = l.level === 'ads' ? undefined : bidPast(l, cents)
   if (l.level === 'groups') return stepOf(l, 'bid', now, next, { method: 'PATCH', path: `${A}/ad-groups/${encodeURIComponent(l.id)}`, body: { defaultBidCents: cents, ...HELD, reason: 'Ad Manager' } }, { note, past })
