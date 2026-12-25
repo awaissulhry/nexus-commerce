@@ -30,8 +30,13 @@
 .ads-steady { display: inline-block; font-variant-numeric: tabular-nums; text-align: left; }
 /* A long word (a name without a gap) breaks where the room ends. `AdsFrame` says it once for the page and its windows. */
 .ads-long-words { overflow-wrap: break-word; }
+/* The filters on a phone: a choice with a long name takes the lines it needs. */
+.ads-long-words .nds-fbar-sheet-fields .nds-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+/* A list that is sorted by a column says so with an arrow in its head: it stands where the button of the column's menu was, so
+   the word of the head is not cut. The menu still opens with the other mouse button. */
+.nds-grid-card .ag-header-cell:is([aria-sort='ascending'], [aria-sort='descending']) .ag-header-cell-menu-button { display: none; }
 /* A name without a place to break stays in its line: in a list that opens, and in a window on a card to choose or beside a tick. */
-.ads-long-words :is([role="option"], .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; overflow-wrap: anywhere; }
+.ads-long-words :is([role="option"], .nds-ms-opt, .nds-modal .nds-radiocard, .nds-modal .nds-check) > * { min-width: 0; overflow-wrap: anywhere; }
 .ads-any { min-width: 0; overflow-wrap: anywhere; }
 /* The calendar: where two months have no room beside their button, it lies over the page and scrolls in itself. */
 .ads-dates { display: inline-flex; }
