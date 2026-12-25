@@ -261,8 +261,8 @@ export function ExportScopeModal({ open, onClose, api, grid, onDownloaded, onErr
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={downloading}>Cancel</Button>
-          <Button variant="primary" className="esm-go" onClick={() => void download()} disabled={!canDownload}>
-            {downloading ? <Spinner size={14} /> : <Download size={14} />}{cta}
+          <Button variant="primary" onClick={() => void download()} disabled={!canDownload}>
+            <span className="esm-go">{downloading ? <Spinner size={14} /> : <Download size={14} />}{cta}</span>
           </Button>
         </>
       }

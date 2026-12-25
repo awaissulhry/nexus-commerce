@@ -399,7 +399,10 @@
 }
 @media (max-width: 760px) { .am-col .nds-summary-table .nds-tag { width: fit-content; max-width: 100%; height: auto; white-space: normal; } }
 /* The buttons of the big change window have their own line on a phone: what is said before them may grow and shrink. */
-@media (max-width: 760px) { .nds-modal-f > .am-newline { flex-basis: 100%; } }
+@media (max-width: 760px) {
+  .nds-modal-f > .am-newline { flex-basis: 100%; }
+  .nds-modal-f > .am-moreaday { flex: 1 0 100%; min-height: 1.5em; text-align: right; }
+}
 /* The ready choices of the calendar are longer than its months: they slide in their own column. */
 @media (min-width: 661px) { .am-dates .nds-dp-presets { max-height: 330px; overflow-y: auto; } }
 /* A held list is read, not pressed: its box says the whole name to the pointer and to the keyboard. */
