@@ -38,12 +38,6 @@ vi.mock('../lib/queue.js', () => {
     redis: { connection: null },
   }
 })
-// A yes with a person's own budget writes a queue row. Where it goes is asked over a second connection while the write's transaction
-// is open, and this database has one: without this the write waits for itself until it times out.
-vi.mock('../services/outbound-destination.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
-}))
 vi.mock('../services/advertising/ads-cache.js', () => ({
   cached: async (_key: string, _ttl: number, work: () => Promise<unknown>) => work(),
   peekCached: async () => undefined,

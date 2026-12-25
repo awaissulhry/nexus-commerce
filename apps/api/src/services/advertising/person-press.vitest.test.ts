@@ -6,11 +6,10 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, destinationMock, gateMock, inside, nexus, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, nexus, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
-vi.mock('../outbound-destination.js', (original) => destinationMock(original as never))
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
@@ -45,7 +44,7 @@ const TOP = 'PLACEMENT_TOP', PAGE = 'PLACEMENT_PRODUCT_PAGE', REST = 'PLACEMENT_
 const L = (lanes: unknown) => Object.fromEntries(((lanes ?? []) as Array<{ placement: string; percentage: number }>).map((l) => [l.placement, l.percentage]))
 const campaign = (id: string) => inside(() => db().campaign.create({ data: { id, name: `Campaign ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: `X-${id}`, dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never }))
 
-vi.setConfig({ testTimeout: 60_000 })
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 beforeAll(async () => {
   await openWorld()
   const { default: routes } = await import('../../routes/advertising.routes.js')

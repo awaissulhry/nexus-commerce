@@ -6,11 +6,10 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, destinationMock, gateMock, inside, nexus, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { amazonMock, atAmazon, closeWorld, db, dbMock, denied, gateMock, inside, nexus, OPEN, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
-vi.mock('../outbound-destination.js', (original) => destinationMock(original as never))
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
@@ -42,7 +41,7 @@ const lanes = async () => ((await inside(() => db().campaign.findUniqueOrThrow({
 const queueRow = (id: string) => inside(() => db().outboundSyncQueue.findUniqueOrThrow({ where: { id } }))
 const TOP = 'PLACEMENT_TOP', PAGE = 'PLACEMENT_PRODUCT_PAGE', REST = 'PLACEMENT_REST_OF_SEARCH'
 
-vi.setConfig({ testTimeout: 60_000 })
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 beforeAll(async () => {
   await openWorld()
   const { default: routes } = await import('../../routes/advertising.routes.js')

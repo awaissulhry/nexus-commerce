@@ -5,6 +5,7 @@
  *
  * vi.mock is hoisted per file, so each test file mocks the modules itself and hands them the factories below.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { formulaDatabase } from './formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
@@ -42,18 +43,26 @@ export const world = {
   jobs: [] as Array<{ queueId: string; delay: number }>,
   /** The `after` next transactions work, then `times` fail: they never begin, or (`atEnd`) run out of time after their last statement. */
   noTransaction: null as { after: number; times: number; atEnd?: boolean } | null,
+  /** What was asked of the plain client while a transaction of the same work was open: that needs a second connection. */
+  outsideTheTransaction: [] as string[],
   /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
   slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown> } | null,
 }
 export const db = () => world.database!.client
+const inTransaction = new AsyncLocalStorage<true>()
 export const inside = <T>(work: () => Promise<T>) =>
   withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 
 export async function dbMock() {
   const { contextualDatabase } = await import('../lib/database-context.js')
-  let wrapped: object | null = null
-  const real = (p: PropertyKey) => Reflect.get((wrapped ??= contextualDatabase(world.database!.client as never)), p)
+  // A test file may open a second world: the wrapper belongs to the database it was made for.
+  let wrapped: object | null = null, of: object | null = null
+  const real = (p: PropertyKey) => {
+    if (of !== world.database!.client) { of = world.database!.client; wrapped = contextualDatabase(of as never) }
+    return Reflect.get(wrapped!, p)
+  }
   const get = (_t: object, model: PropertyKey) => {
+    if (inTransaction.getStore()) world.outsideTheTransaction.push(String(model))
     if (model === '$transaction' && world.noTransaction) {
       const no = world.noTransaction
       if (no.after > 0) no.after--
@@ -75,6 +84,9 @@ export async function dbMock() {
         }),
       })
     }
+    if (model === '$transaction') {
+      return (work: unknown, ...rest: unknown[]) => (real(model) as (...a: unknown[]) => Promise<unknown>)(typeof work === 'function' ? (tx: unknown) => inTransaction.run(true, () => (work as (t: unknown) => unknown)(tx)) : work, ...rest)
+    }
     if (!world.endsAt?.startsWith(`${String(model)}.`)) return real(model)
     const operation = world.endsAt.split('.')[1]
     return new Proxy({}, {
@@ -92,9 +104,6 @@ export function queueMock() {
     getRedisRuntimeStatus: () => ({ configured: true, status: 'ready' }), resolveRedisTarget: () => null, resetEnqueueCircuitForTests() {}, redis: null,
   }
 }
-export const destinationMock = async (original: () => Promise<object>) => ({
-  ...(await original()), resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
-})
 export const gateMock = async (original: () => Promise<object>) => ({
   ...(await original()),
   checkAdsWriteGate: async (ask: GateAsk) => { world.asked++; return world.gate(ask) },
