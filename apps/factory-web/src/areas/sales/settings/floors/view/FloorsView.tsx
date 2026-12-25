@@ -10,6 +10,7 @@ import { percent } from '../../../quotes/model'
 import type { MarginFloors } from '../api'
 import { floorsChanged, floorsHeld, lowers, rowOf, type FloorWords } from '../model'
 import '../../../quotes/record/price-depth/price-depth.css'
+import '../../../quotes/quotes.css'
 
 const NS = 'sales-prices-depth'
 

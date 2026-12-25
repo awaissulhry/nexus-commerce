@@ -9,6 +9,8 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { Note } from '../../../../../lib/note/Note'
 import { READER_LOSES, READERS } from '../facts'
 import { LANGUAGES, makeHeld, NS, withSection, type MakeDraft, type TechPackCan } from '../model'
+import '../techpack-face.css'
+import '../../../../../lib/record-sections/record-sections.css'
 
 export interface MakeDialogModel {
   styleCode: string

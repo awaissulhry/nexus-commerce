@@ -10,6 +10,7 @@ import { unitPrice } from '../../../quotes/model'
 import type { Words } from '../../../quotes/record/lines-depth/model'
 import { useDepthWords } from '../../../quotes/record/lines-depth/words'
 import { headerPatch, INCOTERMS, linesBlindHeld, linesChanged, newLineKey, templateProblems, type LineDraft, type TemplateDraft } from '../model'
+import '../../../quotes/quotes.css'
 
 export interface TemplateComposer {
   query: string

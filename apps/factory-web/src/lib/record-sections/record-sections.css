@@ -159,3 +159,8 @@
 .fw-pt-pairs.fw-pt-cols { align-items: start; }
 .fw-pt-pairs.fw-pt-cols > .fw-pt-sec > .nds-card { flex: 0 0 auto; }
 .fw-pt-col { container: ptcol / inline-size; display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+
+/* ── F-SA-230: a section an old address names (#dates, #invoices, #margin, #confirmation) comes into view with room above ── */
+.fw-so-anchor {
+  scroll-margin-top: var(--nds-space-4);
+}

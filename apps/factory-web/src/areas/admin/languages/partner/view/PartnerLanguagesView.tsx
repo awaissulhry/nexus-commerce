@@ -18,6 +18,7 @@ import { changeHeld, languageName, OWN_CHOICES, ownChoice, setReach, type OwnCho
 import '../../../documents/template-editor/templates.css'
 import '../../languages.css'
 import { useTplWords } from '../../../documents/template-editor/view/words'
+import '../../../documents/documents.css'
 
 /**
  * SCR-634 — Admin › Languages › per partner contact (B-W2b-432; design admin.languages sec:documents "per partner contact";

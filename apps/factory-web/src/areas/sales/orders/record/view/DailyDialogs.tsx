@@ -40,6 +40,7 @@ import { ExtraPieces } from '../../../../home/approvals/requests/view/ExtraPiece
 // owr-s2-a40a44 (BLOCKS A44; the override kit): only its draft work orders stop the cancel → it goes on; the server's warning opens the ONE window.
 import { cancelDraftsOnly, cancelGoesOn } from '../../daily-model'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import '../../orders.css'
 
 /**
  * The order studio's daily dialogs (B-W2a-50; the DS ReviewChangesModal, ActionConfirm and ConfirmPhraseField spoke

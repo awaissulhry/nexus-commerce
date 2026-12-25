@@ -106,7 +106,7 @@ export function DocumentsTab({ state, canManage, actions }: { state: DocumentsSt
                   {documents.length === 0 ? (
                     <p className="fw-md-muted">{t(group === 'MACHINE_CE' ? 'docs.groupEmptyCe' : 'docs.groupEmpty')}</p>
                   ) : (
-                    <ul className="fw-md-plain fw-made-files">
+                    <ul className="fw-md-plain fw-md-files">
                       {documents.map((document) => (
                         <li key={document.id}>
                           <FileRow
