@@ -11,7 +11,6 @@ import {
   GridSheet,
   GridToolbar,
   LoadedRowsSelectionHeader,
-  NexusGrid,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -23,6 +22,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { FitGrid } from '../../grid-fit/FitGrid'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -681,7 +681,7 @@ function Sheet(props: ReturnsGridViewProps) {
       }
     >
       <ScrollHint scroller=".ag-grid-viewport" className="fw-prs-shint">
-        <NexusGrid<SheetRow>
+        <FitGrid<SheetRow>
           fill={!empty}
           domLayout={empty ? 'autoHeight' : 'normal'}
           rowHeight={ROW_PX}

@@ -10,7 +10,6 @@ import {
   GridFooterStrip,
   GridToolbar,
   LoadedRowsSelectionHeader,
-  NexusGrid,
   gridGeometry,
   groupToneClasses,
   type ColDef,
@@ -20,6 +19,7 @@ import {
   type ICellRendererParams,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { FitGrid } from '../../../../lib/grid-fit/FitGrid'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
@@ -210,7 +210,7 @@ export function PaymentsGrid(props: PaymentsGridProps) {
         {phone ? (
           <PaymentBlocks customers={shown} context={context} />
         ) : (
-          <NexusGrid<PayRow>
+          <FitGrid<PayRow>
             density="cozy"
             rowHeight={46}
             domLayout="autoHeight"
