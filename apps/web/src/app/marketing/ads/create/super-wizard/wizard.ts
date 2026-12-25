@@ -34,7 +34,9 @@ export function brainStops(b: Brain, currency: string): Stop[] {
   if (!(acos != null && acos > 0 && acos <= 100)) bad('acos', 'The target ACoS is a number from 1 to 100')
   if (bidWhy(b.leastBid, currency) || bidWhy(b.mostBid, currency) || (n(b.leastBid) ?? 0) > (n(b.mostBid) ?? 0)) bad('bids', 'The bid limits of Nexus are not right')
   if (dayWhy(b.leastDay, currency) || dayWhy(b.mostDay, currency) || (n(b.leastDay) ?? 0) > (n(b.mostDay) ?? 0)) bad('days', 'The budget limits of Nexus are not right')
-  if (b.allDay.trim() && dayWhy(b.allDay, currency)) bad('all', 'The most it may spend a day is not right')
+  // By itself, and nothing else holds the sum of a day: then the number has to be there.
+  if (b.mode === 'AUTO' && !b.allDay.trim()) bad('all', 'On Auto, say how much all campaigns together may spend in a day')
+  else if (b.allDay.trim() && dayWhy(b.allDay, currency)) bad('all', 'The most it may spend a day is not right')
   if (!(step != null && step > 0 && step <= 100)) bad('step', 'The biggest change at once is a number from 1 to 100')
   return out
 }

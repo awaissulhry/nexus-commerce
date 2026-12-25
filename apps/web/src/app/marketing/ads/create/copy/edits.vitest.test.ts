@@ -2,12 +2,12 @@
 import { describe, expect, it } from 'vitest'
 import { changesOf, decide, fightsOf, linesOut, lookOf, putLine, setKeyed, setOut, verdictOf, type Plan, type PlanAnswer, type PlanEdits } from './edits'
 
-const t = (id: string, expression: string, o: object = {}) => ({ id, expression, expressionType: 'EXACT', kind: 'KEYWORD', bidCents: 50 as number | null, isNegative: false, negativeLevel: null, ...o })
+const wordOf = (id: string, expression: string, o: object = {}) => ({ id, expression, expressionType: 'EXACT', kind: 'KEYWORD', bidCents: 50 as number | null, isNegative: false, negativeLevel: null, ...o })
 const RIVAL = [{ campaignName: 'Beta old', campaignId: 'x' }]
 const plan: Plan = {
   productToken: 'Beta', allowed: false, blockers: [], warnings: [], conflicts: [], excluded: { keywords: 0, negatives: 0, productTargets: 0, autoClauses: 0 }, totals: { campaigns: 2, adGroups: 2, positives: 4, negatives: 1, productAds: 2, dailyBudgetTotal: 10 },
-  campaigns: [{ id: 'c0', role: 'r', name: 'Beta Exact', dailyBudget: 5, targetingType: 'MANUAL', biddingStrategy: null, placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }], adGroups: [{ id: 'c0.g0', name: 'Main', defaultBidCents: 40, asins: ['B0B'], targets: [t('l1', 'beta glove', { conflictsWith: RIVAL }), t('l2', 'glove', { bidCents: null }), t('l3', 'kids', { isNegative: true, bidCents: null })] }] },
-    { id: 'c1', role: 'r', name: 'Beta Broad', dailyBudget: 5, targetingType: 'MANUAL', biddingStrategy: null, placementBidding: [], adGroups: [{ id: 'c1.g0', name: 'Main', defaultBidCents: 40, asins: ['B0B'], targets: [t('l4', 'Beta Glove', { expressionType: 'BROAD', conflictsWith: RIVAL })] }] }],
+  campaigns: [{ id: 'c0', role: 'r', name: 'Beta Exact', dailyBudget: 5, targetingType: 'MANUAL', biddingStrategy: null, placementBidding: [{ placement: 'PLACEMENT_TOP', percentage: 50 }], adGroups: [{ id: 'c0.g0', name: 'Main', defaultBidCents: 40, asins: ['B0B'], targets: [wordOf('l1', 'beta glove', { conflictsWith: RIVAL }), wordOf('l2', 'glove', { bidCents: null }), wordOf('l3', 'kids', { isNegative: true, bidCents: null })] }] },
+    { id: 'c1', role: 'r', name: 'Beta Broad', dailyBudget: 5, targetingType: 'MANUAL', biddingStrategy: null, placementBidding: [], adGroups: [{ id: 'c1.g0', name: 'Main', defaultBidCents: 40, asins: ['B0B'], targets: [wordOf('l4', 'Beta Glove', { expressionType: 'BROAD', conflictsWith: RIVAL })] }] }],
 }
 const A: PlanAnswer = { plan, source: { orphanedInSource: 0 }, renames: [{ from: 'Alfa Exact', to: 'Beta Exact' }, { from: 'Alfa Broad', to: 'Beta Broad' }] }
 const look = (e: PlanEdits, d = {}, a = A) => lookOf(a, e, d), line = (e: PlanEdits, id: string, d = {}) => look(e, d).lines.find((l) => l.id === id)!

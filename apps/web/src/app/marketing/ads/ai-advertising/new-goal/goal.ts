@@ -85,6 +85,24 @@ export function byRole(s: Scaffold | null): Array<{ role: Planned['role']; sets:
   for (const c of s?.campaigns ?? []) { const x = out.get(c.role) ?? { role: c.role, sets: 0, cents: 0, n: c.role === 'PAT' ? c.productTargets.length : c.seeds.length }; x.sets++; x.cents += c.budgetCents; out.set(c.role, x) }
   return [...out.values()]
 }
+/** Pages of others and everything without a number of its own begin at this bid (cents; the server's own start bid). */
+export const PLAIN_BID = 75
+/** The bids a goal begins with that are above its highest bid: the limit holds what Nexus changes, not the start. Null: none. */
+export function overMost(s: Scaffold | null, currency: string): { n: number; top: number; most: number } | null {
+  if (!s) return null
+  const most = s.guardrails.bidMaxCents, bids = new Map<string, number>()
+  for (const c of s.campaigns) { for (const w of c.seeds) bids.set(`w:${w.text}`, w.bidCents); for (const g of c.autoGroups) bids.set(`g:${c.name}:${g.key}`, Math.round(g.bidEur * unitsOf(currency))); for (const p of c.productTargets) bids.set(`p:${p}`, PLAIN_BID) }
+  const over = [...bids.values()].filter((b) => b > most)
+  return over.length ? { n: over.length, top: Math.max(...over), most } : null
+}
+/**
+ * What becomes of them. Nexus looks at a bid again after a first order, or after 15 clicks without one (autopilot/modules.ts
+ * decideBid), and what it proposes then is inside the limit; on "Ask me" that waits for the yes, on "Off" nobody looks.
+ */
+export const overSays = (f: Pick<GoalForm, 'ask' | 'startAt'>): string => [
+  f.startAt === 'low' && 'They wait at the very low bid now, and come when you press “Raise the bids”.',
+  f.ask ? 'Nexus proposes a lower bid after the first order, or after 15 clicks without one. Nothing comes down before your yes.' : 'On “Off” they stay there until you change them.', 'To begin lower, change the bids in the Ad Manager after the start.',
+].filter(Boolean).join(' ')
 export interface IdeaBudget { asin: string; hasHistory: boolean; daysWithSpend: number; windowDays: number; lowCents: number; highCents: number }
 /** Budgets that nobody wrote yet begin with the low end of the idea. */
 export const fillBudgets = (f: GoalForm, ideas: readonly IdeaBudget[], currency: string): Record<string, string> | null => {

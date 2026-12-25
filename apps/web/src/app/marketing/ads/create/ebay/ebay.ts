@@ -62,7 +62,7 @@ export const siteOf = (m: string): string => `EBAY_${m}`
 export const marketFrom = (v: string | null | undefined): string => { const m = (v ?? '').toUpperCase().replace(/^EBAY_/, '').replace(/^UK$/, 'GB'); return (MARKETS as readonly string[]).includes(m) ? m : '' }
 export const NO_PRIORITY = 'eBay has no Priority campaigns in Spain'
 const HUB: Readonly<Record<string, string>> = { IT: 'ebay.it', DE: 'ebay.de', FR: 'ebay.fr', ES: 'ebay.es', GB: 'ebay.co.uk' }
-export const hubOf = (m: string): string => `https://www.${HUB[m] ?? 'ebay.com'}/sh/mkt/marketing/campaigns`
+export const hubOf = (m: string): string => `www.${HUB[m] ?? 'ebay.com'}/sh/mkt/marketing/campaigns`
 /** Where eBay gives ideas for the rate and the bids of a campaign. */
 export const GIVES_IDEAS = new Set(['DE', 'GB'])
 export const currencyAt = (m: string): string => currencyOf(m)

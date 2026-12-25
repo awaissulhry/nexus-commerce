@@ -104,7 +104,7 @@
 }
 .mk-list { display: flex; flex-direction: column; gap: var(--nds-space-4); margin: 0; padding: 0 0 0 var(--nds-space-16); list-style: disc; }
 .mk-list > li { overflow-wrap: anywhere; }
-.mk-list .ads-link[aria-pressed='true'] { font-weight: var(--nds-font-weight-semibold); }
+.mk-list [aria-pressed='true'] { font-weight: var(--nds-font-weight-semibold); }
 
 /* The picture of the control: from what Nexus sees to what comes out. It scrolls in itself, and stands under each other where there is no room. */
 .mk-ctl { display: flex; align-items: stretch; gap: var(--nds-space-10); padding: var(--nds-space-14); overflow-x: auto; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
@@ -114,9 +114,6 @@
 .mk-ctl .b { display: flex; align-items: center; gap: var(--nds-space-5); padding: var(--nds-space-5) var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); font-size: var(--nds-font-size-sm); line-height: 1.3; text-align: left; overflow-wrap: anywhere; }
 .mk-ctl .b > svg { flex: none; }
 .mk-ctl .b.big { margin-bottom: auto; font-weight: var(--nds-font-weight-semibold); border-color: var(--nds-primary); }
-.mk-ctl .b[data-on='true'] { border-color: var(--nds-primary); background: var(--nds-primary-soft); color: var(--nds-primary); }
-.mk-ctl .b[data-on='false'] { color: var(--nds-text-3); text-decoration: line-through; }
-.mk-ctl .b[aria-disabled] { cursor: default; }
 @container (max-width: 620px) { .mk-ctl { flex-direction: column; } .mk-ctl > svg { transform: rotate(90deg); } }
 .mk-last { margin-top: auto; border-top: 1px solid var(--nds-border-subtle); }
 
@@ -143,7 +140,7 @@
 .mk-banner .t b { font-size: var(--nds-font-size-lg); color: var(--nds-text-strong); }
 .mk-banner .t em { font-style: normal; color: var(--nds-text-link); font-size: var(--nds-font-size-sm-plus); }
 @container (max-width: 560px) { .mk-banner { grid-template-columns: auto minmax(0, 1fr); } .mk-banner .pic { display: none; } }
-.mk-logo { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--nds-radius-md); background: var(--nds-primary); color: var(--nds-on-primary, var(--nds-surface)); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-sm); }
+.mk-logo { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--nds-radius-md); background: var(--nds-primary); color: var(--nds-text-inverse); font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-sm); }
 .mk-code { max-height: 360px; margin: 0; padding: var(--nds-space-12); overflow: auto; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--font-mono, monospace); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The campaigns to copy: portfolio, campaign, ad group. */

@@ -47,6 +47,10 @@ describe('what is sent', () => {
   })
   it('limits that are not right stop it: nothing is filled in behind the person’s back', () => {
     expect(brainStops(startBrain(), 'EUR')).toEqual([]); expect(brainStops({ ...startBrain(), acos: '', leastBid: '4', step: '0' }, 'EUR').map((s) => s.id)).toEqual(['brain-acos', 'brain-bids', 'brain-step'])
+    // By itself it needs every number that holds it, the sum of a day too; asked first it may go without that one.
+    const auto = (o: object) => brainStops({ ...startBrain(), mode: 'AUTO', ...o }, 'EUR')
+    expect(auto({})).toEqual([{ id: 'brain-all', step: 'auto', words: 'On Auto, say how much all campaigns together may spend in a day' }]); expect(auto({ allDay: '40' })).toEqual([])
+    for (const [o, id] of [[{ acos: '' }, 'brain-acos'], [{ leastBid: '' }, 'brain-bids'], [{ mostBid: '' }, 'brain-bids'], [{ allDay: '0' }, 'brain-all']] as const) expect(auto({ allDay: '40', ...o }).map((s) => s.id)).toEqual([id])
     expect(wizardStops(form(), 'EUR')).toEqual([])
   })
 })

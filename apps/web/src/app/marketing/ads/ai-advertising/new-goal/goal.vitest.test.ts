@@ -1,6 +1,8 @@
 /** The AI goal: the target, what holds it, what is sent, what a goal that runs can change. Made-up names. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AIMS, byRole, changesOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
+import { AIMS, byRole, changesOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, overMost, overSays, PLAIN_BID, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
 
 const p = (id: string) => ({ id, name: `Alfa ${id}`, sku: id, asin: `B0ALFA000${id}`, imageUrl: null, parentId: null, stock: 1 })
 const form = (o: Partial<GoalForm> = {}): GoalForm => ({ ...goalStart(), market: 'IT', group: 'Alfa', products: [p('1'), p('2')], budgets: { 1: '12', 2: '15' }, ...o }), ids = (o: Partial<GoalForm>) => goalStops(form(o), 'EUR').map((s) => s.id)
@@ -21,4 +23,16 @@ describe('a goal that runs', () => {
   const d: WireDetail = { goal: { id: 'g', name: 'Alfa', aiTarget: 'ROAS', budgetMode: 'STRICT', totalBudgetCents: null, products: [{ productId: '1', asin: 'B0A', budgetCents: 1200 }], seedKeywords: ['a'], excludeKeywords: [], productTargets: [], excludeAsins: [], marketplace: 'IT', portfolioId: null, targetAcosPct: 26, bidMinCents: null, bidMaxCents: 150, status: 'ACTIVE' }, campaigns: [], plan: { id: 'pl', autonomy: 'SUGGEST', enabled: true } }
   it('opens with its numbers; without a change nothing is sent', () => { const f = fromGoal(d, 'EUR'); expect(f).toMatchObject({ aim: 'earn', acos: '26', least: '', most: '1.50', budgets: { 1: '12.00' }, ask: true }); expect(changesOf(f, f, 'EUR')).toEqual({}) })
   it('only what is different goes', () => { const f = fromGoal(d, 'EUR'); expect(changesOf(f, { ...f, group: 'Beta', aim: 'grow', acos: '40', most: '', ask: false }, 'EUR')).toEqual({ name: 'Beta', aiTarget: 'SALES', targetAcosPct: 40, bidMaxCents: null, mode: 'OFF' }) })
+})
+describe('start bids above the highest bid', () => {
+  const c = (o: Partial<Planned>): Planned => ({ setLabel: 'x', role: 'PERF', name: 'x', budgetCents: 1, seeds: [], autoGroups: [], productTargets: [], negativeKeywords: [], negativeAsins: [], ...o })
+  const plan = (bidMaxCents: number) => ({ campaigns: [c({ seeds: [{ text: 'a', bidCents: 90 }, { text: 'b', bidCents: 40 }] }), c({ role: 'RESEARCH', seeds: [{ text: 'a', bidCents: 90 }, { text: 'b', bidCents: 40 }] }), c({ role: 'AUTO', name: 'y', autoGroups: [{ key: 'CLOSE_MATCH', bidEur: 0.75 }, { key: 'LOOSE_MATCH', bidEur: 0.49 }] }), c({ role: 'PAT', productTargets: ['B0RIVAL001'] })], rules: [], guardrails: { targetAcosPct: 30, bidMinCents: 5, bidMaxCents }, totalDailyBudgetCents: 1, warnings: [] })
+  it('each one is counted once; at the limit is not above it', () => { expect(overMost(plan(60), 'EUR')).toEqual({ n: 3, top: 90, most: 60 }); expect(overMost(plan(75), 'EUR')).toEqual({ n: 1, top: 90, most: 75 }); expect(overMost(plan(90), 'EUR')).toBeNull(); expect(overMost(null, 'EUR')).toBeNull() })
+  it('says what really happens: on "Ask me" nothing comes down before the yes, on "Off" nobody looks', () => {
+    expect(overSays({ ask: true, startAt: 'full' })).toMatch(/after 15 clicks without one\. Nothing comes down before your yes/); expect(overSays({ ask: true, startAt: 'low' })).toMatch(/^They wait at the very low bid now/); expect(overSays({ ask: false, startAt: 'full' })).toMatch(/^On “Off” they stay/)
+  })
+  it('the numbers are the ones of the server', () => {
+    const api = (f: string) => readFileSync(join(__dirname, '../../../../../../../api/src/services/advertising', f), 'utf8')
+    expect(api('ai-goal-materialize.service.ts')).toContain(`const BASE_BID_EUR = ${PLAIN_BID / 100}`); expect(api('autopilot/modules.ts')).toMatch(/const PROVEN_LOSER_CLICKS = 15\b/)
+  })
 })

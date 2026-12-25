@@ -5,7 +5,6 @@ import { useId, useMemo } from 'react'
 import { ExternalLink, Plus, X } from 'lucide-react'
 import { Disclosure, Field, Listbox, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag, ToolbarButton } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
 import { AdsLink } from '../../_frame'
 import { ADS_ROOT } from '../../_frame/menu'
 import { money, unitsOf } from '../../campaigns/_manager/format'
@@ -16,6 +15,7 @@ import { MakerShell } from '../_makers/MakerShell'
 import { BidGoalFields, BidType, BuildLive, Card, DaysField, MarketField, NameField, Numbers, Planned, PlacesFields, StartCard, Sub } from '../_makers/parts'
 import { PortfolioField } from '../_makers/PortfolioField'
 import { ProductPicker } from '../_makers/ProductPicker'
+import { SINGLE_LAUNCH } from '../_makers/useLaunch'
 import { useSp } from '../_makers/useSp'
 import { BlocksPanel, useIdeas, WordsPanel } from '../_makers/WordsPanel'
 import { amount } from '../_makers/plans'
@@ -24,7 +24,7 @@ import { joinable, singleBody, singleNumbers, singleStart, singleStops, topClick
 const RULES = `${ADS_ROOT}/rules-automation`
 
 export function SingleMaker() {
-  const url = `${getBackendUrl()}/api/advertising/campaign-builder/single/launch`, aim = useId()
+  const url = SINGLE_LAUNCH(), aim = useId()
   const sp = useSp({ maker: 'single', start: singleStart, url, body: singleBody, stops: singleStops, numbers: singleNumbers, dayCents: (x, c) => Math.round((amount(x.day) ?? 0) * unitsOf(c)), about: (x) => ({ title: x.group || 'Single campaign', step: !x.group || !x.products.length ? 'Name and products' : !x.words.length && !x.targets.length ? 'Words or products' : 'Start' }), leaves: (x) => ({ gone: [x.targets.length > 0 && `${x.targets.length} products to aim at`], form: { targets: [] } }) })
   const { f, set, currency: cur, place } = sp, units = unitsOf(cur), day = Math.round((amount(f.day) ?? 0) * units), { ideas, reading } = useIdeas(f.market, f.products, cur), top = topClick(f), name = f.group.trim() || 'No name yet'
   const things = f.aim === 'words' ? `${f.words.length} ${f.words.length === 1 ? 'word' : 'words'}` : `${f.targets.length} products to aim at`
@@ -86,7 +86,7 @@ function RulesCard({ step, rules, block, name, onRules, onBlock }: { step: numbe
         <Button size="sm" heldReason={block ? 'It is in the list' : null} onClick={() => onBlock(true)}><Plus size={13} aria-hidden /> New: block bad searches</Button>
         <Button size="sm" asChild><AdsLink href={`${RULES}/bid/new-bid`} target="_blank"><Plus size={13} aria-hidden /> Another new rule <ExternalLink size={12} aria-hidden /></AdsLink></Button>
       </div>
-      {read.state === 'notRead' && <Sub>This does not mean that you have none. <button type="button" className="ads-link" onClick={read.again}>Read again</button></Sub>}
+      {read.state === 'notRead' && <Sub>This does not mean that you have none. <Button variant="link" inline wrap onClick={read.again}>Read again</Button></Sub>}
     </Card>
   )
 }

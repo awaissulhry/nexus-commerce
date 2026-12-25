@@ -5,7 +5,6 @@ import { useId, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Banner, Disclosure, Field, JobProgress, Listbox, Modal, SummaryTable, Thumbnail } from '@/design-system/components'
 import { Button, CheckboxCard, Input, RadioCard, Tag, Textarea } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { NotRead } from '../../_parts/states'
 import { money, unitsOf } from '../../campaigns/_manager/format'
@@ -21,9 +20,8 @@ import type { MakerForm } from '../_makers/useMaker'
 import { useSp } from '../_makers/useSp'
 import { useIdeas, WordsPanel } from '../_makers/WordsPanel'
 import { asinsIn, BANNER, brandStart, brandStops, campaignBody, claimIn, LOOKED, partNames, usable, type BannerKind, type BrandForm, type BrandTemplate } from './chain'
-import { useBrand, type BrandRun } from './useBrand'
+import { createUrl, useBrand, type BrandRun } from './useBrand'
 
-const URL_OF = () => `${getBackendUrl()}/api/advertising/campaigns/create`
 type SetForm = MakerForm<BrandForm>['set']
 export const BrandsMaker = () => <BrandMaker display={false} />
 export const DisplayMaker = () => <BrandMaker display />
@@ -33,7 +31,7 @@ function BrandMaker({ display }: { display: boolean }) {
   const [market, setMarket] = useState(''), look = useRead<{ template: BrandTemplate | null }>(!display && market ? `sb-template?marketplace=${encodeURIComponent(market)}` : null)
   const read = look.state === 'ready' ? look.data?.template ?? null : undefined, template = read && usable(read) ? read : null, known = read === undefined ? undefined : template
   const sp = useSp<BrandForm>({
-    maker: display ? 'sponsored-display' : 'sponsored-brands', start: brandStart, url: URL_OF(), body: (f) => campaignBody(f, display, template), begun: (f) => !!f.made,
+    maker: display ? 'sponsored-display' : 'sponsored-brands', start: brandStart, url: createUrl(), body: (f) => campaignBody(f, display, template), begun: (f) => !!f.made,
     stops: (f, c) => [...brandStops(f, c, display, known), ...(!display && f.market && known === undefined ? [{ id: 'brand', step: 'banner', words: look.state === 'notRead' ? 'Your brand could not be read. Read it again in “Your banner”' : 'One moment: Nexus is reading your brand' }] : [])],
     numbers: (_f, n) => ({ ...(n.bid !== undefined ? { bid: n.bid } : {}), ...(n.day !== undefined ? { day: n.day } : {}) }), dayCents: (f, c) => Math.round((amount(f.day) ?? 0) * unitsOf(c)),
     about: (f) => ({ title: f.group || title, step: f.made ? 'Half made: finish it' : !f.group || !f.products.length ? 'Campaign and products' : display ? 'Who sees it' : !f.text ? 'Banner' : 'Words' }),
@@ -80,7 +78,7 @@ const Fixed = ({ label, children }: { label: string; children: ReactNode }) => <
 
 // ── the banner ───────────────────────────────────────────────────────────────
 
-const pageWords = (t: BrandTemplate): ReactNode => { const url = t.landingUrl; return !url ? 'A list of these products' : <a className="ads-link" href={url} target="_blank" rel="noreferrer">{/\/stores?\//.test(url) ? 'Your shop page at Amazon' : url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)} <ExternalLink size={12} aria-hidden /></a> }
+const pageWords = (t: BrandTemplate): ReactNode => { const url = t.landingUrl; return !url ? 'A list of these products' : <a className="ads-link" href={`https://${url.replace(/^https?:\/\//, '')}`} target="_blank" rel="noreferrer">{/\/stores?\//.test(url) ? 'Your shop page at Amazon' : url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)} <ExternalLink size={12} aria-hidden /></a> }
 function BannerCard({ f, set, place, template: t, state, again }: { f: BrandForm; set: SetForm; place: string; template: BrandTemplate | null | undefined; state: 'reading' | 'ready' | 'notRead'; again: () => void }) {
   const name = useId(), kind = BANNER[f.kind], letters = f.text.trim().length, there = !!f.made?.adId
   const err = !letters ? 'The banner needs a text' : letters > kind.letters ? `${letters - kind.letters} letters too many` : undefined
@@ -125,7 +123,7 @@ function Letters({ body, held }: { body: object; held: string | null }) {
   const now = JSON.stringify(body), [got, setGot] = useState<{ of: string; text: string } | null>(null), [busy, setBusy] = useState(false)
   const show = async () => {
     setBusy(true)
-    const j = (await fetch(URL_OF(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, dryRun: true }) }).then((r) => r.json()).catch(() => null)) as { mode?: string; letters?: unknown[] } | null
+    const j = (await fetch(createUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, dryRun: true }) }).then((r) => r.json()).catch(() => null)) as { mode?: string; letters?: unknown[] } | null
     setBusy(false); setGot({ of: now, text: j?.mode === 'dry-run' && j.letters?.length ? j.letters.map((l) => JSON.stringify(l, null, 2)).join('\n\n') : 'Nexus could not write it now. Try again in a moment.' })
   }
   return <Card title="For experts"><Disclosure summary="What Amazon gets, letter by letter"><div className="ads-col ads-gap"><span><Button size="sm" heldReason={busy ? 'One moment…' : held} onClick={() => void show()}>{got ? 'Show it again' : 'Show it'}</Button></span>{got && (got.of === now ? <pre className="mk-code" tabIndex={0} aria-label="What Amazon gets">{got.text}</pre> : <Sub>You changed something since. Press again.</Sub>)}</div></Disclosure></Card>

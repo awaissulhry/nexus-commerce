@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
 import { Banner, ProgressBar, SummaryTable } from '@/design-system/components'
 import { Button, CheckboxCard } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
 import { useWhere } from '../../_frame'
 import { MARKET_NAME } from '../../_shell/adsMarkets'
 import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
@@ -14,7 +13,7 @@ import { marketNote } from '../_makers/common'
 import { MakerShell } from '../_makers/MakerShell'
 import { BuildLive, Card, DaysField, MarketField, MoneyField, NameField, Planned, StartCard, Sub, type CheckLine } from '../_makers/parts'
 import { amount, bidWhy, dayWhy } from '../_makers/plans'
-import { useLaunch } from '../_makers/useLaunch'
+import { EBAY_LAUNCH, useLaunch } from '../_makers/useLaunch'
 import { useMaker } from '../_makers/useMaker'
 import { bestOf, currencyAt, ebayBody, ebayMade, ebayStart, ebayStops, families, fromOld, hubOf, MAKER_OF, marketFrom, MARKETS, nameIdea, nextDay, NO_PRIORITY, notTaken, oldDraftKey, PACKS, rateText, readyOf, sumOf, TPL, tplOf, todayOf, daysWhy, type EbayAnswer, type EbayForm, type Kind } from './ebay'
 import { OneRate, Rates, Which } from './General'
@@ -69,14 +68,14 @@ function EbayMaker({ kind }: { kind: Kind }) {
   const next = [f.from ? `eBay turns it on on ${new Date(`${f.from}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. Until then you can change or end it.` : 'eBay looks at the ads and shows them, most often within hours.', gen ? 'A sale counts for the ad when somebody clicked it in the 30 days before.' : 'Each click costs at once. A new budget counts from the next day.', ...(rule ? ['eBay looks each day which listings fit.'] : []), ...(f.find && gen && !rule && f.way === 'own' ? ['The rate finder begins. Each step comes as a question to you.'] : []), ...(f.packs.length ? ['The rules look each morning and ask you before they change something.'] : []), 'Look again in 7 days: which listings are seen, and what they cost.']
   return (
     <MakerShell form={m} crumb={title} title={title} subtitle={sub} channel="ebay" stops={stops} run={run} made={made} names={[f.name.trim()]} note={note} onNote={() => setNote(null)}
-      save="Build the campaign" onBuild={() => run.press(`${getBackendUrl()}/api/ebay-ads/builder/launch`, ebayBody(kind, f, picked))} message={<><b>{f.name.trim() || 'No name yet'}</b>{n != null && <> · {n} {n === 1 ? 'listing' : 'listings'}</>} · {pays}</>}
+      save="Build the campaign" onBuild={() => run.press(EBAY_LAUNCH(), ebayBody(kind, f, picked))} message={<><b>{f.name.trim() || 'No name yet'}</b>{n != null && <> · {n} {n === 1 ? 'listing' : 'listings'}</>} · {pays}</>}
       notice={took && <Banner tone="info" title="Your draft of this computer is here" onDismiss={() => setTook(false)}>Nexus keeps it with your login from now on, so you find it on every computer.</Banner>}
       after={made && <>{bad.length > 0 && <SummaryTable label="Not taken" density="roomy" stackOnPhone columns={['Part', 'Name', 'Why']} widths={['16%', '36%', '48%']} align={[undefined, 'left', 'left']} rows={bad.slice(0, 40).map((b, i) => ({ id: `${i}`, cells: [b.what, <b key="n" className="ads-any">{b.name}</b>, <span key="w" className="ads-any">{b.why}</span>] }))} />}{bad.length > 40 && <Sub>and {bad.length - 40} more</Sub>}<div><h4 className="ads-h">What comes next</h4><ul className="mk-list ads-sub">{next.map((x) => <li key={x}>{x}</li>)}</ul></div></>}
       aside={<BuildLive dayCents={gen ? null : day} currency={cur} kept={m.kept} stops={stops} seen={seen} onSeen={setSeen} dayWords={gen ? undefined : 'eBay may spend double on one day, but not more than 30.4 days’ budget in a month.'} lines={lines} checks={checks}><section><h4>Ready: {ready.score} of 100</h4><ProgressBar value={ready.score} ariaLabel="How ready it is" /><Sub>{ready.todo.length ? `To do: ${ready.todo.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ')}.` : 'Nothing to repair.'}</Sub></section></BuildLive>}
       sections={[
         { id: 'name', label: 'Name and days', content: (
           <Card step={1} done={!!f.name.trim() && !!f.market && !daysWhy(f, today)} title="Name and days" sub={f.tpl ? `Filled in from “${TPL[f.tpl].name}”. Change what you like.` : undefined}>
-            <div className="ads-three"><NameField label="Campaign name" most={80} value={f.name} onChange={(name) => set({ name, ownName: true })} hint={f.ownName && idea && f.name !== idea ? <button type="button" className="ads-link" onClick={() => set({ name: idea, ownName: false })}>Use “{idea}”</button> : 'Buyers do not see it'} />
+            <div className="ads-three"><NameField label="Campaign name" most={80} value={f.name} onChange={(name) => set({ name, ownName: true })} hint={f.ownName && idea && f.name !== idea ? <Button variant="link" inline wrap onClick={() => set({ name: idea, ownName: false })}>Use “{idea}”</Button> : 'Buyers do not see it'} />
               <MarketField shop="eBay" what="listings" value={f.market} options={MARKETS.map((c) => ({ code: c, name: MARKET_NAME[c] ?? c, why: !gen && c === 'ES' ? NO_PRIORITY : null, short: 'no Priority' }))} onChange={changeMarket} /><DaysField from={f.from} to={f.to} min={today} onFrom={(from) => set({ from })} onTo={(to) => set({ to })} error={daysWhy(f, today)} /></div>
             {f.to && <Sub>A campaign that has ended never comes back. You can copy it.</Sub>}
           </Card>) },
@@ -97,7 +96,7 @@ function EbayMaker({ kind }: { kind: Kind }) {
         ...(PACKS[kind].length ? [{ id: 'rules', label: 'Rules', content: <Card step={step('rules')} done={f.packs.length > 0} title="Rules that come along" sub="The same rules as in Automation › eBay. They ask you first."><div className="ads-two">{PACKS[kind].map((p) => <CheckboxCard key={p.key} title={p.title} description={p.says} checked={f.packs.includes(p.key)} selected={f.packs.includes(p.key)} onChange={() => set((x) => ({ packs: x.packs.includes(p.key) ? x.packs.filter((k) => k !== p.key) : [...x.packs, p.key] }))} />)}</div></Card> }] : []),
         { id: 'start', label: 'Start', content: (
           <StartCard step={step('start')} shop="eBay" ways={kind === 'priority' ? ['low', 'full', 'day'] : ['full', 'day']} held={{ low: 'Planned. eBay keeps no bids to give back, so Nexus has to remember them first.' }} way={f.from ? 'day' : 'full'} onWay={(w) => set({ from: w === 'day' ? f.from || nextDay() : '' })} firstDay={<DaysField from={f.from} to={f.to} min={today} onFrom={(from) => set({ from })} onTo={(to) => set({ to })} error={daysWhy(f, today)} />} dayCents={gen ? null : day} currency={cur} campaigns={1}>
-            <p className="ads-small ads-sub">eBay has no paused start: a new campaign runs at once, or from its first day. Start paused: <Planned /> {accountWords(account.data) && <a className="ads-link" href={hubOf(f.market)} target="_blank" rel="noreferrer">Open Seller Hub <ExternalLink size={12} aria-hidden /></a>}</p>
+            <p className="ads-small ads-sub">eBay has no paused start: a new campaign runs at once, or from its first day. Start paused: <Planned /> {accountWords(account.data) && <a className="ads-link" href={`https://${hubOf(f.market)}`} target="_blank" rel="noreferrer">Open Seller Hub <ExternalLink size={12} aria-hidden /></a>}</p>
           </StartCard>) },
       ]} />
   )

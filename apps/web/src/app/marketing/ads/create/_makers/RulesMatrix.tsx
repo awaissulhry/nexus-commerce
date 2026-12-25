@@ -55,7 +55,7 @@ export function ControlPicture({ sees, goal, levers, onLever, limits, out }: { s
     <div className="mk-ctl" role="group" aria-label="How Nexus works here">
       {col('It sees', <>{sees.map((s) => <span key={s} className="b">{s}</span>)}</>)}<ArrowRight size={16} aria-hidden />
       {col('Your goal', <><span className="b big"><Target size={14} aria-hidden /> {goal}</span></>)}<ArrowRight size={16} aria-hidden />
-      {col('It moves', <>{levers.map((l) => <button key={l.id} type="button" className="b" data-on={l.on} aria-pressed={l.on} aria-disabled={!!l.held || undefined} title={l.held ?? (l.on ? 'Press to turn it off' : 'Press to turn it on')} onClick={() => !l.held && onLever(l.id)}>{l.on ? <Check size={12} aria-hidden /> : <X size={12} aria-hidden />} {l.label}</button>)}</>)}<ArrowRight size={16} aria-hidden />
+      {col('It moves', <>{levers.map((l) => <Button key={l.id} size="xs" wrap variant={l.on ? 'tonal' : undefined} muted={!l.on} aria-pressed={l.on} heldReason={l.held} onClick={() => onLever(l.id)}>{l.on ? <Check size={12} aria-hidden /> : <X size={12} aria-hidden />} {l.label}</Button>)}</>)}<ArrowRight size={16} aria-hidden />
       {col('Never past', <>{limits.map((s) => <span key={s} className="b">{s}</span>)}</>)}<ArrowRight size={16} aria-hidden />
       {col('What comes out', <><span className="b big">{out}</span></>)}
     </div>

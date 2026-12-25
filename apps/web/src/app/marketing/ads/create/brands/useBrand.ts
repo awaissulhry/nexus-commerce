@@ -9,6 +9,9 @@ import { readBackAgain, sayParts } from '../_makers/api'
 import { outcomeOf, readable, type ReadBack } from '../_makers/launch'
 import { makeBrand, type Answer, type BrandForm, type BrandMade, type BrandTemplate, type Send, type Step, type Went } from './chain'
 
+/** Where the first piece is made. The look before the start asks the same address with `dryRun`: that makes nothing and needs no key. */
+export const createUrl = (): string => `${getBackendUrl()}/api/advertising/campaigns/create`
+
 export interface BrandRun {
   phase: 'idle' | 'building' | 'lost' | 'half' | 'done'
   step: Step | null
