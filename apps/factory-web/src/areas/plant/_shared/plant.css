@@ -359,9 +359,43 @@ p.fw-pl-hint[role='status'] {
 
 .fw-pl-sheet {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
   gap: var(--nds-space-14);
   align-items: start;
+}
+
+/* A phone has no room for the code beside the facts: it stands below them. Paper keeps them side by side. */
+@media screen and (max-width: 719px) {
+  .fw-pl-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Nor for a long state in a small table: it goes on a second line in its own column. */
+  :is(.fw-pl-stack, .fw-md-stack) .nds-summary-table td :is(.nds-pill, .nds-tag) {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+/* The window of a request has many buttons beside its name: where there is no room for both, the buttons stand below it. */
+@media (min-width: 720px) and (max-width: 1279px) {
+  .nds-modal.detail:has(.fw-pl-detail) > .nds-modal-h {
+    flex-wrap: wrap;
+  }
+  .nds-modal.detail:has(.fw-pl-detail) > .nds-modal-h > .nds-modal-hl {
+    flex: 1 1 100%;
+  }
+}
+
+/* A long sentence in a tag of a narrow card goes on a second line. */
+.fw-pl-detail .nds-tag {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* A fact of the card with a link: the link ends inside the card, on a second line when it must. */
+:is(.nds-kv dd, .nds-summary-table td) > .fw-pl-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media print {

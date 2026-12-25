@@ -75,12 +75,19 @@
   min-width: 0;
 }
 
+/* The panel is as high as its room: what is longer scrolls in it, and every line stays inside its edge. */
+.fw-ef-how {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .fw-ef-how,
 .fw-ef-pop {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
   width: min(440px, 80vw);
+  max-width: 100%;
   min-width: 0;
 }
 

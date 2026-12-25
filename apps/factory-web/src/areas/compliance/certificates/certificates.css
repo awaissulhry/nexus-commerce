@@ -401,3 +401,9 @@
   align-items: center;
   gap: var(--nds-space-2) var(--nds-space-4);
 }
+
+/* On a phone's card a long tag or state goes on a second line, inside the card. */
+.nds-cardlist-cards :is(.nds-tag, .nds-pill) {
+  max-width: 100%;
+  white-space: normal;
+}

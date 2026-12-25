@@ -89,7 +89,7 @@ export function DaysPanel({ model, actions, onHelp }: { model: AttendanceModel; 
       { colId: 'anomaly', headerName: t('col.anomaly'), minWidth: 170, flex: 1, valueGetter: (params) => (params.data?.anomalies.kinds ?? []).map((kind) => t(`anomalyKind.${kind}`)).join(', '), cellRenderer: AnomalyCell },
       { colId: 'manual', headerName: t('col.manual'), width: 104, valueGetter: (params) => (params.data?.manual ? t('days.manual') : '') },
       { colId: 'absence', headerName: t('col.absence'), width: 170, valueGetter: (params) => (params.data ? t(`absence.${params.data.absence}`) : ''), cellRenderer: AbsenceCell },
-      { colId: 'status', headerName: t('col.status'), width: 120, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<DayRow>) => (params.data ? <DayPill status={params.data.status} /> : null) },
+      { colId: 'status', headerName: t('col.status'), width: 145, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<DayRow>) => (params.data ? <DayPill status={params.data.status} /> : null) },
       { colId: 'approved', headerName: t('col.approved'), width: 110, valueGetter: (params) => (params.data?.approvedAt ? formatDate(params.data.approvedAt, { locale, timeZone: pageTimeZone() }) : '') },
     ]
   }, [t, locale, actions, teams, lines, codes, can, cells])

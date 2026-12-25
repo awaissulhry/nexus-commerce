@@ -90,7 +90,7 @@ export function TemplatesTab({ model, state, actions, onAddress, onHelp }: { mod
       {
         colId: 'state',
         headerName: w('ppe.col.state'),
-        minWidth: 170,
+        minWidth: 185,
         flex: 1,
         valueGetter: (params) => (params.data ? w(`ppe.state.${params.data.state}`) : ''),
         cellRenderer: ({ data }: ICellRendererParams<Template>) => (data ? <StateMark state={data.state} /> : null),

@@ -317,3 +317,10 @@
 .fw-lb-keymap dd {
   margin: 0;
 }
+
+/* The two lines of a label and of its style end in "…" at the cell's edge, never over the next cell; whole on hover. */
+.fw-lb-cell > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

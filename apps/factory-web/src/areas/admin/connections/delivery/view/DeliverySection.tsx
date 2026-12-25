@@ -148,7 +148,7 @@ function useMailColumns(prefix: string, built: ReadonlySet<string>): ColDef<Deli
   const locale = useLocale()
   return useMemo<ColDef<DeliveryMail>[]>(
     () => [
-      { colId: 'message', headerName: t('conn.delivery.col.message'), flex: 1.6, minWidth: 190, cellRenderer: ({ data }: ICellRendererParams<DeliveryMail>) => (data ? <MessageCell mail={data} prefix={prefix} built={built} /> : null) },
+      { colId: 'message', headerName: t('conn.delivery.col.message'), flex: 1.6, minWidth: 290, cellRenderer: ({ data }: ICellRendererParams<DeliveryMail>) => (data ? <MessageCell mail={data} prefix={prefix} built={built} /> : null) },
       { colId: 'to', headerName: t('conn.delivery.col.to'), flex: 1.5, minWidth: 170, cellRenderer: ({ data }: ICellRendererParams<DeliveryMail>) => (data ? <ToCell mail={data} /> : null) },
       { colId: 'state', headerName: t('conn.delivery.col.state'), flex: 0.9, minWidth: 120, cellRenderer: ({ data }: ICellRendererParams<DeliveryMail>) => (data ? <StatePill mail={data} /> : null) },
       { colId: 'at', headerName: t('conn.delivery.col.at'), flex: 1, minWidth: 140, valueGetter: ({ data }) => (data ? formatDateTime(data.at, { locale }) : '') },
