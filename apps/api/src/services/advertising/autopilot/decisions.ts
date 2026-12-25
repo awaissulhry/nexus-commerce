@@ -1,3 +1,5 @@
+import { inPersonsWindow, stopFields } from '../person-window.js'
+import type { StopWindow } from '../stop-window.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * SG.8 — operator verbs for the A.I. Bids tab: approve / dismiss / restore one
@@ -332,8 +334,9 @@ export async function restoreDecision(id: string): Promise<DecideResult> {
 export interface DecisionOp { id: string; kind: 'approve' | 'dismiss' | 'restore' | 'mute' }
 export interface DecisionOpResult extends DecideResult { id: string; kind: DecisionOp['kind'] }
 
-export async function bulkDecide(ops: DecisionOp[]): Promise<{ okCount: number; results: DecisionOpResult[] }> {
-  const results: DecisionOpResult[] = []
+/** `asked`: a person's yes that can be stopped for 20 seconds (person-window.ts); each line says what it queued. */
+export async function bulkDecide(ops: DecisionOp[], asked: { stopWindow?: StopWindow } = {}): Promise<{ okCount: number; results: Array<DecisionOpResult & ReturnType<typeof stopFields>> }> {
+  const results: Array<DecisionOpResult & ReturnType<typeof stopFields>> = []
   // Sequential on purpose — clean audit ordering, and the bid path can do real work per row.
   for (const op of ops) {
     const fn = op.kind === 'approve' ? approveDecision
@@ -341,7 +344,8 @@ export async function bulkDecide(ops: DecisionOp[]): Promise<{ okCount: number; 
       : op.kind === 'mute' ? muteAiDecision
       : restoreDecision
     try {
-      results.push({ id: op.id, kind: op.kind, ...(await fn(op.id)) })
+      const { result, queued } = await inPersonsWindow(op.kind === 'approve' ? asked : {}, () => fn(op.id), { decisionId: op.id })
+      results.push({ id: op.id, kind: op.kind, ...result, ...stopFields(queued) })
     } catch (e) {
       results.push({ id: op.id, kind: op.kind, ok: false, error: (e as Error).message })
     }

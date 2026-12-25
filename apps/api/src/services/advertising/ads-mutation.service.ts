@@ -42,6 +42,7 @@ import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
 import { BID_MEMORY_SELECT, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
+import { personsWindow, type Yes } from './person-window.js'
 import { NO_LIMITS, bidLimitsFor, limitSources, strategyWords, stepClamp, type StrategyBidLimits, type WriteSources } from './ads-strategy/bids.js'
 import { isPersonApprovedRun } from '../agents/tool-types.js'
 import type { LowBidWrite } from './low-bid-memory.js'
@@ -76,18 +77,25 @@ export function holdUntilFor(args: { applyImmediately: boolean; personApproved: 
 /** The job is asked for a moment after the hold ends: a worker whose clock is a little behind would call it "not due" and leave it to the next minute. */
 const JOB_AFTER_HOLD_MS = 500
 
+/** A person asks for the time to stop this: their own change, or a whole act of theirs (person-window.ts). */
+export const waitsForPerson = (args: { stopWindow?: StopWindow | null; manual?: boolean; actor?: string | null }): boolean =>
+  !isPersonApprovedRun() && (personsWindow() != null || (args.stopWindow === 'person' && isPersonEdit(args.manual, args.actor)))
+
 /**
  * When a write may leave (`holdUntil`) and when its job comes (`jobDelayMs`). The person's 20 seconds (stop-window.ts) are for
  * who asks for them, and only for a person's own click: an engine, a rule, a request that was approved elsewhere, an undo
  * and a stop's or a give-back's own writes get what they got before (holdUntilFor, and the minute sweep sends what goes at
  * once). Of those who ask, a pause and an archive never wait: they are stops.
+ * A whole act of a person (person-window.ts: the yes to a rule's question, a transfer, a bulk) asks for all of its writes, in
+ * whoever's name they are, also for the ones that went at once before.
  */
 function leaves(args: Pick<EnqueueArgs, 'applyImmediately' | 'manual' | 'actor' | 'stopWindow' | 'reversal' | 'force' | 'lowBid' | 'fieldChanges'>): { holdUntil: Date; jobDelayMs: number } {
   const now = new Date()
-  const own = args.stopWindow === 'person' && isPersonEdit(args.manual, args.actor) && !isPersonApprovedRun() && !args.reversal && !args.force && !args.lowBid
+  const act = personsWindow() != null
+  const own = waitsForPerson(args) && !args.reversal && !args.force && !args.lowBid
   if (!own) return { holdUntil: holdUntilFor({ applyImmediately: args.applyImmediately, personApproved: isPersonApprovedWrite(args.manual, args.actor) }, now), jobDelayMs: GRACE_PERIOD_MS }
   const stops = args.fieldChanges.some((c) => c.field === 'status' && c.newValue != null && c.newValue in LET_GO_STATUSES)
-  const waitMs = args.applyImmediately || stops ? 0 : PERSON_STOP_WINDOW_MS
+  const waitMs = (args.applyImmediately && !act) || stops ? 0 : PERSON_STOP_WINDOW_MS
   return { holdUntil: new Date(now.getTime() + waitMs), jobDelayMs: waitMs + JOB_AFTER_HOLD_MS }
 }
 
@@ -735,6 +743,8 @@ interface EnqueueArgs {
   reversal?: boolean
   /** What this bid moved of what the row remembers. Kept on the queue row's JSON: stopped in time, it goes back (putBackStopped). */
   remembered?: MemoryMoves | null
+  /** What a waiting act needs to be done when its time is over (waiting-acts.ts). */
+  act?: object
   /** The kept-paused hold this turn-on releases (waste/hold.ts). Kept the same way: stopped in time, it holds again. */
   releasedHold?: HoldColumns | null
 }
@@ -788,12 +798,14 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
   // does and the caller sees the error.
   for (let tries = 1; ; tries++) {
     try {
-      return await prisma.$transaction(async (tx) => {
+      const queued = await prisma.$transaction(async (tx) => {
         if (!(await local(tx))) return null
         const id = await createQueueRow(tx, args, holdUntil)
         await recordAdMutations(tx, id, args, holdUntil)
         return { id, stopUntil: holdUntil.getTime() > Date.now() ? holdUntil.toISOString() : null, jobDelayMs }
       })
+      if (queued) personsWindow()?.queued.push({ outboundQueueId: queued.id, stopUntil: queued.stopUntil })
+      return queued
     } catch (err) {
       if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
       logger.warn('[ads-mutation] a change was not saved — nothing was written, nothing is sent', { entityType: args.entityType, entityId: args.entityId, fields: args.fieldChanges.map((c) => c.field), actor: args.actor, tries, error: err instanceof Error ? err.message : String(err) })
@@ -803,6 +815,14 @@ async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<Qu
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
+
+export type QueuedAct = Pick<Queued, 'id' | 'stopUntil'>
+/** Queue what waits as a whole (waiting-acts.ts), with its job. `local`: what Nexus notes in the same transaction. Null: `local` said no. */
+export async function queueWaiting(args: EnqueueArgs & { act: object }, local: (tx: Tx, yes: Yes | undefined) => Promise<boolean> = async () => true): Promise<QueuedAct | null> {
+  const queued = await enqueueOutbound(args, (tx) => local(tx, personsWindow()?.yes))
+  if (queued) await enqueueBullMQJob(queued, args.syncType)
+  return queued
+}
 
 async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date): Promise<string> {
   const row = await createOutboundRow(tx, {
@@ -841,6 +861,9 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date): Promi
         ...(args.lowBid || args.force ? { lowBid: args.lowBid ?? null } : {}),
         ...(args.remembered ? { remembered: args.remembered } : {}),
         ...(args.releasedHold ? { releasedHold: args.releasedHold } : {}),
+        ...(args.act ? { act: args.act } : {}),
+        // The yes it carries out: when all of its writes are stopped, the question waits again (stoppedYes).
+        ...(personsWindow()?.yes ? { yes: personsWindow()!.yes } : {}),
       } as object,
       holdUntil,
       externalListingId: args.externalId,
@@ -2887,7 +2910,7 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
 }> {
   const row = await prisma.outboundSyncQueue.findUnique({
     where: { id: outboundQueueId },
-    select: { id: true, syncStatus: true, holdUntil: true, payload: true },
+    select: STOP_SELECT,
   })
   if (!row) return { ok: false, error: 'not_found' }
   if (row.syncStatus !== 'PENDING') return { ok: false, error: `not_pending:${row.syncStatus}` }
@@ -2902,6 +2925,47 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
     data: { syncStatus: 'CANCELLED' },
   })
   if (cancelled.count === 0) return { ok: false, error: 'not_pending:CHANGED' }
+  return { ok: true, error: null, ...(await afterStop(row)) }
+}
+
+/**
+ * Stop several queued writes that are one thing (the two halves of a budget transfer, the writes of one yes): all of them, or
+ * none when one has left already. The newest goes back first, so a chain on one bid ends where it began.
+ */
+export async function cancelTogether(queueIds: readonly string[]): Promise<{ ok: boolean; error: string | null; stopped: string[]; tooLate?: Array<{ outboundQueueId: string; alreadySent: boolean; reason: string }> }> {
+  const ids = [...new Set(queueIds)]
+  const rows = await prisma.outboundSyncQueue.findMany({ where: { id: { in: ids } }, orderBy: { createdAt: 'desc' }, select: STOP_SELECT })
+  const none = async (error: string) => {
+    const still = new Date()
+    const left = ids.filter((id) => { const r = rows.find((x) => x.id === id); return !r || r.syncStatus !== 'PENDING' || (r.holdUntil != null && r.holdUntil <= still) })
+    return { ok: false, error, stopped: [], tooLate: await Promise.all((left.length ? left : ids).map(async (id) => ({ outboundQueueId: id, ...(await tooLateToStop(id)) }))) }
+  }
+  if (!ids.length || rows.length < ids.length) return none('not_found')
+  // The database gave no connection: tried again, and then "not stopped" — thrown, a budget transfer would leave its cut alone.
+  let all: boolean | null = null
+  for (let tries = 1; all == null; tries++) all = await prisma.$transaction(async (tx) => {
+    const n = await tx.outboundSyncQueue.updateMany({ where: { id: { in: ids }, syncStatus: 'PENDING', OR: [{ holdUntil: null }, { holdUntil: { gt: new Date() } }] }, data: { syncStatus: 'CANCELLED' } })
+    if (n.count < ids.length) throw new OneHasLeft()
+    return true
+  }).catch((err: unknown) => {
+    if (err instanceof OneHasLeft) return false
+    if (neverBegan(err) && tries < TRIES_TO_BEGIN) return null
+    logger.warn('[ads-mutation] queued writes could not be stopped together', { ids, error: err instanceof Error ? err.message : String(err) })
+    return false
+  })
+  if (!all) {
+    for (const r of rows) Object.assign(r, await prisma.outboundSyncQueue.findUnique({ where: { id: r.id }, select: STOP_SELECT }))
+    return none('one_has_left')
+  }
+  for (const row of rows) await afterStop(row)
+  return { ok: true, error: null, stopped: ids }
+}
+class OneHasLeft extends Error {}
+const STOP_SELECT = { id: true, syncStatus: true, syncType: true, holdUntil: true, createdAt: true, payload: true } as const
+
+/** A write was stopped: Nexus's copy goes back, its typed rows and its log say so, and a yes that did nothing is no yes. */
+async function afterStop(row: { id: string; syncType: string; createdAt: Date; payload: unknown }): Promise<{ restored: string[]; kept: string[] }> {
+  const outboundQueueId = row.id
   // CM-28 — the update helpers write Nexus's own copy when they queue a write, so a cancelled write left Nexus showing
   // a value Amazon never got (and nothing converges an ad group's default bid or a campaign's portfolio). Put each
   // field back the way a gate refusal is put back: only where Nexus still holds the cancelled value, so a newer
@@ -2911,7 +2975,9 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
     const payload = (await dispatchPayloadFromMutations(outboundQueueId).catch(() => null))
       ?? (row.payload as unknown as DispatchPayload | null)
     const kept = row.payload as { remembered?: MemoryMoves; releasedHold?: Parameters<typeof holdAgain>[0]['held'] } | null
-    if (payload?.entityType && payload.entityId) put = await putBackStopped(outboundQueueId, payload, kept?.remembered ?? null)
+    // What waits as a whole changed nothing in Nexus yet: the old values stand.
+    if (WAITING_ACTS.has(row.syncType)) put = { restored: (payload?.fieldChanges ?? []).map((c) => c.field), kept: [] }
+    else if (payload?.entityType && payload.entityId) put = await putBackStopped(outboundQueueId, payload, kept?.remembered ?? null)
     if (kept?.releasedHold && put.restored.includes('status')) await holdAgain({ targetId: payload!.entityId, held: kept.releasedHold, actor: payload!.actor })
   } catch (err) {
     logger.warn('[ads-mutation] could not put back a cancelled write', {
@@ -2926,7 +2992,27 @@ export async function cancelPendingMutation(outboundQueueId: string): Promise<{
   await prisma.advertisingActionLog
     .updateMany({ where: { outboundQueueId, amazonResponseStatus: 'PENDING' }, data: { amazonResponseStatus: 'CANCELLED' } })
     .catch(() => { /* audit-update failure must not fail the cancel */ })
-  return { ok: true, error: null, restored: put.restored, kept: put.kept }
+  await stoppedYes(row)
+  return put
+}
+/** Rows whose sending is the act itself (waiting-acts.ts). */
+export const WAITING_ACTS: ReadonlySet<string> = new Set<AdSyncType>(['AD_PLACEMENT_UPDATE', 'AD_SUGGESTION_APPLY'])
+
+/** The writes of a yes are all stopped: the question waits again. While one of them stands, it was answered. */
+async function stoppedYes(row: { id: string; createdAt: Date; payload: unknown }): Promise<void> {
+  const yes = (row.payload as { yes?: Yes } | null)?.yes
+  if (!yes) return
+  try {
+    const stands = await prisma.outboundSyncQueue.count({
+      where: { id: { not: row.id }, syncStatus: { not: 'CANCELLED' }, createdAt: { gte: new Date(row.createdAt.getTime() - 10 * 60_000), lte: new Date(row.createdAt.getTime() + 10 * 60_000) }, payload: { path: ['yes', 'id'], equals: yes.id } },
+    })
+    if (stands) return
+    if (yes.proposalId) await prisma.keywordBidProposal.updateMany({ where: { id: yes.proposalId, status: 'APPLIED' }, data: { status: 'PROPOSED', decidedAt: null } })
+    if (yes.decisionId) await prisma.autopilotDecision.updateMany({ where: { id: yes.decisionId, status: 'APPLIED' }, data: { status: 'PROPOSED' } })
+    if (yes.suggestionId) await prisma.adsRuleSuggestion.updateMany({ where: { id: yes.suggestionId, status: 'applied' }, data: { status: 'pending', decidedAt: null, decidedBy: null, appliedResult: { stopped: true } } })
+  } catch (err) {
+    logger.warn('[ads-mutation] a stopped yes: its question could not be asked again', { yes, error: err instanceof Error ? err.message : String(err) })
+  }
 }
 
 /** Why a change cannot be stopped any more, as it is: sent, leaving now, stopped before, replaced, or never taken. */

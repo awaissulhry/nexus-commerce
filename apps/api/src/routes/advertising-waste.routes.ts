@@ -71,6 +71,7 @@
  *   GET   /advertising/waste/words/ids?<same>           { ids, total, truncated } — select all N that match
  *   GET   /advertising/waste/word/:id?<scope lists>     { row, terms, places, products, history } — one word
  */
+import { stopWindowOf } from '../services/advertising/stop-window.js'
 import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { FIELDS } from '@nexus/shared/permissions'
@@ -328,7 +329,7 @@ export async function wasteWriteRoutes(fastify: FastifyInstance): Promise<void> 
     if (!person) return
     const parsed = DECIDE_BODY.safeParse(request.body ?? {})
     if (!parsed.success) return reply.code(400).send({ error: problemOf(parsed.error) })
-    const results = await decideWaiting(parsed.data.decisions, person)
+    const results = await decideWaiting(parsed.data.decisions, person, stopWindowOf(parsed.data.stopWindow))
     const failed = results.filter((r) => !r.ok).length
     // One decision: its own status, as the Approvals page answers it. Several: 200 with each result.
     if (results.length === 1 && failed) return reply.code(results[0].httpStatus ?? 409).send({ results, failed })

@@ -36,6 +36,9 @@ export const AD_SYNC_TYPES = [
   'AD_CAMPAIGN_NAME_UPDATE',
   'AD_CAMPAIGN_PORTFOLIO_UPDATE',
   'AD_PORTFOLIO_UPDATE',
+  // What a person can stop although Nexus has no field to put back: it waits as a whole (advertising/waiting-acts.ts).
+  'AD_PLACEMENT_UPDATE',
+  'AD_SUGGESTION_APPLY',
 ] as const
 export type AdSyncType = (typeof AD_SYNC_TYPES)[number]
 

@@ -1,3 +1,4 @@
+import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
@@ -734,6 +735,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
         actor: `user:${(request as { authUser?: { id?: string } }).authUser?.id ?? 'anonymous'}` as never,
         reason: typeof b.reason === 'string' && b.reason.trim() ? b.reason.trim() : undefined,
         manual: true, // 1e — a person's own edit from a screen (isPersonEdit)
+        ...stopWindowOf((b as { stopWindow?: string }).stopWindow),
       })
     } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })

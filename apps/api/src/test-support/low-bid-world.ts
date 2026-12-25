@@ -35,6 +35,9 @@ export const world = {
   asked: 0,
   /** The process ends at its next call of this database operation ('adTarget.findMany'), once. */
   endsAt: null as string | null,
+  /** The percents of places Amazon has for a campaign, and every set of them that was sent. */
+  lanes: new Map<string, Array<{ placement: string; percentage: number }>>(),
+  sentLanes: [] as Array<{ id: string; lanes: Array<{ placement: string; percentage: number }> }>,
   /** The jobs asked for, with their delay. They never run by themselves: the drain sends what is due. */
   jobs: [] as Array<{ queueId: string; delay: number }>,
   /** The `after` next transactions work, then `times` fail: they never begin, or (`atEnd`) run out of time after their last statement. */
@@ -98,17 +101,19 @@ export const gateMock = async (original: () => Promise<object>) => ({
   logGateDeny: () => undefined, recordSuccessfulWrite: async () => undefined, recordCampaignLiveWrite: async () => undefined,
 })
 export const amazonMock = async (original: () => Promise<object>) => {
-  const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number }) => {
+  const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number; placementBidding?: Array<{ placement: string; percentage: number }> }) => {
     if (world.slowMs) await new Promise((done) => setTimeout(done, Math.random() * world.slowMs))
     const eur = patch.bid ?? patch.defaultBid
     if (eur != null) world.calls.push(id)
-    if (world.fail) return { ok: false, rawResponse: null, error: world.fail }
+    if (world.fail) return { ok: false, mode: 'live', rawResponse: null, error: world.fail }
+    if (patch.placementBidding) { world.lanes.set(id, patch.placementBidding); world.sentLanes.push({ id, lanes: patch.placementBidding }) }
     if (eur != null && world.refuses.has(id)) return { ok: false, rawResponse: null, error: world.refuses.get(id)! }
     if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
-    return { ok: true, rawResponse: {} }
+    return { ok: true, mode: 'live', rawResponse: {} }
   }
   return {
-    ...(await original()), adsMode: () => 'live', updateTarget: write, updateAdGroup: write, updateCampaign: write,
+    ...(await original()), adsMode: () => 'live', updateTarget: write,
+    listCampaignsV3: async (_ctx: unknown, o: { campaignIds: string[] }) => o.campaignIds.map((campaignId) => ({ campaignId, dynamicBidding: { strategy: 'LEGACY_FOR_SALES', placementBidding: world.lanes.get(campaignId) ?? [] } })), updateAdGroup: write, updateCampaign: write,
     listAdGroupsV3: async (_ctx: unknown, o: { campaignIds?: string[] }) => [...world.adGroupsAtAmazon].filter(([, g]) => o.campaignIds?.includes(g.campaignId)).map(([adGroupId, g]) => ({ adGroupId, campaignId: g.campaignId, name: adGroupId, state: 'ENABLED', ...(world.amazon.has(adGroupId) ? { defaultBid: world.amazon.get(adGroupId)! / 100 } : {}) })),
     // The v3 keyword list, as Amazon answers it: the bids it holds now.
     liveCall: async (call: { path: string }) => {
@@ -126,7 +131,7 @@ export async function closeWorld(): Promise<void> { await world.database?.close(
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.jobs = []; world.lanes.clear(); world.sentLanes = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.noTransaction = null; world.slowRead = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})

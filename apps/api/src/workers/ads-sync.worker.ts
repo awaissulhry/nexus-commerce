@@ -19,7 +19,7 @@ import { type Job } from 'bullmq'
 import { marketLimitsOf } from '@nexus/shared/ads-market-limits'
 import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
-import { claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
+import { WAITING_ACTS, claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
 import { hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
@@ -716,6 +716,25 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     const now = await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { syncStatus: true } })
     logger.info('[ads-sync.worker] not sent — the row changed before it was taken', { queueId, status: now?.syncStatus ?? null })
     return { status: now?.syncStatus === 'CANCELLED' ? 'CANCELLED' : 'SKIPPED', queueId }
+  }
+
+  // What waits as a whole is done now, by its own path: percents of places, and the yes to a question (waiting-acts.ts).
+  if (WAITING_ACTS.has(row.syncType)) {
+    const { doWaitingAct } = await import('../services/advertising/waiting-acts.js')
+    const end = await doWaitingAct(row)
+    const why = end.status === 'SUCCESS' ? null : end.why
+    const status = end.status === 'SUPERSEDED' ? 'CANCELLED' as const : end.status
+    await prisma.outboundSyncQueue.update({
+      where: { id: queueId },
+      data: {
+        syncStatus: status, syncedAt: new Date(), errorMessage: why,
+        errorCode: end.status === 'SUPERSEDED' ? 'ADS_SUPERSEDED' : end.status === 'SKIPPED' ? 'WRITE_GATE_DENIED' : end.status === 'FAILED' ? 'ADS_ACT_FAILED' : null,
+        // Never sent a second time by itself: a yes could make the same thing twice, and undelivered percents have their own sweep.
+        ...(end.status === 'FAILED' ? { isDead: true, diedAt: new Date(), retryCount: { increment: 1 } } : {}),
+      },
+    })
+    await settleAdMutations(queueId, status, { isDead: end.status === 'FAILED', error: why })
+    return { status, queueId }
   }
 
   // AX-ZD.1f — dispatch from the typed rows, which are now authoritative. The

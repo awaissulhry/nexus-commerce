@@ -40,7 +40,8 @@ import { adsAccountTimeZone } from './ads-market-time.js'
 import { packEvidence, type AdWriteEvidence } from './ads-evidence.js'
 import { marketCurrency } from '../pim/market-currency.js'
 import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from './rank-release.service.js'
-import { isPersonCreate, isPersonEdit } from './ads-mutation.service.js'
+import { isPersonCreate, isPersonEdit, waitsForPerson } from './ads-mutation.service.js'
+import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
 import { memberValues, storedValues } from './hourly-plans/values.js'
@@ -1753,6 +1754,8 @@ export interface PlacementBiddingInput {
    * out while stored above 0 is removed — the full-array contract the engines and undo send.
    */
   partial?: boolean
+  /** The person's 20 seconds to stop it (stop-window.ts): it waits in the queue, and Nexus keeps the old percents until it is sent (waiting-acts.ts). */
+  stopWindow?: StopWindow
 }
 /**
  * PLC.3 — the refused shape, so a refusal can be RENDERED rather than only logged.
@@ -1773,6 +1776,9 @@ export interface PlacementBiddingResult {
   deniedAt?: string
   /** 4e (review 5.9) — Amazon's error when the live push failed (not a refusal: the local copy and history are written). */
   error?: string
+  /** `mode` 'waiting' — it waits in the queue; `adjustments` are the percents Nexus still has. Until when it can be stopped. */
+  outboundQueueId?: string
+  stopUntil?: string | null
 }
 export async function updatePlacementBidding(input: PlacementBiddingInput): Promise<PlacementBiddingResult> {
   const c = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, dynamicBidding: true, name: true, adProduct: true, type: true } })
@@ -1830,6 +1836,18 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
         gateDenial = (gate as { reason?: string }).reason ?? 'write gate denied'
         gateDeniedAt = (gate as { deniedAt?: string }).deniedAt ?? null
         logger.warn('[AX2.2] placement write gated', { campaignId: input.campaignId, reason: gateDenial, deniedAt: gateDeniedAt })
+      } else if (waitsForPerson(input)) {
+        // Nothing is read or sent yet: the percents Amazon has are read when it leaves, so what changes there meanwhile stays.
+        const nowPct = new Map(priorAdjustments.map((a) => [a.placement, a.percentage]))
+        const left = priorAdjustments.filter((a) => a.percentage > 0 && !requested.some((r) => r.placement === a.placement)).map((a) => ({ placement: a.placement, percentage: 0 }))
+        const moved = requested.filter((a) => (nowPct.get(a.placement) ?? 0) !== a.percentage)
+        const asked = input.partial ? requested : moved.length || left.length ? [...moved, ...left] : requested
+        const { queuePlacements } = await import('./waiting-acts.js')
+        const queued = await queuePlacements({
+          campaignId: input.campaignId, externalCampaignId: c.externalCampaignId, marketplace: c.marketplace, asked, now: priorAdjustments, actor: input.actor ?? input.userId ?? 'system', manual: input.manual === true, stopWindow: input.stopWindow,
+          biddingStrategy: input.biddingStrategy, reason: input.reason, changeSetId: input.changeSetId, targetKey: input.targetKey, evidence: input.evidence,
+        })
+        return { ok: true, adjustments: priorAdjustments, mode: 'waiting', outboundQueueId: queued!.id, stopUntil: queued!.stopUntil }
       } else {
         /**
          * G.4 — read Amazon's current array (through the gateway, like the PUT) and merge onto it.
