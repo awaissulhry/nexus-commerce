@@ -93,10 +93,13 @@ export function happenedWords(h: AdsHappened): { what: string; change: string } 
   if (h.kind === 'photo') return { what: h.n > 1 ? `${h.n} changes of the photos` : 'Photos changed', change: '–' }
   return { what: `Stage${h.market ? ` in ${marketName(h.market)}` : ''}`, change: `${stageName(h.before)} → ${stageName(h.after)}` }
 }
+/** Each ad sale may cost more than it leaves, on the lower number; while the tax is not known, for sure over the higher one. */
+export const mayLose = (may: number, l: Limits | null): boolean => l !== null && may > (l.safe ?? l.first)
 /** What a goal means for one sale. It is measured against both numbers, and says on which one it stands. */
 export function goalLine(may: number, l: Limits | null): string {
   if (!l) return `The ads may cost ${percent(may, 0)} of their sales.`
   const high = Math.max(l.first, l.second ?? l.first), kind = l.second === null ? '' : 'Without the tax, ', cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+  if (l.safe === null) return may > high ? `So an ad sale may lose ${percent(may - high, 0)} of its price or more.` : 'As long as the tax is not known, nobody can say what stays with you.'
   if (Math.round(may) === Math.round(l.safe)) return cap(`${kind}an ad sale earns nothing, it only brings buyers.`)
   if (may > high) return `So an ad sale may lose ${percent(may - high, 0)} of its price or more.`
   if (may > l.safe) return `${cap(`${kind}an ad sale may lose up to ${percent(may - l.safe, 0)}`)}.`
