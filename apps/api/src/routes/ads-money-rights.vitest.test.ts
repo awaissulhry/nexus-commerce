@@ -140,7 +140,7 @@ const EBAY: Record<string, Array<[Says, string]>> = {
   '/ebay-ads/automation/state': [['money', '']],
   '/ebay-ads/automation/proposals': [['money', '']],
   '/ebay-ads/reconciliation': [['none', '']],
-  '/ebay-ads/export.csv': [['money', '']],
+  '/ebay-ads/export.csv': [['closed', '']],
   '/ebay-ads/summary': [['money', '']],
   '/ebay-ads/trend': [['money', '']],
   '/ebay-ads/dashboard': [['money', '']],
@@ -180,7 +180,7 @@ const found: string[] = [], ask = asker(() => app, (p) => { who = p }), inside =
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   database = await formulaDatabase()
-  // The database of a test has the time zone of the machine that made its copy; the real one has UTC. The answers below hold the hour of the database.
+  // The database of a test has the time zone of the machine that made its copy, and the answers below hold its hour: here always UTC.
   await database.db.query(`SET TIME ZONE 'UTC'`)
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); vi.stubEnv('NEXUS_WASTE_FACTS_TTL_MS', '0'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1')
   await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
@@ -193,6 +193,8 @@ beforeAll(async () => {
   app.addHook('preSerialization', financialFilterHook)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   for (const f of ['advertising', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
+  // Their reads stand in the lists of their own tests; the pages that are drawn below ask them, too.
+  for (const f of ['overview', 'today', 'rank-share', 'makers', 'ai', 'bid-mode', 'brain', 'playbook', 'strategy']) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
@@ -225,8 +227,9 @@ describe('the answers that the pages are drawn with', () => {
     const kept = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, unknown>, now: Record<string, unknown> = {}
     for (const key of Object.keys(kept)) {
       const [, method, url, body] = /^(GET|POST) (\S+)(?: (.*))?$/.exec(key)!, seen = new Map<string, string>(), asked = async (as: typeof OWNER) => { const r = await ask(url!.replace(/^\/api/, ''), as, method === 'POST' ? JSON.parse(body!) as object : undefined); return { status: r.status, json: r.json == null ? null : JSON.parse(steady(JSON.stringify(r.json), seen)) as unknown } }
-      const all = await asked(OWNER), none = patchOf(all.json, (await asked(NOBODY)).json), spend = patchOf(all.json, (await asked(SPEND)).json)
-      now[key] = { status: all.status, all: all.json, ...(none ? { none } : {}), ...(spend ? { spend } : {}) }
+      const all = await asked(OWNER), n = await asked(NOBODY), s = await asked(SPEND), none = patchOf(all.json, n.json), spend = patchOf(all.json, s.json)
+      const other = { ...(n.status === all.status ? {} : { none: n.status }), ...(s.status === all.status ? {} : { spend: s.status }) }
+      now[key] = { status: all.status, all: all.json, ...(none ? { none } : {}), ...(spend ? { spend } : {}), ...(Object.keys(other).length ? { other } : {}) }
     }
     if (process.env.NEXUS_WRITE_ANSWERS === '1') writeFileSync(FILE, `{\n${Object.entries(now).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`)
     else for (const k of Object.keys(kept)) expect([k, now[k]]).toEqual([k, kept[k]])

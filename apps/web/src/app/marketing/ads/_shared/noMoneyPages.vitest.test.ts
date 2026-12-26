@@ -40,14 +40,16 @@ vi.mock('ag-grid-react', async () => {
     const base = { data, node: { data, id: String(i), rowPinned: undefined, isSelected: () => false }, rowIndex: i, colDef: c, column: { getColId: () => c.colId ?? c.field ?? '', getColDef: () => c }, context, api: undefined }
     const value = typeof c.valueGetter === 'function' ? c.valueGetter(base) : c.field ? (data as Record<string, unknown>)[c.field] : undefined, chosen = c.cellRendererSelector?.({ ...base, value }), draw = chosen?.component ?? c.cellRenderer
     const p = { ...base, value, valueFormatted: typeof c.valueFormatter === 'function' ? c.valueFormatter({ ...base, value }) : undefined, ...(c.cellRendererParams ?? {}), ...(chosen?.params ?? {}) }
-    if (typeof draw !== 'function') return make('span', null, String(p.valueFormatted ?? value ?? ''))
+    // The cell of the buttons is a memo that measures itself in the real grid: it has no words of its own, and its value is the line.
+    if (typeof draw !== 'function') return make('span', null, String(p.valueFormatted ?? (typeof value === 'object' ? '' : value ?? '')))
     return (draw as { prototype?: { getGui?: unknown } }).prototype?.getGui ? make(Gui, { of: () => { const r = new (draw as new () => { init(p: object): void; getGui(): unknown })(); r.init(p); return r.getGui() } }) : make(draw as ComponentType<object>, p)
   }
   const Table = ({ rowData, pinnedBottomRowData, columnDefs, context }: { rowData?: object[] | null; pinnedBottomRowData?: object[] | null; columnDefs?: Col[] | null; context?: unknown }) => make('table', null, make('tbody', null, ...[...rowData ?? [], ...pinnedBottomRowData ?? []].map((data, i) => make('tr', { key: i }, ...flat(columnDefs ?? []).map((c, j) => make('td', { key: j }, make(Cell, { c, data, context, i })))))))
   return { AgGridReact: Table, useGridCellEditor() {}, useGridFilter() {} }
 })
 
-type Answer = { status: number; all: unknown; none?: Patch; spend?: Patch }
+/** `other`: who got another status than the owner, as 403. */
+type Answer = { status: number; all: unknown; none?: Patch; spend?: Patch; other?: Partial<Record<string, number>> }
 const FILE = path.join(__dirname, 'noMoneyAnswers.json'), writes = process.env.NEXUS_WRITE_ANSWERS === '1', answers = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Answer | null>
 const asked = new Set<string>(), fresh = new Set<string>(), said: string[] = []
 let waits = 0, root: { render(x: ReactElement): void; unmount(): void } | null = null, dom: ReturnType<typeof smallPage>
@@ -67,7 +69,7 @@ beforeAll(async () => {
     const a = answers[key]
     if (!a) fresh.add(key)
     waits++; await Promise.resolve(); setTimeout(() => { waits-- }, 0)
-    return new Response(JSON.stringify(a ? patched(a.all, page.who === 'all' ? undefined : a[page.who as 'none']) : { error: 'nobody wrote this answer down' }), { status: a?.status ?? 503, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify(a ? patched(a.all, page.who === 'all' ? undefined : a[page.who as 'none']) : { error: 'nobody wrote this answer down' }), { status: a ? a.other?.[page.who] ?? a.status : 503, headers: { 'content-type': 'application/json' } })
   })
 }, 60_000)
 afterAll(() => { if (writes) writeFileSync(FILE, `{\n${[...asked].sort().map((k) => `${JSON.stringify(k)}: ${JSON.stringify(answers[k] ?? null)}`).join(',\n')}\n}\n`); vi.useRealTimers() })
@@ -89,7 +91,10 @@ const pages: Record<string, () => Promise<unknown>> = {
   manager: async () => (await import('../campaigns/_manager/AdManager')).AdManager, one: async () => (await import('../campaigns/_one/OneCampaign')).OneCampaign, portfolio: async () => (await import('../campaigns/_one/OnePortfolio')).OnePortfolio,
   bids: async () => (await import('../rules-automation/bid/Bids')).Bids, hours: async () => (await import('../rules-automation/dayparting/HourlyBids')).HourlyBids, plan: async () => (await import('../rules-automation/dayparting/HourlyPlan')).HourlyPlan,
   budgets: async () => (await import('../rules-automation/budget/Budgets')).Budgets, schedule: async () => (await import('../rules-automation/budget/BudgetSchedule')).BudgetSchedule, places: async () => (await import('../rules-automation/placement/Placements')).Placements,
-  harvest: async () => (await import('../rules-automation/keyword-harvest/Harvest')).Harvest, waste: async () => (await import('../rules-automation/negative-targeting/NegativesClient')).NegativesClient, maker: async () => (await import('../rules-automation/_maker/RuleMakerPage')).RuleMakerPage,
+  harvest: async () => (await import('../rules-automation/keyword-harvest/Harvest')).Harvest, waste: async () => (await import('../rules-automation/negative-targeting/Negatives')).Negatives, maker: async () => (await import('../rules-automation/_maker/RuleMakerPage')).RuleMakerPage,
+  overview: async () => (await import('../_overview/Overview')).Overview, month: async () => (await import('../budget-manager/BudgetManager')).BudgetManager, asks: async () => (await import('../suggestions/Suggestions')).Suggestions,
+  log: async () => (await import('../changelog/ChangeLog')).ChangeLog, health: async () => (await import('../health/Health')).Health, rank: async () => (await import('../rules-automation/keyword-tracker/RankShare')).RankShare,
+  create: async () => (await import('../create/_start/Create')).Create, start: async () => (await import('../create/makers')).MakerAt,
 }
 const SHEET = 'name,on,budget,spend,sales,acos,orders,roas,cpc,who,bwho,ads,portfolio,place,used,usedAvg,views,clicks,ctr,cvr,top,may,rules,goal,bids,limits,places,type,units,cpa,aov,asp,sameSales,other,otherPct,nS,kM'
 const one = (id: string, channel = 'AMAZON', groupId?: string) => ({ id, channel, ...(groupId ? { groupId } : {}) })
@@ -105,11 +110,20 @@ const VIEWS: View[] = [
   ['budgets', `${R}/budget`], ['budgets', `${R}/budget?view=schedules`], ['budgets', `${R}/budget?view=schedules&schedule=plan`], ['budgets', `${R}/budget?rule=r-budget`], ['schedule', `${R}/budget/new-schedule?schedule=plan`], ['schedule', `${R}/budget/new-schedule?campaigns=words`],
   ['places', `${R}/placement`], ['places', `${R}/placement?view=rules`], ['places', `${R}/placement?row=words`], ['harvest', `${R}/keyword-harvest?show=all&mks=IT`], ['harvest', `${R}/keyword-harvest?view=sources&mks=IT`],
   ...each(['wasting', 'stopped', 'words', 'rules'], (v) => ['waste', `${R}/negative-targeting?view=${v}&show=all&mks=IT`]), ['maker', `${R}/bid/new-bid?ruleId=r-bid`, { kind: 'bid' }], ['maker', `${R}/budget/new-budget?ruleId=r-budget`, { kind: 'budget' }],
+  ['overview', P], ...each(['portfolio', 'campaign', 'channel', 'market', 'day'], (v) => ['overview', `${P}?by=${v}`]), ...each(['share', 'clicks', 'profit'], (v) => ['overview', `${P}?chart=${v}`]), ['overview', `${P}?chs=amazon`], ['overview', `${P}?chs=ebay`], ...each(['money', 'days', 'camps'], (t) => ['overview', `${P}?open=lamp&tab=${t}`]),
+  ...each(['plan', 'gap-cost', 'gap-no_ad', 'gap-rules', 'ebay-pause'], (w) => ['overview', `${P}?win=${w}`]),
+  ['month', `${P}/budget-manager`], ...each(['products', 'portfolios', 'channels'], (b) => ['month', `${P}/budget-manager?by=${b}`]), ...each(['open=amazon-IT', 'win=next', 'm=2026-02', 'tab=campaigns', 'tab=campaigns&view=map', 'tab=campaigns&open=words', 'tab=campaigns&open=words&t=groups', 'tab=pools', 'tab=pools&open=a:pool', 'tab=moves'], (q) => ['month', `${P}/budget-manager?${q}`]),
+  ['asks', `${P}/suggestions`], ...each(['view=alone', 'view=you', 'view=no', 'view=old', 'open=rule:s1', 'open=rule:s3', 'tab=budget', 'win=limits'], (q) => ['asks', `${P}/suggestions?${q}`]),
+  ['log', `${P}/changelog`], ...each(['view=runs', 'view=controls', 'view=weeks', 'view=weeks&week=2026-03-09'], (q) => ['log', `${P}/changelog?${q}`]), ['health', `${P}/health`], ...each(['days=30', 'view=quiet', 'view=fixed'], (q) => ['health', `${P}/health?${q}`]),
+  ...each(['view=keywords', 'view=market', 'view=rules'], (q) => ['rank', `${R}/keyword-tracker?at=IT&${q}`]),
+  ['create', `${P}/create`], ...each(['before', 'excel'], (t) => ['create', `${P}/create?tab=${t}`]), ...each(['simple', 'super-wizard', 'quick', 'guided', 'single', 'replicate', 'sponsored-brands', 'sponsored-display', 'ebay-general', 'ebay-priority', 'ebay-smart', 'ebay-offsite'], (m) => ['start', `${P}/create/${m}`, { maker: m }]),
 ]
 /** What a person wrote into a rule is no number of the business: its limits and its checks stay readable. So does the price in the shop. */
-const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93)/g
+const READABLE = /€\s?(163\.63|873\.83|14\.09|61\.13|427\.93|513\.71)/g
 /** The rule maker's own words, and what the shops take at least: the same for everybody. */
-const EXAMPLE = /For example|Often used|€5 spent|on €50|at (least|most) €\d|Set to €10\b|or €10\)|lowest is €1\b|under €1\.00|€0\.0[25]\b/
+const EXAMPLE = /For example|under 20 clicks or €10|(of|out of) (€100|100 €)|Often used|€5 spent|on €50|at (least|most) €\d|Set to €10\b|or €10\)|lowest is €1\b|under €1\.00|€0\.0[25]\b/
+/** What a new campaign starts with before anybody typed: the same plain numbers for everybody. No amount of the test's business is one of them. */
+const START = /€\s?(0\.00|0|0\.40|5\.00|6|12|12\.00|20|30|37\.50|150\.00|152|365|412\.50|1,140|4,560|12,540)(?![\d.]*\d)/g
 const AMOUNT = /[€£$]\s?\d|\d\s?€/, ZERO = /€\s?0(\.00)?(?![\d.])/g, NONSENSE = /\bNaN\b|\bundefined\b|\bnull\b|Infinity|[–—] → [–—]|\[object/
 const count = (t: string, w: RegExp) => (t.match(w) ?? []).length
 
@@ -122,7 +136,7 @@ describe('the pages of the ads, for who may see all, some and none of the money'
       expect(got.broke, `${who}: the page broke`).toEqual([])
       expect(lines.filter((l) => NONSENSE.test(l)), `${who}: this says nothing`).toEqual([])
       for (const [w, what] of [[ZERO, 'a zero'], [/no sale\b/gi, '"no sale"']] as const) expect(count(whole, w), `${who}: ${what} more often than the owner sees it`).toBeLessThanOrEqual(count(owner, w))
-      if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
+      if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '').replace(of === 'start' ? START : /$^/, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
     }
     if (!writes) expect([...fresh], 'questions without an answer in the file').toEqual([])
   }, 60_000)
