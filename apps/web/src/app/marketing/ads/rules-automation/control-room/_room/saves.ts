@@ -45,8 +45,6 @@ export function stepWays(h: Switched, from: AdsRoomStep, to: AdsRoomStep): { sav
   if (h.switchedAt !== 'rule') return { save: () => saveStep(h, from, to), back: () => saveStep(h, to, from) }
   return ruleWays(idOf(h), () => saveMode(idOf(h), to))
 }
-/** A level of before for one rule, for one line of a look; its own switch stays as it is. The way back puts exactly this back. */
-export const levelWays = (ruleId: string, to: AdsRoomStep) => ruleWays(ruleId, () => restoreMode(ruleId, { level: LEVEL[to] }))
 function ruleWays(id: string, save: () => Promise<Outcome & { before?: ModeBefore }>): { save: () => Promise<Said>; back: () => Promise<Said> } {
   let before: ModeBefore | undefined
   const told = async (work: () => Promise<Outcome>): Promise<Said> => { try { return saidOf(await work()) } catch { return { words: NO_ANSWER, lost: true } } finally { noteChange(); emitAdsChange('ads.rule.changed') } }

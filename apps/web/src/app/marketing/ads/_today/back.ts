@@ -51,8 +51,8 @@ export async function drift(key: string, back: boolean): Promise<string | null> 
   const { why, body } = await tell('/ebay-ads/reconciliation/repair', { campaignId, kind, ...(listingId ? { listingId } : {}), action: back ? 'reapply' : 'accept' }, 'eBay'), bad = body.results?.find((r) => r.ok === false)
   return why ?? (bad ? serverWords(bad.error ?? bad.detail ?? bad.reason, { shop: 'eBay' }) : null)
 }
-/** "Set the rule to Ask me too": so that it does not do the same again alone. */
+/** "Set the rule to Ask me too": so that it does not do the same again alone. It never makes a rule do more than now. */
 export async function askMeToo(rule: string): Promise<string | null> {
-  const { saveMode } = await import('../rules-automation/_rules/ruleApi'), out = await saveMode(rule, 'ASK')
-  return out.ok ? null : plainWords(out.words)
+  const { setRuleStep } = await import('../rules-automation/_rules/step'), out = await setRuleStep(rule, 'ASK')
+  return 'no' in out ? plainWords(out.no) : 'up' in out ? 'It does less than that already, so it stays as it is.' : null
 }
