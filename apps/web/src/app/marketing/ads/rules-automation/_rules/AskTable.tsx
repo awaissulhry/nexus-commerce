@@ -15,6 +15,7 @@ import { stopAll } from '../../_parts/press'
 import type { Stopped } from '../../_parts/stopChange'
 import { secondsLeft, stopSays, wayBackSays, type Queued } from '../../_parts/stopTime'
 import { emitAdsChange } from '../_shared/adsBus'
+import { lostSaid, saysLost } from '../../_shared/lostWords'
 import { changedSaid, type Changed } from '../../_shared/shown'
 import { currencySymbol } from '../bid/_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, lineWith, means, type AskCount, type AskLine } from './asks'
@@ -136,10 +137,11 @@ export const queueOf = (d: Decided | null): Queued[] => Object.values(d?.results
 export const nothingWent = (d: Decided): boolean => { const all = Object.values(d.results); return all.some((r) => r.changed) && !all.some((r) => r.ok) }
 /** After the yes or the no: what happened, in one sentence, and how long it can be stopped or go back. `now`: the clock. */
 export function DecidedSaid({ d, now, back }: { d: Decided; now: number; back: boolean }) {
-  const all = Object.entries(d.results), moved = all.filter(([, r]) => r.changed).length, ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length - moved, went = ok.length - brain - stopped
+  const all = Object.entries(d.results), moved = all.filter(([, r]) => r.changed).length, ok = all.filter(([, r]) => r.ok), stopped = ok.filter(([, r]) => r.words === STOPPED).length, brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, dark = all.filter(([, r]) => !r.ok && !r.changed && saysLost(r.words)).length, bad = all.length - ok.length - moved - (d.back ? 0 : dark), went = ok.length - brain - stopped
   if (d.back) return <span className="ads-b-said" data-bad={bad > 0}>{ok.length > 0 && <b>{ok.length === 1 ? 'Taken back. The question waits again.' : `${ok.length} taken back. The questions wait again.`}</b>}{bad > 0 && ` ${bad} not: the line says why.`}</span>
   if (all.some(([, r]) => r.known && r.queue?.length)) return <span className="ads-b-said"><b>Nexus got it, and nothing was sent twice.</b>{stopping(d, went, now)} The list shows what waits.</span>
   if (moved > 0 && moved === all.length) return <span className="ads-b-said" data-bad><b>{changedSaid(moved, all.length)}. Nothing was sent.</b> The new numbers stand in the list: look, and say yes again.</span>
-  if (!d.yes) return <span className="ads-b-said" data-bad={bad > 0}><b>{ok.length} times no, saved.</b> Nothing goes to the shop.{bad > 0 && ` ${bad} refused: the line says why.`}</span>
-  return <span className="ads-b-said" data-bad={bad > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{moved > 0 && ` ${changedSaid(moved, all.length)}, and ${moved === 1 ? 'waits with its new number' : 'wait with their new numbers'}.`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && (back ? ` ${wayBackSays(queueOf(d), went, now)}` : stopping(d, went, now))}</span>
+  if (dark > 0 && dark === all.length) return <span className="ads-b-said" data-bad><b>{lostSaid(dark, all.length, d.yes)}</b></span>
+  if (!d.yes) return <span className="ads-b-said" data-bad={bad + dark > 0}><b>{ok.length} times no, saved.</b> Nothing goes to the shop.{dark > 0 && ` ${lostSaid(dark, all.length, false)}`}{bad > 0 && ` ${bad} refused: the line says why.`}</span>
+  return <span className="ads-b-said" data-bad={bad + dark > 0}><b>{[went > 0 || !(brain || stopped) ? `${went} on ${went === 1 ? 'its' : 'their'} way.` : '', stopped ? `${stopped} stopped, nothing was sent.` : ''].filter(Boolean).join(' ')}</b>{brain > 0 && ` ${brain} given to the Brain.`}{moved > 0 && ` ${changedSaid(moved, all.length)}, and ${moved === 1 ? 'waits with its new number' : 'wait with their new numbers'}.`}{dark > 0 && ` ${lostSaid(dark, all.length, true)}`}{bad > 0 && ` ${bad} refused: the line says why.`}{went > 0 && (back ? ` ${wayBackSays(queueOf(d), went, now)}` : stopping(d, went, now))}</span>
 }

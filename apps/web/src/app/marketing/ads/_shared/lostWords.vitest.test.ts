@@ -3,7 +3,7 @@ import { call } from '../rules-automation/dayparting/_data/api'
 import { saveMode } from '../rules-automation/_rules/ruleApi'
 import { saveSchedule } from '../rules-automation/budget/_model/save'
 import { saveRule } from '../rules-automation/_maker/save'
-import { isLost, lostWords, notDone, refusedLine } from './lostWords'
+import { isLost, lostSaid, lostWords, notDone, refusedLine, saysLost } from './lostWords'
 
 afterEach(() => vi.unstubAllGlobals())
 const SAID = { tone: 'warning', title: 'No answer: it may be saved', text: 'Look in the list first, then press again.' }
@@ -16,6 +16,11 @@ describe('one form of words for a lost answer', () => {
     expect(notDone('Not created', 'You have a schedule with this name')).toEqual({ tone: 'danger', title: 'Not created', text: 'You have a schedule with this name' })
     expect(notDone('Not saved', `Night: ${lostWords()} · Day: Not this one`)).toEqual({ tone: 'warning', title: SAID.title, text: 'Night: Look in the list first, then press again. · Day: Not this one' })
     expect([refusedLine('Night', 'is still there.', 'Not this one'), refusedLine('Night', 'is still there.', lostWords('deleted'))]).toEqual(['“Night” is still there. Not this one', `“Night”: ${lostWords('deleted')}`]); expect([0, 500, 502, 409, 200].map((status) => isLost({ status }))).toEqual([true, true, true, false, false])
+  })
+  it('🔴 a yes without a clear answer is not one of the refused: it may be on its way', () => {
+    expect([lostWords(), 'No answer for this one', 'Refused: Not enough budget', 'Changed since you looked. Nothing was sent'].map(saysLost)).toEqual([true, true, false, false])
+    expect(lostSaid(8, 8, true)).toBe('No clear answer came: they may be on their way. Look in the list first, then press again.'); expect(lostSaid(1, 1, false)).toBe('No clear answer came: it may be saved. Look in the list first, then press again.')
+    expect(lostSaid(2, 8, true)).toBe('No clear answer came for 2: they may be on their way.')
   })
   it('every write that gets no answer, or only that the server broke, says it; a read may be tried again', async () => {
     for (const f of [gone, () => new Response('<html>', { status: 502 }), () => new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 })]) {
