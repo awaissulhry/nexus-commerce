@@ -14,7 +14,8 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import { decideWaiting } from '../_shared/harvestApi'
 import type { SkipDays } from '../_shared/types'
 import { answered, askAgain, decideRows, harvestNow, skipAsBefore, skipRows, stopOne, undoRows, unskipRows, type Answer, type RowSaid, type Stop } from './harvestCalls'
-import { nameOf, plural, questions, searches, SKIPS, type Row } from './searchModel'
+import { afterAnswer, linesNow, type Newer } from '../../../_shared/waitingList'
+import { nameOf, NOW, plural, questions, rowNow, searches, SKIPS, type Row } from './searchModel'
 
 export type Kind = 'harvest' | 'yes' | 'no' | 'keep' | 'undo' | 'skip' | 'unskip' | 'bid'
 /** What just happened to a row; it covers the row's own state until another list is opened. */
@@ -49,6 +50,9 @@ export function useSearchTasks({ after, onLook }: {
   const [acts, setActs] = useState<Readonly<Record<string, Act>>>({}), [news, setNews] = useState<News | null>(null), [busy, setBusy] = useState(false), [stopping, setStopping] = useState(false)
   const [code, setCode] = useState<{ ids: string[]; rows: Row[]; kind: Kind; busy: boolean; error: string | null } | null>(null)
   const now = useStopClock(news?.queued ?? []), latest = useRef(after); latest.current = after
+  // What moved since the page was read stands in the list as the answer says it is, until the list is read again.
+  const [newer, setNewer] = useState<Newer<Row>>({}), rowsOf = useCallback((read: readonly Row[]) => linesNow(read, newer, NOW), [newer])
+  const renew = useCallback((rows: readonly Row[], changed: Answer['changed']) => { const n = afterAnswer(rows, (r) => rowNow(r, changed)).newer; if (Object.keys(n).length) setNewer((s) => ({ ...s, ...n })) }, [])
 
   const put = (rows: readonly Row[], of: (r: Row) => Act | null) => setActs((a) => { const n = { ...a }; for (const r of rows) { const x = of(r); if (x) n[r.id] = x; else delete n[r.id] } return n })
   const changed = useCallback(async () => { emitAdsChange('ads.suggestion.changed'); await latest.current() }, [])
@@ -77,8 +81,9 @@ const said: News = { tone: ok ? 'success' : 'warning', words: ok ? `${terms.leng
     const out = await send()
     setBusy(false)
     if (out === 'look') { put(rows, () => null); onLook([...rows]); return }
+    renew(rows, out.changed)
     await tell(kind, rows, out, more)
-  }, [onLook, tell])
+  }, [onLook, tell, renew])
   const quiet = (rows: Record<string, RowSaid>): Answer => ({ rows, queued: [], codes: [] })
 
   /** Stops what still waits: all of the line, or what hangs on one row. */
@@ -129,6 +134,6 @@ const said: News = { tone: ok ? 'success' : 'warning', words: ok ? `${terms.leng
   const can = (news?.queued ?? []).filter((q) => q.stopAt > now), went = Object.keys(acts).length
   /** "You can stop them for 14 seconds." */
   const time = can.length ? stopSays(new Set(can.flatMap((q) => q.rows)).size, secondsLeft(Math.max(...can.map((q) => q.stopAt)), now), new Set((news?.queued ?? []).flatMap((q) => q.rows)).size) : null
-  return useMemo(() => ({ acts, news, time, now, can, busy, stopping, node, clear, copy, harvest, decide, keep, goBack, skip, unskip, stop, tell, run, undoSaid, dropNews: () => setNews(null), went, SKIPS }), [acts, news, time, now, busy, stopping, code]) // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => ({ acts, news, time, now, can, busy, stopping, node, clear, copy, harvest, decide, keep, goBack, skip, unskip, stop, tell, run, undoSaid, rowsOf, renew, dropNews: () => setNews(null), went, SKIPS }), [acts, news, time, now, busy, stopping, code, rowsOf]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 export type SearchTasks = ReturnType<typeof useSearchTasks>

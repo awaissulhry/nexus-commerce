@@ -13,20 +13,21 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
 import { newPress, pressIn, sendPress, wasStopped } from '../../../_parts/press'
 import { lostWords } from '../../../_shared/lostWords'
+import { CHANGED } from '../../../_shared/shown'
 import { oneWord } from '../../bid/rules/bidRulesModel'
 import { addApiParams } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   ApplyAnswer, ApplyBody, CandidateQuery, CandidatesAnswer, DecideAnswer, HarvestDestinations, HarvestMatch,
   HarvestRulesAnswer, HarvestSourcesAnswer, HistoryAnswer, HistoryQuery, NumbersAnswer, PreviewAnswer, PreviewBody,
-  RuleArchiveAnswer, SkipAnswer, SkipDays,
+  HarvestCandidateRow, RuleArchiveAnswer, SkipAnswer, SkipDays,
   SourcesAssignAnswer, SourcesDetachAnswer, SourcesPauseAnswer, SourcesResumeAnswer, UndoAnswer, UndoBody, WaitingDecision,
 } from './types'
 
 const BASE = '/api/advertising/harvest'
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
-/** A write's answer: the body, or the refusal in the server's words with its status (409: the plan moved). */
-export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string }
+/** A write's answer: the body, or the refusal in the server's words with its status (409: the plan moved; `changed`: these rows, as they are now). */
+export type Sent<T> = { ok: true; data: T } | { ok: false; status: number; words: string; changed?: HarvestCandidateRow[] }
 
 /** The server's own words from a refusal body, else "HTTP <status>". Pure. */
 export function refusalOf(status: number, body: unknown): string {
@@ -76,7 +77,8 @@ async function send<T>(path: string, body: unknown, slot?: CommandKey): Promise<
       r = await fetch(`${getBackendUrl()}${BASE}${path}`, init)
       j = await r.json().catch(() => null)
     }
-    if (!r.ok) return { ok: false, status: r.status, words: noOf(r.status, j) }
+    const changed = r.status === 409 ? (j as { changed?: HarvestCandidateRow[] } | null)?.changed : undefined
+    if (!r.ok) return { ok: false, status: r.status, words: changed ? CHANGED : noOf(r.status, j), ...(changed ? { changed } : {}) }
     return { ok: true, data: j as T }
   } catch {
     return { ok: false, status: 0, words: lostWords() }
@@ -119,7 +121,7 @@ export function readHistory(q: HistoryQuery): Promise<HistoryAnswer> {
 export const previewHarvest = (body: PreviewBody): Promise<Sent<PreviewAnswer>> => send('/preview', body)
 
 /** POST /apply — ONE apply-harvest request (202). 409: the plan moved since the preview → preview again. */
-export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, commandKeyFor(`harvest-apply:${body.planHash}`))
+export const applyHarvest = (body: ApplyBody): Promise<Sent<ApplyAnswer>> => send('/apply', body, commandKeyFor(`harvest-apply:${body.planHash}:${JSON.stringify(body.items.map((i) => i.shown ?? null))}`))
 
 /** POST /undo — ONE request: lift the blocks each harvest added, then pause its keyword (never archive). */
 export const undoHarvests = (body: UndoBody): Promise<Sent<UndoAnswer>> => send('/undo', body, commandKeyFor(`harvest-undo:${body.harvestIds.join(',')}`))

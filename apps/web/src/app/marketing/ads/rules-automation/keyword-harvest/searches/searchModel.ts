@@ -9,7 +9,8 @@ import { currencyOf, dayWords, money, relWords } from '../../bid/_shared/format'
 import { marketName } from '../../../_where/whereModel'
 import { whenSaid } from '../../bid/_shared/plain'
 import { helped, pct } from './helped'
-import type { CandidateState, CandidatesAnswer, HarvestCandidateRow, Ref, SkipDays } from '../_shared/types'
+import type { How } from '../../../_shared/waitingList'
+import type { CandidateState, CandidatesAnswer, HarvestCandidateRow, Ref, ShownHarvest, SkipDays } from '../_shared/types'
 
 export const SHOWS = ['todo', 'waiting', 'ready', 'place', 'harvested', 'worse', 'stale', 'notready', 'part', 'read', 'skipped'] as const
 export type Show = (typeof SHOWS)[number]
@@ -17,7 +18,7 @@ export const SHOW_WORD: Readonly<Record<Show, string>> = { todo: 'To do', waitin
 export const showOf = (raw: string | null | undefined): Show => ((SHOWS as readonly string[]).includes(raw ?? '') ? (raw as Show) : 'todo')
 
 export type Group = 'waiting' | 'ready' | 'place' | 'harvested' | 'stale' | 'notready' | 'read' | 'skipped'
-export interface Row { id: string; c: HarvestCandidateRow; group: Group; /** Why Nexus may not change this market. */ block: string | null }
+export interface Row { id: string; c: HarvestCandidateRow; group: Group; /** Why Nexus may not change this market. */ block: string | null; /** The answer of the server that it is from (`_shared/waitingList.ts`). */ read?: object }
 
 /** A harvest that somebody (the Brain, Claude) asks to take back; the search itself is harvested. */
 export const goesBack = (c: Pick<HarvestCandidateRow, 'waiting' | 'lastHarvest'>): boolean => c.waiting?.op === 'undo' || (!!c.waiting && c.lastHarvest?.status === 'UNDO_PROPOSED')
@@ -29,7 +30,18 @@ export function groupOf(c: HarvestCandidateRow, block: string | null): Group {
   if (c.state === 'READY' || c.state === 'NEEDS_CAMPAIGN') return 'ready'
   return c.state === 'NEEDS_DESTINATION' ? 'place' : 'notready'
 }
-export const rowOf = (c: HarvestCandidateRow, block: string | null): Row => ({ id: c.id, c, group: groupOf(c, block), block })
+export const rowOf = (c: HarvestCandidateRow, block: string | null): Row => ({ id: c.id, c, group: groupOf(c, block), block, read: c })
+/** The same row with what the server says it is now. It stands over the reading it came after; each reading makes its plan anew, so a later one is newer. */
+export const NOW: How<Row> = { same: () => false, take: (l, n) => ({ ...rowOf(n.c, l.block), read: l.read }) }
+export const rowNow = (r: Row, changed: readonly HarvestCandidateRow[] | undefined): Row | null => { const c = changed?.find((x) => x.id === r.id); return c ? NOW.take(r, rowOf(c, r.block)) : null }
+/**
+ * What the row says that a press does: its first bid, its place, and what it blocks. "Finish it" says only the place: its keyword stands
+ * there with its own bid, and the blocks that are missing come from the harvest that made it. A bid that is hidden is not said.
+ */
+export const shownRow = (c: HarvestCandidateRow): ShownHarvest => ({
+  adGroupId: c.destination?.kind === 'existing' ? c.destination.adGroup.id : null,
+  ...(c.state === 'HARVESTED' ? {} : { ...(c.startBidCents === undefined ? {} : { bidCents: c.startBidCents }), blocks: [...c.sources.filter((s) => s.action === 'negate'), ...c.funnel].map((s) => s.adGroup.id) }),
+})
 export const isPart = (c: HarvestCandidateRow): boolean => c.state === 'HARVESTED' && c.lastHarvest?.status === 'HALF_DONE'
 export const isWorse = (c: HarvestCandidateRow): boolean => c.lastHarvest?.verdict === 'worse'
 export function fits(r: Row, show: Show): boolean {

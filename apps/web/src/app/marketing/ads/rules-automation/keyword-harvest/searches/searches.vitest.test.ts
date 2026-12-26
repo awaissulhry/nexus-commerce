@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HarvestCandidateRow } from '../_shared/types'
 import { askLines } from '../harvestAsks'
-import { answered, askAgain, decideRows, harvestNow, stopOne, undoRows } from './harvestCalls'
+import { afterAnswer, linesNow } from '../../../_shared/waitingList'
+import { answered, askAgain, decideRows, harvestNow, stopOne, undoRows, type Answer } from './harvestCalls'
 import { sentencesOf, writesOf } from './questionWrites'
-import { actsOf, backHeld, barOf, checksOf, countsOf, fits, lowerBid, nameOf, repairOf, rowOf, sendHeld, SHOWS, skipAgain, stateOf, together, type Row } from './searchModel'
+import { actsOf, backHeld, barOf, checksOf, countsOf, fits, lowerBid, nameOf, NOW, repairOf, rowNow, rowOf, sendHeld, shownRow, SHOWS, skipAgain, stateOf, together, type Row } from './searchModel'
 
 const DAY = 86_400_000, soon = (s = 20) => new Date(Date.now() + s * 1000).toISOString()
 const cand = (over: Partial<HarvestCandidateRow> & { id?: string } = {}): HarvestCandidateRow => ({
@@ -122,7 +123,7 @@ describe('what is sent', () => {
   it('one press looks, then asks with the plan it saw, and can be stopped until the server carries it out', async () => {
     stub({ 'harvest/preview': plan(), 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', expiresAt: null, executeAfter: soon(), approve: { ok: true } } })
     const out = await harvestNow([row()])
-    expect(asked[1]).toEqual(['advertising/harvest/apply', { items: [{ candidateId: 'IT|p1|rain jacket', match: 'EXACT' }], planHash: 'hash-1234', approve: true, why: 'Harvested on the page Keyword harvest' }])
+    expect(asked[1]).toEqual(['advertising/harvest/apply', { items: [{ candidateId: 'IT|p1|rain jacket', match: 'EXACT', shown: { bidCents: 52, adGroupId: 'g2', blocks: ['g1'] } }], planHash: 'hash-1234', approve: true, why: 'Harvested on the page Keyword harvest' }])
     expect(out).toMatchObject({ rows: { 'IT|p1|rain jacket': { ok: true, words: 'On its way' } }, queued: [{ queueId: 'own:cs1' }] })
   })
   it('a new campaign or a limit of your own never goes with one press', async () => {
@@ -131,6 +132,35 @@ describe('what is sent', () => {
     stub({ 'harvest/preview': plan({ pastOwnLimits: [{ limit: 'bid', reason: 'over your highest bid' }] }) })
     expect(await harvestNow([row()])).toBe('look')
     expect(asked.some(([p]) => p.includes('apply'))).toBe(false)
+  })
+  it('🔴 a press sends what the row says; when it is another one by now nothing goes, and the row draws the new bid, which the next press sends', async () => {
+    const now = cand({ startBidCents: 21, metrics: { ...cand().metrics, acosPct: 29 } })
+    stub({ 'harvest/preview': plan(), 'harvest/apply': [409, { error: 'Changed since you looked. Nothing was sent. Look again.', changed: [now] }] })
+    const read = [row(), row({ id: 'IT|p1|b' })], out = await harvestNow([read[0]!]) as Answer
+    expect(out).toMatchObject({ rows: { 'IT|p1|rain jacket': { ok: false, words: 'Changed since you looked. Nothing was sent' } }, queued: [], codes: [] })
+    const { newer } = afterAnswer(read, (r) => rowNow(r, out.changed)), list = linesNow(read, newer, NOW)
+    expect(list.map((r) => [r.c.startBidCents, r.c.metrics.acosPct])).toEqual([[21, 29], [52, 15]])
+    // The same reading in another list has it too; a later reading is newer than the answer.
+    expect(linesNow(read.slice(0, 1).map((r) => ({ ...r })), newer, NOW)[0]!.c.startBidCents).toBe(21)
+    expect(linesNow([row({ startBidCents: 33 })], newer, NOW)[0]!.c.startBidCents).toBe(33)
+    stub({ 'harvest/preview': plan(), 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', executeAfter: soon() } })
+    expect(await harvestNow([list[0]!])).toMatchObject({ rows: { 'IT|p1|rain jacket': { ok: true } } })
+    expect((asked.at(-1)![1].items as Array<{ shown: unknown }>)[0]!.shown).toEqual({ bidCents: 21, adGroupId: 'g2', blocks: ['g1'] })
+  })
+  it('one search of a press moved: none goes, and each one says why', async () => {
+    stub({ 'harvest/preview': plan(), 'harvest/apply': [409, { error: 'x', changed: [cand({ startBidCents: 21 })] }] })
+    expect(await harvestNow([row(), row({ id: 'IT|p1|b' })])).toMatchObject({ rows: { 'IT|p1|rain jacket': { ok: false, words: 'Changed since you looked. Nothing was sent' }, 'IT|p1|b': { ok: false, words: 'Not sent: another search of this press changed. Press again' } }, queued: [] })
+    // An older refusal brings no rows: its own words, for all of them.
+    stub({ 'harvest/preview': plan(), 'harvest/apply': [409, { error: 'The plan moved.' }] })
+    const old = await harvestNow([row(), row({ id: 'IT|p1|b' })])
+    expect([old, 'changed' in (old as object)]).toMatchObject([{ rows: { 'IT|p1|b': { ok: false, words: 'The plan moved.' } } }, false])
+  })
+  it('what a row says of its press: a bid that is hidden is not said, and "Finish it" says only the place', () => {
+    const hidden = cand(); delete (hidden as { startBidCents?: number }).startBidCents
+    expect(shownRow(hidden)).toEqual({ adGroupId: 'g2', blocks: ['g1'] })
+    expect(shownRow(cand({ destination: null, startBidCents: null, sources: [] }))).toEqual({ adGroupId: null, bidCents: null, blocks: [] })
+    expect(shownRow(cand({ funnel: [{ campaign: { id: 'c3', name: 'Wide' }, adGroup: { id: 'g3', name: 'Broad' }, match: 'EXACT' }] }))).toEqual({ adGroupId: 'g2', bidCents: 52, blocks: ['g1', 'g3'] })
+    expect(shownRow(cand({ ...done({ status: 'HALF_DONE' }), startBidCents: null }))).toEqual({ adGroupId: 'g2' })
   })
   it('what the plan leaves out is refused with its reason and is not said to be on its way', async () => {
     stub({ 'harvest/preview': plan({ blocked: [{ candidateId: 'IT|p1|b', term: 'b', reason: 'It is protected' }] }), 'harvest/apply': { changeSetId: 'cs1', status: 'scheduled', executeAfter: soon() } })
