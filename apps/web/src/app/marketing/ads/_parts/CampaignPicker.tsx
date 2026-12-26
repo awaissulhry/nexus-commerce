@@ -120,7 +120,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
           <div className="rh"><b>{many(added.length)} added</b>{added.length > 0 && <Button size="xs" variant="quiet" heldReason={free.length ? null : stays?.why} onClick={() => onPicked(picked.filter((id) => fixed.has(id)))}><Trash2 size={12} aria-hidden /> Remove all</Button>}</div>
           <ul className="ads-pick-list" data-lines={added.length ? '' : undefined} style={{ height: height + 88 }} aria-label="Added campaigns">
             {added.length ? added.map((c) => <Row key={c.id} c={c} short>{why.has(c.id) && <Tag tone="warning">Not possible</Tag>}{fixed.has(c.id) ? <Button size="xs" variant="quiet" heldReason={stays!.why} aria-label={`Remove ${c.name}`}><X size={14} aria-hidden /></Button> : <ToolbarButton size="sm" icon={<X size={14} />} label={`Remove ${c.name}`} onClick={() => drop(c.id)} />}</Row>)
-              : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add on the left." /></li>}
+              : <li className="ads-pick-fill"><EmptyState icon={<MousePointerClick size={20} />} title="Nothing added yet" description="Press Add in the list." /></li>}
           </ul>
         </div>
       </div></div>

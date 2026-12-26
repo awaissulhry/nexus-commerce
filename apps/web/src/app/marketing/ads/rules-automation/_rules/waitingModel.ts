@@ -211,6 +211,9 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   }
 }
 
+/** Were the questions of all these rules in one reading? One that was not read is not "nothing waits". */
+export const readsAll = (read: readonly string[], asked: readonly string[]): boolean => asked.every((id) => read.includes(id))
+
 /** The rule's waiting asks, newest first. `capped`: the list the page read was cut at the server's limit. */
 export function waitingOf(items: readonly WaitingSuggestion[], ruleId: string): WaitingSuggestion[] {
   return items.filter((s) => s.ruleId === ruleId && s.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt))

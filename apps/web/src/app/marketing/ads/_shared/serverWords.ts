@@ -53,6 +53,7 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/lifetime budget at Amazon/, 'This campaign has one budget for its whole life. Change it at Amazon'],
   [/whether its budget is daily or for the campaign's lifetime|has not read from Amazon whether it pays/, 'Nexus has not read all of this campaign yet. Try again after the next reading, or change it at Amazon'],
   [/pays per thousand viewable impressions/, 'This campaign pays for views, not for clicks. Change its bids at Amazon'],
+  [/is not a Sponsored Products campaign \(it is (Sponsored (?:Brands|Display))\)/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   [/is a (Sponsored (?:Brands|Display))[^.]*campaign\. Nexus changes/, (m) => `Nexus cannot change this of ${m[1]} yet. Change it at Amazon`],
   // ── what holds Nexus ──
   [/ads automation is stopped|automation_halted/, 'All ads automation is stopped. Start it again at the top of the page first'],

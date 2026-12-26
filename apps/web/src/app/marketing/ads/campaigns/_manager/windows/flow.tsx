@@ -13,6 +13,7 @@ import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
 import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
 import { stopPress } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
+import { Underway } from '../../../_parts/Underway'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
 import { backSays } from '../wait'
 
@@ -30,6 +31,10 @@ export interface Flow {
   answer: (over: boolean) => void
   past: Array<{ id: string; says: string }>
   others: number
+  /** Went already, while the server's question waits for an answer. */
+  gone: Outcome[]
+  /** Stops these; why not, else null. */
+  stopGone: () => Promise<string | null>
   again: () => void
   /** Also while it is still being sent (`open`). */
   stop: () => void
@@ -58,7 +63,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     setOpen(false); setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
   }
   const pastOf = (steps: readonly Step[]) => steps.filter((s) => s.past)
-  const waits = outcomes.filter((o) => o.state === 'waits')
+  const waits = outcomes.filter((o) => o.state === 'waits'), gone = waits.length ? outcomes.filter((o) => o.state === 'on_its_way' || o.state === 'stopped') : []
   return {
     phase, outcomes, done, busy, open: phase === 'sending' && open, others: phase === 'ask' ? (waits.length ? 0 : asked.length - pastOf(asked).length) : 0,
     past: phase !== 'ask' ? [] : waits.length ? waits.map((o) => ({ id: o.step.id, says: `${o.step.line.name}: ${o.why}` })) : pastOf(asked).map((s) => ({ id: s.id, says: `${s.line.name}: ${s.past}` })),
@@ -69,7 +74,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       if (waits.length) { // the server asked, after the rest was sent
         const rest = outcomes.filter((o) => o.state !== 'waits')
         if (over) void run(waits.map((o) => o.step), true, rest)
-        else { setOutcomes([...rest, ...waits.map((o): Outcome => ({ ...o, state: 'not_sent' }))]); setPhase('done') }
+        else { const all = [...rest, ...waits.map((o): Outcome => ({ ...o, state: 'not_sent' }))]; setOutcomes(all); setPhase('done'); onChanged(all) }
         return
       }
       const past = new Set(pastOf(asked).map((s) => s.id)), inside = asked.filter((s) => !past.has(s.id))
@@ -79,6 +84,8 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
       else setPhase('look')
     },
     again: () => { if (waits.length) setPhase('ask') },
+    gone: phase === 'ask' ? gone : [],
+    stopGone: async () => { const o = await stopWaiting(outcomes), left = o.find((x) => gone.some((g) => g.step.id === x.step.id) && x.state === 'on_its_way'); setOutcomes(o); onChanged(o); return left ? left.why ?? 'Not stopped' : null },
     stop: () => {
       setBusy(true)
       // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.
@@ -161,6 +168,8 @@ export function PastLimits({ flow }: { flow: Flow }) {
     <Modal className="am-win" open onClose={() => flow.answer(false)} size="sm" title="This goes past your own limits" subtitle={others > 0 ? `${others === 1 ? '1 other change goes' : `${others} other changes go`} in any case. ${one ? 'This one waits' : 'These wait'} for you.` : undefined}
       footer={<><span className="am-grow" /><Button onClick={() => flow.answer(false)}>Do not send {one ? 'it' : 'them'}</Button><Button variant="primary" onClick={() => flow.answer(true)}>Send anyway</Button></>}>
       <div className="am-col am-gap">
+        {/* First: its seconds run while the person reads the lines under it. */}
+        <Underway n={flow.gone.length} queued={flow.gone.flatMap((o) => (o.stopAt && o.queueId ? [{ queueId: o.queueId, stopAt: o.stopAt, pressId: o.pressId }] : []))} onStop={flow.stopGone} />
         <ul className="am-past">{past.slice(0, 12).map((p) => <li key={p.id}><TriangleAlert size={15} aria-hidden /><span>{p.says}</span></li>)}{past.length > 12 && <li><span>and {past.length - 12} more</span></li>}</ul>
         <p className="am-sub">{one ? 'It is your limit, so you can go over it by hand.' : 'They are your limits, so you can go over them by hand.'} Nexus itself never does. The limits of the shop still hold.</p>
       </div>

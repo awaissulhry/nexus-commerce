@@ -8,7 +8,8 @@
  *   setPlaces     many campaigns in one request: each through `updatePlacementBidding`, as PATCH /placements/:id/lane, but only
  *                 the places a person changed.
  *   payLess       every bid of a campaign down and the % of its best place up by as much, together. The bids go first: when one
- *                 of them is refused, the % stays, so no click can cost more than before. It counts from the value of now, so it is
+ *                 of them is refused, the % stays, so no click can cost more than before. A bid that a limit would refuse is known
+ *                 before: then nothing of the campaign goes. It counts from the value of now, so it is
  *                 done once: one at a time for a campaign, not while a % of it waits, and only from the numbers the page showed.
  */
 import { randomUUID } from 'node:crypto'
@@ -19,11 +20,14 @@ import type { AdsActor } from '../ads-mutation.service.js'
 import { contestedLanesByCampaign } from '../ads-placement-autonomy.js'
 import { readLeverHolds } from '../brain/engine-skips.js'
 import { normalBidSql } from '../normal-bid.js'
+import { NO_LIMITS, strategyBidReader } from '../ads-strategy/bids.js'
+import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
 import { getPlacementGrid } from '../placement-grid.service.js'
 import type { StopWindow } from '../stop-window.js'
 import { lines, type Line } from './budgets.js'
 import { keepBest, LANE_OF, lowerBid, moverOf, planRange, PLACE_KEYS, type MoverKind, type PlaceKey, type PlaceRange } from './pure.js'
-import { currencyOf, limitAcosOf, moverNames, writeRule } from './shared.js'
+import { justMoved, movedKey, movedPlace, paidLess, payLessReason } from './just-moved.js'
+import { currencyOf, limitAcosOf, moverNames, peopleNames, writeRule } from './shared.js'
 
 const DAY = 86_400_000
 const NORMAL_BID = Prisma.raw(normalBidSql('t'))
@@ -54,13 +58,16 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     limitAcosOf(rows.filter((r) => r.laneKey === 'top').map((r) => ({ id: r.campaignId, marketplace: r.marketplace }))),
     moverNames([...moves, ...newest].map((m) => moverOf(m.actor))),
   ])
+  const halfway = await paidLess(ids, now)
+  const pctOf = (r: (typeof rows)[number]) => coming.get(`${r.campaignId}:${KEY_OF[r.laneKey]}`) ?? r.multiplierPct
+  const moved = await justMoved('CAMPAIGN', rows.map((r) => ({ id: r.campaignId, field: LANE_OF[KEY_OF[r.laneKey]], now: pctOf(r) })), now)
   const levels = new Map(targets.map((t) => [t.key, t])), factOf = new Map(facts.map((f) => [f.id, f])), bidOf = new Map(bids.map((b) => [b.campaignId, b.middle])), newestOf = new Map(newest.map((m) => [m.campaignId, m]))
   const planOf = new Map<string, { id: string | null; name: string; range: PlaceRange }>()
   for (const s of schedules) {
     const range = planRange(s, levels), sets = new Set(contested.get(s.campaignId) ?? [])
     planOf.set(s.campaignId, { id: s.groupId, name: s.group?.name ?? s.name, range: Object.fromEntries(PLACE_KEYS.filter((k) => sets.has(LANE_OF[k])).map((k) => [k, range[k] ?? { from: 0, to: 0 }])) })
   }
-  const people = await namesOf(facts.map((f) => f.pinnedBy))
+  const people = await peopleNames(facts.map((f) => f.pinnedBy))
   const by = new Map<string, typeof rows>()
   for (const r of rows) by.set(r.campaignId, [...(by.get(r.campaignId) ?? []), r])
   const campaigns = [...by].map(([id, mine]) => {
@@ -71,8 +78,9 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
       middleBidCents: bidOf.get(id) ?? null, limitAcosPct: limits.get(id) ?? null, noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
       lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
       plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
+      ...(halfway.has(id) ? { paidLess: halfway.get(id)! } : {}),
       seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
-      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow }])) as Record<PlaceKey, { pct: number; coming?: number; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
+      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, ...(coming.has(`${id}:${KEY_OF[x.laneKey]}`) ? { coming: coming.get(`${id}:${KEY_OF[x.laneKey]}`)! } : {}), spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow, ...(moved.has(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])) ? { moved: movedPlace(moved.get(movedKey(id, LANE_OF[KEY_OF[x.laneKey]])))! } : {}) }])) as Record<PlaceKey, { pct: number; coming?: number; moved?: NonNullable<ReturnType<typeof movedPlace>>; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
     }
   })
   const engine = moves.filter((m) => moverOf(m.actor).kind === 'plan')
@@ -81,6 +89,16 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     plans: { changes7d: engine.reduce((a, m) => a + n(m.week), 0), lastAt: engine.reduce<string | null>((a, m) => { const at = m.last.toISOString(); return !a || at > a ? at : a }, null) },
     changes: moves.map((m) => ({ campaignId: m.campaignId, day: m.day, kind: moverOf(m.actor).kind as MoverKind, week: n(m.week), month: n(m.month) })).filter((m) => m.kind !== 'plan'),
   }
+}
+/** The new bids of a campaign that the write gate would refuse for a limit of the person, each in the gate's own words. By the gate's own functions; it only reads. */
+async function outsideLimits(campaignId: string, wanted: ReadonlyArray<{ adGroupId: string; cents: number }>): Promise<string[]> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true, portfolioId: true, minBidCents: true, maxBidCents: true, minBudgetCents: true, maxBudgetCents: true } })
+  if (!campaign) return []
+  const [own, strategy] = await Promise.all([effectiveBidBounds({ campaignId, campaign, strategy: NO_LIMITS }), strategyBidReader().forAdGroups([...new Set(wanted.map((w) => w.adGroupId))].map((adGroupId) => ({ adGroupId, marketplace: campaign.marketplace })))])
+  return wanted.flatMap(({ adGroupId, cents }) => {
+    const { max, min } = withStrategyBand(own, strategy.get(adGroupId)?.limits ?? NO_LIMITS)
+    return max && cents > max.value ? [`bid ${cents}¢ exceeds the ${max.value}¢ ceiling (${max.source})`] : min && cents < min.value ? [`bid ${cents}¢ is below the ${min.value}¢ floor (${min.source})`] : []
+  })
 }
 /** The normal bid in the middle, by campaign; null: of all. */
 const middleBids = (campaignId: string | null) => prisma.$queryRaw<Array<{ campaignId: string; middle: number }>>`
@@ -95,11 +113,6 @@ async function comingPlaces(ids: readonly string[]): Promise<Map<string, number>
   const out = new Map<string, number>()
   for (const r of rows) { const key = PLACE_KEYS.find((k) => LANE_OF[k] === r.field), pct = Number(r.intendedValue); if (key && r.intendedValue != null && Number.isFinite(pct)) out.set(`${r.entityId}:${key}`, Math.round(pct)) }
   return out
-}
-async function namesOf(actors: ReadonlyArray<string | null>): Promise<Map<string, string>> {
-  const users = [...new Set(actors.flatMap((a) => (a?.startsWith('user:') ? [a.slice(5)] : [])))]
-  const rows = users.length ? await prisma.userProfile.findMany({ where: { id: { in: users } }, select: { id: true, displayName: true } }) : []
-  return new Map(rows.filter((r) => r.displayName).map((r) => [`user:${r.id}`, r.displayName]))
 }
 
 export async function placeDays(campaignId: string, days: number, now: Date = new Date()) {
@@ -142,7 +155,7 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
   const { bulkUpdateAdTargetBids } = await import('../ads-mutation.service.js')
   const { updatePlacementBidding } = await import('../ads-create.service.js')
   const { takeTurn } = await import('../press-record.js')
-  const words = `pay ${o.lessPct}% less in the weak places`
+  const words = payLessReason(o.lessPct)
   const one = async (item: (typeof items)[number]): Promise<LessLine> => {
     const [c, coming, middle] = await Promise.all([prisma.campaign.findUnique({ where: { id: item.id }, select: { dynamicBidding: true } }), comingPlaces([item.id]), middleBids(item.id)])
     if (!c) return { id: item.id, ok: false, error: 'This campaign is not there any more.', bids: 0, bidsRefused: 0 }
@@ -153,10 +166,14 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
     if (item.saw && ((item.saw.middleBidCents ?? null) !== middleBidCents || item.saw.pct !== now)) return { id: item.id, ok: false, error: 'The middle bid or the % of the best place is another one now. Nothing was changed. Look again.', changed: { middleBidCents, pct: now }, bids: 0, bidsRefused: 0 }
     const next = keepBest(now, o.lessPct)
     if (next == null) return { id: item.id, ok: false, error: `The best place would need more than +900%, the most Amazon takes. Nothing was changed.`, bids: 0, bidsRefused: 0 }
-    const bids = await prisma.$queryRaw<Array<{ id: string; cents: number }>>`
-      SELECT t.id, (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
+    const bids = await prisma.$queryRaw<Array<{ id: string; adGroupId: string; cents: number }>>`
+      SELECT t.id, g.id AS "adGroupId", (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
        WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`
     if (!bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
+    // All of it or nothing: with only a part of its bids lower and the old %, its good place would get less money too.
+    // One that stands at 2 cents already does not move, so no limit is asked about it.
+    const no = await outsideLimits(item.id, bids.map((b) => ({ adGroupId: b.adGroupId, cents: lowerBid(b.cents, o.lessPct), now: b.cents })).filter((b) => b.cents !== b.now))
+    if (no.length) return { id: item.id, ok: false, error: `${no.length} of ${bids.length} bids would be refused (${no[0]}), so nothing of this campaign was changed.`, bids: 0, bidsRefused: no.length }
     // One set: "Take back" puts the bids and the % back together. They leave together too, at once or after the wait of the
     // press: bids that wait behind a % that is up already would make the best place dearer.
     const changeSetId = `pay-less:${randomUUID()}`
