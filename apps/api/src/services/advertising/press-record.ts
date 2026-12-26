@@ -83,3 +83,16 @@ export async function pressState(id: string): Promise<{ pressId: string; open: b
   const open = press.closedAt == null && press.stoppedAt == null
   return { pressId: id, open, stopped: press.stoppedAt != null, lines: waiting._count._all, stopUntil: open ? null : waiting._min.holdUntil?.toISOString() ?? null }
 }
+
+/**
+ * One at a time: work on `what` (a campaign whose bids and places change together) that may not begin while somebody else is at it. The
+ * row is a press nobody can see: taken in one statement, and given back after minutes when its process ended (left-presses.ts). Null:
+ * somebody is at it. No connection is held while the work runs. The returned function gives it back.
+ */
+export async function takeTurn(what: string, by: string | null): Promise<(() => Promise<void>) | null> {
+  const id = `turn:${what}`, now = new Date()
+  const { count } = await prisma.adPress.createMany({ data: [{ id, pressedBy: by, aliveAt: now }], skipDuplicates: true })
+  if (!count && !(await prisma.adPress.updateMany({ where: { id, closedAt: { not: null } }, data: { pressedBy: by, openedAt: now, aliveAt: now, closedAt: null, stoppedAt: null } })).count) return null
+  const done = keepAlive({ id, by, openUntil: now, waiting: [], stopUntil: null })
+  return async () => { done(); await prisma.adPress.updateMany({ where: { id }, data: { closedAt: new Date() } }).catch((err: unknown) => logger.warn('[person-press] a turn could not be given back: Nexus does it in some minutes', { id, error: err instanceof Error ? err.message : String(err) })) }
+}

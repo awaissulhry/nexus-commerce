@@ -8,7 +8,8 @@
  *   setPlaces     many campaigns in one request: each through `updatePlacementBidding`, as PATCH /placements/:id/lane, but only
  *                 the places a person changed.
  *   payLess       every bid of a campaign down and the % of its best place up by as much, together. The bids go first: when one
- *                 of them is refused, the % stays, so no click can cost more than before.
+ *                 of them is refused, the % stays, so no click can cost more than before. It counts from the value of now, so it is
+ *                 done once: one at a time for a campaign, not while a % of it waits, and only from the numbers the page showed.
  */
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
@@ -36,9 +37,7 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     getPlacementGrid({ market: 'all', line: null, portfolio: null, campaign: null, preset: null, start: day(start), end: day(end), lane: 'all', flag: 'all', q: null, sort: null, dir: 'desc' }),
     prisma.adSchedule.findMany({ where: { enabled: true }, select: { id: true, campaignId: true, groupId: true, name: true, timezone: true, windows: true, defaultTargetKey: true, targetOverrides: true, group: { select: { id: true, name: true } } } }),
     contestedLanesByCampaign(null),
-    prisma.$queryRaw<Array<{ campaignId: string; middle: number }>>`
-      SELECT g."campaignId", PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY ${NORMAL_BID})::int AS middle
-        FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId" WHERE NOT t."isNegative" AND t.status::text = 'ENABLED' AND t."bidCents" > 0 GROUP BY g."campaignId"`,
+    middleBids(null),
     prisma.$queryRaw<Array<{ campaignId: string; actor: string; day: string; week: bigint; month: bigint; last: Date }>>`
       SELECT "campaignId", "changedBy" AS actor, to_char(("changedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS day, COUNT(*) FILTER (WHERE "changedAt" >= ${weekAgo})::bigint AS week, COUNT(*)::bigint AS month, MAX("changedAt") AS last
         FROM "CampaignBidHistory" WHERE field LIKE 'PLACEMENT%' AND "campaignId" IS NOT NULL AND "changedAt" >= ${monthAgo} GROUP BY 1, 2, 3`,
@@ -83,6 +82,10 @@ export async function placesBoard(q: { days: number }, now: Date = new Date()) {
     changes: moves.map((m) => ({ campaignId: m.campaignId, day: m.day, kind: moverOf(m.actor).kind as MoverKind, week: n(m.week), month: n(m.month) })).filter((m) => m.kind !== 'plan'),
   }
 }
+/** The normal bid in the middle, by campaign; null: of all. */
+const middleBids = (campaignId: string | null) => prisma.$queryRaw<Array<{ campaignId: string; middle: number }>>`
+  SELECT g."campaignId", PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY ${NORMAL_BID})::int AS middle
+    FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId" WHERE (${campaignId}::text IS NULL OR g."campaignId" = ${campaignId}) AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND t."bidCents" > 0 GROUP BY g."campaignId"`
 /**
  * The percents a person sent that are not at Amazon yet: a change of the places waits as a whole, and Nexus keeps the old
  * percent until it is sent, so without this the page would show the old number as if nothing had happened. The newest wins.
@@ -131,14 +134,23 @@ export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsAc
   return lines(items, (c) => setOne(updatePlacementBidding, c, o))
 }
 
-export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey }>, o: { lessPct: number; actor: AdsActor; stopWindow?: StopWindow }): Promise<Array<Line & { bids: number; bidsRefused: number }>> {
+/** What the page showed for a campaign: its middle bid and the % of its best place. */
+export interface LessSaw { middleBidCents: number | null; pct: number }
+type LessLine = Line & { bids: number; bidsRefused: number; /** Another one now than the page showed: nothing was sent. */ changed?: LessSaw }
+const BUSY = 'Somebody is just changing the bids or the places of this campaign. Nothing was changed. Look again in a minute.'
+export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey; saw?: LessSaw }>, o: { lessPct: number; actor: AdsActor; stopWindow?: StopWindow }): Promise<LessLine[]> {
   const { bulkUpdateAdTargetBids } = await import('../ads-mutation.service.js')
   const { updatePlacementBidding } = await import('../ads-create.service.js')
+  const { takeTurn } = await import('../press-record.js')
   const words = `pay ${o.lessPct}% less in the weak places`
-  const out = await lines(items, async (item): Promise<Line & { bids: number; bidsRefused: number }> => {
-    const c = await prisma.campaign.findUnique({ where: { id: item.id }, select: { dynamicBidding: true } })
+  const one = async (item: (typeof items)[number]): Promise<LessLine> => {
+    const [c, coming, middle] = await Promise.all([prisma.campaign.findUnique({ where: { id: item.id }, select: { dynamicBidding: true } }), comingPlaces([item.id]), middleBids(item.id)])
     if (!c) return { id: item.id, ok: false, error: 'This campaign is not there any more.', bids: 0, bidsRefused: 0 }
     const now = ((c.dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> } | null)?.placementBidding ?? []).find((p) => p.placement === LANE_OF[item.best])?.percentage ?? 0
+    // The % of a press before this one waits its 20 seconds: Nexus holds the old one, and the bids are lower already.
+    if (PLACE_KEYS.some((k) => coming.has(`${item.id}:${k}`))) return { id: item.id, ok: false, error: BUSY, bids: 0, bidsRefused: 0 }
+    const middleBidCents = middle[0]?.middle ?? null
+    if (item.saw && (item.saw.middleBidCents !== middleBidCents || item.saw.pct !== now)) return { id: item.id, ok: false, error: 'The middle bid or the % of the best place is another one now. Nothing was changed. Look again.', changed: { middleBidCents, pct: now }, bids: 0, bidsRefused: 0 }
     const next = keepBest(now, o.lessPct)
     if (next == null) return { id: item.id, ok: false, error: `The best place would need more than +900%, the most Amazon takes. Nothing was changed.`, bids: 0, bidsRefused: 0 }
     const bids = await prisma.$queryRaw<Array<{ id: string; cents: number }>>`
@@ -153,6 +165,11 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey 
     if (bad.length) return { id: item.id, ok: false, actionLogId, bids: done, bidsRefused: bad.length, error: `${bad.length} of ${bids.length} bids were refused (${bad[0]!.error ?? bad[0]!.needsConfirmation?.limits[0]?.reason ?? 'no reason'}), so the % of the best place stays as it was.${done ? ` ${done === 1 ? '1 bid is' : `${done} bids are`} lower now: the change log takes ${done === 1 ? 'it' : 'them'} back.` : ''}` }
     const placed = await setOne(updatePlacementBidding, { id: item.id, [item.best]: next }, { actor: o.actor, reason: `${words}: the best place keeps its price`, stopWindow: o.stopWindow }, changeSetId)
     return placed.ok ? { ...placed, actionLogId: actionLogId ?? placed.actionLogId, bids: done, bidsRefused: 0 } : { ...placed, actionLogId, bids: done, bidsRefused: 0, error: `The ${done} bids are lower now, but the % of the best place was refused: ${placed.error}` }
+  }
+  const out = await lines(items, async (item): Promise<LessLine> => {
+    const giveBack = await takeTurn(`pay-less:${item.id}`, o.actor)
+    if (!giveBack) return { id: item.id, ok: false, error: BUSY, bids: 0, bidsRefused: 0 }
+    try { return await one(item) } finally { await giveBack() }
   })
   return out.map((l) => ({ bids: 0, bidsRefused: 0, ...l }))
 }
