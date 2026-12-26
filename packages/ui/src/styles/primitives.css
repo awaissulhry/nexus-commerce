@@ -52,7 +52,7 @@
   overflow-x: clip;
   text-overflow: ellipsis;
 }
-.nds-btn:where(.nds-btn:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)), .wrap, .block, .inline, .nds-ag-nexus *, td *, th *)) { max-width: calc(100% + 1px); }
+.nds-btn:where(.nds-btn:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)), .wrap, .block, .inline, td *, th *)) { max-width: var(--nds-cell-cap, calc(100% + 1px)); }
 /* A button shaped like a row of a list: its words go on in the next line. */
 .nds-btn.block { height: auto; white-space: normal; overflow-wrap: anywhere; }
 .nds-btn.block.sm { min-height: var(--nds-control-h-sm); }
@@ -251,12 +251,13 @@
    keep their tails, the baseline stays and a flex row does not squeeze it. */
 /* One pixel more than the place: a row that gives away 0.02 px must not make "O…" of "Out".
    Never in a cell of a grid or a table: there the column takes its width from the words, and a cap in percent makes the column
-   too thin for its own state ("Under maint…", seen in the Factory, 26 December 2026). The same for Tag, FilterChip and Button. */
-.nds-pill:where(:not(.nds-ag-nexus *, td *, th *)) { max-width: calc(100% + 1px); }
+   too thin for its own state ("Under maint…", seen in the Factory, 26 December 2026). The same for Tag, FilterChip and Button.
+   A grid of another kind says so with `--nds-cell-cap: none` (grid/theme/grid.css). */
+.nds-pill:where(:not(td *, th *)) { max-width: var(--nds-cell-cap, calc(100% + 1px)); }
 .nds-pill:where(.nds-pill:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)))) { display: inline-block; align-content: center; overflow-x: clip; text-overflow: ellipsis; }
-.nds-pill:where(:not(.nds-ag-nexus *, td *, th *)) > .nds-pill-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+.nds-pill:where(:not(td *, th *)) > .nds-pill-text { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 /* In a cell the words hold the column open, and break where the page lets a pill break, as words without a box of their own do. */
-:is(.nds-ag-nexus, td, th) .nds-pill:not(.is-truncated) > .nds-pill-text { flex: 0 1 auto; min-width: auto; max-width: none; overflow: visible; }
+:is(td, th) .nds-pill:not(.is-truncated) > .nds-pill-text { flex: 0 1 auto; min-width: auto; max-width: none; overflow: visible; }
 .nds-pill.success {
   color: var(--nds-pill-success-fg);
   background: var(--nds-pill-success-bg);
@@ -378,7 +379,7 @@
   text-overflow: ellipsis;
 }
 /* As the Pill: wider than its whole container, it ends in "…"; one pixel over is not wider. */
-.nds-tag:where(:not(.nds-ag-nexus *, td *, th *)) { max-width: calc(100% + 1px); }
+.nds-tag:where(:not(td *, th *)) { max-width: var(--nds-cell-cap, calc(100% + 1px)); }
 .nds-tag.neutral { color: var(--nds-text-strong); background: var(--nds-surface-sunken); }
 .nds-tag.info { color: var(--nds-info-text); background: var(--nds-info-soft); }
 .nds-tag.success { color: var(--nds-success-text); background: var(--nds-success-soft); }
@@ -1426,7 +1427,7 @@ input.nds-tracetree-box:focus-visible {
   min-width: 0;
 }
 /* Wider than its whole container, the label ends in "…" and the count stays whole. */
-.nds-fchip:where(:not(.nds-ag-nexus *, td *, th *)) { max-width: calc(100% + 1px); }
+.nds-fchip:where(:not(td *, th *)) { max-width: var(--nds-cell-cap, calc(100% + 1px)); }
 .nds-fchip > :is(.c, .b) { flex: none; }
 .nds-fchip .t:where(.t:not(:has(> :is(b, div, i, img, kbd, span, strong, svg)))), .nds-fchip-full { display: block; min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .nds-fchip:hover:not(:disabled):not([aria-pressed='true'], [aria-checked='true']) {

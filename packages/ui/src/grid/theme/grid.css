@@ -2567,6 +2567,10 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* In a cell the column takes its width from the words: a pill, a tag, a chip or a button has no cap of its own there (styles/primitives.css), and the
+   words of a pill hold the column open and break where the page lets them. */
+.nds-ag-nexus { --nds-cell-cap: none; }
+.nds-ag-nexus .nds-pill:not(.is-truncated) > .nds-pill-text { flex: 0 1 auto; min-width: auto; max-width: none; overflow: visible; }
 /* 3. A status chip of plain words (DS Pill / Tag) keeps its words inside its capsule and ends in "…", as the chip's own
       `truncate` draws it (`.nds-pill.is-truncated`, `.nds-tag.is-truncated`, primitives.css). A chip with a dot or an icon
       is left as it is. */
