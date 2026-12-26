@@ -8,7 +8,7 @@ import { euro } from './format'
 
 export const JUST_MOVED_DAYS = 3
 /** The amounts are absent for a person who may not see money. */
-export interface JustMoved { at: string; way: 'up' | 'down'; kind: MoverKind; name: string | null; fromCents?: number; toCents?: number; fromPct?: number; toPct?: number; /** So many bids went down, and the place did not go up: the press was stopped halfway. */ bids?: number }
+export interface JustMoved { at: string; way: 'up' | 'down'; kind: MoverKind; name: string | null; fromCents?: number; toCents?: number; fromPct?: number; toPct?: number; /** The place, when it is another one than the line speaks of. */ place?: string; /** So many bids went down, and the place did not go up: the press was stopped halfway. */ bids?: number }
 
 const BY: Readonly<Record<MoverKind, (name: string | null) => string>> = {
   you: (n) => (n ? `by ${n}` : 'by a person'), rule: (n) => (n ? `by the rule “${n}”` : 'by a rule'), schedule: (n) => (n ? `by the schedule “${n}”` : 'by a budget schedule'), plan: (n) => (n ? `by the hourly plan “${n}”` : 'by an hourly plan'),
@@ -18,7 +18,7 @@ const BY: Readonly<Record<MoverKind, (name: string | null) => string>> = {
 export function justMovedWords(m: JustMoved, currency: string | null, now = new Date()): string {
   const day = whenWords(m.at, now).replace(/ \d\d:\d\d$/, ''), what = m.fromCents != null && m.toCents != null ? `, ${euro(m.fromCents, currency)} → ${euro(m.toCents, currency)}` : m.fromPct != null && m.toPct != null ? `, +${m.fromPct}% → +${m.toPct}%` : ''
   if (m.bids != null) return `${m.bids} ${m.bids === 1 ? 'bid' : 'bids'} went down ${day} ${BY[m.kind](m.name)}, the place stayed: the numbers do not show it yet`
-  return `${m.way === 'up' ? 'Raised' : 'Lowered'} ${day} ${BY[m.kind](m.name)}${what}: the numbers do not show it yet`
+  return `${m.place ? `${m.place} was ${m.way === 'up' ? 'raised' : 'lowered'}` : m.way === 'up' ? 'Raised' : 'Lowered'} ${day} ${BY[m.kind](m.name)}${what}: the numbers do not show it yet`
 }
 /** "3 of them were changed in the last 3 days: they stand at the end, without a tick." '' for none. `more`: beside a number that does not count them. */
 export const movedCount = (n: number, more = false): string => (n > 0 ? `${n} ${more ? 'more' : 'of them'} ${n === 1 ? 'was' : 'were'} changed in the last ${JUST_MOVED_DAYS} days: ${n === 1 ? 'it stands' : 'they stand'} at the end, without a tick.` : '')
