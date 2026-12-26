@@ -1,0 +1,91 @@
+'use client'
+
+/**
+ * Ads settings › Automation, "Take the tax out of what ads may cost": one switch for Amazon, one for eBay. A press opens a window that
+ * says what changes first, for each market; the switch moves only for what stands there. Off lets ads cost more again: it asks for a tick
+ * and the right to raise, and says who has that right.
+ */
+import { useState, type ReactNode } from 'react'
+import { Percent } from 'lucide-react'
+import { taxLookHead, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { Banner, Modal } from '@/design-system/components'
+import { Button, Checkbox, Skeleton, Tag } from '@/design-system/primitives'
+import { IconTile, SetRow } from '../_insight/parts'
+import { Card } from '../_parts/Card'
+import { NotDone } from '../_parts/NotDone'
+import { NotRead } from '../_parts/states'
+import { Table } from '../_parts/Table'
+import { isLost, lostWords } from '../_shared/lostWords'
+import { serverWords } from '../_shared/serverWords'
+import { percent, whenCap } from '../campaigns/_manager/format'
+import { noteChange, useRead } from '../campaigns/_manager/read'
+import { post } from '../campaigns/_manager/send'
+import { lineRow, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
+
+const PATH = '/advertising/automation/tax-out'
+type To = 'on' | 'off'
+
+export function TaxSwitchCard() {
+  const read = useRead<{ shops: AdsTaxSwitch[] }>(PATH), [open, setOpen] = useState<{ shop: AdsTaxShop; to: To } | null>(null), [said, setSaid] = useState<{ title: string; says: string[] } | null>(null)
+  return (
+    <Card title="Take the tax out of what ads may cost" sub="The tax in a price is not your money. With this on, Nexus counts without it, so ads may cost less." right={<IconTile tone="info"><Percent size={16} aria-hidden /></IconTile>}>
+      {said && <Banner tone="success" title={said.title} onDismiss={() => setSaid(null)}>{said.says.length > 0 && <Lines list={said.says} />}</Banner>}
+      {read.error && !read.data ? <NotRead what="The two switches" onRetry={() => read.again()}>They stand as before. {read.error}</NotRead> : !read.data ? <Skeleton height={130} />
+        : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={() => setOpen({ shop: s.shop, to: s.on ? 'off' : 'on' })} />)}</div>}
+      {open && <TaxWindow {...open} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: `${shopName(open.shop)}: ${p.switch.on ? 'counts without the tax now' : 'counts with the tax again'}`, says: p.says }) }} onUnsure={() => read.again(true)} />}
+    </Card>
+  )
+}
+
+const Lines = ({ list }: { list: readonly string[] }) => <ul className="ads-small ads-sub">{list.map((l) => <li key={l}>{l}</li>)}</ul>
+export function SwitchRow({ s, onPress }: { s: AdsTaxSwitch; onPress: () => void }) {
+  return <SetRow title={shopName(s.shop)} sub={<>{sinceWords(s)}{s.says.map((w) => <span key={w}> {w}</span>)}</>}><Tag tone={s.on ? 'positive' : 'neutral'}>{s.on ? 'On' : 'Off'}</Tag><Button size="sm" onClick={onPress}>{s.on ? 'Switch off…' : 'Switch on…'}</Button></SetRow>
+}
+
+const titleOf = (shop: AdsTaxShop, to: To) => (to === 'on' ? `${shopName(shop)}: take the tax out?` : `${shopName(shop)}: put the tax back in?`)
+function TaxWindow({ shop, to, onClose, onDone, onUnsure }: { shop: AdsTaxShop; to: To; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
+  const read = useRead<AdsTaxLookAnswer>(`${PATH}/${shop.toLowerCase()}/look?to=${to}`)
+  if (read.data) return <TaxLook key={read.data.look.seen} answer={read.data} onAgain={() => read.again(true)} onClose={onClose} onDone={onDone} onUnsure={onUnsure} />
+  return (
+    <Modal open size="lg" initialFocus="dialog" onClose={onClose} title={titleOf(shop, to)} subtitle="First look at what it changes." footer={<><span className="ads-grow" /><Button onClick={onClose}>Not now</Button></>}>
+      {read.error ? <NotRead what="What this changes" onRetry={() => read.again(true)}>The switch stands as before. {read.error}</NotRead> : <Skeleton height={320} />}
+    </Modal>
+  )
+}
+
+/** The window once Nexus knows what changes. What stands here is what the press sends back. */
+export function TaxLook({ answer: first, onAgain, onClose, onDone, onUnsure }: { answer: AdsTaxLookAnswer; onAgain: () => void; onClose: () => void; onDone: (p: AdsTaxPressed) => void; onUnsure: () => void }) {
+  const [look, setLook] = useState(first.look), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [no, setNo] = useState<string | null>(null)
+  const to = look.to, closed = taxNeedsSays(first), ebay = look.shop === 'EBAY', most = look.most.map((x) => ({ x, r: lineRow(x, to) })).filter((m): m is typeof m & { r: NonNullable<typeof m.r> } => !!m.r), moves = to === 'off' ? look.counts.up : look.counts.down
+  const press = async () => {
+    setBusy(true); setNo(null)
+    try {
+      const { status, body } = await post({ method: 'POST', path: `/api${PATH}/${look.shop.toLowerCase()}`, body: { on: to === 'on', seen: look.seen, ...(look.raises ? { understood: sure } : {}) } })
+      if (status < 300) { onDone(body as unknown as AdsTaxPressed); return }
+      // Something else stands there now: the window shows that, and the tick is asked again.
+      const next = (body as { look?: AdsTaxLookAnswer['look'] }).look
+      if (next) { setLook(next); setSure(false) }
+      if (isLost({ status })) onUnsure()
+      setNo(isLost({ status }) ? lostWords('switched') : serverWords(body.error, { status }))
+    } catch { onUnsure(); setNo(lostWords('switched')) }
+    setBusy(false)
+  }
+  return (
+    <Modal open size="lg" initialFocus="dialog" onClose={() => { if (!busy) onClose() }} title={titleOf(look.shop, to)} subtitle={to === 'on' ? 'Look first, then say yes. You can switch it off again.' : 'Look first, then say yes. Ads may cost more after this.'}
+      footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Not now</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : closed ?? (look.raises && !sure ? 'Tick the box first' : null)} onClick={() => void press()}>{busy ? 'Switching…' : to === 'on' ? 'Yes, take the tax out' : 'Yes, put the tax back in'}</Button></>}>
+      <div className="ads-col ads-gap">
+        {no && <NotDone title="Not switched" words={no} />}
+        <Banner tone={to === 'off' ? 'warning' : 'info'} title={taxLookHead(look)} action={look.unread ? <Button size="sm" onClick={onAgain}>Try again</Button> : undefined}><Lines list={look.says} /></Banner>
+        {closed && <Banner tone="info" title="You cannot press this">{closed}</Banner>}
+        {look.markets.length > 0 && <Block title="Each market" note={ebay ? 'How many listings with an ad get another number.' : 'How many products with an ad get another number.'}><Table label="Each market" columns={['Market', 'Down', 'Up', 'The same', 'What holds there']} widths={['20%', '10%', '10%', '14%', '46%']} align={[undefined, 'right', 'right', 'right', undefined]} rows={marketRows(look).map((m) => ({ id: m.id, cells: [<b key="m">{m.market}</b>, m.down, m.up, m.same, <span key="h" className="ads-sub">{m.holds}</span>] }))} /></Block>}
+        {look.movers.length > 0 && <Block title="What takes this number"><Table label="What takes this number" columns={['Name', 'How']} widths={['60%', '40%']} rows={look.movers.map((m) => ({ m, r: moverRow(m) })).map(({ m, r }) => ({ id: `${m.kind}:${m.id}`, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{r.name}</b><em>{r.under}</em></span>, <Tag key="h" tone={r.tone}>{r.how}</Tag>] }))} /></Block>}
+        {most.length > 0 && <Block title={mostTitle(look)} note="What a sale leaves for ads.">
+          <Table label={mostTitle(look)} columns={[ebay ? 'Listing' : 'Product', 'Market', 'Now', moves ? 'After' : 'Then', ...(ebay ? ['Its rate'] : [])]} widths={ebay ? ['40%', '16%', '11%', '11%', '22%'] : ['50%', '22%', '14%', '14%']} align={[undefined, undefined, 'right', 'right', ...(ebay ? ['right' as const] : [])]}
+            rows={most.map(({ x, r }) => ({ id: x.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{x.name}</b><em>{x.code}</em></span>, x.market, r.now, <b key="a">{r.next}</b>, ...(ebay ? [<span key="r" className="ads-two-line"><b>{percent(x.ratePct ?? null, 1)}</b>{x.firstRatePct != null && <em>first step {percent(x.firstRatePct, 1)}</em>}</span>] : [])] }))} /></Block>}
+        {!!look.lowered?.lines.length && <Block title={loweredTitle(look.lowered)} note="They stay as they are now, unless a rule raises them."><Table label="Rates that rules lowered" columns={['Listing', 'Was', 'Now', 'When']} widths={['46%', '14%', '14%', '26%']} align={[undefined, 'right', 'right', undefined]} rows={look.lowered.lines.map((l) => ({ id: l.id, cells: [<span key="n" className="ads-two-line ads-i-long"><b>{l.name}</b><em>{l.item}</em></span>, percent(l.fromPct ?? null, 1), <b key="t">{percent(l.toPct ?? null, 1)}</b>, whenCap(l.at)] }))} /></Block>}
+        {look.raises && <Checkbox checked={sure} disabled={busy || !!closed} onChange={(e) => setSure(e.target.checked)} label={look.unread ? 'I understand: ads may cost more after this, and Nexus could not read how much.' : 'I understand: ads may cost more after this.'} />}
+      </div>
+    </Modal>
+  )
+}
+const Block = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => <section className="ads-col ads-gap"><h4 className="ads-h">{title}</h4>{note && <p className="ads-sub">{note}</p>}{children}</section>

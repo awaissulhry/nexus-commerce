@@ -1,0 +1,80 @@
+/** The switches "take the tax out of what ads may cost" and their window, as they are drawn. Made-up names and numbers. */
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { AdsTaxLook, AdsTaxLookAnswer, AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { serverWords } from '../_shared/serverWords'
+
+vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/settings', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: () => undefined, replace: () => undefined }), useParams: () => ({}) }))
+vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: (p: { title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => createElement('section', null, p.title as never, p.subtitle as never, p.children as never, p.footer as never) }))
+const { SwitchRow, TaxLook } = await import('./TaxSwitch')
+
+const nothing = () => undefined
+const line = (id: string, withTax: number, withoutTax: number) => ({ id, name: `Lamp ${id}`, code: `L-${id}`, market: 'IT', limitTax: { withTax, withoutTax, held: null } })
+const on: AdsTaxLook = {
+  shop: 'AMAZON', to: 'on', seen: 's1', raises: false, counts: { down: 14, up: 0, toZero: 1, waits: 2 }, most: [line('a', 52, 41.6), line('b', 30, 14.6)], movers: [{ kind: 'rule', id: 'r', name: 'Bid to what it earns', mode: 'auto' }, { kind: 'brain', id: null, name: 'Nexus Brain', mode: 'stopped', campaigns: 3 }],
+  markets: [{ market: 'DE', state: 'not_proven', taxPct: 19, down: 0, up: 0, same: 2 }, { market: 'IT', state: 'works', taxPct: 22, down: 14, up: 0, same: 1 }, { market: 'FR', state: 'no_rate', taxPct: null, down: 0, up: 0, same: 4 }], says: ['A target that you set for a product, a campaign or a word stays as it is.'],
+}
+const off: AdsTaxLook = {
+  ...on, shop: 'EBAY', to: 'off', raises: true, counts: { down: 0, up: 3, toZero: 0, waits: 0, ratesOverNow: 2, ratesOverThen: 1 }, most: [{ ...line('a', 55.4, 37.4), ratePct: 45, firstRatePct: null }], movers: [{ kind: 'rule', id: 'r', name: 'To the limit', mode: 'auto', lifts: true }],
+  markets: [{ market: 'IT', state: 'works', taxPct: 22, down: 0, up: 3, same: 0 }], lowered: { count: 1, lines: [{ id: 'x', item: '1001', name: 'Lamp a', fromPct: 60, toPct: 45, at: '2026-12-20T10:00:00.000Z' }] },
+}
+const draw = (look: AdsTaxLook, o: Partial<AdsTaxLookAnswer> = {}) => renderToStaticMarkup(createElement(TaxLook, { answer: { look, needs: null, who: [], ...o }, onAgain: nothing, onClose: nothing, onDone: nothing, onUnsure: nothing }))
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+const button = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>)[^])*Yes, (?:take|put)[^<]*<\/button>/)![0]
+
+describe('the window before the tax goes out', () => {
+  it('names the numbers: how many go down, and for each market how many go down, up, or stay, and why one keeps its number', () => {
+    const t = text(draw(on))
+    expect(t).toContain('Ads may cost less: 14 products get a lower number, biggest fall: Lamp a, 52% → 42%.')
+    expect(t).toMatch(/Italy 14 0 1 22% tax goes out of the number/)
+    expect(t).toMatch(/Germany 0 0 2 Keeps the number of today: not proven yet that Amazon counts ad sales there without the tax/)
+    expect(t).toMatch(/France 0 0 4 Keeps the number of today: the tax rate is not known/)
+    expect(t).toMatch(/The 2 products that change most, of 14/)
+    expect(t).toMatch(/Lamp a L-a IT 52% 42%/)
+    expect(t).toMatch(/Bid to what it earns Rule Alone Nexus Brain Bids for 3 campaigns Stands still now/)
+  })
+  it('it only takes away: no tick, and the button is open', () => { const html = draw(on); expect(html).not.toContain('type="checkbox"'); expect(button(html)).not.toMatch(/disabled/) })
+  it('no market is proven: it says that nothing goes down now, and which would', () => {
+    const t = text(draw({ ...on, counts: { down: 0, up: 0, toZero: 0, waits: 14 } }))
+    expect(t).toContain('No number goes down now.'); expect(t).toContain('These would change most, once their market is proven'); expect(t).toMatch(/Now Then/)
+  })
+})
+describe('the window before the tax comes back', () => {
+  it('🔴 ads may cost more again: how many, the highest rise, the rule that can raise at once, the rates that stay down; the tick is asked', () => {
+    const html = draw(off), t = text(html)
+    expect(t).toContain('Ads may cost more again: 3 numbers go up, highest rise: Lamp a, 37% → 55%.')
+    expect(t).toMatch(/Italy 0 3 0 22% tax comes back into the number/)
+    expect(t).toContain('To the limit Rule Alone, and can raise a rate at once')
+    expect(t).toMatch(/Lamp a 1001 60\.0% 45\.0%/)
+    expect(html).toContain('I understand: ads may cost more after this.')
+    expect(button(html)).toMatch(/disabled/)
+  })
+  it('🔴 without the right to raise the button is there and closed, with the reason and who can do it', () => {
+    const html = draw(off, { needs: 'raise', who: ['Ann', 'Olga'] })
+    expect(text(html)).toContain('To let ads cost more needs the right to raise limits. These people can do it: Ann and Olga.')
+    expect(button(html)).toMatch(/disabled/)
+  })
+  it('a list that cannot be read is said, and can be asked again', () => {
+    const t = text(draw({ ...off, unread: true, markets: [], movers: [], most: [], lowered: undefined, counts: { down: 0, up: 0, toZero: 0, waits: 0 } }))
+    expect(t).toContain('Ads may cost more again. Nexus could not read how many numbers go up.'); expect(t).toContain('Try again'); expect(t).toContain('Nexus could not read how much')
+  })
+})
+describe('who may not see the numbers', () => {
+  it('reads no number of a product, and why the button is closed', () => {
+    const t = text(draw({ ...on, most: on.most.map(({ limitTax: _, ...x }) => x) }, { needs: 'money', who: [] }))
+    expect(t).not.toMatch(/52%|42%|Lamp a/); expect(t).toContain('You need the permission to see margins: you must see what you switch. Ask the owner of the business.')
+  })
+})
+describe('the row', () => {
+  const s: AdsTaxSwitch = { shop: 'AMAZON', on: false, since: null, by: null, last: null, markets: [], says: [] }, row = (x: Partial<AdsTaxSwitch>) => text(renderToStaticMarkup(createElement(SwitchRow, { s: { ...s, ...x }, onPress: nothing })))
+  it('off, on since when and by whom, and why a market waits', () => {
+    expect(row({})).toContain('Off. Nobody has switched it on yet.')
+    const t = row({ on: true, since: '2026-12-20T10:00:00.000Z', by: 'Ann', says: ['On, but Amazon Germany keeps the number of today: not proven yet.'] })
+    expect(t).toMatch(/On since .*, by Ann\./); expect(t).toContain('On, but Amazon Germany keeps the number of today'); expect(t).toContain('Switch off…')
+    expect(row({ last: { on: false, at: '2026-12-20T10:00:00.000Z', by: 'Ann' } })).toContain('Off. Ann switched it off:')
+  })
+})
+it('the refusals of the server are read as they are', () => {
+  for (const w of ['Something changed since you read what this does. Look at it again, then switch it off.', 'Ads may cost more after this. Tick that you know it, then switch it off.', 'To let ads cost more needs the right to raise limits. These people can do it: Ann and Olga.']) expect(serverWords(w, { status: 409 })).toContain(w.replace(/\.$/, ''))
+})

@@ -29,6 +29,7 @@ import { post } from '../campaigns/_manager/send'
 import { serverFacts, type EngineLimit, type Guardrails } from '../rules-automation/control-room/limitsWords'
 import { KIND_LABEL } from '../suggestions/ask'
 import { closedOf, stepsWords } from '../suggestions/Steps'
+import { TaxSwitchCard } from './TaxSwitch'
 
 const KINDS: ReadonlyArray<{ kind: AdsTodayKind; says: string; icon: typeof Target; hard?: string }> = [
   { kind: 'bid', says: 'Up and down, inside your bid limits. The hourly plans too', icon: Target }, { kind: 'budget', says: 'A day may move −30% to +50%', icon: HandCoins }, { kind: 'place', says: 'Top of search, product pages', icon: LayoutGrid },
@@ -50,6 +51,7 @@ export function Automation() {
           : <div className="ads-i-kinds">{KINDS.map(({ kind, says, icon: I }) => { const k = kinds.data!.kinds.find((x) => x.kind === kind), shut = k ? closedOf(k) : null; return <SetRow key={kind} icon={<I size={16} />} tone={k?.step === 'AUTO' ? 'info' : 'neutral'} title={KIND_LABEL[kind]} sub={!k ? `${says}. No rule yet` : <>{says}. {stepsWords(k)}{k.alone7d ? `, ${count(k.alone7d)} done alone in 7 days` : ''}{shut ? <>. Auto is closed: {shut.why}</> : ''}</>}>{k ? <StepIs step={k.step} /> : <Tag>No rule</Tag>}</SetRow> })}</div>}
         {!!kinds.data?.unread.length && <NotRead what={kinds.data.unread.join(', ')} onRetry={() => kinds.again()} />}
       </Card>
+      <TaxSwitchCard />
       <div className="ads-i-split">
         <TakeBackCard held={held} />
         <Card title="Before Auto opens" sub="Each new rule must show first that it is right. This is fixed for your safety." right={<IconTile tone="info"><FlaskConical size={16} aria-hidden /></IconTile>}>
