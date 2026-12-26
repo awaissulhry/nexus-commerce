@@ -28,6 +28,10 @@
 .ads-m-hour-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; padding: 0 44px 0 48px; }
 .ads-m-hour-strip i { height: 18px; display: grid; place-items: center; border-radius: var(--nds-radius-xs); font-style: normal; font-size: var(--nds-font-size-micro); font-variant-numeric: tabular-nums; color: var(--nds-text-strong); background: color-mix(in srgb, var(--nds-viz-bad) calc(var(--p) * 1%), var(--nds-surface-sunken)); }
 .ads-m-strip-t { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+/* Several markets in a cell: on as many lines as they need. */
+.ads-m-lines { white-space: normal; line-height: 18px; padding: var(--nds-space-8) 0; }
+/* The hours over the week map: on a phone a column is narrower than "12", and the number stays one word. */
+.ads-m-gone { overflow-wrap: normal; word-break: normal; }
 .ads-m-cardtop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .ads-m-num2 { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ads-m-num2 em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
@@ -115,7 +119,7 @@
 .ads-m-held { display: inline-block; min-width: var(--w, 56px); padding-right: var(--nds-space-8); color: var(--nds-text-2); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-m-low { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; line-height: 1.2; }
 .ads-m-low .nds-btn { margin-left: -2px; }
-.ads-m-low em { font-style: normal; white-space: nowrap; }
+.ads-m-low em { max-width: 100%; font-style: normal; white-space: normal; }
 .ads-m-wrapall, .ads-m-wrapall > * { white-space: normal !important; }
 .ads-m-win2 > div { min-width: 0; }
 @media (max-width: 760px) {
@@ -197,7 +201,7 @@
 .ads-m-empty .nm em { white-space: normal; }
 .ads-m-line { overflow-wrap: anywhere; }
 .ads-m-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-mr-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
+.ads-two-line > .nds-tooltip, .ads-two-line > b > .nds-tooltip, .ads-b-mode > .nds-tooltip { display: block; min-width: 0; max-width: 100%; }
 @media (min-width: 761px) {
   .ads-m-table table { table-layout: auto; }
   .ads-m-table :is(th, td[data-align='right']) { overflow-wrap: normal; }
@@ -213,7 +217,7 @@
 /* A window whose content changes under the hand keeps its head where it is: it grows and shrinks at its foot. */
 @media (max-width: 760px) { .nds-modal.ads-m-top { align-self: flex-start; } }
 .nds-modal.ads-m-top > .nds-modal-f > .nds-btn.primary { min-width: 92px; }
-.ads-m-levels .ads-level .top b { -webkit-line-clamp: 4; }
+.ads-m-levels .ads-level .top b { -webkit-line-clamp: 6; }
 .ads-long-words .nds-modal.detail.is-fixed > .nds-modal-b { scrollbar-gutter: stable; }
 .ads-m-foot b, .nds-cardlist-field .ads-wmini { max-width: 100%; }
 .ads-m-foot b { white-space: nowrap; }
@@ -229,9 +233,14 @@
 @media (max-width: 760px) {
   .nds-cardlist-field .ads-m-num2 :is(b, em) { overflow: visible; white-space: normal; }
 }
-.ads-m-swap { display: inline-grid; justify-items: center; }
-.ads-m-swap > * { grid-area: 1 / 1; }
-.ads-m-swap > [data-off] { visibility: hidden; }
 .ads-m-tiles .nds-metric-body, .ads-m-top .nds-review .nds-metric-body { container-type: inline-size; min-width: 0; }
 .ads-m-tiles .nds-metric .hint, .ads-m-tiles .nds-metric .lbl { min-width: 0; overflow-wrap: anywhere; }
 .ads-m-fig { font-size: min(1em, calc(100cqi / var(--n, 1))); white-space: nowrap; }
+/* ── rules and schedules: the name cell of a schedule, names in a window, what a rule works on ── */
+.ads-m-rn { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.ads-m-rn > .ads-two-line { min-width: 0; padding-block: var(--nds-space-5); }
+.ads-m-rn > .ads-two-line em { white-space: normal; }
+.ads-m-names { margin: 0; padding: 0 0 0 var(--nds-space-16); font-size: var(--nds-font-size-sm-plus); }
+.ads-m-worklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--nds-space-4) var(--nds-space-16); margin: 0; padding: 0; list-style: none; font-size: var(--nds-font-size-sm-plus); }
+.ads-m-worklist li { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.ads-m-worklist em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }

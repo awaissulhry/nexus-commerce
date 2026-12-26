@@ -20,7 +20,6 @@ import { MakerPage } from '../../_parts/MakerPage'
 import { Swap } from '../../_parts/Swap'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { acosOf, euro, euro0, many, oneCurrency, signOf } from '../../_parts/money/format'
-import { Planned } from '../../_parts/money/parts'
 import { emitAdsChange } from '../_shared/adsBus'
 import { call, useRead } from '../dayparting/_data/api'
 import { whenSaid } from '../dayparting/_model/clock'
@@ -33,16 +32,19 @@ import { READY, sumAt, type MoneyLevel } from './_model/levels'
 import { monthLeft, type MonthAnswer } from './_model/month'
 import { bodyOf, datesFault, draftOf, isDirty, missing, newDraft, sameMoneyWeek, windowsFrom, type Draft, type StoredCampaign, type StoredSchedule } from './_model/schedule'
 import { startersOf } from './_model/starters'
-import { backWords, dateWords, saysOf, type GiveBack } from './_model/words'
+import { saveSchedule, type Move } from './_model/save'
+import { backWords, dateWords, saysOf } from './_model/words'
 import { levelOf, MoneyList, MoneyPainter, MoneyPalette, MoneyWeek } from './_parts/bits'
 import { AllLevels, LevelBox, overCount, type LevelKit } from './_parts/LevelBox'
 import { ScheduleLive } from './_parts/ScheduleLive'
 import { TwoNumbers } from './_parts/TwoNumbers'
 import { joined, Table } from '../../_parts/money/Fit'
-import { LOSES_MONEY, NEEDS_MONEY } from '../../_shared/whole'
+import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../_shared/whole'
+import { NotDone } from '../../_parts/NotDone'
 import '../dayparting/hours.css'
 import '../_maker/maker.css'
 import '../../_parts/money/money.css'
+import { Planned } from '../../_parts/Planned'
 
 const LIST = '/marketing/ads/rules-automation/budget?view=schedules', SUB = 'Give campaigns more money in the hours that sell. Nexus sets it by itself, and takes it back by itself.'
 const ROME = 'Europe/Rome', DAY = 86_400_000
@@ -63,7 +65,9 @@ export function BudgetSchedule() {
     else if (stored) start.current = { of, draft: { ...fresh, week: stored.draft.week, levels: stored.draft.levels, out: stored.draft.out, prefs: stored.draft.prefs, auto: false }, odd: stored.odd }
     else {
       const asked = (params?.get('campaigns') ?? '').split(',').flatMap((x) => data.byId.get(x) ?? []).filter((c) => !c.noWrite), spots = spotsFromText(params?.get('hours') ?? null)
-      start.current = { of, draft: { ...fresh, campaigns: asked.map(snapOf), week: paint(fresh.week, READY[0]!.key, (d, h) => spots.has(`${d}-${h}`)) }, odd: [] }
+      // From the Calendar: the days of a sale are filled in.
+      const day = (k: string) => { const v = params?.get(k) ?? ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null }, first = day('from'), last = day('to')
+      start.current = { of, draft: { ...fresh, ...(first ? { start: first } : {}), ...(last ? { end: last, never: false } : {}), campaigns: asked.map(snapOf), week: paint(fresh.week, READY[0]!.key, (d, h) => spots.has(`${d}-${h}`)) }, odd: [] }
     }
   }
   if (plans && (id ?? copy) && !stored) return <AdsPage title="This schedule is not there any more" crumb="Schedule"><Banner tone="warning" title="Somebody deleted it" action={<Button size="sm" asChild><AdsLink href={LIST}>All budget schedules</AdsLink></Button>}>It gave its budgets back.</Banner></AdsPage>
@@ -84,7 +88,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const [brush, setBrush] = useState(() => d.week.flat().find(Boolean) ?? READY[0]!.key), [view, setView] = useState('week'), [picking, setPicking] = useState(!d.campaigns.length), [win, setWin] = useState<null | { levels: string } | 'copy'>(null), [picked, setPicked] = useState<string | null>(null)
   const [bars, setBars] = useState<BarsOf>('empty'), [days, setDays] = useState(60), [moving, setMoving] = useState<ReadonlySet<string>>(new Set()), [busy, setBusy] = useState(false), [error, setError] = useState(''), [taken, setTaken] = useState<Taken | null>(null)
   // It is kept with the budget each campaign had, and a level is money: nobody makes or changes it without seeing them.
-  const held = !may ? 'You may look, not change' : seesMoney ? null : edit ? LOSES_MONEY : NEEDS_MONEY
+  const held = !may ? 'You may look, not change' : seesMoney ? null : edit ? CHANGE_NEEDS_MONEY : NEEDS_MONEY
 
   // Somebody else saved this schedule while it is open here: a save would write over it unseen.
   const live = plans.find((p) => p.id === id)?.stored ?? null, moved = !!live && !!stored && textOf(live) !== textOf(stored) && !busy
@@ -147,22 +151,17 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const save = async () => {
     if (busy) return
     setBusy(true); setError(''); setTaken(null)
-    let back: GiveBack = { restored: 0, kept: 0, refused: 0 }; const sum = (r: GiveBack | null | undefined) => { if (r) back = { restored: back.restored + r.restored, kept: back.kept + r.kept, refused: back.refused + r.refused } }
-    // First out of the other schedule: it gives the budget back, and only then this one may hold the campaign.
-    for (const p of [...new Set(going.map((c) => c.plan))]) {
-      const gone = new Set(going.filter((c) => c.plan === p).map((c) => c.campaign)), r = await call<{ restore?: GiveBack | null }>('PATCH', `budget-schedules/${encodeURIComponent(p.id)}`, { campaigns: (p.stored.campaigns as StoredCampaign[]).filter((c) => !gone.has(String(c.id))) })
-      if (!r.ok) { setBusy(false); setError(`Nothing is saved: “${p.name}” did not let go of ${many(gone.size, 'campaign')}. ${r.error}`); return }
-      sum(r.body?.restore)
-    }
-    const r = await call<{ error?: string; campaignIds?: string[]; scheduleName?: string; restore?: GiveBack | null; schedule?: { id: string }; id?: string }>(edit ? 'PATCH' : 'POST', edit ? `budget-schedules/${encodeURIComponent(id!)}` : 'budget-schedules', bodyOf(d, stored))
-    if (!r.ok) {
+    const moves = [...new Set(going.map((c) => c.plan))].map((p): Move => { const gone = new Set(going.filter((c) => c.plan === p).map((c) => c.campaign)), all = p.stored.campaigns as StoredCampaign[]; return { id: p.id, name: p.name, n: gone.size, keep: all.filter((c) => !gone.has(String(c.id))), all } })
+    const { reply, back, words } = await saveSchedule(call, { id: edit ? id! : null, body: bodyOf(d, stored), moves })
+    if (words !== null) {
       setBusy(false)
-      if (r.status === 409 && r.body?.campaignIds?.length) setTaken({ ids: r.body.campaignIds, words: `${r.body.campaignIds.map((x) => `“${nameOf(x)}”`).join(', ')} ${r.body.campaignIds.length === 1 ? 'is' : 'are'} already in “${r.body.scheduleName}”. A campaign can be in one schedule that is on. Schedules that are Off do not count.` })
-      else setError(r.error)
+      const said = reply?.body as { campaignIds?: string[]; scheduleName?: string } | null | undefined
+      if (reply?.status === 409 && said?.campaignIds?.length) setTaken({ ids: said.campaignIds, words: `${said.campaignIds.map((x) => `“${nameOf(x)}”`).join(', ')} ${said.campaignIds.length === 1 ? 'is' : 'are'} already in “${said.scheduleName}”. A campaign can be in one schedule that is on. Schedules that are Off do not count.${words.slice(reply.error.length)}` })
+      else setError(words)
       if (going.length) void data.board.again()
       return
     }
-    sum(r.body?.restore); emitAdsChange('ads.schedule.changed')
+    emitAdsChange('ads.schedule.changed')
     const w = back.restored + back.kept + back.refused ? backWords(back) : null, name = d.name.trim(), on = d.auto
     try { window.sessionStorage.setItem('nexus.ads.budget.saved', JSON.stringify({ tone: w?.tone ?? 'success', title: edit ? `“${name}” is saved` : on ? `“${name}” is made, and on` : `“${name}” is made. It is Off`, words: [!on ? 'It moves no money until you switch it to Auto.' : later ? `It starts on ${later}.` : edit ? 'The new week counts within 15 minutes.' : 'It starts within 15 minutes.', going.length ? `${many(going.length, 'campaign')} moved here.` : '', w?.words ?? ''].filter(Boolean).join(' ') })) } catch { /* the list says it all the same */ }
     setWas(d); router.push(`${LIST}&done=1`)
@@ -171,7 +170,7 @@ function Maker({ id, start, data, plans }: { id: string | null; start: { draft: 
   const notice = <>
     {held && <Banner tone="info" title={held}>You see the schedule as it is. Ask the owner of the business to change it.</Banner>}
     {moved && live && <Banner tone="warning" title="Somebody else changed this schedule just now" action={<Button size="sm" onClick={() => take(live)}>Take the new one</Button>}>If you save, your version replaces it. What you changed here is lost when you take the new one.</Banner>}
-    {error && <Banner tone="danger" title={edit ? 'Not saved' : 'Not created'} onDismiss={() => setError('')}>{error}</Banner>}
+    {error && <NotDone title={edit ? 'Not saved' : 'Not created'} words={error} onDismiss={() => setError('')} />}
   </>
   const setOut = (i: number, next: Partial<Draft['out'][number]> | null) => setD((x) => ({ ...x, out: next ? x.out.map((o, k) => (k === i ? { ...o, ...next } : o)) : x.out.filter((_, k) => k !== i) }))
   const mix = [...d.levels.map((l) => ({ l, n: used.get(l.key) ?? 0 })).filter((m) => m.n), { l: levelOf(d.levels, ''), n: d.week.flat().filter((k) => !k).length }].filter((m) => m.n > 0), shade = (l: MoneyLevel) => ({ '--lv': l.key ? l.color : 'var(--nds-viz-track)' }) as React.CSSProperties, painter = { levels: d.levels, owns, currency }

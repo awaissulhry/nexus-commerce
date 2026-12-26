@@ -458,7 +458,7 @@ describe('resolveRequest — honesty', () => {
       { label: 'Own target ACoS · Test helmets', from: '28%', to: 'not set' },
     ])
     expect(out.summary).toBe('Raises the market strategy for Amazon IT: 4 settings; it raises Highest bid.')
-    expect(out).toMatchObject({ channel: 'AMAZON', market: 'IT', target: { kind: 'other', name: 'Ads strategy · IT market', href: '/marketing/ads/rules-automation/control-room?tab=strategy&market=IT' } })
+    expect(out).toMatchObject({ channel: 'AMAZON', market: 'IT', target: { kind: 'other', name: 'Ads strategy · IT market', href: '/marketing/ads/settings?tab=limits&open=IT' } })
     // A market Amazon's limits table does not know: cents, never a guessed currency.
     const elsewhere = resolveRequest('set-ads-strategy', {}, { ...preview, scope: { ...preview.scope, market: 'ZZ', label: 'ZZ market' } }, ctx)
     expect(elsewhere.changes[0]).toEqual({ label: 'Highest bid', from: '150 cents', to: '200 cents' })

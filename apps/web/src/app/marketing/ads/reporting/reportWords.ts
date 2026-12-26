@@ -1,0 +1,141 @@
+/** The ready reports in the words of a person: their names, their columns, why they have the days they have, and when a mail goes out. Pure (`reportWords.vitest.test.ts`). */
+import { adsMarketName } from '@nexus/shared/ads-places'
+import { money, percent, count, dayWords } from '../campaigns/_manager/format'
+import { listOf, plural } from '../_today/values'
+import { deriveState, REPORT_CATALOGUE, type ReportEntry, type ReportState } from './catalogue'
+import type { ReportingCoverage } from './coverage'
+import type { ColumnFormat, ColumnMeta } from './report-api'
+import { RUNNABLE_REPORT_IDS } from './runnable'
+import type { SavedReport } from './saved-api'
+import type { Schedule } from './schedules-api'
+
+export const ABOUT = ['Ads', 'Words', 'Market', 'Money', 'Nexus'] as const
+export type About = (typeof ABOUT)[number]
+interface Said { name: string; answers: string; about: About; noun: string; channel: 'AMAZON' | 'EBAY'; weekly?: boolean; /** It opens on another page. */ opens?: { href: string; label: string } }
+const SAID: Readonly<Record<string, Said>> = {
+  campaign: { name: 'Campaigns', answers: 'Which campaigns spend and sell', about: 'Ads', noun: 'campaigns', channel: 'AMAZON' }, 'advertised-product': { name: 'Products in ads', answers: 'Which products the money went to', about: 'Ads', noun: 'products', channel: 'AMAZON' },
+  'search-term': { name: 'Searches', answers: 'What buyers typed before they saw you', about: 'Words', noun: 'searches', channel: 'AMAZON' }, targeting: { name: 'Keywords and targets', answers: 'How each keyword did', about: 'Words', noun: 'keywords', channel: 'AMAZON' },
+  placement: { name: 'Placements', answers: 'Top of search, rest, product pages', about: 'Ads', noun: 'places', channel: 'AMAZON' }, hourly: { name: 'Hours', answers: 'Which hour of which weekday sells', about: 'Ads', noun: 'hours', channel: 'AMAZON' }, 'sb-sd': { name: 'Brand and display ads', answers: 'Sponsored Brands and Display', about: 'Ads', noun: 'campaigns', channel: 'AMAZON' },
+  sqp: { name: 'Share of each search', answers: 'Your part of all views, clicks and orders', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true }, 'brand-metrics': { name: 'Brand numbers', answers: 'Your brand beside the others of the category', about: 'Market', noun: 'weeks', channel: 'AMAZON', weekly: true },
+  coverage: { name: 'Coverage', answers: 'Share of views by search and week', about: 'Market', noun: 'searches', channel: 'AMAZON', weekly: true, opens: { href: '/marketing/ads/analytics', label: 'Opens in Analytics' } },
+  economics: { name: 'Money by product', answers: 'Sales, fees, ads, cost and what is left', about: 'Money', noun: 'products', channel: 'AMAZON' }, 'ebay-economics': { name: 'eBay money by listing', answers: 'Margin and the highest rate you can pay', about: 'Money', noun: 'listings', channel: 'EBAY' },
+  'ad-group': { name: 'Ad groups', answers: 'Results by ad group', about: 'Ads', noun: 'ad groups', channel: 'AMAZON' }, pipeline: { name: 'Data and jobs', answers: 'Did every report arrive in time', about: 'Nexus', noun: 'jobs', channel: 'AMAZON', opens: { href: '/marketing/ads/settings?tab=trust', label: 'Opens in Ads settings' } },
+}
+export const reportSaid = (id: string): Said => SAID[id] ?? { name: REPORT_CATALOGUE.find((r) => r.id === id)?.title ?? id, answers: '', about: 'Ads', noun: 'lines', channel: 'AMAZON' }
+
+// ── why a report has the data it has ──────────────────────────────────────────────
+
+export const STATES = ['Ready', 'Partly there', 'Nothing runs', 'Blocked', 'Not asked yet', 'Reading…'] as const
+export type StateWord = (typeof STATES)[number]
+export type StateTone = 'positive' | 'warning' | 'neutral' | 'danger'
+export const STATE_SAYS: Readonly<Record<StateWord, { tone: StateTone; says: string }>> = {
+  Ready: { tone: 'positive', says: 'The days are here, from all markets that send them.' }, 'Partly there': { tone: 'warning', says: 'Some days are missing, or a market is late. The numbers are true, but too small.' },
+  'Nothing runs': { tone: 'neutral', says: 'No campaign of this kind is on. The old days are here, no new ones come. This is no mistake.' }, Blocked: { tone: 'danger', says: 'Something is missing that the numbers need, for example the cost of a product. Nexus does not show wrong numbers.' },
+  'Not asked yet': { tone: 'neutral', says: 'Nexus does not ask Amazon for it yet.' }, 'Reading…': { tone: 'neutral', says: '' },
+}
+const WORD: Readonly<Record<ReportState, StateWord>> = { ready: 'Ready', sparse: 'Partly there', idle: 'Nothing runs', blocked: 'Blocked', 'not-ingested': 'Not asked yet', unknown: 'Reading…' }
+export interface ReportRow { id: string; entry: ReportEntry; said: Said; word: StateWord; why: string; first: string | null; last: string | null; rows: number | null; /** Lag of the last day. */ lag: number | null; /** "Italy yesterday, Germany 7 days ago", when the markets differ. */ byMarket: string | null; /** Nexus can make it: it opens as a list, as a file and by mail. */ makes: boolean; href: string | null }
+export function reportRows(coverage: ReportingCoverage | null): ReportRow[] {
+  return REPORT_CATALOGUE.map((entry): ReportRow => {
+    const d = deriveState(entry, coverage), said = reportSaid(entry.id), jobs = entry.id === 'pipeline', c = entry.coverageKey && coverage && entry.ingested !== false ? coverage.reports[entry.coverageKey] : undefined, makes = RUNNABLE_REPORT_IDS.includes(entry.id) && d.state !== 'not-ingested' && d.state !== 'blocked'
+    return { id: entry.id, entry, said, word: WORD[d.state], why: whyOf(entry, d, coverage), first: c?.firstDay ?? null, last: c?.lastDay ?? null, lag: c?.lagDays ?? null, byMarket: marketsSaid(c?.byMarket ?? []), rows: jobs ? coverage?.pipeline.reportJobs.reduce((n, j) => n + j.jobs, 0) ?? null : c?.rows ?? null, makes, href: said.opens?.href ?? (makes ? `/marketing/ads/reporting/${entry.id}` : null) }
+  })
+}
+const agoSaid = (lag: number | null) => (lag === null ? 'nothing' : lag <= 0 ? 'today' : lag === 1 ? 'yesterday' : `${lag} days ago`)
+/** Each market by its own last day; null when they are all the same: one late market must not hide behind the newest one. */
+export function marketsSaid(list: ReadonlyArray<{ marketplace: string; lagDays: number | null }>): string | null {
+  return new Set(list.map((m) => m.lagDays)).size > 1 ? [...list].sort((a, b) => (b.lagDays ?? 999) - (a.lagDays ?? 999)).map((m) => `${adsMarketName(m.marketplace)} ${agoSaid(m.lagDays)}`).join(', ') : null
+}
+function whyOf(entry: ReportEntry, d: ReturnType<typeof deriveState>, coverage: ReportingCoverage | null): string {
+  if (!coverage) return ''
+  const c = entry.coverageKey ? coverage.reports[entry.coverageKey] : undefined, markets = (c?.byMarket ?? []).map((m) => adsMarketName(m.marketplace)), kinds = (entry.adProducts ?? []).map((p) => coverage.campaigns.find((x) => x.adProduct === p)), paused = kinds.reduce((n, x) => n + (x?.paused ?? 0), 0)
+  switch (d.state) {
+    case 'not-ingested': return 'Nexus does not ask for it'
+    case 'blocked': return `${count(coverage.ebayEconomicsStatus.reduce((n, r) => n + r.rows, 0))} listings have no product cost`
+    case 'idle': return paused ? `All ${paused} campaigns are paused` : 'There is no campaign of this kind'
+    case 'sparse': return !c?.rows ? 'Campaigns run, and nothing came yet' : d.worstMarket && d.worstMarket.lagDays > d.staleAfterDays ? `${adsMarketName(d.worstMarket.marketplace)} is ${plural(d.worstMarket.lagDays, 'day')} behind` : `${c.days} of ${c.spanDays} days are here`
+    default: return entry.id === 'pipeline' ? 'Every feed of Nexus' : markets.length > 3 ? `All ${markets.length} markets` : listOf(markets)
+  }
+}
+export const lagWords = (lag: number | null, day: string | null): string => (lag === null || !day ? 'None yet' : lag <= 0 ? 'Today' : lag === 1 ? 'Yesterday' : dayWords(day))
+/** "1 Jul 2025 to yesterday" */
+export function spanWords(first: string | null, last: string | null, lag: number | null, year = new Date().getFullYear()): string | null {
+  if (!first || !last) return null
+  const d = (s: string) => `${dayWords(s)}${Number(s.slice(0, 4)) === year ? '' : ` ${s.slice(0, 4)}`}`
+  return first === last ? d(first) : `${d(first)} to ${lag !== null && lag <= 0 ? 'today' : lag === 1 ? 'yesterday' : d(last)}`
+}
+
+// ── columns ─────────────────────────────────────────────────────────────────────
+
+const COLUMN: Readonly<Record<string, string>> = {
+  date: 'Day', campaign: 'Campaign', marketplace: 'Market', adProduct: 'Kind of ad', portfolio: 'Portfolio', asin: 'ASIN', childAsin: 'ASIN', sku: 'SKU', msku: 'SKU', query: 'Search', searchQuery: 'Search', searchTerm: 'Search', matchType: 'Match', placement: 'Place', hour: 'Hour', weekday: 'Weekday', target: 'Keyword or target', kind: 'Kind', currency: 'Currency',
+  impressions: 'Views', clicks: 'Clicks', cost: 'Spend', sales: 'Sales', orders: 'Orders', purchases: 'Orders', units: 'Pieces', ctr: 'Clicks of views', cpc: 'Price of a click', acos: 'ACoS', roas: 'ROAS', cvr: 'Clicks that buy', topOfSearchIS: 'Part of the top views',
+  volume: 'How often searched', impressionsTotal: 'Views, all sellers', impressionsBrand: 'Your views', impressionShare: 'Part of views', clicksBrand: 'Your clicks', clickShare: 'Part of clicks', cartAddShare: 'Part of carts', purchasesBrand: 'Your orders', purchaseShare: 'Part of orders',
+  computationDate: 'Week', categoryNodeName: 'Category', brandName: 'Brand', awarenessIndex: 'Known', considerationIndex: 'Liked', salesIndex: 'Bought', brandCustomers: 'Buyers', addToCarts: 'Put in the cart', viewedDetailPageOnly: 'Looked, no more', highValueCustomers: 'Good customers', newToBrandCustomerRate: 'New buyers', customerConversionRate: 'Bought after a look',
+  unitsOrdered: 'Pieces', netProductSales: 'Sales', feesTotal: 'Fees', adsTotal: 'Ads', costOfGoodsSold: 'Product cost', netProceedsTotal: 'What is left',
+}
+/** Our word for a column; the server's own when there is none. "… — category median" is the middle brand. */
+export function columnSaid(c: Pick<ColumnMeta, 'id' | 'label'>): string {
+  if (COLUMN[c.id]) return COLUMN[c.id]!
+  const stem = /^(.*)(Median|Top)$/.exec(c.id)
+  if (stem && COLUMN[stem[1]!]) return `${COLUMN[stem[1]!]}, ${stem[2] === 'Top' ? 'best brands' : 'middle brand'}`
+  return c.label.replace(' — category median', ', middle brand').replace(' — category top', ', best brands')
+}
+const POINTS = new Set(['awarenessIndex', 'considerationIndex', 'salesIndex'])
+const KIND: Readonly<Record<string, string>> = { SPONSORED_PRODUCTS: 'Product ads', SPONSORED_BRANDS: 'Brand ads', SPONSORED_DISPLAY: 'Display ads', SPONSORED_TELEVISION: 'TV ads' }
+const PLACE: ReadonlyArray<readonly [RegExp, string]> = [[/top of search/i, 'Top of search'], [/detail|product page/i, 'Product pages'], [/other|rest/i, 'Rest of search']]
+const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+/** One value in the words of its column; a number that is not there says so. */
+export function valueSaid(v: unknown, c: Pick<ColumnMeta, 'id' | 'format'>, currency: string): string {
+  if (v == null || v === '') return c.id === 'acos' || c.id === 'roas' ? 'No sale' : c.format === 'text' || c.format === 'date' ? '–' : 'None'
+  if (c.id === 'marketplace') return adsMarketName(String(v))
+  if (c.id === 'adProduct') return KIND[String(v)] ?? String(v)
+  if (c.id === 'placement') return PLACE.find(([re]) => re.test(String(v)))?.[1] ?? String(v)
+  if (c.id === 'weekday' && /^\d$/.test(String(v))) return DAY[(Number(v) + 6) % 7]!
+  if (c.id === 'categoryNodeName') { const p = String(v).split('/').filter(Boolean); return (p.length > 1 ? p.slice(1) : p).join(' › ') }
+  return numberSaid(v, c.id, c.format, currency)
+}
+export function numberSaid(v: unknown, id: string, format: ColumnFormat, currency: string, whole = false): string {
+  if (format === 'text') return String(v)
+  if (format === 'date') return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dayWords(String(v).slice(0, 10)) : String(v)
+  if (format === 'hour') return `${String(v).padStart(2, '0')}:00`
+  const n = Number(v)
+  if (!Number.isFinite(n)) return String(v)
+  if (POINTS.has(id)) return `${Math.round(n * 100)}`
+  // The server says money in whole units, a share as 0 to 1.
+  return format === 'money' ? money(Math.round(n * 100), currency, whole) : format === 'pct' ? percent(n * 100, Math.abs(n) < 0.1 ? 2 : 1) : format === 'ratio' ? n.toFixed(2) : count(Math.round(n))
+}
+export const linesSaid = (n: number, noun: string): string => (n === 1 ? `1 ${noun.replace(/s$/, '')}` : `${count(n)} ${noun}`)
+
+// ── mails ───────────────────────────────────────────────────────────────────────
+
+export type Plan = Pick<Schedule, 'frequency' | 'hourLocal' | 'dayOfWeek' | 'dayOfMonth'>
+export const WEEKDAYS = DAY
+const at = (h: number) => `${String(h).padStart(2, '0')}:00`
+const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
+/** "every Monday at 08:00" */
+export const planWords = (p: Plan): string => (p.frequency === 'daily' ? `every day at ${at(p.hourLocal)}` : p.frequency === 'monthly' ? `on the ${nth(p.dayOfMonth ?? 1)} of each month at ${at(p.hourLocal)}` : `every ${DAY[(p.dayOfWeek ?? 1) - 1]} at ${at(p.hourLocal)}`)
+const cap = (s: string) => s.replace(/^./, (x) => x.toUpperCase())
+export const planTitle = (p: Plan): string => cap(planWords(p))
+/** The clock of Rome: the day, the weekday (1 = Monday) and the hour, whatever the clock of the browser says. */
+export function romeNow(now = new Date()): { day: string; weekday: number; hour: number } {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now).map((x) => [x.type, x.value])), day = `${p.year}-${p.month}-${p.day}`
+  return { day, weekday: ((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7) + 1, hour: Number(p.hour) }
+}
+/** The day of the next mail, YYYY-MM-DD. The hour that runs now can still be sent. */
+export function nextMail(p: Plan, now = new Date()): string {
+  const r = romeNow(now), add = (n: number) => new Date(Date.parse(`${r.day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10), late = r.hour > p.hourLocal
+  for (let n = late ? 1 : 0; n < 40; n++) { const day = add(n); if (p.frequency === 'daily' || (p.frequency === 'weekly' && ((r.weekday - 1 + n) % 7) + 1 === (p.dayOfWeek ?? 1)) || (p.frequency === 'monthly' && Number(day.slice(8, 10)) === (p.dayOfMonth ?? 1))) return day }
+  return add(1)
+}
+const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** "Mon 28 Dec" */
+export const dateSaid = (day: string): string => `${SHORT[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]} ${dayWords(day)}`
+export interface Mine { id: string; r: SavedReport; mail: Schedule | null }
+/** One line for each report, and one more for each further mail of it: no mail may go out that nobody sees. */
+export const mineOf = (saved: readonly SavedReport[], mails: readonly Schedule[]): Mine[] => saved.flatMap((r): Mine[] => { const own = mails.filter((m) => m.savedReportId === r.id); return own.length ? own.map((mail, i) => ({ id: i ? `${r.id}:${mail.id}` : r.id, r, mail })) : [{ id: r.id, r, mail: null }] })
+export const DAYS_IN = [{ value: 'last7', label: 'The last 7 days' }, { value: 'last30', label: 'The last 30 days' }, { value: 'last90', label: 'The last 90 days' }, { value: 'prevWeek', label: 'The week before' }, { value: 'prevMonth', label: 'The month before' }, { value: 'monthToDate', label: 'This month until now' }, { value: 'saved', label: 'The same days each time' }]
+export const people = (recipients: string): string[] => recipients.split(',').map((x) => x.trim()).filter(Boolean)
+export const isMail = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
+export type MailState = 'Sent' | 'Not sent' | 'Mails are off' | null
+export const mailState = (status: string | null | undefined): MailState => (!status ? null : status === 'SENT' ? 'Sent' : status === 'DRY_RUN' ? 'Mails are off' : 'Not sent')

@@ -16,6 +16,7 @@ import type { Week } from '../_model/week'
 import { colour } from './bits'
 import type { LevelScope, LevelUse, OwnState } from './AllLevels'
 import { GoesBack, LevelForm, OwnLine } from './LevelForm'
+import { notDone } from '../../../_shared/lostWords'
 
 export interface LevelPanelProps {
   row: LevelRow
@@ -30,6 +31,7 @@ export interface LevelPanelProps {
 export function LevelPanel({ row, own, onOwn, campaigns, week, use, prices, symbol, examples, scope: asked, onScope, onNew, onAll, onRows, readOnly }: LevelPanelProps) {
   const scope = asked === 'one' && !campaigns.length ? 'here' : asked
   const [campaign, setCampaign] = useState(''), [std, setStd] = useState<Own | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null)
+  const no = said && !said.ok ? notDone('Not saved', said.words) : null
   const id = campaigns.some((c) => c.id === campaign) ? campaign : campaigns[0]?.id ?? ''
   useEffect(() => { setStd(null); setSaid(null) }, [row.id, scope])
 
@@ -66,9 +68,9 @@ export function LevelPanel({ row, own, onOwn, campaigns, week, use, prices, symb
         </div>
       )}
       {scope === 'all' && (
-        <Banner tone={said && !said.ok ? 'danger' : said?.ok && !std ? 'success' : 'warning'} title={said && !said.ok ? 'Not saved' : undefined}
+        <Banner tone={no ? no.tone : said?.ok && !std ? 'success' : 'warning'} title={no?.title}
           action={std ? <span className="ads-row tight"><Button size="sm" onClick={() => { setStd(null); setSaid(null) }}>Undo</Button><Button size="sm" variant="primary" heldReason={busy ? 'Saving…' : null} onClick={() => void saveAll()}>Save for all plans</Button></span> : undefined}>
-          {said?.words ?? `This changes the level in ${plans === 0 ? 'every plan that uses it later. No plan uses it now.' : plans === 1 ? 'the 1 plan that uses it.' : `all ${plans} plans that use it.`}`}
+          {no?.text ?? said?.words ?? `This changes the level in ${plans === 0 ? 'every plan that uses it later. No plan uses it now.' : plans === 1 ? 'the 1 plan that uses it.' : `all ${plans} plans that use it.`}`}
         </Banner>
       )}
       <LevelForm key={`${row.key} ${scope} ${id}`} under={under} own={value} level={level} reach={scope === 'all' ? 'standard' : 'own'} prices={prices} symbol={symbol} onEdit={edit} readOnly={readOnly} />

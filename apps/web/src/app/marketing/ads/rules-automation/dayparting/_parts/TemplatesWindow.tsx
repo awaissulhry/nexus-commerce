@@ -15,11 +15,13 @@ import { emitAdsChange } from '../../_shared/adsBus'
 import { call, useRead } from '../_data/api'
 import type { Plan } from '../_data/board'
 import { levelIn, type Level } from '../_model/levels'
-import { LOSES_MONEY } from '../../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { draftOf, hidesValues, planBody } from '../_model/planDraft'
 import { readyWeeks, type WeekTemplate } from '../_model/starters'
 import { changedHours, sameWeek, weekOf, weekWords, windowsOf, type Week } from '../_model/week'
 import { moveIn, WeekMini } from './bits'
+import { NotDone } from '../../../_parts/NotDone'
+import { isLost } from '../../../_shared/lostWords'
 
 /** A week with its other hours, as a screen reader hears it and as the hover line says it. */
 export const weekSaid = (week: Week, rest: string, levels: readonly Level[]) =>
@@ -75,20 +77,21 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
     if (!t) return
     setBusy(true); setError('')
     const failed: string[] = []
+    let dark = false
     if (t.ready) {
       for (const id of to) {
         const p = plans.find((x) => x.id === id)
         if (!p) continue
         const res = await call('PATCH', `rank-schedule-groups/${id}`, planBody(p.stored, { ...draftOf(p.stored), week: weekOf(t.windows), rest: t.defaultTargetKey ?? '' }))
-        if (!res.ok) failed.push(`${p.name}: ${res.error}`)
+        if (!res.ok) { failed.push(`${p.name}: ${res.error}`); dark ||= isLost(res) }
       }
     } else {
       const res = await call<{ failed?: Array<{ id: string; error: string }> }>('POST', 'rank-schedule-groups/apply-template', { templateId: t.id, groupIds: to })
-      if (!res.ok) failed.push(res.error)
+      if (!res.ok) { failed.push(res.error); dark ||= isLost(res) }
       for (const f of res.body?.failed ?? []) failed.push(`${plans.find((p) => p.id === f.id)?.name ?? f.id}: ${f.error}`)
     }
     emitAdsChange('ads.schedule.changed'); setBusy(false)
-    if (failed.length) { setError(`${failed.length === to.length ? 'No plan was changed' : `${to.length - failed.length} changed, ${failed.length} not`}. ${failed.join(' · ')}`); return }
+    if (failed.length) { setError(`${dark ? '' : failed.length === to.length ? 'No plan was changed. ' : `${to.length - failed.length} changed, ${failed.length} not. `}${failed.join(' · ')}`); return }
     const on = plans.filter((p) => to.includes(p.id) && p.on).length
     onDone(`${to.length === 1 ? '1 plan has' : `${to.length} plans have`} the week “${t.name}” now.${on ? ' Plans that are on change within 15 minutes.' : ''}`); onClose()
   }
@@ -97,7 +100,7 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
     const week = weekOf(t.windows)
     return (
       <Modal open onClose={onClose} busy={busy} size="lg" title={`Use “${t.name}” in plans`} subtitle="The plans keep their campaigns and their own values. A plan that is off stays off."
-        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!to.length ? 'Pick at least one plan' : t.ready && plans.some((p) => to.includes(p.id) && hidesValues(p.stored, seesMoney)) ? LOSES_MONEY : null} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
+        footer={<><Button onClick={() => setDoing(null)}>Back</Button><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!to.length ? 'Pick at least one plan' : t.ready && plans.some((p) => to.includes(p.id) && hidesValues(p.stored, seesMoney)) ? CHANGE_NEEDS_MONEY : null} onClick={() => void useIn()}><span>Use it in <Steady n={to.length} most={plans.length} /> plan<span className={to.length === 1 ? 'ads-ghost' : undefined}>s</span></span></Button></>}>
         <div className="ads-col ads-gap">
           {error && <Banner tone="danger" title="Not everything was saved">{error}</Banner>}
           <WeekMini size="lg" week={week} rest={t.defaultTargetKey ?? ''} levels={levels} label={weekSaid(week, t.defaultTargetKey ?? '', levels)} />
@@ -117,7 +120,7 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
         <Button variant="primary" heldReason={!t ? 'No template yet' : null} onClick={() => { if (here && t) { here.onUse(t); onClose() } else if (!plans.length && t) onNew?.(t.id); else setDoing('use') }}>{here ? 'Use it' : plans.length ? 'Use it…' : 'New plan with it'}</Button>
       </>}>
       <div className="ads-col ads-gap">
-        {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
+        {error && <NotDone title="Not saved" words={error} />}
         {read.error && !read.data && <Banner tone="danger" title="Your templates could not be read" action={<Button size="sm" onClick={() => void read.again()}>Try again</Button>}>You see only the ones from Nexus.</Banner>}
         {line && (
           <div className="ads-row ads-bottom">

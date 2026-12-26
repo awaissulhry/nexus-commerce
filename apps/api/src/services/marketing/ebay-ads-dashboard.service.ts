@@ -96,14 +96,14 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
       title: 'Promoted listings without a product match',
       criteria: 'Listings in active campaigns whose index row links to no Nexus product — no cost, no break-even, no margin telemetry.',
       samples: unmatched.slice(0, 3).map(titleOf),
-      cta: { label: 'Match products', href: '/marketing/ads/ebay/products?state=UNMATCHED' }, // ER3.4 — lands pre-filtered on the triage set
+      cta: { label: 'Match products', href: '/marketing/ads?chs=ebay&win=gap-match' }, // ER3.4 — lands pre-filtered on the triage set
     },
     {
       type: 'missing_costs', count: missingCost.length,
       title: 'Promoted listings without product cost',
       criteria: 'Matched listings in active campaigns with no costPrice/WAC — break-even unknown, automation stays manual-only for them.',
       samples: missingCost.slice(0, 3).map(titleOf),
-      cta: { label: 'Enter costs', href: '/marketing/ads/ebay/products' },
+      cta: { label: 'Enter costs', href: '/marketing/ads?chs=ebay&win=gap-cost' },
     },
     {
       type: 'unpromoted_listings', count: unpromotedCount,
@@ -112,7 +112,7 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
       samples: [],
       cta: coverageProposal
         ? { label: 'Review enrollment suggestion', href: '/marketing/ads/ebay/automation' }
-        : { label: 'Start a catch-all campaign', href: '/marketing/ads/ebay/campaigns/new/general' },
+        : { label: 'Start a catch-all campaign', href: '/marketing/ads/create/ebay-general' },
     },
     {
       type: 'campaigns_without_rules', count: withoutRules.length,

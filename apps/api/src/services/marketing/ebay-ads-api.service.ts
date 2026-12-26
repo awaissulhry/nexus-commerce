@@ -170,8 +170,10 @@ async function marketingFetch(
 ): Promise<Response> {
   const kind = opts.kind ?? 'read'
 
+  let last: Response | null = null
   for (let attempt = 0; attempt < 4; attempt++) {
-    await reserveOne(kind)
+    // A quota that ends between two tries: eBay may have done the first one, so its answer is given on, never "nothing was sent".
+    try { await reserveOne(kind) } catch (e) { if (last) return last; throw e }
     // P1.2 — through the channel gateway; the account is the one the token was handed out for.
     const r = await ebaySend(null, `${API_BASE}${path}`, {
       method: opts.method ?? 'GET',
@@ -185,6 +187,7 @@ async function marketingFetch(
     })
     if (r.status !== 429 && r.status < 500) return r
     if (attempt === 3) return r
+    last = r
     const ra = r.headers.get('retry-after')
     const waitMs = ra && Number.isFinite(Number(ra)) ? Number(ra) * 1000 : defaultRateLimitBackoffMs(attempt)
     logger.warn(`[E2][ebay-ads] HTTP ${r.status} on ${path} — backoff ${waitMs}ms (attempt ${attempt + 1})`)
@@ -193,8 +196,10 @@ async function marketingFetch(
   throw new Error('unreachable')
 }
 
-async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, limit = 200, hardCap = 50): Promise<T[]> {
+/** `seen`: filled in with whether the answer was whole: a list on every page, as many items as eBay's own `total` says, and no page left. */
+async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, limit = 200, hardCap = 50, seen?: { whole: boolean }): Promise<T[]> {
   const out: T[] = []
+  let listed = true, total: number | null = null, next = false
   let offset = 0
   let complete = false
   for (let page = 0; page < hardCap; page++) {
@@ -203,6 +208,8 @@ async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, li
     if (!r.ok) throw await ebayError(`GET ${pathBase}`, r)
     const body = (await r.json()) as Record<string, unknown>
     const items = (body[itemsKey] as T[] | undefined) ?? []
+    // An empty campaign may come without the list: `total` 0 on the first page, and no error beside it.
+    if (seen) { listed &&= Array.isArray(body[itemsKey]) || (page === 0 && body.total === 0 && !body.errors); if (typeof body.total === 'number') total = body.total; next = !!body.next && items.length < limit }
     out.push(...items)
     if (items.length < limit) { complete = true; break }
     offset += limit
@@ -212,6 +219,7 @@ async function pagedGet<T>(pathBase: string, token: string, itemsKey: string, li
   if (!complete) {
     logger.error(`[E2][ebay-ads] TRUNCATED: ${pathBase} hit the ${hardCap}-page cap at ${out.length} rows — result is PARTIAL`)
   }
+  if (seen) seen.whole = complete && listed && !next && total !== null && out.length >= total
   return out
 }
 
@@ -280,6 +288,12 @@ export const fetchCampaigns = (token: string) =>
 
 export const fetchAds = (token: string, campaignId: string) =>
   pagedGet<EbayAdDTO>(`/sell/marketing/v1/ad_campaign/${campaignId}/ad`, token, 'ads', 500)
+
+/** The ads of a campaign, only when eBay gave all of them: null for a 200 without a list, with fewer than its `total`, or cut off. For a reader that takes "not in the list" for "not there". */
+export async function fetchAllAds(token: string, campaignId: string): Promise<EbayAdDTO[] | null> {
+  const seen = { whole: false }, ads = await pagedGet<EbayAdDTO>(`/sell/marketing/v1/ad_campaign/${campaignId}/ad`, token, 'ads', 500, 50, seen)
+  return seen.whole ? ads : null
+}
 
 export const fetchAdGroups = (token: string, campaignId: string) =>
   pagedGet<EbayAdGroupDTO>(`/sell/marketing/v1/ad_campaign/${campaignId}/ad_group`, token, 'adGroups', 200)

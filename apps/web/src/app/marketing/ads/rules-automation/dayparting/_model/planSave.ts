@@ -53,3 +53,23 @@ export function notSponsoredSentence(leftOut: readonly LeftOut[]): string {
     ? `${names} is not a Sponsored Products campaign, so it was left out: hourly bids change Sponsored Products only.`
     : `${names} are not Sponsored Products campaigns, so they were left out: hourly bids change Sponsored Products only.`
 }
+
+// ── the requests of a save ──────────────────────────────────────────────────────────────────────────────────────────
+
+export interface PlanReply { ok: boolean; status: number; body: unknown; error: string }
+export type PlanCall = (method: 'POST' | 'PATCH', path: string, body: unknown) => Promise<PlanReply>
+export interface PlanSaved { reply: PlanReply; answer: SaveAnswer; /** Special days that were not saved. */ lost: string[]; /** Why a plan that was to run stays Off; null: it is as the person asked. */ off: string | null }
+/**
+ * A new plan with special days is made Off, gets its days, and is switched on last: a plan that runs without its special days would do on
+ * these days what nobody asked for. A changed plan, and one without special days, is one request.
+ */
+export async function savePlan(call: PlanCall, o: { id: string | null; body: { enabled?: boolean } & Record<string, unknown>; specials: ReadonlyArray<{ name: string } & Record<string, unknown>> }): Promise<PlanSaved> {
+  const waits = !o.id && !!o.specials.length && o.body.enabled !== false
+  const reply = await call('POST', 'rank-schedule-groups', { ...o.body, ...(o.id ? { id: o.id } : {}), ...(waits ? { enabled: false } : {}) }), answer = readSaveAnswer(reply.body), lost: string[] = []
+  if (!reply.ok || !answer.ok) return { reply, answer, lost, off: null }
+  if (!o.id) for (const s of o.specials) { const r = await call('POST', `rank-schedule-groups/${answer.id}/events`, s); if (!r.ok) lost.push(s.name) }
+  if (!waits) return { reply, answer, lost, off: null }
+  if (lost.length) return { reply, answer, lost, off: 'It is Off until its special days are there' }
+  const on = await call('PATCH', `rank-schedule-groups/${answer.id}`, { enabled: true })
+  return { reply, answer, lost, off: on.ok ? null : on.status === 0 || on.status >= 500 ? 'Nexus did not say if it is on: look at it in the list' : `It is still Off. ${on.error}` }
+}

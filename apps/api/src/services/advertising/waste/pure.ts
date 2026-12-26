@@ -42,6 +42,8 @@ export const LAST_CHANGE_DAYS = 30
 /** Rows per page. */
 export const DEFAULT_PAGE_SIZE = 50
 export const MAX_PAGE_SIZE = 200
+/** The page reads a whole list at once (its chips, tiles and rows then count the same rows); the server builds all of them anyway. */
+export const MAX_LIST_SIZE = 2500
 /** `/rows/ids` answers at most this many ids. */
 export const MAX_IDS = 5000
 
@@ -122,6 +124,8 @@ export interface WasteRow {
   /** What waits for a person: one ask (approval or rule card) may cover several rows (`rows`). */
   waiting: null | {
     approvalId: string; by: Ref; at: string; expiresAt: string | null; rows: number
+    /** A rule's card: its content in one word, sent back with a yes. */
+    stamp?: string
     /** NFIX — the ask is a change plan: its steps (decided whole) and how many are not on this page. */
     plan?: { steps: number; offPage: number }
     /**
@@ -476,7 +480,9 @@ export function deliveryOf(status: string | null | undefined, rolledBackAt: Date
 
 // ── Filters, order, pages ───────────────────────────────────────────────────────────────────────────────────────
 
-export type ShowFilter = 'wasting' | 'waiting' | 'skipped' | 'turned-on' | 'clashes' | 'protected' | 'all'
+/** `work`: every row a person can do something about, all lists of the page but the quiet ones that only `all` shows. */
+export type ShowFilter = 'wasting' | 'waiting' | 'skipped' | 'turned-on' | 'clashes' | 'protected' | 'work' | 'all'
+const WORK: readonly ShowFilter[] = ['wasting', 'waiting', 'skipped', 'turned-on', 'clashes']
 export type KindFilter = 'keyword' | 'term' | 'all'
 export const SORT_KEYS = ['spend', 'clicks', 'orders', 'xCpa', 'text', 'where', 'product', 'owner', 'state'] as const
 export type SortKey = (typeof SORT_KEYS)[number]
@@ -488,7 +494,8 @@ export const isKeptSafe = (r: Pick<WasteRow, 'test' | 'state' | 'skipped'>) => r
 
 export function showMatches(r: WasteRow, show: ShowFilter): boolean {
   // A row listed only for what waits on it shows under Waiting, never as a keyword or term "with numbers" (All).
-  if (r.askOnly) return show === 'waiting' && r.waiting != null
+  if (r.askOnly) return (show === 'waiting' || show === 'work') && r.waiting != null
+  if (show === 'work') return WORK.some((s) => showMatches(r, s))
   if (show === 'wasting') return isWasting(r)
   if (show === 'waiting') return r.waiting != null
   if (show === 'skipped') return r.skipped != null
@@ -551,7 +558,7 @@ export function compareRows(sort: string | null | undefined): (a: WasteRow, b: W
 export const isMoneySort = (sort: string | null | undefined) => ['spend', 'xcpa'].includes(String(sort ?? '').replace(/^-/, '').toLowerCase())
 
 export function pageOf<T>(rows: readonly T[], page: number | null | undefined, pageSize: number | null | undefined): { rows: T[]; page: number; pageSize: number } {
-  const size = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.round(pageSize ?? DEFAULT_PAGE_SIZE)))
+  const size = Math.min(MAX_LIST_SIZE, Math.max(1, Math.round(pageSize ?? DEFAULT_PAGE_SIZE)))
   const p = Math.max(1, Math.round(page ?? 1))
   return { rows: rows.slice((p - 1) * size, p * size), page: p, pageSize: size }
 }

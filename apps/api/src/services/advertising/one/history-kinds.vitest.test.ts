@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EBAY_WHAT, FIELD, PROPOSAL_WHAT, fromSnapshots } from './history.js'
+import { EBAY_WHAT, FIELD, PROPOSAL_WHAT, changeWithoutMoney, fromSnapshots } from './history.js'
 
 const src = join(__dirname, '../../..')
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.ts$/.test(f) && !/vitest|\.test\./.test(f) ? [p] : [] })
@@ -44,10 +44,16 @@ describe('what a line keeps in its snapshots', () => {
     expect(fromSnapshots('set_campaign_authority_pins', { pinBids: false, pinPlacement: true, pinBudget: false }, { pinBids: true, pinPlacement: true, pinBudget: false }, false)).toEqual({ what: 'locks', unit: 'word', before: 'places', after: 'bids,places' })
     expect(fromSnapshots('set_campaign_bid_bounds', { minBidCents: null, maxBidCents: 180 }, { maxBidCents: 190 }, false)).toEqual({ what: 'limits_bid', unit: 'range', before: '|180', after: '|190' })
     expect(fromSnapshots('set_campaign_goal', { targetAcos: 0.3 }, { targetAcos: null }, false)).toEqual({ what: 'target_acos', unit: 'percent', before: '30', after: null })
+    expect(fromSnapshots('set_campaign_own_bid_limit', { multiple: null }, { multiple: 2 }, false)).toEqual({ what: 'limit_own', unit: 'word', before: null, after: '2' })
     expect(fromSnapshots('AD_PORTFOLIO_UPDATE', { name: 'A', budgetAmount: 100 }, { name: 'A', budgetAmount: 120.5 }, false)).toEqual({ what: 'cap', unit: 'money', before: '10000', after: '12050' })
     expect(fromSnapshots('AD_PORTFOLIO_UPDATE', { name: 'A' }, { name: 'B' }, false)).toEqual({ what: 'name', unit: 'word', before: 'A', after: 'B' })
   })
   it('without the money rights no money leaves', () => {
     for (const [action, b, a] of [['set_campaign_bid_bounds', { maxBidCents: 180 }, { maxBidCents: 190 }], ['set_campaign_budget_bounds', { maxBudgetCents: 180 }, { maxBudgetCents: 190 }], ['AD_PORTFOLIO_UPDATE', { budgetAmount: 1 }, { budgetAmount: 2 }]] as const) expect(fromSnapshots(action, b, a, true)).toMatchObject({ before: null, after: null })
   })
+})
+
+it('🔴 the words of a shop that refused lose every number but a percent and the code of the answer, for who may not see money', () => {
+  const line = (lastError: string) => changeWithoutMoney({ field: 'bid', oldValue: '45', newValue: '40', reason: 'It cost 24', delivery: { lastError } }).delivery!.lastError
+  expect([line('Bid 0.4703 is above the maximum of 0.3719'), line('HTTP 422: budget 1,250.00 too low, B0TEST1234 is out'), line('no change of 12% allowed')]).toEqual(['Bid … is above the maximum of …', 'HTTP 422: budget … too low, B0TEST1234 is out', 'no change of 12% allowed'])
 })

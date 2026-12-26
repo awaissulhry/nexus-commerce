@@ -22,7 +22,7 @@ import {
   type RuleMetric, type RuleOp, type RuleBenchmark, conditionSentence, actionSentence, conditionValueLabel,
   ruleHides,
 } from '../_lib/rules'
-import { LOSES_MONEY } from '../../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { pillTone } from '../../../_shared/pillTone'
 import { Listbox } from '@/design-system/components'
 
@@ -388,7 +388,7 @@ export function RuleEditor({ ruleId, template, fromRuleId }: { ruleId?: string; 
     <Button disabled={busy} onClick={() => router.push('/marketing/ads/ebay/automation')}>Cancel</Button>
         <span style={{ flex: 1 }} />
     <Button disabled={busy || !name.trim()} title="Dry-run the rule against live data — no proposals, no cooldowns" onClick={() => void doPreview()}>{busy ? '…' : 'Preview matches'}</Button>
-    <Button variant="primary" disabled={!hides && (busy || !name.trim())} heldReason={hides ? LOSES_MONEY : null} onClick={() => void doSave()}>{isEdit ? 'Save rule' : 'Create rule (disabled + PROPOSE)'}</Button>
+    <Button variant="primary" disabled={!hides && (busy || !name.trim())} heldReason={hides ? CHANGE_NEEDS_MONEY : null} onClick={() => void doSave()}>{isEdit ? 'Save rule' : 'Create rule (disabled + PROPOSE)'}</Button>
       </div>
       <p className="eb-be-hint" style={{ marginTop: 6 }}>
         New rules are created <b>disabled</b> in <b>PROPOSE</b> — enable them on the hub when ready. Suggested for fee/sales windows: exclude the last 3 days (eBay reconciles attribution for ~72h).

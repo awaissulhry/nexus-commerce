@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { Prisma } from '@nexus/database'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * E5 (eBay Ads) — the automation engine + weekly digest.
@@ -21,8 +23,10 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { ebayStamp } from '../advertising/yes-shown.js'
 import * as writes from './ebay-ads-write.service.js'
 import { storedLimit } from '../ads-core/ebay-margin.js'
+import { didOf, NotTakenBack, ratesOf, startAds, takeBack, type Did } from './ebay-take-back.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { marketplaceShort } from '../ads-core/ebay-marketplace.js'
 import { parseGuardrails, capActions } from '../ads-core/ebay-rule-guardrails.js'
@@ -213,7 +217,8 @@ interface CandidateChange {
   from: unknown
   to: unknown
   reasoning: object
-  apply: () => Promise<{ ok: boolean; detail: string }>
+  /** `did`: what it did, where the question alone does not say it (ebay-take-back.ts). */
+  apply: () => Promise<{ ok: boolean; detail: string; did?: Did }>
   inverse: object // stored for rollback
   forcePropose?: boolean // ER1 — campaign posture SUGGEST downgrades apply→propose
   estimatedImpact?: EstimatedImpact | null // ER4 E3
@@ -393,8 +398,8 @@ async function candidatesForRule(rule: { id: string; marketplace: string | null;
           ...base, kind: 'reactivate_ad', from: 'STALE', to: 're-promoted', forcePropose,
           inverse: { type: 'remove_ad', listingId: ad.listingId! },
           apply: async () => {
-            const r = await writes.promoteListings(ctx, { campaignId: ad.campaign.id, items: [{ listingId: ad.listingId!, ratePct: ratePct ?? undefined }] })
-            return { ok: !!r.results[0]?.ok, detail: r.results[0]?.blocked ?? r.results[0]?.error ?? `re-promoted (${r.mode})` }
+            const { answer: r, started, no } = await startAds(ctx, ad.campaign.id, [{ listingId: ad.listingId!, ratePct: ratePct ?? undefined }])
+            return no ? { ok: false, detail: no } : { ok: true, detail: `re-promoted (${r.mode})`, did: { started } }
           },
         })
       } else if (action.type === 'alert') {
@@ -506,20 +511,16 @@ export async function evaluateEbayAdsRules(onlyRuleId?: string): Promise<Evaluat
         if (candMode === 'apply' && cand.kind !== 'alert') {
           // A write the gate (or the kill switch) refuses throws before anything is written: recorded as refused,
           // and the run goes on with the next candidate.
-          const outcome = await cand.apply().catch((e: Error) => ({ ok: false, detail: `refused: ${e.message}` }))
+          const outcome = await cand.apply().catch((e: Error): Awaited<ReturnType<typeof cand.apply>> => ({ ok: false, detail: `refused: ${e.message}` })), said = { detail: outcome.detail, ...(outcome.did ? { did: outcome.did } : {}) } as object
           await prisma.ebayAdsProposal.upsert({
             where: { workspace_proposedKey: workspaceKey({ proposedKey: proposedKey }) },
-            create: { ...data, proposedKey, status: outcome.ok ? 'APPLIED' : 'REJECTED', decidedBy: AUTOMATION_ACTOR, decidedAt: new Date(), appliedResult: { detail: outcome.detail } as object },
-            update: { ...data, status: outcome.ok ? 'APPLIED' : 'REJECTED', decidedBy: AUTOMATION_ACTOR, decidedAt: new Date(), appliedResult: { detail: outcome.detail } as object },
+            create: { ...data, proposedKey, status: outcome.ok ? 'APPLIED' : 'REJECTED', decidedBy: AUTOMATION_ACTOR, decidedAt: new Date(), appliedResult: said },
+            update: { ...data, status: outcome.ok ? 'APPLIED' : 'REJECTED', decidedBy: AUTOMATION_ACTOR, decidedAt: new Date(), appliedResult: said },
           })
           if (outcome.ok) applied++
           summary.push({ key: proposedKey, mode: 'applied', detail: outcome.detail })
         } else {
-          await prisma.ebayAdsProposal.upsert({
-            where: { workspace_proposedKey: workspaceKey({ proposedKey: proposedKey }) },
-            create: { ...data, proposedKey, status: 'PENDING' },
-            update: { ...data, status: 'PENDING', decidedBy: null, decidedAt: null, appliedResult: undefined },
-          })
+          if (!(await askAgain(proposedKey, data, { refresh: false }))) continue // somebody answers it at this moment
           proposed++
           summary.push({ key: proposedKey, mode: 'proposed', from: cand.from, to: cand.to })
         }
@@ -542,8 +543,52 @@ export async function evaluateEbayAdsRules(onlyRuleId?: string): Promise<Evaluat
 }
 
 // ── Proposal decisions + rollback ────────────────────────────────────────────
-export async function decideProposals(actorUserId: string | null, ids: string[], decision: 'approve' | 'reject', snoozeDays?: number): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
-  const out: Array<{ id: string; ok: boolean; detail: string }> = []
+/** What a page showed, by question: the value of now and the new one in its words, and the stamp of what the question is about. */
+export type EbayShown = Readonly<Record<string, { now?: string | null; next?: string | null; stamp?: string | null } | undefined>>
+export interface ProposalDecided { id: string; ok: boolean; detail: string; /** It is another one now: nothing was sent, and this is what it is. */ changed?: { now: string; next: string; stamp: string } }
+
+/**
+ * Asks, or asks again. Left as they are: a question somebody says yes to at this moment, and a no whose time still runs. `refresh`: a question
+ * that waits already is written anew with what is true now.
+ */
+async function askAgain(proposedKey: string, data: Omit<Prisma.EbayAdsProposalUncheckedCreateInput, 'proposedKey' | 'status'>, opts: { refresh: boolean }): Promise<boolean> {
+  const there = await prisma.ebayAdsProposal.findUnique({ where: { workspace_proposedKey: workspaceKey({ proposedKey }) }, select: { id: true, status: true, decidedAt: true, expiresAt: true, appliedResult: true } })
+  if (!there) return (await prisma.ebayAdsProposal.createMany({ data: [{ ...data, proposedKey, status: 'PENDING' }], skipDuplicates: true })).count > 0
+  if (there.status === 'PENDING' && !opts.refresh) return false
+  if (there.status === 'REJECTED' && there.expiresAt && there.expiresAt > new Date()) return false
+  if (there.status === 'APPLIED' && (there.appliedResult as { taken?: unknown } | null)?.taken) return false
+  const { expiresAt, ...rest } = data
+  return (await prisma.ebayAdsProposal.updateMany({ where: { id: there.id, status: there.status, decidedAt: there.decidedAt }, data: { ...rest, ...(there.status === 'PENDING' ? {} : { expiresAt }), status: 'PENDING', decidedBy: null, decidedAt: null } })).count > 0
+}
+
+/**
+ * The rate or the bid this question starts from, as eBay has it by Nexus' last look; null: this kind has none, or it is not known. The
+ * new value is a fixed one, so a yes never adds up; but "6% → 8%" said yes to while it stands at 12% would be a cut nobody asked for.
+ */
+async function valueNow(p: { kind: string; entityRef: unknown }): Promise<string | null> {
+  const ref = p.entityRef as { campaignId?: string; listingId?: string; keywordId?: string }
+  if (p.kind === 'adjust_ad_rate' && ref.campaignId && ref.listingId) {
+    const rate = (await ratesOf(ref.campaignId, [ref.listingId])).get(ref.listingId)
+    return rate == null ? null : `${rate}%`
+  }
+  if (p.kind === 'bid_down_keyword' && ref.keywordId) {
+    const k = await prisma.ebayKeyword.findUnique({ where: { id: ref.keywordId }, select: { bidCents: true } })
+    return k?.bidCents == null ? null : `€${(k.bidCents / 100).toFixed(2)}`
+  }
+  if (p.kind === 'rate_discovery_step' && ref.campaignId) {
+    const plan = await prisma.ebayRateDiscoveryPlan.findUnique({ where: { campaignId: ref.campaignId }, select: { currentPct: true } })
+    return plan?.currentPct == null ? null : `${Number(plan.currentPct)}%`
+  }
+  return null
+}
+const amount = (v: unknown): number => Number(String(v ?? '').replace(/[€%\s]/g, '').replace(',', '.'))
+
+/**
+ * Each question gets one answer: it is taken in one statement before anything is written, so a second yes, or a no at the same moment,
+ * hears that it is answered. When eBay refuses, or the process ends in between (`settleLeftCards`, advertising/yes-taken.ts), it waits again.
+ */
+export async function decideProposals(actorUserId: string | null, ids: string[], decision: 'approve' | 'reject', snoozeDays?: number, shown: EbayShown = {}): Promise<ProposalDecided[]> {
+  const out: ProposalDecided[] = []
   for (const id of ids) {
     const p = await prisma.ebayAdsProposal.findUnique({ where: { id } })
     if (!p || p.status !== 'PENDING') { out.push({ id, ok: false, detail: 'not pending' }); continue }
@@ -553,51 +598,67 @@ export async function decideProposals(actorUserId: string | null, ids: string[],
       // creation stamps every proposal with a +14d PENDING expiry, which would
       // otherwise read as a two-week snooze.
       const snooze = snoozeDays && snoozeDays > 0 ? new Date(Date.now() + Math.min(snoozeDays, 3650) * 86_400_000) : null
-      await prisma.ebayAdsProposal.update({ where: { id }, data: { status: 'REJECTED', decidedBy: actorUserId, decidedAt: new Date(), expiresAt: snooze } })
-      out.push({ id, ok: true, detail: snooze ? `snoozed until ${snooze.toISOString().slice(0, 10)}` : 'rejected' })
+      const { count } = await prisma.ebayAdsProposal.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED', decidedBy: actorUserId, decidedAt: new Date(), expiresAt: snooze } })
+      out.push(count ? { id, ok: true, detail: snooze ? `snoozed until ${snooze.toISOString().slice(0, 10)}` : 'rejected' } : { id, ok: false, detail: 'not pending' })
       continue
     }
+    const act = (p.proposedAction ?? {}) as { from?: unknown; to?: unknown }, now = await valueNow(p), page = shown[id], saw = page?.now ?? act.from, stamp = ebayStamp(p), next = String(act.to)
+    // Another value now; or the question itself was written anew: more listings than the page showed.
+    const moved = now !== null && Number.isFinite(amount(saw)) && Math.abs(amount(saw) - amount(now)) > 0.0049
+    if (moved || (page?.stamp && page.stamp !== stamp) || (page?.next != null && page.next !== next) || (now === null && page?.now != null && page.now !== String(act.from ?? ''))) {
+      const is = now ?? String(act.from ?? '')
+      out.push({ id, ok: false, detail: `${moved ? `It is ${is} now, not ${String(saw)}, and this yes would set ${next}` : `This question asks for something else now: ${is} → ${next}`}. Nothing was sent. Look again.`, changed: { now: is, next, stamp } })
+      continue
+    }
+    const token = randomUUID(), mine = { id, status: 'APPLIED', appliedResult: { path: ['taken', 'id'], equals: token } }
+    const { count } = await prisma.ebayAdsProposal.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'APPLIED', decidedBy: actorUserId, decidedAt: new Date(), appliedResult: { taken: { id: token } } } })
+    if (!count) { out.push({ id, ok: false, detail: 'not pending' }); continue }
+    // A yes to many listings asks eBay for each: it says that it is alive, so nobody takes it for left behind (settleLeftCards).
+    const alive = setInterval(() => { prisma.ebayAdsProposal.updateMany({ where: mine, data: { decidedAt: new Date() } }).catch(() => undefined) }, 30_000)
+    alive.unref?.()
     try {
-      const detail = await applyProposalAction(actorUserId, p)
-      await prisma.ebayAdsProposal.update({ where: { id }, data: { status: 'APPLIED', decidedBy: actorUserId, decidedAt: new Date(), appliedResult: { detail } as object } })
+      const { detail, did } = await applyProposalAction(actorUserId, p)
+      await prisma.ebayAdsProposal.updateMany({ where: mine, data: { status: 'APPLIED', decidedBy: actorUserId, decidedAt: new Date(), appliedResult: { detail, ...(did ? { did } : {}) } as object } })
       out.push({ id, ok: true, detail })
     } catch (e) {
+      await prisma.ebayAdsProposal.updateMany({ where: mine, data: { status: 'PENDING', decidedBy: null, decidedAt: null, appliedResult: p.appliedResult ?? Prisma.DbNull } })
       out.push({ id, ok: false, detail: (e as Error).message })
-    }
+    } finally { clearInterval(alive) }
   }
   return out
 }
 
-async function applyProposalAction(actorUserId: string | null, p: { kind: string; entityRef: unknown; proposedAction: unknown }): Promise<string> {
+/** Does what the question asks. `did`: what stood there just before, and what it did: that is what "Take back" undoes (ebay-take-back.ts). */
+async function applyProposalAction(actorUserId: string | null, p: { kind: string; entityRef: unknown; proposedAction: unknown }): Promise<{ detail: string; did?: Did }> {
   const ctx = { actorUserId: actorUserId ?? AUTOMATION_ACTOR }
   const ref = p.entityRef as { campaignId: string; listingId?: string; keywordId?: string }
   const act = p.proposedAction as { to?: unknown }
   if (p.kind === 'adjust_ad_rate' && ref.listingId) {
     const ratePct = Number(String(act.to ?? '').replace('%', ''))
-    const r = await writes.setAdRates(ctx, ref.campaignId, [{ listingId: ref.listingId, ratePct }])
+    const was = (await ratesOf(ref.campaignId, [ref.listingId])).get(ref.listingId) ?? null, r = await writes.setAdRates(ctx, ref.campaignId, [{ listingId: ref.listingId, ratePct }])
     if (!r.results[0]?.ok) throw new Error(r.results[0]?.blocked ?? r.results[0]?.error ?? 'failed')
-    return `rate → ${ratePct}% (${r.mode})`
+    return { detail: `rate → ${ratePct}% (${r.mode})`, did: { rates: { [ref.listingId]: { was, set: ratePct } } } }
   }
   if (p.kind === 'pause_ad' && ref.listingId) {
-    const r = await writes.removeAds(ctx, ref.campaignId, [ref.listingId])
+    const was = await ratesOf(ref.campaignId, [ref.listingId]), r = await writes.removeAds(ctx, ref.campaignId, [ref.listingId])
     if (!r.results[0]?.ok) throw new Error(r.results[0]?.error ?? 'failed')
-    return `ad removed (${r.mode})`
+    return { detail: `ad removed (${r.mode})`, did: { stopped: Object.fromEntries(was) } }
   }
   if (p.kind === 'reactivate_ad' && ref.listingId) {
-    const r = await writes.promoteListings(ctx, { campaignId: ref.campaignId, items: [{ listingId: ref.listingId }] })
-    if (!r.results[0]?.ok) throw new Error(r.results[0]?.blocked ?? r.results[0]?.error ?? 'failed')
-    return `re-promoted (${r.mode})`
+    const { answer: r, started, no } = await startAds(ctx, ref.campaignId, [{ listingId: ref.listingId }])
+    if (no) throw new Error(no)
+    return { detail: `re-promoted (${r.mode})`, did: { started } }
   }
   if (p.kind === 'pause_keyword' && ref.keywordId) {
-    const r = await writes.updateKeywords(ctx, ref.campaignId, [{ keywordId: ref.keywordId, status: 'PAUSED' }])
+    const was = await prisma.ebayKeyword.findUnique({ where: { id: ref.keywordId }, select: { status: true } }), r = await writes.updateKeywords(ctx, ref.campaignId, [{ keywordId: ref.keywordId, status: 'PAUSED' }])
     if (!r.results[0]?.ok) throw new Error(r.results[0]?.error ?? 'failed')
-    return `keyword paused (${r.mode})`
+    return { detail: `keyword paused (${r.mode})`, did: { keyword: { id: ref.keywordId, status: { was: was?.status ?? 'PAUSED', set: 'PAUSED' } } } }
   }
   if (p.kind === 'bid_down_keyword' && ref.keywordId) {
     const bidCents = Math.round(Number(String(act.to ?? '').replace(/[€\s]/g, '').replace(',', '.')) * 100)
-    const r = await writes.updateKeywords(ctx, ref.campaignId, [{ keywordId: ref.keywordId, bidCents }])
+    const was = await prisma.ebayKeyword.findUnique({ where: { id: ref.keywordId }, select: { bidCents: true } }), r = await writes.updateKeywords(ctx, ref.campaignId, [{ keywordId: ref.keywordId, bidCents }])
     if (!r.results[0]?.ok) throw new Error(r.results[0]?.error ?? 'failed')
-    return `bid → €${(bidCents / 100).toFixed(2)} (${r.mode})`
+    return { detail: `bid → €${(bidCents / 100).toFixed(2)} (${r.mode})`, did: { keyword: { id: ref.keywordId, bidCents: { was: was?.bidCents ?? null, set: bidCents } } } }
   }
   if (p.kind === 'rate_discovery_step') {
     const refd = p.entityRef as { campaignId: string }
@@ -613,68 +674,37 @@ async function applyProposalAction(actorUserId: string | null, p: { kind: string
       const l = eco.get(a.listingId!), under = (be: number | null | undefined) => Math.max(2, Math.round(Math.min(target, be ?? target) * 10) / 10), now = a.bidPercentage ?? camp.bidPercentage
       return { listingId: a.listingId!, ratePct: stepDownForTax(now == null ? null : Number(now.toString()), under(l?.pct), under(l?.todayPct)) }
     })
-    const r = await writes.setAdRates(ctx, refd.campaignId, items)
+    const was = await ratesOf(refd.campaignId, items.map((x) => x.listingId)), r = await writes.setAdRates(ctx, refd.campaignId, items), went = new Set(r.results.filter((x) => x.ok).map((x) => x.key))
     const ok = r.results.filter((x) => x.ok).length
     await prisma.ebayRateDiscoveryPlan.update({ where: { campaignId: refd.campaignId }, data: { currentPct: target.toFixed(1), lastStepAt: new Date() } }).catch(() => {})
-    return `discovery step → ${target}%: ${ok}/${items.length} ad(s) set (${r.mode}); BE-clamped where costs exist`
+    return { detail: `discovery step → ${target}%: ${ok}/${items.length} ad(s) set (${r.mode}); BE-clamped where costs exist`, did: { rates: Object.fromEntries(items.filter((x) => went.has(x.listingId)).map((x) => [x.listingId, { was: was.get(x.listingId) ?? null, set: x.ratePct }])) } }
   }
   if (p.kind === 'enroll_catch_all') {
     const ref2 = p.entityRef as { campaignId: string; listingIds?: string[] }
     const listingIds = ref2.listingIds ?? []
     if (!ref2.campaignId || !listingIds.length) throw new Error('nothing to enroll')
-    const r = await writes.promoteListings(ctx, { campaignId: ref2.campaignId, items: listingIds.map((listingId) => ({ listingId })) })
-    const ok = r.results.filter((x) => x.ok).length
-    return `enrolled ${ok}/${listingIds.length} listing(s) (${r.mode})${ok < listingIds.length ? ' — see campaign for per-item blocks' : ''}`
+    const { answer: r, started, left, no } = await startAds(ctx, ref2.campaignId, listingIds.map((listingId) => ({ listingId })))
+    if (no) throw new Error(no)
+    const ok = Object.keys(started).length, blocked = r.results.some((x) => !x.ok)
+    return { detail: `enrolled ${ok}/${listingIds.length} listing(s) (${r.mode})${left ? `. ${left}` : ''}${blocked ? ' — see campaign for per-item blocks' : ''}`, did: { started } }
   }
-  if (p.kind === 'alert') return 'acknowledged'
+  if (p.kind === 'alert') return { detail: 'acknowledged' }
   throw new Error(`unsupported proposal kind ${p.kind}`)
 }
 
 export async function rollbackProposal(actorUserId: string | null, id: string): Promise<string> {
   const p = await prisma.ebayAdsProposal.findUniqueOrThrow({ where: { id } })
-  if (p.status !== 'APPLIED') throw new Error('only APPLIED proposals can be rolled back')
-  const ctx = { actorUserId: actorUserId ?? AUTOMATION_ACTOR }
-  const ref = p.entityRef as { campaignId: string; listingId?: string; keywordId?: string }
-  const inv = (p.proposedAction as { inverse?: Record<string, unknown> }).inverse ?? {}
-  let detail = ''
-  if (inv.type === 'set_rate' && ref.listingId) {
-    const r = await writes.setAdRates(ctx, ref.campaignId, [{ listingId: ref.listingId, ratePct: Number(inv.ratePct) }], { reason: `rollback of proposal ${p.id}` })
-    detail = r.results[0]?.ok ? `rate restored to ${inv.ratePct}%` : (r.results[0]?.error ?? 'failed')
-    if (!r.results[0]?.ok) throw new Error(detail)
-  } else if (inv.type === 'promote' && ref.listingId) {
-    const r = await writes.promoteListings(ctx, { campaignId: ref.campaignId, items: [{ listingId: ref.listingId, ratePct: inv.ratePct != null ? Number(inv.ratePct) : undefined }], override: { reason: `rollback of proposal ${p.id}` } })
-    detail = r.results[0]?.ok ? 're-promoted' : (r.results[0]?.blocked ?? r.results[0]?.error ?? 'failed')
-    if (!r.results[0]?.ok) throw new Error(detail)
-  } else if (inv.type === 'remove_ad' && ref.listingId) {
-    const r = await writes.removeAds(ctx, ref.campaignId, [ref.listingId])
-    detail = r.results[0]?.ok ? 'ad removed again' : (r.results[0]?.error ?? 'failed')
-  } else if (inv.type === 'keyword_status' && ref.keywordId) {
-    const r = await writes.updateKeywords(ctx, ref.campaignId, [{ keywordId: ref.keywordId, status: inv.status as 'ACTIVE' | 'PAUSED' }])
-    detail = r.results[0]?.ok ? `keyword ${String(inv.status).toLowerCase()}` : (r.results[0]?.error ?? 'failed')
-  } else if (inv.type === 'keyword_bid' && ref.keywordId) {
-    const r = await writes.updateKeywords(ctx, ref.campaignId, [{ keywordId: ref.keywordId, bidCents: Number(inv.bidCents) }])
-    detail = r.results[0]?.ok ? `bid restored` : (r.results[0]?.error ?? 'failed')
-  } else if (inv.type === 'discovery_rates' && ref.campaignId) {
-    // inverse of a discovery step: restore per-ad rates and HALT the ladder
-    // (a rollback is operator intervention — discovery must not re-propose).
-    const rates = (inv.rates as Record<string, number | null> | undefined) ?? {}
-    const items = Object.entries(rates).filter(([, v]) => v != null).map(([listingId, ratePct]) => ({ listingId, ratePct: ratePct! }))
-    if (!items.length) throw new Error('no previous rates recorded for this discovery step')
-    const r = await writes.setAdRates(ctx, ref.campaignId, items, { reason: `rollback of discovery step (proposal ${p.id})` })
-    const ok = r.results.filter((x) => x.ok).length
-    await prisma.ebayRateDiscoveryPlan.update({ where: { campaignId: ref.campaignId }, data: { status: 'HALTED' } }).catch(() => {})
-    detail = `${ok}/${items.length} rate(s) restored — discovery HALTED`
-  } else if (inv.type === 'remove_ads' && ref.campaignId) {
-    // inverse of enroll_catch_all — un-promote the batch that was enrolled
-    const ids = ((inv.listingIds as string[] | undefined) ?? []).filter(Boolean)
-    if (!ids.length) throw new Error('no listing ids recorded for this enrollment')
-    const r = await writes.removeAds(ctx, ref.campaignId, ids)
-    const ok = r.results.filter((x) => x.ok).length
-    detail = `${ok}/${ids.length} enrollment(s) removed`
-  } else {
-    throw new Error('no inverse recorded for this proposal')
+  if (p.status !== 'APPLIED') throw new NotTakenBack('only APPLIED proposals can be rolled back')
+  if ((p.appliedResult as { taken?: unknown } | null)?.taken) throw new NotTakenBack('This yes is just on its way to eBay. Try again in a moment.')
+  const did = didOf(p)
+  if (!did) throw new NotTakenBack('no inverse recorded for this proposal')
+  let detail = await takeBack({ actorUserId: actorUserId ?? AUTOMATION_ACTOR }, p, did)
+  if (p.kind === 'rate_discovery_step') {
+    // A step that a person takes back HALTS the ladder: discovery must not ask for it again.
+    await prisma.ebayRateDiscoveryPlan.update({ where: { campaignId: (p.entityRef as { campaignId: string }).campaignId }, data: { status: 'HALTED' } }).catch(() => {})
+    detail += ' — discovery HALTED'
   }
-  await prisma.ebayAdsProposal.update({ where: { id }, data: { status: 'ROLLED_BACK', appliedResult: { ...(p.appliedResult as object ?? {}), rollback: detail } as object } })
+  await prisma.ebayAdsProposal.updateMany({ where: { id, status: 'APPLIED', decidedAt: p.decidedAt }, data: { status: 'ROLLED_BACK', appliedResult: { ...(p.appliedResult as object ?? {}), rollback: detail } as object } })
   return detail
 }
 
@@ -909,29 +939,17 @@ export async function runCoverageGuard(): Promise<{ unpromoted: number; proposal
     where: { nexusManaged: true, fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] }, name: { startsWith: 'catch_all-' }, ...POLICY_ALLOWS },
     orderBy: { createdAt: 'desc' },
   })
-  await prisma.ebayAdsProposal.upsert({
-    where: { workspace_proposedKey: workspaceKey({ proposedKey: proposedKey }) },
-    create: {
-      kind: catchAll ? 'enroll_catch_all' : 'alert',
-      entityRef: (catchAll
-        ? { campaignId: catchAll.id, externalCampaignId: catchAll.externalCampaignId, campaignName: catchAll.name, listingIds: unpromoted.map((u) => u.itemId), marketplace: catchAll.marketplace }
-        : { campaignName: '— no catch-all campaign exists —', listingIds: unpromoted.map((u) => u.itemId), marketplace: 'EBAY_IT' }) as object,
-      proposedAction: { from: `${unpromoted.length} unpromoted listing(s)`, to: catchAll ? `enroll into "${catchAll.name}"` : 'create a catch-all campaign (builder → Protect margin)', inverse: { type: 'remove_ads', listingIds: unpromoted.map((u) => u.itemId) } } as object,
-      reasoning: { coverage: `${promoted.size}/${live.length} live listings promoted` } as object,
-      proposedKey,
-      status: 'PENDING',
-      expiresAt: new Date(Date.now() + 7 * 86_400_000),
-    },
-    update: {
-      kind: catchAll ? 'enroll_catch_all' : 'alert',
-      entityRef: (catchAll
-        ? { campaignId: catchAll.id, externalCampaignId: catchAll.externalCampaignId, campaignName: catchAll.name, listingIds: unpromoted.map((u) => u.itemId), marketplace: catchAll.marketplace }
-        : { campaignName: '— no catch-all campaign exists —', listingIds: unpromoted.map((u) => u.itemId), marketplace: 'EBAY_IT' }) as object,
-      proposedAction: { from: `${unpromoted.length} unpromoted listing(s)`, to: catchAll ? `enroll into "${catchAll.name}"` : 'create a catch-all campaign (builder → Protect margin)', inverse: { type: 'remove_ads', listingIds: unpromoted.map((u) => u.itemId) } } as object,
-      status: 'PENDING', decidedBy: null, decidedAt: null,
-    },
-  })
-  return { unpromoted: unpromoted.length, proposal: true }
+  // A person's no, for 30 days or for ever, stands; and a yes that is on its way keeps the listings it was said to.
+  const proposal = await askAgain(proposedKey, {
+    kind: catchAll ? 'enroll_catch_all' : 'alert',
+    entityRef: (catchAll
+      ? { campaignId: catchAll.id, externalCampaignId: catchAll.externalCampaignId, campaignName: catchAll.name, listingIds: unpromoted.map((u) => u.itemId), marketplace: catchAll.marketplace }
+      : { campaignName: '— no catch-all campaign exists —', listingIds: unpromoted.map((u) => u.itemId), marketplace: 'EBAY_IT' }) as object,
+    proposedAction: { from: `${unpromoted.length} unpromoted listing(s)`, to: catchAll ? `enroll into "${catchAll.name}"` : 'create a catch-all campaign (builder → Protect margin)', inverse: { type: 'remove_ads', listingIds: unpromoted.map((u) => u.itemId) } } as object,
+    reasoning: { coverage: `${promoted.size}/${live.length} live listings promoted` } as object,
+    expiresAt: new Date(Date.now() + 7 * 86_400_000),
+  }, { refresh: true })
+  return { unpromoted: unpromoted.length, proposal }
 }
 
 // ── ER2 — Rate Discovery ladder (SPEC-campaign-builder §5④) ─────────────────
@@ -982,21 +1000,13 @@ export async function evaluateRateDiscovery(): Promise<{ plans: number; proposed
         return acc == null || score > acc.score ? { pct: Number(h.pct), score } : acc
       }, null)
       await prisma.ebayRateDiscoveryPlan.update({ where: { id: plan.id }, data: { status: 'COMPLETE', bestPct: best != null ? best.pct.toFixed(1) : null } })
-      await prisma.ebayAdsProposal.upsert({
-        where: { workspace_proposedKey: workspaceKey({ proposedKey: `discovery:${plan.campaignId}` }) },
-        create: {
-          kind: 'alert', proposedKey: `discovery:${plan.campaignId}`, status: 'PENDING',
-          entityRef: { campaignId: plan.campaign.id, externalCampaignId: plan.campaign.externalCampaignId, campaignName: plan.campaign.name, marketplace: plan.campaign.marketplace } as object,
-          proposedAction: { from: `ladder ${floor}%→${cap}%`, to: best != null ? `best net-of-fees sales/day at ${best.pct}% — consider settling there` : 'complete (no window data)', inverse: {} } as object,
-          reasoning: { discovery: history } as object,
-          expiresAt: new Date(Date.now() + 14 * 86_400_000),
-        },
-        update: {
-          kind: 'alert', status: 'PENDING', decidedBy: null, decidedAt: null,
-          proposedAction: { from: `ladder ${floor}%→${cap}%`, to: best != null ? `best net-of-fees sales/day at ${best.pct}% — consider settling there` : 'complete (no window data)', inverse: {} } as object,
-          reasoning: { discovery: history } as object,
-        },
-      })
+      await askAgain(`discovery:${plan.campaignId}`, {
+        kind: 'alert',
+        entityRef: { campaignId: plan.campaign.id, externalCampaignId: plan.campaign.externalCampaignId, campaignName: plan.campaign.name, marketplace: plan.campaign.marketplace } as object,
+        proposedAction: { from: `ladder ${floor}%→${cap}%`, to: best != null ? `best net-of-fees sales/day at ${best.pct}% — consider settling there` : 'complete (no window data)', inverse: {} } as object,
+        reasoning: { discovery: history } as object,
+        expiresAt: new Date(Date.now() + 14 * 86_400_000),
+      }, { refresh: true })
       report.completed++
       continue
     }
@@ -1007,22 +1017,14 @@ export async function evaluateRateDiscovery(): Promise<{ plans: number; proposed
     const prevRates = Object.fromEntries(ads.map((a) => [a.listingId!, a.bidPercentage != null ? Number(a.bidPercentage.toString()) : null]))
     const existing = await prisma.ebayAdsProposal.findUnique({ where: { workspace_proposedKey: workspaceKey({ proposedKey: `discovery:${plan.campaignId}` }) } })
     if (existing?.status === 'PENDING') continue // step already awaiting a decision
-    await prisma.ebayAdsProposal.upsert({
-      where: { workspace_proposedKey: workspaceKey({ proposedKey: `discovery:${plan.campaignId}` }) },
-      create: {
-        kind: 'rate_discovery_step', proposedKey: `discovery:${plan.campaignId}`, status: 'PENDING',
-        entityRef: { campaignId: plan.campaign.id, externalCampaignId: plan.campaign.externalCampaignId, campaignName: plan.campaign.name, marketplace: plan.campaign.marketplace } as object,
-        proposedAction: { from: current != null ? `${current}%` : 'launch rates', to: `${target}% (all ads, clamped per listing to break-even)`, targetPct: target, inverse: { type: 'discovery_rates', rates: prevRates } } as object,
-        reasoning: { plan: { floor, cap, step, dwellDays: plan.dwellDays }, windows: history } as object,
-        expiresAt: new Date(Date.now() + 14 * 86_400_000),
-      },
-      update: {
-        kind: 'rate_discovery_step', status: 'PENDING', decidedBy: null, decidedAt: null,
-        proposedAction: { from: current != null ? `${current}%` : 'launch rates', to: `${target}% (all ads, clamped per listing to break-even)`, targetPct: target, inverse: { type: 'discovery_rates', rates: prevRates } } as object,
-        reasoning: { plan: { floor, cap, step, dwellDays: plan.dwellDays }, windows: history } as object,
-      },
-    })
-    report.proposed++
+    const asked = await askAgain(`discovery:${plan.campaignId}`, {
+      kind: 'rate_discovery_step',
+      entityRef: { campaignId: plan.campaign.id, externalCampaignId: plan.campaign.externalCampaignId, campaignName: plan.campaign.name, marketplace: plan.campaign.marketplace } as object,
+      proposedAction: { from: current != null ? `${current}%` : 'launch rates', to: `${target}% (all ads, clamped per listing to break-even)`, targetPct: target, inverse: { type: 'discovery_rates', rates: prevRates } } as object,
+      reasoning: { plan: { floor, cap, step, dwellDays: plan.dwellDays }, windows: history } as object,
+      expiresAt: new Date(Date.now() + 14 * 86_400_000),
+    }, { refresh: false })
+    if (asked) report.proposed++
     void ctx
   }
   return report
@@ -1036,7 +1038,7 @@ export async function runAnomalyGuard(): Promise<{ anomalies: number; ceilings: 
     try {
       const { notifyAutomation } = await import('../advertising/ads-automation-notify.service.js')
       for (const a of anoms) {
-        await notifyAutomation({ type: 'ebay-ads-anomaly', severity: a.severity === 'CRITICAL' ? 'danger' : 'warn', title: `eBay ads: ${a.type.replace(/_/g, ' ')}`, body: a.message, href: '/marketing/ads/ebay' })
+        await notifyAutomation({ type: 'ebay-ads-anomaly', severity: a.severity === 'CRITICAL' ? 'danger' : 'warn', title: `eBay ads: ${a.type.replace(/_/g, ' ')}`, body: a.message, href: '/marketing/ads?chs=ebay' })
       }
       for (const c of ceils.filter((x) => x.pct >= 80)) {
         await notifyAutomation({ type: 'ebay-ads-ceiling', severity: c.pct >= 100 ? 'danger' : 'warn', title: `eBay ${c.marketplace} spend at ${c.pct}% of monthly ceiling`, body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation' })
@@ -1104,7 +1106,7 @@ export async function generateWeeklyDigest(): Promise<{ weekStart: string; creat
   await prisma.ebayAdsDigest.upsert({ where: { workspace_weekStart: workspaceKey({ weekStart: weekStart }) }, create: { weekStart, payload: payload as object }, update: { payload: payload as object } })
   try {
     const { notifyAutomation } = await import('../advertising/ads-automation-notify.service.js')
-    await notifyAutomation({ type: 'ebay-ads-digest', severity: 'info', title: `eBay ads weekly digest ready (${payload.week.start})`, body: `${money.moneyLine} · ${pending.length} proposal(s) awaiting review`, href: '/marketing/ads/ebay/digest' })
+    await notifyAutomation({ type: 'ebay-ads-digest', severity: 'info', title: `eBay ads weekly digest ready (${payload.week.start})`, body: `${money.moneyLine} · ${pending.length} proposal(s) awaiting review`, href: '/marketing/ads/changelog?view=weeks&chs=ebay' })
   } catch { /* notify optional */ }
   return { weekStart: payload.week.start, created: !existing }
 }

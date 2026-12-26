@@ -406,6 +406,8 @@
     "OutreachDetail",
     "AdMutation",
     "AdPress",
+    "AdsAlertMark",
+    "AdsAlertLimit",
     "AdBlueprintApplication",
     "AdKeywordProtection",
     "AdNegativeReview",

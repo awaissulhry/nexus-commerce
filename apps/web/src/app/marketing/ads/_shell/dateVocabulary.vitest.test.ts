@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { presetRange } from './DateRangePicker'
 import { completeDaysWindow, defaultRange, isoDay } from '../reporting/report-api'
-import { budgetMonthOf } from '../budget-manager/budgetMonth'
+import { adsMonthOf } from '@nexus/shared/ads-month'
 
 const day = (d: Date) => isoDay(d)
 
@@ -57,7 +57,7 @@ describe('Reporting windows are complete local days ending yesterday', () => {
 
 describe('the Budget Manager month is the budget day’s month (UTC)', () => {
   it('00:30 Rome on the 1st is still the previous budget month', () => {
-    expect(budgetMonthOf(new Date('2026-11-01T00:30:00+01:00'))).toBe('2026-10') // 31 Oct 23:30 UTC
-    expect(budgetMonthOf(new Date('2026-11-01T01:30:00+01:00'))).toBe('2026-11')
+    expect(adsMonthOf(new Date('2026-11-01T00:30:00+01:00'))).toBe('2026-10') // 31 Oct 23:30 UTC
+    expect(adsMonthOf(new Date('2026-11-01T01:30:00+01:00'))).toBe('2026-11')
   })
 })

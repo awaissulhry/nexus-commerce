@@ -41,7 +41,7 @@ describe('the choices of each kind', () => {
     expect(makerHref('bid', { market: 'all' })).toBe('/marketing/ads/rules-automation/bid/new-bid')
   })
   it('goes back to the list of its kind, with the rule open and said once', () => {
-    expect([listHref('bid'), listHref('sov'), listHref('keyword-harvesting')].map((h) => h.replace('/marketing/ads/rules-automation/', ''))).toEqual(['bid', 'share-of-voice', 'keyword-harvest?view=rules'])
+    expect([listHref('bid'), listHref('sov'), listHref('keyword-harvesting')].map((h) => h.replace('/marketing/ads/rules-automation/', ''))).toEqual(['bid', 'keyword-tracker?view=rules', 'keyword-harvest?view=rules'])
     expect(listHref('negative-targeting', { rule: 'r1', saved: 'made' })).toBe('/marketing/ads/rules-automation/negative-targeting?view=rules&rule=r1&tab=overview&saved=made')
   })
   it('money has the sign of its market', () => {
@@ -143,7 +143,7 @@ describe('the mode', () => {
   ] })
   it('is what the rule really does today', () => {
     const rule = (autonomyLevel: string, control: string, enabled = true) => modeOf({ enabled, autonomyLevel, actions: [{ control }] })
-    expect([rule('AUTO', 'automate'), rule('AUTO', 'manual'), rule('PROPOSE', 'automate'), rule('OBSERVE', 'automate'), rule('AUTO', 'automate', false)]).toEqual(['AUTO', 'ASK', 'ASK', 'WATCH', 'OFF'])
+    expect([rule('AUTO', 'automate'), rule('AUTO', 'manual'), rule('PROPOSE', 'automate'), rule('OBSERVE', 'automate'), rule('OBSERVE', 'manual'), rule('AUTO', 'automate', false)]).toEqual(['AUTO', 'ASK', 'ASK', 'WATCH', 'ASK', 'OFF'])
     expect([beltFor('OFF'), beltFor('WATCH'), beltFor('ASK'), beltFor('AUTO')]).toEqual([null, 'automate', 'manual', 'automate'])
   })
   it('a new rule is born off, so "Off" asks for nothing; a change asks only when it is another mode', () => {
@@ -179,9 +179,9 @@ describe('saving', () => {
     expect((await run([made], { mode: 'OFF' })).sent).toHaveLength(1)
     expect((await run([made, { ok: true, body: { results: [{ ok: true }] } }], { kind: 'keyword-harvesting', mode: 'WATCH' })).sent[1]).toBe('POST harvest/rules/mode {"ids":["new"],"mode":"WATCH"}')
   })
-  it('a changed rule: one request when the mode stays', async () => {
+  it('a changed rule: one request when the mode stays; a lower mode goes first', async () => {
     expect((await run([{ ok: true }], { id: 'r', mode: 'AUTO', was: 'AUTO' })).sent).toEqual(['PATCH automation-rules/r {"name":"x"}'])
-    expect((await run([{ ok: true }, { ok: true }], { id: 'r', mode: 'OFF', was: 'ASK' })).sent[1]).toBe('PATCH autonomy/rules/r {"level":"OFF"}')
+    expect((await run([{ ok: true }, { ok: true }], { id: 'r', mode: 'OFF', was: 'ASK' })).sent).toEqual(['PATCH autonomy/rules/r {"level":"OFF"}', 'PATCH automation-rules/r {"name":"x"}'])
   })
   it('a refusal is said in the server\'s own words, each one on its line', async () => {
     const { out, sent } = await run([{ ok: false, body: { error: 'One. Two.', problems: ['One.', 'Two.'] } }])

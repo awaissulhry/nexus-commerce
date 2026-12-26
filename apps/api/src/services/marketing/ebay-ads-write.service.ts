@@ -30,7 +30,7 @@ import { normalizeCampaignStatus, canTransitionCampaignStatus, EBAY_CAMPAIGN_STA
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { resolveConnection, tryResolveConnection } from '../connection-resolver.service.js'
 import {
-  getEbayAdsAuthFor, type EbayAdsAuth,
+  getEbayAdsAuthFor, type EbayAdsAuth, EbayAdsQuotaError, EbayApiError, fetchAllAds, fetchCampaigns, type EbayCampaignDTO,
   createCampaignApi, campaignLifecycleApi, cloneCampaignApi,
   updateAdRateStrategyApi, updateCampaignBudgetApi, updateCampaignIdentificationApi,
   bulkCreateAdsByListingIdApi, bulkUpdateAdsBidApi, bulkDeleteAdsApi,
@@ -109,6 +109,21 @@ export function rateGuardrail(
     return { blocked: null, warning: `break-even unknown (${why}) — margin not verified` }
   }
   return { blocked: null, warning: null }
+}
+
+/** One listing on its way into a General campaign: its rate, and why it may not go in. */
+export interface Judged { ratePct: number | null; /** Nexus holds it back: over what a sale earns. */ blocked: string | null; /** eBay would refuse the number. */ error: string | null; warning: string | null }
+/** Judged before anything is sent, and by the same rule when it is sent. `dynamicCapPct`: eBay moves the rate every day, up to this (null: no cap is known). Pure. */
+export function judgeListing(item: { ratePct?: number }, by: { dynamic: boolean; dynamicCapPct: number | null; defaultRatePct: number; eco: { be: number | null; status: string | null } | undefined; override?: { reason: string } }): Judged {
+  const guard = (rate: number) => rateGuardrail(rate, by.eco?.be ?? null, by.eco?.status ?? null, by.override)
+  if (by.dynamic) {
+    const g = guard(by.dynamicCapPct ?? 0), say = (s: string | null) => (s && by.dynamicCapPct != null ? `dynamic cap: ${s}` : s)
+    return { ratePct: null, blocked: by.dynamicCapPct != null ? say(g.blocked) : null, error: null, warning: say(g.warning) }
+  }
+  const ratePct = item.ratePct ?? by.defaultRatePct, error = validateRatePct(ratePct)
+  if (error) return { ratePct, blocked: null, error, warning: null }
+  const g = guard(ratePct)
+  return { ratePct, blocked: g.blocked, error: null, warning: g.warning }
 }
 
 export async function loadBreakEvens(marketplaceShort: string, listingIds: string[]): Promise<Map<string, { be: number | null; status: string | null }>> {
@@ -335,7 +350,29 @@ export async function newCampaignAccount() {
   return tryResolveConnection({ channel: 'EBAY', primary: true })
 }
 
-export async function createCampaign(ctx: OpContext, input: CreateCampaignInput) {
+/** eBay gave no answer to a write, or said that it broke: nobody knows whether it was done. Only a look at eBay says it. */
+export class EbayNoAnswerError extends Error {
+  constructor(what: string, cause: unknown) {
+    super(`${what}: eBay gave no answer that says whether it was done (${cause instanceof Error ? cause.message : String(cause)})`)
+    this.name = 'EbayNoAnswerError'
+  }
+}
+const nobodyKnows = (e: unknown): boolean => !(e instanceof EbayAdsQuotaError) && !(e instanceof EbayApiError && e.ebayStatus < 500 && e.ebayStatus !== 408)
+
+const nameOf = (s?: string) => (s ?? '').trim().toLowerCase()
+/** The campaign of this name, or with this id, as eBay has it now; null: there is none. Throws when eBay cannot be read. In test mode there is nothing to ask. */
+export async function campaignNamed(name: string, marketplace: string, externalId?: string): Promise<EbayCampaignDTO | null> {
+  if (gate(marketplace).mode !== 'live') return null
+  const auth = await getEbayAdsAuthFor((await resolveConnection({ channel: 'EBAY', primary: true })).id)
+  return (await fetchCampaigns(auth.token)).find((c) => (externalId ? c.campaignId === externalId : nameOf(c.campaignName) === nameOf(name))) ?? null
+}
+/** What stands at eBay goes over what was asked for: its state and its money are eBay's. */
+const standing = (c: EbayCampaignDTO) => { const m = c.budget?.daily?.amount; return { ...(c.campaignStatus ? { status: c.campaignStatus } : {}), ...(m?.value ? { dailyBudget: m.value, ...(m.currency ? { budgetCurrency: m.currency } : {}) } : {}), ...(c.fundingStrategy?.bidPercentage ? { bidPercentage: c.fundingStrategy.bidPercentage } : {}), ...(c.endDate ? { endDate: new Date(c.endDate) } : {}) } }
+/** Its state at eBay is written down, so that no page says that it runs when it does not. */
+export async function keepStanding(campaignId: string, c: EbayCampaignDTO): Promise<void> { await prisma.ebayCampaign.update({ where: { id: campaignId }, data: standing(c) }) }
+
+/** `stands`: eBay has it already (its answer was lost): nothing is created there, Nexus only writes down that it is ours, with the money and the state that eBay says. */
+export async function createCampaign(ctx: OpContext, input: CreateCampaignInput, stands?: EbayCampaignDTO) {
   await killSwitchCheck(input.marketplace)
   if (input.marketplace === 'EBAY_ES' && input.fundingModel === 'COST_PER_CLICK') {
     throw new Error('Priority campaigns are not available on eBay Spain (verified marketplace limitation)')
@@ -364,7 +401,8 @@ export async function createCampaign(ctx: OpContext, input: CreateCampaignInput)
   const currency = isCps ? await ebayMoneyCurrency(input.marketplace).catch(() => null) : await ebayMoneyCurrency(input.marketplace)
 
   let externalCampaignId = `sandbox-${Date.now()}`
-  if (decision.mode === 'live') {
+  if (stands) externalCampaignId = stands.campaignId
+  else if (decision.mode === 'live') {
     const auth = await getEbayAdsAuthFor(conn.id)
     const payload: CreateCampaignPayload = {
       campaignName: input.name,
@@ -391,7 +429,13 @@ export async function createCampaign(ctx: OpContext, input: CreateCampaignInput)
         ? { campaignCriterion: { autoSelectFutureInventory: input.autoSelectFutureInventory ?? false, selectionRules: input.selectionRules } }
         : {}),
     }
-    externalCampaignId = await createCampaignApi(auth.token, payload)
+    try { externalCampaignId = await createCampaignApi(auth.token, payload) } catch (e) { throw nobodyKnows(e) ? new EbayNoAnswerError('createCampaign', e) : e }
+  }
+  // The hourly read of eBay may have found it before we did.
+  const known = stands ? await prisma.ebayCampaign.findFirst({ where: { channelConnectionId: conn.id, externalCampaignId }, select: { id: true } }) : null
+  if (known) {
+    await prisma.ebayCampaign.update({ where: { id: known.id }, data: { nexusManaged: true, ...standing(stands!) } })
+    return { ok: true, mode: decision.mode, campaignId: known.id, externalCampaignId }
   }
 
   const row = await prisma.ebayCampaign.create({
@@ -414,6 +458,7 @@ export async function createCampaign(ctx: OpContext, input: CreateCampaignInput)
       budgetCurrency: currency ?? 'EUR',
       status: decision.mode === 'live' ? (scheduled ? 'SCHEDULED' : 'RUNNING') : 'DRAFT',
       startDate: start,
+      ...(stands ? standing(stands) : {}),
     },
   })
   await audit({ ctx, actionType: 'create_campaign', entityType: 'CAMPAIGN', entityId: externalCampaignId, before: {}, after: input as unknown as object, mode: decision.mode, status: 'SUCCESS', responseId: externalCampaignId })
@@ -472,22 +517,11 @@ export async function promoteListings(ctx: OpContext, input: PromoteInput): Prom
   for (const item of input.items) {
     if (existing.has(item.listingId)) { results.push({ key: item.listingId, ok: true, mode: decision.mode, warning: 'already in this campaign — skipped' }); continue }
     if (!isCps) { toCreate.push({ listingId: item.listingId }); continue }
-    if (dynamicCps) {
-      const eco = be.get(item.listingId)
-      const guard = rateGuardrail(dynCapPct ?? 0, eco?.be ?? null, eco?.status ?? null, input.override)
-      if (dynCapPct != null && guard.blocked) { results.push({ key: item.listingId, ok: false, mode: decision.mode, blocked: `dynamic cap: ${guard.blocked}` }); continue }
-      toCreate.push({ listingId: item.listingId })
-      if (guard.warning) warnings.set(item.listingId, dynCapPct != null ? `dynamic cap: ${guard.warning}` : guard.warning)
-      continue
-    }
-    const ratePct = item.ratePct ?? input.defaultRatePct ?? (c.bidPercentage != null ? Number(c.bidPercentage.toString()) : NaN)
-    const invalid = validateRatePct(ratePct)
-    if (invalid) { results.push({ key: item.listingId, ok: false, mode: decision.mode, error: invalid }); continue }
-    const eco = be.get(item.listingId)
-    const guard = rateGuardrail(ratePct, eco?.be ?? null, eco?.status ?? null, input.override)
-    if (guard.blocked) { results.push({ key: item.listingId, ok: false, mode: decision.mode, blocked: guard.blocked }); continue }
-    toCreate.push({ listingId: item.listingId, ratePct })
-    if (guard.warning) warnings.set(item.listingId, guard.warning)
+    const j = judgeListing(item, { dynamic: dynamicCps, dynamicCapPct: dynCapPct, defaultRatePct: input.defaultRatePct ?? (c.bidPercentage != null ? Number(c.bidPercentage.toString()) : NaN), eco: be.get(item.listingId), override: input.override })
+    if (j.error) { results.push({ key: item.listingId, ok: false, mode: decision.mode, error: j.error }); continue }
+    if (j.blocked) { results.push({ key: item.listingId, ok: false, mode: decision.mode, blocked: j.blocked }); continue }
+    toCreate.push({ listingId: item.listingId, ...(j.ratePct != null ? { ratePct: j.ratePct } : {}) })
+    if (j.warning) warnings.set(item.listingId, j.warning)
   }
 
   let live: BulkItemResult[] = []
@@ -533,6 +567,35 @@ export async function promoteListings(ctx: OpContext, input: PromoteInput): Prom
     mode: decision.mode, status: okCount === results.length ? 'SUCCESS' : okCount > 0 ? 'PARTIAL' : 'FAILED',
   })
   return { mode: decision.mode, results }
+}
+
+/** What eBay really has in a campaign, for these listings: written down in Nexus, and given back. Null: eBay could not be read. In test mode, what Nexus has. */
+export async function adsThere(campaignId: string, listingIds: readonly string[]): Promise<Set<string> | null> {
+  const c = await prisma.ebayCampaign.findUniqueOrThrow({ where: { id: campaignId } })
+  if (gate(c.marketplace).mode !== 'live' || c.externalCampaignId.startsWith('sandbox-')) {
+    return new Set((await prisma.ebayAd.findMany({ where: { campaignId, listingId: { in: [...listingIds] } }, select: { listingId: true } })).flatMap((a) => a.listingId ?? []))
+  }
+  try {
+    const want = new Set(listingIds), all = await fetchAllAds((await authForCampaign(c)).token, c.externalCampaignId)
+    if (!all) throw new Error('eBay did not give the whole list')
+    const ads = all.filter((a) => a.listingId && want.has(a.listingId))
+    for (const a of ads) {
+      await prisma.ebayAd.upsert({
+        where: { campaignId_listingId: workspaceKey({ campaignId: c.id, listingId: a.listingId! }) },
+        create: { campaignId: c.id, marketplace: c.marketplace, listingId: a.listingId!, externalAdId: a.adId ?? null, bidPercentage: a.bidPercentage ?? null, status: a.adStatus ?? 'ACTIVE', createdVia: 'CONSOLE' },
+        update: { externalAdId: a.adId ?? undefined, ...(a.bidPercentage ? { bidPercentage: a.bidPercentage } : {}) },
+      })
+    }
+    // One that eBay does not have there any more: with its old row Nexus would say "it is in already", and never ask eBay to take it back.
+    const has = new Set(ads.map((a) => a.listingId!)), gone = [...want].filter((x) => !has.has(x))
+    // An ad that does not say its listing can be any of them.
+    if (gone.length && all.some((a) => !a.listingId)) throw new Error('eBay has ads there that do not say their listing')
+    if (gone.length) await prisma.ebayAd.deleteMany({ where: { campaignId: c.id, listingId: { in: gone } } })
+    return has
+  } catch (e) {
+    logger.warn('[E4][ebay-ads] the ads of a campaign could not be read', { campaign: c.externalCampaignId, error: (e as Error).message })
+    return null
+  }
 }
 
 export async function setAdRates(ctx: OpContext, campaignId: string, items: Array<{ listingId: string; ratePct: number }>, override?: { reason: string }): Promise<{ mode: WriteMode; results: ItemOutcome[] }> {

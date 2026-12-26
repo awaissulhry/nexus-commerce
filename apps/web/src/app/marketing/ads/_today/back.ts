@@ -1,0 +1,61 @@
+/** The way back of changes, for the pages of today: one change, a whole look of a rule, a change at eBay. Each says why when it could not. */
+import type { AdsTodayChange } from '@nexus/shared/ads-today'
+import { noteChange } from '../campaigns/_manager/read'
+import { post } from '../campaigns/_manager/send'
+import { getBackendUrl } from '@/lib/backend-url'
+import { stopAll } from '../_parts/press'
+import { leftWords } from '../_shared/leftOut'
+import { plainWords, serverWords } from '../_shared/serverWords'
+
+const NO = 'No answer from Nexus. Look at the list again before you press once more'
+type Body = { ok?: boolean; detail?: string; reason?: string; error?: string; message?: string; reversed?: number; changedSince?: number; results?: Array<{ ok?: boolean; error?: string; detail?: string; reason?: string }>; skipped?: number; failed?: number; refused?: number }
+/**
+ * Why an answer is not "it went back"; null when all of it did. Some of a set can be changed again since then: those stay, and the
+ * answer says how many went and why the others did not, so it is never told as done. Pure.
+ */
+export function notBack(status: number, b: Body, shop: 'Amazon' | 'eBay'): string | null {
+  if (status < 300 && b.ok !== false && !b.changedSince) return null
+  const why = serverWords(b.reason ?? b.message ?? b.error, { status, shop }), n = Number(b.reversed) || 0
+  return n > 0 ? `${n} ${n === 1 ? 'change' : 'changes'} went back, the others not. ${why}` : why
+}
+async function tell(path: string, body: Record<string, unknown>, shop: 'Amazon' | 'eBay'): Promise<{ why: string | null; body: Body }> {
+  try {
+    const { status, body: b } = await post({ method: 'POST', path: `/api${path}`, body }), got = b as Body
+    noteChange()
+    return { why: notBack(status, got, shop), body: got }
+  } catch { return { why: NO, body: {} } }
+}
+
+/** Before it goes back: does it go at all, and how many go with it? */
+export interface Before { ok: boolean; why: string | null; /** All that go back together, this one too. */ together: number }
+export async function lookBefore(id: string): Promise<Before> {
+  try {
+    const r = await fetch(`${getBackendUrl()}/api/advertising/changes/${encodeURIComponent(id)}/undo-preview`, { cache: 'no-store' }), b = (await r.json()) as { eligible?: boolean; reason?: string; groupedWith?: number }
+    return b.eligible ? { ok: true, why: null, together: b.groupedWith ?? 1 } : { ok: false, why: plainWords(b.reason) || 'It cannot go back', together: 1 }
+  } catch { return { ok: false, why: 'Nexus could not look if this can go back. Try again', together: 1 } }
+}
+/** `why`: it did not go back; null when it did. `left`: a part of it stayed, and why (eBay: many ads in one yes). */
+export async function goBack(back: Extract<AdsTodayChange['back'], { can: 'back' }>): Promise<{ why: string | null; left: string | null }> {
+  const { why, body } = await tell(back.via === 'log' ? `/advertising/changes/${encodeURIComponent(back.id)}/undo` : `/ebay-ads/automation/proposals/${encodeURIComponent(back.id)}/rollback`, {}, back.via === 'log' ? 'Amazon' : 'eBay')
+  return { why, left: why ? null : leftWords(body.detail) }
+}
+/** A whole look of a rule, for 24 hours. */
+export const runBack = async (run: string): Promise<string | null> => (await tell(`/advertising/actions/${encodeURIComponent(run)}/rollback`, { reason: 'Taken back from the change log' }, 'Amazon')).why
+/** Stops a change that still waits. */
+export async function stopIt(ids: readonly string[]): Promise<{ stopped: number; words: string | null }> {
+  const out = [...(await stopAll(ids.map((queueId) => ({ queueId, stopAt: 0 })))).values()]
+  noteChange()
+  const bad = out.find((o) => !o.ok)
+  return { stopped: out.filter((o) => o.ok).length, words: bad ? plainWords(bad.words) : null }
+}
+/** What somebody changed at eBay: Nexus' value back, or theirs as the one of Nexus. `key`: `<campaign>|<kind>|<listing>`. */
+export async function drift(key: string, back: boolean): Promise<string | null> {
+  const [campaignId, kind, listingId] = key.split('|')
+  const { why, body } = await tell('/ebay-ads/reconciliation/repair', { campaignId, kind, ...(listingId ? { listingId } : {}), action: back ? 'reapply' : 'accept' }, 'eBay'), bad = body.results?.find((r) => r.ok === false)
+  return why ?? (bad ? serverWords(bad.error ?? bad.detail ?? bad.reason, { shop: 'eBay' }) : null)
+}
+/** "Set the rule to Ask me too": so that it does not do the same again alone. It never makes a rule do more than now. */
+export async function askMeToo(rule: string): Promise<string | null> {
+  const { setRuleStep } = await import('../rules-automation/_rules/step'), out = await setRuleStep(rule, 'ASK')
+  return 'no' in out ? plainWords(out.no) : 'up' in out ? 'It does less than that already, so it stays as it is.' : null
+}

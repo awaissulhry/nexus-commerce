@@ -39,6 +39,9 @@
  */
 import prisma from '../../db.js'
 import { excludeAmsDailySql } from '../ads-core/ams-daily.js'
+import { marketCurrencyRows } from '../pim/market-currency.js'
+import { adsReadMarkets } from './ads-markets.service.js'
+import { currencyOf } from './places/amazon.js'
 
 /** Amazon attributes sales over 7 days, so the last 7 days cannot be judged yet. */
 const ATTRIBUTION_DAYS = 7
@@ -47,6 +50,8 @@ const DEFAULT_MIN_CLICKS = 5
 
 export interface MarketContext {
   marketplace: string
+  /** What this market pays in. Two markets with two currencies are never added. */
+  currency: string
   adSpend: number
   adSales: number
   totalSales: number
@@ -101,7 +106,10 @@ export interface AdProductMix {
 
 export interface BusinessContext {
   window: { from: string; to: string }
+  /** `totals`, `series`, `adMix` and `wasted` are of the markets that pay in this currency; `byMarket` has all markets. */
   currency: string
+  /** Markets that pay in another currency: only in `byMarket`. */
+  otherCurrency: string[]
   /** Markets the caller asked for; empty means every market. */
   marketplaces: string[]
   totals: MarketContext
@@ -153,8 +161,14 @@ export async function businessContext(opts: {
    * nothing a caller sends can reach the SQL.
    */
   const marketFilter = (opts.marketplaces ?? []).filter((m) => /^[A-Z]{2,12}$/.test(m))
-  const marketIn = (alias: string) =>
-    (marketFilter.length ? ` AND ${alias}."marketplace" IN (${marketFilter.map((m) => `'${m}'`).join(', ')})` : '')
+  const only = (alias: string, list: readonly string[]) => (list.length ? ` AND ${alias}."marketplace" IN (${list.map((m) => `'${m}'`).join(', ')})` : '')
+  const marketsIn = (alias: string) => only(alias, marketFilter)
+  // Money of two currencies is never added: every sum below is of the currency most of the markets pay in.
+  const currencies = await marketCurrencyRows('AMAZON'), payIn = (m: string) => currencyOf('AMAZON', m, currencies) ?? 'EUR'
+  const asked = marketFilter.length ? marketFilter : (await adsReadMarkets()).filter((m) => /^[A-Z]{2,12}$/.test(m)), count = new Map<string, number>()
+  for (const m of asked) count.set(payIn(m), (count.get(payIn(m)) ?? 0) + 1)
+  const currency = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? 'EUR', otherCurrency = asked.filter((m) => payIn(m) !== currency)
+  const marketIn = (alias: string) => only(alias, otherCurrency.length ? asked.filter((m) => payIn(m) === currency) : marketFilter)
 
   // Waste is judged only over days old enough to have converted.
   const maturedTo = new Date(`${opts.to}T00:00:00Z`)
@@ -169,14 +183,14 @@ export async function businessContext(opts: {
              SUM(COALESCE(p."sales7dCents", 0))::numeric / 100.0 AS sales
       FROM "AmazonAdsDailyPerformance" p
       WHERE p."entityType" = 'CAMPAIGN' AND p."date" >= $1::date AND p."date" <= $2::date
-        AND ${excludeAmsDailySql('p')}${marketIn('p')}
+        AND ${excludeAmsDailySql('p')}${marketsIn('p')}
       GROUP BY 1`, opts.from, opts.to),
 
     // TOTAL sales — every order, advertised or not. Amazon only; see caveats.
     prisma.$queryRawUnsafe<Array<{ marketplace: string; total: number }>>(`
       SELECT s."marketplace", SUM(s."grossRevenue")::numeric AS total
       FROM "DailySalesAggregate" s
-      WHERE s."channel" = 'AMAZON' AND s."day" >= $1::date AND s."day" <= $2::date${marketIn('s')}
+      WHERE s."channel" = 'AMAZON' AND s."day" >= $1::date AND s."day" <= $2::date${marketsIn('s')}
       GROUP BY 1`, opts.from, opts.to),
 
     prisma.$queryRawUnsafe<Array<{ wasted: number; terms: number; examined: number }>>(`
@@ -208,7 +222,7 @@ export async function businessContext(opts: {
   const get = (m: string) => {
     let e = markets.get(m)
     if (!e) {
-      e = { marketplace: m, adSpend: 0, adSales: 0, totalSales: 0, acos: null, tacos: null, adShare: null }
+      e = { marketplace: m, currency: payIn(m), adSpend: 0, adSales: 0, totalSales: 0, acos: null, tacos: null, adShare: null }
       markets.set(m, e)
     }
     return e
@@ -228,9 +242,9 @@ export async function businessContext(opts: {
   }
 
   const byMarket = [...markets.values()].map(finish).sort((a, b) => b.totalSales - a.totalSales)
-  const totals = finish(byMarket.reduce(
+  const totals = finish(byMarket.filter((m) => m.currency === currency).reduce(
     (t, m) => ({ ...t, adSpend: t.adSpend + m.adSpend, adSales: t.adSales + m.adSales, totalSales: t.totalSales + m.totalSales }),
-    { marketplace: 'ALL', adSpend: 0, adSales: 0, totalSales: 0, acos: null, tacos: null, adShare: null } as MarketContext,
+    { marketplace: 'ALL', currency, adSpend: 0, adSales: 0, totalSales: 0, acos: null, tacos: null, adShare: null } as MarketContext,
   ))
 
   /**
@@ -350,6 +364,8 @@ export async function businessContext(opts: {
     caveats.push('Ad-attributed sales exceed total sales in this window — Amazon’s 7-day attribution can credit a sale to a click made before the window began. Widen the range for a stable read.')
   }
 
+  if (otherCurrency.length) caveats.push(`${otherCurrency.join(', ')} ${otherCurrency.length === 1 ? 'pays' : 'pay'} in another currency: only in the lines by market, never in a sum.`)
+
   if (series.some((p) => p.partial)) {
     caveats.push(`Weeks not yet covered by both feeds are marked partial and drawn hollow${completeThrough ? ` — both reach ${completeThrough}` : ''}.`)
   }
@@ -368,7 +384,8 @@ export async function businessContext(opts: {
 
   return {
     window: { from: opts.from, to: opts.to },
-    currency: 'EUR',
+    currency,
+    otherCurrency,
     marketplaces: marketFilter,
     totals,
     byMarket,

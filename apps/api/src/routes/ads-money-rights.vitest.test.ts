@@ -16,6 +16,7 @@ import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { withWorkspace } from '../lib/workspace-context.js'
 import { patchOf } from '../../../web/src/lib/testing/patched.js'
 import { asker, fillMoneyWorld, moneySeen, NOBODY, NOW, OWNER, PRICE, reads, SPEND, type Allowed, type Asked, type Says } from '../test-support/ads-money-rights.js'
+import { fillMorePages } from '../test-support/ads-money-rights-more.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -104,6 +105,11 @@ const CHANGES: Record<string, Array<[Says, string]>> = {
 }
 /** The plans of the hours and of the budgets, the rules and their questions, and page one: from the same files. */
 const PLANS: Record<string, Array<[Says, string]>> = {
+  // Two older pages: the board of the Control room, and the ideas of the old Suggestions page.
+  '/advertising/control-room/today': [['money', '']],
+  '/advertising/recommendations': [['money', '']],
+  '/advertising/recommendations/brief': [['none', '']],
+  '/advertising/recommendations-muted': [['none', '']],
   '/advertising/rank-schedule-groups': [['none', '']],
   '/advertising/rank-schedule-groups/:id': [['money', 'hours']],
   '/advertising/rank-schedule-groups/:id/next-24h': [['none', 'hours']],
@@ -125,8 +131,8 @@ const PLANS: Record<string, Array<[Says, string]>> = {
   '/advertising/budget-manager': [['none', '']],
   '/advertising/coverage-engine/log': [['none', '?days=14']],
   '/advertising/automation-rules/:id/gate-status': [['none', 'r-bid']],
-  '/advertising/bid-policies': [['none', '']],
-  '/advertising/autonomy/rules': [['none', '']],
+  '/advertising/bid-policies': [['money', '']],
+  '/advertising/autonomy/rules': [['money', '']],
   '/advertising/scope-options': [['none', '']],
   '/advertising/budget-schedules': [['none', '']],
   '/advertising/budget-schedules/:id': [['none', 'plan']],
@@ -143,7 +149,7 @@ const EBAY: Record<string, Array<[Says, string]>> = {
   '/ebay-ads/automation/state': [['money', '']],
   '/ebay-ads/automation/proposals': [['money', '']],
   '/ebay-ads/reconciliation': [['none', '']],
-  '/ebay-ads/export.csv': [['money', '']],
+  '/ebay-ads/export.csv': [['closed', '']],
   '/ebay-ads/summary': [['money', '']],
   '/ebay-ads/trend': [['money', '']],
   '/ebay-ads/dashboard': [['money', '']],
@@ -172,7 +178,11 @@ const ALLOWED: Allowed = [...PRICE,
   ...['sentence', 'words.line', 'words.blocks[].when[].value', 'words.blocks[].when[].short'].flatMap((p): Array<[string, string, string]> => ['/advertising/bid-rules', '/advertising/bid-rules/preview'].map((route) => [route, p, 'the limit in a rule'])),
   ['/advertising/budget-schedules/context', 'dayMove.riseAbsEur', 'the rule of the safety gate'],
   ['/advertising/rank-schedule-groups/:id/window-fit', 'share.spend', 'a part of the whole in percent: no amount'],
-  ['/advertising/autonomy/rules', 'actions[].bidEur', 'the start bid in a rule'],
+  ['/advertising/autonomy/rules', 'actions[].bidEur', 'the start bid in a rule'], ['/advertising/automation-rules/:id', 'rule.maxValueCentsEur', 'a limit that a person typed into the rule'],
+  ...['/advertising/recommendations', '/advertising/recommendations-muted'].flatMap((route): Array<[string, string, string]> => [
+    [route, 'counts.bid', 'how many ideas there are about bids'], [route, 'counts.budget', 'how many ideas there are about budgets'],
+    [route, 'potentialMonthlyImpactCents', 'always 0 for who may not see it'], [route, 'estImpactCents', 'always 0 for who may not see it'], [route, 'defaults.minSpendCents', 'the threshold a search starts with, the same for everybody'],
+  ]),
   ['/advertising/suggestions', 'families.budget', 'how many questions there are about budgets'],
   ['/advertising/top-bar', 'questions.kinds.budget', 'how many questions there are about budgets'],
 ]
@@ -183,12 +193,12 @@ const found: string[] = [], ask = asker(() => app, (p) => { who = p }), inside =
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   database = await formulaDatabase()
-  // The database of a test has the time zone of the machine that made its copy; the real one has UTC. The answers below hold the hour of the database.
+  // The database of a test has the time zone of the machine that made its copy, and the answers below hold its hour: here always UTC.
   await database.db.query(`SET TIME ZONE 'UTC'`)
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); vi.stubEnv('NEXUS_WASTE_FACTS_TTL_MS', '0'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1')
   await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
   await inside(async () => {
-    await fillMoneyWorld(database.client)
+    await fillMoneyWorld(database.client); await fillMorePages(database.client)
   })
   app = Fastify()
   app.addHook('onRoute', (r) => { if (r.method === 'GET') found.push(r.url.replace(/^\/api/, '')) })
@@ -196,6 +206,8 @@ beforeAll(async () => {
   app.addHook('preSerialization', financialFilterHook)
   for (const f of FILES) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   for (const f of ['advertising', 'advertising-intel', 'ebay-ads']) await app.register((await import(/* @vite-ignore */ `./${f}.routes.js`)).default, { prefix: '/api' })
+  // Their reads stand in the lists of their own tests; the pages that are drawn below ask them, too.
+  for (const f of ['overview', 'today', 'rank-share', 'makers', 'ai', 'bid-mode', 'brain', 'playbook', 'strategy', 'insight', 'settings', 'calendar', 'products', 'works', 'room']) await app.register((await import(/* @vite-ignore */ `./advertising-${f}.routes.js`)).default, { prefix: '/api' })
   await app.ready()
 }, 300_000)
 afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 60_000)
@@ -216,6 +228,13 @@ describe('the lists of the ads', () => {
   it.each([...reads(READS), ...reads(CHANGES), ...reads(PLANS), ...reads(EBAY), ...COUNTS.map(([says, route, body]): Asked => ({ says, route, url: route, body }))])('$url: $says', async (a) => expect(await moneySeen(ask, a, ALLOWED)).toEqual([]))
 })
 
+it('the ideas of Nexus carry a 0 and no yes for who may not see money; who sees ad spend gets all of it', async () => {
+  interface Ideas { potentialMonthlyImpactCents: number; recommendations: Array<{ title: string; detail: string; estImpactCents: number; apply: unknown }> }
+  const read = async (as: typeof OWNER) => (await ask('/advertising/recommendations', as)).json as Ideas, all = await read(OWNER), none = await read(NOBODY)
+  expect(all.potentialMonthlyImpactCents).toBeGreaterThan(0); expect((await read(SPEND)).recommendations.map((r) => [r.detail, r.estImpactCents, !!r.apply])).toEqual(all.recommendations.map((r) => [r.detail, r.estImpactCents, !!r.apply]))
+  expect([none.potentialMonthlyImpactCents, new Set(none.recommendations.map((r) => `${r.estImpactCents} ${r.apply} ${r.detail}`))]).toEqual([0, new Set(['0 null '])]); expect(none.recommendations.map((r) => r.title)).toEqual(all.recommendations.map((r) => r.title))
+})
+
 /**
  * The pages of the web are drawn with these answers (apps/web, noMoneyPages.vitest.test.ts): the file holds the owner's answer to each
  * question and what is different for the two others. With NEXUS_WRITE_ANSWERS=1 it is written, without it is compared.
@@ -228,8 +247,9 @@ describe('the answers that the pages are drawn with', () => {
     const kept = JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, unknown>, now: Record<string, unknown> = {}
     for (const key of Object.keys(kept)) {
       const [, method, url, body] = /^(GET|POST) (\S+)(?: (.*))?$/.exec(key)!, seen = new Map<string, string>(), asked = async (as: typeof OWNER) => { const r = await ask(url!.replace(/^\/api/, ''), as, method === 'POST' ? JSON.parse(body!) as object : undefined); return { status: r.status, json: r.json == null ? null : JSON.parse(steady(JSON.stringify(r.json), seen)) as unknown } }
-      const all = await asked(OWNER), none = patchOf(all.json, (await asked(NOBODY)).json), spend = patchOf(all.json, (await asked(SPEND)).json)
-      now[key] = { status: all.status, all: all.json, ...(none ? { none } : {}), ...(spend ? { spend } : {}) }
+      const all = await asked(OWNER), n = await asked(NOBODY), s = await asked(SPEND), none = patchOf(all.json, n.json), spend = patchOf(all.json, s.json)
+      const other = { ...(n.status === all.status ? {} : { none: n.status }), ...(s.status === all.status ? {} : { spend: s.status }) }
+      now[key] = { status: all.status, all: all.json, ...(none ? { none } : {}), ...(spend ? { spend } : {}), ...(Object.keys(other).length ? { other } : {}) }
     }
     if (process.env.NEXUS_WRITE_ANSWERS === '1') writeFileSync(FILE, `{\n${Object.entries(now).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`)
     else for (const k of Object.keys(kept)) expect([k, now[k]]).toEqual([k, kept[k]])

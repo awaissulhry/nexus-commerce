@@ -35,6 +35,9 @@ export const listCustomMetrics = (reportId: string) =>
 export const createCustomMetric = (input: Record<string, unknown>) =>
   call<CustomMetric>(base(), { method: 'POST', body: JSON.stringify(input) })
 
+export const updateCustomMetric = (id: string, input: Record<string, unknown>) =>
+  call<CustomMetric>(`${base()}/${id}`, { method: 'PATCH', body: JSON.stringify(input) })
+
 export const deleteCustomMetric = (id: string) =>
   call<{ ok: boolean }>(`${base()}/${id}`, { method: 'DELETE' })
 

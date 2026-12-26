@@ -9,7 +9,7 @@ import { NotRead } from '../../_parts/states'
 import { Swap } from '../../_parts/Swap'
 import { currencyOf, money, relWords } from '../bid/_shared/format'
 import { whenSaid } from '../bid/_shared/plain'
-import { matchWord, OWNER_WORD, writerName, type OwnerKind } from '../bid/bids/bidsModel'
+import { keywordSaid, matchWord, OWNER_WORD, writerName, type OwnerKind } from '../bid/bids/bidsModel'
 import type { BidRuleRow } from '../bid/rules/bidRulesModel'
 import { savePriority } from './ruleApi'
 import { placesOf, prioritiesFor } from './ruleLines'
@@ -34,7 +34,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
     setBusy(true); setBad(null)
     const next = prioritiesFor(order, rules), was = new Map([...next.keys()].map((id) => [id, byId.get(id)?.priority ?? 100])), out = await put(next)
     setBusy(false)
-    const back = async () => { const r = await put(new Map([...was].filter(([id]) => out.done.includes(id)))); return r.words ? { tone: 'warning' as const, words: r.words } : { tone: 'success' as const, words: 'The order of before is back.' } }
+    const left = new Set(out.done), back = async (): Promise<Said> => { const r = await put(new Map([...was].filter(([id]) => left.has(id)))); r.done.forEach((id) => left.delete(id)); return r.words ? { tone: 'warning', words: r.words, back } : { tone: 'success', words: 'The order of before is back.' } }
     if (out.words) { setBad(`Not all of the order is saved. ${out.words}`); if (out.done.length) onSaved({ tone: 'warning', words: 'A part of the new order is saved.', back }); return }
     onSaved({ tone: 'success', words: 'The new order is saved. It counts from the next check.', back }); onClose()
   }
@@ -48,7 +48,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title={bad} />}
         {error && !clashes ? <NotRead what="The keywords two helpers wanted" onRetry={again} /> : !clashes ? <div className="ads-col" role="status" aria-label="Reading"><Skeleton height={44} /><Skeleton height={44} /></div>
-          : rows.length ? <SummaryTable label="Keywords two helpers wanted" density="roomy" stackOnPhone columns={['Keyword', 'First', 'Then']} widths={['34%', '33%', '33%']} align={[undefined, undefined, 'left']} rows={shown.map((c) => ({ id: c.targetId, cells: [<span key="a" className="ads-two-line ads-wraps"><b>{c.text}<i className="ads-b-match">{matchWord(c.match)}</i></b><em>{c.campaign.href ? <AdsLink className="ads-link" href={c.campaign.href}>{c.campaign.name}</AdsLink> : c.campaign.name}</em></span>, side(c.first, c.market), side(c.then, c.market)] }))} />
+          : rows.length ? <SummaryTable label="Keywords two helpers wanted" density="roomy" stackOnPhone columns={['Keyword', 'First', 'Then']} widths={['34%', '33%', '33%']} align={[undefined, undefined, 'left']} rows={shown.map((c) => ({ id: c.targetId, cells: [<span key="a" className="ads-two-line ads-wraps"><b>{keywordSaid(c.text)}<i className="ads-b-match">{matchWord(c.match)}</i></b><em>{c.campaign.href ? <AdsLink className="ads-link" href={c.campaign.href}>{c.campaign.name}</AdsLink> : c.campaign.name}</em></span>, side(c.first, c.market), side(c.then, c.market)] }))} />
             : <p className="ads-sub">Nobody: in {clashes.days} days no two helpers changed the same keyword within 24 hours.</p>}
         {rows.length > shown.length && <div><Button size="sm" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</Button></div>}
         <div><h4 className="ads-h">Your order</h4><p className="ads-sub">Pull a rule up or down, or use the arrows. The Brain and the hourly plans have no place here: they do not wait for the rules.</p></div>

@@ -301,6 +301,15 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
   const largest = (a: { currency: string; grossRevenueCents: number }, b: typeof a) => b.grossRevenueCents - a.grossRevenueCents || a.currency.localeCompare(b.currency)
   const now = add(days, counts)
   const sums = currenciesOf(now.total).map((currency) => one(now.total, currency)).sort(largest)
+  const byPlace = inShop.flatMap((p) => {
+    const at: ShopDay = { sales: new Map(), spend: new Map() }
+    for (const day of days) {
+      if (!counts(p, day)) continue
+      for (const r of shopRows.get(`${p.id}|${day}`) ?? []) addCents(at.sales, r.currency, r.grossRevenueCents)
+      for (const r of facts.rows(p.id, day)) addMicros(at.spend, r.currency, r.costMicros)
+    }
+    return currenciesOf(at).map((currency) => ({ place: p.id, ...one(at, currency) }))
+  }).sort(largest)
 
   // Against the days before: like the ads, only days known on both sides.
   const c = w.comparison
@@ -365,6 +374,8 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     if (left.held) taxStillIn = true
     return {
       currency,
+      shopSalesCents: Math.max(x.sales, x.known),
+      knownSalesCents: x.known,
       profitBeforeAdsCents: Math.round(left.inForce),
       spendCents,
       profitAfterAdsCents: said ? Math.round(left.inForce) - spendCents : null,
@@ -379,6 +390,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     leftOut,
     read: { days: now.read, of: places.length * days.length },
     sums,
+    byPlace,
     compare,
     withoutMarket: [...lost.values()].sort((a, b) => b.grossRevenueCents - a.grossRevenueCents),
     profit: { places: profitPlaces.map((p) => p.id), leftOut: profitGaps, sums: profitSums, notTakenOff: [...(taxStillIn ? ['vat' as const] : []), 'returns'] },

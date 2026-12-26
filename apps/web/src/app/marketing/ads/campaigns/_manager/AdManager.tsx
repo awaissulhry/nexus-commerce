@@ -97,9 +97,9 @@ export function AdManager() {
     <Stamps channels={where.channels} />
     <div className="am-levels" ref={levels}>
       <Tabs ariaLabel="Show by" overflow="scroll" active={level} onChange={(l) => set({ level: l as AdsManagerLevel })} tabs={LEVELS.filter((l) => l !== 'portfolios' || !onlyEbay).map((l) => ({ id: l, label: levelWords(l, onlyEbay).tab, count: tabs.data?.tabs[l] ?? undefined }))} />
-      <div className="r"><Button size="sm" onClick={() => router.push(`${ADS}/rules-automation/bid/new-bid`)}><Workflow size={13} aria-hidden /> New rule</Button><Button size="sm" variant="primary" onClick={() => router.push(onlyEbay ? `${ADS}/ebay/campaigns/new` : `${ADS}/campaign-builder`)}><Plus size={14} aria-hidden /> New campaign</Button></div>
+      <div className="r"><Button size="sm" onClick={() => router.push(`${ADS}/rules-automation/bid/new-bid`)}><Workflow size={13} aria-hidden /> New rule</Button><Button size="sm" variant="primary" onClick={() => router.push(`${ADS}/create`)}><Plus size={14} aria-hidden /> New campaign</Button></div>
     </div>
-    {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
+    {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/marketing/ads/settings?tab=connections')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
     {summary.error && !summary.data ? <NotRead what="The numbers" why={summary.error} again={() => summary.again()} />
       : tiles ? <Tiles tiles={tiles} days={summary.data!.comparison?.days ?? null} on={view.graph ? onGraph : NONE} onPress={pressTile} />
         : <TilesReading />}

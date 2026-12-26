@@ -1,11 +1,13 @@
-import { PlannedPage } from '../_frame/PlannedPage'
+/** Suspense: the page reads its address (`useSearchParams`), which waits during prerender. */
+import { Suspense } from 'react'
+import { Letter } from './_letter/Letter'
+
+export const dynamic = 'force-dynamic'
 
 export default function Page() {
   return (
-    <PlannedPage title="Monday letter" subtitle="The week of your ads on one page." today={[
-      { href: '/marketing/ads/dashboard', label: 'Overview', what: 'The numbers of any days you pick.' },
-      { href: '/marketing/ads/ebay/digest', label: 'eBay weekly digest', what: 'The week of the eBay ads.' },
-      { href: '/marketing/ads/reporting', label: 'Reporting', what: 'Reports you can save and send on a schedule.' },
-    ]} />
+    <Suspense fallback={null}>
+      <Letter />
+    </Suspense>
   )
 }

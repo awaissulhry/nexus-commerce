@@ -21,10 +21,11 @@ import { envEnabled } from '../utils/env-flag.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 
-export async function runStructuralReconcileCron(): Promise<void> {
+/** `byHand`: a person pressed "Compare all now". It then only compares: the one repair of the cron (portfolios) stays with the cron. */
+export async function runStructuralReconcileCron(o: { byHand?: boolean } = {}): Promise<void> {
   await recordCronRun('ads-structural-reconcile', async () => {
     const { runStructuralReconcileOnce } = await import('../services/advertising/ads-structural-reconcile.service.js')
-    const r = await runStructuralReconcileOnce()
+    const r = await runStructuralReconcileOnce(o.byHand ? { repairPortfolios: false } : {})
     // The summary lands in the CronRun row, so it has to carry the numbers somebody would ask for
     // rather than just "ok" — truncation included, because a silently partial pass reads as a full
     // one and that is the class of lie this whole series exists to remove.
@@ -38,12 +39,13 @@ export async function runStructuralReconcileCron(): Promise<void> {
       // S3 — of those, archived here and never sent: agreement, not drift.
       r.archivedNeverSent ? `archivedNeverSent=${r.archivedNeverSent}` : '',
       `uncovered=${r.uncovered}`,
+      `bidsDiffer=${r.bidDeltasNotRecorded}`,
       `driftOpened=${r.driftRowsOpened}`,
       `driftResolved=${r.driftRowsResolved}`,
       `pfRepaired=${r.portfoliosRepaired}`,
       r.errors.length ? `errors=${r.errors.length}` : '',
     ].filter(Boolean).join(' ')
-  }).catch((err) => logger.error('ads-structural-reconcile cron: failure', { error: String(err) }))
+  }, { triggeredBy: o.byHand ? 'manual' : 'cron' }).catch((err) => logger.error('ads-structural-reconcile cron: failure', { error: String(err) }))
 }
 
 export function startStructuralReconcileCron(): void {

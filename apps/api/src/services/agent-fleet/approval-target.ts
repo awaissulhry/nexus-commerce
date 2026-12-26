@@ -559,7 +559,7 @@ function strategyPart(p: Rec): Part {
     market,
     changes,
     ...(said ? { summary: said.replace(/\s\((cents|%|actions|days)\)/g, '') } : {}),
-    ...(label ? { target: target('other', { name: `Ads strategy · ${label}`, href: `/marketing/ads/rules-automation/control-room?tab=strategy${market ? `&market=${seg(market)}` : ''}` }) } : {}),
+    ...(label ? { target: target('other', { name: `Ads strategy · ${label}`, href: `/marketing/ads/settings?tab=limits${market ? `&open=${seg(market)}` : ''}` }) } : {}),
   }
 }
 
@@ -1126,7 +1126,7 @@ const READERS: Record<string, Reader> = {
       market: marketOf(p.market),
       changes,
       changeCount: changes.length,
-      target: target('other', { id: text(pf?.portfolioId), name: pf ? `Portfolio “${text(pf.name) ?? '?'}”` : `New portfolio ${text(created?.to) ?? ''}`.trim(), href: '/marketing/ads/portfolios' }),
+      target: target('other', { id: text(pf?.portfolioId), name: pf ? `Portfolio “${text(pf.name) ?? '?'}”` : `New portfolio ${text(created?.to) ?? ''}`.trim(), href: '/marketing/ads/campaigns?level=portfolios' }),
     }
   },
   // W4-1 — an hourly bid plan: the plan, then what the op changes (its switch, name, members, the days it paints, a

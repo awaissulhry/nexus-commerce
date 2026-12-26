@@ -131,6 +131,8 @@ export interface BrandNode {
   depth: number
   weeks: number
   isRoot: boolean
+  /** Its own newest week: a parent and a child can end in two weeks, and are never added. */
+  latest: { week: string; awareness: number | null; consideration: number | null; sales: number | null; brandCustomers: number | null }
 }
 
 export interface BrandMarketFreshness {
@@ -150,6 +152,8 @@ export interface BrandSeriesPoint {
   viewedDetailPageOnly: number | null
   /** Amazon's own median for this node-week, so a trend can be read against its category. */
   brandCustomersMedian: number | null
+  /** The part of these buyers who did not buy from the brand in 12 months, 0 to 1. */
+  newToBrandRate: number | null
 }
 
 export interface BrandMarketRatio {
@@ -364,9 +368,13 @@ export async function brandStrategy(opts: {
   }
   const minDepth = Math.min(...[...nodeCounts.keys()].map(depthOf), Number.POSITIVE_INFINITY)
   const nodes: BrandNode[] = [...nodeCounts.entries()]
-    .map(([name, e]) => ({
-      name, treeName: e.tree, depth: depthOf(name), weeks: e.weeks.size, isRoot: depthOf(name) === minDepth,
-    }))
+    .map(([name, e]) => {
+      const last = all.filter((r) => r.categoryNodeName === name).reduce((a, b) => (b.computationDate > a.computationDate ? b : a))
+      return {
+        name, treeName: e.tree, depth: depthOf(name), weeks: e.weeks.size, isRoot: depthOf(name) === minDepth,
+        latest: { week: iso(last.computationDate), awareness: colNum(last.awarenessIndex), consideration: colNum(last.considerationIndex), sales: colNum(last.salesIndex), brandCustomers: last.brandCustomers ?? null },
+      }
+    })
     .sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name))
 
   const chosenName = opts.node && nodeCounts.has(opts.node)
@@ -413,6 +421,7 @@ export async function brandStrategy(opts: {
         addToCarts: r.addToCarts ?? null,
         viewedDetailPageOnly: r.viewedDetailPageOnly ?? null,
         brandCustomersMedian: payloadNum(m, 'brandCustomersCategoryMedian'),
+        newToBrandRate: colNum(r.newToBrandCustomerRate),
       }
     })
     .reverse()

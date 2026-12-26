@@ -4,6 +4,7 @@
  * through the Approvals page's own path (decideFleetApproval: the 20-second undo window, the code when it raises); and the
  * "Waiting for you" decisions on harvest requests, through the same path. Never a direct write.
  */
+import type { Shown } from '../yes-shown.js'
 import type { QueuedWrite } from '../person-window.js'
 import type { StopWindow } from '../stop-window.js'
 import prisma from '../../../db.js'
@@ -46,7 +47,7 @@ export async function requestHarvestTool(args: Record<string, unknown>, person: 
  * the older names, a harvest rule's ask — see M4 below,
  * and the brain's create-ad-campaign for a harvest), each through the Approvals page's own path, as this person.
  */
-export async function decideHarvestRequests(decisions: ReadonlyArray<{ approvalId: string; decide: 'approve' | 'reject'; code?: string }>, person: UserPrincipal, reason?: string, asked: { stopWindow?: StopWindow } = {}) {
+export async function decideHarvestRequests(decisions: ReadonlyArray<{ approvalId: string; decide: 'approve' | 'reject'; code?: string; /** What the page showed of a rule's card. */ shown?: Shown }>, person: UserPrincipal, reason?: string, asked: { stopWindow?: StopWindow } = {}) {
   const ids = [...new Set(decisions.map((d) => d.approvalId))]
   const rows = await prisma.agentApproval.findMany({ where: { id: { in: ids } }, select: { id: true, toolName: true, agentRun: { select: { agentKey: true } } } })
   const known = new Map(rows.map((r) => [r.id, r]))
@@ -61,7 +62,7 @@ export async function decideHarvestRequests(decisions: ReadonlyArray<{ approvalI
     if (ask) {
       if (ask.status !== 'pending') { results.push({ approvalId: d.approvalId, ok: false, error: `This rule's ask is ${ask.status} already.` }); continue }
       const { applySuggestion, dismissSuggestion } = await import('../ads-suggestion-decide.service.js')
-      const out = d.decide === 'approve' ? await applySuggestion(d.approvalId, {}, 'operator', { operatorApproved: true, ...asked }) : await dismissSuggestion(d.approvalId, 'operator')
+      const out = d.decide === 'approve' ? await applySuggestion(d.approvalId, { shown: d.shown }, 'operator', { operatorApproved: true, ...asked }) : await dismissSuggestion(d.approvalId, 'operator')
       // A card the rule's handler passed over stays waiting: said, never counted as applied.
       const done = out.ok && !out.skipped && !out.refused
       results.push({ approvalId: d.approvalId, ok: done, ...(done ? { status: d.decide === 'approve' ? 'applied' : 'dismissed', ...(out.queued ? { queued: out.queued, stopUntil: out.stopUntil ?? null } : {}) } : { error: String(out.error ?? 'not decided') }) })

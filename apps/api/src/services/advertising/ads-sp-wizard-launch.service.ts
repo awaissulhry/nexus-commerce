@@ -23,6 +23,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { normaliseFloorCents } from './ads-bid-suppression.service.js'
+import { asStarted, isOwn, launchWrites, ruleOf, type Standing } from './makers/goes-on.js'
 
 export type PRef = { asin?: string; sku?: string; productId?: string }
 export type SpwRule = { ruleName?: string; automate?: boolean; perf?: { conditions?: Array<{ metric?: string; op?: string; value?: string }>; lookback?: string; exclude?: string }; rows?: Record<string, { st?: boolean; tB?: boolean; tP?: boolean; tE?: boolean; tBox?: boolean; nP?: boolean; nE?: boolean; nBox?: boolean }> }
@@ -68,12 +69,16 @@ export interface SpwLaunchOptions {
    * ENABLED, never paused: the floor is what keeps it from spending; `restoreCampaignBids` puts the planned bids back.
    */
   bornSuppressed?: { floorCents: number; by: AdsActor }
+  /** The person chose "Paused" for the start: each campaign is made paused, with everything in it. Never by itself. */
+  startPaused?: boolean
   /** The approval it runs for: every AdvertisingActionLog row it writes carries it (executionId). */
   changeSetId?: string | null
   /** Before each campaign and once at the end; best-effort (a failed progress write never stops a launch). */
   onProgress?: (p: SpwProgress) => Promise<void>
   /** Write no placements (a campaign off the allowlist is refused them): they are returned as `deferredPlacements`. */
   deferPlacements?: boolean
+  /** What stands of this very start, when its server ended in the middle (makers/goes-on.ts): it is used, and only what is missing is made. */
+  stands?: Standing
 }
 
 /** The launch, as the route ran it: `userId` is the actor the route takes from the signed-in person (CC-28). */
@@ -95,11 +100,11 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
   // (no products, a name Amazon refuses or this market already uses, a bid or budget outside Amazon's range) sends
   // nothing; warnings (his bid policies and spend ceilings) never stop the launch.
   const { spwLaunchPlan, launchChecks } = await import('./ads-launch-checks.service.js')
-  const checks = await launchChecks(spwLaunchPlan(b))
+  const checks = await launchChecks(spwLaunchPlan(b), (name) => isOwn(opts.stands, name))
   if (b.dryRun) return { status: 200, body: { ok: true, dryRun: true, plan: { market, totalCampaigns: campaigns.length, totalProductAds: products.length * campaigns.length }, checks } }
   if (checks.refusals.length) return { status: 400, body: { ok: false, error: checks.refusals.join(' '), refusals: checks.refusals, warnings: checks.warnings } }
 
-  const { createCampaignLocal, createAdGroupLocal, createKeywordLocal, createProductAdLocal, createTargetLocal, createNegativeProductTargetLocal, createNegativeKeywordLocal, updatePlacementBidding, linkAutoTargeting } = await import('./ads-create.service.js')
+  const { createCampaignLocal, createAdGroupLocal, createKeywordLocal, createProductAdLocal, createTargetLocal, createNegativeProductTargetLocal, createNegativeKeywordLocal, updatePlacementBidding, linkAutoTargeting } = await launchWrites(opts.stands)
   const matchTypesFor = (m?: string): Array<'BROAD' | 'PHRASE' | 'EXACT'> => {
     const u = (m || '').toLowerCase()
     if (u.includes('&')) return ['BROAD', 'PHRASE', 'EXACT']
@@ -138,7 +143,7 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
     const biddingStrategy = c.biddingStrategy === 'AUTO_FOR_SALES' ? 'autoForSales' : c.biddingStrategy === 'MANUAL' ? 'manual' : 'legacyForSales'
     let camp: Awaited<ReturnType<typeof createCampaignLocal>>
     try {
-      camp = await createCampaignLocal({ name: c.name, type: c.adProduct ?? 'SP', marketplace: market, targetingType: c.kind === 'auto' ? 'AUTO' : 'MANUAL', dailyBudgetEur: budgetEur, biddingStrategy, portfolioId: b.portfolioId, userId, ...cs })
+      camp = await createCampaignLocal({ name: c.name, type: c.adProduct ?? 'SP', marketplace: market, targetingType: c.kind === 'auto' ? 'AUTO' : 'MANUAL', dailyBudgetEur: budgetEur, biddingStrategy, portfolioId: b.portfolioId, userId, ...(opts.startPaused ? { startEnabled: false } : {}), ...cs })
       rec.campaign(camp)
     } catch (e) {
       rec.campaignThrew(e)
@@ -156,7 +161,7 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
     // PB-5a — off it for the playbook's build (`allowlistAtBirth: false`).
     if (allowlistAtBirth) { try { await prisma.campaign.update({ where: { id: camp.id }, data: { liveBidWritesEnabled: true } }) } catch (e) { logger.warn('[SPW-launch] allowlist failed', { error: (e as Error).message }) } }
     // PB-5a — born at the floor: flagged as suppressed by the person who asked, from the moment it exists.
-    if (floor != null) {
+    if (floor != null && asStarted(opts.stands, camp.id)) {
       try { await prisma.campaign.update({ where: { id: camp.id }, data: { bidsSuppressedAt: new Date(), bidsSuppressedFloorCents: floor, bidsSuppressedBy: opts.bornSuppressed!.by } }) }
       catch (e) { rec.threw('campaign', 'Born at the floor', e); logger.error('[SPW-launch] floor flag failed', { campaignId: camp.id, error: (e as Error).message }) }
     }
@@ -174,7 +179,7 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
     rec.adGroup(adGroupName, ag)
     const agId = ag.id as string
     if (c.id) idMap[c.id] = { campaignId: camp.id, adGroupId: agId }
-    if (floored(bidEur)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(bidEur) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
+    if (floored(bidEur) && asStarted(opts.stands, camp.id)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(bidEur) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
     // W2-A (CC-17) — negatives FIRST, as Replicate does: a launch that fails part-way is then narrower, never wider.
     // PB-5a — they are part of the launch, as its keywords and product ads are, so they pass `creationFlow` (as the
     // Single launch's, 5b): a campaign born off the allowlist (the playbook build) is otherwise refused them.
@@ -339,7 +344,7 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
         const actions = [
           { type: 'harvest_and_negate', v: 2, control: 'manual', windowDays: 60, minSpendCents, minOrders, sources, destinations, perfCriteria: perf, mode: kind },
         ]
-        const rule = await prisma.automationRule.create({
+        const rule = await ruleOf(opts.stands, name) ?? await prisma.automationRule.create({
           data: {
             name, description: 'Created by SP Super Wizard', domain: 'advertising', trigger: 'SCHEDULE',
             conditions: [] as never, actions: actions as never,
@@ -361,7 +366,7 @@ export async function spWizardLaunch(b: SpwLaunchBody, userId: AdsActor, opts: S
     if (plan.note) logger.warn('[SPW-launch] no bid-strategy rule', { strategy: b.bidConfig.strategy, note: plan.note })
     for (const data of plan.rules) {
       try {
-        const rule = await prisma.automationRule.create({ data: data as never })
+        const rule = await ruleOf(opts.stands, data.name) ?? await prisma.automationRule.create({ data: data as never })
         rulesCreated.push({ id: rule.id, name: rule.name })
         logger.warn('[SPW-launch] created bid-strategy rule', { ruleId: rule.id, strategy: b.bidConfig.strategy })
       } catch (e) { logger.error('[SPW-launch] bid rule create failed', { error: (e as Error).message }) }

@@ -19,7 +19,7 @@
  */
 import prisma from '../../../db.js'
 import type { AdsActor } from '../ads-mutation.service.js'
-import { ARCHIVED_ADS_DOMAIN, isBidRule } from './pure.js'
+import { ARCHIVED_ADS_DOMAIN, changesBids } from './pure.js'
 import { BRAIN_ROW_ID } from './read.js'
 
 export interface ArchiveResult {
@@ -38,6 +38,24 @@ export interface ArchiveResult {
   cancelledWrites: number
 }
 
+/** How long after the archive the queue is looked through again. */
+export const LATE_WRITE_MS = 3_000
+
+/** The rule's writes that wait in the queue, each through the queue's own cancel. How many were stopped. */
+async function cancelWaitingWrites(id: string): Promise<number> {
+  const queued = await prisma.advertisingActionLog.findMany({
+    where: { userId: { in: [`automation:${id}`, `automation:automation:${id}`] }, amazonResponseStatus: 'PENDING', outboundQueueId: { not: null } },
+    orderBy: { createdAt: 'desc' }, // the newest first: an older one of the same field stands under it
+    select: { outboundQueueId: true },
+  })
+  const { cancelPendingMutation } = await import('../ads-mutation.service.js')
+  let cancelled = 0
+  for (const queueId of new Set(queued.map((q) => q.outboundQueueId as string))) {
+    if ((await cancelPendingMutation(queueId).catch(() => ({ ok: false }))).ok) cancelled++
+  }
+  return cancelled
+}
+
 export type ArchiveAnswer = { data: ArchiveResult } | { error: string; status: 400 | 404 }
 
 export async function setBidRuleArchived(id: string, archived: boolean, actor: AdsActor): Promise<ArchiveAnswer> {
@@ -46,7 +64,7 @@ export async function setBidRuleArchived(id: string, archived: boolean, actor: A
     where: { id },
     select: { id: true, name: true, domain: true, actions: true, enabled: true, dryRun: true, autonomyLevel: true },
   })
-  if (!rule || (rule.domain !== 'advertising' && rule.domain !== ARCHIVED_ADS_DOMAIN) || !isBidRule(rule.actions)) {
+  if (!rule || (rule.domain !== 'advertising' && rule.domain !== ARCHIVED_ADS_DOMAIN) || !changesBids(rule.actions)) {
     return { error: `No bid rule ${id} in this business.`, status: 404 }
   }
   const isArchived = rule.domain === ARCHIVED_ADS_DOMAIN
@@ -78,16 +96,10 @@ export async function setBidRuleArchived(id: string, archived: boolean, actor: A
   // fails the archive; a write the worker already took, or past its hold, is left to land and is judged like any other).
   let cancelledWrites = 0
   if (archived) {
-    const queued = await prisma.advertisingActionLog.findMany({
-      where: { userId: { in: [`automation:${id}`, `automation:automation:${id}`] }, amazonResponseStatus: 'PENDING', outboundQueueId: { not: null } },
-      orderBy: { createdAt: 'desc' }, // the newest first: an older one of the same field stands under it
-      select: { outboundQueueId: true },
-    })
-    const { cancelPendingMutation } = await import('../ads-mutation.service.js')
-    for (const queueId of new Set(queued.map((q) => q.outboundQueueId as string))) {
-      const r = await cancelPendingMutation(queueId).catch(() => ({ ok: false }))
-      if (r.ok) cancelledWrites++
-    }
+    cancelledWrites = await cancelWaitingWrites(id)
+    // A check that is on its way reads the rule before each keyword and finds it Off; only the one keyword it was at when the
+    // rule went can still put a write in the queue. So the queue is looked through once more, a moment later.
+    setTimeout(() => { void cancelWaitingWrites(id).catch(() => 0) }, LATE_WRITE_MS).unref?.()
   }
   return { data: { ...base, already: false, ...done, cancelledWrites } }
 }

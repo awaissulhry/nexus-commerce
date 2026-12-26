@@ -5,9 +5,18 @@ import { dayWords, money, percent, readNumber, whenWords } from './format'
 import { FILTERS, LEVELS } from './levels'
 import { presetView, viewWords } from './views'
 import { START_VIEW, filtersFor, filtersOn, linesQuery, nextView, sortFor, viewFromAddress, withView, type ManagerView } from './view'
+import { lineRow } from './rows'
 
 const view = (over: Partial<ManagerView>): ManagerView => ({ ...START_VIEW, ...over })
 const read = (s: string) => viewFromAddress(new URLSearchParams(s))
+
+describe('the automatic aims of Amazon', () => {
+  it('a line says them in words, so its button and its menu do too; the name of a campaign stays as it is', () => {
+    const name = (level: string, n: string) => lineRow({ key: 'k', level, name: n } as never).name
+    expect(name('keywords', 'QUERY_HIGH_REL_MATCHES')).toBe('Close match'); expect(name('keywords', 'rain jacket')).toBe('rain jacket')
+    expect(name('campaigns', 'QUERY_HIGH_REL_MATCHES')).toBe('QUERY_HIGH_REL_MATCHES')
+  })
+})
 
 describe('the view in the address', () => {
   it('a plain address is the start, and the start leaves the address plain', () => {

@@ -41,8 +41,16 @@
 .ads-b-new .ads-b-own { width: 100%; min-width: 0; font-weight: var(--nds-font-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
 .ads-b-new em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-b-new em[data-bad] { color: var(--nds-danger-text, var(--nds-danger)); }
+/* A number that is no bid can be long: its room is there from the start, so the columns beside it do not move while somebody types. */
+.ads-b-new[data-box] { width: auto; min-width: 132px; }
+.ads-b-new[data-box] > :first-child { width: max(92px, calc(var(--w, 0px) + 63px)); }
+.ads-b-new[data-box] > * > input { width: 100%; min-width: 0; padding-inline: var(--nds-space-5); text-align: right; }
+/* "Nexus: €12" stands in the room under the box that is always there: the row does not grow when a person types their own. */
+@media (min-width: 761px) { .ads-b-new[data-box] { position: relative; margin-block: var(--nds-space-10); } .ads-b-new[data-box] > em { position: absolute; top: calc(100% + 1px); right: 0; line-height: 1.2; white-space: nowrap; } }
 .ads-b-pick { display: flex; align-self: start; }
 .ads-b-shut { display: inline-flex; align-items: center; gap: 2px; color: var(--nds-text-3); }
+/* The buttons stay in the first row; a long line of what happened breaks beside them. */
+@media (min-width: 761px) { .nds-modal-f > .ads-b-said { flex: 100 1 0; min-width: 0; } }
 .ads-b-said { font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .ads-b-said b { color: var(--nds-success-strong, var(--nds-success)); }
 .ads-b-said[data-bad='true'] b { color: var(--nds-text-strong); }
@@ -84,6 +92,7 @@
   .ads-b-where, .ads-b-modes { grid-template-columns: minmax(0, 1fr); }
   .ads-b-new { align-items: flex-start; }
   .ads-b-new .ads-b-own { text-align: left; }
+  .ads-b-new[data-box] > :first-child { width: max(110px, calc(var(--w, 0px) + 63px)); }
   .ads-b-run > header .w { flex-basis: 60%; }
 }
 /* — one yes sends more than one change — */
@@ -93,3 +102,9 @@
 .ads-phone-list .ads-b-rn { height: auto; align-items: flex-start; }
 .ads-phone-list .ads-b-ba { flex-wrap: wrap; }
 .ads-phone-list .ads-b-rn b, .ads-phone-list .ads-b-rn em { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+
+/* "Look and save": one long word in the name of a rule goes on the next line, so what the server answered keeps its place in the window. */
+@media (min-width: 761px) {
+  .ads-long-words .nds-review-table .nds-summary-table :is(th, td):first-child { min-width: 130px; overflow-wrap: anywhere; }
+  .ads-long-words .nds-review-table .nds-summary-table :is(th, td):last-child { min-width: 124px; }
+}

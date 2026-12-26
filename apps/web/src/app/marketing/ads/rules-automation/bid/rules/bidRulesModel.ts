@@ -21,7 +21,8 @@ export type RuleLevel = 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO'
 export interface Ref { id: string; name: string; href?: string | null }
 /** One thing that holds a mode: a short `label` for the chip and a one-line `reason` for its hover (the API's HOLDS). */
 export interface Hold { kind: string; label: string; reason?: string | null }
-export interface BidRuleMode { set: BidMode; acts: BidMode; heldBy: Hold | null; also: Hold[]; autoLocked: Hold | null }
+/** `asks`: its own switch says "ask", so on Auto and on Watch it asks. `stored`: the mode of its level, when the page says another word for it (`oneWord`). */
+export interface BidRuleMode { set: BidMode; acts: BidMode; asks?: boolean; stored?: BidMode; heldBy: Hold | null; also: Hold[]; autoLocked: Hold | null }
 export interface RefSet { portfolios: Ref[]; campaigns: Ref[]; adGroups: Ref[] }
 /** How many there are in all, per kind (the API's lists stop at 100). Ad groups may be missing on an older answer. */
 export interface RefCounts { portfolios: number; campaigns: number; adGroups?: number }
@@ -151,6 +152,19 @@ export function autoLockOf(row: BidRuleRow): Hold | null {
  * once — whatever the answer says about Auto's own hold (the API sends none for an Off rule: use audit A5, the save would
  * be refused) — so the plain next step says so.
  */
+/** These hold only Auto back: a rule on "Ask me" does not feel them. */
+const ONLY_AUTO = new Set(['Account: Ask me', 'Always asks', 'Amazon test mode'])
+/**
+ * ONE WORD FOR ONE STATE. A rule on Auto, or on Watch, whose own switch says "ask" asks before each change: it is on "Ask me", in the list,
+ * in its window, in the maker and after "Take back". Every read of rules goes through here. Pure.
+ */
+export function oneWord<T extends { mode: BidRuleMode }>(row: T): T {
+  const m = row.mode, holds = [m.heldBy, ...(m.also ?? [])].filter((h): h is Hold => !!h), own = m.asks ?? holds.some((h) => h.kind === 'manual')
+  if (!own || (m.set !== 'AUTO' && m.set !== 'WATCH')) return row
+  const rest = holds.filter((h) => h.kind !== 'manual' && !ONLY_AUTO.has(h.label))
+  return { ...row, mode: { ...m, set: 'ASK', stored: m.set, heldBy: rest[0] ?? null, also: rest.slice(1) } }
+}
+
 export function heldStep(row: BidRuleRow, step: string): string | null {
   if (step !== 'AUTO' || row.mode.set === 'AUTO') return null
   if (row.mode.set === 'OFF') return 'Pick Watch or Ask me first'
@@ -398,7 +412,9 @@ export const marketMoney = (cents: number | null | undefined, market: string | n
  */
 export function nextRunView(row: Pick<BidRuleRow, 'nextRunAt' | 'firstRunAt' | 'thenRunAt' | 'schedule'>, now = Date.now()): { value: string; hint: string | null } {
   if (!row.nextRunAt) return { value: '—', hint: row.schedule ?? null }
-  if (!row.firstRunAt) return { value: relWords(row.nextRunAt, now), hint: [whenWords(row.nextRunAt), row.schedule ?? null].filter(Boolean).join(' · ') }
+  // A page that stays open sees the time pass: a check that is due is never "12 min ago".
+  const value = Date.parse(row.nextRunAt) <= now ? 'now' : relWords(row.nextRunAt, now)
+  if (!row.firstRunAt) return { value, hint: [whenWords(row.nextRunAt), row.schedule ?? null].filter(Boolean).join(' · ') }
   // A rule that has not run yet: its first runs, then its schedule, in one sentence (audit R14: "First 01:30 and 13:30,
   // then daily 06:00" — the evaluator's first runs beside "Daily 06:00" read as a contradiction when listed apart). The
   // run after the first that is simply its schedule's is not said twice (use audit C-UI 8: "… and 12 Oct, 06:00, then
@@ -410,7 +426,7 @@ export function nextRunView(row: Pick<BidRuleRow, 'nextRunAt' | 'firstRunAt' | '
   const sameDay = !!b && a.split(', ')[0] === b.split(', ')[0]
   const firsts = b ? `First ${a} and ${sameDay ? b.split(', ')[1] : b}` : `First ${a}`
   const then = row.schedule ? `, then ${row.schedule.replace(/^\S/, (c) => c.toLowerCase()).replace(/^(\w+) · (\d{2}:\d{2})/, '$1 $2')}` : ''
-  return { value: relWords(row.nextRunAt, now), hint: `${firsts}${then}` }
+  return { value, hint: `${firsts}${then}` }
 }
 
 /** The page's one week, for headers and chips: "Last 7 d". */

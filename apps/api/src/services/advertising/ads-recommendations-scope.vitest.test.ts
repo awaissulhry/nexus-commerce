@@ -54,7 +54,7 @@ vi.mock('./brain/lever-owners.js', async (importOriginal) => ({
   campaignLeverOwners: async (ids: string[]) => new Map(ids.filter((id) => h.owners.has(id)).map((id) => [id, h.owners.get(id)])),
 }))
 
-const { buildRecommendations } = await import('./ads-recommendations.service.js')
+const { buildRecommendations, recommendationsWithoutMoney, stakeWords } = await import('./ads-recommendations.service.js')
 const { muteMarkets, unmuteMarkets, muteRecommendations, unmuteRecommendations } = await import('./ads-recommendation-mutes.service.js')
 const { getTool } = await import('../agents/tool-registry.js')
 
@@ -93,9 +93,11 @@ async function searchTerm(query: string, campaignId: string, market: string, ext
 beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
+    for (const [code, currency] of [['IT', 'EUR'], ['DE', 'EUR'], ['UK', 'GBP']]) await db().marketplace.create({ data: { channel: 'AMAZON', code, name: `AMAZON ${code}`, region: 'EU', currency, language: 'en' } })
     await campaign('it-on', 'IT', 'ENABLED', 0.25)
     await campaign('de-on', 'DE', 'ENABLED')
     await campaign('it-off', 'IT', 'PAUSED')
+    await campaign('uk-on', 'UK', 'ENABLED', 0.25)
     await campaign('it-brain', 'IT', 'ENABLED', 0.25)
     await db().bidBrainEnrollment.create({ data: { campaignId: 'it-brain', marketplace: 'IT', mode: 'LIVE', enrolledBy: 'user:owner' } })
     // The same query in two markets; a query two enabled IT campaigns share; one an enabled and a paused IT campaign share.
@@ -152,6 +154,30 @@ describe('C5 — the running scope (the default)', () => {
     expect(f.leftOut?.byReason.marketMuted).toBe(2) // its negative, and its bid line (no target he set either: the mute is named first)
     await inside(() => unmuteMarkets(['DE']))
     expect(idsOf(await feed())).toContain('neg:EXT-de-on-g:waste de')
+  })
+})
+
+describe('the money of a line', () => {
+  it('is in the currency of its market, in the words and beside them; two currencies are never added', async () => {
+    h.bids = [proposal('it-on-t', 'campaign', 0.25), { ...proposal('uk-on-t', 'campaign', 0.25), reason: 'Goal 40¢ (€1.20 sales a click)' }]
+    h.negatives = [term('waste uk', 'uk-on', 'UK')]
+    h.graduations = [term('winner uk', 'uk-on', 'UK', 4)]
+    const f = await feed(), of = (id: string) => f.recommendations.find((r) => r.id === id)!
+    expect(of('bid:it-on-t')).toMatchObject({ currency: 'EUR', detail: 'ACOS above target. €0.50 → €0.40.', change: { nowCents: 50, nextCents: 40 } })
+    expect(of('bid:uk-on-t')).toMatchObject({ currency: 'GBP', detail: 'Goal 40¢ (£1.20 sales a click). £0.50 → £0.40.' })
+    expect(of('neg:EXT-uk-on-g:waste uk').detail).toContain('£9.00 spent')
+    expect(of('grad:EXT-uk-on-g:winner uk').detail).toContain('£80.00 sales')
+    expect(f.recommendations.filter((r) => r.category !== 'sov').some((r) => r.currency === 'GBP' && r.detail.includes('€'))).toBe(false)
+    expect(stakeWords([{ estImpactCents: 1_200, currency: 'EUR' }, { estImpactCents: 900, currency: 'GBP' }, { estImpactCents: 300, currency: 'EUR' }])).toBe('€15 + £9')
+  })
+  it('without the right to see ad spend: the same lines, no amount in a number, in the words or in the yes', async () => {
+    const f = await feed(), n = recommendationsWithoutMoney(f)
+    expect(n.recommendations.map((r) => r.id)).toEqual(f.recommendations.map((r) => r.id))
+    expect(n.recommendations.every((r) => !r.change && !r.detail && !r.apply && !r.estImpactCents && r.metrics?.spendCents === undefined && r.metrics?.acos === undefined)).toBe(true); expect(JSON.stringify(n)).not.toMatch(/€|£/)
+    // The spend a person typed into the strategy: the other thresholds stay, that one goes.
+    const own = { group: 'negate' as const, source: { level: 'MARKET', label: 'IT', version: 1 }, thresholds: { minClicks: 12, minSpendCents: 7_777, maxOrders: 0, windowDays: 60 }, candidates: 1 }
+    const said = recommendationsWithoutMoney({ ...f, searchTerms: { protectedAsins: 0, criteria: { from: 'strategy', defaults: { windowDays: 60, minSpendCents: 1_500, minOrders: 2 }, strategy: [own] } } })
+    expect(said.searchTerms!.criteria.strategy).toEqual([{ ...own, thresholds: { minClicks: 12, maxOrders: 0, windowDays: 60 } }])
   })
 })
 

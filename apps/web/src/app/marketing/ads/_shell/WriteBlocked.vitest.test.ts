@@ -1,7 +1,7 @@
 /**
  * Ads wave 4c — every write control that reaches Amazon on the bid, negatives, harvest and keyword-action pages (and
  * campaign detail and portfolios) is off on a market Nexus only reads, with the same keyboard-reachable reason: the
- * DS InfoTip beside it (`WriteBlockedTip`). A source check, because the tests run without a browser: a control that
+ * DS InfoTip beside it (`WriteBlockedTip`), or the control's own `heldReason`. A source check, because the tests run without a browser: a control that
  * loses its block, or a new write control added without one, fails here. The write gate stays the backstop.
  *
  * The page Bids holds its writes the DS way: the control stays focusable and says the market's reason (`Button heldReason`,
@@ -17,9 +17,13 @@ import type { HarvestCandidateRow } from '../rules-automation/keyword-harvest/_s
 const ads = join(dirname(fileURLToPath(import.meta.url)), '..')
 const src = (rel: string) => readFileSync(join(ads, rel), 'utf8')
 
-const CONTROLS: Array<{ file: string; button: RegExp }> = [
-  { file: 'rules-automation/keyword-tracker/BidAction.tsx', button: /disabled=\{loading \|\| !!blocked\}/ },
-  { file: 'rules-automation/keyword-tracker/BidAction.tsx', button: /disabled=\{!p\.canPropose \|\| loading \|\| !!blocked\}/ },
+/** Rank & share: everything that sends or answers a bid is held with the market's reason, in the list, in the window of a search, in its history and in "Set all bids to…". */
+const RANK = 'rules-automation/keyword-tracker'
+const RANK_CONTROLS: Array<{ file: string; what: string; held: RegExp[] }> = [
+  { file: `${RANK}/RankShare.tsx`, what: 'every search carries the reason of its market; the rules theirs', held: [/block = market \? blockOf\(market\) : null/, /useRank\(\{[^}]*block,/, /heldFor = \(r: BidRuleRow\) => mayRules \?\? \(r\.market \? blockOf\(r\.market\) : pageBlock\)/, /newHeld=\{mayRules \?\? pageBlock\}/, /decideHeld=\{decideHeldFor\(rule\)\}/] },
+  { file: `${RANK}/RankList.tsx`, what: 'a row offers only the way to open its market; its menu and the bar of many say why', held: [/if \(r\.block\) return \[v\(`Open \$\{marketName\(r\.market\)\}…`, opens\.accounts/, /no = r\.block \?\? p\.bidHeld/, /\.\.\.shut\(no\), onSelect: \(\) => opens\.bids\(r\)/, /bid\[0\]!\.block\)\} onClick=\{\(\) => opens\.bids/] },
+  { file: `${RANK}/TermWindow.tsx`, what: 'Set all bids, Yes and No, Take back', held: [/\{r\.block \? <Button variant="primary" onClick=\{p\.opens\.accounts\}>/, /no = held \?\? r\.block \?\?/, /heldReason=\{l\.undo \? held \?\? r\.block \?\?/] },
+  { file: `${RANK}/BidWindow.tsx`, what: 'a window that opens anyway sends nothing', held: [/const why = held \?\? r\.block \?\?/, /heldReason=\{why\} onClick=\{\(\) => void send\(\)\}/, /heldReason=\{why\} onClick=\{\(\) => void later\(\)\}/] },
 ]
 
 /** The Bid page: each write control and the pattern that holds it with the market's reason. */
@@ -69,11 +73,11 @@ describe('🔴 4c — write controls on a reading-only market are off, with a fo
     const page = src('campaigns/_one/OneCampaign.tsx')
     expect(page).toMatch(/const off = line \? shopHeldWhy\(line\)/)
   })
-  for (const c of CONTROLS) {
-    it(`${c.file}: disabled by the market's write block, reason in WriteBlockedTip`, () => {
+  for (const c of RANK_CONTROLS) {
+    it(`${c.file}: ${c.what}`, () => {
       const s = src(c.file)
-      expect(s).toMatch(c.button)
-      expect(s).toMatch(/<WriteBlockedTip reason=\{/)
+      for (const re of c.held) expect(s).toMatch(re)
+      expect(s).not.toMatch(/<Button[^>]*\sdisabled=\{/)
     })
   }
 

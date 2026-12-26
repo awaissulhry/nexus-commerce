@@ -12,9 +12,9 @@
  * Addresses are without the business (`/w/<id>`): the links add it.
  */
 import {
-  Atom, Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileSpreadsheet, FileText, FlaskConical, Gauge, HandCoins, History, 
-  LayoutGrid, Lightbulb, Mail, Map as MapIcon, MessageSquareText, Package, PieChart, Plug, Radar, Settings, ShieldBan, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Sprout, SquarePlus,
-  Store, Table2, Target, Users, WandSparkles, Workflow, type LucideIcon,
+  Bell, BookOpen, Bot, CalendarClock, CalendarDays, ChartColumn, Clock, FileText, FlaskConical, Gauge, HandCoins, History, LayoutGrid,
+  Lightbulb, Mail, MessageSquareText, Package, Plug, Radar, Rocket, Settings, ShieldBan, ShieldCheck, ShoppingBag,
+  SlidersHorizontal, Sparkles, Sprout, SquarePlus, Store, Table2, Target, Users, WandSparkles, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { WorkspaceNavGroup } from '@/design-system/patterns/WorkspaceSubheader'
 import type { RailNavItem } from '@/design-system/patterns/shell'
@@ -24,7 +24,7 @@ const RULES = `${ADS_ROOT}/rules-automation`
 const SETTINGS = `${ADS_ROOT}/settings`
 
 /** What can stand as a number on a row (`frameFacts.ts` reads them). */
-export type CountKey = 'suggestions' | 'bids' | 'budget' | 'placement' | 'new-keywords' | 'negatives'
+export type CountKey = 'suggestions' | 'alerts' | 'bids' | 'budget' | 'placement' | 'new-keywords' | 'negatives'
 export type Counts = Partial<Record<CountKey, number>>
 
 export interface AdsRow {
@@ -32,6 +32,8 @@ export interface AdsRow {
   label: string
   href: string
   icon: LucideIcon
+  /** Only the addresses themselves, not what lies under them: the one of the Overview is the start of every page. */
+  exact?: true
   /** Other addresses that belong to this row (besides its own and what lies under it). */
   also?: readonly string[]
   count?: CountKey
@@ -50,82 +52,58 @@ export interface AdsPart extends AdsRow {
 const old = (rows: AdsRow[]): AdsRowGroup => ({ id: 'today', label: 'Also here today', rows })
 
 export const PARTS: readonly AdsPart[] = [
-  { id: 'overview', label: 'Overview', href: `${ADS_ROOT}/dashboard`, icon: Gauge, groups: [
-    { id: 'overview', label: 'Overview', hideLabel: true, rows: [{ id: 'overview', label: 'Overview', href: `${ADS_ROOT}/dashboard`, icon: Gauge }] },
-    old([
-      { id: 'account', label: 'Account overview', href: `${ADS_ROOT}/account-overview`, icon: LayoutGrid },
-      { id: 'ebay-overview', label: 'eBay dashboard', href: `${ADS_ROOT}/ebay`, icon: ShoppingBag },
-    ]),
-  ] },
-  { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, planned: true },
-  { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', also: [`${ADS_ROOT}/recommendations`] },
-  { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell },
+  { id: 'overview', label: 'Overview', href: ADS_ROOT, icon: Gauge, where: true, exact: true, also: [`${ADS_ROOT}/dashboard`, `${ADS_ROOT}/account-overview`, `${ADS_ROOT}/ebay`] },
+  { id: 'products', label: 'Products', href: `${ADS_ROOT}/products`, icon: Package, where: true },
+  { id: 'suggestions', label: 'Suggestions', href: `${ADS_ROOT}/suggestions`, icon: Lightbulb, count: 'suggestions', where: true, also: [`${ADS_ROOT}/recommendations`] },
+  { id: 'health', label: 'Alerts & health', href: `${ADS_ROOT}/health`, icon: Bell, count: 'alerts', where: true },
   // One page for every channel. A single campaign, ad group or portfolio still has its page of today, by channel.
   { id: 'manager', label: 'Ad Manager', href: `${ADS_ROOT}/campaigns`, icon: Table2, where: true, also: [`${ADS_ROOT}/portfolios`, `${ADS_ROOT}/ebay/campaigns`, `${ADS_ROOT}/ebay/products`, `${ADS_ROOT}/google`, `${ADS_ROOT}/meta`] },
-  { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, groups: [
-    { id: 'create', label: 'New campaign & Excel', hideLabel: true, rows: [
-      { id: 'create-amazon', label: 'New Amazon campaign', href: `${ADS_ROOT}/campaign-builder`, icon: SquarePlus, also: [`${ADS_ROOT}/blueprints`] },
-      { id: 'create-ebay', label: 'New eBay campaign', href: `${ADS_ROOT}/ebay/campaigns/new`, icon: SquarePlus },
-      { id: 'excel', label: 'Excel', href: `${ADS_ROOT}/bulk`, icon: FileSpreadsheet },
-    ] },
-  ] },
-  { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins },
-  { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, planned: true },
-  { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, also: [RULES], listsItself: true, groups: [
+  { id: 'create', label: 'New campaign & Excel', href: `${ADS_ROOT}/create`, icon: SquarePlus, where: true, also: [`${ADS_ROOT}/campaign-builder`, `${ADS_ROOT}/blueprints`, `${ADS_ROOT}/ebay/campaigns/new`, `${ADS_ROOT}/bulk`] },
+  { id: 'budget-manager', label: 'Budget Manager', href: `${ADS_ROOT}/budget-manager`, icon: HandCoins, where: true },
+  { id: 'calendar', label: 'Calendar', href: `${ADS_ROOT}/calendar`, icon: CalendarDays, where: true },
+  { id: 'rules', label: 'Rules & automation', href: `${RULES}/control-room`, icon: WandSparkles, where: true, also: [RULES], listsItself: true, groups: [
     { id: 'rules', label: 'Rules & automation', hideLabel: true, rows: [
-      { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal },
+      { id: 'control', label: 'Control room', href: `${RULES}/control-room`, icon: SlidersHorizontal, where: true, also: [`${RULES}/apply-rules`, `${RULES}/automations`, `${RULES}/builder`, `${ADS_ROOT}/autopilot`] },
       { id: 'bid', label: 'Bids', href: `${RULES}/bid`, icon: Target, count: 'bids', where: true },
       { id: 'hourly', label: 'Hourly bids', href: `${RULES}/dayparting`, icon: Clock, where: true },
       { id: 'budgets', label: 'Budgets', href: `${RULES}/budget`, icon: CalendarClock, count: 'budget', where: true, also: [`${RULES}/budget-schedules`] },
       { id: 'placements', label: 'Placements', href: `${RULES}/placement`, icon: LayoutGrid, count: 'placement', where: true },
       { id: 'keyword-harvest', label: 'Keyword harvest', href: `${RULES}/keyword-harvest`, icon: Sprout, count: 'new-keywords', where: true },
-      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives' },
-      { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar },
+      { id: 'negative-targeting', label: 'Negative targeting', href: `${RULES}/negative-targeting`, icon: ShieldBan, count: 'negatives', where: true },
+      { id: 'rank', label: 'Rank & share', href: `${RULES}/keyword-tracker`, icon: Radar, where: true, also: [`${RULES}/share-of-voice`] },
     ] },
     old([
-      { id: 'apply', label: 'Apply rules', href: `${RULES}/apply-rules`, icon: Workflow },
-      { id: 'automations', label: 'All automations', href: `${RULES}/automations`, icon: WandSparkles, also: [`${RULES}/builder`] },
-      { id: 'share', label: 'Share of voice', href: `${RULES}/share-of-voice`, icon: PieChart },
-      { id: 'map', label: 'Map of the account', href: `${ADS_ROOT}/autopilot`, icon: MapIcon },
       { id: 'ebay-rules', label: 'eBay rules', href: `${ADS_ROOT}/ebay/automation`, icon: ShoppingBag },
       { id: 'fleet', label: 'Agent Fleet', href: '/fleet', icon: Bot, commerce: true, also: [`${RULES}/fleet`] },
     ]),
   ] },
   { id: 'ai', label: 'AI Advertising', href: `${ADS_ROOT}/ai-advertising`, icon: Sparkles },
-  { id: 'analytics', label: 'Analytics', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, listsItself: true, groups: [
+  { id: 'analytics', label: 'Analytics', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, listsItself: true, groups: [
     { id: 'analytics', label: 'Analytics', hideLabel: true, rows: [
-      { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn },
-      { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, planned: true },
-      { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, planned: true },
-    ] },
-    old([
-      { id: 'ebay-digest', label: 'eBay weekly digest', href: `${ADS_ROOT}/ebay/digest`, icon: Mail },
-      { id: 'amc', label: 'AMC insights', href: `${ADS_ROOT}/amc`, icon: Atom },
-      { id: 'audiences', label: 'Audience insights', href: `${ADS_ROOT}/amc/audiences`, icon: Users },
-    ]),
-  ] },
-  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, groups: [
-    { id: 'reports', label: 'Reporting', hideLabel: true, rows: [{ id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText }] },
-    old([{ id: 'brand', label: 'Brand metrics', href: `${ADS_ROOT}/reporting/brand-metrics`, icon: PieChart }]),
-  ] },
-  { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, groups: [
-    { id: 'log', label: 'Change log', hideLabel: true, rows: [
-      { id: 'amazon-log', label: 'Amazon changes', href: `${ADS_ROOT}/changelog`, icon: History },
-      { id: 'ebay-log', label: 'eBay changes', href: `${ADS_ROOT}/ebay/change-log`, icon: History },
+      // The two old pages about groups of people (AMC) are its part "Audiences".
+      { id: 'numbers', label: 'Numbers', href: `${ADS_ROOT}/analytics`, icon: ChartColumn, where: true, also: [`${ADS_ROOT}/amc`, `${ADS_ROOT}/amc/audiences`] },
+      { id: 'works', label: 'What works', href: `${ADS_ROOT}/what-works`, icon: FlaskConical, where: true },
+      { id: 'letter', label: 'Monday letter', href: `${ADS_ROOT}/letter`, icon: Mail, where: true },
     ] },
   ] },
-  { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, planned: true, also: [`${ADS_ROOT}/account-settings`], groups: [
+  // Every report opens under this address; "Brand metrics" is one of them, and the part Brand.
+  { id: 'reports', label: 'Reporting', href: `${ADS_ROOT}/reporting`, icon: FileText, where: true, also: [`${ADS_ROOT}/reporting/brand-metrics`] },
+  // Amazon and eBay in one list, and the weeks of both: the old change log and weekly digest of eBay lead here.
+  { id: 'log', label: 'Change log', href: `${ADS_ROOT}/changelog`, icon: History, where: true, also: [`${ADS_ROOT}/ebay/change-log`, `${ADS_ROOT}/ebay/digest`] },
+  // One page with seven parts. The page Trust, the health of the reports and the connections of Commerce are parts of it now.
+  { id: 'settings', label: 'Ads settings', href: SETTINGS, icon: Settings, also: [`${ADS_ROOT}/account-settings`, `${ADS_ROOT}/trust`], groups: [
     { id: 'settings', label: 'Ads settings', hideLabel: true, rows: [
-      { id: 'settings', label: 'Start here', href: SETTINGS, icon: Settings, planned: true },
-      { id: 'trust', label: 'Trust', href: `${ADS_ROOT}/trust`, icon: ShieldCheck },
-      { id: 'limits', label: 'Limits', href: `${RULES}/control-room?tab=limits`, icon: SlidersHorizontal },
+      { id: 'settings', label: 'Start here', href: SETTINGS, icon: Rocket },
+      { id: 'connections', label: 'Connections', href: `${SETTINGS}?tab=connections`, icon: Plug },
+      { id: 'trust', label: 'Trust', href: `${SETTINGS}?tab=trust`, icon: ShieldCheck },
+      { id: 'limits', label: 'Limits', href: `${SETTINGS}?tab=limits`, icon: SlidersHorizontal },
+      { id: 'automation', label: 'Automation', href: `${SETTINGS}?tab=automation`, icon: Zap },
+      { id: 'messages', label: 'Alerts and messages', href: `${SETTINGS}?tab=alerts`, icon: MessageSquareText },
+      { id: 'people', label: 'Who may do what', href: `${SETTINGS}?tab=people`, icon: Users },
     ] },
     { id: 'commerce', label: 'In Commerce, new tab', rows: [
-      { id: 'connections', label: 'Amazon connections', href: '/settings/advertising', icon: Plug, commerce: true },
       { id: 'google-settings', label: 'Google account', href: '/settings/channels/google', icon: Plug, commerce: true },
       { id: 'meta-settings', label: 'Meta account', href: '/settings/channels/meta', icon: Plug, commerce: true },
-      { id: 'messages', label: 'Alerts and messages', href: '/settings/notifications', icon: MessageSquareText, commerce: true },
-      { id: 'people', label: 'Who may do what', href: '/settings/team', icon: Users, commerce: true },
     ] },
   ] },
 ]
@@ -135,7 +113,7 @@ const bare = (href: string) => href.split(/[?#]/)[0] ?? href
 const claims = (row: AdsRow, path: string): number => {
   let best = -1
   if (row.href.includes('?')) return best // a view of another row's page: never "where am I" by itself
-  for (const at of [row.href, ...(row.also ?? [])]) if ((path === at || path.startsWith(`${at}/`)) && at.length > best) best = at.length
+  for (const at of [row.href, ...(row.also ?? [])]) if ((path === at || (!row.exact && path.startsWith(`${at}/`))) && at.length > best) best = at.length
   return best
 }
 
@@ -177,11 +155,10 @@ export function crumbsAt(path: string, own?: string): AdsCrumb[] {
 }
 
 /**
- * The address a row has in the rail. The rail marks a section by the start of an address, and the eBay dashboard's is the
- * start of every eBay page: with a slash at its end it is only itself. The rail's link takes the slash away again.
+ * The address a row has in the rail. The rail marks a section by the start of an address, and the one of the Overview is the
+ * start of every page: with a slash at its end it is only itself. The rail's link takes the slash away again.
  */
-const EBAY = `${ADS_ROOT}/ebay`
-export const railHref = (href: string): string => (href === EBAY ? `${EBAY}/` : href)
+export const railHref = (href: string): string => (href === ADS_ROOT ? `${ADS_ROOT}/` : href)
 export const fromRailHref = (href: string): string => href.replace(/\/$/, '') || '/'
 
 /** What the rail is told as "the page you are on": the row's own address, so exactly one row is marked. */
@@ -243,12 +220,6 @@ export const isCommerceHref = (href: string): boolean => !href.startsWith(`${ADS
  * uses `AdsPage` and is not in this list; the test holds list and pages together.
  */
 export const TRAIL_ONLY: readonly RegExp[] = [
-  /^\/marketing\/ads\/account-overview$/,
-  /^\/marketing\/ads\/amc(\/audiences)?$/,
-  /^\/marketing\/ads\/autopilot$/,
-  /^\/marketing\/ads\/ai-advertising\/new-goal$/,
-  /^\/marketing\/ads\/campaign-builder(\/|$)/,
-  /^\/marketing\/ads\/ebay\/campaigns\/new(\/|$)/,
   /^\/marketing\/ads\/ebay\/automation\/rules\//,
   /^\/marketing\/ads\/rules-automation\/builder(\/|$)/,
   /^\/marketing\/ads\/rules-automation\/fleet(\/|$)/,

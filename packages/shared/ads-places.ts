@@ -190,6 +190,9 @@ export interface AdsTaxPair { withTax?: number; withoutTax?: number; held: 'off'
 /** What is left in one currency. "Known" = sales of products with a cost price. */
 export interface AdsProfitSum {
   currency: string
+  /** All sales of these places, with the postage a buyer paid; and the part of them with a known product cost, without postage. */
+  shopSalesCents?: number
+  knownSalesCents?: number
   /** What the known sales leave after product cost and fees, before ads. */
   profitBeforeAdsCents?: number
   /** The whole ads cost of these places on the same days. */
@@ -211,6 +214,8 @@ export interface AdsPlacesShop {
   /** The counted days, as days × places: the shop sales are known and the ads were read. */
   read: AdsRead
   sums: AdsShopSum[]
+  /** The same for each place of `places`, on its own counted days, the largest sales first. `withoutMarket` is in none of them. */
+  byPlace: Array<AdsShopSum & { place: string }>
   /** null when the window has no finished day; `sums` is empty when no day is known on both sides. */
   compare: { read: AdsRead; sums: AdsShopChange[] } | null
   /**

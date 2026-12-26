@@ -32,6 +32,8 @@ export interface MakerPageProps {
   held?: string | null
   busy?: boolean
   dirty: boolean
+  /** What leaving would mean, when it is more than work that is lost. */
+  leaving?: { title: string; says: string }
   onSave: () => void
   /** Where Cancel goes. */
   back: string
@@ -61,7 +63,7 @@ function useAsideRoom(root: RefObject<HTMLElement | null>) {
   }, [root])
 }
 
-export function MakerPage({ crumb, title, subtitle, actions, sections, aside, asideLabel = 'What this does', save, message, held, busy, dirty, onSave, back, notice }: MakerPageProps) {
+export function MakerPage({ crumb, title, subtitle, actions, sections, aside, asideLabel = 'What this does', save, message, held, busy, dirty, leaving, onSave, back, notice }: MakerPageProps) {
   const router = useRouter(), root = useRef<HTMLDivElement>(null)
   useAsideRoom(root)
   /** Where the person was going: an address, or "the page before". */
@@ -90,7 +92,7 @@ export function MakerPage({ crumb, title, subtitle, actions, sections, aside, as
   return (
     <AdsPage title={title} subtitle={subtitle} actions={actions} crumb={crumb}>
       {leave && (
-        <Modal open onClose={() => setLeave(null)} size="sm" title="Leave without saving?" subtitle="What you changed here is lost. Nothing changes at the shops."
+        <Modal open onClose={() => setLeave(null)} size="sm" title={leaving?.title ?? 'Leave without saving?'} subtitle={leaving?.says ?? 'What you changed here is lost. Nothing changes at the shops.'}
           footer={<><span className="ads-grow" /><Button onClick={go}>Leave</Button><Button variant="primary" onClick={() => setLeave(null)}>Stay here</Button></>} />
       )}
       <div className="ads-maker" ref={root}>

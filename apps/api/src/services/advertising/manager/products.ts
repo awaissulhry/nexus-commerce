@@ -94,7 +94,7 @@ export async function familyAds(q: Pick<ManagerQuery, 'filters'> & { fresh?: boo
   const known = ebay.filter((e) => e.family)
   const parts = [
     ...(channels.includes('AMAZON') ? [`SELECT c.ch, c.place, COALESCE(m.c1, c.cur) AS cur, c.mu, c.rd, c.st, m.*, ${AD_FAMILY} AS family FROM av m JOIN c_amazon c ON c.id = m.cid JOIN "AdProductAd" a ON a.id = m.id ${AD_FAMILY_JOIN}`] : []),
-    ...(channels.includes('EBAY') ? [`SELECT c.ch, c.place, COALESCE(m.c1, c.cur), c.mu, c.rd, c.st, m.*, e.family FROM av m JOIN c_ebay c ON c.id = m.cid
+    ...(channels.includes('EBAY') ? [`SELECT c.ch, c.place, COALESCE(m.c1, c.cur) AS cur, c.mu, c.rd, c.st, m.*, e.family FROM av m JOIN c_ebay c ON c.id = m.cid
        LEFT JOIN unnest(${sql.p.add(known.map((e) => e.id))}::text[], ${sql.p.add(known.map((e) => e.family))}::text[]) AS e(id, family) ON e.id = m.id`] : []),
   ]
   // A campaign without an ad Nexus knows: its cost belongs to no family.
@@ -138,8 +138,8 @@ async function familySales(scope: ManagerScope): Promise<Sold[]> {
   ]
 }
 
-interface Family { id: string; name: string; sku: string; type: string | null; active: boolean; members: string[] }
-const families = (): Promise<Family[]> => read<Family>(`WITH ${FAMILIES}
+export interface Family { id: string; name: string; sku: string; type: string | null; active: boolean; members: string[] }
+export const families = (): Promise<Family[]> => read<Family>(`WITH ${FAMILIES}
   SELECT p.id, p.name, p.sku, p."productType" AS type, p.status::text = 'ACTIVE' AS active, m.members FROM "Product" p
     JOIN (SELECT f.family, array_agg(f.id ORDER BY f.sku) AS members FROM fam f GROUP BY 1) m ON m.family = p.id
    WHERE p."productType" IS DISTINCT FROM '${PLACEHOLDER}'`, [])
@@ -170,7 +170,7 @@ export function stockOf(members: readonly string[], stock: ReadonlyMap<string, S
 }
 
 /** A family with variations sells its variations; the parent row itself holds no stock. */
-const sellable = (f: Family) => (f.members.length > 1 ? f.members.filter((id) => id !== f.id) : f.members)
+export const sellable = (f: Family) => (f.members.length > 1 ? f.members.filter((id) => id !== f.id) : f.members)
 
 export async function productAnswer(q: ManagerQuery & { fresh?: boolean }, sorted: AdsManagerAnswer['sorted'], rights: ManagerRights): Promise<AdsManagerAnswer<AdsManagerProductLine>> {
   const scope = await managerScope(q, 'products')
@@ -301,7 +301,7 @@ async function withStock(drafts: Array<{ f: Family; line: AdsManagerProductLine 
 }
 
 /** What a person wrote down for the product in the ads strategy (ads-strategy/fields.ts), by market. */
-async function goalsOf(families: string[]): Promise<Map<string, AdsManagerProductLine['goals']>> {
+export async function goalsOf(families: string[]): Promise<Map<string, AdsManagerProductLine['goals']>> {
   const rows = families.length ? await prisma.adsStrategy.findMany({ where: { channel: 'AMAZON', level: 'PRODUCT', scopeId: { in: families } }, select: { scopeId: true, market: true, goal: true, targetKind: true, targetPct: true }, orderBy: { market: 'asc' } }) : []
   return new Map([...group(rows, (r) => r.scopeId)].map(([id, own]) => [id, own.map((r) => ({ market: r.market, goal: r.goal, targetAcosPct: r.targetKind === 'ACOS' ? r.targetPct : null }))]))
 }

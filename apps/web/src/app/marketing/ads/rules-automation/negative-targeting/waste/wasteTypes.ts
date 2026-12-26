@@ -5,7 +5,7 @@
  * `undefined` and reads as a dash. Hrefs carry no `/w/<id>` prefix: the workspace `Link` adds it.
  */
 
-export interface Ref { id: string; name: string; href?: string }
+export interface Ref { id: string; name: string; href?: string | null }
 
 export type RowKind = 'KEYWORD' | 'TARGET' | 'TERM'
 export type Match = 'EXACT' | 'PHRASE' | 'BROAD' | 'AUTO' | 'ASIN' | 'CATEGORY'
@@ -68,6 +68,8 @@ export interface WasteRow {
   /** `rows`: how many rows this one ask covers (one ask, several places). */
   waiting: null | {
     approvalId: string; by: Ref; at: string; expiresAt: string | null; rows?: number
+    /** A rule's card: its content in one word, sent back with a yes. */
+    stamp?: string
     /** NFIX — the ask is a change plan: its steps (approved together) and how many are not on this page. */
     plan?: { steps: number; offPage: number }
     /**
@@ -85,7 +87,7 @@ export interface WasteRow {
     /** HONEST 11 — how many of this page's changes the ask holds (1: one change, which may cover several rows). */
     changes?: number
   }
-  /** `by`: the person's name (HONEST 19). */
+  /** `by`: the person's name. */
   skipped: null | { until: string; by: string | null; at: string | null }
   /** HONEST 18b — other live ad groups where its words SPENT in the window, not blocked there now. */
   stillServesIn: number
@@ -320,8 +322,6 @@ export interface ApplyAnswer {
   followUp?: FollowUpView
 }
 
-export interface DecideResult { approvalId: string; decide: 'approve' | 'reject'; ok: boolean; status?: string; executeAfter?: string; code?: string; error?: string }
-
 /**
  * NFIX — GET /waste/waiting/:id: every step of a request that waits. The approvals service decides a request whole: a
  * change plan's steps are approved (or rejected) TOGETHER, the ones this page does not show included.
@@ -353,6 +353,8 @@ export interface Reach {
   salesCents?: number
   /** Terms with an order in the window that it would block, the most orders first (at most 10). */
   sold: Array<{ text: string; orders: number }>
+  /** What it would block, by name: at most 8, the ones that sold first, then the most spend. */
+  named?: Array<{ text: string; adGroup: string; spendCents?: number; orders: number }>
 }
 
 /** Several negatives together: each term once; money per currency when there are several (`currency` null). */
@@ -378,3 +380,15 @@ export interface StopEffect {
   savedCents?: number | null
   words: string
 }
+
+// ── the protected words ─────────────────────────────────────────────────────────────────────────────────
+
+/** A word that no rule, no Brain and no Claude may block or pause. */
+export interface ProtectedWord {
+  id: string; term: string; match: 'EXACT' | 'PREFIX' | 'CONTAINS'
+  /** null: every market, every campaign. */
+  market: string | null; campaign: Ref | null
+  reason: string | null; by: Owner; at: string
+}
+export interface ProtectedChange extends ProtectedWord { what: 'added' | 'removed'; /** The word, while it is still protected. */ wordId: string | null }
+export interface ProtectedWords { words: ProtectedWord[]; /** Stored long ago, and nothing ever read them. */ old: Array<{ id: string; term: string; by: Owner; at: string }>; history: ProtectedChange[] }

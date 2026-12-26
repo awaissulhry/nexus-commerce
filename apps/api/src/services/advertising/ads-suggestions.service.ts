@@ -1,3 +1,4 @@
+import { numberOf, type Changed } from './yes-shown.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * ES1 — Manual-rule Suggestions.
@@ -178,8 +179,9 @@ function createsNothing(output: unknown): boolean {
  */
 export async function mutedKeys(scope: 'rules' | 'ai' | 'recommendations'): Promise<Set<string>> {
   try {
-    const rows = await prisma.adsSuggestionMute.findMany({ where: { scope }, select: { entityType: true, entityId: true } })
-    return new Set(rows.map((r) => `${r.entityType}|${r.entityId}`))
+    const rows = await prisma.adsSuggestionMute.findMany({ where: { scope }, select: { entityType: true, entityId: true, until: true } }), now = Date.now()
+    // One whose end is over counts for nothing any more; the next sweep takes its row away (endQuiet).
+    return new Set(rows.filter((r) => !r.until || r.until.getTime() > now).map((r) => `${r.entityType}|${r.entityId}`))
   } catch {
     // A mute table we cannot read must not silently un-mute the account: callers treat a
     // throw as "unknown" and skip proposing nothing new — but an empty set here would do the
@@ -789,6 +791,8 @@ export async function attachDecisionData<T extends DecisionRow>(
     let metrics: SuggestionMetrics | null = null
     const current: SuggestionCurrent = {}
     const suggested: SuggestionSuggested = {}
+    // What the rule's own dry run wrote on the card, inside every limit it has: it stands while the value it began from does.
+    const card = numberOf(action, { ok: true, output: action }), asked = (unit: 'bid' | 'budget' | 'place', now: number | null | undefined) => (card?.unit === unit && now != null && Math.round(now) === card.now ? card.next : null)
     let volume: number | null = null
     let searchVolumeWeekStart: string | null = null
     if (it.entityType === 'AD_TARGET') {
@@ -801,7 +805,7 @@ export async function attachDecisionData<T extends DecisionRow>(
         const p = t.externalTargetId ? perfByExtTarget.get(t.externalTargetId) : undefined
         if (p) metrics = derive(p)
       }
-      suggested.bidCents = projectBidCents(action, current.bidCents ?? null)
+      suggested.bidCents = asked('bid', current.bidCents) ?? projectBidCents(action, current.bidCents ?? null)
     } else if (it.entityType === 'CAMPAIGN') {
       const c = campaignById.get(it.entityId)
       if (c) {
@@ -819,8 +823,9 @@ export async function attachDecisionData<T extends DecisionRow>(
           current.placementPct = Number.isFinite(Number(pct)) ? Number(pct) : 0
         }
       }
-      suggested.budgetEur = projectBudgetEur(action, current.dailyBudgetEur ?? null, c?.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : null)
-      suggested.placementPct = projectPlacementPct(action, current.placementPct ?? null)
+      const budget = asked('budget', current.dailyBudgetEur == null ? null : current.dailyBudgetEur * 100)
+      suggested.budgetEur = budget != null ? budget / 100 : projectBudgetEur(action, current.dailyBudgetEur ?? null, c?.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : null)
+      suggested.placementPct = asked('place', current.placementPct) ?? projectPlacementPct(action, current.placementPct ?? null)
     } else if (it.entityType === 'SEARCH_TERM') {
       const p = perfByTermPair.get(it.entityId)
       if (p) metrics = derive(p)
@@ -1176,7 +1181,23 @@ export function expiryWindowMs(rule: { actions: unknown } | null | undefined): n
   return Math.max(DEFAULT_EXPIRE_MS, 2 * intervalMs)
 }
 
+/**
+ * A quiet with an end is over: its row goes, and the questions it held are "expired" from now on. So a rule that still wants
+ * one asks it again at its next look, with the numbers of that day, and one that is not true any more stays away. It only lets
+ * questions come back: nothing is written to a campaign and nothing is sent.
+ */
+export async function endQuiet(now = new Date()): Promise<number> {
+  const over = await prisma.adsSuggestionMute.findMany({ where: { until: { not: null, lte: now } }, select: { id: true, scope: true, entityType: true, entityId: true } })
+  for (const m of over) {
+    if (m.scope === 'rules') await prisma.adsRuleSuggestion.updateMany({ where: { entityType: m.entityType, entityId: m.entityId, status: 'muted' }, data: { status: 'expired', decidedAt: now, decidedBy: 'system:quiet-over' } })
+    await prisma.adsSuggestionMute.deleteMany({ where: { id: m.id } })
+  }
+  return over.length
+}
+
 export async function sweepSuggestionLifecycle(now = new Date()): Promise<{ expired: number; reproposed: number }> {
+  // On its own: when it fails, the questions of the day are swept all the same.
+  await endQuiet(now).catch((e: unknown) => logger.warn('[ads-suggestions] the end of quiet could not be looked at', { error: e instanceof Error ? e.message : String(e) }))
   try {
     // Group the rules that still exist by their expiry window; a deleted rule's rows fall into
     // the default group (its lastSeenAt stopped moving the moment it was deleted, which is the
@@ -1229,6 +1250,8 @@ export type DecideResult = {
   needsConfirmation?: { limits: Array<{ limit: string; reason: string }> }
   /** What to know about a number that was written as it was typed. */
   warnings?: string[]
+  /** It is not what the page showed any more: nothing was written, and this is what a yes would do now (yes-shown.ts). */
+  changed?: Changed
   /** The rule's own number was held to the largest step: what it wanted, and what was written. */
   stepped?: { wantedCents: number; bidCents: number }
 }
@@ -1248,7 +1271,8 @@ export type DecideResult = {
  * `muted` is out of the lifecycle sweep's reach by construction: the sweep only touches
  * `pending`, `expired`, and `dismissed` rows whose decidedBy is 'operator' or a person's `user:<id>`.
  */
-export async function muteSuggestion(id: string, opts: { by?: string } = {}): Promise<DecideResult> {
+/** `until`: quiet up to that moment; without it for good. */
+export async function muteSuggestion(id: string, opts: { by?: string; until?: Date | null } = {}): Promise<DecideResult> {
   const sug = await prisma.adsRuleSuggestion.findUnique({ where: { id } })
   if (!sug) return { ok: false, httpStatus: 404, error: 'not_found' }
   if (sug.status !== 'pending') return { ok: false, httpStatus: 409, error: `already ${sug.status}` }
@@ -1257,9 +1281,9 @@ export async function muteSuggestion(id: string, opts: { by?: string } = {}): Pr
     create: {
       scope: 'rules', entityType: sug.entityType, entityId: sug.entityId,
       entityName: sug.entityName, marketplace: sug.marketplace,
-      reason: `muted from the Suggestions queue (suggestion ${sug.id})`, createdBy: opts.by ?? 'operator',
+      reason: `muted from the Suggestions queue (suggestion ${sug.id})`, createdBy: opts.by ?? 'operator', until: opts.until ?? null,
     },
-    update: {},
+    update: { until: opts.until ?? null, ...(opts.by ? { createdBy: opts.by } : {}) },
   })
   const { count } = await prisma.adsRuleSuggestion.updateMany({
     where: { entityType: sug.entityType, entityId: sug.entityId, status: 'pending' },

@@ -6,11 +6,12 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import type { BidMode } from '../../bid/rules/bidRulesModel'
-import { decideWaiting, refusalOf, undoHarvests } from '../_shared/harvestApi'
+import { lostWords } from '../../../_shared/lostWords'
+import { decideWaiting, noOf, undoHarvests } from '../_shared/harvestApi'
 import { undoModeBody, type Belt, type ModeBefore } from './harvestRuleChanges'
 import { plainApproveError } from './harvestRulesModel'
 
-export type Done = { ok: true; words?: string } | { ok: false; words: string }
+export type Done = { ok: true; words?: string } | { ok: false; words: string; /** No clear answer: nobody knows what stands there now. */ lost?: true }
 
 /** POST /rules/mode's answer for one rule (HCORE): `before` = its mode, Manual/Automate and harvest Auto mark before. */
 type ModeResult = { id: string; ok: boolean; mode?: string; belt?: Belt | null; marked?: boolean; before?: ModeBefore; error?: string }
@@ -19,17 +20,17 @@ type ModeResult = { id: string; ok: boolean; mode?: string; belt?: Belt | null; 
  * POST /api/advertising/harvest/rules/mode — the ONLY write of a mode change (release review RS3): the route sets a builder
  * rule's Manual/Automate itself, and puts it back when the level is refused. An Undo sends `before` back unchanged.
  */
-async function sendMode(body: Record<string, unknown>, id: string): Promise<{ ok: true; result: ModeResult } | { ok: false; words: string }> {
+async function sendMode(body: Record<string, unknown>, id: string): Promise<{ ok: true; result: ModeResult } | { ok: false; words: string; lost?: true }> {
   try {
     const r = await fetch(`${getBackendUrl()}/api/advertising/harvest/rules/mode`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify(body),
     })
     const j = await r.json().catch(() => null) as { results?: ModeResult[] } | null
-    if (!r.ok) return { ok: false, words: refusalOf(r.status, j) }
+    if (!r.ok) return { ok: false, words: noOf(r.status, j), ...(r.status >= 500 ? { lost: true as const } : {}) }
     const result = j?.results?.find((x) => x.id === id)
     return result?.ok ? { ok: true, result } : { ok: false, words: result?.error ?? 'Not changed' }
-  } catch (e) {
-    return { ok: false, words: `No answer: ${(e as Error).message}` }
+  } catch {
+    return { ok: false, words: lostWords(), lost: true }
   }
 }
 

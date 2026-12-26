@@ -12,7 +12,7 @@ import { classifyBranded, normTerm, type ProtectionRule } from '../../advertisin
 import type { GoogleBrandTerms } from './read-types.js'
 
 /** Where a person changes the protected terms (a bare path; the web adds the business prefix). */
-export const BRAND_TERMS_HREF = '/marketing/ads/rules-automation/control-room?tab=limits&view=terms'
+export const BRAND_TERMS_HREF = '/marketing/ads/rules-automation/negative-targeting?protected=1'
 /** The market name `classifyBranded` is asked with. Only rules for every market (no marketplace) are ever passed. */
 export const GOOGLE_BRAND_MARKET = 'GOOGLE'
 

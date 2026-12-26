@@ -5,16 +5,18 @@
  * run, approve / reject of asks, the Brain's Stop / Start again (after its own confirm). A rule is made and edited in the
  * bid builder (its own calls). Every refusal comes back in the server's own words.
  */
+import type { EbayShown, Shown } from '../../_shared/shown'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand, type CommandKey } from '@/lib/command-key'
-import type { BidMode, BidRulesAnswer } from '../bid/rules/bidRulesModel'
-import { LEVEL_OF_MODE } from '../bid/rules/bidRulesModel'
-import { modeSteps, refusalWords, withBelt } from './ruleChanges'
+import { LEVEL_OF_MODE, MODE_WORD, oneWord, type BidMode, type BidRulesAnswer, type RuleLevel } from '../bid/rules/bidRulesModel'
+import { asksAnyway, modeSteps, NO_ANSWER_BACK, refusalWords, restoreSteps, standsAt, storedBelt, withBelt, wordOf, type Belt, type ModeBefore } from './ruleChanges'
+import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
 import { askUndoResults, chunks, routeMissing, withPress, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
 import { newPress, pressIn, sendPress } from '../../_parts/press'
+import { isLost, lostWords } from '../../_shared/lostWords'
 import { askSendAnyway, notSentPastLimits } from '../../_shared/sendAnyway'
 import { addApiParams, type ScopeApi } from '../_shared/scopeFilter/scopeFilterModel'
 import type { ReviewResult } from '@/design-system/patterns'
@@ -28,7 +30,9 @@ async function readJson<T>(res: Response): Promise<T> {
   return body as T
 }
 
-export type Outcome = { ok: true; body: unknown } | { ok: false; words: string }
+/** `lost`: no clear answer, or only a part of it was written: nobody knows what stands there now. */
+/** `now`: refused in the middle, and this mode stands there. */
+export type Outcome = { ok: true; body: unknown } | { ok: false; words: string; lost?: true; now?: string }
 
 /** `slot`: the press's key for a route that keeps command receipts — sent through sendCommand, so a resend runs once. */
 async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot?: CommandKey): Promise<Outcome> {
@@ -43,10 +47,10 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
     }
     // `ok: false` beside an answer per line means "not all of them": the lines say which, and why.
     const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
-    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j) }
+    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j), ...(res.status >= 500 ? { lost: true as const } : {}) }
     return { ok: true, body: j }
-  } catch (e) {
-    return { ok: false, words: `No answer: ${(e as Error).message}` }
+  } catch {
+    return { ok: false, words: lostWords(), lost: true }
   }
 }
 
@@ -56,13 +60,15 @@ export const marketQuery = (market: string) => (market && market !== 'all' ? `ma
 
 /**
  * The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself).
- * `markets`: several at once; the server then counts what waits inside them.
+ * `markets`: several at once; the server then counts what waits inside them. `family`: the rules of the page Rank & share.
  */
-export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
+export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null, family?: 'rank'): Promise<BidRulesAnswer> {
   const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
   if (markets?.length) p.set('markets', markets.join(','))
+  if (family) p.set('family', family)
   const q = p.toString()
-  return readJson(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
+  const a = await readJson<BidRulesAnswer>(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
+  return { ...a, rules: (a.rules ?? []).map(oneWord) }
 }
 
 /** One day of a rule: the bids it changed, and the ACoS of the keywords it changed. */
@@ -95,7 +101,7 @@ export interface BrainAsk {
  * back to Watch (`shadow`). Asked and approved by this person in one click (no code since 2026-10-12); when the approve
  * is refused the request waits (its id comes back): approved with a code when the API asks one (`needsCode`), or rejected.
  */
-export async function askEnrollment(campaignId: string, op: 'live' | 'shadow'): Promise<{ ok: true; body: BrainAsk } | { ok: false; words: string }> {
+export async function askEnrollment(campaignId: string, op: 'live' | 'shadow'): Promise<{ ok: true; body: BrainAsk } | { ok: false; words: string; lost?: true }> {
   const out = await send('/automation/brain/bid-brain/enrollment', 'POST', { campaignId, op, approve: true, why: 'set on the Bid page' }, commandKeyFor(`brain-bid-enrollment:${campaignId}:${op}`))
   if (!out.ok) return out
   const body = out.body as BrainAsk | null
@@ -165,7 +171,7 @@ export async function fetchOwners(market: string, campaignIds: readonly string[]
   return out
 }
 
-type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; resultBidCents?: number }
+export type AskOp = { id: string; kind: 'apply' | 'dismiss' | 'restore'; /** A number of the person's own: a bid, a budget, the % of a place. */ resultBidCents?: number; resultBudgetEur?: number; resultPlacementPct?: number; /** With a yes: what stood on the page. */ shown?: Shown }
 /** One call. A yes waits the seconds of a person, so it can be stopped, all of the call as one press; a no stays in Nexus. */
 async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outcome> {
   const body = { ops, ...(confirm ? { confirmOwnLimits: true } : {}) }
@@ -175,7 +181,7 @@ async function decideOnce(ops: readonly AskOp[], confirm = false): Promise<Outco
     if (a.known) return { ok: true, body: { results: ops.map((o): BulkResult => ({ id: o.id, kind: o.kind, ok: a.known!.ok, ...(a.known!.ok ? { known: a.known!.words } : { error: a.known!.words }), ...(a.known!.queue ? { queue: a.known!.queue } : {}) })) } }
     const got = (a.body as { results?: BulkResult[] } | null)?.results
     return a.status < 400 && Array.isArray(got) ? { ok: true, body: { results: withPress(got, pressIn(a.body)) } } : { ok: false, words: refusalWords(a.status, a.body) }
-  } catch (e) { return { ok: false, words: `No answer: ${(e as Error).message}` } }
+  } catch { return { ok: false, words: lostWords() } }
 }
 /**
  * POST /suggestions/bulk — a result per ask (apply / dismiss / restore; `resultBidCents`: a bid of the person's own), in calls of at most 200 (the route's limit). A
@@ -202,52 +208,60 @@ export async function decideAsks(ops: readonly AskOp[]): Promise<{ ok: true; res
 
 // ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** One rule to `next`: its belt (builder rules) and its level, in the order `modeSteps` gives; a refused level rolls the belt back. */
-export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
+/** One rule to `next`: its belt (builder rules) and its level, in the order `modeSteps` gives; a refused level rolls the belt back. `belted`: the page knows that the rule has a switch of its own. */
+export async function saveMode(id: string, next: BidMode, belted?: boolean): Promise<Outcome & { before?: ModeBefore }> {
   let stored: StoredRule
   try { stored = await fetchStoredRule(id) } catch (e) { return { ok: false, words: (e as Error).message } }
   let actions: unknown = stored.actions
-  let rollback: { control: 'manual' | 'automate' } | null = null
-  for (const step of modeSteps(next, actions)) {
+  const before: ModeBefore = { level: ruleLevel(stored), control: storedBelt(actions) }
+  let rollback: { control: Belt } | null = null, levelSaved = false
+  for (const step of modeSteps(next, actions, before.level, belted)) {
     if (step.kind === 'belt') {
       const nextActions = withBelt(actions, step.control)
       const out = await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: nextActions })
-      if (!out.ok) return out
+      if (!out.ok) return levelSaved ? { ok: false, words: `The mode is saved, but the rule may still ${step.control === 'manual' ? 'work alone' : 'ask you'}: ${out.words}`, lost: true, ...(out.lost ? {} : { now: MODE_WORD[wordOf({ level: LEVEL_OF_MODE[next], control: storedBelt(actions) })] }), before } : { ...out, before }
       if (step.rollbackOnFail) rollback = { control: step.rollbackOnFail }
       actions = nextActions
     } else {
       const out = await send(`/autonomy/rules/${encodeURIComponent(id)}`, 'PATCH', { level: step.level })
       if (!out.ok) {
-        if (rollback) await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, rollback.control) })
-        return out
+        const undone = rollback ? await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, rollback.control) }) : null
+        return undone && !undone.ok ? { ...out, lost: true, before } : { ...out, before }
       }
+      levelSaved = true
     }
   }
-  return { ok: true, body: { level: LEVEL_OF_MODE[next] } }
+  return { ok: true, body: { level: LEVEL_OF_MODE[next] }, before }
+}
+/**
+ * Puts a rule back as it stood: its level and its own switch. `control` left out: the switch stays. When a step is refused, it says where the
+ * rule stands. `may`: asked with what stands there and what would, both read now; a no sends nothing.
+ */
+export async function restoreMode(id: string, before: { level: RuleLevel; control?: Belt | null }, may: (now: BidMode, next: BidMode) => boolean = () => true): Promise<Outcome & { before?: ModeBefore }> {
+  let stored: StoredRule
+  try { stored = await fetchStoredRule(id) } catch (e) { return { ok: false, words: (e as Error).message } }
+  const start: ModeBefore = { level: ruleLevel(stored), control: storedBelt(stored.actions) }
+  const want = wordOf({ level: before.level, control: before.control === undefined ? start.control : before.control })
+  if (!may(wordOf(start), want)) return { ok: false, words: 'Nothing was sent' }
+  let actions: unknown = stored.actions, at = start
+  for (const step of restoreSteps(before, start)) {
+    const out = step.kind === 'belt' ? await send(`/automation-rules/${encodeURIComponent(id)}`, 'PATCH', { actions: withBelt(actions, step.control) }) : await send(`/autonomy/rules/${encodeURIComponent(id)}`, 'PATCH', { level: step.level })
+    if (!out.ok) { if (asksAnyway(step, at, want)) break; return at === start ? (out.lost ? { ...out, words: lostWords('back'), before: start } : out) : { ...out, before: start, words: standsAt(at, want, out.lost ? NO_ANSWER_BACK : out.words), ...(out.lost ? {} : { now: MODE_WORD[wordOf(at)] }) } }
+    if (step.kind === 'belt') { actions = withBelt(actions, step.control); at = { ...at, control: step.control } } else at = { ...at, level: step.level }
+  }
+  return { ok: true, body: { level: before.level, runs: wordOf(at) }, before: start }
 }
 
 /** Archive: the answer says what went with it (asks expired, Brain inputs ended, queued writes cancelled). */
 export const archiveRule = (id: string) => send(`/bid-rules/${encodeURIComponent(id)}/archive`, 'POST', {})
 export const unarchiveRule = (id: string) => send(`/bid-rules/${encodeURIComponent(id)}/unarchive`, 'POST', {})
 
-/**
- * Back to the mode of before. The server opens Auto only to a rule that runs, so from Off the way leads over Ask me; when
- * Auto stays closed, the rule asks you, and the answer says so.
- */
-export async function backToMode(id: string, was: BidMode, now: BidMode): Promise<Outcome> {
-  if (was !== 'AUTO' || now !== 'OFF') return saveMode(id, was)
-  const on = await saveMode(id, 'ASK')
-  if (!on.ok) return on
-  const auto = await saveMode(id, 'AUTO')
-  return auto.ok ? auto : { ok: false, words: `It is on Ask me now, not on Auto: ${auto.words}` }
-}
-
-/** Restore = unarchive (back at Off) and, when it had another mode, that mode again. */
+/** Restore = unarchive (back at Off) and, when it ran before, its level again. Its own switch stayed in the archive, so it is not touched. */
 export async function restoreRule(id: string, mode: BidMode): Promise<Outcome> {
   const out = await unarchiveRule(id)
   if (!out.ok || mode === 'OFF') return out
-  const level = await backToMode(id, mode, 'OFF')
-  return level.ok || mode === 'AUTO' ? level : { ok: false, words: `It is back, on Off: ${level.words}` }
+  const level = await restoreMode(id, { level: LEVEL_OF_MODE[mode] })
+  return level.ok || level.words.startsWith('It is on ') ? level : { ok: false, words: `It is back, on Off: ${level.words}` }
 }
 
 /** POST /changes/:id/undo — the server re-checks the window, whether it already went and whether it reached Amazon. */
@@ -278,7 +292,10 @@ export const saveScope = (id: string, scope: ScopeValue) => send(`/autonomy/rule
 // ── eBay: its rules and their questions have routes of their own ────────────────────────────────────────────────────
 
 async function ebay<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${getBackendUrl()}/api/ebay-ads${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) })
+  const write = body !== undefined
+  let res: Response
+  try { res = await fetch(`${getBackendUrl()}/api/ebay-ads${path}`, write ? { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) } : { cache: 'no-store' }) } catch (e) { throw write ? new TypeError(lostWords()) : e }
+  if (write && isLost(res) && !((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error) throw new TypeError(lostWords())
   return readJson<T>(res)
 }
 export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: EbayState | null; asks: EbayProposal[] }> {
@@ -290,11 +307,13 @@ export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: Ebay
   return { rules: r.rules ?? [], state: s, asks: p.proposals ?? [] }
 }
 export async function saveEbayMode(id: string, next: BidMode): Promise<Outcome> {
-  try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message } }
+  try { return { ok: true, body: await ebay(`/automation/rules/${encodeURIComponent(ebayIdOf(id))}`, ebayModeBody(next)) } } catch (e) { return { ok: false, words: (e as Error).message, ...(e instanceof TypeError ? { lost: true as const } : {}) } }
 }
-export async function decideEbay(ids: readonly string[], yes: boolean): Promise<Array<{ id: string; ok: boolean; detail: string }>> {
+/** `shown`: the value of now that stood on the page, for each. */
+export interface EbaySaid { id: string; ok: boolean; detail: string; changed?: { now: string; next: string; stamp?: string } }
+export async function decideEbay(ids: readonly string[], yes: boolean, shown: Readonly<Record<string, EbayShown>> = {}): Promise<EbaySaid[]> {
   try {
-    const said = (await ebay<{ results?: Array<{ id: string; ok: boolean; detail: string }> } | null>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject' }))?.results ?? []
+    const said = (await ebay<{ results?: EbaySaid[] } | null>('/automation/proposals/decide', { ids, decision: yes ? 'approve' : 'reject', ...(yes ? { shown } : {}) }))?.results ?? []
     return ids.map((id) => said.find((r) => r.id === id) ?? { id, ok: false, detail: 'No answer for this one' })
   } catch (e) { return ids.map((id) => ({ id, ok: false, detail: (e as Error).message })) }
 }

@@ -148,7 +148,7 @@ function plural(n: number, word: string): string {
 }
 
 /** Refusals and warnings for one launch. Reads the database; sends nothing anywhere. */
-export async function launchChecks(plan: LaunchPlan): Promise<LaunchChecks> {
+export async function launchChecks(plan: LaunchPlan, /** A name this very start holds already (makers/goes-on.ts). */ own: (name: string) => boolean = () => false): Promise<LaunchChecks> {
   const refusals: string[] = []
   const warnings: string[] = []
   const market = normalizeMarketplaceCode(plan.market, '') || plan.market
@@ -174,7 +174,7 @@ export async function launchChecks(plan: LaunchPlan): Promise<LaunchChecks> {
     }
   }
   for (const c of plan.campaigns) {
-    if (campaignNameProblem(c.name)) continue
+    if (campaignNameProblem(c.name) || own(c.name)) continue
     const taken = await campaignNamedInMarket(plan.market, c.name)
     if (taken) refusals.push(`${market} already has a campaign named ${quote(taken.name)}: Amazon takes one campaign per name, so give the new one another name.`)
   }

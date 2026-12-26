@@ -38,5 +38,7 @@ describe('a harvest rule is made and changed in the one rule maker', () => {
     const mark = { confirmedAt: '2026-03-01T08:00:00.000Z' }
     expect(action(stored({ harvestAuto: mark })).harvestAuto).toEqual(mark)
     expect(action(stored({}))).not.toHaveProperty('harvestAuto')
+    // With a lower mode it stays behind: else a later Auto would work alone without a person's pick.
+    for (const mode of ['ASK', 'WATCH', 'OFF'] as const) expect(action({ ...stored({ harvestAuto: mark }), mode })).not.toHaveProperty('harvestAuto')
   })
 })

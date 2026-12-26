@@ -166,13 +166,65 @@
       "types": "./dist/ads-top-bar.d.ts",
       "default": "./dist/ads-top-bar.js"
     },
+    "./ads-makers": {
+      "types": "./dist/ads-makers.d.ts",
+      "default": "./dist/ads-makers.js"
+    },
     "./ads-manager": {
       "types": "./dist/ads-manager.d.ts",
       "default": "./dist/ads-manager.js"
     },
+    "./ads-month": {
+      "types": "./dist/ads-month.d.ts",
+      "default": "./dist/ads-month.js"
+    },
+    "./ads-overview": {
+      "types": "./dist/ads-overview.d.ts",
+      "default": "./dist/ads-overview.js"
+    },
     "./ads-one": {
       "types": "./dist/ads-one.d.ts",
       "default": "./dist/ads-one.js"
+    },
+    "./ads-goals": {
+      "types": "./dist/ads-goals.d.ts",
+      "default": "./dist/ads-goals.js"
+    },
+    "./ads-insight": {
+      "types": "./dist/ads-insight.d.ts",
+      "default": "./dist/ads-insight.js"
+    },
+    "./ads-brain": {
+      "types": "./dist/ads-brain.d.ts",
+      "default": "./dist/ads-brain.js"
+    },
+    "./ads-settings": {
+      "types": "./dist/ads-settings.d.ts",
+      "default": "./dist/ads-settings.js"
+    },
+    "./ads-calendar": {
+      "types": "./dist/ads-calendar.d.ts",
+      "default": "./dist/ads-calendar.js"
+    },
+    "./ads-left": {
+      "types": "./dist/ads-left.d.ts",
+      "default": "./dist/ads-left.js"
+    },
+    "./ads-products": {
+      "types": "./dist/ads-products.d.ts",
+      "default": "./dist/ads-products.js"
+    },
+    "./ads-works": {
+      "types": "./dist/ads-works.d.ts",
+      "default": "./dist/ads-works.js"
+    },
+    "./ads-room": {
+      "types": "./dist/ads-room.d.ts",
+      "default": "./dist/ads-room.js"
+    },
+    "./ads-today": {
+      "types": "./dist/ads-today.d.ts",
+      "default": "./dist/ads-today.js"
     },
     "./ads-rule-maker": {
       "types": "./dist/ads-rule-maker.d.ts",

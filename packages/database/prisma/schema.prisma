@@ -17265,6 +17265,8 @@ model AdsSuggestionMute {
   reason    String?
   createdBy String?
   createdAt DateTime @default(now())
+  /// Until when nobody asks about it. Null: for good, as every row before this column. Its end only lets a question come back.
+  until     DateTime?
 
   @@unique([workspaceId, scope, entityType, entityId], name: "scope_entityType_entityId", map: "AdsSuggestionMute_scope_entityType_entityId_key")
   @@index([scope])
@@ -18495,6 +18497,49 @@ model AdPress {
   stoppedAt   DateTime?
 
   @@index([closedAt, aliveAt])
+  @@index([workspaceId])
+}
+
+/// What a person said about one alert of the ads ("seen", "quiet", "fixed"), or that they read the letter of a week ("read").
+/// Only the pages Alerts & health and Change log read it: no rule and no engine does, and it changes nothing at a shop.
+model AdsAlertMark {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// The stable id of the alert (its trouble and its place), or `week:<monday>`.
+  key         String
+  /// seen | quiet | fixed | read
+  state       String
+  /// quiet: until when; null: for good.
+  until       DateTime?
+  /// user:<id>
+  markedBy    String?
+  markedAt    DateTime  @default(now())
+  /// What it said then, for the lists of quiet and repaired ones: the trouble itself may be over.
+  trouble     String?
+  title       String?
+  note        String?
+  moneyCents  Int?
+  currency    String?
+
+  @@unique([workspaceId, key, state], name: "workspace_key_state", map: "AdsAlertMark_workspace_key_state_key")
+  @@index([state, markedAt])
+  @@index([workspaceId])
+}
+
+/// "When to warn me": the number from which one kind of trouble of the ads is an alert. Only the pages read it.
+model AdsAlertLimit {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  trouble     String
+  enabled     Boolean  @default(true)
+  /// In the unit of its trouble (money: the smallest unit; percent: points). Null: the number of Nexus.
+  number      Float?
+  setBy       String?
+  setAt       DateTime @default(now())
+
+  @@unique([workspaceId, trouble], name: "workspace_trouble", map: "AdsAlertLimit_workspace_trouble_key")
   @@index([workspaceId])
 }
 

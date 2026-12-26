@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import type { AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
+import { curveOf, endAt, firstFault, lineOf, monthName, oldLimits, placeWords, reviewOf, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+
+const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
+const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
+  id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: false, plan: plan(), next: plan({ id: null, budgetCents: null }), last: { spendCents: 90_000, budgetCents: 100_000 },
+  settingsLimitCents: null, spendCents: 80_000, dailySpendCents: Array(20).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 1, closed: 0, noWrite: null, stopped: null, ...x,
+})
+const ebay = row({ id: 'ebay-UK', place: 'ebay-UK', channel: 'EBAY', market: 'UK', name: 'United Kingdom', currency: 'GBP', standing: true, plan: plan({ id: 'c', budgetCents: 9_000, pace: null, stop: true }), next: plan({ id: 'c', budgetCents: 9_000, pace: null, stop: true }), dailySpendCents: Array(20).fill(100) })
+const AT = { days: 31, done: 20, engine: { state: 'on' as const } }, line = (r = row(), d: MonthDraft = {}, state: 'on' | 'off' | 'ask' = 'on') => lineOf(r, d, { ...AT, engine: { state } })
+
+describe('a line with its changes', () => {
+  it('a typed budget changes at once where the month ends; the stored value back is no change', () => {
+    expect(line()).toMatchObject({ fits: false, stops: false, look: { lineCents: 124_000, overCents: 24_000, emptyDay: 25 } })
+    const more = withChange({}, row(), 'budget', 130_000); expect(line(row(), more)).toMatchObject({ budget: 130_000, fits: true })
+    expect(withChange(more, row(), 'budget', 100_000)).toEqual({}); expect(withChange({}, row(), 'pace', false)).toEqual({})
+  })
+  it('stops only where a helper works: by the switch, or by the limit of the settings', () => {
+    expect(line(row({ plan: plan({ stop: true }) }))).toMatchObject({ stops: true, look: { endsCents: 100_000 } })
+    for (const state of ['off', 'ask'] as const) expect(line(row({ plan: plan({ stop: true }) }), {}, state)).toMatchObject({ stops: false, look: { endsCents: 124_000 } })
+    expect(line(row({ settingsLimitCents: 85_000 }))).toMatchObject({ cap: 85_000, stops: true })
+    expect(line(ebay)).toMatchObject({ pace: 'NONE', stops: false })
+  })
+  it('a text that is no number is held with whose it is, and does not break the curve', () => {
+    const d = { 'amazon-IT:budget': NaN }; expect(firstFault([row()], d)).toBe('Amazon Italy: Type the budget as a number, for example 1500')
+    expect(line(row(), d).look.lineCents).toBe(124_000); expect(firstFault([row()], { 'amazon-IT:next': null, 'amazon-IT:stop': true })).toBeNull()
+  })
+})
+
+describe('what a save sends, and what takes it back', () => {
+  it('this month and the next one are two plans; a new one starts with the helpers of this month', () => {
+    const [now, next] = savesOf([row()], { 'amazon-IT:budget': 150_000, 'amazon-IT:stop': true, 'amazon-IT:next': 120_000 }, '2026-12')
+    expect(now).toMatchObject({ keys: ['amazon-IT:budget', 'amazon-IT:stop'], send: { method: 'POST', body: { id: 'p1', monthlyBudgetCents: 150_000, stopOverSpend: true } } })
+    expect(now!.back(null).body).toEqual({ id: 'p1', monthlyBudgetCents: 100_000, stopOverSpend: false })
+    expect(next!.send.body).toEqual({ marketplace: 'IT', month: '2027-01', tag: null, monthlyBudgetCents: 120_000, switchesFromMonth: '2026-12' })
+    // What was not there before goes away again, and nothing else.
+    expect(next!.back({ id: 'new1' })).toEqual({ method: 'DELETE', path: 'budget-manager/plans/new1' })
+  })
+  it('an empty box is no budget; a helper alone does not touch the budget', () => {
+    expect(savesOf([row()], { 'amazon-IT:budget': null }, '2026-12')[0]!.send.body).toEqual({ id: 'p1', monthlyBudgetCents: 0 })
+    expect(savesOf([row()], { 'amazon-IT:pace': true }, '2026-12')[0]!.send.body).toEqual({ id: 'p1', autoPacing: true })
+  })
+  it('eBay: one limit for every month, under the code of eBay', () => {
+    const all = savesOf([ebay], { 'ebay-UK:next': 12_000 }, '2026-12'); expect(all).toHaveLength(1)
+    expect(all[0]!.send.body).toEqual({ marketplace: 'EBAY_GB', monthlyCapCents: 12_000 }); expect(all[0]!.back(null).body).toEqual({ marketplace: 'EBAY_GB', monthlyCapCents: 9_000 })
+  })
+})
+
+describe('words', () => {
+  it('the look before a save says what follows', () => {
+    const d = { 'amazon-IT:stop': true, 'amazon-IT:next': 120_000 }, r = reviewOf([line(row(), d)], d, '2026-12')
+    expect(r).toEqual([
+      { id: 'amazon-IT:stop', where: 'Amazon Italy', what: 'Stop at the limit', now: 'Off', next: 'On', raise: true, note: 'Its ads get very low bids from about 25 December' },
+      { id: 'amazon-IT:next', where: 'Amazon Italy', what: 'Budget of January 2027', now: 'Not set', next: '€1,200', raise: false, note: 'Its two helpers start as in December' },
+    ])
+  })
+  it('what goes wrong, and who stops it', () => {
+    expect(troubleWords(line(row({ plan: plan({ stop: true }) })), '2026-12')).toBe('Amazon Italy: no money left from about 25 December, then very low bids until 1 January')
+    expect(troubleWords(line(), '2026-12')).toBe('Amazon Italy: about €240 over, and nothing stops it')
+    expect(troubleWords(line(row({ noWrite: 'only read' })), '2026-12')).toMatch(/may only read it/)
+    expect([monthName('2026-12'), monthName('2027-01', '2026-12'), placeWords(row({ tag: 'gifts' }))]).toEqual(['December', 'January 2027', 'Amazon Italy “gifts”'])
+  })
+  it('markets that nothing guards next month: only those that had a budget and that Nexus may change', () => {
+    const lines = [line(), line(row({ id: 'b', noWrite: 'only read' })), line(row({ id: 'c', plan: plan({ budgetCents: null }), last: { spendCents: 1, budgetCents: null } })), line(ebay)]
+    expect(withoutPlan(lines, (l) => l.next).map((l) => l.id)).toEqual(['amazon-IT'])
+  })
+})
+
+describe('sums and the curve', () => {
+  it('two currencies stand beside each other, and a second budget of a market is not added again', () => {
+    const lines = [line(), line(ebay), line(row({ id: 'amazon-IT#gifts', tag: 'gifts' }))]
+    expect(sumWords(sums(lines, (l) => l.budget))).toBe('€1,000 + £90'); expect(sumWords([])).toBe('–')
+  })
+  it('stops at the last finished day, goes on as a line, and a day nobody read does not jump', () => {
+    const c = curveOf([line(row({ dailySpendCents: [4_000, null, 4_000] }))], 31, 3)
+    expect(c.slice(0, 4).map((p) => p.actual)).toEqual([40, 40, 80, null]); expect(c[2]).toMatchObject({ forecast: 80 }); expect(c.at(-1)).toMatchObject({ expected: 1000, forecast: 80 + 40 * 28 }); expect(c[0]!.forecast).toBeNull()
+    expect(curveOf([line(row({ dailySpendCents: [] }))], 31, 0).every((p) => p.actual === null && p.forecast === null)).toBe(true)
+    expect(endAt([line()], 31, 20, 7)).toBe(124_000)
+  })
+})
+
+describe('a limit of the old page, kept for one month only', () => {
+  it('is offered only where the campaign has none of its own, and is never taken for a stored one', () => {
+    const out = oldLimits([
+      { id: 'a', minCents: null, maxCents: null, oldMonthLimit: { minCents: 400, maxCents: 1_200 } }, { id: 'b', minCents: 200, maxCents: null, oldMonthLimit: { minCents: 900, maxCents: null } },
+      { id: 'c', minCents: null, maxCents: null, oldMonthLimit: null }, { id: 'd', minCents: null, maxCents: null, oldMonthLimit: { minCents: null, maxCents: null } },
+    ])
+    expect([...out]).toEqual([['a', { min: 400, max: 1_200 }]])
+  })
+})

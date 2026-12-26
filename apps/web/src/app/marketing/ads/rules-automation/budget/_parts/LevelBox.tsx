@@ -7,8 +7,8 @@ import { Banner, Field, Listbox, Modal } from '@/design-system/components'
 import { Button, Checkbox, ColorSwatchPicker, Input, RadioCard, SegmentedControl } from '@/design-system/primitives'
 import { Table } from '../../../_parts/money/Fit'
 import { euro, many, signOf } from '../../../_parts/money/format'
-import { Planned } from '../../../_parts/money/parts'
 import { colour, moveIn, pressed } from '../../../_parts/week/bits'
+import { Planned } from '../../../_parts/Planned'
 import { ACTS, autoName, budgetAt, COLOURS, dayLimitWords, numberFault, numberOf, overDay, PLANNED_ACTS, READY, sumAt, unitOf, type Act, type DayLimit, type MoneyLevel } from '../_model/levels'
 
 /** "12345.67": no budget and no percent is longer, so nothing longer is taken. */

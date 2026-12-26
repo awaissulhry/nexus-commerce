@@ -183,7 +183,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const menu: MenuItemDef[] = [
     { id: 'r', label: 'Read the numbers again', icon: <RefreshCw size={14} />, onSelect: again },
     ...(line && !inGroup ? [
-      ebay ? { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => open({ kind: 'copy', line }), ...(heldWhy(line) ? { disabled: true, description: heldWhy(line)! } : {}) } : { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => router.push(`${ADS}/campaign-builder/replicate`) },
+      ebay ? { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => open({ kind: 'copy', line }), ...(heldWhy(line) ? { disabled: true, description: heldWhy(line)! } : {}) } : { id: 'c', label: 'Copy the campaign…', icon: <Copy size={14} />, onSelect: () => router.push(`${ADS}/create/replicate?campaigns=${encodeURIComponent(campaignId)}${line.market ? `&market=${line.market}` : ''}`) },
       { id: 'n', label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => show({ kind: 'rename' }), ...(off ? { disabled: true, description: off } : {}) },
     ] : []),
     ...(group ? [{ id: 'n', label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => open({ kind: 'groupName', line: group }), ...(off || ebay ? { disabled: true, description: off ?? 'Nexus cannot change this of eBay yet' } : {}) }] : []),
@@ -203,7 +203,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
 
   // ── the tab ──
   const counts = head?.counts, tabWords = (t: Tab) => (ebay && t === 'products' ? 'Listings' : general && t === 'settings' ? 'Rate and settings' : TAB_WORDS[t]), onSteps = (steps: Step[]) => open({ kind: 'review', own: true, steps })
-  const allHref = ebay ? `${ADS}/ebay/change-log` : `${ADS}/changelog${line ? `?campaignId=${line.id}` : ''}`
+  const allHref = `${ADS}/changelog${line ? `?campaign=${encodeURIComponent(line.id)}${ebay ? '&chs=ebay' : ''}` : ebay ? '?chs=ebay' : ''}`
   const body = (): ReactNode => {
     if (level) return <>
       {ebayIdeas.error && level === 'keywords' && <Banner tone="info" title="No ideas from eBay">{ebayIdeas.error}</Banner>}
@@ -224,7 +224,7 @@ export function OneCampaign({ id, groupId, channel }: { id: string; groupId?: st
   const held = line ? heldWhy(line) : null
   return page(<>
     {line && isBrand(line) && !held && <Banner tone="info" title={`${KIND_LONG[line.kind]}: Nexus changes only Sponsored Products for now`} action={<Button size="sm" onClick={() => openShop(line)}><ExternalLink size={13} aria-hidden /> Open Amazon</Button>}>You see all numbers here. On and off, budget, places, words and products you change at Amazon. Target ACoS, limits and “Nexus may write” stay in Nexus: those you can change.</Banner>}
-    {line && held && <Banner tone="info" title={`Nexus only reads ${shop}${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Let Nexus write</Button>}>You see all numbers. Changes, rules and plans wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}.</Banner>}
+    {line && held && <Banner tone="info" title={`Nexus only reads ${shop}${line.market ? ` ${adsMarketName(line.market)}` : ''}`} action={<Button size="sm" onClick={() => router.push('/marketing/ads/settings?tab=connections')}>Let Nexus write</Button>}>You see all numbers. Changes, rules and plans wait until writing is open{line.market ? ` for ${adsMarketName(line.market)}` : ''}.</Banner>}
     {line && isTest(line) && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops">You can try every button. Changes stay in Nexus.</Banner>}
     {line && over && <Banner tone="info" title={line.status === 'archived' ? 'This campaign is archived for ever' : 'This campaign has ended for ever'}>You see its numbers and its history. Nothing of it can change any more.</Banner>}
     {read.error && <NotRead what="The newest numbers" why={`You see the numbers of before. ${read.error}`} again={() => read.again()} />}

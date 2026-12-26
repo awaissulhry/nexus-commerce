@@ -28,6 +28,8 @@ import { blockersNow, criteriaOf, marketCode, marketWasteFacts, placeRefs, windo
 
 /** The most terms that sold one reach names. */
 export const MAX_SOLD = 10
+/** The terms a review names beside the one it is about: the ones that sold first, then the most spend. */
+export const MAX_NAMED = 8
 
 export type ReachMatch = 'EXACT' | 'PHRASE' | 'ASIN'
 
@@ -65,6 +67,8 @@ export interface Reach {
   salesCents: number
   /** Terms with an order in the window that it would block, the most orders first (at most MAX_SOLD). */
   sold: Array<{ text: string; orders: number }>
+  /** What it would block, by name: at most MAX_NAMED, the ones that sold first, then the most spend. */
+  named?: Array<{ text: string; adGroup: string; spendCents: number; orders: number }>
 }
 
 /** Several negatives together: every term counted once (two negatives over one term in one place block it once). */
@@ -107,6 +111,10 @@ export function reachOf(blocked: readonly ReachTerm[], windowDays: number, curre
     .map((t) => ({ text: t.text, orders: t.orders }))
   return { windowDays, currency, terms: blocked.length, spendCents, clicks, orders, salesCents, sold }
 }
+/** What it would block, by name, each with its ad group. */
+export const namedOf = (blocked: readonly ReachTerm[], adGroup: (id: string) => string): NonNullable<Reach['named']> =>
+  [...blocked].sort((a, b) => b.orders - a.orders || b.spendCents - a.spendCents || a.text.localeCompare(b.text)).slice(0, MAX_NAMED)
+    .map((t) => ({ text: t.text, adGroup: adGroup(t.adGroupId), spendCents: t.spendCents, orders: t.orders }))
 
 /** Several negatives' reach together: each term in each place once, money per currency (never added across them). */
 export function reachTotal(list: ReadonlyArray<ReachOf | null>): ReachTotal | null {
@@ -171,7 +179,7 @@ export function reachIn(f: WasteFacts, n: ReachNegative): ReachOf | null {
   if (!g || g.campaignId !== c.id) return null
   const windowDays = criteriaOf(f, c.market).windowDays
   const blocked = blockedBy(placeTerms(f, n, windowDays), n)
-  return { reach: reachOf(blocked, windowDays, placeRefs(f, g.id).currency), blocked }
+  return { reach: { ...reachOf(blocked, windowDays, placeRefs(f, g.id).currency), named: namedOf(blocked, (id) => f.adGroups.get(id)?.name ?? '') }, blocked }
 }
 
 /** Each negative's reach (null where it cannot be read), each market's facts read once. */

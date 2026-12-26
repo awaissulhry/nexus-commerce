@@ -1,5 +1,5 @@
 /**
- * The pages Budgets, New budget schedule and Placements over HTTP (services/advertising/money-pages/). The schedules, the
+ * The pages Budgets, New budget schedule, Placements and Budget Manager over HTTP (services/advertising/money-pages/). The schedules, the
  * rules, one budget, one lock and every yes or no are saved where they always were (/advertising/budget-schedules,
  * /automation-rules, /autonomy/rules, /campaigns/:id, /suggestions).
  *
@@ -13,11 +13,23 @@
  *   GET  /advertising/money-pages/rules/:kind             the budget rules or the placement rules
  *   GET  /advertising/money-pages/rules/:kind/:id/days    the campaigns a rule changed, day by day
  *
+ *   GET  /advertising/money-pages/month?month=2026-12     the ads money of a month, one line for each market and channel
+ *   GET  /advertising/money-pages/month/past?place=       the months before, for one place
+ *   GET  /advertising/money-pages/month/next-look         what "Keep the pace" and "Stop at the limit" would do now
+ *   GET  /advertising/money-pages/month/limits            the month limits by product
+ *   GET  /advertising/money-pages/pools                   shared money, both systems as one list
+ *   GET  /advertising/money-pages/pools/look?key=         what one of them would share now
+ *   GET  /advertising/money-pages/pools/history?key=      what it moved
+ *
+ *   POST /advertising/money-pages/pools          a new shared money, or a changed one, with its campaigns
+ *   POST /advertising/money-pages/pools/mode     { key, mode }
+ *   POST /advertising/money-pages/pools/remove   { key }: every campaign keeps its budget
  *   POST /advertising/money-pages/set-budgets    { changes: [{ id, budget, saw }], reason?, confirmOwnLimits? }
  *   POST /advertising/money-pages/start-values   { values: [{ id, cents | null }] }: stays in Nexus
  *   POST /advertising/money-pages/set-places     { changes: [{ id, top?, rest?, page? }] }: only the places named
- *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best }], lessPct }: bids down, the best place's % up
+ *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best, saw }], lessPct }: bids down, the best place's % up
  *   POST /advertising/money-pages/rules/:kind/:id/archive | unarchive
+ *   (A month's budget, its two helpers and its days are saved by POST /advertising/budget-manager/plans, as before.)
  *
  * Every write to the shop takes `stopWindow: 'person'` and `pressId` (person-window.ts): all its lines wait 20 seconds together,
  * and POST /advertising/mutations/stop { pressId } takes all of them back.
@@ -28,6 +40,7 @@
  */
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { isAdsMonth } from '@nexus/shared/ads-month'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
@@ -36,6 +49,8 @@ import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { budgetBoard, emptyHours, runsOut, scheduleEffect, scheduleHistory, setBudgets, setStartValues } from '../services/advertising/money-pages/budgets.js'
 import { payLess, placeDays, placesBoard, setPlaces } from '../services/advertising/money-pages/places.js'
 import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
+import { monthBoard, monthLimits, nextLook, pastMonths } from '../services/advertising/money-pages/month.js'
+import { poolBoard, poolHistory, poolLook, removePool, savePool, setPoolMode } from '../services/advertising/money-pages/pools.js'
 import { MONEY_PAGES_KEYS } from '../services/advertising/money-pages/shared.js'
 
 /** `limitAcosPct`: up to which ACoS its products earn, so what a sale leaves; `limitAcosTax` the same with and without the tax. */
@@ -48,7 +63,17 @@ const BUDGETS = z.object({ changes: z.array(z.object({ id: ID, budget: z.number(
 const STARTS = z.object({ values: z.array(z.object({ id: ID, cents: z.number().int().min(100, 'Amazon’s smallest budget a day is 1').nullable() })).min(1).max(500) })
 const PCT = z.number().finite().min(0).max(900).optional()
 const PLACES = z.object({ changes: z.array(z.object({ id: ID, top: PCT, rest: PCT, page: PCT })).min(1).max(50), reason: z.string().trim().max(300).optional() })
-const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']) })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
+const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']), saw: z.object({ middleBidCents: z.number().int().nullable(), pct: z.number().int() }).optional() })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
+const MONTH = z.object({ month: z.string().trim().refine(isAdsMonth, 'a month written YYYY-MM').optional() })
+const PLACE = z.object({ place: z.string().trim().regex(/^[a-z]+-[A-Z]{2}$/, 'a place like amazon-IT') })
+const KEY = z.object({ key: z.string().trim().regex(/^[ax]:[\w-]{1,64}$/, 'not a shared money') })
+const MODE = z.enum(['OFF', 'WATCH', 'AUTO', 'HAND'])
+const MONEY_CENTS = z.number().int().min(100, 'Amazon’s smallest budget a day is 1').max(100_000_000)
+const POOL = z.object({
+  key: KEY.shape.key.optional(), name: z.string().trim().min(1, 'a name is missing').max(120), currency: z.string().trim().length(3).default('EUR'), dayCents: MONEY_CENTS,
+  how: z.enum(['fixed', 'earn', 'stock', 'sell']), mode: MODE, restMinutes: z.number().int().min(15).max(10_080), mostPct: z.number().int().min(1).max(100),
+  campaigns: z.array(z.object({ id: ID, channel: z.enum(['AMAZON', 'EBAY']), sharePct: z.number().min(0).max(100), leastCents: MONEY_CENTS, mostCents: MONEY_CENTS.nullable().default(null) })).min(2, 'two campaigns are the least that can share').max(200),
+}).refine((p) => new Set(p.campaigns.map((c) => c.id)).size === p.campaigns.length, 'a campaign stands in it twice')
 const CLOCKS: ReadonlySet<string> = new Set(['Europe/Rome', 'Europe/London', 'Europe/Madrid', 'Europe/Paris', 'Europe/Berlin', 'America/Los_Angeles', 'America/New_York', 'UTC'])
 
 async function answer<Q, T>(reply: FastifyReply, schema: z.ZodType<Q>, asked: unknown, work: (q: Q) => Promise<T>, gone = 'It is not there any more.') {
@@ -95,6 +120,18 @@ const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/money-pages/places/:id/days', (request, reply) => answer(reply, DAYS(30).extend({ id: ID }), { ...(request.query as object), id: params(request).id }, async (q) => { const items = await placeDays(q.id, q.days); return items && { items } }, 'This campaign is not there any more.'))
   app.get('/advertising/money-pages/rules/:kind', (request, reply) => answer(reply, KIND, params(request).kind, (kind) => listMoneyRules(kind)))
   app.get('/advertising/money-pages/rules/:kind/:id/days', (request, reply) => answer(reply, RULE, params(request), async (q) => { const days = await moneyRuleDays(q.kind, q.id, 28); return days && { days } }, 'This rule is not there any more.'))
+
+  app.get('/advertising/money-pages/month', (request, reply) => answer(reply, MONTH, request.query, (q) => monthBoard(q)))
+  app.get('/advertising/money-pages/month/past', (request, reply) => answer(reply, PLACE, request.query, (q) => pastMonths(q.place), 'There are no ads there.'))
+  app.get('/advertising/money-pages/month/next-look', (_request, reply) => answer(reply, z.object({}), {}, () => nextLook()))
+  app.get('/advertising/money-pages/month/limits', (_request, reply) => answer(reply, z.object({}), {}, () => monthLimits()))
+  const GONE = 'This shared money is not there any more.'
+  app.get('/advertising/money-pages/pools', (_request, reply) => answer(reply, z.object({}), {}, () => poolBoard()))
+  app.get('/advertising/money-pages/pools/look', (request, reply) => answer(reply, KEY, request.query, (q) => poolLook(q.key), GONE))
+  app.get('/advertising/money-pages/pools/history', (request, reply) => answer(reply, KEY, request.query, (q) => poolHistory(q.key), GONE))
+  app.post('/advertising/money-pages/pools', { bodyLimit: 1024 * 1024 }, (request, reply) => answer(reply, POOL, request.body, (q) => savePool(q, person(request))))
+  app.post('/advertising/money-pages/pools/mode', (request, reply) => answer(reply, KEY.extend({ mode: MODE }), request.body, (q) => setPoolMode(q.key, q.mode), GONE))
+  app.post('/advertising/money-pages/pools/remove', (request, reply) => answer(reply, KEY, request.body, (q) => removePool(q.key), GONE))
 
   app.post('/advertising/money-pages/set-budgets', { bodyLimit: 1024 * 1024 }, (request, reply) => answer(reply, BUDGETS, request.body, async (q) => ({ lines: await setBudgets(q.changes, { ...wait(request), actor: person(request), reason: q.reason ?? 'set on the page Budgets', confirmOwnLimits: q.confirmOwnLimits }) })))
   app.post('/advertising/money-pages/start-values', { bodyLimit: 1024 * 1024 }, (request, reply) => answer(reply, STARTS, request.body, async (q) => ({ lines: await setStartValues(q.values.map((v) => ({ id: v.id, cents: v.cents ?? null })), person(request)) })))

@@ -286,6 +286,8 @@ describe('products and portfolios', () => {
     expect(a.totals.map((t) => [t.channel, t.numbers.spendCents])).toEqual([['AMAZON', 1300], ['EBAY', 200]])
     expect(a.withoutProduct).toEqual([{ channel: 'AMAZON', currency: 'EUR', spendCents: 700, campaigns: 0 }])
     expect(names(await lines<AdsManagerProductLine>('level=products&show=no_ads'))).toEqual(['Test hat'])
+    // Only eBay chosen: the products it advertises, with its numbers alone.
+    expect((await lines<AdsManagerProductLine>('level=products&channels=ebay')).lines.find((l) => l.name === 'Test glove')).toMatchObject({ cost: [{ spendCents: 200 }], sales: [{ channel: 'EBAY', salesCents: 4_000 }] })
     expect(names(await lines<AdsManagerProductLine>('level=products&show=loses_money&markets=IT'))).toEqual(['Test scarf'])
   })
 

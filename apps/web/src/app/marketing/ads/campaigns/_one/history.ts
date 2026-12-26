@@ -17,7 +17,7 @@ function lockWords(c: AdsOneChange): string {
 const WHAT: Record<AdsOneKind, (c: AdsOneChange) => string> = {
   budget: () => 'Budget a day', bid: (c) => (c.count > 1 ? `${c.count} bids` : of(c, 'Bid')), start_bid: (c) => of(c, 'Start bid'), status: (c) => (c.count > 1 ? `On or off, ${c.count} lines` : c.about ? `“${c.about}”, on or off` : 'On or off'), name: () => 'Name', portfolio: () => 'Portfolio',
   place_top: () => 'Place: top of search', place_rest: () => 'Place: rest of search', place_page: () => 'Place: product pages', places: () => 'Places', bidding_type: () => 'Bidding type', first_day: () => 'First day', last_day: () => 'Last day', target_acos: () => 'Target ACoS',
-  locks: lockWords, limits_bid: () => 'Your lowest and highest bid', limits_budget: () => 'Your lowest and highest budget', cap: () => 'Cap of the portfolio', currency: () => 'Money of the budget', found: (c) => (c.about ? `“${c.about}” was found at the shop` : 'Found at the shop'),
+  locks: lockWords, limits_bid: () => 'Your lowest and highest bid', limits_budget: () => 'Your lowest and highest budget', limit_own: () => 'Limit for your own bids', cap: () => 'Cap of the portfolio', currency: () => 'Money of the budget', found: (c) => (c.about ? `“${c.about}” was found at the shop` : 'Found at the shop'),
   campaign_new: () => 'The campaign was made', group_new: (c) => `New ad group${c.about ? ` “${c.about}”` : ''}`, keyword_new: (c) => (c.about ? `New keyword “${c.about}”` : n(c, 'A new keyword', 'new keywords')), product_new: (c) => `New product to aim at${c.about ? `, ${c.about}` : ''}`, ad_new: (c) => `New ad${c.about ? `, ${c.about}` : ''}`, portfolio_new: () => 'The portfolio was made',
   block: (c) => (c.about ? `Blocked “${c.about}”` : n(c, 'A blocked word', 'blocked words')), block_gone: (c) => (c.about ? `“${c.about}” may show again` : 'A block was taken away'),
   kept_off: (c) => `${c.about ? `“${c.about}”` : 'It'} is kept off by you`, kept_off_over: (c) => `${c.about ? `“${c.about}”` : 'It'} is not kept off any more`, kept_off_no: (c) => `${c.about ? `“${c.about}”` : 'It'} stays off: you keep it off`,
@@ -31,7 +31,7 @@ const ends = (c: AdsOneChange, v: string): string => {
   const [low, high] = v.split('|').map((x) => (x ? money(Number(x), c.currency) : null))
   return low && high ? `${low} to ${high}` : high ? `up to ${high}` : low ? `from ${low}` : 'None'
 }
-const value = (c: AdsOneChange, v: string | null): string => (v == null || v === '' ? 'None' : c.unit === 'range' ? ends(c, v) : c.unit === 'money' && !Number.isNaN(Number(v)) ? money(Number(v), c.currency) : c.unit === 'percent' && !Number.isNaN(Number(v)) ? percent(Number(v), Number.isInteger(Number(v)) ? 0 : 1) : valueWords(v))
+const value = (c: AdsOneChange, v: string | null): string => (v == null || v === '' ? 'None' : c.what === 'limit_own' ? `${v} times the usual click` : c.unit === 'range' ? ends(c, v) : c.unit === 'money' && !Number.isNaN(Number(v)) ? money(Number(v), c.currency) : c.unit === 'percent' && !Number.isNaN(Number(v)) ? percent(Number(v), Number.isInteger(Number(v)) ? 0 : 1) : valueWords(v))
 /** "€6.00 → €7.00"; "–" when the change has no two values. */
 export function fromTo(c: AdsOneChange): string {
   if ((c.before == null && c.after == null) || c.what === 'locks') return '–'

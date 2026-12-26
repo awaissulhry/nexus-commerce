@@ -1,21 +1,8 @@
-/**
- * UM-series (P7) — Unified Marketing OS · Budget command center.
- *
- * Cross-channel budget pools on CampaignBudget. Create pools, allocate
- * campaigns (any channel), preview a rebalance (current → proposed diff,
- * FX-normalized), and apply it through the guarded mutation path. Guardrails
- * (strategy, cooldown, max-shift %, dry-run) are first-class.
- *
- * Pools load client-side in BudgetsLoader — the cross-site API session
- * cookie means server fetches can never authenticate. page.tsx stays a
- * server component for the metadata export.
- */
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { workspaceHref } from '@/lib/workspaces/paths'
 
-import type { Metadata } from 'next'
-import { BudgetsLoader } from './BudgetsLoader'
-
-export const metadata: Metadata = { title: 'Marketing · Budgets' }
-
-export default function MarketingBudgetsPage() {
-  return <BudgetsLoader />
+/** Shared money of all channels is a part of the Budget Manager; this address goes on working. */
+export default async function MarketingBudgetsPage() {
+  redirect(workspaceHref((await headers()).get('x-nexus-page-workspace'), '/marketing/ads/budget-manager?tab=pools'))
 }

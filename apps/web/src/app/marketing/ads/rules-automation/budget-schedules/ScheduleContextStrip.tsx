@@ -93,7 +93,7 @@ export function ScheduleContextStrip({ market }: { market?: string }) {
           {ctx.budgetWritesDelivered24h != null && <>, <b>{ctx.budgetWritesDelivered24h}</b> confirmed at Amazon</>}
           {ctx.budgetWritesBlocked24h != null && ctx.budgetWritesBlocked24h > 0 && <>, <b>{ctx.budgetWritesBlocked24h}</b> blocked before they got there</>}
           {' '}
-          <Link className="h10-nt-open" href="/marketing/ads/changelog?field=dailyBudget">See the Change Log</Link>
+          <Link className="h10-nt-open" href="/marketing/ads/changelog?what=budget">See the Change Log</Link>
         </>
       )}
       {dm && (

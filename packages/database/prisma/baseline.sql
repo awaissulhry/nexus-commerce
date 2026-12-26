@@ -8047,6 +8047,7 @@ CREATE TABLE "AdsSuggestionMute" (
     "reason" TEXT,
     "createdBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "until" TIMESTAMP(3),
 
     CONSTRAINT "AdsSuggestionMute_pkey" PRIMARY KEY ("id")
 );
@@ -8615,6 +8616,37 @@ CREATE TABLE "AdPress" (
     "stoppedAt" TIMESTAMP(3),
 
     CONSTRAINT "AdPress_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AdsAlertMark" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "until" TIMESTAMP(3),
+    "markedBy" TEXT,
+    "markedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "trouble" TEXT,
+    "title" TEXT,
+    "note" TEXT,
+    "moneyCents" INTEGER,
+    "currency" TEXT,
+
+    CONSTRAINT "AdsAlertMark_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AdsAlertLimit" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "trouble" TEXT NOT NULL,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "number" DOUBLE PRECISION,
+    "setBy" TEXT,
+    "setAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AdsAlertLimit_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -16909,6 +16941,21 @@ CREATE INDEX "AdPress_closedAt_aliveAt_idx" ON "AdPress"("closedAt", "aliveAt");
 
 -- CreateIndex
 CREATE INDEX "AdPress_workspaceId_idx" ON "AdPress"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AdsAlertMark_state_markedAt_idx" ON "AdsAlertMark"("state", "markedAt");
+
+-- CreateIndex
+CREATE INDEX "AdsAlertMark_workspaceId_idx" ON "AdsAlertMark"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AdsAlertMark_workspace_key_state_key" ON "AdsAlertMark"("workspaceId", "key", "state");
+
+-- CreateIndex
+CREATE INDEX "AdsAlertLimit_workspaceId_idx" ON "AdsAlertLimit"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AdsAlertLimit_workspace_trouble_key" ON "AdsAlertLimit"("workspaceId", "trouble");
 
 -- CreateIndex
 CREATE INDEX "AdBlueprintApplication_blueprintId_idx" ON "AdBlueprintApplication"("blueprintId");

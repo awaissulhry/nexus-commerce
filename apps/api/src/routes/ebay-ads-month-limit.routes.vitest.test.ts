@@ -27,7 +27,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close() })
 beforeEach(() => inside(async () => {
-  await db().marketingSpendCeiling.deleteMany({}); await db().marketingAutomationState.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({})
+  await db().campaignAction.deleteMany({}); await db().marketingSpendCeiling.deleteMany({}); await db().marketingAutomationState.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({})
   const today = new Date(); today.setUTCHours(0, 0, 0, 0)
   await db().ebayAdsDailyPerformance.create({ data: { marketplace: 'EBAY_IT', fundingModel: 'COST_PER_CLICK', entityType: 'CAMPAIGN', entityId: 'e1', date: today, adFeesCents: 5_000 } as never })
   await db().marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTO', halted: false } as never })
@@ -61,5 +61,23 @@ describe('the month limit of eBay ads', () => {
     expect((await call('POST', '/automation/state', { halted: false })).body).toMatchObject({ halted: true, haltReason: expect.stringContaining('EBAY_IT') })
     await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 9_000 })
     expect((await call('POST', '/automation/state', { halted: false })).body).toMatchObject({ halted: false, globalMode: 'AUTO' })
+  })
+})
+
+describe("eBay's switch", () => {
+  it('a word that nobody knows, or nothing at all, is refused and moves nothing', async () => {
+    for (const body of [{ globalMode: 'FULL' }, { globalMode: null }, { halted: 'yes' }, {}]) {
+      expect(await call('POST', '/automation/state', body)).toMatchObject({ status: 400, body: { error: expect.any(String) } })
+    }
+    expect(await halt()).toMatchObject({ globalMode: 'AUTO', halted: false })
+  })
+  it('how far it may go: one line in the log with from and to, none when nothing moved; a stop stays', async () => {
+    await call('POST', '/automation/state', { halted: true, haltReason: 'Fair in town' })
+    expect((await call('POST', '/automation/state', { globalMode: 'SUGGEST' })).body).toMatchObject({ globalMode: 'SUGGEST', halted: true, haltReason: 'Fair in town' })
+    await call('POST', '/automation/state', { globalMode: 'SUGGEST' })
+    const rows = await inside(() => db().campaignAction.findMany({ where: { entityType: 'AUTOMATION' }, orderBy: { createdAt: 'asc' }, select: { actionType: true, payloadBefore: true, payloadAfter: true } }))
+    expect(rows).toMatchObject([{ actionType: 'halt_automation', payloadAfter: { halted: true, reason: 'Fair in town' } }, { actionType: 'set_automation_mode', payloadBefore: { globalMode: 'AUTO' }, payloadAfter: { globalMode: 'SUGGEST' } }])
+    const { listControlChanges } = await import('../services/advertising/ads-control-changes.service.js')
+    expect((await inside(() => listControlChanges())).rows.map((r) => [r.what, r.from, r.to])).toEqual([['How far eBay may go', 'Auto', 'Ask me'], ['Stop eBay', 'Running', 'Stopped']])
   })
 })

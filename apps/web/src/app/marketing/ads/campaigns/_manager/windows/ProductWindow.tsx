@@ -15,9 +15,10 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { useWhere } from '../../../_frame'
 import { acosWords, count, money, percent } from '../format'
 import { RULE_WORDS } from '../overview'
-import { NotRead, Planned, Reading } from '../parts'
+import { NotRead, Reading } from '../parts'
 import { getJson, linesPath } from '../read'
 import type { WindowProps } from './Windows'
+import { Planned } from '../../../_parts/Planned'
 import { NEEDS_MARGINS, whole } from '../../../_shared/whole'
 
 const GOALS: Array<[string, string]> = [['Earn', 'Every order should leave money. Few ads, only what pays.'], ['Balance', 'Sell more and still earn.'], ['Grow', 'Be seen first. An order may leave almost nothing.']]

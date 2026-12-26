@@ -282,8 +282,8 @@ export function matchWord(match: string | null | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** A keyword's own words; a group of an automatic campaign has none, only Amazon's code for it: "Close match". */
-export const keywordSaid = (text: string): string => { const known = /^[A-Z]+(_[A-Z]+)+$/.test(text) ? MATCH_WORD[text] : undefined; return known === 'Close' || known === 'Loose' ? `${known} match` : known ?? text }
+/** A keyword's own words; an aim of an automatic campaign has none, only Amazon's code for it: the words of the Ad Manager. */
+export { keywordWords as keywordSaid } from '../../_shared/aimWords'
 
 // ── Filter and search ────────────────────────────────────────────────────────────────────────────────────────────────
 

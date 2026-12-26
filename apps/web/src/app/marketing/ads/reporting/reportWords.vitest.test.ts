@@ -1,0 +1,45 @@
+/** The reports in words. Every number, name and day is made up. */
+import { describe, expect, it } from 'vitest'
+import type { ReportingCoverage } from './coverage'
+import type { SavedReport } from './saved-api'
+import type { Schedule } from './schedules-api'
+import { columnSaid, dateSaid, mailState, mineOf, nextMail, planTitle, reportRows, romeNow, spanWords, valueSaid } from './reportWords'
+
+const day = (rows: number, lag: number, over = {}) => ({ rows, firstDay: '2026-09-01', lastDay: '2026-12-24', days: 115, spanDays: 115, lagDays: lag, byMarket: rows ? [{ marketplace: 'IT', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag }, { marketplace: 'DE', rows, firstDay: null, lastDay: null, days: 115, lagDays: lag + 6 }] : [], ...over })
+const coverage = (reports: Record<string, unknown>, enabled = 5): ReportingCoverage => ({ asOf: '', reports, campaigns: [{ adProduct: 'SPONSORED_PRODUCTS', enabled, paused: 2, other: 0 }], ebayEconomicsStatus: [{ status: 'MISSING_COGS', rows: 12 }], pipeline: { reportJobs: [{ status: 'DONE', jobs: 7, rowsIngested: 1 }], reportTypes: [], exportJobFailures: 0, dataKioskJobs: 0 }, warnings: [] }) as unknown as ReportingCoverage
+const row = (c: ReportingCoverage | null, id: string) => reportRows(c).find((r) => r.id === id)!
+
+describe('why a report has what it has', () => {
+  it('a late market is named; nothing that runs is no mistake; a missing cost blocks', () => {
+    const c = coverage({ 'search-term': day(10, 1), placement: day(0, 0), 'ebay-economics': day(12, 0) })
+    expect([row(c, 'search-term').word, row(c, 'search-term').why]).toEqual(['Partly there', 'Germany is 7 days behind'])
+    expect(row(c, 'search-term').byMarket).toBe('Germany 7 days ago, Italy yesterday')
+    expect([row(coverage({ placement: day(0, 0) }, 0), 'placement').word, row(coverage({ placement: day(0, 0) }, 0), 'placement').why]).toEqual(['Nothing runs', 'All 2 campaigns are paused'])
+    expect([row(c, 'ebay-economics').word, row(c, 'ebay-economics').why, row(c, 'ebay-economics').href]).toEqual(['Blocked', '12 listings have no product cost', null])
+    expect([row(c, 'ad-group').word, row(c, 'ad-group').rows]).toEqual(['Not asked yet', null])
+    expect([row(null, 'campaign').word, row(c, 'coverage').href, row(c, 'pipeline').rows]).toEqual(['Reading…', '/marketing/ads/analytics', 7])
+  })
+  it('the days it has', () => { expect([spanWords('2025-07-01', '2026-12-24', 1, 2026), spanWords('2026-12-13', '2026-12-13', 12, 2026), spanWords(null, null, null)]).toEqual(['1 Jul 2025 to yesterday', '13 Dec', null]) })
+})
+describe('the columns', () => {
+  it('our words, and the middle and best brands of a brand number', () => {
+    expect([columnSaid({ id: 'impressions', label: 'Impressions' }), columnSaid({ id: 'addToCartsMedian', label: 'x' }), columnSaid({ id: 'sales14d', label: '14-day sales' })]).toEqual(['Views', 'Put in the cart, middle brand', '14-day sales'])
+  })
+  it('money in its own currency, a share as percent, points as points; nothing is said, not drawn as 0', () => {
+    expect([valueSaid(12.5, { id: 'cost', format: 'money' }, 'GBP'), valueSaid(0.253, { id: 'acos', format: 'pct' }, 'EUR'), valueSaid(null, { id: 'acos', format: 'pct' }, 'EUR'), valueSaid(0.72, { id: 'salesIndex', format: 'ratio' }, 'EUR'), valueSaid(null, { id: 'clicks', format: 'int' }, 'EUR')]).toEqual(['£12.50', '25.3%', 'No sale', '72', 'None'])
+    expect([valueSaid('SPONSORED_BRANDS', { id: 'adProduct', format: 'text' }, 'EUR'), valueSaid('Detail Page on-Amazon', { id: 'placement', format: 'text' }, 'EUR'), valueSaid('/Categorie/Moto/Guanti', { id: 'categoryNodeName', format: 'text' }, 'EUR')]).toEqual(['Brand ads', 'Product pages', 'Moto › Guanti'])
+  })
+})
+describe('mails', () => {
+  const week = { frequency: 'weekly', hourLocal: 8, dayOfWeek: 1, dayOfMonth: null }, FRIDAY = new Date('2026-12-25T10:00:00Z')
+  it('the clock of Rome decides, not the one of the browser', () => { expect([romeNow(new Date('2026-12-24T23:30:00Z')), romeNow(FRIDAY).weekday]).toEqual([{ day: '2026-12-25', weekday: 5, hour: 0 }, 5]) })
+  it('the next one', () => {
+    expect([nextMail(week, FRIDAY), nextMail({ ...week, dayOfWeek: 5 }, FRIDAY), nextMail({ ...week, dayOfWeek: 5, hourLocal: 20 }, FRIDAY), nextMail({ ...week, frequency: 'monthly', dayOfMonth: 1 }, FRIDAY), nextMail({ ...week, frequency: 'daily' }, FRIDAY)]).toEqual(['2026-12-28', '2027-01-01', '2026-12-25', '2027-01-01', '2026-12-26'])
+    expect([planTitle(week), planTitle({ ...week, frequency: 'monthly', dayOfMonth: 2 }), dateSaid('2026-12-28')]).toEqual(['Every Monday at 08:00', 'On the 2nd of each month at 08:00', 'Mon 28 Dec'])
+  })
+  it('a report with two mails has two lines: no mail goes out that nobody sees', () => {
+    const r = (id: string) => ({ id, name: id }) as SavedReport, m = (id: string, savedReportId: string) => ({ id, savedReportId }) as Schedule
+    expect(mineOf([r('a'), r('b')], [m('1', 'a'), m('2', 'a')]).map((x) => [x.id, x.mail?.id ?? null])).toEqual([['a', '1'], ['a:2', '2'], ['b', null]])
+  })
+  it('made and not sent is not "sent"', () => { expect(['SENT', 'DRY_RUN', 'FAILED', null].map(mailState)).toEqual(['Sent', 'Mails are off', 'Not sent', null]) })
+})

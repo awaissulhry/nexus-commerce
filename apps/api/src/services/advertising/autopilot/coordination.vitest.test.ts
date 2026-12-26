@@ -12,6 +12,9 @@ const db = vi.hoisted(() => ({
   automationRule: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
   autopilotDecision: { findFirst: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), createMany: vi.fn() },
   adsRuleSuggestion: { findMany: vi.fn() },
+  autopilotPlan: { update: vi.fn() },
+  $queryRawUnsafe: vi.fn(),
+  $transaction: vi.fn(),
 }))
 vi.mock('../../../db.js', () => ({ default: db }))
 
@@ -27,6 +30,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   db.automationRule.create.mockImplementation(async ({ data }: { data: { name: string } }) => ({ id: `rule-${data.name.includes('Harvest') ? 'h' : 'n'}` }))
   db.automationRule.update.mockResolvedValue({})
+  db.$transaction.mockImplementation(async (work: (tx: typeof db) => Promise<unknown>) => work(db))
+  db.$queryRawUnsafe.mockResolvedValue([{ linkedRuleIds: [] }])
   db.autopilotDecision.findFirst.mockResolvedValue(null)
   db.autopilotDecision.create.mockResolvedValue({})
 })
@@ -45,6 +50,11 @@ describe('CC-15 — provisioning', () => {
     expect(db.autopilotDecision.create).not.toHaveBeenCalled()
   })
 
+  it('🔴 somebody made them a moment ago: they are taken, and no second pair is made', async () => {
+    db.$queryRawUnsafe.mockResolvedValue([{ linkedRuleIds: [{ module: 'harvest', ruleId: 'h0', syncedEnabled: true }] }])
+    expect((await syncLinkedRules(plan())).map((l) => l.ruleId)).toEqual(['h0', 'rule-n']); expect(db.automationRule.create).toHaveBeenCalledTimes(1)
+    expect(db.autopilotPlan.update).toHaveBeenCalledWith({ where: { id: 'plan-1' }, data: { linkedRuleIds: [{ module: 'harvest', ruleId: 'h0', syncedEnabled: true }, { module: 'negate', ruleId: 'rule-n', syncedEnabled: true }] } })
+  })
   it('a plan with campaigns gets rules bound to exactly those campaigns, scoped to its market', async () => {
     const links = await syncLinkedRules(plan())
     expect(db.automationRule.create).toHaveBeenCalledTimes(2)

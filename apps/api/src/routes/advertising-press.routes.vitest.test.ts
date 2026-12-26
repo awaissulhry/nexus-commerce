@@ -81,6 +81,19 @@ describe('many changes, one press', () => {
     expect(await budgets()).toMatchObject({ c: 26, c2: 20 })
     expect((await stop(uuid(3))).body).toMatchObject({ ok: true, count: 1 })
   })
+  it('a yes to questions, together with a budget: one stop, and the questions wait again', async () => {
+    const rule = 'c0123456789abcdefghijklmn', asked = () => inside(async () => Object.fromEntries((await db().adsRuleSuggestion.findMany({ select: { id: true, status: true } })).map((q) => [q.id, q.status])))
+    await import('../services/advertising/automation-action-handlers.js')
+    await inside(async () => { await db().adsRuleSuggestion.deleteMany({}); await db().automationRule.create({ data: { id: rule, name: 'Test rule', domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: false, autonomyLevel: 'PROPOSE', conditions: [], actions: [] } }); for (const [id, entityId] of [['q1', 't1'], ['q2', 't2']]) await db().adsRuleSuggestion.create({ data: { id: id!, ruleId: rule, ruleName: 'Test rule', marketplace: 'IT', entityType: 'AD_TARGET', entityId: entityId!, entityName: entityId!, proposedAction: { type: 'bid_apply', op: 'set', value: 0.5, adTargetId: entityId! }, proposedKey: id! } }) })
+    const yes = { method: 'POST', path: `${A}/suggestions/bulk`, body: { ops: [{ id: 'q1', kind: 'apply' }, { id: 'q2', kind: 'apply' }] } }
+    const { body } = await press(20, [yes, budget('c', 25)])
+    expect(body.answers[0].body.results.map((r: Json) => [r.id, r.error ?? r.ok, r.stopUntil])).toEqual([['q1', true, body.stopUntil], ['q2', true, body.stopUntil]])
+    expect(await asked()).toEqual({ q1: 'applied', q2: 'applied' })
+    expect((await stop(uuid(20))).body).toMatchObject({ ok: true, count: 3 })
+    expect(await asked()).toEqual({ q1: 'pending', q2: 'pending' })
+    expect(await budgets()).toMatchObject({ c: 20 })
+    at(30); await drain(); expect((await queue()).every((q) => q.syncStatus === 'CANCELLED')).toBe(true)
+  })
   it('a stop while it is still being queued: nothing more is added and nothing stays', async () => {
     vi.useRealTimers()
     const pressed = press(4, Array.from({ length: 60 }, (_, k) => { const one = budget(['c', 'c2', 'c3'][k % 3]!, 21 + Math.floor(k / 3)); return { ...one, body: { dailyBudget: one.body.dailyBudget, stopWindow: 'person' } } }))

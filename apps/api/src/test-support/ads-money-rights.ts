@@ -116,8 +116,8 @@ const NAMES_MONEY = /(Cents|Micros|Eur)$|^(acos|roas|tacos|acosPct|roasPct|margi
 /** The amounts of the business above, in cents: whatever an answer calls them. The price in the shop is not one of them. */
 const SPENT = [71_317, 42_731, 31_337, 91_373, 3_371, 3_719, 4_127, 21_347, 17_939, 25_717, 13_931, 13_627, 11_813, 15_991, 14_243, 7_103, 13_711, 29_327, 611_953, 523_987, 114_047, 12_211, 81_799, 2_903, 42_694, 55_213, 5_009, 4_001, 10_471, 18_427, 66_119, 34_019, 45_007, 38_197, 60_037, 16_661]
 const LEFT = [20_317, 5_713, 101_917, 40_627, 33_527, 15_289, 24_654]
-/** What a sale leaves: the right to see ad spend does not open it. */
-const NAMES_MARGIN = /profit|margin|earns|losesOver|break_?even|limitAcos|cogs|productCost|grossRevenue|soldCents|^feesCents$|tacos|costPrice/i
+/** What a sale leaves: the right to see ad spend does not open it. ("targetAcos" has "tAcos" in it, and is a goal of the ads.) */
+const NAMES_MARGIN = /profit|margin|earns|losesOver|break_?even|limitAcos|cogs|productCost|grossRevenue|soldCents|^feesCents$|(?<!targe)tacos|costPrice/i
 const own = (x: object, k: string) => Object.prototype.hasOwnProperty.call(x, k)
 /** "losesOver.min": the name stands one step higher. */
 const ofMargin = (k: string, path: string) => NAMES_MARGIN.test(k) || /losesOver/.test(path)
@@ -126,7 +126,7 @@ type See = (key: string, value: unknown, path: string, byUnit: boolean) => void
 /** Every value of an answer with the way to it ("alerts[].moneyCents"), and whether it is money by the unit beside it: { unit: 'money', v }. */
 export function walk(v: unknown, see: See, path = '', key = '', byUnit = false): void {
   if (Array.isArray(v)) { for (const x of v) walk(x, see, `${path}[]`, key); return }
-  if (v && typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, see, path ? `${path}.${k}` : k, k, (v as { unit?: unknown }).unit === 'money' && ['v', 'to', 'before', 'after'].includes(k)); return }
+  if (v && typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, see, path ? `${path}.${k}` : k, k, (v as { unit?: unknown }).unit === 'money' && ['v', 'value', 'to', 'before', 'after'].includes(k)); return }
   see(key, v, path, byUnit)
 }
 
@@ -156,6 +156,14 @@ export function reads(table: Readonly<Record<string, ReadonlyArray<[Says, string
 }
 
 const amountWords = (x: number) => [(x / 100).toFixed(2), (x / 100).toLocaleString('en-GB', { minimumFractionDigits: 2 })]
+/** A number with decimals is money, in a file as well: "6404.1" too. */
+const DECIMALS = /(?<![\d.])\d+\.\d{1,2}(?![\d.])/, LEFT_NAMES = /profit|product cost|fees|all shop sales|out of all sales/i
+/** What a file says of the money that a sale leaves: under a head of that name, or in a line of that name. "Sales" beside "Product cost" are those of the shop. */
+export function leftInFile(text: string): string[] {
+  const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.split(',')), head = rows[0] ?? [], shop = head.some((h) => /product cost/i.test(h))
+  const under = head.flatMap((h, i) => (LEFT_NAMES.test(h) || (shop && h === 'Sales') ? [i] : []))
+  return rows.slice(1).flatMap((cells) => [...under.filter((i) => cells[i]?.trim()).map((i) => `${head[i]} = ${cells[i]}`), ...(LEFT_NAMES.test(cells[0] ?? '') && cells.slice(1).some((c) => /\d/.test(c)) ? [cells.join(',').slice(0, 100)] : [])])
+}
 /** What a person without a right to money finds in the answer to the same question, and must not. Empty: clean. */
 export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<string[]> {
   const allowed = (path: string) => allow.some(([r, p]) => (!r || r === a.route) && (path === p || path.endsWith(`.${p}`)))
@@ -169,7 +177,7 @@ export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<str
     else if (typeof v === 'number') (isMoney(k) && !allowed(path) ? (ofMargin(k, path) ? left : amounts) : other).add(Math.abs(Math.round(v)))
   })
   const big = (xs: Set<number>, not: Set<number>) => [...xs].filter((x) => x >= 1000 && !not.has(x)), secret = [...big(new Set([...amounts, ...left]), other), ...SPENT, ...LEFT], margin = [...big(left, new Set([...other, ...amounts])), ...LEFT]
-  if (a.says === 'money') expect(secret.some((x) => new RegExp(`(?<!\\d)(${x}|${amountWords(x)[0]!.replace('.', '\\.')})(?!\\d)`).test(o.body)), 'the owner sees no amount here: this line proves nothing').toBeTruthy()
+  if (a.says === 'money') expect(o.json ? secret.some((x) => new RegExp(`(?<!\\d)(${x}|${amountWords(x)[0]!.replace('.', '\\.')})(?!\\d)`).test(o.body)) : DECIMALS.test(o.body), 'the owner sees no amount here: this line proves nothing').toBeTruthy()
 
   const look = (who: string, x: Answer, names: (k: string, path: string) => boolean, hidden: number[]) => walk(x.json, (k, v, path, byUnit) => {
     if (v == null || v === '' || allowed(path)) return
@@ -179,8 +187,9 @@ export async function moneySeen(ask: Ask, a: Asked, allow: Allowed): Promise<str
     if (typeof v === 'string' && ((who === 'no money' && /[€£$]\s?\d|\d\s?(€|£|EUR|GBP)\b/.test(v)) || hidden.some((h) => new RegExp(`(?<![\\d.,])(${h}|${amountWords(h).map((w) => w.replace(/[.]/g, '\\.')).join('|')})(?![\\d]|[.,]\\d)`).test(v)))) seen.add(`${who}: ${path} says: ${v.slice(0, 80)}`)
   })
   if (a.says !== 'closed' && n.json) look('no money', n, (k, path) => isMoney(k) || ofMargin(k, path), secret)
-  // In a file every number with two decimals is money, and so is a line that is named after it, even with only its change in it.
-  else if (n.status === 200) for (const l of [...(n.body.match(/^(Ads cost|Sales from|All shop sales|Profit)[^\r\n]*/gm) ?? []), ...(n.body.match(/[^\r\n]*(?:[€£$]\s?\d|(?<![\d.])\d+\.\d\d(?!\d))[^\r\n]*/g) ?? [])].slice(0, 3)) seen.add(`no money: the file says: ${l.slice(0, 120)}`)
+  // In a file every number with decimals is money, and so is a line that is named after it, even with only its change in it.
+  else if (n.status === 200) for (const l of [...(n.body.match(/^(Ads cost|Sales from|All shop sales|Profit)[^\r\n]*/gm) ?? []), ...(n.body.match(/[^\r\n]*(?:[€£$]\s?\d|(?<![\d.])\d+\.\d{1,2}(?![\d.]))[^\r\n]*/g) ?? [])].slice(0, 3)) seen.add(`no money: the file says: ${l.slice(0, 120)}`)
   if (s.status === 200 && s.json) look('ad spend only', s, ofMargin, margin)
+  else if (s.status === 200) for (const l of leftInFile(s.body).slice(0, 3)) seen.add(`ad spend only: the file says: ${l}`)
   return [...seen]
 }

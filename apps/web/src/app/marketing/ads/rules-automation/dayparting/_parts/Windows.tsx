@@ -18,11 +18,12 @@ import { acosOf, cents, type Board, type CampaignRow, type Plan } from '../_data
 import { pricesOf } from '../_data/plan'
 import { whenSaid } from '../_model/clock'
 import { clickCosts, levelIn, type Level } from '../_model/levels'
-import { LOSES_MONEY } from '../../../_shared/whole'
+import { CHANGE_NEEDS_MONEY } from '../../../_shared/whole'
 import { draftOf, hidesValues, planBody } from '../_model/planDraft'
 import { at, changedHours, DAYS, paintSpots, spotsToText, spotWindows, spotWords } from '../_model/week'
 import { WeekMini } from './bits'
 import { weekSaid } from './TemplatesWindow'
+import { NotDone } from '../../../_parts/NotDone'
 
 const NEW_PLAN = '/marketing/ads/rules-automation/dayparting/new'
 const n = (count: number, one: string) => `${count.toLocaleString('en-GB')} ${count === 1 ? one : `${one}s`}`
@@ -57,7 +58,7 @@ export function AddWindow({ spots, level, plans, levels, onClose, onDone }: { sp
     <Modal open onClose={onClose} busy={busy} size="xl" title={`Put ${n(spots.size, 'hour')} in a plan`} subtitle={`${spotWords(spots)} as “${level.name}”.`}
       footer={<><span className="ads-sub">{p?.on ? 'Starts within 15 minutes. You can take it back.' : 'You can take it back.'}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={!p ? 'Choose a plan' : !changes ? 'The plan holds this level in these hours already' : null} onClick={() => void save()}>Put in the plan</Button></>}>
       <div className="ads-col ads-gap">
-        {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
+        {error && <NotDone title="Not saved" words={error} />}
         <div className="ads-pickplan">
           <div className="ads-col" role="radiogroup" aria-label="Plan">
             {plans.length > 6 && <Input size="sm" type="search" leadingIcon={<Search size={14} />} placeholder="Search plans" aria-label="Search plans" value={q} onChange={(e) => setQ(e.target.value)} />}
@@ -146,7 +147,7 @@ export function TakeOut({ rows, onClose, onDone }: { rows: readonly CampaignRow[
   }
   return (
     <Modal open onClose={onClose} busy={busy} size="md" title={`Take ${n(out, 'campaign')} out of ${can.length === 1 ? `“${can[0]!.plan.name}”` : 'their plans'}?`} subtitle="They run with your own bids then, the same in every hour."
-      footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them</Button><Button variant="primary" heldReason={!out ? 'None of them can be taken out here' : can.some((x) => hidesValues(x.plan.stored, seesMoney)) ? LOSES_MONEY : null} onClick={() => void run()}>Take out {out || ''}</Button></>}>
+      footer={<><span className="ads-grow" /><Button onClick={onClose}>Keep them</Button><Button variant="primary" heldReason={!out ? 'None of them can be taken out here' : can.some((x) => hidesValues(x.plan.stored, seesMoney)) ? CHANGE_NEEDS_MONEY : null} onClick={() => void run()}>Take out {out || ''}</Button></>}>
       <div className="ads-col ads-gap">
         {error && <Banner tone="danger" title="Not everything was saved">{error}</Banner>}
         {whole.map(({ plan }) => <Banner key={plan.id} tone="info" title={`“${plan.name}” holds a whole portfolio`}>One campaign alone cannot leave it. Open the plan and choose “None, I pick campaigns” first.</Banner>)}

@@ -23,10 +23,11 @@
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { BlueprintDoc } from '../ads-core/ads-blueprint.js'
-import { planApplication, materialise, negativeMatchOf, type ApplyPlan, type ApplyOptions, type ApplyTarget, type ExistingTarget, type PlanEdits } from '../ads-core/ads-blueprint-apply.js'
+import { planApplication, materialise, negativeMatchOf, type ApplyPlan, type ApplyOptions, type ApplyTarget, type ExistingTarget, type OtherMoney, type PlanEdits } from '../ads-core/ads-blueprint-apply.js'
 import type { PortfolioVerifyResult } from './ads-create.service.js'
 import type { LaunchVerification } from './ads-launch-verify.service.js'
 import type { AdsActor } from './ads-mutation.service.js'
+import { downOnlyPlan } from './ads-launch-guards.js'
 
 /**
  * Every positive keyword we currently target in this marketplace — the surface
@@ -112,6 +113,10 @@ export interface ApplyRequest {
    * suppressed campaign and `restoreCampaignBids` un-does it.
    */
   launchMode?: 'live' | 'floor'
+  /** The saved set a person picked its campaigns by: kept with the run, so the set can say how often it was used. Changes nothing of the run. */
+  setId?: string
+  /** A copy made on a screen: every new campaign bids "down only", whatever its source does (SCREEN_BIDDING). */
+  downOnly?: boolean
   /**
    * B-1 — Claude's run (replicate-ad-structure), born safe whatever the screen does. Absent: the screen's run, unchanged.
    * At the floor only (`launchMode` 'floor'), each campaign flagged suppressed by `by` the moment it exists (so
@@ -142,7 +147,9 @@ function rowOptions(req: ApplyRequest): object | undefined {
     naming: req.options.naming, include: req.options.include,
     bidPolicy: req.options.bidPolicy, budgetPolicy: req.options.budgetPolicy,
     dailyBudgetCapEur: req.options.dailyBudgetCapEur,
+    ...(req.options.exchangeRate ? { exchangeRate: req.options.exchangeRate } : {}),
     ...(req.options.translations ? { translations: req.options.translations } : {}),
+    ...(req.setId ? { setId: req.setId } : {}),
   } : undefined
   if (!req.bornSafe) return own
   const safe: BornSafeOptions = { source: 'claude', changeSetId: req.bornSafe.changeSetId, requester: req.bornSafe.by }
@@ -164,21 +171,40 @@ const SAFE_FLOOR_ONLY = 'refused: a run born safe is created at the floor (launc
  * sends a selector and its edits, never a plan, so what gets created is always
  * derived server-side from what is actually in the account right now.
  */
-async function resolveDoc(req: ApplyRequest): Promise<{ doc: BlueprintDoc; name: string }> {
+async function resolveDoc(req: ApplyRequest): Promise<{ doc: BlueprintDoc; name: string; markets: string[] }> {
   if (req.blueprintId) {
     const bp = await prisma.adBlueprint.findUnique({ where: { id: req.blueprintId } })
     if (!bp) throw new Error('blueprint not found')
-    return { doc: bp.doc as unknown as BlueprintDoc, name: bp.name }
+    return { doc: bp.doc as unknown as BlueprintDoc, name: bp.name, markets: bp.marketplace ? [bp.marketplace] : [] }
   }
   if (!req.source) throw new Error('either blueprintId or source is required')
   if (!req.sourceProductToken) throw new Error('sourceProductToken is required when replicating from a live source')
   const { previewBlueprint } = await import('./ads-blueprint.service.js')
-  const { doc } = await previewBlueprint({
+  const { doc, marketplaces } = await previewBlueprint({
     ...req.source,
     productToken: req.sourceProductToken,
     competitorTokens: req.competitorTokens,
   })
-  return { doc, name: 'live source' }
+  return { doc, name: 'live source', markets: marketplaces }
+}
+
+/**
+ * The money of the source, when it is not the money of the destination: with the last exchange rate Nexus has, to show the amounts.
+ * A market whose money nobody knows is one of its own. Null: the same money.
+ */
+export async function otherMoney(markets: readonly string[], to: string): Promise<OtherMoney | null> {
+  if (!markets.length || markets.every((m) => m === to)) return null
+  const { currencyOf } = await import('./money-pages/shared.js')
+  const of = await currencyOf(), here = of(to), from = [...new Set(markets.map((m) => of(m)))]
+  if (from.length === 1 && from[0] && from[0] === here) return null
+  if (from.length > 1 || !from[0] || !here) return { from: null, to: here ?? to, rate: null, asOf: null }
+  const day = { asOf: { lte: new Date() } }, last = (fromCurrency: string, toCurrency: string) => prisma.fxRate.findFirst({ where: { fromCurrency, toCurrency, ...day }, orderBy: [{ asOf: 'desc' }, { source: 'desc' }], select: { rate: true, asOf: true } })
+  // Kept from the main currency to the others: straight, turned round, or over the main one.
+  const { masterCurrency } = await import('../fx-rate.service.js'), main = masterCurrency()
+  const [straight, back, a, b] = await Promise.all([last(from[0], here), last(here, from[0]), last(main, from[0]), last(main, here)])
+  const round = (n: number) => Number(n.toPrecision(6)), on = (d: Date) => d.toISOString().slice(0, 10)
+  const found = straight ? { rate: Number(straight.rate), asOf: straight.asOf } : back && Number(back.rate) > 0 ? { rate: 1 / Number(back.rate), asOf: back.asOf } : a && b && Number(a.rate) > 0 ? { rate: Number(b.rate) / Number(a.rate), asOf: a.asOf < b.asOf ? a.asOf : b.asOf } : null
+  return { from: from[0], to: here, rate: found ? round(found.rate) : null, asOf: found ? on(found.asOf) : null }
 }
 
 /**
@@ -189,7 +215,7 @@ async function resolveDoc(req: ApplyRequest): Promise<{ doc: BlueprintDoc; name:
  * set": a re-build makes only the slots it is missing.
  */
 export async function priorRunFor(productToken: string, marketplace: string, opts: { excludePlaybookId?: string | null } = {}) {
-  const row = await prisma.adBlueprintApplication.findFirst({
+  const rows = await prisma.adBlueprintApplication.findMany({
     where: {
       productToken: { equals: productToken, mode: 'insensitive' },
       marketplace,
@@ -199,8 +225,12 @@ export async function priorRunFor(productToken: string, marketplace: string, opt
       ...(opts.excludePlaybookId ? { OR: [{ playbookId: null }, { playbookId: { not: opts.excludePlaybookId } }] } : {}),
     },
     orderBy: { createdAt: 'desc' },
-    select: { createdAt: true, appliedAt: true, status: true, createdCampaignIds: true },
+    select: { createdAt: true, appliedAt: true, status: true, createdCampaignIds: true, options: true },
+    take: 20,
   })
+  // A start of another maker (makers/starts.ts) copied nothing. Left out here, not in the query: a JSON path test is NULL for
+  // a run whose options hold no source, and NOT NULL would drop the copies too.
+  const row = rows.find((r) => (r.options as { source?: unknown } | null)?.source !== 'maker')
   if (!row) return undefined
   return {
     when: (row.appliedAt ?? row.createdAt).toISOString().slice(0, 10),
@@ -249,6 +279,8 @@ export interface PlanFromSourceRequest {
   options?: ApplyOptions
   /** AX3.4 — the review step's changes, applied on top of the freshly-built plan. */
   edits?: PlanEdits
+  /** The copies bid "down only", as the run itself will make them (ApplyRequest.downOnly). */
+  downOnly?: boolean
 }
 
 export async function planFromSource(req: PlanFromSourceRequest): Promise<{
@@ -268,26 +300,33 @@ export async function planFromSource(req: PlanFromSourceRequest): Promise<{
   sharedTargets: BlueprintDoc['sharedTargets']
   /** Every campaign's source name next to what it will be called — the rename preview. */
   renames: Array<{ from: string; to: string }>
+  /** With `downOnly`: the sources that bid another way, by name. Their copies bid down only. */
+  otherBidding: string[]
+  /** The destination has other money: every amount of the plan is counted with a rate, and needs the person's yes to it. */
+  money: OtherMoney | null
 }> {
   const { previewBlueprint } = await import('./ads-blueprint.service.js')
-  const { doc } = await previewBlueprint({
+  const { doc, marketplaces } = await previewBlueprint({
     ...req.source,
     productToken: req.sourceProductToken,
     competitorTokens: req.competitorTokens,
   })
-  const [existing, market, existingCampaignNames, priorRun] = await Promise.all([
+  const [existing, market, existingCampaignNames, priorRun, money] = await Promise.all([
     loadExistingTargets(req.marketplace),
     marketContext(req.marketplace),
     loadExistingCampaignNames(req.marketplace),
     priorRunFor(req.target.productToken, req.marketplace),
+    otherMoney(marketplaces, req.marketplace),
   ])
-  const opts = { ...(req.options ?? {}), market, existingCampaignNames, priorRun }
-  const plan = planApplication(doc, req.target, existing, opts)
+  const opts = { ...(req.options ?? {}), market, existingCampaignNames, priorRun, money }
+  const bids = (p: ApplyPlan) => (req.downOnly ? downOnlyPlan(p) : p)
+  const copied = planApplication(doc, req.target, existing, opts)
+  const plan = bids(copied)
   // Edits are evaluated as a SECOND plan rather than folded into the first, so
   // the tree keeps every node (a removed campaign stays visible and restorable)
   // while the totals and blockers describe what would actually be created.
   const hasEdits = !!req.edits && Object.values(req.edits).some((v) => Array.isArray(v) && v.length > 0)
-  const edited = hasEdits ? planApplication(doc, req.target, existing, opts, req.edits) : undefined
+  const edited = hasEdits ? bids(planApplication(doc, req.target, existing, opts, req.edits)) : undefined
   // The doc holds patterns; the plan holds finished names. Pair them by index —
   // planApplication maps campaigns 1:1 and preserves order.
   const renames = doc.campaigns.map((c, i) => ({
@@ -304,21 +343,24 @@ export async function planFromSource(req: PlanFromSourceRequest): Promise<{
     },
     sharedTargets: doc.sharedTargets,
     renames,
+    money,
+    otherBidding: req.downOnly ? renames.filter((_, i) => !['LEGACY_FOR_SALES', null, undefined].includes(copied.campaigns[i]?.biddingStrategy as string | null)).map((r) => r.from) : [],
   }
 }
 
 export async function planApply(req: ApplyRequest): Promise<{ plan: ApplyPlan; blueprintName: string }> {
-  const { doc, name } = await resolveDoc(req)
-  const [existing, market, existingCampaignNames, priorRun] = await Promise.all([
+  const { doc, name, markets } = await resolveDoc(req)
+  const [existing, market, existingCampaignNames, priorRun, money] = await Promise.all([
     loadExistingTargets(req.marketplace),
     marketContext(req.marketplace),
     loadExistingCampaignNames(req.marketplace),
     priorRunFor(req.target.productToken, req.marketplace),
+    otherMoney(markets, req.marketplace),
   ])
   const plan = planApplication(doc, req.target, existing, {
-    ...(req.options ?? {}), market, existingCampaignNames, priorRun,
+    ...(req.options ?? {}), market, existingCampaignNames, priorRun, money,
   }, req.edits)
-  return { plan, blueprintName: name }
+  return { plan: req.downOnly ? downOnlyPlan(plan) : plan, blueprintName: name }
 }
 
 export interface ApplyResult {

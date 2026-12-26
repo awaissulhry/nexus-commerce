@@ -339,7 +339,8 @@ export function isDue(
 
 /** One cron tick: run every due schedule. Returns a summary for the run log. */
 export async function runDueSchedules(now = new Date()): Promise<{ due: number; sent: number; failed: number }> {
-  const active = await prisma.reportSchedule.findMany({ where: { isActive: true } })
+  // A report deleted before its mails ended with it is not sent either.
+  const active = await prisma.reportSchedule.findMany({ where: { isActive: true, savedReport: { isArchived: false } } })
   const due = active.filter((s) => isDue(s, now))
   let sent = 0
   let failed = 0

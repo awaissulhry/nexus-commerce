@@ -20,9 +20,26 @@ export const BID_RULE_ACTION_TYPES: ReadonlySet<string> = new Set([
   'pause_target', 'enable_target', 'bid',
 ])
 
+const has = (types: ReadonlySet<string>, actions: unknown): boolean =>
+  (Array.isArray(actions) ? actions : []).some((a) => types.has(String((a as { type?: unknown } | null)?.type ?? '')))
+
 export function isBidRule(actions: unknown): boolean {
-  return (Array.isArray(actions) ? actions : []).some((a) => BID_RULE_ACTION_TYPES.has(String((a as { type?: unknown } | null)?.type ?? '')))
+  return has(BID_RULE_ACTION_TYPES, actions)
 }
+
+/**
+ * The rules of the page Rank & share: about our share of views, and about searches (organic place, searches a week). They
+ * change bids as well, through the same handler; their page asks for them with `family=rank`, and one rule is read, tested,
+ * archived and brought back by the same functions as a bid rule.
+ */
+export const RANK_RULE_ACTION_TYPES: ReadonlySet<string> = new Set(['sov', 'keyword-tracker'])
+export function isRankRule(actions: unknown): boolean {
+  return has(RANK_RULE_ACTION_TYPES, actions)
+}
+export type RuleFamily = 'bid' | 'rank'
+export const inFamily = (family: RuleFamily, actions: unknown): boolean => (family === 'rank' ? isRankRule(actions) : isBidRule(actions))
+/** A rule that changes bids, of either page. */
+export const changesBids = (actions: unknown): boolean => isBidRule(actions) || isRankRule(actions)
 
 /**
  * An archived ads rule keeps its row, its runs, its action log and its suggestions, under this domain instead of
@@ -105,6 +122,8 @@ export const HOLDS = {
 export interface BidRuleMode {
   /** What the Owner set (the rule's level). */
   set: BidMode
+  /** Its own switch says "ask": on Auto and on Watch it asks, whatever else holds it now. Absent: it has no such switch. */
+  asks?: true
   /** What it really does now. */
   acts: BidMode
   /** The first thing that makes `acts` differ from `set` (or turns its bid writes into brain inputs); null when nothing does. */
@@ -192,7 +211,7 @@ export function ruleMode(f: RuleModeFacts): BidRuleMode {
   }
   // R15 — no Auto lock on a rule that is Off (or on Auto already): the mode list offers Auto only to a rule that runs, so
   // a "Turn on first" chip would repeat what the list already says.
-  const done = () => ({ set, acts, heldBy, also, autoLocked: set === 'AUTO' || set === 'OFF' ? null : f.autoGate })
+  const done = () => ({ set, acts, ...(f.manualBelt ? { asks: true as const } : {}), heldBy, also, autoLocked: set === 'AUTO' || set === 'OFF' ? null : f.autoGate })
   if (set === 'OFF') return done()
 
   if (f.account.killed) hold(HOLDS.serverKill(), 'OFF')
@@ -328,9 +347,13 @@ export function autoGateHold(refusal: { error?: unknown; failures?: unknown; blo
 // ── the sentence ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const OP_WORD: Readonly<Record<string, string>> = { eq: '=', ne: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
-const PCT_METRICS = new Set(['ACOS', 'CTR', 'CVR'])
+const PCT_METRICS = new Set(['ACOS', 'CTR', 'CVR', 'Share of Voice', 'Campaign Concentration'])
 const MONEY_METRICS = new Set(['Spend', 'Sales', 'CPC', 'Current Bid'])
-const METRIC_WORD: Readonly<Record<string, string>> = { ACOS: 'ACoS', ROAS: 'ROAS', 'PPC Orders': 'orders', 'Current Bid': 'bid' }
+const METRIC_WORD: Readonly<Record<string, string>> = {
+  ACOS: 'ACoS', ROAS: 'ROAS', 'PPC Orders': 'orders', 'Current Bid': 'bid',
+  'Share of Voice': 'our share of views', 'Campaign Concentration': 'one campaign\'s part of our views', 'Search Volume': 'searches a week',
+  'Organic Rank': 'place in the normal results', 'Sponsored Rank': 'place among the ads', 'Rank Change': 'change of place',
+}
 
 const plainNumber = (v: unknown) => String(v ?? '').trim().replace(',', '.')
 
@@ -412,6 +435,9 @@ function engineThen(a: Record<string, unknown> | undefined): string {
   }
 }
 
+/** The days a builder rule looks at. A rule about share or searches reads the newest full week and offers no choice: null. */
+const daysOf = (a: Record<string, unknown> | undefined): number | null => (RANK_RULE_ACTION_TYPES.has(String(a?.type ?? '')) ? null : typeof a?.windowDays === 'number' ? a.windowDays : 14)
+
 /**
  * The rule in one line: "If ACoS > 20 % and clicks ≥ 10 over 14 d → bid −15 %". A builder rule reads its first block
  * (the engine checks blocks in order) and says "+N" for the others; an engine rule reads its conditions or, with none,
@@ -425,9 +451,9 @@ export function ruleSentence(rule: { trigger?: string | null; conditions?: unkno
   if (builder) {
     const g = conds[0] as { conditions?: Array<Record<string, unknown>>; action?: { op?: unknown; value?: unknown } }
     const ifs = (g.conditions ?? []).map(builderClause).join(' and ')
-    const days = typeof a0?.windowDays === 'number' ? a0.windowDays : 14
+    const days = daysOf(a0)
     const more = conds.length > 1 ? ` (+${conds.length - 1})` : ''
-    return `${ifs ? `If ${ifs} over ${days} d` : `Every keyword, ${days} d`} → ${builderThen(g.action)}${more}`
+    return `${ifs ? `If ${ifs}${days ? ` over ${days} d` : ''}` : `Every keyword${days ? `, ${days} d` : ''}`} → ${builderThen(g.action)}${more}`
   }
   const ifs = conds.map(engineClause).filter(Boolean).join(' and ')
   const when = ifs || TRIGGER_WORD[String(rule.trigger ?? '')] || String(rule.trigger ?? '').toLowerCase().replace(/_/g, ' ')
@@ -446,7 +472,7 @@ const HOW_WORD: Readonly<Record<string, string>> = { gt: 'over', gte: 'at least'
 /** What is counted in whole things: a list says "10 clicks", not "clicks at least 10". */
 const COUNTED: Readonly<Record<string, { one: string; many: string }>> = {
   clicks: { one: 'click', many: 'clicks' }, orders: { one: 'order', many: 'orders' }, impressions: { one: 'view', many: 'views' },
-  'days of stock': { one: 'day of stock', many: 'days of stock' },
+  'days of stock': { one: 'day of stock', many: 'days of stock' }, 'searches a week': { one: 'search a week', many: 'searches a week' },
 }
 /** The last part of a field the engine reads, as a person says it: "campaign.dailyBudgetCents" is "daily budget". */
 const LEAF_WORD: Readonly<Record<string, string>> = { acos: 'ACoS', roas: 'ROAS', ctr: 'CTR', cvr: 'CVR', daysOfSupply: 'days of stock', marginPct: 'margin', trueProfitMarginPct: 'margin' }
@@ -460,7 +486,7 @@ function checkWords(name: string, op: string, value: string): CheckWords {
   const things = COUNTED[name]
   let short = `${name} ${how} ${value}`
   if (things) {
-    const n = Number(value)
+    const n = Number(value.replace(/,/g, ''))
     if ((op === 'eq' && n === 0) || (op === 'lt' && n === 1) || (op === 'lte' && n === 0)) short = `no ${things.one}`
     else short = `${op === 'gte' ? '' : `${how} `}${value} ${n === 1 ? things.one : things.many}`
   } else if (name === 'spend' && (op === 'gte' || op === 'gt')) short = `${op === 'gt' ? 'over ' : ''}${value} spent`
@@ -469,7 +495,7 @@ function checkWords(name: string, op: string, value: string): CheckWords {
 
 function builderCheck(c: { metric?: unknown; op?: unknown; value?: unknown }, sign: string): CheckWords {
   const metric = String(c.metric ?? '')
-  const value = plainNumber(c.value)
+  const value = metric === 'Search Volume' && Number.isFinite(Number(plainNumber(c.value))) ? Number(plainNumber(c.value)).toLocaleString('en-GB') : plainNumber(c.value)
   return checkWords(METRIC_WORD[metric] ?? metric.toLowerCase(), String(c.op ?? ''), PCT_METRICS.has(metric) ? `${value}%` : MONEY_METRICS.has(metric) ? `${sign}${value}` : value)
 }
 
@@ -529,7 +555,7 @@ export function ruleWords(rule: { trigger?: string | null; conditions?: unknown;
   if (builder) {
     const blocks = (conds as Array<{ conditions?: Array<Record<string, unknown>>; action?: { op?: unknown; value?: unknown } }>)
       .map((g) => ({ when: (g.conditions ?? []).map((c) => builderCheck(c, sign)), then: builderDoes(g.action, sign) }))
-    const days = typeof a0?.windowDays === 'number' ? a0.windowDays : 14
+    const days = daysOf(a0)
     return { line: upperFirst(lineOf(blocks[0]!, days, blocks.length - 1)), days, blocks }
   }
   const when = conds.map((c) => engineCheck(c, sign))

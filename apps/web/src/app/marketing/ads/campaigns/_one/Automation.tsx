@@ -13,14 +13,18 @@ import type { Suggestion } from '../../suggestions/_shared/types'
 import { heldWhy, isTest, shopHeldWhy, type Step } from '../_manager/changes'
 import { count, dayWords, money, percent, readNumber, whenCap } from '../_manager/format'
 import type { Opening } from '../_manager/windows/Windows'
-import { Card, Go, NotRead, Planned, Reading, Table } from '../_manager/parts'
+import { Card, Go, NotRead, Reading, Table } from '../_manager/parts'
 import { noteChange, useAgain, useRead } from '../_manager/read'
-import { MODES, modeWords, setMode } from '../_manager/rules'
+import { ASKS_ITSELF, MODES, modeWords } from '../_manager/rules'
+import { MODE_OF_LEVEL, type RuleLevel } from '../../rules-automation/bid/rules/bidRulesModel'
+import { useStep } from '../../rules-automation/_rules/StepUp'
+import { notDone } from '../../_shared/lostWords'
 import { post } from '../_manager/send'
 import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type Posture } from './plans'
 import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
 import { Waiting } from './Waiting'
 import { serverWords } from '../../_shared/serverWords'
+import { Planned } from '../../_parts/Planned'
 import { NEEDS_MONEY } from '../../_shared/whole'
 
 const ADS = '/marketing/ads'
@@ -40,26 +44,28 @@ export function placeOf(w: AdsOneWorker): string {
     default: return w.all != null ? `${w.all} ${w.all === 1 ? 'campaign' : 'campaigns'}` : 'Picked campaigns'
   }
 }
-const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/autopilot` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
+const hrefOf = (w: AdsOneWorker) => (w.kind === 'plan' ? `${ADS}/rules-automation/dayparting` : w.kind === 'nexus' ? `${ADS}/budget-manager` : w.kind === 'brain' ? `${ADS}/ai-advertising?tab=brain` : `${ADS}/rules-automation/${TAB[w.changes]}?rule=${encodeURIComponent(w.id)}`)
 
 const questions = (of: 'campaign' | 'portfolio', id: string) => `/advertising/suggestions?${new URLSearchParams({ status: 'pending', [of]: id, limit: '1000' })}`
 /** What works here, from strong to weak. `modes`: the mode can be changed here, and each rule says how many questions wait (the page of a portfolio). */
 export function Workers({ stamp, of, id, modes, right, onOpen, sub, title = 'What works on it' }: { stamp?: number; of: 'campaign' | 'portfolio'; id: string; modes?: boolean; right?: ReactNode; onOpen: (o: Opening) => void; sub?: string; title?: string }) {
-  const router = useRouter(), read = useRead<AdsOneAutomation>(`/advertising/one/automation?${new URLSearchParams({ [of]: id })}`), asked = useRead<{ items: Suggestion[] }>(modes ? questions(of, id) : null), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
+  const router = useRouter(), read = useRead<AdsOneAutomation>(`/advertising/one/automation?${new URLSearchParams({ [of]: id })}`), asked = useRead<{ items: Suggestion[] }>(modes ? questions(of, id) : null), [error, setError] = useState<{ no: string; name: string } | null>(null)
+  // Down with one press; up only after the look and its tick.
+  const step = useStep(() => { noteChange(); read.again() }, (no, name) => setError({ no, name })), said = error && notDone('The mode was not changed', error.no)
   useAgain(read, stamp)
   if (read.error && !read.data) return <NotRead what="What works on it" why={read.error} again={() => read.again()} />
   if (!read.data) return <Reading label="the rules" rows={4} />
   const list = read.data.workers, waits = (rule: string) => (asked.data?.items ?? []).filter((s) => s.ruleId === rule).length
-  const mode = async (w: AdsOneWorker, level: string) => { setBusy(w.id); const why = await setMode(w.id, level); noteChange(); setBusy(null); setError(why); read.again() }
   const door = (w: AdsOneWorker) => (w.kind === 'rule' && w.place.kind !== 'picked' ? <Button key="o" size="sm" onClick={() => onOpen({ kind: 'where', rule: w.id })} aria-label={`Where ${w.name} works`}>Its place…</Button> : <Button key="o" size="sm" onClick={() => router.push(hrefOf(w))} aria-label={`Open ${w.name}`}>Open</Button>)
   const does = (w: AdsOneWorker) => (w.kind === 'plan' ? 'Bids by hour' : CHANGES[w.changes])
   return (
     <Card title={title} sub={sub ?? 'From strong to weak. The first in the list wins.'} right={right}>
-      {error && <Banner tone="danger" title="The mode was not changed">{error}</Banner>}
+      {said && <Banner tone={said.tone} title={said.title}>{`“${error!.name}”: ${said.text}`}</Banner>}
+      {step.window}
       {!list.length ? <EmptyState title="Nothing works on it" description="No plan and no rule can change it. Only you do." /> : modes ? <>
         <Table min={940} label="What works on these campaigns" density="roomy" stackOnPhone columns={['Name', 'Kind', 'Mode', 'Works on', 'Waiting', 'Changes 7 d', '']} widths={['28%', '8%', '21%', '16%', '8%', '8%', '11%']} align={[undefined, undefined, undefined, undefined, 'right', 'right', 'right']}
           rows={list.map((w) => ({ id: `${w.kind}:${w.id}`, cells: [
-            <span key="n" className="am-two"><b>{w.name}</b><em>{does(w)}{w.note ? ` · ${NOTE[w.note]}` : ''}</em></span>, KIND[w.kind], w.kind === 'rule' ? <SegmentedControl key="m" size="sm" overflow="scroll" ariaLabel={`Mode of ${w.name}`} value={w.level} onChange={(v) => { if (busy !== w.id) void mode(w, v) }} options={MODES.map(([value, label]) => ({ value, label }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
+            <span key="n" className="am-two"><b>{w.name}</b><em>{does(w)}{w.note ? ` · ${NOTE[w.note]}` : ''}</em></span>, KIND[w.kind], w.kind === 'rule' ? <SegmentedControl key="m" size="sm" overflow="scroll" ariaLabel={`Mode of ${w.name}`} value={w.level} onChange={(v) => { if (step.busy !== w.id) { setError(null); void step.pick(w, MODE_OF_LEVEL[v as RuleLevel]) } }} options={MODES.map(([value, label]) => ({ value, label, ...(w.asks && (value === 'AUTO' || value === 'OBSERVE') ? { disabled: true, title: ASKS_ITSELF } : {}) }))} /> : <Tag key="m" tone={levelTone(w.level)}>{modeWords(w.level)}</Tag>,
             <span key="p" className="am-two"><span>{placeOf(w)}</span>{w.campaigns > 0 && w.place.kind !== 'portfolio' && <em>{w.campaigns} of them here</em>}</span>, waits(w.id) ? <Tag key="w" tone="warning">{waits(w.id)}</Tag> : w.kind === 'rule' ? 0 : '–', w.changes7d == null ? '–' : count(w.changes7d), door(w),
           ] }))} />
         <p className="am-help"><Info size={14} aria-hidden /><span>A rule for the whole account or a market cannot be taken out only here. A rule has one place: give it one portfolio, or copy it.</span></p></>

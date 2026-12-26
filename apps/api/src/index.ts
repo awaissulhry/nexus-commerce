@@ -111,20 +111,30 @@ import advertisingStrategyRoutes from "./routes/advertising-strategy.routes.js";
 import advertisingPlaybookRoutes from "./routes/advertising-playbook.routes.js";
 import advertisingBrainRoutes from "./routes/advertising-brain.routes.js";
 import advertisingBidRulesRoutes from "./routes/advertising-bid-rules.routes.js";
+import advertisingRankShareRoutes from "./routes/advertising-rank-share.routes.js";
 import advertisingHarvestRoutes from "./routes/advertising-harvest.routes.js";
 import advertisingBidsRoutes from "./routes/advertising-bids.routes.js";
 import advertisingWasteRoutes from "./routes/advertising-waste.routes.js";
 import advertisingBidModeRoutes from "./routes/advertising-bid-mode.routes.js";
 import advertisingPlacesRoutes from "./routes/advertising-places.routes.js";
 import advertisingPlacePicksRoutes from "./routes/advertising-place-picks.routes.js";
+import advertisingMakersRoutes from "./routes/advertising-makers.routes.js";
 import advertisingTopBarRoutes from "./routes/advertising-top-bar.routes.js";
 import advertisingHourlyPlansRoutes from "./routes/advertising-hourly-plans.routes.js";
 import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
 import advertisingOneRoutes from './routes/advertising-one.routes.js';
 import advertisingPressRoutes from './routes/advertising-press.routes.js';
+import advertisingTodayRoutes from './routes/advertising-today.routes.js';
+import advertisingInsightRoutes from './routes/advertising-insight.routes.js';
+import advertisingSettingsRoutes from './routes/advertising-settings.routes.js';
+import advertisingCalendarRoutes from './routes/advertising-calendar.routes.js';
+import advertisingProductsRoutes from './routes/advertising-products.routes.js';
+import advertisingWorksRoutes from './routes/advertising-works.routes.js';
+import advertisingRoomRoutes from './routes/advertising-room.routes.js';
 import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 import advertisingMoneyPagesRoutes from "./routes/advertising-money-pages.routes.js";
 import advertisingTaxSwitchRoutes from "./routes/advertising-tax-switch.routes.js";
+import advertisingOverviewRoutes from "./routes/advertising-overview.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
 import keywordActionsRoutes from "./routes/keyword-actions.routes.js";
 import advertisingAiRoutes from "./routes/advertising-ai.routes.js";
@@ -735,18 +745,28 @@ app.register(advertisingStrategyRoutes, { prefix: '/api' });
 app.register(advertisingPlaybookRoutes, { prefix: '/api' });
 app.register(advertisingBrainRoutes, { prefix: '/api' }); // ads brain page A1 — the brain's read views (same code as Claude's ads-brain / bid-brain)
 app.register(advertisingBidRulesRoutes, { prefix: '/api' }); // Bid page — bid rules with their honest mode, history, preview of an unsaved rule, archive
+app.register(advertisingRankShareRoutes, { prefix: '/api' }); // Rank & share — twelve weeks, one search, the markets, words for a list, the numbers of its rules
 app.register(advertisingHarvestRoutes, { prefix: '/api' }); // Keyword Harvest page — the one harvest engine: candidates, destinations, preview, apply (one approval), skip, history, undo, rules, sources
 app.register(advertisingBidsRoutes, { prefix: '/api' }); // Bid page — every bid with its one owner (GET /advertising/bids)
 app.register(advertisingWasteRoutes, { prefix: '/api' }); // Negative Targeting page — /advertising/waste (reads, writes through the MCP tools, rules)
 app.register(advertisingBidModeRoutes, { prefix: '/api' }); // Bid page — one keyword's Auto / Manual (POST /advertising/bids/:targetId/mode)
 app.register(advertisingPlacesRoutes, { prefix: '/api' }); // Every ads page — the places (a channel in a market) and the numbers of any choice of them
 app.register(advertisingPlacePicksRoutes, { prefix: '/api' }); // Every ads page — a person's own quick picks of the bar "Where"
+app.register(advertisingMakersRoutes, { prefix: '/api' }); // New campaign — a person's drafts, and what was started before with every maker
 app.register(advertisingTopBarRoutes, { prefix: '/api' }); // Every ads page — the bar on top: is Nexus on, changes today, alerts, questions, what did not arrive
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingPressRoutes, { prefix: '/api' }); // Ad Manager — many changes as one press, stopped as one
+app.register(advertisingCalendarRoutes, { prefix: '/api' }); // Calendar — sale days, plans with a date, goods, and what clashes
+app.register(advertisingProductsRoutes, { prefix: '/api' }); // Products — stage, one piece, stock by size, next step
+app.register(advertisingWorksRoutes, { prefix: '/api' }); // What works — did the changes of Nexus help, and put back what did not
+app.register(advertisingRoomRoutes, { prefix: '/api' }); // Control room — every helper of both shops in one list
+app.register(advertisingTodayRoutes, { prefix: '/api' }); // Suggestions, Alerts & health, Change log — both shops in one shape
+app.register(advertisingInsightRoutes, { prefix: '/api' }); // Analytics: the market of Amazon, and our campaigns against each other
+app.register(advertisingSettingsRoutes, { prefix: '/api' }); // Ads settings: the limits in one table, and what is not the same at the shops
 app.register(advertisingOneRoutes, { prefix: '/api' }); // one campaign, one ad group, one portfolio
 app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
 app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
+app.register(advertisingOverviewRoutes, { prefix: '/api' }); // Overview — today by the hour, winners and losers, profit by day, what is not set up yet, one product, the file
 app.register(advertisingMoneyPagesRoutes, { prefix: '/api' }); // Budgets and Placements — each page in one read, the rules of both, many campaigns in one request
 app.register(advertisingTaxSwitchRoutes, { prefix: '/api' }); // Ads settings — take the sales tax out of what a sale leaves for ads: the two switches, and what they change
 app.register(advertisingIntelRoutes, { prefix: '/api' });

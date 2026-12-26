@@ -52,8 +52,10 @@ export const PRESS_STOPPED = 'not sent: this was stopped while it was still bein
 export const NEXUS_STOPPED = 'not sent: Nexus heard nothing of this for minutes while it was being sent, so Nexus stopped it. Send it again'
 /** Taken for left behind too, but it had moved money, and a newer change stands on that: it is sent (stop-writes.ts letItStand). */
 export const IT_IS_SENT = 'It is sent. Look at both budgets.'
-const SENT_WITHOUT_THIS = 'not sent: Nexus heard nothing of this for minutes while it was being sent. The money that it had moved between two budgets is sent, this is not. Look at both budgets'
+export const SENT_WITHOUT_THIS = 'not sent: Nexus heard nothing of this for minutes while it was being sent. The money that it had moved between two budgets is sent, this is not. Look at both budgets'
 export const stopWords = (press: Pick<Press, 'stopped'>): string => (press.stopped === 'sent' ? SENT_WITHOUT_THIS : press.stopped === 'nexus' ? NEXUS_STOPPED : PRESS_STOPPED)
+/** The words of a line that a stop reached before it was sent, as a list keeps them: it is not a mistake, it can be sent again. */
+export const neverSent = (words: string | null | undefined): boolean => !!words && [PRESS_STOPPED, NEXUS_STOPPED, SENT_WITHOUT_THIS].some((w) => words.endsWith(w))
 export class PressStopped extends Error {}
 
 /** Asked by the process that has the press open. A person's stop leaves it open; only Nexus closes it from outside, and it is no stop when its money stands. */
@@ -82,4 +84,17 @@ export async function pressState(id: string): Promise<{ pressId: string; open: b
   const waiting = await prisma.adMutation.aggregate({ where: { changeSetId: id, state: 'PENDING' }, _count: { _all: true }, _min: { holdUntil: true } })
   const open = press.closedAt == null && press.stoppedAt == null
   return { pressId: id, open, stopped: press.stoppedAt != null, lines: waiting._count._all, stopUntil: open ? null : waiting._min.holdUntil?.toISOString() ?? null }
+}
+
+/**
+ * One at a time: work on `what` (a campaign whose bids and places change together) that may not begin while somebody else is at it. The
+ * row is a press nobody can see: taken in one statement, and given back after minutes when its process ended (left-presses.ts). Null:
+ * somebody is at it. No connection is held while the work runs. The returned function gives it back.
+ */
+export async function takeTurn(what: string, by: string | null): Promise<(() => Promise<void>) | null> {
+  const id = `turn:${what}`, now = new Date()
+  const { count } = await prisma.adPress.createMany({ data: [{ id, pressedBy: by, aliveAt: now }], skipDuplicates: true })
+  if (!count && !(await prisma.adPress.updateMany({ where: { id, closedAt: { not: null } }, data: { pressedBy: by, openedAt: now, aliveAt: now, closedAt: null, stoppedAt: null } })).count) return null
+  const done = keepAlive({ id, by, openUntil: now, waiting: [], stopUntil: null })
+  return async () => { done(); await prisma.adPress.updateMany({ where: { id }, data: { closedAt: new Date() } }).catch((err: unknown) => logger.warn('[person-press] a turn could not be given back: Nexus does it in some minutes', { id, error: err instanceof Error ? err.message : String(err) })) }
 }

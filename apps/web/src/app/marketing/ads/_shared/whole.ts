@@ -4,8 +4,8 @@
  */
 export const NEEDS_MONEY = 'You need the permission to see money'
 export const NEEDS_MARGINS = 'You need the permission to see margins'
-/** A plan is saved as one piece: who does not see its amounts would save it without them. */
-export const LOSES_MONEY = 'You need the permission to see money: a save from here would take the amounts out of it'
+/** A plan is made and changed with its amounts. (The server keeps them when one is saved without them: lib/auth/keep-hidden.ts.) */
+export const CHANGE_NEEDS_MONEY = 'You need the permission to see money to change this: its amounts are hidden from you'
 
 const lacks = (o: unknown, k: string): boolean => !!o && typeof o === 'object' && !(k in o)
 /** The bid or the budget that a rule asks for was taken out of its question: a yes to a number nobody can see is no yes. */

@@ -10,7 +10,7 @@ import { RotateCcw } from 'lucide-react'
 import { Button, Checkbox, Input, NumberStepper, Select, Tag, Tooltip } from '@/design-system/primitives'
 import { roomFor } from '../../../_parts/fieldRoom'
 import { readAmount } from '../../../_shared/budgetInput'
-import { LOSES_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
+import { CHANGE_NEEDS_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
 import { weekWords, type Week } from '../_model/week'
@@ -50,7 +50,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
   const low = l.low, on = ticked(l).length, amount = (c: number) => (prices.money ? prices.money(c) : (c / 100).toFixed(2))
   // Several places are saved together, each with a limit that this person may not have got.
   const sees = usePermission('financials.adspend.view'), lanes = !sees && l.blend
-  const held = (edit: LevelEdit) => (readOnly ? 'You may look, not change' : lanes && 'place' in edit ? LOSES_MONEY : editHeld(under, own, edit, reach))
+  const held = (edit: LevelEdit) => (readOnly ? 'You may look, not change' : lanes && 'place' in edit ? CHANGE_NEEDS_MONEY : editHeld(under, own, edit, reach))
   const capHeld = l.capCents != null ? held({ capCents: null }) : null
   return (
     <div className="ads-lset" style={colour(l)}>

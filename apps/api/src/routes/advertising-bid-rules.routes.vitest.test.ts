@@ -182,7 +182,7 @@ describe('GET /api/advertising/bid-rules', () => {
     expect(r1).toMatchObject({ priority: 100, madeAt: expect.any(String), autoWay: { days: [expect.any(Number), 14], checks: [expect.any(Number), 10], finds: [expect.any(Number), 1] } })
     expect(r1.market).toBe('IT')
     // Ask as set; the Manual belt keeps it there; c-off is locked; Auto is allowed (the gate is open).
-    expect(r1.mode).toEqual({ set: 'ASK', acts: 'ASK', heldBy: null, also: [{ kind: 'allowlist', label: '1 campaign locked', reason: `${LOCKED_WHY}: Italy not allowlisted.` }], autoLocked: null })
+    expect(r1.mode).toEqual({ set: 'ASK', acts: 'ASK', asks: true, heldBy: null, also: [{ kind: 'allowlist', label: '1 campaign locked', reason: `${LOCKED_WHY}: Italy not allowlisted.` }], autoLocked: null })
     expect(r1.scope).toMatchObject({ all: false, product: null, counts: { campaigns: 2, portfolios: 1, adGroups: 0 } })
     expect(r1.scope.campaigns.map((c: { id: string }) => c.id).sort()).toEqual(['c-it', 'c-off'])
     expect(r1.scope.portfolios).toEqual([{ id: 'pf-jackets', name: 'Jackets IT', href: '/marketing/ads/portfolios/pf-jackets' }])
@@ -461,7 +461,7 @@ describe('a campaign the bid brain owns (server switch live, enrollment LIVE)', 
     try {
       const body = (await get('/api/advertising/bid-rules?market=IT')).json()
       expect(row(body, ids.r1).mode).toEqual({
-        set: 'ASK', acts: 'ASK', autoLocked: null,
+        set: 'ASK', acts: 'ASK', asks: true, autoLocked: null,
         heldBy: { kind: 'brain', label: 'Brain decides', reason: 'The brain sets the bids there, so this rule\'s change goes to the brain for 7 days: Italy exact.' },
         also: [{ kind: 'allowlist', label: '1 campaign locked', reason: `${LOCKED_WHY}: Italy not allowlisted.` }],
       })
@@ -476,7 +476,7 @@ describe('a campaign the bid brain owns (server switch live, enrollment LIVE)', 
       forgetKills()
       try {
         const killed = (await get('/api/advertising/bid-rules?market=IT')).json()
-        expect(chips(row(killed, ids.r1).mode)).toEqual({ set: 'ASK', acts: 'ASK', heldBy: { kind: 'stopped', label: 'Brain off' }, also: [{ kind: 'allowlist', label: '1 campaign locked' }], autoLocked: null })
+        expect(chips(row(killed, ids.r1).mode)).toEqual({ set: 'ASK', acts: 'ASK', asks: true, heldBy: { kind: 'stopped', label: 'Brain off' }, also: [{ kind: 'allowlist', label: '1 campaign locked' }], autoLocked: null })
         expect(row(killed, ids.r1).mode.heldBy.reason).toBe('You stopped the brain\'s bids there, so nothing changes: Italy exact.')
         expect(row(killed, 'brain').mode).toMatchObject({ set: 'AUTO', acts: 'OFF', heldBy: { kind: 'stopped', label: 'Brain off' } })
         expect((await post('/api/advertising/bid-rules/preview', builderBody(['c-it']))).json()).toMatchObject({ wouldChange: 0, brainInputs: 0, locked: 1, sample: [{ held: 'brainStopped', heldBy: { label: 'Brain off' } }], holds: [{ held: 'brainStopped', label: 'Brain off', count: 1 }] })

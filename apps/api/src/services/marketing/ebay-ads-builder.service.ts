@@ -155,6 +155,40 @@ export async function mineKeywordSeeds(marketplace: string, itemIds: string[]): 
     .map(([text, n]) => ({ text, source: n >= 3 ? 'ASPECT/FREQUENT' : 'TITLE', matchType: 'PHRASE', bidCents: 30 }))
 }
 
+const aspectOf = (aspects: unknown, keys: readonly string[]): string[] => {
+  const a = (aspects ?? {}) as Record<string, string[] | string>
+  return keys.flatMap((k) => { const v = a[k]; return Array.isArray(v) ? v : v ? [v] : [] }).map((v) => String(v).trim()).filter(Boolean)
+}
+export const BRAND_ASPECTS = ['Marca', 'Marke', 'Marque', 'Brand', 'marca', 'brand'] as const
+const TYPE_ASPECTS = ['Tipo', 'Produktart', 'Type', 'Tipo de producto'] as const
+
+export interface RuleChoices { brands: Array<{ name: string; listings: number }>; kinds: Array<{ id: string; name: string; listings: number }>; listings: number }
+/**
+ * What a rule of a General campaign can be made of, out of the listings that run: their brands, and their categories with a
+ * name a person knows (what most listings of that category say they are, else a title of one). Nexus holds no names of eBay's
+ * category tree, and a bare number says nothing.
+ */
+export async function ruleChoices(marketplace: string): Promise<RuleChoices> {
+  const live = await prisma.ebayListingIndex.findMany({ where: { marketplace: shortMkt(marketplace), endedAt: null }, select: { title: true, categoryId: true, aspects: true } })
+  const brands = new Map<string, { name: string; n: number }>(), kinds = new Map<string, { n: number; types: Map<string, number>; title: string | null }>()
+  for (const l of live) {
+    const brand = aspectOf(l.aspects, BRAND_ASPECTS)[0]
+    if (brand) { const k = brand.toLowerCase(), was = brands.get(k); brands.set(k, { name: was?.name ?? brand, n: (was?.n ?? 0) + 1 }) }
+    if (!l.categoryId) continue
+    const kind = kinds.get(l.categoryId) ?? { n: 0, types: new Map<string, number>(), title: l.title }
+    kind.n++
+    const type = aspectOf(l.aspects, TYPE_ASPECTS)[0]
+    if (type) kind.types.set(type, (kind.types.get(type) ?? 0) + 1)
+    kinds.set(l.categoryId, kind)
+  }
+  const most = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  return {
+    listings: live.length,
+    brands: [...brands.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 200).map((b) => ({ name: b.name, listings: b.n })),
+    kinds: [...kinds.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 200).map(([id, k]) => ({ id, name: most(k.types) ?? k.title ?? id, listings: k.n })),
+  }
+}
+
 /** Our budget suggestion (trailing-sales formula, provenance stated). */
 export async function suggestBudgetLocal(marketplace: string, itemIds: string[]): Promise<{ suggestedCents: number; formula: string }> {
   const short = shortMkt(marketplace)

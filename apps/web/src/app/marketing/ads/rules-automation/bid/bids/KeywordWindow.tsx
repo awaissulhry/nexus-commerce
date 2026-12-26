@@ -74,7 +74,7 @@ export function KeywordWindow(p: KeywordWindowProps) {
         <Facts {...p} row={r} />
         <section>
           {p.tab === 'why' && <Why {...p} row={r} />}
-          {p.tab === 'history' && (ebay ? <Empty icon={<Undo2 size={22} aria-hidden />} title="eBay keywords keep their history elsewhere" action={<Button size="sm" asChild><AdsLink href="/marketing/ads/ebay/change-log">Open the eBay change log</AdsLink></Button>}>Every change of a bid at eBay stands there, with its way back.</Empty> : <Past {...p} row={r} />)}
+          {p.tab === 'history' && (ebay ? <Empty icon={<Undo2 size={22} aria-hidden />} title="eBay keywords keep their history elsewhere" action={<Button size="sm" asChild><AdsLink href="/marketing/ads/changelog?chs=ebay">Open the eBay change log</AdsLink></Button>}>Every change of a bid at eBay stands there, with its way back.</Empty> : <Past {...p} row={r} />)}
           {p.tab === 'whatif' && (ebay ? <Empty icon={<Calculator size={22} aria-hidden />} title="The Brain does not look at eBay">It answers for Amazon keywords only.</Empty> : <WhatIf key={r.targetId} row={r} want={want} onWant={setWant} onGoal={held ? null : (acos) => { setGoal({ ...goal, acos: String(acos) }); p.onTab('goal') }} />)}
           {p.tab === 'goal' && (r.auto === 'NONE' ? <Empty icon={<Target size={22} aria-hidden />} title="Nobody would follow a goal here" action={ebay ? undefined : <Button size="sm" asChild><AdsLink href={makerHref('bid', { market: r.market })}>Make a rule</AdsLink></Button>}>{r.autoWhy?.replace(/\.?$/, '.') ?? 'No helper runs this campaign.'} {!ebay && 'First let a rule or the Brain in.'}</Empty> : (
             <div className="ads-col ads-gap">

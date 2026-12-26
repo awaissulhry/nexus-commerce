@@ -98,6 +98,8 @@ export interface WordRow {
   terms: number
   /** Of those, the ones that sold in their window. */
   sold: number
+  /** Two of them by name, the most spend first: what a person would recognise. */
+  examples: string[]
   d: RowNumbers
   places: { adGroups: number; campaigns: number; open: number; blocked: number }
   /** Product families its places advertise; `product` when that is one. */
@@ -336,7 +338,7 @@ function buildWord(f: WasteFacts, word: string, rows: WasteRow[]): WordBuild {
   const blocked = places.filter((p) => p.state === 'BLOCKED').length
   const row: WordRow = {
     id: wordRowId(market, word), word, words: word.includes(' ') ? 2 : 1, market, currency: rows[0].currency,
-    terms: keys.size, sold: soldKeys.size,
+    terms: keys.size, sold: soldKeys.size, examples: examplesOf(rows),
     d: { ...total, xCpa: products.length === 1 ? main.d.xCpa : null },
     places: { adGroups: places.length, campaigns: new Set(places.map((p) => p.campaignId)).size, open, blocked: places.filter((p) => p.state === 'BLOCKED').length },
     products: roots.size + unknown, product: oneProduct(rows.map((r) => r.product)),
@@ -349,6 +351,13 @@ function buildWord(f: WasteFacts, word: string, rows: WasteRow[]): WordBuild {
     stockOutDays: Math.max(0, ...rows.map((r) => r.stockOutDays)),
   }
   return { row, termRows: rows, places, products, met }
+}
+
+/** Two of its search terms by name, the ones that cost the most (their money is not in the answer). */
+function examplesOf(rows: readonly WasteRow[]): string[] {
+  const cost = new Map<string, { text: string; spend: number }>()
+  for (const r of rows) { const key = termKeyOf(r.text), was = cost.get(key); cost.set(key, { text: was?.text ?? r.text, spend: (was?.spend ?? 0) + (r.d?.spendCents ?? 0) }) }
+  return [...cost.values()].sort((a, b) => b.spend - a.spend || a.text.localeCompare(b.text)).slice(0, 2).map((x) => x.text)
 }
 
 /**

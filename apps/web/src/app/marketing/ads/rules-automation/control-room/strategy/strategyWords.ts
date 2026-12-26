@@ -27,7 +27,7 @@ export type Scope = { level: 'MARKET' } | { level: 'CATEGORY' | 'PRODUCT'; id: s
 
 /** What each field is called on the screen, in plain words. */
 export const FIELD_LABEL: Record<FieldKey, string> = {
-  goal: 'Goal',
+  goal: 'Stage',
   goalNote: 'Why',
   target: 'Target',
   monthlySpendCapCents: 'Monthly spend cap',
@@ -45,7 +45,7 @@ export const FIELD_LABEL: Record<FieldKey, string> = {
 
 /** The same, as a noun inside a sentence ("raises the highest bid and the monthly spend cap"). */
 export const FIELD_NOUN: Record<FieldKey, string> = {
-  goal: 'the goal',
+  goal: 'the stage',
   goalNote: 'the why',
   target: 'the target',
   monthlySpendCapCents: 'the monthly spend cap',
@@ -74,6 +74,7 @@ export function fieldAllowed(field: FieldKey, level: Level): boolean {
   return true
 }
 
+/** The stages of a product, in the words of the page Products (its `STAGE`; the test holds them together). */
 export const GOALS: ReadonlyArray<{ value: string; label: string; hint: string }> = [
   { value: 'LAUNCH', label: 'Launch', hint: 'a new product: sales and reviews first, a higher ACoS is fine' },
   { value: 'GROW', label: 'Grow', hint: 'more sales at a steady ACoS' },

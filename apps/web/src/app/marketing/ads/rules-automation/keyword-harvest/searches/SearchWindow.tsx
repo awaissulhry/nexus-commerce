@@ -16,7 +16,6 @@ import { dayWords, relWords } from '../../bid/_shared/format'
 import { Change } from '../../_rules/RulesList'
 import { AdsLink } from '../../../_frame'
 import { Wraps } from '../../../_parts/Wraps'
-import { tabHref } from '../../control-room/roomTabs'
 import { readHistory } from '../_shared/harvestApi'
 import type { HistoryRow } from '../_shared/types'
 import type { TermTab } from '../address'
@@ -34,7 +33,7 @@ export interface SearchWindowProps {
   onClose: () => void; returnFocusTo?: () => HTMLElement | null
 }
 /** Where the numbers of a harvest are set. */
-const SETTINGS = tabHref('limits')
+const SETTINGS = '/marketing/ads/settings?tab=limits'
 
 export function SearchWindow(p: SearchWindowProps) {
   const { line, t, opens, held } = p, r = line?.r ?? null, id = r?.id, want = p.numbers.want

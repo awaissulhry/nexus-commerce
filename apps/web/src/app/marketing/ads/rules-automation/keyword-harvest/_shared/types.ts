@@ -10,8 +10,6 @@
  * The destination tree's types are the DestinationPicker's own (`rules-automation/_shared/destinationOptions.ts`, lane HDS):
  * re-exported here so a lane never declares them twice.
  */
-import type { PressIn } from '../../../_parts/press'
-import type { Queued } from '../../../_parts/stopTime'
 import type { ScopeApi } from '../../_shared/scopeFilter/scopeFilterModel'
 import type {
   DestinationAdGroup, DestinationCampaign, DestinationNewCampaign, DestinationPortfolio, DestinationStored, HarvestDestinations,
@@ -86,6 +84,8 @@ export type CandidateDestination =
 /** A harvest request waiting for a person: a change set, or a harvest rule's ask (`kind: 'rule-ask'`, its suggestion id). */
 export interface CandidateWaiting {
   approvalId: string
+  /** A rule's card: its content in one word; `stampBid` with its bids, for who may see money. */
+  stamp?: string | null; stampBid?: string | null
   /** A keyword of its own, or a harvest that goes back. */
   op?: 'harvest' | 'undo'
   kind?: 'request' | 'rule-ask'
@@ -338,13 +338,9 @@ export type SkipDays = 7 | 30 | null
 /** POST /skip and /unskip (Nexus only, at once; unskip is the undo). */
 export interface SkipAnswer { changed: number; until: string | null; forGood: boolean; ids: string[]; refused: Array<{ id: string; why: string }> }
 
-export interface WaitingDecision { approvalId: string; decide: 'approve' | 'reject'; code?: string }
-/** POST /waiting/decide. `code` back = this one needs the approver's authenticator code. */
-export interface DecideAnswer {
-  /** `press`: the press of these yeses, as the answer named it; `queue`: the server had this press already, and it can be stopped. */
-  /** `queued`: what the yes of a rule put in the queue, and until when it can be stopped (a server that knows it). */
-  results: Array<{ approvalId: string; ok: boolean; status?: string; executeAfter?: string | null; error?: string; code?: string; queued?: Array<{ outboundQueueId: string; stopUntil?: string | null }>; press?: PressIn | null; queue?: Queued; known?: string }>
-}
+export type { DecideAnswer, WaitingDecision } from '../../_searches/requests'
+/** What stands on the page of a rule's card, sent back with a yes: other content is no yes. */
+export const shownStamp = (w: Pick<CandidateWaiting, 'stamp' | 'stampBid'> | null | undefined): { shown?: { stamp: string } } => { const stamp = w?.stampBid ?? w?.stamp; return stamp ? { shown: { stamp } } : {} }
 
 // ── history ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

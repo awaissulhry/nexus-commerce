@@ -7,14 +7,16 @@
  * `dryRun` in step and refuses a level above the rule's ceiling, or Auto before the graduation gate, with a sentence).
  * A rule made in the bid builder also carries a belt (`actions[0].control`): 'manual' makes it ask at ANY level — so at
  * Watch it would ask instead of watching, and at Auto it would never write. The belt is set with the level: 'automate'
- * for Watch and Auto (FIRST, so the rule never acts lower than asked), 'manual' for Ask me (AFTER the level).
+ * for Watch and Auto (first, but AFTER the level when a rule on Auto goes down: with 'automate' it would work alone until the
+ * level stops it), 'manual' for Ask me (AFTER the level).
  *
  * Archive replaces delete (POST /api/advertising/bid-rules/:id/archive): runs and changes are kept; its waiting asks
  * expire and its inputs to the brain are dropped. Undo = unarchive (it comes back at Off) and the mode it had.
  */
 import type { ReviewChange, ReviewConflict } from '@/design-system/patterns'
+import { LOST_TEXT, lostWords } from '../../_shared/lostWords'
 import {
-  LEVEL_OF_MODE, MODE_WORD, heldStep, holdWord, isBrain, modeRank, plural,
+  LEVEL_OF_MODE, MODE_OF_LEVEL, MODE_WORD, heldStep, holdWord, isBrain, modeRank, plural,
   type BidMode, type BidRuleRow, type RuleLevel,
 } from '../bid/rules/bidRulesModel'
 
@@ -28,8 +30,8 @@ export type ModeDraft = Readonly<Record<string, BidMode>>
  * the rule holds (Auto before its gate, Auto from Off — `heldStep`) never enter it: the server would refuse the save
  * (use audit A4, A5).
  */
-export function pickMode(draft: ModeDraft, row: BidRuleRow, next: BidMode): ModeDraft {
-  if (isBrain(row) || row.archived || heldStep(row, next)) return draft
+export function pickMode(draft: ModeDraft, row: BidRuleRow, next: BidMode, closed: (r: BidRuleRow, step: string) => string | null = heldStep): ModeDraft {
+  if (isBrain(row) || row.archived || closed(row, next)) return draft
   const out: Record<string, BidMode> = { ...draft }
   if (next === row.mode.set) delete out[row.id]
   else out[row.id] = next
@@ -45,10 +47,10 @@ export function pickModeFor(draft: ModeDraft, rows: readonly BidRuleRow[], next:
  * The selection's mode list: a step none of the ticked rules may take is held with the first one's reason; one that only
  * some may take says how many keep their mode (A4: "Auto" offered beside "Auto from 24 Oct").
  */
-export function bulkModeOptions(rows: readonly BidRuleRow[]): Array<{ value: BidMode; label: string; note?: string; heldReason?: string }> {
+export function bulkModeOptions(rows: readonly BidRuleRow[], closed: (r: BidRuleRow, step: string) => string | null = heldStep): Array<{ value: BidMode; label: string; note?: string; heldReason?: string }> {
   const live = rows.filter((r) => !isBrain(r) && !r.archived)
   return (['OFF', 'WATCH', 'ASK', 'AUTO'] as const).map((m) => {
-    const held = live.map((r) => heldStep(r, m)).filter((w): w is string => !!w)
+    const held = live.map((r) => closed(r, m)).filter((w): w is string => !!w)
     if (live.length && held.length === live.length) return { value: m, label: MODE_WORD[m], note: held[0], heldReason: held[0] }
     return held.length ? { value: m, label: MODE_WORD[m], note: `${plural(held.length, 'rule')} ${held.length === 1 ? 'keeps its' : 'keep their'} mode: ${held[0]}` } : { value: m, label: MODE_WORD[m] }
   })
@@ -108,10 +110,11 @@ export function modeConflicts(draft: ModeDraft, before: ReadonlyMap<string, BidR
 
 export type Belt = 'manual' | 'automate'
 
-/** Whether a stored rule is a bid-builder rule (its belt lives in `actions[0].control`). */
+/** Whether a stored rule was made in a rule maker that keeps the belt in `actions[0].control`: bids, budgets, places. */
+const BELTED = new Set<unknown>(['bid', 'budget', 'placement'])
 export function isBuilderRule(actions: unknown): boolean {
   const a0 = Array.isArray(actions) ? (actions[0] as { type?: unknown } | undefined) : undefined
-  return a0?.type === 'bid'
+  return BELTED.has(a0?.type)
 }
 
 export function storedBelt(actions: unknown): Belt | null {
@@ -127,40 +130,66 @@ export function beltFor(mode: BidMode): Belt | null {
 }
 
 export type ModeStep =
-  | { kind: 'belt'; control: Belt; rollbackOnFail?: Belt }
+  | { kind: 'belt'; control: Belt | null; rollbackOnFail?: Belt }
   | { kind: 'level'; level: RuleLevel }
 
 /**
  * The requests that move one rule to `next`, in order. The belt goes first when the new mode needs 'automate' (the rule
  * then never acts lower than asked; if the level is refused the belt goes back), last when it needs 'manual' (the level
- * stops a write first). An engine rule (no builder belt) is one level request.
+ * stops a write first). A rule whose level is AUTO now (`from`) and goes down gets its level first: a belt that asked is all
+ * that held it, and must not open before the level is down. An engine rule (no builder belt) is one level request.
  */
-export function modeSteps(next: BidMode, actions: unknown): ModeStep[] {
+export function modeSteps(next: BidMode, actions: unknown, from: RuleLevel | null = null, belted = isBuilderRule(actions)): ModeStep[] {
   const level: ModeStep = { kind: 'level', level: LEVEL_OF_MODE[next] }
-  if (!isBuilderRule(actions)) return [level]
+  if (!belted) return [level]
   const want = beltFor(next)
   const have = storedBelt(actions)
   if (!want || want === have) return [level]
+  if (want === 'automate' && from === 'AUTO' && next !== 'AUTO') return [level, { kind: 'belt', control: 'automate' }]
   if (want === 'automate') return [{ kind: 'belt', control: 'automate', rollbackOnFail: have ?? 'manual' }, level]
   return [level, { kind: 'belt', control: 'manual' }]
 }
 
-/** The stored actions with the belt set (the PATCH body of a belt step). */
-export function withBelt(actions: unknown, control: Belt): unknown[] {
+/** How a rule stands: its level, and its own switch. What a save changes is put back from this, never from a word on the page. */
+export interface ModeBefore { level: RuleLevel; control: Belt | null }
+const LEVELS: readonly RuleLevel[] = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO']
+/** The one word for it: a rule that asks by its own switch is on "Ask me", also when its level says Auto or Watch. */
+export const wordOf = (m: ModeBefore): BidMode => (m.level !== 'OFF' && m.control === 'manual' ? 'ASK' : MODE_OF_LEVEL[m.level])
+/**
+ * The requests that put a rule back exactly as it stood. A switch that asks goes in first and a level goes down before the switch opens, so
+ * nothing works alone on the way that did not before; a level goes up last, and to Auto over "Ask me" when the rule is Off.
+ * `before.control` left out: its switch stays as it is.
+ */
+export function restoreSteps(before: { level: RuleLevel; control?: Belt | null }, now: ModeBefore): ModeStep[] {
+  const want = before.control === undefined ? now.control : before.control, closes = want === 'manual' && now.control !== want, belt: ModeStep[] = want === now.control ? [] : [{ kind: 'belt', control: want }]
+  const from = LEVELS.indexOf(now.level), to = LEVELS.indexOf(before.level), level = (l: RuleLevel): ModeStep => ({ kind: 'level', level: l })
+  return [...(closes ? belt : []), ...(to < from ? [level(before.level)] : []), ...(closes ? [] : belt), ...(to > from ? [...(before.level === 'AUTO' && now.level === 'OFF' ? [level('PROPOSE')] : []), level(before.level)] : [])]
+}
+
+/** The last step up was refused, but its own switch asks already: it asks as before, so it is back. A step down is never let go. */
+export const asksAnyway = (step: ModeStep, at: ModeBefore, want: BidMode): boolean => step.kind === 'level' && LEVELS.indexOf(step.level) > LEVELS.indexOf(at.level) && want === 'ASK' && wordOf(at) === want
+export const NO_ANSWER_BACK = `no answer came. ${LOST_TEXT}`
+/** Where a rule stands when the way back stopped in the middle. */
+export const standsAt = (at: ModeBefore, want: BidMode, why: string): string => (wordOf(at) === want ? `It is on ${MODE_WORD[want]}, but not all is back: ${why}` : `It is on ${MODE_WORD[wordOf(at)]} now, not on ${MODE_WORD[want]}: ${why}`)
+
+/** The stored actions with the belt set (the PATCH body of a belt step); null takes it away: the rule had none. */
+export function withBelt(actions: unknown, control: Belt | null): unknown[] {
   const list = Array.isArray(actions) ? actions : []
-  return list.map((a, i) => (i === 0 && a && typeof a === 'object' ? { ...(a as object), control } : a))
+  return list.map((a, i) => { if (i !== 0 || !a || typeof a !== 'object') return a; const { control: _was, ...rest } = a as { control?: unknown }; return control === null ? rest : { ...(a as object), control } })
 }
 
 /** A refusal in the server's own words (a 409's `message` or `reason`, a 400's `error`), never a bare code. */
 export function refusalWords(status: number, body: unknown): string {
   const b = (body && typeof body === 'object' ? body : {}) as { message?: unknown; reason?: unknown; error?: unknown; problems?: unknown }
-  const sentence = (v: unknown) => (typeof v === 'string' && /\s/.test(v.trim()) ? v.trim() : null)
+  const sentence = (v: unknown) => (typeof v === 'string' && /\s/.test(v.trim()) && v !== 'Internal Server Error' ? v.trim() : null)
   const problems = Array.isArray(b.problems) ? b.problems.filter((p): p is string => typeof p === 'string') : []
   if (problems.length) return problems.join(' · ')
   const said = sentence(b.message) ?? sentence(b.reason) ?? sentence(b.error)
   if (said) return said
   if (status === 404) return 'Not found: it may have been archived or deleted.'
   if (status === 403 || status === 401) return 'Not allowed for your account.'
+  // The server broke, or nothing said why: nobody knows if it is saved. That is no refusal.
+  if (status === 500 || (status > 500 && !b.error)) return lostWords()
   const code = typeof b.error === 'string' && b.error ? `: ${b.error}` : ''
   return `Refused (HTTP ${status}${code}).`
 }

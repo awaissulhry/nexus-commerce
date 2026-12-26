@@ -10,12 +10,13 @@ import { Button, Input, RadioCard, SegmentedControl } from '@/design-system/prim
 import { useWhere } from '../../../_frame'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import { count, readNumber } from '../format'
-import { Go, GoesTo, Planned, KeepFocus } from '../parts'
+import { Go, GoesTo, KeepFocus } from '../parts'
 import { getJson, noteChange } from '../read'
 import { EVERYWHERE, kindOf, placeOf, placeWords, readRules, setPlace, type Place, type RuleOnBoard } from '../rules'
 import { post } from '../send'
 import type { WindowProps } from './Windows'
 import { serverWords } from '../../../_shared/serverWords'
+import { Planned } from '../../../_parts/Planned'
 import { NEEDS_MONEY } from '../../../_shared/whole'
 
 type Done = { ok: boolean; words: string }

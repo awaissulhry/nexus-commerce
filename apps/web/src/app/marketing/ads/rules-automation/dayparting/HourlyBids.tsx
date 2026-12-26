@@ -15,6 +15,7 @@ import { ModeCell, modeColumn, type ColDef, type ICellRendererParams, type ModeC
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { many } from '../../_parts/words'
 import { AdsLink, AdsPage, useWhere } from '../../_frame'
 import { Card } from '../../_parts/Card'
 import { Dates } from '../../_parts/Dates'
@@ -46,7 +47,6 @@ const PATH = '/marketing/ads/rules-automation/dayparting', NEW_PLAN = `${PATH}/n
 const TITLE = 'Hourly bids', SUB = 'Pay more in the hours that sell, almost nothing at night. A plan does it for you.'
 const STEPS = [{ value: 'OFF', label: 'Off' }, { value: 'AUTO', label: 'Auto' }], VIEWS = [{ value: 'plans', label: 'Plans' }, { value: 'campaigns', label: 'Campaigns' }]
 const EIGHT_WEEKS = 56, DAY = 86_400_000
-const plural = (n: number, one: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : `${one}s`}`
 
 export function HourlyBids() {
   const where = useWhere(), params = useSearchParams(), router = useRouter()
@@ -92,10 +92,10 @@ function Hours() {
   useEffect(() => {
     const how = q.get('saved')
     if (!how) return
-    let kept: { name?: string; left?: string; lost?: string[] } = {}
+    let kept: { name?: string; left?: string; lost?: string[]; off?: string | null } = {}
     try { kept = JSON.parse(window.sessionStorage.getItem('nexus.ads.hourly.saved') ?? '{}') } catch { /* the short words do */ }
-    const name = kept.name ? `“${kept.name}”` : 'The plan', bad = [kept.left, kept.lost?.length ? `The special days ${kept.lost.map((x) => `“${x}”`).join(', ')} were not saved: add them again.` : ''].filter(Boolean).join(' ')
-    setSaid({ tone: bad ? 'warning' : 'success', title: how === 'changed' ? `${name} is saved` : how === 'started' ? `${name} is saved and on` : `${name} is saved. It is Off`, words: bad || (how === 'changed' ? 'A plan that is on works with it within 15 minutes.' : how === 'started' ? 'It starts within 15 minutes.' : 'It sets nothing until you switch it to Auto.') })
+    const name = kept.name ? `“${kept.name}”` : 'The plan', bad = [kept.left, kept.lost?.length ? `The special days ${kept.lost.map((x) => `“${x}”`).join(', ')} were not saved: add them again.` : '', kept.off ? `${kept.off}.${kept.lost?.length ? ' Then switch it to Auto.' : ''}`.replace('..', '.') : ''].filter(Boolean).join(' ')
+    setSaid({ tone: bad ? 'warning' : 'success', title: how === 'changed' ? `${name} is saved` : how === 'started' ? `${name} is saved and on` : kept.off?.startsWith('Nexus') ? `${name} is saved` : `${name} is saved. It is Off`, words: bad || (how === 'changed' ? 'A plan that is on works with it within 15 minutes.' : how === 'started' ? 'It starts within 15 minutes.' : 'It sets nothing until you switch it to Auto.') })
     put({ saved: null, plan: null, left: null, days: null })
     void again(); void writesRead.again()
   }, [q, put, again, writesRead.again])
@@ -149,7 +149,7 @@ function Hours() {
       { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? weekSaid(p.data.plan.week, p.data.plan.rest, p.data.plan.levels) : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return x ? <WeekMini week={x.week} rest={x.rest} levels={x.levels} label={weekSaid(x.week, x.rest, x.levels)} now={x.on ? x.now : null} /> : null } },
       { width: 146, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (r) => r.id in pending.current, lockReason: (r) => (r.id === TOTALS_ID ? 'All plans together have no mode' : r.may ? null : 'You may look, not change') }), cellRenderer: PlanMode },
       { colId: 'works', headerName: 'Works?', width: 130, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.works.word ?? '', cellRenderer: (p: { data: PlanLine }) => { const w = p.data.plan?.works; return w ? <span title={w.why}><Tag tone={WORKS_TONE[w.word]}>{w.word}</Tag></span> : null } },
-      { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? levelNow(p.data.plan).name : 'Sets nothing') : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; if (!x) return null; if (!x.on) return <span className="ads-muted">Sets nothing</span>; const l = levelNow(x); return <span className="ads-two-line"><Lv level={l} />{x.middleBid != null && l.key && x.sums.currency ? <em>about {cents(clickCosts(l, x.middleBid), x.sums.currency)} a click</em> : <em>{levelSays(l, moneyIn(x.sums.currency))}</em>}</span> } },
+      { colId: 'now', headerName: 'Now', width: 184, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? levelNow(p.data.plan).name : 'Sets nothing') : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; if (!x) return null; if (!x.on) return <span className="ads-muted">Sets nothing</span>; const l = levelNow(x); return <span className="ads-two-line"><Lv level={l} />{x.middleBid != null && l.key && x.sums.currency ? <em>about {cents(clickCosts(l, x.middleBid), x.sums.currency)} a click</em> : <em>{levelSays(l, moneyIn(x.sums.currency))}</em>}</span> } },
       { colId: 'next', headerName: 'Then', width: 162, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => { const x = p.data?.plan; return x?.on && x.next ? `${levelIn(x.levels, x.next.key).name}, ${whenWords(x.now, x.next)}` : '' }, cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return !x ? null : !x.on || !x.next ? <span className="ads-muted">{x.on ? 'Nothing changes' : 'Nothing'}</span> : <span className="ads-two-line"><Lv level={levelIn(x.levels, x.next.key)} /><em>{whenWords(x.now, x.next)}</em></span> } },
       { colId: 'spend', headerName: 'Spend 30 d', width: 116, type: 'rightAligned', valueGetter: (p) => (p.data?.sums.spend == null ? null : p.data.sums.spend / 100), valueFormatter: (p) => (p.data?.sums.mixed ? 'Two currencies' : cents(p.data?.sums.spend, p.data?.sums.currency, 0)) },
       { colId: 'acos', headerName: 'ACoS', width: 86, type: 'rightAligned', valueGetter: (p) => (p.data ? acosOf(p.data.sums) : null), valueFormatter: (p) => (p.value == null ? '–' : `${Math.round(p.value)}%`) },
@@ -176,7 +176,7 @@ function Hours() {
     return [
       { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 220, valueGetter: (p) => p.data?.c.name, cellRenderer: (p: { data: CampaignRow }) => <AdsLink className="ads-link" href={`/marketing/ads/campaigns/${p.data.id}`}>{p.data.c.name}</AdsLink> },
       { colId: 'plan', headerName: 'Plan', width: 200, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.name ?? '', cellRenderer: (p: { data: CampaignRow }) => (p.data.plan ? <AdsLink className="ads-link" href={`${PATH}?view=campaigns&plan=${p.data.plan.id}`} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); see.current.open(p.data.plan!) }}>{p.data.plan.name}</AdsLink> : <Button size="xs" onClick={() => see.current.put(p.data)}><Plus size={12} aria-hidden /> Add to a plan</Button>) },
-      { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? p.data.level?.name ?? '' : 'Plan is off') : 'Same all day'), cellRenderer: (p: { data: CampaignRow }) => (!p.data.plan ? <span className="ads-muted">Same all day</span> : !p.data.plan.on ? <span className="ads-muted">Plan is off</span> : p.data.level ? <Lv level={p.data.level} /> : null) },
+      { colId: 'now', headerName: 'Now', width: 184, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? p.data.level?.name ?? '' : 'Plan is off') : 'Same all day'), cellRenderer: (p: { data: CampaignRow }) => (!p.data.plan ? <span className="ads-muted">Same all day</span> : !p.data.plan.on ? <span className="ads-muted">Plan is off</span> : p.data.level ? <Lv level={p.data.level} /> : null) },
       { colId: 'top', headerName: 'Top · Rest · Prod.', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => placesOf(p.data)[0], cellRenderer: (p: { data: CampaignRow }) => { const x = placesOf(p.data); return x.every((v) => v == null) ? <span className="ads-muted" title="Not read yet">–</span> : <span className="ads-num"><b>{no(x[0]!)}</b> · {no(x[1]!)} · {no(x[2]!)} %</span> } },
       { colId: 'cap', headerName: 'Highest price', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.run?.ceiling?.maxCpcCents ?? null, cellRenderer: (p: { data: CampaignRow }) => { const c = p.data.run?.ceiling; return !c ? <span className="ads-muted">None set</span> : c.baseAlone ? <span title={c.label}><Tag tone="warning">Bid is over it</Tag></span> : c.binding ? <span title={c.label}><Tag tone="info">Holds at +{c.capPct ?? 0}%</Tag></span> : <span className="ads-muted" title={c.label}>Not reached</span> } },
       { colId: 'state', headerName: 'At Amazon', width: 158, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data ? campaignState(p.data).words : ''), cellRenderer: (p: { data: CampaignRow }) => <AtAmazon row={p.data} timezone={p.data.plan?.timezone ?? 'Europe/Rome'} onLook={() => see.current.look(p.data)} /> },
@@ -192,11 +192,11 @@ function Hours() {
     ]
   }, [])
 
-  const lineOf = useCallback((p: Plan): PlanLine => ({ id: p.id, name: p.name, sub: [plural(p.size, 'campaign'), p.portfolio, p.special[0]?.enabled ? `next: ${p.special[0].name}, ${whenSaid(p.special[0].startsAt, p.timezone).replace(/ \d\d:\d\d$/, '')}` : ''].filter(Boolean).join(' · '), mode: (draft[p.id] ?? p.on) ? 'AUTO' : 'OFF', plan: p, sums: p.sums, size: p.size, writes: writes[p.id] ?? null, may }), [draft, writes, may])
+  const lineOf = useCallback((p: Plan): PlanLine => ({ id: p.id, name: p.name, sub: [many(p.size, 'campaign'), p.portfolio, p.special[0]?.enabled ? `next: ${p.special[0].name}, ${whenSaid(p.special[0].startsAt, p.timezone).replace(/ \d\d:\d\d$/, '')}` : ''].filter(Boolean).join(' · '), mode: (draft[p.id] ?? p.on) ? 'AUTO' : 'OFF', plan: p, sums: p.sums, size: p.size, writes: writes[p.id] ?? null, may }), [draft, writes, may])
   const lines = useMemo(() => shownPlans?.map(lineOf) ?? null, [shownPlans, lineOf])
   const totals = useCallback((shown: readonly PlanLine[]): PlanLine => {
     const all = shown.flatMap((l) => l.plan?.members ?? []), sum = shown.every((l) => l.writes) ? shown.reduce((a, l) => a + (l.plan?.on ? l.writes!.perDay : 0), 0) : null
-    return { id: TOTALS_ID, name: shown.length === plans?.length ? 'All plans' : 'These plans', sub: `${plural(shown.length, 'plan')} · ${plural(all.length, 'campaign')}`, mode: '', plan: null, sums: sumsOf(all), size: all.length, writes: sum == null ? null : { perDay: sum, perWeek: sum * 7, byKind: { restore: 0, suppress: 0, placement: 0, base: 0 }, keptServing: 0, campaigns: all.length }, may: false }
+    return { id: TOTALS_ID, name: shown.length === plans?.length ? 'All plans' : 'These plans', sub: `${many(shown.length, 'plan')} · ${many(all.length, 'campaign')}`, mode: '', plan: null, sums: sumsOf(all), size: all.length, writes: sum == null ? null : { perDay: sum, perWeek: sum * 7, byKind: { restore: 0, suppress: 0, placement: 0, base: 0 }, keptServing: 0, campaigns: all.length }, may: false }
   }, [plans])
 
   // ── the filters ──
@@ -235,7 +235,7 @@ function Hours() {
       <MapCard ready={where.ready} markets={markets} plans={plans ?? []} campaigns={campaigns} picked={picked} onPicked={setPicked} brush={brushLevel ?? null} levels={levels} onBrush={setBrush} money={money} may={may} onAdd={() => setWin({ kind: 'add' })} onTemplate={() => setWin({ kind: 'templates', picked: true })} q={q} put={put} />
       {failed ? <MetricStrip metrics={['Campaigns with a plan', 'Without a plan', 'Set today', 'Bids still held low'].map((label) => ({ label, value: '–', hint: 'Not read' }))} /> : (
         <MetricStrip metrics={[
-          { label: 'Campaigns with a plan', value: campaigns ? `${covered} of ${campaigns.length}` : '…', accent: 'var(--nds-success)', hint: !plans ? 'Reading' : empty ? 'No plan yet' : `${plural(on.length, 'plan')} ${words ? (on.length === 1 ? 'is on' : 'are on') : on.length === 1 ? 'works' : 'work'}.${off ? ` ${off} more are in a plan that is off` : ''}`, onClick: () => put({ view: 'campaigns', 'f.plan': on.map((p) => p.id).join(',') || null }) },
+          { label: 'Campaigns with a plan', value: campaigns ? `${covered} of ${campaigns.length}` : '…', accent: 'var(--nds-success)', hint: !plans ? 'Reading' : empty ? 'No plan yet' : `${many(on.length, 'plan')} ${words ? (on.length === 1 ? 'is on' : 'are on') : on.length === 1 ? 'works' : 'work'}.${off ? ` ${off} more are in a plan that is off` : ''}`, onClick: () => put({ view: 'campaigns', 'f.plan': on.map((p) => p.id).join(',') || null }) },
           { label: 'Without a plan', value: campaigns ? free.length : '…', accent: 'var(--nds-warning)', hint: !campaigns ? 'Reading' : empty ? 'They pay the same price all day' : free.length ? `${spentFree ? `${spentFree} spent in 30 days. ` : ''}Look and add` : 'Every campaign has one', onClick: () => setWin({ kind: 'noplan' }) },
           { label: 'Set today', value: campaigns ? changes.toLocaleString('en-GB') : '…', accent: 'var(--nds-primary)', hint: !on.length ? 'No plan sets anything' : perDay != null ? `of about ${perDay.toLocaleString('en-GB')} changes a day` : 'changes since midnight', ...(board.data && !markets ? { trend: { values: board.data.today.byHour.slice(0, momentIn('Europe/Rome', new Date(board.data.now)).hour + 1), label: 'Changes each hour today' } } : {}), href: '/marketing/ads/changelog' },
           { label: 'Bids still held low', value: low.data ? low.data.campaigns : low.error ? '–' : '…', accent: low.data?.campaigns ? 'var(--nds-danger)' : 'var(--nds-success)', hint: low.data ? (low.data.campaigns ? 'Left from an old plan. Give them back' : 'All bids are your own') : low.error ? 'Not read' : 'Reading', onClick: () => setWin({ kind: 'low' }) },
@@ -265,7 +265,7 @@ function Hours() {
             bulk={may ? (ticked) => <><Button size="sm" variant="primary" onClick={() => setWin({ kind: 'put', ids: ticked.map((r) => r.id) })}>Add {ticked.length} to a plan…</Button><Button size="sm" heldReason={ticked.some((r) => r.plan) ? null : 'None of them is in a plan'} onClick={() => setWin({ kind: 'out', ids: ticked.map((r) => r.id) })}>Take out of the plan…</Button></> : undefined}
             card={{ plan: { role: 'hidden' } }} cardSub={(r) => r.plan?.name ?? 'No plan'} />
         )}
-      {drafts.length > 0 && <EditModeBar message={<><b>{plural(drafts.length, 'plan')}</b> with a new mode, not saved</>} count={drafts.length} applyLabel="Look and save…" onApply={() => setReview(true)} onDiscard={() => setDraft({})} />}
+      {drafts.length > 0 && <EditModeBar message={<><b>{many(drafts.length, 'plan')}</b> with a new mode, not saved</>} count={drafts.length} applyLabel="Look and save…" onApply={() => setReview(true)} onDiscard={() => setDraft({})} />}
 
       {review && drafts.length > 0 && <ModeReview drafts={drafts} onClose={() => setReview(false)} engine={words} test={!!board.data?.test} onSave={switchOne} onDone={(results) => {
         setReview(false); setDraft(Object.fromEntries(results.filter((r) => !r.ok).map((r) => [r.id, r.on])))
@@ -326,7 +326,7 @@ function MapCard({ ready, markets, plans, campaigns, picked, onPicked, brush, le
       {d && read.error && <Banner tone="warning" title="These hours are older" action={<Button size="sm" onClick={() => void read.again()}>Try again</Button>}>New ones could not be read.</Banner>}
       {d?.hasData && !mixed && (picked.size > 0 && brush ? (
         <div className="ads-pickbar" style={colour(brush)}>
-          <b>{plural(picked.size, 'hour')} picked</b><span className="ads-sub">{spotWords(picked)} · {plural(orders, 'order')} in {days ? `${d.windowDays} days` : `${weeks} weeks`}</span><span className="ads-grow" />
+          <b>{many(picked.size, 'hour')} picked</b><span className="ads-sub">{spotWords(picked)} · {many(orders, 'order')} in {days ? `${d.windowDays} days` : `${weeks} weeks`}</span><span className="ads-grow" />
           <span className="ads-sub">In these hours</span><Listbox size="sm" width={196} ariaLabel="Level" value={brush.key} onChange={onBrush} options={levels.map((l) => ({ value: l.key, label: l.name, note: levelSays(l, money) }))} />
           <Button size="sm" variant="primary" heldReason={may ? null : 'You may look, not change'} onClick={onAdd}>Put in a plan…</Button><Button size="sm" heldReason={may ? null : 'You may look, not change'} onClick={onTemplate}>Save as template…</Button><Button size="sm" variant="link" onClick={() => onPicked(new Set())}>Clear</Button>
         </div>
@@ -345,7 +345,7 @@ function ModeReview({ drafts, engine, test, onClose, onSave, onDone }: { drafts:
     let live = true
     void Promise.all(drafts.filter((d) => !d.on).map(async ({ p }) => {
       const res = await call<{ restore: number; bids: number; waitWhy: string | null }>('GET', `rank-schedule-groups/${p.id}/release-preview`), b = res.body
-      return [p.id, !res.ok || !b ? 'Every bid it holds low goes back to your own value.' : !b.restore ? 'No bid is held low now.' : b.waitWhy ? `${plural(b.bids, 'bid')} stay low for now, because ${b.waitWhy}. You give them back in “Bids still held low”.` : `${plural(b.bids, 'bid')} in ${plural(b.restore, 'campaign')} go back to your own value now.`] as const
+      return [p.id, !res.ok || !b ? 'Every bid it holds low goes back to your own value.' : !b.restore ? 'No bid is held low now.' : b.waitWhy ? `${many(b.bids, 'bid')} stay low for now, because ${b.waitWhy}. You give them back in “Bids still held low”.` : `${many(b.bids, 'bid')} in ${many(b.restore, 'campaign')} go back to your own value now.`] as const
     })).then((all) => { if (live) { setBack(Object.fromEntries(all)); setState({ phase: 'ready' }) } })
     return () => { live = false }
   }, [])
@@ -358,6 +358,6 @@ function ModeReview({ drafts, engine, test, onClose, onSave, onDone }: { drafts:
   return (
     <ReviewChangesModal open onClose={onClose} state={state} saveLabel={`Save ${drafts.length}`} onSave={() => void save()}
       warnings={drafts.some((d) => d.on) && (test || engine) ? [test ? 'Amazon is in test mode: nothing goes to Amazon.' : `${engine} A plan you switch on waits until then.`] : undefined}
-      changes={drafts.map(({ p, on }) => ({ id: p.id, where: p.name, what: 'Mode', now: p.on ? 'Auto' : 'Off', next: on ? 'Auto' : 'Off', raise: on, note: on ? `Nexus sets ${plural(p.size, 'campaign')} from now on. ${firstLow(p)}${closed(p) ? ` In ${closed(p)} of them Nexus may not change anything.` : ''}` : `${back[p.id] ?? ''} The place % stays as it is.` }))} />
+      changes={drafts.map(({ p, on }) => ({ id: p.id, where: p.name, what: 'Mode', now: p.on ? 'Auto' : 'Off', next: on ? 'Auto' : 'Off', raise: on, note: on ? `Nexus sets ${many(p.size, 'campaign')} from now on. ${firstLow(p)}${closed(p) ? ` In ${closed(p)} of them Nexus may not change anything.` : ''}` : `${back[p.id] ?? ''} The place % stays as it is.` }))} />
   )
 }

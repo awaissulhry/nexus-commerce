@@ -210,6 +210,7 @@ describe('GET /advertising/places/summary', () => {
     const it = await summary('&at=amazon-IT,ebay-IT')
     // Amazon 150.00; eBay 40.00 + 20.00. The order of the unknown listing is said, not given to Italy.
     expect(it.shop.sums).toEqual([{ currency: 'EUR', grossRevenueCents: 21_000, spendCents: 1700, tacos: 8.1 }])
+    expect(it.shop.byPlace).toEqual([{ place: 'amazon-IT', currency: 'EUR', grossRevenueCents: 15_000, spendCents: 1500, tacos: 10 }, { place: 'ebay-IT', currency: 'EUR', grossRevenueCents: 6000, spendCents: 200, tacos: 3.33 }])
     // Before, eBay was not read: Amazon stands against itself, 150.00 against 40.00. Its last sale is of the 12th, so the
     // 20th, more than a week later, is not known.
     expect(it.shop.compare).toEqual({ read: { days: 9, of: 20 }, sums: [{ currency: 'EUR', grossRevenueCents: 15_000, previousGrossRevenueCents: 4000, revenueChangePct: 275, tacos: 10, previousTacos: 18.75 }] })
@@ -224,7 +225,7 @@ describe('GET /advertising/places/summary', () => {
   it('profit only where fees and product cost are known, with the share they are known for', async () => {
     const s = await summary('&at=amazon-IT,amazon-UK,ebay-IT')
     // 135.00 − 40.00 − 15.00 = 80.00; ads 15.00. A cost is known for 135 of 150.
-    expect(s.shop.profit.sums).toEqual([{ currency: 'EUR', profitBeforeAdsCents: 8000, spendCents: 1500, profitAfterAdsCents: 6500, costKnownPct: 90, costEstimatedPct: 0 }])
+    expect(s.shop.profit.sums).toEqual([{ currency: 'EUR', shopSalesCents: 15_000, knownSalesCents: 13_500, profitBeforeAdsCents: 8000, spendCents: 1500, profitAfterAdsCents: 6500, costKnownPct: 90, costEstimatedPct: 0 }])
     expect(s.shop.profit.leftOut).toEqual([{ place: 'amazon-UK', why: 'no_sales_read' }, { place: 'ebay-IT', why: 'fees_not_known' }])
   })
 

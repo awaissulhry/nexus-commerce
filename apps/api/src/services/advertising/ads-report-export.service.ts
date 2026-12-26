@@ -28,9 +28,9 @@ import type { ColumnFormat } from './ads-report-specs.js'
 export type ExportFormat = 'csv' | 'xlsx'
 
 /** Human unit for a column, stated in the manifest so nothing is guessed. */
-function unitOf(format: ColumnFormat, currency: string): string {
+function unitOf(format: ColumnFormat, currencies: readonly string[]): string {
   switch (format) {
-    case 'money': return `${currency} (decimal, no symbol)`
+    case 'money': return currencies.length > 1 ? 'the currency of its line (decimal, no symbol)' : `${currencies[0]} (decimal, no symbol)`
     case 'pct': return 'ratio 0-1 (0.4053 = 40.53%)'
     case 'ratio': return 'ratio (multiple)'
     case 'int': return 'whole number'
@@ -94,7 +94,7 @@ function buildManifest(
     generatedAt: new Date().toISOString(),
     rows: result.rows.length,
     truncated,
-    currency: result.currency,
+    currency: result.currencies.length > 1 ? `each line its own: ${result.currencies.join(', ')}` : result.currency,
     requestedWindow: `${a.from ?? 'any'} → ${a.to ?? 'any'}`,
     actualDataWindow: fresh.firstDay && fresh.lastDay ? `${fresh.firstDay} → ${fresh.lastDay}` : 'no rows',
     dataFirstDay: fresh.firstDay,
@@ -109,7 +109,7 @@ function buildManifest(
       label: c.label,
       id: c.id,
       kind: c.kind,
-      unit: unitOf(c.format, result.currency),
+      unit: unitOf(c.format, result.currencies),
     })),
   }
 }
@@ -160,10 +160,11 @@ async function buildXlsx(result: ReportResult, manifest: ExportManifest): Promis
 
   // Totals, clearly labelled and separated — the same server-computed figures the
   // grid shows, so a reader cannot mistake them for a column sum of the rows.
-  if (result.totals) {
+  // Two currencies: one line for each, never one sum of both.
+  for (const total of result.totals ? [result.totals] : result.totalsPer ?? []) {
     const totalRow = ws.addRow(
       result.columns.map((c, i) =>
-        c.kind === 'metric' ? rawValue(result.totals![c.id], c.format) : i === 0 ? 'TOTAL' : null,
+        c.kind === 'metric' ? rawValue(total[c.id], c.format) : i === 0 ? 'TOTAL' : c.id === 'currency' ? String(total.currency ?? '') : null,
       ),
     )
     totalRow.font = { bold: true }

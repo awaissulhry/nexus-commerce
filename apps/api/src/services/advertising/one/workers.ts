@@ -10,6 +10,7 @@ import { rulesOf } from '../manager/campaigns.js'
 import { read } from '../manager/run.js'
 import { setByOfCampaigns } from '../manager/setters.js'
 import { dayOf } from '../places/source.js'
+import { asksItself } from '../rule-runs-as.js'
 
 const CHANGES: Record<string, AdsOneWorker['changes']> = { bid: 'bids', budget: 'budget', placement: 'places', harvest: 'words', negative: 'blocked' }
 /** Which fields of the change history a kind of rule writes: only these can be counted for it. */
@@ -61,7 +62,7 @@ export async function workersOf(where: { campaign?: string; portfolio?: string }
     if (!n || (r.level === 'OFF' && r.scope.kind === 'account' && !r.scope.product)) continue
     const changes = CHANGES[r.category] ?? 'other', field = WRITES[changes]
     out.push({
-      id: r.id, name: r.name, kind: 'rule', level: r.level as AdsOneWorker['level'], changes,
+      id: r.id, name: r.name, kind: 'rule', level: (r.runsAs ?? r.level) as AdsOneWorker['level'], ...(asksItself(r.actions) ? { asks: true as const } : {}), changes,
       place: r.scope.product ? { kind: 'product', id: r.scope.product.id, name: r.scope.product.name } : r.scope.kind === 'account' && r.marketplace ? { kind: 'market', id: r.marketplace, name: r.marketplace } : { kind: r.scope.kind, id: r.scope.id, name: r.scope.name },
       campaigns: n, all: null, lastAt: r.lastEvaluatedAt ? new Date(r.lastEvaluatedAt).toISOString() : null, changes7d: field ? count(`automation:${r.id}`, field === 'PLACEMENT' ? 'PLACEMENT' : field) : null,
       note: r.level === 'OFF' ? 'off' : !may ? 'not_here' : locked(changes) ? 'locked' : changes === 'bids' && planned.size === campaigns.length ? 'plan_wins' : null,
