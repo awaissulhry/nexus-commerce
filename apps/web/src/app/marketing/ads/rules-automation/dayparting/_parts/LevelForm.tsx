@@ -10,7 +10,7 @@ import { RotateCcw } from 'lucide-react'
 import { Button, Checkbox, Input, NumberStepper, Select, Tag, Tooltip } from '@/design-system/primitives'
 import { roomFor } from '../../../_parts/fieldRoom'
 import { readAmount } from '../../../_shared/budgetInput'
-import { NEEDS_MONEY } from '../../../_shared/whole'
+import { LOSES_MONEY, NEEDS_MONEY } from '../../../_shared/whole'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { bidIn, editHeld, LIMITS, LOWEST_CENTS, ownWords, PLACES, priceWords, ticked, without, type Base, type Level, type LevelEdit, type LevelRow, type Own, type PriceKit, type Reach } from '../_model/levels'
 import { weekWords, type Week } from '../_model/week'
@@ -48,8 +48,10 @@ export interface LevelFormProps {
 }
 export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit, readOnly }: LevelFormProps) {
   const low = l.low, on = ticked(l).length, amount = (c: number) => (prices.money ? prices.money(c) : (c / 100).toFixed(2))
-  const held = (edit: LevelEdit) => (readOnly ? 'You may look, not change' : editHeld(under, own, edit, reach))
-  const capHeld = l.capCents != null ? held({ capCents: null }) : null, sees = usePermission('financials.adspend.view')
+  // Several places are saved together, each with a limit that this person may not have got.
+  const sees = usePermission('financials.adspend.view'), lanes = !sees && l.blend
+  const held = (edit: LevelEdit) => (readOnly ? 'You may look, not change' : lanes && 'place' in edit ? LOSES_MONEY : editHeld(under, own, edit, reach))
+  const capHeld = l.capCents != null ? held({ capCents: null }) : null
   return (
     <div className="ads-lset" style={colour(l)}>
       {PLACES.map((p) => {
@@ -61,7 +63,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
         return (
           <div className="c" key={p.id} data-on={v != null}>
             {why ? <Tooltip label={why} portal>{box}</Tooltip> : box}
-            {v != null ? <NumberStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly} /> : <span className="off">{not[0]}</span>}
+            {v != null ? <NumberStepper size="sm" value={v} min={LIMITS.place[0]} max={LIMITS.place[1]} step={5} suffix="%" onChange={(n) => onEdit({ place: p.id, pct: n })} aria-label={`${p.name}, plus percent`} disabled={readOnly || lanes} /> : <span className="off">{not[0]}</span>}
             <em>{v == null ? not[1] : price.startsWith('×') ? <>a click about <b>{price}</b> my bid</> : price ? <>a click about <b>{price}</b></> : 'over the bid itself'}</em>
           </div>
         )

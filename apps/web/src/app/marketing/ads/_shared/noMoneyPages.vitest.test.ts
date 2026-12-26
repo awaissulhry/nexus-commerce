@@ -14,6 +14,7 @@ import { act, createElement, type ComponentType, type ReactElement, type ReactNo
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { patched, type Patch } from '@/lib/testing/patched'
 import { read, smallPage, type SmallNode } from '@/lib/testing/small-dom'
+import { LOSES_MONEY } from './whole'
 
 // The questions of a page hold the first and the last hour of a day of the person who looks: here always in Rome, on every machine.
 vi.hoisted(() => { process.env.TZ = 'Europe/Rome' })
@@ -122,6 +123,8 @@ describe('the pages of the ads, for who may see all, some and none of the money'
       expect(got.broke, `${who}: the page broke`).toEqual([])
       expect(lines.filter((l) => NONSENSE.test(l)), `${who}: this says nothing`).toEqual([])
       for (const [w, what] of [[ZERO, 'a zero'], [/no sale\b/gi, '"no sale"']] as const) expect(count(whole, w), `${who}: ${what} more often than the owner sees it`).toBeLessThanOrEqual(count(owner, w))
+      // A rule is changed with its money limit: who did not get it reads why the save is held, and never a start value in its place.
+      if (of === 'maker') { expect([who, whole.includes(LOSES_MONEY)]).toEqual([who, who === 'none']); if (who === 'none') expect(whole).not.toMatch(/\[?100\.00\]?/) }
       if (who === 'none') expect(lines.filter((l) => AMOUNT.test(l.replace(READABLE, '')) && !EXAMPLE.test(l)), 'an amount of money').toEqual([])
     }
     if (!writes) expect([...fresh], 'questions without an answer in the file').toEqual([])

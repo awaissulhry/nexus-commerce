@@ -146,7 +146,7 @@ export function read(from: SmallNode): { words: string; said: string[] } {
     if (n.nodeType !== 1) return ''
     const el = n as SmallElement
     if (['style', 'script', 'svg'].includes(el.localName)) return ''
-    for (const k of ['title', 'aria-label', 'placeholder']) { const v = el.getAttribute(k); if (v) said.add(v) }
+    for (const k of ['title', 'aria-label', 'aria-description', 'placeholder']) { const v = el.getAttribute(k); if (v) said.add(v) }
     const field = el.localName === 'input' ? ` [${el.value || el.getAttribute('value') || ''}] ` : ''
     return `${el.childNodes.map(walk).join('')}${field}${LINES.has(el.nodeName) ? '\n' : ['SPAN', 'B', 'EM', 'A'].includes(el.nodeName) ? ' ' : ''}`
   }
