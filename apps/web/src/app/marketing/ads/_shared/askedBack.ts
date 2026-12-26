@@ -3,12 +3,12 @@
  * €1.42 before, over your highest bid, €0.70. Put it back all the same?". For one change and for many: the count stands in the question. The server
  * wrote nothing of it until then; the same undo with the yes puts back exactly the value that stood there (`undo-own-limits.ts` of the API).
  *
- * Every way back of the ads pages is sent through here (`askedBack.vitest.test.ts` looks at that).
+ * Every way back of the ads pages is sent through here, also the old values that the Ad Manager writes again itself (`askedBack.vitest.test.ts` looks at that).
  */
 import { askBackAnyway, readNeedsConfirmation, type OwnLimitLine } from './sendAnyway'
 import { plainWords } from './serverWords'
 
-export interface BackAnswer { status: number; body: unknown }
+export interface BackAnswer { status: number; body: unknown; /** How many went already, when one answer is about many. */ went?: number }
 /** What stands in the body of an undo besides its own: nothing, or the yes. */
 export type BackYes = Partial<{ confirmOwnLimits: true }>
 const waitsOf = (a: BackAnswer): { limits: OwnLimitLine[]; changes: number; currency: string | null } | null => {
@@ -22,7 +22,7 @@ export async function askedBacks<K, A extends BackAnswer>(keys: readonly K[], se
   await round(keys, {})
   const waits = [...out].flatMap(([key, a]) => { const w = waitsOf(a); return w ? [{ key, ...w }] : [] })
   if (!waits.length) return out
-  const money = new Set(waits.map((w) => w.currency)), went = [...out.values()].filter((a) => a.status >= 200 && a.status < 300).length
+  const money = new Set(waits.map((w) => w.currency)), went = [...out.values()].reduce((n, a) => n + (a.went ?? (a.status >= 200 && a.status < 300 ? 1 : 0)), 0)
   if (await askBackAnyway(waits.flatMap((w) => w.limits), waits.reduce((n, w) => n + w.changes, 0), money.size === 1 ? [...money][0]! : null, went)) await round(waits.map((w) => w.key), { confirmOwnLimits: true })
   return out
 }

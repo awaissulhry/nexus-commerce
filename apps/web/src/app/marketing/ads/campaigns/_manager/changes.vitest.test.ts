@@ -6,6 +6,7 @@ import { adsSwitchedOff } from '@nexus/shared/ads-places'
 import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
 import { serverWords } from '../../_shared/serverWords'
 import { HELD } from '../../_parts/stopTime'
+import { setSendAnywayAsker, type SendAnywayAsk } from '../../_shared/sendAnyway'
 import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
 import { isGoingBack, lowShort } from './levels'
 import { outsideShop } from './lowest'
@@ -241,6 +242,13 @@ describe('sending', () => {
     const out = await takeBack([{ step: step(line(), 'budget', { budget: { mode: 'set', value: 12 } }), state: 'on_its_way', logId: 'l1' }, { step: step(line(), 'acos', { acos: 18 }), state: 'saved' }], send)
     expect(out.map((o) => o.state)).toEqual(['back', 'back'])
     expect(seen.map((r) => [r.path, r.body?.targetAcos]).sort()).toEqual([['/api/advertising/campaigns/c1/automation', 0.25], ['/api/advertising/changes/l1/undo', undefined]])
+  })
+  it('🔴 nothing goes past a limit without a question: an old value that is written again waits for the yes too, in one question with the others', async () => {
+    const seen: SendAnywayAsk[] = [], bid = (id: string, next: number) => ({ ...step(line(), 'acos', { acos: 18 }), id, next: String(next) }), went: Outcome[] = [{ step: step(line(), 'budget', { budget: { mode: 'set', value: 12 } }), state: 'on_its_way', logId: 'l1' }, { step: bid('own', 18), state: 'saved' }]
+    const limits = [{ limit: 'entity_bounds', reason: 'bid 142¢ exceeds the 70¢ ceiling (Campaign.maxBidCents on c)' }], shop = () => answers((r) => (r.body?.confirmOwnLimits ? { status: 200, body: { ok: true, reversed: 1 } } : { status: 409, body: { ok: false, reason: `This goes past your bid or budget limit: ${limits[0]!.reason}. It is your own limit, so you can send it anyway.`, needsConfirmation: { limits, ...(r.path.endsWith('/undo') ? { changes: 1, currency: 'EUR' } : {}) } } }))
+    setSendAnywayAsker(async (a) => { seen.push(a); return true }); const yes = shop(), out = await takeBack(went, yes.send)
+    expect(seen.map((a) => [a.changes, a.back, a.limits.length])).toEqual([[2, { currency: 'EUR' }, 1]]); expect(out.map((o) => o.state)).toEqual(['back', 'back']); expect(yes.seen.map((r) => !!r.body?.confirmOwnLimits)).toEqual([false, false, true, true])
+    setSendAnywayAsker(async () => false); const no = shop(); expect((await takeBack(went, no.send)).map((o) => [o.state, o.why])).toEqual([['on_its_way', 'Not taken back: €1.42 is over your highest bid, €0.70'], ['saved', 'Not taken back: €1.42 is over your highest bid, €0.70']]); expect(no.seen).toHaveLength(2); setSendAnywayAsker(null)
   })
   it('🔴 a way back that did not work is never "taken back": the line says why, and can be pressed again', async () => {
     const went: Outcome[] = [{ step: step(line(), 'budget', { budget: { mode: 'set', value: 12 } }), state: 'on_its_way', logId: 'l1' }], back = async (status: number, body: Record<string, unknown>) => (await takeBack(went, answers(() => ({ status, body })).send))[0]!
