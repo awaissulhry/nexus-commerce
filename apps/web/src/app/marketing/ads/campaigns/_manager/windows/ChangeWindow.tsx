@@ -12,7 +12,7 @@ import { Button, Checkbox, Input, NumberStepper, RadioCard, SegmentedControl, Ta
 import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import type { BudgetMode } from '../../../_shared/budgetInput'
-import { GOAL_WORDS, TYPE_WORDS, goesToShop, isEbay, isTest, kindsOf, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
+import { GOAL_WORDS, TYPE_WORDS, goesToShop, isEbay, isTest, kindsOf, notForYouWhy, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
 import { count, money, percent, readNumber, whenWords } from '../format'
 import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
@@ -22,6 +22,7 @@ import { underLowest } from '../lowest'
 import { goesSays } from '../wait'
 import { DoneFoot, Leave, LeftOut, OnTheWay, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import { RulesPart, useBudgetRules } from './RulesPart'
+import { NEEDS_MONEY } from '../../../_shared/whole'
 
 const WHATS: Array<{ id: Kind; label: string; icon: ReactNode }> = [
   { id: 'budget', label: 'Budget a day', icon: <HandCoins size={15} /> }, { id: 'rate', label: 'Rate', icon: <HandCoins size={15} /> }, { id: 'rates', label: 'Lowest, highest rate', icon: <Ruler size={15} /> }, { id: 'onoff', label: 'On, sleep, pause', icon: <Power size={15} /> },
@@ -97,6 +98,8 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const listings = useListings(lines, kinds.some((k) => k.id === 'rate') && (what === 'rate' || touched.includes('rate')))
   const [reason, setReason] = useState(''), [trial, setTrial] = useState(false)
 
+  // What stands there now was taken out for this person: no field is drawn, for an empty one would say "None".
+  const blind = lines.every((l) => notForYouWhy(l, what) !== null)
   const now = touched.length ? touched : [what]
   const pair = (x: Array<string | null>) => ({ min: x[0] == null ? null : readNumber(x[0]), max: x[1] == null ? null : readNumber(x[1]) })
   const badOf = (k: Kind): string | null => {
@@ -133,7 +136,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
       <Modal className="am-win" open onClose={onClose} size="xxl" title={done ? outcomeWords(flow.outcomes) : one ? first.name : `Change ${count(lines.length)} campaigns`} subtitle={done ? undefined : <span className="am-sub3">{`You see every change before it is saved. ${wait} ${danger ? 'It cannot come back.' : back}`}</span>}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} />
           : <><GoesTo to={toShop && !test ? shop : 'Nexus'} />{what !== 'agent' && <Checkbox checked={trial} onChange={(e) => setTrial(e.target.checked)} label="Only test it" />}{more > 0 && <span className="am-sub">Up to <b>{money(more, cur)}</b> more a day</span>}<OnTheWay flow={flow} all={steps.length} /><span className="am-grow am-newline" /><Leave flow={flow} onClose={onClose} />
-            <Go room={eb ? 'End for ever' : 'Archive for ever'} data-none={what === 'agent' || undefined} variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={bad ?? (out.length === lines.length ? 'Nothing here can be changed from Nexus' : moved ? null : 'This is how it is now: nothing to save')} onClick={() => (trial ? flow.trial(steps) : flow.start(steps))}>{trial ? `Test ${moved}` : yes}</Go></>}>
+            <Go room={eb ? 'End for ever' : 'Archive for ever'} data-none={what === 'agent' || undefined} variant={danger ? 'danger' : 'primary'} busy={flow.phase === 'sending'} heldReason={bad ?? (out.length === lines.length ? (out.every((x) => x.why === NEEDS_MONEY) ? NEEDS_MONEY : 'Nothing here can be changed from Nexus') : moved ? null : 'This is how it is now: nothing to save')} onClick={() => (trial ? flow.trial(steps) : flow.start(steps))}>{trial ? `Test ${moved}` : yes}</Go></>}>
         {done ? <Results outcomes={flow.outcomes} noun="Campaign" /> : (
           <div className="am-chw">
             <div className="what" role="tablist" aria-label="What to change" aria-orientation="vertical">{kinds.map((k) => <Button variant="ghost" role="tab" className="am-what" aria-selected={k.id === what} key={k.id} onClick={() => setWhat(k.id)}>{k.icon}<span className="am-grow">{labelOf(k.id)}</span>{touched.includes(k.id) && <i className="dot" role="img" aria-label="Has a change" />}</Button>)}</div>
@@ -141,10 +144,10 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
               {touched.length > 0 && <div className="am-row am-tight"><span className="am-small am-sub">You change:</span>{touched.map((k) => <TokenChip key={k} onRemove={() => setTouched((t) => t.filter((x) => x !== k))} removeLabel={`Leave ${labelOf(k)} as it is`}>{labelOf(k)}</TokenChip>)}</div>}
               {out.length > 0 && <LeftOut out={out} all={out.length === lines.length} />}
 
-              {what === 'budget' && <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={how} onChange={(v) => { if ((v === 'set') !== (how === 'set')) setAmount(v === 'set' ? '' : '20'); put(setHow, 'budget')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: `Set to ${sign}` } : h))} /></Field><Field label={how === 'set' ? 'New budget' : 'How much'} error={badOf('budget') ?? undefined}><span className="am-w136"><Input size="sm" value={amount} onChange={(e) => put(setAmount, 'budget')(e.target.value)} prefix={how === 'set' ? sign : undefined} suffix={how === 'set' ? undefined : '%'} inputMode="decimal" aria-label={how === 'set' ? 'New budget' : 'How much'} /></span></Field><span className="am-sub">Never under {sign}1.00. Past your own limits you get a question first.{eb && ' eBay takes 15 changes a day for each campaign.'}</span></div>}
+              {what === 'budget' && !blind && <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={how} onChange={(v) => { if ((v === 'set') !== (how === 'set')) setAmount(v === 'set' ? '' : '20'); put(setHow, 'budget')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: `Set to ${sign}` } : h))} /></Field><Field label={how === 'set' ? 'New budget' : 'How much'} error={badOf('budget') ?? undefined}><span className="am-w136"><Input size="sm" value={amount} onChange={(e) => put(setAmount, 'budget')(e.target.value)} prefix={how === 'set' ? sign : undefined} suffix={how === 'set' ? undefined : '%'} inputMode="decimal" aria-label={how === 'set' ? 'New budget' : 'How much'} /></span></Field><span className="am-sub">Never under {sign}1.00. Past your own limits you get a question first.{eb && ' eBay takes 15 changes a day for each campaign.'}</span></div>}
               {what === 'budget' && past.length > 0 && <Banner tone="warning" title={`${past.length} of ${moved} ${past.length === 1 ? 'goes' : 'go'} past your own limits`}>{past.slice(0, 3).map((x) => `${x.line.name}: ${x.past}`).join(' · ')}{past.length > 3 && ` · and ${past.length - 3} more`}. You are asked before they are sent.</Banner>}
 
-              {what === 'rate' && <>
+              {what === 'rate' && !blind && <>
                 <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={rateHow} onChange={(v) => { if ((v === 'set') !== (rateHow === 'set')) setRate(v === 'set' ? '' : '10'); put(setRateHow, 'rate')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: 'Set to %' } : h))} /></Field><Field label="How much"><span className="am-w136"><Input size="sm" value={rate} onChange={(e) => put(setRate, 'rate')(e.target.value)} suffix="%" inputMode="decimal" aria-label="How much" /></span></Field><span className="am-sub">{rateHow === 'set' ? 'One rate for all listings.' : 'Each listing is counted from its own rate.'} {listings.rows ? `${listings.rows.length} listings.` : listings.error ?? 'Reading the listings…'}</span></div>
                 {costless > 0 && <p className="am-check warn"><Info size={14} aria-hidden /><span>Nexus does not know what a sale of {costless === 1 ? '1 of these listings' : `${costless} of these listings`} earns. Add {costless === 1 ? 'its' : 'their'} cost first. You can still save.</span></p>}
                 {steps.some((x) => (x.req.body.override as unknown) !== undefined) || overEarn(listings.rows, rateHow, readNumber(rate) ?? 0) || listings.rows?.some((r) => r.listing?.ratePct != null && r.losesOverPct === undefined) ? <Field label="Over what some listings earn: why do you want this?" hint="Without a reason these listings are refused, the others go"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: a push of two weeks" /></Field> : null}
@@ -163,8 +166,8 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
                 {onoff === 'sleep' && asleep.length > 0 && <p className="am-check"><Info size={14} aria-hidden /><span>{asleep.length === 1 ? '1 sleeps' : `${asleep.length} sleep`} already.</span></p>}
               </>}
 
-              {what === 'acos' && <div className="set"><Field label="Target ACoS" hint="Ads cost out of 100 of sales"><NumberOrNone label="Target ACoS" value={acos} onChange={put(setAcos, 'acos')} none="None" suffix="%" /></Field><span className="am-sub">This number moves the bids: rules and the Brain work towards it. “None” = they use the goal of the rule.</span></div>}
-              {(what === 'bids' || what === 'limits') && <><LimitPair value={what === 'bids' ? bids : limits} onChange={what === 'bids' ? put(setBids, 'bids') : put(setLimits, 'limits')} prefix={sign} /><p className="am-sub">Rules, plans and the Brain never go outside. When you go outside by hand, you get a question first.</p></>}
+              {what === 'acos' && !blind && <div className="set"><Field label="Target ACoS" hint="Ads cost out of 100 of sales"><NumberOrNone label="Target ACoS" value={acos} onChange={put(setAcos, 'acos')} none="None" suffix="%" /></Field><span className="am-sub">This number moves the bids: rules and the Brain work towards it. “None” = they use the goal of the rule.</span></div>}
+              {(what === 'bids' || what === 'limits') && !blind && <><LimitPair value={what === 'bids' ? bids : limits} onChange={what === 'bids' ? put(setBids, 'bids') : put(setLimits, 'limits')} prefix={sign} /><p className="am-sub">Rules, plans and the Brain never go outside. When you go outside by hand, you get a question first.</p></>}
 
               {what === 'places' && <>
                 {plan.length > 0 && <Banner tone="warning" title={one ? 'A plan writes these numbers every hour' : `${plan.length} of ${lines.length} campaigns follow a plan`} action={<Button size="sm" onClick={() => router.push('/marketing/ads/rules-automation/dayparting')}>Open the plans</Button>}>The hourly plan or the Brain writes the places again each hour. Your number is gone in the next hour.</Banner>}
@@ -242,6 +245,7 @@ const overEarn = (rows: Listing[] | null, how: BudgetMode, value: number) => !!r
 function ratePlan(l: Line, rows: Listing[] | null, how: BudgetMode, value: number, reason: string): ReturnType<typeof planOf> | null {
   const now = nowWords(l, 'rate')
   if (l.kind !== 'ebay_general') return { state: 'out', now, why: 'only eBay General has a rate' }
+  if (notForYouWhy(l, 'rate') || rows?.some((r) => r.campaign.id === l.id && r.listing && r.listing.ratePct === undefined)) return { state: 'out', now, why: NEEDS_MONEY }
   if (l.settings?.rateBy === 'shop') return { state: 'out', now, why: 'eBay moves its rate daily: change the limit on its page' }
   if (l.settings?.rateBy === 'by_rule') return { state: 'out', now, why: 'it takes its listings by a rule: change the rate on its page' }
   if (!rows || !value) return null
@@ -255,6 +259,7 @@ function ratePlan(l: Line, rows: Listing[] | null, how: BudgetMode, value: numbe
 function ratesPlan(l: Line, v: { min: number | null; max: number | null }): ReturnType<typeof planOf> {
   const now = nowWords(l, 'rates')
   if (l.kind !== 'ebay_general') return { state: 'out', now, why: 'only eBay General has a rate' }
+  if (notForYouWhy(l, 'rate')) return { state: 'out', now, why: NEEDS_MONEY }
   if (v.min == null && v.max == null) return { state: 'same', now }
   return { state: 'change', step: { id: `rates:${l.key}`, kind: 'rates', line: l, now, next: `${v.min == null ? 'none' : percent(v.min, 1)} – ${v.max == null ? 'none' : percent(v.max, 1)}`, to: 'nexus', req: { method: 'PUT', path: `/api/ebay-ads/campaigns/${encodeURIComponent(l.id)}/automation-policy`, body: { rateFloorPct: v.min, rateCapPct: v.max } } } }
 }

@@ -135,10 +135,13 @@ describe('rankCensus', () => {
 })
 
 describe('the Rank & Dayparting coverage strip reads both', () => {
+  // With business profiles on the server takes money out for who may not see it: the numbers are asked by somebody who may.
+  const seesMoney = { isOwner: true, permissions: new Set<string>() }, seesNone = { isOwner: false, permissions: new Set(['ads.view']) }
+  let reader: typeof seesMoney = seesMoney
   beforeAll(async () => {
     const { default: advertisingRoutes } = await import('../../routes/advertising.routes.js')
     app = Fastify()
-    app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+    app.addHook('preHandler', (request, _reply, done) => { (request as { __rbacResolved?: unknown }).__rbacResolved = reader; withWorkspace(business, done) })
     await app.register(advertisingRoutes, { prefix: '/api' })
     await app.ready()
   }, 120_000)
@@ -153,6 +156,14 @@ describe('the Rank & Dayparting coverage strip reads both', () => {
     // 6a — the list to add from: campaigns that hold no schedule and no plan, Sponsored Products only; the others' spend apart.
     expect(c.items.map((i: { id: string }) => i.id)).toEqual([id.itPlanned])
     expect(c).toMatchObject({ uncoveredSpendCents: 0, notForHourlyPlansSpendCents: 123 })
+  })
+
+  it('who may not see money gets the same counts without what they cost', async () => {
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1'); reader = seesNone
+    try {
+      const c = await coverage()
+      expect(c).toMatchObject({ total: 8, covered: 2, uncovered: 1, notForHourlyPlans: 2, uncoveredSpendCents: null, notForHourlyPlansSpendCents: null })
+    } finally { reader = seesMoney; vi.unstubAllEnvs() }
   })
 
   it('one market narrows the total the same way the census does', async () => {

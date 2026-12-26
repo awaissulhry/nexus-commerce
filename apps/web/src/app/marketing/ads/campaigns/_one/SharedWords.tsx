@@ -15,6 +15,7 @@ import { getJson, noteChange } from '../_manager/read'
 import { LeftOut } from '../_manager/windows/flow'
 import { bestWords, blocksOf, shortName, type Block, type Cockpit, type Contest } from './pageone'
 import { addedWords } from '../../_shared/serverWords'
+import { whole } from '../../_shared/whole'
 
 const match = (c: Contest) => MATCH_WORDS[c.matchType.toLowerCase()] ?? c.matchType
 export function SharedWords({ cockpit, error, again, currency, held, test, onChanged }: { cockpit: Cockpit | null; error: string | null; again: () => void; currency: string | null; held: string | null; test: boolean; onChanged: () => void }) {
@@ -25,7 +26,7 @@ export function SharedWords({ cockpit, error, again, currency, held, test, onCha
   return <>
     <Card title="Your own campaigns want the same search" sub="Then you pay more than needed. The best place keeps the word, the others block it. Other products may use the same word: that is fine." right={list.length > 0 && <Button size="sm" variant="primary" heldReason={held ?? (left.length ? undefined : 'All are solved')} onClick={() => setOpen(left)}>Solve all {left.length}…</Button>}>
       {!list.length ? <EmptyState title="No word is shared" description="Every search has one campaign of this portfolio." /> : <Table min={880} label="Shared words" density="roomy" stackOnPhone columns={['Search', 'Best place', 'Also in', 'Clicks, 30 days', 'Spend, 30 days', '']} widths={[undefined, undefined, undefined, '100px', '124px', '172px']} align={[undefined, 'left', 'left', 'right', 'right', 'right']} rows={list.slice(0, most).map((c) => {
-        const best = c.contenders.find((x) => x.campaignId === c.championCampaignId), rest = c.contenders.filter((x) => x !== best), sum = (f: (x: Contest['contenders'][number]) => number) => c.contenders.reduce((a, x) => a + f(x), 0)
+        const best = c.contenders.find((x) => x.campaignId === c.championCampaignId), rest = c.contenders.filter((x) => x !== best), sum = (f: (x: Contest['contenders'][number]) => number | undefined) => whole(c.contenders, f)
         return { id: key(c), cells: [<Button key="b" variant="link" inline className="am-wrap" onClick={() => setOpen([c])}><span><b>{c.term}</b> · {match(c)}</span></Button>, best ? <span key="t" title={best.campaignName}><Tag tone="positive" className="am-tag1"><span className="am-dots">{shortName(best.campaignName)}</span></Tag></span> : '–', <span key="r" title={rest.map((x) => x.campaignName).join(', ')}>{rest.length > 2 ? `${shortName(rest[0]!.campaignName)} and ${rest.length - 1} more` : rest.map((x) => shortName(x.campaignName)).join(', ')}</span>, count(sum((x) => x.clicks30d)), money(sum((x) => x.spend30dCents), currency), done.has(key(c)) ? <Tag key="x" tone="positive">{test ? 'Blocked, saved' : 'Blocked, on its way'}</Tag> : <Button key="x" size="sm" heldReason={held ?? undefined} onClick={() => setOpen([c])}>Block it in {rest.length === 1 ? 'the other' : `${rest.length} others`}…</Button>] }
       })} />}
       {list.length > most && <div className="am-row"><Button size="sm" onClick={() => setMost(list.length)}>See all {count(list.length)}</Button></div>}

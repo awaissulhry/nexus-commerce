@@ -11,6 +11,7 @@ import { plainText } from '../bid/_shared/plain'
 import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parseBid } from '../bid/bids/bidsModel'
 import { GATE_MEANS, type WaitingAsk } from './waitingModel'
 import type { EbayProposal } from './ebayRules'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 export interface AskLine {
   id: string
@@ -64,7 +65,7 @@ export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskL
     id: p.id, target: p.entityRef.keywordId ? `ebay:${p.entityRef.keywordId}` : null, group, ebay: true, name: p.entityRef.keywordText ?? (p.entityRef.listingId ? `Listing ${p.entityRef.listingId}` : 'eBay'), match: null,
     campaign: p.entityRef.campaignName ? { name: p.entityRef.campaignName, href: p.entityRef.campaignId ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(p.entityRef.campaignId)}` : null } : null, adGroup: null,
     why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}`),
-    now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: null,
+    now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: p.proposedAction.to === null ? NEEDS_MONEY : null,
   }
 }
 

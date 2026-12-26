@@ -92,7 +92,7 @@ export function RuleHistory({ rule, brain, days, onDays, checks, error, again, m
               const f = changeFromTo(x, market), s = changeStateView({ delivery: x.delivery, undoBlocked: x.undoBlocked }), b = wayBack(x)
               return { id: x.id, cells: [
                 <span key="w" className="ads-two-line"><b title={x.target?.name}>{x.target?.name ?? x.campaign?.name ?? '–'}{!/bid/i.test(x.field) && `, ${fieldWord(x.field)}`}</b><em>{x.campaign?.href ? <AdsLink className="ads-link" href={x.campaign.href}>{x.campaign.name}</AdsLink> : x.campaign?.name}{x.adGroup && <>, {x.adGroup.href ? <AdsLink className="ads-link" href={x.adGroup.href}>{x.adGroup.name}</AdsLink> : x.adGroup.name}</>}</em></span>,
-                <span key="c" className="ads-b-ba"><span className="ads-muted">{f.from}</span> → <b>{f.to}</b></span>,
+                <span key="c" className="ads-b-ba">{f.from === '—' && f.to === '—' ? 'changed' : <><span className="ads-muted">{f.from}</span> → <b>{f.to}</b></>}</span>,
                 s.state ? <Tag key="t" tone={s.tone === 'success' ? 'positive' : s.tone === 'info' || s.tone === 'warning' ? 'info' : s.tone}>{SHOP_WORD[s.state]}</Tag> : <span key="t" className="ads-muted" title="No record of it">–</span>,
                 b.kind === 'undo' ? <Button key="u" size="sm" heldReason={held} onClick={() => onBack([x], 'Take back 1 change')}><Undo2 size={13} aria-hidden /> Take back</Button> : s.state === 'undone' ? '' : <span key="u" className="ads-small ads-muted">{b.reason}</span>,
               ] }

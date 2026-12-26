@@ -21,6 +21,7 @@ import { POSTURE_WORDS, lockPlan, posturePlan, rateLimitsPlan, type Part, type P
 import { driftWords, ebayAsk, ruleAsk, type Drift, type EbayProposal } from './waiting'
 import { Waiting } from './Waiting'
 import { serverWords } from '../../_shared/serverWords'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 const ADS = '/marketing/ads'
 const CHANGES: Record<AdsOneWorker['changes'], string> = { bids: 'Bids', budget: 'Budget', places: 'Places', words: 'New keywords', blocked: 'Blocked words', other: 'Other' }
@@ -87,7 +88,7 @@ export function AmazonAutomation({ stamp, line: l, onOpen, onSteps, onChanged }:
     <div className="am-col am-gap">
       <Card title="May Nexus change this campaign?" sub={held ? `Nexus only reads Amazon${l.market ? ` ${adsMarketName(l.market)}` : ''}. This switch waits until writing is open there.` : 'The main switch of this campaign. It wins over every rule and plan.'}>
         <fieldset className="am-shut am-two-cards" disabled={!!held} title={held ?? undefined}>
-          <RadioCard name="may-here" checked={yes} selected={yes} onChange={() => { if (!yes) may() }} title="Yes, inside my limits" description={`${range('bids', s.minBidCents, s.maxBidCents)}, ${range('budget', s.minBudgetCents, s.maxBudgetCents)}${s.minBudgetCents ?? s.maxBudgetCents ? ' a day' : ''}.`.replace(/^./, (x) => x.toUpperCase())} />
+          <RadioCard name="may-here" checked={yes} selected={yes} onChange={() => { if (!yes) may() }} title="Yes, inside my limits" description={s.minBidCents === undefined || s.minBudgetCents === undefined ? `The limits of the campaign hold. ${NEEDS_MONEY} to read them.` : `${range('bids', s.minBidCents, s.maxBidCents ?? null)}, ${range('budget', s.minBudgetCents, s.maxBudgetCents ?? null)}${s.minBudgetCents ?? s.maxBudgetCents ? ' a day' : ''}.`.replace(/^./, (x) => x.toUpperCase())} />
           <RadioCard name="may-here" checked={!yes} selected={!yes} onChange={() => { if (yes) may() }} title="No, only me" description="Rules and plans still look, but change nothing here." />
         </fieldset>
         {!held && <div className="am-locks"><b>Or lock only a part</b>{PARTS.map(([k, t, d]) => { const on = locks.includes(k); return <span key={k} className="am-lv" title={d}><Toggle checked={on} onChange={(v) => { const p = lockPlan(l, k, v); if (p.state === 'change') onSteps([p.step]) }} aria-label={`Lock ${t.toLowerCase()}`} /><span>{t} {on ? <b>locked</b> : <span className="am-muted">open</span>}</span></span> })}<span className="am-small am-sub">A locked part is yours alone. “Min bid” hours still lower a locked bid, and give it back.</span></div>}

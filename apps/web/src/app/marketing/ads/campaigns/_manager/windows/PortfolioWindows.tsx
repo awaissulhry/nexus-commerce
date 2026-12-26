@@ -16,6 +16,7 @@ import { EVERYWHERE, kindOf, placeOf, placeWords, readRules, setPlace, type Plac
 import { post } from '../send'
 import type { WindowProps } from './Windows'
 import { serverWords } from '../../../_shared/serverWords'
+import { NEEDS_MONEY } from '../../../_shared/whole'
 
 type Done = { ok: boolean; words: string }
 /** One write of a portfolio, in words. The server says if it reached Amazon (live), stayed here (local) or was refused. */
@@ -35,11 +36,13 @@ export function CapWindow({ line: p, testMode, answer, onClose, onChanged }: Win
   const cur = p?.cap?.currency ?? p?.currency ?? 'EUR', was = p?.cap ?? null
   const [name, setName] = useState(p?.name ?? ''), [market, setMarket] = useState(p?.market ?? '')
   const [kind, setKind] = useState<'none' | 'month' | 'dates'>(was ? (was.policy === 'dates' ? 'dates' : 'month') : 'none')
-  const [amount, setAmount] = useState(was ? (was.amountCents / 100).toFixed(2) : ''), [from, setFrom] = useState(was?.from ?? ''), [to, setTo] = useState(was?.to ?? '')
+  const [amount, setAmount] = useState(was?.amountCents === undefined ? '' : (was.amountCents / 100).toFixed(2)), [from, setFrom] = useState(was?.from ?? ''), [to, setTo] = useState(was?.to ?? '')
   const [busy, setBusy] = useState(false), [done, setDone] = useState<Done | null>(null)
   const places = (where.list.answer?.places ?? answer?.places ?? []).filter((x) => x.channel === 'AMAZON' && x.market)
-  const n = readNumber(amount), sameCap = kind === 'none' ? !was : !!was && Math.round((n ?? 0) * 100) === was.amountCents && (kind === 'month') === (was.policy === 'month') && (kind === 'month' || (from === was.from && to === was.to)), sameName = name.trim() === (p?.name ?? '')
-  const held = !name.trim() ? 'Type a name first' : !p && !market ? 'Pick a market first' : p && was && kind === 'none' ? 'Planned: Nexus cannot take a cap away yet' : kind !== 'none' && !(n && n > 0) ? 'Type how much they may spend' : kind === 'dates' && (!from || !to || from > to) ? 'Pick the first and the last day' : p && sameCap && sameName ? 'This is how it is now' : null
+  // A cap this person may not see stays as it is: only the name can be changed.
+  const hidden = !!was && was.amountCents === undefined
+  const n = readNumber(amount), sameCap = hidden || kind === 'none' ? !was : !!was && Math.round((n ?? 0) * 100) === was.amountCents && (kind === 'month') === (was.policy === 'month') && (kind === 'month' || (from === was.from && to === was.to)), sameName = name.trim() === (p?.name ?? '')
+  const held = !name.trim() ? 'Type a name first' : !p && !market ? 'Pick a market first' : p && was && kind === 'none' ? 'Planned: Nexus cannot take a cap away yet' : kind !== 'none' && !hidden && !(n && n > 0) ? 'Type how much they may spend' : kind === 'dates' && (!from || !to || from > to) ? 'Pick the first and the last day' : p && sameCap && sameName ? 'This is how it is now' : null
   const save = async () => {
     setBusy(true); setDone(null)
     const budget = kind === 'none' || sameCap ? {} : { budget: { amount: n, currencyCode: cur, policy: kind === 'month' ? 'monthlyRecurring' : 'dateRange', ...(kind === 'dates' ? { startDate: from, endDate: to } : {}) } }
@@ -62,11 +65,11 @@ export function CapWindow({ line: p, testMode, answer, onClose, onChanged }: Win
         <Said done={done} />
         <div className="am-two-cards"><Field label="Name"><Input data-autofocus={!p || undefined} value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Jackets Italy" /></Field>
           <Field label="Market"><Listbox width="100%" value={market} emptyIsPlaceholder placeholder="Pick a market" disabled={!!p} onChange={setMarket} options={places.map((x) => { const off = x.access === 'read' && !testMode; return { value: x.market!, label: `${adsMarketName(x.market!)}${off ? ', only read' : ''}`, ...(off ? { heldReason: x.whyReadOnly ?? 'Nexus only reads there' } : {}) } })} /></Field></div>
-        <Field label="Cap"><SegmentedControl size="sm" ariaLabel="Cap" value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: 'none', label: 'No cap' }, { value: 'month', label: 'Each month' }, { value: 'dates', label: 'Between two dates' }]} /></Field>
+        {hidden ? <p className="am-sub">{NEEDS_MONEY}. Its cap stays as it is.</p> : <><Field label="Cap"><SegmentedControl size="sm" ariaLabel="Cap" value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: 'none', label: 'No cap' }, { value: 'month', label: 'Each month' }, { value: 'dates', label: 'Between two dates' }]} /></Field>
         {kind !== 'none' && <Field label="All campaigns together may spend"><Input data-autofocus={!!p || undefined} prefix={currencySymbol(cur)} suffix={kind === 'month' ? 'a month' : 'in all'} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="500.00" /></Field>}
         {kind === 'dates' && <div className="am-two-cards"><Field label="From"><DateField value={from} onChange={setFrom} /></Field><Field label="To"><DateField value={to} onChange={setTo} /></Field></div>}
         {p && kind !== 'none' && <Banner tone="info">{p.cap?.usedPct != null ? `${Math.round(p.cap.usedPct)}% of the cap is used. ` : ''}When the cap is reached, Amazon stops all {count(p.campaigns.on)} campaigns that are on{kind === 'month' ? ' until the 1st' : ''}.</Banner>}
-        {kind === 'none' && (was ? <Banner tone="warning" title={<>Take the cap away <Planned /></>}>Amazon can do it, Nexus not yet. Until then set a very high cap, or take it away at Amazon.</Banner> : <p className="am-sub">Without a cap only the budgets a day hold the money.</p>)}
+        {kind === 'none' && (was ? <Banner tone="warning" title={<>Take the cap away <Planned /></>}>Amazon can do it, Nexus not yet. Until then set a very high cap, or take it away at Amazon.</Banner> : <p className="am-sub">Without a cap only the budgets a day hold the money.</p>)}</>}
       </div>
     </Modal>
   )

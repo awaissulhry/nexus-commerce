@@ -4,7 +4,7 @@
  * with `campaign`, `group` or `portfolio`. The API answers with these types (GET /api/advertising/one/…).
  *
  * The same rules as in ads-places.ts: a number nobody read is null, money of two currencies is never added, percent is in
- * points, money is in the smallest unit of its currency.
+ * points, money is in the smallest unit of its currency. A money key with `?` is not there for who may not see it (ads-manager.ts).
  */
 import type { AdsPlacesSummary } from './ads-places.js'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine, AdsManagerPortfolioLine, AdsManagerRef, AdsManagerSetter } from './ads-manager.js'
@@ -19,9 +19,9 @@ export interface AdsOneAbout {
   /** The campaigns of that product on this channel, the largest ads cost first: for the arrows in the head. */
   campaigns: AdsManagerRef[]
   /** The ads cost of this one out of all of them, percent points; null when nothing was spent. */
-  sharePct: number | null
+  sharePct?: number | null
   /** The ACoS over which its products lose money: the lowest and the highest of them; null when no product cost is known. */
-  losesOver: { min: number; max: number } | null
+  losesOver?: { min: number; max: number } | null
 }
 
 /** Only on eBay. */
@@ -29,11 +29,11 @@ export interface AdsOneEbay {
   /** eBay allows 15 changes of a budget on one day. */
   budgetChangesToday: number
   /** General with eBay's own rate: it never goes over this. */
-  rateCapPct: number | null
+  rateCapPct?: number | null
   /** General with a rate of each listing: the lowest and the highest one. */
-  rates: { min: number; max: number } | null
+  rates?: { min: number; max: number } | null
   /** The highest price of a click a campaign got when it was made (eBay picks the searches). */
-  maxClickCents: number | null
+  maxClickCents?: number | null
   madeInNexus: boolean
   /** The rule that picks its listings; null: they are picked by hand. */
   picksBy: AdsOneListingRule[] | null
@@ -68,7 +68,7 @@ export interface AdsOnePortfolio {
   summary: AdsPlacesSummary
   readAt: string | null
   /** Spent since the cap began (the 1st of the month, or its first day). */
-  spentOfCap: { spendCents: number; day: number; of: number } | null
+  spentOfCap: { spendCents?: number; day: number; of: number } | null
   /** Variations with an ad in it. */
   products: number
   /** What the guard of page one may do now: off · observe (it only looks) · auto. */
@@ -82,12 +82,12 @@ export interface AdsOneProduct {
   shopItem: string | null
   imageUrl: string | null
   campaigns: number
-  spendCents: number | null
-  salesCents: number | null
-  acos: number | null
+  spendCents?: number | null
+  salesCents?: number | null
+  acos?: number | null
   orders: number | null
   stock: number | null
-  losesOverPct: number | null
+  losesOverPct?: number | null
 }
 export interface AdsOneProducts { products: AdsOneProduct[]; campaigns: number; currency: string | null }
 
@@ -108,7 +108,7 @@ export interface AdsOneBlocked {
   shop: 'arrived' | 'refused'
   why: string | null
   /** What buyers who typed it did in this place in the 90 days before it was blocked; null when the shop gives no such number. */
-  before: { clicks: number; spendCents: number } | null
+  before: { clicks: number; spendCents?: number } | null
 }
 export interface AdsOneBlockedAnswer { lines: AdsOneBlocked[]; total: number; currency: string | null }
 

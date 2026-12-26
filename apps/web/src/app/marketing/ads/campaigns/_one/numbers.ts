@@ -4,6 +4,7 @@ import type { AdsOneAbout } from '@nexus/shared/ads-one'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { DASH, count, money, percent } from '../_manager/format'
 import { RULE_WORDS, type Tile } from '../_manager/overview'
+import { NEEDS_MONEY } from '../../_shared/whole'
 
 export const shortName = (name: string): string => { const first = name.split(/[ ,|]/)[0] ?? name; return first.length > 16 ? 'this product' : first }
 
@@ -12,7 +13,8 @@ const pct = (now: number | null, before: number | null): number | null => (now =
 function sides(s: AdsPlacesSummary) {
   const c = s.total.compare, sales = s.channels[0]?.sales[0]
   if (!c) return null
-  const cost = c.cost[0]
+  // Without the right to see money there is nothing to compare of it.
+  const x = c.cost?.[0], cost = x?.spendCents !== undefined && x.previousSpendCents !== undefined ? { ...x, spendCents: x.spendCents, previousSpendCents: x.previousSpendCents } : undefined
   return {
     cost: cost?.spendChangePct ?? null, sales: sales?.salesChangePct ?? null, orders: c.orders?.pct ?? null, views: c.views?.pct ?? null,
     acos: cost && sales?.salesCents && sales.previousSalesCents ? (cost.spendCents / sales.salesCents - cost.previousSpendCents / sales.previousSalesCents) * 100 : null,
@@ -24,7 +26,7 @@ export interface OneNumbers { n: AdsManagerNumbers; currency: string | null; sum
 export function oneTiles({ n, currency, summary: s, ebay, about, whole, goal, offsite }: OneNumbers): Tile[] {
   const d = sides(s), channel = s.channels[0]?.channel ?? (ebay ? 'EBAY' : 'AMAZON'), shop = ebay ? 'eBay' : 'Amazon'
   const change = (by: number | null | undefined, up: boolean | null, unit: '%' | 'pts' = '%'): Tile['change'] => (by == null ? null : { by, unit, good: up == null || Math.abs(by) < 0.05 ? null : up ? by > 0 : by < 0 })
-  const m = (v: number | null) => money(v, currency, whole), name = about?.product ? shortName(about.product.name) : null
+  const m = (v: number | null | undefined) => money(v, currency, whole), name = about?.product ? shortName(about.product.name) : null
   const limit = about?.losesOver ? `loses money over ${percent(about.losesOver.min, 0)}` : null
   const tiles: Array<Omit<Tile, 'values' | 'accent'>> = [
     { key: 'spend', label: ebay ? 'Ad fees' : 'Spend', value: m(n.spendCents), hint: offsite ? 'on Google and other sites' : name && about?.sharePct != null ? `${percent(about.sharePct, 0)} of ${name} on ${shop}` : `${s.window.days} days`, change: change(d?.cost, null), graph: true },
@@ -35,8 +37,8 @@ export function oneTiles({ n, currency, summary: s, ebay, about, whole, goal, of
     { key: 'views', label: 'Views', value: count(n.views), hint: n.ctr == null ? 'nobody saw it' : `${percent(n.ctr, 2)} clicked`, change: change(d?.views, true), graph: true },
   ]
   // No day was read: nothing is known, so no 0 stands there.
-  const none = s.total.read.days === 0
-  return tiles.map((x) => ({ ...x, values: [], ...(none ? { value: DASH, hint: 'not read yet', change: null } : {}) }))
+  const none = s.total.read.days === 0, hidden = (k: string) => n.spendCents === undefined && /^(spend|sales|acos|cpc)/.test(k)
+  return tiles.map((x) => ({ ...x, values: [], ...(hidden(x.key) ? { value: DASH, hint: NEEDS_MONEY, change: null, graph: false } : none ? { value: DASH, hint: 'not read yet', change: null } : {}) }))
 }
 /** "Same as at Amazon, 12 min ago". */
 export function agoWords(iso: string | null, now = Date.now()): string | null {

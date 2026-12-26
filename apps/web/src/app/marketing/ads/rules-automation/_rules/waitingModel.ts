@@ -21,6 +21,7 @@ import type { ReviewChange, ReviewResult } from '@/design-system/patterns'
 import type { OwnLimitLine } from '../../_shared/sendAnyway'
 import { periodWord, relWords } from '../bid/_shared/format'
 import { holdWord, marketMoney, plural, type BidRuleRow, type Ref } from '../bid/rules/bidRulesModel'
+import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 
 // ── the API's shapes ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -183,7 +184,7 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
   const campaign = src.campaignId ? { id: src.campaignId, name: src.campaignName ?? src.campaignId, href: campaignHref(src.campaignId) } : null
   const adGroup = src.adGroupId && src.campaignId ? { id: src.adGroupId, name: src.adGroupName ?? src.adGroupId, href: adGroupHref(src.campaignId, src.adGroupId) } : null
   const gate = s.entityType === 'AD_TARGET' ? gateOf(c.owners.get(s.entityId)) : null
-  const change = askChange(s, s.marketplace ?? c.market)
+  const change = askChange(s, s.marketplace ?? c.market), cents = askCents(s)
   const seen = s.lastSeenAt ? new Date(s.lastSeenAt).getTime() : NaN
   return {
     id: s.id,
@@ -192,13 +193,13 @@ export function askOf(s: WaitingSuggestion, c: AskContext): WaitingAsk {
     campaign,
     adGroup,
     ...change,
-    ...askCents(s),
+    ...cents,
     market: s.marketplace ?? c.market,
     reason: askReason(s.metrics),
     age: relWords(s.createdAt, c.now),
     expires: !Number.isFinite(seen) ? null : seen + c.expiryMs <= c.now ? 'now' : relWords(new Date(seen + c.expiryMs).toISOString(), c.now),
     gate,
-    held: c.ruleHeld ?? (gate === 'brainStopped' ? GATE_MEANS.brainStopped : null),
+    held: c.ruleHeld ?? (gate === 'brainStopped' ? GATE_MEANS.brainStopped : change.what === 'Bid' && cents.nextCents === null && askHidden(s, true) ? NEEDS_MONEY : null),
   }
 }
 

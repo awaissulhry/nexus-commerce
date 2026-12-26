@@ -28,9 +28,9 @@ describe('the tiles', () => {
   })
   it('profit takes the last place only when it is known, and says what is missing in it', () => {
     const s = summary()
-    s.shop.profit.sums = [{ currency: 'EUR', profitBeforeAdsCents: 9000, spendCents: 3000, profitAfterAdsCents: 6000, costKnownPct: 100, costEstimatedPct: 0 }]
+    s.shop.profit!.sums = [{ currency: 'EUR', profitBeforeAdsCents: 9000, spendCents: 3000, profitAfterAdsCents: 6000, costKnownPct: 100, costEstimatedPct: 0 }]
     expect(tilesOf(s).at(-1)).toMatchObject({ label: 'Profit after ads', value: '€60', graph: false, hint: 'After product cost and fees, not VAT' })
-    s.shop.profit.sums[0]!.profitAfterAdsCents = null
+    s.shop.profit!.sums[0]!.profitAfterAdsCents = null
     expect(tilesOf(s).at(-1)!.label).toBe('Orders')
   })
   it('one channel has its own five', () => {

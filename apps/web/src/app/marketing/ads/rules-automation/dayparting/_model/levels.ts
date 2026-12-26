@@ -53,6 +53,8 @@ export interface Level {
   scoped: boolean
   /** The plan names a level that somebody deleted: these hours hold nothing. */
   gone?: boolean
+  /** It has a bid of its own, and this person may not see it. */
+  hidden?: boolean
 }
 const GREY = 'var(--nds-text-3)'
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.max(lo, Math.min(hi, Math.round(v)))
@@ -82,6 +84,7 @@ export function levelOf(row: LevelRow, ...owns: Array<Own | null | undefined>): 
     pct: r.bidDeltaPct ?? 0, fixedCents: r.bidValueCents ?? 0,
     floorCents: r.pause ? clamp(r.floorBidCents ?? LOWEST_CENTS, LIMITS.floor) : LOWEST_CENTS,
     capCents: r.maxCpcCents ?? null, mine: !r.builtIn, scoped: !!r.scopeCampaignId || !!r.scopeProductId,
+    ...((r.bidMode === 'deltaPct' && r.bidDeltaPct === undefined) || (r.bidMode === 'absolute' && r.bidValueCents === undefined) ? { hidden: true } : {}),
   }
 }
 
@@ -111,7 +114,7 @@ export function levelSays(l: Level, money: Money): string {
   const on = ticked(l), many = on.length > 1
   const places = on.filter((p) => many || (l.places[p.id] ?? 0) > 0).map((p) => `${many ? p.short : p.name} +${l.places[p.id]}%`)
   if (l.base === 'floor') return [`Bids at ${money(l.floorCents)}, never paused`, ...places].join(' · ')
-  const bid = l.base === 'pct' ? `my bids ${signed(l.pct)}` : l.base === 'set' ? `bid ${money(l.fixedCents)}` : ''
+  const bid = l.hidden ? 'a bid of its own' : l.base === 'pct' ? `my bids ${signed(l.pct)}` : l.base === 'set' ? `bid ${money(l.fixedCents)}` : ''
   return [...places, bid].filter(Boolean).join(' · ') || 'Normal bids'
 }
 /** For a narrow cell: "80·40·20", "+100%", "€0.02". */

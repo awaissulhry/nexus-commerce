@@ -4,6 +4,16 @@
  */
 export const NEEDS_MONEY = 'You need the permission to see money'
 export const NEEDS_MARGINS = 'You need the permission to see margins'
+/** A plan is saved as one piece: who does not see its amounts would save it without them. */
+export const LOSES_MONEY = 'You need the permission to see money: a save from here would take the amounts out of it'
+
+const lacks = (o: unknown, k: string): boolean => !!o && typeof o === 'object' && !(k in o)
+/** The bid or the budget that a rule asks for was taken out of its question: a yes to a number nobody can see is no yes. */
+export const askHidden = (s: { current?: unknown; proposedAction?: unknown; metrics?: unknown }, bid = false): boolean => lacks((s.proposedAction as { metrics?: unknown } | null | undefined)?.metrics, 'spendCents') || lacks(s.metrics, 'acos') || (bid && lacks(s.current, 'bidCents'))
+
+const GONE = new Set(['–', '—'])
+/** "€4.20 → €5.00". Both sides taken out: that it changed is all that is left to say, never "– → –". */
+export const fromTo = (from: string, to: string): string => (GONE.has(from) && GONE.has(to) ? 'changed' : `${from} → ${to}`)
 
 /** The sum of all; null when one of them is not there. */
 export function whole<T>(xs: readonly T[], of: (x: T) => number | null | undefined): number | null {

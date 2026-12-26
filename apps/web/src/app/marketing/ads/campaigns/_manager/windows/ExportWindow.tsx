@@ -20,9 +20,9 @@ const ImportCsvModal = dynamic(() => import('../../../ebay/_modals/ImportCsvModa
 
 /** One line of the file. Every number in its plain form, so a sheet can count with it. Pure. */
 export function csvRow(l: AdsManagerLine): Array<string | number | null> {
-  if (l.level === 'products') return [l.name, l.sku, '', '', '', '', l.cost.map((c) => `${(c.spendCents / unitsOf(c.currency)).toFixed(2)} ${c.currency}`).join(' + '), l.sales.map((s) => `${s.channel} ${(s.salesCents / unitsOf(s.currency)).toFixed(2)} ${s.currency}`).join(' + '), null, l.orders, l.clicks, l.views, null]
-  const n = l.numbers, m = (x: number | null) => (x == null ? null : Number((x / unitsOf(l.currency ?? 'EUR')).toFixed(2)))
-  return [l.name, l.id, l.channel, l.market, 'status' in l ? l.status : '', 'campaign' in l ? l.campaign?.name ?? '' : '', m(n.spendCents), m(n.salesCents), n.acos, n.orders, n.clicks, n.views, l.currency]
+  if (l.level === 'products') return [l.name, l.sku, '', '', '', '', (l.cost ?? []).flatMap((c) => (c.spendCents === undefined ? [] : [`${(c.spendCents / unitsOf(c.currency)).toFixed(2)} ${c.currency}`])).join(' + '), l.sales.flatMap((s) => (s.salesCents === undefined ? [] : [`${s.channel} ${(s.salesCents / unitsOf(s.currency)).toFixed(2)} ${s.currency}`])).join(' + '), null, l.orders, l.clicks, l.views, null]
+  const n = l.numbers, m = (x: number | null | undefined) => (x == null ? null : Number((x / unitsOf(l.currency ?? 'EUR')).toFixed(2)))
+  return [l.name, l.id, l.channel, l.market, 'status' in l ? l.status : '', 'campaign' in l ? l.campaign?.name ?? '' : '', m(n.spendCents), m(n.salesCents), n.acos ?? null, n.orders, n.clicks, n.views, l.currency]
 }
 export const CSV_HEAD = ['Name', 'Id', 'Channel', 'Market', 'Status', 'Campaign', 'Spend', 'Sales', 'ACoS %', 'Orders', 'Clicks', 'Views', 'Currency']
 const cell = (v: string | number | null): string => { const s = v == null ? '' : String(v); const safe = /^[=+\-@\t]/.test(s) && typeof v === 'string' ? `'${s}` : s; return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe }

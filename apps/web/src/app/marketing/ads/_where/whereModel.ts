@@ -267,10 +267,11 @@ export function costOf(places: readonly AdsPlace[]): CostSum {
   const notRead: AdsPlace[] = []
   let hidden = false
   for (const p of places) {
+    // Without the right to see ads money the API takes the whole list out, or `spendCents` in it: that is hidden, not unread and not zero.
+    if (!p.numbers.cost) { hidden = true; continue }
     if (!p.numbers.cost.length) notRead.push(p)
     for (const c of p.numbers.cost) {
-      // Without the right to see ads money the API takes `spendCents` out: that is hidden, not unread and not zero.
-      if (typeof (c.spendCents as number | undefined) === 'number') by.set(c.currency, (by.get(c.currency) ?? 0) + c.spendCents)
+      if (c.spendCents !== undefined) by.set(c.currency, (by.get(c.currency) ?? 0) + c.spendCents)
       else hidden = true
     }
   }

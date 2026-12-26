@@ -23,6 +23,7 @@ import { Table } from '../../_parts/Table'
 import { MakerPage } from '../../_parts/MakerPage'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
+import { LOSES_MONEY } from '../../_shared/whole'
 import { emitAdsChange } from '../_shared/adsBus'
 import { detectScheduleConflicts } from './_model/scheduleConflicts'
 import { notSponsoredSentence, readSaveAnswer } from './_model/planSave'
@@ -103,7 +104,7 @@ interface MakerProps {
   hourly: { board: NonNullable<ReturnType<typeof useHourly>['board']['data']>; rows: LevelRow[]; plans: NonNullable<ReturnType<typeof useHourly>['read']>['plans']; campaigns: NonNullable<ReturnType<typeof useHourly>['read']>['campaigns']; options: ReturnType<typeof useHourly>['options']['data']; optionsError: string | null; again: () => Promise<void> }
 }
 function Maker({ start, planId, hourly }: MakerProps) {
-  const router = useRouter(), may = usePermission('ads.campaigns.manage')
+  const router = useRouter(), may = usePermission('ads.campaigns.manage'), seesMoney = usePermission('financials.adspend.view')
   const { board, rows, plans, options } = hourly, edit = planId !== null
   // The plan as it was opened: a save compares with it, and sends what nobody touched as it came.
   const [stored, setStored] = useState(() => board.plans.find((p) => p.id === planId) ?? null), [was, setWas] = useState(start.draft)
@@ -228,7 +229,9 @@ function Maker({ start, planId, hourly }: MakerProps) {
   // ── save ──
   const now = momentIn(d.timezone, new Date(board.now)), engine = engineWords(board.engine), auto = d.auto === true
   const twin = plans.some((p) => p.id !== planId && p.name.trim().toLowerCase() === d.name.trim().toLowerCase() && (p.stored.portfolioId ?? '') === d.portfolioId)
-  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
+  // The values of its levels hold prices: the server took them out for who may not see money, so a save (or a copy) would lose them.
+  const blind = !seesMoney && Object.keys({ ...was.planOwn, ...was.campaignOwn }).length > 0
+  const held = !may ? 'You may look at this plan, not change it. Ask the owner of the business.' : blind ? LOSES_MONEY : twin || nameError ? 'This name is used already' : saveHeld({ ...d, campaignIds: ids })
   const newSpecials = specials.filter((s) => !s.id)
   const changed = isDirty(was, d)
   const dirty = !busy && may && (changed || (!edit && specials !== specialWas && specials.length > 0) || (!edit && ids.length > 0))

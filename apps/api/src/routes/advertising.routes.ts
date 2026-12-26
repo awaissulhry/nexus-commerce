@@ -20,11 +20,11 @@ import { workspaceKey, workspaceContext } from '@nexus/database/workspace-contex
  *   POST /cron/true-profit-rollup/trigger
  */
 
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { rightsOf } from './advertising-manager.routes.js'
-import { changeWithoutMoney, questionWithoutMoney, withoutAmounts } from '../services/advertising/one/history.js'
+import { changeWithoutMoney, questionWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
 import { logger } from '../utils/logger.js'
@@ -112,6 +112,18 @@ import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising
 import type { Stopper } from '../services/advertising/stop-writes.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { keptValues } from '../services/advertising/hourly-plans/values.js'
+
+/**
+ * The older reads that the pages of one portfolio, of the limits and of page one use: what the server's list of money names does not know
+ * (`dailyBudgetEur`), and the amounts in their sentences, are taken out for a person who may not see ad spend.
+ */
+const withoutAdSpend = financialFilterHookWith(Object.fromEntries([
+  'dailyBudgetEur', 'dailyBudgetCents', 'spend30dCents', 'sales30dCents', 'acos30d', 'minBidCents', 'maxBidCents', 'budgetAmountCents', 'costEur', 'spendAtStakeCents', 'salesAtStakeCents', 'recoverableCents',
+  'targetAcosPct', 'cpcCeiling', 'suppressedFloorCents', 'dailySpendCapCents', 'currentBidCents', 'nextBidCents', 'fromCents', 'toCents', 'lastMonthSpendCents', 'nextMonthBudgetCents',
+].map((k) => [k, FIELDS.financialsAdspendView])))
+const forReader = async (request: FastifyRequest, reply: FastifyReply, body: unknown): Promise<unknown> => (rightsOf(request).adSpend ? body : wordsWithoutAmounts(await withoutAdSpend(request, reply, body)))
+/** "ACOS 38% over the family cap 30%": a reason that names what a sale costs says that it was that, and not how much. */
+const reasonFor = (request: FastifyRequest, reason: string): string => (rightsOf(request).adSpend || !/\bacos\b/i.test(reason) ? reason : reason.replace(/\s\d[\d.]*%/g, ''))
 
 /**
  * CM-24 — the most targets (positives and negatives together) one ad-group read returns. A safety bound, far above
@@ -2238,7 +2250,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     })
     rows.sort((a, b) => b.adSpendCents - a.adSpendCents)
     reply.header('Cache-Control', 'private, max-age=60')
-    return { rows }
+    const { financialsAdspendView: spent, financialsRevenueView: sold, financialsMarginsView: left } = FIELDS
+    return financialFilterHookWith({ adSpendCents: spent, adSalesCents: spent, revenueCents: sold, tacos: [spent, sold], profitCents: left, marginPct: left })(request, reply, { rows })
   })
 
   // PC.7 — bulk action on the campaigns behind selected products. Resolves
@@ -6751,7 +6764,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as Record<string, string | undefined>
     const { analyzeBudgetManager } = await import('../services/advertising/ads-budget-manager.service.js')
     reply.header('Cache-Control', 'private, max-age=60')
-    return analyzeBudgetManager({ month: q.month })
+    return forReader(request, reply, await analyzeBudgetManager({ month: q.month }))
   })
   fastify.post('/advertising/budget-manager/plans', async (request, reply) => {
     const b = request.body as Record<string, unknown>
@@ -9016,7 +9029,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const r = await getCoverageSet(id)
     if (!r) { reply.status(404); return { error: 'no coverage set for this portfolio yet' } }
     reply.header('Cache-Control', 'private, max-age=30')
-    return r
+    return forReader(request, reply, r)
   })
 
   fastify.patch('/advertising/coverage-sets/:setId', async (request, reply) => {
@@ -9037,7 +9050,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { runCoverageEngineOnce } = await import('../services/advertising/ads-coverage-engine.service.js')
     const r = await runCoverageEngineOnce({ previewSetId: setId })
     reply.header('Cache-Control', 'no-store')
-    return {
+    return forReader(request, reply, {
       mode: r.mode,
       termsEvaluated: r.termsEvaluated,
       controlsSkipped: r.controlsSkipped,
@@ -9045,10 +9058,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       decisions: r.decisions.map((d) => ({
         term: d.term, campaignName: d.campaignName,
         action: d.decision.action, currentBidCents: d.currentBidCents,
-        nextBidCents: d.decision.nextBidCents, reason: d.decision.reason,
+        nextBidCents: d.decision.nextBidCents, reason: reasonFor(request, d.decision.reason),
         share: d.share,
       })),
-    }
+    })
   })
 
   fastify.patch('/advertising/coverage-terms/:termId', async (request, reply) => {
@@ -9065,7 +9078,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const r = await getFamilyCockpit(id)
     if (!r) { reply.status(404); return { error: 'portfolio not found' } }
     reply.header('Cache-Control', 'private, max-age=30')
-    return r
+    return forReader(request, reply, { ...r, contests: r.contests.map((c) => ({ ...c, championReason: reasonFor(request, c.championReason) })) })
   })
 
   // Portfolios P2/P3 — rename / archive / set budget-cap (gated live PUT to Amazon + local mirror).
@@ -10272,12 +10285,12 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const q = request.query as { marketplace?: string; managedOnly?: string; search?: string; limit?: string }
     const { getGuardrailGrid } = await import('../services/advertising/ads-control-room-detail.service.js')
     reply.header('Cache-Control', 'no-store')
-    return getGuardrailGrid({
+    return forReader(request, reply, await getGuardrailGrid({
       marketplace: q.marketplace || null,
       managedOnly: q.managedOnly === '1' || q.managedOnly === 'true',
       search: q.search || null,
       limit: q.limit ? Number(q.limit) : undefined,
-    })
+    }))
   })
 
   // ACR.1.2b — set or clear a campaign's per-dimension authority pins. W3-2 — the logic lives in
@@ -10379,7 +10392,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const days = Number.isFinite(raw) ? Math.min(60, Math.max(1, raw)) : 14
     const { getCoverageEngineLog } = await import('../services/advertising/ads-coverage-engine.service.js')
     reply.header('Cache-Control', 'no-store')
-    return { days, rows: await getCoverageEngineLog(days) }
+    return forReader(request, reply, { days, rows: (await getCoverageEngineLog(days)).map((r) => ({ ...r, reason: r.reason && reasonFor(request, r.reason) })) })
   })
 }
 
