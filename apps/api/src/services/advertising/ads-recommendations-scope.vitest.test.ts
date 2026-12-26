@@ -54,7 +54,7 @@ vi.mock('./brain/lever-owners.js', async (importOriginal) => ({
   campaignLeverOwners: async (ids: string[]) => new Map(ids.filter((id) => h.owners.has(id)).map((id) => [id, h.owners.get(id)])),
 }))
 
-const { buildRecommendations, recommendationsWithoutMoney, stakeWords } = await import('./ads-recommendations.service.js')
+const { applyRecommendation, buildRecommendations, recommendationsWithoutMoney, stakeWords } = await import('./ads-recommendations.service.js')
 const { muteMarkets, unmuteMarkets, muteRecommendations, unmuteRecommendations } = await import('./ads-recommendation-mutes.service.js')
 const { getTool } = await import('../agents/tool-registry.js')
 
@@ -171,6 +171,27 @@ describe('for a page', () => {
     expect(page.recommendations.find((r) => r.id === 'bid:up-t')!.detail).toContain('€0.50 → €0.60'); expect(page.leftOut).toEqual({ total: 2, byReason: { otherAds: 1, atOwnLimit: 1 } })
     expect(bids(await feed())).toEqual({ 'bid:sb-t': [40, 40], 'bid:it-on-t': [40, 40], 'bid:up-t': [75, 75], 'bid:at-t': [36, 36] })
     await inside(async () => { await db().campaign.update({ where: { id: 'it-on' }, data: { maxBidCents: null, minBidCents: null } }); await db().adTarget.deleteMany({ where: { id: { in: ['sb-t', 'up-t', 'at-t'] } } }); await db().adGroup.delete({ where: { id: 'it-sb-g' } }); await db().campaign.delete({ where: { id: 'it-sb' } }) })
+  })
+})
+
+describe('a bid far over the highest one', () => {
+  const bid = async () => (await inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 'it-on-t' } }))).bidCents, set = (bidCents: number) => inside(() => db().adTarget.update({ where: { id: 'it-on-t' }, data: { bidCents } }))
+  it('🔴 the page shows the limit, and the yes of a person sends exactly that; one step of a rule would stop above it and be refused', async () => {
+    await inside(async () => {
+      await db().campaign.update({ where: { id: 'it-on' }, data: { dynamicBidding: { targetAcos: 0.25, maxBidChangePct: 30 } } }); await db().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 70 } })
+    })
+    await set(129); h.bids = [{ ...proposal('it-on-t', 'campaign', 0.25), currentBidCents: 129, proposedBidCents: 60, deltaCents: -69 }]; h.negatives = []; h.graduations = []
+    const line = (await feed({ pages: true })).recommendations.find((r) => r.id === 'bid:it-on-t')!, say = (byHand: boolean) => inside(() => applyRecommendation({ kind: 'bid', payload: line.apply!.payload as Record<string, unknown>, userId: 'user:u1', ...(byHand ? { byHand } : {}) }))
+    expect([line.change, line.byHand]).toEqual([{ nowCents: 129, nextCents: 70 }, true])
+    expect((await say(false)).result).toMatchObject({ applied: 0, stayed: [{ targetId: 'it-on-t', why: expect.stringContaining('90¢ exceeds the 70¢') }] }); expect(await bid()).toBe(129)
+    expect((await say(true)).result).toMatchObject({ applied: 1 }); expect(await bid()).toBe(70)
+    await inside(async () => { await db().adBidPolicy.deleteMany({}); await db().campaign.update({ where: { id: 'it-on' }, data: { dynamicBidding: { targetAcos: 0.25 } } }) }); await set(50)
+  })
+  it('"everything is stopped" holds that yes, as before', async () => {
+    await inside(() => db().adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', halted: true, haltReason: 'test' }, update: { halted: true, haltReason: 'test' } }))
+    const r = await inside(() => applyRecommendation({ kind: 'bid', payload: { changes: [{ targetId: 'it-on-t', proposedBidCents: 45 }] }, userId: 'user:u1', byHand: true }))
+    expect(r.result).toMatchObject({ applied: 0, stayed: [{ targetId: 'it-on-t', why: expect.stringContaining('stopped') }] }); expect(await bid()).toBe(50)
+    await inside(() => db().adsAutomationState.update({ where: { id: 'singleton' }, data: { halted: false, haltReason: null } }))
   })
 })
 

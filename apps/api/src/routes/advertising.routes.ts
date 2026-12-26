@@ -7180,7 +7180,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     if (!b?.kind || !b?.payload) { reply.status(400); return { error: 'kind + payload required' } }
     const { applyRecommendation } = await import('../services/advertising/ads-recommendations.service.js')
     // R2 — the person who pressed Apply; the writes said `automation:bid-optimizer` / `budget-pacing` before.
-    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: personActor(request) })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
+    try { return await asked(b.stopWindow, () => applyRecommendation({ kind: b.kind!, payload: b.payload!, userId: personActor(request), byHand: true })) } catch (e) { reply.status(500); return { error: (e as Error)?.message } }
   })
 
   // ── AX.10: Budget pacing ────────────────────────────────────────────

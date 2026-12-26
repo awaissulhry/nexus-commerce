@@ -25,7 +25,7 @@ import { byWeight, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troubl
 import { money, percent, word } from './asks-pure.js'
 import { limitsNow, marksNow } from './marks.js'
 import { placesOf } from './places.js'
-import { bidBands, FREE, higherWithin, inLimits, isOurs, leftOut, lowerWithin, type Band } from './repair-limits.js'
+import { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin, type Band, type Within } from './repair-limits.js'
 import { stockAlerts } from './stock.js'
 
 const DAY = 86_400_000, AMS = `COALESCE(p."reportRunId", '') <> 'ams-stream'`
@@ -89,8 +89,8 @@ async function numberAlerts(days: number, limits: Limits, now: Date): Promise<{ 
     prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, dailyBudget: true, bidsSuppressedAt: true, minBudgetCents: true, maxBudgetCents: true } }),
   ])
   const set = new Map(settings.map((s) => [s.id, s])), goals = new Map(dear.flatMap((g) => g.rows.map((r) => [r.id, r.goal] as const))), worth = keywords.filter((k) => k.ours && tooDear(k, goals.get(k.campaign.id)!))
-  const bands = await bidBands(worth.map((k) => ({ id: k.id, adGroupId: k.adGroupId, campaignId: k.campaign.id, next: lowerBid(k.bidCents) }))).catch((e: unknown) => { logger.warn('[ads-today] the limits of the bids could not be read, so the server asks at the send', { error: e instanceof Error ? e.message : String(e) }); return new Map<string, Band>() })
-  return { campaigns: rows.length, alerts: groups.map((g): Alert => ({ ...head(g, days), chart: chartOf(g, series), choices: choicesOf(g, bids, keywords, bands, (id) => { const s = set.get(id); return { budgetCents: Math.round(Number(s?.dailyBudget ?? 0) * 100), low: !!s?.bidsSuppressedAt, band: { min: s?.minBudgetCents ?? null, max: s?.maxBudgetCents ?? null } } }) })) }
+  const bidsAt = await bidsWithin(worth.map((k) => ({ id: k.id, adGroupId: k.adGroupId, campaignId: k.campaign.id, now: k.bidCents, next: lowerBid(k.bidCents) }))).catch((e: unknown) => { logger.warn('[ads-today] the limits of the bids could not be read, so the server asks at the send', { error: e instanceof Error ? e.message : String(e) }); return new Map<string, Within>() })
+  return { campaigns: rows.length, alerts: groups.map((g): Alert => ({ ...head(g, days), chart: chartOf(g, series), choices: choicesOf(g, bids, keywords, bidsAt, (id) => { const s = set.get(id); return { budgetCents: Math.round(Number(s?.dailyBudget ?? 0) * 100), low: !!s?.bidsSuppressedAt, band: { min: s?.minBudgetCents ?? null, max: s?.maxBudgetCents ?? null } } }) })) }
 }
 function head(g: Group, days: number): Omit<Alert, 'chart' | 'choices'> {
   const goals = [...new Set(g.rows.map((r) => r.goal))]
@@ -124,14 +124,14 @@ async function keywordsOf(ids: string[], from: Date, to: Date): Promise<Word[]> 
 }
 /** The lowest bid a stop puts (ads-bid-suppression.service.ts): the ad stays on and costs almost nothing. */
 export const VERY_LOW = 2
-function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly Word[], bands: ReadonlyMap<string, Band>, set: (id: string) => { budgetCents: number; low: boolean; band: Band }): AdsTodayChoice[] {
+function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly Word[], bidsAt: ReadonlyMap<string, Within>, set: (id: string) => { budgetCents: number; low: boolean; band: Band }): AdsTodayChoice[] {
   const low: AdsTodayChoice = { repair: 'bids_low', more: 'cost', held: null, lines: g.rows.filter((r) => !set(r.id).low).map((r) => { const b = bids.get(r.id); return line(r.id, r.name, { id: r.id, name: r.name }, b ? money(b.low, b.high) : null, money(VERY_LOW), money(r.costCents)) }) }
   // Which searches are waste is judged by the page Negative targeting: its lines are read when the window asks for them.
   const block: AdsTodayChoice = { repair: 'block', more: 'cost', lines: [], held: null }
   if (g.trouble === 'no_sale') return [low, block]
   if (g.trouble === 'too_expensive') {
     const goal = new Map(g.rows.map((r) => [r.id, r.goal])), dear = keywords.filter((k) => goal.has(k.campaign.id) && tooDear(k, goal.get(k.campaign.id)!)), own = dear.filter((k) => k.ours)
-    const { lines, limit } = inLimits(own, (k) => lowerWithin(k.bidCents, lowerBid(k.bidCents), bands.get(k.id) ?? FREE)), list = lines.sort((a, b) => b.l.costCents - a.l.costCents).slice(0, 200)
+    const { lines, limit } = inLimits(own, (k) => { const at = bidsAt.get(k.id); return at ? at.next : lowerBid(k.bidCents) }), list = lines.sort((a, b) => b.l.costCents - a.l.costCents).slice(0, 200)
     return [...(list.length ? [{ repair: 'bids_down' as const, more: 'acos' as const, held: null, lines: list.map(({ l: k, next }) => line(k.id, k.name, k.campaign, money(k.bidCents), money(next), k.salesCents ? percent(Math.round((k.costCents / k.salesCents) * 1000) / 10) : word('no_sale'))), ...leftOut(dear.length - own.length, limit) }] : []), block, ...(list.length ? [] : [low])]
   }
   if (g.trouble === 'spend_jump') {

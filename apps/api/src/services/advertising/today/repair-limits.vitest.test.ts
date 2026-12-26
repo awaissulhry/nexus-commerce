@@ -9,7 +9,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-conte
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work), c = () => database.client as any
-const { bidBands, higherWithin, inLimits, isOurs, leftOut, lowerWithin } = await import('./repair-limits.js'), { alertsNow } = await import('./alerts.js'), { effectiveBidBounds } = await import('../ads-write-gate.js')
+const { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin } = await import('./repair-limits.js'), { alertsNow } = await import('./alerts.js'), { effectiveBidBounds } = await import('../ads-write-gate.js')
 
 describe('one number inside the limits', () => {
   it('🔴 lower: to the highest bid when that is lower still, never under the lowest bid, and not at all where it stands there already', () => {
@@ -57,6 +57,15 @@ describe('"Lower the bids" of an alert', () => {
   }))
   it('the ceiling of the price for a click is a highest bid too', () => inside(async () => {
     await c().adTarget.update({ where: { id: 'high' }, data: { clicks: 10, spendCents: 400 } }); await c().campaign.update({ where: { id: 'sp' }, data: { dynamicBidding: { targetAcos: 0.2, cpcCeiling: { enabled: true, multiple: 1.5 } } } })
-    expect((await bidBands([{ id: 'high', adGroupId: 'g-sp', campaignId: 'sp', next: 84 }])).get('high')).toEqual({ min: null, max: 60 })
+    expect((await repair()).lines.high).toEqual([105, 60])
+    await c().adTarget.update({ where: { id: 'high' }, data: { clicks: 0, spendCents: 0 } }); await c().campaign.update({ where: { id: 'sp' }, data: { dynamicBidding: { targetAcos: 0.2 } } })
+  }))
+  it('🔴 the largest change of a campaign holds a proposal too, and a bid far over its highest one goes there at once, by hand', () => inside(async () => {
+    await c().campaign.update({ where: { id: 'sp' }, data: { dynamicBidding: { targetAcos: 0.2, maxBidChangePct: 10 } } })
+    expect((await repair()).lines).toMatchObject({ high: [105, 95], middle: [60, 54] })
+    await c().adBidPolicy.create({ data: { grain: 'MARKET', scopeId: 'IT', label: 'Italy', maxBidCents: 70 } })
+    const want = (id: string, now: number, next: number) => ({ id, adGroupId: 'g-sp', campaignId: 'sp', now, next }), at = await bidsWithin([want('high', 105, 40), want('middle', 60, 40), want('near', 35, 80), want('at', 75, 90)])
+    expect([...at]).toEqual([['high', { next: 70, byHand: true }], ['middle', { next: 54, byHand: false }], ['near', { next: 39, byHand: false }], ['at', { next: null, byHand: false }]])
+    await c().campaign.update({ where: { id: 'sp' }, data: { dynamicBidding: { targetAcos: 0.2 } } })
   }))
 })
