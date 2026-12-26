@@ -26,7 +26,7 @@ import { currencySymbol } from '../../_shell/adsMarkets'
 import { LOSES_MONEY } from '../../_shared/whole'
 import { emitAdsChange } from '../_shared/adsBus'
 import { detectScheduleConflicts } from './_model/scheduleConflicts'
-import { notSponsoredSentence, readSaveAnswer } from './_model/planSave'
+import { notSponsoredSentence, savePlan } from './_model/planSave'
 import { call, useRead } from './_data/api'
 import { acosOf, cents, engineWords, statusOf } from './_data/board'
 import { pricesOf, type Touch, type Writes } from './_data/plan'
@@ -239,20 +239,18 @@ function Maker({ start, planId, hourly }: MakerProps) {
   const save = async () => {
     if (saving.current) return
     saving.current = true; setBusy(true); setError(''); setNameError('')
-    const res = await call('POST', 'rank-schedule-groups', { ...planBody(stored, draft), ...(edit ? { id: planId } : {}) }), answer = readSaveAnswer(res.body)
+    const { reply: res, answer, lost, off } = await savePlan(call, { id: edit ? planId : null, body: { ...planBody(stored, draft) }, specials: edit ? [] : newSpecials.map(({ id: _id, ...s }) => s) })
     if (!res.ok || !answer.ok) {
       saving.current = false; setBusy(false)
       if (res.status === 409) { setNameError(res.error); document.getElementById('hourly-plan-name')?.focus() } else setError(res.error || 'Nexus did not say that it is saved. Look in the list before you try again.')
       return
     }
-    const lost: string[] = []
-    if (!edit) for (const { id: _id, ...s } of newSpecials) { const r = await call('POST', `rank-schedule-groups/${answer.id}/events`, s); if (!r.ok) lost.push(s.name) }
     emitAdsChange('ads.schedule.changed')
     setWas(d); setSpecialWas(specials)
-    const q = new URLSearchParams({ saved: edit ? 'changed' : auto ? 'started' : 'made', plan: answer.id! })
+    const q = new URLSearchParams({ saved: edit ? 'changed' : auto && !off ? 'started' : 'made', plan: answer.id! })
     if (answer.leftOut.length) q.set('left', String(answer.leftOut.length))
     if (lost.length) q.set('days', String(lost.length))
-    try { window.sessionStorage.setItem('nexus.ads.hourly.saved', JSON.stringify({ name: d.name.trim(), left: notSponsoredSentence(answer.leftOut), lost })) } catch { /* the list says it shorter */ }
+    try { window.sessionStorage.setItem('nexus.ads.hourly.saved', JSON.stringify({ name: d.name.trim(), left: notSponsoredSentence(answer.leftOut), lost, off })) } catch { /* the list says it shorter */ }
     router.push(`${HOURLY_BIDS}?${q}`)
   }
 

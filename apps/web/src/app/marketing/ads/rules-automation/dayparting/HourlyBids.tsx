@@ -92,10 +92,10 @@ function Hours() {
   useEffect(() => {
     const how = q.get('saved')
     if (!how) return
-    let kept: { name?: string; left?: string; lost?: string[] } = {}
+    let kept: { name?: string; left?: string; lost?: string[]; off?: string | null } = {}
     try { kept = JSON.parse(window.sessionStorage.getItem('nexus.ads.hourly.saved') ?? '{}') } catch { /* the short words do */ }
-    const name = kept.name ? `“${kept.name}”` : 'The plan', bad = [kept.left, kept.lost?.length ? `The special days ${kept.lost.map((x) => `“${x}”`).join(', ')} were not saved: add them again.` : ''].filter(Boolean).join(' ')
-    setSaid({ tone: bad ? 'warning' : 'success', title: how === 'changed' ? `${name} is saved` : how === 'started' ? `${name} is saved and on` : `${name} is saved. It is Off`, words: bad || (how === 'changed' ? 'A plan that is on works with it within 15 minutes.' : how === 'started' ? 'It starts within 15 minutes.' : 'It sets nothing until you switch it to Auto.') })
+    const name = kept.name ? `“${kept.name}”` : 'The plan', bad = [kept.left, kept.lost?.length ? `The special days ${kept.lost.map((x) => `“${x}”`).join(', ')} were not saved: add them again.` : '', kept.off ? `${kept.off}.${kept.lost?.length ? ' Then switch it to Auto.' : ''}`.replace('..', '.') : ''].filter(Boolean).join(' ')
+    setSaid({ tone: bad ? 'warning' : 'success', title: how === 'changed' ? `${name} is saved` : how === 'started' ? `${name} is saved and on` : kept.off?.startsWith('Nexus') ? `${name} is saved` : `${name} is saved. It is Off`, words: bad || (how === 'changed' ? 'A plan that is on works with it within 15 minutes.' : how === 'started' ? 'It starts within 15 minutes.' : 'It sets nothing until you switch it to Auto.') })
     put({ saved: null, plan: null, left: null, days: null })
     void again(); void writesRead.again()
   }, [q, put, again, writesRead.again])
