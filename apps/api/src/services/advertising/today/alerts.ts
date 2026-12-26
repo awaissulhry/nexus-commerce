@@ -25,7 +25,8 @@ import { byWeight, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troubl
 import { money, percent, word } from './asks-pure.js'
 import { limitsNow, marksNow } from './marks.js'
 import { placesOf } from './places.js'
-import { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin, movedLately, type Band, type Within } from './repair-limits.js'
+import { bidsWithin, higherWithin, inLimits, isOurs, leftOut, lowerWithin, type Band, type Within } from './repair-limits.js'
+import { justMoved, movedKey, type JustMoved } from '../money-pages/just-moved.js'
 import { stockAlerts } from './stock.js'
 
 const DAY = 86_400_000, AMS = `COALESCE(p."reportRunId", '') <> 'ams-stream'`
@@ -55,8 +56,10 @@ async function oursOnly(alerts: Alert[]): Promise<Alert[]> {
   const other = new Set(ids.length ? (await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, adProduct: true, type: true } })).filter((c) => !isOurs(c)).map((c) => c.id) : [])
   return alerts.map((a) => {
     if (!a.choices.some((c) => mine(a, c))) return a
-    const choices = a.choices.map((c) => { if (!mine(a, c)) return c; const lines = c.lines.filter((l) => !other.has(l.campaign?.id ?? '')); return { ...c, lines, ...leftOut((c.out?.other ?? 0) + c.lines.length - lines.length, c.out?.limit ?? 0, c.out?.lately ?? 0) } }).filter((c) => !mine(a, c) || c.lines.length > 0), more = choices.find((c) => c.repair === 'budget_more')
-    return { ...a, choices: choices.length ? choices : [LOOK], ...('more' in a.facts ? { facts: { ...a.facts, more: more ? more.lines.reduce((n, l) => n + Number(l.next!.v) - Number(l.now!.v), 0) : 0 } } : {}) }
+    const choices = a.choices.map((c) => { if (!mine(a, c)) return c; const lines = c.lines.filter((l) => !other.has(l.campaign?.id ?? '')); return { ...c, lines, ...leftOut((c.out?.other ?? 0) + c.lines.length - lines.length, c.out?.limit ?? 0, c.out?.lately ?? 0) } }), kept = choices.filter((c) => !mine(a, c) || c.lines.length > 0), more = kept.find((c) => c.repair === 'budget_more')
+    // Nothing is left to change: the way on says why.
+    const why = kept.some((c) => mine(a, c)) ? undefined : choices.find((c) => c.out)?.out, looks = kept.length ? kept : [LOOK]
+    return { ...a, choices: why ? looks.map((c) => (c.repair === 'look' ? { ...c, out: why } : c)) : looks, ...('more' in a.facts ? { facts: { ...a.facts, more: more ? more.lines.reduce((n, l) => n + Number(l.next!.v) - Number(l.now!.v), 0) : 0 } } : {}) }
   })
 }
 
@@ -89,8 +92,10 @@ async function numberAlerts(days: number, limits: Limits, now: Date): Promise<{ 
     prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, dailyBudget: true, bidsSuppressedAt: true, minBudgetCents: true, maxBudgetCents: true } }),
   ])
   const set = new Map(settings.map((s) => [s.id, s])), goals = new Map(dear.flatMap((g) => g.rows.map((r) => [r.id, r.goal] as const))), worth = keywords.filter((k) => k.ours && tooDear(k, goals.get(k.campaign.id)!))
-  const bidsAt = await bidsWithin(worth.map((k) => ({ id: k.id, adGroupId: k.adGroupId, campaignId: k.campaign.id, now: k.bidCents, next: lowerBid(k.bidCents) }))).catch((e: unknown) => { logger.warn('[ads-today] the limits of the bids could not be read, so the server asks at the send', { error: e instanceof Error ? e.message : String(e) }); return new Map<string, Within>() }), lately = await movedLately(worth.map((k) => ({ id: k.id, now: k.bidCents })), now)
-  return { campaigns: rows.length, alerts: groups.map((g): Alert => ({ ...head(g, days), chart: chartOf(g, series), choices: choicesOf(g, bids, keywords, { at: bidsAt, lately }, (id) => { const s = set.get(id); return { budgetCents: Math.round(Number(s?.dailyBudget ?? 0) * 100), low: !!s?.bidsSuppressedAt, band: { min: s?.minBudgetCents ?? null, max: s?.maxBudgetCents ?? null } } }) })) }
+  const bidsAt = await bidsWithin(worth.map((k) => ({ id: k.id, adGroupId: k.adGroupId, campaignId: k.campaign.id, now: k.bidCents, next: lowerBid(k.bidCents) }))).catch((e: unknown) => { logger.warn('[ads-today] the limits of the bids could not be read, so the server asks at the send', { error: e instanceof Error ? e.message : String(e) }); return new Map<string, Within>() }), lately = await justMoved('AD_TARGET', worth.map((k) => ({ id: k.id, field: 'bid', now: k.bidCents })), now)
+  // A bid or a budget that went down in the last days is not lowered again from the numbers of before it.
+  const budgets = await justMoved('CAMPAIGN', settings.map((s) => ({ id: s.id, field: 'dailyBudget', now: Number(s.dailyBudget) })), now)
+  return { campaigns: rows.length, alerts: groups.map((g): Alert => ({ ...head(g, days), chart: chartOf(g, series), choices: choicesOf(g, bids, keywords, { at: bidsAt, lately }, (id) => { const s = set.get(id); return { budgetCents: Math.round(Number(s?.dailyBudget ?? 0) * 100), low: !!s?.bidsSuppressedAt, lately: budgets.get(movedKey(id, 'dailyBudget'))?.way === 'down', band: { min: s?.minBudgetCents ?? null, max: s?.maxBudgetCents ?? null } } }) })) }
 }
 function head(g: Group, days: number): Omit<Alert, 'chart' | 'choices'> {
   const goals = [...new Set(g.rows.map((r) => r.goal))]
@@ -124,21 +129,21 @@ async function keywordsOf(ids: string[], from: Date, to: Date): Promise<Word[]> 
 }
 /** The lowest bid a stop puts (ads-bid-suppression.service.ts): the ad stays on and costs almost nothing. */
 export const VERY_LOW = 2
-function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly Word[], may: { at: ReadonlyMap<string, Within>; lately: ReadonlyMap<string, 'down' | 'up'> }, set: (id: string) => { budgetCents: number; low: boolean; band: Band }): AdsTodayChoice[] {
+function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly Word[], may: { at: ReadonlyMap<string, Within>; lately: ReadonlyMap<string, JustMoved> }, set: (id: string) => { budgetCents: number; low: boolean; lately: boolean; band: Band }): AdsTodayChoice[] {
   const low: AdsTodayChoice = { repair: 'bids_low', more: 'cost', held: null, lines: g.rows.filter((r) => !set(r.id).low).map((r) => { const b = bids.get(r.id); return line(r.id, r.name, { id: r.id, name: r.name }, b ? money(b.low, b.high) : null, money(VERY_LOW), money(r.costCents)) }) }
   // Which searches are waste is judged by the page Negative targeting: its lines are read when the window asks for them.
   const block: AdsTodayChoice = { repair: 'block', more: 'cost', lines: [], held: null }
   if (g.trouble === 'no_sale') return [low, block]
   if (g.trouble === 'too_expensive') {
-    const goal = new Map(g.rows.map((r) => [r.id, r.goal])), dear = keywords.filter((k) => goal.has(k.campaign.id) && tooDear(k, goal.get(k.campaign.id)!)), own = dear.filter((k) => k.ours), free = own.filter((k) => may.lately.get(k.id) !== 'down')
+    const goal = new Map(g.rows.map((r) => [r.id, r.goal])), dear = keywords.filter((k) => goal.has(k.campaign.id) && tooDear(k, goal.get(k.campaign.id)!)), own = dear.filter((k) => k.ours), free = own.filter((k) => may.lately.get(movedKey(k.id, 'bid'))?.way !== 'down')
     const { lines, limit } = inLimits(free, (k) => { const at = may.at.get(k.id); return at ? at.next : lowerBid(k.bidCents) }), list = lines.sort((a, b) => b.l.costCents - a.l.costCents).slice(0, 200)
     // Every keyword that costs too much is lowered already, or is at a limit: then "very low" for the whole campaign is no next step.
     const out = leftOut(dear.length - own.length, limit, own.length - free.length)
     return [...(list.length ? [{ repair: 'bids_down' as const, more: 'acos' as const, held: null, lines: list.map(({ l: k, next }) => line(k.id, k.name, k.campaign, money(k.bidCents), money(next), k.salesCents ? percent(Math.round((k.costCents / k.salesCents) * 1000) / 10) : word('no_sale'))), ...out }] : own.length ? [{ ...LOOK, ...out }] : []), block, ...(own.length ? [] : [low])]
   }
   if (g.trouble === 'spend_jump') {
-    const { lines, limit } = inLimits(g.rows.filter((r) => set(r.id).budgetCents > 100), (r) => { const { budgetCents: b, band } = set(r.id); return lowerWithin(b, Math.max(100, Math.round(b * 0.7)), band) })
-    return [{ repair: 'budget_down', more: 'cost', held: null, lines: lines.map(({ l: r, next }) => line(r.id, r.name, { id: r.id, name: r.name }, money(set(r.id).budgetCents), money(next), money(r.costCents))), ...leftOut(0, limit) }, LOOK]
+    const rows = g.rows.filter((r) => set(r.id).budgetCents > 100), free = rows.filter((r) => !set(r.id).lately), { lines, limit } = inLimits(free, (r) => { const { budgetCents: b, band } = set(r.id); return lowerWithin(b, Math.max(100, Math.round(b * 0.7)), band) })
+    return [{ repair: 'budget_down', more: 'cost', held: null, lines: lines.map(({ l: r, next }) => line(r.id, r.name, { id: r.id, name: r.name }, money(set(r.id).budgetCents), money(next), money(r.costCents))), ...leftOut(0, limit, rows.length - free.length) }, LOOK]
   }
   return [LOOK]
 }
@@ -177,12 +182,12 @@ async function emptyAlerts(limits: Limits, now: Date): Promise<Alert[]> {
   const sells = new Set(sold.filter((s) => s.orders > 0).map((s) => s.id)), by = new Map<string, Array<(typeof campaigns)[number]>>()
   for (const c of campaigns) if (sells.has(c.id)) { const k = `${c.marketplace}|${c.dailyBudgetCurrency}`; by.set(k, [...(by.get(k) ?? []), c]) }
   return [...by.values()].map((list): Alert => {
-    const cents = (x: { dailyBudget: unknown }) => Math.round(Number(x.dailyBudget) * 100), of = (x: { id: string }) => most.find((r) => r.campaignId === x.id)!, can = inLimits(list, (x) => higherWithin(cents(x), of(x).nextCents, { min: null, max: x.maxBudgetCents }))
+    const cents = (x: { dailyBudget: unknown }) => Math.round(Number(x.dailyBudget) * 100), of = (x: { id: string }) => most.find((r) => r.campaignId === x.id)!, free = list.filter((x) => of(x).moved?.way !== 'up'), can = inLimits(free, (x) => higherWithin(cents(x), of(x).nextCents, { min: null, max: x.maxBudgetCents }))
     const lines = can.lines.map(({ l: c, next }) => { const r = of(c); return { days: r.days, minute: r.minute, l: line(c.id, c.name, { id: c.id, name: c.name }, money(cents(c)), money(next), r.minute == null ? null : word(`${String(Math.floor(r.minute / 60)).padStart(2, '0')}:${String(r.minute % 60).padStart(2, '0')}`)) } }).sort((a, b) => (a.minute ?? 1440) - (b.minute ?? 1440))
     const c = list[0]!, times = list.flatMap((x) => of(x).minute ?? [])
     return {
       id: `out_of_budget|${c.marketplace}`, trouble: 'out_of_budget', serious: false, channel: 'amazon', market: c.marketplace, currency: c.dailyBudgetCurrency, product: null, campaigns: list.map((x) => ({ id: x.id, name: x.name })), moneyCents: null, since: null, chart: null,
-      facts: { n: list.length, of: days, most: Math.max(...list.map((x) => of(x).days)), first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, more: lines.reduce((n, x) => n + Number(x.l.next!.v) - Number(x.l.now!.v), 0) }, choices: [{ repair: 'budget_more', more: 'empty_at', held: null, lines: lines.map((x) => x.l), ...leftOut(0, can.limit) }],
+      facts: { n: list.length, of: days, most: Math.max(...list.map((x) => of(x).days)), first: times.length ? Math.min(...times) : null, last: times.length ? Math.max(...times) : null, more: lines.reduce((n, x) => n + Number(x.l.next!.v) - Number(x.l.now!.v), 0) }, choices: [{ repair: 'budget_more', more: 'empty_at', held: null, lines: lines.map((x) => x.l), ...leftOut(0, can.limit, list.length - free.length) }],
     }
   })
 }

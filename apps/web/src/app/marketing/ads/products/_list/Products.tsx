@@ -18,6 +18,7 @@ import { AdsLink, AdsPage, ChannelMark, useWhere } from '../../_frame'
 import { Dates } from '../../_parts/Dates'
 import { ListCard } from '../../_parts/ListCard'
 import { headRoom } from '../../_parts/money/room'
+import { categoryWords } from '../categoryWords'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { useAddress } from '../../_today/useAddress'
 import { listOf, plural, sumWords } from '../../_today/values'
@@ -52,7 +53,7 @@ export function Products() {
     { key: 'nx', label: 'Next step', kind: 'multiselect', value: fNext, onChange: (v) => put({ nx: v.join(',') || null }), options: (Object.keys(STEP) as AdsProductStepKind[]).map((k) => ({ value: k, label: STEP[k], count: n('nx', (r) => (r.facts?.steps ?? []).some((s) => s.kind === k)) })) },
   ]
   const more: FilterDimension[] = [
-    { key: 'cat', label: 'Category', kind: 'multiselect', value: fCat, onChange: (v) => put({ cat: v.join(',') || null }), options: cats.map((c) => ({ value: c, label: c === '-' ? 'None' : c, count: n('cat', (r) => (r.facts?.category ?? '-') === c) })), searchable: cats.length > 8 },
+    { key: 'cat', label: 'Category', kind: 'multiselect', value: fCat, onChange: (v) => put({ cat: v.join(',') || null }), options: cats.map((c) => ({ value: c, label: c === '-' ? 'None' : categoryWords(c), count: n('cat', (r) => (r.facts?.category ?? '-') === c) })), searchable: cats.length > 8 },
     { key: 'old', label: 'Old stock', kind: 'toggle', value: old, onChange: (v) => put({ old: v ? '1' : null }) }, { key: 'lose', label: 'Loses money', kind: 'toggle', value: loses, onChange: (v) => put({ lose: v ? '1' : null }) },
   ]
   const clear = () => put({ st: null, nx: null, cat: null, old: null, lose: null, only: null })
@@ -80,7 +81,7 @@ export function Products() {
       num('spend', 'Ads cost', 96, (r) => mainOf(r.line.cost ?? [], r.line.cost)?.spendCents, (_v, r) => sums((r.line.cost ?? []).map((x) => ({ currency: x.currency, cents: x.spendCents })))), num('shopall', 'All shop sales', 132, (r) => mainOf(r.line.shop, r.line.cost)?.grossRevenueCents, (_v, r) => sums(r.line.shop.map((x) => ({ currency: x.currency, cents: x.grossRevenueCents })))), num('tacos', 'Ads of all sales', 136, (r) => mainOf(r.line.shop, r.line.cost)?.tacos, (v) => percent(v, 1)),
       num('acos', 'ACoS, Amazon', 128, (r) => mainOf(r.line.sales.filter((s) => s.channel === 'AMAZON'), r.line.cost)?.acos, (v) => percent(v, 0)), num('pieces', 'Pieces', 84, (r) => r.facts?.stock?.units, (v) => count(v)), num('atamz', 'At Amazon', 104, (r) => r.facts?.stock?.atAmazon, (v) => count(v)), num('old', 'Old stock', 100, (r) => r.facts?.stock?.old, (v) => (v ? <Tag tone="warning">{count(v)}</Tag> : '0'), { headerTooltip: 'Over 180 days at Amazon' }),
       num('stars', 'Stars', 84, (r) => r.facts?.stars?.avg, (v, r) => <span className="ads-lv" title={plural(r.facts!.stars!.n, 'review')}><Star size={12} aria-hidden /> {v.toFixed(1)}</span>), num('returns', 'Came back', 108, (r) => r.facts?.returnsPct, (v) => percent(v, 1), { headerTooltip: 'Pieces that came back of 100 sold, in 12 months. A dash: not known' }), num('camps', 'Campaigns', 118, (r) => Object.values(r.line.campaigns).reduce((a, b) => a + b, 0), (v) => count(v)),
-      { colId: 'cat', headerName: 'Category', width: 160, cellClass: CELL, valueGetter: (x) => x.data?.facts?.category ?? 'None' },
+      { colId: 'cat', headerName: 'Category', width: 160, cellClass: CELL, valueGetter: (x) => categoryWords(x.data?.facts?.category ?? 'None') },
     ]
     const on = ON[view]!; return [...on.map((id) => ({ ...all.find((c) => c.colId === id)!, hide: false })), ...all.filter((c) => !on.includes(c.colId!)).map((c) => ({ ...c, hide: true }))].map((c) => headRoom({ ...c, suppressHeaderMenuButton: true }))
   }, [view, seesLeft])

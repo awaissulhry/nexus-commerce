@@ -586,13 +586,28 @@ export function newCampaignHold(answer: Pick<PreviewAnswer, 'items'> | null, mar
 /** The new-campaign refusals no field of the window can change (R9). */
 const MARKET_HOLDS: readonly RegExp[] = [/no daily spend ceiling/i, /advertise no SKU/i, /owns no (?:Sponsored Products )?campaign/i]
 
+/** The limit that decided a bid that Nexus proposes, out of the server's reason. It names every one that held it: the last one stands. */
+export interface BidLimit { side: 'highest' | 'lowest'; of: string }
+export function limitOf(why: string | null | undefined): BidLimit | null {
+  const m = [...(why ?? '').matchAll(/held by the (?:(strategy|campaign's) )?(highest|lowest) bid(?: of "([^"]*)")?/g)].at(-1)
+  return m ? { side: m[2] as BidLimit['side'], of: m[3] ? `“${m[3]}”` : m[1] === "campaign's" ? 'the campaign' : 'your ads strategy' } : null
+}
+/** "raised to the lowest bid of “Italy”". */
+export const limitSaid = (l: BidLimit): string => `${l.side === 'lowest' ? 'raised to' : 'held at'} the ${l.side} bid of ${l.of}`
+/** The proposed bids of a plan that a limit decided, one line for each limit, the ones that went up first. A bid that the person typed is theirs. */
+export function heldBids(plan: Pick<PreviewAnswer, 'items'>, typed: Readonly<Record<string, string>>): Array<{ limit: BidLimit; n: number }> {
+  const by = new Map<string, { limit: BidLimit; n: number }>()
+  for (const i of plan.items) { const limit = i.ok && typed[i.candidateId] === undefined ? limitOf(i.bidWhy) : null; if (limit) { const k = limitSaid(limit); by.set(k, { limit, n: (by.get(k)?.n ?? 0) + 1 }) } }
+  return [...by.values()].sort((a, b) => Number(b.limit.side === 'lowest') - Number(a.limit.side === 'lowest'))
+}
+
 /** The start bid's why, in a few words (S3): never the brain's formula. */
 export function bidWhyWords(why: string | null | undefined): string | null {
   const w = (why ?? '').toLowerCase()
   if (!w) return null
   if (w.startsWith('the bid you set')) return 'Your bid'
-  const at = /held by the (highest|lowest) bid of/.exec(w)?.[1]
-  if (at) return `Held at your ${at} bid`
+  const limit = limitOf(why)
+  if (limit) return limitSaid(limit).replace(/^./, (c) => c.toUpperCase())
   if (w.includes('goal bid')) return 'For your target ACoS'
   if (w.includes('cost per click')) return w.includes('held inside') ? 'Your CPC, inside your bid limits' : 'Your CPC'
   return null

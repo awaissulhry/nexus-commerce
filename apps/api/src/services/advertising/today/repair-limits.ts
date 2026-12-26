@@ -11,7 +11,6 @@ import prisma from '../../../db.js'
 import { NO_LIMITS, stepClamp, strategyBidReader } from '../ads-strategy/bids.js'
 import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
 import { clampBidsByCeiling } from '../ads-cpc-ceiling.js'
-import { FIXED_DAYS } from './marks.js'
 
 export interface Band { min: number | null; max: number | null }
 
@@ -37,17 +36,6 @@ export const leftOut = (other: number, limit: number, lately = 0): Pick<AdsToday
 
 /** Can a page of Nexus change it? The write gate refuses every other kind of ads. Pure. */
 export const isOurs = (c: AdProductSource): boolean => { const p = adProductOf(c); return p === null || p === SPONSORED_PRODUCTS }
-
-/**
- * The bids that went down or up in the last days and stand there still. The numbers are of the days before it, so they would ask for the
- * same step again, and once more after that. One that was stopped or taken back stands at its old value: it is not among them.
- */
-export async function movedLately(bids: ReadonlyArray<{ id: string; now: number }>, now = new Date()): Promise<Map<string, 'down' | 'up'>> {
-  const rows = bids.length ? await prisma.campaignBidHistory.findMany({ where: { entityType: 'AD_TARGET', field: 'bid', entityId: { in: bids.map((b) => b.id) }, changedAt: { gte: new Date(now.getTime() - FIXED_DAYS * 86_400_000) } }, select: { entityId: true, oldValue: true, newValue: true }, orderBy: { changedAt: 'desc' } }) : []
-  const last = new Map<string, (typeof rows)[number]>()
-  for (const r of rows) if (!last.has(r.entityId)) last.set(r.entityId, r)
-  return new Map(bids.flatMap((b): Array<[string, 'down' | 'up']> => { const r = last.get(b.id), from = Number(r?.oldValue), to = Number(r?.newValue); return r && to === b.now && from !== to && from > 0 ? [[b.id, to < from ? 'down' : 'up']] : [] }))
-}
 
 interface Wanted { id: string; adGroupId: string; campaignId: string; now: number; next: number }
 /** `next`: the new bid inside every limit of the person; null: none is. `byHand`: the write of a rule would cut it to one step, which is not inside yet, so it goes only as a person's own change. */
