@@ -95,6 +95,6 @@ export function SetBudgets({ title, save, rows, reason, onClose, onChanged }: { 
       changes={now.map((r) => ({ id: r.c.id, where: r.c.name, what: 'Budget a day', now: euro(r.c.budgetCents, r.c.currency), next: euro(r.next, r.c.currency), note: over ? limitsWords(over.find((l) => l.id === r.c.id)?.asks ?? [], { currency: r.c.currency }) : r.note, raise: !!over }))} ackLabel={over ? 'I understand: these go over the limits I set.' : undefined}
       doneActions={asking.length ? <Button onClick={() => { setOver(asking); setLast([]) }}>Look at {many(asking.length, 'budget')} over your limits…</Button> : undefined}
       lead={over && gone.length ? <Underway n={gone.length} queued={gone} onStop={async () => { const no = [...(await stopAll(gone)).values()].find((x) => !x.ok); emitAdsChange('ads.schedule.changed'); return no?.words ?? null }} onBusy={setStopping} /> : undefined} leadHeld={stopping ? STOPPING : null}
-      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'ads.schedule.changed') : null} onSent={onChanged} onClose={onClose} />
+      send={send} back={Object.keys(ways).length ? () => wayBack(ways, 'ads.schedule.changed') : null} onSent={onChanged} onClose={() => { if (!stopping) onClose() }} />
   )
 }
