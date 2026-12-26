@@ -58,6 +58,14 @@ export async function stillMine(tx: Tx, outboundQueueId: string): Promise<void> 
   if (!n) throw new CardGone()
 }
 
+/** The same for a proposal of the Keyword Tracker (kt7-apply.service.ts): PROPOSED → APPLIED with a token, or null when somebody was first. */
+export async function takeProposal(id: string): Promise<string | null> {
+  const token = `${DECISION}${Date.now()}:${randomUUID()}`
+  return (await prisma.keywordBidProposal.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'APPLIED', executionId: token } })).count ? token : null
+}
+/** It waits again, when it is still only taken: an answer has written its own mark over the token. */
+export const giveProposalBack = (id: string, token: string): Promise<unknown> => prisma.keywordBidProposal.updateMany({ where: { id, status: 'APPLIED', executionId: token }, data: { status: 'PROPOSED', executionId: null, decidedAt: null, decidedBy: null } })
+
 /** The yes did nothing: the question waits again, with what stood on it before. Nothing when it is not ours any more (a stop, the sweep). */
 export async function giveBack(card: CardInHand): Promise<void> {
   if (card.of === 'decision') { await prisma.autopilotDecision.updateMany({ where: { id: card.id, status: 'APPLIED', executionId: card.token }, data: { status: 'PROPOSED', executionId: null, outboundQueueId: null } }); return }
@@ -95,6 +103,9 @@ export async function settleLeftCards(now: Date = new Date()): Promise<{ back: n
     const { count } = await prisma.autopilotDecision.updateMany({ where: { id: p.id, executionId: p.executionId, outboundQueueId: p.outboundQueueId }, data: p.outboundQueueId ? { executionId: null } : { status: 'PROPOSED', executionId: null } })
     out[p.outboundQueueId ? 'done' : 'back'] += count
   }
+  // A proposal of the Keyword Tracker sets a fixed bid: asked again, it sets the same one.
+  const kept = await prisma.keywordBidProposal.findMany({ where: { status: 'APPLIED', executionId: { startsWith: DECISION } }, select: { id: true, executionId: true }, take: 200 })
+  for (const k of kept) if (Number(k.executionId!.split(':')[1]) < old.getTime()) out.back += ((await giveProposalBack(k.id, k.executionId!)) as { count: number }).count
   // eBay is asked at once and keeps no line here: nobody knows whether it was done, so the question waits again and says to look first.
   const ebay = await prisma.ebayAdsProposal.updateMany({ where: { status: 'APPLIED', decidedAt: { lt: old }, appliedResult: { path: ['taken', 'id'], not: Prisma.AnyNull } }, data: { status: 'PENDING', decidedBy: null, decidedAt: null, appliedResult: { error: LEFT } } })
   out.back += ebay.count

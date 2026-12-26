@@ -28,6 +28,11 @@ export function withChanged<T extends Asked>(s: T, c: Changed | null | undefined
     : c.unit === 'budget' ? [{ dailyBudgetEur: c.now / 100 }, { budgetEur: c.next / 100 }, `€${euro(c.now)} → €${euro(c.next)}`] : [{ placementPct: c.now }, { placementPct: c.next }, `${c.now}% → ${c.next}%`]
   return { ...s, stamp: c.stamp, current: { ...s.current, ...now }, suggested: { ...s.suggested, ...next }, proposedAction: { ...(s.proposedAction as object), wouldChange: said } }
 }
+/** What a question of eBay sends back with its yes, in the words of its rule: they are compared as they stand. */
+export interface EbayShown { now?: string; next?: string; stamp?: string | null }
+export const ebayShown = (p: { stamp?: string; proposedAction: { from?: unknown; to?: unknown } }): EbayShown => ({ ...(p.proposedAction.from == null ? {} : { now: String(p.proposedAction.from) }), ...(p.proposedAction.to == null ? {} : { next: String(p.proposedAction.to) }), stamp: p.stamp ?? null })
+/** The card itself is another one, or its numbers are hidden from this person: nothing can be drawn, so the list has to be read again. */
+export const mustRead = (c: Changed | null | undefined): boolean => !!c && (!c.unit || c.now == null || c.next == null)
 /** In its line, beside the new number. */
 export const CHANGED = 'Changed since you looked. Nothing was sent'
 /** "3 of 40 changed since you looked". */

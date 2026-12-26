@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { changedSaid, shownOf, withChanged } from './shown'
+import { changedSaid, mustRead, shownOf, withChanged } from './shown'
 import { askWith, ebayAsk, ruleAsk } from '../campaigns/_one/waiting'
 import { ebayLine, lineWith, type AskLine } from '../rules-automation/_rules/asks'
 import { lineWith as moneyLine, opsOf, type AskLine as MoneyLine } from '../rules-automation/_money/asks'
@@ -26,6 +26,7 @@ describe('what a page sends, and what it draws after the answer', () => {
   it('🔴 another card, or a hidden number: the row stays as it was, so the next yes is refused too, until it is read again', () => {
     expect(withChanged(bid, { unit: null, now: null, next: null, stamp: 'm.b' })).toBe(bid); expect(withChanged(bid, { unit: 'bid', now: null, next: null, stamp: 'n.b' })).toBe(bid)
   })
+  it('another card, or hidden numbers: the list is read again', () => expect([mustRead({ unit: null, now: null, next: null, stamp: 's' }), mustRead({ unit: 'bid', now: null, next: null, stamp: 's' }), mustRead({ unit: 'bid', now: 1, next: 2, stamp: 's' }), mustRead(undefined)]).toEqual([true, true, false, false]))
   it('counts them in words', () => expect([changedSaid(3, 40), changedSaid(1, 1)]).toEqual(['3 of 40 changed since you looked', 'It changed since you looked']))
   it('a line of Bids, of Budgets and Placements, and of a campaign', () => {
     const line = { id: 'q', currency: 'EUR', now: '€0.35', next: '€0.42', nowCents: 35, nextCents: 42 } as AskLine, c = { unit: 'bid' as const, now: 150, next: 180, stamp: 'm.b' }
@@ -37,12 +38,15 @@ describe('what a page sends, and what it draws after the answer', () => {
   })
   it('eBay: its value of now in its own words, and what the question is about', () => {
     const p = { id: 'p', kind: 'enroll_catch_all', stamp: 'x', entityRef: { campaignId: 'c' }, proposedAction: { from: '2 unpromoted listing(s)', to: 'enroll' }, reasoning: null } as never, a = ebayAsk(p, new Map())
-    expect([a.seen, a.shown, askWith(a, { now: '9 unpromoted listing(s)', next: 'enroll', stamp: 'y' })]).toMatchObject(['2 unpromoted listing(s)', { stamp: 'x' }, { now: '9 unpromoted listing(s)', seen: '9 unpromoted listing(s)', shown: { stamp: 'y' } }])
+    expect([a.seen, a.shown, askWith(a, { now: '9 unpromoted listing(s)', next: 'enroll', stamp: 'y' })]).toMatchObject([{ now: '2 unpromoted listing(s)', next: 'enroll', stamp: 'x' }, undefined, { now: '9 unpromoted listing(s)', seen: { now: '9 unpromoted listing(s)', next: 'enroll', stamp: 'y' } }])
   })
   it('🔴 a question of eBay stands with its numbers, as its rule writes them, and says that a yes goes at once', () => {
     const base = { id: 'p', status: 'PENDING', createdAt: '2026-12-20T08:00:00.000Z', entityRef: { keywordText: 'boots' } }
-    expect(ebayLine({ ...base, kind: 'bid_down_keyword', proposedAction: { from: '€0.50', to: '€0.40' } }, 'ebay:r')).toMatchObject({ now: '€0.50', next: '€0.40', nowCents: 50, nextCents: 40, seen: '€0.50', age: expect.stringMatching(/A yes goes to eBay at once$/) })
+    expect(ebayLine({ ...base, kind: 'bid_down_keyword', proposedAction: { from: '€0.50', to: '€0.40' } }, 'ebay:r')).toMatchObject({ now: '€0.50', next: '€0.40', nowCents: 50, nextCents: 40, seen: { now: '€0.50', next: '€0.40', stamp: null }, age: expect.stringMatching(/A yes goes to eBay at once$/) })
     expect(ebayLine({ ...base, kind: 'adjust_ad_rate', proposedAction: { from: '6%', to: '8.5%' } }, 'ebay:r')).toMatchObject({ now: '6%', next: '8.5%', nowCents: null })
+    // 🔴 The answer names another new value too: the line shows it, or the next yes would send what nobody saw.
+    const rate = ebayLine({ ...base, kind: 'adjust_ad_rate', proposedAction: { from: '6%', to: '8%' } }, 'ebay:r'), low = ebayLine({ ...base, kind: 'bid_down_keyword', proposedAction: { from: '€0.50', to: '€0.40' } }, 'ebay:r')
+    expect([lineWith(rate, { now: '6%', next: '10%', stamp: 'y' }), lineWith(low, { now: '€0.50', next: '€0.20', stamp: 'z' })]).toMatchObject([{ now: '6%', next: '10%', seen: { next: '10%', stamp: 'y' } }, { next: '€0.20', nextCents: 20, seen: { now: '€0.50', next: '€0.20', stamp: 'z' } }])
   })
 })
 

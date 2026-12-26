@@ -28,8 +28,8 @@ describe('a yes to a rule', () => {
     const changed = { unit: 'bid', now: 150, next: 180, stamp: 'm.b' }, shown = { now: 35, next: 42, stamp: 'm.a' }
     const seen = net(() => ({ body: { ok: false, refused: true, error: 'The bid is €1.50 now', changed } })), one = await answer({ ...ask('s1'), shown }, true, false)
     expect([seen[0]!.body.shown, one]).toEqual([shown, { said: 'bad', words: 'Changed since you looked. Nothing was sent', changed }])
-    const at = net(() => ({ body: { results: [{ id: 'e1', ok: false, detail: 'It is 12% now', changed: { now: '12%', next: '8%', stamp: 'y' } }] } })), two = await answer({ ...ask('e1'), from: 'ebay', seen: '6%', shown: { stamp: 'x' } }, true, false)
-    expect([at[0]!.body, two]).toEqual([{ ids: ['e1'], decision: 'approve', shown: { e1: { now: '6%', stamp: 'x' } } }, { said: 'bad', words: 'Changed since you looked. Nothing was sent', changed: { now: '12%', next: '8%', stamp: 'y' } }])
+    const at = net(() => ({ body: { results: [{ id: 'e1', ok: false, detail: 'It is 12% now', changed: { now: '12%', next: '8%', stamp: 'y' } }] } })), two = await answer({ ...ask('e1'), from: 'ebay', seen: { now: '6%', next: '8%', stamp: 'x' } }, true, false)
+    expect([at[0]!.body, two]).toEqual([{ ids: ['e1'], decision: 'approve', shown: { e1: { now: '6%', next: '8%', stamp: 'x' } } }, { said: 'bad', words: 'Changed since you looked. Nothing was sent', changed: { now: '12%', next: '8%', stamp: 'y' } }])
   })
   it('stopped by Nexus is no yes, and what the server adds is shown', async () => {
     net((_, b) => ({ body: { ok: true, pressId: b.pressId, stopped: true, stoppedBy: 'nexus', stopUntil: null } })); expect(await answer(ask('s1'), true, false)).toMatchObject({ said: 'bad', words: expect.stringMatching(/^Nexus stopped it/) })

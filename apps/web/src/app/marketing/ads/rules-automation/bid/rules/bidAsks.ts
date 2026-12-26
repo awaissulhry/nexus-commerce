@@ -17,7 +17,7 @@ export const bidAsks: AskCalls = {
         out[l.id] = !sent.ok ? { ok: false, words: sent.words } : !r ? { ok: false, words: 'No answer for this one' } : r.ok ? { ok: true, words: !yes ? 'No, saved' : r.known ?? (l.brain ? 'Given to the Brain' : 'On its way'), ...(r.known ? { known: true as const } : {}), ...(queue.length ? { queue } : {}) } : r.changed?.unit ? { ok: false, words: CHANGED, changed: r.changed } : saysStopped(r.error) ? { ok: false, words: r.error! } : { ok: false, words: `Refused: ${(r.error ?? NOT).replace(/_/g, ' ')}` }
       }
     }
-    if (ebay.length) for (const r of await decideEbay(ebay.map((l) => l.id), yes, Object.fromEntries(ebay.flatMap((l) => (l.seen ? [[l.id, { now: l.seen, stamp: l.shown?.stamp }]] : []))))) out[r.id] = r.changed ? { ok: false, words: CHANGED, changed: r.changed } : { ok: r.ok, words: r.ok ? (yes ? 'Sent to eBay' : 'No, saved') : `Refused: ${r.detail}` }
+    if (ebay.length) for (const r of await decideEbay(ebay.map((l) => l.id), yes, Object.fromEntries(ebay.flatMap((l) => (l.seen ? [[l.id, l.seen]] : []))))) out[r.id] = r.changed ? { ok: false, words: CHANGED, changed: r.changed } : { ok: r.ok, words: r.ok ? (yes ? 'Sent to eBay' : 'No, saved') : `Refused: ${r.detail}` }
     return out
   },
   canGoBack: async (went, yes) => { const rule = went.find((l) => !l.ebay)?.group; return yes ? !rule || await askUndoSupported(rule) : !!rule },

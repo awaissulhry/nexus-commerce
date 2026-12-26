@@ -519,8 +519,8 @@ export async function evaluateEbayAdsRules(onlyRuleId?: string): Promise<Evaluat
 }
 
 // ── Proposal decisions + rollback ────────────────────────────────────────────
-/** What a page showed, by question: the value of now in its words, and the stamp of what the question is about. */
-export type EbayShown = Readonly<Record<string, { now?: string | null; stamp?: string | null } | undefined>>
+/** What a page showed, by question: the value of now and the new one in its words, and the stamp of what the question is about. */
+export type EbayShown = Readonly<Record<string, { now?: string | null; next?: string | null; stamp?: string | null } | undefined>>
 export interface ProposalDecided { id: string; ok: boolean; detail: string; /** It is another one now: nothing was sent, and this is what it is. */ changed?: { now: string; next: string; stamp: string } }
 
 /**
@@ -581,7 +581,7 @@ export async function decideProposals(actorUserId: string | null, ids: string[],
     const act = (p.proposedAction ?? {}) as { from?: unknown; to?: unknown }, now = await valueNow(p), page = shown[id], saw = page?.now ?? act.from, stamp = ebayStamp(p), next = String(act.to)
     // Another value now; or the question itself was written anew: more listings than the page showed.
     const moved = now !== null && Number.isFinite(amount(saw)) && Math.abs(amount(saw) - amount(now)) > 0.0049
-    if (moved || (page?.stamp && page.stamp !== stamp) || (now === null && page?.now != null && page.now !== String(act.from ?? ''))) {
+    if (moved || (page?.stamp && page.stamp !== stamp) || (page?.next != null && page.next !== next) || (now === null && page?.now != null && page.now !== String(act.from ?? ''))) {
       const is = now ?? String(act.from ?? '')
       out.push({ id, ok: false, detail: `${moved ? `It is ${is} now, not ${String(saw)}, and this yes would set ${next}` : `This question asks for something else now: ${is} → ${next}`}. Nothing was sent. Look again.`, changed: { now: is, next, stamp } })
       continue

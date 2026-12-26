@@ -24,7 +24,7 @@
  * Everything shareable lives in the URL: ?view= ?status= ?market= ?line/portfolio/campaign/
  * adGroup= ?rule= ?row= — a copied link reproduces the view you are looking at.
  */
-import { CHANGED, changedSaid, shownOf, withChanged, type Changed, type Shown } from '../_shared/shown'
+import { CHANGED, changedSaid, mustRead, shownOf, withChanged, type Changed, type Shown } from '../_shared/shown'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
@@ -382,7 +382,10 @@ function SuggestionsInner() {
         // It moved since the page was read: nothing was sent, and the row has its new numbers.
         setItems((cur) => cur.map((s) => (s.id === id ? withChanged(s, res.changed) : s)))
         toast(res.error ?? CHANGED, 'warning')
+        if (mustRead(res.changed)) setReload((n) => n + 1)
       } else if (res.refused) {
+        // Another card stands there now: with the old one on the page each next yes would be refused too.
+        if (res.changed) setReload((n) => n + 1)
         // SG.0 — a refusal is a governed stop, in the server's words. The row STAYS pending.
         toast(<>Refused — {res.error ?? 'the write gate declined this action'}</>, 'danger')
       } else if (res.error) {
@@ -488,6 +491,7 @@ function SuggestionsInner() {
       const results = j.results ?? []
       const okIds = results.filter((x) => x.ok).map((x) => x.id)
       const moved = new Map(results.flatMap((x) => (x.changed?.unit ? [[x.id, x.changed] as const] : [])))
+      if (results.some((x) => mustRead(x.changed))) setReload((n) => n + 1)
       const labelById = new Map(items.map((s) => [s.id, srcOf(s).label]))
       const refusals = results.filter((x) => !x.ok).map((x) => ({ id: x.id, label: labelById.get(x.id) ?? x.id, error: x.error ?? 'failed' }))
       setItems((cur) => cur.filter((s) => !okIds.includes(s.id)).map((s) => withChanged(s, moved.get(s.id))))

@@ -16,7 +16,7 @@ import { money } from '../../../campaigns/_grid/format'
 import { kindLabel, type WhyReasoning } from '../_lib/rules'
 import { WhyModal } from '../modals/WhyModal'
 import { Button, FilterChip, Pill } from '@/design-system/primitives'
-import { changedSaid } from '../../../_shared/shown'
+import { changedSaid, ebayShown } from '../../../_shared/shown'
 
 export interface SuggestionRow {
   id: string; kind: string; status: string; ruleId: string | null
@@ -72,8 +72,8 @@ export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean
   const [why, setWhy] = useState<SuggestionRow | null>(null)
   const [loaded, setLoaded] = useState(false)
   /** The value of now from an answer: the question keeps the one its rule wrote down. */
-  const [fresh, setFresh] = useState<ReadonlyMap<string, { now: string; stamp?: string }>>(new Map())
-  const rows = useMemo(() => read.map((r) => { const f = fresh.get(r.id); return f && f.stamp === r.stamp ? { ...r, proposedAction: { ...r.proposedAction, from: f.now } } : r }), [read, fresh])
+  const [fresh, setFresh] = useState<ReadonlyMap<string, { now: string; next: string; stamp?: string }>>(new Map())
+  const rows = useMemo(() => read.map((r) => { const f = fresh.get(r.id); return f && f.stamp === r.stamp && f.next === String(r.proposedAction.to) ? { ...r, proposedAction: { ...r.proposedAction, from: f.now } } : r }), [read, fresh])
 
   const reload = useCallback(async () => {
     const [p, r] = await Promise.all([
@@ -101,8 +101,8 @@ export function SuggestionsTab({ busy, act, bump, highlightId }: { busy: boolean
   const decide = useCallback((ids: string[], decision: 'approve' | 'reject', snoozeDays?: number, label?: string) => {
     void act(async () => {
       // A yes says what stood on the page: a rate or a bid that moved since is not overwritten (services/marketing/ebay-ads-automation.service.ts).
-      const shown = Object.fromEntries(rows.flatMap((r) => (ids.includes(r.id) && r.proposedAction.from != null ? [[r.id, { now: String(r.proposedAction.from), stamp: r.stamp }]] : [])))
-      const said = (await postEbayAds<{ results?: Array<{ id: string; ok: boolean; detail: string; changed?: { now: string; stamp?: string } }> }>('/automation/proposals/decide', { ids, decision, ...(snoozeDays ? { snoozeDays } : {}), ...(decision === 'approve' ? { shown } : {}) })).results ?? []
+      const shown = Object.fromEntries(rows.flatMap((r) => (ids.includes(r.id) ? [[r.id, ebayShown(r)]] : [])))
+      const said = (await postEbayAds<{ results?: Array<{ id: string; ok: boolean; detail: string; changed?: { now: string; next: string; stamp?: string } }> }>('/automation/proposals/decide', { ids, decision, ...(snoozeDays ? { snoozeDays } : {}), ...(decision === 'approve' ? { shown } : {}) })).results ?? []
       setSelected(new Set())
       const moved = new Map(said.flatMap((r) => (r.changed ? [[r.id, r.changed] as const] : []))), bad = said.filter((r) => !r.ok)
       if (moved.size) setFresh((s) => new Map([...s, ...moved]))

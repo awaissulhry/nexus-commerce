@@ -120,6 +120,18 @@ describe('the proposal of an AI goal', () => {
   })
 })
 
+describe('a proposal of the Keyword Tracker', () => {
+  const make = () => inside(async () => { await db().keywordBidProposal.deleteMany({}); await db().keywordBidProposal.create({ data: { id: 'k1', marketplace: 'IT', term: 'kw t1', requestedBidCents: 50, matchedTargets: 1, matchedCampaigns: 1, actionableTargets: 1, actionableCampaigns: 1, excludedByReason: {}, targetIds: ['t1'], commitmentCents: 50, ceilingVerdict: 'OK', ceilingMessage: '', confirmationText: '' } as never }) })
+  const taken = async () => import('./yes-taken.js'), row = () => inside(async () => { const r = await db().keywordBidProposal.findUniqueOrThrow({ where: { id: 'k1' } }); return [r.status, r.executionId] })
+  it('🔴 taken once; given back when nothing was written, and after some minutes when the process ended', async () => {
+    const { takeProposal, giveProposalBack, settleLeftCards } = await taken(); await make()
+    const both = await inside(() => Promise.all([takeProposal('k1'), takeProposal('k1')])), token = both.find(Boolean)!
+    expect(both.filter(Boolean)).toHaveLength(1); await inside(() => giveProposalBack('k1', token)); expect(await row()).toEqual(['PROPOSED', null])
+    await inside(() => takeProposal('k1')); expect(await inside(() => settleLeftCards())).toMatchObject({ back: 0 })
+    expect([await inside(() => settleLeftCards(new Date(Date.now() + 4 * 60_000))), await row()]).toEqual([{ back: 1, done: 0 }, ['PROPOSED', null]])
+  })
+})
+
 describe('a question on eBay', () => {
   const ask = (kind = 'adjust_ad_rate', action: object = { from: '6%', to: '8%' }) => inside(async () => {
     const d = db(); await d.ebayAdsProposal.deleteMany({}); await d.ebayCampaign.deleteMany({}); await d.channelConnection.deleteMany({})
@@ -150,6 +162,12 @@ describe('a question on eBay', () => {
   it('the bid of a keyword the same; as it was asked, it goes', async () => {
     await ask('bid_down_keyword', { from: '€0.50', to: '€0.40' }); expect((await decide()).ok).toBe(true); expect(ebay.sent).toEqual([{ campaignId: 'ec', keywordId: 'ek', bidCents: 40 }])
     await ask('bid_down_keyword', { from: '€0.50', to: '€0.40' }); await inside(() => db().ebayKeyword.update({ where: { id: 'ek' }, data: { bidCents: 30 } })); expect((await decide()).changed).toMatchObject({ now: '€0.30', next: '€0.40' })
+  })
+  it('🔴 the new value is another one than the page showed, and the old one is the same: a bid and a rate', async () => {
+    await ask('bid_down_keyword', { from: '€0.50', to: '€0.20' })
+    expect(await decide('approve', { p1: { now: '€0.50', next: '€0.40' } })).toMatchObject({ ok: false, changed: { now: '€0.50', next: '€0.20' }, detail: 'This question asks for something else now: €0.50 → €0.20. Nothing was sent. Look again.' })
+    await ask('adjust_ad_rate', { from: '6%', to: '10%' }); expect(await decide('approve', { p1: { now: '6%', next: '8%' } })).toMatchObject({ ok: false, changed: { next: '10%' } })
+    expect([[...ebay.sent], (await decide('approve', { p1: { now: '6%', next: '10%' } })).ok]).toEqual([[], true])
   })
   describe('listings without an ad: the guard writes its question anew at each look', () => {
     const listings = (n: number) => inside(async () => { await db().ebayListingIndex.deleteMany({}); for (let k = 0; k < n; k++) await db().ebayListingIndex.create({ data: { itemId: `i${k}`, title: `Item ${k}`, marketplace: 'IT' } as never }) })

@@ -12,7 +12,7 @@ import { keywordSaid, matchWord as bidMatch, MAX_BID_CENTS, MIN_BID_CENTS, parse
 import { GATE_MEANS, type WaitingAsk } from './waitingModel'
 import type { EbayProposal } from './ebayRules'
 import { NEEDS_MONEY } from '../../_shared/whole'
-import type { Changed, Shown } from '../../_shared/shown'
+import { ebayShown, type Changed, type EbayShown, type Shown } from '../../_shared/shown'
 
 export interface AskLine {
   id: string
@@ -41,9 +41,9 @@ export interface AskLine {
   to?: string
   /** What a yes does, when it is not a new bid. */
   effect?: string
-  /** What stands on the page, sent back with a yes. eBay's: the value of now, in its words. */
+  /** What stands on the page, sent back with a yes; `seen`: the one of a question of eBay, in its words. */
   shown?: Shown
-  seen?: string
+  seen?: EbayShown
   /** One yes sends more than this line shows. */
   also?: { tag: string; lines: readonly string[] }
 }
@@ -61,10 +61,11 @@ export const BRAIN_MEANS = GATE_MEANS.brain
 
 const EBAY_KIND: Record<string, string> = { adjust_ad_rate: 'rate', bid_down_keyword: 'bid' }
 export const ebayAsksBid = (p: EbayProposal): boolean => p.kind in EBAY_KIND
+/** "€0.50" is 50 cents, "6%" is 6; a bare number is cents, or the percent. */
+const ebayNumber = (v: unknown): number | null => { if (typeof v === 'number') return Number.isFinite(v) ? v : null; const t = typeof v === 'string' ? v.replace(/[€%\s]/g, '').replace(',', '.') : ''; return !t || !Number.isFinite(Number(t)) ? null : String(v).includes('€') ? Math.round(Number(t) * 100) : Number(t) }
 export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskLine {
   const bid = EBAY_KIND[p.kind] === 'bid', f = p.reasoning?.facts, market = p.entityRef.marketplace?.replace(/^EBAY_/, '') ?? null, currency = currencyOf(market)
-  // The rule wrote "€0.50" and "6%"; a bare number is cents, or the percent.
-  const n = (v: unknown) => { if (typeof v === 'number') return Number.isFinite(v) ? v : null; const t = typeof v === 'string' ? v.replace(/[€%\s]/g, '').replace(',', '.') : ''; return !t || !Number.isFinite(Number(t)) ? null : String(v).includes('€') ? Math.round(Number(t) * 100) : Number(t) }
+  const n = ebayNumber
   const from = n(p.proposedAction.from), to = n(p.proposedAction.to), say = (v: number | null) => (v == null ? '–' : bid ? money(v, currency) : `${v}%`)
   const why = [f?.clicks != null ? `${f.clicks} clicks` : '', f?.soldQty != null ? `${f.soldQty} sold` : ''].filter(Boolean).join(', ')
   return {
@@ -72,13 +73,16 @@ export function ebayLine(p: EbayProposal, group: string, now = Date.now()): AskL
     campaign: p.entityRef.campaignName ? { name: p.entityRef.campaignName, href: p.entityRef.campaignId ? `/marketing/ads/ebay/campaigns/${encodeURIComponent(p.entityRef.campaignId)}` : null } : null, adGroup: null,
     why: [why, p.reasoning?.windowDays ? `${p.reasoning.windowDays} days` : ''].filter(Boolean).join(', ') || 'Its rule asks', age: plainText(`Asked ${relWords(p.createdAt, now)}${p.expiresAt ? `, ends ${relWords(p.expiresAt, now)}` : ''}. A yes goes to eBay at once`),
     now: say(from), next: say(to), nowCents: bid ? from : null, nextCents: bid ? to : null, currency, own: false, brain: false, held: p.proposedAction.to === null ? NEEDS_MONEY : null,
-    ...(p.proposedAction.from == null ? {} : { seen: String(p.proposedAction.from), shown: { stamp: p.stamp ?? null } }),
+    seen: ebayShown(p),
   }
 }
-/** The same line with the numbers of the answer; null: another card, it has to be read again. `next` of eBay's stays: it is a fixed value. */
+/** The same line with the numbers of the answer; null: another card, it has to be read again. */
 export function lineWith(l: AskLine, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): AskLine | null {
   if (!c) return null
-  if (typeof c.now === 'string') return { ...l, now: c.now, seen: c.now, shown: { stamp: c.stamp ?? null }, ...(l.nowCents == null ? {} : { nowCents: Math.round(Number(c.now.replace(/[€\s]/g, '')) * 100) }) }
+  if (typeof c.now === 'string') {
+    const e = c as { now: string; next: string; stamp?: string }, bid = l.nextCents != null, now = ebayNumber(e.now), next = ebayNumber(e.next), say = (v: number | null) => (v == null ? '–' : bid ? money(v, l.currency) : `${v}%`)
+    return { ...l, now: say(now), next: say(next), ...(bid ? { nowCents: now, nextCents: next } : {}), seen: { now: e.now, next: e.next, stamp: e.stamp ?? null } }
+  }
   const { now, next, stamp } = c as Changed
   return now == null || next == null ? null : { ...l, now: money(now, l.currency), next: money(next, l.currency), nowCents: now, nextCents: next, shown: { now, next, stamp } }
 }

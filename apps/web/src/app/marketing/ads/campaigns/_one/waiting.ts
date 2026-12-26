@@ -2,14 +2,14 @@
  * "Waiting for you": what a rule wants to change here, in plain words, from the three places that hold such questions:
  * the rules of Amazon (`/advertising/suggestions`), the rules of eBay and the guards of page one. Pure (`one.vitest.test.ts`).
  */
-import { shownOf, type Changed, type Shown } from '../../_shared/shown'
+import { ebayShown, shownOf, type Changed, type EbayShown, type Shown } from '../../_shared/shown'
 import type { Suggestion } from '../../suggestions/_shared/types'
 import { count, money, percent } from '../_manager/format'
 import { plainWords } from '../../_shared/serverWords'
 import { NEEDS_MONEY, askHidden } from '../../_shared/whole'
 
-/** `shown`: what stands on the page, sent back with a yes; eBay's: the value of now in its own words. */
-export interface Ask_ { shown?: Shown; seen?: string; /** Its money, for the numbers of an answer. */ cur?: string | null; id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string; /** Why it cannot get a yes from this person. */ held?: string }
+/** `shown`: what stands on the page, sent back with a yes; `seen`: the one of a question of eBay, in its words. */
+export interface Ask_ { shown?: Shown; seen?: EbayShown; /** Its money, for the numbers of an answer. */ cur?: string | null; id: string; from: 'rule' | 'ebay' | 'guard'; what: string; why: string; now: string; next: string; /** Something to look at first. */ warn?: string; /** The campaign, on a page with many. */ where?: string; /** Why it cannot get a yes from this person. */ held?: string }
 
 const LANE: Record<string, string> = { PLACEMENT_TOP: 'Top of search', PLACEMENT_REST_OF_SEARCH: 'Rest of search', PLACEMENT_PRODUCT_PAGE: 'Product pages' }
 const cents = (eur: number | null | undefined, cur: string | null) => (eur == null ? '–' : money(Math.round(eur * 100), cur))
@@ -43,13 +43,13 @@ const said = (v: string | number | null | undefined): string => (v == null || v 
 /** `names`: the titles of the listings, by their number. */
 export function ebayAsk(p: EbayProposal, names: ReadonlyMap<string, string>): Ask_ {
   const item = p.entityRef.listingId, name = p.entityRef.keywordText ? `“${p.entityRef.keywordText}”` : item ? `“${names.get(item) ?? item}”` : 'all listings'
-  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), ...(p.proposedAction.from == null ? {} : { seen: String(p.proposedAction.from), shown: { stamp: p.stamp ?? null } }), ...(p.proposedAction.to === null ? { held: NEEDS_MONEY } : {}), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
+  return { id: p.id, from: 'ebay', what: (EBAY[p.kind] ?? ((n: string) => `A change of ${n}`))(name), why: plainWords(p.reasoning?.why ?? p.reasoning?.rule, { shop: 'eBay' }) || 'A rule asks', now: said(p.proposedAction.from), next: said(p.proposedAction.to), seen: ebayShown(p), ...(p.proposedAction.to === null ? { held: NEEDS_MONEY } : {}), ...(p.reasoning?.clampNote ? { warn: plainWords(p.reasoning.clampNote, { shop: 'eBay' }) } : {}) }
 }
 
 /** The same question with the numbers of the answer; null: another card, it has to be read again. Pure. */
 export function askWith(a: Ask_, c: Changed | { now: string; next: string; stamp?: string } | null | undefined): Ask_ | null {
   if (!c) return null
-  if (typeof c.now === 'string') return { ...a, now: said(c.now), next: said(c.next as string), seen: c.now, shown: { stamp: c.stamp ?? null } }
+  if (typeof c.now === 'string') return { ...a, now: said(c.now), next: said(c.next as string), seen: { now: c.now, next: c.next as string, stamp: c.stamp ?? null } }
   const { unit, now, next, stamp } = c as Changed
   if (!unit || now == null || next == null) return null
   const say = (v: number) => (unit === 'place' ? `+${v}%` : money(v, a.cur ?? null))

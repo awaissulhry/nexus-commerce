@@ -56,8 +56,8 @@ export interface Asks {
 /** The ticks, the numbers of the person, and the yes or no itself. Every line starts ticked; a later read keeps the choice. */
 export function useAsks(read: readonly AskLine[] | null, after: () => void, calls: AskCalls): Asks {
   const [off, setOff] = useState<ReadonlySet<string>>(new Set()), [text, setText] = useState<Record<string, string>>({}), [decided, setDecided] = useState<Decided | null>(null), [busy, setBusy] = useState<string | null>(null), [undoable, setUndoable] = useState(false), [fresh, setFresh] = useState<Readonly<Record<string, AskLine>>>({})
-  // The rule wrote its new number before the value moved: the answer of the server is newer, while the value of now is the same.
-  const lines = useMemo(() => read?.map((l) => { const f = fresh[l.id]; return f && (l.ebay || f.nowCents === l.nowCents) ? { ...l, now: f.now, next: f.next, nowCents: f.nowCents, nextCents: f.nextCents, shown: f.shown, seen: f.seen } : l }) ?? null, [read, fresh])
+  // The rule wrote its new number before the value moved: the answer of the server is newer, while the question is the same one.
+  const lines = useMemo(() => read?.map((l) => { const f = fresh[l.id]; return f && (l.ebay ? f.seen?.stamp === l.seen?.stamp && f.seen?.next === l.seen?.next : f.nowCents === l.nowCents) ? { ...l, now: f.now, next: f.next, nowCents: f.nowCents, nextCents: f.nextCents, shown: f.shown, seen: f.seen } : l }) ?? null, [read, fresh])
   const yes = useMemo(() => new Set((lines ?? []).filter((l) => !off.has(l.id)).map((l) => l.id)), [lines, off])
   const flip = useCallback((ids: readonly string[], on: boolean) => setOff((s) => { const n = new Set(s); for (const id of ids) { if (on) n.delete(id); else n.add(id) } return n }), [])
   const write = useCallback((id: string, t: string) => setText((s) => ({ ...s, [id]: t })), [])
